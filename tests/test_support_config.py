@@ -506,8 +506,12 @@ def test_capture_stop_remains_available_while_setup_is_busy(manager,monkeypatch)
 def endpoint(manager,monkeypatch):
     calls=[]
     monkeypatch.setattr(manager,'start',lambda request:calls.append(request) or manager.snapshot())
+    yield from _serve_config(manager, calls, ThreadingHTTPServer)
+
+
+def _serve_config(manager, calls, server_type):
     handler=type('ConfigurationHandler',(dashboard.DashboardHandler,),{'support_config':manager})
-    server=ThreadingHTTPServer(('127.0.0.1',0),handler)
+    server=server_type(('127.0.0.1',0),handler)
     thread=Thread(target=server.serve_forever,kwargs={'poll_interval':.01},daemon=True)
     thread.start()
     try:
@@ -596,6 +600,84 @@ def test_existing_file_check_uses_saved_identity_and_never_contacts_provider(man
     assert calls==[(('user','qwen2.5:7b','b'*64,Path('/usr/local/bin/ollama')),{'profile':'standard'})]
     assert manager.settings==before
     assert manager.snapshot()['model']['binding_status']=='UNBOUND'
+
+
+@pytest.fixture
+def model_endpoint(manager):
+    # The extended run also exercises the product server's peer and connection checks.
+    server = dashboard.ThreadingHTTPServer if os.getenv('MEGALODON_TEST_HUD_LOAD') == '1' else ThreadingHTTPServer
+    yield from _serve_config(manager, [], server)
+
+
+def test_hud_refresh_and_cancel_during_slow_model_test(model_endpoint, monkeypatch):
+    """Use real loopback requests and the Setup worker, with a delayed synthetic reply."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from time import perf_counter
+
+    endpoint = model_endpoint
+    _, manager, _, _ = endpoint
+    extended = isinstance(endpoint[0], dashboard.ThreadingHTTPServer)
+    reads = 150 if extended else 6
+    manager.settings = replace(manager.settings, ai=AISettings(
+        enabled=True, model='qwen3:4b', model_digest='b' * 64))
+    # Keep background review work out of the measured request path.
+    for name in ('_hardening_snapshot', '_gateway_snapshot', '_persistence_snapshot',
+                 '_process_snapshot', '_tripwires_snapshot'):
+        monkeypatch.setattr(manager, name, dict)
+    entered, release = Event(), Event()
+    calls = []
+
+    def delayed_reply(settings, *, cancel_event):
+        calls.append(cancel_event)
+        entered.set()
+        if not release.wait(15):
+            raise TimeoutError('test did not release the simulated reply')
+
+    monkeypatch.setattr('megalodon.ai_provider.test_selected_model', delayed_reply)
+    start = b'{"action":"model_test"}'
+
+    def refresh():
+        elapsed = []
+        for _ in range(reads):
+            started = perf_counter()
+            status, view = request(endpoint, method='GET', body=b'')
+            elapsed.append((perf_counter() - started) * 1000)
+            assert status == 200
+            assert view['job']['state'] == 'running'
+            model = view['model']
+            assert model['response_test']['state'] == 'running'
+            assert model['binding_status'] == 'UNBOUND'
+            assert model['inference_verified'] is False
+        return elapsed
+
+    try:
+        assert request(endpoint, body=start)[0] == 202
+        assert entered.wait(3)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            readers = [pool.submit(refresh) for _ in range(2)]
+            times = sorted(ms for reader in readers for ms in reader.result(timeout=10))
+        if extended:
+            print(f'HUD refreshes={len(times)} p50_ms={times[len(times) // 2 - 1]:.2f} '
+                  f'p95_ms={times[len(times) * 95 // 100 - 1]:.2f} max_ms={times[-1]:.2f}')
+        assert request(endpoint, body=start)[0] == 409
+        assert len(calls) == 1 and not calls[0].is_set()
+        assert request(endpoint, body=b'{"action":"model_test_cancel"}')[0] == 202
+        assert calls[0].is_set()
+    finally:
+        release.set()
+        if manager._thread is not None:
+            manager._thread.join(3)
+
+    # The provider returned normally after cancellation. Cancellation must win.
+    assert not manager._thread.is_alive()
+    status, view = request(endpoint, method='GET', body=b'')
+    assert status == 200
+    result = view['model']['response_test']
+    assert (result['state'], result['error_code']) == ('cancelled', 'REQUEST_CANCELLED')
+    assert view['model']['binding_status'] == 'UNBOUND'
+    assert view['model']['inference_verified'] is False
+    assert len(calls) == 1
 
 
 def test_model_test_worker_is_explicit_and_does_not_enable_live_analysis(manager,monkeypatch):
