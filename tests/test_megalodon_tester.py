@@ -666,7 +666,7 @@ def test_tester_storage_keeps_unsafe_fixture_parent_rejected(tmp_path, tester_st
     leaf.mkdir(mode=0o700)
     parent.chmod(0o777)
     try:
-        with pytest.raises(storage.StorageSchemaError, match="^EVIDENCE:UNSAFE_ANCESTOR$"):
+        with pytest.raises(storage.StorageSchemaError, match=r"^EVIDENCE:UNSAFE_ANCESTOR$"):
             fd = storage._open_private_directory(leaf, create=False, prefix="EVIDENCE")
             os.close(fd)
     finally:
