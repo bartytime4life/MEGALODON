@@ -4,6 +4,7 @@ Importing this module only composes local HTML/CSS/JavaScript. Evidence, model
 review and response authority remain with the separately guarded APIs.
 """
 
+from .dashboard_intrusion import INTRUSION_CSS, INTRUSION_HTML, INTRUSION_JS
 from .dashboard_operations import _take
 
 
@@ -19,6 +20,7 @@ FINDINGS_HTML = r'''
 </form></details>
 <div class="fw-status-line"><div id="fw-status" class="fw-status" role="status" aria-live="polite">Reading retained findings…</div><details class="fw-scope-details"><summary>Range &amp; coverage</summary><p id="fw-window"></p><ul id="fw-coverage"></ul><p>Returned observations only. Unavailable sources and intervals remain unknown.</p></details></div>
 
+''' + INTRUSION_HTML + r'''
 <section id="fw-brief" aria-label="Findings on this page" hidden>
   <div class="fw-brief-copy">
     <div role="status" aria-atomic="true">
@@ -95,7 +97,7 @@ def compose_findings(html: str) -> str:
     return html.replace('href="#pattern-reviews">Review activity', 'href="#room-findings-title">Review activity')
 
 
-FINDINGS_CSS = r'''
+FINDINGS_CSS = INTRUSION_CSS + r'''
 
 /* Scoped studio styling wins over shared button hover and reduced-motion rules. */
 body:has(#workspace-findings:not([hidden])) .room-chrome{display:none}
@@ -463,7 +465,8 @@ FINDINGS_JS = r'''
    }else status.textContent=({no_match:'No mapped reference returned from the local library.',not_mapped:'This finding has no supported rule-to-reference mapping.',unavailable:'Local knowledge context unavailable.'}[ref?.state]||'No local knowledge context supplied by this view.');
    assessment.textContent=`Operator assessment: ${assessmentLabel(d.finding.review_state)}. This does not authorize an action.`;
  }
- function controls(){evidenceAssistant();reviewHistoryStatus();el('fw-return-packet').hidden=!S.packetHandoff;el('fw-return-packet').disabled=S.pending;linkedPacket();evidenceContext();investigationTimeline();const okay=Boolean(canAct()),busy=S.feed?.job.state==='running';const ask=el('fw-analyze'),blocked=reviewBlock()!==null;
+''' + INTRUSION_JS + r'''
+ function controls(){intrusion();evidenceAssistant();reviewHistoryStatus();el('fw-return-packet').hidden=!S.packetHandoff;el('fw-return-packet').disabled=S.pending;linkedPacket();evidenceContext();investigationTimeline();const okay=Boolean(canAct()),busy=S.feed?.job.state==='running';const ask=el('fw-analyze'),blocked=reviewBlock()!==null;
    if(blocked&&document.activeElement===ask)el('fw-ai-title').focus({preventScroll:true});
    ask.disabled=!okay||busy||blocked;
    ask.hidden=blocked;

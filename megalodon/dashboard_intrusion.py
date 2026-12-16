@@ -1,0 +1,225 @@
+"""Read-only station view of the already validated Findings page."""
+
+
+def _station(x, y, label, color):
+    slots = ''.join(
+        f'<path d="M4 {i}l32 10" stroke="#345569" stroke-width="5"/>'
+        f'<path d="M6 {i}l5 1.5m3 1l2 .6" stroke="{color}" stroke-width="2"/>'
+        for i in range(9, 58, 8)
+    )
+    return f'''<g transform="translate({x} {y})">
+    <path fill="#0d2030" stroke="{color}" d="M0 0l40 13v65L0 65Z"/>
+    <path fill="#142f42" stroke="#547183" d="M40 13L70 0v65L40 78Z"/>
+    <path fill="#315064" stroke="{color}" d="M0 0l30 -13L70 0L40 13Z"/>
+    {slots}<text x="35" y="-26" text-anchor="middle" fill="{color}">{label}</text></g>'''
+
+
+_RACKS = ''.join(_station(*args) for args in (
+    (65, 82, '01 / TRAFFIC', '#64e6f1'), (236, 48, '02 / SENSORS', '#74edbb'),
+    (494, 48, '03 / LIBRARY', '#c2afff'), (665, 82, '04 / RESPONSE', '#ffbf79'),
+))
+
+INTRUSION_HTML = '''
+<button type="button" id="ids-toggle" aria-controls="ids-room" aria-expanded="false">Intrusion Detection</button>
+<section id="ids-room" aria-label="Intrusion detection" hidden>
+ <header><div><small>OPERATIONS ROOM　 /　 READ ONLY</small><h3 id="ids-title">Intrusion Detection</h3></div>
+ <label>Observation on this page<select id="ids-case"></select></label></header>
+ <p id="ids-status" role="status"></p>
+ <div id="ids-display" hidden>
+ <div class="ids-stage">
+ <svg viewBox="0 0 800 236" aria-hidden="true" focusable="false">
+ <path d="M0 134L400 33L800 134L400 235Z" fill="#0d2637" stroke="#345866"/>
+ <path d="M0 158L400 57L800 158M0 184L400 83L800 184M0 210L400 109L800 210M100 108L500 210M200 83L600 184M300 58L700 159M700 108L300 210M600 83L200 184M500 58L100 159" fill="none" stroke="#1b4054"/>
+ <path class="ids-lines" d="M100 140L258 184L400 145M270 110L400 145M530 110L400 145M700 140L542 184L400 145" fill="none" stroke="#6bdce1" stroke-width="2"/>
+ ''' + _RACKS + '''
+ <path d="M326 152l74 -28 74 28v16l-74 28 -74 -28Z" fill="#18394b" stroke="#7de2ef"/>
+ <ellipse cx="400" cy="151" rx="74" ry="26" fill="#081c2c" stroke="#76ecdc"/>
+ <ellipse cx="400" cy="151" rx="56" ry="19" fill="#11434b" stroke="#76ecdc"/>
+ <path d="M348 88h104v47H348Z" fill="#0b1c30" stroke="#70dede" stroke-width="2"/>
+ <text id="ids-level" x="400" y="117" text-anchor="middle" fill="#fff"></text>
+ </svg>
+ <div id="ids-band" aria-hidden="true"></div>
+ <div id="ids-counts"></div></div>
+ <div id="ids-switch" role="group" aria-label="Inspection stations">
+ <button type="button" id="ids-traffic">01　Traffic</button>
+ <button type="button" id="ids-sensors">02　Sensors</button>
+ <button type="button" id="ids-library">03　Known exploits</button>
+ <button type="button" id="ids-response">04　Protections &amp; tests</button>
+ </div>
+ <div id="ids-readout"></div>
+ <footer>One dot per page observation. Red means high or critical, amber medium, green low and gray unknown. The ring marks your selection. Lines illustrate review, not live traffic. A finding alone cannot confirm an intrusion.
+ <a href="#fw-case-title">Inspect evidence ↓</a>　<a href="#security-lab-title">Security lab ↗</a></footer>
+ </div>
+</section>
+'''
+
+INTRUSION_CSS = '''
+#ids-toggle{margin:10px 0;background:#102c3d;color:#95f6eb;border:1px solid #427784;border-radius:6px;padding:10px 18px}
+#ids-room{background:#081725;color:#e6f6ff;border:1px solid #345568;border-radius:12px;overflow:hidden;margin-bottom:20px;overflow-wrap:anywhere}
+#ids-room header,#ids-room footer,#ids-status,#ids-readout{padding:14px 18px}
+#ids-room header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+#ids-room small,#ids-room dt,#ids-room footer,#ids-status{color:#b1cbd9;font-size:.88rem;line-height:1.55}
+#ids-room small{color:#80efdb;letter-spacing:.12em;font:600 .78rem monospace}
+#ids-room h3{font-size:1.5rem}
+#ids-room label{width:min(100%,360px);min-width:0}
+#ids-case{display:block;width:100%;margin-top:5px;background:#122d40;color:white;padding:9px}
+#ids-status{padding-top:0}
+.ids-stage{background:radial-gradient(ellipse at center,#164051,#07121f 76%);border-block:1px solid #274356}
+.ids-stage svg{width:100%;max-width:960px;display:block;margin:14px auto 0;font:bold 14px monospace;letter-spacing:.06em}
+#ids-switch,#ids-counts,#ids-readout dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px}
+#ids-band{display:flex;justify-content:center;gap:5px;padding:8px;flex-wrap:wrap}
+#ids-band i{border-radius:50%;background:#91a4b8;width:9px;height:9px}
+#ids-band .medium{background:#ffce7d}
+#ids-band .low{background:#74edbb}
+#ids-band .high,#ids-band .critical{background:#ff827a}
+#ids-band .chosen{outline:1px solid white;outline-offset:2px}
+#ids-counts span{padding:12px;text-align:center;font:600 .9rem monospace;color:#92efe0}
+#ids-switch button{border:none;border-bottom:3px solid transparent;border-radius:0;background:#12283a;color:#c6dcea;padding:12px 5px;white-space:normal;min-width:0}
+#ids-switch button[aria-pressed=true]{background:#16444d;color:white;border-color:#75edde}
+#ids-readout dl{margin:8px 0;gap:8px}
+#ids-readout dl div{background:#102739;padding:12px;border-radius:6px}
+#ids-readout dd{margin:4px 0;font:600 .96rem/1.45 monospace;color:#ecfcff}
+#ids-readout p{color:#c6dbea}
+#ids-room footer{border-top:1px solid #274356}
+#ids-room a{color:#86efe3}
+#ids-room :focus-visible{outline:2px solid #fff;outline-offset:-3px}
+@media(prefers-reduced-motion:no-preference){
+.ids-lines{stroke-dasharray:6 6;animation:ids-trace 1.6s linear 2}
+@keyframes ids-trace{to{stroke-dashoffset:-48}}
+}
+@container(max-width:760px){
+#ids-switch,#ids-counts,#ids-readout dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ids-stage svg{font-size:17px;letter-spacing:0}
+}
+'''
+
+INTRUSION_JS = r'''
+ let station='traffic', optionsKey=null;
+ const stations=['traffic','sensors','library','response'];
+ const room=el('ids-room'), picker=el('ids-case'), toggle=el('ids-toggle');
+ function intrusion(){
+   if(toggle.getAttribute('aria-expanded')!=='true')return;
+   const ready=Boolean(fresh()&&visible()&&!S.navigating&&!S.pending&&
+     ['available','partial'].includes(S.feed.state));
+   const rows=ready?S.feed.items:[];
+   const d=ready&&S.detail?.finding.id===S.selected?S.detail:null;
+   const f=d?.finding;
+   const key=JSON.stringify(rows.map(r=>[r.id,r.title,r.severity]));
+   if(optionsKey!==key){
+     optionsKey=key;
+     picker.replaceChildren(...rows.map(r=>{
+       const option=node('option',r.severity.toUpperCase()+' · '+r.title);
+       option.value=r.id;
+       return option;
+     }));
+   }
+   if(picker.value!==(f?.id||''))picker.value=f?.id||'';
+   picker.disabled=!rows.length;
+   const display=el('ids-display'), output=el('ids-readout');
+   display.hidden=!d;
+   const status=!ready?'No current page to display. Check the range and coverage above.':
+     !d?'Choose a finding to inspect its recorded evidence.':
+     [f.title,utc(f.observed_at),S.feed.state==='partial'?'Partial page':'Returned page',
+      rows.some(r=>r.id===f.id)?'':'Selection outside this page'].filter(Boolean).join(' · ');
+   if(el('ids-status').textContent!==status)el('ids-status').textContent=status;
+   if(!d){
+     output.replaceChildren();
+     el('ids-counts').replaceChildren();
+     el('ids-band').replaceChildren();
+     el('ids-level').textContent='';
+     return;
+   }
+   el('ids-band').replaceChildren(...rows.map(r=>node('i',undefined,r.severity+(r.id===f.id?' chosen':''))));
+   el('ids-level').textContent=f.severity.toUpperCase();
+   el('ids-counts').replaceChildren(...['detector','sensor','pattern'].map((kind,i)=>
+     node('span',rows.filter(r=>r.kind===kind).length+' '+['detector findings','sensor alerts','patterns'][i])),
+     node('span',rows.filter(r=>['critical','high'].includes(r.severity)).length+' high / critical'));
+   const grid=node('dl');
+   function fact(label,value){
+     const box=node('div');
+     box.append(node('dt',label),node('dd',value??'Unknown'));
+     grid.append(box);
+   }
+   const p=d.linked_packet, c=d.conversation, a=d.capture, ref=d.reference_context?.reference;
+   let note;
+   if(station==='traffic'){
+     if(p){
+       fact('From',roomEndpoint(p.src_ip,p.src_port));
+       fact('To',roomEndpoint(p.dst_ip,p.dst_port));
+       fact('Protocol / flags',[p.protocol,...p.tcp_flags].join(' · '));
+       fact('Reported bytes',p.byte_count);
+       fact('Event / run',p.id+' / '+p.run_id);
+       fact('Recorded source',p.source+' · '+p.run_status);
+       fact('Nearby forward',c?.records.filter(r=>r.direction==='forward').length);
+       fact('Nearby reverse',c?.records.filter(r=>r.direction==='reverse').length);
+       note=c?'Nearby metadata only · '+utc(c.start)+' to '+utc(c.end)+(c.truncated?' · Truncated':''):
+         'No conversation window supplied. Direction and port labels cannot establish intent.';
+     }else{
+       fact('Subject',f.subject);
+       fact('Source',f.source);
+       fact('Kind',kinds[f.kind]);
+       fact('References',d.evidence_refs.length);
+       note='No qualified packet link. Nearby activity has not been attributed to this observation.';
+     }
+   }else if(station==='sensors'){
+     fact('Source',f.source);
+     fact('Recorded label',f.severity);
+     const rule=d.facts.rule??d.facts.sensor;
+     fact('Rule / sensor',text(rule,256)?rule:null);
+     fact('Assessment',reviewLabels[f.review_state]);
+     if(a){
+       fact('Interface',a.interface);
+       fact('Received',a.interface_received);
+       fact('Dropped',a.dropped);
+       fact('Skipped',a.skipped);
+     }
+     const measurements=d.facts.recorded_evidence;
+     if(object(measurements)){
+       for(const [label,value] of Object.entries(measurements).filter(([,v])=>
+         typeof v==='number'||typeof v==='boolean').slice(0,8))fact(label,factValue(value));
+     }
+     note=[f.summary,f.severity_basis,d.gaps[0]].filter(Boolean).join(' · ');
+   }else if(station==='library'){
+     fact('Known Exploited Vulnerabilities',ref?.source==='kev'?ref.identifier:'No KEV reference supplied');
+     fact('Reference source',ref?.source.toUpperCase());
+     fact('Edition',ref?.edition);
+     fact('Identifier',ref?.identifier);
+     note=(ref?ref.title:'Local reference status · '+(d.reference_context?.state||'unavailable'))+
+       '. Catalog context alone cannot establish an affected version, an exploit attempt or a successful intrusion.';
+   }else{
+     const defense=S.feed.defense;
+     fact('Audit ready',defense.audit_ready?'Yes':'No');
+     fact('Response job',defense.job.state);
+     fact('Managed entries',defense.active.length);
+     fact('Needs review',defense.active.filter(r=>r.state==='needs_review').length);
+     fact('Recorded applied',defense.active.filter(r=>r.state==='applied').length);
+     fact('Expiry elapsed',defense.active.filter(r=>r.state==='expiry_elapsed').length);
+     fact('Finding review',reviewLabels[f.review_state]);
+     fact('Linked test result','Unavailable');
+     fact('Packet reference check',p?'Linked':'No link supplied');
+     fact('Capture receipt check',a?'Matched':'No receipt supplied');
+     fact('Conversation check',c?(c.truncated?'Partial window':'Window linked'):'No window supplied');
+     fact('Evidence gaps',d.gaps.length);
+     note='Response totals describe the returned system records. They do not verify current protection or a response to this finding. The security lab uses hypothetical outcomes.';
+   }
+   output.replaceChildren(grid,node('p',note));
+ }
+ toggle.addEventListener('click',()=>{
+   room.hidden=toggle.getAttribute('aria-expanded')==='true';
+   toggle.setAttribute('aria-expanded',String(!room.hidden));
+   intrusion();
+ });
+ for(const name of stations){
+   const button=el('ids-'+name);
+   button.setAttribute('aria-pressed',String(name===station));
+   button.addEventListener('click',()=>{
+     el('ids-'+station).setAttribute('aria-pressed','false');
+     station=name;
+     button.setAttribute('aria-pressed','true');
+     intrusion();
+   });
+ }
+ picker.addEventListener('change',()=>{
+   if(fresh()&&!S.pending&&!S.navigating&&S.feed.items.some(r=>r.id===picker.value))select(picker.value);
+ });
+'''

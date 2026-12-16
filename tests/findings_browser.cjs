@@ -285,12 +285,29 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   return;
  }
  if(contextPanel){
+  const reads=requests.length,readout=get('ids-readout');
+  await click('ids-toggle');
+  assert.equal(get('ids-display').hidden,false);
+  assert.match(text(readout),/No qualified packet link/);
+  await click('ids-sensors');
+  assert.match(text(readout),/<script> is evidence/);
+  await click('ids-response');
+  assert.match(text(readout),/Linked test result.*Unavailable/);
+  await click('ids-library');
+  assert.equal(requests.length,reads,'inspection stations require no API calls');
+  assert.match(text(readout),/No KEV reference supplied/);
+
   const panel=get('fw-evidence-context'),reference=get('fw-evidence-context-reference'),status=get('fw-evidence-context-status'),assessment=get('fw-evidence-context-assessment');
   assert.equal(panel.hidden,false);assert.match(get('fw-evidence-context-recorded').textContent,/Fixed detector · medium recorded severity/);
   assert.match(status.textContent,/No local knowledge context supplied/);assert.match(assessment.textContent,/No assessment returned/);
   const good={state:'available',reference:{id:'d3fend@synthetic:reference',source:'d3fend',edition:'synthetic',identifier:'reference',title:'Synthetic defensive reference',url:'https://example.invalid/reference',context_only:true}};
   feed.selected.reference_context=good;await poll();
   assert.equal(panel.hidden,false);assert.match(text(reference),/Synthetic defensive reference/);assert.match(status.textContent,/Relevance to this event is unverified/);
+  assert.match(text(readout),/Synthetic defensive reference/);
+  feed.selected.reference_context={state:'available',reference:{...good.reference,source:'kev',identifier:'DEMO-ONLY'}};
+  await poll();
+  assert.match(text(readout),/DEMO-ONLY.*cannot establish/);
+  feed.selected.reference_context=good;
   feed.items[0].review_state='expected';
   const analysis=feed.selected.analysis;
   Object.assign(analysis,{state:'ready',explanation:'Old model interpretation',citations:[feed.items[0].id]});
@@ -314,6 +331,9 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   feed.selected.reference_context=good;await poll();assert.equal(panel.hidden,false);
   get('fw-evidence-context-library').focus();
   fail=true;await poll();assert.equal(panel.hidden,true);assert.equal(reference.children.length,0);assert.equal(document.activeElement,get('fw-case-title'));
+  assert.equal(get('ids-display').hidden,true);
+  assert.equal(readout.children.length,0);
+  assert.equal(get('ids-case').children.length,0);
   fail=false;await poll();assert.equal(panel.hidden,false);
   feed.selected.reference_context={state:'available',reference:{...good.reference,excerpt:'Not admitted'}};await poll();assert.equal(panel.hidden,true);assert.equal(reference.children.length,0);
   feed.selected.reference_context=good;await poll();assert.equal(panel.hidden,false);assert.equal(posts().length,0);
@@ -333,6 +353,10 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   return;
  }
  if(linked){
+  await click('ids-toggle');
+  assert.match(text(get('ids-readout')),/192.0.2.10:40000.*198.51.100.20:443.*Nearby reverse.*1/);
+  assert.equal(get('ids-band').children.length,fixture.items.length);
+  await click('ids-toggle');
   const panel=get('fw-linked-packet'),fields=get('fw-linked-packet-fields');
   const conversation=get('fw-conversation'),timeline=get('fw-conversation-packets');
   assert.equal(panel.hidden,false);
