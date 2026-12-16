@@ -151,7 +151,9 @@ process.stdin.on('end', async () => {
     assert.match(list.textContent,/First selection/);
     const other={...entry,name:'sample'};
     const page=items=>({notices:[{...notice,release_packages:{noble:items}}]});
+    const readiness=get('ki-usn-readiness');
     await read(page([entry,other]));
+    assert.match(readiness.textContent,/Notices: 1 · Published package rows: 2/);
     assert.match(list.textContent,/Package rows changed/);
     assert.match(list.textContent,/Previous selection/);
     await read(page([other,entry]));
@@ -163,6 +165,7 @@ process.stdin.on('end', async () => {
     filter.value='sample';
     filter.events.input();
     assert.equal(list.children.length,0); // prior rows cannot match the current selection
+    assert.match(readiness.textContent,/Notices: 1 · Published package rows: 1/);
     filter.value='NOBLE';
     filter.events.input();
     assert.equal(list.children.length,1);
@@ -175,6 +178,7 @@ process.stdin.on('end', async () => {
     await read(good);
     assert.match(list.textContent,/First selection/);
     get('ki-usn-clear').events.click();
+    assert.equal(readiness.textContent,'No notice preview.');
     await read(good);
     assert.match(list.textContent,/First selection/);
     for (const bad of [null,{}, {notices:[]},{notices:[notice,notice]},
@@ -182,6 +186,7 @@ process.stdin.on('end', async () => {
           {release_packages:{noble:[{...entry,name:'<b>'}]}},{release_packages:{}}]
           .map(change=>({notices:[{...notice,...change}]}))]) {
       await read(bad);
+      assert.equal(readiness.textContent,'No notice preview.');
       assert.match(status.textContent,/Cannot preview/);
       assert.equal(list.children.length,0);
     }

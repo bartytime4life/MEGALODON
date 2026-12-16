@@ -36,6 +36,17 @@ def test_intel_workspace_owns_the_only_notice_picker():
     assert "'workspace-intel': 'intel'" in DASHBOARD_JS
 
 
+def test_readiness_links_to_existing_evidence_without_claiming_local_status():
+    from megalodon.dashboard_assets import INDEX_HTML
+
+    panel = INDEX_HTML.split('id="workspace-intel"', 1)[1].split('</ul>', 1)[0]
+    assert 'Local patch status unknown' in panel
+    assert 'No advisory preview.' in panel and 'No notice preview.' in panel
+    for target in ('osquery-title', 'ki-ubuntu', 'ki-abb', 'ops-sensor-coverage', 'fw-desk'):
+        assert f'href="#{target}"' in panel
+        assert INDEX_HTML.count(f'id="{target}"') == 1
+
+
 def test_intel_directory_uses_fixed_publisher_links():
     from html.parser import HTMLParser
     from urllib.parse import urlsplit
