@@ -113,3 +113,39 @@ corpus deterministically (`--check` verifies it).
   independently of the rules.
 * Measured capture loss from the sensor that recorded it.
 * A receipt from that corpus, retained beside this synthetic one.
+
+## Shadow impact preview
+
+From a source checkout, run the bundled synthetic replay without writing a receipt.
+
+```bash
+python -m megalodon.evaluation shadow-impact \
+  --source-commit "$(git rev-parse HEAD)" --source-tree "$(git rev-parse 'HEAD^{tree}')"
+```
+
+What if any unsuppressed finding interrupted the entire case once? The preview
+counts each case once across all rules. The source identifiers are caller
+declarations. The command accepts no external corpus, target or action.
+
+For this exercise we want six activities to continue. They are authorized
+inventory, passive FTP, repeated database connections, routine web browsing,
+routine DNS and legitimate long DNS names. A match here counts as a potential
+disruption even when the detector correctly identifies the behaviour. The
+inventory case shows why these counts differ from false alerts.
+
+The pinned 18-case replay gives these results.
+
+| Case group | Matched | Quiet |
+| --- | ---: | ---: |
+| Preserve operation | 4 | 2 |
+| Other labelled positive behaviour | 3 | 5 |
+| Uncertain labels | 2 | 1 |
+| Incomplete replay | 1 | 0 |
+
+The ten matches include three excluded matches. Cases with any refused rows
+or no replay take precedence over uncertain labels. Both groups are excluded
+from disruption and quiet positive counts. A quiet positive is a case with
+no finding from any rule. Use the accuracy receipt for individual rule misses.
+A changed fixture manifest requires reviewing the continuity assumptions.
+These results cannot establish actual interruptions, prevented intrusions or
+workstation accuracy. Stage 0 remains offline and release remains on HOLD.
