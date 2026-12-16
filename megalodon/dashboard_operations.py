@@ -175,17 +175,17 @@ OPERATIONS_HTML = r'''
   <details class="ops-sensor-coverage" id="ops-sensor-coverage">
     <summary>Sensor coverage <span id="ops-sensor-status">Waiting for a snapshot</span></summary>
     <p id="ops-sensor-mode">Recording mode unknown</p>
+    <p id="ops-sensor-reason">Waiting for intake evidence.</p>
     <h3>Last successful import this session</h3>
     <dl>
-      <div><dt>Suricata flows</dt><dd id="ops-sensor-suricata_flows">Unknown</dd></div>
-      <div><dt>Suricata alerts</dt><dd id="ops-sensor-suricata_alerts">Unknown</dd></div>
-      <div><dt>Zeek connection log</dt><dd id="ops-sensor-zeek_flows">Unknown</dd></div>
-      <div><dt>Zeek samples</dt><dd id="ops-sensor-zeek_samples">Unknown</dd></div>
+      <div><dt>Suricata flows <span class="import-state" id="ops-sensor-state-suricata_flows">Unknown</span></dt><dd id="ops-sensor-suricata_flows">Unknown</dd></div>
+      <div><dt>Suricata alerts <span class="import-state" id="ops-sensor-state-suricata_alerts">Unknown</span></dt><dd id="ops-sensor-suricata_alerts">Unknown</dd></div>
+      <div><dt>Zeek connection log <span class="import-state" id="ops-sensor-state-zeek_flows">Unknown</span></dt><dd id="ops-sensor-zeek_flows">Unknown</dd></div>
+      <div><dt>Zeek samples <span class="import-state" id="ops-sensor-state-zeek_samples">Unknown</span></dt><dd id="ops-sensor-zeek_samples">Unknown</dd></div>
     </dl>
     <p id="ops-sensor-alerts">Alert intake unknown</p>
     <p id="ops-sensor-limits">Session counters unknown</p>
-    <p>Times show when this computer saved records. Events may be older. A file check can succeed without new records.
-    Samples cover short intervals. These records cannot establish continuous coverage or rule out missed activity.</p>
+    <p>Times show when this computer saved records. Events may be older. Even a recent import cannot confirm sensor health or rule out missed activity.</p>
   </details>
   <div id="ops-capture-warning" class="ops-capture-warning" role="status" hidden><p>Packet capture needs permission. Complete the administrator prompt on this computer, then retry capture. Saved evidence remains available.</p><a href="#support-config-title">Configure capture access →</a></div>
   <!-- OPS_START -->
@@ -304,7 +304,13 @@ OPERATIONS_CSS = STORY_CSS + r'''
 .ops-sensor-coverage[data-gaps="true"] summary span { color:var(--ops-amber); }
 .ops-sensor-coverage h3 { font-size:.96rem; margin:1rem 0 .5rem; }
 .ops-sensor-coverage dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.65rem; margin:.5rem 0 1rem; }
-.ops-sensor-coverage dl div { padding:.75rem; border-left:2px solid var(--ops-teal); background:#112c39; }
+.ops-sensor-coverage dl div { padding:.75rem; border-left:2px solid #688592; background:#112c39; }
+.ops-sensor-coverage dt { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem; }
+.ops-sensor-coverage .import-state { color:#ccdae2; background:#071b25; border-radius:5px; padding:.2rem .5rem; font-weight:650; }
+.ops-sensor-coverage .import-state::before { content:""; display:inline-block; width:.55rem; height:.55rem; margin-right:.4rem; border-radius:50%; border:1px solid currentColor; }
+.ops-sensor-coverage [data-age="recent"] { color:#80efcf; }
+.ops-sensor-coverage [data-age="older"],.ops-sensor-coverage[data-gaps="true"] #ops-sensor-reason { color:#ffcb89; }
+.ops-sensor-coverage [data-age="recent"]::before,.ops-sensor-coverage [data-age="older"]::before { background:currentColor; }
 .ops-sensor-coverage p,.ops-sensor-coverage dt { font-size:.85rem; color:#bed0db; line-height:1.5; }
 .ops-sensor-coverage dd { margin:.3rem 0 0; font-size:.91rem; font-variant-numeric:tabular-nums; }
 .ops-guide{--guide-accent:var(--ops-teal);margin:.5rem 0 .9rem;padding:1rem 1.2rem .4rem;border:1px solid var(--ops-line);border-radius:12px;background:#0a1d29;overflow-wrap:anywhere}
@@ -512,13 +518,20 @@ OPERATIONS_JS = r'''
       const at=Date.parse(value);
       return new Date(at).toISOString().slice(0,19)===value.slice(0,19)&&at<=Date.parse(p.observed_at)+5000?at:null;
     };
+    const now=Date.now();
+    const old=at=>now-at>120000;
+    const ages={recent:'Within 2 min',older:'Over 2 min',none:'No import',unknown:'Unknown'};
     let latest=null,invalid=false;
     for(const key of ['suricata_flows','suricata_alerts','zeek_flows','zeek_samples']){
       const value=times?.[key],at=instant(value);
       if(at!==null)latest=Math.max(latest??at,at);
       else if(value!==null)invalid=true;
+      const age=value===null?'none':at===null?'unknown':old(at)?'older':'recent';
+      const badge=el('ops-sensor-state-'+key);
+      if(badge.dataset.age!==age)badge.dataset.age=age;
+      put('state-'+key,ages[age]);
       put(key,value===null?'No import this session':at===null?'Unknown':
-        (Date.now()-at>120000?'Over 2 min ago · ':'')+date(value));
+        (old(at)?'Over 2 min ago · ':'')+date(value));
     }
     const primary=s?.source==='suricata'&&s.source_detail==='file'?'suricata_flows':
       s?.source==='zeek'&&s.source_detail==='file'?'zeek_flows':
@@ -533,17 +546,37 @@ OPERATIONS_JS = r'''
     const intake=s?.suricata_intake;
     const alerts=label({checked:'checked',partial:'partial',stale:'stale',unavailable:'unavailable',not_checked:'not checked'},intake?.state);
     const checkedAt=instant(intake?.checked_at);
-    const check=alerts==='checked'&&(checkedAt===null||Date.now()-checkedAt>120000)?(checkedAt===null?'unknown':'stale'):alerts;
+    const check=alerts==='checked'&&(checkedAt===null||old(checkedAt))?(checkedAt===null?'unknown':'stale'):alerts;
     put('alerts','Suricata alert intake · '+check+(checkedAt===null?'':' · last check '+date(intake.checked_at)));
     const counters=[s?.gaps,s?.sampling_gaps,s?.rejected,s?.backlog_bytes];
     const known=counters.every(count);
     put('limits',known?`This session · ${number(s.gaps)} input gaps · ${number(s.sampling_gaps)} sampling gaps · ${number(s.rejected)} rejected records · ${bytes(s.backlog_bytes)} largest current backlog`:'Session counters unknown');
-    const gaps=Boolean(s&&(!known||counters.some(n=>n>0)||check!=='checked'||invalid||
-      (flow&&(primaryTime===null||Date.now()-primaryTime>120000||s.state!=='connected'||s.source_detail==='sample'))));
+    // Use the same reasons for the overview warning and its expanded explanation.
+    const reasons=[];
+    if(s){
+      if(flow){
+        if(!primary)reasons.push('Selected input unknown');
+        else if(primaryTime===null)reasons.push('No confirmed import time for '+names[primary]);
+        else if(old(primaryTime))reasons.push(names[primary]+' last imported over two minutes ago');
+        if(s.state!=='connected')reasons.push('Input state: '+label(states,s.state));
+        if(s.source_detail==='sample')reasons.push('Samples cover short intervals');
+      }
+      if(check!=='checked')reasons.push('Suricata alert check: '+check);
+      if(invalid)reasons.push('Missing or invalid import time');
+      if(!known)reasons.push('Session counters unknown');
+      else{
+        if(s.gaps||s.sampling_gaps)reasons.push('Session gaps recorded');
+        if(s.rejected)reasons.push('Records rejected');
+        if(s.backlog_bytes)reasons.push('Import backlog reported');
+      }
+    }
+    const gaps=reasons.length>0;
+    put('reason',gaps?reasons.join(' · '):s?'A successful check can return zero new records.':
+      'No current intake evidence. Sensor health is unknown.');
     panel.dataset.gaps=String(gaps);
     const status=view.paused||!visible()?'Paused':view.failed?'Refresh failed':!p?'Waiting for a snapshot':
       !active?'Stale snapshot':!s?'No intake report':gaps?'Review gaps':latest===null?'No imports this session':
-      Date.now()-latest>120000?'Last import over 2 min ago':'Recent import recorded';
+      old(latest)?'Last import over 2 min ago':'Recent import recorded';
     put('status',status);
     return status;
   }
