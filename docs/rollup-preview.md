@@ -17,3 +17,9 @@ The sibling megalodon_tester.py and installed package are required. Use a truste
 The source is read through an anchored immutable SQLite connection. Before and after checks detect observed changes without locking the live catalog. These checks do not guarantee a consistent snapshot during concurrent modifications. Use only a sealed, inactive source. Limits include 100,000 events, a 64 MiB original, a 32 MiB SQLite destination, 256 steps and a 30-second replay deadline checked between steps and during source queries. This does not cap all Python allocations or guarantee wall time.
 
 A future repair requires an independently verified backup, exclusive writer coordination, fresh identity checks and explicit operator approval. This preview grants none of those. See docs/workstation-validation.md in the repository for the separate synthetic recovery test.
+
+## Stronger conversation check
+
+Only a successful receipt with `conversations_verified: true` includes the second comparison. It rebuilds conversation groups from original rows in event ID order for each installed compaction batch. It compares the time bucket, interface, address and port fields, protocol, first and last times and event IDs, source reference, counts and bytes. A difference blocks the preview even when aggregate counts agree. This compares the candidate with the current source. It cannot authenticate the missing historical summary. Finding, action and run records retain their existing count checks.
+
+The test in tests/test_rollup_rehearsal.py backs up a generated SQLite fixture, interrupts an uncommitted staging transaction and then restores the fixture from its backup. It does not interrupt the SQLite backup API itself or rehearse live catalog replacement. From the repository root with test dependencies installed, run `python -m pytest -q tests/test_preview_rollup.py tests/test_rollup_rehearsal.py`.
