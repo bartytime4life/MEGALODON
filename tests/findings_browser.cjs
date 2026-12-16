@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 (async()=>{
- const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false,reviewHistory=false,aiBlocked=false,pageEvidence=false,priorityBrief=false,evidenceAssistant=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
+ const {code,html,fixture,caseFile=false,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false,reviewHistory=false,aiBlocked=false,pageEvidence=false,priorityBrief=false,evidenceAssistant=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
  class E{constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.style={setProperty(k,v){this[k]=v;}};this.attrs={};this.events={};this.textContent='';this.value='';this.disabled=false;this.hidden=false;this.isConnected=true;}setAttribute(k,v){this.attrs[k]=String(v);}getAttribute(k){return this.attrs[k]??null;}append(...x){this.children.push(...x);}replaceChildren(...x){if(this.children.includes(document.activeElement))document.activeElement=null;this.children=x;this.textContent='';}addEventListener(k,f){this.events[k]=f;}querySelectorAll(s){return this.children.flatMap(x=>[...(x.tagName===s.toUpperCase()?[x]:[]),...x.querySelectorAll(s)]);}focus(){document.activeElement=this;}contains(n){return n===this||[...nodes.values()].includes(n);}set innerHTML(v){throw Error('Unsafe HTML sink');}}
  const get=id=>{if(!nodes.has(id)){const e=new E();e.id=id;nodes.set(id,e);}return nodes.get(id);};for(const id of html.matchAll(/\bid="([^"]+)"/g))get(id[1]);get('findings-workbench').setAttribute('data-findings-owned','true');get('fw-range').value='24';get('fw-source').value=get('fw-severity').value=get('fw-review-filter').value='all';for(const choice of ['expected','investigate','incorrect']){const b=new E('button');b.dataset.choice=choice;get('fw-feedback').append(b);}
  const document={hidden:false,activeElement:null,getElementById:get,createElement:t=>new E(t),addEventListener(){}};
@@ -234,6 +234,41 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.equal(rows().length,1);await rows()[0].events.click();await settle();assert.equal(get('fw-case-title').textContent,fixture.items[0].title);
   choose('all');assert.equal(rows().length,4);assert.equal(posts().length,0);
   return;
+ }
+ if(caseFile){
+  const add=get('fw-file-add'),load=get('fw-file-load'),save=get('fw-file-save'),rows=get('fw-file-list');
+  const choice=get('fw-file-choice'),input=get('fw-file-json'),status=get('fw-file-status');
+  const before=requests.length;
+  get('fw-file').querySelector=()=>get('file-summary');
+  let exported,downloads=0;
+  context.Blob=class{constructor(parts){exported=parts[0];}};
+  context.URL=class extends URL{static createObjectURL(){return 'blob:local';}static revokeObjectURL(){}};
+  E.prototype.click=function(){assert.equal(this.download,'MEGALODON-case.json');downloads++;};
+  assert.equal(add.disabled,false);await click(add.id);assert.equal(add.disabled,true);
+  await click(add.id);assert.equal(rows.children.length,1);assert.equal(load.disabled,true);
+  choice.value='investigate';await click(save.id);
+  const file=JSON.parse(exported),f=fixture.items[0];
+  assert.deepEqual(file,{schema:'megalodon-case-v1',conclusion:'investigate',references:[
+    {id:f.id,observed_at:f.observed_at,severity:f.severity,review_state:f.review_state}]});
+  assert.equal(downloads,1);
+  const remove=()=>rows.children[0].children[1].events.click();
+  remove();assert.equal(save.disabled,true);assert.equal(choice.value,'unresolved');
+  const ref=file.references[0],encode=references=>JSON.stringify({...file,references},null,2);
+  for(const raw of ['{','x'.repeat(8193),exported.replace('{','{"schema":"bad",'),
+    encode([]),encode([ref,ref]),encode([{...ref,ip:'private'}]),encode([{...ref,id:'unknown'}]),
+    encode([{...ref,observed_at:'2026-02-31T12:00:00Z'}]),encode([{...ref,review_state:'constructor'}]),
+    encode(Array.from({length:13},(_,i)=>({...ref,id:'sensor:'+'c'.repeat(32)+':'+i})))]){
+    input.value=raw;await click(load.id);assert.equal(rows.children.length,0);assert.match(status.textContent,/Cannot reopen/);
+  }
+  const many=Array.from({length:12},(_,i)=>({...ref,id:'sensor:'+'c'.repeat(32)+':'+i,
+    observed_at:'2026-01-01T00:00:00.'+String(12-i).padStart(6,'0')+'Z'}));
+  input.value=encode(many);await click(load.id);
+  assert.equal(rows.children.length,12);assert.equal(add.disabled,true);assert.equal(input.value,'');
+  assert.match(text(rows.children[0]),/000001Z/);assert.match(status.textContent,/Unverified/);
+  assert.equal(choice.value,'investigate');remove();assert.equal(choice.value,'unresolved');
+  assert.equal(requests.length,before);
+  fail=true;await poll();await click(add.id);assert.equal(rows.children.length,11);
+  assert.equal(posts().length,0);return;
  }
  if(investigation){
   const panel=get('fw-investigation'),events=get('fw-investigation-events'),scope=get('fw-investigation-scope'),coverage=get('fw-investigation-coverage');
