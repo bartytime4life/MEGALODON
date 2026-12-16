@@ -118,7 +118,7 @@ def test_a_damaged_or_doubled_record_in_code_admits_nothing(monkeypatch):
 
 def test_module_reads_no_file_and_reaches_no_provider():
     source = (ROOT / "megalodon" / "model_bindings.py").read_text(encoding="utf-8")
-    for word in ("open(", "read_text", "environ", "ai_provider", "urllib", "socket", "subprocess", "Path"):
+    for word in ("open(", "read_text", "import os", "getenv", "ai_provider", "urllib", "socket", "subprocess", "Path"):
         assert word not in source
 
 

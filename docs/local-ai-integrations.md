@@ -1,7 +1,8 @@
 # More local AI: runtimes, models and uses
 
 **Staged plan · PREPARATION_ONLY / UNBOUND / HOLD.** Stages 1 to 3 below are built.
-Stage 4 is a proposal and is not implemented. The
+Stage 4's binding checks are built, with no binding recorded and the fence
+left in place. The
 [release fence](qwen-runtime-unbound.md) is unchanged: no runtime or model on
 this page can give a real answer until a separate, reviewed change says so.
 
@@ -15,7 +16,8 @@ this page can give a real answer until a separate, reviewed change says so.
 | Model per role | Setup saves one installed model each for Explain, Long read and Search (stage 2). Four uses name a role and answer from code alone (stage 3); none is shown in the HUD. |
 | What a model may do | The [fixed READY check](ollama-response-test.md), pressed by the operator. Every other model call returns `OWNER_MODEL_BINDING_NOT_RECORDED`. |
 | What is written but held | Fixed questions, finding and address explanations, the anomaly advisory, keep-ready, and the model's note in the four stage 3 uses. |
-| Proposed, not built | A runtime call for any role, and the four uses in the HUD: see [model roles](proactive-assistant.md#model-roles--proposed-not-accepted) and [task roles](local-ai-task-roles.md). |
+| Built for stage 4, unused | A [binding record per role](#stage-4-the-fence), the check made on every call, and the role call on Ollama. No binding is recorded, so each refuses. |
+| Proposed, not built | Replacing the fence, a recorded binding, and the four uses in the HUD: see [model roles](proactive-assistant.md#model-roles--proposed-not-accepted) and [task roles](local-ai-task-roles.md). |
 
 So there are three separate limits: a closed set of runtimes, a closed
 list of model families in the advisory path, and a fence that stops real
@@ -231,8 +233,9 @@ How the model's part is held and bounded:
 - Each use asks `model_roles.resolve()` for its role. While the fence holds,
   that returns the fence's reason and nothing further happens.
 - `megalodon/role_uses.py` cannot reach a runtime. A caller must pass the
-  function that would, and no caller in this release passes one. With the
-  fence patched out in a test, the result is `ROLE_RUNTIME_NOT_CONNECTED`.
+  function that would. Only `megalodon/role_runtime.py` (stage 4) passes
+  one, and nothing calls that module. With the fence patched out in a test
+  and no such function, the result is `ROLE_RUNTIME_NOT_CONNECTED`.
 - A packet is at most 4,096 bytes: a fixed preamble, a fixed question and the
   material as one line of JSON, so words in the material cannot start a new
   line of the prompt.
@@ -286,32 +289,71 @@ Code: `megalodon/role_uses.py`, the `use` operation of `megalodon ai` in
 
 ## Stage 4: the fence
 
-Stages 1 to 3 leave `megalodon/local_model_runtime.py` untouched. Real
-answers need the fence replaced, and the existing documents already say what
-that takes: provenance for the model bytes, loaded-byte verification, the
-signed seven-category adversarial corpus, independent review and owner
-acceptance.
+**Binding checks built. Fence not replaced. No binding recorded.**
+`megalodon/local_model_runtime.py` is unchanged and still returns
+`OWNER_MODEL_BINDING_NOT_RECORDED` for every call. Real answers still need
+what the existing documents say: provenance for the model bytes, loaded-byte
+verification, the signed seven-category adversarial corpus, independent
+review and owner acceptance.
 
-If the owner decides to go ahead, this is the shape proposed:
+What this stage built, so that a later change has only the decision left:
 
-- **A binding per role, not one global switch.** A binding names one role,
-  one adapter, one artifact digest, one prompt and schema version, and the
-  evidence records it was accepted on.
-- **Recorded by the owner, in the repository.** A binding is a reviewed file
-  under `config/model-bindings/`, with its digest pinned in code as the
-  unbound record is today. Setup, environment variables and local edits
-  cannot create one.
-- **Checked on every call.** The adapter, the reported model and the artifact
-  digest must match the binding, or the call is refused with a fixed reason.
-- **Narrow first.** The first binding should be one role (Explain), one
-  adapter with byte identity (`ollama` or `llama-cpp`) and one model.
+- **A binding per role, not one global switch.**
+  `megalodon/model_bindings.py` defines the record: one role, one adapter,
+  the model name and its digest, the prompt version, the answer schema, and
+  the SHA-256 of five evidence records in a fixed order (provenance, loaded
+  bytes, adversarial corpus, independent review, owner acceptance).
+- **Recorded by the owner, in the repository.** The recorded state is
+  `config/model-bindings/roles.unbound.json`: all three roles `UNBOUND`. Its
+  digest is pinned in code. A bound role would be a reviewed file
+  `config/model-bindings/<role>.bound.json` and the same record in the
+  `BOUND` tuple in code; a test requires the two to match. `BOUND` is empty.
+  The module reads no file at run time, so Setup, environment variables and
+  local edits cannot create a binding.
+- **Checked on every call.** `model_bindings.admit()` first asks the fence.
+  With the fence patched out in a test, it then requires the adapter, the
+  model name, the digest, the prompt version and the answer schema of this
+  call to equal the role's record, and returns a fixed reason otherwise:
+  `ROLE_BINDING_NOT_RECORDED`, `ROLE_BINDING_INVALID`,
+  `BINDING_ADAPTER_MISMATCH`, `BINDING_MODEL_MISMATCH`,
+  `BINDING_DIGEST_MISMATCH` or `BINDING_VERSION_MISMATCH`.
+- **Narrow first.** Only `ollama` can be named in a record, because only its
+  saved digest identifies the model's bytes. A record that names `llama-cpp`
+  or `openai-local` is refused as invalid.
+- **The role call.** `megalodon/role_runtime.py` joins a stage 3 use to the
+  existing Ollama path, with the role's saved model in place of the single
+  saved model. That path rechecks the fence, the listener and the model's
+  digest, and allows one generation at a time. Nothing in the product calls
+  `role_runtime` yet; a test keeps that true.
 
-This stage also has to connect a role to a runtime call: stage 3 left that
-out on purpose, and its reply checks have never seen a real model's output.
+Check a candidate record offline. This reads one file and grants nothing:
 
-This stage rewrites a hash-pinned module and the documented rule that there
-is "deliberately no BOUND path". It should be its own reviewed change, with
-its own security review, and is not part of stages 1 to 3.
+```bash
+python3 tools/role_binding.py validate config/model-bindings/roles.unbound.json
+```
+
+What is still held, in order:
+
+1. `megalodon/role_uses.py` asks the fence and stops.
+2. `megalodon/model_bindings.py` asks the fence again, then finds no record.
+3. `megalodon/ai_provider.py` asks the fence a third time before any request.
+
+Limits of this stage:
+
+- Nothing here has run against a model. The role call has been tested only
+  with the provider function replaced by a stand-in.
+- The record's evidence entries are digests only. Nothing checks that a
+  digest belongs to a real evidence file, or that the evidence is good.
+  That judgement is the owner's.
+- `llama-cpp` has no byte identity yet, so it cannot be bound (decision 2
+  below).
+- `megalodon ai use` still reads no settings and makes no role call.
+
+What remains for a later, separately reviewed change: replace the fence in
+the hash-pinned module, record the first binding in both places, call
+`role_runtime.ask` from one entry point, and run the bound model on the
+stage 3 answer key. That change rewrites the documented rule that there is
+"deliberately no BOUND path" and needs its own security review.
 
 ## Decisions for the owner
 
@@ -324,8 +366,8 @@ its own security review, and is not part of stages 1 to 3.
    been measured, and which other families should join, on which machines?
 4. Stage 2 built per-role selection. Which roles should a first bound model
    serve?
-5. Is stage 4 in scope for this release line, or do stages 1 to 3 ship
-   behind the fence first?
+5. Stage 4's checks are built behind the fence. Is replacing the fence in
+   scope for this release line?
 
 ## What this page does not claim
 
