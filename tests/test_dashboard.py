@@ -502,6 +502,8 @@ def test_dashboard_ui_has_accessible_read_only_states():
         ("activity-globe-file", ".csv,text/csv", False),
         ("file-inspection-input", None, True),
         ("ki-abb-file", ".json,application/json", False),
+        ("ki-atlas-eurepoc-file", ".csv,text/csv", False),
+        ("ki-atlas-file", ".json,application/json", False),
         ("ki-cisco-file", ".csv,text/csv", False),
         ("ki-ms-file", ".json,application/json", False),
         ("ki-usn-file", ".json,application/json", False),

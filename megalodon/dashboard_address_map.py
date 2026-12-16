@@ -101,6 +101,7 @@ MAP_PAGE = '''<!doctype html><html lang="en"><head><meta charset="utf-8">
 ASSETS = {'maplibre-gl.mjs':'text/javascript; charset=utf-8', 'maplibre-gl-worker.mjs':'text/javascript; charset=utf-8',
           'maplibre-gl.css':'text/css; charset=utf-8', 'viewer.mjs':'text/javascript; charset=utf-8',
           'geometry.mjs':'text/javascript; charset=utf-8', 'viewer.css':'text/css; charset=utf-8',
+          'incident-viewer.mjs':'text/javascript; charset=utf-8', 'incident-viewer.css':'text/css; charset=utf-8',
           'land.geojson':'application/geo+json', 'countries.geojson':'application/geo+json', 'states.geojson':'application/geo+json',
           'LICENSE.txt':'text/plain; charset=utf-8', 'manifest.json':'application/json'}
 PACKED = frozenset({'maplibre-gl.mjs','maplibre-gl-worker.mjs','maplibre-gl.css',
