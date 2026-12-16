@@ -15,11 +15,16 @@ The HUD's **Review activity** link opens Findings. Each review answers **What
 happened**, **Why it matters**, and **What you can do**. Measurements, source
 references, alternative explanations and missing information are under Details.
 
-In **Search the local security library**, enter an ATT&CK technique ID such
-as `T1046` or `T1071.004` by itself for an exact lookup. Case and surrounding
-spaces do not matter. A missing ID returns no results, even if other entries
-mention it. The search uses the active index while it is available. An older
-index can differ from the bundled starter. Use words to search titles and excerpts.
+In **Search the local security library**, enter a CVE ID or an ATT&CK
+technique ID such as `T1046` or `T1071.004` by itself for an exact lookup.
+Case and surrounding spaces do not matter. Use words to search titles and excerpts.
+
+A CVE lookup checks the CISA Known Exploited Vulnerabilities (KEV) records
+in the active library. Only a unique matching ID counts. A mention in another
+entry does not count. The bundled starter is a subset and serves as fallback
+if the active index cannot be read. A missing ID does not trigger fallback.
+Check **Sources, freshness and licenses** for coverage. A match alone cannot
+establish whether your computer is affected, and a missing result cannot clear it.
 
 Reference results belong to the submitted search. Editing the query clears its
 old results, and an older response or error cannot replace a newer search.

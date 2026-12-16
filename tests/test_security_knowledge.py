@@ -75,6 +75,52 @@ def test_technique_lookup_does_not_mix_sources_or_generations(library):
     assert not library.fallback and library.path.read_bytes() == before
 
 
+def test_cve_search_resolves_each_bundled_kev_record_even_in_fallback(library):
+    records = [row for row in library.seed['entries'] if row['source'] == 'kev']
+    assert records
+    for fallback in (False, True):
+        if fallback:
+            damage_active(library)
+        for row in records:
+            hits = library.search('  ' + row['identifier'].lower() + '  ', limit=1)
+            assert [hit['id'] for hit in hits] == [row['id']]
+            assert hits[0]['context_only'] is True
+        assert library.fallback is fallback
+
+
+def test_cve_search_uses_only_the_serving_kev_identity(library):
+    original = next(row for row in library.seed['entries'] if row['source'] == 'kev')
+    code = original['identifier']
+    other = dict(original, source='atlas', edition='sample', id=f'atlas@sample:{code}')
+    replacement = 'CVE-0000-12345678'
+    mention = dict(original, edition='sample', id=f'kev@sample:{replacement}',
+                   identifier=replacement, text=f'Crossreference {code}')
+    library._activate(library._build([other, mention], library.seed['sources'], {}))
+    before = library.path.read_bytes()
+    assert library.search(code) == []
+    assert [hit['id'] for hit in library.search(replacement)] == [mention['id']]
+    assert library.search('Crossreference')[0]['id'] == mention['id']
+    assert not library.fallback and library.path.read_bytes() == before
+
+    library.action({'action': 'rollback'})
+    assert [hit['id'] for hit in library.search(code)] == [original['id']]
+    assert library.search(replacement) == []
+
+
+def test_cve_search_refuses_ambiguous_editions_even_with_limit_one(library):
+    row = next(row for row in library.seed['entries'] if row['source'] == 'kev')
+    duplicate = dict(row, edition='other', id='kev@other:' + row['identifier'],
+                     text=row['identifier'])
+    library._activate(library._build([row, duplicate], library.seed['sources'], {}))
+    assert library.search(row['identifier'], limit=1) == []
+    assert not library.fallback
+
+    damage_active(library)
+    library.seed['entries'].append(duplicate)
+    assert library.search(row['identifier'], limit=1) == []
+    assert library.fallback
+
+
 def test_query_is_data_not_sql_or_fts_program(library):
     library.search('" OR * DROP TABLE documents; --')
     assert library.snapshot()['entries'] >= 150
