@@ -4,6 +4,7 @@ Importing this module only composes local HTML/CSS/JavaScript. Evidence, model
 review and response authority remain with the separately guarded APIs.
 """
 
+from .dashboard_intrusion import INTRUSION_CSS, INTRUSION_HTML, INTRUSION_JS
 from .dashboard_operations import _take
 
 
@@ -19,6 +20,7 @@ FINDINGS_HTML = r'''
 </form></details>
 <div class="fw-status-line"><div id="fw-status" class="fw-status" role="status" aria-live="polite">Reading retained findings…</div><details class="fw-scope-details"><summary>Range &amp; coverage</summary><p id="fw-window"></p><ul id="fw-coverage"></ul><p>Returned observations only. Unavailable sources and intervals remain unknown.</p></details></div>
 
+''' + INTRUSION_HTML + r'''
 <section id="fw-brief" aria-label="Findings on this page" hidden>
   <div class="fw-brief-copy">
     <div role="status" aria-atomic="true">
@@ -95,7 +97,7 @@ def compose_findings(html: str) -> str:
     return html.replace('href="#pattern-reviews">Review activity', 'href="#room-findings-title">Review activity')
 
 
-FINDINGS_CSS = r'''
+FINDINGS_CSS = INTRUSION_CSS + r'''
 
 /* Scoped studio styling wins over shared button hover and reduced-motion rules. */
 body:has(#workspace-findings:not([hidden])) .room-chrome{display:none}
@@ -321,6 +323,11 @@ FINDINGS_JS = r'''
    if(absolute<1000000n)return `${sign}${absolute/1000n}.${String(absolute%1000n).padStart(3,'0')} ms`;
    return `${sign}${absolute/1000000n}.${String(absolute%1000000n).padStart(6,'0')} s`;
  }
+ function orderedPackets(anchor,view){
+   return [...view.records,anchor].sort((a,b)=>
+     roomPacketTimeKey(a.observed_at).localeCompare(roomPacketTimeKey(b.observed_at))
+     ||(BigInt(a.id)<BigInt(b.id)?-1:BigInt(a.id)>BigInt(b.id)?1:0));
+ }
  function conversation(detail,key,changed){
    const anchor=detail?.linked_packet,view=detail?.conversation,panel=el('fw-conversation');
    if(changed||!view)panel.open=false;
@@ -348,8 +355,7 @@ FINDINGS_JS = r'''
    const limited=view.truncated?' Only the nearest 12 matching packets on each side are shown.':'';
    const status=anchor.run_status==='running'?' This recording is still running.':` Ingestion outcome: ${roomPacketOutcome(anchor)}.`;
    coverage.textContent=`Interface ${view.interface} · one recording run · up to 15 seconds before and after the linked packet.${status}${limited} ${coverageNote} Matching endpoints can include more than one exchange.`;
-   const order=(a,b)=>roomPacketTimeKey(a.observed_at).localeCompare(roomPacketTimeKey(b.observed_at))||Number(a.id)-Number(b.id);
-   const records=[...view.records,{...anchor,direction:'forward'}].sort(order);
+   const records=orderedPackets({...anchor,direction:'forward'},view);
    list.replaceChildren(...records.map(row=>{
      const linked=row.id===anchor.id;
      const direction=row.direction==='reverse'?'Destination to source':'Source to destination';
@@ -411,7 +417,7 @@ FINDINGS_JS = r'''
    if(v){
      // Include only the boundaries of the returned sequence, and the anchor
      // above. The existing conversation disclosure owns the detailed list.
-     const rows=[p,...v.records].sort((a,b)=>investigationTimeKey(a.observed_at).localeCompare(investigationTimeKey(b.observed_at))||(BigInt(a.id)<BigInt(b.id)?-1:BigInt(a.id)>BigInt(b.id)?1:0));
+     const rows=orderedPackets(p,v);
      const first=rows[0],last=rows[rows.length-1];
      if(first.id!==p.id)milestones.push({kind:'neighbor',at:first.observed_at,label:'Earliest returned packet',description:'Record '+first.id});
      if(last.id!==p.id&&last.id!==first.id)milestones.push({kind:'neighbor',at:last.observed_at,label:'Latest returned packet',description:'Record '+last.id});
@@ -463,7 +469,8 @@ FINDINGS_JS = r'''
    }else status.textContent=({no_match:'No mapped reference returned from the local library.',not_mapped:'This finding has no supported rule-to-reference mapping.',unavailable:'Local knowledge context unavailable.'}[ref?.state]||'No local knowledge context supplied by this view.');
    assessment.textContent=`Operator assessment: ${assessmentLabel(d.finding.review_state)}. This does not authorize an action.`;
  }
- function controls(){evidenceAssistant();reviewHistoryStatus();el('fw-return-packet').hidden=!S.packetHandoff;el('fw-return-packet').disabled=S.pending;linkedPacket();evidenceContext();investigationTimeline();const okay=Boolean(canAct()),busy=S.feed?.job.state==='running';const ask=el('fw-analyze'),blocked=reviewBlock()!==null;
+''' + INTRUSION_JS + r'''
+ function controls(){intrusion();evidenceAssistant();reviewHistoryStatus();el('fw-return-packet').hidden=!S.packetHandoff;el('fw-return-packet').disabled=S.pending;linkedPacket();evidenceContext();investigationTimeline();const okay=Boolean(canAct()),busy=S.feed?.job.state==='running';const ask=el('fw-analyze'),blocked=reviewBlock()!==null;
    if(blocked&&document.activeElement===ask)el('fw-ai-title').focus({preventScroll:true});
    ask.disabled=!okay||busy||blocked;
    ask.hidden=blocked;
