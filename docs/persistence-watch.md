@@ -413,7 +413,12 @@ and shared files are refused. Nothing on the system is changed or removed.
   not followed.
 * **Updates change things.** Package updates change units, PAM files and
   setuid programs too. Review the report, then run `accept`.
-* **Folder coverage.** Files are hashed up to 4 MiB. The setuid scan stops
+* **Folder coverage.** Each file's first 4 MiB is read for signs and keys,
+  and the file is hashed up to 256 MiB, so a line added past 4 MiB is still a
+  change; past 256 MiB the size is compared too. A file longer than 4 MiB is
+  listed under `gaps` with how many bytes were not read for signs: padding a
+  crontab past the limit hides a line from the signs, not from the check
+  (the same lesson as ARTEX #1605, 2026-12-16). The setuid scan stops
   after 400,000 files and says so. In one location, such as `/etc/cron.d/*`,
   only the first 2,000 entries by name are read; a location with more is
   listed under `gaps` with how many it held, since an entry added after the

@@ -112,7 +112,10 @@ A new one in an upload folder is reported as `SCRIPT_IN_UPLOAD_FOLDER`.
 * ASP `eval(Request...)`, `Execute(Request...)` or `Process.Start(...Request...)`.
 
 These are looked for in each new, changed or baselined file, in its first
-2 MiB.
+2 MiB. A longer file records how many bytes were not searched
+(`indicators_unread_bytes`), and the check lists a gap naming how many files
+were searched only in part, so padding a script past 2 MiB is not reported as
+a clean file.
 
 ## Response
 

@@ -147,7 +147,9 @@ def _classify(path, head):
 
 
 def _hash_and_match(fd, size):
-    digest, read, tail, matches = hashlib.sha256(), 0, b'', set()
+    """(sha256 or None past MAX_HASH, indicators, bytes not checked for indicators). Only the first
+    MAX_PATTERN_READ bytes are matched: what follows is counted, so a clean result says how much it covered."""
+    digest, read, tail, matches, matched = hashlib.sha256(), 0, b'', set(), 0
     while read < min(size, MAX_HASH):
         chunk = os.read(fd, min(1 << 20, MAX_HASH - read))
         if not chunk:
@@ -159,8 +161,15 @@ def _hash_and_match(fd, size):
                 if pattern.search(text):
                     matches.add(label)
             tail = chunk[-512:]
+            matched += len(chunk)
         read += len(chunk)
-    return (digest.hexdigest() if read >= size else None), sorted(matches)
+    return (digest.hexdigest() if read >= size else None), sorted(matches), max(0, size - matched)
+
+
+def _unmatched(entry, unmatched):
+    if unmatched:
+        entry['indicators_unread_bytes'] = unmatched
+    return entry
 
 
 def _link(path):
@@ -186,10 +195,10 @@ def _link(path):
     except OSError:
         return entry
     try:
-        entry['sha256'], entry['indicators'] = _hash_and_match(fd, info.st_size)
+        entry['sha256'], entry['indicators'], unmatched = _hash_and_match(fd, info.st_size)
     finally:
         os.close(fd)
-    return entry
+    return _unmatched(entry, unmatched)
 
 
 def examine(path, info=None):
@@ -217,11 +226,11 @@ def examine(path, info=None):
         kind = _classify(path, _read_ends(fd, info.st_size))
         if kind is None:
             return None
-        digest, indicators = _hash_and_match(fd, info.st_size)
+        digest, indicators, unmatched = _hash_and_match(fd, info.st_size)
     finally:
         os.close(fd)
-    return dict(kind=kind, size=info.st_size, sha256=digest, mtime_ns=info.st_mtime_ns,
-                mode=oct(stat.S_IMODE(info.st_mode)), uid=info.st_uid, indicators=indicators)
+    return _unmatched(dict(kind=kind, size=info.st_size, sha256=digest, mtime_ns=info.st_mtime_ns,
+                           mode=oct(stat.S_IMODE(info.st_mode)), uid=info.st_uid, indicators=indicators), unmatched)
 
 
 def snapshot(web_roots=None):
@@ -266,6 +275,12 @@ def snapshot(web_roots=None):
     if folders:
         gaps.append(f'{folders} link{"s" * (folders != 1)} to folders {"was" if folders == 1 else "were"} recorded '
                     f'but not followed; {"its" if folders == 1 else "their"} contents are not checked')
+    partial = sum(1 for f in files.values() if f.get('indicators_unread_bytes'))
+    if partial:
+        # ARTEX #1605: a part that was not read must not read like a clean one.
+        gaps.append(f'{partial} file{"s" * (partial != 1)} {"was" if partial == 1 else "were"} checked for code '
+                    f'patterns only in {"its" if partial == 1 else "their"} first {MAX_PATTERN_READ >> 20} MiB; '
+                    'the rest was hashed but not searched')
     unreadable = sum(1 for f in files.values() if f.get('unreadable'))
     if unreadable:
         gaps.append(f'{unreadable} script{"s" * (unreadable != 1)} could not be read; run as root or as the web '

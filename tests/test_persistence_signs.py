@@ -466,3 +466,29 @@ def test_a_long_rule_line_of_many_keys_is_read_in_one_pass():
     found = pw._signs(line, "init", "/etc/udev/rules.d/99-long.rules")
     assert time.monotonic() - started < 5
     assert found == [dict(sign="runs_from_temporary", line=1)]
+
+
+def test_a_file_read_only_in_part_lists_a_gap_and_a_change_past_it_is_seen(machine, monkeypatch):
+    # ARTEX #1605: a part that was not read must not read like a clean one.
+    root, _home, options, _manifest = machine
+    monkeypatch.setattr(pw, "MAX_FILE_BYTES", 4096)
+    monkeypatch.setattr(pw, "MAX_HASH_BYTES", 8192)
+    padding = ("#" * 63 + "\n") * 64  # exactly MAX_FILE_BYTES of comments
+    put(root / "etc/cron.d/padded", padding + "* * * * * root /tmp/.x/run\n")
+    put(root / "etc/cron.d/fits", padding)
+    put(root / "etc/cron.d/large", padding * 3)
+    state = pw.snapshot(**options)
+    entry = state["entries"]["cron:/etc/cron.d/padded"]
+    assert "signs" not in entry and entry["unread_bytes"] == len("* * * * * root /tmp/.x/run\n")
+    gaps = {gap["location"]: gap for gap in state["gaps"] if gap["category"] == "cron"}
+    assert set(gaps) == {"/etc/cron.d/padded", "/etc/cron.d/large"}
+    assert gaps["/etc/cron.d/padded"]["reason"].endswith("27 bytes after it were not")
+    assert "unread_bytes" not in state["entries"]["cron:/etc/cron.d/fits"]
+    assert state["entries"]["cron:/etc/cron.d/large"]["unhashed_bytes"] == 4096
+    # A line added past what was read changes the hash; past what was hashed, the size.
+    with open(root / "etc/cron.d/fits", "a") as stream:
+        stream.write("* * * * * root /usr/bin/true\n")
+    with open(root / "etc/cron.d/large", "a") as stream:
+        stream.write("# more\n")
+    changed = {f["location"]: f["detail"]["changed"] for f in pw.compare(state, pw.snapshot(**options))}
+    assert changed == {"/etc/cron.d/fits": ["sha256"], "/etc/cron.d/large": ["size"]}
