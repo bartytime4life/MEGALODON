@@ -57,6 +57,8 @@ FIRST_PARTY_DATA = frozenset({
     "megalodon/assets/yara-runtime.json",
     "megalodon/assets/address-map/manifest.json",
     "megalodon/assets/address-map/geometry.mjs",
+    "megalodon/assets/address-map/incident-viewer.css",
+    "megalodon/assets/address-map/incident-viewer.mjs",
     "megalodon/assets/address-map/viewer.css",
     "megalodon/assets/address-map/viewer.mjs",
 })

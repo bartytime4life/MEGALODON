@@ -616,6 +616,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
             from .dashboard_address_map import MAP_PAGE
             self._send(200, 'text/html; charset=utf-8', MAP_PAGE, map_document=True)
             return
+        if route.path == '/incident-map' and not route.query:
+            from .dashboard_incident_atlas import MAP_PAGE as INCIDENT_MAP_PAGE
+            self._send(200, 'text/html; charset=utf-8', INCIDENT_MAP_PAGE, map_document=True)
+            return
         if route.path.startswith('/assets/address-map/') and not route.query:
             from .dashboard_address_map import asset
             try:

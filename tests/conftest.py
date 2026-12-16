@@ -256,3 +256,33 @@ def json_past_limit():
             return text
     pytest.skip("json.loads reads [...] nested 200,000 deep on this Python")
 
+
+@pytest.fixture
+def tester_storage_ancestry(request, installer_fixture_ancestry):
+    """Extend the opt-in installer fixture to the tester's descriptor walk from /."""
+    if not request.config.getoption('--synthetic-installer-ancestry'):
+        yield
+        return
+
+    # The installer fixture has already checked the private pytest leaf.
+    # Use real OS metadata here, independent of its Path.lstat simulation.
+    fixture = request.getfixturevalue('tmp_path')
+    ancestors = set()
+    for parent in fixture.parents:
+        info = os.stat(parent, follow_symlinks=False)
+        if stat.S_ISDIR(info.st_mode) and info.st_uid not in {0, os.geteuid()}:
+            ancestors.add((info.st_dev, info.st_ino, info.st_uid))
+
+    real_fstat = os.fstat
+
+    def observe(fd):
+        actual = real_fstat(fd)
+        if (stat.S_ISDIR(actual.st_mode)
+                and (actual.st_dev, actual.st_ino, actual.st_uid) in ancestors):
+            return _FixtureAncestorStat(actual)
+        return actual
+
+    with pytest.MonkeyPatch.context() as patch:
+        if ancestors:
+            patch.setattr(os, 'fstat', observe)
+        yield
