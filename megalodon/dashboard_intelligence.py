@@ -53,6 +53,17 @@ INTEL_HTML = '''
 <section class="workspace-view" id="workspace-intel" role="tabpanel" aria-labelledby="workspace-tab-intel" hidden>
  <div class="storage-panel">
   <p class="eyebrow">INTEL / OFFLINE REVIEW</p>
+  <h2>Defensive readiness</h2>
+  <p>Local patch status unknown. Compare supplier guidance with installed versions before deciding whether a fix applies.</p>
+  <ul id="ki-readiness">
+   <li><a href="#osquery-title">Package inventory</a>Check the saved DEB count and time. Versions are unavailable here.</li>
+   <li><a href="#ki-ubuntu">Ubuntu notices</a><span id="ki-usn-readiness">No notice preview.</span></li>
+   <li><a href="#ki-abb">ABB guidance</a><span id="ki-abb-readiness">No advisory preview.</span></li>
+   <li><a href="#ops-sensor-coverage">Sensor coverage</a>Check observation times and gaps.</li>
+   <li><a href="#fw-desk">Incident investigation</a>Choose a finding to review its evidence and timeline.</li>
+  </ul>
+ </div>
+ <div class="storage-panel">
   <h2>Source directory</h2>
   <p>Links open external sites in a new tab. Check the publisher for current information.
   Pins last until you reload. Nothing is monitored or installed.</p>
@@ -68,7 +79,7 @@ INTEL_HTML = '''
  </div>
 ''' + ABB_HTML + '''
  <div class="storage-panel">
-  <h2>Ubuntu security updates · supplier notices</h2>
+  <h2 id="ki-ubuntu">Ubuntu security updates · supplier notices</h2>
   <p>Select two files in sequence to compare published package rows by notice ID. The second file may be older.
   An absent notice does not imply withdrawal. Clear notices or reload to forget both selections.</p>
   <p>Open <a href="https://ubuntu.com/security/notices.json?limit=10" target="_blank" rel="noopener noreferrer">Canonical’s latest 10 notices (JSON)</a>, save the page as JSON and select it here. The link opens an external site.</p>
@@ -97,11 +108,11 @@ KNOWLEDGE_CSS = '''
 .ki-strip{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 16px;border:1px solid #31515c;border-radius:8px;margin-bottom:12px;background:#0c222b}
 .ki-settings{display:grid;gap:12px;margin:20px 0}.ki-setup .ki-settings label{display:flex;flex-direction:row;align-items:center;gap:12px;max-width:80ch}.ki-setup .ki-settings input{margin:0;padding:0;width:18px;height:18px;min-height:18px;flex:none}
 #workspace-intel .storage-panel{max-width:76rem;margin:1rem auto;overflow-wrap:anywhere}
-#ki-directory ul{list-style:none;padding:0;display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))}
-#ki-directory li{padding:1rem;border-radius:10px;border:1px solid #375661;background:#0d2530}
+#ki-readiness,#ki-directory ul{list-style:none;padding:0;display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))}
+#ki-readiness li,#ki-directory li{padding:1rem;border-radius:10px;border:1px solid #375661;background:#0d2530}
 #ki-directory li:has(:checked){border-color:#86e4cf}
 #ki-directory small{display:block;color:#b3cad4}
-#ki-directory a{display:block;margin:.5rem 0;color:#86e4cf}
+#ki-readiness a,#ki-directory a{display:block;margin:.5rem 0;color:#86e4cf}
 #ki-directory .ki-actions{align-items:center}
 #ki-directory input[type=checkbox]{min-width:0;width:1.1rem;height:1.1rem;flex:none;vertical-align:middle}
 #ki-directory input[type=search]{max-width:100%;min-width:0}
@@ -266,6 +277,7 @@ KNOWLEDGE_JS = r'''
  function resetNotices(){
    ++usnRevision;
    selection=[];
+   el('ki-usn-readiness').textContent='No notice preview.';
    resetComparison();
    usnFilter.value='';
    usnFilter.disabled=true;
@@ -334,6 +346,8 @@ KNOWLEDGE_JS = r'''
      resetComparison();
      usnFilter.disabled=false;
      renderNotices();
+     const total=cards.reduce((sum,item)=>sum+item.lines.length,0);
+     el('ki-usn-readiness').textContent='Selected file · Notices: '+cards.length+' · Published package rows: '+total;
    }catch{
      if(revision===usnRevision)usnStatus.textContent='Cannot preview this file. Select a valid Ubuntu notices JSON page with 1–10 notices, up to 2 MiB.';
    }

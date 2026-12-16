@@ -133,7 +133,9 @@ async function test() {
   const later=page(a);
   later.feed.updated=date(18);
   await select(later);
+  const readiness=get('ki-abb-readiness');
   await select(advisory);
+  assert.match(readiness.textContent,/Vendor fix labels: 2\. Applicability unknown/);
   assert.match(status.textContent,/18:00:00Z.*1 advisory.*0 revised.*Previous index.*16:00:00Z.*1 difference\./);
   assert.match(get('ki-abb-page').textContent,/across both files/);
   assert.match(panel.textContent,/Vendor fix × 2.*Workaround × 1.*Mitigation × 1.*None available × 1.*No fix planned × 1/);
@@ -145,7 +147,13 @@ async function test() {
   await select({document:{...doc,tracking:{...doc.tracking,id:'XX01'}}});
   assert.match(panel.textContent,/ID absent/);
   assert.doesNotMatch(panel.textContent,/Vendor fix/);
+  assert.match(readiness.textContent,/Vendor fix labels: 0/);
+  await select(advisory);
+  await select(page(a));
+  assert.equal(readiness.textContent,'No advisory preview.');
+  await select(advisory);
   clear.events.click();
+  assert.equal(readiness.textContent,'No advisory preview.');
   assert.equal(panel.textContent,'');
 
   const tracking = fields=>({document:{...doc,tracking:{...doc.tracking,...fields}}});
@@ -161,6 +169,7 @@ async function test() {
     {...advisory,vulnerabilities:[{remediations:[{category:'constructor',details:'text'}]}]}]){
     await select(advisory);
     await select(bad);
+    assert.equal(readiness.textContent,'No advisory preview.');
     assert.equal(panel.textContent,'');
     assert.match(status.textContent,/history cleared/);
   }

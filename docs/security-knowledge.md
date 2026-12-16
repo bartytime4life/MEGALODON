@@ -44,6 +44,14 @@ it does not train model weights. Background analysis proposes only. Inventory
 refresh, file scanning and containment use the existing operator-reviewed
 defense routes. Model text never becomes a command.
 
+## Review defensive readiness
+
+Start in **INTEL → Defensive readiness**. Package inventory opens the saved osquery DEB count and observation time when available. A count cannot identify installed versions. Use a separate, trusted inventory to check the product, release and version against the publisher’s guidance. Local patch status stays unknown here.
+
+Ubuntu totals cover the entire selected page, even when the list is filtered. ABB counts vendor fix labels in one selected advisory. Repeated labels can cover different products. Zero means the file supplied no such labels. Selecting an index replaces the advisory preview. Clearing or rejecting a file removes that supplier’s totals.
+
+Open **Sensor coverage** to check for gaps, then **Incident investigation** to review a finding on its own evidence. The links do not correlate findings with notices or start a scan, update or block.
+
 ## Find publisher updates in INTEL
 
 Search the built-in directory by publisher or category. Pin frequently used
