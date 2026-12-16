@@ -60,6 +60,45 @@ class Replay:
         require(0 <= reserve <= 32 * 1024**2)
 
 
+def verify_conversations(db, memory, source_id, batch_size):
+    """Recompute the exact summary fields independently in bounded source batches."""
+    from datetime import datetime, timezone
+
+    from megalodon.packet_compaction import BUCKET_SECONDS
+
+    fields = ("interface", "src_ip", "dst_ip", "protocol", "src_port", "dst_port")
+    rows = iter(memory.execute("SELECT observed_at,data FROM records "
+                               "WHERE source='packet-conversation-summary' ORDER BY id"))
+    events = db.execute("SELECT id,observed_at,interface,src_ip,dst_ip,protocol,src_port,dst_port,byte_count "
+                        "FROM events ORDER BY id")
+    while batch := events.fetchmany(batch_size):
+        expected = {}
+        for event in batch:
+            stamp = event["observed_at"]
+            instant = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            require(instant.utcoffset() is not None)
+            seconds = int(instant.timestamp() // BUCKET_SECONDS) * BUCKET_SECONDS
+            bucket = datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000000Z")
+            key = (bucket, *(event[name] for name in fields))
+            if key not in expected:
+                expected[key] = dict(kind="conversation_v1", source_segment=source_id, bucket_start=bucket,
+                                     first_at=stamp, last_at=stamp, first_event_id=event["id"],
+                                     packet_count=0, byte_count=0, **{name: event[name] for name in fields})
+            group = expected[key]
+            group["first_at"] = min(group["first_at"], stamp)
+            group["last_at"] = max(group["last_at"], stamp)
+            group["last_event_id"] = event["id"]
+            group["packet_count"] += 1
+            group["byte_count"] += event["byte_count"]
+        for group in expected.values():
+            row = next(rows, None)
+            if (row is None or row[0] != group["first_at"]
+                    or json.dumps(json.loads(row[1]), sort_keys=True) != json.dumps(group, sort_keys=True)):
+                raise ValueError("Conversation mismatch")
+    if next(rows, None) is not None:
+        raise ValueError("Conversation mismatch")
+
+
 def replay(source, db, size):
     from megalodon import packet_compaction as pc, evidence_storage as evidence
 
@@ -94,6 +133,7 @@ def replay(source, db, size):
         else:
             raise ValueError("Step limit")
         evidence.EvidenceStorage._check_compact_source(lab, source)
+        verify_conversations(db, memory, source["id"], pc.EVENT_BATCH)
         progress = pc._read_checkpoint(lab, lab.target)
         require(progress["processed_bytes"] == total and progress["processed_count"] == count)
         groups = memory.execute("SELECT count(*) FROM records WHERE source='packet-conversation-summary'").fetchone()[0]
@@ -161,7 +201,7 @@ def main():
         receipt.update(package_sha256=digest, source_id=sys.argv[1], stage="Protected source and in-memory verification")
         metrics = preview(tester, sys.argv[1])
         tester.desktop_identity(digest, version)
-        receipt.update(result="PREVIEW_ONLY", stage="Memory copy discarded", metrics=metrics)
+        receipt.update(result="PREVIEW_ONLY", conversations_verified=True, stage="Memory copy discarded", metrics=metrics)
     except Exception as exc:
         receipt["error"] = type(exc).__name__
     print(json.dumps(receipt, indent=2))
