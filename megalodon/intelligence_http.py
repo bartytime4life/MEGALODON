@@ -19,6 +19,8 @@ def read(handler, route):
         if any(len(v)!=1 for v in query.values()):raise ValueError('Duplicate query')
         if route.path=='/api/knowledge/search' and set(query)=={'q'}:
             value=dict(results=provider.search(query['q'][0]))
+        elif route.path == '/api/knowledge' and route.query == 'view=news':
+            value = dict(provider.news.snapshot(), token=provider.token)
         elif route.path == '/api/knowledge' and route.query == 'view=kev':
             try:
                 value = provider.kev_index()

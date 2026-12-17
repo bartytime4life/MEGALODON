@@ -4,6 +4,7 @@ from html import escape
 
 from .dashboard_abb import ABB_CSS, ABB_HTML, ABB_JS
 from .dashboard_incident_atlas import ATLAS_CSS, ATLAS_HTML, ATLAS_JS
+from .dashboard_news import NEWS_CSS, NEWS_HTML, NEWS_JS
 from .dashboard_publishers import TIMELINE_CSS, TIMELINE_HTML, TIMELINE_JS
 
 
@@ -23,6 +24,9 @@ KNOWLEDGE_HTML = '''
 
 # Only these built-in destinations can appear in the directory.
 INTEL_SOURCES = (
+    ("Security advisories", "CISA advisories", "https://www.cisa.gov/news-events/cybersecurity-advisories"),
+    ("Security advisories", "NCSC UK", "https://www.ncsc.gov.uk/"),
+    ("Security advisories", "CERT-EU", "https://www.cert.europa.eu/"),
     ("Patch notices", "Ubuntu", "https://ubuntu.com/security/notices"),
     ("Patch notices", "Windows release health", "https://learn.microsoft.com/en-us/windows/release-health/"),
     ("Patch notices", "Apple security releases", "https://support.apple.com/en-us/100100"),
@@ -69,7 +73,7 @@ INTEL_HTML = '''
    <li><a href="#fw-desk">Incident investigation</a>Choose a finding to review its evidence and timeline.</li>
   </ul>
  </div>
-''' + ATLAS_HTML + '''
+''' + NEWS_HTML + ATLAS_HTML + '''
  <div class="storage-panel">
   <h2>Source directory</h2>
   <p>Links open external sites in a new tab. Check the publisher for current information.
@@ -113,7 +117,7 @@ REVIEWS_HTML = '''
 HUD_HTML = '''<div class="ki-strip" id="ki-hud"><span id="ki-hud-status" role="status">Local analysis · checking</span><a href="#pattern-reviews">Review activity →</a></div>'''
 INSPECTOR_HTML = '''<section class="ki-device" aria-labelledby="ki-device-title"><h4 id="ki-device-title">What this activity means</h4><div id="ki-device-review">Select a device to see its saved reviews.</div></section>'''
 
-KNOWLEDGE_CSS = '''
+KNOWLEDGE_CSS = NEWS_CSS + '''
 .ki-strip{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 16px;border:1px solid #31515c;border-radius:8px;margin-bottom:12px;background:#0c222b}
 .ki-settings{display:grid;gap:12px;margin:20px 0}.ki-setup .ki-settings label{display:flex;flex-direction:row;align-items:center;gap:12px;max-width:80ch}.ki-setup .ki-settings input{margin:0;padding:0;width:18px;height:18px;min-height:18px;flex:none}
 #workspace-intel .storage-panel{max-width:76rem;margin:1rem auto;overflow-wrap:anywhere}
@@ -434,6 +438,7 @@ KNOWLEDGE_JS = r'''
    }
  });
  async function request(path,body,token){const options=body?{method:'POST',headers:{'Content-Type':'application/json','X-Megalodon-Intelligence-Token':token},body:JSON.stringify(body)}:{headers:{'X-Megalodon-Check':'1'}};const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);try{const r=await fetch(path,{...options,signal:controller.signal,credentials:'same-origin',cache:'no-store'});const raw=await r.text();if(raw.length>2097152)throw Error('The local response exceeded its display limit.');const v=JSON.parse(raw);if(!r.ok)throw Error(v.error||'Local analysis is unavailable.');return v;}finally{clearTimeout(timeout);}}
+''' + NEWS_JS + r'''
  function statusPair(k,p){
    const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v),count=v=>Number.isSafeInteger(v)&&v>=0,token=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
    if(!object(k)||k.schema!=='megalodon-knowledge-v1'||!token(k.token)||!['ready','updating','needs_review'].includes(k.state)||!count(k.entries)||!count(k.used_bytes)||!object(k.sources)||typeof k.generation!=='string'||!k.generation||typeof k.enabled!=='boolean'||typeof k.rollback_available!=='boolean'||!object(p)||p.schema!=='megalodon-intelligence-v1'||!token(p.token)||typeof p.enabled!=='boolean'||typeof p.automatic!=='boolean'||!object(p.baseline)||!count(p.baseline.ready_groups)||!count(p.baseline.largest_group_hours)||!count(p.unresolved)||!object(p.job)||!['idle','running','ready','failed','cancelled'].includes(p.job.state)||typeof p.job.message!=='string'||!Array.isArray(p.reviews)||p.reviews.length>64||!Array.isArray(p.gaps)||!p.gaps.every(g=>typeof g==='string')||typeof p.truncated!=='boolean')throw Error('Local status could not be validated. Actions are paused until a successful refresh.');

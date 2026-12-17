@@ -219,3 +219,21 @@ def test_context_http_reads_real_evidence_without_inference_or_review(local_api,
         assert 'no_qualified_records' in json.loads(raw)['coverage']['missing']
     finally:
         service.close();evidence.close()
+
+
+def test_news_read_and_action_stay_inside_existing_authorization(local_api):
+    provider = local_api.provider
+    provider.news = SimpleNamespace(snapshot=lambda: local_api.calls.append('news') or {'rows': []})
+    path = '/api/knowledge?view=news'
+    assert local_api.request('GET', path, omit=['X-Megalodon-Check'])[0] == 403
+    assert local_api.request('GET', path+'&url=untrusted')[0] == 422
+    assert local_api.request('GET', path+'&view=news')[0] == 422
+    assert local_api.request('GET', '/api/knowledge?view=%6eews')[0] == 422
+    assert local_api.request('POST', '/api/knowledge', {'action':'news-check'}, omit=['Origin'])[0] == 403
+    assert local_api.request('POST', '/api/knowledge', {'action':'news-check'},
+                             omit=['X-Megalodon-Intelligence-Token'])[0] == 403
+    assert local_api.calls == []
+    status, raw = local_api.request('GET', path)
+    assert status == 200 and json.loads(raw) == {'rows': [], 'token': provider.token}
+    assert local_api.request('POST', '/api/knowledge', {'action':'news-check'})[0] == 200
+    assert local_api.calls == ['news', {'action':'news-check'}]
