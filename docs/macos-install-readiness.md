@@ -53,6 +53,64 @@ service starts. Lynis is a script and is never run.
   an unsupported executable or a failed check. For example, the dashboard
   may find TShark inside Wireshark while the app checks only Homebrew.
 
+### Prepare ClamAV and AIDE
+
+Use this optional check in a reviewed checkout that contains the new Finder
+launcher. One private setup belongs to one checkout. You can run it without
+opening the sample dashboard. It uses the native Homebrew executables and
+never writes the Homebrew configuration or starts a service.
+
+1. In **MEGALODON.app**, choose **Prepare ClamAV & AIDE**. Review the
+   source first. Select **Prepare** to allow the official ClamAV download
+   and initial AIDE baseline. **Cancel** is the default.
+2. Check the two rows independently. **Signatures verified** and
+   **Baseline matches** indicate that the private checks passed.
+3. Choose **Verify offline** to repeat the tests with existing files.
+   No download or baseline creation occurs. The ordinary version check
+   only reports **Verify offline** when it finds private files. It cannot
+   renew a verification result.
+4. To update signatures, choose **Prepare ClamAV & AIDE** again. An
+   existing AIDE baseline is compared and never replaced. Cancelling an
+   operation can leave completed files in place. Recheck them offline.
+
+| What the app checks | What it leaves alone |
+| --- | --- |
+| [FreshClam](https://docs.clamav.net/manual/Usage/SignatureManagement.html) requests the official main and daily signature databases, about 110 MB in the first trial. The app checks both CVD signatures, requires a daily build between now and 72 hours ago by the Mac clock, enables the scanner’s three-day age check and scans one generated ordinary file. | Downloads are a separate maintenance choice. There is no upload of scan targets, background update schedule, live scanner or claim about detection rates. Bytecode signatures are disabled in this check. |
+| [AIDE](https://aide.github.io/doc/) checks private copies of `tools/macos_companion_check.py`, `tools/macos_evaluation_open.py`, `megalodon/cli.py` and `megalodon/dashboard_macos.py`. A one-byte change to one copy must be detected, then the restored copy must match. | No home-directory traversal or system baseline. The first comparison records your chosen source. It cannot establish that the original source or machine was trustworthy. |
+
+**If a check fails**
+
+- **Baseline changed** means the saved baseline and selected source differ.
+  Preserve both, investigate the difference and review the revision. Use a
+  fresh private checkout for a deliberate upgrade. Never replace a baseline
+  just to dismiss a warning.
+- **Verification failed** means the check did not qualify. Confirm the
+  binaries are native, the checkout is private and there is space for
+  signatures. If ClamAV signatures are missing or stale, review the network
+  choice and run Prepare. Respect any updater cooldown. Do not remove files
+  or disable platform protections to bypass a failure.
+- **Not found** or **Unverified** means the app could not run a qualified
+  executable. See [optional tool setup](#set-up-several-optional-apps-together).
+  Each tool can qualify independently.
+
+**Terminal alternative** · From the reviewed checkout with its own
+`.venv`, the first command authorizes the download and private baseline.
+Use only the second command to stay offline. Check each tool's `status`
+for `private_verified`. A successful helper exit alone means it returned
+a report.
+
+```bash
+.venv/bin/python -IB tools/macos_companion_check.py --prepare-private
+```
+
+```bash
+.venv/bin/python -IB tools/macos_companion_check.py --verify-private
+```
+
+Private files live under `.macos-support/` in this checkout. Keep them
+local and out of Git, screenshots and support bundles. Preserve
+`baseline.db` when investigating a change. [Removal instructions](../UNINSTALL.md#macos-core-evaluation).
+
 ### Choose software by task
 
 Reviewed December 13, 2026. These links describe upstream software and package

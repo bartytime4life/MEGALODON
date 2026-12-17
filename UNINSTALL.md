@@ -97,6 +97,11 @@ If you built the [local Finder app](docs/source-evaluation-setup.md#set-up-the-l
 choose **Quit MEGALODON** first. Remove its Dock shortcut and move only that
 checkout's `MEGALODON.app` to the Trash to remove the launcher. This leaves
 the Python environment and independently installed apps in place.
+If you used [private verification](docs/macos-install-readiness.md#prepare-clamav-and-aide),
+pip will also leave `.macos-support/` in that checkout. Keep it for any
+pending baseline review. When retiring that copy, use Finder's **Go to Folder**
+to locate the exact directory and move it to the Trash only if you no longer
+need its baseline and signatures. Other installations are independent.
 
 Close the evaluation, enter its exact reviewed checkout, and verify the
 private interpreter and installed package:

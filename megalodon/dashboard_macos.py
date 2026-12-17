@@ -19,7 +19,7 @@ CATALOG = (
     ("osquery", "osquery", "Reports system inventory. It does not enable Linux host watches.", "https://github.com/osquery/osquery/releases/latest"),
     ("nmap", "Nmap", "No Mac inventory operation is enabled. Skip for the core evaluation.", "https://nmap.org/download"),
     ("lynis", "Lynis", "Reviews system configuration independently. Linux hardening checks remain unavailable.", "https://cisofy.com/lynis/"),
-    ("aide", "AIDE", "Compares files against a baseline. Mac baseline management is unavailable here.", "https://aide.github.io/"),
+    ("aide", "AIDE", "Compares files against a baseline. The Finder app can check four MEGALODON source files.", "https://aide.github.io/"),
     ("yara", "YARA", "Separate file classification utility. No Mac inspector connection.", "https://formulae.brew.sh/formula/yara"),
     ("lulu", "LuLu", "Independent outbound firewall. Changes can affect other apps.", "https://objective-see.org/products/lulu.html"),
     ("knockknock", "KnockKnock", "Review persistent items separately. Check sharing settings before use.", "https://objective-see.org/products/knockknock.html"),
@@ -70,11 +70,11 @@ GUIDANCE = {
     "ollama": "Use the Mac app from the publisher. Keep network exposure and cloud features off for local use. No model download or login item is needed for this dashboard.",
     "zeek": "For separate evaluation, use a synthetic offline fixture. Leave interface monitoring and startup services off.",
     "suricata": "Review the package configuration and log destination before separate offline use. Leave live capture and startup services off.",
-    "clamav": "Review the FreshClam configuration and signature update policy separately. A scanner without current signatures is not ready. This check cannot verify definitions.",
+    "clamav": "In the Finder app, choose Prepare ClamAV & AIDE to download private signatures. Choose Verify offline to recheck them. This location check cannot verify definitions.",
     "osquery": "Review the publisher package and its service settings. The standalone osqueryi shell needs no fleet enrollment. This check does not query your system tables.",
     "yara": "Use reviewed local rule files only. No rule pack, file scan or upload is started here.",
     "lynis": "Review the audit scope and local report location first. No elevated access or scheduled audit is needed for MEGALODON.",
-    "aide": "Choose the files to monitor and a private location for a trusted baseline. Keep any existing baseline until you review changes.",
+    "aide": "In the Finder app, choose Prepare ClamAV & AIDE after reviewing the source. Choose Verify offline later. Preserve the baseline and investigate any change.",
     "knockknock": "Place the app in Applications. For local review, select Disable VirusTotal integration before scanning. Do not submit files or hashes.",
     "blockblock": "Read the installer’s background service and permission requirements first. Skip this app if you do not want persistent monitoring. No permissions are required by MEGALODON.",
     "lulu": "Review existing firewall management before installing. LuLu uses its own network extension and rules. Do not change firewall settings to complete this evaluation.",
@@ -308,7 +308,7 @@ MACOS_JS = r'''
     get('macos-batch-options').hidden = !eligible.length;
     get('macos-batch-note').textContent =
       !tools.length ? '' :
-      formulae.every(id => seen.get(id) === 'found') ? 'All six tools found at standard locations. Check ClamAV signatures and your AIDE baseline separately.' :
+      formulae.every(id => seen.get(id) === 'found') ? 'All six tools found at standard locations. Use Prepare ClamAV & AIDE or Verify offline in the Finder app to check the private setup.' :
       !brew ? 'Homebrew could not be verified. Use the individual guides below.' :
       !eligible.length ? 'Check unknown locations manually before installing anything.' :
       'Only tools marked “Not seen” appear here. Check for custom installations first. Homebrew may download or update dependencies.';

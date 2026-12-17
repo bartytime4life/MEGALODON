@@ -83,7 +83,8 @@ and Apple Command Line Tools or Xcode with Swift.
 The launcher uses a local ad hoc signature. It has no notarization, login
 item or background service. Stop if macOS blocks it. The sample starts
 no capture or model. [Background version checks](macos-install-readiness.md#check-supporting-apps-in-the-finder-app)
-are optional and off by default.
+are optional and off by default. To download signatures and establish
+a private baseline separately, see [Prepare ClamAV and AIDE](macos-install-readiness.md#prepare-clamav-and-aide).
 
 ### Open the Mac core evaluation after setup
 

@@ -7,7 +7,19 @@ let root = Bundle.main.bundleURL.deletingLastPathComponent()
 let toolNames = ["tshark": "TShark", "zeek": "Zeek", "suricata": "Suricata",
                  "yara": "YARA", "aide": "AIDE", "clamav": "ClamAV", "lynis": "Lynis"]
 
-func child(check: Bool) throws -> Process {
+enum CheckMode: String {
+    case versions = "--session", prepare = "--prepare-private", verify = "--verify-private"
+
+    var timeout: TimeInterval {
+        switch self {
+        case .versions: return 12
+        case .prepare: return 360
+        case .verify: return 120
+        }
+    }
+}
+
+func child(check: Bool, mode: CheckMode = .versions) throws -> Process {
     // Never search for a checkout, use PATH to locate Python, or run as root.
     let script = check ? "tools/macos_companion_check.py" : "tools/macos_evaluation_open.py"
     var info = stat()
@@ -26,7 +38,7 @@ func child(check: Bool) throws -> Process {
     process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
                            "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
     if !check { process.environment?["MEGALODON_APP_PARENT"] = String(getpid()) }
-    process.arguments = ["-IB", script] + (check ? ["--session"] : [])
+    process.arguments = ["-IB", script] + (check ? [mode.rawValue] : [])
     process.standardError = FileHandle.nullDevice
     return process
 }
@@ -59,6 +71,17 @@ let toolOrder = ["tshark", "zeek", "suricata", "yara", "clamav", "aide", "lynis"
 
 enum CheckState: String, Decodable {
     case responded, setup = "setup_needed", missing, unverified
+    case privatePresent = "private_present", privateVerified = "private_verified"
+    case verificationFailed = "verification_failed", baselineChanged = "baseline_changed"
+
+    func allowed(for key: String) -> Bool {
+        switch self {
+        case .setup, .privatePresent, .privateVerified, .verificationFailed: return key == "clamav" || key == "aide"
+        case .baselineChanged: return key == "aide"
+        case .responded: return key != "lynis"
+        case .missing, .unverified: return true
+        }
+    }
 }
 
 struct Reading: Decodable {
@@ -78,6 +101,10 @@ struct Reading: Decodable {
         switch status {
         case .responded: return "Responded"
         case .setup: return key == "clamav" ? "Check signatures" : "Check config & baseline"
+        case .privatePresent: return "Verify offline"
+        case .privateVerified: return key == "clamav" ? "Signatures verified" : "Baseline matches"
+        case .verificationFailed: return "Verification failed"
+        case .baselineChanged: return "Baseline changed"
         case .missing: return "Not found"
         case .unverified: return key == "lynis" ? "Script skipped" : "Unverified"
         }
@@ -97,21 +124,38 @@ struct CheckReport: Decodable {
         guard data.count <= 4096, let value = try? JSONDecoder().decode(Self.self, from: data),
               value.schema == 1, Set(value.tools.keys) == Set(toolOrder) else { return nil }
         for (key, reading) in value.tools {
-            if !reading.valid || (reading.status == .setup && !["clamav", "aide"].contains(key)) ||
-                (key == "lynis" && reading.status == .responded) { return nil }
+            guard reading.valid, reading.status.allowed(for: key) else { return nil }
         }
         return value
     }
+
+    var summary: String {
+        let states = tools.values.map { $0.status }
+        if states.contains(.baselineChanged) { return "Review source changes now. Keep the original AIDE baseline." }
+        if states.contains(.verificationFailed) { return "Private checks failed. Review the results below." }
+        if states.contains(.privatePresent) { return "Private files found. Choose Verify offline to check them." }
+        if states.contains(.setup) { return "Setup needed. Choose Prepare ClamAV & AIDE to review the steps." }
+        let counts: [(CheckState, String)] = [(.responded, "responded"), (.privateVerified, "verified"),
+                                             (.missing, "missing"), (.unverified, "unverified")]
+        return counts.compactMap { state, title -> String? in
+            let n = states.filter { $0 == state }.count
+            return n > 0 ? "\(n) \(title)" : nil
+        }.joined(separator: "  ·  ")
+    }
 }
 
-// One app-owned, time-limited version check. No service or process discovery.
+// One app-owned, time-limited check. No service or process discovery.
 final class VersionCheck {
     enum Result { case done(CheckReport), cancelled, unavailable }
     private let process: Process
+    private let mode: CheckMode
     private(set) var stopping = false
     private var timedOut = false
 
-    init() throws { process = try child(check: true) }
+    init(mode: CheckMode = .versions) throws {
+        self.mode = mode
+        process = try child(check: true, mode: mode)
+    }
 
     private static func readReport(_ handle: FileHandle) throws -> Data {
         var data = Data()
@@ -137,7 +181,7 @@ final class VersionCheck {
                 } else { completion(.unavailable) }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + mode.timeout) { [weak self] in
             guard let self, !self.stopping, self.process.isRunning else { return }
             self.timedOut = true
             self.cancel()
@@ -225,17 +269,19 @@ final class Launcher: NSObject, NSApplicationDelegate {
     private var window: NSWindow!
     private var session: Session?
     private var currentCheck: VersionCheck?
+    private var awaitingConsent = false
     private var resultCells: [String: [NSTextField]] = [:]
     private var quitting = false
     private let status = NSTextField(labelWithString: "Ready for a private sample")
-    private let tools = NSTextField(wrappingLabelWithString: "Optional Homebrew version checks. Start a sample to open the setup guide.")
+    private let tools = NSTextField(wrappingLabelWithString: "The standard check looks for versions and files. Private setup is optional.")
     private lazy var start = button("Open synthetic evaluation", #selector(begin))
     private lazy var open = button("Open dashboard", #selector(showDashboard))
     private lazy var reveal = button("Show password", #selector(showPassword))
     private lazy var stop = button("Stop sample", #selector(end))
     private let automatic = NSButton(checkboxWithTitle: "Check tools when opening a sample this session", target: nil, action: nil)
     private lazy var check = button("Check supporting apps", #selector(checkTools))
-
+    private lazy var prepare = button("Prepare ClamAV & AIDE", #selector(preparePrivate))
+    private lazy var verify = button("Verify offline", #selector(verifyPrivate))
     private lazy var cancel = button("Cancel check", #selector(cancelCheck))
     private lazy var setup = button("Open app setup", #selector(showSetup))
 
@@ -248,7 +294,9 @@ final class Launcher: NSObject, NSApplicationDelegate {
         open.isEnabled = session?.ready != nil
         reveal.isEnabled = open.isEnabled
         setup.isEnabled = open.isEnabled
-        check.isEnabled = currentCheck == nil && !quitting
+        check.isEnabled = currentCheck == nil && !awaitingConsent && !quitting
+        prepare.isEnabled = check.isEnabled
+        verify.isEnabled = check.isEnabled
         cancel.isEnabled = currentCheck?.stopping == false && !quitting
         if quitting && session == nil && currentCheck == nil { NSApp.reply(toApplicationShouldTerminate: true) }
     }
@@ -276,19 +324,23 @@ final class Launcher: NSObject, NSApplicationDelegate {
             "Open 13 sample events in your browser. Choose Show password to sign in. Minimize this window to keep the sample running.")
         let group = NSTextField(labelWithString: "Supporting apps")
         group.font = .systemFont(ofSize: 17, weight: .semibold)
+        automatic.toolTip = "Only check versions and file presence. Never download or create a baseline automatically."
+        prepare.toolTip = "Review the download and private AIDE baseline before starting."
+        verify.toolTip = "Check existing private signatures and the AIDE baseline without a network connection or a new baseline."
         let detail = NSTextField(wrappingLabelWithString:
-            "Times and peak memory cover each version command only. A dash means no measurement. Lynis scripts are skipped. No scans, capture or services start.")
+            "Time and memory cover version commands only. A dash means no measurement. Lynis scripts are skipped. Verify offline uses existing private files without downloading or creating a baseline.")
         detail.font = .systemFont(ofSize: 12)
         detail.textColor = .secondaryLabelColor
         tools.font = .systemFont(ofSize: 12)
         let divider = NSBox()
         divider.boxType = .separator
         let stack = NSStackView(views: [NSStackView(views: [icon, heading]), status, hint,
-            NSStackView(views: [start, open, reveal, stop]), divider, group, automatic,
-            NSStackView(views: [check, cancel, setup]), tools, makeTable(), detail])
+            NSStackView(views: [start, open, reveal, stop]), divider, NSStackView(views: [group, automatic]),
+            NSStackView(views: [check, cancel, setup]), NSStackView(views: [prepare, verify]),
+            tools, makeTable(), detail])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 12
+        stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
         window.contentView!.addSubview(stack)
         for view in stack.views where view is NSTextField || view is NSBox {
@@ -377,8 +429,9 @@ final class Launcher: NSObject, NSApplicationDelegate {
             let reading = report?.tools[key]
             let color: NSColor
             switch reading?.status {
-            case .responded: color = .systemGreen
-            case .setup, .missing: color = .systemOrange
+            case .responded, .privateVerified: color = .systemGreen
+            case .setup, .missing, .privatePresent: color = .systemOrange
+            case .verificationFailed, .baselineChanged: color = .systemRed
             default: color = .tertiaryLabelColor
             }
             let label = reading?.label(for: key) ?? placeholder
@@ -397,12 +450,45 @@ final class Launcher: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.open(setup.absoluteURL)
     }
 
-    @objc private func checkTools() {
-        guard currentCheck == nil, !quitting else { return }
+    @objc private func checkTools() { runCheck(.versions) }
+
+    @objc private func verifyPrivate() { runCheck(.verify) }
+
+    @objc private func preparePrivate() {
+        guard currentCheck == nil, !awaitingConsent, !quitting else { return }
+        awaitingConsent = true
+        update()
+        let alert = NSAlert()
+        alert.messageText = "Prepare ClamAV & AIDE?"
+        alert.informativeText = """
+        MEGALODON will contact the official ClamAV mirror to download about 110 MB of signatures.
+
+        AIDE will record the current state of selected MEGALODON source files in a private baseline. It creates a baseline only if none exists and never replaces one.
+
+        MEGALODON will then run both private checks.
+        """
+        let dismiss = alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Prepare").keyEquivalent = ""
+        dismiss.keyEquivalent = "\r"
+        alert.window.defaultButtonCell = dismiss.cell as? NSButtonCell
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self else { return }
+            self.awaitingConsent = false
+            self.update()
+            if response == .alertSecondButtonReturn { self.runCheck(.prepare) }
+        }
+    }
+
+    private func runCheck(_ mode: CheckMode) {
+        guard currentCheck == nil, !awaitingConsent, !quitting else { return }
         display(placeholder: "Checking…")
-        tools.stringValue = "Checking installed tools in the background…"
+        switch mode {
+        case .versions: tools.stringValue = "Checking installed tools in the background…"
+        case .prepare: tools.stringValue = "Preparing private files and running checks. This can take several minutes…"
+        case .verify: tools.stringValue = "Verifying private signatures and the AIDE baseline offline…"
+        }
         do {
-            let work = try VersionCheck()
+            let work = try VersionCheck(mode: mode)
             currentCheck = work
             try work.start { [weak self] result in
                 guard let self else { return }
@@ -411,16 +497,12 @@ final class Launcher: NSObject, NSApplicationDelegate {
                 case .done(let report):
                     self.display(report)
                     let time = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
-                    let counts: [(CheckState, String)] = [(.responded, "responded"), (.setup, "need setup"),
-                                                          (.missing, "missing"), (.unverified, "unverified")]
-                    let summary = counts.compactMap { state, title -> String? in
-                        let n = report.tools.values.filter { $0.status == state }.count
-                        return n > 0 ? "\(n) \(title)" : nil
-                    }
-                    self.tools.stringValue = (["Last check at " + time] + summary).joined(separator: "  ·  ")
+                    self.tools.stringValue = time + "  ·  " + report.summary
                 case .cancelled:
                     self.display()
-                    self.tools.stringValue = "Check cancelled. No results kept."
+                    self.tools.stringValue = mode == .prepare
+                        ? "Setup cancelled. Completed files may remain. Choose Verify offline to check them."
+                        : "Check cancelled. No results kept."
                 case .unavailable:
                     self.display()
                     self.tools.stringValue = "Check unavailable. Use Setup → Apps to review locations."
@@ -470,6 +552,25 @@ if CommandLine.arguments == [CommandLine.arguments[0], "--self-test"] {
     valid["aide"] = ["status": "setup_needed", "elapsed_ms": 4, "cpu_ms": 3, "peak_bytes": 1048576]
     guard let report = testReport(valid), report.tools["aide"]?.metrics == ["4 ms", "3 ms", "1.0 MiB"],
           report.tools["lynis"]?.metrics == ["—", "—", "—"] else { exit(2) }
+    for state in ["private_present", "private_verified", "verification_failed", "baseline_changed"] {
+        for key in toolOrder {
+            var changed = rows
+            changed[key] = ["status": state]
+            let allowed = key == "aide" || (key == "clamav" && state != "baseline_changed")
+            guard (testReport(changed) != nil) == allowed else { exit(2) }
+        }
+    }
+    var checked = rows
+    checked["aide"] = ["status": "private_verified"]
+    checked["clamav"] = ["status": "private_verified"]
+    guard let verified = testReport(checked),
+          verified.tools["aide"]?.label(for: "aide") == "Baseline matches",
+          verified.tools["clamav"]?.label(for: "clamav") == "Signatures verified" else { exit(2) }
+    checked["aide"] = ["status": "private_present"]
+    guard testReport(checked)?.summary.contains("Verify offline") == true else { exit(2) }
+    checked["aide"] = ["status": "baseline_changed"]
+    checked["clamav"] = ["status": "verification_failed"]
+    guard testReport(checked)?.summary.contains("Keep the original") == true else { exit(2) }
     for invalid: [String: Any] in [["status": "responded", "cpu_ms": -1], ["status": "unknown"],
                                    ["status": "missing", "peak_bytes": 123]] {
         var changed = rows

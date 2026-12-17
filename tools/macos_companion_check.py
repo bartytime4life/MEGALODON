@@ -1,4 +1,4 @@
-"""One operator-requested Mac version check, separate from the read-only HUD.
+"""Mac version checks and explicit private verification, separate from the read-only HUD.
 
 Trust is limited to the operator's native Homebrew installation. A zero exit
 reports only that the version command returned, never sensor or service health.
@@ -172,8 +172,236 @@ def _check(key: str, session: _Session | None = None) -> str:
         return "unverified"
 
 
+# Private setup is independent of the two Homebrew defaults. No host config,
+# scan target, database location or action may be supplied by the caller.
+WATCHED = ("tools/macos_companion_check.py", "tools/macos_evaluation_open.py",
+           "megalodon/cli.py", "megalodon/dashboard_macos.py")
+AIDE_CONFIG = b"""root_prefix = files
+database_in = file:baseline.db
+database_out = file:baseline.db
+database_attrs = sha256
+report_level = summary
+/ f s+sha256
+"""
+# Use complete signed CVDs, so offline sigtool verification is reproducible.
+FRESH_CONFIG = b"""DatabaseMirror database.clamav.net
+MaxAttempts 1
+ConnectTimeout 20
+ReceiveTimeout 90
+TestDatabases yes
+ScriptedUpdates no
+Bytecode no
+"""
+
+
+def _regular(path: Path, limit: int) -> None:
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
+            or info.st_mode & 0o022 or not 0 < info.st_size <= limit):
+        raise ValueError("unsafe local file")
+
+
+def _private_dir(path: Path, create: bool) -> None:
+    if create:
+        path.mkdir(mode=0o700, exist_ok=True)
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError("private directory required")
+
+
+def _private_present(root: Path, key: str) -> bool:
+    try:
+        state = root / ".macos-support"
+        _private_dir(state, False)
+        if key == "aide":
+            _regular(state / "baseline.db", 65536)
+        elif key == "clamav":
+            _private_dir(state / "clamav", False)
+            for name in ("main.cvd", "daily.cvd"):
+                _regular(state / "clamav" / name, 256 << 20)
+        else:
+            return False
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _invoke(session, work, args, timeout):
+    require_effects_allowed()
+    if session.stopped():
+        raise ValueError("cancelled")
+    env = {"HOME": str(work), "TMPDIR": str(work), "PATH": "/usr/bin:/bin", "LANG": "C"}
+    deadline = time.monotonic() + timeout
+    with subprocess.Popen(args, cwd=work, env=env, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as child:
+        try:
+            output = bytearray()
+            fd = child.stdout.fileno()
+            os.set_blocking(fd, False)
+            while not session.stopped() and time.monotonic() < deadline:
+                try:
+                    part = os.read(fd, 16385 - len(output))
+                except BlockingIOError:
+                    part = None
+                if part:
+                    output.extend(part)
+                    if len(output) > 16384:
+                        raise ValueError("unexpected tool output")
+                elif part == b"" and child.poll() is not None:
+                    return child.returncode, bytes(output)
+                else:
+                    time.sleep(0.04)
+            raise ValueError("cancelled or timed out")
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+
+
+def _count(output, label):
+    values = [line.strip()[len(label):].strip() for line in output.splitlines()
+              if line.strip().startswith(label)]
+    if len(values) == 1 and re.fullmatch(rb"[0-9]{1,10}", values[0]):
+        return int(values[0])
+    return -1
+
+
+def _daily_current(info: bytes) -> bool:
+    from datetime import datetime
+    times = [line[12:] for line in info.splitlines() if line.startswith(b"Build time: ")]
+    if len(times) != 1:
+        return False
+    try:
+        stamp = datetime.strptime(times[0].decode("ascii"), "%d %b %Y %H:%M %z")
+        return 0 <= time.time() - stamp.timestamp() <= 3 * 86400
+    except (ValueError, OverflowError, OSError):
+        return False
+
+
+def _aide(session, root, work, binary, prepare):
+    files = work / "files"
+    files.mkdir(mode=0o700)
+    for name in WATCHED:
+        source = root / name
+        _directory(source.parent)
+        _regular(source, 1 << 20)
+        (files / source.name).write_bytes(source.read_bytes())
+    (work / "aide.conf").write_bytes(AIDE_CONFIG)
+    baseline = root / ".macos-support/baseline.db"
+    local = work / "baseline.db"
+    command = [str(binary), "-c", "aide.conf", "--no-color", "--no-progress", "--workers=1"]
+    if _invoke(session, work, command + ["--config-check"], 5)[0]:
+        return "verification_failed"
+    try:
+        _regular(baseline, 65536)
+    except FileNotFoundError:
+        if not prepare:
+            return "setup_needed"
+        if _invoke(session, work, command + ["--init"], 8)[0]:
+            return "verification_failed"
+        _regular(local, 65536)
+        new = True
+    else:
+        local.write_bytes(baseline.read_bytes())
+        new = False
+
+    def matches(code, output):
+        return code == 0 and _count(output, b"Number of entries:") == len(WATCHED)
+
+    first = _invoke(session, work, command + ["--check"], 8)
+    if not matches(*first):
+        return "baseline_changed" if not new and first[0] in range(1, 8) else "verification_failed"
+    # Only a disposable copy changes. Flip one byte without changing length.
+    sample = files / Path(WATCHED[0]).name
+    original = sample.read_bytes()
+    sample.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+    code, report = _invoke(session, work, command + ["--check"], 8)
+    if code != 4 or _count(report, b"Changed entries:") != 1:
+        return "verification_failed"
+    sample.write_bytes(original)
+    if not matches(*_invoke(session, work, command + ["--check"], 8)) or session.stopped():
+        return "verification_failed"
+    if new:
+        os.link(local, baseline)  # Atomic creation only. Never refresh a changed baseline.
+    return "private_verified"
+
+
+def _check_cvd_directory(db):
+    for path in db.iterdir():
+        if not re.fullmatch(r"(?:main|daily)(?:\.cvd|-[0-9]{1,10}\.cvd\.sign)|freshclam\.dat", path.name):
+            raise ValueError("unexpected private database entry")
+        _regular(path, 256 << 20)
+
+
+def _clamav(session, root, work, prefix, cpu, prepare):
+    db = root / ".macos-support/clamav"
+    if not prepare and not _private_present(root, "clamav"):
+        return "setup_needed"
+    _private_dir(db, prepare)
+    _check_cvd_directory(db)
+    scanner = _binary(prefix, cpu, "clamav", "clamscan")
+    sigtool = _binary(prefix, cpu, "clamav", "sigtool")
+    if prepare:
+        updater = _binary(prefix, cpu, "clamav", "freshclam")
+        config = work / "freshclam.conf"
+        config.write_bytes(FRESH_CONFIG)
+        if _invoke(session, work, [str(updater), "--quiet", f"--config-file={config}",
+                                   f"--datadir={db}"], 200)[0]:
+            return "verification_failed"
+        _check_cvd_directory(db)
+    for name in ("main.cvd", "daily.cvd"):
+        _regular(db / name, 256 << 20)
+        code, info = _invoke(session, work, [str(sigtool), "--info", str(db / name)], 12)
+        if (code or [line for line in info.splitlines() if line.startswith(b"Verification ")] != [b"Verification OK."]
+                or (name == "daily.cvd" and not _daily_current(info))):
+            return "verification_failed"
+    (work / "ordinary.txt").write_bytes(b"MEGALODON ordinary readiness file.\n")
+    code, output = _invoke(session, work, [
+        str(scanner), f"--database={db}", "--official-db-only=yes", "--bytecode=no",
+        "--fail-if-cvd-older-than=3", "--follow-dir-symlinks=0", "--follow-file-symlinks=0",
+        f"--tempdir={work}", "--", "ordinary.txt"], 55)
+    if (code or _count(output, b"Known viruses:") <= 0 or _count(output, b"Scanned files:") != 1
+            or _count(output, b"Infected files:") != 0 or b"Total errors:" in output):
+        return "verification_failed"
+    return "private_verified"
+
+
+def _verify_private(root, session, states, prepare):
+    import fcntl
+    prefix, cpu = _profile()
+    targets = [k for k in ("aide", "clamav") if states[k] in ("responded", "setup_needed", "private_present")]
+    if not targets or session.stopped():
+        return
+    _directory(root)
+    if root.resolve() != root or root.stat().st_uid != os.getuid():
+        raise ValueError("use private checkout")
+    state = root / ".macos-support"
+    try:
+        _private_dir(state, prepare)
+    except FileNotFoundError:
+        for key in targets:
+            states[key] = "setup_needed"
+        return
+    fd = os.open(state, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for key in targets:
+            if session.stopped():
+                return
+            try:
+                with tempfile.TemporaryDirectory(dir=state, prefix="check-") as tmp:
+                    if key == "aide":
+                        states[key] = _aide(session, root, Path(tmp), _binary(prefix, cpu, "aide", "aide"), prepare)
+                    else:
+                        states[key] = _clamav(session, root, Path(tmp), prefix, cpu, prepare)
+            except (OSError, ValueError, struct.error, subprocess.SubprocessError):
+                states[key] = "verification_failed"
+    finally:
+        os.close(fd)
+
+
 def main() -> int:
-    if not sys.argv or sys.argv[1:] not in ([], ["--session"]):
+    if not sys.argv or sys.argv[1:] not in ([], ["--session"], ["--prepare-private"], ["--verify-private"]):
         return 2
     handlers = {}
     try:
@@ -185,6 +413,15 @@ def main() -> int:
         with ThreadPoolExecutor(max_workers=7) as pool:
             states = dict(zip(TOOLS, pool.map(lambda key: _check(key, session), TOOLS), strict=True))
         if session:
+            if session.stopped():
+                return 2
+            root = Path(__file__).absolute().parent.parent
+            if sys.argv[1] != "--session":
+                _verify_private(root, session, states, sys.argv[1] == "--prepare-private")
+            else:
+                for key in ("aide", "clamav"):
+                    if states[key] in ("responded", "setup_needed") and _private_present(root, key):
+                        states[key] = "private_present"
             for key, status in states.items():
                 session.rows[key]["status"] = status
             states = {"schema": 1, "tools": session.rows}
