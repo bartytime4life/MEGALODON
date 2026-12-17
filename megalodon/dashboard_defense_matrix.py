@@ -30,6 +30,9 @@ CASES = {
     "DNS_BYPASS": "dns_bypass.py::test_plain_dns_to_a_public_resolver_is_a_bypass",
     "SLOW_SCAN": "slow_scan.py::test_finding_says_how_many_ports_over_how_long",
     "OAST_CALLBACK": "oast_callback.py::test_a_lookup_under_a_public_oast_server_is_a_callback",
+    "SEQUENTIAL_SCAN": "slow_attacks.py::test_a_paced_scan_of_refused_ports_is_a_sequential_scan",
+    "SLOW_EXFILTRATION": "slow_attacks.py::test_a_steady_upload_under_the_window_rule_adds_up",
+    "DNS_TUNNEL_VOLUME": "slow_attacks.py::test_a_slow_dns_tunnel_adds_up_what_its_names_carry",
 }
 
 
@@ -60,8 +63,8 @@ def _references(root):
         return None
 
 
-ARCHIVE_REVISION = "0d6772881d06db4afc2c513f58e97fec44f013f0"
-ARCHIVE_SHA256 = "b5fce7bf7bb66ee115402f480b5ec251a6ae8d69d92c4e4d16a6e03d19823606"
+ARCHIVE_REVISION = "53d94a55575e95e6f363e7d526eee4af87c2c5a7"
+ARCHIVE_SHA256 = "d2a696ff1a07111fc375135a1b77fb927cb58386cfa62e21ba7c9e9e67fd18a2"
 
 
 def _archive_available():

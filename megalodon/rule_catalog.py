@@ -150,6 +150,28 @@ RULES: tuple[RuleDescription, ...] = (
         "same lookups.",
         ("T1071.004",), "dns", "source",
     ),
+    RuleDescription(
+        "SEQUENTIAL_SCAN", THREAT_LAYER, "MEDIUM", "net_failures", "net failed first contacts", False,
+        "One source's first contacts to hosts and ports were refused or unanswered far more often than "
+        "answered, however slowly they were made.",
+        "Software looking for a service that has moved or stopped, or a misconfigured client, fails its first "
+        "contacts too.",
+        ("T1046", "T1018"), "discovery", "source",
+    ),
+    RuleDescription(
+        "SLOW_EXFILTRATION", THREAT_LAYER, "MEDIUM", "excess_mebibytes", "MiB above the upload allowance", False,
+        "An internal host kept sending one public address more than the upload allowance until the excess "
+        "added up, even though no short window held a large volume.",
+        "Cloud backup, photo and file sync, long video calls and large uploads keep a steady upload too.",
+        ("T1041", "T1048"), "traffic_volume", "destination",
+    ),
+    RuleDescription(
+        "DNS_TUNNEL_VOLUME", THREAT_LAYER, "HIGH", "carried_kib", "KiB new subdomain names could carry", False,
+        "One host's new subdomains of one domain could carry more data than the allowance, however slowly "
+        "they were looked up.",
+        "Some telemetry, anti-spam, anti-malware and CDN services encode data in subdomains on purpose.",
+        ("T1071.004", "T1048.003"), "dns", "source",
+    ),
 )
 
 BY_ID: dict[str, RuleDescription] = {rule.rule_id: rule for rule in RULES}
