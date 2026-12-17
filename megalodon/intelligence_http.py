@@ -17,7 +17,15 @@ def read(handler, route):
         if len(route.query)>1024:raise ValueError('Query exceeds bounds')
         query=parse_qs(route.query,keep_blank_values=True,strict_parsing=True) if route.query else {}
         if any(len(v)!=1 for v in query.values()):raise ValueError('Duplicate query')
-        if route.path=='/api/knowledge/search' and set(query)=={'q'}:
+        if route.path=='/api/intelligence' and query.get('view') == ['metadata']:
+            if set(query) - {'view','cursor'}:
+                raise ValueError('Unsupported metadata query')
+            from .intel_store import query as metadata_page
+            try:
+                value=metadata_page(cursor=query.get('cursor',[None])[0])
+            except (TypeError, RecursionError, OverflowError):
+                raise ValueError('Invalid metadata index') from None
+        elif route.path=='/api/knowledge/search' and set(query)=={'q'}:
             value=dict(results=provider.search(query['q'][0]))
         elif route.path == '/api/knowledge' and route.query == 'view=kev':
             try:

@@ -1108,6 +1108,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="explicit TOML settings file; safe built-in defaults are used when omitted",
     )
 
+    intel = sub.add_parser("intel", help="build or read a private local metadata snapshot")
+    intel_commands = intel.add_subparsers(dest="intel_command", required=True)
+    index = intel_commands.add_parser("index", help="rebuild a seven-day snapshot from sealed evidence")
+    index.add_argument("--packages", type=Path, help="private JSON array of name/version objects")
+    index.add_argument("--locations", type=Path, help="private local MMDB for approximate country context")
+    for name in ("query", "export"):
+        page = intel_commands.add_parser(name, help="print a bounded page of sensitive local metadata as JSON")
+        page.add_argument("--cursor", help="next_cursor from the same snapshot")
+    for name in ("backup", "restore"):
+        copy = intel_commands.add_parser(name, help="copy metadata to a new private destination")
+        if name == "restore":
+            copy.add_argument("source", type=Path)
+            copy.add_argument("--artifact-sha256", required=True)
+        copy.add_argument("destination", type=Path)
+        copy.add_argument("--manifest", type=Path, required=True)
+        copy.add_argument("--operation-id", required=True)
+
     backup = sub.add_parser(
         "database-backup",
         help="back up the configured audit database to a new local artifact",
@@ -4681,6 +4698,9 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _dashboard(args)
     elif args.command == "database-migrate":
         code = _database_migrate(args)
+    elif args.command == "intel":
+        from .intel_index import run_cli
+        code = run_cli(args)
     elif args.command == "database-backup":
         code = _database_backup(args)
     elif args.command == "database-restore":
