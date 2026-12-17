@@ -8,16 +8,108 @@ and [removal](../UNINSTALL.md#macos-core-evaluation).
 ## Which apps do I need?
 
 **For the Mac core, use one native Python installation with SQLite and venv.**
-Use Terminal for the launchers and a browser for the dashboard. A reviewed
-source archive works without Git. If the sample opens and the signed-in
-dashboard loads, you can stop here. An optional app marked **Not seen** is
-not a failed prerequisite.
+For a Dock shortcut, [set up the local Mac app](source-evaluation-setup.md#set-up-the-local-mac-app)
+with Swift. The Terminal route needs no Swift. Both use a browser for
+the dashboard. A reviewed source archive works without Git. Check the [signed-in sample summary and receipt](source-evaluation-setup.md#read-the-mac-sample-dashboard)
+before adding tools. If the sample shows 13 stored events, no optional
+software is required to complete that check.
 
 From a fresh, private checkout, run `./Start-MEGALODON-Evaluation.command --check`
 before installing. After [guided setup](source-evaluation-setup.md), run
 `./Open-MEGALODON-Evaluation.command` to open a disposable synthetic sample.
 Follow the Terminal prompts. The check expects an absent `.venv`, so do not
 use it to diagnose an already installed environment.
+
+### Check supporting apps in the Finder app
+
+Choose **Check supporting apps** for one background check. To repeat it
+when each sample opens, select **Check tools when opening a sample this session**.
+This option starts off and resets when you quit the app. **Cancel check**
+stops the current check and clears its results. You can run it again.
+**Stop sample** ends the dashboard independently. Quitting ends both.
+
+Each row shows elapsed time, CPU time and peak resident memory for one
+short version command. Elapsed time includes launch and the wait for exit.
+These figures do not predict the cost of running a sensor continuously.
+A dash means no measurement was available. The table stays in memory
+and clears when the next check starts or the app quits.
+
+With a sample running, choose **Open app setup** to review optional
+installations. Sign in if prompted, then choose **Check Mac software**.
+The dashboard checks locations separately. It never runs version commands.
+
+With a trusted native Homebrew installation, the app can run version commands for TShark,
+Zeek, Suricata, YARA, ClamAV and AIDE in parallel. No capture, scan or
+service starts. Lynis is a script and is never run.
+
+- **Responded** means the version command succeeded. It cannot establish
+  update status, service health or integration with MEGALODON.
+- **Check signatures** means a default ClamAV main or daily signature file
+  appears missing or empty. **Check config & baseline** means the same
+  for the AIDE configuration or baseline. Check custom locations first. File presence cannot establish
+  freshness or validity.
+- **Script skipped** means Lynis was not run.
+- **Not found** or **Unverified** can reflect an alternate installation,
+  an unsupported executable or a failed check. For example, the dashboard
+  may find TShark inside Wireshark while the app checks only Homebrew.
+
+### Prepare ClamAV and AIDE
+
+Use this optional check in a reviewed checkout that contains the new Finder
+launcher. One private setup belongs to one checkout. You can run it without
+opening the sample dashboard. It uses the native Homebrew executables and
+never writes the Homebrew configuration or starts a service.
+
+1. In **MEGALODON.app**, choose **Prepare ClamAV & AIDE**. Review the
+   source first. Select **Prepare** to allow the official ClamAV download
+   and initial AIDE baseline. **Cancel** is the default.
+2. Check the two rows independently. **Signatures verified** and
+   **Baseline matches** indicate that the private checks passed.
+3. Choose **Verify offline** to repeat the tests with existing files.
+   No download or baseline creation occurs. The ordinary version check
+   only reports **Verify offline** when it finds private files. It cannot
+   renew a verification result.
+4. To update signatures, choose **Prepare ClamAV & AIDE** again. An
+   existing AIDE baseline is compared and never replaced. Cancelling an
+   operation can leave completed files in place. Recheck them offline.
+
+| What the app checks | What it leaves alone |
+| --- | --- |
+| [FreshClam](https://docs.clamav.net/manual/Usage/SignatureManagement.html) requests the official main and daily signature databases, about 110 MB in the first trial. The app checks both CVD signatures, requires a daily build between now and 72 hours ago by the Mac clock, enables the scanner’s three-day age check and scans one generated ordinary file. | Downloads are a separate maintenance choice. There is no upload of scan targets, background update schedule, live scanner or claim about detection rates. Bytecode signatures are disabled in this check. |
+| [AIDE](https://aide.github.io/doc/) checks private copies of `tools/macos_companion_check.py`, `tools/macos_evaluation_open.py`, `megalodon/cli.py` and `megalodon/dashboard_macos.py`. A one-byte change to one copy must be detected, then the restored copy must match. | No home-directory traversal or system baseline. The first comparison records your chosen source. It cannot establish that the original source or machine was trustworthy. |
+
+**If a check fails**
+
+- **Baseline changed** means the saved baseline and selected source differ.
+  Preserve both, investigate the difference and review the revision. Use a
+  fresh private checkout for a deliberate upgrade. Never replace a baseline
+  just to dismiss a warning.
+- **Verification failed** means the check did not qualify. Confirm the
+  binaries are native, the checkout is private and there is space for
+  signatures. If ClamAV signatures are missing or stale, review the network
+  choice and run Prepare. Respect any updater cooldown. Do not remove files
+  or disable platform protections to bypass a failure.
+- **Not found** or **Unverified** means the app could not run a qualified
+  executable. See [optional tool setup](#set-up-several-optional-apps-together).
+  Each tool can qualify independently.
+
+**Terminal alternative** · From the reviewed checkout with its own
+`.venv`, the first command authorizes the download and private baseline.
+Use only the second command to stay offline. Check each tool's `status`
+for `private_verified`. A successful helper exit alone means it returned
+a report.
+
+```bash
+.venv/bin/python -IB tools/macos_companion_check.py --prepare-private
+```
+
+```bash
+.venv/bin/python -IB tools/macos_companion_check.py --verify-private
+```
+
+Private files live under `.macos-support/` in this checkout. Keep them
+local and out of Git, screenshots and support bundles. Preserve
+`baseline.db` when investigating a change. [Removal instructions](../UNINSTALL.md#macos-core-evaluation).
 
 ### Choose software by task
 
@@ -26,13 +118,13 @@ availability. Check the exact OS and CPU before selecting a build. Only the
 first row is required for the guided core. The dashboard checks fixed locations
 for 18 entries without installing, running or connecting them.
 
-In **Setup → Apps**, search for an app or choose a task. **Show all** clears
+In **Prepare your Mac**, search for an app or choose a task. **Show all** clears
 both filters. Expand **Set up** for instructions. **Check Mac software**
 checks all 18 catalog entries with fixed locations even when the list is filtered.
 Six tools offer a downloadable setup script and a copyable command when
 the tool is unseen and Homebrew is found. Check for custom installations first.
 
-The native Mac setup assistant keeps **Python downloads** separate and
+The separate [native kit](native-installer-kits.md) setup assistant keeps **Python downloads** separate and
 lists the other 24 guides under **Optional software guides**. Selecting a
 guide opens the browser. It does not install software or grant permissions.
 
@@ -98,9 +190,16 @@ Ubuntu companion setup and protected host checks are not Mac scripts.
 
 ## Mac software and OS readiness in the evaluation dashboard
 
-The **Setup → Apps → Prepare your Mac** panel appears only when the serving
-Python process runs on macOS. For the documented read-only core dashboard,
-use the local sign-in option:
+On the [Mac sample page](source-evaluation-setup.md#read-the-mac-sample-dashboard),
+go to **Prepare your Mac**. The Finder app's **Open app setup** button
+links to this section (`#macos-software-title`). If prompted, enter the
+password from **Show password** in the app or from the Terminal session
+that started the sample. Choose **Check Mac software** to check standard
+locations. Opening the section alone runs no software check.
+
+**Direct dashboard launch.** If you already have a qualified private
+synthetic database and want the standard dashboard, use the local sign-in
+option. On macOS, find the panel under **Setup → Apps → Prepare your Mac**.
 
 ```bash
 .venv/bin/python -m megalodon dashboard --host 127.0.0.1 --port 8797 --require-sign-in --no-auto-companions
@@ -109,13 +208,24 @@ use the local sign-in option:
 Use an already qualified private synthetic database as required by the
 [core acceptance instructions](macos-core-acceptance.md). Do not use
 the full Linux HUD launch or enable automatic tools. The terminal provides
-the local sign-in password. The explicit **Check Mac software** action
-requires that sign-in and a loopback listener. No host observation occurs
-when merely opening this panel.
+the local sign-in password. **Check Mac software** requires sign-in and
+a loopback listener.
+
+### Set up several optional apps together
+
+1. After signing in, select **Check Mac software**. If Homebrew is found,
+   **Optional Homebrew tools** offers only supported tools marked **Not seen**.
+   Check for custom installations before selecting anything.
+2. Select the tools you want. Review the single `brew install --formula`
+   command as it changes, then choose **Copy command for selected tools**.
+   Run it in Terminal only if you agree to the downloads and possible
+   dependency updates. The browser never runs the command.
+3. Wait at least five seconds after installation and check again. A fresh
+   check clears your selections. Review each tool's configuration separately.
 
 ### Set up one optional app
 
-1. Under **Setup → Apps → Prepare your Mac**, select **Check Mac software**.
+1. Under **Prepare your Mac**, select **Check Mac software**.
    Expand **Set up** beside the tool you want. A location match means you
    should review configuration before considering another installation.
 2. **Publisher guide** opens an external site. Review the Mac build and its

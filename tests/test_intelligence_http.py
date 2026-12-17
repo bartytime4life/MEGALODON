@@ -101,6 +101,21 @@ def test_reads_require_explicit_local_header(local_api):
     assert local_api.request('GET','/api/knowledge/search?q=a&q=b')[0]==422
 
 
+def test_stories_read_has_no_caller_parameters(local_api, monkeypatch):
+    path = '/api/intelligence?view=stories'
+    monkeypatch.setattr('megalodon.intel_stories.snapshot', lambda p: local_api.calls.append(p) or {'gaps': []})
+    assert local_api.request('GET', path, omit=['X-Megalodon-Check'])[0] == 403
+    for query in ('view=stories&q=1', 'view=stories&view=stories', 'view=%73tories'):
+        assert local_api.request('GET', '/api/intelligence?'+query)[0] == 422
+    assert local_api.request('POST', path, {})[0] == 405
+    with local_api.handler.context_read_lock:
+        assert local_api.request('GET', path)[0] == 409
+    assert local_api.calls == []
+    code, raw = local_api.request('GET', path)
+    assert code == 200 and json.loads(raw) == {'gaps': []}
+    assert local_api.calls == [local_api.provider]
+
+
 def test_kev_view_is_an_explicit_fixed_local_read(local_api):
     path = '/api/knowledge?view=kev'
     index = dict(generation='sample', edition='2026.12.15', coverage='Supported published records',
@@ -219,3 +234,21 @@ def test_context_http_reads_real_evidence_without_inference_or_review(local_api,
         assert 'no_qualified_records' in json.loads(raw)['coverage']['missing']
     finally:
         service.close();evidence.close()
+
+
+def test_news_read_and_action_stay_inside_existing_authorization(local_api):
+    provider = local_api.provider
+    provider.news = SimpleNamespace(snapshot=lambda: local_api.calls.append('news') or {'rows': []})
+    path = '/api/knowledge?view=news'
+    assert local_api.request('GET', path, omit=['X-Megalodon-Check'])[0] == 403
+    assert local_api.request('GET', path+'&url=untrusted')[0] == 422
+    assert local_api.request('GET', path+'&view=news')[0] == 422
+    assert local_api.request('GET', '/api/knowledge?view=%6eews')[0] == 422
+    assert local_api.request('POST', '/api/knowledge', {'action':'news-check'}, omit=['Origin'])[0] == 403
+    assert local_api.request('POST', '/api/knowledge', {'action':'news-check'},
+                             omit=['X-Megalodon-Intelligence-Token'])[0] == 403
+    assert local_api.calls == []
+    status, raw = local_api.request('GET', path)
+    assert status == 200 and json.loads(raw) == {'rows': [], 'token': provider.token}
+    assert local_api.request('POST', '/api/knowledge', {'action':'news-check'})[0] == 200
+    assert local_api.calls == ['news', {'action':'news-check'}]

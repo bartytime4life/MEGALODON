@@ -91,6 +91,15 @@ class _Operation:
     artifact_sha256: str | None = None
     manifest_sha256: str | None = None
     busy_retries: int = 0
+    intel: bool = False
+
+    @property
+    def manifest_schema(self):
+        return "megalodon-intel-recovery-manifest-v1" if self.intel else MANIFEST_SCHEMA
+
+    @property
+    def receipt_schema(self):
+        return "megalodon-intel-recovery-receipt-v1" if self.intel else RECEIPT_SCHEMA
 
     @property
     def deadline(self) -> float:
@@ -592,10 +601,14 @@ def _inspect_database(
 
     def inspect() -> dict[str, object]:
         version = int(connection.execute("PRAGMA user_version").fetchone()[0])
-        if version != SCHEMA_VERSION:
-            raise _RecoveryFailure("SCHEMA_INCOMPATIBLE", source_state="incompatible")
         try:
-            _validate_schema(connection, *_schema_contract(SCHEMA_VERSION))
+            if operation.intel:
+                from .intel_store import validate_schema
+                validate_schema(connection)
+            elif version == SCHEMA_VERSION:
+                _validate_schema(connection, *_schema_contract(SCHEMA_VERSION))
+            else:
+                raise _RecoveryFailure("SCHEMA_INCOMPATIBLE", source_state="incompatible")
         except StorageSchemaError as exc:
             raise _RecoveryFailure("SCHEMA_INCOMPATIBLE", source_state="incompatible") from exc
         page_size = int(connection.execute("PRAGMA page_size").fetchone()[0])
@@ -725,7 +738,7 @@ def _hash_descriptor(operation: _Operation, descriptor: int, maximum: int) -> st
 
 def _manifest_document(operation: _Operation, snapshot: dict[str, object]) -> dict[str, object]:
     return {
-        "schema_version": MANIFEST_SCHEMA,
+        "schema_version": operation.manifest_schema,
         "operation_id": operation.operation_id,
         "created_at": _timestamp(_wall_now()),
         "artifact_sha256": operation.artifact_sha256,
@@ -807,7 +820,7 @@ def _closed_json_loads(payload: bytes) -> object:
     )
 
 
-def _validate_manifest(value: object) -> dict[str, object]:
+def _validate_manifest(value: object, *, intel: bool = False) -> dict[str, object]:
     if not isinstance(value, dict) or set(value) != {
         "schema_version",
         "operation_id",
@@ -818,7 +831,11 @@ def _validate_manifest(value: object) -> dict[str, object]:
         "effects",
     }:
         raise _RecoveryFailure("INPUT_INVALID")
-    if value["schema_version"] != MANIFEST_SCHEMA:
+    expected = SCHEMA_VERSION
+    if intel:
+        from .intel_store import VERSION
+        expected = VERSION
+    if value["schema_version"] != ("megalodon-intel-recovery-manifest-v1" if intel else MANIFEST_SCHEMA):
         raise _RecoveryFailure("INPUT_INVALID")
     if not isinstance(value["operation_id"], str) or not _OPERATION_ID.fullmatch(
         value["operation_id"]
@@ -868,7 +885,7 @@ def _validate_manifest(value: object) -> dict[str, object]:
     page_count = artifact["page_count"]
     logical_bytes = artifact["logical_bytes"]
     if (
-        artifact["schema_user_version"] != SCHEMA_VERSION
+        type(artifact["schema_user_version"]) is not int or artifact["schema_user_version"] != expected
         or not isinstance(artifact["sqlite_version"], str)
         or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", artifact["sqlite_version"])
         or isinstance(page_size, bool)
@@ -907,7 +924,7 @@ def _read_manifest(operation: _Operation, path: Path) -> tuple[dict[str, object]
         if not _path_matches_descriptor(path, descriptor):
             raise _RecoveryFailure("SOURCE_IDENTITY_CHANGED", source_state="identity_changed")
         try:
-            document = _validate_manifest(_closed_json_loads(bytes(payload)))
+            document = _validate_manifest(_closed_json_loads(bytes(payload)), intel=operation.intel)
         except (UnicodeError, ValueError, json.JSONDecodeError) as exc:
             raise _RecoveryFailure("INPUT_INVALID") from exc
         return document, _sha256_bytes(bytes(payload))
@@ -952,7 +969,7 @@ def _failure_receipt(operation: _Operation, failure: _RecoveryFailure) -> dict[s
     reason = "CLOCK_ROLLBACK" if rollback else failure.reason
     elapsed = max(0, int((_monotonic() - operation.started_monotonic) * 1000))
     return {
-        "schema_version": RECEIPT_SCHEMA,
+        "schema_version": operation.receipt_schema,
         "operation_id": operation.operation_id,
         "operation": operation.operation,
         "status": "failed",
@@ -1001,7 +1018,7 @@ def _success_receipt(
     if elapsed > MAX_ELAPSED_MS:
         raise _RecoveryFailure("DEADLINE_EXCEEDED", source_state="admitted")
     return {
-        "schema_version": RECEIPT_SCHEMA,
+        "schema_version": operation.receipt_schema,
         "operation_id": operation.operation_id,
         "operation": operation.operation,
         "status": "completed",
@@ -1033,10 +1050,17 @@ def backup_database(
     manifest: str | Path,
     *,
     operation_id: str,
+    intel: bool = False,
 ) -> dict[str, object]:
-    """Back up one admitted schema-v3 store to a new artifact and manifest."""
+    """Back up an audit store or the explicitly selected metadata index to a new artifact and manifest."""
 
     operation = _new_operation("backup", operation_id)
+    if type(intel) is not bool:
+        return _failure_receipt(operation, _RecoveryFailure("INPUT_INVALID"))
+    if intel:
+        from .intel_store import require_local
+        require_local()
+        operation.intel = True
     source_database: _Database | None = None
     destination_database: _Database | None = None
     destination_directory: int | None = None
@@ -1048,6 +1072,10 @@ def backup_database(
         source_path = _absolute_path(source, destination=False)
         destination_path = _absolute_path(destination, destination=True)
         manifest_path = _absolute_path(manifest, destination=True)
+        if intel:
+            from .intel_store import path_for
+            if any(path.is_relative_to(path_for().parent) for path in (destination_path, manifest_path)):
+                raise _RecoveryFailure("DESTINATION_UNSAFE")
         if _same_file(source_path, destination_path):
             raise _RecoveryFailure("SAME_FILE_REFUSED")
         if _same_file(source_path, manifest_path) or _same_file(destination_path, manifest_path):
@@ -1145,10 +1173,17 @@ def restore_database(
     *,
     artifact_sha256: str,
     operation_id: str,
+    intel: bool = False,
 ) -> dict[str, object]:
     """Restore a verified backup artifact into one new, inactive database."""
 
     operation = _new_operation("restore", operation_id)
+    if type(intel) is not bool:
+        return _failure_receipt(operation, _RecoveryFailure("INPUT_INVALID"))
+    if intel:
+        from .intel_store import require_local
+        require_local()
+        operation.intel = True
     source_database: _Database | None = None
     destination_database: _Database | None = None
     destination_directory: int | None = None
@@ -1164,6 +1199,10 @@ def restore_database(
         source_path = _absolute_path(source, destination=False)
         manifest_path = _absolute_path(manifest, destination=False)
         destination_path = _absolute_path(destination, destination=True)
+        if intel:
+            from .intel_store import path_for
+            if any(path.is_relative_to(path_for().parent) for path in (destination_path,)):
+                raise _RecoveryFailure("DESTINATION_UNSAFE")
         if _same_file(source_path, destination_path):
             raise _RecoveryFailure("SAME_FILE_REFUSED")
         if _same_file(manifest_path, destination_path) or _same_file(source_path, manifest_path):

@@ -151,6 +151,7 @@ async def main(destination):
         await page.set_viewport_size({'width': 390, 'height': 1000})
         page.on('pageerror', lambda error: errors.append(str(error)))
         await page.goto('http://127.0.0.1:18789/')
+        await page.locator('details.task-fold:has(> .host-protection) > summary').press('Enter')
         await expect(page.locator('#workspace-live #host-protection-title')).to_be_visible()
         await expect(page.locator('#host-protection-preview')).to_be_enabled()
         await page.locator('#host-protection-config > summary').click()

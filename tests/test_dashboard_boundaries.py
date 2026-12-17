@@ -221,9 +221,8 @@ def test_asset_composition_preserves_bootstrap_and_navigation():
         assert label in DASHBOARD_JS
     for state_class in ("state-found", "state-missing", "state-unknown"):
         assert state_class in DASHBOARD_CSS
-    from megalodon.dashboard_tool_assets import CONTROLS_JS
     assert "innerHTML" not in DASHBOARD_JS
-    assert "localStorage" not in DASHBOARD_JS.replace(CONTROLS_JS, "")
+    assert "localStorage" not in DASHBOARD_JS
 
 
 def test_integration_map_javascript_contract_and_recovery():

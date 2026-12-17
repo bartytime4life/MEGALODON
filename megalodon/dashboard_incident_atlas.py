@@ -727,7 +727,9 @@ const incidentAtlas=(()=>{
  }
  function count(id,value){
    const box=el(id),from=shown.get(id)??0,run=(shown.get(id+':run')||0)+1;
-   shown.set(id,value);shown.set(id+':run',run);
+   shown.set(id+':run',run);
+   if(value===null){shown.delete(id);box.textContent='–';return;}
+   shown.set(id,value);
    if(calm||typeof requestAnimationFrame!=='function'||from===value){box.textContent=value.toLocaleString('en');return;}
    const start=performance.now();
    const tick=now=>{
@@ -827,17 +829,22 @@ const incidentAtlas=(()=>{
    document.getElementById('ki-atlas')?.classList?.toggle('ki-animate',animate&&!calm);
    animate=false;
    matches=rows.filter(row=>passes(row,'')).sort((a,b)=>b.date.localeCompare(a.date)||a.title.localeCompare(b.title,'en'));
+   if(typeof storyDeck!=='undefined')storyDeck?.incidents(
+     rows.some(row=>state.source==='all'||row.source===state.source)?tally(matches,r=>[r.date]):null);
    offset=0;
    const countries=new Set(matches.flatMap(r=>r.countries)),actors=new Set(matches.map(r=>r.actor).filter(Boolean));
-   count('kpi-incidents',matches.length);
-   count('kpi-countries',countries.size);
-   count('kpi-actors',actors.size);
+   // Empty filters can yield zero. A missing source cannot supply a count.
+   const loaded=rows.some(row=>state.source==='all'||row.source===state.source);
+   count('kpi-incidents',loaded?matches.length:null);
+   count('kpi-countries',loaded?countries.size:null);
+   count('kpi-actors',loaded?actors.size:null);
    el('kpi-newest').textContent=matches[0]?.date||'–';
    frame.hidden=!rows.length;
    el('empty').hidden=!!rows.length;
-   if(!rows.length)el('empty').textContent=snapshot?.state==='updating'?'Downloading incident lists for the first time. This usually takes under a minute.'
+   if(!rows.length)el('empty').textContent=!snapshot?'No incident rows loaded. Choose a saved file under Sources.'
+     :snapshot.state==='updating'?'Downloading incident lists for the first time. This usually takes under a minute.'
      :snapshot&&!snapshot.enabled?'Automatic updates are off. Select Update now, or use a saved file under Sources.'
-     :'No incident data on this PC yet. MEGALODON downloads it automatically within a minute of starting, or select Update now.';
+     :'No incident rows loaded. Check publisher status under Sources.';
    frameOn();
    ranking('countries','country',rows.filter(row=>passes(row,'country')),name);
    ranking('actors','actor',rows.filter(row=>passes(row,'actor')),v=>v);

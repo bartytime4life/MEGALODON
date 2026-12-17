@@ -1,0 +1,384 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Zeek session projected line, unqualified producer (#445)",
+  "description": "Runtime also enforces unique keys, finite session time, canonical IPs, byte limits and stream order.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "start"
+        },
+        "version": {
+          "const": "8.0.10"
+        }
+      },
+      "required": [
+        "kind",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "progress"
+        },
+        "packets": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50000
+        }
+      },
+      "required": [
+        "kind",
+        "packets"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "end"
+        },
+        "packets": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50000
+        }
+      },
+      "required": [
+        "kind",
+        "packets"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "conn"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "src": {
+          "$ref": "#/$defs/ip"
+        },
+        "dst": {
+          "$ref": "#/$defs/ip"
+        },
+        "sport": {
+          "$ref": "#/$defs/port"
+        },
+        "dport": {
+          "$ref": "#/$defs/port"
+        },
+        "uid": {
+          "$ref": "#/$defs/uid"
+        },
+        "proto": {
+          "$ref": "#/$defs/protocol"
+        },
+        "duration": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 900
+        },
+        "orig_pkts": {
+          "$ref": "#/$defs/count"
+        },
+        "resp_pkts": {
+          "$ref": "#/$defs/count"
+        },
+        "orig_ip_bytes": {
+          "$ref": "#/$defs/count"
+        },
+        "resp_ip_bytes": {
+          "$ref": "#/$defs/count"
+        }
+      },
+      "required": [
+        "kind",
+        "ts",
+        "src",
+        "dst",
+        "sport",
+        "dport",
+        "uid",
+        "proto",
+        "duration",
+        "orig_pkts",
+        "resp_pkts",
+        "orig_ip_bytes",
+        "resp_ip_bytes"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "dns"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "uid": {
+          "$ref": "#/$defs/uid"
+        },
+        "qtype": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65536
+        }
+      },
+      "required": [
+        "kind",
+        "ts",
+        "uid",
+        "qtype"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "http"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "uid": {
+          "$ref": "#/$defs/uid"
+        },
+        "trans_depth": {
+          "$ref": "#/$defs/count"
+        }
+      },
+      "required": [
+        "kind",
+        "ts",
+        "uid",
+        "trans_depth"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "ssl"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "uid": {
+          "$ref": "#/$defs/uid"
+        },
+        "established": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "ts",
+        "uid",
+        "established"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "x509"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "host_cert": {
+          "type": "boolean"
+        },
+        "client_cert": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "ts",
+        "host_cert",
+        "client_cert"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "files"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "seen_bytes": {
+          "$ref": "#/$defs/count"
+        },
+        "missing_bytes": {
+          "$ref": "#/$defs/count"
+        }
+      },
+      "required": [
+        "kind",
+        "ts",
+        "seen_bytes",
+        "missing_bytes"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "notice"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "note": {
+          "$ref": "#/$defs/label"
+        }
+      },
+      "required": [
+        "kind",
+        "ts",
+        "note"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "weird"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "notice": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "ts",
+        "notice"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "software"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "host": {
+          "$ref": "#/$defs/ip"
+        },
+        "software_type": {
+          "$ref": "#/$defs/label"
+        }
+      },
+      "required": [
+        "kind",
+        "ts",
+        "host",
+        "software_type"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "known_services"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "host": {
+          "$ref": "#/$defs/ip"
+        },
+        "port_num": {
+          "$ref": "#/$defs/port"
+        },
+        "port_proto": {
+          "$ref": "#/$defs/protocol"
+        }
+      },
+      "required": [
+        "kind",
+        "ts",
+        "host",
+        "port_num",
+        "port_proto"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "ip": {
+      "type": "string",
+      "maxLength": 45,
+      "oneOf": [
+        {
+          "format": "ipv4",
+          "pattern": "^[0-9.]+$"
+        },
+        {
+          "format": "ipv6",
+          "pattern": "^[0-9a-f]*:[0-9a-f:]*$"
+        }
+      ]
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "protocol": {
+      "enum": [
+        "tcp",
+        "udp",
+        "icmp",
+        "icmp6",
+        "icmpv6",
+        "unknown_transport"
+      ]
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535
+    },
+    "uid": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9]{1,64}$"
+    },
+    "ts": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 253402300799
+    },
+    "label": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_:]{1,96}$"
+    }
+  }
+}

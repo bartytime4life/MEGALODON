@@ -1,0 +1,54 @@
+// Run against the exact intelligence closure, with no network or local files.
+const assert=require('node:assert/strict'), vm=require('node:vm');
+const code=require('node:fs').readFileSync(0,'utf8');
+const nodes=new Map(), calls=[], events=[];
+function node(tagName,text='',className=''){
+  return {tagName,text,className,value:'',handlers:{},children:[],
+    addEventListener(name,fn){this.handlers[name]=fn;},
+    append(...items){this.children.push(...items);},replaceChildren(){this.children=[];},
+    get textContent(){return this.text+' '+this.children.map(c=>c.textContent).join(' ');},
+    set textContent(s){this.text=s;this.children=[];}};
+}
+function el(id){if(!nodes.has(id))nodes.set(id,node('DETAILS'));return nodes.get(id);}
+const panel=el('ki-news'),ui=key=>el('ki-news-'+key);
+const id='CVE-2026-1000', token='a'.repeat(32), generation='b'.repeat(32);
+const item={id,day:'2026-12-01',publisher:'CISA',title:'Demo headline',products:['demo'],vendors:['Sample'],url:'file:///not-used'};
+const state={schema:'megalodon-news-v1',token,generation,hours:0,busy:false,failed:false,clock_error:false,
+             retry_in:0,attempt:123,fetched:123,total:1,rows:[item],edition:'v1',fresh_ids:[id]};
+let get=async()=>state;
+async function request(url, body, key){
+  calls.push([url,body,key]);
+  if(!body){assert.equal(url,'/api/knowledge?view=news');return get();}
+  assert.equal(url,'/api/knowledge');assert.equal(key,token);
+  if(body.action==='news-match')return {generation,matches:[id],epss:{date:item.day,model:'v1',attribution:'FIRST',scores:{[id]:0},gaps:[]}};
+}
+const context={document:{dispatchEvent:e=>events.push(e),addEventListener(){}},CustomEvent:class {constructor(type,init){Object.assign(this,init,{type});}},
+  el,node,request,link:(text,url)=>{assert.equal(url,'https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve='+id);return node('A',text);},
+  clearTimeout(){},setTimeout(){}};
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+async function toggle(open){panel.open=open;panel.handlers.toggle();await flush();}
+(async()=>{
+  vm.runInNewContext(code,context);
+  assert.equal(calls.length,0);
+  await toggle(true);
+  assert.equal(calls.length,1);assert.equal(ui('check').disabled,false);
+  assert.match(ui('rows').textContent,/PC impact unknown.*Demo headline/);
+  assert.equal(events.at(-1).detail.rows[0].packages[0],'demo');
+  ui('match').handlers.click();await flush();
+  assert.equal(calls.at(-1)[1].generation,generation);
+  assert.match(ui('rows').textContent,/Package lead.*EPSS 0.00%/);
+  ui('filter').value='none';ui('filter').handlers.input();
+  assert.match(ui('result').textContent,/Showing 0 of 1/);
+  ui('filter').value='Demo';ui('filter').handlers.input();
+  assert.match(ui('result').textContent,/Showing 1 of 1/);
+  ui('check').handlers.click();await flush();
+  assert.equal(calls.at(-2)[1].action,'news-check');
+  await toggle(false);
+  let finish; get=()=>new Promise(resolve=>{finish=resolve;});
+  await toggle(true);assert.equal(ui('check').disabled,true);await toggle(false);
+  get=async()=>({...state,rows:[{...item,day:'2026-02-30'}]});
+  await toggle(true);finish(state);await flush();
+  assert.equal(ui('match').disabled,true);
+  assert.match(ui('status').textContent,/unavailable/);
+  assert.doesNotMatch(ui('rows').textContent,/Demo headline/);
+})().catch(error=>{console.error(error);process.exitCode=1;});

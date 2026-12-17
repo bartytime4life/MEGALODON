@@ -90,8 +90,9 @@ def test_names_are_not_read_unless_dns_names_are_turned_on():
     assert oast(ThreatDetector(ThreatDetectionSettings()).analyze(query(f"{TOKEN}.oast.pro"))) == []
 
 
-def test_the_rule_is_catalogued_last_as_an_appended_threat_rule():
-    assert THREAT_RULE_IDS[-1] == "OAST_CALLBACK"
+def test_the_rule_is_catalogued_as_an_appended_threat_rule():
+    # Rules added later (SEQUENTIAL_SCAN, SLOW_EXFILTRATION, DNS_TUNNEL_VOLUME) follow it; earlier ones keep their places.
+    assert THREAT_RULE_IDS.index("OAST_CALLBACK") == THREAT_RULE_IDS.index("SLOW_SCAN") + 1
     rule = BY_ID["OAST_CALLBACK"]
     assert rule.severity == "HIGH" and rule.attack == ("T1071.004",)
     assert "authorized scanner" in rule.lookalikes

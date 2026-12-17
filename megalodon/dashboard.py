@@ -18,6 +18,7 @@ from . import execution_boundary
 from collections import OrderedDict
 import base64
 import binascii
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer as _ThreadingHTTPServer
 from ipaddress import AddressValueError, IPv4Address
 import hmac
@@ -40,7 +41,7 @@ import time
 
 from .build_identity import PACKAGE_DIGEST
 from .dashboard_assets import INDEX_HTML, DASHBOARD_CSS, DASHBOARD_JS
-from .dashboard_signin import SIGNIN_HTML, SIGNIN_CSS, SIGNIN_JS
+from .dashboard_signin import SIGNIN_HTML, SIGNIN_CSS, SIGNIN_JS, sign_in_html
 from .dashboard_action_plane import ACTION_PRESETS
 from .dashboard_commands import local_account_commands, local_companion_command, local_hud_launch, local_python_lifecycle
 from .dashboard_checks import LocalChecks, LocalCheckBusy, CHECK_CACHE_SECONDS
@@ -549,6 +550,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
     tool_management_enabled: bool = False
     install_operator_token: str | None = None
     support_app_launcher: SupportAppLauncher | None = None
+    macos_sample_since: datetime | None = None
+    sign_in_page: bytes = SIGNIN_HTML.encode()
+    stylesheet: bytes = DASHBOARD_CSS.encode()
     javascript: bytes = DASHBOARD_JS.encode()
     ai_settings: AISettings = AISettings()
     ai_receipt_path: Path | None = None
@@ -588,7 +592,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._send_json({'status': 'ready', 'package_sha256': PACKAGE_DIGEST})
             return
         if exact == "/sign-in" and self._sign_in_enabled():
-            self._send(200, "text/html; charset=utf-8", SIGNIN_HTML.encode())
+            self._send(200, "text/html; charset=utf-8", self.sign_in_page)
             return
         if exact == "/sign-in":
             self._send(303, "text/plain; charset=utf-8", b"open dashboard",
@@ -611,7 +615,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "invalid request target"}, status=400)
             return
         if route.path == "/":
-            self._send(200, "text/html; charset=utf-8", INDEX_HTML.encode())
+            page = INDEX_HTML
+            if self.macos_sample_since is not None:
+                from .dashboard_macos_sample import sample_html
+                page = sample_html(self.store, self.macos_sample_since)
+            self._send(200, "text/html; charset=utf-8", page.encode())
             return
         if route.path == '/address-map' and not route.query:
             from .dashboard_address_map import MAP_PAGE
@@ -630,7 +638,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json({'error':'unknown map asset'}, status=404)
             return
         if route.path == "/assets/dashboard.css":
-            self._send(200, "text/css; charset=utf-8", DASHBOARD_CSS.encode())
+            self._send(200, "text/css; charset=utf-8", self.stylesheet)
             return
         if route.path == "/assets/dashboard.js":
             self._send(200, "text/javascript; charset=utf-8", self.javascript)
@@ -1199,6 +1207,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         if not _admit_dashboard_request(self):
             return
+        if self.macos_sample_since is not None and self.path != "/sign-in":
+            if not self._has_expected_host():
+                self._send_json({"error": "invalid request host"}, status=400)
+            elif self._has_operator_http_auth():
+                self._send_json({"error": "read-only Mac sample"}, status=403)
+            return
         # Validate the support action before choosing its lock policy. Cancellation
         # must be reachable while a synchronous compatibility AI request owns it.
         # Sign-in changes only login state, which its own login lock serializes,
@@ -1715,7 +1729,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except (ValueError, OSError, RecursionError):
             self._send_json({"error": "unsupported configuration request"}, status=400)
             return
-        needs_lock = body['action'] != 'model_cancel'
+        needs_lock = body['action'] not in {'model_cancel', 'zeek_stop'}
         if needs_lock and not self.maintenance_lock.acquire(blocking=False):
             self._send_json({'error':'A local operation is in progress; retry shortly.'},status=409)
             return
@@ -2225,6 +2239,20 @@ def _show_http_read_password(password: str | None) -> None:
         remaining = remaining[written:]
 
 
+def _dashboard_javascript() -> bytes:
+    # Capture inert command text once. HTTP input cannot choose an interpreter
+    # or checkout, execute commands, or trigger filesystem discovery.
+    lifecycle = json.dumps(local_python_lifecycle(), ensure_ascii=True, allow_nan=False)
+    launch = json.dumps(local_hud_launch(), ensure_ascii=True, allow_nan=False)
+    account_commands = json.dumps(local_account_commands(), ensure_ascii=True, allow_nan=False)
+    companion_command = json.dumps(local_companion_command(), ensure_ascii=True, allow_nan=False)
+    return (f"const localHudLaunch = {launch};\nconst localAccountCommands = {account_commands};\n" + DASHBOARD_JS.replace(
+        "const localPythonLifecycle = null;",
+        f"const localPythonLifecycle = {lifecycle};",
+        1,
+    ).replace("const localCompanionCommand = null;", f"const localCompanionCommand = {companion_command};", 1)).encode()
+
+
 def serve(
     store: DashboardReader, host: str, port: int, *, enabled: bool = True,
     allow_remote: bool = False, offline_summary: dict[str, Any] | None = None,
@@ -2243,6 +2271,7 @@ def serve(
     require_sign_in: bool = False,
     companion_config: CompanionConfig | None = None,
     runtime_settings=None,
+    macos_sample_since: datetime | None = None,
 ) -> None:
     execution_boundary.require_effects_allowed()
     if not enabled:
@@ -2260,6 +2289,16 @@ def serve(
     ai_operator_token = secrets.token_urlsafe(24) if ai_settings is not None and ai_settings.enabled else None
     install_operator_token = secrets.token_urlsafe(24) if enable_tool_management else None
     host = loopback_host(host, allow_remote=allow_remote)
+    # Launcher-only presentation. Never infer sample provenance from the OS,
+    # the port, a request parameter, or the size of an existing store.
+    macos_sample = macos_sample_since is not None
+    if macos_sample and (
+        type(macos_sample_since) is not datetime or macos_sample_since.tzinfo is not timezone.utc
+        or sys.platform != "darwin" or host != "127.0.0.1" or not require_sign_in
+        or http_password_verifier is not None or not source_available or inspect_tools
+        or enable_tool_management or companion_config is not None or (ai_settings and ai_settings.enabled)
+    ):
+        raise ValueError("Mac sample requires a signed-in, read-only Mac evaluation")
     sign_in_enabled = require_sign_in or http_password_verifier is not None
     http_read_password = secrets.token_urlsafe(9) if sign_in_enabled and http_password_verifier is None else None
     http_session_token = secrets.token_urlsafe(32) if sign_in_enabled else None
@@ -2267,17 +2306,14 @@ def serve(
     from .macos_readiness import MacOSChecks
     macos_checks = MacOSChecks() if sys.platform == "darwin" else None
     suricata_evidence = suricata_snapshot(suricata_db)
-    # Capture inert command text once. HTTP input cannot choose an interpreter
-    # or checkout, execute commands, or trigger filesystem discovery.
-    lifecycle = json.dumps(local_python_lifecycle(), ensure_ascii=True, allow_nan=False)
-    launch = json.dumps(local_hud_launch(), ensure_ascii=True, allow_nan=False)
-    account_commands = json.dumps(local_account_commands(), ensure_ascii=True, allow_nan=False)
-    companion_command = json.dumps(local_companion_command(), ensure_ascii=True, allow_nan=False)
-    javascript = (f"const localHudLaunch = {launch};\nconst localAccountCommands = {account_commands};\n" + DASHBOARD_JS.replace(
-        "const localPythonLifecycle = null;",
-        f"const localPythonLifecycle = {lifecycle};",
-        1,
-    ).replace("const localCompanionCommand = null;", f"const localCompanionCommand = {companion_command};", 1)).encode()
+    if macos_sample:
+        from .dashboard_macos import MACOS_JS
+        from .dashboard_macos_sample import SAMPLE_CSS
+        javascript = MACOS_JS.encode()
+        stylesheet = SAMPLE_CSS.encode()
+    else:
+        javascript = _dashboard_javascript()
+        stylesheet = DashboardHandler.stylesheet
     heartbeat = Heartbeat() if inspect_tools else None
     installer = Installer(on_finish=heartbeat.invalidate) if heartbeat is not None else None
     support_app_launcher = SupportAppLauncher() if heartbeat is not None else None
@@ -2307,6 +2343,9 @@ def serve(
             "login_lock": Lock(),
             "login_failures": 0,
             "login_blocked_until": 0.0,
+            "macos_sample_since": macos_sample_since,
+            "sign_in_page": sign_in_html(macos_sample=macos_sample).encode(),
+            "stylesheet": stylesheet,
             "javascript": javascript,
             "ai_settings": ai_settings or AISettings(),
             "ai_receipt_path": ai_receipt_path,

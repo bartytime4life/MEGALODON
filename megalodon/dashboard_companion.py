@@ -7,7 +7,7 @@ if (typeof localHudLaunch !== 'undefined' && typeof document !== 'undefined') {
   const display = {nmap: 'Nmap', clamav: 'ClamAV', osquery: 'osquery'};
   const seen = {};
   let inFlight = false;
-  const workspace=document.getElementById('workspace-live'),history=document.getElementById('operations-history');
+  const workspace=document.getElementById('workspace-analysis'),history=document.getElementById('operations-history');
   const visible=()=>!document.hidden&&!(workspace&&workspace.hidden)&&!(history&&history.open===false);
   for (const id of ids) {
     const state = document.getElementById(prefix[id] + '-status');

@@ -36,6 +36,15 @@ slow_scan_window_seconds = 1800
 slow_scan_distinct_ports = 40
 exfiltration_window_seconds = 300
 exfiltration_threshold_mib = 100
+# SLOW_EXFILTRATION: a CUSUM of upload bytes above a per-second allowance to
+# one public address, reported when the excess reaches the threshold.
+slow_exfiltration_allowance_kib = 128
+slow_exfiltration_threshold_mib = 512
+# SEQUENTIAL_SCAN: a threshold random walk over each source's first contacts,
+# up for a refused or unanswered contact, down for an answered one.
+scan_walk_threshold = 8
+scan_walk_reply_seconds = 5
+scan_walk_idle_seconds = 21600
 beacon_min_intervals = 8
 beacon_min_interval_seconds = 5
 beacon_max_interval_seconds = 3600
@@ -56,6 +65,10 @@ decoy_addresses = []
 dns_names = false
 dns_churn_window_seconds = 60
 dns_churn_distinct_subdomains = 30
+# DNS_TUNNEL_VOLUME: a CUSUM of the bits new subdomain names of one domain
+# could carry, above an allowance per second, for tunnels slower than churn.
+dns_volume_allowance_bits = 2
+dns_volume_threshold_kib = 16
 # TLS client fingerprinting (JA3/JA4 and server name). OFF by default: server
 # names are a record of sites visited. When on, they stay in memory; only a
 # fingerprint or name that triggers a finding is kept.

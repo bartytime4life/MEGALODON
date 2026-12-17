@@ -41,6 +41,40 @@ and detection charts. Each session ends after 15 minutes or 50,000 frames.
 automatic resumption. Accepted metadata remains available. **View traffic
 charts** opens the HUD's traffic view.
 
+### Capture with Zeek
+
+Open **Sensors → Zeek session**, confirm the interface and limits, then select
+**Capture with Zeek**. The HUD shortcut opens the same controls. Each start is
+explicit and covers one interface for 1, 5 or 15 minutes, up to 50,000 packets.
+The default is one minute and 2,000 packets. **Stop Zeek** targets this session
+alone. Closing the browser does not stop it. The HUD process requests cleanup
+at shutdown. Sessions never resume. The ten-second background sampler and
+**Stop HUD capture** have separate controls.
+
+This path requires a non-root Linux HUD, the capture access above, a trusted
+Zeek 8.0.10 installation, bubblewrap with user namespace isolation and
+`prlimit`. Check **Setup → Advanced** for installed tool directories.
+A missing prerequisite or unsupported sandbox prevents completion.
+Starting a session never installs software or requests privileges.
+Before opening an interface, the isolated decoder must process an empty
+stream and report the pinned version within five seconds. **Stop Zeek**
+also cancels this check. Its time counts toward the session limit.
+
+Full frames go directly through a pipe. No packet file is kept. The fixed
+policy suppresses normal log writes and emits selected fields only. It omits
+DNS names, user agents, URIs, credentials, payloads and fingerprints. Only
+validated metadata can enter the managed `sensor_logs` collection under
+its existing retention and quota. If storage is off, only the session summary
+remains in memory. Stop discards pending records. Already saved batches remain.
+
+**Zeek 8.0.10, unqualified producer (#445).** Progress counts may lag.
+Packets count headers processed by Zeek, and drop counts may be unknown.
+Distinct addresses and top originators refer only to this session. Missing
+logs can reflect encryption, short windows, incomplete connections, policy
+or decoder limitations. Concurrent sources can overlap. These records do
+not feed detectors or increase primary traffic totals. Inert fixtures do
+not validate the native policy, Linux sandbox or capture accuracy.
+
 ### Review a capture in Wireshark
 
 Choose **Open Wireshark for saved captures**, then **File → Open** in the

@@ -11,7 +11,15 @@ The [December 6 browser run](https://github.com/bartytime4life/MEGALODON/actions
 The local **HUD** combines interface speeds, resources, storage coverage, the
 traffic globe, local topology and endpoint details. **Findings** and retained
 history provide evidence tables. **Setup** contains installation, permissions
-and configuration; **Start background tools** remains in the HUD.
+and configuration. Open **Sensors → Collection controls** to start background
+tools or check their last result. **Coverage by source** and the placement
+guide explain what each sensor can see.
+
+Each tab opens with a question, shortcuts and a **What this can’t tell you**
+disclosure. Select **Saved coverage** for retained history. **Evidence**
+also holds saved packet details, rule evidence and the synthetic practice lab.
+**Help** links to those references. Opening a direct link reveals its folded
+section. A dash means that a reading is unavailable.
 
 Start at **Defense overview**. **Protect this PC** opens the existing inbound
 protection controls and shows the last verified policy state when available.
@@ -42,7 +50,7 @@ remain compatible. The globe uses its own recent observed connections; unknown
 locations remain unmapped. Opening a view does not itself start a sensor.
 
 Choose **Inspect packets** under **Live network** to open the packet inspector
-in the HUD.
+in **Evidence**.
 Search by address, port, or record ID, then choose a protocol or a TCP shortcut.
 Select **Inspect** beside a row to see its endpoints, flags, reported bytes and
 ingestion status. Search and filters apply to the returned page in the selected
@@ -110,12 +118,11 @@ and verified compact summaries with explicit coverage limits. Reports remain
 local and downloads reuse completed results. See
 [efficient recording and reports](efficient-recording-reports.md).
 
-Advanced exports retain CSV, JSON and the address-free HUD summary. The summary
-is a compatibility export of the newest bounded window, independent of selected
-historical dates. It is not a complete report. The separate
-[PC Snapshot Console](../site/README.md) accepts this address-free export in tab
-memory; it makes no local network requests and cannot control the host. The
-former large raw-JSON preview remains retired.
+For sharing, choose a saved report and check **Summary for sharing** before
+selecting **Save report summary · JSON**. The browser includes UTC dates,
+counts and coverage information. Review these for sensitivity. Keep full
+HTML, printouts and the JSON and CSV under **Advanced exports** private.
+They can include addresses or details about your local AI setup.
 
 ## Read the controls
 
@@ -234,8 +241,9 @@ observations and configuration separately. A saved result is timestamped and
 does not prove a collector is running now.
 
 `GET /api/hud-snapshot` remains a read-only, parameter-free compatibility export
-limited to 16 KiB. Advanced exports validates the returned summary before
-download. It performs no upload and does not substitute for a date-based report.
+limited to 16 KiB. It describes the latest bounded window for the separate
+[PC Snapshot Console](../site/README.md). Reports does not request that
+snapshot. The saved report summary has a different format.
 
 Heartbeat and installer-status responses fail independently. A failed installer
 request disables management and shows its own unavailable state; a valid

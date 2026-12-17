@@ -1660,7 +1660,7 @@ def test_support_snapshot_preserves_projection_and_refuses_queued_reviews(monkey
     monkeypatch.setattr(support_config, "load_directories", Mock(return_value={}))
     monkeypatch.setattr(support_config, "interfaces", Mock(return_value=[]))
     monkeypatch.setattr(support_config.recovery_readiness, "review", Mock(return_value={"state": "synthetic"}))
-    for name in ("capture", "background", "model_telemetry", "model_library", "startup_policy",
+    for name in ("capture", "zeek_session", "background", "model_telemetry", "model_library", "startup_policy",
                  "notifications", "suricata_rules", "host_security", "model_lifecycle", "model_test"):
         component = Mock()
         component.snapshot.return_value = {"state": "synthetic"}
@@ -1681,6 +1681,7 @@ def test_support_snapshot_preserves_projection_and_refuses_queued_reviews(monkey
         assert result["configured_collectors"] == ["nmap"]
         assert result["token"] == "synthetic-token"
         assert result["backup_evidence"] == {"state": "synthetic"}
+        assert result["zeek_session"] == {"state": "synthetic"}
         assert result["model"]["selection_state"] == "unbound"
         for name in ("persistence", "process_network", "host_tripwires"):
             assert result[name]["state"] == "pending"

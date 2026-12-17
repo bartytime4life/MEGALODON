@@ -17,8 +17,18 @@ def read(handler, route):
         if len(route.query)>1024:raise ValueError('Query exceeds bounds')
         query=parse_qs(route.query,keep_blank_values=True,strict_parsing=True) if route.query else {}
         if any(len(v)!=1 for v in query.values()):raise ValueError('Duplicate query')
-        if route.path=='/api/knowledge/search' and set(query)=={'q'}:
+        if route.path=='/api/intelligence' and query.get('view') == ['metadata']:
+            if set(query) - {'view','cursor'}:
+                raise ValueError('Unsupported metadata query')
+            from .intel_store import query as metadata_page
+            try:
+                value=metadata_page(cursor=query.get('cursor',[None])[0])
+            except (TypeError, RecursionError, OverflowError):
+                raise ValueError('Invalid metadata index') from None
+        elif route.path=='/api/knowledge/search' and set(query)=={'q'}:
             value=dict(results=provider.search(query['q'][0]))
+        elif route.path == '/api/knowledge' and route.query == 'view=news':
+            value = dict(provider.news.snapshot(), token=provider.token)
         elif route.path == '/api/knowledge' and route.query == 'view=kev':
             try:
                 value = provider.kev_index()
@@ -37,6 +47,17 @@ def read(handler, route):
                                              'megalodon epss import FILE.'}, status=422)
                 return
         elif route.path in {'/api/knowledge','/api/incidents'} and not query:value=provider.snapshot(include_token=True)
+        elif route.path == '/api/intelligence' and route.query == 'view=stories':
+            from .intel_stories import snapshot
+            if not handler.context_read_lock.acquire(blocking=False):
+                handler._send_json({'error': 'A retained facts read is already running'}, status=409)
+                return
+            try:
+                value = snapshot(provider)
+            except (TypeError, KeyError, AttributeError, OverflowError, RecursionError):
+                raise ValueError('Invalid retained story record') from None
+            finally:
+                handler.context_read_lock.release()
         elif route.path=='/api/intelligence/context' and set(query)=={'device'}:
             if len(query['device'][0])>64:raise ValueError('Address exceeds bounds')
             address=str(ip_address(query['device'][0]))

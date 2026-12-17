@@ -6,6 +6,85 @@ UNBOUND / HOLD and adds no native observation, model execution or acceptance.
 The dated source snapshots, counts and operational results below retain their
 original scope.
 
+## December 17 source and Mac evaluation
+
+**What shipped to source.** The [December 17 change log](documentation-refresh-2026-12-17.md)
+covers 34 first-parent changes between the December 15 installation pin
+and [main at `56a24439`](https://github.com/bartytime4life/MEGALODON/tree/56a244392e1e7a5230f5bb8d871adf6e7f2d933f).
+If you followed the December 16 review below, the two later additions are
+the offline [three-review comparison](local-ai-first-value.md#compare-three-supplied-reviews-offline)
+and the [Ubuntu update center](updating.md#ubuntu-update-center).
+The setup blocks still select `753ec1ab`. [Identify your copy](updating.md)
+before comparing it with a newer checkout.
+
+**Mac evaluation under review.** [PR #1603](https://github.com/bartytime4life/MEGALODON/pull/1603)
+includes the original Mac work from [closed PR #1596](https://github.com/bartytime4life/MEGALODON/pull/1596).
+It adds a [Finder launcher](source-evaluation-setup.md#set-up-the-local-mac-app),
+a private, signed-in sample with its own loopback port, cancellable version
+checks and a grouped install command for selected missing Homebrew tools.
+The dashboard checks locations. Use the [private ClamAV and AIDE controls](macos-install-readiness.md#prepare-clamav-and-aide)
+in the local app for functional checks.
+
+| Question | Evidence from one Apple Silicon evaluation | Limit |
+| --- | --- | --- |
+| Will a second dashboard disturb the first? | The synthetic session used 8798 while 8797 was occupied. Its stop and cleanup left the first listener in place. | Session code and loopback HTTP were exercised separately from Finder. |
+| Which tools answered? | TShark, Zeek, Suricata, YARA, ClamAV and AIDE returned version results. The check skipped the Lynis script. | Timing and memory apply to those commands. They do not measure continuous monitoring. |
+| Can ClamAV load official signatures? | Main and daily CVD verification passed. One generated ordinary file scanned clean. | No personal files or malware samples were scanned. Detection effectiveness remains unmeasured. |
+| Does AIDE catch a change? | The baseline matched, a one-byte edit to a disposable copy registered one changed file, and restoring it matched again. A different source revision triggered a mismatch without replacing the baseline. | Four selected MEGALODON source files only. The initial source still needs independent review. |
+
+The initial sandbox blocked the Rosetta query and bundled AppKit startup.
+In a later trial of [PR #1596 at `f6e06487`](https://github.com/bartytime4life/MEGALODON/tree/f6e0648763edbf9c76a2743eadd1687afb7f17d6),
+Launch Services opened the app and handed off to Chrome on one prepared
+Apple Silicon checkout. The Linux operations and history views reported
+unavailable data. In the [dedicated Mac sample page](source-evaluation-setup.md#read-the-mac-sample-dashboard)
+follow-up, a prepared macOS 26.7.3 run showed 13 stored events, zero
+detections and zero action records. Chrome opened the receipt and the
+Mac software check without polling Linux operations or history.
+A clean first installation, independent operator
+review and Intel run remain open under [#1254](https://github.com/bartytime4life/MEGALODON/issues/1254).
+Stage 0 stays offline, operational AI stays **UNBOUND** and release acceptance
+stays **HOLD**.
+
+### Earlier review snapshot
+
+Before consolidation into #1603 on December 17, GitHub listed 15 open pull requests, including
+the Mac work above. These proposals are outside the count of 34 merged
+changes. Follow the linked reviews for their current disposition.
+
+| Area | Proposals |
+| --- | --- |
+| Daily use | [HUD failure states](https://github.com/bartytime4life/MEGALODON/pull/1586), [workspace layout](https://github.com/bartytime4life/MEGALODON/pull/1587), [Help search](https://github.com/bartytime4life/MEGALODON/pull/1592) |
+| Sensors and detections | [Rhythm checks](https://github.com/bartytime4life/MEGALODON/pull/1585), [operator-started Zeek sessions](https://github.com/bartytime4life/MEGALODON/pull/1588), [rollback replay tests](https://github.com/bartytime4life/MEGALODON/pull/1597) |
+| INTEL and evidence | [KEV changes](https://github.com/bartytime4life/MEGALODON/pull/1589), [replay and gaps](https://github.com/bartytime4life/MEGALODON/pull/1590), [SQLite index](https://github.com/bartytime4life/MEGALODON/pull/1591), [weekly digest](https://github.com/bartytime4life/MEGALODON/pull/1593) |
+| Quality and privacy | [Parser testing](https://github.com/bartytime4life/MEGALODON/pull/1594), [saved report summary](https://github.com/bartytime4life/MEGALODON/pull/1595), [release provenance](https://github.com/bartytime4life/MEGALODON/pull/1598), [private contribution details](https://github.com/bartytime4life/MEGALODON/pull/1599) |
+
+## December 16, 2026 Central · workspace review
+
+**Review basis** · [Main at 56a24439](https://github.com/bartytime4life/MEGALODON/tree/56a244392e1e7a5230f5bb8d871adf6e7f2d933f) · Stage 0 · UNBOUND / HOLD.
+
+Open **Reports → Weekly INTEL digest** for up to 64 returned reviews across
+seven UTC dates, including today. [How to read the digest](efficient-recording-reports.md#weekly-intel-digest)
+explains partial coverage and the local export. The digest works without the
+other proposals. Each linked change has its own base comparison, screenshots
+and tests. Check the installed revision before looking for its controls.
+
+| Review area | What to check before acceptance |
+| --- | --- |
+| [Audit and fixes #1586](https://github.com/bartytime4life/MEGALODON/pull/1586) and [workspace layout #1587](https://github.com/bartytime4life/MEGALODON/pull/1587) | Follow links between tabs with the keyboard. Check failure states and the retained disclosures at both widths. |
+| [Stories #1590](https://github.com/bartytime4life/MEGALODON/pull/1590) and [KEV news #1589](https://github.com/bartytime4life/MEGALODON/pull/1589) | Compare sampled hours with their source rows. Treat matching product names as leads. Ubuntu notices still need an operator-selected file. |
+| [Zeek #1588](https://github.com/bartytime4life/MEGALODON/pull/1588) | Native policy compatibility and capture remain unverified. Keep [producer qualification #445](https://github.com/bartytime4life/MEGALODON/issues/445) open. No packet file is retained. |
+| [Metadata index #1591](https://github.com/bartytime4life/MEGALODON/pull/1591) | Review explicit indexing, expiry and isolated recovery. The proposal leaves model enrichment disabled. [#750](https://github.com/bartytime4life/MEGALODON/issues/750) and [#732](https://github.com/bartytime4life/MEGALODON/issues/732) remain separate decisions. |
+| [Help #1592](https://github.com/bartytime4life/MEGALODON/pull/1592) | Check task shortcuts with absent tools and confirm glossary and reference results still reach the right tab. |
+
+**Synthetic comparison** · A disposable application of the patches produced
+2,116 full static words on HUD, 4,332 in Setup and 2,125 in Help. The base
+had 3,825, 8,083 and 4,032 respectively. Counts include folded text. Some
+content moved into Evidence and Sensors. These counts cannot measure task
+success, production coverage or time saved. The combined local wheel contained
+12,473,852 bytes under `megalodon/`, leaving 888,698 bytes with the map allowance.
+No installation, host acceptance, live capture or model qualification follows
+from this comparison.
+
 ## Remaining work after PR 1581
 
 **December 16, 2026 Central** · [Source `93d7a447`](https://github.com/bartytime4life/MEGALODON/tree/93d7a4474c83d23c59ef23851d08b71cdd6a56af) · [CI](https://github.com/bartytime4life/MEGALODON/actions/runs/49976093273) · [Linux browser](https://github.com/bartytime4life/MEGALODON/actions/runs/49976093031)

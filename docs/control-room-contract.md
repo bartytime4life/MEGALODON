@@ -187,7 +187,7 @@ entry; tools without native web UIs show an explanation and accept a separately
 configured viewer URL. Native desktop windows cannot be embedded directly.
 Reload/close controls and an external-open link remain visible. Browser frame
 restrictions and login requirements are respected; the HUD does not proxy a
-console or claim it loaded successfully. URL preferences stay in local storage.
+console or claim it loaded successfully. The HUD keeps links in page memory until reload.
 The hosted Site still opens consoles externally and receives no telemetry.
 
 ## Historical activity and refresh

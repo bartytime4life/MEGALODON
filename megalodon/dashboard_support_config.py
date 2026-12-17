@@ -68,6 +68,10 @@ SUPPORT_CONFIG_HTML = r'''
     <section aria-labelledby="support-model-title" class="settings-model">
       <div class="model-hero">
         <h5 id="support-model-title" tabindex="-1">Your local AI</h5>
+        <div class="model-privacy">
+          <button type="button" id="support-model-privacy" aria-describedby="support-model-privacy-note" disabled>Show model names</button>
+          <span id="support-model-privacy-note">Names and local versions are hidden. Reveal them to check your choice.</span>
+        </div>
         <p id="support-model-saved" class="support-config-note">Reading saved model…</p>
         <dl class="model-signals" aria-label="Local AI status">
           <div><dt>Profile</dt><dd id="model-signal-profile" class="setup-indicator">Not checked</dd></div>
@@ -222,6 +226,38 @@ renderHostTripwires = stableReview(renderHostTripwires);
   const stamp=v=>v===null || (text(v,40) && /Z$/.test(v) && Number.isFinite(Date.parse(v)));
   const count=v=>Number.isSafeInteger(v) && v>=0;
   // STARTUP
+  // Only change labels. Rebuilding a picker on reveal would discard a draft.
+  const privacyButton=el('support-model-privacy'),modelPanel=el('setup-category-ai');
+  const privateLabels=new WeakMap();
+  let namesVisible=false;
+  function modelLabel(node,masked,full){
+    privateLabels.set(node,{masked,full});
+    node.textContent=namesVisible?full:masked;
+  }
+  function showNames(show){
+    if(show===namesVisible)return;
+    namesVisible=show;
+    privacyButton.textContent=show?'Hide model names':'Show model names';
+    privacyButton.dataset.visible=String(show);
+    el('support-model-privacy-note').textContent=show
+      ?'Names are visible in Local AI. Hide them before sharing your screen.'
+      :'Names and local versions are hidden. Reveal them to check your choice.';
+    const nodes=[el('support-model-saved'),el('support-model-status')];
+    for(const id of ['support-model-select','model-role-model','model-role-list','model-library-local'])
+      nodes.push(...el(id).children);
+    for(const node of nodes){
+      const label=privateLabels.get(node);
+      if(label)node.textContent=show?label.full:label.masked;
+    }
+    modelTestStatus();
+  }
+  privacyButton.addEventListener('click',()=>{
+    if(state.valid&&state.payload?.model&&!document.hidden&&!setupWorkspace?.hidden&&!modelPanel?.hidden)
+      showNames(!namesVisible);
+  });
+  if(typeof window!=='undefined')window.addEventListener?.('pagehide',()=>showNames(false));
+  if(typeof MutationObserver!=='undefined'&&modelPanel)
+    new MutationObserver(()=>{if(modelPanel.hidden)showNames(false);}).observe(modelPanel,{attributes:true,attributeFilter:['hidden']});
   // MODEL_LIBRARY
   // MODEL_ROLES
   const time=v=>v ? new Date(v).toISOString().replace('T',' ').replace('.000Z',' UTC') : 'Time unavailable';
@@ -276,7 +312,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
       el('support-model-test-status').textContent='No verified result for this profile.';
       return;
     }
-    el('support-model-test-status').textContent=draft?'Unsaved changes · save, then test this choice. Previous results apply to saved settings.':test?(test.state==='running'?'Testing '+test.model+' · limit '+test.timeout_seconds+' s.':(test.model?test.model+' · ':'')+test.message+(test.finished_at?' · '+time(test.finished_at):'')):'Model testing is unavailable in this service version.';
+    el('support-model-test-status').textContent=draft?'Unsaved changes · save, then test this choice. Previous results apply to saved settings.':test?(test.state==='running'?'Testing '+(namesVisible?test.model:'saved model')+' · limit '+test.timeout_seconds+' s.':(namesVisible&&test.model?test.model+' · ':'')+test.message+(test.finished_at?' · '+time(test.finished_at):'')):'Model testing is unavailable in this service version.';
   }
   // Read only the already validated snapshot and current draft. Never probe or act here.
   function modelGuidance(){
@@ -321,11 +357,11 @@ renderHostTripwires = stableReview(renderHostTripwires);
     run.hidden=running;stop.hidden=!running;
     run.disabled=locked||!!working()||!matches||draft||running;
     stop.disabled=locked||!running;
-    setupSignal('ai-local-name',saved&&!invalid?m.model:'Local model');
+    setupSignal('ai-local-name',saved&&!invalid?'Saved model':'Local model');
     let line='Select and save a model in Model settings first.';
     if(!state.hydrated&&state.pending)line='Reading local settings…';
     else if(!m)line='Model status unavailable. Open Model settings to retry.';
-    else if(running)line='Waiting for a reply from '+t.model+'…';
+    else if(running)line='Waiting for a reply from the saved model…';
     else if(draft)line='Save or discard the changes in Model settings before testing.';
     else if(invalid)line='Check the saved model and its version in Model settings.';
     else if(!t)line='This service has no response check.';
@@ -413,16 +449,28 @@ renderHostTripwires = stableReview(renderHostTripwires);
       const model=v.model,select=el('support-model-select'),chosen=state.dirty.has('model')||document.activeElement===select?select.value:model.model;
       const unbound=modelUnbound(model);
       const remembered=['saved','restored','configured'].includes(model.selection_state)||(model.selection_state===undefined&&model.response_test?.selection_saved===true);
-      el('support-model-saved').textContent=(remembered?'Saved preference · ':'')+(remembered?model.model:model.selection_state==='invalid'?'Saved profile needs attention':'No model saved');
+      privacyButton.disabled=false;
+      const preference=remembered?'Saved preference':model.selection_state==='invalid'?'Saved profile needs attention':'No model saved';
+      modelLabel(el('support-model-saved'),preference,remembered?preference+' · '+model.model:preference);
       if(el('support-model-persistence'))el('support-model-persistence').textContent=model.selection_state==='restored'?'Restored from this computer · model, version, compute and response limit.':model.selection_state==='invalid'?'The private saved profile could not be read safely. Select and save a model again.':remembered?'Saved on this computer · restored at the next HUD start.':'Choose an installed model and save it once.';
       const runtime=model.runtime||'Ollama',runtimeAddress=model.runtime_address||'127.0.0.1:11434';
       el('support-ollama-connection').textContent={reachable:runtime+' connected · installed models were read successfully.',unavailable:runtime+' unavailable at '+runtimeAddress+'. Check its service, then refresh.',error:'The '+runtime+' connection check failed. Refresh to retry.',unchecked:runtime+' connection has not been checked in this session.'}[model.connection_state]||'Refresh installed models to check the '+runtime+' connection.';
       el('support-model-authorization').hidden=!unbound;
-      const options=model.options.map(row=>{const option=document.createElement('option');option.value=row.name;option.textContent=row.size_bytes>0?row.name+' · '+(row.size_bytes/1024**3).toFixed(1)+' GiB':row.name+' · size not reported';return option;});
+      const options=model.options.map((row,index)=>{
+        const option=document.createElement('option');option.value=row.name;
+        const size=row.size_bytes>0?(row.size_bytes/1024**3).toFixed(1)+' GiB':'size not reported';
+        modelLabel(option,'Model '+(index+1)+(remembered&&row.name===model.model?' · saved':''),row.name+' · '+size);
+        return option;
+      });
       const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=options.length?'Choose a model':unbound&&!model.updated_at?'Click Refresh installed models':model.running?'Model busy · refresh when finished':['checking','model_loading'].includes(model.model_state)?'Waiting for Ollama…':'No installed models returned';
       const savedOnly=remembered&&!model.options.some(row=>row.name===model.model);
-      if(savedOnly){const saved=document.createElement('option');saved.value=model.model;saved.textContent=model.model+(model.updated_at?' · saved choice (not in last installed list)':' · saved choice (availability not checked)');options.unshift(saved);}
-      const key=JSON.stringify([placeholder.textContent,remembered?model.model:null,model.options.map(row=>[row.name,row.size_bytes])]);
+      if(savedOnly){
+        const saved=document.createElement('option');saved.value=model.model;
+        const availability=model.updated_at?'not in last installed list':'availability not checked';
+        modelLabel(saved,'Saved choice · '+availability,model.model+' · saved choice ('+availability+')');
+        options.unshift(saved);
+      }
+      const key=JSON.stringify([placeholder.textContent,remembered?model.model:null,!!model.updated_at,model.options.map(row=>[row.name,row.size_bytes])]);
       if(select.dataset.optionsKey!==key){select.replaceChildren(placeholder,...options);select.dataset.optionsKey=key;}
       const choice=options.some(option=>option.value===chosen)?chosen:'';if(select.value!==choice)select.value=choice;
       if(!state.dirty.has('timeout_seconds'))el('support-model-timeout').value=String(model.timeout_seconds||300);
@@ -432,7 +480,10 @@ renderHostTripwires = stableReview(renderHostTripwires);
       el('support-model-loaded').textContent=unbound?'Automatic loading paused':model.loaded===true?'Loaded in memory':model.loaded===false?'Not loaded':'Loaded state unavailable';
       el('support-model-loaded-state').dataset.state=lifecycle?.state||'disabled';
       el('support-model-lifecycle').textContent=unbound?'Automatic loading is paused. Saved keep-ready preference: '+(model.keep_ready===true?'on.':'off.'):lifecycle?lifecycle.message+(model.keep_ready!==true?' Turn on Keep model ready to enable Load now.':'')+(lifecycle.retry_in_seconds>0?' Retrying in '+lifecycle.retry_in_seconds+' s.':''):'Automatic model loading is unavailable in this service version.';
-      el('support-model-status').textContent=model.message+(model.truncated?' First 64 installed artifacts shown.':'');
+      const limit=model.truncated?' First 64 installed artifacts shown.':'';
+      const status=model.drift?'Review the installed model and version before continuing.':
+        unbound?'Automatic analysis remains paused.':'Show model names to review the detailed status.';
+      modelLabel(el('support-model-status'),status+limit,model.message+limit);
       // Ollama replaced the pinned model's files: re-pin the same name to the digest Ollama now reports.
       el('support-model-adopt').hidden=model.drift!=='digest_changed'||!model.options.some(row=>row.name===model.model);
       const metrics=[];metrics.push('Response limit '+(model.timeout_seconds||300)+' s');if(model.running&&model.started_at)metrics.push('Working since '+time(model.started_at));
@@ -504,6 +555,10 @@ renderHostTripwires = stableReview(renderHostTripwires);
   }
   function accept(v){if(state.submitted && v.job.action===state.submitted.action && ['finished','failed'].includes(v.job.state)){if(v.job.state==='finished'){const action=state.submitted.action;if(interfaceActions.includes(action))state.dirty.delete('interface');if(action==='nmap_configure')state.dirty.delete('nmap_target');if(action==='clamav_configure')state.dirty.delete('scan_folder');if(action==='tool_directory_set')state.dirty.delete('tool_directory');if(action==='model_policy')state.dirty.delete('keep_ready');if(action==='model_select'){state.dirty.delete('model');state.dirty.delete('compute_mode');state.dirty.delete('timeout_seconds');}}state.submitted=null;}state.payload=v;if(v.token)state.token=v.token;state.valid=true;state.hydrated=true;el('support-config-retry').hidden=true;if(el('live-action-retry'))el('live-action-retry').hidden=true;render(v);}
   function modelUnavailable(){
+    showNames(false);
+    privacyButton.disabled=true;
+    privateLabels.delete(el('support-model-saved'));
+    privateLabels.delete(el('support-model-status'));
     if(el('support-model-persistence'))el('support-model-persistence').textContent='Saved settings unavailable.';
     const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Model list unavailable · retry status';
     const select=el('support-model-select');select.replaceChildren(placeholder);delete select.dataset.optionsKey;
@@ -593,7 +648,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
   el('support-config-tool-id').addEventListener('change',()=>{state.dirty.delete('tool_directory');el('support-config-tool-directory').value=state.payload?.tool_directories?.[el('support-config-tool-id').value]||'';controls();});
   for(const event of ['input','change'])el('support-config-tool-directory').addEventListener(event,()=>state.dirty.add('tool_directory'));
   if(typeof window!=='undefined')window.megalodonSupportConfiguration={refresh:read,open:()=>{open(true);el('support-config-interface').focus();}};
-  function syncView(){cancel();if(!viewVisible()){if(state.hydrated)feedback('Status updates paused while this view is hidden. Local actions and capture continue.','stale');controls();}else read();}
+  function syncView(){if(document.hidden||setupWorkspace?.hidden)showNames(false);cancel();if(!viewVisible()){if(state.hydrated)feedback('Status updates paused while this view is hidden. Local actions and capture continue.','stale');controls();}else read();}
   el('ai-local-run')?.addEventListener('click',()=>act('model_test',true));
   el('ai-local-stop')?.addEventListener('click',()=>act('model_test_cancel',true));
   desk?.addEventListener('toggle',syncView);

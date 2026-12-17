@@ -76,6 +76,10 @@ _INTERNAL_NETWORKS = tuple(ipaddress.ip_network(cidr) for cidr in (
 ))
 _LIMITED_BROADCAST = ipaddress.ip_address("255.255.255.255")
 MAX_DECOY_PORTS = 64
+# First contacts one prober's walk remembers; the oldest are forgotten first.
+MAX_WALK_CONTACTS = 256
+# Subdomains of one domain one host is remembered to have queried, for DNS_TUNNEL_VOLUME.
+MAX_CARRIED_NAMES = 512
 MAX_DECOY_ADDRESSES = 256
 MAX_DHCP_SERVERS = 16
 MAX_IPV6_ROUTERS = 16
@@ -164,6 +168,22 @@ def _densest(times: list[int], width: int) -> int:
     return most
 
 
+def _densest_ports(items: list[tuple[int, int]], width: int) -> int:
+    """The most distinct ports that any span of `width` holds, over ascending (time, port) pairs."""
+    most = first = 0
+    held: dict[int, int] = {}
+    for moment, port in items:
+        held[port] = held.get(port, 0) + 1
+        while moment - items[first][0] > width:
+            old = items[first][1]
+            held[old] -= 1
+            if not held[old]:
+                del held[old]
+            first += 1
+        most = max(most, len(held))
+    return most
+
+
 @dataclass(frozen=True)
 class ThreatDetectionSettings:
     enabled: bool = True
@@ -177,6 +197,17 @@ class ThreatDetectionSettings:
     slow_scan_distinct_ports: int = 40
     exfiltration_window_seconds: int = 300
     exfiltration_threshold_mib: int = 100
+    # SLOW_EXFILTRATION: a CUSUM (leaky bucket) of reported bytes from one internal
+    # host to one public address. Each second drains the allowance; what is sent
+    # above it accumulates until the excess reaches the threshold, however slowly.
+    slow_exfiltration_allowance_kib: int = 128
+    slow_exfiltration_threshold_mib: int = 512
+    # SEQUENTIAL_SCAN: a threshold random walk over first contacts. A refused or
+    # unanswered contact steps up, an answered one steps down (floored at zero);
+    # the walk reports at `scan_walk_threshold` net failed contacts.
+    scan_walk_threshold: int = 8
+    scan_walk_reply_seconds: int = 5
+    scan_walk_idle_seconds: int = 21600
     beacon_min_intervals: int = 8
     beacon_min_interval_seconds: int = 5
     beacon_max_interval_seconds: int = 3600
@@ -194,6 +225,11 @@ class ThreatDetectionSettings:
     dns_names: bool = False
     dns_churn_window_seconds: int = 60
     dns_churn_distinct_subdomains: int = 30
+    # DNS_TUNNEL_VOLUME: a CUSUM of the information new subdomain names of one
+    # domain could carry (characters x Shannon bits per character), drained by
+    # an allowance per second, for tunnels paced below the churn window.
+    dns_volume_allowance_bits: int = 2
+    dns_volume_threshold_kib: int = 16
     # Opt-in: read TLS ClientHello JA3/JA4 fingerprints and server names (SNI)
     # from capture. Off by default: server names are a record of sites visited.
     tls_fingerprints: bool = False
@@ -274,6 +310,11 @@ class ThreatDetectionSettings:
             ("slow_scan_distinct_ports", 2, 4096),
             ("exfiltration_window_seconds", 1, 3600),
             ("exfiltration_threshold_mib", 1, 65536),
+            ("slow_exfiltration_allowance_kib", 1, 1_048_576),
+            ("slow_exfiltration_threshold_mib", 1, 1_048_576),
+            ("scan_walk_threshold", 3, 256),
+            ("scan_walk_reply_seconds", 1, 60),
+            ("scan_walk_idle_seconds", 300, 604800),
             ("beacon_min_intervals", 3, 256),
             ("beacon_min_interval_seconds", 1, 3600),
             ("beacon_max_interval_seconds", 1, 3600),
@@ -282,6 +323,8 @@ class ThreatDetectionSettings:
             ("max_tracked_keys", 16, 1_048_576),
             ("dns_churn_window_seconds", 1, 3600),
             ("dns_churn_distinct_subdomains", 2, 4096),
+            ("dns_volume_allowance_bits", 0, 1_048_576),
+            ("dns_volume_threshold_kib", 1, 65536),
             ("arp_rebind_seconds", 10, 86400),
             ("dhcp_window_seconds", 60, 86400),
             ("router_window_seconds", 60, 86400),
@@ -450,8 +493,18 @@ class ThreatDetector:
         self.slow: dict[tuple[str, str], OrderedDict[int, int]] = {}
         self.exfil: dict[tuple[str, str], deque[list[int]]] = {}
         self.exfil_totals: dict[tuple[str, str], int] = {}
+        # (source, destination) -> (excess bytes, last time, run start, bytes sent in the run).
+        self.trickle: dict[tuple[str, str], tuple[int, int, int, int]] = {}
+        # Prober -> (target, port) -> (first contact time, outcome, prober's port); prober -> walk tally.
+        self.walk: dict[str, OrderedDict[tuple[str, int], tuple[int, str, int | None]]] = {}
+        self.walk_score: dict[str, tuple[int, int, int, int, int]] = {}
+        # Address -> when the capture last saw it send TCP: whether its replies are visible.
+        self.speakers: dict[str, int] = {}
         self.beacon: dict[tuple[str, str, int], deque[int]] = {}
         self.churn: dict[tuple[str, str], OrderedDict[str, int]] = {}
+        # (source, domain) -> subdomains seen lately; -> (bits above allowance, last time, run start, names).
+        self.carried: dict[tuple[str, str], OrderedDict[str, None]] = {}
+        self.carried_bits: dict[tuple[str, str], tuple[int, int, int, int]] = {}
         # IPv4 address -> (sender MAC, last seen); DHCP server -> last reply seen.
         self.arp: dict[str, tuple[str, int]] = {}
         self.dhcp: OrderedDict[str, int] = OrderedDict()
@@ -500,7 +553,8 @@ class ThreatDetector:
                 src = str(_canonical(event.src_ip))
                 dst = str(_canonical(event.dst_ip))
                 rules = [self._decoy, self._ioc, self._brute_force, self._host_sweep,
-                         self._slow_scan, self._exfiltration, self._beaconing]
+                         self._slow_scan, self._scan_walk, self._exfiltration, self._slow_exfiltration,
+                         self._beaconing]
                 if event.arp_opcode is not None:
                     # An ARP frame is not traffic between hosts: only binding
                     # checks, and decoys for ARP scans of unassigned addresses.
@@ -514,7 +568,8 @@ class ThreatDetector:
                     if event.nd_type == 134:
                         rules.append(self._rogue_router)
                 if self.settings.dns_names and event.dns_query_name:
-                    rules += [self._domain_ioc, self._generated_domain, self._dns_churn, self._oast_lookup]
+                    rules += [self._domain_ioc, self._generated_domain, self._dns_churn, self._dns_volume,
+                              self._oast_lookup]
                 if self.settings.tls_fingerprints and event.is_client_hello:
                     rules += [self._tls_ioc, self._sni_ioc, self._sni_generated,
                               self._tls_without_sni, self._oast_sni]
@@ -753,6 +808,154 @@ class ThreatDetector:
                 "bytes": str(total),
                 "threshold": settings.exfiltration_threshold_mib,
                 "window_seconds": settings.exfiltration_window_seconds,
+            },
+        )
+
+    def _slow_exfiltration(self, event, src, dst, now, journal, touched):
+        """Page's CUSUM on bytes sent: S = max(0, S - allowance * elapsed) + bytes, reported at S >= threshold."""
+        if event.byte_count <= 0 or not is_internal(src) or not is_public(dst):
+            return None
+        settings = self.settings
+        key = (src, dst)
+        touched.append(("trickle", key))
+        allowance = settings.slow_exfiltration_allowance_kib * 1024
+        state = self.trickle.get(key)
+        if state is None:
+            excess, started, sent = 0, now, 0
+        else:
+            excess, last, started, sent = state
+            now = max(now, last)
+            drained = allowance * (now - last) // _US
+            if drained >= excess:
+                # The bucket emptied: the sender fell back under the allowance, so a new run begins.
+                excess, started, sent = 0, now, 0
+            else:
+                excess -= drained
+        excess += event.byte_count
+        sent += event.byte_count
+        journal.set_item(self.trickle, key, (excess, now, started, sent))
+        if excess < settings.slow_exfiltration_threshold_mib * _MIB:
+            return None
+        burst = self.last_emitted.get(("DATA_EXFILTRATION", key))
+        if burst is not None and burst >= started:
+            # The window rule already reported this run; one transfer is not reported twice.
+            return None
+        emit_key = ("SLOW_EXFILTRATION", key)
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        # Restart the sum, so the next report needs another threshold of excess.
+        journal.set_item(self.trickle, key, (0, now, now, 0))
+        span = (now - started) // _US
+        return self._result(
+            event, "SLOW_EXFILTRATION", dst,
+            f"{sent // _MIB} MiB of reported bytes sent from internal {src} to public {dst} over {span}s, "
+            f"{excess // _MIB} MiB above a {settings.slow_exfiltration_allowance_kib} KiB/s allowance",
+            {
+                "excess_mebibytes": excess // _MIB,
+                "sent_mebibytes": sent // _MIB,
+                "bytes": str(sent),
+                "threshold": settings.slow_exfiltration_threshold_mib,
+                "allowance_kib_per_second": settings.slow_exfiltration_allowance_kib,
+                "span_seconds": span,
+            },
+        )
+
+    def _scan_walk(self, event, src, dst, now, journal, touched):
+        """Threshold random walk (Jung et al., 2004) over each prober's first contacts, floored at zero."""
+        if event.protocol != "TCP" or not event.tcp_flags:
+            return None     # flow records carry no answer to read
+        flags = event.tcp_flags
+        settings = self.settings
+        touched.append(("speaker", src))
+        journal.set_item(self.speakers, src, max(now, self.speakers.get(src, now)))
+        if "RST" in flags or ("SYN" in flags and "ACK" in flags):
+            # A reply from `src` to the prober `dst` settles that prober's pending contact.
+            contacts = self.walk.get(dst)
+            if contacts is None or event.src_port is None:
+                return None
+            entry = contacts.get((src, event.src_port))
+            # The reply must answer the probe's own socket, not another connection between the same hosts.
+            if entry is None or entry[1] != "pending" or event.dst_port != entry[2]:
+                return None
+            outcome = "refused" if "RST" in flags else "answered"
+            journal.snapshot_ordered(contacts)
+            contacts[(src, event.src_port)] = (entry[0], outcome, entry[2])
+            return self._walk_step(event, dst, outcome, now, journal, touched)
+        if "SYN" not in flags or "ACK" in flags or event.dst_port is None or src == dst:
+            return None
+        if is_internal(src) and is_public(dst):
+            return None     # outbound connections fail for many ordinary reasons (peers, captive portals)
+        touched.append(("walk", src))
+        contacts = journal.get_or_create(self.walk, src, OrderedDict)
+        journal.snapshot_ordered(contacts)
+        score, failed, answered, silent, last = self.walk_score.get(src, (0, 0, 0, 0, now))
+        now = max(now, last)
+        if now - last > settings.scan_walk_idle_seconds * _US:
+            contacts.clear()
+            score, failed, answered, silent = 0, 0, 0, 0
+        # Contacts left unanswered past the reply window fail, if the target's own packets are visible here.
+        reply = settings.scan_walk_reply_seconds * _US
+        idle = settings.scan_walk_idle_seconds * _US
+        for (target, port), (when, outcome, client) in list(contacts.items()):
+            if outcome != "pending" or now - when <= reply:
+                continue
+            spoke = self.speakers.get(target)
+            if spoke is not None and now - spoke <= idle:
+                contacts[(target, port)] = (when, "silent", client)
+                score, failed, silent = score + 1, failed + 1, silent + 1
+            else:
+                contacts[(target, port)] = (when, "unknown", client)
+        contact = (dst, event.dst_port)
+        if contact not in contacts:
+            contacts[contact] = (now, "pending", event.src_port)
+            while len(contacts) > MAX_WALK_CONTACTS:
+                contacts.popitem(last=False)
+        journal.set_item(self.walk_score, src, (score, failed, answered, silent, now))
+        return self._walk_report(event, src, now, journal, touched)
+
+    def _walk_step(self, event, prober, outcome, now, journal, touched):
+        score, failed, answered, silent, last = self.walk_score.get(prober, (0, 0, 0, 0, now))
+        if outcome == "refused":
+            score, failed = score + 1, failed + 1
+        else:
+            score, answered = max(0, score - 1), answered + 1
+        journal.set_item(self.walk_score, prober, (score, failed, answered, silent, max(now, last)))
+        return self._walk_report(event, prober, now, journal, touched)
+
+    def _walk_report(self, event, prober, now, journal, touched):
+        score, failed, answered, silent, _ = self.walk_score[prober]
+        threshold = self.settings.scan_walk_threshold
+        if score < threshold:
+            return None
+        contacts = self.walk[prober]
+        kept = sorted((when, port) for (_, port), (when, outcome, _) in contacts.items()
+                      if outcome in {"refused", "silent"})
+        failures = [when for when, _ in kept]
+        # The score can outlive failures the bounded history has forgotten; judge bursts on what remains.
+        if failures and failures[-1] - failures[0] <= self._fast_window:
+            return None     # still inside one PORT_SCAN window: wait and see whether it reports a burst
+        if _densest_ports(kept, self._fast_window) >= self._fast_ports:
+            return None     # distinct ports in one window: a burst the core PORT_SCAN rule reports
+        emit_key = ("SEQUENTIAL_SCAN", prober)
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        hosts = len({target for (target, _), (_, outcome, _) in contacts.items() if outcome in {"refused", "silent"}})
+        span = (failures[-1] - failures[0]) // _US if failures else 0
+        return self._result(
+            event, "SEQUENTIAL_SCAN", prober,
+            f"{prober}'s first contacts failed {score} more times than they succeeded "
+            f"({failed} refused or unanswered, {answered} answered, {hosts} hosts, over {span}s)",
+            {
+                "net_failures": score,
+                "threshold": threshold,
+                "failed_contacts": failed,
+                "unanswered_contacts": silent,
+                "answered_contacts": answered,
+                "distinct_hosts": hosts,
+                "span_seconds": span,
+                "reply_window_seconds": self.settings.scan_walk_reply_seconds,
             },
         )
 
@@ -1175,6 +1378,62 @@ class ThreatDetector:
             },
         )
 
+    def _dns_volume(self, event, src, dst, now, journal, touched):
+        """CUSUM of the bits new subdomain names could carry: S = max(0, S - allowance * elapsed) + bits."""
+        name = event.dns_query_name
+        parent = registrable_domain(name)
+        if parent is None or name == parent or _churn_exempt(name):
+            return None
+        settings = self.settings
+        key = (src, parent)
+        child = name[: -(len(parent) + 1)]
+        touched.append(("carried", key))
+        seen = journal.get_or_create(self.carried, key, OrderedDict)
+        if child in seen:
+            return None     # a repeated name carries nothing new
+        journal.snapshot_ordered(seen)
+        seen[child] = None
+        while len(seen) > MAX_CARRIED_NAMES:
+            seen.popitem(last=False)
+        letters = child.replace(".", "")
+        bits = int(len(letters) * domain_signals.entropy(letters))
+        state = self.carried_bits.get(key)
+        if state is None:
+            excess, started, names = 0, now, 0
+        else:
+            excess, last, started, names = state
+            now = max(now, last)
+            drained = settings.dns_volume_allowance_bits * (now - last) // _US
+            if drained >= excess:
+                excess, started, names = 0, now, 0
+            else:
+                excess -= drained
+        excess += bits
+        names += 1
+        journal.set_item(self.carried_bits, key, (excess, now, started, names))
+        if excess < settings.dns_volume_threshold_kib * 8192:
+            return None
+        emit_key = ("DNS_TUNNEL_VOLUME", key)
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        journal.set_item(self.carried_bits, key, (0, now, now, 0))
+        span = (now - started) // _US
+        return self._result(
+            event, "DNS_TUNNEL_VOLUME", src,
+            f"{src} queried {names} new subdomains of {parent} over {span}s, names that could carry "
+            f"about {excess // 8192} KiB beyond a {settings.dns_volume_allowance_bits} bit/s allowance",
+            {
+                "carried_kib": excess // 8192,
+                "threshold": settings.dns_volume_threshold_kib,
+                "allowance_bits_per_second": settings.dns_volume_allowance_bits,
+                "new_subdomains": names,
+                "span_seconds": span,
+                "registrable_domain": parent,
+                **public_suffix.provenance(),
+            },
+        )
+
     # -------------------------------------------------------------- helpers
     def _can_emit(self, key: tuple[str, Any], now: int, journal: _Journal) -> bool:
         previous = self.last_emitted.get(key)
@@ -1217,7 +1476,8 @@ class ThreatDetector:
         )
 
     _STATE_MAPS: ClassVar[dict] = {"brute": "brute", "sweep": "sweep", "slow": "slow", "exfil": "exfil", "beacon": "beacon",
-                   "churn": "churn", "arp": "arp", "nd": "nd"}
+                   "churn": "churn", "arp": "arp", "nd": "nd", "trickle": "trickle", "walk": "walk",
+                   "speaker": "speakers", "carried": "carried"}
 
     def _touch(self, item: tuple[str, Any]) -> None:
         lru = self.lru
@@ -1229,12 +1489,16 @@ class ThreatDetector:
                 getattr(self, self._STATE_MAPS[kind]).pop(key, None)
                 if kind == "exfil":
                     self.exfil_totals.pop(key, None)
+                elif kind == "walk":
+                    self.walk_score.pop(key, None)
+                elif kind == "carried":
+                    self.carried_bits.pop(key, None)
             else:
                 self.last_emitted.pop((kind, key), None)
 
     def state_size(self) -> int:
         return (len(self.brute) + len(self.sweep) + len(self.slow) + len(self.exfil) + len(self.beacon)
-                + len(self.churn) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
+                + len(self.churn) + len(self.trickle) + len(self.walk) + len(self.speakers) + len(self.carried) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
                 + len(self.last_emitted))
 
 

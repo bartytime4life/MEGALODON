@@ -131,8 +131,10 @@ def test_operations_layout_ownership_and_closed_history():
     assert not any(a.get('class') == 'ops-atlas' for _, a in p.owners['network-panel'])
     for key in ('live-globe-camera', 'live-globe-zoom', 'network-page-size'):
         assert [a['id'] for _, a in p.owners[key] if a.get('role') == 'tabpanel'] == ['workspace-live']
-    for key in ('operations-title','ops-pulse-title','live-globe','ops-endpoints-title','ops-defense-title','support-apps-start'):
+    for key in ('operations-title','ops-pulse-title','live-globe','ops-endpoints-title','ops-defense-title'):
         assert [a['id'] for _,a in p.owners[key] if a.get('role')=='tabpanel']==['workspace-live']
+    for key in ('support-apps-start', 'telemetry-coverage-title', 'router-compatibility'):
+        assert [a['id'] for _,a in p.owners[key] if a.get('role')=='tabpanel']==['workspace-interfaces']
     for key in ('support-config','setup-title'):
         assert [a['id'] for _,a in p.owners[key] if a.get('role')=='tabpanel']==['workspace-setup']
     for key, category in [('live-geography-refresh','traffic'),('action-plane-title','advanced'),('app-viewer-title','advanced')]:
@@ -140,7 +142,7 @@ def test_operations_layout_ownership_and_closed_history():
     for key in ('room-traffic-grid','room-findings-visual','room-activity-table','inventory-title','clamav-title'):
         assert any(a.get('id')=='operations-history' and 'open' not in a for _,a in p.owners[key])
     assert 'id="workspace-tab-traffic"' not in INDEX_HTML
-    assert "'workspace-traffic': 'live'" in DASHBOARD_JS
+    assert "'workspace-traffic': 'analysis'" in DASHBOARD_JS
     assert OPERATIONS_CSS in DASHBOARD_CSS and OPERATIONS_JS in DASHBOARD_JS
     assert 'innerHTML' not in OPERATIONS_JS and 'localStorage' not in OPERATIONS_JS
     assert 'prefers-reduced-motion:reduce' in OPERATIONS_CSS

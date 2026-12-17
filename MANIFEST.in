@@ -5,6 +5,7 @@ include NOTICE
 include Start-MEGALODON-Evaluation.cmd
 include Start-MEGALODON-Evaluation.command
 include Open-MEGALODON-Evaluation.command
+include Setup-MEGALODON-Mac.command
 recursive-include LICENSES *.txt
 include Start-MEGALODON.sh
 include INSTALL.md
@@ -34,6 +35,7 @@ recursive-include megalodon/reference/artex-v1 *.json.gz
 recursive-include megalodon/assets/address-map *.mjs *.css *.gz *.json *.txt
 recursive-include tests *.py *.cjs *.json *.tsv
 include tests/fixtures/public_suffix_test_psl.txt
+recursive-include tests/fixtures/parser-fuzz *.bin
 recursive-include tools *.py
 include tools/run_python_compatibility.sh
 include scripts/install-local.sh

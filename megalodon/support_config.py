@@ -20,6 +20,7 @@ import time
 from . import execution_boundary
 from .companion_automation import _run_fixed
 from .managed_capture import ManagedCapture, now
+from .zeek_session import ZeekSession, scope as zeek_scope
 from .live_geography import Geography
 from .live_connections import LiveConnections
 from .background_monitor import BackgroundMonitor
@@ -67,6 +68,7 @@ ACTION_FIELDS = {
     'nmap_configure': {'nmap_target'}, 'clamav_configure': {'scan_folder'},
     'clamav_self_check': set(), 'signature_update': set(), 'osquery_configure': set(), 'qwen_check': set(),
     'zeek_check': set(), 'suricata_check': set(),
+    'zeek_start': {'interface', 'seconds', 'packets'}, 'zeek_stop': {'session'},
     'tool_directory_set': {'tool_id', 'directory'},
     'background_start': {'interface'}, 'background_stop': set(),
     'geography_refresh': set(), 'geography_disable': set(),
@@ -202,7 +204,12 @@ def validate_action(value):
         validate_scope(value['interface'], value['home_net'])
     if action=='suricata_rules_activate' and (type(value['generation']) is not str or not re.fullmatch(r'[a-f0-9]{32}',value['generation'])):
         raise ValueError('Stage and review an exact rules generation before activation.')
-    if 'interface' in value:
+    if action == 'zeek_start':
+        zeek_scope(value['interface'], value['seconds'], value['packets'])
+    elif action == 'zeek_stop':
+        if type(value['session']) is not str or not re.fullmatch('[0-9a-f]{32}', value['session']):
+            raise ValueError('Select a session.')
+    elif 'interface' in value:
         valid_interface(value['interface'])
     if 'nmap_target' in value:
         valid_target(value['nmap_target'])
@@ -264,6 +271,7 @@ class SupportConfiguration:
         self.capture = ManagedCapture(settings, self.root / 'analyzer', on_ready, connections=self.connections)
         self.background = BackgroundMonitor(self.capture, self.geography, lambda:self._geography_enabled)
         self.sensors = SupportSensors(self.home)
+        self.zeek_session = ZeekSession(self.home)
         self.notifications = DesktopNotifications(home=self.home)
         self.notifications.bootstrap({})
         self.suricata_rules = SuricataRules(run=run)
@@ -516,12 +524,13 @@ class SupportConfiguration:
         except ValueError:
             tool_directories = {}
             tool_directories_status = 'unavailable'
+        zeek_session = self.zeek_session.snapshot()
         with self._lock:
             host_security = self.host_security.snapshot()
             value = dict(schema=SCHEMA, interfaces=interfaces(), settings=dict(self._settings),
                          tool_directories=tool_directories, tool_directories_status=tool_directories_status,
                          job=dict(self._job), capture=self.capture.snapshot(), background=self.background.snapshot(),
-                         wireshark_installed=_wireshark_installed(),
+                         wireshark_installed=_wireshark_installed(), zeek_session=zeek_session,
                          geography_enabled=self._geography_enabled, model=self.model_telemetry.snapshot(),
                          model_library=self.model_library.snapshot(), startup=self.startup_policy.snapshot(),
                          desktop_notifications=self.notifications.snapshot(),
@@ -545,6 +554,9 @@ class SupportConfiguration:
     def start(self, request):
         execution_boundary.require_effects_allowed()
         request = validate_action(request)
+        if request['action'] == 'zeek_stop':
+            self.zeek_session.stop(request['session'])
+            return {'schema': SCHEMA, 'zeek_session': self.zeek_session.snapshot()}
         if request['action'] in {'capture_stop','background_stop'}:
             with self._persist_lock, self._lock:
                 self._cancel_capture_start = True
@@ -584,6 +596,9 @@ class SupportConfiguration:
         with self._lock:
             if self._job['state'] == 'running' or (self.startup and self.startup.snapshot()['state'] == 'running'):
                 raise ConfigBusy('Another support action is running.')
+            if request['action'] == 'zeek_start':
+                self.zeek_session.start(request['interface'], request['seconds'], request['packets'], self.evidence)
+                return {'schema': SCHEMA, 'zeek_session': self.zeek_session.snapshot()}
             if request['action'] == 'clamav_self_check':
                 check_id = secrets.token_hex(8)
                 self._scanner_check = dict(run_id=check_id, state='running', message='Checking the ordinary file and the EICAR test file…', finished_at=None)
@@ -890,12 +905,12 @@ class SupportConfiguration:
                     raise ValueError('The written model choice could not be restored. Review the private saved profile.')
                 self._model_selection_state = 'saved'
                 if unbound:
-                    message='Saved '+candidate.model+'. Local AI execution remains paused pending model acceptance. No model was loaded and no prompt was sent.'
+                    message='Saved model preference. Local AI execution remains paused pending model acceptance. No model was loaded and no prompt was sent.'
                     self.qwen_status.update(state='needs_setup',message=message,updated_at=now())
                 else:
                     self.model_lifecycle.request()
                     result=status(self.settings.ai,probe=True)
-                    message='Selected '+candidate.model+'. '+('Response verified; HUD analysis and collector advice now use this model.' if result['inference_verified'] else
+                    message='Model selected. '+('Response verified; HUD analysis and collector advice now use this model.' if result['inference_verified'] else
                         'Selection saved; response verification failed ('+result['state']+'). Retry Verify selected model.')
             elif action in {'model_role_set','model_role_clear'}:
                 from . import model_roles
@@ -925,7 +940,7 @@ class SupportConfiguration:
                 self._model_roles_state='saved'
                 held=(' Roles stay off until local AI is accepted for this build.'
                       if binding_failure() is not None else '')
-                message=('Saved '+request['model']+' for '+name+'. No model was loaded and no prompt was sent.'+held
+                message=('Saved model for '+name+'. No model was loaded and no prompt was sent.'+held
                          if action=='model_role_set' else name+' is off. No model is saved for this role.')
             elif action == 'model_test':
                 message=self.model_test.run()
@@ -947,7 +962,7 @@ class SupportConfiguration:
             elif action == 'qwen_check':
                 from .ai_provider import status
                 result=status(self.settings.ai,probe=True);self.model_telemetry.invalidate()
-                message=self.settings.ai.model+': '+('accepted a bounded verification response.' if result['inference_verified'] else 'response verification failed ('+result['state']+').')
+                message='Selected model '+('accepted a bounded verification response.' if result['inference_verified'] else 'response verification failed ('+result['state']+').')
                 if not result['inference_verified']:raise ValueError(message)
             elif action == 'tool_directory_set':
                 saved = save_directory(self.home, request['tool_id'], request['directory'])
@@ -996,6 +1011,7 @@ class SupportConfiguration:
                 self._job.update(state='failed' if failed else 'finished', message=message, finished_at=now())
 
     def close(self):
+        self.zeek_session.close()
         self.notifications.close()
         self._scanner_stop.set()
         self.model_library.cancel()
@@ -1046,7 +1062,7 @@ class SupportConfiguration:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Configure local MEGALODON support apps through the running HUD')
-    parser.add_argument('action', nargs='?', choices=['status',*ACTION_FIELDS], default='status')
+    parser.add_argument('action', nargs='?', choices=['status',*(a for a in ACTION_FIELDS if a not in {'zeek_start', 'zeek_stop'})], default='status')
     parser.add_argument('--interface')
     parser.add_argument('--enabled', action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument('--home-net')

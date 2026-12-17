@@ -24,6 +24,7 @@ from .knowledge_sources import (
     ATLAS, KEV_CVE_ID, LICENSE_URLS, MAX_ENTRIES, OWASP, OWASP_FILES, SOURCES,
     digest, fetch, license_identity, parse,
 )
+from .news import NewsDesk
 from .reporting import latest_slot, local_zone
 
 CAP = 512 * 1024**2
@@ -39,6 +40,7 @@ class KnowledgeLibrary:
         self.clock, self.downloader = clock, downloader
         self.lock = RLock()
         self.stop = Event()
+        self.news = NewsDesk(self)
         self.thread = self.worker = self.slot_claim = None
         self.token = secrets.token_hex(16)
         self.busy = self.fallback = False
@@ -267,32 +269,7 @@ class KnowledgeLibrary:
                 source, rows = value
                 metadata = json.loads(source[0]) if source and isinstance(source[0], str) else None
 
-            if (not isinstance(metadata, dict) or type(metadata.get('entries')) is not int
-                    or not 1 <= len(rows) == metadata['entries'] <= MAX_ENTRIES):
-                raise ValueError('Incomplete KEV source')
-            edition = metadata.get('edition')
-            coverage = metadata.get('coverage')
-            retrieved = metadata.get('retrieved_at')
-            if not isinstance(edition, str) or not re.fullmatch(r'[A-Za-z0-9._-]{1,100}', edition):
-                raise ValueError('Invalid KEV edition')
-            if coverage != 'Supported published records':
-                subset = re.fullmatch(
-                    r'Offline starter subset: ([0-9]{1,5}) of ([0-9]{1,5}) supported published records',
-                    coverage if isinstance(coverage, str) else '')
-                if not subset or not len(rows) == int(subset[1]) <= int(subset[2]) <= MAX_ENTRIES:
-                    raise ValueError('Invalid KEV coverage')
-            if not isinstance(retrieved, str) or not re.fullmatch(
-                    r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|\+00:00)', retrieved):
-                raise ValueError('Invalid KEV retrieval time')
-            datetime.fromisoformat(retrieved)  # Check calendar dates as well as the UTC spelling.
-            identifiers = set()
-            for code, row_edition in rows:
-                if (row_edition != edition or not isinstance(code, str)
-                        or not KEV_CVE_ID.fullmatch(code) or code in identifiers):
-                    raise ValueError('Invalid or ambiguous KEV identity')
-                identifiers.add(code)
-            return dict(generation=generation, edition=edition, coverage=coverage,
-                        retrieved_at=retrieved, identifiers=sorted(identifiers))
+            return checked_kev_index(generation, metadata, rows)
 
     def epss_scores(self, ids):
         """EPSS scores for up to 50 CVE IDs from the operator's kept edition (`megalodon epss import/update`)."""
@@ -355,6 +332,8 @@ class KnowledgeLibrary:
             return self.search(CONTEXT[pattern][2],3)
 
     def action(self, body):
+        if type(body) is dict and body.get('action') in ('news-check', 'news-schedule', 'news-match', 'news-seen'):
+            return self.news.action(body)
         if body == {'action':'update'}:
             return self.update()
         with self.lock:
@@ -474,6 +453,8 @@ class KnowledgeLibrary:
         self.stop.clear()
         def run():
             while not self.stop.wait(30):
+                try:self.news.tick()
+                except (OSError,ValueError):pass
                 try:self.tick()
                 except (OSError,ValueError,sqlite3.Error):pass
         self.thread=Thread(target=run,name='megalodon-knowledge-schedule',daemon=True)
@@ -481,5 +462,35 @@ class KnowledgeLibrary:
 
     def close(self):
         self.stop.set()
-        for thread in (self.thread,self.worker):
+        for thread in (self.thread,self.worker,self.news.worker):
             if thread:thread.join(timeout=20)
+
+
+def checked_kev_index(generation, metadata, rows):
+    """Validate a complete single-edition KEV projection, including offline subsets."""
+    if (not isinstance(metadata, dict) or type(metadata.get('entries')) is not int
+            or not 1 <= len(rows) == metadata['entries'] <= MAX_ENTRIES):
+        raise ValueError('Incomplete KEV source')
+    edition = metadata.get('edition')
+    coverage = metadata.get('coverage')
+    retrieved = metadata.get('retrieved_at')
+    if not isinstance(edition, str) or not re.fullmatch(r'[A-Za-z0-9._-]{1,100}', edition):
+        raise ValueError('Invalid KEV edition')
+    if coverage != 'Supported published records':
+        subset = re.fullmatch(
+            r'Offline starter subset: ([0-9]{1,5}) of ([0-9]{1,5}) supported published records',
+            coverage if isinstance(coverage, str) else '')
+        if not subset or not len(rows) == int(subset[1]) <= int(subset[2]) <= MAX_ENTRIES:
+            raise ValueError('Invalid KEV coverage')
+    if not isinstance(retrieved, str) or not re.fullmatch(
+            r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|\+00:00)', retrieved):
+        raise ValueError('Invalid KEV retrieval time')
+    datetime.fromisoformat(retrieved)  # Check calendar dates as well as the UTC spelling.
+    identifiers = set()
+    for code, row_edition in rows:
+        if (row_edition != edition or not isinstance(code, str)
+                or not KEV_CVE_ID.fullmatch(code) or code in identifiers):
+            raise ValueError('Invalid or ambiguous KEV identity')
+        identifiers.add(code)
+    return dict(generation=generation, edition=edition, coverage=coverage,
+                retrieved_at=retrieved, identifiers=sorted(identifiers))

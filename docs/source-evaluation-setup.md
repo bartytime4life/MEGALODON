@@ -17,7 +17,9 @@ into a new private, local directory, source setup is available from that folder:
   Prompt as your ordinary non-elevated account).
 - **macOS:** install standard CPython 3.15, 3.14, 3.13, 3.12 or 3.11 first (see
   [Choosing Python on a Mac](#choosing-python-on-a-mac)). Review the
-  [macOS core acceptance](macos-core-acceptance.md). Open
+  [macOS core acceptance](macos-core-acceptance.md). Choose the
+  [local Finder app](#set-up-the-local-mac-app) for repeat launches.
+  For Terminal setup alone, open
   `Start-MEGALODON-Evaluation.command` from Finder; if the source archive
   did not preserve executable mode, or Finder says Apple could not verify
   the file, from the reviewed directory run
@@ -46,7 +48,7 @@ architecture, ordinary-user mode, source markers and an absent target
 environment; it cannot independently prove a source review, every ancestor
 or full Windows ACL privacy.
 
-Setup requires an interactive exact confirmation. It creates a new
+The core installer requires an interactive exact confirmation. It creates a new
 checkout-local `.venv`, installs the core package from the reviewed source,
 checks dependencies and runs only CLI help. Pip may fetch build dependencies
 from PyPI; user and environment pip destination overrides are cleared.
@@ -56,20 +58,67 @@ is refused; a failed partial environment is not deleted automatically.
 
 ## macOS details
 
+### Set up the local Mac app
+
+Use a reviewed private checkout containing `Setup-MEGALODON-Mac.command`.
+The older README download pinned to `753ec1ab` predates this launcher.
+The Finder app requires macOS 15 or later, one [native Python](#choosing-python-on-a-mac)
+and Apple Command Line Tools or Xcode with Swift.
+
+1. Double-click `Setup-MEGALODON-Mac.command` in Finder. If the checkout
+   has no `.venv`, review the core installer prompt and type
+   `INSTALL CORE EVALUATION` to proceed. If no developer tools are
+   selected, setup offers the Terminal evaluation instead.
+2. Setup builds, signs locally, checks and opens `MEGALODON.app`. Keep it
+   beside this checkout's `.venv`. For quick access, drag the app to the
+   Dock. Next time open the app directly. Setup will not replace it.
+3. Choose **Open synthetic evaluation**. The app prepares 13 sample events
+   and opens the browser once its own dashboard is listening. Check the
+   address against the app, then choose **Show password** in the app.
+   Enter only the temporary password in the browser. Keep it private.
+4. Minimize the app to keep the dashboard running. **Open dashboard**
+   returns to it. Closing the browser tab leaves it running. Choose **Stop sample**
+   to end this sample or **Quit MEGALODON** to close the app as well.
+
+The launcher uses a local ad hoc signature. It has no notarization, login
+item or background service. Stop if macOS blocks it. The sample starts
+no capture or model. [Background version checks](macos-install-readiness.md#check-supporting-apps-in-the-finder-app)
+are optional and off by default. To download signatures and establish
+a private baseline separately, see [Prepare ClamAV and AIDE](macos-install-readiness.md#prepare-clamav-and-aide).
+
 ### Open the Mac core evaluation after setup
 
 After guided setup finishes, double-click `Open-MEGALODON-Evaluation.command`
 in the same reviewed checkout. Type `OPEN SYNTHETIC EVALUATION` to confirm.
 The launcher creates a fresh synthetic sample in its own temporary folder
 inside the checkout, checks the 13-event completion receipt, and starts the
-read-only dashboard on `127.0.0.1:8797` with sign-in and no automatic
-companion tools. Open that address in your browser. The password stays in
-the terminal. Stop with Ctrl+C. The temporary folder is removed when the
-session ends, and your existing data and settings are left alone.
+read-only dashboard with sign-in and no automatic companion tools. Open
+only the address printed after the dashboard starts. The password appears
+in Terminal. Stop with Ctrl+C. Normal shutdown removes the temporary
+folder and leaves existing data and settings alone.
 
-This launcher is separate from the Linux `hud` command and from a native
-desktop installation. Native browser and installed-Mac acceptance remain
-separate gates.
+Both the local app and this Terminal launcher try `127.0.0.1` on ports
+8797 through 8806 in order. They leave existing listeners alone. To request
+one specific port, run `./Open-MEGALODON-Evaluation.command --port 8798`
+from the checkout. If the requested port is busy, the launch stops.
+
+### Read the Mac sample dashboard
+
+With either the local app or `Open-MEGALODON-Evaluation.command`,
+you see a page for this synthetic run after sign-in. Compare the summary
+with the ingestion receipt. Expect **13 stored sample events** and
+normally **0 detections**.
+Live monitoring is off. These numbers describe only the sample.
+
+If the receipt is stale or disagrees with the summary, the page shows
+**Sample totals unavailable**. It leaves the counts unknown instead of displaying zeros.
+Confirm the browser address matches this launch, then stop and reopen
+the sample if needed.
+
+Use [Prepare your Mac](macos-install-readiness.md#mac-software-and-os-readiness-in-the-evaluation-dashboard)
+to check optional software. This page skips the Linux HUD and its live
+operations and history views. Running `megalodon dashboard` directly still
+opens the standard dashboard.
 
 ### Finder script with a MEGALODON shield
 

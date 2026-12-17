@@ -1,6 +1,10 @@
 Template status: **Contract only.** This form collects review evidence; the
 submission's own status must be stated from its actual change and tests.
 
+Before posting, [check the final text](../docs/repository-hygiene.md#before-you-publish)
+including generated footers and hidden comments. Omit private AI links,
+local aliases, prompts, paths and host details.
+
 ## Evidence level
 
 State one badge from the fixed five-level taxonomy in

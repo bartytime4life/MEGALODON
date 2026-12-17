@@ -1,4 +1,4 @@
-"""Fail-closed checks for tracked repository artifacts and high-confidence secrets."""
+"""Check tracked artifacts or a local text draft without printing matches."""
 
 from __future__ import annotations
 
@@ -27,6 +27,17 @@ _SECRET_PATTERNS = (
     ("aws-access-key", re.compile(rb"\bAKIA[0-9A-Z]{16}\b")),
     ("github-token", re.compile(rb"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b")),
     ("slack-token", re.compile(rb"\bxox[baprs]-[A-Za-z0-9-]{20,}\b")),
+    (
+        "ai-workspace-link",
+        re.compile(
+            rb"(?<![a-z0-9_.-])(?:www\.)?(?:"
+            rb"claude\.ai/(?:chat/|share/|project/|code/(?:project/|sessions?/|session_))"
+            rb"|(?:chatgpt\.com|chat\.openai\.com)/(?:c/|share/|g/g-p-|g/[\w-]+/c/|codex/(?:tasks/|share/))"
+            rb"|gemini\.google\.com/(?:app/|share/)"
+            rb")[a-z0-9_-]",
+            re.IGNORECASE,
+        ),
+    ),
 )
 
 
@@ -150,7 +161,28 @@ def scan_paths(
     return findings
 
 
-def main() -> int:
+def _check_draft() -> int:
+    try:
+        data = sys.stdin.buffer.read(MAX_TRACKED_FILE_BYTES + 1)
+        if (not data or len(data) > MAX_TRACKED_FILE_BYTES or b"\0" in data
+                or not data.decode("utf-8-sig").strip()):
+            raise ValueError
+    except (AttributeError, OSError, ValueError):
+        print("draft check failed: supply nonempty UTF-8 text up to 5 MiB", file=sys.stderr)
+        return 2
+    if any(pattern.search(data) for _, pattern in _SECRET_PATTERNS):
+        print("draft check failed: remove private links or secret markers", file=sys.stderr)
+        return 1
+    print("draft check passed")
+    return 0
+
+
+def main(args: list[str] | None = None) -> int:
+    if args == ["--stdin"]:
+        return _check_draft()
+    if args:
+        print("usage: check_repository_hygiene.py [--stdin]", file=sys.stderr)
+        return 2
     try:
         paths = tracked_paths()
         findings = scan_paths(ROOT, paths)
@@ -171,4 +203,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

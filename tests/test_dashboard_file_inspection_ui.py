@@ -42,7 +42,7 @@ def test_file_inspection_is_integrated_with_a_keyboard_route_and_focused_help():
     assert FILE_INSPECTION_HTML in INDEX_HTML
     assert FILE_INSPECTION_CSS in DASHBOARD_CSS
     assert FILE_INSPECTION_JS in DASHBOARD_JS
-    assert "'file-inspection-title':'live'" in DASHBOARD_JS
+    assert "'file-inspection-title': 'analysis'" in DASHBOARD_JS
     assert 'href="#file-inspection-title">Inspect a file →' in INDEX_HTML
     assert 'How do I inspect a downloaded program?' in INDEX_HTML
     assert page.ids['file-inspection-input'][1]['type'] == 'file'

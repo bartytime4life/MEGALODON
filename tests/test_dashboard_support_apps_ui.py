@@ -28,8 +28,8 @@ def test_support_apps_local_composition():
     assert 'id="workspace-setup"' in INDEX_HTML
     assert SUPPORT_APPS_CSS in DASHBOARD_CSS
     assert SUPPORT_APPS_JS in DASHBOARD_JS
-    assert INDEX_HTML.index('id="support-apps-title"') < INDEX_HTML.index('id="pc-live-title"')
-    assert 'support-apps-title\': \'live' in DASHBOARD_JS
+    assert INDEX_HTML.index('id="support-apps-title"') > INDEX_HTML.index('id="workspace-interfaces"')
+    assert 'support-apps-title\': \'interfaces' in DASHBOARD_JS
     assert 'type="button" id="support-apps-start"' in INDEX_HTML
     assert 'role="status" aria-live="polite" aria-atomic="true"' in SUPPORT_APPS_HTML
     assert 'innerHTML' not in SUPPORT_APPS_JS

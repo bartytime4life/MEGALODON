@@ -84,7 +84,7 @@ SETUP_HTML = """
         <p id="account-launch-feedback" role="status" aria-live="polite">A new session will require your saved password, or show a random password in its terminal.</p>
       </section>
       <details class="setup-launch-help">
-        <summary>Reopen or stop MEGALODON</summary>
+        <summary id="setup-reopen">Reopen or stop MEGALODON</summary>
         <p id="setup-launch-intro">Reading the launch method for this HUD…</p>
         <code id="setup-reopen-command">Launch command unavailable</code>
         <button id="setup-reopen-copy" type="button" disabled>Copy reopen command</button>
@@ -94,7 +94,7 @@ SETUP_HTML = """
         <p><a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-pc-setup.md" target="_blank" rel="noopener noreferrer">Open the local PC setup guide ↗</a> · <a href="#room-help-title">Get help in the HUD</a></p>
       </details>
       <details class="setup-actions-card">
-        <summary>Change data for the next launch</summary>
+        <summary id="setup-next-session">Change data for the next launch</summary>
         <div class="setup-form">
           <p>Prepare and copy a relaunch command for an existing data source. Empty fields keep this launcher's defaults. This form does not open or change files.</p>
           <label class="field">Settings file override<input id="setup-config" placeholder="/absolute/private/settings.toml" maxlength="512" aria-describedby="setup-config-note"></label>

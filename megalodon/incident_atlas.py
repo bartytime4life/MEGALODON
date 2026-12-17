@@ -111,6 +111,17 @@ def parse_ransomware(raw):
 
 
 def parse_eurepoc(raw):
+    # csv.Error is not a ValueError, and an empty file ends the reader at once: both would escape the refusal the
+    # update and the saved-file import expect.
+    try:
+        return _parse_eurepoc(raw)
+    except csv.Error as exc:
+        raise ValueError(f'EuRepoC file is not valid CSV: {exc}') from None
+    except StopIteration:
+        raise ValueError('EuRepoC file is empty') from None
+
+
+def _parse_eurepoc(raw):
     text = raw.decode('utf-8-sig')
     reader = csv.reader(io.StringIO(text, newline=''), strict=True)
     header = next(reader)

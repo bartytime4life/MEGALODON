@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import time
 from threading import Lock, Thread
 from urllib.error import HTTPError
@@ -428,12 +429,12 @@ def test_dashboard_ui_has_accessible_read_only_states():
     assert "timeCell.append(timeNode(event.detected_at));" in DASHBOARD_JS
     from megalodon.dashboard_findings import CAUTION_JS
     # The open confirmation checks its local expiry; data polling stays serial.
-    assert "setInterval" not in DASHBOARD_JS.replace(CAUTION_JS, "")
+    assert "setInterval" not in DASHBOARD_JS
     assert "fetch(" not in CAUTION_JS
     assert "innerHTML" not in DASHBOARD_JS
-    # Browser persistence is restricted to explicit companion-console bookmarks.
+    # Even operator-selected console links expire with the page.
     from megalodon.dashboard_tool_assets import CONTROLS_JS
-    assert "localStorage" not in DASHBOARD_JS.replace(CONTROLS_JS, "")
+    assert "localStorage" not in DASHBOARD_JS
     from megalodon.dashboard_setup import SETUP_JS
     from megalodon.dashboard_support_apps import SUPPORT_APPS_JS
     from megalodon.dashboard_macos import MACOS_JS
@@ -516,7 +517,9 @@ def test_dashboard_ui_has_accessible_read_only_states():
     ids = re.findall(r'\bid="([^"]+)"', INDEX_HTML)
     referenced_ids = re.findall(r"byId\('([^']+)'\)", DASHBOARD_JS)
     assert len(ids) == len(set(ids))
-    assert set(referenced_ids) <= set(ids)
+    # The shared script guards both Ubuntu controls, which are Linux-only.
+    absent = set() if sys.platform == "linux" else {"ubuntu-update-open", "ubuntu-update-state"}
+    assert set(referenced_ids) - set(ids) == absent
 
 
 def _reference_http(server, method, path):
@@ -1984,3 +1987,22 @@ def test_protected_ai_cancel_remains_available_during_synchronous_work(managed_e
     assert h.request('POST', '/api/support-config', {'action': 'model_refresh'}, extra=headers)[0] == 202
     assert h.calls == [('support.start', {'action': 'model_refresh'})]
     assert not h.handler.maintenance_lock.locked()
+
+
+def test_protected_zeek_stop_remains_available_during_synchronous_work(managed_evidence_http):
+    h = managed_evidence_http
+    h.support.token = 'c' * 32
+    h.support.start = lambda body: h.calls.append(body) or {'accepted': True}
+    headers = [('X-Megalodon-Config-Token', h.support.token)]
+    path = '/api/support-config'
+    stop = {'action': 'zeek_stop', 'session': 'd'*32}
+    h.handler.maintenance_lock.acquire()
+    try:
+        assert h.request('POST', path, stop)[0] == 403
+        assert h.request('POST', path, stop, extra=headers, omit=('Origin',))[0] == 403
+        assert h.request('POST', path, stop, extra=headers+[('Host', 'other.test')])[0] == 400
+        assert h.request('POST', path, dict(stop, command='untrusted'), extra=headers)[0] == 400
+        assert h.request('POST', path, stop, extra=headers)[0] == 202
+        assert h.calls == [stop] and h.handler.maintenance_lock.locked()
+    finally:
+        h.handler.maintenance_lock.release()

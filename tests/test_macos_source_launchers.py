@@ -221,3 +221,78 @@ def test_launcher_probe_refuses_active_loopback_listener(monkeypatch):
         listener.setblocking(False)
         with pytest.raises(BlockingIOError):
             listener.accept()
+
+
+def test_only_one_explicit_unprivileged_decimal_port_is_accepted():
+    assert opener.requested_port([]) is None
+    for port in (1024, 8798, 65535):
+        assert opener.requested_port(["--port", str(port)]) == port
+    for value in ("", "0", "1023", "65536", "08798", "+8798", "8798 ", "８７９８"):
+        with pytest.raises(ValueError):
+            opener.requested_port(["--port", value])
+    for args in (["--port"], ["--host", "8798"], ["--port", "8798", "--allow-remote"]):
+        with pytest.raises(ValueError):
+            opener.requested_port(args)
+
+
+def test_port_selection_only_binds_loopback_and_only_retries_address_in_use(monkeypatch):
+    import errno
+    from unittest.mock import MagicMock, call
+
+    factory = MagicMock()
+    probe = factory.return_value.__enter__.return_value
+    monkeypatch.setattr(opener.socket, "socket", factory)
+    busy = OSError(errno.EADDRINUSE, "busy")
+    probe.bind.side_effect = [busy, None]
+    assert opener.available_port(None) == 8798
+    assert probe.bind.call_args_list == [call(("127.0.0.1", p)) for p in (8797, 8798)]
+
+    for requested, ports in ((9200, [9200]), (None, range(8797, 8807))):
+        probe.bind.reset_mock()
+        probe.bind.side_effect = busy
+        with pytest.raises(ValueError):
+            opener.available_port(requested)
+        assert probe.bind.call_args_list == [call(("127.0.0.1", p)) for p in ports]
+
+    probe.bind.reset_mock()
+    probe.bind.side_effect = PermissionError(errno.EACCES, "denied")
+    with pytest.raises(PermissionError):
+        opener.available_port(None)
+    probe.bind.assert_called_once_with(("127.0.0.1", 8797))
+    probe.connect.assert_not_called()
+    probe.connect_ex.assert_not_called()
+
+
+@pytest.mark.parametrize("exit_code", [0, 2])
+def test_dashboard_owns_only_its_sample_and_restores_cwd(tmp_path, monkeypatch, exit_code):
+    from megalodon import cli
+
+    original = Path.cwd()
+    retained = tmp_path / "macos-evaluation-existing"
+    retained.mkdir()
+    monkeypatch.setattr(opener, "_require_environment", Mock())
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _: opener.CONFIRM)
+    receipt = b'{"source":"sample","status":"completed","termination_reason":"source_exhausted","processed":13}'
+    sample = Mock(return_value=SimpleNamespace(stdout=receipt, returncode=0))
+    monkeypatch.setattr(opener.subprocess, "run", sample)
+    select_port = Mock(return_value=8798)
+    monkeypatch.setattr(opener, "available_port", select_port)
+
+    before = opener.datetime.now(opener.timezone.utc)
+
+    def dashboard(args, *, macos_sample_since):
+        assert before <= macos_sample_since <= opener.datetime.now(opener.timezone.utc)
+        assert args == ["dashboard", "--host", "127.0.0.1", "--port", "8798",
+                        "--require-sign-in", "--no-auto-companions"]
+        assert Path.cwd() == sample.call_args.kwargs["cwd"].resolve() != retained.resolve()
+        raise SystemExit(exit_code)
+
+    run_cli = Mock(side_effect=dashboard)
+    monkeypatch.setattr(cli, "main", run_cli)
+    assert opener.run(tmp_path, 8798) == exit_code
+    select_port.assert_called_once_with(8798)
+    run_cli.assert_called_once()
+    assert Path.cwd() == original
+    assert list(tmp_path.iterdir()) == [retained]

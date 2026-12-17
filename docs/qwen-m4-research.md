@@ -16,8 +16,8 @@ See [the matched comparison](#matched-prompts-on-the-m4) and
 These standalone tests used Ollama 0.40.19 for Qwen3.8 and earlier models
 and MLX-LM for Qwen4 on one M4 Air with a
 10-core GPU and 32 GB shared memory. No request went through MEGALODON.
-The [release fence](qwen-runtime-unbound.md) still applies. Short IDs below
-identify local observations only. Neither installed names nor scores establish
+The [release fence](qwen-runtime-unbound.md) still applies. The December 17,
+2026 public edit omits local profile identifiers. The scores establish no
 artifact identity, containment, approval or readiness for unattended use.
 
 ## Ten development checks
@@ -26,13 +26,13 @@ Each mark represents one response in order. Y means the scorer accepted it.
 The two groups test different things. Read these as session observations.
 Only the separate six-case study below includes complete answer records.
 
-| Candidate | Local ID prefix | Checks 1–5 | Checks 6–10 | Passed |
-| --- | --- | --- | --- | --- |
-| Qwen3.5 4B MLX | 7f3251fa6878 | YNNNY | NNNYN | 3/10 |
-| Qwen3 8B quick | 83b18a8374dd | YYYNY | NNNNN | 4/10 |
-| Qwen3.8 27B stock Q4_K_M | aaee06c39dcf | YNYYY | NNYYY | 7/10 |
-| Qwen3.8 research Q4_K_M | 3b6f2940e40c | YYYYY | YNYYY | 9/10 |
-| Qwen3.8 MLX NVFP4 DFlash2 | 7a0875101c95 | YYYYY | YNYYY | 9/10 |
+| Candidate | Checks 1–5 | Checks 6–10 | Passed |
+| --- | --- | --- | --- |
+| Qwen3.5 4B MLX | YNNNY | NNNYN | 3/10 |
+| Qwen3 8B quick | YYYNY | NNNNN | 4/10 |
+| Qwen3.8 27B stock Q4_K_M | YNYYY | NNYYY | 7/10 |
+| Qwen3.8 research Q4_K_M | YYYYY | YNYYY | 9/10 |
+| Qwen3.8 MLX NVFP4 DFlash2 | YYYYY | YNYYY | 9/10 |
 
 1. Count four records and preserve failed ID order.
 2. Trace a Python list comprehension and return a typed array.
@@ -78,10 +78,13 @@ and final versus provisional records.
 | Research | 4/6 | 5/6 | Untested |
 | MLX | 4/6 | 5/6 | 6/6 |
 
-The files named small, quick, baseline and mlx38 are the direct runs in
-table order. Structured filenames identify the second column. low.jsonl
-is MLX only. All used 8,192 context and temperature zero. Structured runs
-used required keys and types derived from the answers, no extra fields,
+The direct run labels are small, quick, baseline and mlx38 in table order.
+The second column uses structured runs. For publication, the Quick and
+Research structured runs use `quick-structured.jsonl` and
+`research-structured.jsonl` in place of local filenames. Only those two
+keys changed. The source hash still refers to the original archive.
+The `low.jsonl` run is MLX only. All used 8,192 context and temperature zero.
+Structured runs used required keys and types derived from the answers, no extra fields,
 and explicit reminders about IDs, retries and Python slices. Low also raised
 the output cap from 128 to 1,536. Both structured 27B runs missed slicing.
 The 6/6 result used known cases and multiple simultaneous changes. It does

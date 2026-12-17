@@ -11,7 +11,7 @@ from megalodon.rule_catalog import RULES
 
 
 def test_matrix_matches_packaged_catalog():
-    assert "'defense-matrix': 'help'" in DASHBOARD_JS
+    assert "'defense-matrix': 'analysis'" in DASHBOARD_JS
     assert INDEX_HTML.count('id="defense-matrix"') == 1
     assert INDEX_HTML.count('<details data-reference=') == len(RULES)
     assert "__DEFENSE_MATRIX__" not in INDEX_HTML

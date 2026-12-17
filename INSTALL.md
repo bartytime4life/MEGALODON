@@ -130,6 +130,10 @@ translation is included.
 
 ## macOS core evaluation
 
+For repeat launches, [build the local Finder app](docs/source-evaluation-setup.md#set-up-the-local-mac-app)
+by opening `Setup-MEGALODON-Mac.command` in a reviewed checkout that includes it.
+This route uses Swift and includes the core setup below.
+
 Use one native Python with SQLite and venv. You can skip the optional apps
 for synthetic evaluation. [Choose Mac software by feature](docs/macos-install-readiness.md#which-apps-do-i-need).
 

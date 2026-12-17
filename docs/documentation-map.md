@@ -1,5 +1,7 @@
 # Complete documentation catalog
 
+**December 17 inventory** · [`56a24439`](https://github.com/bartytime4life/MEGALODON/tree/56a244392e1e7a5230f5bb8d871adf6e7f2d933f) had 290 Markdown files. Including the December 17 change log, this catalog lists 291 paths. Of those, 242 are in `docs/`, 31 in `contracts/`, 11 at the repository root and 7 elsewhere. [Check the source and Mac evaluation](current-state.md#december-17-source-and-mac-evaluation).
+
 **December 16 inventory** · At [6ea337f4](https://github.com/bartytime4life/MEGALODON/tree/6ea337f4f4d2863d61a165a760adf15a78f0bca6), Git tracked 283 Markdown files, including 234 under `docs/` and 31 under `contracts/`. [Start with the source checks](current-state.md#december-16-status-and-evidence).
 
 **December 14 inventory snapshot** · [The reviewed tree](https://github.com/bartytime4life/MEGALODON/tree/4ef97ed025b8ca622ed323de5dcad7e8ce615499) had 267 Markdown files. Adding the open-source guide brought that snapshot to 268 files, with 222 under `docs/` including the Wiki, 30 in `contracts/`, 9 at the repository root and 7 elsewhere.
@@ -18,6 +20,16 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 | Reviewing evidence | [Dated results](current-state.md) | [Versioned contracts](#versioned-contract-documentation) |
 
 [Task guides](#task-guides-and-technical-references) · [Planning and acceptance](#planning-and-acceptance-material) · [Historical records](#preserved-historical-records) · [Wiki](#wiki-source) · [Visual assets](#visual-assets)
+
+## December 17 additions and reconciled guides
+
+| Document | Repository path |
+| --- | --- |
+| [December 17 change log](documentation-refresh-2026-12-17.md) | `docs/documentation-refresh-2026-12-17.md` |
+| [Rehearse an archive restore on Linux](archive-rehearsal.md) | `docs/archive-rehearsal.md` |
+| [Preview a missing packet summary on Linux](rollup-preview.md) | `docs/rollup-preview.md` |
+| [Parser fuzzing: hostile files must not end a check](parser-fuzzing.md) | `docs/parser-fuzzing.md` |
+| [Release provenance: signed proof of where a release came from](release-provenance.md) | `docs/release-provenance.md` |
 
 ## December 16 additions
 
@@ -211,6 +223,7 @@ or source basis.
 | [Efficient recording and automatic visual reports](efficient-recording-reports.md) | `docs/efficient-recording-reports.md` |
 | [Exact-head evidence and the retired owner lifecycle gate](exact-head-owner-lifecycle.md) | `docs/exact-head-owner-lifecycle.md` |
 | [Threat context and SIEM/SOAR exchange contract](external-exchange-contract.md) | `docs/external-exchange-contract.md` |
+| [Workspace audit and desktop and phone evidence](gui-revamp-audit.md) | `docs/gui-revamp-audit.md` |
 | [Start with the visual workspace](gui-quick-start.md) | `docs/gui-quick-start.md` |
 | [Read-only host-backup evidence admission](host-backup-evidence.md) | `docs/host-backup-evidence.md` |
 | [Local host security and dated threat context](host-security.md) | `docs/host-security.md` |
@@ -281,6 +294,7 @@ or source basis.
 | [Known-vulnerable software: fixes waiting, exposed services first](known-vulnerable-software.md) | `docs/known-vulnerable-software.md` |
 | [EPSS: how likely a CVE is to be exploited](epss.md) | `docs/epss.md` |
 | [Open doors: services that let anyone in with no password](open-doors.md) | `docs/open-doors.md` |
+| [Rhythm check: beacons the interval rule misses, and rhythms that went silent](rhythm-check.md) | `docs/rhythm-check.md` |
 | [APK review: Android app files checked offline](apk-review.md) | `docs/apk-review.md` |
 | [Boot integrity: kernels, initramfs, bootloader and boot-time protections](boot-integrity.md) | `docs/boot-integrity.md` |
 | [Measured boot: the event log replayed against the PCRs](measured-boot.md) | `docs/measured-boot.md` |
@@ -295,6 +309,7 @@ or source basis.
 | [Automated attack campaigns: machine-speed attackers across sensors](automated-campaigns.md) | `docs/automated-campaigns.md` |
 | [Self-test drill: prove the detections fire](self-test-drill.md) | `docs/self-test-drill.md` |
 | [Log integrity: wiped, truncated or rewritten logs](log-integrity.md) | `docs/log-integrity.md` |
+| [Review security news](news-tracking.md) | `docs/news-tracking.md` |
 | [Threat-feed refresh into the IOC watchlist](threat-feeds.md) | `docs/threat-feeds.md` |
 | [Tool heartbeat and one-click install](tool-heartbeat.md) | `docs/tool-heartbeat.md` |
 | [Local tool readiness receipt](tool-readiness.md) | `docs/tool-readiness.md` |

@@ -127,7 +127,7 @@ function roomPacketHandoffFresh() {
 }
 function returnToRoomPacket(packet,segment) {
   if (typeof navigateWorkspace!=='function' || typeof revealTargetDisclosure!=='function') return false;
-  navigateWorkspace('live');
+  navigateWorkspace('analysis');
   const capture=packetInspector.capture;
   const exact=roomPacketHandoffFresh() && validRoomPacket(packet) && validRoomCapture(capture)
     && capture.segment===segment && roomCaptureMatches(packet,capture)

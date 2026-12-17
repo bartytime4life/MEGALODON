@@ -624,6 +624,29 @@ def build_parser() -> argparse.ArgumentParser:
     command = apk_sub.add_parser("check", help="report risky settings in each APK (exit 1 on findings)")
     command.add_argument("files", nargs="+", type=Path, metavar="FILE.apk")
 
+    rhythm = sub.add_parser("rhythm", help="fit a Dirac comb to outbound contacts: beacons the interval rule "
+                                            "misses, and expected rhythms that went silent (read-only)")
+    rhythm_sub = rhythm.add_subparsers(dest="rhythm_command", required=True)
+    command = rhythm_sub.add_parser("check", help="report BEACON_COMB and RHYTHM_SILENT (exit 1 on findings)")
+    command.add_argument("--input", type=Path, action="append", metavar="FILE",
+                         help="JSON lines (time, src, dst, port, protocol, flags) or a Zeek conn.log; "
+                              "repeatable. Without it, the audit store's events are read")
+    command.add_argument("--hours", type=float, default=72.0,
+                         help="how far back to read the audit store (default 72; ignored with --input)")
+    command.add_argument("--expected", type=Path, metavar="FILE",
+                         help="expected rhythms, one per line: ADDRESS[/PREFIX][:PORT] [label]")
+    command.add_argument("--as-of", metavar="TIME",
+                         help="UTC time to judge overdue callbacks at (default: now for the store, the newest "
+                              "record for --input)")
+    command.add_argument("--max-jitter", type=float, default=0.5,
+                         help="widest sleep jitter a tooth tolerates, 0-0.9 (default 0.5)")
+    command.add_argument("--min-teeth", type=int, default=8, help="gaps that must sit on the comb (default 8)")
+    command.add_argument("--silent-teeth", type=int, default=3,
+                         help="overdue callbacks before a rhythm is reported silent (default 3)")
+    command.add_argument("--html", type=Path, metavar="FILE",
+                         help="also write the comb strip view, a static HTML file with no script")
+    command.add_argument("--config", help="explicit TOML settings file (for the audit store path)")
+
     boot = sub.add_parser(
         "boot", help="baseline and check the kernel, initramfs, bootloader and boot-time protections")
     boot_sub = boot.add_subparsers(dest="boot_command", required=True)
@@ -1107,6 +1130,23 @@ def build_parser() -> argparse.ArgumentParser:
         "--config",
         help="explicit TOML settings file; safe built-in defaults are used when omitted",
     )
+
+    intel = sub.add_parser("intel", help="build or read a private local metadata snapshot")
+    intel_commands = intel.add_subparsers(dest="intel_command", required=True)
+    index = intel_commands.add_parser("index", help="rebuild a seven-day snapshot from sealed evidence")
+    index.add_argument("--packages", type=Path, help="private JSON array of name/version objects")
+    index.add_argument("--locations", type=Path, help="private local MMDB for approximate country context")
+    for name in ("query", "export"):
+        page = intel_commands.add_parser(name, help="print a bounded page of sensitive local metadata as JSON")
+        page.add_argument("--cursor", help="next_cursor from the same snapshot")
+    for name in ("backup", "restore"):
+        copy = intel_commands.add_parser(name, help="copy metadata to a new private destination")
+        if name == "restore":
+            copy.add_argument("source", type=Path)
+            copy.add_argument("--artifact-sha256", required=True)
+        copy.add_argument("destination", type=Path)
+        copy.add_argument("--manifest", type=Path, required=True)
+        copy.add_argument("--operation-id", required=True)
 
     backup = sub.add_parser(
         "database-backup",
@@ -2782,6 +2822,46 @@ def _apk(args: argparse.Namespace) -> int:
     return 1 if any(r["findings"] for r in results) else 0
 
 
+def _rhythm(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import rhythm_check as rc
+    from .storage import StorageSchemaError
+
+    try:
+        settings = rc.Settings(max_jitter=args.max_jitter, min_teeth=args.min_teeth,
+                               silent_teeth=args.silent_teeth)
+        expected = rc.read_expected(args.expected) if args.expected else []
+        as_of = rc._epoch(args.as_of) if args.as_of else None
+        if args.input:
+            records, skipped, newest = [], 0, None
+            for path in args.input:
+                found, missed, reached = rc.read_file(path)
+                records.extend(found)
+                skipped += missed
+                if reached is not None:
+                    newest = reached if newest is None else max(newest, reached)
+            source = "file"
+            as_of = newest if as_of is None else as_of
+        else:
+            if not 0 < args.hours <= 24 * 90:
+                raise rc.RhythmError("--hours must be between 0 and 2160")
+            now = datetime.now(timezone.utc).timestamp()
+            with _dashboard_reader(_load(args.config).db_path) as reader:
+                records, truncated = rc.read_store(reader, args.hours, now=now)
+            skipped, source = 0, "store-truncated" if truncated else "store"
+            as_of = now if as_of is None else as_of
+        result = rc.check(records, expected=expected, as_of=as_of, settings=settings, skipped=skipped,
+                          source=source)
+        if args.html:
+            args.html.write_text(rc.render_html(result, settings), encoding="utf-8")
+    except (rc.RhythmError, StorageSchemaError, OSError, UnicodeError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 1 if result["findings"] else 0
+
+
 def _boot(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
@@ -4023,6 +4103,7 @@ def _dashboard(args: argparse.Namespace) -> int:
                     require_sign_in=getattr(args, "require_sign_in", False),
                     companion_config=companion_config,
                     runtime_settings=settings if first_launch else None,
+                    macos_sample_since=getattr(args, "macos_sample_since", None),
                 )
             finally:
                 if locations is not None:
@@ -4485,7 +4566,7 @@ def entry(argv: list[str] | None = None) -> None:
         raise SystemExit(2) from None
 
 
-def main(argv: list[str] | None = None, *, confine: bool = False) -> None:
+def main(argv: list[str] | None = None, *, confine: bool = False, macos_sample_since: datetime | None = None) -> None:
     """``confine``: the `megalodon` process itself (``entry``), which confines itself in Stage 0 with a filter it
     cannot remove. Callers running ``main`` inside another process are fenced, never confined."""
     raw_argv = list(sys.argv[1:] if argv is None else argv)
@@ -4530,6 +4611,11 @@ def main(argv: list[str] | None = None, *, confine: bool = False) -> None:
             pass  # The fixed refusal below also covers a poisoned/late mode.
         print(execution_boundary.DENIAL, file=sys.stderr)
         raise SystemExit(2)
+    if macos_sample_since is not None:
+        # Internal launcher context, never a user-selectable CLI flag.
+        if args.command != "dashboard":
+            raise SystemExit(2)
+        args.macos_sample_since = macos_sample_since
     _require_known_homes(args)
     raise SystemExit(_run_and_keep(args))
 
@@ -4611,6 +4697,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _rootkit(args)
     elif args.command == "apk":
         code = _apk(args)
+    elif args.command == "rhythm":
+        code = _rhythm(args)
     elif args.command == "devices":
         code = _devices(args)
     elif args.command == "webroot":
@@ -4681,6 +4769,9 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _dashboard(args)
     elif args.command == "database-migrate":
         code = _database_migrate(args)
+    elif args.command == "intel":
+        from .intel_index import run_cli
+        code = run_cli(args)
     elif args.command == "database-backup":
         code = _database_backup(args)
     elif args.command == "database-restore":

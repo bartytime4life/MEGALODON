@@ -13,7 +13,18 @@ from megalodon.dashboard_reports import REPORTS_JS
 def test_cached_report_workflow_behavior():
     if not shutil.which('node'):
         pytest.skip('Node unavailable')
-    result = subprocess.run([shutil.which('node'), str(Path(__file__).with_name('reports_browser.cjs'))], input=json.dumps({'code': REPORTS_JS}), text=True, capture_output=True, timeout=15)
+    from megalodon import dashboard_intelligence
+
+    # Exercise the actual producer when the optional INTEL Stories view is assembled.
+    stories = getattr(dashboard_intelligence, 'STORIES_JS', '')
+    assert bool(stories) == ('id="ki-stories"' in INDEX_HTML)
+    if stories:
+        assert stories in DASHBOARD_JS
+    result = subprocess.run(
+        [shutil.which('node'), str(Path(__file__).with_name('reports_browser.cjs'))],
+        input=json.dumps({'code': REPORTS_JS, 'stories': stories}),
+        text=True, capture_output=True, timeout=15,
+    )
     assert result.returncode == 0, result.stderr
 
 
@@ -45,8 +56,18 @@ def test_reports_and_configuration_are_in_their_own_workspaces():
                 if self.stack[i][0]==tag: del self.stack[i:];break
     p=Parse();p.feed(INDEX_HTML)
     assert not [id for id,count in Counter(p.ids).items() if count>1]
-    for id in ['reports-create','reports-save','reports-print','reports-document']:
+    for id in ['reports-create','reports-save','reports-summary','reports-print','reports-document','week-save']:
         assert [a['id'] for _,a in p.parents[id] if a.get('role')=='tabpanel']==['workspace-reports']
+    digest = INDEX_HTML.split('id="weekly-intel"', 1)[1].split('</details>', 1)[0]
+    assert 'href="#room-findings-title"' in digest
+    assert not any('inert' in attrs for _, attrs in p.parents['room-findings-title'])
+    assert 'aria-describedby="week-privacy"' in digest
+    assert 'exact UTC times' in digest
+    assert 'id="reports-summary" disabled' in INDEX_HTML
+    assert 'aria-describedby="reports-summary-preview reports-summary-limit"' in INDEX_HTML
+    assert 'Keep full reports private' in INDEX_HTML
+    assert 'href="#reports-summary-box"' in INDEX_HTML
+    assert 'id="reports-summary-box" tabindex="-1"' in INDEX_HTML
     assert 'hud-export-title' not in p.ids
     assert 'downloadHudExport' not in DASHBOARD_JS
     for id in ['apps-connections-title','apps-setup-cards','storage-disk-title']:

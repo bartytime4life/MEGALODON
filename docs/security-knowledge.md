@@ -178,6 +178,10 @@ Reloading discards the timeline.
 
 ## Find publisher updates in INTEL
 
+[News · CISA KEV changes](news-tracking.md) compares a separate, opt-in
+headline cache with exact Debian package names and the kept local EPSS edition.
+Its network schedule starts off. Manual supplier selections remain in this tab.
+
 Search the built-in directory by publisher or category. Pin frequently used
 sources and select **Pinned only** to narrow the list. **Reset filters** keeps
 pins. Reloading clears them. The directory does not poll sites, read inventory
@@ -410,6 +414,26 @@ remain eligible. Display values round the exact fraction to one decimal with
 ties to even. Counts may exceed floating-point precision after compaction and
 aggregation; [Python's rational arithmetic](https://docs.python.org/3.11/library/fractions.html)
 keeps this display step separate from the integer admission decision.
+
+A 20-point change in a small hour can be chance: 9 of 20 records against a
+learned 25 % share is 20 points. Since December 17, 2026, admission also needs a
+two-sided score (Wilson) test against the learned share `p = b/B`, kept in
+integers by scaling with `B²`: `(nB − bC)² > z² × C × b × (B − b)` with
+`z² = 10.83` (z ≈ 3.29, a two-sided chance of about 0.001 under a binomial
+model). From about 68 current records up, every 20-point change passes, so the
+test only removes small-sample candidates. The learned share is treated as
+known, and records within one hour are not independent, so the 0.001 is a
+property of the model, not a measured false-candidate rate.
+
+`VOLUME_SPIKE` compares one group's record count in the completed hour with its
+learned finding-free hours. It is raised when the hour has more records than
+every learned hour and at least three times the median learned hour. The first
+condition is distribution-free: if hours were exchangeable, a new maximum among
+`n + 1` hours would have chance `1/(n + 1)`, at most 4 % with the 24-hour
+minimum. The ratio keeps ordinary busy hours out. Hours with fewer than 20
+records are never learned, so a busy hour after many quiet ones is compared only
+with the busy hours that were learned. It counts records, not bytes, and does
+not model time of day.
 
 Each hourly pass partitions retained baselines once by address, interface,
 sensor and measurement. History-key selection becomes `O(H + G)` rather than

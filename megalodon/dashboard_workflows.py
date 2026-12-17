@@ -2,6 +2,7 @@
 import re
 
 from .dashboard_action_plane import ACTION_HTML
+from . import dashboard_zeek
 from .dashboard_integrations import INTEGRATIONS_HTML
 
 
@@ -47,7 +48,7 @@ def compose_workflows(html: str) -> str:
     </div>
     <p id="workflows-overview-note" class="workflow-explainer">Waiting for local observations. Tool counts are not threat counts or a safety score. A tool can need review while collecting.</p>
     '''
-    local = before + overview + '''
+    local = before + dashboard_zeek.HTML + overview + '''
     <nav class="workflow-actions" aria-label="Background tool controls"><a class="companion-button" href="#support-apps-title">Start background tools</a><a href="#support-config-title" id="workflows-configure">Configure apps</a><a href="#live-globe-title">Monitoring start / stop</a><button type="button" id="workflows-refresh">Refresh status</button></nav>
     <p class="workflow-explainer">Normal startup uses background commands. No Wireshark, Zenmap or ClamTk windows open.</p>
     <section class="scanner-check" aria-labelledby="scanner-check-title">
@@ -67,7 +68,8 @@ def compose_workflows(html: str) -> str:
     <details class="workflow-advanced"><summary>Advanced actions, desktop apps and capability reference</summary>''' + advanced.rsplit('</section>', 1)[0] + '</details></section>'
     result = html.replace(INTEGRATIONS_HTML, local)
     result = result.replace('Start installed support apps and configured collectors', 'Start installed background tools and configured collectors').replace('Support apps control in the HUD', 'Background tools control in the HUD')
-    return result
+    return result.replace('<strong id="room-overall">Unknown</strong>',
+                          '<strong id="room-overall">Unknown</strong>' + dashboard_zeek.SHORTCUT, 1)
 
 
 WORKFLOWS_CSS = r'''
@@ -245,3 +247,6 @@ WORKFLOWS_JS = r'''
   renderIntegrationMap();if(typeof IntersectionObserver==='undefined')read();
 })();
 '''
+
+WORKFLOWS_CSS += dashboard_zeek.CSS
+WORKFLOWS_JS += dashboard_zeek.JS

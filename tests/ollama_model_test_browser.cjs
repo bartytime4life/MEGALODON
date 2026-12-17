@@ -77,7 +77,7 @@ process.stdin.on('end',async()=>{
  vm.runInNewContext(code,context);
  get('ai-control').open=true;get('ai-control').events.toggle();await settle();
  assert.equal(posts().length,0);
- assert.equal(get('ai-local-name').textContent,unbound_model.model);
+ assert.equal(get('ai-local-name').textContent,'Saved model');
  assert.equal(get('ai-local-ollama').textContent,'Reached');
  assert.equal(get('ai-local-run').disabled,false);
  assert.equal(get('support-model-load').disabled,true);
@@ -85,6 +85,8 @@ process.stdin.on('end',async()=>{
  await click('ai-local-run');await settle();
  assert.deepEqual(JSON.parse(posts()[0].opts.body),{action:'model_test'});
  assert.equal(get('ai-local-stop').disabled,false);
+ assert.ok(!get('ai-local-result').textContent.includes(unbound_model.model));
+ assert.ok(!get('support-model-test-status').textContent.includes(unbound_model.model));
  payload.model.response_test.state='cancelled';
  await click('ai-local-stop');await settle();
  assert.deepEqual(JSON.parse(posts()[1].opts.body),{action:'model_test_cancel'});

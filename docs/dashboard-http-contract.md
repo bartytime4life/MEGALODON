@@ -32,6 +32,15 @@ clears the earlier scores and order, and a replaced or cleared file discards
 a pending answer. The edition is checked
 against its recorded SHA-256 on every read; only the parse is cached.
 
+`GET /api/knowledge?view=news` accepts only that literal query under the same
+read controls. The local snapshot includes the knowledge action token, source
+edition, check state and up to 100 saved headlines with review status.
+It starts no external work. The protected `POST /api/knowledge` also accepts
+`news-check` alone, `news-schedule` with integer `hours` of 0, 6 or 24,
+and `news-seen` or `news-match` with the current nonempty `generation`.
+Only the check and its opt-in schedule use the fixed public worker.
+[News source decisions and data limits](news-tracking.md) cover all four actions.
+
 In the HUD, open **Setup → Local AI → Knowledge and automatic review** for this
 public-reference search. Each response and failure is bound to the submitted
 query and a monotonic search revision; editing the field invalidates the old
@@ -42,6 +51,39 @@ permissions. Disabled learning is labeled **Local learning paused**; saved
 baseline hours, saved reviews and an already-running explanation retain their
 separate meanings. The bundled IANA registration lookup remains under
 **Evidence → Reference Library** with its own three `/api/reference/*` routes.
+
+`GET /api/intelligence?view=stories` accepts exactly this query under the
+same read controls. It shares the one-at-a-time retained read lock (409
+when busy). The local snapshot has a 384 KiB ceiling. Its 168 UTC hour
+slots end at the current partial hour. Up to 32 recent flow segments and
+eight packet segments contribute up to 512 flow and 128 flagged DNS candidates before
+filtering. Only original, receipt-qualified packet findings supply names.
+Compaction, retention, skipped rows or sensor downtime can leave gaps.
+Up to 128 explicit Zeek session candidates from eight sensor log segments
+supply a separate TCP/UDP connection card. Only the pinned unqualified
+producer projection is accepted. Session rows never contribute to primary
+flow totals, cadence, learning, inventory joins or weekly report counts.
+
+**INTEL → Stories** replays that snapshot locally by observation time.
+Each connection contributes its latest returned update. Timing uses
+distinct first-seen times from those rows. Replay cannot reconstruct an
+earlier version of a connection or an earlier reference edition. Missing
+hours stay unknown. The heatmap follows one source group, selected by
+eligible hours across the full snapshot. Saved port and share comparisons
+require at least 24 eligible hours. Inventory additions use a previous
+snapshot. For the chosen group, a destination or current offline country
+label can also appear as a lead after 24 eligible hours whose saved counts
+match retained flow counts. These descriptive leads are never saved as
+reviews. ASN, TLS fingerprint and DNS novelty remain unavailable.
+A full-window view emits counts of TCP/UDP flows, name rows, saved changes
+and gap messages with its time bounds for five minutes at most. These
+counts contain no evidence identifiers. Replay or a failed read clears them.
+
+Source names pasted in the comparison stay in tab memory. Service labels
+and names are exact matches against structured notice rows. The view
+excludes partial publication days and follows atlas selections. News
+metadata is optional. No articles, reference updates, inference, capture,
+finding writes or actions are requested by this read.
 
 `GET /api/intelligence/context?device=<IP>` uses the same read controls and
 accepts exactly one unscoped IPv4/IPv6 address, with no other query fields.
@@ -91,6 +133,73 @@ presentation; [dashboard_integrations.py](../megalodon/dashboard_integrations.py
 owns the Integration Map markup, styles, and behavior. The public dashboard
 module continues to export `INDEX_HTML`, `DASHBOARD_CSS`, and `DASHBOARD_JS` for
 existing consumers and tests. No static CDN or additional server is introduced.
+
+### Local metadata in Evidence
+
+The **Read index** button uses `GET /api/intelligence?view=metadata`
+under the same local read checks. Only an optional `cursor` from that
+snapshot is accepted. The page includes at most 25 entities, their latest
+hour in UTC, a source reference, the first accepted rule or reference fact,
+the candidate window and gaps. Cursors expire on replacement. The HUD
+cannot submit SQL, open another database, build an index, change reviews
+or request a model. An unreadable or expired snapshot returns 422.
+
+From an ordinary Linux account, build the separate snapshot explicitly.
+
+```sh
+megalodon intel index
+megalodon intel query
+megalodon intel export
+```
+
+Query and export print sensitive JSON pages to standard output. Export
+allows 100 entities per page. Pass `--cursor` with the returned
+`next_cursor` until it is null. Keep any saved copies private.
+Index accepts an optional `--packages PATH` pointing to a 0600 JSON file
+in a private directory, up to 1 MiB and 4,096 unique lowercase package
+names, for example `[{"name":"example","version":"1.2"}]`. This is an
+owner-supplied inventory. The index never assumes that a package count
+identifies software. An optional `--locations PATH` uses the existing
+private offline DB-IP City Lite reader for approximate country context.
+
+The snapshot at `~/.local/share/megalodon/intel/metadata.db` uses a private
+directory, mode 0600, SQLite schema version 1, WAL and a 16 MiB main-file
+limit. Sidecars use additional space. The read window expires 24 hours
+after indexing. The next successful rebuild replaces derived rows in one
+transaction. Expiry does not erase files, backups or exports. The snapshot
+has its own budget and may outlive a rotating source record.
+
+* The candidate period spans the preceding seven days. At most 64 recent
+  closed managed segments contribute, with limits of 256 rows each and
+  2,048 total before filtering. Current, legacy and compacted segments
+  do not contribute. A missing record or hour is unknown. The stored
+  per-source counts describe observed hours only. They do not satisfy
+  the separate 24-hour learning rule by themselves.
+* A source reference identifies a segment and record, inventory position
+  or headline identifier. Packet metadata uses the existing receipt filter.
+  Domain and TLS values come only from selected retained detection fields.
+  Raw DNS names, ClientHello data, arbitrary user agents and packet bytes
+  are excluded. Some entity types are reserved with no eligible producer.
+  Zeek remains unqualified (#445). Session connections and known services
+  use separate source counts and relationship weights. They can overlap
+  primary flows. Repeated connection IDs within one session count once.
+* Local reference facts include PSL grouping, IANA registrations and the
+  project's ATT&CK and D3FEND rule mappings. If a compatible local news
+  snapshot exists, the index admits headline identifiers and checks the
+  active KEV edition and kept EPSS scores without downloading. Only exact
+  package-name matches become leads. Co-occurrence, a registration, a
+  population score or a match cannot establish exposure.
+* Model enrichment is waiting for owner binding. Model fields are reserved
+  for proposed rows with provenance. No model submission or review path is
+  active. Rebuild refuses to overwrite owner or model rows.
+
+`megalodon intel backup DEST --manifest FILE --operation-id ID` uses a
+distinct metadata manifest and receipt. To verify an inactive restore, use
+`megalodon intel restore SOURCE DEST --manifest FILE --artifact-sha256 DIGEST
+--operation-id ID` with the backup receipt digest. Use fresh private paths
+outside the active index directory. The existing audit recovery profile
+does not accept these artifacts.
+
 
 ## Authority and transport
 
@@ -171,6 +280,15 @@ guards makes Python's threaded development-style HTTP server an Internet-facing
 production service.
 
 ## Route inventory
+
+The [private Mac sample launcher](source-evaluation-setup.md#read-the-mac-sample-dashboard)
+selects a dedicated document and assets at the existing signed-in routes.
+Only this launcher supplies the run start boundary. The sample page reads
+one completed sample receipt and the summary on the server. A second run,
+a stale receipt or mismatched counts leave the totals unavailable. The
+page requests Mac readiness only on an explicit click. Authenticated POST
+requests other than sign-in receive 403 in this mode. Direct `dashboard`
+launches retain the standard view and route behavior.
 
 | GET route | Query | Successful meaning |
 | --- | --- | --- |
@@ -831,6 +949,24 @@ first 8 KiB can be retained for fixed-message classification. It is never shown
 in the browser or included in the snapshot. Decoder EOF ends intake even if the
 helper's diagnostic descriptor is still open. Process cleanup and finite packet,
 time, metadata and storage bounds remain in force.
+
+### Explicit Zeek session
+
+The existing protected `/api/support-config` GET adds `zeek_session`.
+Readiness reports prerequisites only. GET never launches a helper. POST with
+the existing origin, token and non-root requirements accepts two closed actions.
+
+* `zeek_start` takes an existing local `interface`, integer `seconds` (60, 300
+  or 900) and integer `packets` (1 through 50,000).
+* `zeek_stop` takes the exact current 32-character lowercase hex `session`
+  and can signal cancellation while another maintenance action holds the lock.
+
+Both return 202 with the schema and session projection on acceptance.
+Poll until terminal state. The [closed line schema](../contracts/zeek-session/v1/metadata.schema.json)
+covers the fixed decoder projection. Unknown fields, invalid data, broken
+framing and output beyond 2,048 bytes per line, 50,000 rows or 16 MiB per
+session invalidate the stream before storage. This is separate from native
+producer qualification. See [Zeek controls](support-configuration.md#capture-with-zeek).
 
 ### Startup settings
 

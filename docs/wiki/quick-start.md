@@ -2,6 +2,8 @@
 
 **Check the version first.** The README examples select `753ec1ab` from December 15. That source offers [Mac setup script downloads](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md) for eligible tools and [publisher links on Windows](https://github.com/bartytime4life/MEGALODON/blob/main/docs/windows-core-acceptance.md). Linux remains the reference desktop.
 
+**Using a newer Mac checkout?** If your reviewed folder contains `Setup-MEGALODON-Mac.command`, [build the local Finder app](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#set-up-the-local-mac-app). Start a synthetic sample, then minimize the app to keep the dashboard open. [Check supporting apps](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md#check-supporting-apps-in-the-finder-app) runs short version checks. See the [December 17 evaluation limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-17-source-and-mac-evaluation) and [changes since the setup pin](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-17.md).
+
 **Start small.** Open the HUD before adding tools. In Linux **Setup → Apps**, try `baseline` for AIDE or `packets` for TShark. Compare [what each setup route changes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route).
 
 To inspect recorded packets from the current source HUD, use **Live network

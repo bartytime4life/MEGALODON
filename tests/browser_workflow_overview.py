@@ -90,7 +90,7 @@ async def exercise_workflow_overview(browser, port, password, passed):
         result = page.locator("#integrations-cards .workflow-card").filter(has_text="Nmap")
         await result.locator(":scope > summary").click()
         await result.locator('a[href="#inventory-title"]').click()
-        await expect(page.locator("#workspace-live")).to_be_visible()
+        await expect(page.locator("#workspace-analysis")).to_be_visible()
         await expect(page.locator("#inventory-title")).to_be_visible()
         passed("native Sensors result link reveals the existing saved inventory view")
         flagged_scan = True
@@ -103,6 +103,7 @@ async def exercise_workflow_overview(browser, port, password, passed):
         await expect(scan).to_contain_text("Flagged files 2")
         await scan.locator(":scope > summary").click()
         await scan.locator('a[href="#clamav-title"]').click()
+        await expect(page.locator("#workspace-analysis")).to_be_visible()
         await expect(page.locator("#clamav-title")).to_be_visible()
         passed("native positive file-scan review reaches the saved scan evidence without starting work")
         collecting_scan = True

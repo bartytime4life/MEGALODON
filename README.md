@@ -10,6 +10,8 @@ Start from any folder with Git and Python. Each command block checks its pinned 
 
 **Installation pin** · The setup blocks select `753ec1ab`, a December 15 `main` commit whose CI run passed. The [December 15 change log](docs/documentation-refresh-2026-12-15.md) lists the 24 changes since the December 14 review, including web-probe and AI-service exposure signals, labelled accuracy receipts and the Linux tester. Check the revision of your copy before looking for these features.
 
+**Using a newer checkout?** [Compare the 34 changes through `56a24439`](docs/documentation-refresh-2026-12-17.md) and [check the December 17 evidence](docs/current-state.md#december-17-source-and-mac-evaluation). The [local Mac app](docs/source-evaluation-setup.md#set-up-the-local-mac-app) needs a checkout containing `Setup-MEGALODON-Mac.command`. The pinned Mac command starts the earlier core setup.
+
 [December 16 source checks](docs/current-state.md#december-16-status-and-evidence) · [Explore the HUD](docs/wiki/visual-tour.md) · [Compare 12 app cards](docs/software-downloads.md#choose-a-setup-route) · [See the project timeline](#how-megalodon-got-here)
 
 ### From a single finding to the evidence behind it
@@ -50,11 +52,11 @@ The program is never launched or unpacked; results give no safety verdict.
 | A saved finding | **Findings → Inspect linked packet** when available | The matching recording and row. Follow the conversation, then return to the saved packet. |
 | A new computer | **Setup → Overview → This computer** on Linux | Check Python, SQLite and the selected store before adding tools. |
 | An app you want to use | **Setup → Apps** | Search by task, expand one card and check the installation method before confirming anything. |
-| A report to share | **Reports → Make report now** | Check the time range and coverage before saving a copy. |
+| A report to share | **Reports → Saved reports → Save report summary · JSON** | Review UTC dates, counts and coverage. [Keep full reports private](docs/efficient-recording-reports.md#everyday-use). |
 
 **Linux setup at a glance** · 1 required runtime card · 11 optional cards · 0 companion installs needed to open the HUD.
 
-[Compare all 12 cards](docs/software-downloads.md#choose-a-setup-route) · [Understand the buttons](docs/hud-workflow.md#read-the-controls) · [Check the evidence](docs/current-state.md#december-16-status-and-evidence)
+[Compare all 12 cards](docs/software-downloads.md#choose-a-setup-route) · [Understand the buttons](docs/hud-workflow.md#read-the-controls) · [Check the evidence](docs/current-state.md#december-17-source-and-mac-evaluation)
 
 ## Get MEGALODON
 
@@ -62,7 +64,7 @@ The program is never launched or unpacked; results give no safety verdict.
 | --- | --- |
 | **Ubuntu / Linux desktop** | [Install the private desktop app](INSTALL.md#linux-reference-desktop) · [Open the HUD](docs/gui-quick-start.md) |
 | **Windows 11 x64** | [Guided core evaluation](docs/source-evaluation-setup.md) · [PowerShell instructions](INSTALL.md#windows-core-evaluation) |
-| **macOS Intel or Apple Silicon** | [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) · [Mac apps by feature](docs/macos-install-readiness.md#which-apps-do-i-need) · [Prepare and check your Mac](docs/macos-install-readiness.md) |
+| **macOS Intel or Apple Silicon** | [Local Finder app](docs/source-evaluation-setup.md#set-up-the-local-mac-app) · [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) · [Mac apps by feature](docs/macos-install-readiness.md#which-apps-do-i-need) · [Prepare and check your Mac](docs/macos-install-readiness.md) |
 
 ### Install directly from GitHub
 
@@ -227,7 +229,7 @@ The [December 15 visual edition](docs/wiki/visual-assets.md) uses [`753ec1ab`](h
 [Read the four stations](docs/findings-review.md#intrusion-detection) · [Why four ordinary activities matched](docs/current-state.md#what-the-simulator-counts) · [How guide search works without a model](docs/current-state.md#where-the-answer-came-from)
 
 
-[December 15 change log](docs/documentation-refresh-2026-12-15.md) · [December 15 issue snapshot](docs/documentation-refresh-2026-12-15.md#milestones-and-open-work) · [Test evidence](docs/current-state.md#december-16-status-and-evidence)
+[December 17 change log](docs/documentation-refresh-2026-12-17.md) · [December 15 issue snapshot](docs/documentation-refresh-2026-12-15.md#milestones-and-open-work) · [December 16 test evidence](docs/current-state.md#december-16-status-and-evidence)
 
 At [`b707c30e`](https://github.com/bartytime4life/MEGALODON/tree/b707c30efc4d72306d71cd410d7902a2492ab943), the [HUD overview](docs/horizon.md) shows a single live map. Switch to **Links** to compare the same groups or open **Monitoring** for connection details. In [Findings](docs/findings-review.md), an earlier judgment disappears from the current view when its source changes. The history remains available.
 
@@ -270,6 +272,7 @@ The [December 6 coverage ledger](docs/cybersecurity-coverage.md) was reviewed at
 | [Known-vulnerable software](docs/known-vulnerable-software.md) | `megalodon vulns check` reads waiting security updates from apt or dnf's local data, a newer kernel than the one running, and programs still running code an update replaced, and puts first the services that listen beyond the machine with a fix waiting | Only as fresh as the last package-list refresh; packages only, not pip, npm or containers |
 | [EPSS scores](docs/epss.md) | `megalodon epss import/update/lookup` keeps one checked edition of FIRST's daily exploitation-likelihood scores and ranks CVE IDs, typed or read from a saved notice, by score and percentile | A population estimate: not presence, reachability or safety on this machine; `update` is the only step that connects |
 | [Open doors](docs/open-doors.md) | `megalodon doors check` recognises notebook servers, container APIs, debuggers, Open WebUI, Redis, VNC, Ollama and libvirt among the machine's listeners, and asks each one harmless question to see whether it lets anyone in with no login: open to the network, or open to any local account while it runs as root | This machine's network namespace only; only the services it knows |
+| [Rhythm check](docs/rhythm-check.md) | `megalodon rhythm check` fits a Dirac comb to each host's outbound contacts in the stored record or a Zeek conn.log, reports beacons the interval rule misses (jitter, missed callbacks, sleeps over an hour) and expected rhythms that went silent, and can draw them as a static comb strip page | Synthetic evaluation only; regular rhythms are not malicious by themselves, so list known services as expected |
 | [APK review](docs/apk-review.md) | `megalodon apk check` reads an Android app file offline and reports debug signing, debuggable builds, backup, cleartext traffic and services, receivers and providers open to every app | Signatures are not verified and resources are not resolved; a clean result is not a safety verdict |
 | [Boot integrity](docs/boot-integrity.md) | `megalodon boot baseline/check/accept` checks kernels against their packages, matches initramfs and bootloader changes against package-manager activity, and reports weakened Secure Boot, lockdown, module signing and kernel command lines | Files, not what the firmware loaded |
 | [Measured boot](docs/measured-boot.md) | `megalodon tpm baseline/check/accept` replays the firmware's TPM event log per bank, compares it with the PCRs and the baseline, and binds each result to the log digest, format and parser version | Root; Linux 5.12+ for PCR values; PCRs 10-15 are not findings; nothing is attested |
@@ -325,7 +328,7 @@ details** when you need the inventory. [Guided workflow](docs/dashboard-operatio
   <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 15 December 2026, 1,200 in total, with eleven dated markers for when the corresponding guides first reached main." width="1200">
 </picture>
 
-MEGALODON began on September 6, 2026. Through [the December 15 cutoff](https://github.com/bartytime4life/MEGALODON/commit/753ec1ab267e236783987399d96d53c2272b3d91), the first-parent history of `main` contains 1,200 commits over 101 days. That tree contained 278 Markdown files. The [December 15 change log](docs/documentation-refresh-2026-12-15.md) lists the last 24. See the [complete catalog](docs/documentation-map.md) for the updated file list. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance, Mac evaluation, labelled accuracy receipts and the ARTEX-informed web-probe and AI-exposure signals. [December 8 snapshot](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
+MEGALODON began on September 6, 2026. Through [the December 15 cutoff](https://github.com/bartytime4life/MEGALODON/commit/753ec1ab267e236783987399d96d53c2272b3d91), the first-parent history of `main` contains 1,200 commits over 101 days. That tree contained 278 Markdown files. The [December 15 change log](docs/documentation-refresh-2026-12-15.md) lists the last 24 at that cutoff. The [December 17 change log](docs/documentation-refresh-2026-12-17.md) follows the next 34 first-parent commits through `56a24439`. See the [complete catalog](docs/documentation-map.md) for the updated file list. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance, Mac evaluation, labelled accuracy receipts and the ARTEX-informed web-probe and AI-exposure signals. [December 8 snapshot](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
 
 ## Open it on Linux
 
