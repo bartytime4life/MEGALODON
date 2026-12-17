@@ -228,3 +228,42 @@ traffic are never read or stored. Nothing is stopped, closed or changed.
   listeners as they run. `accept` after review keeps the reports clean.
 * **A root attacker can edit the baseline too.** Keep a copy off the machine,
   or send `--alert` summaries off it.
+
+## Offline workspace sharing review
+
+A temporary file server can share a different directory from the one its
+process started in. For example, [Python's HTTP server](https://docs.python.org/3/library/http.server.html#command-line-interface)
+lets the operator select a directory. A working directory alone cannot tell
+you what the service offers.
+
+From a reviewed checkout, compare ten **synthetic** cases. The first command
+prints the decisions. The second includes the scope, evidence gaps and time
+basis for each decision.
+
+```bash
+python -IB tools/replay_workspace_exposure.py
+python -IB tools/replay_workspace_exposure.py --json
+```
+
+| Replay decision | Example | What to review |
+| --- | --- | --- |
+| ELEVATED | A file server declares an AI workspace as its root on all interfaces | Check the intended audience and whether a dedicated export directory would suffice. |
+| REVIEW | The same workspace on loopback, or a dedicated export on a network interface | Check which local clients or network users should have access. |
+| NO_SIGNAL | Dedicated export on loopback | This rule produced no warning. Access controls and directory contents remain unverified. |
+| UNKNOWN | Multiple owners, different instances or only a working directory | Keep the bind observation separate until the service and its sharing root can be linked. |
+| HISTORICAL | Closed listener or old snapshot | Preserve the observation without assuming the service is still active. |
+
+[The assessment](../megalodon/workspace_exposure.py) takes two categorized
+fixture records and a fixed reference time in whole Unix seconds. Both records
+must name the same fixture instance and observation second. The listener
+must have one known owner. A fixture instance represents one socket lifetime
+within one case. Never substitute a port, process ID or grouped listener entry.
+The 60-second freshness limit is a replay convention. Future times and
+unrecognized fields are rejected. Home, project, AI workspace and evidence
+directories count as sensitive only when explicitly declared as sharing roots.
+
+The [replay](../tools/replay_workspace_exposure.py) reads no machine inventory,
+files under review, conversations or network traffic. It has no live adapter,
+HUD feed or enforcement action. Network reachability, disclosure and AI
+involvement remain unknown in every case. These examples test the decision
+rules and cannot estimate real-world accuracy.
