@@ -49,13 +49,44 @@ def update_handoff(platform: str) -> str:
         '<div><h3 id="settings-update-title">Software maintenance</h3>'
         f'<p>{label} · Review the instructions for this installation. '
         'Uninstall starts with review, not deletion. '
-        f'Nothing is downloaded or run by the HUD.{desktop_note}</p></div>'
+        f'Nothing is downloaded or run by the HUD through these guide links.{desktop_note}</p></div>'
         '<nav class="settings-maintenance-actions" aria-label="MEGALODON maintenance guides">'
         f'<a id="update-megalodon" class="setup-primary" href="{update_url}" '
-        'target="_blank" rel="noopener noreferrer">Update MEGALODON ↗</a>'
+        'target="_blank" rel="noopener noreferrer">Update MEGALODON guide ↗</a>'
         f'<a id="uninstall-megalodon" href="{uninstall_url}" '
         'target="_blank" rel="noopener noreferrer">Uninstall MEGALODON ↗</a></nav></section>'
     )
+
+
+UBUNTU_UPDATE = """
+<section class="ubuntu-maintenance" aria-labelledby="ubuntu-update-title">
+  <div class="ubuntu-lead">
+    <div><small>UBUNTU &nbsp; / &nbsp; DESKTOP</small>
+      <h3 id="ubuntu-update-title">Update center</h3></div>
+    <button id="ubuntu-update-open" class="setup-primary" type="button" disabled
+      aria-describedby="ubuntu-update-note">Update MEGALODON</button>
+  </div>
+  <p id="ubuntu-update-note">Opens a local terminal for review. Save your work first.
+    Enter your Ubuntu password only at the terminal’s sudo prompt.</p>
+  <ol aria-label="Planned steps">
+    <li><b>01</b>Review revision<span>GitHub tests and build</span></li>
+    <li><b>02</b>Ubuntu packages<span>Optional · review APT</span></li>
+    <li><b>03</b>Desktop release<span>Install and verify</span></li>
+    <li><b>04</b>Local AI<span>Check tools · Qwen opt-in</span></li>
+  </ol>
+  <p role="status" id="ubuntu-update-state">Checking desktop availability…</p>
+  <details><summary>Terminal option and scope</summary>
+    <code>"$HOME/.local/bin/megalodon-manage" maintenance ubuntu</code>
+    <p>Choose A for the desktop alone. Y includes system updates that may restart services.
+    Stop if APT lists Docker or Open WebUI. Non-APT Ollama installations need separate review.</p>
+    <p>Ubuntu commands run in order. The assistant stops for an unsafe preview or an error.</p>
+    <code>sudo apt-get update --error-on=any<br>apt-get --simulate --no-remove upgrade<br>sudo apt-get --no-remove upgrade<br>sudo apt-get check<br>sudo -k</code>
+    <p>The last step expires cached sudo access before the desktop build.
+    Model downloads can change previous qualification results.
+    If your manager lacks this command, open the update guide below.</p>
+  </details>
+</section>
+"""
 
 
 def compose_settings(html: str) -> str:
@@ -133,7 +164,7 @@ def compose_settings(html: str) -> str:
                     '<a href="#windows-software-title">Windows downloads →</a>' + update_handoff(sys.platform)
                     + '<div hidden>' + cards + startup + health + '</div>')
     else:
-        overview = health + cards + update_handoff(sys.platform) + startup
+        overview = health + cards + (UBUNTU_UPDATE if sys.platform == "linux" else "") + update_handoff(sys.platform) + startup
     advanced_body = _disclosure('Local sign-in', account) + launch + data + directories + results
     advanced_body += _disclosure('Software reference and publisher guides', software) + advanced
     groups = [
@@ -183,6 +214,19 @@ SETTINGS_CSS = ROUTER_COMPATIBILITY_CSS + r'''
 #workspace-setup .settings-nav a[aria-selected="true"] { color:#baf4e6; background:#16352f; border-color:#315b50; }
 #workspace-setup .settings-nav a:hover { color:#e2fff5; background:#112b35; }
 #workspace-setup .settings-content { min-width:0; max-width:1100px; }
+#workspace-setup .ubuntu-maintenance { padding:clamp(14px,2vw,24px); border:1px solid #356361; border-radius:10px; background:linear-gradient(120deg,#0f2d35,#0a1b27); overflow-wrap:anywhere; }
+.ubuntu-maintenance .ubuntu-lead { display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between; }
+.ubuntu-maintenance small { font-size:.68rem; letter-spacing:.14em; color:#8feada; font-weight:700; }
+.ubuntu-maintenance h3 { font-size:1.35rem; margin:5px 0 0; }
+.ubuntu-maintenance ol { padding:0; list-style:none; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr)); gap:8px; margin:16px 0; }
+.ubuntu-maintenance li { padding:14px; background:#071923; border-radius:6px; border-top:2px solid #468985; font-weight:650; font-size:.9rem; }
+.ubuntu-maintenance li b { color:#8feada; display:block; font:600 .8rem monospace; margin-bottom:10px; }
+.ubuntu-maintenance li span { display:block; margin-top:5px; font-weight:400; font-size:.8rem; color:#bbd0da; }
+.ubuntu-maintenance p { font-size:.87rem; line-height:1.55; color:#c4d8e1; margin:12px 0 0; }
+.ubuntu-maintenance summary { cursor:pointer; padding:14px 0 4px; color:#94dfd4; font-size:.85rem; }
+.ubuntu-maintenance code { display:block; padding:10px; background:#06141c; white-space:pre-wrap; user-select:all; }
+#ubuntu-update-state { color:#a3ebdd; }
+#ubuntu-update-open { min-height:46px; padding:12px 18px; border-radius:6px; font-weight:700; }
 #workspace-setup .settings-update { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:16px; margin:16px 0; border:1px solid var(--settings-line); border-radius:6px; background:var(--settings-surface); }
 #workspace-setup .settings-update > div { min-width:0; flex:1 1 230px; }
 #workspace-setup .settings-update h3 { margin:0 0 6px; font-size:1rem; }

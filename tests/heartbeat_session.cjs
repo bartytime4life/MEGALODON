@@ -11,6 +11,11 @@ let input='';process.stdin.on('data',chunk=>input+=chunk);process.stdin.on('end'
   localStorage:new Proxy({},{get(){throw Error('Session token must stay in page memory');}}),
   fetch:async(path,options)=>{requests.push({path,options});
    if(options.method==='POST'){
+    if(path==='/api/support-apps'&&mode==='ready'){
+     assert.equal(options.headers['X-Megalodon-Install-Token'],token);
+     assert.equal(options.headers['X-Megalodon-Support-App'],'1');
+     return {ok:true,status:202,json:async()=>({app:'ubuntu_update',state:'launch_requested',window_verified:false})};
+    }
     if(mode==='network'){mode='ready';throw Error('Connection interrupted');}
     if(mode==='expired'){mode='ready';token='u'.repeat(32);return{ok:false,status:403,json:async()=>({error:'expired session'})};}
     if(mode==='forbidden')return{ok:false,status:403,json:async()=>({error:'denied'})};
@@ -46,6 +51,19 @@ let input='';process.stdin.on('data',chunk=>input+=chunk);process.stdin.on('end'
  assert.equal(confirmations,beforeClick,'no browser prompt for system packages');
  run("heartbeatState.supportApps.apps[0].available=true;heartbeatState.supportApps.apps[0].reason='available';renderSupportApps()");
  assert.equal(byId('support-app-launch-list').children[0].children[1].children[0].textContent,'Open Wireshark');
+ const update=byId('ubuntu-update-open'),beforeUpdate=posts().length;
+ assert.equal(update.disabled,true,'missing capability disables Update');
+ await update.events.click();assert.equal(posts().length,beforeUpdate);
+ run("heartbeatState.supportApps.ubuntu_update=true;renderSupportApps()");
+ assert.equal(update.disabled,false);
+ const first=update.events.click();await update.events.click();await first;
+ assert.equal(posts().length,beforeUpdate+1,'only one in-flight launch');
+ assert.equal(posts().at(-1).path,'/api/support-apps');
+ assert.deepEqual(JSON.parse(posts().at(-1).options.body),{app:'ubuntu_update'});
+ assert.match(byId('ubuntu-update-state').textContent,/Window requested/);
+ mode='network';await update.events.click();
+ assert.equal(posts().length,beforeUpdate+2,'ambiguous launch cannot retry automatically');
+ assert.match(byId('ubuntu-update-state').textContent,/Could not confirm/);
  confirmed=true;mode='expired';const beforeExpired=posts().length,beforeConfirm=confirmations;
  await run('startInstall("lynis","Lynis",heartbeatState.catalog[0])');await settle();
  assert.equal(posts().length,beforeExpired+2,'known 403 refreshes once and retries once');assert.equal(confirmations,beforeConfirm,'session refresh needs no browser prompt');

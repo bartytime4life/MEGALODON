@@ -200,7 +200,24 @@ function supportAppFeedback(message) {
   const feedback = byId('support-app-launch-feedback');
   if (feedback) feedback.textContent = message;
 }
+const updateButton = byId('ubuntu-update-open');
+let updateNotice = '';
+if (updateButton) updateButton.addEventListener('click', () => openSupportApp('ubuntu_update'));
+function paintUpdateButton() {
+  if (!updateButton) return;
+  const pending = heartbeatState.launchingApps.has('ubuntu_update');
+  const ready = heartbeatState.supportApps?.ubuntu_update === true;
+  const authorized = heartbeatState.managementEnabled && toolManagementToken();
+  updateButton.disabled = pending || !ready || !authorized;
+  updateButton.textContent = pending ? 'Opening terminal…' : 'Update MEGALODON';
+  byId('ubuntu-update-state').textContent = pending ? 'Requesting a local window…'
+    : updateNotice || supportAppFetchStatus() || (!ready
+      ? 'Requires the installed Ubuntu desktop and GNOME Terminal. See the terminal option below.'
+      : !authorized ? 'Local actions unavailable. Use the terminal option or review Setup → Apps.'
+      : 'Ready for review. You choose the scope and follow progress in the terminal.');
+}
 function renderSupportApps() {
+  paintUpdateButton();
   const list = byId('support-app-launch-list');
   if (!list) return;
   const unavailable = supportAppFetchStatus();
@@ -233,22 +250,30 @@ function renderSupportApps() {
   list.replaceChildren(...rows);
 }
 async function openSupportApp(appId) {
-  const name = supportAppNames[appId], token = toolManagementToken();
-  const app = heartbeatState.supportApps && heartbeatState.supportApps.apps.find(item => item.id === appId);
+  const update = appId === 'ubuntu_update';
+  const name = update ? 'Update center' : supportAppNames[appId], token = toolManagementToken();
+  if (heartbeatState.launchingApps.has(appId)) return;
+  const app = update ? {available:heartbeatState.supportApps?.ubuntu_update === true}
+                     : heartbeatState.supportApps && heartbeatState.supportApps.apps.find(item => item.id === appId);
   if (!name || !app || !app.available || !heartbeatState.managementEnabled || !token) {
+    if (update) { paintUpdateButton(); return; }
     supportAppFeedback('Opening a desktop app needs an available app, an enabled HUD launch, and its operator token.');
     return;
   }
-  if (!window.confirm(`Open ${name}?\n\nThis opens the GUI only. It does not start a scan, capture, sensor, or service.`)) return;
+  if (!update && !window.confirm(`Open ${name}?\n\nThis opens the GUI only. It does not start a scan, capture, sensor, or service.`)) return;
   heartbeatState.launchingApps.add(appId); repaintHeartbeat();
   try {
     const result = await heartbeatFetch('/api/support-apps', {method:'POST', body:JSON.stringify({app:appId}),
       headers:{'Content-Type':'application/json','X-Megalodon-Support-App':'1','X-Megalodon-Install-Token':token}});
     if (!result || result.app !== appId || result.state !== 'launch_requested' || result.window_verified !== false) throw new Error('Invalid launch response');
-    supportAppFeedback(`${name} launch requested. MEGALODON cannot confirm that a window opened; no scan, capture, sensor, or service was started.`);
+    if (update) updateNotice = 'Window requested. Continue in GNOME Terminal. If it did not open, use the terminal option below.';
+    else supportAppFeedback(`${name} launch requested. MEGALODON cannot confirm that a window opened; no scan, capture, sensor, or service was started.`);
   } catch (error) {
     if (error.status === 403) byId('tool-management-token').value = '';
-    supportAppFeedback(`${name} could not be opened: ${error.message}.`);
+    if (update) {
+      if (error.status === 403) heartbeatState.sessionToken = '';
+      updateNotice = 'Could not confirm the launch. Check for an open terminal before trying again.';
+    } else supportAppFeedback(`${name} could not be opened: ${error.message}.`);
   } finally {
     heartbeatState.launchingApps.delete(appId); repaintHeartbeat();
   }
