@@ -129,6 +129,30 @@ def test_kev_view_is_an_explicit_fixed_local_read(local_api):
     assert status == 422 and b'KEV' in raw and b'private diagnostic' not in raw
 
 
+def test_epss_view_reads_only_a_closed_list_of_cve_ids(local_api):
+    asked = []
+    answer = dict(edition=dict(model_version='v1', score_date='2026-12-16', rows=2, attribution='FIRST'),
+                  scores=[dict(cve='CVE-2026-0001', epss=0.5, percentile=0.9)], gaps=[], note='n')
+    local_api.provider.epss_scores = lambda ids: asked.append(ids) or answer
+    good = '/api/knowledge?view=epss&ids=CVE-2026-0001,CVE-2026-12345678'
+    assert local_api.request('GET', good, omit=['X-Megalodon-Check'])[0] == 403
+    for query in ('view=epss', 'view=epss&ids=', 'view=epss&ids=cve-2026-0001', 'view=epss&ids=CVE-2026-0001,CVE-2026-0001',
+                  'view=epss&ids=CVE-2026-0001&ids=CVE-2026-0002', 'view=epss&ids=CVE-2026-0001&q=x',
+                  'view=kev&ids=CVE-2026-0001', 'view=epss&ids=CVE-2026-0001%2C..%2Fx',
+                  'view=epss&ids=' + ','.join(f'CVE-2026-{1000 + i}' for i in range(51))):
+        assert local_api.request('GET', '/api/knowledge?' + query)[0] == 422, query
+    assert asked == []
+    status, raw = local_api.request('GET', good)
+    assert status == 200 and json.loads(raw) == answer
+    assert asked == [['CVE-2026-0001', 'CVE-2026-12345678']]
+
+    def missing(ids):
+        raise ValueError('/home/someone/.local/share/megalodon/epss is private')
+    local_api.provider.epss_scores = missing
+    status, raw = local_api.request('GET', good)
+    assert status == 422 and b'No verified local EPSS edition' in raw and b'/home/' not in raw
+
+
 @pytest.mark.parametrize('query',['','?device=','?device=not-an-ip','?device=192.0.2.1&device=192.0.2.2',
     '?device=192.0.2.1&action=analyze','?device=fe80::1%25eth0','?device='+('a'*65)])
 def test_context_query_is_closed_before_projection(local_api,query):

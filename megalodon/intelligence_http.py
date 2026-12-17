@@ -25,6 +25,17 @@ def read(handler, route):
             except (ValueError, OSError, sqlite3.Error, RecursionError):
                 handler._send_json({'error': 'The local KEV index is unavailable or inconsistent.'}, status=422)
                 return
+        elif route.path == '/api/knowledge' and set(query) == {'view', 'ids'} and query['view'] == ['epss']:
+            ids = query['ids'][0].split(',')
+            if (not 1 <= len(ids) <= 50 or len(set(ids)) != len(ids)
+                    or not all(re.fullmatch(r'CVE-[0-9]{4}-[0-9]{4,8}', i) for i in ids)):
+                raise ValueError('Invalid EPSS query')
+            try:
+                value = provider.epss_scores(ids)
+            except (ValueError, OSError, RecursionError):
+                handler._send_json({'error': 'No verified local EPSS edition. Run megalodon epss update or '
+                                             'megalodon epss import FILE.'}, status=422)
+                return
         elif route.path in {'/api/knowledge','/api/incidents'} and not query:value=provider.snapshot(include_token=True)
         elif route.path=='/api/intelligence/context' and set(query)=={'device'}:
             if len(query['device'][0])>64:raise ValueError('Address exceeds bounds')
