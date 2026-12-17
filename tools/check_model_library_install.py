@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import stat
 
-BASELINE = "2212cf988e3f05b6d892a9409a4390ea056d95c4"
+BASELINE = "e08c51a47649fa88aa9e25a677183251bafc98ba"
 SCHEMA = "megalodon-model-library-install-observation-v1"
 MAX_FILE_BYTES = 1024 * 1024
 EXPECTED = {
