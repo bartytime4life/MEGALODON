@@ -117,6 +117,31 @@ def test_without_dns_name_review_the_dns_rules_can_only_miss(tmp_path):
     rules = _receipt(corpus=target)["results"]["rules"]
     assert rules["DNS_TUNNEL_VOLUME"]["matrix"] == _matrix(0, 0, 2, 2)
     assert rules["DNS_TUNNEL_CHURN"]["matrix"] == _matrix(0, 0, 2, 2)
+    # The switched-off rules examined nothing, so no negative counts as relevant traffic.
+    for rule in ("DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME"):
+        assert rules[rule]["false_positive_rate_examined"]["denominator"] == 0
+        assert rules[rule]["negatives_not_examined"] == 2
+
+
+def test_the_core_scan_profile_reaches_the_threat_detector(tmp_path):
+    # 40 distinct ports in one second: PORT_SCAN reports it only at its default 20; at 50 it is SLOW_SCAN's.
+    rows = [json.dumps({"byte_count": 60, "dst_ip": "192.168.1.10", "dst_port": 1000 + n, "interface": "t",
+                        "metadata": {}, "observed_at": f"2020-01-01T00:00:00.{n:02d}0000Z", "protocol": "TCP",
+                        "src_ip": "192.168.1.50", "src_port": 40000, "tcp_flags": ["SYN"]},
+                       sort_keys=True, separators=(",", ":")) for n in range(40)]
+    data = ("\n".join(rows) + "\n").encode()
+    target = _copy(tmp_path)
+    (target / "burst.jsonl").write_bytes(data)
+
+    def change(manifest):
+        manifest["detector_profile"]["port_scan_distinct_ports"] = 50
+        manifest["cases"] = [{"id": "burst", "file": "burst.jsonl", "sha256": hashlib.sha256(data).hexdigest(),
+                              "records": 40, "labels": {"SLOW_SCAN": "positive", "PORT_SCAN": "positive"}}]
+
+    _rewrite(target, change)
+    rules = _receipt(corpus=target)["results"]["rules"]
+    assert rules["PORT_SCAN"]["matrix"] == _matrix(0, 0, 1, 0)
+    assert rules["SLOW_SCAN"]["matrix"] == _matrix(1, 0, 0, 0)
 
 
 def test_a_compressed_case_is_checked_against_its_uncompressed_digest(tmp_path):

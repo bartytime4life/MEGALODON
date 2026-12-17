@@ -344,6 +344,9 @@ _EXAMINES = {
 }
 
 
+_DNS_NAME_RULES = frozenset({"DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME"})   # run only with dns_names
+
+
 def _upload(event) -> bool:
     return event.byte_count > 0 and is_internal(str(event.src_ip)) and is_public(str(event.dst_ip))
 
@@ -359,7 +362,12 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
         _fail("CASE_RECORD_COUNT_MISMATCH")
     detector = Detector(profile, clock=lambda: clock)
     # A fresh threat detector per case too; it reads time from each row, not from the clock.
-    threats = ThreatDetector(threat) if threat is not None else None
+    # The core scan window and threshold, as the service passes them: SLOW_SCAN leaves what PORT_SCAN reports.
+    threats = (ThreatDetector(threat, fast_scan=(profile.port_scan_window_seconds, profile.port_scan_distinct_ports))
+               if threat is not None else None)
+    # A rule the threat settings switch off examines nothing, so its negatives cannot count as relevant traffic.
+    live = {rule for rule in scored if rule in RULES or (
+        threat is not None and threat.enabled and (rule not in _DNS_NAME_RULES or threat.dns_names))}
     fired: Counter[str] = Counter()
     examined: Counter[str] = Counter()
     refused: list[dict[str, object]] = []
@@ -381,7 +389,7 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
                 refused.append({"line": number, "stage": stage})
             continue
         admitted += 1
-        examined.update(rule for rule in scored if _EXAMINES[rule](event))
+        examined.update(rule for rule in live if _EXAMINES[rule](event))
         for result in results:
             if result.rule_id in scored and result.suppressed_reason is None:
                 fired[result.rule_id] += 1
