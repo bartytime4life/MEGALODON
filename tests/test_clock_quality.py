@@ -128,3 +128,22 @@ def test_timeline_events_carry_the_clock_label(tmp_path):
     assert '[clock stepped]' in tl.text(result) and '[clock stepped]' in tl.page(result)
     bare = tl.label_clock(dict(action='show', incident='abc', incidents=[], events=[]), tmp_path / 'missing.jsonl')
     assert bare['clock_quality'].startswith('not recorded')
+
+
+def test_a_backward_step_labels_times_stamped_before_it(tmp_path):
+    """Checks at T and T + 890 with 900 boot seconds between them: a time stamped T + 895, just before the clock
+    went back 10 s, lies past the second reading and must still read as stepped, even after a later clean check."""
+    run(tmp_path, 100.0, T0)
+    stepped = run(tmp_path, 1000.0, T0 + 890.0)
+    assert stepped['findings'][0]['rule_id'] == 'CLOCK_STEPPED_BACK'
+    run(tmp_path, 1900.0, T0 + 1790.0)
+    assert cq.quality_at(T0 + 895, intervals(tmp_path)) == 'stepped'
+
+
+def test_a_clock_check_with_its_own_files_leaves_the_machine_record_alone(tmp_path, monkeypatch):
+    from megalodon import cli, results
+    monkeypatch.setattr(results, 'DEFAULT_FOLDER', str(tmp_path / 'results'))
+    monkeypatch.setattr(cq, 'synchronization', lambda root: sync('synchronized'))
+    with pytest.raises(SystemExit):
+        cli.entry(['clock', 'check', '--state', str(tmp_path / 's.json'), '--log', str(tmp_path / 'l.jsonl')])
+    assert not (tmp_path / 'results/clock.json').exists()

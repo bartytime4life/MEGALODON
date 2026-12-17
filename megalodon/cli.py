@@ -4297,6 +4297,8 @@ def _kept(args):
         return None
     if getattr(args, "manifest", None) is not None:
         return None
+    if args.command == "clock" and (args.state is not None or args.log is not None):
+        return None                     # a clock check with its own state or log is not this machine's record
     return args.command
 
 

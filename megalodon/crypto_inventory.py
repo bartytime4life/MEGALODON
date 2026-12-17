@@ -128,8 +128,23 @@ def _item(component, use, algorithm, *, bits=None, family=None, label=None, expi
     return item
 
 
-def _read(root, path, gaps, limit=MAX_FILE_BYTES):
+def _resolved(root, path):
+    """`path` under `root` with its links followed, or None when they lead outside `root`. Let's Encrypt's live
+    certificates and sites-enabled entries are links by design."""
+    full = os.path.realpath(os.path.join(root, path.lstrip('/')))
+    base = os.path.realpath(root)
+    if base != os.sep and os.path.commonpath([base, full]) != base:
+        return None
+    return full
+
+
+def _read(root, path, gaps, limit=MAX_FILE_BYTES, *, follow=False):
     full = os.path.join(root, path.lstrip('/'))
+    if follow:
+        full = _resolved(root, path)
+        if full is None:
+            gaps.append(f'{path} links outside the inspected root and was not read')
+            return None
     try:
         fd = os.open(full, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except FileNotFoundError:
@@ -465,14 +480,14 @@ def service_certificates(root, gaps):
     configs = (_glob(root, '/etc/nginx/nginx.conf') + _glob(root, '/etc/nginx/conf.d/*.conf')
                + _glob(root, '/etc/nginx/sites-enabled/*'))
     for path in configs:
-        raw = _read(root, path, gaps)
+        raw = _read(root, path, gaps, follow=True)
         for match in re.finditer(r'^\s*ssl_certificate\s+("?)([^;"\s]+)\1\s*;', (raw or b'').decode('utf-8', 'replace'),
                                  re.M):
             found.append((match.group(2), 'nginx'))
     configs = (_glob(root, '/etc/apache2/sites-enabled/*') + _glob(root, '/etc/apache2/mods-enabled/ssl.conf')
                + _glob(root, '/etc/httpd/conf.d/*.conf'))
     for path in configs:
-        raw = _read(root, path, gaps)
+        raw = _read(root, path, gaps, follow=True)
         for match in re.finditer(r'^\s*SSLCertificateFile\s+("?)([^"\s]+)\1', (raw or b'').decode('utf-8', 'replace'),
                                  re.M | re.I):
             found.append((match.group(2), 'apache'))
@@ -483,14 +498,15 @@ def service_certificates(root, gaps):
 def certificate_items(root, gaps, now, extra=()):
     items = []
     wanted = [(p, c, 'TLS server authentication (from configuration)') for p, c in service_certificates(root, gaps)]
-    wanted += [(p, 'given with --cert', None) for p in extra]
+    wanted += [(os.path.abspath(p), 'given with --cert', None) for p in extra]
     for path, component, use in wanted:
         if path.endswith('.key') or 'PRIVATE' in os.path.basename(path).upper():
             gaps.append(f'{path} looks like a private key file and was not read')
             continue
-        raw = _read(root if component != 'given with --cert' else '/', path, gaps)
+        base = root if component != 'given with --cert' else '/'
+        raw = _read(base, path, gaps, follow=True)
         if raw is None:
-            if not os.path.exists(os.path.join(root if component != 'given with --cert' else '/', path.lstrip('/'))):
+            if not os.path.exists(os.path.join(base, path.lstrip('/'))):
                 gaps.append(f'{path} does not exist' + ('' if component == 'given with --cert'
                                                         else f' (named by {component} configuration)'))
             continue

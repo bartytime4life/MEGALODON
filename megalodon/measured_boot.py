@@ -317,7 +317,7 @@ def snapshot(root='/'):
         registers = values[bank]
         size = parsed['algorithms'][bank]
         statuses = {}
-        for pcr in sorted((set(registers) | set(range(8))) - {IMA_PCR}):
+        for pcr in sorted((set(registers) | FIRMWARE_PCRS) - {IMA_PCR}):
             if pcr >= PCRS:
                 continue
             actual = pcrs[bank].get(pcr)

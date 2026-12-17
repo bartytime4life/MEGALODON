@@ -185,3 +185,12 @@ def test_a_baseline_changed_by_hand_is_refused(tmp_path):
     manifest.chmod(0o600)
     with pytest.raises(mb.MeasuredBootError):
         mb.check(manifest)
+
+
+def test_a_bootloader_pcr_with_no_logged_events_is_still_compared(tmp_path):
+    """PCRs 8 and 9 belong to the bootloader: a value there that no event explains is a mismatch, not silence."""
+    events = [e for e in EVENTS if e[0] not in (8, 9)]
+    pcrs = {b: expected_pcrs(events, bank=b) | {8: 'ef' * hashlib.new(b).digest_size} for b in ('sha1', 'sha256')}
+    state, findings, _gaps = mb.snapshot(machine(tmp_path, build_log(events), pcrs=pcrs))
+    assert {(f['bank'], f['pcr']) for f in findings} == {('sha1', 8), ('sha256', 8)}
+    assert state['comparison']['sha256']['9'] == 'match'

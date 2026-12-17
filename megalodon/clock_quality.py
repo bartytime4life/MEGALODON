@@ -377,8 +377,14 @@ def check(state=DEFAULT_STATE, log=DEFAULT_LOG, *, root='/', reading=None, sync=
     if previous is not None:
         quality = _interval_quality(previous['sync'], sync_info['state'], step, comparable)
         start = previous['realtime'] if comparable else max(previous['realtime'], realtime - boottime)
+        end = realtime
+        if step is not None:
+            # Before the step the wall clock ran on from the previous reading; after it, it ran up to this one. A
+            # backward step leaves times stamped on the first path later than this reading: the uncertain span
+            # covers both paths.
+            end = max(realtime, previous['realtime'] + elapsed + step_allowance(elapsed))
         interval = dict(schema=LOG_SCHEMA, quality=quality, boot_id=current_boot,
-                        **{'from': min(start, realtime), 'to': max(start, realtime)})
+                        **{'from': min(start, realtime), 'to': max(start, end)})
         if step is not None:
             interval['step_seconds'] = round(step, 6)
     if record:

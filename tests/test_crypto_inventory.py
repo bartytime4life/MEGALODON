@@ -203,3 +203,32 @@ def test_an_empty_machine_inventories_nothing_and_claims_nothing(tmp_path):
     result = ci.inventory(str(tmp_path), now=NOW)
     assert result['items'] == [] and result['counts'] == {}
     assert 'does not establish compliance' in result['note']
+
+
+def test_linked_certificates_and_site_files_are_followed_inside_the_root(root, tmp_path):
+    """Let's Encrypt's live/ certificates and sites-enabled entries are links by design."""
+    archive = root / 'etc/letsencrypt/archive/home.example.test'
+    archive.mkdir(parents=True)
+    (archive / 'cert1.pem').write_text(pem(certificate_der(cn='home.example.test')))
+    live = root / 'etc/letsencrypt/live/home.example.test'
+    live.mkdir(parents=True)
+    (live / 'cert.pem').symlink_to('../../archive/home.example.test/cert1.pem')
+    (root / 'etc/nginx/sites-available').mkdir(parents=True)
+    (root / 'etc/nginx/sites-available/linked').write_text('ssl_certificate /etc/ssl/linked.pem;\n')
+    (root / 'etc/ssl/linked.pem').write_text(pem(certificate_der(key='ec', cn='linked.example.test')))
+    (root / 'etc/nginx/sites-enabled/linked').symlink_to('../sites-available/linked')
+    outside = tmp_path / 'outside.pem'
+    outside.write_text(pem(certificate_der()))
+    (root / 'etc/ssl/escape.pem').symlink_to(outside)
+    (root / 'etc/nginx/sites-enabled/escape').write_text('ssl_certificate /etc/ssl/escape.pem;\n')
+    result = ci.inventory(str(root), now=NOW)
+    assert by(result, component='letsencrypt')[0]['subject_cn'] == 'home.example.test'
+    assert {i['subject_cn'] for i in by(result, component='nginx')} == {'fixture.example.test', 'linked.example.test'}
+    assert '/etc/ssl/escape.pem links outside the inspected root and was not read' in result['gaps']
+
+
+def test_a_relative_cert_argument_is_read_from_the_working_folder(root, tmp_path, monkeypatch):
+    (tmp_path / 'leaf.der').write_bytes(certificate_der(key='ec'))
+    monkeypatch.chdir(tmp_path)
+    [item] = by(ci.inventory(str(root), certificates=['leaf.der'], now=NOW), component='given with --cert')
+    assert item['source'] == str(tmp_path / 'leaf.der') and item['algorithm'] == 'ECDSA P-256'
