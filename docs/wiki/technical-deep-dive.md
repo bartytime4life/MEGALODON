@@ -160,6 +160,8 @@ forge them. No backup is opened, no test is run and no host file is restored.
 Audit-database backup/restore-to-new-destination and reference-library generation
 rollback remain separate tools. Neither is operating-system recovery.
 
+[Compare the four indexing workloads](analysis-and-local-ai.md#indexing) before extrapolating to a larger history. The same output took longer for one group and substantially less time for 128 groups. Check peak memory alongside elapsed time.
+
 ## Qualification and reproducibility
 
 The browser profile is `playwright-1.66.0-native-focus-v1`. Verify Linux browser acceptance for each candidate commit. Its Linux closure has fifteen wheels and no pyee dependency. The helper checks an exact distributed driver module and modifies a temporary copy's one native-focus

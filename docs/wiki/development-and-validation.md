@@ -68,6 +68,8 @@ later publication cannot reintroduce stale content.
 
 When the coverage ledger or packet-review navigation changes, regenerate the documentation visuals and run `python tools/render_security_coverage.py --check` with the [recorded renderer dependencies](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md). Verify both screen widths and pin Wiki images to a commit that contains the checked bytes.
 
+Before reporting an improvement, [record both sides of the measurement](validation-history.md#repeat-a-measurement). Include the workflow result beside the test summary. The [December 15 example](validation-history.md#test-runs) shows why both matter.
+
 ## Before review
 
 - Record the exact base commit and branch head.

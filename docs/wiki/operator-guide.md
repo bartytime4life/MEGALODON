@@ -69,6 +69,8 @@ IP locations are approximate. The separately enabled location workflow downloads
 
 ## Reports and history
 
+**Why are fewer rows visible?** Check the selected interval, the display limit and the stored count separately. [Follow 100,000 imported rows](recording-and-import.md#live-versus-stored) to see how a short live list can coexist with a complete import.
+
 History views are bounded pages; selected ranges and exclusions matter. Reports aggregate retained source segments rather than only the latest dashboard page. For sharing, select a saved report and review the UTC dates, counts and coverage before using **Save report summary · JSON**. Keep the full HTML, printouts, CSV and full JSON private. They can include addresses or AI model details. Daily/weekly scheduling runs with the local service, including one catch-up interval after downtime. Downloaded copies are outside managed retention. See [recording and reports](https://github.com/bartytime4life/MEGALODON/blob/main/docs/efficient-recording-reports.md).
 
 ## Local AI and actions

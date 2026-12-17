@@ -76,6 +76,8 @@ and [support-status tests](https://github.com/bartytime4life/MEGALODON/blob/418f
 
 The provider uses literal loopback. Local model code does not sandbox the separately operated Ollama service, prove its provenance, or grant response authority. Read [model selection](https://github.com/bartytime4life/MEGALODON/blob/2cb706039724d9ea0bda09cbd3c17698b15ba55c/docs/local-model-selection.md) and [the original Qwen advisory contract](../local-model-advisory-contract.md).
 
+**Reading a model comparison** · [Inspect the six-prompt M4 runs](analysis-and-local-ai.md#local-ai). Two runs scored four exact answers apiece. Compare their response times, then check which cases they missed before treating the scores as equivalent.
+
 ## Canonical Qwen Airlock is still held
 
 [The canonical record](https://github.com/bartytime4life/MEGALODON/blob/e2bafb3f52d5d7f827557d83b43c81017f645a4b/config/model-bindings/qwen.unbound.json) remains **UNBOUND / NOT_RECORDED**.

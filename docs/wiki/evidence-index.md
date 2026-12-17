@@ -1,5 +1,17 @@
 # Evidence Index
 
+## Historical measurements
+
+Begin with the [benchmark guide](benchmark-history.md). Choose the evidence that answers your question.
+
+| Claim | Original evidence | Key limitation |
+| --- | --- | --- |
+| Import capacity | [Ten file workloads](recording-and-import.md#file-import) | Arrival schedule changes the measured rate. |
+| Storage savings | [Compaction ledger](recording-and-import.md#compaction) | Peak working space and final size answer different questions. |
+| Review quality | [Twenty-five case-hours](analysis-and-local-ai.md#review-limits) | Some labels conflict for identical inputs. |
+| Model behavior | [Five runs of six prompts](analysis-and-local-ai.md#local-ai) | Exact answers apply to this prompt set. |
+| Regression history | [Five GitHub test logs](validation-history.md#test-runs) | Job success alone cannot establish workflow success. |
+
 ## December 15 source evidence
 
 **Inventory evidence** · [Six bundled groups and 89 file paths](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) describe one synthetic wheel fixture. The no-image fixture has five groups and 88 paths. Neither counts installed packages on a workstation.

@@ -6,6 +6,20 @@
 
 **Looking for the current Setup workflow?** The [app decision diagram](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls) is maintained as Mermaid in the guide. The dated captures below retain their original scope.
 
+## Benchmark figures
+
+**December 17, 2026** · These five static SVG charts use archived measurements. The date identifies the artwork. The linked tables give the original inputs, units and limitations. This supplement leaves the December 15 image inventory intact.
+
+| Original file | Measurements | SHA-256 |
+| --- | --- | --- |
+| [writes.svg](https://raw.githubusercontent.com/bartytime4life/MEGALODON/76c4d5308c44c6158253c09a2470f8a667f926fc/assets/wiki/2026-12-17/writes.svg) | [Recording](recording-and-import.md#recording) | `c618b841c8ad8c4d86be2682f8d16a9768fe5d8ad31521e8ef5f2eeffee78720` |
+| [flows.svg](https://raw.githubusercontent.com/bartytime4life/MEGALODON/76c4d5308c44c6158253c09a2470f8a667f926fc/assets/wiki/2026-12-17/flows.svg) | [Import](recording-and-import.md#file-import) | `2a4957f91284da34be8598d06ea818334e78c1a7ea2ea69eabbb7b7fa3f99e91` |
+| [indexing.svg](https://raw.githubusercontent.com/bartytime4life/MEGALODON/76c4d5308c44c6158253c09a2470f8a667f926fc/assets/wiki/2026-12-17/indexing.svg) | [Indexing](analysis-and-local-ai.md#indexing) | `659b3afd5a4a657fd9c1090f4def55bd6e697f5369fe2d53379f0afd923898f1` |
+| [replies.svg](https://raw.githubusercontent.com/bartytime4life/MEGALODON/76c4d5308c44c6158253c09a2470f8a667f926fc/assets/wiki/2026-12-17/replies.svg) | [Local AI](analysis-and-local-ai.md#local-ai) | `a9332a991b4202d8c294b9b15f07f8e34f094eda79e7684882cea93687a1be41` |
+| [tests.svg](https://raw.githubusercontent.com/bartytime4life/MEGALODON/76c4d5308c44c6158253c09a2470f8a667f926fc/assets/wiki/2026-12-17/tests.svg) | [Tests](validation-history.md#test-runs) | `af46b31a85df8abf86ffe8dce671cd6b5bb14f7fb82a25169627edac6e91f0ac` |
+
+To verify a figure, save the linked SVG directly and compare its SHA-256 digest with the row above. A screenshot or a browser conversion will have different bytes.
+
 ## December 15 rendering, with dated evidence
 
 This edition refreshes **19 assets** and retains **eight historical captures and walkthrough files**. The source basis is `753ec1ab267e236783987399d96d53c2272b3d91`, a `main` commit whose CI run was green. All 27 images have byte sizes, SHA-256 hashes, dimensions and image classes in the [machine-readable manifest](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/visual-provenance-20261215.json). The December 12 manifest is kept beside it as the prior record.

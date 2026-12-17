@@ -168,6 +168,20 @@ See [host security](https://github.com/bartytime4life/MEGALODON/blob/2cb70603972
 [workspace behavior](https://github.com/bartytime4life/MEGALODON/blob/2cb706039724d9ea0bda09cbd3c17698b15ba55c/docs/visual-operations-defense.md), and
 [the HTTP contract](https://github.com/bartytime4life/MEGALODON/blob/2cb706039724d9ea0bda09cbd3c17698b15ba55c/docs/dashboard-http-contract.md).
 
+## The cost of keeping history
+
+![The one-group comparison slowed down while the 128-group comparison ran 4.76 times as fast.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/76c4d5308c44c6158253c09a2470f8a667f926fc/assets/wiki/2026-12-17/indexing.svg)
+
+Follow a chart to its measurements in the [historical benchmark guide](benchmark-history.md). Each table includes the workload behind the picture.
+
+| Chart | Question |
+| --- | --- |
+| [Recording](https://raw.githubusercontent.com/bartytime4life/MEGALODON/76c4d5308c44c6158253c09a2470f8a667f926fc/assets/wiki/2026-12-17/writes.svg) | [How did fewer writes affect query time?](recording-and-import.md#recording) |
+| [Import](https://raw.githubusercontent.com/bartytime4life/MEGALODON/76c4d5308c44c6158253c09a2470f8a667f926fc/assets/wiki/2026-12-17/flows.svg) | [How long did the queue take to drain?](recording-and-import.md#file-import) |
+| [Indexing](https://raw.githubusercontent.com/bartytime4life/MEGALODON/76c4d5308c44c6158253c09a2470f8a667f926fc/assets/wiki/2026-12-17/indexing.svg) | [When did the index start saving time?](analysis-and-local-ai.md#indexing) |
+| [Local AI](https://raw.githubusercontent.com/bartytime4life/MEGALODON/76c4d5308c44c6158253c09a2470f8a667f926fc/assets/wiki/2026-12-17/replies.svg) | [Which runs tied on exact answers?](analysis-and-local-ai.md#local-ai) |
+| [Tests](https://raw.githubusercontent.com/bartytime4life/MEGALODON/76c4d5308c44c6158253c09a2470f8a667f926fc/assets/wiki/2026-12-17/tests.svg) | [Which workflow failed despite passing tests?](validation-history.md#test-runs) |
+
 ## Show the engineering cost alongside the win
 
 ![Historical synthetic benchmark: 98.1 percent fewer OS-written bytes with 10,000 records retained in both runs; history-query p95 increased from 4.21 to 27.06 milliseconds.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/bb6d1492bc7bca43c41f3eee00059ba7e0d71fc1/assets/wiki/recording-result.png)

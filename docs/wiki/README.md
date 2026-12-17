@@ -1,8 +1,22 @@
 # MEGALODON Documentation Wiki
 
+MEGALODON helps you review local network evidence. Start with the question in front of you.
+
+| I want to… | Start here | Check next |
+| --- | --- | --- |
+| Set up a workstation | [Choose a platform](quick-start.md) | [Find the right workspace](operator-guide.md#find-the-right-workspace) |
+| Understand a finding | [Follow an investigation](investigation-journeys.md) | [Check what actions require approval](security-boundaries.md) |
+| Explain a busy screen | [Compare visible and stored rows](recording-and-import.md#live-versus-stored) | [Review reports and history](operator-guide.md#reports-and-history) |
+| Compare performance | [Explore historical benchmarks](benchmark-history.md) | [Check test runs by revision](validation-history.md#test-runs) |
+| Evaluate local AI | [Compare response time and correctness](analysis-and-local-ai.md#local-ai) | [Review integration limits](integrations-and-qwen.md) |
+
+## From a finding to its evidence
+
 **[Review a finding](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection)** · The four stations use the current Findings page. The drawing contains no selected event.
 
 ![The four stations use the current Findings page. The drawing contains no selected event.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/46304992f90b6b11211261dc19258ba4b8608048/assets/docs/2026-12-16/stations.svg)
+
+## Setup and dated editions
 
 **[December 17 source and Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-17-source-and-mac-evaluation)** · [34 changes since the setup pin](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-17.md) · [Local Finder app](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#set-up-the-local-mac-app)
 
