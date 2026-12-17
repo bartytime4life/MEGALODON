@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import chdir, contextmanager
+from datetime import datetime, timezone
 import errno
 import json
 import os
@@ -127,6 +128,7 @@ def run(source: Path, port: int | None = None) -> int:
         root = Path(run_dir)
         sample, _ = commands(sys.executable)
         print("Preparing synthetic sample…", flush=True)
+        sample_since = datetime.now(timezone.utc)
         completed = subprocess.run(sample, cwd=root, stdin=subprocess.DEVNULL,
                                    capture_output=True, timeout=60, check=False)
         if completed.returncode != 0:
@@ -151,7 +153,8 @@ def run(source: Path, port: int | None = None) -> int:
         from megalodon.cli import main as cli_main
         with chdir(root):
             try:
-                cli_main(view[4:])
+                # Only this path has prepared and checked a fresh private sample.
+                cli_main(view[4:], macos_sample_since=sample_since)
             except SystemExit as exc:
                 return exc.code if type(exc.code) is int else 2
         return 2

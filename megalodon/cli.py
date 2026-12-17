@@ -4023,6 +4023,7 @@ def _dashboard(args: argparse.Namespace) -> int:
                     require_sign_in=getattr(args, "require_sign_in", False),
                     companion_config=companion_config,
                     runtime_settings=settings if first_launch else None,
+                    macos_sample_since=getattr(args, "macos_sample_since", None),
                 )
             finally:
                 if locations is not None:
@@ -4485,7 +4486,7 @@ def entry(argv: list[str] | None = None) -> None:
         raise SystemExit(2) from None
 
 
-def main(argv: list[str] | None = None, *, confine: bool = False) -> None:
+def main(argv: list[str] | None = None, *, confine: bool = False, macos_sample_since: datetime | None = None) -> None:
     """``confine``: the `megalodon` process itself (``entry``), which confines itself in Stage 0 with a filter it
     cannot remove. Callers running ``main`` inside another process are fenced, never confined."""
     raw_argv = list(sys.argv[1:] if argv is None else argv)
@@ -4530,6 +4531,11 @@ def main(argv: list[str] | None = None, *, confine: bool = False) -> None:
             pass  # The fixed refusal below also covers a poisoned/late mode.
         print(execution_boundary.DENIAL, file=sys.stderr)
         raise SystemExit(2)
+    if macos_sample_since is not None:
+        # Internal launcher context, never a user-selectable CLI flag.
+        if args.command != "dashboard":
+            raise SystemExit(2)
+        args.macos_sample_since = macos_sample_since
     _require_known_homes(args)
     raise SystemExit(_run_and_keep(args))
 

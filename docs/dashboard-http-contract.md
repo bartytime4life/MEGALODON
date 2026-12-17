@@ -172,6 +172,15 @@ production service.
 
 ## Route inventory
 
+The [private Mac sample launcher](source-evaluation-setup.md#read-the-mac-sample-dashboard)
+selects a dedicated document and assets at the existing signed-in routes.
+Only this launcher supplies the run start boundary. The sample page reads
+one completed sample receipt and the summary on the server. A second run,
+a stale receipt or mismatched counts leave the totals unavailable. The
+page requests Mac readiness only on an explicit click. Authenticated POST
+requests other than sign-in receive 403 in this mode. Direct `dashboard`
+launches retain the standard view and route behavior.
+
 | GET route | Query | Successful meaning |
 | --- | --- | --- |
 | `/` | No application query contract | Same-origin dashboard document |

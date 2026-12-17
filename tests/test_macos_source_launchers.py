@@ -280,7 +280,10 @@ def test_dashboard_owns_only_its_sample_and_restores_cwd(tmp_path, monkeypatch, 
     select_port = Mock(return_value=8798)
     monkeypatch.setattr(opener, "available_port", select_port)
 
-    def dashboard(args):
+    before = opener.datetime.now(opener.timezone.utc)
+
+    def dashboard(args, *, macos_sample_since):
+        assert before <= macos_sample_since <= opener.datetime.now(opener.timezone.utc)
         assert args == ["dashboard", "--host", "127.0.0.1", "--port", "8798",
                         "--require-sign-in", "--no-auto-companions"]
         assert Path.cwd() == sample.call_args.kwargs["cwd"].resolve() != retained.resolve()
