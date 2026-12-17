@@ -36,6 +36,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import sqlite3
 import stat
 import tempfile
@@ -325,6 +326,16 @@ def _unquote(value):
     return value.strip()
 
 
+def _systemd_assignments(line):
+    """Split a systemd Environment= list by its quoting rules: each word, quoted or not, is one assignment."""
+    rest = line.split('=', 1)[1] if '=' in line else ''
+    try:
+        words = shlex.split(rest, comments=False, posix=True)
+    except ValueError:  # Unbalanced quotes: fall back to splitting before each NAME=.
+        words = re.split(r'\s+(?=["\']?[A-Z_][A-Z0-9_]*=)', rest.strip())
+    return [w.strip('"\'') for w in words]
+
+
 def environment_settings(text, path):
     """CA overrides and verification switches set as variables in an environment, shell or systemd file."""
     found = []
@@ -332,8 +343,7 @@ def environment_settings(text, path):
         stripped = line.strip()
         if not stripped or stripped.startswith(('#', ';')):
             continue
-        for part in re.split(r'\s+(?=[A-Z_][A-Z0-9_]*=)', stripped) if stripped.startswith(('Environment',
-                                                                                              'DefaultEnvironment')) \
+        for part in _systemd_assignments(stripped) if stripped.startswith(('Environment', 'DefaultEnvironment')) \
                 else [stripped]:
             match = ASSIGNMENT.match(part)
             if not match:
@@ -522,9 +532,14 @@ def compare(old, new):
         if first:
             findings.append(_finding('TRUST_LOCAL_ROOT_PRESENT', f'browser-root:{fingerprint}', text,
                                      fingerprint=fingerprint))
-        elif fingerprint not in old['browser']:
-            findings.append(_finding('TRUST_BROWSER_ROOT_ADDED', f'browser-root:{fingerprint}', text,
-                                     fingerprint=fingerprint))
+        else:
+            # A root already trusted in one profile and now trusted in another is still an addition.
+            added = sorted(set(entry['databases']) - set(old['browser'].get(fingerprint, {}).get('databases', ())))
+            if added:
+                text = (f"{entry['subject'] or '(no subject)'} sha256:{fingerprint[:16]}… newly trusted to identify "
+                        f"websites in {', '.join(added[:3])}")
+                findings.append(_finding('TRUST_BROWSER_ROOT_ADDED', f'browser-root:{fingerprint}', text,
+                                         fingerprint=fingerprint))
     for key, entry in sorted(new['settings'].items()):
         if key in old['settings']:
             continue

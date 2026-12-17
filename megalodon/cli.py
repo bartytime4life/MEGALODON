@@ -3149,7 +3149,7 @@ def _cve(args: argparse.Namespace) -> int:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
-    return 1 if result.get("failed") else 0
+    return 1 if result.get("failed") or result.get("missing") else 0
 
 
 def _credentials(args: argparse.Namespace) -> int:

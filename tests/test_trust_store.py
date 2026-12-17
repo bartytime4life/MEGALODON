@@ -184,10 +184,27 @@ def test_tool_settings(tool, text, kind):
     ('set -gx WGETRC /tmp/wgetrc', [('ca', 'WGETRC', '/tmp/wgetrc')]),
     ('NODE_TLS_REJECT_UNAUTHORIZED=1', []), ('GIT_SSL_NO_VERIFY=0', []), ('# export SSL_CERT_FILE=/x', []),
     ('PATH=/usr/bin', []),
+    ('Environment="OTHER=1" "NODE_TLS_REJECT_UNAUTHORIZED=0"',
+     [('verify_off', 'NODE_TLS_REJECT_UNAUTHORIZED', '0')]),
+    ('Environment="NODE_TLS_REJECT_UNAUTHORIZED=0" "OTHER=1"',
+     [('verify_off', 'NODE_TLS_REJECT_UNAUTHORIZED', '0')]),
+    ("Environment='SSL_CERT_FILE=/a b.pem' PYTHONHTTPSVERIFY=0",
+     [('ca', 'SSL_CERT_FILE', '/a b.pem'), ('verify_off', 'PYTHONHTTPSVERIFY', '0')]),
 ])
 def test_environment_settings(line, expected):
     found = trust_store.environment_settings(line + '\n', '/etc/environment')
     assert [(f['kind'], f['name'], f['value']) for f in found] == expected
+
+
+def test_a_root_newly_trusted_in_a_second_browser_database_is_reported(root, tmp_path):
+    nss(root / 'home/alice/.pki/nssdb/cert9.db', BROWSER, trusted=(BROWSER,))
+    manifest = tmp_path / 'trust.json'
+    trust_store.baseline(manifest, root=str(root))
+    assert trust_store.check(manifest)['findings'] == []
+    nss(root / 'home/alice/.mozilla/firefox/abc.default/cert9.db', BROWSER, trusted=(BROWSER,))
+    result = trust_store.check(manifest)
+    assert rules(result) == [('TRUST_BROWSER_ROOT_ADDED', 'HIGH')]
+    assert 'abc.default' in result['findings'][0]['detail'] and '.pki' not in result['findings'][0]['detail']
 
 
 def test_firefox_policies_that_add_roots_are_overrides(root, tmp_path):

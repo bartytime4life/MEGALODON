@@ -42,7 +42,7 @@ class KnowledgeLibrary:
         self.stop = Event()
         self.news = NewsDesk(self)
         from .cve_records import Desk
-        self.cve = Desk(folder=self.root.parent/'cve', fetch=downloader)
+        self.cve = Desk(folder=self.root.parent/'cve', fetch=downloader, stop=self.stop)
         self.thread = self.worker = self.slot_claim = None
         self.token = secrets.token_hex(16)
         self.busy = self.fallback = False
@@ -478,6 +478,7 @@ class KnowledgeLibrary:
         self.stop.set()
         for thread in (self.thread,self.worker,self.news.worker):
             if thread:thread.join(timeout=20)
+        self.cve.close()
 
 
 def checked_kev_index(generation, metadata, rows):

@@ -187,3 +187,34 @@ def test_the_knowledge_action_accepts_only_a_closed_fetch(tmp_path, monkeypatch)
             library.action(body)
     assert library.action({'action': 'cve-fetch', 'ids': ['CVE-2024-3400']}) == dict(busy=True)
     assert library.cve.folder == tmp_path / '.local/share/megalodon/cve'
+
+
+def test_closing_the_desk_stops_before_the_next_download_and_joins(tmp_path):
+    import threading
+    gate, entered, calls = threading.Event(), threading.Event(), []
+    store = {cve_records.record_url(c): record(c) for c in ('CVE-2024-3400', 'CVE-2024-3401')}
+
+    def slow(url, limit):
+        calls.append(url)
+        entered.set()
+        assert gate.wait(5)
+        return store[url], None
+    desk = cve_records.Desk(folder=tmp_path / 'cve', fetch=slow)
+    assert desk.start(['CVE-2024-3400', 'CVE-2024-3401']) == dict(busy=True)
+    assert entered.wait(5)
+    closer = threading.Thread(target=desk.close)
+    closer.start()
+    gate.set()
+    closer.join(5)
+    assert not closer.is_alive() and not desk.busy and len(calls) == 1
+    assert desk.start(['CVE-2024-3401']) == dict(busy=False) and len(calls) == 1
+
+
+def test_cli_lookup_exits_1_when_a_requested_record_is_not_read(tmp_path, monkeypatch, capsys):
+    from megalodon.cli import main
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
+    with pytest.raises(SystemExit) as stopped:
+        main(['cve', 'lookup', '--offline', 'CVE-2024-3400'])
+    assert stopped.value.code == 1
+    assert json.loads(capsys.readouterr().out)['missing'] == ['CVE-2024-3400']

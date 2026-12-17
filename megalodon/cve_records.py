@@ -33,7 +33,7 @@ from pathlib import Path
 import re
 import stat
 import tempfile
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 
 from .knowledge_sources import CVE_DELTA_URL, RAW, bounded_json, clean
 
@@ -312,8 +312,8 @@ def kept(cves, *, folder=None):
     return records, missing
 
 
-def lookup(cves, *, folder=None, fetch=None, offline=False, now=None):
-    """Kept summaries, fetching up to MAX_FETCH missing records unless offline."""
+def lookup(cves, *, folder=None, fetch=None, offline=False, now=None, stop=None):
+    """Kept summaries, fetching up to MAX_FETCH missing records unless offline or until stop is set."""
     cves = _check_ids(cves)
     now = now or _now()
     if fetch is None:
@@ -324,7 +324,7 @@ def lookup(cves, *, folder=None, fetch=None, offline=False, now=None):
         data = _read(path, cve) if path.is_dir() else None
         if data:
             records[cve] = data
-        elif offline or fetched >= MAX_FETCH:
+        elif offline or fetched >= MAX_FETCH or (stop is not None and stop.is_set()):
             missing.append(cve)
         else:
             fetched += 1
@@ -406,11 +406,13 @@ def refresh(*, folder=None, fetch=None, now=None):
 class Desk:
     """One background fetch at a time for the HUD; reads never download."""
 
-    def __init__(self, folder=None, fetch=None):
+    def __init__(self, folder=None, fetch=None, stop=None):
         self.folder, self.fetch = folder, fetch
+        self.stop = stop if stop is not None else Event()
         self.lock = Lock()
         self.busy = False
         self.last = None
+        self.thread = None
 
     def read(self, cves):
         records, missing = kept(cves, folder=self.folder)
@@ -420,17 +422,26 @@ class Desk:
     def start(self, cves):
         cves = _check_ids(cves)[:50]
         with self.lock:
-            if self.busy:
-                return dict(busy=True)
+            if self.busy or self.stop.is_set():
+                return dict(busy=self.busy)
             self.busy = True
 
-        def run():
-            try:
-                result = lookup(cves, folder=self.folder, fetch=self.fetch)
-                self.last = dict(fetched=len(result['records']), failed=len(result['failed']), at=_iso(_now()))
-            except (CveError, ValueError, OSError):
-                self.last = dict(fetched=0, failed=len(cves), at=_iso(_now()))
-            finally:
-                self.busy = False
-        Thread(target=run, name='megalodon-cve-fetch', daemon=True).start()
+            def run():
+                try:
+                    result = lookup(cves, folder=self.folder, fetch=self.fetch, stop=self.stop)
+                    self.last = dict(fetched=len(result['records']), failed=len(result['failed']), at=_iso(_now()))
+                except (CveError, ValueError, OSError):
+                    self.last = dict(fetched=0, failed=len(cves), at=_iso(_now()))
+                finally:
+                    self.busy = False
+            self.thread = Thread(target=run, name='megalodon-cve-fetch', daemon=True)
+            self.thread.start()
         return dict(busy=True)
+
+    def close(self, timeout=20):
+        """Stop before the next download and wait for the one in flight."""
+        self.stop.set()
+        with self.lock:
+            thread = self.thread
+        if thread:
+            thread.join(timeout=timeout)
