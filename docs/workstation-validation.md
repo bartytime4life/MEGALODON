@@ -1,5 +1,16 @@
 # Validate your installed MEGALODON
 
+### When the package passes but the desktop does not
+
+| Result | What to do next |
+| --- | --- |
+| Replay passed, desktop skipped | Run the desktop check with the managed HUD open. Synthetic replay says nothing about the running service. |
+| Directory trust blocked | Retry as the installing user in a normal desktop terminal. Verify the installation path and parent ownership. Stop if uncertain. Avoid recursive permission changes. |
+| Managed identity passed, HUD failed | Compare the running service with the selected release. A second checkout may be unrelated. |
+| Audit read unavailable | Distinguish an empty store from an absent or unreadable database. Preserve the original before any recovery attempt. |
+
+[Linux tester details](megalodon-tester.md#what-the-checks-mean) · [Restricted test hosts](installer-lifecycle-evidence.md#synthetic-installer-tests-on-restricted-test-hosts) · [Update the correct copy](updating.md)
+
 **Which check fits?** Before installation, use the [Linux preflight](megalodon-tester.md#before-installation). After installation, start with the desktop check below. For storage recovery, use a private test directory and read the free-space requirements before starting. [What the results establish](workstation-assessment.md) explains why a completed synthetic run cannot certify the live database.
 
 Start with the managed Linux HUD open. Extract the kit to a private folder on your chosen data volume. Open a terminal in the extracted folder or the repository root. Use a regular desktop account. No pytest, sudo, model download or package update is needed.

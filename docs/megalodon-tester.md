@@ -49,6 +49,8 @@ The digest covers installed `megalodon/` files, excluding Python cache directori
 
 ## What the checks mean
 
+**Read results in order.** A wheel can match its supplied digest while the managed installation remains blocked. Check the selected environment, then the running HUD and audit read. Treat SKIP as untested. A fixed READY response cannot lift UNBOUND / HOLD. [Resolve conflicting desktop results](workstation-validation.md#when-the-package-passes-but-the-desktop-does-not).
+
 | Check | Positive evidence | Remaining limit |
 | --- | --- | --- |
 | Detector replay | All expected and observed counts agree across the installed synthetic scenario corpus | No estimate of real-world detection accuracy |

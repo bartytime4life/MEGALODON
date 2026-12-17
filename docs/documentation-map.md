@@ -1,6 +1,10 @@
 # Complete documentation catalog
 
-**December 17 inventory** · [`56a24439`](https://github.com/bartytime4life/MEGALODON/tree/56a244392e1e7a5230f5bb8d871adf6e7f2d933f) had 290 Markdown files. Including the December 17 change log, this catalog lists 291 paths. Of those, 242 are in `docs/`, 31 in `contracts/`, 11 at the repository root and 7 elsewhere. [Check the source and Mac evaluation](current-state.md#december-17-source-and-mac-evaluation).
+**Catalog at 7d805a38** · The tables below list **297 distinct Markdown paths** including 248 under `docs/`. These counts describe the index. Earlier inventories below describe their dated revisions.
+
+[Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
+
+**December 17 inventory** · [`56a24439`](https://github.com/bartytime4life/MEGALODON/tree/56a244392e1e7a5230f5bb8d871adf6e7f2d933f) had 290 Markdown files. Including the December 17 change log, that edition listed 291 paths. Of those, 242 are in `docs/`, 31 in `contracts/`, 11 at the repository root and 7 elsewhere. [Check the source and Mac evaluation](current-state.md#december-17-source-and-mac-evaluation).
 
 **December 16 inventory** · At [6ea337f4](https://github.com/bartytime4life/MEGALODON/tree/6ea337f4f4d2863d61a165a760adf15a78f0bca6), Git tracked 283 Markdown files, including 234 under `docs/` and 31 under `contracts/`. [Start with the source checks](current-state.md#december-16-status-and-evidence).
 

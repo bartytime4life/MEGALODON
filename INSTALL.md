@@ -1,5 +1,10 @@
 # Install MEGALODON
 
+> [!TIP]
+> **First install or update?** On Ubuntu, [check prerequisites](docs/megalodon-tester.md#before-installation) before installing. On macOS or Windows, begin with [core evaluation](docs/source-evaluation-setup.md). If a shortcut already opens a dashboard, identify that copy before installing another one.
+>
+> The README commands select **0.1.0**. The newer **0.2.0** source includes additional Mac controls. [Compare revisions](docs/current-state.md#which-build-am-i-reading) before troubleshooting a missing shortcut.
+
 Already using the Linux desktop? [Identify the installed copy](docs/updating.md) before starting another installation. Run the [workstation checks](docs/workstation-validation.md) against that copy to distinguish installation failures from source test results.
 
 **Choose your platform** · [Linux desktop](#linux-reference-desktop) · [Windows core](#windows-core-evaluation) · [Mac core](#macos-core-evaluation)

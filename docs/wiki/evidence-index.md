@@ -1,5 +1,14 @@
 # Evidence Index
 
+## December 17 build comparison
+
+| Question | Primary record | Scope |
+| --- | --- | --- |
+| Why do the guides say both 34 and 35 changes? | [Revision timeline](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#which-build-am-i-reading) | Different endpoints from the same December 15 baseline |
+| What passed on the setup tree? | [Run links and tree identity](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-new-setup-pin) | The pinned tree, independent of later desktop changes |
+| What is running on my machine? | [Installed desktop checks](https://github.com/bartytime4life/MEGALODON/blob/main/docs/workstation-validation.md) | Requires a local result for that installation |
+| Can I rely on the storage chart? | [Experiment and limitations](engineering-case-studies.md) | Synthetic workload with concurrent reads |
+
 ## December 15 source evidence
 
 **Inventory evidence** · [Six bundled groups and 89 file paths](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) describe one synthetic wheel fixture. The no-image fixture has five groups and 88 paths. Neither counts installed packages on a workstation.
