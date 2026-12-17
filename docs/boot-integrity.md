@@ -117,7 +117,8 @@ alone cannot establish agreement with a measured-boot log. See the
 
 * **It checks the files, not what the firmware loaded.** A bootloader that
   was replaced and then put back before the check, or firmware-level
-  implants, are not seen. Measured boot (TPM event logs) would go further.
+  implants, are not seen. [Measured boot](measured-boot.md) (`megalodon tpm`)
+  replays the TPM event log for that.
 * **Package activity explains changes broadly.** A change made during the
   same half hour as an update is counted as explained. Review `explained`
   after updates, and run `accept` when the update is complete.
