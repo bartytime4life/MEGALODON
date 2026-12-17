@@ -229,5 +229,7 @@ def test_the_model_catches_a_journal_that_forgets_one_undo(monkeypatch):
         return window.popleft()
 
     monkeypatch.setattr(td._Journal, "popleft", forgetful_popleft)
+    # A roomy cap keeps windows alive long enough to trim them. With 16 keys and the
+    # newer per-source rules, LRU eviction drops most windows before any popleft runs.
     with pytest.raises(AssertionError, match=r"did not restore state|differs from committed-only replay"):
-        run_model(lambda: threat_detector(16), threat_event, 0, 1500, threat_bound(16))
+        run_model(lambda: threat_detector(4096), threat_event, 0, 1500, threat_bound(4096))
