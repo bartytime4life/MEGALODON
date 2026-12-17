@@ -29,7 +29,7 @@ exclude old connection starts from a newly processed hour.
 | Traffic volume | `SYN_FLOOD` |
 | DNS-related observations | `DNS_TUNNELING`, `PORT_53_BURST` |
 | Cadence | `REGULAR_INTERVAL` |
-| Baseline change | `NEW_DESTINATION_PORT`, `PROTOCOL_SHIFT`, `SERVICE_SHIFT` |
+| Baseline change | `NEW_DESTINATION_PORT`, `PROTOCOL_SHIFT`, `SERVICE_SHIFT`, `VOLUME_SPIKE` |
 
 Two rules from the same family do not qualify. Repeated records, model opinions,
 reference documents, operator feedback, generic address observations and earlier

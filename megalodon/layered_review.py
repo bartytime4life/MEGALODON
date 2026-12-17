@@ -28,6 +28,7 @@ FAMILIES = {
     'SEQUENTIAL_SCAN': 'discovery', 'SLOW_EXFILTRATION': 'traffic_volume',
     'NEW_DESTINATION_PORT': 'baseline_change',
     'PROTOCOL_SHIFT': 'baseline_change', 'SERVICE_SHIFT': 'baseline_change',
+    'VOLUME_SPIKE': 'baseline_change',
 }
 IDENTIFIER = re.compile(r'[a-f0-9]{32}')
 REFERENCE = re.compile(r'[a-f0-9]{32}:[1-9][0-9]{0,18}')

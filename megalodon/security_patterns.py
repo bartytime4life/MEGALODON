@@ -21,6 +21,12 @@ MAX_RECORDS = 20000
 MAX_GROUP_RECORDS = 2048
 MIN_SAMPLES = 24
 SHARE_SHIFT_POINTS = 20
+# A share shift must also pass a two-sided score (Wilson) test against the
+# learned share: (n - N*p)^2 > z^2 * N*p*(1-p), z^2 = 10.83 (z = 3.29, p ~ 0.001).
+# From about 68 records up, a 20-point shift always passes; below, it must.
+SHIFT_Z_SQUARED = Fraction(1083, 100)
+# VOLUME_SPIKE: more records than every learned hour, and this many times the median one.
+VOLUME_SPIKE_RATIO = 3
 MAX_DEPENDENCIES = 256
 FLOW_IDENTITY_INVALID_GAP = 'Invalid connection identities or tuples were excluded; this hour cannot train baselines.'
 FLOW_IDENTITY_CONFLICT_GAP = 'Conflicting connection identities were excluded; this hour cannot train baselines.'
@@ -50,6 +56,7 @@ REFERENCE_LINKS = {
     'NEW_DESTINATION_PORT': [('d3fend','NetworkTrafficAnalysis'),('attack','T1046')],
     'PROTOCOL_SHIFT': [('d3fend','NetworkTrafficAnalysis')],
     'SERVICE_SHIFT': [('d3fend','NetworkTrafficAnalysis')],
+    'VOLUME_SPIKE': [('d3fend','NetworkTrafficAnalysis'),('attack','T1048')],
     'REGULAR_INTERVAL': [('attack','T1071')],
     'PORT_53_BURST': [('attack','T1071.004')],
     'INVENTORY_CHANGE': [('attack','T1046')],
@@ -99,6 +106,7 @@ CONTEXT = {
     'NEW_DESTINATION_PORT': ('A destination port was absent from the learned comparison hours.', 'New software, updates or a changed service can explain this. A port does not identify an application.', 'network service discovery', 'device_changes'),
     'PROTOCOL_SHIFT': ('The share of an observed protocol changed.', 'Backups, streaming and upgrades can change the traffic mix.', 'network traffic analysis', 'device_changes'),
     'SERVICE_SHIFT': ('The share of a sensor-reported service changed.', 'A sensor label is an observation, not proof of the installed application.', 'network traffic analysis service', 'device_changes'),
+    'VOLUME_SPIKE': ('This device sent more records in this hour than in any learned comparison hour, and at least three times a typical one.', 'Exfiltration, scanning and malware raise traffic, but backups, updates, downloads and new software do too. A record count does not reveal content.', 'network traffic analysis', 'device_changes'),
     'REGULAR_INTERVAL': ('Connections recur at similar intervals.', 'Scheduled tasks, health checks and updates commonly do this; timing alone does not establish a beacon.', 'command control application layer protocol', 'device_changes'),
     'PORT_53_BURST': ('Many observations used destination port 53 within sixty seconds.', 'This counts observations, not confirmed DNS queries. Streaming, updates and retries can cause bursts.', 'DNS traffic analysis', 'evidence_summary'),
     'INVENTORY_CHANGE': ('A device or reported service changed in the observed inventory.', 'Discovery can miss sleeping or inaccessible devices; absence is not proof that a device left.', 'asset inventory network discovery', 'device_changes'),
@@ -157,7 +165,8 @@ def candidate(rule, key, start, end, facts, references, segments, *, gaps=(), so
             'REGULAR_INTERVAL':'At least five distinct connection start times',
             'NEW_DESTINATION_PORT':'At least 24 compatible, finding-free hourly samples',
             'PROTOCOL_SHIFT':'At least 24 compatible, finding-free hourly samples',
-            'SERVICE_SHIFT':'Sensor service labels in at least 24 compatible hourly samples'}.get(rule,'Committed source-qualified observations'),
+            'SERVICE_SHIFT':'Sensor service labels in at least 24 compatible hourly samples',
+            'VOLUME_SPIKE':'At least 24 compatible, finding-free hourly samples'}.get(rule,'Committed source-qualified observations'),
         state='unreviewed',action_status='not_attempted')
 
 
@@ -402,6 +411,15 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
                 results.append(candidate('NEW_DESTINATION_PORT',key,start,end,dict(protocol=protocol,port=int(number),observations=n,eligible_hours=samples),
                     group['refs'],segments,source_start=source_start,
                     gaps=([gap] if conflicting else ())))
+        # Distribution-free: with exchangeable hours, a new maximum among n+1 has chance 1/(n+1);
+        # the ratio to the median keeps ordinary busy hours out.
+        learned=sorted(p['count'] for p in compatible if type(p.get('count')) is int and p['count']>0)
+        typical=learned[(len(learned)-1)//2] if len(learned)>=MIN_SAMPLES else None
+        if typical and count>learned[-1] and count>=VOLUME_SPIKE_RATIO*typical and len(results)<64:
+            results.append(candidate('VOLUME_SPIKE',key,start,end,dict(observations=count,typical_hour=typical,
+                busiest_learned_hour=learned[-1],times_typical=float(round(Fraction(count,max(1,typical)),1)),
+                eligible_hours=samples),group['refs'],segments,source_start=source_start,
+                gaps=([gap] if conflicting else ())))
         for field,rule in [('protocols','PROTOCOL_SHIFT'),('services','SERVICE_SHIFT')]:
             prior=Counter()
             for sample in compatible:prior.update(sample.get(field,{}))
@@ -412,7 +430,10 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
                 # for display. Count products can exceed float's 53-bit range.
                 delta=n*total-prior[label]*current
                 denominator=current*total
-                if n>=5 and 100*abs(delta)>=SHARE_SHIFT_POINTS*denominator and len(results)<64:
+                # Score test with the learned share p=prior/total, scaled by total^2 to stay in integers:
+                # (n*total - current*prior)^2 > z^2 * current*prior*(total-prior).
+                significant=delta*delta>SHIFT_Z_SQUARED*current*prior[label]*(total-prior[label])
+                if n>=5 and 100*abs(delta)>=SHARE_SHIFT_POINTS*denominator and significant and len(results)<64:
                     shift=float(round(Fraction(100*delta,denominator),1))
                     results.append(candidate(rule,key,start,end,dict(label=label,share_change_points=shift,observations=n,eligible_hours=samples),
                         group['refs'],segments,source_start=source_start,

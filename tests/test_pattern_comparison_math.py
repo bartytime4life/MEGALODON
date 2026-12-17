@@ -190,3 +190,49 @@ def test_inventory_changes_stop_at_32_in_all_and_every_interface_still_gets_its_
     rows = [row(f'192.168.{n}.{i+2}', f'eth{n}') for n in range(3) for i in range(40)]
     baselines, changes = inventory_hour(rows, START, START+3600, base)
     assert len(changes) == 32 and len(baselines) == 3
+
+
+@pytest.mark.parametrize('tcp,total,prior_tcp,prior_total,expected', [
+    (9, 20, 25, 100, False),     # 20 points, but 9 of 20 is within chance of a 25 % share
+    (14, 20, 25, 100, True),     # 45 points from 20 records passes the score test
+    (16, 40, 20, 100, False),    # 20 points from 40 records: (16-8)^2 = 64 <= 10.83*40*0.2*0.8 = 69.3
+    (17, 40, 20, 100, True),     # 22.5 points: 81 > 69.3
+    (45, 100, 25, 100, True),    # from about 68 records up, every 20-point change passes
+])
+def test_small_hours_need_a_significant_share_change(tcp, total, prior_tcp, prior_total, expected):
+    result = shifts(compact_rows(tcp, total), history(prior_tcp, prior_total))
+    assert bool(result) is expected
+    # The exact score-test oracle, in rationals.
+    p, n = Fraction(prior_tcp, prior_total), total
+    score = (Fraction(tcp) - n * p) ** 2 > Fraction(1083, 100) * n * p * (1 - p)
+    points = 100 * abs(Fraction(tcp, total) - p) >= 20
+    assert expected is (score and points)
+
+
+def volume(current, learned):
+    """Spike candidates for `current` records against 24 learned hours with the given counts."""
+    previous = []
+    for hour, count in enumerate(learned, start=1):
+        base, _, _ = analyze_hour(compact_rows(count // 2, count), START, START + 3600, [])
+        previous.append(dict(deepcopy(base[0]), start=START - hour * 3600, end=START - (hour - 1) * 3600))
+    _, checks, gaps = analyze_hour(compact_rows(current // 2, current), START, START + 3600, previous)
+    assert not gaps
+    return [check for check in checks if check['rule'] == 'VOLUME_SPIKE']
+
+
+def test_an_hour_busier_than_every_learned_hour_and_three_times_typical_is_a_spike():
+    learned = [100 + 10 * (hour % 6) for hour in range(24)]       # 100 to 150, median 120
+    spike, = volume(400, learned)
+    assert spike['facts'] == dict(observations=400, typical_hour=120, busiest_learned_hour=150,
+                                  times_typical=3.3, eligible_hours=24)
+    assert spike['workflow'] == 'device_changes' and spike['action_status'] == 'not_attempted'
+    assert volume(359, learned) == []                               # under three times the median
+    assert volume(450, learned[:-1] + [500]) == []                  # one learned hour was busier still
+    assert volume(360, learned) != []                               # exactly three times is admitted
+
+
+def test_a_spike_needs_24_learned_hours():
+    base, _, _ = analyze_hour(compact_rows(50, 100), START, START + 3600, [])
+    few = [dict(deepcopy(base[0]), start=START - hour * 3600, end=START - (hour - 1) * 3600) for hour in range(1, 24)]
+    _, checks, _ = analyze_hour(compact_rows(500, 1000), START, START + 3600, few)
+    assert 'VOLUME_SPIKE' not in {check['rule'] for check in checks}
