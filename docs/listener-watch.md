@@ -267,3 +267,45 @@ files under review, conversations or network traffic. It has no live adapter,
 HUD feed or enforcement action. Network reachability, disclosure and AI
 involvement remain unknown in every case. These examples test the decision
 rules and cannot estimate real-world accuracy.
+
+### Reconstruct a synthetic sharing timeline
+
+Use the same checkout to inspect five fictional timelines. Both commands
+write to standard output and take no user evidence.
+
+```bash
+python -IB tools/replay_workspace_exposure.py --timeline
+python -IB tools/replay_workspace_exposure.py --timeline --json
+```
+
+In the first case, an owner process starts six seconds before the sharing
+snapshot. A change to the shared directory follows nine seconds after the
+snapshot, and the listener closes at 24 seconds. The replay counts one exact
+repeat separately and sets aside a change observed at 27 seconds. In the
+second case the same initial rating stands, but **none** of the additional
+records match. The remaining cases illustrate missing root evidence,
+multiple owners and simultaneous observations on a local export.
+
+[The reconstruction](../megalodon/workspace_timeline.py) recomputes the
+snapshot before linking records. The fixture assigns a case number, a socket
+lifetime within that case and a root number for each declared export. Process
+and closure records must match the case and lifetime. Integrity changes must
+also match the exact root. A shared directory category or a nearby time alone
+cannot qualify. These relationships are stipulated by the fixture. Existing
+grouped listener records cannot supply them on their own.
+
+- The replay considers at most 32 additional records within the last 60
+  seconds of fixture time. Owner starts must be at or before the snapshot.
+  Changes must be at or after the snapshot and strictly before any recorded
+  closure. A tie with closure cannot establish whether the change preceded it.
+- Reference zero denotes the snapshot. Other references are unique across
+  the batch. Exact repeats count once. Conflicting reuse, inconsistent linked
+  starts or closures, and malformed inputs reject the whole batch.
+- The report sorts equal seconds by reference for display only. It lists
+  exclusions separately and names missing evidence. An unresolved share
+  produces no linked timeline. OPEN_AT_SAMPLE says nothing about current
+  availability. CLOSED preserves the original snapshot decision.
+
+Source labels do not establish independent confirmation or causality. The
+replay leaves the snapshot rating unchanged and never writes to the incident
+ledger, contacts a model or invokes a response.
