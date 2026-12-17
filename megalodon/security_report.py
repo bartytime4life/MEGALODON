@@ -145,6 +145,12 @@ CHECKS = {
     'boot': dict(title='How the machine starts', group='Tampering and integrity',
                  why='Kernels, boot loaders and Secure Boot: changes that survive reinstalling programs.',
                  accept=('boot', 'accept')),
+    'tpm': dict(title='What the firmware measured at boot', group='Tampering and integrity',
+                why="The TPM's record of what started the machine, replayed and compared: firmware and bootloader "
+                    "changes that file checks cannot see.", accept=('tpm', 'accept')),
+    'clock': dict(title='Whether the clock can be trusted', group='Tampering and integrity',
+                  why='A clock that is not synchronized or that jumped makes every recorded time uncertain; setting '
+                      'it back can make new activity look old.'),
     'packages': dict(title='Where software comes from', group='Tampering and integrity',
                      why='Package sources and signing keys: a changed one can install anything.',
                      accept=('packages', 'accept')),
@@ -221,7 +227,8 @@ def _meaning(check, rule):
 _MODULES = dict(devices='device_watch', webroot='webroot_watch', ebpf='ebpf_watch', containers='container_watch',
                 hardening='hardening_drift', packages='package_sources', secrets='exposed_secrets',
                 vulns='vuln_check', doors='open_doors', boot='boot_integrity', rootkit='rootkit_check', logins='login_watch',
-                egress='egress_watch', credentials='credential_watch', tamper='tamper', ancestry='process_ancestry')
+                egress='egress_watch', credentials='credential_watch', tamper='tamper', ancestry='process_ancestry',
+                clock='clock_quality', tpm='measured_boot')
 
 
 def readable(value, limit=300):

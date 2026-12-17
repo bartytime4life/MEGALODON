@@ -313,6 +313,29 @@ def show(incident=None, *, entity=None, **paths):
                 events=chosen, truncated=len(chosen) == MAX_EVENTS)
 
 
+def label_clock(result, log=None):
+    """`result` from `show`, with each event labelled by the clock quality at the time it was recorded, from the
+    log `megalodon clock check` keeps. An event recorded while the clock was not synchronized, around a step, or
+    in a span no clock check covered says so; its recorded time is kept as it was. Without a log, nothing is
+    labelled and the result says the clock quality was not recorded."""
+    from . import clock_quality
+    try:
+        intervals = clock_quality.read_intervals(log or clock_quality.DEFAULT_LOG)
+    except (clock_quality.ClockError, OSError):
+        intervals = None
+    if intervals is None:
+        result['clock_quality'] = 'not recorded: run `megalodon clock check` on a schedule to label event times'
+        return result
+    counts = {}
+    for event in result.get('events', ()):
+        moment = _parse(event.get('at'))
+        quality = clock_quality.quality_at(moment.timestamp(), intervals) if moment else 'unknown'
+        event['clock_quality'] = quality
+        counts[quality] = counts.get(quality, 0) + 1
+    result['clock_quality'] = counts
+    return result
+
+
 # ------------------------------------------------------------------ text and HTML
 
 def _count(number, noun):
@@ -404,8 +427,15 @@ def text(result):
     for event in result['events']:
         machine = f"{event['machine']:<14} " if event.get('machine') else ''
         tag = machine + ('' if result.get('incident') else f"{(event.get('incident') or '-')[:12]:<12} ")
-        lines.append(f"{event.get('at') or '?':<20} {tag}{event['kind']:<8} {_line(event)}")
+        lines.append(f"{event.get('at') or '?':<20} {tag}{event['kind']:<8} {_line(event)}{_clock(event)}")
     return '\n'.join(lines) + '\n'
+
+
+def _clock(event):
+    """A note on an event whose recorded time is uncertain: the clock was not synchronized, stepped, or was not
+    checked then."""
+    quality = event.get('clock_quality')
+    return f'  [clock {quality}]' if quality and quality != 'synchronized' else ''
 
 
 @_printable
@@ -416,7 +446,7 @@ def page(result):
     rows = ''.join(f"<tr class=\"{e(ev['kind'])}\"><td>{e(str(ev.get('at') or ''))}</td>"
                    f"<td>{e((ev['machine'] + '/') if ev.get('machine') else '')}{e(str(ev.get('incident') or ''))}</td>"
                    f"<td>{e(ev['kind'])}</td>"
-                   f"<td>{e(ev.get('severity', ''))}</td><td>{e(_line(ev))}</td></tr>" for ev in result['events'])
+                   f"<td>{e(ev.get('severity', ''))}</td><td>{e(_line(ev) + _clock(ev))}</td></tr>" for ev in result['events'])
     heads = ''.join(f"<li><b>{e(r['incident'])}</b> {e(r['severity'])}, {e(str(r['first']))} to {e(str(r['last']))}: "
                     f"{_count(r['findings'], 'finding')} from {e(', '.join(r['sources']))}; {_count(r['actions_applied'], 'action')} "
                     f"carried out</li>" for r in result['incidents'])
