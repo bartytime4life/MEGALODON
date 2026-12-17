@@ -228,9 +228,49 @@ megalodon ai use --use technique --subject PORT_SCAN
 megalodon ai use --use manual --subject "where are model files staged"
 ```
 
-The result has `written` (from code) and `generated` (from a model, always
-`null` in this release), with `reason` set to
-`OWNER_MODEL_BINDING_NOT_RECORDED`.
+The result keeps `written` (from code) separate from `generated` (always
+`null` in this release). For a matching manual page, expect a written answer
+and a model decision of `DENY` with reason `OWNER_MODEL_BINDING_NOT_RECORDED`.
+A search with no approved match returns `ABSTAIN` and `NO_APPROVED_MATERIAL`
+before the model checks.
+
+#### Reading an AI activity receipt
+
+Each of the four uses returns `activity_receipt` (`megalodon-role-activity-v1`)
+inside `megalodon-role-use-v2`. The decision covers the optional model
+contribution. `ANSWER` means a note or approved suggestions passed the role
+checks. `ABSTAIN` means no material or an explicit abstention. `DENY` covers
+invalid input, refusal or rejected output. `ERROR` means a required step
+failed. Input errors handled by the use command still exit with code 2.
+
+| Field | What it establishes |
+| --- | --- |
+| `role_authorized` | The role check passed, refused, or has no recorded verdict. Provider checks are separate. |
+| `generation_attempted` | The generation callback was invoked. A fixture can reach this step entirely offline. |
+| `request_sent` | The local generation request write returned successfully. Delivery remains unconfirmed at this step. |
+| `communication_confirmed` | Response headers arrived, including an error status. |
+| `response_received` | The bounded response body was read completely. It may still fail parsing. |
+| `reply_validation` | The role check returned `accepted`, `rejected`, `abstained` or `not_run`. It cannot establish factual accuracy. |
+| `action_state`, `action_verified`, `grants_authority` | Always `not_attempted`, `false`, `false`. These uses cannot perform or verify a host action. |
+
+For transport fields, `false` means the step was not reached or completed,
+`true` means it was observed, and `null` means unknown. An interrupted write
+leaves the send unknown. A timeout waiting for headers after a completed
+write leaves the send true and contact unknown. Only the generation POST
+counts here. Catalog reads, metadata checks, Setup diagnostics and the
+separate advisory ledger are outside this receipt.
+
+**Migration from v1.** The outer `provider_request_performed` now mirrors
+`request_sent`. Preserve `null` instead of coercing it to false. Historical
+v1 values reflected callback entry and cannot establish a send. The prompt
+version is unchanged. A binding naming the old answer schema cannot authorize
+v2. No binding has been added.
+
+The nested receipt excludes subject text, prompts, replies, model names,
+digests and exception details. It is returned in memory or printed with
+the CLI result. There is no new archive or background collector. The full
+answer can include source material, so use only the nested receipt when
+reviewing activity metadata.
 
 How the model's part is held and bounded:
 

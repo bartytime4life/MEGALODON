@@ -101,7 +101,14 @@ In Setup → Local AI, save an installed Ollama model. To request **one** fixed 
 "$app_python" -IB tools/megalodon_tester.py --desktop --test-ollama
 ```
 
-Only the existing [fixed response test](ollama-response-test.md) is used. It targets Ollama at 127.0.0.1 port 11434. There is no prompt, model, endpoint or command argument. The tester rechecks the selected release and saved profile before and after the response. It never sends the report or audit history to the model. This is a local CLI test, independent of the HUD's in-memory result. Use the HUD test separately to verify button behavior. Other runtime adapters, inference quality, operational model binding and live analysis are outside this check.
+Start with `--desktop` alone to review the prerequisites without contacting Ollama.
+An explicit request repeats the checks. Any failed or blocked check prevents
+model contact, including a failed detector replay, a failed optional drill
+when requested, or blocked managed history alongside a passing audit read.
+The response row names the checks to resolve. Omitting an optional drill or
+independent package digest still leaves that check marked SKIP.
+
+Only the existing [fixed response test](ollama-response-test.md) is used. It targets Ollama at 127.0.0.1 port 11434. There is no prompt, model, endpoint or command argument. The tester rechecks the selected release, saved profile and running HUD identity before and after the response. If the final check fails, the model may already have run and the tester withholds READY. It never sends the report or audit history to the model. This is a local CLI test, independent of the HUD's in-memory result. Use the HUD test separately to verify button behavior. Other runtime adapters, inference quality, operational model binding and live analysis are outside this check.
 
 ## Keep a private report
 
@@ -118,4 +125,4 @@ Text is the default. Use `--format json` for automation or `--format html` for a
 )
 ```
 
-Exit **0** means requested checks passed. **1** means review a failure or a blocked request. **2** indicates invocation or platform errors. SKIP marks an omitted check. BLOCKED means a prerequisite could not be established. A sandbox can map system directories to untrusted owners even when installer status says ready. Retry in the ordinary desktop session before considering repairs. A failed desktop identity check prevents dependent checks. A failed HUD or audit read does not prevent an explicitly requested, independently verified model diagnostic. Review reports before sharing. They may contain times, counts and build identity. These local reports are unsigned and grant no release or enforcement authority.
+Exit **0** means requested checks passed. **1** means review a failure or a blocked request. **2** indicates invocation or platform errors. SKIP marks an omitted check. BLOCKED means a prerequisite could not be established. A sandbox can map system directories to untrusted owners even when installer status says ready. Retry in the ordinary desktop session before considering repairs. A failed desktop identity check prevents dependent checks. A failed HUD or audit check blocks the model diagnostic. Review reports before sharing. They may contain times, counts and build identity. These local reports are unsigned and grant no release or enforcement authority.
