@@ -6,7 +6,46 @@ UNBOUND / HOLD and adds no native observation, model execution or acceptance.
 The dated source snapshots, counts and operational results below retain their
 original scope.
 
+## Remaining work after PR 1581
+
+**December 16, 2026 Central** · [Source `93d7a447`](https://github.com/bartytime4life/MEGALODON/tree/93d7a4474c83d23c59ef23851d08b71cdd6a56af) · [CI](https://github.com/bartytime4life/MEGALODON/actions/runs/49976093273) · [Linux browser](https://github.com/bartytime4life/MEGALODON/actions/runs/49976093031)
+
+At this snapshot GitHub listed **14 open issues and no open pull requests**.
+[#1581](https://github.com/bartytime4life/MEGALODON/pull/1581) brought the AI receipt viewer, synthetic workspace timeline,
+Intrusion Detection exercise and local EPSS ranking together. Keep those
+changes together when testing. The [earlier source guide](#december-16-status-and-evidence)
+and quick-install commands have different pins. Record the installed package
+and selected release before comparing a desktop with this source.
+
+### Proposed order for the next reviews
+
+| Order | Work already in source | What still needs evidence or a change |
+| --- | --- | --- |
+| 1 · Help quality | [#1481](https://github.com/bartytime4life/MEGALODON/pull/1481) compares two fictional Findings worksheets. [#1575](https://github.com/bartytime4life/MEGALODON/pull/1575) records role decisions and checks desktop prerequisites. | [#1419](https://github.com/bartytime4life/MEGALODON/issues/1419) · Use the [three-way offline comparison](local-ai-first-value.md#compare-three-supplied-reviews-offline) on invented cases first. An independent study must still measure correct answers, mistakes, timeouts and time saved on unseen questions. |
+| 2 · INTEL | The [Ubuntu notice view](../megalodon/dashboard_intelligence.py) labels changed rows and can rank by [EPSS](epss.md). [#1548](https://github.com/bartytime4life/MEGALODON/pull/1548) merged into a secondary branch. Its `ki-usn-view` selector is absent at this pin. | Restore just the missing change filter, date ordering and whole-file totals. Test changed, unchanged, new and previous-only notices alongside text search, ranking failure and reset. Check duplicate supplier reports, outages, missing dates and opt-in atlas refresh separately. |
+| 3 · Evidence history | [#1553](https://github.com/bartytime4life/MEGALODON/pull/1553) provides a [read-only summary preview](rollup-preview.md). [#1561](https://github.com/bartytime4life/MEGALODON/pull/1561) includes retention and interrupted archive rehearsals. | Show incomplete history and gaps in the HUD. Keep originals protected. Require an independently checked backup, source identity, retention impact and a disposable recovery rehearsal before considering a separate repair decision. |
+| 4 · Desktop | [#1511](https://github.com/bartytime4life/MEGALODON/pull/1511) simplifies Ubuntu setup. [#1564](https://github.com/bartytime4life/MEGALODON/pull/1564) covers test directory ownership. The [workstation matrix](workstation-matrix.csv) lists 29 checks. | Start with WS-001 through WS-004. On a disposable installation verify app discovery, permission refusal, update, repair, rollback and removal with history preserved. Check user and system results separately. |
+| 5 · Endurance | The [workday profile](workstation-validation.md) exercises a disposable store for eight hours. | Record active time, missing samples and interruptions. Track service memory after warm-up separately from the test process. Compare idle and loaded device writes, database and WAL sizes, retention and controlled restart recovery. |
+| 6 · HUD and reports | [#1464](https://github.com/bartytime4life/MEGALODON/pull/1464) consolidates the globe and briefing. [Intrusion Detection](findings-review.md#intrusion-detection) and the [case file](findings-review.md#incident-case-file) support review and export. | Test daily briefing links through Findings, Sensors, Evidence, Setup and Reports with unavailable sources. Verify device relationships against linked metadata, keep simulation and AI notes separate, then test keyboard, touch, narrow screens, reopening exports, page breaks and privacy markings in native print preview. |
+
+### Open decisions by milestone
+
+The issue links below record the remaining decisions at the source pin.
+The proposed order above grants no permission for workstation changes,
+provider requests, data collection, publication or lab operations.
+
+| Milestone | Remaining gate |
+| --- | --- |
+| M02 · Telemetry | [#445](https://github.com/bartytime4life/MEGALODON/issues/445) · Resolve the [Zeek 8.0.10 provenance hold](../contracts/zeek-conn-log/v1/qualification/README.md) and verify the producer build and outputs. [#1418](https://github.com/bartytime4life/MEGALODON/issues/1418) · Review the [three synthetic detector receipts](detector-accuracy-receipts.md). Representative accuracy still needs independent labels, a defined population and measured loss. Keep unmeasured rules explicit. |
+| M03 · Linux release | [#1253](https://github.com/bartytime4life/MEGALODON/issues/1253) · Assemble [one candidate packet](ubuntu-release-evidence.md) with nine checks, two verified artifacts, installed recovery evidence and separate independent and owner decisions on the same revision. |
+| M04 · Local AI | [#750](https://github.com/bartytime4life/MEGALODON/issues/750) · Review [Stage 0 isolation](offline-analysis.md) and work already in progress at the boundary. [#732](https://github.com/bartytime4life/MEGALODON/issues/732) · Verify [model staging](model-library.md), exact artifact identity, cancellation, low space and restart on the intended machine. [#1419](https://github.com/bartytime4life/MEGALODON/issues/1419) · Keep the Help study separate. A saved role or READY reply leaves operational AI **UNBOUND / HOLD**. |
+| M05 · Platforms | [#1254](https://github.com/bartytime4life/MEGALODON/issues/1254) · [#1485](https://github.com/bartytime4life/MEGALODON/pull/1485) restored setup options. Collect separate same-revision [Apple Silicon and Intel Mac](macos-core-acceptance.md) and [Windows 11 x64](windows-core-acceptance.md) results. Check native launch and the actual setup routes on each. |
+| M06 · Isolated lab | [#973](https://github.com/bartytime4life/MEGALODON/issues/973) · Review the mock lifecycle. [#974](https://github.com/bartytime4life/MEGALODON/issues/974) · Record predecessor decisions and the exact [lab plan](lab-gateway-response.md). [#975](https://github.com/bartytime4life/MEGALODON/issues/975) · Passive and alert-only measurements need separate approval. [#976](https://github.com/bartytime4life/MEGALODON/issues/976) · Keep response and rollback qualification on HOLD until the preceding gates and a new explicit decision. |
+| M07 · Host evidence | [#1571](https://github.com/bartytime4life/MEGALODON/pull/1571) and [#1573](https://github.com/bartytime4life/MEGALODON/pull/1573) added checks and corrections after the issue descriptions were written. [#1420](https://github.com/bartytime4life/MEGALODON/issues/1420) · Review [boot replay](measured-boot.md) against a known baseline. [#1421](https://github.com/bartytime4life/MEGALODON/issues/1421) · Verify [historical clock uncertainty](clock-quality.md) survives report generation after resynchronization. [#1422](https://github.com/bartytime4life/MEGALODON/issues/1422) · Review [cryptography inventory](crypto-inventory.md) coverage and record gaps for unreadable inputs and abstain on unobserved defaults. |
+
 ## December 16 status and evidence
+
+See [remaining work after PR 1581](#remaining-work-after-pr-1581) for the later source snapshot and open decisions.
 
 [Source `6ea337f4`](https://github.com/bartytime4life/MEGALODON/tree/6ea337f4f4d2863d61a165a760adf15a78f0bca6) · [Combined PR #1550](https://github.com/bartytime4life/MEGALODON/pull/1550) · [All documents](documentation-map.md)
 

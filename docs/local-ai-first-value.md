@@ -218,8 +218,7 @@ operational_ai_authorized=false. An independently supplied digest cannot
 establish the provenance of the key or reviewer. This contract does not
 implement signature verification or evaluation execution.
 
-The proposed offline CLI (separate implementation review required) accepts
-one named review file and an external commitment, not a model or endpoint:
+The offline scorer accepts one named review file and an external key commitment.
 
 ```bash
 python3 -B tools/local_ai_help_review.py reviewed.json --expected-key-sha256 "$REVIEWED_KEY_SHA256"
@@ -249,6 +248,65 @@ point margin) to both controls and either 20% faster median time or 10
 percentage points better success versus both, no extra critical/unsupported
 answers, and median clarity at least 4/5. Inconclusive evidence remains HOLD;
 if B matches C, prefer deterministic Help.
+
+### Compare three supplied reviews offline
+
+For [#1419](https://github.com/bartytime4life/MEGALODON/issues/1419), the
+[comparison tool](../tools/local_ai_help_comparison.py) checks whether a
+quicker answer was also correct. It runs the existing v1 scorer once per
+method and matches the same question in the same round. A case with a wrong
+answer, a missing fact, an unsupported claim or a critical error stays in the
+failure count and earns no speed credit.
+
+To rehearse with invented data, run this from the repository root in the
+test environment. The [fixture](../tests/test_local_ai_help_review.py)
+includes a one-second wrong answer, a timeout, a missing time and unsupported
+claims for a missing license record and an outdated edition.
+
+```bash
+python -m pytest -q tests/test_local_ai_help_review.py -k compare
+```
+
+The following command is for separately approved, private review files on
+POSIX. Each file goes through the existing 128 KiB evidence reader.
+Use the independently retained **specification** digest for the whole
+comparison. The key digest alone covers less information.
+
+```bash
+python3 -IB tools/local_ai_help_comparison.py help.json excerpts.json explanation.json \
+  --expected-spec-sha256 "$REVIEWED_SPEC_SHA256"
+```
+
+Each file has exactly five fields.
+
+| Field | Required value |
+| --- | --- |
+| `schema` | `megalodon-doc-help-comparison-v1` |
+| `arm` | `help`, `excerpts` or `explanation`, in command order |
+| `spec` | Same [handoff specification](#implemented-offline-metadata-comparison) in all three files. Its digest covers the source, questions, reviewer key and session identifiers. |
+| `review` | One complete [v1 review](#offline-aggregation-contract) with its original key and three rounds of 32 cases. Every method gets all three rounds. |
+| `seconds_by_case` | Three maps in review round order, each with exactly T01 through T32. Include waiting time. Use integer seconds 1–179, 180 for a timeout, or `null` for missing timing. |
+
+Record every planned attempt. A timeout or missing time requires an
+`ERROR` row with all facts unmet. An earlier error can have a measured
+duration. The tool refuses inconsistent records, duplicate keys, missing
+cases, mismatched specifications and files in the wrong order. Exit 2
+returns a fixed refusal without echoing input. Exit 0 means the records
+could be compared, even if every method failed.
+
+Read each round separately. Check attempts, misses, the outcome matrix,
+unsupported claims, critical errors and timeouts before looking at median
+and nearest-rank p90 times for correct answers. For each control,
+`both_correct` counts eligible pairs. The reported median uses the
+explanation time minus that control's time **within each pair**. A negative
+value means the explanation was faster on those cases. The two controls
+may have different denominators. No eligible pairs yields `null`.
+
+These are supplied case timings. Matching digests cannot authenticate the
+reviewers, source bytes, model use or elapsed times. No participant identities
+are collected. The [human study](#compare-with-deterministic-help), including
+clarity ratings and participant-level uncertainty, remains outstanding.
+Keep records private. **UNBOUND / HOLD** applies even when all rounds pass.
 
 ### Further gates
 
