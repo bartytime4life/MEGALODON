@@ -91,8 +91,8 @@ var weeklyIntelUpdate = (() => {
     save.disabled=!reviews||document.hidden||!workspace||workspace.hidden;
     if(save.disabled)result.textContent='';
     el('days').replaceChildren();
-    el('stories').hidden=!reviews||!story;
-    el('stories').textContent='';
+    el('stories').hidden=!reviews;
+    el('stories').textContent=reviews?'No current story sample. The weekly file omits story counts.':'';
     el('coverage').textContent='';
     el('period').textContent='';
     if(!reviews){el('head').textContent='No current review snapshot';return;}

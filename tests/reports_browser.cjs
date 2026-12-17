@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
-const {code}=JSON.parse(fs.readFileSync(0,'utf8'));
+const {code,stories}=JSON.parse(fs.readFileSync(0,'utf8'));
 (async()=>{
  class E{constructor(tag='div'){this.tagName=tag;this.textContent='';this.children=[];this.hidden=false;this.disabled=false;this.value='';this.events={};this.attrs={};this.checked=false;this.open=false;}append(...nodes){this.children.push(...nodes);}replaceChildren(...nodes){this.children=nodes;}setAttribute(k,v){this.attrs[k]=v;}removeAttribute(k){delete this.attrs[k];}addEventListener(k,fn){this.events[k]=fn;}remove(){}click(){downloads.push(this.download);}focus(){}}
  const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new E());return nodes.get(id);},timers=new Map(),listeners={},calls=[],downloads=[],blobs=[];let t=0,fail=false,loadingRelease=null,printed=0;
@@ -94,10 +94,35 @@ const {code}=JSON.parse(fs.readFileSync(0,'utf8'));
  const intelligence={schema:'megalodon-intelligence-v1',token:privateTag,gaps:[privateTag],
    enabled:false,truncated:false,reviews:[review]};
  const feed=context.weeklyIntelUpdate;
- const story={start:clock/1000-167*3600,end:clock/1000,flows:7,names:2,changes:1,gaps:0};
  const reads=calls.length;
  feed(intelligence);
- listeners['megalodon:story-totals']({detail:story});
+ assert.equal(get('week-stories').hidden,false);
+ assert.match(get('week-stories').textContent,/No current story sample/);
+ let expectedStory=null;
+ if(stories){
+   const end=clock/1000,start=end-167*3600;
+   const sample={schema:'megalodon-stories-v1',start,end,flows:[],names:[],changes:[],group:null,gaps:[privateTag]};
+   const grid=get('story-grid');
+   Object.assign(grid,{tagName:'DIV',contains:()=>false,querySelectorAll:()=>[]});
+   get('story-hour').value='167';
+   document.createElement=tag=>Object.assign(new E(tag),{dataset:{}});
+   document.dispatchEvent=event=>listeners[event.type]?.(event);
+   const requests=[];
+   vm.runInNewContext(stories,{
+     document,Date:context.Date,AbortController,setTimeout:context.setTimeout,clearTimeout:context.clearTimeout,
+     MutationObserver:class{observe(){}},
+     CustomEvent:class{constructor(type,{detail}){this.type=type;this.detail=detail;}},
+     fetch:async path=>{requests.push(path);return {ok:true,text:async()=>JSON.stringify(sample)};},
+   });
+   await settle();
+   assert.deepEqual(requests,['/api/intelligence?view=stories']);
+   assert.match(get('week-stories').textContent,/INTEL sample/);
+   get('story-hour').value='166';get('story-hour').events.input();
+   assert.match(get('week-stories').textContent,/No current story sample/);
+   get('story-hour').value='167';get('story-hour').events.input();
+   get('workspace-intel').hidden=true;
+   expectedStory={start,end,flows:0,names:0,changes:0,gaps:1};
+ }
  assert.equal(weekly.disabled,false);
  await click('week-save');
  assert.equal(downloads[3],'megalodon-intel-2026-12-16.json');
@@ -105,7 +130,7 @@ const {code}=JSON.parse(fs.readFileSync(0,'utf8'));
  assert.equal(totals.schema,'megalodon-weekly-intel-v1');
  assert.equal(totals.through,'2026-12-16T12:00:00.000Z');
  assert.equal(totals.returned,1);
- assert.deepEqual(totals.storySample,story);
+ assert.deepEqual(totals.storySample,expectedStory);
  assert.ok(!JSON.stringify(totals).includes(privateTag));
  assert.ok(!Object.hasOwn(totals,'packet_records'));
  feed(null);

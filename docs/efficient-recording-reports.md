@@ -25,9 +25,11 @@ messages from the current reader, so zero messages cannot prove full coverage.
 Learning can be paused even when there are saved reviews.
 
 **Save totals · JSON** downloads `megalodon-intel-YYYY-MM-DD.json`. Each
-empty day has a null count. Optional story totals have their own rolling
-window of 168 hour buckets including the current partial hour. They can be
-absent if Stories is unavailable, replay is active or the sample has expired.
+empty day has a null count. On builds with **INTEL → Stories**, open the
+latest view there to include a sample. It covers 168 hourly buckets including
+the current partial hour. Reports makes no extra request for these counts.
+Without Stories, during replay or after expiry, **No current story sample**
+means the file contains `storySample: null`. That does not mean zero activity.
 The review snapshot expires after five minutes or at UTC midnight, whichever
 comes first. The optional story sample expires five minutes after its own
 end time. A failed review read disables the weekly download. These limits

@@ -13,7 +13,18 @@ from megalodon.dashboard_reports import REPORTS_JS
 def test_cached_report_workflow_behavior():
     if not shutil.which('node'):
         pytest.skip('Node unavailable')
-    result = subprocess.run([shutil.which('node'), str(Path(__file__).with_name('reports_browser.cjs'))], input=json.dumps({'code': REPORTS_JS}), text=True, capture_output=True, timeout=15)
+    from megalodon import dashboard_intelligence
+
+    # Exercise the actual producer when the optional INTEL Stories view is assembled.
+    stories = getattr(dashboard_intelligence, 'STORIES_JS', '')
+    assert bool(stories) == ('id="ki-stories"' in INDEX_HTML)
+    if stories:
+        assert stories in DASHBOARD_JS
+    result = subprocess.run(
+        [shutil.which('node'), str(Path(__file__).with_name('reports_browser.cjs'))],
+        input=json.dumps({'code': REPORTS_JS, 'stories': stories}),
+        text=True, capture_output=True, timeout=15,
+    )
     assert result.returncode == 0, result.stderr
 
 
