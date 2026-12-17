@@ -420,6 +420,12 @@ def check(manifest=DEFAULT_MANIFEST, *, root=None):
     elif not state['complete'] or not old.get('complete'):
         gaps.append('the current or recorded event log is incomplete: the replay is not compared with the baseline')
     else:
+        missing = sorted(set(old['replay']) - set(state['replay']))
+        if missing:
+            gaps.append(f"the baseline holds the {', '.join(missing)} bank{'s' if len(missing) > 1 else ''} and the "
+                        'current replay does not: those registers were not compared')
+        if not set(old['replay']) & set(state['replay']):
+            gaps.append('no bank is in both the baseline and the current replay: nothing was compared')
         for bank in sorted(set(state['replay']) & set(old['replay'])):
             for pcr in sorted(FIRMWARE_PCRS):
                 before, now = old['replay'][bank].get(str(pcr)), state['replay'][bank].get(str(pcr))

@@ -232,3 +232,19 @@ def test_a_relative_cert_argument_is_read_from_the_working_folder(root, tmp_path
     monkeypatch.chdir(tmp_path)
     [item] = by(ci.inventory(str(root), certificates=['leaf.der'], now=NOW), component='given with --cert')
     assert item['source'] == str(tmp_path / 'leaf.der') and item['algorithm'] == 'ECDSA P-256'
+
+
+def test_a_newer_certification_by_another_key_keeps_the_self_signed_expiry():
+    ring = pgp_keyring(expires_after=86400 * 365)
+    later = int(datetime(2025, 6, 1, tzinfo=timezone.utc).timestamp())
+    hashed = bytes([5, 2]) + struct.pack('>I', later)
+    other = bytes([9, 16]) + bytes.fromhex('0123456789ABCDEF')
+    certification = bytes([4, 0x10, 1, 8]) + struct.pack('>H', len(hashed)) + hashed + \
+        struct.pack('>H', len(other)) + other + bytes(2)
+    [key] = ci.openpgp_keys(ring + pgp_packet(2, certification))
+    assert key['expires'] is not None and key['expires'].year == 2026
+    own = bytes([9, 16]) + bytes.fromhex(key['fingerprint'][-16:])
+    renewal = bytes([4, 0x13, 1, 8]) + struct.pack('>H', len(hashed)) + hashed + \
+        struct.pack('>H', len(own)) + own + bytes(2)
+    [renewed] = ci.openpgp_keys(ring + pgp_packet(2, renewal))
+    assert renewed['expires'] is None

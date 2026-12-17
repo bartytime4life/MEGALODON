@@ -36,6 +36,8 @@ RANSOMWARE_URL = 'https://api.ransomware.live/v2/recentvictims'
 EUREPOC_URL = 'https://zenodo.org/records/14965395/files/eurepoc_global_dataset_1_3.csv?download=1'
 # FIRST's daily EPSS scores (megalodon/epss.py), fetched only by `megalodon epss update`.
 EPSS_URL = 'https://epss.empiricalsecurity.com/epss_scores-current.csv.gz'
+# FIRST serves the current file as a redirect to the dated daily file on the same host.
+EPSS_DAILY = re.compile(r'https://epss\.empiricalsecurity\.com/epss_scores-20[0-9]{2}-[01][0-9]-[0-3][0-9]\.csv\.gz')
 KEV_CVE_ID = re.compile(r'CVE-[0-9]{4}-[0-9]{4,8}')
 LICENSE_URLS = {
     'attack': RAW+'mitre-attack/attack-stix-data/master/LICENSE.txt',
@@ -79,12 +81,23 @@ def text_value(value):
 def approved_url(url):
     fixed = {s['url'] for k, s in SOURCES.items() if k != 'owasp'}
     return (url in fixed or url in LICENSE_URLS.values() or url in (RANSOMWARE_URL, EUREPOC_URL, EPSS_URL) or url in {OWASP + f + '.md' for f in OWASP_FILES}
-            or re.fullmatch(re.escape(ATLAS)+r'ATLAS-20[0-9]{2}\.(?:0[1-9]|1[0-2])\.yaml', url) is not None)
+            or re.fullmatch(re.escape(ATLAS)+r'ATLAS-20[0-9]{2}\.(?:0[1-9]|1[0-2])\.yaml', url) is not None
+            or EPSS_DAILY.fullmatch(url) is not None)
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
+
+
+class EpssRedirect(urllib.request.HTTPRedirectHandler):
+    """One hop, and only from FIRST's current-scores address to a dated daily file on the same host."""
+    max_redirections = 1
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if req.full_url != EPSS_URL or not EPSS_DAILY.fullmatch(newurl):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _fetch(url, limit, etag=None, *, stop=None):
@@ -94,7 +107,8 @@ def _fetch(url, limit, etag=None, *, stop=None):
     headers = {'User-Agent': 'MEGALODON-public-reference/1', 'Accept-Encoding': 'identity'}
     if isinstance(etag, str) and len(etag) <= 256 and etag.isprintable():
         headers['If-None-Match'] = etag
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
+                                         EpssRedirect() if url == EPSS_URL else NoRedirect())
     try:
         response = opener.open(urllib.request.Request(url, headers=headers), timeout=15)
     except urllib.error.HTTPError as exc:

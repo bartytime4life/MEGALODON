@@ -16,7 +16,9 @@ megalodon timeline show INCIDENT # events recorded in an uncertain interval are 
 * **Which daemon keeps the clock, and its source.** chrony through
   `chronyc -n -c tracking` (a read-only query: source, stratum, offset, leap
   status); systemd-timesyncd through its `/run/systemd/timesync/synchronized`
-  flag and the `NTP=` and `FallbackNTP=` servers in `timesyncd.conf`; ntpd is
+  flag and the `NTP=` and `FallbackNTP=` servers in `timesyncd.conf` and its
+  drop-ins, merged as systemd does (drop-ins sorted by name across `/etc`,
+  `/run`, `/usr/local/lib` and `/usr/lib`, an empty value resets); ntpd is
   named only.
 * **Steps.** The wall clock is compared with `CLOCK_BOOTTIME`, which counts
   time since boot, including suspend, and cannot be set. Between two checks of

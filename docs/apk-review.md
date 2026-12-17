@@ -38,7 +38,10 @@ target SDK: before SDK 31 a component with an intent filter is exported when
 nothing says otherwise, and before SDK 17 so is a provider. A component with
 no `android:permission` of its own takes the application's, and an explicit
 empty value removes it. A provider's `readPermission` and `writePermission`
-each override that for one direction, so each direction is judged apart.
+each override that for one direction, so each direction is judged apart. A
+component switched off by its own or the application's `android:enabled="false"`
+is listed with `enabled: false` but is not a finding; an unresolved
+`android:enabled` reference is a gap.
 
 ## Gaps, never passes
 

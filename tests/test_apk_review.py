@@ -287,3 +287,22 @@ def test_the_command_line_exits_1_on_findings_and_2_on_a_bad_file(tmp_path, caps
         cli.entry(['apk', 'check', str(risky), str(tmp_path / 'junk.apk')])
     captured = capsys.readouterr()
     assert done.value.code == 2 and 'not a readable APK' in captured.err and len(json.loads(captured.out)) == 1
+
+
+@pytest.mark.parametrize('application, component', [([('enabled', False)], []), ([], [('enabled', False)])])
+def test_a_disabled_component_is_listed_but_not_found_open(tmp_path, application, component):
+    apk = write_apk(tmp_path / 'off.apk', manifest(application=[('allowBackup', False)] + application, components=[
+        ('service', [('name', '.Off'), ('exported', True)] + component, False)]), v1=RELEASE_CERT)
+    result = ar.check(apk)
+    assert result['findings'] == []
+    assert result['components'] == [dict(kind='service', name='.Off', exported=True, implicit=False, enabled=False,
+                                          permission=None)]
+
+
+def test_an_unresolved_enabled_switch_is_a_gap_and_still_found(tmp_path):
+    apk = write_apk(tmp_path / 'ref.apk', manifest(application=[('allowBackup', False)], components=[
+        ('service', [('name', '.Maybe'), ('exported', True), ('enabled', ('reference', 0x7f050002))], False)]),
+        v1=RELEASE_CERT)
+    result = ar.check(apk)
+    assert rules(result) == [('APK_EXPORTED_SERVICE', 'MEDIUM')]
+    assert any('.Maybe: android:enabled is a resource reference' in g for g in result['gaps'])

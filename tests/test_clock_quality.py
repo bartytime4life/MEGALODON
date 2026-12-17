@@ -147,3 +147,18 @@ def test_a_clock_check_with_its_own_files_leaves_the_machine_record_alone(tmp_pa
     with pytest.raises(SystemExit):
         cli.entry(['clock', 'check', '--state', str(tmp_path / 's.json'), '--log', str(tmp_path / 'l.jsonl')])
     assert not (tmp_path / 'results/clock.json').exists()
+
+
+def test_timesyncd_drop_ins_merge_in_file_name_order_across_folders(tmp_path):
+    vendor = tmp_path / 'usr/lib/systemd/timesyncd.conf.d'
+    local = tmp_path / 'etc/systemd/timesyncd.conf.d'
+    vendor.mkdir(parents=True)
+    local.mkdir(parents=True)
+    (tmp_path / 'etc/systemd/timesyncd.conf').write_text('[Time]\nNTP=main.test\n')
+    (vendor / '10-vendor.conf').write_text('[Time]\nNTP=vendor.test\n')
+    (local / '90-local.conf').write_text('[Time]\nNTP=\nNTP=local.test\n')
+    (vendor / '50-masked.conf').write_text('[Time]\nFallbackNTP=hidden.test\n')
+    (local / '50-masked.conf').write_text('[Time]\nFallbackNTP=shown.test\n')
+    assert cq.timesyncd_servers(str(tmp_path)) == dict(ntp=['local.test'], fallback=['shown.test'])
+    (local / '90-local.conf').write_text('[Time]\nNTP=extra.test\n')
+    assert cq.timesyncd_servers(str(tmp_path))['ntp'] == ['main.test', 'vendor.test', 'extra.test']
