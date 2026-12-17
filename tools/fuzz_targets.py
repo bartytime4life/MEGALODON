@@ -1,0 +1,290 @@
+"""The parsers tools/parser_fuzz.py fuzzes: what each is given, what it may raise, and synthetic seeds.
+
+A target's `allowed` errors are the ones its caller turns into a gap or a refusal; anything else ends a check.
+Every seed is assembled here from synthetic values: no real APK, key, certificate, log or event log is used.
+"""
+from __future__ import annotations
+
+import base64
+import gzip
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from megalodon import apk_review, crypto_inventory, domain_signals, epss, incident_atlas  # noqa: E402
+from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
+from megalodon import web_exposure  # noqa: E402
+
+from parser_fuzz import Target  # noqa: E402
+
+_SCRATCH = tempfile.mkdtemp(prefix='megalodon-fuzz-')
+os.chmod(_SCRATCH, 0o700)
+
+
+def _scratch(name: str, data: bytes) -> Path:
+    path = Path(_SCRATCH) / name
+    path.write_bytes(data)
+    return path
+
+
+# ------------------------------------------------------------------ TPM event log
+
+def _tpm_seeds():
+    spec = measured_boot.SPEC_ID + struct.pack('<IBBBBI', 0, 0, 2, 0, 2, 2) + struct.pack('<HHHH', 4, 20, 11, 32) + b'\0'
+    log = struct.pack('<II', 0, measured_boot.EV_NO_ACTION) + bytes(20) + struct.pack('<I', len(spec)) + spec
+    for pcr, kind, data in ((0, 8, b'firmware'), (7, 0x80000001, b'SecureBoot=1'), (4, 0x80000003, b'shim')):
+        log += struct.pack('<III', pcr, kind, 2) + struct.pack('<H', 4) + hashlib.sha1(data).digest()
+        log += struct.pack('<H', 11) + hashlib.sha256(data).digest() + struct.pack('<I', len(data)) + data
+    old = b''.join(struct.pack('<II', pcr, 8) + hashlib.sha1(d).digest() + struct.pack('<I', len(d)) + d
+                   for pcr, d in ((0, b'bios'), (4, b'loader')))
+    return [log, old]
+
+
+def _tpm(data):
+    parsed = measured_boot.parse(data)
+    measured_boot.replay(parsed)
+
+
+# ------------------------------------------------------------------ binary AndroidManifest.xml
+
+def _axml(elements):
+    """A UTF-16 string pool, a resource map and start/end element chunks."""
+    strings, ids = [], []
+
+    def index(text):
+        if text not in strings:
+            strings.append(text)
+        return strings.index(text)
+
+    names = {v: k for k, v in apk_review.ATTRIBUTE_IDS.items()}
+    for _tag, attributes in elements:
+        for name, _value in attributes:
+            if name in names and name not in ids:
+                ids.append(name)
+    for name in ids:
+        index(name)
+    ns = index(apk_review.ANDROID_NS)
+    chunks = b''
+    for tag, attributes in elements:
+        body = b''
+        for name, value in attributes:
+            key = ids.index(name) if name in ids else index(name)
+            if isinstance(value, bool):
+                raw, vtype, data = 0xFFFFFFFF, 0x12, 0xFFFFFFFF if value else 0
+            elif isinstance(value, int):
+                raw, vtype, data = 0xFFFFFFFF, 0x10, value
+            else:
+                raw = index(value)
+                vtype, data = 0x03, raw
+            body += struct.pack('<IIIHBBI', ns, key, raw, 8, 0, vtype, data)
+        head = struct.pack('<IIHHHHHH', 0xFFFFFFFF, index(tag), 20, 20, len(attributes), 0, 0, 0)
+        chunks += struct.pack('<HHIII', 0x0102, 16, 16 + len(head) + len(body), 1, 0xFFFFFFFF) + head + body
+    for tag, _ in reversed(elements):
+        chunks += struct.pack('<HHIIIII', 0x0103, 16, 24, 1, 0xFFFFFFFF, 0xFFFFFFFF, index(tag))
+    encoded, offsets = b'', []
+    for text in strings:
+        offsets.append(len(encoded))
+        encoded += struct.pack('<H', len(text)) + text.encode('utf-16-le') + b'\0\0'
+    encoded += b'\0' * (-len(encoded) % 4)
+    header = 28 + 4 * len(offsets)
+    pool = struct.pack('<HHIIIIII', 1, 28, header + len(encoded), len(offsets), 0, 0, header, 0)
+    pool += struct.pack(f'<{len(offsets)}I', *offsets) + encoded
+    resources = struct.pack('<HHI', 0x0180, 8, 8 + 4 * len(ids)) + b''.join(struct.pack('<I', names[n]) for n in ids)
+    body = pool + resources + chunks
+    return struct.pack('<HHI', 3, 8, 8 + len(body)) + body
+
+
+def _manifest_seeds():
+    return [
+        _axml([('manifest', [('package', 'test.example.fuzz'), ('versionCode', 3)]),
+               ('uses-sdk', [('minSdkVersion', 24), ('targetSdkVersion', 33)]),
+               ('application', [('debuggable', True), ('allowBackup', False)]),
+               ('provider', [('name', '.Data'), ('exported', True), ('authorities', 'test.example.fuzz')])]),
+        _axml([('manifest', [('package', 'test.example.small')])]),
+    ]
+
+
+def _apk_seeds():
+    out = []
+    for manifest in _manifest_seeds():
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w') as archive:
+            archive.writestr('AndroidManifest.xml', manifest)
+            archive.writestr('META-INF/CERT.RSA', apk_review.DEBUG_SUBJECT)
+        out.append(buffer.getvalue())
+    return out
+
+
+def _apk_file(data):
+    apk_review.check(_scratch('fuzz.apk', data))
+
+
+# ------------------------------------------------------------------ X.509, OpenSSH and OpenPGP
+
+def _der(tag, body):
+    size = len(body)
+    if size < 128:
+        return bytes([tag, size]) + body
+    width = (size.bit_length() + 7) // 8
+    return bytes([tag, 0x80 | width]) + size.to_bytes(width, 'big') + body
+
+
+def _certificate_seeds():
+    rsa = bytes.fromhex('2a864886f70d010101')
+    ec, p256 = bytes.fromhex('2a8648ce3d0201'), bytes.fromhex('2a8648ce3d030107')
+    public = _der(0x30, _der(0x02, b'\0' + ((1 << 1023) | 1).to_bytes(128, 'big')) + _der(0x02, b'\x01\x00\x01'))
+    keys = (_der(0x30, _der(0x30, _der(0x06, rsa) + b'\x05\x00') + _der(0x03, b'\0' + public)),
+            _der(0x30, _der(0x30, _der(0x06, ec) + _der(0x06, p256)) + _der(0x03, b'\0\x04' + bytes(64))))
+    out = []
+    for spki in keys:
+        name = _der(0x30, _der(0x31, _der(0x30, _der(0x06, b'\x55\x04\x03') + _der(0x0C, b'fuzz.example.test'))))
+        validity = _der(0x30, _der(0x17, b'260101000000Z') + _der(0x18, b'20351231235959Z'))
+        algorithm = _der(0x30, _der(0x06, bytes.fromhex('2a864886f70d01010b')) + b'\x05\x00')
+        tbs = _der(0x30, _der(0xA0, _der(0x02, b'\x02')) + _der(0x02, b'\x01') + algorithm + name + validity + name
+                   + spki)
+        out.append(_der(0x30, tbs + algorithm + _der(0x03, b'\0' + bytes(16))))
+    return out
+
+
+def _ssh_string(value):
+    return struct.pack('>I', len(value)) + value
+
+
+def _ssh_seeds():
+    rsa = _ssh_string(b'ssh-rsa') + _ssh_string(b'\x01\x00\x01') + _ssh_string(b'\0' + bytes([0x80]) + bytes(255))
+    ed = _ssh_string(b'ssh-ed25519') + _ssh_string(bytes(32))
+    return [f'{kind} {base64.b64encode(blob).decode()} fuzz@example.test'.encode()
+            for kind, blob in (('ssh-rsa', rsa), ('ssh-ed25519', ed))]
+
+
+def _ssh(data):
+    crypto_inventory.ssh_public_key(data.decode('utf-8', 'replace'))
+
+
+def _openpgp_seeds():
+    key = bytes([4]) + struct.pack('>I', 1_700_000_000) + bytes([1]) + struct.pack('>H', 2048) + bytes(256)
+    key += struct.pack('>H', 17) + b'\x01\x00\x01'
+    uid = b'Fuzz Signing Key <fuzz@example.test>'
+    hashed = bytes([5, 2]) + struct.pack('>I', 1_700_000_100) + bytes([5, 9]) + struct.pack('>I', 86_400 * 365)
+    signature = bytes([4, 0x13, 1, 8]) + struct.pack('>H', len(hashed)) + hashed + struct.pack('>H', 10)
+    signature += bytes([9, 16]) + bytes(8) + bytes(2)
+
+    def packet(tag, body):
+        return bytes([0xC0 | tag, 255]) + struct.pack('>I', len(body)) + body
+
+    binary = packet(6, key) + packet(13, uid) + packet(2, signature) + packet(14, key)
+    armored = (b'-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n' + base64.encodebytes(binary)
+               + b'-----END PGP PUBLIC KEY BLOCK-----\n')
+    return [binary, armored]
+
+
+# ------------------------------------------------------------------ logins and the journal
+
+def _wtmp_seeds():
+    record = struct.pack(login_watch.UTMP_FORMAT, 7, 4242, b'pts/0', b'ts/0', b'fuzzer', b'192.0.2.10', 0, 0, 0,
+                         1_765_000_000, 0, bytes([192, 0, 2, 10]) + bytes(12))
+    boot = struct.pack(login_watch.UTMP_FORMAT, 2, 0, b'~', b'~~', b'reboot', b'6.8.0', 0, 0, 0, 1_764_999_000, 0,
+                       bytes(16))
+    return [boot + record, record * 3]
+
+
+def _wtmp(data):
+    login_watch.events_from_wtmp(_scratch('wtmp', data))
+
+
+def _auth_seeds():
+    return [b'2026-12-17T06:00:01+00:00 host sshd[101]: Accepted publickey for fuzzer from 192.0.2.10 port 50000 ssh2: '
+            b'ED25519 SHA256:AAAA\n'
+            b'2026-12-17T06:00:05+00:00 host sudo:   fuzzer : TTY=pts/0 ; PWD=/home/fuzzer ; USER=root ; '
+            b'COMMAND=/usr/bin/true\n'
+            b'Dec 17 06:00:09 host sshd[102]: Failed password for invalid user admin from 198.51.100.7 port 4 ssh2\n']
+
+
+def _auth(data):
+    login_watch.events_from_lines(data.decode('utf-8', 'replace').splitlines())
+
+
+def _journal_seeds():
+    header = bytearray(journal_integrity.MIN_HEADER)
+    header[:8] = journal_integrity.SIGNATURE
+    struct.pack_into('<QQ', header, 88, journal_integrity.MIN_HEADER, 4096)
+    return [bytes(header)]
+
+
+# ------------------------------------------------------------------ names
+
+def _names_seeds():
+    return [b'www.example.co.uk', b'xk2j9fq0zr7lm3pt8b.example.com', b'a.b.c.d.e.f.example.org', b'*.test.']
+
+
+def _names(data):
+    """What the network detector does with a captured query name or SNI: capture admits it through
+    parse_dns_name (or drops it), and the detector's DGA and churn rules then must not fail on it."""
+    name = validation.parse_dns_name(data.decode('ascii', 'replace'))
+    domain_signals.assess(name)
+    public_suffix.registrable_domain(name)
+
+
+# ------------------------------------------------------------------ downloaded feeds and recordings
+
+def _epss_seeds():
+    text = ('#model_version:v2025.03.14,score_date:2026-12-16T00:00:00Z\ncve,epss,percentile\n'
+            'CVE-2024-0001,0.00043,0.12\nCVE-2024-3094,0.84,0.99\n').encode()
+    return [text, gzip.compress(text, mtime=0)]
+
+
+def _ransomware_seeds():
+    rows = [dict(victim='Example Clinic', group='fuzzgroup', country='GB', discovered='2026-12-15 10:00:00.000000',
+                 attackdate='2026-12-14', activity='Healthcare'),
+            dict(victim='Example Mill', group='othergroup', country='', discovered='2026-12-16')]
+    return [json.dumps(rows).encode()]
+
+
+def _eurepoc_seeds():
+    header = ('incident_id,name,start_date,incident_type,receiver_country_alpha_2_code,receiver_category,'
+              'initiator_country\n')
+    return [(header + '101,Example outage,15.12.2026,Disruption,DE,Critical infrastructure,Unknown\n'
+             '102,"Example, leak",01.11.2026,Data theft,"FR,BE",State institutions,Unknown\n').encode('utf-8-sig')]
+
+
+def _har_seeds():
+    entry = dict(request=dict(method='GET', url='https://app.example.test/api/users/42?token=abc', headers=[
+        dict(name='Authorization', value='Bearer eyJhbGciOiJub25lIn0.e30.')]),
+        response=dict(status=200, headers=[dict(name='Access-Control-Allow-Origin', value='*')],
+                      content=dict(mimeType='application/json', text='{"id":42,"email":"a@example.test"}')))
+    return [json.dumps(dict(log=dict(entries=[entry, dict(entry, response=dict(status=403))]))).encode()]
+
+
+def _har(data):
+    web_exposure.review(web_exposure.read_har(_scratch('fuzz.har', data)), ['app.example.test'])
+
+
+TARGETS = {t.name: t for t in (
+    Target('tpm-event-log', _tpm, (), _tpm_seeds, 'parse() keeps what it read and names the error itself.'),
+    Target('apk-manifest', apk_review.parse_manifest, (apk_review.ApkError,), _manifest_seeds),
+    Target('apk-file', _apk_file, (apk_review.ApkError,), _apk_seeds, 'The whole `megalodon apk check`.'),
+    Target('x509', crypto_inventory.certificate, (ValueError, IndexError, UnicodeDecodeError), _certificate_seeds,
+           'Errors certificate_items() turns into a gap.'),
+    Target('ssh-key', _ssh, (ValueError,), _ssh_seeds),
+    Target('openpgp', crypto_inventory.openpgp_keys, (ValueError,), _openpgp_seeds),
+    Target('wtmp', _wtmp, (login_watch.LoginError,), _wtmp_seeds),
+    Target('auth-log', _auth, (), _auth_seeds),
+    Target('journal-header', journal_integrity.header, (), _journal_seeds),
+    Target('epss-scores', epss.parse, (epss.EpssError,), _epss_seeds, 'A downloaded or imported daily scores file.'),
+    Target('ransomware-live', incident_atlas.parse_ransomware, (ValueError,), _ransomware_seeds,
+           'A downloaded recent-victims list.'),
+    Target('eurepoc-csv', incident_atlas.parse_eurepoc, (ValueError,), _eurepoc_seeds, 'A downloaded incident CSV.'),
+    Target('har', _har, (web_exposure.ExposureError,), _har_seeds, 'What `megalodon web-exposure` catches.'),
+    Target('domain-name', _names, (validation.ValidationError,), _names_seeds,
+           'Names capture admits must pass the DGA and churn rules.'),
+)}

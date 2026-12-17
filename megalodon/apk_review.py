@@ -157,6 +157,11 @@ def parse_manifest(data):
                 if len(elements) >= MAX_ELEMENTS:
                     raise ApkError(f'the manifest has more than {MAX_ELEMENTS} elements')
                 _ns, name, attr_start, attr_size, attr_count = struct.unpack_from('<IIHHH', data, at + 16)
+                # Each attribute is 20 bytes and every one lies inside its element's chunk. Without this, a
+                # 36-byte element claiming 65,535 zero-width attributes made the loop below re-read one record
+                # 65,535 times: a few KiB of manifest held the check for seconds, 8 MiB for over half an hour.
+                if attr_count and (attr_size < 20 or 16 + attr_start + attr_count * attr_size > chunk):
+                    raise ApkError('a manifest element claims attributes outside itself')
                 attributes = {}
                 for index in range(attr_count):
                     base = at + 16 + attr_start + index * attr_size
@@ -235,7 +240,9 @@ def _member(archive, member):
     """One archive member's bytes; a damaged member is an ApkError, never an escape from the per-file boundary."""
     try:
         return archive.read(member)
-    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) as exc:
+    # OSError: a local header offset before the start of the file. ValueError (UnicodeDecodeError among them): a
+    # member name flagged UTF-8 that is not.
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError, OSError, ValueError) as exc:
         raise ApkError(f'{member.filename} cannot be read from the archive: {exc}') from None
 
 
@@ -259,7 +266,9 @@ def check(path):
             gaps.append(f'the APK Signing Block could not be read: {exc}')
     try:
         archive = zipfile.ZipFile(path)
-    except (zipfile.BadZipFile, OSError) as exc:
+    # NotImplementedError: a central directory entry that claims a ZIP version newer than zipfile reads.
+    # ValueError (UnicodeDecodeError among them): a member name flagged UTF-8 that is not.
+    except (zipfile.BadZipFile, OSError, NotImplementedError, ValueError) as exc:
         raise ApkError(f'{path.name} is not a readable APK (ZIP) file: {exc}') from None
     with archive:
         members = archive.infolist()
