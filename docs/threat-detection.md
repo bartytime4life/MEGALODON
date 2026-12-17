@@ -203,10 +203,25 @@ When enabled:
   inside that finding's evidence. A test checks the raw database bytes for
   routine lookups.
 * **`DGA_DOMAIN`** reuses the reviewed spelling scorer in `domain_signals.py`
-  (entropy, length, digit mixing, consonant runs, hexadecimal, stacked or
-  deep labels). It fires at its `review` level: two or more signals, and not
-  under a provider that generates names by design (CloudFront, Akamai,
-  Fastly, Azure, Google user content, reverse-lookup zones).
+  (entropy, length, digit mixing, consonant runs, rare letter pairs,
+  hexadecimal, stacked or deep labels). It fires at its `review` level: two or
+  more signals, and not under a provider that generates names by design
+  (CloudFront, Akamai, Fastly, Azure, Google user content, reverse-lookup
+  zones).
+  The **rare letter pairs** signal (`unlikely_letter_pairs`) scores the
+  longest letters-only run of a label of 8 or more letters with a letter-pair
+  (bigram) Markov model. The model is learned, with add-one smoothing, from the
+  labels of the bundled public suffix list (MPL 2.0, about 5,400 distinct words
+  of 4 or more letters), so no extra data ships. A label whose mean log2
+  probability per pair is below -5.0 bits carries the signal. Trained on half
+  of those words and scored on the other half, that threshold marked 0.7% of
+  real labels of 8 or more letters and 93% of random ones. With it, random
+  8 to 11 letter names reach `review` about 37% of the time (none did before,
+  since they rarely had two signals), and 12 to 20 letter names about 79%
+  (32% before). The suffix list is a stand-in for real site names: names in
+  languages it barely covers (Polish or Ukrainian place names, for example)
+  and brands like `duckduckgo` carry the signal too, which on its own only
+  makes a note. Dictionary-word generators are not caught.
 * **`DNS_TUNNEL_CHURN`** counts distinct subdomains per (host, registrable
   domain), the pattern used by iodine and dnscat2 and by DNS exfiltration.
   Boundaries use the [packaged Public Suffix List](public-suffix-boundaries.md),
