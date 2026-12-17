@@ -45,8 +45,13 @@ def test_reports_and_configuration_are_in_their_own_workspaces():
                 if self.stack[i][0]==tag: del self.stack[i:];break
     p=Parse();p.feed(INDEX_HTML)
     assert not [id for id,count in Counter(p.ids).items() if count>1]
-    for id in ['reports-create','reports-save','reports-print','reports-document']:
+    for id in ['reports-create','reports-save','reports-summary','reports-print','reports-document']:
         assert [a['id'] for _,a in p.parents[id] if a.get('role')=='tabpanel']==['workspace-reports']
+    assert 'id="reports-summary" disabled' in INDEX_HTML
+    assert 'aria-describedby="reports-summary-preview reports-summary-limit"' in INDEX_HTML
+    assert 'Keep full reports private' in INDEX_HTML
+    assert 'href="#reports-summary-box"' in INDEX_HTML
+    assert 'id="reports-summary-box" tabindex="-1"' in INDEX_HTML
     assert 'hud-export-title' not in p.ids
     assert 'downloadHudExport' not in DASHBOARD_JS
     for id in ['apps-connections-title','apps-setup-cards','storage-disk-title']:
