@@ -84,7 +84,7 @@ SETUP_HTML = """
         <p id="account-launch-feedback" role="status" aria-live="polite">A new session will require your saved password, or show a random password in its terminal.</p>
       </section>
       <details class="setup-launch-help">
-        <summary>Reopen or stop MEGALODON</summary>
+        <summary id="setup-reopen">Reopen or stop MEGALODON</summary>
         <p id="setup-launch-intro">Reading the launch method for this HUD…</p>
         <code id="setup-reopen-command">Launch command unavailable</code>
         <button id="setup-reopen-copy" type="button" disabled>Copy reopen command</button>

@@ -14,6 +14,7 @@ from .dashboard_integrations import APPS_SETUP_HTML, APPS_SETUP_JS
 from .dashboard_operations import OPERATIONS_CSS, OPERATIONS_JS, compose_operations
 from .dashboard_workflows import WORKFLOWS_CSS, WORKFLOWS_JS, compose_workflows, local_workflow_script
 from .dashboard_lenses import LENSES_CSS, LENSES_JS, compose_lenses
+from .dashboard_help import HELP_JS
 from .dashboard_horizon import HORIZON_CSS, HORIZON_HTML, HORIZON_JS
 from .dashboard_live_globe import LIVE_GLOBE_CSS, LIVE_GLOBE_JS, compose_live_globe
 from .dashboard_support_config import SUPPORT_CONFIG_HTML, SUPPORT_CONFIG_CSS, SUPPORT_CONFIG_JS, local_support_help, local_support_script
@@ -2271,6 +2272,7 @@ INDEX_HTML = INDEX_HTML.replace(
     '<button type="button" class="hz-apps" id="hz-apps-toggle" aria-expanded="false" '
     'aria-controls="app-rail">Apps</button><nav class="app-rail"', 1)
 DASHBOARD_CSS += FILE_INSPECTION_CSS + SETTINGS_CSS + MAP_CSS + KNOWLEDGE_CSS + HOST_PROTECTION_CSS + SECURITY_LAB_CSS + MATRIX_CSS + POLISH_CSS + FINDINGS_CSS + HORIZON_CSS + LENSES_CSS + VISUAL_CONTROLS_CSS
+DASHBOARD_JS += HELP_JS
 DASHBOARD_JS += REFERENCE_CONTRACT_JS + LIFECYCLE_JS + READINESS_JS + CONTROLS_JS + SETUP_JS + INTEGRATIONS_JS + ROOM_JS + GLOBE_JS + APP_VIEWER_JS + AI_JS + ACTION_JS + TELEMETRY_CONNECTIONS_JS + INVENTORY_JS + CLAMAV_JS + OSQUERY_JS + COMPANION_JS + HOST_TELEMETRY_JS + SUPPORT_APPS_JS + SUPPORT_CONFIG_JS + LENSES_JS + HORIZON_JS + LIVE_GLOBE_JS + WORKFLOWS_JS + OPERATIONS_JS + NETWORK_JS + STORAGE_JS + APPS_SETUP_JS + REPORTS_JS + KNOWLEDGE_JS + INVESTIGATION_JS + MAP_JS + POLISH_JS + SETTINGS_JS + VISUAL_CONTROLS_JS + CAUTION_JS + FINDINGS_JS + FILE_INSPECTION_JS + HOST_PROTECTION_JS + SECURITY_LAB_JS + MATRIX_JS + "\nbootstrap();\n"
 
 DASHBOARD_JS = local_support_script(local_workflow_script(DASHBOARD_JS))

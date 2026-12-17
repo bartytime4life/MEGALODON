@@ -220,6 +220,10 @@ def test_help_routes_common_tasks_to_existing_gui_controls_and_keeps_commands_ad
                 f"Help route must move keyboard focus to its destination: {href}")
     for item in help_elements:
         if item['tag'] in {'button', 'form'}:
+            if item["attrs"].get("id") == "help-search-go":
+                assert item["tag"] == "button" and item["attrs"].get("type") == "button"
+                assert "disabled" in item["attrs"], "Empty search must not start a lookup"
+                continue
             assert item['tag']=='button' and item['attrs'].get('type')=='button'
             assert 'data-lab-example' in item['attrs'], 'Help never starts a host workflow'
             assert any('security-lab' in a['attrs'].get('class','').split() for a in item['ancestors'])
