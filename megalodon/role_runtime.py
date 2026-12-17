@@ -24,8 +24,17 @@ def ask(use, subject, roles, settings) -> dict:
             role, adapter=settings.provider, model=choice["model"], model_digest=choice["model_digest"],
             prompt_version=role_uses.PROMPT_VERSION, use_schema=role_uses.SCHEMA)
 
+    observation = ai_provider.GenerationObservation()
+
     def generate(choice, prompt):
         chosen = replace(settings, model=choice["model"], model_digest=choice["model_digest"], keep_warm=False)
-        return ai_provider.generate(chosen, prompt, max_tokens=MAX_TOKENS)
+        return ai_provider.generate(chosen, prompt, max_tokens=MAX_TOKENS, observation=observation)
 
-    return role_uses.answer(use, subject, roles, generate=generate, admit=admit)
+    result = role_uses.answer(use, subject, roles, generate=generate, admit=admit)
+    receipt = result["activity_receipt"]
+    if receipt["generation_attempted"]:
+        receipt.update(request_sent=observation.request_sent,
+                       communication_confirmed=observation.communication_confirmed,
+                       response_received=observation.response_received)
+        result["provider_request_performed"] = observation.request_sent
+    return result

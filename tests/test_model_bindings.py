@@ -103,7 +103,7 @@ def test_every_call_must_match_its_binding(monkeypatch):
             (dict(model="qwen2.5:14b"), "BINDING_MODEL_MISMATCH"),
             (dict(model_digest="c" * 64), "BINDING_DIGEST_MISMATCH"),
             (dict(prompt_version="MEGALODON_ROLE_USE_V2"), "BINDING_VERSION_MISMATCH"),
-            (dict(use_schema="megalodon-role-use-v2"), "BINDING_VERSION_MISMATCH"),
+            (dict(use_schema="megalodon-role-use-v1"), "BINDING_VERSION_MISMATCH"),
             (dict(model=None), "BINDING_MODEL_MISMATCH")):
         assert model_bindings.admit("explain", **{**CALL, **change}) == reason
 

@@ -58,11 +58,12 @@ def test_unfenced_bound_call_goes_out_once_with_the_roles_model(unfenced, monkey
     result = role_runtime.ask("label", "green", SAVED, SETTINGS)
     assert result["generated"] == "Green means the process was seen."
     assert result["generated_label"] == role_uses.GENERATED_LABEL and result["reason"] is None
-    assert result["provider_request_performed"] is True and result["model"] == "qwen2.5:7b"
+    assert result["provider_request_performed"] is None and result["model"] == "qwen2.5:7b"
     (settings, prompt, options), = calls
     assert (settings.model, settings.model_digest, settings.keep_warm) == ("qwen2.5:7b", "a" * 64, False)
     assert settings.endpoint == SETTINGS.endpoint and settings.provider == "ollama"
     assert prompt == role_uses.packet("label", "green").prompt
+    assert type(options.pop("observation")) is ai_provider.GenerationObservation
     assert options == {"max_tokens": role_runtime.MAX_TOKENS}
     assert role_runtime.MAX_TOKENS <= 256
 
@@ -116,10 +117,96 @@ def test_admit_runs_before_generate_and_its_reason_stops_the_call():
     finally:
         fence.binding_failure = original
     assert order == [("admit", "explain", CHOICE)]
-    assert result["reason"] == "STOPPED" and result["provider_request_performed"] is False
+    assert result["reason"] == "ADMISSION_REFUSED" and result["provider_request_performed"] is False
+    assert "STOPPED" not in json.dumps(result)
+    assert result["activity_receipt"]["role_authorized"] is False
 
 
 def test_no_part_of_the_product_calls_the_role_runtime_yet():
     for path in (ROOT / "megalodon").rglob("*.py"):
         if path.name != "role_runtime.py":
             assert "role_runtime" not in path.read_text(encoding="utf-8"), path.name
+
+
+@pytest.mark.parametrize(("stage", "sent", "confirmed", "received", "decision", "validation"), [
+    ("metadata_only", False, False, False, "ERROR", "not_run"),
+    ("interrupted_write", None, None, None, "ERROR", "not_run"),
+    ("no_headers", True, None, None, "ERROR", "not_run"),
+    ("error_status", True, True, False, "ERROR", "not_run"),
+    ("short_body", True, True, False, "ERROR", "not_run"),
+    ("invalid_envelope", True, True, True, "ERROR", "not_run"),
+    ("rejected", True, True, True, "DENY", "rejected"),
+    ("abstained", True, True, True, "ABSTAIN", "abstained"),
+    ("accepted", True, True, True, "ANSWER", "accepted"),
+])
+def test_role_receipt_follows_only_this_generation_post(unfenced, monkeypatch, stage, sent, confirmed,
+                                                        received, decision, validation):
+    """Run the real admission, request and reply paths against isolated synthetic transport."""
+    from unittest.mock import Mock
+
+    from megalodon import execution_boundary
+
+    monkeypatch.setattr(model_bindings, "BOUND", (BOUND,))
+    monkeypatch.setattr(ai_provider, "_observations", ai_provider._observations.copy())
+    monkeypatch.setattr(ai_provider, "_listener_admitted", lambda *_: None)
+    monkeypatch.setattr(execution_boundary, "require_effects_allowed", lambda: None)
+    transport = ai_provider.transport
+    monkeypatch.setattr(transport, "_acquire_process_invocation_lock", lambda: None)
+    monkeypatch.setattr(transport, "_InvocationGuard", lambda *_: Mock(finish=lambda: None))
+    requests = []
+
+    class Connection:
+        def request(self, method, path, **kwargs):
+            requests.append(path)
+            self.path = path
+            if path == "/api/generate" and stage == "interrupted_write":
+                raise OSError("synthetic private detail")
+
+        def getresponse(self):
+            if self.path == "/api/generate" and stage == "no_headers":
+                raise TimeoutError
+            status = 503 if self.path == "/api/generate" and stage == "error_status" else 200
+            return Mock(status=status, getheader=lambda key, default=None:
+                        "application/json" if key == "Content-Type" else default)
+
+        def close(self):
+            pass
+
+    def body(response, connection, *args):
+        if connection.path == "/api/tags":
+            return json.dumps({"models": [dict(name=CHOICE["model"], digest=CHOICE["model_digest"])]}).encode()
+        if connection.path == "/api/show":
+            capabilities = [] if stage == "metadata_only" else ["completion"]
+            return json.dumps(dict(details=dict(format="gguf"), capabilities=capabilities)).encode()
+        if stage == "short_body":
+            raise TimeoutError
+        if stage == "invalid_envelope":
+            return b"{}"
+        reply = {"abstained": "ABSTAIN", "rejected": "CVE-2026-99999"}.get(stage, "Synthetic private note")
+        return json.dumps(dict(model=CHOICE["model"], response=reply, done=True)).encode()
+
+    monkeypatch.setattr(transport, "_LiteralLoopbackHTTPConnection", lambda *a, **k: Connection())
+    monkeypatch.setattr(transport, "_read_provider_body", body)
+    result = role_runtime.ask("label", "green", SAVED, SETTINGS)
+    assert requests == ["/api/tags", "/api/show"] + ([] if stage == "metadata_only" else ["/api/generate"])
+    receipt = result["activity_receipt"]
+    assert receipt["role_authorized"] is True and receipt["generation_attempted"] is True
+    assert receipt["request_sent"] is result["provider_request_performed"] is sent
+    assert receipt["communication_confirmed"] is confirmed and receipt["response_received"] is received
+    assert (receipt["decision"], receipt["reply_validation"]) == (decision, validation)
+    assert receipt["action_state"] == "not_attempted" and receipt["action_verified"] is False
+    assert receipt["grants_authority"] is False
+    assert result["written"] and (result["generated"] is not None) == (decision == "ANSWER")
+    for private in ("private", "green", CHOICE["model"], CHOICE["model_digest"], "CVE-2026"):
+        assert private not in json.dumps(receipt)
+
+
+def test_admission_error_never_reaches_generation_or_discloses_detail(unfenced):
+    def broken(*args):
+        raise ValueError("private data")
+
+    result = role_uses.answer("label", "green", SAVED, admit=broken, generate=lambda *_: pytest.fail("called"))
+    assert result["reason"] == "ADMISSION_FAILED" and "private" not in json.dumps(result)
+    receipt = result["activity_receipt"]
+    assert receipt["decision"] == "ERROR" and receipt["role_authorized"] is None
+    assert receipt["generation_attempted"] is False and receipt["request_sent"] is False
