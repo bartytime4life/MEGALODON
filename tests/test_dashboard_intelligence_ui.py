@@ -9,7 +9,7 @@ import pytest
 from megalodon.dashboard_intelligence import KNOWLEDGE_JS
 
 
-@pytest.mark.parametrize('scenario', ['supplier', 'supplier-kev', 'supplier-epss', 'success', 'failure', 'edited', 'repeated', 'paused', 'status-failure', 'status-overlap', 'status-malformed-knowledge', 'status-malformed-patterns', 'status-malformed-null', 'status-malformed-boolean', 'status-malformed-token', 'status-malformed-count', 'status-malformed-setting',
+@pytest.mark.parametrize('scenario', ['supplier', 'supplier-kev', 'supplier-epss', 'supplier-cve', 'success', 'failure', 'edited', 'repeated', 'paused', 'status-failure', 'status-overlap', 'status-malformed-knowledge', 'status-malformed-patterns', 'status-malformed-null', 'status-malformed-boolean', 'status-malformed-token', 'status-malformed-count', 'status-malformed-setting',
                                       'before-status', 'library-result', 'library-empty', 'library-late', 'library-error',
                                       'device-success', 'device-failure', 'device-deselected'])
 def test_reference_search_and_learning_status(scenario):
