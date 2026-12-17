@@ -93,8 +93,17 @@ process.stdin.on('end',async()=>{
     assert.match(await page.locator('#file-inspection-status').textContent(),/^Earlier report: /);
     assert.equal(await page.locator('[data-step][aria-current="step"]').getAttribute('data-step'),'inspect');
     const beforeInvalidSelections=requests.filter(r=>r.method==='POST').length;
-    for(const [name,buffer,expected]of [['oversized.bin',Buffer.alloc(67108865),/larger than 64 MiB/],['empty.bin',Buffer.alloc(0),/empty/]]){
-      await input.setInputFiles({name,mimeType:'application/octet-stream',buffer});
+    for(const [name,size,expected] of [['oversized.bin',67108865,/larger than 64 MiB/],['empty.bin',0,/empty/]]){
+      // Playwright caps transferred buffers at 50 MiB. Create the boundary files in Chrome.
+      const selectedSize=await input.evaluate((picker,{name,size})=>{
+        const selection=new DataTransfer();
+        selection.items.add(new File([new Uint8Array(size)],name,{type:'application/octet-stream'}));
+        picker.files=selection.files;
+        picker.dispatchEvent(new Event('input',{bubbles:true}));
+        picker.dispatchEvent(new Event('change',{bubbles:true}));
+        return picker.files[0].size;
+      },{name,size});
+      assert.equal(selectedSize,size);
       await page.getByRole('button',{name:'Check inspector',exact:true}).click();
       await page.waitForFunction(()=>!document.getElementById('file-inspection-check').disabled);
       assert.match(await page.locator('#file-inspection-status').textContent(),expected);
