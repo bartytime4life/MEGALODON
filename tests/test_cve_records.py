@@ -134,7 +134,7 @@ def test_lookup_caps_ids_and_downloads(tmp_path, monkeypatch):
 
 def test_refresh_refetches_only_kept_records_the_change_log_lists_as_newer(tmp_path):
     folder = tmp_path / 'cve'
-    old, new = record(), record()
+    old = record()
     store = {cve_records.record_url('CVE-2024-3400'): old, cve_records.record_url('CVE-2024-0001'): record('CVE-2024-0001')}
     cve_records.lookup(['CVE-2024-3400', 'CVE-2024-0001'], folder=folder, fetch=fetcher(store, []))
     log = [{'fetchTime': '2026-11-17T18:00:00.000Z', 'new': [],

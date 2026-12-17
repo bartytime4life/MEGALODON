@@ -482,6 +482,24 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    trust = sub.add_parser(
+        "trust", help="baseline and check trusted root certificates, browser certificate databases and certificate "
+                      "overrides")
+    trust_sub = trust.add_subparsers(dest="trust_command", required=True)
+    for name, text in (("baseline", "record the trusted roots and certificate settings; report local roots and "
+                                    "checks already off"),
+                       ("check", "report roots added, programs pointed at other bundles and certificate checks "
+                                 "turned off (exit 1 on findings)"),
+                       ("accept", "after review, record the current state")):
+        command = trust_sub.add_parser(name, help=text)
+        command.add_argument("--manifest", type=Path, help="baseline file (default ~/.config/megalodon/trust.json)")
+        if name == "baseline":
+            command.add_argument("--replace", action="store_true", help="overwrite an existing baseline")
+        if name == "check":
+            command.add_argument("--alert", action="store_true",
+                                 help="also send findings to the [alerts] destinations in the settings file")
+            command.add_argument("--config", type=Path,
+                                 help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
     packages = sub.add_parser(
         "packages", help="baseline and check package sources, signing keys and package manager hooks")
     packages_sub = packages.add_subparsers(dest="packages_command", required=True)
@@ -2554,6 +2572,40 @@ def _hardening(args: argparse.Namespace) -> int:
                                           f"{_count(len(findings), 'hardening finding')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "A protection got weaker, or a new way to root appeared.")])
+    return 1 if findings else 0
+
+
+def _trust(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import trust_store
+
+    manifest = args.manifest or Path(trust_store.DEFAULT_MANIFEST).expanduser()
+    try:
+        if args.trust_command == "baseline":
+            result = trust_store.baseline(manifest, replace=args.replace)
+        elif args.trust_command == "accept":
+            result = trust_store.accept(manifest)
+        else:
+            result = trust_store.check(manifest)
+    except (trust_store.TrustStoreError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    _keep(args, result)
+    findings = result.get("findings", [])
+    if args.trust_command == "check" and args.alert and findings:
+        from .alerts import HostNotice
+        dispatcher = _alert_dispatcher(args)
+        if dispatcher is _ALERTS_UNAVAILABLE:
+            return 2
+        if dispatcher is not None:
+            listed = "; ".join(f["detail"] for f in findings[:5])
+            dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
+                                          f"{_count(len(findings), 'trusted certificate finding')}: {listed}",
+                                          tuple(sorted({t for f in findings for t in f["techniques"]})),
+                                          "A trusted root certificate was added, or a program was pointed at another "
+                                          "certificate bundle or told not to check certificates.")])
     return 1 if findings else 0
 
 
@@ -4812,6 +4864,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _hardening(args)
     elif args.command == "packages":
         code = _packages(args)
+    elif args.command == "trust":
+        code = _trust(args)
     elif args.command == "secrets":
         code = _secrets(args)
     elif args.command == "report":

@@ -288,6 +288,7 @@ or source basis.
 | [Container watch: escapes and ways out to the host](container-watch.md) | `docs/container-watch.md` |
 | [Hardening drift: weaker protections and quiet ways to root](hardening-drift.md) | `docs/hardening-drift.md` |
 | [Package sources and signing keys: who may sign what gets installed](package-sources.md) | `docs/package-sources.md` |
+| [Trusted certificates: roots added, bundles redirected, checks turned off](trust-store.md) | `docs/trust-store.md` |
 | [Exposed secrets: keys, tokens and passwords others can read](exposed-secrets.md) | `docs/exposed-secrets.md` |
 | [Security report and account coverage](security-report.md) | `docs/security-report.md` |
 | [Incident timeline: each incident's findings, decisions and actions in order](incident-timeline.md) | `docs/incident-timeline.md` |
@@ -298,6 +299,7 @@ or source basis.
 | [Enforcement: carrying out allowed decisions, with undo](enforcement.md) | `docs/enforcement.md` |
 | [Known-vulnerable software: fixes waiting, exposed services first](known-vulnerable-software.md) | `docs/known-vulnerable-software.md` |
 | [EPSS: how likely a CVE is to be exploited](epss.md) | `docs/epss.md` |
+| [CVE records: CISA's exploitation decision points beside KEV and EPSS](cve-records.md) | `docs/cve-records.md` |
 | [Open doors: services that let anyone in with no password](open-doors.md) | `docs/open-doors.md` |
 | [Rhythm check: beacons the interval rule misses, and rhythms that went silent](rhythm-check.md) | `docs/rhythm-check.md` |
 | [APK review: Android app files checked offline](apk-review.md) | `docs/apk-review.md` |

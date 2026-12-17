@@ -232,7 +232,7 @@ class Matcher:
         for data in lists:
             ranges, exact, parents, suffixes = {4: [], 6: []}, set(), set(), set()
             for value in data['entries']:
-                if data['type'] == 'cidr' or (value[:1].isdigit() or ':' in value) and '/' in value:
+                if data['type'] == 'cidr' or ((value[:1].isdigit() or ':' in value) and '/' in value):
                     try:
                         network = ipaddress.ip_network(value, strict=False)
                     except ValueError:
@@ -274,7 +274,7 @@ class Matcher:
         if isinstance(indicator, str):
             return self._match_name(indicator.lower().rstrip('.'))
         first, last = int(indicator.network_address), int(indicator.broadcast_address)
-        for (name, _), merged, exact in zip(self.lists, self._ranges, self._exact):
+        for (name, _), merged, exact in zip(self.lists, self._ranges, self._exact, strict=True):
             starts, ends = merged[indicator.version]
             at = bisect_right(starts, first) - 1
             if at >= 0 and ends[at] >= last:
@@ -290,7 +290,7 @@ class Matcher:
         except (PublicSuffixError, ValueError):
             base = None
         labels = name.split('.')
-        for (list_name, _), exact, parents, suffixes in zip(self.lists, self._exact, self._parents, self._suffixes):
+        for (list_name, _), exact, parents, suffixes in zip(self.lists, self._exact, self._parents, self._suffixes, strict=True):
             if name in exact:
                 return list_name
             if list_name in SUFFIX_LISTS:

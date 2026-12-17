@@ -131,6 +131,9 @@ JOBS = (
         interval=3600),
     Job('boot', 'MEGALODON boot integrity check', ('boot', 'check', '--alert'), 'hourly',
         manifest='~/.config/megalodon/boot.json', baseline=('boot', 'baseline'), cron='23 * * * *', interval=3600),
+    # Trusted roots, browser certificate databases and certificate overrides: an interception root is added once.
+    Job('trust', 'MEGALODON trusted certificates check', ('trust', 'check', '--alert'), 'hourly',
+        manifest='~/.config/megalodon/trust.json', baseline=('trust', 'baseline'), cron='47 * * * *', interval=3600),
     # Each check labels the interval since the previous one, so recorded times carry the clock's quality.
     Job('clock', 'MEGALODON clock quality check', ('clock', 'check', '--alert'), '*:0/15', cron='*/15 * * * *',
         interval=900),
