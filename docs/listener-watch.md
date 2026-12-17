@@ -309,3 +309,39 @@ grouped listener records cannot supply them on their own.
 Source labels do not establish independent confirmation or causality. The
 replay leaves the snapshot rating unchanged and never writes to the incident
 ledger, contacts a model or invokes a response.
+
+### Compare AI role decisions with the timeline
+
+Run from the same checkout to review the five synthetic cases alongside
+[AI activity receipts](local-ai-integrations.md#reading-an-ai-activity-receipt).
+
+```bash
+python -IB tools/replay_workspace_exposure.py --decisions
+python -IB tools/replay_workspace_exposure.py --decisions --json
+```
+
+In **Temporary workspace share**, reference 0 shows the model contribution
+was denied under the release policy. At reference 2 the example records a
+completed request write with delivery still unknown. In **Local export with
+simultaneous changes**, an example answer passed the role checks without any
+transport observation. Neither result changes the original sharing assessment.
+
+These are **review annotations**. A receipt has no event reference, workspace
+identity or timestamp of its own. The fixture supplies the case, listener
+instance, observation reference and event type. The [reviewer](../megalodon/workspace_decisions.py)
+reconstructs the timeline and requires all four to match a retained observation.
+It lists excluded references and reasons separately, without their receipts.
+Nothing infers who caused an event or whether AI was involved.
+
+The fixed label and empty manual examples use the offline role code. The
+remaining transport and reply outcomes are constructed examples. No provider
+is contacted. A write, response headers, a complete body and an accepted reply
+are different observations. JSON preserves unknown transport as `null`.
+
+The review accepts at most eight fixture notes. It checks a closed subset of
+v1 receipt states, including the unbound refusal, absent material, generation
+failure, abstention, rejection and acceptance. Exact repeats count once.
+Conflicting notes for the same case, instance, reference and use reject the
+batch. Full answers, unknown fields, inconsistent states and claims of action
+authority are refused. There is no file import, live association or storage.
+The original `--timeline` output is unchanged.
