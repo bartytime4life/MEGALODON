@@ -9,6 +9,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
  // No previous accounting exists on the first failed read.
  failure=true;vm.runInNewContext(code,context);await settle();assert.equal(requests.length,1);
  assert.match(get('storage-compact-status').textContent,/unavailable/i);
+ assert.match(text(get('storage-categories')), /unavailable/i);
  assert.equal(get('storage-preview').disabled,true);
  failure=false;await poll();assert.equal(requests.length,2);
  assert.equal(get('storage-days').value,'14');assert.equal(get('storage-cap').value,'20');assert.equal(get('storage-preview').disabled,false);assert.match(get('storage-policy-state').textContent,/awaiting activation/);assert.equal(get('ops-storage-coverage').textContent,'2 days retained');assert.equal(get('storage-apply').disabled,true);assert.match(get('storage-estimate-state').textContent,/Provisional/);assert.equal(requests.filter(r=>r.options.method==='POST').length,0,'loading never enables cleanup');
@@ -24,6 +25,8 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
  // Retention and space warnings are visible on the HUD as well as Evidence.
  payload={...fixture,estimated_days:3,warnings:[{level:'critical',message:'Less than seven days fit.'}],categories:[{...fixture.categories[0],label:'<script>unsafe()</script>'}],compaction:{state:'ready',building_sources:0,retained_summary_segments:2,raw_oldest_at:'2026-09-30T00:00:00Z',raw_newest_at:'2026-10-01T00:00:00Z',summary_oldest_at:'2026-09-28T00:00:00Z',summary_newest_at:'2026-10-01T00:00:00Z',reclaimed_detail_bytes:1073741824}};await poll();assert.equal(get('ops-storage-coverage').textContent,'2 days retained');assert.equal(get('ops-storage-alert').textContent,'Gross growth exceeds the cap before compact savings. Provisional.');assert.match(get('storage-compact-status').textContent,/2 retained segment/);assert.match(get('storage-summary-range').textContent,/2026/);assert.equal(get('storage-compact-reclaimed').textContent,'1 GiB');assert.match(text(get('storage-evidence-warnings')),/Less than seven/);assert.match(text(get('storage-categories')),/<script>unsafe/);
  failure=true;await poll();
+ assert.match(get('storage-rotation').textContent,/stale/i);
+ assert.match(text(get('storage-categories')),/<script>unsafe/,'last accounting retained with a warning');
  assert.match(get('storage-compact-status').textContent,/unavailable/i);
  for(const id of ['storage-raw-range','storage-summary-range','storage-compact-reclaimed'])assert.equal(get(id).textContent,'—');
  failure=false;await poll();
