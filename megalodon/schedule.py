@@ -131,6 +131,13 @@ JOBS = (
         interval=3600),
     Job('boot', 'MEGALODON boot integrity check', ('boot', 'check', '--alert'), 'hourly',
         manifest='~/.config/megalodon/boot.json', baseline=('boot', 'baseline'), cron='23 * * * *', interval=3600),
+    # Each check labels the interval since the previous one, so recorded times carry the clock's quality.
+    Job('clock', 'MEGALODON clock quality check', ('clock', 'check', '--alert'), '*:0/15', cron='*/15 * * * *',
+        interval=900),
+    # The event log is readable by root only.
+    Job('tpm', 'MEGALODON measured boot check', ('tpm', 'check', '--alert'), 'daily',
+        manifest='~/.config/megalodon/tpm.json', baseline=('tpm', 'baseline'), cron='37 5 * * *', interval=86400,
+        root_only=True),
     # The port test briefly binds every free port; scheduled runs leave it out.
     # One plain-language page of every check's latest result, the incidents and the setup, each finding with your
     # choices (`megalodon report`): it runs no check itself, so it costs nothing.
