@@ -178,6 +178,8 @@ environment for synthetic evaluation. They do not install the Linux HUD.
 ```
 
 > [!TIP]
+> **Ubuntu desktop** · [Setup → Overview → Update center](docs/updating.md#ubuntu-update-center) opens a local terminal for review. Choose **A** for MEGALODON alone or **Y** to include Ubuntu packages. Enter a system password only at the terminal’s sudo prompt.
+>
 > The desktop menu actions ask you to confirm in a terminal. In the browser HUD, **Setup → Overview → Software maintenance** opens the guides. Missing menu actions, a missing `pipx`, or two source checkouts? [Identify your installation](docs/updating.md#first-identify-your-linux-installation-no-changes). If the installed manager does not recognize `maintenance`, use the [one-time reviewed-source bootstrap](docs/updating.md#older-manager-one-time-reviewed-source-bootstrap), without overwriting your existing development work.
 
 [Installation guide](INSTALL.md) · [Update MEGALODON](docs/updating.md) · [Uninstall MEGALODON](UNINSTALL.md) · [Release downloads](https://github.com/bartytime4life/MEGALODON/releases). Windows and macOS currently offer core evaluation. The [unsigned CI kits](docs/native-installer-kits.md) are candidate packaging evidence.

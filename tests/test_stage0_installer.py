@@ -155,7 +155,7 @@ class Stage0InstallerTests(unittest.TestCase):
     def test_desktop_maintenance_denies_before_prompt_or_preflight(self):
         self.boundary.select_stage0()
         with patch.object(builtins, 'input', side_effect=AssertionError('prompt reached')):
-            for action in ('update', 'uninstall'):
+            for action in ('update', 'ubuntu', 'uninstall'):
                 with self.subTest(action=action), effect_tripwires(), redirect_stderr(io.StringIO()) as err:
                     self.assertEqual(desktop_maintenance.run_interactive(action, from_menu=True), 2)
                     self.assertEqual(err.getvalue().strip(), 'STAGE0_OFFLINE_EFFECT_DENIED')
