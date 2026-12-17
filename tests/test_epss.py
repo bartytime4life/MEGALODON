@@ -22,7 +22,7 @@ def test_a_gzip_file_is_kept_and_looked_up_highest_first(tmp_path):
     edition = result['edition']
     assert (edition['model_version'], edition['score_date'], edition['rows']) == ('v2026.06.15', '2026-12-16', 3)
     assert edition['origin'] == dict(kind='file', name='scores.csv.gz')
-    for name in ('scores.csv.gz', 'edition.json'):
+    for name in (edition['scores_file'], 'edition.json'):
         assert oct((tmp_path / 'kept' / name).stat().st_mode & 0o777) == '0o600'
     found = epss.lookup(['cve-2023-0001', 'CVE-2021-44228', 'CVE-2099-12345'], folder=tmp_path / 'kept', now=NOW)
     assert [(r['cve'], r['epss']) for r in found['scores']] == [('CVE-2021-44228', 0.944), ('CVE-2023-0001', 0.00043),
@@ -64,13 +64,41 @@ def test_a_decompression_bomb_is_refused(tmp_path, monkeypatch):
 
 
 def test_a_changed_kept_edition_is_refused(tmp_path):
-    epss.keep(scores(), origin=dict(kind='file', name='x'), folder=tmp_path, now=NOW)
-    (tmp_path / 'scores.csv.gz').write_bytes(gzip.compress(scores(ROWS.replace('0.00043', '0.90000'))))
+    kept = tmp_path / epss.keep(scores(), origin=dict(kind='file', name='x'), folder=tmp_path, now=NOW)['scores_file']
+    kept.write_bytes(gzip.compress(scores(ROWS.replace('0.00043', '0.90000'))))
     with pytest.raises(epss.EpssError, match='do not match their recorded SHA-256'):
         epss.lookup(['CVE-2023-0001'], folder=tmp_path, now=NOW)
-    (tmp_path / 'scores.csv.gz').chmod(0o644)
+    kept.chmod(0o644)
     with pytest.raises(epss.EpssError, match='mode-600'):
         epss.lookup(['CVE-2023-0001'], folder=tmp_path, now=NOW)
+
+
+def test_a_failed_refresh_keeps_the_previous_edition(tmp_path, monkeypatch):
+    first = epss.keep(scores(), origin=dict(kind='file', name='x'), folder=tmp_path, now=NOW)
+    real = epss._write
+
+    def failing(path, data):
+        if path.name == 'edition.json':
+            raise OSError('disk full')
+        real(path, data)
+    monkeypatch.setattr(epss, '_write', failing)
+    with pytest.raises(OSError):
+        epss.keep(scores(ROWS.replace('0.00043', '0.90000')), origin=dict(kind='file', name='y'), folder=tmp_path,
+                  now=NOW)
+    monkeypatch.setattr(epss, '_write', real)
+    found = epss.lookup(['CVE-2023-0001'], folder=tmp_path, now=NOW)
+    assert found['scores'][0]['epss'] == 0.00043 and found['edition']['sha256'] == first['sha256']
+    second = epss.keep(scores(ROWS.replace('0.00043', '0.90000')), origin=dict(kind='file', name='y'),
+                       folder=tmp_path, now=NOW)
+    assert sorted(p.name for p in tmp_path.glob('scores*')) == [second['scores_file']]
+
+
+def test_every_gzip_member_is_read(tmp_path):
+    head, tail = scores().split(b'CVE-2023-0001')
+    two = gzip.compress(head) + gzip.compress(b'CVE-2023-0001' + tail)
+    assert len(epss.parse(two)['scores']) == 3
+    with pytest.raises(epss.EpssError, match='data after its gzip stream'):
+        epss.parse(gzip.compress(scores()) + b'junk')
 
 
 def test_nothing_kept_and_bad_ids_are_errors(tmp_path):

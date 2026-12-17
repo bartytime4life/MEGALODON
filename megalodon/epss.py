@@ -47,6 +47,8 @@ STALE_DAYS = 3
 CVE = re.compile(r'CVE-[0-9]{4}-[0-9]{4,8}')
 HEADER = re.compile(r'#model_version:([A-Za-z0-9._-]{1,64}),score_date:([0-9]{4}-[0-9]{2}-[0-9]{2})'
                     r'(?:T([0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.[0-9]{1,6})?Z?)?')
+SCORES_FILE = re.compile(r'scores-[0-9a-f]{16}\.csv\.gz')
+MISSING = 'no EPSS edition is kept here: run `megalodon epss import FILE` or `megalodon epss update`'
 NUMBER = re.compile(r'[0-9](?:\.[0-9]{1,10})?(?:[eE]-?[0-9]{1,3})?')
 
 
@@ -65,16 +67,24 @@ def _iso(moment):
 def _text(raw):
     """The CSV text of a scores file, gzip-compressed or not, decompressed within MAX_TEXT_BYTES."""
     if raw[:2] == b'\x1f\x8b':
-        inflater = zlib.decompressobj(16 + zlib.MAX_WBITS)
-        try:
-            data = inflater.decompress(raw, MAX_TEXT_BYTES + 1)
-        except zlib.error:
-            raise EpssError('the scores file is not valid gzip') from None
-        if len(data) > MAX_TEXT_BYTES or inflater.unconsumed_tail:
-            raise EpssError(f'the scores file decompresses past {MAX_TEXT_BYTES // (1024 * 1024)} MiB')
-        if not inflater.eof:
-            raise EpssError('the scores file is a truncated gzip stream')
-        raw = data
+        # A gzip file may hold several members one after another; every one is read, within one shared limit.
+        parts, total, rest = [], 0, raw
+        while rest:
+            if rest[:2] != b'\x1f\x8b':
+                raise EpssError('the scores file has data after its gzip stream')
+            inflater = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            try:
+                data = inflater.decompress(rest, MAX_TEXT_BYTES - total + 1)
+            except zlib.error:
+                raise EpssError('the scores file is not valid gzip') from None
+            total += len(data)
+            if total > MAX_TEXT_BYTES or inflater.unconsumed_tail:
+                raise EpssError(f'the scores file decompresses past {MAX_TEXT_BYTES // (1024 * 1024)} MiB')
+            if not inflater.eof:
+                raise EpssError('the scores file is a truncated gzip stream')
+            parts.append(data)
+            rest = inflater.unused_data
+        raw = b''.join(parts)
     if b'\x00' in raw:
         raise EpssError('the scores file holds NUL bytes')
     try:
@@ -163,12 +173,21 @@ def keep(raw, *, origin, folder=None, now=None):
     parsed = parse(raw)
     target = _folder(folder)
     stored = raw if raw[:2] == b'\x1f\x8b' else gzip.compress(raw, mtime=0)
+    stored_sha256 = hashlib.sha256(stored).hexdigest()
     edition = dict(schema=SCHEMA, model_version=parsed['model_version'], score_date=parsed['score_date'],
                    rows=len(parsed['scores']), sha256=hashlib.sha256(raw).hexdigest(),
-                   stored_sha256=hashlib.sha256(stored).hexdigest(), origin=origin, kept_at=_iso(now),
-                   attribution=ATTRIBUTION)
-    _write(target / 'scores.csv.gz', stored)
+                   stored_sha256=stored_sha256, scores_file=f'scores-{stored_sha256[:16]}.csv.gz', origin=origin,
+                   kept_at=_iso(now), attribution=ATTRIBUTION)
+    # Each edition's scores get a file of their own. Replacing edition.json is the one step that publishes the new
+    # edition, so a refresh that fails part way leaves the previous edition whole and readable.
+    _write(target / edition['scores_file'], stored)
     _write(target / 'edition.json', json.dumps(edition, sort_keys=True).encode())
+    for old in target.glob('scores*.csv.gz'):
+        if old.name != edition['scores_file']:
+            try:
+                old.unlink()
+            except OSError:
+                pass
     return edition
 
 
@@ -204,15 +223,18 @@ def edition(folder=None):
     """The kept edition's description and its scores, or EpssError when there is none or it does not verify."""
     target = _folder(folder)
     meta = _private_read(target / 'edition.json', 64 * 1024)
-    stored = _private_read(target / 'scores.csv.gz', MAX_DOWNLOAD_BYTES * 8)
-    if meta is None or stored is None:
-        raise EpssError('no EPSS edition is kept here: run `megalodon epss import FILE` or `megalodon epss update`')
+    if meta is None:
+        raise EpssError(MISSING)
     try:
         description = json.loads(meta)
     except (ValueError, RecursionError):
         raise EpssError('the kept EPSS edition description is not valid JSON') from None
-    if type(description) is not dict or description.get('schema') != SCHEMA:
+    if type(description) is not dict or description.get('schema') != SCHEMA or \
+            not SCORES_FILE.fullmatch(str(description.get('scores_file', ''))):
         raise EpssError('the kept EPSS edition description is not a MEGALODON EPSS edition')
+    stored = _private_read(target / description['scores_file'], MAX_DOWNLOAD_BYTES * 8)
+    if stored is None:
+        raise EpssError(MISSING)
     if hashlib.sha256(stored).hexdigest() != description.get('stored_sha256'):
         raise EpssError('the kept EPSS scores do not match their recorded SHA-256: import them again')
     parsed = parse(stored)

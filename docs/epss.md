@@ -21,7 +21,11 @@ megalodon epss lookup --from ~/Downloads/usn-7000-1.json
   0 to 1, and each CVE may appear once. The header must name the model version
   and score date. Anything else refuses the whole file, and the previous
   edition stays. The kept copy and its description are mode 600 under
-  `~/.local/share/megalodon/epss/`, with the file's SHA-256.
+  `~/.local/share/megalodon/epss/`, with the file's SHA-256. Each edition's
+  scores are written to a file of their own first. Replacing `edition.json`
+  then publishes them in one step, so a refresh that fails part way leaves the
+  previous edition readable. A gzip file made of several members is read
+  member by member, under one decompression limit.
 * **`update`** fetches `https://epss.empiricalsecurity.com/epss_scores-current.csv.gz`
   through the same fixed download worker the knowledge library uses. The
   worker allows only that exact address, follows no redirect and no proxy, and
