@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="580" viewBox="0 0 1000 580" role="img" aria-labelledby="title desc"><title id="title">Faster replies did not always score higher</title><desc id="desc">Six fictional prompts per run. Each square shows one exact-match result in case order.</desc><g font-family="Inter,DejaVu Sans,sans-serif">
+<rect x="0" y="0" width="1000.00" height="580.00" rx="20" fill="#081b29"/>
+<rect x="36" y="31" width="30.00" height="5.00" rx="2" fill="#68e4c2"/>
+<text x="81" y="40" fill="#68e4c2" font-size="17" font-weight="650" text-anchor="start">MEGALODON    /    LOCAL AI     /     DEC 2026</text>
+<text x="962" y="40" fill="#afc9da" font-size="17" font-weight="600" text-anchor="end">04   /   05</text>
+<text x="36" y="92" fill="#f3fbff" font-size="35" font-weight="700" text-anchor="start">Faster replies did not always score higher</text>
+<text x="36" y="129" fill="#afc9da" font-size="20" font-weight="400" text-anchor="start">Six fictional prompts per run. Each square shows one exact-match result in case order.</text>
+<rect x="36" y="151" width="928.00" height="1.00" rx="0" fill="#254458"/>
+<text x="36" y="190" fill="#afc9da" font-size="16" font-weight="650" text-anchor="start">MODEL</text>
+<text x="256" y="190" fill="#afc9da" font-size="16" font-weight="650" text-anchor="start">MODE</text>
+<text x="431" y="190" fill="#afc9da" font-size="16" font-weight="650" text-anchor="start">CASES   1 – 6</text>
+<text x="758" y="190" fill="#afc9da" font-size="16" font-weight="650" text-anchor="end">EXACT</text>
+<text x="958" y="190" fill="#afc9da" font-size="16" font-weight="650" text-anchor="end">MEDIAN REPLY</text>
+<text x="36" y="238" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="start">Qwen4</text>
+<text x="256" y="238" fill="#afc9da" font-size="21" font-weight="400" text-anchor="start">Direct</text>
+<rect x="430" y="215" width="28.00" height="28.00" rx="5" fill="#614837"/>
+<text x="444" y="236" fill="#ffc779" font-size="20" font-weight="700" text-anchor="middle">×</text>
+<rect x="466" y="215" width="28.00" height="28.00" rx="5" fill="#614837"/>
+<text x="480" y="236" fill="#ffc779" font-size="20" font-weight="700" text-anchor="middle">×</text>
+<rect x="502" y="215" width="28.00" height="28.00" rx="5" fill="#614837"/>
+<text x="516" y="236" fill="#ffc779" font-size="20" font-weight="700" text-anchor="middle">×</text>
+<rect x="538" y="215" width="28.00" height="28.00" rx="5" fill="#614837"/>
+<text x="552" y="236" fill="#ffc779" font-size="20" font-weight="700" text-anchor="middle">×</text>
+<rect x="574" y="215" width="28.00" height="28.00" rx="5" fill="#614837"/>
+<text x="588" y="236" fill="#ffc779" font-size="20" font-weight="700" text-anchor="middle">×</text>
+<rect x="610" y="215" width="28.00" height="28.00" rx="5" fill="#614837"/>
+<text x="624" y="236" fill="#ffc779" font-size="20" font-weight="700" text-anchor="middle">×</text>
+<text x="758" y="238" fill="#f3fbff" font-size="22" font-weight="600" text-anchor="end">0 / 6</text>
+<text x="958" y="238" fill="#f3fbff" font-size="22" font-weight="600" text-anchor="end">3.56 s</text>
+<text x="36" y="294" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="start">Qwen3.8 MLX</text>
+<text x="256" y="294" fill="#afc9da" font-size="21" font-weight="400" text-anchor="start">Guided</text>
+<rect x="430" y="271" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="444" y="292" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<rect x="466" y="271" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="480" y="292" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<rect x="502" y="271" width="28.00" height="28.00" rx="5" fill="#614837"/>
+<text x="516" y="292" fill="#ffc779" font-size="20" font-weight="700" text-anchor="middle">×</text>
+<rect x="538" y="271" width="28.00" height="28.00" rx="5" fill="#614837"/>
+<text x="552" y="292" fill="#ffc779" font-size="20" font-weight="700" text-anchor="middle">×</text>
+<rect x="574" y="271" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="588" y="292" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<rect x="610" y="271" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="624" y="292" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<text x="758" y="294" fill="#f3fbff" font-size="22" font-weight="600" text-anchor="end">4 / 6</text>
+<text x="958" y="294" fill="#f3fbff" font-size="22" font-weight="600" text-anchor="end">3.13 s</text>
+<text x="36" y="350" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="start">Qwen4</text>
+<text x="256" y="350" fill="#afc9da" font-size="21" font-weight="400" text-anchor="start">Guided</text>
+<rect x="430" y="327" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="444" y="348" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<rect x="466" y="327" width="28.00" height="28.00" rx="5" fill="#614837"/>
+<text x="480" y="348" fill="#ffc779" font-size="20" font-weight="700" text-anchor="middle">×</text>
+<rect x="502" y="327" width="28.00" height="28.00" rx="5" fill="#614837"/>
+<text x="516" y="348" fill="#ffc779" font-size="20" font-weight="700" text-anchor="middle">×</text>
+<rect x="538" y="327" width="28.00" height="28.00" rx="5" fill="#614837"/>
+<text x="552" y="348" fill="#ffc779" font-size="20" font-weight="700" text-anchor="middle">×</text>
+<rect x="574" y="327" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="588" y="348" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<rect x="610" y="327" width="28.00" height="28.00" rx="5" fill="#614837"/>
+<text x="624" y="348" fill="#ffc779" font-size="20" font-weight="700" text-anchor="middle">×</text>
+<text x="758" y="350" fill="#f3fbff" font-size="22" font-weight="600" text-anchor="end">2 / 6</text>
+<text x="958" y="350" fill="#f3fbff" font-size="22" font-weight="600" text-anchor="end">1.38 s</text>
+<text x="36" y="406" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="start">Qwen3.8 MLX</text>
+<text x="256" y="406" fill="#afc9da" font-size="21" font-weight="400" text-anchor="start">Low</text>
+<rect x="430" y="383" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="444" y="404" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<rect x="466" y="383" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="480" y="404" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<rect x="502" y="383" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="516" y="404" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<rect x="538" y="383" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="552" y="404" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<rect x="574" y="383" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="588" y="404" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<rect x="610" y="383" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="624" y="404" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<text x="758" y="406" fill="#68e4c2" font-size="22" font-weight="600" text-anchor="end">6 / 6</text>
+<text x="958" y="406" fill="#f3fbff" font-size="22" font-weight="600" text-anchor="end">11.40 s</text>
+<text x="36" y="462" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="start">Qwen4</text>
+<text x="256" y="462" fill="#afc9da" font-size="21" font-weight="400" text-anchor="start">Low</text>
+<rect x="430" y="439" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="444" y="460" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<rect x="466" y="439" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="480" y="460" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<rect x="502" y="439" width="28.00" height="28.00" rx="5" fill="#614837"/>
+<text x="516" y="460" fill="#ffc779" font-size="20" font-weight="700" text-anchor="middle">×</text>
+<rect x="538" y="439" width="28.00" height="28.00" rx="5" fill="#614837"/>
+<text x="552" y="460" fill="#ffc779" font-size="20" font-weight="700" text-anchor="middle">×</text>
+<rect x="574" y="439" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="588" y="460" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<rect x="610" y="439" width="28.00" height="28.00" rx="5" fill="#68e4c2"/>
+<text x="624" y="460" fill="#0c2932" font-size="20" font-weight="700" text-anchor="middle">✓</text>
+<text x="758" y="462" fill="#f3fbff" font-size="22" font-weight="600" text-anchor="end">4 / 6</text>
+<text x="958" y="462" fill="#f3fbff" font-size="22" font-weight="600" text-anchor="end">8.04 s</text>
+<rect x="36" y="516" width="928.00" height="1.00" rx="0" fill="#254458"/>
+<text x="36" y="554" fill="#afc9da" font-size="18" font-weight="400" text-anchor="start">✓ Exact     × Miss     •     Guided and Low used different token limits. These six cases were reused.</text></g></svg>

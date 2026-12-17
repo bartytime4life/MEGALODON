@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="568" viewBox="0 0 1000 568" role="img" aria-labelledby="title desc"><title id="title">Indexing paid off at larger group counts</title><desc id="desc">Seven repeats per case. Median reference time divided by median indexed time.</desc><g font-family="Inter,DejaVu Sans,sans-serif">
+<rect x="0" y="0" width="1000.00" height="568.00" rx="20" fill="#081b29"/>
+<rect x="36" y="31" width="30.00" height="5.00" rx="2" fill="#68e4c2"/>
+<text x="81" y="40" fill="#68e4c2" font-size="17" font-weight="650" text-anchor="start">MEGALODON    /    HOURLY COMPARISON     /     11 NOV 2026</text>
+<text x="962" y="40" fill="#afc9da" font-size="17" font-weight="600" text-anchor="end">03   /   05</text>
+<text x="36" y="92" fill="#f3fbff" font-size="35" font-weight="700" text-anchor="start">Indexing paid off at larger group counts</text>
+<text x="36" y="129" fill="#afc9da" font-size="20" font-weight="400" text-anchor="start">Seven repeats per case. Median reference time divided by median indexed time.</text>
+<rect x="36" y="151" width="928.00" height="1.00" rx="0" fill="#254458"/>
+<text x="36" y="193" fill="#afc9da" font-size="16" font-weight="650" text-anchor="start">GROUPS</text>
+<text x="188" y="193" fill="#afc9da" font-size="16" font-weight="650" text-anchor="start">RELATIVE SPEED</text>
+<text x="735" y="193" fill="#afc9da" font-size="16" font-weight="650" text-anchor="end">INDEXED TIME</text>
+<text x="957" y="193" fill="#afc9da" font-size="16" font-weight="650" text-anchor="end">MEMORY¹</text>
+<text x="36" y="247" fill="#f3fbff" font-size="24" font-weight="600" text-anchor="start">1</text>
+<rect x="188" y="231" width="330.00" height="17.00" rx="8.5" fill="#254458"/>
+<rect x="188" y="231" width="60.91" height="17.00" rx="8.5" fill="#ffc779"/>
+<text x="593" y="247" fill="#ffc779" font-size="22" font-weight="650" text-anchor="end">0.92×</text>
+<text x="744" y="247" fill="#f3fbff" font-size="20" font-weight="500" text-anchor="end">0.213 ms</text>
+<text x="958" y="247" fill="#f3fbff" font-size="20" font-weight="500" text-anchor="end">12,459 B</text>
+<text x="36" y="310" fill="#f3fbff" font-size="24" font-weight="600" text-anchor="start">8</text>
+<rect x="188" y="294" width="330.00" height="17.00" rx="8.5" fill="#254458"/>
+<rect x="188" y="294" width="71.20" height="17.00" rx="8.5" fill="#68e4c2"/>
+<text x="593" y="310" fill="#68e4c2" font-size="22" font-weight="650" text-anchor="end">1.08×</text>
+<text x="744" y="310" fill="#f3fbff" font-size="20" font-weight="500" text-anchor="end">1.515 ms</text>
+<text x="958" y="310" fill="#f3fbff" font-size="20" font-weight="500" text-anchor="end">46,062 B</text>
+<text x="36" y="373" fill="#f3fbff" font-size="24" font-weight="600" text-anchor="start">32</text>
+<rect x="188" y="357" width="330.00" height="17.00" rx="8.5" fill="#254458"/>
+<rect x="188" y="357" width="111.56" height="17.00" rx="8.5" fill="#68e4c2"/>
+<text x="593" y="373" fill="#68e4c2" font-size="22" font-weight="650" text-anchor="end">1.69×</text>
+<text x="744" y="373" fill="#f3fbff" font-size="20" font-weight="500" text-anchor="end">6.154 ms</text>
+<text x="958" y="373" fill="#f3fbff" font-size="20" font-weight="500" text-anchor="end">155,782 B</text>
+<text x="36" y="436" fill="#f3fbff" font-size="24" font-weight="600" text-anchor="start">128</text>
+<rect x="188" y="420" width="330.00" height="17.00" rx="8.5" fill="#254458"/>
+<rect x="188" y="420" width="314.37" height="17.00" rx="8.5" fill="#68e4c2"/>
+<text x="593" y="436" fill="#68e4c2" font-size="22" font-weight="650" text-anchor="end">4.76×</text>
+<text x="744" y="436" fill="#f3fbff" font-size="20" font-weight="500" text-anchor="end">31.456 ms</text>
+<text x="958" y="436" fill="#f3fbff" font-size="20" font-weight="500" text-anchor="end">613,780 B</text>
+<rect x="254" y="206" width="2.00" height="243.00" rx="0" fill="#f3fbff"/>
+<text x="254" y="482" fill="#afc9da" font-size="17" font-weight="500" text-anchor="middle">1× parity</text>
+<rect x="36" y="504" width="928.00" height="1.00" rx="0" fill="#254458"/>
+<text x="36" y="542" fill="#afc9da" font-size="18" font-weight="400" text-anchor="start">¹ Peak extra traced memory measured separately. At one group, the indexed version was slower.</text></g></svg>

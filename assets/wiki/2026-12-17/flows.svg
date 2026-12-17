@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="588" viewBox="0 0 1000 588" role="img" aria-labelledby="title desc"><title id="title">The same input size, two recorded runs</title><desc id="desc">100,000 summaries per case. Bars start at zero. Rates include the final drain.</desc><g font-family="Inter,DejaVu Sans,sans-serif">
+<rect x="0" y="0" width="1000.00" height="588.00" rx="20" fill="#081b29"/>
+<rect x="36" y="31" width="30.00" height="5.00" rx="2" fill="#68e4c2"/>
+<text x="81" y="40" fill="#68e4c2" font-size="17" font-weight="650" text-anchor="start">MEGALODON    /    FILE IMPORT     /     01 OCT 2026</text>
+<text x="962" y="40" fill="#afc9da" font-size="17" font-weight="600" text-anchor="end">02   /   05</text>
+<text x="36" y="92" fill="#f3fbff" font-size="35" font-weight="700" text-anchor="start">The same input size, two recorded runs</text>
+<text x="36" y="129" fill="#afc9da" font-size="20" font-weight="400" text-anchor="start">100,000 summaries per case. Bars start at zero. Rates include the final drain.</text>
+<rect x="36" y="151" width="928.00" height="1.00" rx="0" fill="#254458"/>
+<text x="36" y="190" fill="#afc9da" font-size="16" font-weight="650" text-anchor="start">SOURCE</text>
+<text x="273" y="190" fill="#afc9da" font-size="16" font-weight="650" text-anchor="start">RUN</text>
+<text x="389" y="190" fill="#afc9da" font-size="16" font-weight="650" text-anchor="start">SUMMARIES / SECOND</text>
+<text x="959" y="190" fill="#afc9da" font-size="16" font-weight="650" text-anchor="end">QUERY P95</text>
+<text x="36" y="250" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="start">Suricata burst</text>
+<text x="273" y="233" fill="#7dc4ff" font-size="19" font-weight="600" text-anchor="start">HUD</text>
+<rect x="389" y="220" width="304.00" height="13.00" rx="6.5" fill="#254458"/>
+<rect x="389" y="220" width="201.12" height="13.00" rx="6.5" fill="#7dc4ff"/>
+<text x="798" y="233" fill="#7dc4ff" font-size="21" font-weight="650" text-anchor="end">4,962</text>
+<text x="959" y="233" fill="#f3fbff" font-size="20" font-weight="500" text-anchor="end">29.15 ms</text>
+<text x="273" y="270" fill="#68e4c2" font-size="19" font-weight="600" text-anchor="start">Audit</text>
+<rect x="389" y="257" width="304.00" height="13.00" rx="6.5" fill="#254458"/>
+<rect x="389" y="257" width="286.62" height="13.00" rx="6.5" fill="#68e4c2"/>
+<text x="798" y="270" fill="#68e4c2" font-size="21" font-weight="650" text-anchor="end">7,071</text>
+<text x="959" y="270" fill="#f3fbff" font-size="20" font-weight="500" text-anchor="end">11.52 ms</text>
+<rect x="36" y="292" width="928.00" height="1.00" rx="0" fill="#254458"/>
+<text x="36" y="353" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="start">Zeek burst</text>
+<text x="273" y="336" fill="#7dc4ff" font-size="19" font-weight="600" text-anchor="start">HUD</text>
+<rect x="389" y="323" width="304.00" height="13.00" rx="6.5" fill="#254458"/>
+<rect x="389" y="323" width="202.55" height="13.00" rx="6.5" fill="#7dc4ff"/>
+<text x="798" y="336" fill="#7dc4ff" font-size="21" font-weight="650" text-anchor="end">4,997</text>
+<text x="959" y="336" fill="#f3fbff" font-size="20" font-weight="500" text-anchor="end">29.87 ms</text>
+<text x="273" y="373" fill="#68e4c2" font-size="19" font-weight="600" text-anchor="start">Audit</text>
+<rect x="389" y="360" width="304.00" height="13.00" rx="6.5" fill="#254458"/>
+<rect x="389" y="360" width="284.21" height="13.00" rx="6.5" fill="#68e4c2"/>
+<text x="798" y="373" fill="#68e4c2" font-size="21" font-weight="650" text-anchor="end">7,012</text>
+<text x="959" y="373" fill="#f3fbff" font-size="20" font-weight="500" text-anchor="end">13.23 ms</text>
+<rect x="36" y="395" width="928.00" height="1.00" rx="0" fill="#254458"/>
+<text x="36" y="456" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="start">Suricata paced</text>
+<text x="273" y="439" fill="#7dc4ff" font-size="19" font-weight="600" text-anchor="start">HUD</text>
+<rect x="389" y="426" width="304.00" height="13.00" rx="6.5" fill="#254458"/>
+<rect x="389" y="426" width="114.48" height="13.00" rx="6.5" fill="#7dc4ff"/>
+<text x="798" y="439" fill="#7dc4ff" font-size="21" font-weight="650" text-anchor="end">2,824</text>
+<text x="959" y="439" fill="#f3fbff" font-size="20" font-weight="500" text-anchor="end">51.96 ms</text>
+<text x="273" y="476" fill="#68e4c2" font-size="19" font-weight="600" text-anchor="start">Audit</text>
+<rect x="389" y="463" width="304.00" height="13.00" rx="6.5" fill="#254458"/>
+<rect x="389" y="463" width="119.84" height="13.00" rx="6.5" fill="#68e4c2"/>
+<text x="798" y="476" fill="#68e4c2" font-size="21" font-weight="650" text-anchor="end">2,957</text>
+<text x="959" y="476" fill="#f3fbff" font-size="20" font-weight="500" text-anchor="end">45.03 ms</text>
+<rect x="36" y="524" width="928.00" height="1.00" rx="0" fill="#254458"/>
+<text x="36" y="562" fill="#afc9da" font-size="18" font-weight="400" text-anchor="start">Synthetic local files. Each case timed 99,999 summaries after one priming row. No wire traffic.</text></g></svg>

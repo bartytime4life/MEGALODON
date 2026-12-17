@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="603" viewBox="0 0 1000 603" role="img" aria-labelledby="title desc"><title id="title">What the test job actually reported</title><desc id="desc">Selected GitHub Actions runs. Bar length shows passed tests only. Workflow status is separate.</desc><g font-family="Inter,DejaVu Sans,sans-serif">
+<rect x="0" y="0" width="1000.00" height="603.00" rx="20" fill="#081b29"/>
+<rect x="36" y="31" width="30.00" height="5.00" rx="2" fill="#68e4c2"/>
+<text x="81" y="40" fill="#68e4c2" font-size="17" font-weight="650" text-anchor="start">MEGALODON    /    TEST HISTORY     /     UTC</text>
+<text x="962" y="40" fill="#afc9da" font-size="17" font-weight="600" text-anchor="end">05   /   05</text>
+<text x="36" y="92" fill="#f3fbff" font-size="35" font-weight="700" text-anchor="start">What the test job actually reported</text>
+<text x="36" y="129" fill="#afc9da" font-size="20" font-weight="400" text-anchor="start">Selected GitHub Actions runs. Bar length shows passed tests only. Workflow status is separate.</text>
+<rect x="36" y="151" width="928.00" height="1.00" rx="0" fill="#254458"/>
+<text x="36" y="193" fill="#afc9da" font-size="16" font-weight="650" text-anchor="start">2026</text>
+<text x="185" y="193" fill="#afc9da" font-size="16" font-weight="650" text-anchor="start">PASSED TESTS</text>
+<text x="676" y="193" fill="#afc9da" font-size="16" font-weight="650" text-anchor="end">SKIPS</text>
+<text x="803" y="193" fill="#afc9da" font-size="16" font-weight="650" text-anchor="end">SUBTESTS</text>
+<text x="960" y="193" fill="#afc9da" font-size="16" font-weight="650" text-anchor="end">WORKFLOW</text>
+<text x="36" y="245" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="start">Oct 17</text>
+<rect x="185" y="231" width="297.00" height="15.00" rx="7.5" fill="#254458"/>
+<rect x="185" y="231" width="107.12" height="15.00" rx="7.5" fill="#7dc4ff"/>
+<text x="581" y="245" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="end">5,771</text>
+<text x="676" y="245" fill="#afc9da" font-size="20" font-weight="500" text-anchor="end">4</text>
+<text x="803" y="245" fill="#afc9da" font-size="20" font-weight="500" text-anchor="end">234</text>
+<text x="960" y="245" fill="#68e4c2" font-size="20" font-weight="650" text-anchor="end">Passed</text>
+<text x="36" y="307" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="start">Oct 19</text>
+<rect x="185" y="293" width="297.00" height="15.00" rx="7.5" fill="#254458"/>
+<rect x="185" y="293" width="112.06" height="15.00" rx="7.5" fill="#7dc4ff"/>
+<text x="581" y="307" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="end">6,037</text>
+<text x="676" y="307" fill="#afc9da" font-size="20" font-weight="500" text-anchor="end">4</text>
+<text x="803" y="307" fill="#afc9da" font-size="20" font-weight="500" text-anchor="end">234</text>
+<text x="960" y="307" fill="#68e4c2" font-size="20" font-weight="650" text-anchor="end">Passed</text>
+<text x="36" y="369" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="start">Nov 11</text>
+<rect x="185" y="355" width="297.00" height="15.00" rx="7.5" fill="#254458"/>
+<rect x="185" y="355" width="145.20" height="15.00" rx="7.5" fill="#7dc4ff"/>
+<text x="581" y="369" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="end">7,822</text>
+<text x="676" y="369" fill="#afc9da" font-size="20" font-weight="500" text-anchor="end">27</text>
+<text x="803" y="369" fill="#afc9da" font-size="20" font-weight="500" text-anchor="end">743</text>
+<text x="960" y="369" fill="#68e4c2" font-size="20" font-weight="650" text-anchor="end">Passed</text>
+<text x="36" y="431" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="start">Dec 15</text>
+<rect x="185" y="417" width="297.00" height="15.00" rx="7.5" fill="#254458"/>
+<rect x="185" y="417" width="261.42" height="15.00" rx="7.5" fill="#7dc4ff"/>
+<text x="581" y="431" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="end">14,083</text>
+<text x="676" y="431" fill="#afc9da" font-size="20" font-weight="500" text-anchor="end">131</text>
+<text x="803" y="431" fill="#afc9da" font-size="20" font-weight="500" text-anchor="end">1,771</text>
+<text x="960" y="431" fill="#ffc779" font-size="20" font-weight="650" text-anchor="end">Failed</text>
+<text x="36" y="493" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="start">Dec 17</text>
+<rect x="185" y="479" width="297.00" height="15.00" rx="7.5" fill="#254458"/>
+<rect x="185" y="479" width="286.35" height="15.00" rx="7.5" fill="#7dc4ff"/>
+<text x="581" y="493" fill="#f3fbff" font-size="21" font-weight="600" text-anchor="end">15,426</text>
+<text x="676" y="493" fill="#afc9da" font-size="20" font-weight="500" text-anchor="end">132</text>
+<text x="803" y="493" fill="#afc9da" font-size="20" font-weight="500" text-anchor="end">1,772</text>
+<text x="960" y="493" fill="#68e4c2" font-size="20" font-weight="650" text-anchor="end">Passed</text>
+<rect x="36" y="539" width="928.00" height="1.00" rx="0" fill="#254458"/>
+<text x="36" y="577" fill="#afc9da" font-size="18" font-weight="400" text-anchor="start">Each test job passed. Counts reflect different suites, revisions and runners. Subtests stay separate.</text></g></svg>
