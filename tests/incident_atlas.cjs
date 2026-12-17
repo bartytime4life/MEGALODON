@@ -236,6 +236,10 @@ async function test() {
   // Source chips and map country selection.
   atlas('sources').events.click({target: atlas('sources').children[2]});
   assert.equal(atlas('kpi-incidents').textContent, '2');
+  assert.equal(atlas('mix-rl').textContent, '· filtered out');
+  assert.equal(atlas('mix-eu').textContent, '· 2');
+  assert.equal(atlas('mix-claims').attrs.width, '0');
+  assert.equal(atlas('mix-research').attrs.width, '1000');
   message({type: 'megalodon:incident-country', code: 'PL'});
   assert.equal(atlas('kpi-incidents').textContent, '1');
   assert.deepEqual(posted.at(-1).value.points.filter(p => p.selected).map(p => p.code), ['PL']);
