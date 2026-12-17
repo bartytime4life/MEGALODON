@@ -138,7 +138,9 @@ has its own budget and may outlive a rotating source record.
   Domain and TLS values come only from selected retained detection fields.
   Raw DNS names, ClientHello data, arbitrary user agents and packet bytes
   are excluded. Some entity types are reserved with no eligible producer.
-  Zeek remains unqualified (#445).
+  Zeek remains unqualified (#445). Session connections and known services
+  use separate source counts and relationship weights. They can overlap
+  primary flows. Repeated connection IDs within one session count once.
 * Local reference facts include PSL grouping, IANA registrations and the
   project's ATT&CK and D3FEND rule mappings. If a compatible local news
   snapshot exists, the index admits headline identifiers and checks the

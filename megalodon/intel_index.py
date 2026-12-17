@@ -15,7 +15,7 @@ import time
 
 from . import managed_detections as managed, sqlite_recovery_workflow as recovery, storage
 from .evidence_storage import epoch
-from .intel_store import HOURS, MAX_ROWS, path_for, require_local, writer
+from .intel_store import HOURS, MAX_ROWS, SESSION_PRODUCER, path_for, require_local, writer
 from .packet_qualification import QUALIFIED_RUN_SQL
 from .security_patterns import REFERENCE_LINKS
 from .validation import parse_ip, parse_dns_name, parse_ja3, parse_ja4
@@ -81,7 +81,7 @@ def _network(data):
     return result
 
 
-def _project(entry, row, gaps):
+def _project(entry, row, gaps, session_connections=None):
     identifier = row[0]
     _require(type(identifier) is int and 1 <= identifier < 2**63)
     ref = entry["id"] + ":" + str(identifier)
@@ -134,10 +134,28 @@ def _project(entry, row, gaps):
     elif category == "sensor_logs" and source == "zeek-session":
         gaps.add("unqualified_zeek")
         fields = data["fields"]
-        _require(type(fields) is dict)
+        _require(
+            type(fields) is dict
+            and data.get("producer") == SESSION_PRODUCER
+            and re.fullmatch("[a-f0-9]{32}", data.get("session", ""))
+        )
         if data["kind"] == "conn":
-            # The flow importer owns connection counts. Do not count this a second time.
-            return ref, source, []
+            # Session summaries are stored only as sensor logs. Keep sightings
+            # and weights separate even when primary flows cover the same traffic.
+            uid = fields.get("source_id")
+            _require(
+                fields.get("completed") is False
+                and type(uid) is str
+                and re.fullmatch("[A-Za-z0-9]{1,64}", uid)
+                and fields.get("protocol") in ("TCP", "UDP", "ICMP", "ICMPV6", "OTHER")
+            )
+            out = _network(fields)
+            if session_connections is not None:
+                key = data["session"], uid
+                if key in session_connections:
+                    gaps.add("duplicate_session_record")
+                    return ref, source, []
+                session_connections.add(key)
         elif data["kind"] == "known_services":
             protocol, port = fields["port_proto"], fields["port_num"]
             _require(protocol in ("udp", "tcp") and type(port) is int and 0 <= port <= 65535)
@@ -214,6 +232,7 @@ def _observations(home, start, now, gaps):
         gaps.add("segment_limit")
     deadline = time.monotonic() + _LIMIT_SECONDS
     budget = MAX_ROWS
+    session_connections = set()
     for _, _, entry in sorted(chosen, reverse=True)[:64]:
         if not budget or time.monotonic() > deadline:
             gaps.add("row_limit")
@@ -233,7 +252,7 @@ def _observations(home, start, now, gaps):
                 if seen < start:
                     continue
                 _require(seen <= now)
-                ref, source, entities = _project(entry, row, gaps)
+                ref, source, entities = _project(entry, row, gaps, session_connections)
                 if entities:
                     yield seen, ref, source, entities
             except _PRIVATE:
@@ -369,7 +388,12 @@ class _Projection:
                 (identity, seen // 3600, source, ref),
             ).rowcount
             if previous and added and source != "local host counters":
-                self.link(previous, identity, seen, "same_record")
+                self.link(
+                    previous,
+                    identity,
+                    seen,
+                    "session_record" if source == "zeek-session" else "same_record",
+                )
             previous = identity
 
     def fact(self, identity, fact, source, version, confidence, origin="reference"):

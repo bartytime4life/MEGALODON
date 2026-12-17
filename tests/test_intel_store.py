@@ -26,7 +26,17 @@ def private(path, value):
     return path
 
 
-def catalog(home):
+def session_row(kind, fields):
+    return dict(
+        kind=kind,
+        fields=fields,
+        session="e" * 32,
+        interface="eth0",
+        producer="Zeek 8.0.10, unqualified producer (#445)",
+    )
+
+
+def catalog(home, session_rows=()):
     folder = index.managed.folder(home)
     folder.mkdir(mode=0o700, parents=True)
     entries = []
@@ -50,7 +60,10 @@ def catalog(home):
             "b",
             "sensor_logs",
             "zeek-session",
-            [dict(kind="known_services", fields=dict(host="192.0.2.2", port_proto="tcp", port_num=80))],
+            [
+                session_row("known_services", dict(host="192.0.2.2", port_proto="tcp", port_num=80)),
+                *session_rows,
+            ],
         ),
         ("c", "network", "network-device-observation", [dict(node=dict(ip="192.0.2.1"))]),
     ):
@@ -90,16 +103,15 @@ def test_stage_zero_and_invalid_queries_never_create_an_index(tmp_path, monkeypa
     assert not store.path_for(tmp_path).exists()
 
 
-def test_projection_excludes_free_text_and_duplicate_connections():
+def test_projection_excludes_free_text_and_unusable_connections():
     entry = dict(id="a" * 32, category="sensor_logs")
-    value = dict(kind="conn", fields={"user_agent": "secret"})
-    assert not index._project(entry, (1, "", "zeek-session", json.dumps(value)), set())[2]
-    value = dict(
-        kind="known_services", fields={"host": "192.0.2.2", "port_num": False, "port_proto": "udp"}
-    )
+    value = session_row("conn", {"user_agent": "secret"})
     with pytest.raises(ValueError):
         index._project(entry, (1, "", "zeek-session", json.dumps(value)), set())
-    value = dict(kind="dns", fields={"query": "private.example"})
+    value = session_row("known_services", {"host": "192.0.2.2", "port_num": False, "port_proto": "udp"})
+    with pytest.raises(ValueError):
+        index._project(entry, (1, "", "zeek-session", json.dumps(value)), set())
+    value = session_row("dns", {"query": "private.example"})
     assert not index._project(entry, (1, "", "zeek-session", json.dumps(value)), set())[2]
     event = (
         1,
@@ -192,6 +204,43 @@ def test_private_rebuild_and_paging(tmp_path, tester_storage_ancestry):
     for call in (index.rebuild, store.query):
         with pytest.raises(ValueError):
             call(tmp_path, now=NOW)
+
+
+@local
+def test_zeek_session_connections_stay_separate_and_replay_once(tmp_path, tester_storage_ancestry):
+    from megalodon.flow_ingestion import normalize_zeek
+
+    def conn(uid, peer):
+        _, flow = normalize_zeek(
+            {
+                "ts": NOW - 10,
+                "uid": uid,
+                "id.orig_h": "192.0.2.1",
+                "id.resp_h": peer,
+                "id.orig_p": 12000,
+                "id.resp_p": 443,
+                "proto": "tcp",
+            }
+        )
+        return session_row("conn", dict(flow["data"], completed=False))
+
+    overlap = conn("C1", "192.0.2.2")
+    unique = conn("C2", "192.0.2.3")
+    catalog(tmp_path, [overlap, overlap, unique])
+    built = index.rebuild(tmp_path, now=NOW)
+    assert {"duplicate_session_record", "unqualified_zeek"} <= set(built["gaps"])
+    rows = store.query(tmp_path, now=NOW)["rows"]
+    peer = next(r for r in rows if r["label"] == "192.0.2.3")
+    assert peer["source"] == "zeek-session" and peer["producer"] == unique["producer"]
+    assert peer["evidence_ref"] == "b" * 32 + ":4"
+    with closing(sqlite3.connect(store.path_for(tmp_path))) as db:
+        counts = dict(db.execute("SELECT source,records FROM stories"))
+        assert counts["zeek-session"] == 3 and counts["zeek-conn"] == 1
+        weights = dict(
+            db.execute("""SELECT r.relation,r.weight FROM relationships r JOIN entities e
+                             ON e.id=r.object WHERE e.label='192.0.2.2'""")
+        )
+        assert weights == dict(same_record=1, session_record=1)
 
 
 @local

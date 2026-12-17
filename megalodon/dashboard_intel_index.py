@@ -67,6 +67,7 @@ METADATA_JS = r'''
         const card = document.createElement('li');
         append(card, 'strong', row.kind.replaceAll('_',' ') + ' · ' + row.label);
         append(card, 'span', row.source + ' · ' + row.hour.slice(0,13).replace('T',' ') + ':00 UTC');
+        if (row.producer) append(card, 'span', row.producer);
         if (row.context) append(card, 'span', row.context.fact + ' · ' + row.context.confidence);
         const details = document.createElement('details');
         append(details, 'summary', 'Source reference');

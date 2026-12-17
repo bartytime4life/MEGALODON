@@ -24,6 +24,7 @@ VERSION = 1
 CAP = 16 * 1024**2
 HOURS = 7 * 24
 MAX_ROWS = 2048
+SESSION_PRODUCER = "Zeek 8.0.10, unqualified producer (#445)"
 KINDS = (
     "ip",
     "domain",
@@ -91,6 +92,7 @@ GAPS = frozenset(
         "unreadable_segment",
         "unsupported_record",
         "unqualified_zeek",
+        "duplicate_session_record",
         "segment_limit",
         "row_limit",
         "news_unavailable",
@@ -292,6 +294,7 @@ class _Reader(sql.DashboardStore):
                         kind=kind,
                         label=label,
                         source=source,
+                        producer=SESSION_PRODUCER if source == "zeek-session" else None,
                         hour=stamp(hour * 3600),
                         evidence_ref=ref,
                         context=None
