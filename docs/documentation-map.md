@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Catalog at 7d805a38** · The tables below list **297 distinct Markdown paths** including 248 under `docs/`. These counts describe the index. Earlier inventories below describe their dated revisions.
+**Catalog for PR #1617** · The tables below list **300 distinct Markdown paths**, 251 of them under `docs/`. The three added since `7d805a38` are the [CVE record guide](cve-records.md), the [trusted certificate watch](trust-store.md) and the December 17 evening change log. These counts describe the index. The earlier inventories below describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -30,6 +30,7 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 | Document | Repository path |
 | --- | --- |
 | [December 17 change log](documentation-refresh-2026-12-17.md) | `docs/documentation-refresh-2026-12-17.md` |
+| [December 17 evening change log](documentation-refresh-2026-12-17-evening.md) | `docs/documentation-refresh-2026-12-17-evening.md` |
 | [Rehearse an archive restore on Linux](archive-rehearsal.md) | `docs/archive-rehearsal.md` |
 | [Preview a missing packet summary on Linux](rollup-preview.md) | `docs/rollup-preview.md` |
 | [Parser fuzzing: hostile files must not end a check](parser-fuzzing.md) | `docs/parser-fuzzing.md` |

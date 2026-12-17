@@ -7,6 +7,7 @@
 | [56a24439](https://github.com/bartytime4life/MEGALODON/commit/56a244392e1e7a5230f5bb8d871adf6e7f2d933f) | The earlier 34-change review starting at December 15 source `753ec1ab` | [Dated change log](documentation-refresh-2026-12-17.md) |
 | [93441c30](https://github.com/bartytime4life/MEGALODON/commit/93441c30d456b3d01cc0b6ff88146e1c5201b3fa) | README setup target, version **0.1.0**. The 35-change comparison ends here. | [Setup evidence](release-notes-v0.2.0.md#evidence-behind-the-new-setup-pin) |
 | [7d805a38](https://github.com/bartytime4life/MEGALODON/commit/7d805a3827a27857938b75ee1845cede063ffa74) | **0.2.0** in [package source](../megalodon/__init__.py) following #1611. Includes the Mac shortcut and Finder update workflow. | [Mac launch options](source-evaluation-setup.md#macos-details) and [update choices](updating.md#macos-core-evaluation) |
+| [4f368b5e](https://github.com/bartytime4life/MEGALODON/commit/4f368b5e55eac02da049a1a2930e9e554f62beb7) | Latest `main` at the evening review (#1615). The December 17 visual edition and coverage reassessment use this commit. | [Evening change log](documentation-refresh-2026-12-17-evening.md) |
 
 A checkout, a selected installation and a running process can all differ. Record the revision, selected release and full package digest before comparing results. Verify [release provenance](release-provenance.md) independently. Keep Stage 0, UNBOUND and HOLD separate from package versioning.
 
@@ -15,6 +16,26 @@ is a separate preparation path for supplied evidence files. It preserves
 UNBOUND / HOLD and adds no native observation, model execution or acceptance.
 The dated source snapshots, counts and operational results below retain their
 original scope.
+
+## December 17 evening: detectors, host checks and one combined PR
+
+**Review basis** · [Main at 4f368b5e](https://github.com/bartytime4life/MEGALODON/tree/4f368b5e55eac02da049a1a2930e9e554f62beb7), with CI green on that commit · Stage 0 · UNBOUND / HOLD.
+
+Seven first-parent commits reached `main` after `56a24439`. The [evening change log](documentation-refresh-2026-12-17-evening.md) lists them. The main additions are:
+
+- **Slow and quiet activity.** The slow-attack rules, `LATERAL_NEW_EDGE`, `DIRECT_IP_CONNECT` and the hourly [rhythm check](rhythm-check.md).
+- **Web servers.** An hourly [web-crash check](host-tripwires.md#web-worker-crashes-web-crashes).
+- **HUD.** A read-only **Host checks** panel in Findings, which shows the latest kept result of each scheduled check.
+
+Every detector result comes from [synthetic receipts](detector-accuracy-receipts.md). None of them measures accuracy on a real network.
+
+[PR #1617](https://github.com/bartytime4life/MEGALODON/pull/1617) combines the two open proposals. It is under review and is not on `main` yet.
+
+| Change | What to check before acceptance |
+| --- | --- |
+| [Feed warninglists](threat-feeds.md), [CVE records](cve-records.md) in INTEL and the [trusted certificate watch](trust-store.md), from [#1616](https://github.com/bartytime4life/MEGALODON/pull/1616) | Refresh a warninglist and the CVE list once on a networked workstation, then compare a known CVE with its published record. Run `megalodon trust baseline` before relying on `trust check`. Downloads from the container were not tested. |
+| TShark reads DNS answers, so `DIRECT_IP_CONNECT` works in HUD capture and in saved-capture replay | Checked with TShark 4.2.2 and a synthetic capture only. Run one HUD capture with DNS names on and confirm the skipped-row count stays small. |
+| The rare-letter-pair signal for `DGA_DOMAIN` ([#1612](https://github.com/bartytime4life/MEGALODON/pull/1612)) | It was merged into the #1611 branch after #1611 had already landed, so it is not on `main`. Held-out public-suffix names gave 0.7% false positives in that PR's own measurement. |
 
 ## December 17 source and Mac evaluation
 

@@ -1,7 +1,7 @@
 # MEGALODON cybersecurity coverage
 
 
-**Visual refresh:** rendered December 17, 2026. Limit notes were reassessed against [`main@4f368b5e`](https://github.com/bartytime4life/MEGALODON/commit/4f368b5e55eac02da049a1a2930e9e554f62beb7) the same day; every classification is unchanged. [Visual provenance](wiki/visual-assets.md).
+**Visual refresh:** rendered December 17, 2026. Two limit notes (DE-01, DE-04) were updated the same day against source `4f368b5e`; every classification is unchanged, and the full review below keeps its December 6 basis. [Visual provenance](wiki/visual-assets.md).
 
 **December 14 evidence update** · [#1427](https://github.com/bartytime4life/MEGALODON/pull/1427) revised GV-04 after the [owner workflow retirement](exact-head-owner-lifecycle.md#the-owner-lifecycle-gate-retired). The row remains partial. [#1480](https://github.com/bartytime4life/MEGALODON/pull/1480) added per-rule [synthetic review receipts](reference-data.md). DE-06 stays open because representative accuracy and capture loss remain unmeasured. The 36 classifications and dated artwork are unchanged.
 
