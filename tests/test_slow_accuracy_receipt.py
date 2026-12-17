@@ -58,21 +58,23 @@ def test_slow_receipt_scores_each_labelled_threat_rule():
     assert rules["BEACONING"]["matrix"] == _matrix(1, 0, 2, 1)
     assert rules["DNS_TUNNEL_CHURN"]["matrix"] == _matrix(1, 1, 1, 1)
     assert rules["DNS_TUNNEL_VOLUME"]["matrix"] == _matrix(1, 0, 1, 2)
+    assert rules["LATERAL_NEW_EDGE"]["matrix"] == _matrix(2, 0, 0, 2)
     # The known limits show up as named misses and false alarms, not as a clean score.
     assert rules["SEQUENTIAL_SCAN"]["cases_misclassified"] == ["scan-target-never-answers"]
     assert rules["SLOW_EXFILTRATION"]["cases_misclassified"] == ["upload-under-allowance-3h"]
     assert rules["BEACONING"]["cases_misclassified"] == ["beacon-jitter-25pct", "beacon-two-hour-sleep"]
     assert rules["DNS_TUNNEL_CHURN"]["cases_misclassified"] == ["dns-page-load-burst", "dns-tunnel-slow-volume"]
     loss = receipt["results"]["loss"]
-    assert (loss["rows_read"], loss["rows_replayed"], loss["cases_degraded"]) == (2851, 2851, [])
+    assert (loss["rows_read"], loss["rows_replayed"], loss["cases_degraded"]) == (2941, 2941, [])
     for rule in rules.values():
-        assert sum(rule["matrix"].values()) + sum(rule["outside_matrix"].values()) == 19
+        assert sum(rule["matrix"].values()) + sum(rule["outside_matrix"].values()) == 23
 
 
 def test_slow_receipt_records_the_threat_settings_it_ran_with():
     receipt = _receipt(bundled="labelled-slow-v1")
     settings = receipt["effective_threat_settings"]
     assert settings["dns_names"] is True and settings["enabled"] is True
+    assert settings["lateral_learning_hours"] == 1
     assert settings["slow_exfiltration_allowance_kib"] == 128 and settings["beacon_jitter_percent"] == 10
     assert receipt["network_access_performed"] is False and receipt["action_status"] == "not_attempted"
 

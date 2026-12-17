@@ -28,8 +28,8 @@ starts capture, writes the database or takes a host action.
 ## What one receipt says
 
 The three fixed core rules (`SYN_FLOOD`, `PORT_SCAN`, `DNS_TUNNELING`) are always scored. A corpus
-may also label seven threat-detector rules: `SEQUENTIAL_SCAN`, `SLOW_SCAN`, `DATA_EXFILTRATION`,
-`SLOW_EXFILTRATION`, `BEACONING`, `DNS_TUNNEL_CHURN` and `DNS_TUNNEL_VOLUME`. Each one is scored only
+may also label eight threat-detector rules: `SEQUENTIAL_SCAN`, `SLOW_SCAN`, `DATA_EXFILTRATION`,
+`SLOW_EXFILTRATION`, `BEACONING`, `DNS_TUNNEL_CHURN`, `DNS_TUNNEL_VOLUME` and `LATERAL_NEW_EDGE`. Each one is scored only
 when at least one case labels it, so a corpus written for the core rules gives the same receipt as
 before. Other threat rules depend on watchlists, decoys or LAN frames that a metadata corpus does
 not carry, and are refused as labels (`INVALID_LABELS`).
@@ -93,9 +93,10 @@ tunnels that use short ones.
 
 ## The bundled slow-attack result
 
-`--bundled labelled-slow-v1` replays 19 cases written for the slow-attack and beacon rules
-(`tools/build_slow_corpus.py`). Threat rules run with shipped defaults except that DNS name
-review (`dns_names`) is turned on, and the receipt records every threat setting it used under
+`--bundled labelled-slow-v1` replays 23 cases written for the slow-attack, beacon and lateral
+movement rules (`tools/build_slow_corpus.py`). Threat rules run with shipped defaults except that
+DNS name review (`dns_names`) is turned on and `LATERAL_NEW_EDGE` learns for one hour instead of
+24, and the receipt records every threat setting it used under
 `effective_threat_settings`.
 
 | Rule | TP | FP | FN | TN | Misclassified cases |
@@ -109,8 +110,9 @@ review (`dns_names`) is turned on, and the receipt records every threat setting 
 | `DNS_TUNNEL_CHURN` | 1 | 1 | 1 | 1 | one busy page load (35 names in 20 s); a slow tunnel |
 | `DNS_TUNNEL_VOLUME` | 1 | 0 | 1 | 2 | a fast tunnel of 40 short names |
 | `DNS_TUNNELING` | 1 | 0 | 1 | 2 | the same fast tunnel of short names |
+| `LATERAL_NEW_EDGE` | 2 | 0 | 0 | 2 | none; these four cases only check the rule's basic contract |
 
-2,851 rows read and replayed. Capture loss: not recorded. `SYN_FLOOD` has no labels here.
+2,941 rows read and replayed. Capture loss: not recorded. `SYN_FLOOD` has no labels here.
 
 Read this as a map too. The slow rules catch what the window rules miss (a scan paced at one port
 a minute, 1 GiB uploaded over an hour, a tunnel at one name every 10 seconds), and each still has a

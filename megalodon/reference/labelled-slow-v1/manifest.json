@@ -171,6 +171,46 @@
       "sha256": "a8ca4cbea09f05f43a10c5b328ae9aebd444649837cf4197b3996f7f7cc88982"
     },
     {
+      "file": "lateral-new-smb-after-learning.jsonl.bz2",
+      "id": "lateral-new-smb-after-learning",
+      "labels": {
+        "LATERAL_NEW_EDGE": "positive"
+      },
+      "note": "An admin host opens SSH to a server every ten minutes for 70 minutes; then another internal host, which never opened an admin connection, opens SMB to a third host.",
+      "records": 18,
+      "sha256": "d8459255127d870456a666e5f3dcbf6b5f52d436775eba2f8c6c215e874b38d3"
+    },
+    {
+      "file": "lateral-jump-box-new-rdp.jsonl.bz2",
+      "id": "lateral-jump-box-new-rdp",
+      "labels": {
+        "LATERAL_NEW_EDGE": "positive"
+      },
+      "note": "An admin host opens SSH to a server every ten minutes for 70 minutes, then opens RDP to a host it never reached before.",
+      "records": 18,
+      "sha256": "9a554dd12000b41b9f3ccd35db87e04b9baf43f1e545a64fb8075a0666b05411"
+    },
+    {
+      "file": "lateral-known-pair-repeats.jsonl.bz2",
+      "id": "lateral-known-pair-repeats",
+      "labels": {
+        "LATERAL_NEW_EDGE": "negative"
+      },
+      "note": "An admin host opens SSH to the same server every ten minutes for three hours.",
+      "records": 36,
+      "sha256": "6a2b58229348c1a17b4e2eb4586f12b9976ebe7ac06dbd3ecc5fbd00b99cb540"
+    },
+    {
+      "file": "lateral-new-web-connection.jsonl.bz2",
+      "id": "lateral-new-web-connection",
+      "labels": {
+        "LATERAL_NEW_EDGE": "negative"
+      },
+      "note": "An admin host opens SSH to a server every ten minutes for 70 minutes; then another internal host opens HTTPS to a third host for the first time.",
+      "records": 18,
+      "sha256": "dc94064db983a15475eeabb003db591e45252260b8c6a068c19d529958598f17"
+    },
+    {
       "file": "dns-tunnel-slow-volume.jsonl.bz2",
       "id": "dns-tunnel-slow-volume",
       "labels": {
@@ -237,6 +277,7 @@
     "positive: the case contains the behaviour the rule is named for (a scan of closed or silent ports, a sustained upload, a fixed-rhythm callback, data carried in DNS names), whatever its speed or pace.",
     "SLOW_SCAN and PORT_SCAN are named for many ports on one host, so a one-port sweep is negative for them.",
     "SLOW_EXFILTRATION is named for uploads that add up over time, so a short fast burst is negative for it.",
+    "LATERAL_NEW_EDGE is named for a first remote-administration connection between internal hosts after learning, so a first HTTPS connection is negative for it.",
     "negative: the case does not contain that behaviour.",
     "A rule with no label for a case was not reviewed for that case and is counted as unlabelled."
   ],
@@ -244,12 +285,13 @@
     "Synthetic cases chosen to exercise edges; their mix is not the mix of any real network.",
     "Rates here describe these cases only and are not population error rates.",
     "Internal addresses are RFC 1918 and names are under RFC 2606 example domains. Addresses in public resolver space (8.8.x.x, 9.9.9.9) stand in for remote hosts; no traffic was sent to them.",
-    "Threat rules run with shipped defaults, except that DNS name review is turned on."
+    "Threat rules run with shipped defaults, except that DNS name review is turned on and LATERAL_NEW_EDGE learns for one hour instead of 24."
   ],
   "origin": "synthetic",
-  "population": "19 synthetic cases written to probe the slow-attack and beacon rules at their known edges: paced scans, uploads under the window rule, jittered and long-period beacons, slow and fast DNS tunnels, and ordinary look-alikes.",
+  "population": "23 synthetic cases written to probe the slow-attack and beacon rules at their known edges: paced scans, uploads under the window rule, jittered and long-period beacons, slow and fast DNS tunnels, first admin connections between internal hosts, and ordinary look-alikes.",
   "schema": "megalodon-labelled-corpus-v1",
   "threat_profile": {
-    "dns_names": true
+    "dns_names": true,
+    "lateral_learning_hours": 1
   }
 }

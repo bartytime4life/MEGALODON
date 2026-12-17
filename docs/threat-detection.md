@@ -14,6 +14,7 @@ adds the five detections a defender most often expects from a network sensor:
 | `DATA_EXFILTRATION` | an internal host sends ≥ 100 MiB of reported bytes to **one public address** within 300 s | HIGH | destination | T1041, T1048 |
 | `SLOW_EXFILTRATION` | an internal host's upload to **one public address** stays above 128 KiB/s until 512 MiB of excess adds up, at any pace (CUSUM) | MEDIUM | destination | T1041, T1048 |
 | `BEACONING` | 9 consecutive connection starts (8 intervals) from an internal host to one public `address:port` at a near-constant interval (≤ 10 % deviation from the median, 5 s – 3600 s) | MEDIUM | destination | T1071, T1573 |
+| `LATERAL_NEW_EDGE` | after 24 hours of learning, an internal host starts its first connection to another internal host on a remote-administration port (SSH, RPC, SMB, RDP, VNC, WinRM) | MEDIUM (LOW from a host that already made admin connections) | source | T1021 |
 | `DECOY_TOUCH` | anything contacts a configured **decoy port** or **unassigned decoy address** | CRITICAL | source | T1046, T1018 |
 | `IOC_MATCH` | the source or destination matches an operator-supplied **local watchlist** indicator (an address, or with `dns_names` a looked-up domain) | HIGH (configurable) | matched address, or the querying host | T1071 |
 | `DGA_DOMAIN` | *(opt-in `dns_names`)* a looked-up domain has two or more machine-generated spelling signals | MEDIUM | querying host | T1568.002 |
@@ -38,6 +39,7 @@ Findings view shows next to the finding:
 * `DATA_EXFILTRATION` — cloud backup, file sync, video calls, large uploads.
 * `SLOW_EXFILTRATION` — cloud backup, photo and file sync, long video calls, large uploads.
 * `BEACONING` — update checks, telemetry, keep-alives, monitoring agents.
+* `LATERAL_NEW_EDGE` — a new computer, an administrator's new task, backup or management agents, and every pair after a restart of this detector (what it learned is kept in memory only).
 * `DECOY_TOUCH` — a misconfigured client, a stale DNS or ARP entry, or your own test.
 * `IOC_MATCH` — stale indicators, shared hosting, reassigned addresses.
 * `DNS_TUNNEL_VOLUME` — telemetry, anti-spam and anti-malware lookups that encode data in subdomains.
@@ -495,6 +497,33 @@ transfer already reported by `DATA_EXFILTRATION` is not reported again.
 Uploads that run for hours (backups, sync, long video calls) look the same:
 allow-list a backup destination you trust, or raise the allowance.
 
+## First admin connections between internal hosts
+
+Once an attacker holds one machine, the next one is usually reached over a
+remote-administration service: SSH, SMB and RPC, RDP, VNC or WinRM (ATT&CK
+T1021). On a home or small-office network the pairs of internal hosts that
+use those services are few and stable, so a pair never seen before is worth a
+look.
+
+**`LATERAL_NEW_EDGE`** remembers each (source, destination, port) for which
+it has seen a TCP connection start (`SYN` without `ACK`, or a flow record)
+between two internal addresses on one of `lateral_ports`
+(22, 135, 139, 445, 3389, 5900, 5985, 5986 by default). Learning starts with
+the first such connection and lasts `lateral_learning_hours` (24). After that,
+a pair not seen before is reported once, and is then known. A source that had
+already made admin connections (a jump box, an administrator's laptop) gets
+LOW instead of MEDIUM, because a new peer for it is less surprising than a
+host that never made one.
+
+Limits: what it learned is kept in memory only, shares `max_tracked_keys`
+with every other rule and starts again when the service restarts, so a pair
+that was forgotten, or that is used less often than once per restart, is
+reported again. A connection start does not show that a login succeeded, and
+traffic that never crosses the capture point (two hosts on the same switch,
+seen from a router port) is not seen. Decoy addresses and ports are left to
+`DECOY_TOUCH`. Admin services on other ports can be listed in
+`lateral_ports`.
+
 ## Atomicity and bounds
 
 The layer uses the same staged `prepare → commit / rollback` protocol as the core
@@ -531,6 +560,8 @@ slow_exfiltration_threshold_mib = 512
 scan_walk_threshold = 8              # net failed first contacts, 3 to 256
 scan_walk_reply_seconds = 5          # 1 to 60
 scan_walk_idle_seconds = 21600       # 300 to 604800
+lateral_learning_hours = 24          # 1 to 720
+lateral_ports = [22, 135, 139, 445, 3389, 5900, 5985, 5986]  # up to 64
 beacon_min_intervals = 8
 beacon_min_interval_seconds = 5
 beacon_max_interval_seconds = 3600

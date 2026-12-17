@@ -33,6 +33,7 @@ CASES = {
     "SEQUENTIAL_SCAN": "slow_attacks.py::test_a_paced_scan_of_refused_ports_is_a_sequential_scan",
     "SLOW_EXFILTRATION": "slow_attacks.py::test_a_steady_upload_under_the_window_rule_adds_up",
     "DNS_TUNNEL_VOLUME": "slow_attacks.py::test_a_slow_dns_tunnel_adds_up_what_its_names_carry",
+    "LATERAL_NEW_EDGE": "lateral_edge.py::test_a_first_admin_connection_after_learning_is_reported",
 }
 
 

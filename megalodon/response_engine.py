@@ -494,7 +494,7 @@ actions = ["notify"]
 
 [[response.playbook]]
 name = "attacker-at-the-door"
-rules = ["BRUTE_FORCE", "HOST_SWEEP", "DECOY_TOUCH", "SYN_FLOOD", "PORT_SCAN", "SLOW_SCAN", "SEQUENTIAL_SCAN", "AUTH_FAILURE_BURST",
+rules = ["BRUTE_FORCE", "HOST_SWEEP", "LATERAL_NEW_EDGE", "DECOY_TOUCH", "SYN_FLOOD", "PORT_SCAN", "SLOW_SCAN", "SEQUENTIAL_SCAN", "AUTH_FAILURE_BURST",
          "PASSWORD_SPRAY", "WEB_PATH_SCAN", "WEB_PARAM_SCAN", "WEB_ID_WALK", "AI_SURFACE_PROBE"]
 min_severity = "HIGH"
 actions = ["block_address", "notify"]

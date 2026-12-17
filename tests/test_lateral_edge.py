@@ -1,0 +1,153 @@
+"""LATERAL_NEW_EDGE: the first admin-port connection between two internal hosts after learning.
+
+Once one machine is taken, an attacker reaches the next over SSH, SMB, RPC, RDP, VNC or WinRM. Those internal
+pairs are few and stable on a home or small-office network, so a pair never seen before is worth a look. All
+traffic here is synthetic.
+"""
+from __future__ import annotations
+
+import copy
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from megalodon.config import load_settings
+from megalodon.models import PacketEvent
+from megalodon.rule_catalog import BY_ID
+from megalodon.threat_detector import ThreatDetectionSettings, ThreatDetector, registry_document
+
+T0 = datetime(2030, 1, 1, tzinfo=timezone.utc)
+ADMIN, LAPTOP, SERVER, NAS = "192.168.1.5", "192.168.1.20", "192.168.1.10", "192.168.1.11"
+HOUR = 3600
+
+
+def start(at, src, dst, port, flags=frozenset({"SYN"})):
+    return PacketEvent(T0 + timedelta(seconds=at), src, dst, "TCP", src_port=50000, dst_port=port,
+                       tcp_flags=frozenset(flags), byte_count=60)
+
+
+def lateral(detector, events):
+    return [item for event in events for item in detector.analyze(event) if item.rule_id == "LATERAL_NEW_EDGE"]
+
+
+def test_a_first_admin_connection_after_learning_is_reported():
+    detector = ThreatDetector()
+    # Learning: the admin box reaches the server over SSH every hour for a day.
+    learned = [start(h * HOUR, ADMIN, SERVER, 22) for h in range(25)]
+    assert lateral(detector, learned) == []
+    # After learning, the known pair stays quiet; the laptop opening SMB to the NAS is new.
+    found = lateral(detector, [start(25 * HOUR, ADMIN, SERVER, 22), start(25 * HOUR + 1, LAPTOP, NAS, 445)])
+    assert len(found) == 1
+    finding = found[0]
+    assert finding.rule_id == "LATERAL_NEW_EDGE"
+    assert (finding.src_ip, finding.dst_ip, finding.severity) == (LAPTOP, NAS, "MEDIUM")
+    assert finding.evidence["service"] == "SMB" and finding.evidence["new_edges"] == 1
+    assert finding.evidence["source_had_admin_connections"] is False
+    assert finding.evidence["hours_observed"] == 25
+    assert "for the first time" in finding.message and "no admin-port connection before" in finding.message
+    # The pair is now known: a repeat after the cooldown is quiet.
+    assert lateral(detector, [start(27 * HOUR, LAPTOP, NAS, 445)]) == []
+
+
+def test_nothing_is_reported_while_learning():
+    detector = ThreatDetector()
+    events = [start(n * 60, LAPTOP, f"192.168.1.{100 + n}", 3389) for n in range(30)]
+    assert lateral(detector, events) == []
+
+
+def test_a_known_admin_source_reaching_a_new_host_is_low():
+    detector = ThreatDetector()
+    lateral(detector, [start(0, ADMIN, SERVER, 22)])
+    found = lateral(detector, [start(25 * HOUR, ADMIN, NAS, 22)])
+    assert [item.severity for item in found] == ["LOW"]
+    assert found[0].evidence["source_had_admin_connections"] is True
+
+
+def test_only_internal_connection_starts_on_listed_ports_count():
+    detector = ThreatDetector()
+    lateral(detector, [start(0, ADMIN, SERVER, 22)])
+    later = 25 * HOUR
+    quiet = [
+        start(later, LAPTOP, NAS, 443),                                # not an admin port
+        start(later, LAPTOP, "8.8.4.4", 22),                           # public destination
+        start(later, "8.8.4.4", NAS, 22),                              # public source
+        start(later, LAPTOP, NAS, 22, {"SYN", "ACK"}),                 # a reply, not a start
+        start(later, LAPTOP, NAS, 22, {"ACK"}),                        # mid-connection
+        start(later, LAPTOP, LAPTOP, 22),                              # itself
+        PacketEvent(T0 + timedelta(seconds=later), LAPTOP, NAS, "UDP", src_port=5000, dst_port=22, byte_count=60),
+    ]
+    assert lateral(detector, quiet) == []
+
+
+def test_the_port_list_and_learning_period_are_settings():
+    settings = ThreatDetectionSettings(lateral_ports=(2222,), lateral_learning_hours=1)
+    detector = ThreatDetector(settings)
+    lateral(detector, [start(0, ADMIN, SERVER, 2222)])
+    assert lateral(detector, [start(2 * HOUR, LAPTOP, NAS, 22)]) == []
+    found = lateral(detector, [start(2 * HOUR, LAPTOP, NAS, 2222)])
+    assert len(found) == 1 and found[0].evidence["service"] == "remote administration"
+    assert found[0].evidence["learning_hours"] == 1
+
+
+@pytest.mark.parametrize("ports", [(0,), (22, 22), (True,), tuple(range(1, 66)), [22]])
+def test_bad_port_lists_are_refused(ports):
+    with pytest.raises(ValueError, match="lateral_ports"):
+        ThreatDetectionSettings(lateral_ports=ports)
+
+
+@pytest.mark.parametrize("hours", [0, 721, True])
+def test_bad_learning_periods_are_refused(hours):
+    with pytest.raises(ValueError, match="lateral_learning_hours"):
+        ThreatDetectionSettings(lateral_learning_hours=hours)
+
+
+def test_decoys_are_left_to_decoy_touch():
+    settings = ThreatDetectionSettings(decoy_addresses=("192.168.1.250",))
+    detector = ThreatDetector(settings)
+    lateral(detector, [start(0, ADMIN, SERVER, 22)])
+    found = [item.rule_id for item in detector.analyze(start(25 * HOUR, LAPTOP, "192.168.1.250", 22))]
+    assert found == ["DECOY_TOUCH"]
+
+
+def test_a_rolled_back_preparation_learns_nothing():
+    detector = ThreatDetector()
+    lateral(detector, [start(0, ADMIN, SERVER, 22)])
+    before = copy.deepcopy(detector)
+    prepared = detector.prepare(start(25 * HOUR, LAPTOP, NAS, 445))
+    assert [item.rule_id for item in prepared.results] == ["LATERAL_NEW_EDGE"]
+    prepared.rollback()
+    assert detector.edges == before.edges and detector.admins == before.admins
+    assert detector.last_emitted == before.last_emitted
+    # The same connection is still new after the rollback.
+    assert len(lateral(detector, [start(25 * HOUR, LAPTOP, NAS, 445)])) == 1
+
+
+def test_the_first_admin_connection_starts_the_learning_clock_and_rollback_clears_it():
+    detector = ThreatDetector()
+    detector.analyze(start(0, ADMIN, SERVER, 443))
+    assert detector.lateral_clock == {}
+    prepared = detector.prepare(start(0, ADMIN, SERVER, 22))
+    assert list(detector.lateral_clock) == ["since"]
+    prepared.rollback()
+    assert detector.lateral_clock == {}
+
+
+def test_learned_pairs_share_the_tracked_key_limit():
+    detector = ThreatDetector(ThreatDetectionSettings(max_tracked_keys=64))
+    events = [start(n, f"192.168.2.{n}", SERVER, 445) for n in range(200)]
+    lateral(detector, events)
+    assert len(detector.lru) <= 64 and detector.state_size() <= 64
+    # A pair forgotten under that limit is new again after learning: the documented cost of a bounded memory.
+    assert len(lateral(detector, [start(25 * HOUR, "192.168.2.0", SERVER, 445)])) == 1
+
+
+def test_catalog_settings_file_and_registry_agree():
+    rule = BY_ID["LATERAL_NEW_EDGE"]
+    assert rule.severity == "MEDIUM" and rule.attack == ("T1021",)
+    assert "restart" in rule.lookalikes
+    shipped = load_settings(Path(__file__).resolve().parents[1] / "config" / "settings.toml").threat
+    assert shipped.lateral_ports == ThreatDetectionSettings().lateral_ports
+    assert shipped.lateral_learning_hours == 24
+    document = registry_document()
+    assert "lateral_ports" not in str(document)

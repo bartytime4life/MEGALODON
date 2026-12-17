@@ -45,6 +45,10 @@ slow_exfiltration_threshold_mib = 512
 scan_walk_threshold = 8
 scan_walk_reply_seconds = 5
 scan_walk_idle_seconds = 21600
+# LATERAL_NEW_EDGE: after learning for this many hours, report the first
+# connection start between two internal hosts on a remote-administration port.
+lateral_learning_hours = 24
+lateral_ports = [22, 135, 139, 445, 3389, 5900, 5985, 5986]
 beacon_min_intervals = 8
 beacon_min_interval_seconds = 5
 beacon_max_interval_seconds = 3600

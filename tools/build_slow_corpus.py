@@ -32,6 +32,7 @@ MIB = 1024 * 1024
 # documentation ranges (RFC 5737) are not public, so addresses in public resolver space (8.8.x.x, 9.9.9.9)
 # stand in for "somewhere on the internet", as in tests/test_slow_attacks.py. No traffic was sent to them.
 HOST, TARGET, RESOLVER = "192.168.1.50", "192.168.1.10", "192.168.1.1"
+ADMIN, NAS = "192.168.1.5", "192.168.1.11"
 REMOTE_A, REMOTE_B = "8.8.4.4", "9.9.9.9"
 SCAN = ("SEQUENTIAL_SCAN", "SLOW_SCAN", "PORT_SCAN")
 EXFIL = ("DATA_EXFILTRATION", "SLOW_EXFILTRATION")
@@ -157,6 +158,27 @@ def cases():
         {"BEACONING": "negative"},
         [tcp(sum(5 + 300 * (1 + spread(k, "browse")) for k in range(n)), HOST, REMOTE_A, 54000 + n, 443, {"SYN"})
          for n in range(20)])
+    # Remote-administration connections between internal hosts. The corpus learns for one hour, not 24.
+    learned = [r for n in range(8) for r in contact(600 * n, ADMIN, TARGET, 22, "open")]
+    c["lateral-new-smb-after-learning"] = (
+        "An admin host opens SSH to a server every ten minutes for 70 minutes; then another internal host, "
+        "which never opened an admin connection, opens SMB to a third host.",
+        {"LATERAL_NEW_EDGE": "positive"},
+        learned + contact(4400, HOST, NAS, 445, "open"))
+    c["lateral-jump-box-new-rdp"] = (
+        "An admin host opens SSH to a server every ten minutes for 70 minutes, then opens RDP to a host it "
+        "never reached before.",
+        {"LATERAL_NEW_EDGE": "positive"},
+        learned + contact(4400, ADMIN, NAS, 3389, "open"))
+    c["lateral-known-pair-repeats"] = (
+        "An admin host opens SSH to the same server every ten minutes for three hours.",
+        {"LATERAL_NEW_EDGE": "negative"},
+        [r for n in range(18) for r in contact(600 * n, ADMIN, TARGET, 22, "open")])
+    c["lateral-new-web-connection"] = (
+        "An admin host opens SSH to a server every ten minutes for 70 minutes; then another internal host "
+        "opens HTTPS to a third host for the first time.",
+        {"LATERAL_NEW_EDGE": "negative"},
+        learned + contact(4400, HOST, NAS, 443, "open"))
     # DNS lookups through the local resolver.
     c["dns-tunnel-slow-volume"] = (
         "An internal host looks up 800 new 52-character encoded names under one domain, one every 10 seconds.",
@@ -196,13 +218,15 @@ def render() -> dict[str, bytes]:
         "origin": "synthetic",
         "population": f"{len(entries)} synthetic cases written to probe the slow-attack and beacon rules at their "
                       "known edges: paced scans, uploads under the window rule, jittered and long-period beacons, "
-                      "slow and fast DNS tunnels, and ordinary look-alikes.",
+                      "slow and fast DNS tunnels, first admin connections between internal hosts, and ordinary look-alikes.",
         "labelling_rules": [
             "A label states the behaviour a case contains, decided from its written description before any rule runs.",
             "positive: the case contains the behaviour the rule is named for (a scan of closed or silent ports, "
             "a sustained upload, a fixed-rhythm callback, data carried in DNS names), whatever its speed or pace.",
             "SLOW_SCAN and PORT_SCAN are named for many ports on one host, so a one-port sweep is negative for them.",
             "SLOW_EXFILTRATION is named for uploads that add up over time, so a short fast burst is negative for it.",
+            "LATERAL_NEW_EDGE is named for a first remote-administration connection between internal hosts after "
+            "learning, so a first HTTPS connection is negative for it.",
             "negative: the case does not contain that behaviour.",
             "A rule with no label for a case was not reviewed for that case and is counted as unlabelled.",
         ],
@@ -212,12 +236,13 @@ def render() -> dict[str, bytes]:
             "Rates here describe these cases only and are not population error rates.",
             "Internal addresses are RFC 1918 and names are under RFC 2606 example domains. Addresses in public "
             "resolver space (8.8.x.x, 9.9.9.9) stand in for remote hosts; no traffic was sent to them.",
-            "Threat rules run with shipped defaults, except that DNS name review is turned on.",
+            "Threat rules run with shipped defaults, except that DNS name review is turned on and "
+            "LATERAL_NEW_EDGE learns for one hour instead of 24.",
         ],
         "detector_profile": {"alert_cooldown_seconds": 30, "dns_query_length": 50, "max_events_per_source_window": 4096,
                              "max_tracked_sources": 4096, "port_scan_distinct_ports": 20, "port_scan_window_seconds": 5,
                              "syn_flood_threshold": 100, "syn_flood_window_seconds": 10},
-        "threat_profile": {"dns_names": True},
+        "threat_profile": {"dns_names": True, "lateral_learning_hours": 1},
         "detector_clock": "2030-01-01T00:00:00.000000Z",
         "capture_loss": {"status": "not_recorded"},
         "cases": entries,
