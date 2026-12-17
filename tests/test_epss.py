@@ -226,6 +226,6 @@ def test_the_library_projects_scores_without_local_paths(tmp_path, monkeypatch):
     monkeypatch.setattr(epss, 'DEFAULT_FOLDER', str(tmp_path / 'kept'))
     epss.keep(scores(), origin=dict(kind='file', name='private-name.csv'), now=NOW)
     value = KnowledgeLibrary.epss_scores(None, ['CVE-2024-3400', 'CVE-2099-0001'])
-    assert set(value['edition']) == {'model_version', 'score_date', 'rows', 'attribution'}
+    assert set(value['edition']) == {'model_version', 'score_date', 'rows', 'attribution', 'sha256'}
     assert [r['cve'] for r in value['scores']] == ['CVE-2024-3400', 'CVE-2099-0001']
     assert 'private-name' not in json.dumps(value) and str(tmp_path) not in json.dumps(value)

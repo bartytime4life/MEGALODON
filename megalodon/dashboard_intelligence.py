@@ -227,9 +227,14 @@ KNOWLEDGE_JS = r'''
    if(removed.length)delta.append(node('p','Only in previous selection · '+removed.join(', ')));
    card.append(delta);
  }
+ function clearRanking(){
+   // No score or ranked order outlives the answer it came from.
+   for(const item of selection){item.epss.textContent='';item.top=undefined;}
+   if(selection.some((item,i)=>item.order!==i)){selection.sort((a,b)=>a.order-b.order);renderNotices();}
+ }
  function resetEpss(){
    ++epssRevision;
-   for(const item of selection){item.epss.textContent='';item.top=undefined;}
+   clearRanking();
    rankEpss.disabled=!selection.some(item=>item.refs.ids?.length);
    epssCoverage.textContent='';
  }
@@ -290,6 +295,7 @@ KNOWLEDGE_JS = r'''
    if(rankEpss.disabled||!selection.length)return;
    const revision=++epssRevision;
    rankEpss.disabled=true;
+   clearRanking();
    const ids=[...new Set(selection.flatMap(item=>item.refs.ids||[]))];
    if(!ids.length||ids.length>500){
      epssCoverage.textContent=ids.length?'More than 500 distinct CVE IDs. Rank a smaller file.':'No comparable CVE IDs.';
@@ -303,7 +309,8 @@ KNOWLEDGE_JS = r'''
        const data=await request('/api/knowledge?view=epss&ids='+batch.join(','));
        if(revision!==epssRevision)return;
        const e=data.edition;
-       if(!e||typeof e.score_date!=='string'||!/^\d{4}-\d\d-\d\d$/.test(e.score_date)||typeof e.model_version!=='string'||
+       if(!e||typeof e.sha256!=='string'||!/^[0-9a-f]{64}$/.test(e.sha256)||(edition&&edition.sha256!==e.sha256)||
+          typeof e.score_date!=='string'||!/^\d{4}-\d\d-\d\d$/.test(e.score_date)||typeof e.model_version!=='string'||
           typeof e.attribution!=='string'||!Array.isArray(data.scores)||data.scores.length!==batch.length||
           (edition&&(edition.score_date!==e.score_date||edition.model_version!==e.model_version)))throw Error('Invalid EPSS answer');
        edition=e;
@@ -320,7 +327,7 @@ KNOWLEDGE_JS = r'''
        const rows=(item.refs.ids||[]).map(id=>scores.get(id)).filter(Boolean).sort((a,b)=>b.epss-a.epss);
        item.top=rows.length?rows[0].epss:-1;
        item.epss.textContent=!item.refs.ids?.length?'':!rows.length?'No CVE ID in this notice is scored in this EPSS edition.':
-         'EPSS highest · '+rows.slice(0,3).map(r=>r.cve+' '+percent(r.epss)+' ('+Math.floor(r.percentile*100)+'th percentile)').join(' · ');
+         'EPSS highest · '+rows.slice(0,3).map(r=>r.cve+' '+percent(r.epss)+' (percentile '+Math.floor(r.percentile*100)+')').join(' · ');
      }
      scores.forEach(v=>{if(v)++scored;});
      selection.sort((a,b)=>(b.top??-1)-(a.top??-1));
@@ -329,6 +336,7 @@ KNOWLEDGE_JS = r'''
        edition.score_date+' · model '+edition.model_version+' · '+edition.attribution+'.'+(gaps.size?' '+[...gaps].join(' ')+'.':'')+' Local exposure unknown.';
    }catch(error){
      if(revision!==epssRevision)return;
+     clearRanking();
      epssCoverage.textContent=/No verified local EPSS edition/.test(error?.message||'')?
        'No verified local EPSS edition. Run megalodon epss update (or megalodon epss import FILE) on this computer, then rank again.':
        'Local EPSS scores could not be verified. Rank again, or check megalodon epss lookup.';
@@ -371,7 +379,7 @@ KNOWLEDGE_JS = r'''
      if(revision!==usnRevision)return;
      const {notices}=JSON.parse(raw),seen=new Set();
      requireField(Array.isArray(notices)&&notices.length>0&&notices.length<=10);
-     const cards=notices.map(({id,published,type,is_hidden,release_packages:packages,cves_ids,cves})=>{
+     const cards=notices.map(({id,published,type,is_hidden,release_packages:packages,cves_ids,cves},order)=>{
        requireField(type==='USN'&&is_hidden===false&&typeof id==='string'&&/^USN-[0-9]{1,8}-[0-9]{1,4}$/.test(id)&&!seen.has(id));
        seen.add(id);
        requireField(typeof published==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z?$/.test(published));
@@ -411,7 +419,7 @@ KNOWLEDGE_JS = r'''
          details.append(node('summary','Previous selection'),packageList(prior.lines));
          card.append(details);
        }
-       return {id,day,lines,refs,result,epss,card,search:[id,...lines,...(refs.ids||[])].join('\n').toLowerCase()};
+       return {id,day,order,lines,refs,result,epss,card,search:[id,...lines,...(refs.ids||[])].join('\n').toLowerCase()};
      });
      selection=cards;
      publisherTimeline?.ubuntu(cards);
