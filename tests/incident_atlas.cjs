@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict'), vm = require('node:vm');
 const code = require('node:fs').readFileSync(0, 'utf8');
 const nodes = new Map(), effects = [], posted = [], listeners = {}, requests = [];
+let focused = null;
 function node(tag) {
   if (['a', 'img', 'script'].includes(tag)) effects.push(tag);
   const n = {
@@ -10,6 +11,7 @@ function node(tag) {
     get textContent() { return this.text + this.children.map(c => c.textContent ?? c).join(' '); },
     set textContent(value) { this.text = String(value); this.children = []; },
     set innerHTML(value) { effects.push('markup'); },
+    focus() { focused = this; },
     append(...values) { this.children.push(...values); },
     replaceChildren(...values) { this.text = ''; this.children = values; },
     addEventListener(type, fn) { this.events[type] = fn; },
@@ -66,7 +68,7 @@ async function fakeFetch(path, options) {
 }
 const timers = [], callbacks = [];
 vm.runInNewContext(code, {
-  document: {getElementById: get, createElement: node, createElementNS: (_, tag) => node(tag), hidden: false},
+  document: {get activeElement() { return focused; }, getElementById: get, createElement: node, createElementNS: (_, tag) => node(tag), hidden: false},
   window: {location: {origin}, addEventListener(type, fn) { listeners[type] = fn; }},
   fetch: fakeFetch, AbortController, Date, Map, Set, JSON, Math, Number, String, Object, Array, Promise,
   setTimeout(fn, ms) { timers.push(ms); callbacks.push(fn); return timers.length; }, clearTimeout() {},
@@ -147,6 +149,14 @@ async function test() {
   assert.equal(findCell('United States of America · groupa').textContent, '2');
   atlas('by-sector').events.click();
   assert.equal(requests.length, 1, 'comparisons are entirely local');
+
+  // A background read must keep keyboard navigation independent of the inspected pair.
+  const keyboardCell = () => findCell('Germany · Healthcare');
+  keyboardCell().focus();
+  await callbacks.at(-1)();
+  assert.equal(focused, keyboardCell(), 'restore the same country and row after polling');
+  assert.match(atlas('pair').textContent, /Manufacturing/, 'focus does not select another pair');
+  focused = null;
 
   // Replay steps through the trend buckets and drives the map caption.
   assert.equal(atlas('play').disabled, false);

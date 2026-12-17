@@ -504,9 +504,13 @@ const incidentAtlas=(()=>{
      host.location.origin);
  }
  // A report may occur in several country columns. Coverage counts it only once.
+ const matrixKeys=new WeakMap();
  let axis='category',focusPair=null;
  function matrix(){
    const box=el('matrix'),note=el('coverage'),sector=axis==='category';
+   // Keyboard navigation can be on a different cell from the inspected pair.
+   const keyboard=matrixKeys.get(document.activeElement);
+   const toggle=el(sector?'by-sector':'by-actor');
    el('cross').hidden=!matches.length;
    el('by-sector').setAttribute('aria-pressed',String(sector));
    el('by-actor').setAttribute('aria-pressed',String(!sector));
@@ -526,7 +530,11 @@ const incidentAtlas=(()=>{
    const field=sector?'sector':'group or initiator';
    note.textContent=covered+' of '+matches.length+' shown · Missing country or '+field+': '+(matches.length-tagged.length)+
      ' · Outside top rows or columns: '+(tagged.length-covered)+'.';
-   if(!covered){focusPair=null;el('pair').replaceChildren();return;}
+   if(!covered){
+     focusPair=null;el('pair').replaceChildren();
+     if(keyboard)(matches.length?toggle:search).focus({preventScroll:true});
+     return;
+   }
    note.textContent+=' Brighter cells have more reports. A report can appear in several countries. Select a count for details.';
    const header=node('tr');
    header.append(node('th',sector?'Sector':'Group or initiator'));
@@ -579,10 +587,15 @@ const incidentAtlas=(()=>{
        node('p','Newest report · '+reports[0].title));
    }
    for(const item of choices){
+     matrixKeys.set(item.b,{axis,code:item.code,label:item.label});
      item.b.className='level'+Math.ceil(4*item.reports.length/peak);
      item.b.addEventListener('click',()=>{stop();replayControls();inspect(item);});
    }
    inspect(choices.find(x=>x.code===focusPair?.code&&x.label===focusPair.label)||choices.find(x=>x.reports.length===peak));
+   if(keyboard){
+     const target=choices.find(x=>keyboard.axis===axis&&x.code===keyboard.code&&x.label===keyboard.label);
+     (target?.b||toggle).focus({preventScroll:true});
+   }
  }
  for(const [id,kind] of [['by-sector','category'],['by-actor','actor']]){
    el(id).addEventListener('click',()=>{axis=kind;focusPair=null;matrix();});
