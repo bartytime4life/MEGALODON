@@ -1,5 +1,7 @@
 """Managed evidence policy, accounting and bounded history controls for the local HUD."""
 
+from .dashboard_intel_index import METADATA_HTML, METADATA_CSS, METADATA_JS
+
 STORAGE_SETUP_HTML = r'''
 <section class="storage-panel" id="storage-setup" aria-labelledby="storage-history-title">
   <header class="storage-head"><div><p class="eyebrow">LOCAL EVIDENCE / AUTOMATIC ROTATION</p><h3 id="storage-history-title" tabindex="-1">Storage &amp; history</h3><p>Choose how much history to keep and how much disk MEGALODON can use.</p></div><span class="storage-badge" id="storage-policy-state" role="status">Checking storage</span></header>
@@ -161,3 +163,7 @@ STORAGE_JS = r'''
   function sync(){clearTimeout(view.timer);if(visible()){refresh();if(evidenceVisible()&&!view.history)history();}}document.addEventListener('visibilitychange',sync);if(typeof MutationObserver!=='undefined')for(const id of ['workspace-live','workspace-setup','workspace-analysis'])if(el(id))new MutationObserver(sync).observe(el(id),{attributes:true,attributeFilter:['hidden']});sync();
 })();
 '''
+
+STORAGE_EVIDENCE_HTML = METADATA_HTML + STORAGE_EVIDENCE_HTML
+STORAGE_JS += METADATA_JS
+STORAGE_CSS += METADATA_CSS

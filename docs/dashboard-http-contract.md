@@ -134,6 +134,73 @@ owns the Integration Map markup, styles, and behavior. The public dashboard
 module continues to export `INDEX_HTML`, `DASHBOARD_CSS`, and `DASHBOARD_JS` for
 existing consumers and tests. No static CDN or additional server is introduced.
 
+### Local metadata in Evidence
+
+The **Read index** button uses `GET /api/intelligence?view=metadata`
+under the same local read checks. Only an optional `cursor` from that
+snapshot is accepted. The page includes at most 25 entities, their latest
+hour in UTC, a source reference, the first accepted rule or reference fact,
+the candidate window and gaps. Cursors expire on replacement. The HUD
+cannot submit SQL, open another database, build an index, change reviews
+or request a model. An unreadable or expired snapshot returns 422.
+
+From an ordinary Linux account, build the separate snapshot explicitly.
+
+```sh
+megalodon intel index
+megalodon intel query
+megalodon intel export
+```
+
+Query and export print sensitive JSON pages to standard output. Export
+allows 100 entities per page. Pass `--cursor` with the returned
+`next_cursor` until it is null. Keep any saved copies private.
+Index accepts an optional `--packages PATH` pointing to a 0600 JSON file
+in a private directory, up to 1 MiB and 4,096 unique lowercase package
+names, for example `[{"name":"example","version":"1.2"}]`. This is an
+owner-supplied inventory. The index never assumes that a package count
+identifies software. An optional `--locations PATH` uses the existing
+private offline DB-IP City Lite reader for approximate country context.
+
+The snapshot at `~/.local/share/megalodon/intel/metadata.db` uses a private
+directory, mode 0600, SQLite schema version 1, WAL and a 16 MiB main-file
+limit. Sidecars use additional space. The read window expires 24 hours
+after indexing. The next successful rebuild replaces derived rows in one
+transaction. Expiry does not erase files, backups or exports. The snapshot
+has its own budget and may outlive a rotating source record.
+
+* The candidate period spans the preceding seven days. At most 64 recent
+  closed managed segments contribute, with limits of 256 rows each and
+  2,048 total before filtering. Current, legacy and compacted segments
+  do not contribute. A missing record or hour is unknown. The stored
+  per-source counts describe observed hours only. They do not satisfy
+  the separate 24-hour learning rule by themselves.
+* A source reference identifies a segment and record, inventory position
+  or headline identifier. Packet metadata uses the existing receipt filter.
+  Domain and TLS values come only from selected retained detection fields.
+  Raw DNS names, ClientHello data, arbitrary user agents and packet bytes
+  are excluded. Some entity types are reserved with no eligible producer.
+  Zeek remains unqualified (#445). Session connections and known services
+  use separate source counts and relationship weights. They can overlap
+  primary flows. Repeated connection IDs within one session count once.
+* Local reference facts include PSL grouping, IANA registrations and the
+  project's ATT&CK and D3FEND rule mappings. If a compatible local news
+  snapshot exists, the index admits headline identifiers and checks the
+  active KEV edition and kept EPSS scores without downloading. Only exact
+  package-name matches become leads. Co-occurrence, a registration, a
+  population score or a match cannot establish exposure.
+* Model enrichment is waiting for owner binding. Model fields are reserved
+  for proposed rows with provenance. No model submission or review path is
+  active. Rebuild refuses to overwrite owner or model rows.
+
+`megalodon intel backup DEST --manifest FILE --operation-id ID` uses a
+distinct metadata manifest and receipt. To verify an inactive restore, use
+`megalodon intel restore SOURCE DEST --manifest FILE --artifact-sha256 DIGEST
+--operation-id ID` with the backup receipt digest. Use fresh private paths
+outside the active index directory. The existing audit recovery profile
+does not accept these artifacts.
+
+
 ## Authority and transport
 
 The [Stage 0 fence](offline-analysis.md#stage-0-application-entry-fence--issue-750)
