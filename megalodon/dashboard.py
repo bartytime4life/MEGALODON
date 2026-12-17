@@ -64,6 +64,7 @@ from .offline_locations import OfflineLocations, validate_lookup_ips, unconfigur
 from .companion_automation import CompanionAutomation, CompanionConfig
 from .support_startup import SupportApps, SupportBusy
 from .support_config import SupportConfiguration, ConfigBusy
+from .host_checks_view import HostChecks
 from .host_telemetry import HostTelemetry
 
 
@@ -561,6 +562,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
     offline_locations: OfflineLocations | None = None
     companion_automation: CompanionAutomation | None = None
     host_telemetry: HostTelemetry | None = None
+    host_checks: HostChecks | None = None
     support_startup: SupportApps | None = None
     support_config: SupportConfiguration | None = None
     file_inspection = None
@@ -793,6 +795,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": "PC counters require local HUD mode"}, status=403)
             else:
                 self._send_json(self.host_telemetry.snapshot())
+            return
+        if route.path == "/api/host-checks":
+            if route.query:
+                self._send_json({"error": "unsupported query parameter"}, status=400)
+            elif self.headers.get_all("X-Megalodon-Check", []) != ["1"]:
+                self._send_json({"error": "explicit local check required"}, status=403)
+            elif self.host_checks is None:
+                self._send_json({"error": "host check results require local HUD mode"}, status=403)
+            else:
+                self._send_json(self.host_checks.snapshot())
             return
         if route.path == "/api/companions":
             if self.companion_automation is None:
@@ -2319,6 +2331,7 @@ def serve(
     support_app_launcher = SupportAppLauncher() if heartbeat is not None else None
     companion_automation = CompanionAutomation(companion_config, ai_settings or AISettings()) if companion_config else None
     host_telemetry = HostTelemetry() if inspect_tools else None
+    host_checks = HostChecks() if inspect_tools else None
     support_startup = (SupportApps(companion_automation, installer=installer,
                                on_finish=heartbeat.invalidate)
                     if heartbeat is not None and _tool_management_user() else None)
@@ -2354,6 +2367,7 @@ def serve(
             "offline_locations": offline_locations,
             "companion_automation": companion_automation,
             "host_telemetry": host_telemetry,
+            "host_checks": host_checks,
             "support_startup": support_startup,
         },
     )

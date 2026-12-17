@@ -145,9 +145,83 @@ def test_learned_pairs_share_the_tracked_key_limit():
 def test_catalog_settings_file_and_registry_agree():
     rule = BY_ID["LATERAL_NEW_EDGE"]
     assert rule.severity == "MEDIUM" and rule.attack == ("T1021",)
-    assert "restart" in rule.lookalikes
+    assert "restart" in rule.lookalikes and "stored history" in rule.lookalikes
     shipped = load_settings(Path(__file__).resolve().parents[1] / "config" / "settings.toml").threat
     assert shipped.lateral_ports == ThreatDetectionSettings().lateral_ports
     assert shipped.lateral_learning_hours == 24
     document = registry_document()
     assert "lateral_ports" not in str(document)
+
+
+# ----------------------------------------------------------------- restarts
+
+
+def _service(tmp_path, **threat):
+    from dataclasses import replace
+
+    from megalodon.config import Settings
+    from megalodon.service import MegalodonService
+    from megalodon.storage import Store
+
+    settings = Settings(db_path=tmp_path / "events.db")
+    settings = replace(settings, threat=ThreatDetectionSettings(**threat))
+    store = Store(settings.db_path)
+    return store, MegalodonService(settings, store)
+
+
+def _now_start(at, src, dst, port, flags=frozenset({"SYN"})):
+    base = datetime.now(timezone.utc) - timedelta(hours=30)
+    return PacketEvent(base + timedelta(seconds=at), src, dst, "TCP", src_port=50000, dst_port=port,
+                       tcp_flags=frozenset(flags), byte_count=60)
+
+
+def test_a_restart_relearns_known_pairs_and_the_learning_clock_from_the_store(tmp_path):
+    store, service = _service(tmp_path)
+    with store:
+        # A day of learning: the admin box reaches the server, the laptop reaches the NAS.
+        for h in range(26):
+            service.process(_now_start(h * HOUR, ADMIN, SERVER, 22))
+        service.process(_now_start(10 * HOUR, LAPTOP, NAS, 445))
+        service.process(_now_start(26 * HOUR, LAPTOP, NAS, 445, {"SYN", "ACK"}))   # a reply is not a start
+    store, service = _service(tmp_path)                                            # the service restarts
+    with store:
+        detector = service.threat_detector
+        assert (ADMIN, SERVER, 22) in detector.edges and (LAPTOP, NAS, 445) in detector.edges
+        assert len(detector.edges) == 2 and set(detector.admins) == {ADMIN, LAPTOP}
+        # Known pairs stay quiet straight after the restart; a new pair is reported without a new learning day.
+        assert [f for f in service.process(_now_start(27 * HOUR, LAPTOP, NAS, 445))
+                if f.rule_id == "LATERAL_NEW_EDGE"] == []
+        found = [f for f in service.process(_now_start(27 * HOUR + 5, LAPTOP, SERVER, 3389))
+                 if f.rule_id == "LATERAL_NEW_EDGE"]
+        assert len(found) == 1 and found[0].severity == "LOW"
+        assert found[0].evidence["hours_observed"] == 27
+
+
+def test_history_can_be_turned_off_and_is_bounded_by_its_window(tmp_path):
+    store, service = _service(tmp_path)
+    with store:
+        service.process(_now_start(0, ADMIN, SERVER, 22))
+    store, service = _service(tmp_path, lateral_history_days=0)
+    with store:
+        assert service.threat_detector.edges == {} and service.threat_detector.lateral_clock == {}
+    store, service = _service(tmp_path, lateral_history_days=1)                    # the start is 30 h old
+    with store:
+        assert service.threat_detector.edges == {}
+
+
+def test_relearning_skips_rows_the_live_rule_would_skip_and_keeps_the_key_limit():
+    detector = ThreatDetector(ThreatDetectionSettings(max_tracked_keys=16, decoy_addresses=("192.168.1.250",)))
+    rows = [(ADMIN, SERVER, 22, T0), (LAPTOP, "8.8.4.4", 22, T0), (LAPTOP, NAS, 443, T0),
+            (LAPTOP, LAPTOP, 22, T0), (LAPTOP, "192.168.1.250", 22, T0), ("not-an-address", NAS, 22, T0)]
+    rows += [(f"192.168.3.{n}", SERVER, 445, T0 + timedelta(seconds=n)) for n in range(40)]
+    detector.learn_lateral_history(T0, rows)
+    assert (ADMIN, SERVER, 22) not in detector.edges                                # oldest, pushed out by the limit
+    assert len(detector.lru) <= 16 and ("192.168.3.39", SERVER, 445) in detector.edges
+    assert detector.lateral_clock == {"since": int(T0.timestamp() * 1_000_000)}
+    assert ThreatDetector().learn_lateral_history(None, rows) == 0
+
+
+@pytest.mark.parametrize("days", [-1, 366, True])
+def test_bad_history_windows_are_refused(days):
+    with pytest.raises(ValueError, match="lateral_history_days"):
+        ThreatDetectionSettings(lateral_history_days=days)

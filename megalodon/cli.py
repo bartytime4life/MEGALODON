@@ -1130,9 +1130,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="review a web server error log or kernel log for workers that crashed on fault signals, one at a time "
              "(WEB_WORKER_CRASH) and in bursts (WEB_CRASH_REPEAT) (exit 1 on HIGH+)",
     )
-    crashes.add_argument("--input", required=True,
+    crashes.add_argument("--input",
                          help="error or kernel log path (e.g. /var/log/nginx/error.log, /var/log/kern.log), "
                               "or - for stdin")
+    crashes_sub = crashes.add_subparsers(dest="web_crashes_command")
+    command = crashes_sub.add_parser(
+        "check", help="this machine's web server error logs and kernel log, last 24 hours, kept for "
+                      "`megalodon report` (exit 1 on findings)")
+    command.add_argument("--log", action="append", metavar="PATH", dest="crash_logs",
+                         help="a log to read instead of the usual places (repeatable)")
+    command.add_argument("--hours", type=float, default=24.0,
+                         help="report crashes from the last this many hours (default 24)")
+    command.add_argument("--alert", action="store_true",
+                         help="also send findings the previous kept check did not have to the [alerts] destinations")
+    command.add_argument("--config", help="explicit TOML settings file (for --alert)")
 
     exposure = sub.add_parser(
         "web-exposure",
@@ -3933,6 +3944,12 @@ def _web_crashes(args: argparse.Namespace) -> int:
     from .validation import ValidationError
     from .web_crash_review import read_lines, review
 
+    if getattr(args, "web_crashes_command", None) == "check":
+        return _web_crashes_check(args)
+    if not args.input:
+        print("megalodon: give --input LOG, or run `megalodon web-crashes check` for this machine's logs",
+              file=sys.stderr)
+        return 2
     try:
         report = review(read_lines(args.input), source=args.input)
     except (ValidationError, OSError) as exc:
@@ -3940,6 +3957,40 @@ def _web_crashes(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps(report, indent=2, sort_keys=True))
     return 1 if report["severity_counts"]["CRITICAL"] or report["severity_counts"]["HIGH"] else 0
+
+
+def _web_crashes_check(args: argparse.Namespace) -> int:
+    from . import web_crash_review as wcr
+
+    if not 0 < args.hours <= 24 * 90:
+        print("megalodon: --hours must be between 0 and 2160", file=sys.stderr)
+        return 2
+    paths = args.crash_logs or wcr.default_logs(args.hours)
+    result = wcr.check(paths, hours=args.hours, named=bool(args.crash_logs))
+    print(json.dumps(result, indent=2, sort_keys=True))
+    fresh = _new_crash_findings(result["findings"])
+    _keep(args, result)
+    if args.alert and fresh and _host_alert(
+            args, [dict(f, detail=f["summary"], techniques=f["attack"]) for f in fresh], "web server crash finding",
+            "Web server workers ended on fault signals, as failed exploit attempts against a memory bug do."
+    ) is _ALERTS_UNAVAILABLE:
+        return 2
+    return 1 if result["findings"] else 0
+
+
+def _new_crash_findings(findings):
+    """Findings the previous kept crash check did not report: an hourly check reads the same day of log again, and a
+    crash it already alerted on is listed by `megalodon report` but not sent again."""
+    from . import results
+    try:
+        record = results.latest().get("web-crashes") or {}
+    except (results.ResultError, OSError):
+        record = {}
+    previous = record.get("result") if record.get("exit_code") in (0, 1) else None
+    previous = previous if isinstance(previous, dict) else {}
+    known = {(f.get("rule_id"), f.get("server"), f.get("first_seen"))
+             for f in previous.get("findings", []) if isinstance(f, dict)}
+    return [f for f in findings if (f["rule_id"], f["server"], f["first_seen"]) not in known]
 
 
 def _web_exposure(args: argparse.Namespace) -> int:
@@ -4578,7 +4629,7 @@ def _kept(args):
     baseline, as the scheduler runs it (a check of another baseline, given with --manifest, is not this machine's
     state)."""
     from . import results
-    if args.command not in results.NAMES or getattr(args, f"{args.command}_command", None) != "check":
+    if args.command not in results.NAMES or getattr(args, f"{args.command.replace('-', '_')}_command", None) != "check":
         return None
     if getattr(args, "manifest", None) is not None:
         return None

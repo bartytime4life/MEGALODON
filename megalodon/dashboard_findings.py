@@ -4,6 +4,7 @@ Importing this module only composes local HTML/CSS/JavaScript. Evidence, model
 review and response authority remain with the separately guarded APIs.
 """
 
+from .dashboard_host_checks import HOST_CHECKS_HTML
 from .dashboard_intrusion import INTRUSION_CSS, INTRUSION_HTML, INTRUSION_JS
 from .dashboard_operations import _take
 
@@ -20,7 +21,7 @@ FINDINGS_HTML = r'''
 </form></details>
 <div class="fw-status-line"><div id="fw-status" class="fw-status" role="status" aria-live="polite">Reading retained findings…</div><details class="fw-scope-details"><summary>Range &amp; coverage</summary><p id="fw-window"></p><ul id="fw-coverage"></ul><p>Returned observations only. Unavailable sources and intervals remain unknown.</p></details></div>
 
-''' + INTRUSION_HTML + r'''
+''' + HOST_CHECKS_HTML + INTRUSION_HTML + r'''
 <section id="fw-desk" aria-labelledby="fw-desk-title">
  <header><h3 id="fw-desk-title">Incident investigation</h3><span id="fw-desk-state">Choose a finding</span></header>
  <nav aria-label="Investigation views">

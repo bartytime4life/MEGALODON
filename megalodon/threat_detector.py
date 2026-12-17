@@ -137,6 +137,21 @@ def _churn_exempt(name: str) -> bool:
     return any(name == s or name.endswith("." + s) for s in domain_signals.GENERATED_SUFFIXES)
 
 
+def _new_chars(child: str, seen) -> int:
+    """Characters of `child` not shared, as a common prefix plus a common suffix, with its closest seen sibling."""
+    shared = 0
+    for other in seen:
+        limit = min(len(child), len(other))
+        prefix = 0
+        while prefix < limit and child[prefix] == other[prefix]:
+            prefix += 1
+        suffix = 0
+        while suffix < limit - prefix and child[-1 - suffix] == other[-1 - suffix]:
+            suffix += 1
+        shared = max(shared, prefix + suffix)
+    return len(child) - shared
+
+
 def oast_service(name: str) -> str | None:
     """The public out-of-band testing service a name is a callback under, or None (the bare service is not)."""
     for service in OAST_SUFFIXES:
@@ -220,6 +235,10 @@ class ThreatDetectionSettings:
     # one internal host to another on a remote-administration port (SSH, RPC,
     # SMB, RDP, VNC, WinRM) that this detector has not seen before.
     lateral_learning_hours: int = 24
+    # On start, the service relearns admin-port pairs (and the learning clock) from
+    # the audit store's last this-many days of events, so a restart does not
+    # forget them. 0 starts from an empty memory, as before Dec 17 2026.
+    lateral_history_days: int = 30
     lateral_ports: tuple[int, ...] = (22, 135, 139, 445, 3389, 5900, 5985, 5986)
     beacon_min_intervals: int = 8
     beacon_min_interval_seconds: int = 5
@@ -238,6 +257,11 @@ class ThreatDetectionSettings:
     dns_names: bool = False
     dns_churn_window_seconds: int = 60
     dns_churn_distinct_subdomains: int = 30
+    # A subdomain counts toward churn only when at least this many of its characters
+    # are new: not shared as a prefix or suffix with a subdomain already counted.
+    # Tunnels put fresh encoded data in every name; a busy page asks for static1,
+    # static2 ... img35, which differ by a digit or two. 0 counts every subdomain.
+    dns_churn_min_new_chars: int = 8
     # DNS_TUNNEL_VOLUME: a CUSUM of the information new subdomain names of one
     # domain could carry (characters x Shannon bits per character), drained by
     # an allowance per second, for tunnels paced below the churn window.
@@ -342,6 +366,7 @@ class ThreatDetectionSettings:
             ("scan_walk_reply_seconds", 1, 60),
             ("scan_walk_idle_seconds", 300, 604800),
             ("lateral_learning_hours", 1, 720),
+            ("lateral_history_days", 0, 365),
             ("direct_ip_learning_seconds", 60, 604800),
             ("direct_ip_query_seconds", 60, 86400),
             ("beacon_min_intervals", 3, 256),
@@ -352,6 +377,7 @@ class ThreatDetectionSettings:
             ("max_tracked_keys", 16, 1_048_576),
             ("dns_churn_window_seconds", 1, 3600),
             ("dns_churn_distinct_subdomains", 2, 4096),
+            ("dns_churn_min_new_chars", 0, 253),
             ("dns_volume_allowance_bits", 0, 1_048_576),
             ("dns_volume_threshold_kib", 1, 65536),
             ("arp_rebind_seconds", 10, 86400),
@@ -573,6 +599,38 @@ class ThreatDetector:
         return clone
 
     # ------------------------------------------------------------------ API
+    def learn_lateral_history(self, earliest: datetime | None, edges) -> int:
+        """Relearn admin-port pairs from stored history before any live event; returns pairs learned.
+
+        `earliest` is the oldest stored event read (it restarts the learning clock there); `edges` holds
+        (source, destination, port, last start) rows. Rows that are not internal pairs on a listed port are
+        skipped, as the live rule would skip them. Learned pairs share the tracked-key limit, oldest first."""
+        if self._pending is not None:
+            raise RuntimeError("cannot relearn history with a pending preparation")
+        if not self.settings.enabled or earliest is None:
+            return 0
+        rows = []
+        for raw_src, raw_dst, port, last in edges:
+            try:
+                src, dst = str(_canonical(raw_src)), str(_canonical(raw_dst))
+                when = _microseconds(last)
+            except (TypeError, ValueError, AttributeError):
+                continue
+            if (port not in self._lateral_ports or src == dst or not is_internal(src) or not is_internal(dst)
+                    or dst in self._decoy_addresses or port in self._decoy_ports):
+                continue
+            rows.append((when, src, dst, port))
+        rows.sort()
+        clock = _microseconds(earliest)
+        self.lateral_clock["since"] = min(clock, self.lateral_clock.get("since", clock))
+        for when, src, dst, port in rows:
+            key = (src, dst, port)
+            self.edges[key] = max(when, self.edges.get(key, when))
+            self.admins[src] = max(when, self.admins.get(src, when))
+            self._touch(("edge", key))
+            self._touch(("admin", src))
+        return sum(1 for _, src, dst, port in rows if (src, dst, port) in self.edges)
+
     def analyze(self, event: PacketEvent) -> list[DetectionResult]:
         prepared = self.prepare(event)
         prepared.commit()
@@ -1482,11 +1540,13 @@ class ThreatDetector:
         if children:
             now = max(now, next(reversed(children.values())))
         child = name[: -(len(parent) + 1)]
-        children[child] = now
-        children.move_to_end(child)
         cutoff = now - settings.dns_churn_window_seconds * _US
         while children and next(iter(children.values())) < cutoff:
             children.popitem(last=False)
+        if child not in children and _new_chars(child, children) < settings.dns_churn_min_new_chars:
+            return None     # a near-copy of a name already counted (static1, static2 ...) carries no new data
+        children[child] = now
+        children.move_to_end(child)
         while len(children) > settings.dns_churn_distinct_subdomains:
             children.popitem(last=False)
         if len(children) < settings.dns_churn_distinct_subdomains:
@@ -1507,6 +1567,7 @@ class ThreatDetector:
                 "window_seconds": settings.dns_churn_window_seconds,
                 "registrable_domain": parent,
                 "longest_subdomain_chars": longest,
+                "min_new_chars": settings.dns_churn_min_new_chars,
                 **public_suffix.provenance(),
             },
         )

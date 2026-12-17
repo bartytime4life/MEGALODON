@@ -19,6 +19,7 @@ import base64
 import bz2
 from datetime import datetime, timedelta, timezone
 import hashlib
+import itertools
 import json
 from pathlib import Path
 import sys
@@ -159,20 +160,27 @@ def cases():
     # Connection starts to one public service.
     c["beacon-steady-60s"] = (
         "An internal host opens a connection to one public address and port every 60 seconds, 15 times.",
-        {"BEACONING": "positive"},
+        {"BEACONING": "positive", "BEACON_COMB": "positive"},
         [tcp(60 * n, HOST, REMOTE_B, 51000 + n, 443, {"SYN"}) for n in range(15)])
     c["beacon-jitter-25pct"] = (
         "An internal host opens a connection to one public address and port about every 60 seconds, each "
         "gap varied by up to 25%, 15 times.",
-        {"BEACONING": "positive"},
+        {"BEACONING": "positive", "BEACON_COMB": "positive"},
         [tcp(60 * n + 7.5 * spread(n, "jitter"), HOST, REMOTE_B, 52000 + n, 8443, {"SYN"}) for n in range(15)])
     c["beacon-two-hour-sleep"] = (
         "An internal host opens a connection to one public address and port every two hours, 12 times.",
-        {"BEACONING": "positive"},
+        {"BEACONING": "positive", "BEACON_COMB": "positive"},
         [tcp(7200 * n, HOST, REMOTE_B, 53000 + n, 443, {"SYN"}) for n in range(12)])
+    c["beacon-jitter-60pct"] = (
+        "An internal host opens a connection to one public address and port 24 times, each time after sleeping "
+        "60 seconds shortened by up to 60%, as an implant with heavy sleep jitter does.",
+        {"BEACONING": "positive", "BEACON_COMB": "positive"},
+        [tcp(t, HOST, REMOTE_B, 55000 + n, 443, {"SYN"})
+         for n, t in enumerate(itertools.accumulate((60 * (1 - 0.6 * (spread(k, "heavy") + 1) / 2)
+                                                    for k in range(23)), initial=0))])
     c["browsing-irregular"] = (
         "An internal host opens 20 connections to one public web server at irregular gaps of 5 to 600 seconds.",
-        {"BEACONING": "negative"},
+        {"BEACONING": "negative", "BEACON_COMB": "negative"},
         [tcp(sum(5 + 300 * (1 + spread(k, "browse")) for k in range(n)), HOST, REMOTE_A, 54000 + n, 443, {"SYN"})
          for n in range(20)])
     # Remote-administration connections between internal hosts. The corpus learns for one hour, not 24.
@@ -254,6 +262,8 @@ def render() -> dict[str, bytes]:
             "SLOW_SCAN and PORT_SCAN are named for many ports on one host, so a one-port sweep is negative for them.",
             "SLOW_EXFILTRATION is named for uploads that add up over time, so a short fast burst is negative for it.",
             "DIRECT_IP_CONNECT is named for a connection to a public address no visible DNS answer named.",
+            "BEACONING and BEACON_COMB are named for a timed callback, so a timer is positive however much its "
+            "sleep is jittered, and browsing at irregular gaps is negative.",
             "LATERAL_NEW_EDGE is named for a first remote-administration connection between internal hosts after "
             "learning, so a first HTTPS connection is negative for it.",
             "negative: the case does not contain that behaviour.",
@@ -267,6 +277,8 @@ def render() -> dict[str, bytes]:
             "resolver space (8.8.x.x, 9.9.9.9) stand in for remote hosts; no traffic was sent to them.",
             "Threat rules run with shipped defaults, except that DNS name review is turned on and "
             "LATERAL_NEW_EDGE learns for one hour instead of 24.",
+            "BEACON_COMB is the scheduled rhythm check, fitted once over each case's contact starts with its "
+            "default settings and no expected-rhythm list; it is not a per-event rule.",
         ],
         "detector_profile": {"alert_cooldown_seconds": 30, "dns_query_length": 50, "max_events_per_source_window": 4096,
                              "max_tracked_sources": 4096, "port_scan_distinct_ports": 20, "port_scan_window_seconds": 5,
