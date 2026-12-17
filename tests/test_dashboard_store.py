@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import sqlite3
 import stat
+import sys
 from threading import Event, Thread
 import time
 
@@ -302,7 +303,13 @@ def test_reader_uses_ro_uri_query_only_and_a_deny_by_default_authorizer(
         and "immutable=1" not in str(call[0])
         for call in calls
     )
-    if os.name == "posix":
+    if sys.platform == "darwin":
+        # WAL coordination needs the admitted filename even though Darwin
+        # still requires a descriptor for admission.
+        expected = path.resolve().as_uri()
+        assert "%23" in expected and "%3F" in expected
+        assert all(str(uri).partition("?")[0] == expected for uri, _ in calls)
+    elif os.name == "posix":
         assert any(
             marker in str(calls[-1][0])
             for marker in ("/proc/self/fd/", "/dev/fd/")
@@ -728,8 +735,19 @@ def test_reader_detects_database_replacement_during_open(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX open-file rename semantics")
-def test_reader_rejects_a_transient_public_sqlite_path_before_query(
-    tmp_path, monkeypatch
+@pytest.mark.parametrize(
+    ("store", "error"),
+    [
+        (DashboardStore, "DASHBOARD_STORE:DATABASE_CHANGED"),
+        (Store, "STORAGE_PATH:DATABASE_CHANGED"),
+    ],
+    ids=["reader", "writer"],
+)
+@pytest.mark.parametrize(
+    "scenario", ["moved", "missing"] if sys.platform == "darwin" else ["moved"]
+)
+def test_rejects_a_transient_public_sqlite_path_before_query(
+    tmp_path, monkeypatch, store, error, scenario
 ):
     path = tmp_path / "private" / "audit.db"
     decoy = tmp_path / "decoy" / "audit.db"
@@ -737,71 +755,61 @@ def test_reader_rejects_a_transient_public_sqlite_path_before_query(
     transient = public / "moved.db"
     _seed(path)
     _seed(decoy)
+    admitted = path.stat()
+    replacement = decoy.stat()
     public.mkdir(mode=0o777)
     public.chmod(0o777)
     original_connect = sqlite3.connect
     normal_connects = 0
+    open_errors = []
+    statements = []
 
     def transient_then_connect(database, *args, **kwargs):
         nonlocal normal_connects
         if "immutable=1" not in str(database):
             normal_connects += 1
-        if normal_connects != 2:
+        # Intercept the served reader after coordination, or the first writer.
+        if normal_connects != (2 if store is DashboardStore else 1):
             return original_connect(database, *args, **kwargs)
 
+        if sys.platform == "darwin":
+            filename, _, query = str(database).partition("?")
+            assert filename == path.resolve().as_uri()
+            mode = "ro" if store is DashboardStore else "rw"
+            assert query == f"mode={mode}&cache=private"
+            # A descriptor link follows the rename on Linux. On Darwin,
+            # exercise both the actual missing filename and a simulated
+            # resolution to the moved file, keeping SQLite's open flags.
+            if scenario == "moved":
+                database = f"{transient.resolve().as_uri()}?{query}"
+
         os.replace(path, transient)
         try:
             connection = original_connect(database, *args, **kwargs)
-        except Exception:
-            os.replace(transient, path)
+        except sqlite3.OperationalError as exc:
+            open_errors.append(exc.sqlite_errorcode)
             raise
-        os.replace(transient, path)
+        finally:
+            os.replace(transient, path)
+        connection.set_trace_callback(statements.append)
         os.replace(decoy, transient)
         return connection
 
     monkeypatch.setattr(sqlite3, "connect", transient_then_connect)
-    with pytest.raises(StorageSchemaError, match=r"^DASHBOARD_STORE:DATABASE_CHANGED$"):
-        DashboardStore(path)
+    with pytest.raises(StorageSchemaError, match=f"^{error}$"):
+        store(path)
 
-    assert path.exists()
-    assert transient.exists()
-    assert not transient.with_name(transient.name + "-wal").exists()
-    assert not transient.with_name(transient.name + "-shm").exists()
-
-
-@pytest.mark.skipif(os.name != "posix", reason="POSIX open-file rename semantics")
-def test_writer_rejects_a_transient_public_sqlite_path_before_query(
-    tmp_path, monkeypatch
-):
-    path = tmp_path / "private" / "audit.db"
-    decoy = tmp_path / "decoy" / "audit.db"
-    public = tmp_path / "public"
-    transient = public / "moved.db"
-    _seed(path)
-    _seed(decoy)
-    public.mkdir(mode=0o777)
-    public.chmod(0o777)
-    original_connect = sqlite3.connect
-
-    def transient_then_connect(database, *args, **kwargs):
-        os.replace(path, transient)
-        try:
-            connection = original_connect(database, *args, **kwargs)
-        except Exception:
-            os.replace(transient, path)
-            raise
-        os.replace(transient, path)
-        os.replace(decoy, transient)
-        return connection
-
-    monkeypatch.setattr(sqlite3, "connect", transient_then_connect)
-    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:DATABASE_CHANGED$"):
-        Store(path)
-
-    assert path.exists()
-    assert transient.exists()
-    assert not transient.with_name(transient.name + "-wal").exists()
-    assert not transient.with_name(transient.name + "-shm").exists()
+    assert os.path.samestat(path.stat(), admitted)
+    assert not _sidecars(transient)
+    if scenario == "missing":
+        assert statements == []
+        assert open_errors == [sqlite3.SQLITE_CANTOPEN]
+        assert os.path.samestat(decoy.stat(), replacement)
+        assert not transient.exists()
+    else:
+        assert not open_errors
+        assert [sql.strip().upper() for sql in statements] == ["PRAGMA DATABASE_LIST"]
+        assert os.path.samestat(transient.stat(), replacement)
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX directory generation required")
