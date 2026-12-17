@@ -32,6 +32,7 @@ import os
 from pathlib import Path
 import struct
 import zipfile
+import zlib
 
 SCHEMA = 'megalodon-apk-review-v1'
 MAX_APK_BYTES = 2 * 1024 * 1024 * 1024
@@ -64,9 +65,10 @@ DANGEROUS = frozenset({
     'MANAGE_EXTERNAL_STORAGE', 'QUERY_ALL_PACKAGES', 'BIND_NOTIFICATION_LISTENER_SERVICE'})
 
 RULES = {
-    'APK_DEBUG_SIGNED': ('HIGH', [], 'The app is signed with the Android SDK\'s public debug certificate. Anyone can '
-                                     'sign with it, so a look-alike update from anyone could replace this app and '
-                                     'take over its data.'),
+    'APK_DEBUG_SIGNED': ('MEDIUM', [], 'The app is signed with an Android SDK debug certificate (CN=Android Debug): '
+                                       'it is a development build, not a release. Debug keys use a well-known '
+                                       'keystore password and are often shared between build machines, so the '
+                                       'signer is weakly protected.'),
     'APK_DEBUGGABLE': ('HIGH', [], 'The app is marked debuggable: with USB debugging on, a connected computer or '
                                    'app can run code as this app and read its private data.'),
     'APK_EXPORTED_PROVIDER': ('HIGH', [], 'A content provider is open to every other app on the phone with no '
@@ -229,6 +231,14 @@ def _bool(value):
     return value if isinstance(value, bool) else None
 
 
+def _member(archive, member):
+    """One archive member's bytes; a damaged member is an ApkError, never an escape from the per-file boundary."""
+    try:
+        return archive.read(member)
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) as exc:
+        raise ApkError(f'{member.filename} cannot be read from the archive: {exc}') from None
+
+
 def check(path):
     path = Path(path).expanduser()
     gaps = []
@@ -261,13 +271,13 @@ def check(path):
             raise ApkError(f'{path.name} has no AndroidManifest.xml: it is not an APK')
         if manifest.file_size > MAX_MANIFEST_BYTES:
             raise ApkError('the manifest is larger than 8 MiB')
-        elements = parse_manifest(archive.read(manifest))
+        elements = parse_manifest(_member(archive, manifest))
         signature_files = [m for m in members if m.filename.upper().startswith('META-INF/')
                            and m.filename.upper().endswith(('.RSA', '.DSA', '.EC'))]
         v1_bytes = b''
         for member in signature_files[:16]:
             if member.file_size <= MAX_SIGNATURE_BYTES:
-                v1_bytes += archive.read(member)
+                v1_bytes += _member(archive, member)
             else:
                 gaps.append(f'{member.filename} is larger than 4 MiB and was not read')
         if signature_files:
@@ -296,8 +306,13 @@ def check(path):
         findings.append(_finding('APK_ALLOW_BACKUP', subject, 'android:allowBackup is not set, and defaults to true',
                                  severity='LOW'))
     cleartext = application.get('usesCleartextTraffic')
-    if cleartext is True:
+    network_config = application.get('networkSecurityConfig') is not None
+    if cleartext is True and not network_config:
         findings.append(_finding('APK_CLEARTEXT_TRAFFIC', subject, 'android:usesCleartextTraffic="true"'))
+    elif cleartext is True and (minimum is None or minimum < 24):
+        # From Android 7.0 (SDK 24) a network security configuration overrides the manifest flag.
+        findings.append(_finding('APK_CLEARTEXT_TRAFFIC', subject, 'android:usesCleartextTraffic="true" on Android '
+                                 'before 7.0, where the network security configuration does not apply'))
     elif cleartext is None and application.get('networkSecurityConfig') is None and target is not None and target < 28:
         findings.append(_finding('APK_CLEARTEXT_TRAFFIC', subject, f'targets SDK {target}, below 28, with no '
                                  'network security configuration: cleartext HTTP is allowed by default'))
@@ -328,18 +343,29 @@ def check(path):
             implicit = True
         else:
             implicit = False
-        guard = attributes.get('permission') or (tag == 'provider' and (attributes.get('readPermission')
-                                                                         or attributes.get('writePermission')))
+        # A component's own permission overrides the application's, which is the default for every component. A
+        # provider's read and write permissions override that again, each for its own direction.
+        base = attributes['permission'] if 'permission' in attributes else application.get('permission')
+        guards = dict(any=base)
+        if tag == 'provider':
+            guards = {way: attributes[f'{way}Permission'] if f'{way}Permission' in attributes else base
+                      for way in ('read', 'write')}
+        if any(isinstance(g, tuple) for g in guards.values()):
+            gaps.append(f"{attributes.get('name') or tag}: a permission is a resource reference, not resolved")
+        open_ways = [way for way, g in guards.items() if not g]
         name = attributes.get('name') if isinstance(attributes.get('name'), str) else '?'
+        shown = sorted({g for g in guards.values() if isinstance(g, str) and g})
         components.append(dict(kind=tag, name=name, exported=bool(exported), implicit=implicit and bool(exported),
-                               permission=guard if isinstance(guard, str) else None))
-        if not exported or guard:
+                               permission=', '.join(shown) or None))
+        if not exported or not open_ways:
             continue
         how = 'exported by default' if implicit else 'android:exported="true"'
         rule = {'provider': 'APK_EXPORTED_PROVIDER', 'service': 'APK_EXPORTED_SERVICE',
                 'receiver': 'APK_EXPORTED_RECEIVER'}.get(tag)
         if rule:
             detail = f'{tag} {name} is {how} with no permission'
+            if open_ways != ['any'] and len(open_ways) == 1:
+                detail += f' guarding {open_ways[0]} access'
             if tag == 'provider' and attributes.get('grantUriPermissions') is True:
                 detail += ', and grants URI permissions'
             findings.append(_finding(rule, f'{subject}:{name}', detail))

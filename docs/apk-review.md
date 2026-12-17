@@ -18,24 +18,27 @@ megalodon apk check a.apk b.apk                  # a JSON list, one result per f
   guarding permission. Attribute names an obfuscator stripped are read by
   their Android resource IDs.
 * **The signature data**: whether v1 (JAR) signature files and a v2/v3 APK
-  Signing Block are present, and whether the certificate named is the Android
-  SDK's public debug certificate (`CN=Android Debug`).
+  Signing Block are present, and whether the certificate named is an Android
+  SDK debug certificate (`CN=Android Debug`).
 
 | Rule | Severity | Meaning |
 |---|---|---|
-| `APK_DEBUG_SIGNED` | HIGH | Signed with the SDK debug certificate, which anyone can sign with. |
+| `APK_DEBUG_SIGNED` | MEDIUM | Signed with a debug certificate: a development build, with a weakly protected signer. Android Studio makes each debug key locally, so this alone does not mean anyone can sign an update. |
 | `APK_DEBUGGABLE` | HIGH | `android:debuggable="true"`: with USB debugging on, code can run as the app and read its data. |
-| `APK_EXPORTED_PROVIDER` | HIGH | A content provider every app can reach, with no permission. |
+| `APK_EXPORTED_PROVIDER` | HIGH | A content provider every app can reach with no permission guarding read access, write access, or both. |
 | `APK_EXPORTED_SERVICE` | MEDIUM | A service every app can start or bind, with no permission. |
 | `APK_EXPORTED_RECEIVER` | MEDIUM | A broadcast receiver every app can send to, with no permission. |
 | `APK_ALLOW_BACKUP` | MEDIUM, LOW when unset | The app's data can be copied out by backup. Unset means true. |
-| `APK_CLEARTEXT_TRAFFIC` | LOW | Unencrypted HTTP is allowed, explicitly or by a target SDK below 28. |
+| `APK_CLEARTEXT_TRAFFIC` | LOW | Unencrypted HTTP is allowed, explicitly or by a target SDK below 28. With a network security configuration, the flag only counts below Android 7.0 (SDK 24), where the configuration does not apply. |
 | `APK_UNSIGNED` | MEDIUM | No signature data at all. |
 
 Exported activities are listed under `components` but are not findings,
 because apps export activities so that they can be opened. Defaults follow the
 target SDK: before SDK 31 a component with an intent filter is exported when
-nothing says otherwise, and before SDK 17 so is a provider.
+nothing says otherwise, and before SDK 17 so is a provider. A component with
+no `android:permission` of its own takes the application's, and an explicit
+empty value removes it. A provider's `readPermission` and `writePermission`
+each override that for one direction, so each direction is judged apart.
 
 ## Gaps, never passes
 
@@ -47,7 +50,8 @@ nothing says otherwise, and before SDK 17 so is a provider.
   not whether the signature over the file is valid. A file that passes may
   still be tampered with.
 * **Malformed, truncated, plain-text or protected manifests are refused**, with
-  the reason.
+  the reason. So is a damaged archive member (a bad CRC, say). When several
+  files are checked, the others are still reported and the command exits 2.
 
 A clean result does not establish that an app is safe. It says these settings
 were not found. The code is MEGALODON's own. ARTEX's APK checks (AGPL-3.0)

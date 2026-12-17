@@ -91,10 +91,10 @@ class Manifest:
         return struct.pack('<HHI', 0x0003, 8, 8 + len(body)) + body
 
 
-def manifest(*, application=(), components=(), target=33, strip=False):
+def manifest(*, application=(), components=(), target=33, strip=False, minimum=24):
     m = Manifest(strip_names=strip)
     m.start('manifest', [('package', 'test.example.household'), ('versionCode', 7), ('versionName', '1.2')])
-    m.start('uses-sdk', [('minSdkVersion', 24), ('targetSdkVersion', target)]).end('uses-sdk')
+    m.start('uses-sdk', [('minSdkVersion', minimum), ('targetSdkVersion', target)]).end('uses-sdk')
     for permission in ('android.permission.READ_SMS', 'android.permission.INTERNET'):
         m.start('uses-permission', [('name', permission)]).end('uses-permission')
     m.start('application', list(application))
@@ -142,7 +142,8 @@ def test_a_careful_app_has_no_findings(tmp_path):
     apk = write_apk(tmp_path / 'careful.apk', manifest(
         application=[('allowBackup', False), ('usesCleartextTraffic', False)],
         components=[('activity', [('name', '.Main'), ('exported', True)], True),
-                    ('provider', [('name', '.Files'), ('exported', True), ('readPermission', 'test.READ')], False),
+                    ('provider', [('name', '.Files'), ('exported', True), ('readPermission', 'test.READ'),
+                                  ('writePermission', 'test.WRITE')], False),
                     ('service', [('name', '.Sync'), ('exported', False)], True)]), v1=RELEASE_CERT, v2=RELEASE_CERT)
     result = ar.check(apk)
     assert result['findings'] == [] and result['signing_schemes'] == ['v1', 'v2']
@@ -161,7 +162,7 @@ def test_a_risky_app_is_found_on_every_count(tmp_path):
         v2=bytes.fromhex('0603550403') + b'\x0c\x0dAndroid Debug')
     result = ar.check(apk)
     assert rules(result) == [('APK_ALLOW_BACKUP', 'MEDIUM'), ('APK_CLEARTEXT_TRAFFIC', 'LOW'),
-                             ('APK_DEBUGGABLE', 'HIGH'), ('APK_DEBUG_SIGNED', 'HIGH'),
+                             ('APK_DEBUGGABLE', 'HIGH'), ('APK_DEBUG_SIGNED', 'MEDIUM'),
                              ('APK_EXPORTED_PROVIDER', 'HIGH'), ('APK_EXPORTED_RECEIVER', 'MEDIUM'),
                              ('APK_EXPORTED_SERVICE', 'MEDIUM')]
     provider = next(f for f in result['findings'] if f['rule_id'] == 'APK_EXPORTED_PROVIDER')
@@ -196,6 +197,56 @@ def test_references_and_network_config_are_gaps_not_passes(tmp_path):
     assert 'network security configuration file, which is not read' in gaps
     assert '.Maybe: android:exported is a resource reference' in gaps
     assert 'resources.arsc is not read' in gaps
+
+
+def test_provider_read_and_write_guards_are_judged_apart(tmp_path):
+    apk = write_apk(tmp_path / 'half.apk', manifest(application=[('allowBackup', False)], components=[
+        ('provider', [('name', '.ReadOnly'), ('exported', True), ('readPermission', 'test.READ')], False),
+        ('provider', [('name', '.WriteOnly'), ('exported', True), ('writePermission', 'test.WRITE')], False)]),
+        v1=RELEASE_CERT)
+    details = sorted(f['detail'] for f in ar.check(apk)['findings'])
+    assert details == ['provider .ReadOnly is android:exported="true" with no permission guarding write access',
+                       'provider .WriteOnly is android:exported="true" with no permission guarding read access']
+
+
+def test_the_application_permission_guards_components_that_name_none(tmp_path):
+    apk = write_apk(tmp_path / 'app.apk', manifest(
+        application=[('allowBackup', False), ('permission', 'test.APP')],
+        components=[('service', [('name', '.Inherits'), ('exported', True)], False),
+                    ('provider', [('name', '.Inherits'), ('exported', True)], False),
+                    ('receiver', [('name', '.Overrides'), ('exported', True), ('permission', '')], False)]),
+        v1=RELEASE_CERT)
+    result = ar.check(apk)
+    assert [(f['rule_id'], f['subject'].rsplit(':', 1)[1]) for f in result['findings']] == \
+        [('APK_EXPORTED_RECEIVER', '.Overrides')]
+    assert {c['kind']: c['permission'] for c in result['components']} == dict(service='test.APP', provider='test.APP',
+                                                                              receiver=None)
+
+
+@pytest.mark.parametrize('minimum, found', [(24, False), (21, True)])
+def test_a_network_config_overrides_the_cleartext_flag_from_android_7(tmp_path, minimum, found):
+    apk = write_apk(tmp_path / 'nsc.apk', manifest(minimum=minimum, application=[
+        ('allowBackup', False), ('usesCleartextTraffic', True), ('networkSecurityConfig', ('reference', 0x7f140001))]),
+        v1=RELEASE_CERT)
+    result = ar.check(apk)
+    assert bool(result['findings']) is found
+    if found:
+        assert 'before 7.0' in result['findings'][0]['detail']
+    assert any('network security configuration file, which is not read' in g for g in result['gaps'])
+
+
+def test_a_damaged_member_is_refused_without_ending_the_batch(tmp_path, capsys):
+    damaged = write_apk(tmp_path / 'crc.apk', manifest(application=[('allowBackup', False)]), v1=RELEASE_CERT)
+    data = bytearray(damaged.read_bytes())
+    data[data.index(b'AndroidManifest.xml') + len('AndroidManifest.xml') + 40] ^= 0xFF
+    damaged.write_bytes(bytes(data))
+    with pytest.raises(ar.ApkError, match='cannot be read from the archive'):
+        ar.check(damaged)
+    good = write_apk(tmp_path / 'good.apk', manifest(application=[('allowBackup', False)]), v1=RELEASE_CERT)
+    with pytest.raises(SystemExit) as done:
+        cli.entry(['apk', 'check', str(damaged), str(good)])
+    captured = capsys.readouterr()
+    assert done.value.code == 2 and len(json.loads(captured.out)) == 1 and 'crc.apk' in captured.err
 
 
 def test_an_unsigned_apk_is_found(tmp_path):
