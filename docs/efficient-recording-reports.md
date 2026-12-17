@@ -1,11 +1,21 @@
 # Efficient recording and automatic visual reports
 
+## Choose what to share
+
+| In Reports | What the JSON contains | Time detail |
+| --- | --- | --- |
+| [Save report summary · JSON](#everyday-use) | Packet and finding counts, coverage flags and note count for the selected saved report | UTC boundary dates, with no exact times |
+| [Save totals · JSON](#weekly-intel-digest) | Seven days of review counts, learning and coverage state, a scope note and optional story totals | Exact UTC snapshot time and any story window boundaries |
+
+Check both files before sharing. Even totals can reveal activity patterns.
+Keep the full HTML, raw JSON and printouts private.
+
 ## Weekly INTEL digest
 
 In **Reports**, expand **Weekly INTEL digest**. Read the seven UTC dates from
 left to right. Today ends at the snapshot time. Stripes and a dash mean no
-review was returned for that date. Open **Review activity** to inspect the
-underlying pattern reviews and their evidence.
+review was returned for that date. **Open Findings** goes to the Findings
+workbench. A review count does not imply a matching finding.
 
 The digest groups up to 64 saved reviews by the start of the earliest
 supporting observation. Reviews that began before this window count as
@@ -14,11 +24,16 @@ supporting observation. Reviews that began before this window count as
 messages from the current reader, so zero messages cannot prove full coverage.
 Learning can be paused even when there are saved reviews.
 
-**Save totals · JSON** downloads the aggregate visible in the digest. Each
-empty day has a null count. Optional story totals have their own rolling
-window of 168 hour buckets including the current partial hour. They can be
-absent if Stories is unavailable, replay is active or the sample has expired.
-Both summaries expire after five minutes. Failed review reads disable saving.
+**Save totals · JSON** downloads `megalodon-intel-YYYY-MM-DD.json`. Each
+empty day has a null count. On builds with **INTEL → Stories**, open the
+latest view there to include a sample. It covers 168 hourly buckets including
+the current partial hour. Reports makes no extra request for these counts.
+Without Stories, during replay or after expiry, **No current story sample**
+means the file contains `storySample: null`. That does not mean zero activity.
+The review snapshot expires after five minutes or at UTC midnight, whichever
+comes first. The optional story sample expires five minutes after its own
+end time. A failed review read disables the weekly download. These limits
+do not expire the selected saved report or delete previously downloaded files.
 No address, record ID, model explanation or operator token enters this file.
 The separate report schedule and time selector do not affect the digest.
 

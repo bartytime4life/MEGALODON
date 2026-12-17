@@ -7,12 +7,15 @@ WEEK_HTML = r'''
       <ol id="week-days" aria-label="Returned reviews by first source date in UTC"></ol>
       <p id="week-coverage"></p>
       <p id="week-stories" hidden></p>
-      <div class="reports-page"><button type="button" id="week-save" disabled>Save totals · JSON</button>
-        <a href="#room-findings-title">Review activity →</a></div>
+      <p id="week-privacy">Includes exact UTC times, review counts and coverage details. Check before sharing.</p>
+      <div class="reports-page"><button type="button" id="week-save" disabled aria-describedby="week-privacy">Save totals · JSON</button>
+        <a href="#room-findings-title">Open Findings →</a></div>
+      <span id="week-result" role="status"></span>
       <details><summary>What this can’t tell you</summary>
         <p>Up to 64 saved reviews, grouped by earliest source date. A dash means no review returned for that day.
         Collection gaps, older evidence and paused learning can hide activity. Review counts cannot establish safety or attacks.
-        Optional story totals use a separate rolling window. Export includes counts and dates only.</p></details>
+        Optional story totals include their own time window. For a file without exact times, choose a saved
+        report and use Save report summary instead.</p></details>
     </details>
 '''
 
@@ -74,6 +77,7 @@ var weeklyIntelUpdate = (() => {
   'use strict';
   if(typeof document==='undefined'||document.getElementById('week-save')?.tagName!=='BUTTON')return;
   const el=k=>document.getElementById('week-'+k), save=el('save');
+  const workspace=document.getElementById('workspace-reports'), result=el('result');
   let reviews=null, story=null, expiry;
   const node=(name,text)=>{const n=document.createElement(name);n.textContent=text;return n;};
   function render(){
@@ -84,10 +88,11 @@ var weeklyIntelUpdate = (() => {
       const age=now-Date.parse(reviews.through);
       if(age<0||age>=300000||reviews.through.slice(0,10)!==new Date(now).toISOString().slice(0,10))reviews=null;
     }
-    save.disabled=!reviews;
+    save.disabled=!reviews||document.hidden||!workspace||workspace.hidden;
+    if(save.disabled)result.textContent='';
     el('days').replaceChildren();
-    el('stories').hidden=!reviews||!story;
-    el('stories').textContent='';
+    el('stories').hidden=!reviews;
+    el('stories').textContent=reviews?'No current story sample. The weekly file omits story counts.':'';
     el('coverage').textContent='';
     el('period').textContent='';
     if(!reviews){el('head').textContent='No current review snapshot';return;}
@@ -119,13 +124,22 @@ var weeklyIntelUpdate = (() => {
   }
   document.addEventListener('megalodon:story-totals',event=>{story=weeklyStoryTotals(event.detail,Date.now());render();});
   document.addEventListener('visibilitychange',render);
+  if(workspace&&typeof MutationObserver!=='undefined')
+    new MutationObserver(render).observe(workspace,{attributes:true,attributeFilter:['hidden']});
   save.addEventListener('click',()=>{
     render();
-    if(!reviews)return;
-    const content=JSON.stringify({...reviews,storySample:story},null,2);
-    const url=URL.createObjectURL(new Blob([content],{type:'application/json'}));
-    const link=node('a','');link.download='megalodon-intel-'+reviews.days[6].date+'.json';link.href=url;
-    try{link.click();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    if(save.disabled)return;
+    let url;
+    try{
+      const content=JSON.stringify({...reviews,storySample:story},null,2);
+      url=URL.createObjectURL(new Blob([content],{type:'application/json'}));
+      const link=node('a','');link.download='megalodon-intel-'+reviews.days[6].date+'.json';link.href=url;
+      document.body.append(link);
+      try{link.click();}finally{link.remove();}
+      result.textContent='Weekly download requested. Check the time window before sharing.';
+    }catch(_){
+      result.textContent='Weekly download failed. No full report was requested.';
+    }finally{if(url)setTimeout(()=>URL.revokeObjectURL(url),1000);}
   });
   return data=>{reviews=weeklyReviewTotals(data,Date.now());if(!reviews)story=null;render();};
 })();
