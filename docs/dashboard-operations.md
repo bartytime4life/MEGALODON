@@ -283,10 +283,16 @@ segments and saves a fixed report. **Cancel** stops preparation; existing
 saved reports remain available. Creating a report and saving its automatic
 schedule are protected local actions, separate from opening a saved report.
 
-Choose a report under **Saved reports**. **Save report** requests a
+Choose a report under **Saved reports**. Review the preview under **Summary
+for sharing**. **Save report summary · JSON** downloads UTC dates, packet
+and finding counts, and coverage information without addresses, report IDs,
+model details or free text. These totals can still disclose activity.
+
+Keep full copies private. **Save report** requests a
 self-contained HTML download; **Print / save PDF** opens the browser's print
 dialog after the selected document loads. **Advanced exports** offers report
-data as JSON and finding details as CSV. A download request does not establish
+data as JSON and finding details as CSV. Full reports can include addresses
+and model identifiers. A download request does not establish
 that the browser saved a file. Downloaded copies are outside managed cleanup.
 
 **Finding details & evidence references** belongs to the selected report.
