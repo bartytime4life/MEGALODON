@@ -8,6 +8,7 @@ existing ``<select>`` or fill an existing input, then dispatch the same
 and validation rule stays the single source of truth.
 """
 
+from .dashboard_help import HELP_CSS
 from .status_glossary import STATUS_GLOSSARY_HTML
 from .dashboard_security_lab import SECURITY_LAB_HTML
 
@@ -60,50 +61,81 @@ APP_TILES_HTML = (
 
 HELP_HTML = r'''
 <section class="workspace-view" id="workspace-help" role="tabpanel" aria-labelledby="workspace-tab-help" hidden>
-  <header class="help-heading"><p class="eyebrow">HELP / YOUR NEXT STEP</p><h2 id="room-help-title" tabindex="-1">Find your way forward</h2>
-    <p>Choose what you want to do. These links open the right controls; you review and start each action there.</p>
+  <header class="help-heading">
+    <p class="eyebrow">HELP / THIS COMPUTER</p><h2 id="room-help-title" tabindex="-1">What would you like to do?</h2>
+    <div role="search" class="help-lookup" aria-label="Local help">
+      <label for="help-search">Search Help, the glossary and local references</label>
+      <input id="help-search" type="search" maxlength="96" autocomplete="off" spellcheck="false" placeholder="Try stale, DNS or tcp 443">
+      <button id="help-search-go" type="button" disabled>Search</button>
+    </div>
+    <p id="help-matches" role="status"></p>
+    <div id="help-results" hidden></div>
   </header>
   <div class="room-help-grid help-guide">
-    <section class="help-tasks" aria-labelledby="help-here"><h3 id="help-here">What would you like to do?</h3>
+    <section class="help-tasks" aria-labelledby="help-here"><h3 id="help-here">Common tasks</h3>
+      <p class="help-scope">Links open controls. Review and start each action there.</p>
       <nav aria-label="Help tasks"><ul class="help-task-list">
+        <li><a id="help-capture" href="#support-capture-title"><span><strong>Capture traffic now</strong><small>Choose an interface. Check permission. Select Start HUD traffic.</small><small id="help-capture-state">Capture status unknown</small></span><span aria-hidden="true">→</span></a></li>
+        <li><a id="help-quiet" href="#help-data"><span><strong>Why is there no traffic?</strong><small>Compare received packets with accepted records and the time range.</small><small id="help-zeek-state">Zeek status unknown</small></span><span aria-hidden="true">→</span></a></li>
+        <li><a id="help-file" href="#file-inspection-title"><span><strong>Check a file</strong><small>Use local sign-in. Choose a supported program. Review the inspection limits.</small><small id="help-file-state">Check inspector availability</small></span><span aria-hidden="true">→</span></a></li>
+        <li><a id="help-peer" href="#ops-lens-title"><span><strong>Is this IP bad?</strong><small>Choose an observed address. Investigate it. Check linked evidence before judging intent.</small></span><span aria-hidden="true">→</span></a></li>
+        <li><a id="help-term" href="#help-glossary"><span><strong>What does this word mean?</strong><small>Choose a status group. Compare the term with the check that produced it.</small></span><span aria-hidden="true">→</span></a></li>
+        <li><a id="help-launch" href="#help-reopen"><span><strong>Reopen or stop MEGALODON</strong><small>Check how it started. Follow the matching instructions for this session.</small></span><span aria-hidden="true">→</span></a></li>
+      </ul></nav>
+      <details><summary>More tasks and settings</summary>
+      <nav aria-label="Other Help tasks"><ul class="help-task-list">
         <li><a href="#host-protection-title"><span><strong>Protect incoming access to this PC</strong><small>Review allowed services and a temporary host policy.</small></span><span aria-hidden="true">→</span></a></li>
-        <li><a href="#support-capture-title"><span><strong>Collect live traffic</strong><small>Choose an interface, allow capture, then start HUD traffic.</small></span><span aria-hidden="true">→</span></a></li>
         <li><a href="#support-model-title"><span><strong>Check local AI</strong><small>Choose an installed model and verify a reply on this PC.</small></span><span aria-hidden="true">→</span></a></li>
         <li><a href="#network-setup-title"><span><strong>Find devices on my network</strong><small>Review private networks you manage before enabling discovery.</small></span><span aria-hidden="true">→</span></a></li>
         <li><a href="#room-findings-title"><span><strong>Review a finding</strong><small>Read the recorded evidence. A finding is a reason to investigate.</small></span><span aria-hidden="true">→</span></a></li>
-        <li><a href="#defense-matrix"><span><strong>Explore the Defense Matrix</strong><small>Look up a rule and its packaged ATT&amp;CK references.</small></span><span aria-hidden="true">→</span></a></li>
-        <li><a href="#security-lab-title"><span><strong>Explore security science</strong><small>Try alert mathematics and learn which evidence each attack pattern needs.</small></span><span aria-hidden="true">→</span></a></li>
       </ul></nav>
       <div class="help-more-links" aria-label="More setup help"><a href="#support-config-clamav-title">File scans &amp; signatures</a><a href="#storage-history-title">Storage &amp; history</a><a href="#support-host-security">Host security checks</a></div>
-      <p class="help-note">Need a tool first? <a href="#setup-software-title">Find software in Setup</a>. For current collector activity, open <a href="#integrations-title">Sensors</a>.</p>
+      <p class="help-note">Need a tool first? <a href="#setup-software-title">Find software in Setup</a>. For current collector activity, open <a href="#integrations-title">Sensors</a>.</p></details>
     </section>
-    <section class="help-troubleshoot" aria-labelledby="help-data"><p class="help-kicker">TRAFFIC TROUBLESHOOTING</p><h3 id="help-data">Why is there no traffic?</h3>
-      <p>The HUD can be working while capture is stopped or no metadata has been accepted. Check these in order.</p>
+    <details class="help-troubleshoot"><summary id="help-data">Traffic troubleshooting</summary>
       <ol class="help-checklist">
-        <li><strong>Check the interface and capture status.</strong> Open Network capture in Setup. Choose the interface that carries the traffic you want to observe.</li>
-        <li><strong>Allow capture when requested.</strong> Choose <span class="help-control">Configure capture access</span> and approve the operating-system prompt on this PC. Refreshing alone cannot grant permission.</li>
-        <li><strong>Start and check the counts.</strong> Choose <span class="help-control">Start HUD traffic</span>. Look for increasing <span class="help-control">Received packets</span> and <span class="help-control">Accepted records</span>; read any error shown there.</li>
-        <li><strong>Match the view to the evidence.</strong> Live traffic shows its own recent capture window. Use “Stored evidence time range” for saved metadata and Findings, or open <a href="#storage-evidence-title">retained history</a> for older records. A quiet interface or a stopped session can leave an empty live view.</li>
+        <li>In Setup, check the interface and capture status. If needed, choose <strong>Configure capture access</strong> and review the system prompt. Refreshing alone cannot grant permission.</li>
+        <li>After an authorized start, compare <strong>Received packets</strong> with <strong>Accepted records</strong>. Check skips and errors.</li>
+        <li>Live traffic shows its own recent capture window. Use “Stored evidence time range” for saved metadata and Findings, or open <a href="#storage-evidence-title">retained history</a>. A stopped session or quiet interface can leave the view empty.</li>
       </ol>
       <a class="help-primary-link" href="#support-capture-title">Open Network capture <span aria-hidden="true">→</span></a>
-      <details><summary>Packets arrive, but the view is still empty</summary><p>Received packets and accepted metadata answer different questions. Read skipped-packet counts and the capture message, then choose <span class="help-control">Check this computer</span> in <a href="#setup-title">Setup</a> to check whether the selected store is readable. A store error needs review; do not weaken file permissions to force it open.</p><p>Device discovery finds addresses; it does not make every device’s traffic visible. A switched or Wi-Fi network usually shows this PC’s traffic. <a href="#network-setup-title">Review discovery and visibility settings</a>.</p></details>
-    </section>
-    <section class="help-status" aria-labelledby="help-language"><h3 id="help-language">Read the status with confidence</h3>
+      <details><summary>Packets arrive, but the view is still empty</summary><p>Received packets and accepted metadata answer different questions. Read skipped-packet counts and the capture message, then choose <a href="#action-check-pc">Check this computer</a> to check whether the selected store is readable. A store error needs review; do not weaken file permissions to force it open.</p><p>Device discovery finds addresses; it does not make every device’s traffic visible. A switched or Wi-Fi network usually shows this PC’s traffic. <a href="#network-setup-title">Review discovery and visibility settings</a>.</p></details>
+    </details>
+    <section class="help-status" aria-labelledby="help-language"><h3 id="help-language" tabindex="-1">Reference</h3>
+      <nav class="help-reference-links" aria-label="Rule evidence and practice">
+        <a href="#defense-matrix">Defense Matrix</a>
+        <a href="#security-lab-title">Why an alert needs evidence</a>
+      </nav>
+      <details><summary>What this can't tell you</summary>
+      <p>An IP address alone cannot establish intent. A registration is context only. A file inspection cannot prove safety. Zeek presence is independent of HUD capture, and its producer remains unqualified (#445).</p>
       <p>Read each result next to its label and check time. An installed tool, a running process, an AI reply and collected evidence are separate checks. None is a certificate that the network is safe.</p>
-      <p><a href="#integrations-title">Sensors</a> refreshes local workflow status while its view is open. Capability references keep their startup observations; <span class="help-control">Check this computer</span> in Setup does not refresh that older reference. <strong>Stale</strong> means an observation is old or its refresh failed.</p>
-      <details><summary>Full status glossary (every page)</summary>
+      <p><a href="#integrations-title">Sensors</a> refreshes local workflow status while its view is open. Capability references keep their startup observations; <a href="#action-check-pc">Check this computer</a> does not refresh that older reference. <strong>Stale</strong> means an observation is old or its refresh failed.</p>
+      </details>
+      <details><summary id="help-glossary">Full status glossary (every page)</summary>
         __HELP_STATUS_GLOSSARY__
       </details>
       <details><summary>What stays on this computer?</summary><p>Traffic metadata, findings, local AI requests and saved reports are processed locally by these workflows. Download links open external publisher websites; explicit reference updates fetch public data. Discovery sends checks to the networks you select. Exported files are yours to manage. Local AI provides advice; its reply alone never proves an attack or runs a generated command.</p></details>
     </section>
-    __DEFENSE_MATRIX__
-    __SECURITY_LAB__
-    <details class="help-advanced"><summary id="help-terminal">Advanced: imports, desktop apps and launch options</summary><div class="help-advanced-body">
+    <details class="help-topics"><summary>Workspace guides</summary>
+      <details><summary id="help-reports">Save a report</summary><p>Choose dates in Reports. Make a report and check its gaps. Save the completed report and review it for private details before sharing.</p><a href="#room-reports-title">Open Reports</a></details>
+      <details><summary id="help-intel">Understand INTEL</summary><p>Check the publisher and observation date. Compare identifiers with local records. A report or service match alone cannot establish exposure.</p><a href="#help-search">Search local references</a></details>
+      <details><summary id="help-review">Review an observation</summary><p>Verify the source and time range. Check the linked records for gaps. A detection alone cannot prove a compromise.</p><a href="#security-lab-title">Practice with synthetic labels</a></details>
+      <details><summary id="help-roles">Check local AI</summary><p>A saved model or a test reply cannot authorize analysis. While owner binding is pending, use the underlying records.</p><a href="#support-model-title">Open local AI settings</a></details>
+      <details><summary id="help-sources">Check sensor coverage</summary><p>Open Sensors and compare collection with the last accepted rows. Presence alone cannot demonstrate successful capture.</p><a href="#integrations-title">Open Sensors</a></details>
+      <details><summary id="help-map">Read a map</summary><p>Check the window and unmapped counts. An estimated location cannot identify an operator or establish intent.</p><a href="#ops-lens-title">Inspect observed peers</a></details>
+    </details>
+    <details class="help-reference" id="help-matrix-details"><summary>Defense Matrix</summary>
+      __DEFENSE_MATRIX__
+    </details>
+    <details class="help-reference" id="help-lab-details"><summary>Why an alert needs evidence</summary>
+      __SECURITY_LAB__
+    </details>
+    <details class="help-advanced" aria-labelledby="help-terminal"><summary id="help-terminal">Advanced: imports, desktop apps and launch options</summary><div class="help-advanced-body">
       <p>Routine capture, local AI and collector settings are available in <a href="#support-config-title">Setup</a>. The steps below cover work that still needs a desktop app or terminal.</p>
       <h4>Import an existing metadata file</h4><p>Other saved-file imports use their adapter commands. Import only sources you are authorized to inspect. To see supported run options, use <code>python -m megalodon run --help</code> in your MEGALODON terminal. Choose <span class="help-control">Refresh metadata</span> after importing into the selected store. If that store was missing at launch, refresh can read it once a valid store exists at the same location. Selecting a different data source needs a new session.</p>
-      <h4>Change data for a new session</h4><p>In <a href="#setup-title">Setup → Data and tools</a>, expand “Change data for the next launch” to prepare a command for an existing completed offline run or another supported source. It affects only a new session. Review that run’s snapshots under Evidence.</p>
-      <h4>Use optional desktop apps or advanced commands</h4><p>Setup also contains “Advanced actions, desktop apps and capability reference.” Software downloads open the official publisher instructions. Availability does not establish that a tool is feeding the HUD.</p>
-      <h4>Reopen or stop MEGALODON</h4><p id="help-launch-intro">Reading the launch method for this HUD…</p><code id="help-reopen-command">Launch command unavailable</code><p>A foreground HUD stays in its launch terminal; Ctrl+C there stops that session. An automatically started HUD runs in the background. Explicit launch options affect only a new session: use an unused local port to keep the existing HUD running. The <code>--no-auto-companions</code> option disables collection only in the new session. Reopening does not create sample traffic or start network capture.</p><p id="help-source-launch" hidden>From your reviewed repository folder, you can also run <code>./scripts/start-local.sh --check</code>, then <code>./scripts/start-local.sh</code>.</p>
+      <h4>Change data for a new session</h4><p>Expand <a href="#setup-next-session">Change data for the next launch</a> to prepare a command for an existing completed offline run or another supported source. It affects only a new session. Review that run’s snapshots under Evidence.</p>
+      <h4>Use optional desktop apps or advanced commands</h4><p>Open <a href="#action-plane-title">Advanced actions, desktop apps and capability reference</a>. Software downloads open the official publisher instructions. Availability does not establish that a tool is feeding the HUD.</p>
+      <h4 id="help-reopen" tabindex="-1">Reopen or stop MEGALODON</h4><p><a href="#setup-reopen">Copy a reopen command in Setup</a></p><p id="help-launch-intro">Reading the launch method for this HUD…</p><code id="help-reopen-command">Launch command unavailable</code><p>A foreground HUD stays in its launch terminal; Ctrl+C there stops that session. For the installed background HUD, follow the stop instructions in Setup. Stop that session before reopening the same managed store, even on a different port. Launch options apply to the new session only. The <code>--no-auto-companions</code> option disables collection only in the new session. Reopening does not create sample traffic or start network capture.</p><p id="help-source-launch" hidden>From your reviewed repository folder, you can also run <code>./scripts/start-local.sh --check</code>, then <code>./scripts/start-local.sh</code>.</p>
       <p><a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-pc-setup.md" target="_blank" rel="noopener noreferrer">Local PC setup and troubleshooting <span aria-hidden="true">↗</span></a></p>
     </div></details>
   </div>
@@ -426,6 +458,8 @@ body::after { content:""; position:fixed; inset:-20%; pointer-events:none; z-ind
 @media print { .app-rail, .app-tiles, body::after { display:none !important; } }
 '''
 
+POLISH_CSS += HELP_CSS
+
 POLISH_JS = r'''
 // ---- Supporting-app status rail and tiles: painted from the shared heartbeat. ----
 const appRailLabels = {running: 'Running', ready: 'Installed', stopped: 'Stopped', attention: 'Needs attention', missing: 'Not found', unknown: 'Status unknown'};
@@ -460,6 +494,7 @@ function appRailDetail(tool, state, stale = false) {
 function renderAppStatusRail() {
   if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function' || typeof heartbeatState === 'undefined') return;
   const stale = typeof heartbeatStale === 'function' && heartbeatStale();
+  if (typeof updateHelpPresence === "function") updateHelpPresence(stale);
   const counts = {running: 0, ready: 0, stopped: 0, attention: 0, missing: 0, unknown: 0};
   document.querySelectorAll('[data-app-rail],[data-app-tile]').forEach(node => {
     const id = node.getAttribute('data-app-rail') || node.getAttribute('data-app-tile');
