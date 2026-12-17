@@ -52,6 +52,39 @@ baseline hours, saved reviews and an already-running explanation retain their
 separate meanings. The bundled IANA registration lookup remains under
 **Evidence → Reference Library** with its own three `/api/reference/*` routes.
 
+`GET /api/intelligence?view=stories` accepts exactly this query under the
+same read controls. It shares the one-at-a-time retained read lock (409
+when busy). The local snapshot has a 384 KiB ceiling. Its 168 UTC hour
+slots end at the current partial hour. Up to 32 recent flow segments and
+eight packet segments contribute up to 512 flow and 128 flagged DNS candidates before
+filtering. Only original, receipt-qualified packet findings supply names.
+Compaction, retention, skipped rows or sensor downtime can leave gaps.
+Up to 128 explicit Zeek session candidates from eight sensor log segments
+supply a separate TCP/UDP connection card. Only the pinned unqualified
+producer projection is accepted. Session rows never contribute to primary
+flow totals, cadence, learning, inventory joins or weekly report counts.
+
+**INTEL → Stories** replays that snapshot locally by observation time.
+Each connection contributes its latest returned update. Timing uses
+distinct first-seen times from those rows. Replay cannot reconstruct an
+earlier version of a connection or an earlier reference edition. Missing
+hours stay unknown. The heatmap follows one source group, selected by
+eligible hours across the full snapshot. Saved port and share comparisons
+require at least 24 eligible hours. Inventory additions use a previous
+snapshot. For the chosen group, a destination or current offline country
+label can also appear as a lead after 24 eligible hours whose saved counts
+match retained flow counts. These descriptive leads are never saved as
+reviews. ASN, TLS fingerprint and DNS novelty remain unavailable.
+A full-window view emits counts of TCP/UDP flows, name rows, saved changes
+and gap messages with its time bounds for five minutes at most. These
+counts contain no evidence identifiers. Replay or a failed read clears them.
+
+Source names pasted in the comparison stay in tab memory. Service labels
+and names are exact matches against structured notice rows. The view
+excludes partial publication days and follows atlas selections. News
+metadata is optional. No articles, reference updates, inference, capture,
+finding writes or actions are requested by this read.
+
 `GET /api/intelligence/context?device=<IP>` uses the same read controls and
 accepts exactly one unscoped IPv4/IPv6 address, with no other query fields.
 It returns the existing qualified endpoint packet (at most 3,072 bytes), not

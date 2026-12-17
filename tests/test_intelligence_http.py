@@ -101,6 +101,21 @@ def test_reads_require_explicit_local_header(local_api):
     assert local_api.request('GET','/api/knowledge/search?q=a&q=b')[0]==422
 
 
+def test_stories_read_has_no_caller_parameters(local_api, monkeypatch):
+    path = '/api/intelligence?view=stories'
+    monkeypatch.setattr('megalodon.intel_stories.snapshot', lambda p: local_api.calls.append(p) or {'gaps': []})
+    assert local_api.request('GET', path, omit=['X-Megalodon-Check'])[0] == 403
+    for query in ('view=stories&q=1', 'view=stories&view=stories', 'view=%73tories'):
+        assert local_api.request('GET', '/api/intelligence?'+query)[0] == 422
+    assert local_api.request('POST', path, {})[0] == 405
+    with local_api.handler.context_read_lock:
+        assert local_api.request('GET', path)[0] == 409
+    assert local_api.calls == []
+    code, raw = local_api.request('GET', path)
+    assert code == 200 and json.loads(raw) == {'gaps': []}
+    assert local_api.calls == [local_api.provider]
+
+
 def test_kev_view_is_an_explicit_fixed_local_read(local_api):
     path = '/api/knowledge?view=kev'
     index = dict(generation='sample', edition='2026.12.15', coverage='Supported published records',

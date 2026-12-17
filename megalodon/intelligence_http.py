@@ -39,6 +39,17 @@ def read(handler, route):
                                              'megalodon epss import FILE.'}, status=422)
                 return
         elif route.path in {'/api/knowledge','/api/incidents'} and not query:value=provider.snapshot(include_token=True)
+        elif route.path == '/api/intelligence' and route.query == 'view=stories':
+            from .intel_stories import snapshot
+            if not handler.context_read_lock.acquire(blocking=False):
+                handler._send_json({'error': 'A retained facts read is already running'}, status=409)
+                return
+            try:
+                value = snapshot(provider)
+            except (TypeError, KeyError, AttributeError, OverflowError, RecursionError):
+                raise ValueError('Invalid retained story record') from None
+            finally:
+                handler.context_read_lock.release()
         elif route.path=='/api/intelligence/context' and set(query)=={'device'}:
             if len(query['device'][0])>64:raise ValueError('Address exceeds bounds')
             address=str(ip_address(query['device'][0]))
