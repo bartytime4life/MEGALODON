@@ -47,6 +47,14 @@ EPSS is an estimate across all systems. It does not establish that a flaw is
 present on this machine, reachable or exploitable here, and a low score does
 not establish safety.
 
+## In the INTEL tab
+
+**Rank by local EPSS**, beside **Compare with local KEV** in INTEL's Ubuntu
+notices panel, ranks a selected notice file by these scores. See
+[security-knowledge.md](security-knowledge.md) and the
+`/api/knowledge?view=epss` route in
+[dashboard-http-contract.md](dashboard-http-contract.md).
+
 ## Source and attribution
 
 FIRST grants free use of EPSS scores and asks for attribution. Each result

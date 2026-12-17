@@ -228,3 +228,120 @@ traffic are never read or stored. Nothing is stopped, closed or changed.
   listeners as they run. `accept` after review keeps the reports clean.
 * **A root attacker can edit the baseline too.** Keep a copy off the machine,
   or send `--alert` summaries off it.
+
+## Offline workspace sharing review
+
+A temporary file server can share a different directory from the one its
+process started in. For example, [Python's HTTP server](https://docs.python.org/3/library/http.server.html#command-line-interface)
+lets the operator select a directory. A working directory alone cannot tell
+you what the service offers.
+
+From a reviewed checkout, compare ten **synthetic** cases. The first command
+prints the decisions. The second includes the scope, evidence gaps and time
+basis for each decision.
+
+```bash
+python -IB tools/replay_workspace_exposure.py
+python -IB tools/replay_workspace_exposure.py --json
+```
+
+| Replay decision | Example | What to review |
+| --- | --- | --- |
+| ELEVATED | A file server declares an AI workspace as its root on all interfaces | Check the intended audience and whether a dedicated export directory would suffice. |
+| REVIEW | The same workspace on loopback, or a dedicated export on a network interface | Check which local clients or network users should have access. |
+| NO_SIGNAL | Dedicated export on loopback | This rule produced no warning. Access controls and directory contents remain unverified. |
+| UNKNOWN | Multiple owners, different instances or only a working directory | Keep the bind observation separate until the service and its sharing root can be linked. |
+| HISTORICAL | Closed listener or old snapshot | Preserve the observation without assuming the service is still active. |
+
+[The assessment](../megalodon/workspace_exposure.py) takes two categorized
+fixture records and a fixed reference time in whole Unix seconds. Both records
+must name the same fixture instance and observation second. The listener
+must have one known owner. A fixture instance represents one socket lifetime
+within one case. Never substitute a port, process ID or grouped listener entry.
+The 60-second freshness limit is a replay convention. Future times and
+unrecognized fields are rejected. Home, project, AI workspace and evidence
+directories count as sensitive only when explicitly declared as sharing roots.
+
+The [replay](../tools/replay_workspace_exposure.py) reads no machine inventory,
+files under review, conversations or network traffic. It has no live adapter,
+HUD feed or enforcement action. Network reachability, disclosure and AI
+involvement remain unknown in every case. These examples test the decision
+rules and cannot estimate real-world accuracy.
+
+### Reconstruct a synthetic sharing timeline
+
+Use the same checkout to inspect five fictional timelines. Both commands
+write to standard output and take no user evidence.
+
+```bash
+python -IB tools/replay_workspace_exposure.py --timeline
+python -IB tools/replay_workspace_exposure.py --timeline --json
+```
+
+In the first case, an owner process starts six seconds before the sharing
+snapshot. A change to the shared directory follows nine seconds after the
+snapshot, and the listener closes at 24 seconds. The replay counts one exact
+repeat separately and sets aside a change observed at 27 seconds. In the
+second case the same initial rating stands, but **none** of the additional
+records match. The remaining cases illustrate missing root evidence,
+multiple owners and simultaneous observations on a local export.
+
+[The reconstruction](../megalodon/workspace_timeline.py) recomputes the
+snapshot before linking records. The fixture assigns a case number, a socket
+lifetime within that case and a root number for each declared export. Process
+and closure records must match the case and lifetime. Integrity changes must
+also match the exact root. A shared directory category or a nearby time alone
+cannot qualify. These relationships are stipulated by the fixture. Existing
+grouped listener records cannot supply them on their own.
+
+- The replay considers at most 32 additional records within the last 60
+  seconds of fixture time. Owner starts must be at or before the snapshot.
+  Changes must be at or after the snapshot and strictly before any recorded
+  closure. A tie with closure cannot establish whether the change preceded it.
+- Reference zero denotes the snapshot. Other references are unique across
+  the batch. Exact repeats count once. Conflicting reuse, inconsistent linked
+  starts or closures, and malformed inputs reject the whole batch.
+- The report sorts equal seconds by reference for display only. It lists
+  exclusions separately and names missing evidence. An unresolved share
+  produces no linked timeline. OPEN_AT_SAMPLE says nothing about current
+  availability. CLOSED preserves the original snapshot decision.
+
+Source labels do not establish independent confirmation or causality. The
+replay leaves the snapshot rating unchanged and never writes to the incident
+ledger, contacts a model or invokes a response.
+
+### Compare AI role decisions with the timeline
+
+Run from the same checkout to review the five synthetic cases alongside
+[AI activity receipts](local-ai-integrations.md#reading-an-ai-activity-receipt).
+
+```bash
+python -IB tools/replay_workspace_exposure.py --decisions
+python -IB tools/replay_workspace_exposure.py --decisions --json
+```
+
+In **Temporary workspace share**, reference 0 shows the model contribution
+was denied under the release policy. At reference 2 the example records a
+completed request write with delivery still unknown. In **Local export with
+simultaneous changes**, an example answer passed the role checks without any
+transport observation. Neither result changes the original sharing assessment.
+
+These are **review annotations**. A receipt has no event reference, workspace
+identity or timestamp of its own. The fixture supplies the case, listener
+instance, observation reference and event type. The [reviewer](../megalodon/workspace_decisions.py)
+reconstructs the timeline and requires all four to match a retained observation.
+It lists excluded references and reasons separately, without their receipts.
+Nothing infers who caused an event or whether AI was involved.
+
+The fixed label and empty manual examples use the offline role code. The
+remaining transport and reply outcomes are constructed examples. No provider
+is contacted. A write, response headers, a complete body and an accepted reply
+are different observations. JSON preserves unknown transport as `null`.
+
+The review accepts at most eight fixture notes. It checks a closed subset of
+v1 receipt states, including the unbound refusal, absent material, generation
+failure, abstention, rejection and acceptance. Exact repeats count once.
+Conflicting notes for the same case, instance, reference and use reject the
+batch. Full answers, unknown fields, inconsistent states and claims of action
+authority are refused. There is no file import, live association or storage.
+The original `--timeline` output is unchanged.

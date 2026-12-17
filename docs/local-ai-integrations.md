@@ -17,11 +17,11 @@ this page can give a real answer until a separate, reviewed change says so.
 | Runtime | Ollama at the literal address `http://127.0.0.1:11434`, or `llama-cpp` / `openai-local` at `http://127.0.0.1:PORT` (stage 1). `megalodon/config.py` refuses anything else. |
 | Model families | Setup can save any valid installed model name. The advisory code accepts model IDs of the form `local:qwen-…` or `local:phi-…` (stage 2); the owner binding record still accepts only `local:qwen-…`. |
 | Download catalog | Six entries, each pinned by commit, size and SHA-256, from Hugging Face: five Qwen files and Phi-3 Mini (stage 2). |
-| Model per role | Setup saves one installed model each for Explain, Long read and Search (stage 2). Four uses name a role and answer from code alone (stage 3); none is shown in the HUD. |
+| Model per role | Setup saves one installed model each for Explain, Long read and Search (stage 2). Four uses name a role and answer from code alone (stage 3). The HUD can inspect their activity receipts. |
 | What a model may do | The [fixed READY check](ollama-response-test.md), pressed by the operator. Every other model call returns `OWNER_MODEL_BINDING_NOT_RECORDED`. |
 | What is written but held | Fixed questions, finding and address explanations, the anomaly advisory, keep-ready, and the model's note in the four stage 3 uses. |
 | Built for stage 4, unused | A [binding record per role](#stage-4-the-fence), the check made on every call, and the role call on Ollama. No binding is recorded, so each refuses. |
-| Proposed, not built | Replacing the fence, recording a binding, connecting a role to a runtime call, and the four uses in the HUD: see [model roles](proactive-assistant.md#model-roles--proposed-not-accepted) and [task roles](local-ai-task-roles.md). |
+| Proposed, not built | Replacing the fence, recording a binding, connecting a role to a runtime call, and interactive role queries in the HUD. See [model roles](proactive-assistant.md#model-roles--proposed-not-accepted) and [task roles](local-ai-task-roles.md). |
 
 So there are three separate limits: a closed set of runtimes, a closed
 list of model families in the advisory path, and a fence that stops real
@@ -272,7 +272,33 @@ the CLI result. There is no new archive or background collector. The full
 answer can include source material, so use only the nested receipt when
 reviewing activity metadata.
 
-How the model's part is held and bounded:
+##### Inspect a receipt in the HUD
+
+Open **Investigate → AI Command Center → AI security**. **Release check**
+shows the receipt from a fixed manual search for `model files` when the HUD
+assets were built. It uses no saved settings or model. Selecting it again
+restores that snapshot. The timeout and rejected reply examples are simulated.
+
+To save just the receipt from a reviewed checkout, run the following from
+the repository root. This command refuses to overwrite an existing file.
+
+```bash
+python3 -m megalodon ai use --use manual --subject "model files" |
+  python3 -c 'import json, sys
+receipt = json.load(sys.stdin)["activity_receipt"]
+with open("ai-receipt.json", "x", encoding="utf-8") as output:
+    json.dump(receipt, output)'
+```
+
+Choose **Open receipt** and select `ai-receipt.json`. The viewer accepts one
+UTF-8 receipt up to 2 KiB. It rejects full answers, extra or duplicate fields
+and inconsistent decisions. Select a step for its meaning. **Unknown** means
+the observation is missing. Imported records have unverified origin, even
+when the receipt says `ANSWER`. The viewer never uploads or saves the file,
+runs a model or changes the host. **Clear** removes the displayed record and
+discards pending reads. The original file stays on disk.
+
+#### How the model's part is held and bounded
 
 - Each use asks `model_roles.resolve()` for its role. While the fence holds,
   that returns the fence's reason and nothing further happens.
@@ -320,7 +346,8 @@ tool runs no model, cannot tell where answers came from, and reports
 
 Limits of this stage:
 
-- No use is shown in the HUD. The only way to run one is `megalodon ai use`.
+- Use `megalodon ai use` for your own queries. The HUD shows the fixed check,
+  examples and locally opened receipts. It does not collect activity history.
 - No model has answered any case. The reply checks have run only against a
   stand-in function in tests.
 - The same author wrote the answer key, the page index and its one-line

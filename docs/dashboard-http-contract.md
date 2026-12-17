@@ -17,6 +17,21 @@ compares CVE IDs from the selected Ubuntu notices and discards results on
 file replacement, clearing, failed status refresh or an observed change
 to the library generation, state or KEV metadata.
 
+`GET /api/knowledge?view=epss&ids=CVE-…,CVE-…` requires the same read
+controls and accepts only `view` and `ids`, once each. `ids` must list 1 to
+50 distinct, upper-case CVE IDs separated by commas. The response holds the
+kept EPSS edition's `model_version`, `score_date`, `rows`, `attribution` and
+`sha256` (its content identity),
+plus one `{cve, epss, percentile}` row per ID (`null` when not scored), the
+staleness and coverage `gaps`, and a fixed note. It never includes the kept
+file's path or origin. With no verified edition it answers 422 with a fixed
+message. **Rank by local EPSS** asks in batches of 50 (500 distinct IDs at
+most) and refuses the ranking when the batches name different editions
+(by `sha256`) or an answer misses a row. A failed or repeated ranking first
+clears the earlier scores and order, and a replaced or cleared file discards
+a pending answer. The edition is checked
+against its recorded SHA-256 on every read; only the parse is cached.
+
 In the HUD, open **Setup → Local AI → Knowledge and automatic review** for this
 public-reference search. Each response and failure is bound to the submitted
 query and a monotonic search revision; editing the field invalidates the old

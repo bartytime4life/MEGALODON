@@ -279,11 +279,23 @@ def _edition(target):
         raise EpssError(MISSING)
     if hashlib.sha256(stored).hexdigest() != description.get('stored_sha256'):
         raise EpssError('the kept EPSS scores do not match their recorded SHA-256: import them again')
-    parsed = parse(stored)
-    if (parsed['model_version'], parsed['score_date'], len(parsed['scores'])) != \
+    digest = description['stored_sha256']
+    cached = _PARSED.get(digest)
+    if cached is None:
+        parsed = parse(stored)
+        # Only the newest verified edition is kept parsed. The file is still read and its SHA-256 checked on every
+        # call, so a changed file is never answered from memory.
+        _PARSED.clear()
+        _PARSED[digest] = cached = (parsed['model_version'], parsed['score_date'], parsed['scores'])
+    # What the file itself says is compared with the description on every read, cached or not.
+    model_version, score_date, scores = cached
+    if (model_version, score_date, len(scores)) != \
             (description.get('model_version'), description.get('score_date'), description.get('rows')):
         raise EpssError('the kept EPSS scores do not match their description: import them again')
-    return description, parsed['scores']
+    return description, scores
+
+
+_PARSED = {}
 
 
 def cves_in(path):

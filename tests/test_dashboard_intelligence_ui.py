@@ -9,7 +9,7 @@ import pytest
 from megalodon.dashboard_intelligence import KNOWLEDGE_JS
 
 
-@pytest.mark.parametrize('scenario', ['supplier', 'supplier-kev', 'success', 'failure', 'edited', 'repeated', 'paused', 'status-failure', 'status-overlap', 'status-malformed-knowledge', 'status-malformed-patterns', 'status-malformed-null', 'status-malformed-boolean', 'status-malformed-token', 'status-malformed-count', 'status-malformed-setting',
+@pytest.mark.parametrize('scenario', ['supplier', 'supplier-kev', 'supplier-epss', 'success', 'failure', 'edited', 'repeated', 'paused', 'status-failure', 'status-overlap', 'status-malformed-knowledge', 'status-malformed-patterns', 'status-malformed-null', 'status-malformed-boolean', 'status-malformed-token', 'status-malformed-count', 'status-malformed-setting',
                                       'before-status', 'library-result', 'library-empty', 'library-late', 'library-error',
                                       'device-success', 'device-failure', 'device-deselected'])
 def test_reference_search_and_learning_status(scenario):
@@ -31,6 +31,8 @@ def test_intel_workspace_owns_the_only_notice_picker():
     assert 'id="ki-usn-file"' in panel
     assert 'id="ki-usn-filter"' in panel
     assert 'id="ki-usn-compare" disabled>Compare with local KEV' in panel
+    assert 'id="ki-usn-epss" disabled>Rank by local EPSS' in panel
+    assert 'id="ki-usn-epss-coverage" role="status"' in panel
     assert 'id="ki-usn-coverage" role="status"' in panel
     assert 'href="#workspace-intel"' in INDEX_HTML
     assert "'workspace-intel': 'intel'" in DASHBOARD_JS
