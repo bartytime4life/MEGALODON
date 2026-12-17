@@ -253,7 +253,7 @@ def test_headlines_inventory_leads_and_profile_isolation(tmp_path, monkeypatch, 
         title="Fixture title",
         url="https://www.cisa.gov/",
         cves=[cve],
-        products=["test"],
+        products=["OpenSSL"],
         vendors=[],
         techniques=["T0001"],
     )
@@ -262,7 +262,9 @@ def test_headlines_inventory_leads_and_profile_isolation(tmp_path, monkeypatch, 
         index, "_local_kev", lambda home: dict(identifiers=[cve], coverage="subset", edition="test")
     )
     path = store.path_for(tmp_path)
-    inventory = private(tmp_path / "packages.json", [dict(name="test", version="1.0")])
+    inventory = private(
+        tmp_path / "packages.json", [dict(name="openssl", version="1.0"), dict(name="ssl", version="1.0")]
+    )
     index.rebuild(tmp_path, now=NOW, packages=inventory)
     rows = store.query(tmp_path, now=NOW)["rows"]
     assert {r["kind"]: r["context"]["fact"] for r in rows} == dict(
@@ -270,8 +272,9 @@ def test_headlines_inventory_leads_and_profile_isolation(tmp_path, monkeypatch, 
     )
     with closing(sqlite3.connect(path)) as db:
         assert db.execute(
-            "SELECT count(*) FROM relationships WHERE relation='package_name_lead'"
-        ).fetchone() == (1,)
+            """SELECT e.label FROM relationships r JOIN entities e ON e.id=r.object
+            WHERE r.relation='package_name_lead'"""
+        ).fetchall() == [("openssl",)]
     backup, manifest = tmp_path / "copy", tmp_path / "manifest"
     result = recovery.backup_database(path, backup, manifest, operation_id="index", intel=True)
     assert result["status"] == "completed"

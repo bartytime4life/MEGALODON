@@ -498,7 +498,7 @@ class _Projection:
                 self.record(when, code, item["publisher"], [("cve", cve)])
                 self.cves[cve] = self.entity("cve", cve)
                 self.link(news_id, self.cves[cve], when, "names_cve")
-            for name in set(identifiers["products"]) & packages.keys():
+            for name in sorted({product.lower() for product in identifiers["products"]} & packages.keys()):
                 self.link(news_id, self.ids["package", name], when, "package_name_lead")
             for technique in identifiers["techniques"]:
                 if re.fullmatch(r"T[0-9]{4}(?:[.][0-9]{3})?", technique):
