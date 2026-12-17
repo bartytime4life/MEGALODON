@@ -19,6 +19,12 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 
 [Task guides](#task-guides-and-technical-references) · [Planning and acceptance](#planning-and-acceptance-material) · [Historical records](#preserved-historical-records) · [Wiki](#wiki-source) · [Visual assets](#visual-assets)
 
+## December 17 additions
+
+| Document | Repository path |
+| --- | --- |
+| [Parser fuzzing: hostile files must not end a check](parser-fuzzing.md) | `docs/parser-fuzzing.md` |
+
 ## December 16 additions
 
 | Document | Repository path |

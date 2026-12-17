@@ -180,7 +180,10 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...]) -> dict[str,
         request, response = entry.get("request"), entry.get("response")
         if not isinstance(request, dict) or not isinstance(response, dict) or not isinstance(request.get("url"), str):
             continue
-        parts = urlsplit(request["url"])
+        try:
+            parts = urlsplit(request["url"])
+        except ValueError:                  # an unbalanced IPv6 bracket ("https://[x/"): not a URL to review
+            continue
         host = (parts.hostname or "").lower()
         if host not in wanted:
             if host:

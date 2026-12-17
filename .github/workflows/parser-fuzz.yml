@@ -1,0 +1,45 @@
+name: Parser fuzz
+
+# A long coverage-guided campaign over MEGALODON's parsers of untrusted bytes (docs/parser-fuzzing.md). The pull
+# request suite runs 150 inputs per parser; this runs up to 50,000, with a new seed each night, so the search keeps
+# reaching new inputs. Every input is synthetic and parsed in memory or in a private runner temporary file. A
+# finding fails the job and its minimised input is kept as an artifact for 14 days.
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parser-fuzz
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Fuzz every parser
+        env:
+          SEED: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          python -W ignore tools/parser_fuzz.py --runs 50000 --seconds 150 --seed "$SEED" --out "$RUNNER_TEMP/findings"
+      - name: Keep minimised findings
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parser-fuzz-findings
+          path: ${{ runner.temp }}/findings
+          if-no-files-found: ignore
+          retention-days: 14
