@@ -185,6 +185,8 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await expect(evidence_context).to_contain_text('Synthetic defensive reference')
         await expect(evidence_context).to_contain_text('Relevance to this event is unverified')
         await expect(evidence_context).to_contain_text('Not established by this evidence')
+        await expect(page.locator('#fw-desk-title a.help-context')).to_have_attribute('href', '#help-review')
+        await expect(page.locator('#fw-case-title a')).to_have_count(0)
         await expect(evidence_context.locator('a')).to_have_count(1)
         await expect(evidence_context.locator('a')).to_have_attribute('href', '#knowledge-setup')
         passed('native evidence context separates recorded facts, local knowledge and unknown authority')

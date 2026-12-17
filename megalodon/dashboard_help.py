@@ -212,12 +212,14 @@ function bindHelpLookup(input, submit, hint, results, index, lookup = helpLookup
   const routes = [
     [/file|clamav|scanner/i,'help-file'], [/globe|location|map|horizon/i,'help-map'],
     [/sensor|tool|zeek|suricata/i,'help-sources'], [/packet|traffic|capture|network|monitor|pulse/i,'help-data'],
-    [/address|connection|peer|device/i,'help-peer'], [/evidence|finding|intrusion|attack|alert/i,'help-review'],
+    [/address|connection|peer|device/i,'help-peer'], [/evidence|finding|intrusion|attack|alert|fw-desk/i,'help-review'],
     [/launch|restart|setup-account/i,'help-reopen'], [/intel|incident|atlas|notice|reference|publisher|knowledge/i,'help-intel'],
     [/report|export/i,'help-reports'], [/\bai\b|model|qwen|advisory/i,'help-roles'],
     [/storage|apps|setting|setup/i,'help-here']
   ];
-  for (const heading of document.querySelectorAll('.workspace-view :is(h1,h2,h3,h4,h5,h6)')) {
+  // The panel owns navigation. Keep selected records and evidence subheadings intact.
+  for (const heading of document.querySelectorAll('.workspace-view :is(h1,h2,h3)[id]')) {
+    if (['fw-case-title','ops-inspector-title','app-viewer-title','analysis-window-title'].includes(heading.id)) continue;
     if (workspace.contains(heading) || heading.closest('summary,button,a,.sr-only,[aria-hidden="true"],.router-guide-panel') ||
         heading.querySelector('a,button') || !heading.textContent.trim() || heading.hasAttribute('data-hv')) continue;
     const title = heading.textContent.trim().slice(0,96);
