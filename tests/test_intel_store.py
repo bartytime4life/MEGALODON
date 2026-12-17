@@ -158,7 +158,7 @@ def test_hud_requires_explicit_read():
 
 
 @local
-def test_private_rebuild_and_paging(tmp_path):
+def test_private_rebuild_and_paging(tmp_path, tester_storage_ancestry):
     catalog(tmp_path)
     built = index.rebuild(tmp_path, now=NOW)
     assert built["entities"] == 5, built
@@ -195,7 +195,7 @@ def test_private_rebuild_and_paging(tmp_path):
 
 
 @local
-def test_headlines_inventory_leads_and_profile_isolation(tmp_path, monkeypatch):
+def test_headlines_inventory_leads_and_profile_isolation(tmp_path, monkeypatch, tester_storage_ancestry):
     cve = "CVE-2025-1234"
     item = dict(
         id=cve,
@@ -249,7 +249,7 @@ def test_headlines_inventory_leads_and_profile_isolation(tmp_path, monkeypatch):
 
 
 @local
-def test_cli_and_symlink_rejection(tmp_path, monkeypatch, capsys):
+def test_cli_and_symlink_rejection(tmp_path, monkeypatch, capsys, tester_storage_ancestry):
     from megalodon import cli
 
     monkeypatch.setenv("HOME", str(tmp_path))
