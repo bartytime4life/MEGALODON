@@ -10,21 +10,39 @@ REPORTS_HTML = r'''
     <header class="reports-heading"><div><p class="eyebrow">YOUR NETWORK / THE STORY SO FAR</p><h2 id="room-reports-title" tabindex="-1">Your network report</h2><p>See what happened, what needs attention, and where the picture is incomplete.</p></div><span class="reports-local">Saved on this PC</span></header>
 ''' + WEEK_HTML + r'''
     <div class="reports-toolbar"><button type="button" id="reports-create" class="reports-primary" disabled>Make report now</button><button type="button" id="reports-save" disabled>Save report</button><button type="button" id="reports-print" disabled>Print / save PDF</button><label for="reports-range">Time period<select id="reports-range"><option value="day">Last 24 hours</option><option value="today">Today</option><option value="week">Last 7 days</option><option value="custom">Choose dates</option></select></label></div>
+    <p class="reports-private"><strong>Keep full reports private.</strong> Save report and Print / save PDF can include addresses, evidence references and AI model details. <a href="#reports-summary-box">Preview the summary for sharing</a>.</p>
     <div id="reports-custom" class="reports-dates" hidden><label for="reports-start">From · this PC's time<input id="reports-start" type="datetime-local"></label><label for="reports-end">To · this PC's time<input id="reports-end" type="datetime-local"></label></div>
     <p class="reports-feedback" id="reports-status" role="status" aria-live="polite">Checking saved reports…</p>
     <div class="reports-progress" id="reports-progress-panel" hidden><progress id="reports-progress" max="100" value="0" aria-label="Report preparation"></progress><span id="reports-progress-label">Reading retained evidence…</span><button type="button" id="reports-cancel">Cancel</button></div>
     <div class="reports-context"><label for="reports-saved">Saved reports<select id="reports-saved" disabled><option>No reports yet</option></select></label><p id="reports-coverage">Reports read the selected dates across retained evidence. Missing measurements stay unknown.</p></div>
+    <div class="reports-summary-box" id="reports-summary-box" tabindex="-1" role="group" aria-labelledby="reports-summary-title">
+      <div>
+        <strong id="reports-summary-title">Summary for sharing</strong>
+        <p id="reports-summary-preview">Select a saved report to preview its totals.</p>
+        <p id="reports-summary-limit">Only UTC dates, counts and coverage. These can still reveal activity. Missing records do not prove inactivity.</p>
+      </div>
+      <button type="button" id="reports-summary" disabled class="reports-primary"
+        aria-describedby="reports-summary-preview reports-summary-limit">Save report summary · JSON</button>
+    </div>
     <section class="reports-empty" id="reports-empty" hidden><p class="eyebrow">READY WHEN YOU ARE</p><h3>A clear picture, in one click.</h3><p>Choose <strong>Make report now</strong>. MEGALODON will gather the evidence and build the charts for you.</p><p>Automatic reports appear here when enabled. Nothing is uploaded.</p></section>
     <iframe id="reports-document" class="reports-document" title="Visual network report" sandbox="allow-same-origin allow-modals" referrerpolicy="no-referrer" hidden></iframe>
     <details class="reports-details" id="reports-findings-panel" hidden><summary>Finding details &amp; evidence references</summary><p id="reports-findings-status" role="status"></p><div class="reports-table-scroll" tabindex="0" role="region" aria-label="Finding details"><table><thead><tr><th scope="col">When</th><th scope="col">Finding</th><th scope="col">Source &amp; evidence</th></tr></thead><tbody id="reports-findings-rows"></tbody></table></div><div class="reports-page"><button type="button" id="reports-findings-previous" disabled>Previous</button><button type="button" id="reports-findings-next" disabled>Next</button></div></details>
 ''' + RELEASE_REVIEW_HTML + r'''
     <details class="reports-details" id="reports-automation"><summary>Automatic reports <span id="reports-schedule-label">Checking schedule</span></summary><p>MEGALODON prepares reports while its local service is running, even with this page closed. After downtime it catches up with the latest missed report once.</p><form id="reports-schedule-form"><label class="reports-check"><input id="reports-schedule-enabled" type="checkbox" checked> Make reports automatically</label><label for="reports-frequency">How often<select id="reports-frequency"><option value="daily">Every day</option><option value="weekly">Every week</option></select></label><label id="reports-weekday-label" for="reports-weekday" hidden>Day<select id="reports-weekday"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></label><label for="reports-time">Time on this PC<input type="time" id="reports-time" value="09:00" required></label><button type="submit" id="reports-schedule-save" disabled>Save schedule</button></form><p id="reports-next" role="status"></p><p>Generated reports share your evidence storage limits. Use Save report to keep a personal copy outside automatic cleanup.</p></details>
-    <details class="reports-details" id="reports-advanced"><summary>Advanced exports</summary><p>These files are for further analysis. The visual report above is ready to read, save, or print.</p><div class="reports-page"><button id="reports-json" type="button" disabled>Download report data · JSON</button><button id="reports-csv" type="button" disabled>Download findings · CSV</button></div></details>
+    <details class="reports-details" id="reports-advanced"><summary>Advanced exports</summary><p>Keep these files private. Full JSON can include model details and evidence references. CSV can include addresses.</p><div class="reports-page"><button id="reports-json" type="button" disabled>Download report data · JSON</button><button id="reports-csv" type="button" disabled>Download findings · CSV</button></div></details>
   </section>
 </section>
 '''
 
 REPORTS_CSS = r'''
+.reports-desk .reports-private{color:#ffdbab;margin:.5rem 0 .3rem;max-width:90ch}
+.reports-private a{color:#9be7fb;text-underline-offset:.2em}
+.reports-summary-box{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.8rem;
+  margin:1rem 0;padding:1rem;border:1px solid #396b71;border-radius:8px;background:#0c2632}
+.reports-summary-box>div{flex:1 1 26rem;min-width:0;overflow-wrap:anywhere}
+.reports-summary-box strong{color:#99e8d6}
+.reports-summary-box p{margin:.25rem 0 0;font-size:.88rem}
+.reports-summary-box button{max-width:100%;overflow-wrap:anywhere}
 .reports-desk{--report-line:#365461;max-width:1600px;margin:0 auto;padding:1.2rem 0 2rem}.reports-heading{display:flex;align-items:start;justify-content:space-between;gap:1rem;padding-bottom:1.4rem;border-bottom:1px solid var(--report-line)}.reports-heading h2{font-size:clamp(1.75rem,3vw,2.6rem);letter-spacing:-.035em;margin:.3rem 0 .6rem}.reports-desk p{color:#bdd0d9;font-size:.94rem;line-height:1.65}.reports-local{white-space:nowrap;color:#a6eee2;border:1px solid #3c706d;padding:.5rem .7rem;font-size:.85rem}.reports-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:.7rem;padding:1.3rem 0 .4rem}.reports-desk button,.reports-desk select,.reports-desk input{min-height:44px;font:inherit;color:#e4f4f4;background:#102b36;border:1px solid #426977;border-radius:5px;padding:.65rem .85rem}.reports-desk button{cursor:pointer}.reports-desk button:disabled{opacity:.5;cursor:default}.reports-desk .reports-primary{background:#a1eee5;color:#092930;border-color:#a1eee5;font-weight:750}.reports-desk label{display:grid;gap:.4rem;font-size:.85rem;color:#bdd0d9}.reports-toolbar>label{margin-left:auto;min-width:190px}.reports-dates{display:flex;flex-wrap:wrap;gap:1rem;padding:1rem 0}.reports-feedback{min-height:1.6em;margin:.5rem 0}.reports-context{display:flex;gap:1.5rem;align-items:end;border-bottom:1px solid var(--report-line);padding:1rem 0 1.2rem;margin-bottom:1rem}.reports-context label{flex:0 1 360px;min-width:0}.reports-context p{margin:0;flex:1;font-size:.875rem}.reports-context select{width:100%}.reports-empty{padding:clamp(2rem,7vw,5rem) 1.4rem;border:1px dashed #3f6973;text-align:center;background:#09202a}.reports-empty h3{font-size:1.8rem;margin:.5rem}.reports-document{width:100%;height:78vh;min-height:640px;border:1px solid var(--report-line);background:#f4f8f8;color-scheme:light}.reports-progress{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;padding:1rem;border-left:3px solid #77e7db;background:#0e2c35}.reports-progress progress{flex:1;min-width:130px;accent-color:#77e7db}.reports-details{border-top:1px solid var(--report-line);padding:.5rem 0;margin-top:1rem}.reports-details>summary{cursor:pointer;font-weight:700;min-height:44px;padding:.75rem 0}.reports-details>summary span{color:#a5cacb;font-weight:400;margin-left:1rem}.reports-desk form{display:flex;flex-wrap:wrap;align-items:end;gap:1rem}.reports-desk .reports-check{display:flex;align-items:center;gap:.7rem;min-height:44px}.reports-check input{min-height:20px;width:20px;accent-color:#8ce8d8}.reports-page{display:flex;flex-wrap:wrap;gap:.7rem}.reports-table-scroll{overflow:auto;margin-bottom:1rem}.reports-table-scroll table{width:100%;border-collapse:collapse;min-width:640px}.reports-table-scroll th,.reports-table-scroll td{text-align:left;vertical-align:top;padding:.8rem;border-bottom:1px solid var(--report-line);font-size:.875rem;overflow-wrap:anywhere}.reports-table-scroll td{max-width:420px}.reports-table-scroll small{display:block;line-height:1.6;color:#bdd0d9}.reports-desk :focus-visible{outline:3px solid #a6f4df;outline-offset:3px}.reports-desk [hidden]{display:none!important}.reports-desk .telemetry-coverage{margin:1rem 0;border:0;border-left:2px solid #355f68;padding:.4rem 1rem;background:transparent}.reports-desk .telemetry-coverage h3{font-size:1rem}@media(max-width:760px){.reports-heading{display:block}.reports-local{display:inline-block;margin-top:.5rem}.reports-toolbar>label{margin-left:0;flex-basis:100%}.reports-context{display:block}.reports-context p{margin-top:.8rem}.reports-document{height:75vh;min-height:520px}.reports-desk form{display:grid;grid-template-columns:1fr 1fr}.reports-desk form>.reports-check{grid-column:1/-1}.reports-desk form>*{min-width:0}.reports-details>summary span{display:block;margin:.4rem 0 0}.reports-heading p{margin-bottom:0}}@media print{.reports-heading,.reports-toolbar,.reports-context,.reports-details,.reports-feedback,.reports-progress{display:none!important}.reports-document{height:auto;min-height:0;border:0}}
 '''
 
@@ -70,7 +88,54 @@ REPORTS_JS = r'''
     el('reports-findings-rows').replaceChildren();el('reports-findings-status').textContent='';
   }
   const current=request=>request.selected===v.selected&&request.revision===v.revision&&report()&&report().state!=='expired';
-  function controls(){const ready=report()&&report().state!=='expired',enabled=v.payload?.available&&!v.failed;el('reports-create').disabled=!enabled||v.busy||active();el('reports-cancel').disabled=!enabled||v.busy||!active();for(const name of ['save','json','csv'])el('reports-'+name).disabled=!ready||v.downloadBusy;el('reports-print').disabled=!ready||v.htmlId!==v.selected||v.renderedId!==v.selected||v.downloadBusy;el('reports-saved').disabled=!v.payload?.reports.length;el('reports-schedule-save').disabled=!enabled||v.busy;el('reports-findings-previous').disabled=!ready||v.findingsBusy||v.findingOffset===0;el('reports-findings-next').disabled=!ready||v.findingsBusy||v.findingOffset+50>=v.findingTotal;}
+  // Build a new document from the displayed manifest. Even summary.flow_sources
+  // and coverage.gaps can name private sources, so never copy a nested object.
+  function reportSummary(){
+    const r=report();
+    if(!visible()||v.failed||!v.payload?.available||!r||r.state==='expired'||
+       v.htmlId!==r.id||v.renderedId!==r.id||v.payload.reports.filter(x=>x.id===r.id).length!==1)return null;
+    const {packet_records,finding_count}=r.summary;
+    const {partial,aggregation_complete,gaps}=r.coverage;
+    if(!num(packet_records)||!num(finding_count)||partial!==true||aggregation_complete!==(r.state==='ready'))return null;
+    const boundary=value=>{
+      if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z$/.test(value))return null;
+      const date=new Date(value);
+      if(!Number.isFinite(+date)||date.toISOString().slice(0,19)!==value.slice(0,19))return null;
+      return date;
+    };
+    const start=boundary(r.start),end=boundary(r.end);
+    if(!start||!end||start>=end||end-start>30*86400000)return null;
+    return {schema:'megalodon-report-summary-v1',
+      start_date_utc:start.toISOString().slice(0,10),end_date_utc:end.toISOString().slice(0,10),
+      packet_records,finding_count,partial_coverage:true,aggregation_complete,coverage_notes:gaps.length};
+  }
+  function showSummary(){
+    const summary=reportSummary();
+    const count=(n,label)=>n.toLocaleString()+' '+label+(n===1?'':'s');
+    el('reports-summary').disabled=!summary||v.busy||v.downloadBusy;
+    el('reports-summary-preview').textContent=summary?
+      summary.start_date_utc+' to '+summary.end_date_utc+' UTC · '+count(summary.packet_records,'packet record')+
+      ' · '+count(summary.finding_count,'finding')+' · Partial coverage · '+count(summary.coverage_notes,'coverage note')+
+      (summary.aggregation_complete?'':' · Incomplete totals'):
+      'A current, open report with valid totals is required.';
+  }
+  el('reports-summary').addEventListener('click',()=>{
+    const summary=reportSummary();
+    if(!summary||v.busy||v.downloadBusy){showSummary();return;}
+    let url;
+    try{
+      const content=JSON.stringify(summary,null,2);
+      url=URL.createObjectURL(new Blob([content],{type:'application/json'}));
+      const link=node('a');
+      link.href=url;link.download='megalodon-report-summary.json';
+      document.body.append(link);
+      try{link.click();}finally{link.remove();}
+      el('reports-status').textContent='Summary download requested. Check dates and counts before sharing.';
+    }catch(_){
+      el('reports-status').textContent='Summary download failed. No full report was requested.';
+    }finally{if(url)setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  });
+  function controls(){showSummary();const ready=report()&&report().state!=='expired',enabled=v.payload?.available&&!v.failed;el('reports-create').disabled=!enabled||v.busy||active();el('reports-cancel').disabled=!enabled||v.busy||!active();for(const name of ['save','json','csv'])el('reports-'+name).disabled=!ready||v.downloadBusy;el('reports-print').disabled=!ready||v.htmlId!==v.selected||v.renderedId!==v.selected||v.downloadBusy;el('reports-saved').disabled=!v.payload?.reports.length;el('reports-schedule-save').disabled=!enabled||v.busy;el('reports-findings-previous').disabled=!ready||v.findingsBusy||v.findingOffset===0;el('reports-findings-next').disabled=!ready||v.findingsBusy||v.findingOffset+50>=v.findingTotal;}
   function render(){const p=v.payload;if(!p)return;if(p.job.state==='ready'&&id(p.job.report_id)&&p.job.report_id!==v.lastJobReport){v.selected=p.job.report_id;v.lastJobReport=p.job.report_id;}const ready=p.reports.find(r=>r.state!=='expired');if(!p.reports.some(r=>r.id===v.selected))v.selected=ready?.id||p.reports[0]?.id||null;const select=el('reports-saved');select.replaceChildren(...(p.reports.length?p.reports.map(r=>{const o=node('option',when(r.created_at)+' · '+(r.state==='incomplete'?'Partial coverage':r.state==='expired'?'Expired':'Ready'));o.value=r.id;return o;}):[node('option','No reports yet')]));select.value=v.selected||'';
     const r=report(),viewId=r&&r.state!=='expired'?r.id:null;if(v.viewId!==viewId){v.viewId=viewId;resetView();}el('reports-empty').hidden=!p.available||Boolean(r&&r.state!=='expired');el('reports-findings-panel').hidden=!r||r.state==='expired';el('reports-coverage').textContent=r?when(r.start)+' → '+when(r.end)+(r.state==='expired'?' · This report has expired under your storage policy.':r.coverage.partial?' · Partial coverage. Open the report for missing intervals.':' · Retained evidence in this period; sensor completeness is not guaranteed.'):'Reports read the selected dates across retained evidence. Missing measurements stay unknown.';
     el('reports-progress-panel').hidden=!active();const progress=Number(p.job.progress);el('reports-progress').value=Number.isFinite(progress)?Math.max(0,Math.min(100,progress)):0;el('reports-progress-label').textContent=(num(p.job.processed_records)?p.job.processed_records.toLocaleString()+' records reviewed':'Reading retained evidence')+'. Recording continues.';
@@ -118,7 +183,7 @@ REPORTS_JS = r'''
   el('reports-document').addEventListener('load',()=>{v.renderedId=v.htmlId;reportBrief();controls();});
   el('reports-create').addEventListener('click',()=>{try{mutate('create',interval());}catch(error){el('reports-status').textContent=error.message;}});el('reports-cancel').addEventListener('click',()=>mutate('cancel',{}));el('reports-save').addEventListener('click',()=>download('html'));el('reports-json').addEventListener('click',()=>download('json'));el('reports-csv').addEventListener('click',()=>download('csv'));el('reports-print').addEventListener('click',()=>{if(v.htmlId!==v.selected||v.renderedId!==v.selected)return;try{el('reports-document').contentWindow.focus();el('reports-document').contentWindow.print();el('reports-status').textContent='Print requested. If no print window opens, save the report, open the saved HTML in your browser, and choose Print.';}catch(_){el('reports-status').textContent='Print is unavailable here. Save report, open the saved HTML, and choose Print.';}});
   el('reports-range').addEventListener('change',()=>{el('reports-custom').hidden=el('reports-range').value!=='custom';});el('reports-saved').addEventListener('change',()=>{v.selected=el('reports-saved').value;v.viewId='';render();});el('reports-findings-panel').addEventListener('toggle',()=>{if(el('reports-findings-panel').open)loadFindings();});el('reports-findings-previous').addEventListener('click',()=>{loadFindings(Math.max(0,v.findingOffset-50));});el('reports-findings-next').addEventListener('click',()=>{loadFindings(v.findingOffset+50);});for(const field of ['enabled','frequency','weekday','time']){const control=el(field==='frequency'?'reports-frequency':field==='weekday'?'reports-weekday':field==='time'?'reports-time':'reports-schedule-enabled');control.addEventListener('change',()=>{v.scheduleDirty=true;el('reports-weekday-label').hidden=el('reports-frequency').value!=='weekly';});}el('reports-schedule-form').addEventListener('submit',event=>{event.preventDefault();mutate('schedule',{enabled:el('reports-schedule-enabled').checked,time:el('reports-time').value,frequency:el('reports-frequency').value,weekday:Number(el('reports-weekday').value)});});
-  function sync(){clearTimeout(v.timer);if(visible())refresh();}document.addEventListener('visibilitychange',sync);if(typeof MutationObserver!=='undefined')new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['hidden']});sync();
+  function sync(){clearTimeout(v.timer);showSummary();if(visible())refresh();}document.addEventListener('visibilitychange',sync);if(typeof MutationObserver!=='undefined')new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['hidden']});sync();
 })();
 '''
 

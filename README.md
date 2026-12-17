@@ -50,7 +50,7 @@ The program is never launched or unpacked; results give no safety verdict.
 | A saved finding | **Findings → Inspect linked packet** when available | The matching recording and row. Follow the conversation, then return to the saved packet. |
 | A new computer | **Setup → Overview → This computer** on Linux | Check Python, SQLite and the selected store before adding tools. |
 | An app you want to use | **Setup → Apps** | Search by task, expand one card and check the installation method before confirming anything. |
-| A report to share | **Reports → Make report now** | Check the time range and coverage before saving a copy. |
+| A report to share | **Reports → Saved reports → Save report summary · JSON** | Review UTC dates, counts and coverage. [Keep full reports private](docs/efficient-recording-reports.md#everyday-use). |
 
 **Linux setup at a glance** · 1 required runtime card · 11 optional cards · 0 companion installs needed to open the HUD.
 
