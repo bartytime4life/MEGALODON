@@ -65,6 +65,10 @@ decoy_addresses = []
 dns_names = false
 dns_churn_window_seconds = 60
 dns_churn_distinct_subdomains = 30
+# DNS_TUNNEL_VOLUME: a CUSUM of the bits new subdomain names of one domain
+# could carry, above an allowance per second, for tunnels slower than churn.
+dns_volume_allowance_bits = 2
+dns_volume_threshold_kib = 16
 # TLS client fingerprinting (JA3/JA4 and server name). OFF by default: server
 # names are a record of sites visited. When on, they stay in memory; only a
 # fingerprint or name that triggers a finding is kept.

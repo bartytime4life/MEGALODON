@@ -18,6 +18,7 @@ adds the five detections a defender most often expects from a network sensor:
 | `IOC_MATCH` | the source or destination matches an operator-supplied **local watchlist** indicator (an address, or with `dns_names` a looked-up domain) | HIGH (configurable) | matched address, or the querying host | T1071 |
 | `DGA_DOMAIN` | *(opt-in `dns_names`)* a looked-up domain has two or more machine-generated spelling signals | MEDIUM | querying host | T1568.002 |
 | `DNS_TUNNEL_CHURN` | *(opt-in `dns_names`)* one host queries 30 distinct subdomains of one domain within 60 s | HIGH | querying host | T1071.004, T1048.003 |
+| `DNS_TUNNEL_VOLUME` | *(opt-in `dns_names`)* one host's new subdomains of one domain could carry 16 KiB above 2 bits/s, at any pace (CUSUM of name entropy) | HIGH | querying host | T1071.004, T1048.003 |
 | `TLS_WITHOUT_SNI` | *(opt-in `tls_fingerprints`)* an internal host opens TLS directly to a public address without a server name | LOW | the bare server | T1573, T1071.001 |
 | `ARP_SPOOFING` | *(opt-in `lan_integrity`)* an IPv4 address claimed by a different hardware address soon after another | HIGH | source | T1557.002 |
 | `ROGUE_DHCP` | *(opt-in `lan_integrity`)* a DHCP or DHCPv6 reply from a server outside the expected set | HIGH | source | T1557.003 |
@@ -39,6 +40,7 @@ Findings view shows next to the finding:
 * `BEACONING` — update checks, telemetry, keep-alives, monitoring agents.
 * `DECOY_TOUCH` — a misconfigured client, a stale DNS or ARP entry, or your own test.
 * `IOC_MATCH` — stale indicators, shared hosting, reassigned addresses.
+* `DNS_TUNNEL_VOLUME` — telemetry, anti-spam and anti-malware lookups that encode data in subdomains.
 * `DNS_BYPASS` — browsers with secure DNS turned on, VPN clients, phones and smart TVs with built-in resolvers.
 * `OAST_CALLBACK` — your own authorized scanner's out-of-band checks (nuclei, ARTEX), and security tools run on the host itself.
 
@@ -173,6 +175,8 @@ domain-based detection:
 dns_names = true
 dns_churn_window_seconds = 60
 dns_churn_distinct_subdomains = 30
+dns_volume_allowance_bits = 2        # per second, 0 to 1048576
+dns_volume_threshold_kib = 16        # 1 to 65536
 ```
 
 When enabled:
@@ -202,6 +206,21 @@ When enabled:
   cooldowns use the same boundary; both findings record its version and digest.
   Reverse lookups, `.local`, `.lan`, `.internal` and generated-name
   providers are exempt.
+* **`DNS_TUNNEL_VOLUME`** catches a tunnel paced below the churn window. A
+  tunnel moves data in subdomain names, so for each *new* subdomain of a
+  registrable domain it estimates what the name could carry: its characters
+  times their Shannon entropy in bits per character (Shannon, 1948). A
+  52-character base32 label is about 234 bits; a repeated name adds nothing. A
+  CUSUM sum per (host, domain) drains `dns_volume_allowance_bits` (2) a second
+  and reports when the excess reaches `dns_volume_threshold_kib` (16 KiB,
+  131,072 bits), then starts again. One such name every 10 seconds (about 23
+  bits/s) is reported after about 100 minutes. The churn rule needs 30 names a minute.
+  Ordinary sites with a few dozen short subdomains an hour stay under the
+  allowance. The same exemptions as `DNS_TUNNEL_CHURN` apply, and the newest
+  512 subdomains per pair are remembered. The figure is an estimate of
+  capacity from spelling, not decoded content: compressed or encrypted data
+  looks the same as random-looking labels from telemetry and anti-malware
+  lookups.
 * **`OAST_CALLBACK`** matches names under the public default Interactsh
   servers ([ProjectDiscovery Interactsh](https://github.com/projectdiscovery/interactsh)).
   Scanners and attack payloads make a target resolve a unique name there to

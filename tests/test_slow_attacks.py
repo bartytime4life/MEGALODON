@@ -232,3 +232,63 @@ def test_registry_describes_both_rules():
     assert rules["SLOW_EXFILTRATION"]["response_party"] == "destination"
     assert document["default_settings"]["scan_walk_threshold"] == 8
     assert document["default_settings"]["slow_exfiltration_threshold_mib"] == 512
+
+
+# ------------------------------------------------------------------ DNS_TUNNEL_VOLUME
+
+def lookup(at, name, src=PROBER):
+    return PacketEvent(T0 + timedelta(seconds=at), src, "192.168.1.1", "UDP", src_port=53000, dst_port=53,
+                       dns_query_name=name)
+
+
+def tunnel_names(count, chars=52):
+    import base64
+    import hashlib
+    return [base64.b32encode(hashlib.sha256(str(n).encode()).digest()).decode().lower().rstrip("=")[:chars]
+            + ".exfil-example.com" for n in range(count)]
+
+
+def dns_detector(**settings):
+    return ThreatDetector(ThreatDetectionSettings(dns_names=True, **settings))
+
+
+def test_a_slow_dns_tunnel_adds_up_what_its_names_carry():
+    detector = dns_detector()
+    # One 52-character base32 name (about 234 bits) every 10 seconds: far under the churn rule's 30 a minute.
+    everything = run(detector, [lookup(10 * n, name) for n, name in enumerate(tunnel_names(800))])
+    assert "DNS_TUNNEL_CHURN" not in {item.rule_id for item in everything}
+    found = named(everything, "DNS_TUNNEL_VOLUME")      # the names also read as generated (DGA_DOMAIN)
+    finding = found[0]
+    assert finding.evidence["carried_kib"] == 16
+    assert finding.evidence["registrable_domain"] == "exfil-example.com"
+    assert finding.evidence["allowance_bits_per_second"] == 2
+    assert 5500 <= finding.evidence["span_seconds"] <= 6500       # about 100 minutes
+    assert finding.evidence["response_target"] == PROBER
+    assert "exfil-example.com" in finding.message
+
+
+def test_repeated_and_ordinary_names_carry_nothing_new():
+    detector = dns_detector()
+    same = [lookup(n, "a1b2c3d4e5f6g7h8i9j0.exfil-example.com") for n in range(5000)]
+    assert named(run(detector, same), "DNS_TUNNEL_VOLUME") == []
+    sites = ["www", "mail", "cdn", "api", "static", "img", "login", "docs"]
+    ordinary = [lookup(60 * n, f"{sites[n % 8]}{n % 40}.news-example.org") for n in range(2000)]
+    assert named(run(detector, ordinary), "DNS_TUNNEL_VOLUME") == []
+
+
+def test_exempt_names_and_the_bare_domain_are_not_counted():
+    detector = dns_detector(dns_volume_threshold_kib=1)
+    names = [name.replace(".exfil-example.com", ".cloudfront.net") for name in tunnel_names(200)]
+    names += [f"{n}.1.168.192.in-addr.arpa" for n in range(200)] + ["exfil-example.com"] * 50
+    assert named(run(detector, [lookup(n, name) for n, name in enumerate(names)]), "DNS_TUNNEL_VOLUME") == []
+
+
+def test_dns_volume_needs_dns_names_and_rolls_back():
+    assert named(run(ThreatDetector(), [lookup(n, name) for n, name in enumerate(tunnel_names(1000))]),
+                 "DNS_TUNNEL_VOLUME") == []
+    detector = dns_detector()
+    run(detector, [lookup(n, name) for n, name in enumerate(tunnel_names(50))])
+    before = copy.deepcopy(detector)
+    prepared = detector.prepare(lookup(100, tunnel_names(51)[-1]))
+    prepared.rollback()
+    assert (detector.carried, detector.carried_bits) == (before.carried, before.carried_bits)

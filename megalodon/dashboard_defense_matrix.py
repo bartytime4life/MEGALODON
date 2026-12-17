@@ -32,6 +32,7 @@ CASES = {
     "OAST_CALLBACK": "oast_callback.py::test_a_lookup_under_a_public_oast_server_is_a_callback",
     "SEQUENTIAL_SCAN": "slow_attacks.py::test_a_paced_scan_of_refused_ports_is_a_sequential_scan",
     "SLOW_EXFILTRATION": "slow_attacks.py::test_a_steady_upload_under_the_window_rule_adds_up",
+    "DNS_TUNNEL_VOLUME": "slow_attacks.py::test_a_slow_dns_tunnel_adds_up_what_its_names_carry",
 }
 
 

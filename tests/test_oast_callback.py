@@ -91,7 +91,7 @@ def test_names_are_not_read_unless_dns_names_are_turned_on():
 
 
 def test_the_rule_is_catalogued_as_an_appended_threat_rule():
-    # Rules added later (SEQUENTIAL_SCAN, SLOW_EXFILTRATION) follow it; earlier ones keep their places.
+    # Rules added later (SEQUENTIAL_SCAN, SLOW_EXFILTRATION, DNS_TUNNEL_VOLUME) follow it; earlier ones keep their places.
     assert THREAT_RULE_IDS.index("OAST_CALLBACK") == THREAT_RULE_IDS.index("SLOW_SCAN") + 1
     rule = BY_ID["OAST_CALLBACK"]
     assert rule.severity == "HIGH" and rule.attack == ("T1071.004",)

@@ -78,6 +78,8 @@ _LIMITED_BROADCAST = ipaddress.ip_address("255.255.255.255")
 MAX_DECOY_PORTS = 64
 # First contacts one prober's walk remembers; the oldest are forgotten first.
 MAX_WALK_CONTACTS = 256
+# Subdomains of one domain one host is remembered to have queried, for DNS_TUNNEL_VOLUME.
+MAX_CARRIED_NAMES = 512
 MAX_DECOY_ADDRESSES = 256
 MAX_DHCP_SERVERS = 16
 MAX_IPV6_ROUTERS = 16
@@ -207,6 +209,11 @@ class ThreatDetectionSettings:
     dns_names: bool = False
     dns_churn_window_seconds: int = 60
     dns_churn_distinct_subdomains: int = 30
+    # DNS_TUNNEL_VOLUME: a CUSUM of the information new subdomain names of one
+    # domain could carry (characters x Shannon bits per character), drained by
+    # an allowance per second, for tunnels paced below the churn window.
+    dns_volume_allowance_bits: int = 2
+    dns_volume_threshold_kib: int = 16
     # Opt-in: read TLS ClientHello JA3/JA4 fingerprints and server names (SNI)
     # from capture. Off by default: server names are a record of sites visited.
     tls_fingerprints: bool = False
@@ -300,6 +307,8 @@ class ThreatDetectionSettings:
             ("max_tracked_keys", 16, 1_048_576),
             ("dns_churn_window_seconds", 1, 3600),
             ("dns_churn_distinct_subdomains", 2, 4096),
+            ("dns_volume_allowance_bits", 0, 1_048_576),
+            ("dns_volume_threshold_kib", 1, 65536),
             ("arp_rebind_seconds", 10, 86400),
             ("dhcp_window_seconds", 60, 86400),
             ("router_window_seconds", 60, 86400),
@@ -477,6 +486,9 @@ class ThreatDetector:
         self.speakers: dict[str, int] = {}
         self.beacon: dict[tuple[str, str, int], deque[int]] = {}
         self.churn: dict[tuple[str, str], OrderedDict[str, int]] = {}
+        # (source, domain) -> subdomains seen lately; -> (bits above allowance, last time, run start, names).
+        self.carried: dict[tuple[str, str], OrderedDict[str, None]] = {}
+        self.carried_bits: dict[tuple[str, str], tuple[int, int, int, int]] = {}
         # IPv4 address -> (sender MAC, last seen); DHCP server -> last reply seen.
         self.arp: dict[str, tuple[str, int]] = {}
         self.dhcp: OrderedDict[str, int] = OrderedDict()
@@ -540,7 +552,8 @@ class ThreatDetector:
                     if event.nd_type == 134:
                         rules.append(self._rogue_router)
                 if self.settings.dns_names and event.dns_query_name:
-                    rules += [self._domain_ioc, self._generated_domain, self._dns_churn, self._oast_lookup]
+                    rules += [self._domain_ioc, self._generated_domain, self._dns_churn, self._dns_volume,
+                              self._oast_lookup]
                 if self.settings.tls_fingerprints and event.is_client_hello:
                     rules += [self._tls_ioc, self._sni_ioc, self._sni_generated,
                               self._tls_without_sni, self._oast_sni]
@@ -1345,6 +1358,62 @@ class ThreatDetector:
             },
         )
 
+    def _dns_volume(self, event, src, dst, now, journal, touched):
+        """CUSUM of the bits new subdomain names could carry: S = max(0, S - allowance * elapsed) + bits."""
+        name = event.dns_query_name
+        parent = registrable_domain(name)
+        if parent is None or name == parent or _churn_exempt(name):
+            return None
+        settings = self.settings
+        key = (src, parent)
+        child = name[: -(len(parent) + 1)]
+        touched.append(("carried", key))
+        seen = journal.get_or_create(self.carried, key, OrderedDict)
+        if child in seen:
+            return None     # a repeated name carries nothing new
+        journal.snapshot_ordered(seen)
+        seen[child] = None
+        while len(seen) > MAX_CARRIED_NAMES:
+            seen.popitem(last=False)
+        letters = child.replace(".", "")
+        bits = int(len(letters) * domain_signals.entropy(letters))
+        state = self.carried_bits.get(key)
+        if state is None:
+            excess, started, names = 0, now, 0
+        else:
+            excess, last, started, names = state
+            now = max(now, last)
+            drained = settings.dns_volume_allowance_bits * (now - last) // _US
+            if drained >= excess:
+                excess, started, names = 0, now, 0
+            else:
+                excess -= drained
+        excess += bits
+        names += 1
+        journal.set_item(self.carried_bits, key, (excess, now, started, names))
+        if excess < settings.dns_volume_threshold_kib * 8192:
+            return None
+        emit_key = ("DNS_TUNNEL_VOLUME", key)
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        journal.set_item(self.carried_bits, key, (0, now, now, 0))
+        span = (now - started) // _US
+        return self._result(
+            event, "DNS_TUNNEL_VOLUME", src,
+            f"{src} queried {names} new subdomains of {parent} over {span}s, names that could carry "
+            f"about {excess // 8192} KiB beyond a {settings.dns_volume_allowance_bits} bit/s allowance",
+            {
+                "carried_kib": excess // 8192,
+                "threshold": settings.dns_volume_threshold_kib,
+                "allowance_bits_per_second": settings.dns_volume_allowance_bits,
+                "new_subdomains": names,
+                "span_seconds": span,
+                "registrable_domain": parent,
+                **public_suffix.provenance(),
+            },
+        )
+
     # -------------------------------------------------------------- helpers
     def _can_emit(self, key: tuple[str, Any], now: int, journal: _Journal) -> bool:
         previous = self.last_emitted.get(key)
@@ -1388,7 +1457,7 @@ class ThreatDetector:
 
     _STATE_MAPS: ClassVar[dict] = {"brute": "brute", "sweep": "sweep", "slow": "slow", "exfil": "exfil", "beacon": "beacon",
                    "churn": "churn", "arp": "arp", "nd": "nd", "trickle": "trickle", "walk": "walk",
-                   "speaker": "speakers"}
+                   "speaker": "speakers", "carried": "carried"}
 
     def _touch(self, item: tuple[str, Any]) -> None:
         lru = self.lru
@@ -1402,12 +1471,14 @@ class ThreatDetector:
                     self.exfil_totals.pop(key, None)
                 elif kind == "walk":
                     self.walk_score.pop(key, None)
+                elif kind == "carried":
+                    self.carried_bits.pop(key, None)
             else:
                 self.last_emitted.pop((kind, key), None)
 
     def state_size(self) -> int:
         return (len(self.brute) + len(self.sweep) + len(self.slow) + len(self.exfil) + len(self.beacon)
-                + len(self.churn) + len(self.trickle) + len(self.walk) + len(self.speakers) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
+                + len(self.churn) + len(self.trickle) + len(self.walk) + len(self.speakers) + len(self.carried) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
                 + len(self.last_emitted))
 
 
