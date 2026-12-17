@@ -1,5 +1,15 @@
 # Current state and evidence boundaries
 
+## Which build am I reading?
+
+| Checkpoint | What it identifies | Where to look |
+| --- | --- | --- |
+| [56a24439](https://github.com/bartytime4life/MEGALODON/commit/56a244392e1e7a5230f5bb8d871adf6e7f2d933f) | The earlier 34-change review starting at December 15 source `753ec1ab` | [Dated change log](documentation-refresh-2026-12-17.md) |
+| [93441c30](https://github.com/bartytime4life/MEGALODON/commit/93441c30d456b3d01cc0b6ff88146e1c5201b3fa) | README setup target, version **0.1.0**. The 35-change comparison ends here. | [Setup evidence](release-notes-v0.2.0.md#evidence-behind-the-new-setup-pin) |
+| [7d805a38](https://github.com/bartytime4life/MEGALODON/commit/7d805a3827a27857938b75ee1845cede063ffa74) | **0.2.0** in [package source](../megalodon/__init__.py) following #1611. Includes the Mac shortcut and Finder update workflow. | [Mac launch options](source-evaluation-setup.md#macos-details) and [update choices](updating.md#macos-core-evaluation) |
+
+A checkout, a selected installation and a running process can all differ. Record the revision, selected release and full package digest before comparing results. Verify [release provenance](release-provenance.md) independently. Keep Stage 0, UNBOUND and HOLD separate from package versioning.
+
 The [offline Local AI acceptance workbench](local-model-acceptance-workbench.md)
 is a separate preparation path for supplied evidence files. It preserves
 UNBOUND / HOLD and adds no native observation, model execution or acceptance.

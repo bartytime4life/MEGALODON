@@ -1,10 +1,47 @@
 # MEGALODON Documentation Wiki
 
+**FIELD GUIDE  /  01 Start  ·  02 Investigate  ·  03 Verify**
+
+| [Start here](quick-start.md) | [Work a case](investigation-journeys.md) | [Check a claim](evidence-index.md) |
+| :--- | :--- | :--- |
+| Choose the desktop or a synthetic sample. | Start with a finding, connection or host change. | Match the result to the build and machine. |
+| [Operator controls](operator-guide.md) | [Visual tour](visual-tour.md) | [Engineering case studies](engineering-case-studies.md) |
+
+### What happens when a rule matches?
+
+```mermaid
+flowchart TD
+    A["Bounded metadata"] --> B{"Valid record?"}
+    B -->|No| C["Refuse input"]
+    B -->|Yes| D["Evaluate fixed rules"]
+    D --> E["SQLite event and any linked findings"]
+    E --> F["Review evidence on localhost"]
+    F --> G{"Enough context?"}
+    G -->|No| H["Record the gap"]
+    G -->|Yes| I["Document the finding"]
+    classDef evidence fill:#123047,color:#effaff,stroke:#45d5c8
+    classDef decision fill:#422f17,color:#fff4cb,stroke:#e8ae49
+    class D,E,F evidence
+    class B,G decision
+```
+
+A match is a reason to investigate. No branch here applies a firewall rule. [Review the authority boundaries](security-boundaries.md) or [trace the storage path](technical-deep-dive.md).
+
+### One benchmark, two outcomes
+
+| **98.1% fewer bytes written by the OS** | **4.21 → 27.06 ms history p95** |
+| :--- | :--- |
+| Both stores retained 10,000 synthetic packet records. | The slow end of history reads got slower. |
+
+[October 1 experiment and raw counts](engineering-case-studies.md#1-recording-efficiency-with-a-visible-tradeoff) · [What changed after the setup pin](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#which-build-am-i-reading) · [Troubleshoot an installed copy](https://github.com/bartytime4life/MEGALODON/blob/main/docs/workstation-validation.md)
+
+### Explore the investigation workspace
+
 **[Review a finding](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection)** · The four stations use the current Findings page. The drawing contains no selected event.
 
 ![The four stations use the current Findings page. The drawing contains no selected event.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/46304992f90b6b11211261dc19258ba4b8608048/assets/docs/2026-12-16/stations.svg)
 
-**[December 17 source and Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-17-source-and-mac-evaluation)** · [34 changes since the setup pin](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-17.md) · [Local Finder app](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#set-up-the-local-mac-app)
+**[December 17 source and Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-17-source-and-mac-evaluation)** · [34 changes from the December 15 pin to 56a24439](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-17.md) · [Local Finder app](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#set-up-the-local-mac-app)
 
 **December 16 field guide** · [Read the live overview](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) · [Check a model choice](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-integrations.md) · [December 15 milestone snapshot](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md#milestones-and-open-work)
 

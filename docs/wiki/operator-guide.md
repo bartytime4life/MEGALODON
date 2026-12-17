@@ -1,5 +1,7 @@
 # Operator Guide
 
+**If the screen looks wrong**, first [identify the running copy](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md). For a missing finding, [check the recording](investigation-journeys.md). For an empty dashboard, [verify the audit read](https://github.com/bartytime4life/MEGALODON/blob/main/docs/workstation-validation.md). For a Mac sample, [check the launch mode](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#which-mac-icon-should-i-open) before interpreting any counts.
+
 **Reading a quiet interval** · [Traffic](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) covers twelve five-second intervals. A gap indicates missing data and the latest interval can be partial. Check the connection table and collection status before interpreting an empty map.
 
 **Before adding optional software** · Use the [package inventory guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#what-the-inventory-covers) to distinguish what came with the wheel from tools installed separately. Check the specific computer before reporting a version as present.

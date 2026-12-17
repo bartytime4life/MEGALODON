@@ -4,6 +4,21 @@
 
 # MEGALODON
 
+<p align="center">
+  <strong>LOCAL NETWORK DEFENSE</strong> · Linux desktop &nbsp; / &nbsp; macOS + Windows core evaluation<br>
+  <a href="docs/wiki/visual-tour.md">Visual tour</a> · <a href="docs/wiki/investigation-journeys.md">Walk through a finding</a> · <a href="docs/wiki/engineering-case-studies.md">Benchmarks</a> · <a href="docs/updating.md">Update an existing copy</a>
+</p>
+
+**Why did this connection get flagged?** Start with a saved finding. Follow its linked event to the recording, check what the recorder missed, then decide what the evidence supports. The read-only dashboard keeps this review local.
+
+| **01  Record** | **02  Investigate** | **03  Explain** |
+| :--- | :--- | :--- |
+| [Bounded metadata](docs/wiki/technical-deep-dive.md#the-evidence-path) | [Finding inspector](docs/findings-review.md#intrusion-detection) | [History and reports](docs/wiki/operator-guide.md#reports-and-history) |
+| Check the source and time window. | Match the event and recording before drawing conclusions. | Include gaps and uncertainty in the handoff. |
+
+> [!IMPORTANT]
+> **Which version will I get?** The commands below use `93441c30` (**0.1.0**). [PR #1611](https://github.com/bartytime4life/MEGALODON/pull/1611) brought **0.2.0** into source along with newer Mac controls. The package number alone cannot identify a running copy or verify a release. [Compare the builds](docs/current-state.md#which-build-am-i-reading).
+
 **GitHub setup commands** · [Linux desktop](#linux-bash) · [Mac evaluation](#macos-terminal) · [Windows evaluation](#windows-powershell)
 
 Start from any folder with Git and Python. Each command block checks its pinned revision before launch. Review the source pin and [prerequisites](INSTALL.md#before-you-start) before running them.
@@ -46,6 +61,31 @@ The program is never launched or unpacked; results give no safety verdict.
 </p>
 
 ## Pick your first task
+
+<details>
+<summary><strong>Which copy should I open?</strong> Expand the platform map</summary>
+
+```mermaid
+flowchart TD
+    A["Choose your workspace"] --> B["Ubuntu / Linux"]
+    A --> C["macOS"]
+    A --> D["Windows"]
+    B --> E{"Already installed?"}
+    E -->|Yes| F["Verify the managed HUD"]
+    E -->|No| G["Check prerequisites"]
+    C --> H["Finder app or prepared shortcut"]
+    D --> I["Guided setup"]
+    H --> J["Synthetic core evaluation"]
+    I --> J
+    classDef desktop fill:#133c45,color:#eafffc,stroke:#49d9be
+    classDef sample fill:#202f54,color:#edf4ff,stroke:#87adff
+    class F,G desktop
+    class H,I,J sample
+```
+
+[Ubuntu preflight](docs/megalodon-tester.md#before-installation) · [Verify the desktop](docs/workstation-validation.md) · [Mac icons and folder prompts](docs/source-evaluation-setup.md#which-mac-icon-should-i-open) · [Windows evaluation](INSTALL.md#windows-core-evaluation)
+
+</details>
 
 | Your starting point | Open in the HUD | What to look for |
 | --- | --- | --- |

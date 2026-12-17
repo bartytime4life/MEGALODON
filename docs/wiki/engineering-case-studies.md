@@ -1,5 +1,17 @@
 # Engineering Case Studies
 
+### Read the tradeoff in 30 seconds
+
+```mermaid
+xychart-beta
+    title "October 1 synthetic packet workload · OS writes in decimal MB"
+    x-axis ["Before", "Balanced"]
+    y-axis "MB written" 0 --> 410
+    bar [400.126, 7.479]
+```
+
+**Same retention, different cost.** The OS wrote about 392.65 MB less for 10,000 retained records. History-query p95 rose by **22.85 ms**. If an operator depends on fast history searches, repeat both measurements on the intended storage before choosing a mode. [See the exact byte counts](#1-recording-efficiency-with-a-visible-tradeoff).
+
 **A new review exercise** · [Three rules flagged the same authorized example](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-data.md). Count one scenario per rule. Review the shared source before treating three flags as independent evidence.
 
 **One changed image** · [Compare two synthetic release packets](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce). Five component records match. The image changes the inventory and its digest, so old applicability statements stay attached to their original subject.

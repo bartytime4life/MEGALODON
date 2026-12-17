@@ -2,6 +2,10 @@
 
 > Start with the [field guide](docs/README.md), [current evidence boundaries](docs/current-state.md), and [complete documentation catalog](docs/documentation-map.md). Edit Wiki source in `docs/wiki/`; preserve dated evidence and distinguish technical checks from human approval.
 
+### Keep setup and Wiki claims aligned
+
+When a setup pin moves, compare the package version **at the pin** with the version on the proposed branch. Check the [README commands](README.md), [installation guide](INSTALL.md), [build comparison](docs/current-state.md#which-build-am-i-reading) and [Wiki quick start](docs/wiki/quick-start.md) together. Preserve dated results with their original tree and run links. Record native checks separately from synthetic examples.
+
 MEGALODON is a local metadata-analysis application, not a remote administration
 console. A contribution must improve useful evidence without silently increasing
 execution authority. Start with the [README](README.md), the
