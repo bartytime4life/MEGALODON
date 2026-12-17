@@ -456,12 +456,16 @@ KNOWLEDGE_JS = r'''
    try{
      let {missing}=await readCve(ids,records),asked=0;
      // At most 200 downloads per click, 50 at a time; each round waits for the one background fetch to finish.
+     // A batch refused because another tab's fetch is running is kept and asked for again once that fetch ends.
+     let refusals=0;
      while(missing.length&&asked<200){
        if(revision!==cveRevision)return;
        const batch=missing.slice(0,50);
-       missing=missing.slice(50);asked+=batch.length;
        cveCoverage.textContent=renderCve(records,ids,true)+' Fetching '+batch.length+' more from the CVE list…';
-       await request('/api/knowledge',{action:'cve-fetch',ids:batch},knowledge.token);
+       const started=await request('/api/knowledge',{action:'cve-fetch',ids:batch},knowledge.token);
+       const accepted=started?.accepted!==false;
+       if(accepted){missing=missing.slice(50);asked+=batch.length;}
+       else if(!started.busy||++refusals>3)break;
        let state={busy:true};
        for(let tries=0;tries<40&&state.busy;tries++){
          await wait(1500);
@@ -469,6 +473,7 @@ KNOWLEDGE_JS = r'''
          state=await readCve(batch,records);
        }
        if(state.busy)break;
+       if(!accepted)missing=missing.filter(id=>!records.has(id));
      }
      if(revision!==cveRevision)return;
      const unread=ids.filter(id=>!records.has(id)).length;

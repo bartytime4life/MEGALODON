@@ -6,6 +6,7 @@ process.stdin.on('end', async () => {
   let serial = 0, enabled = scenario !== 'paused', explaining = false, statusFailed = false, statusMalformed=null, holdStatus=false, statusReads=0;
   const heldStatus=[];
   const writes = [];
+  let cveRefusals = 0;
   function node(tag = '') {
     return {tag, ownText: '', children: [], events: {}, attributes: {}, value: '', hidden: false,
       get textContent() { return this.ownText + this.children.map(child => child.textContent).join(' '); },
@@ -31,6 +32,7 @@ process.stdin.on('end', async () => {
     clearTimeout(id) { timers.delete(id); },
     fetch(path, options) {
       if(options?.method==='POST')writes.push({path, options});
+      if(options?.method==='POST'&&cveRefusals>0&&JSON.parse(options.body).action==='cve-fetch'){cveRefusals--;return Promise.resolve(response({busy:true,accepted:false}));}
       if(path==='/api/knowledge?view=kev')return new Promise(resolve=>reads.push({path,options,resolve}));
       if(path.startsWith('/api/knowledge?view=epss&ids='))return new Promise(resolve=>reads.push({path,options,resolve}));
       if(path.startsWith('/api/knowledge?view=cve&ids='))return new Promise(resolve=>reads.push({path,options,resolve}));
@@ -162,6 +164,30 @@ process.stdin.on('end', async () => {
     assert.match(list.children[0].textContent,/CVE records · CVE-2026-0001 · SSVC exploitation active, automatable yes, impact total · KEV since 2026-12-01 · CVSS 3\.1 9\.8 CRITICAL · CWE-77/);
     assert.match(list.children[1].textContent,/CVE-2026-12345678 · CVSS 3\.1 5\.3 MEDIUM/);
     assert.match(coverage.textContent,/CVE records for 2 of 3 distinct CVE IDs · 1 marked exploited in the wild by CISA SSVC\. 1 have no record yet.*Local exposure unknown/);
+    // A batch refused while another tab's fetch runs is kept, and asked for again once that fetch ends.
+    const cveFetches=()=>writes.filter(w=>w.path==='/api/knowledge'&&JSON.parse(w.options.body).action==='cve-fetch');
+    const before=cveFetches().length;
+    cveRefusals=1;
+    const retry=show.events.click();
+    request=reads.at(-1);
+    request.resolve(response(answer(idsOf(request),{...kept,[c]:record(c)})));
+    await settle();await settle();await settle();
+    assert.deepEqual(JSON.parse(cveFetches().at(-1).options.body),{action:'cve-fetch',ids:[b]});
+    let tick=[...timers].find(([,t])=>t.delay===1500);timers.delete(tick[0]);tick[1].fn();
+    await settle();
+    request=reads.at(-1);
+    assert.deepEqual(idsOf(request),[b]);
+    request.resolve(response(answer([b],{},false)));
+    await settle();await settle();await settle();
+    assert.equal(cveFetches().length,before+2,'the refused batch is sent again');
+    assert.deepEqual(JSON.parse(cveFetches().at(-1).options.body),{action:'cve-fetch',ids:[b]});
+    tick=[...timers].find(([,t])=>t.delay===1500);timers.delete(tick[0]);tick[1].fn();
+    await settle();
+    request=reads.at(-1);
+    request.resolve(response(answer([b],{[b]:record(b)})));
+    await retry;
+    assert.match(coverage.textContent,/CVE records for 3 of 3 distinct CVE IDs/);
+    assert.doesNotMatch(coverage.textContent,/have no record yet/);
     // A record that fails its checks refuses the whole answer, and nothing stays on the cards.
     const again=show.events.click();
     request=reads.at(-1);

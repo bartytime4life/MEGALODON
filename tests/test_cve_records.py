@@ -89,7 +89,7 @@ def test_only_the_exact_record_address_for_an_id_is_approved():
 
 
 def fetcher(store, calls):
-    def fetch(url, limit):
+    def fetch(url, limit, stop=None):
         calls.append(url)
         if url not in store:
             raise ValueError('Public source is unavailable')
@@ -165,7 +165,7 @@ def test_the_hud_desk_reads_without_downloading_and_runs_one_fetch(tmp_path):
     calls = []
     desk = cve_records.Desk(folder=tmp_path / 'cve', fetch=fetcher(store, calls))
     assert desk.read(['CVE-2024-3400'])['missing'] == ['CVE-2024-3400'] and calls == []
-    assert desk.start(['CVE-2024-3400']) == dict(busy=True)
+    assert desk.start(['CVE-2024-3400']) == dict(busy=True, accepted=True)
     for _ in range(200):
         if not desk.busy:
             break
@@ -185,7 +185,7 @@ def test_the_knowledge_action_accepts_only_a_closed_fetch(tmp_path, monkeypatch)
                  {'action': 'cve-fetch', 'ids': [f'CVE-2024-{1000 + i}' for i in range(51)]}):
         with pytest.raises(ValueError):
             library.action(body)
-    assert library.action({'action': 'cve-fetch', 'ids': ['CVE-2024-3400']}) == dict(busy=True)
+    assert library.action({'action': 'cve-fetch', 'ids': ['CVE-2024-3400']}) == dict(busy=True, accepted=True)
     assert library.cve.folder == tmp_path / '.local/share/megalodon/cve'
 
 
@@ -194,20 +194,20 @@ def test_closing_the_desk_stops_before_the_next_download_and_joins(tmp_path):
     gate, entered, calls = threading.Event(), threading.Event(), []
     store = {cve_records.record_url(c): record(c) for c in ('CVE-2024-3400', 'CVE-2024-3401')}
 
-    def slow(url, limit):
+    def slow(url, limit, stop=None):
         calls.append(url)
         entered.set()
         assert gate.wait(5)
         return store[url], None
     desk = cve_records.Desk(folder=tmp_path / 'cve', fetch=slow)
-    assert desk.start(['CVE-2024-3400', 'CVE-2024-3401']) == dict(busy=True)
+    assert desk.start(['CVE-2024-3400', 'CVE-2024-3401']) == dict(busy=True, accepted=True)
     assert entered.wait(5)
     closer = threading.Thread(target=desk.close)
     closer.start()
     gate.set()
     closer.join(5)
     assert not closer.is_alive() and not desk.busy and len(calls) == 1
-    assert desk.start(['CVE-2024-3401']) == dict(busy=False) and len(calls) == 1
+    assert desk.start(['CVE-2024-3401']) == dict(busy=False, accepted=False) and len(calls) == 1
 
 
 def test_cli_lookup_exits_1_when_a_requested_record_is_not_read(tmp_path, monkeypatch, capsys):
@@ -218,3 +218,37 @@ def test_cli_lookup_exits_1_when_a_requested_record_is_not_read(tmp_path, monkey
         main(['cve', 'lookup', '--offline', 'CVE-2024-3400'])
     assert stopped.value.code == 1
     assert json.loads(capsys.readouterr().out)['missing'] == ['CVE-2024-3400']
+
+
+def test_the_desk_forwards_its_stop_to_the_download_in_flight(tmp_path):
+    import threading
+    seen, entered = [], threading.Event()
+
+    def cancellable(url, limit, stop=None):
+        seen.append(stop)
+        entered.set()
+        assert stop is not None and stop.wait(5)   # the real fetch kills its worker when this is set
+        raise ValueError('Download cancelled')
+    desk = cve_records.Desk(folder=tmp_path / 'cve', fetch=cancellable)
+    assert desk.start(['CVE-2024-3400'])['accepted'] is True
+    assert entered.wait(5)
+    desk.close(timeout=5)
+    assert seen == [desk.stop] and not desk.busy and desk.last['fetched'] == 0
+    assert not list((tmp_path / 'cve').rglob('CVE-*.json'))
+
+
+def test_a_download_that_ends_after_close_is_not_kept(tmp_path):
+    stop = threading_event()
+    store = {cve_records.record_url('CVE-2024-3400'): record()}
+
+    def late(url, limit, stop=None):
+        stop.set()                                 # the HUD closed while the bytes were arriving
+        return store[url], None
+    result = cve_records.lookup(['CVE-2024-3400'], folder=tmp_path / 'cve', fetch=late, stop=stop)
+    assert result['records'] == [] and 'cancelled' in result['failed']['CVE-2024-3400']
+    assert not list((tmp_path / 'cve').rglob('CVE-*.json'))
+
+
+def threading_event():
+    import threading
+    return threading.Event()

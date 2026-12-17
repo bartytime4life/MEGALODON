@@ -329,7 +329,7 @@ def lookup(cves, *, folder=None, fetch=None, offline=False, now=None, stop=None)
         else:
             fetched += 1
             try:
-                records[cve] = _fetch_one(path, cve, fetch, now)
+                records[cve] = _fetch_one(path, cve, fetch, now, stop)
             except (CveError, ValueError, OSError) as exc:
                 failed[cve] = str(exc)[:200] if isinstance(exc, CveError) else 'not published or not reachable'
     gaps = []
@@ -341,9 +341,12 @@ def lookup(cves, *, folder=None, fetch=None, offline=False, now=None, stop=None)
                 note='A record describes a flaw, not this machine. Local exposure is unknown.')
 
 
-def _fetch_one(path, cve, fetch, now):
+def _fetch_one(path, cve, fetch, now, stop=None):
     url = record_url(cve)
-    raw, _tag = fetch(url, MAX_RECORD_BYTES)
+    # With a stop event the download itself is cancelled when the HUD closes, not only the next one.
+    raw, _tag = fetch(url, MAX_RECORD_BYTES) if stop is None else fetch(url, MAX_RECORD_BYTES, stop=stop)
+    if stop is not None and stop.is_set():
+        raise CveError(f'{cve}: download cancelled')
     if raw is None:
         raise CveError(f'{cve}: the server answered with no record')
     summary = dict(summarize(cve, raw), kept_at=_iso(now))
@@ -423,7 +426,8 @@ class Desk:
         cves = _check_ids(cves)[:50]
         with self.lock:
             if self.busy or self.stop.is_set():
-                return dict(busy=self.busy)
+                # Not accepted: the caller keeps these IDs and asks again once the running fetch ends.
+                return dict(busy=self.busy, accepted=False)
             self.busy = True
 
             def run():
@@ -436,7 +440,7 @@ class Desk:
                     self.busy = False
             self.thread = Thread(target=run, name='megalodon-cve-fetch', daemon=True)
             self.thread.start()
-        return dict(busy=True)
+        return dict(busy=True, accepted=True)
 
     def close(self, timeout=20):
         """Stop before the next download and wait for the one in flight."""
