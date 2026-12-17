@@ -188,9 +188,10 @@ direct_ip_query_seconds = 3600       # 60 to 86400
 
 When enabled:
 
-* **Where names come from.** The HUD's TShark capture adds `dns.qry.name` and
-  `dns.flags.response`, and `megalodon run --source scapy` reads the query
-  name. Only *queries* count: responses echo the client's question, and rows
+* **Where names come from.** The HUD's TShark capture and the saved-capture
+  bridge (`python -m megalodon.offline.events --dns-names`) add
+  `dns.flags.response`, `dns.qry.name`, `dns.a` and `dns.aaaa`, and
+  `megalodon run --source scapy` reads the query name. Only *queries* count: responses echo the client's question, and rows
   with several questions are ambiguous, so neither yields a name. JSONL input
   may carry a `dns_query_name` field.
 * **Whole packets.** With names on, the HUD capture keeps whole packets
@@ -249,9 +250,12 @@ When enabled:
   `DGA_DOMAIN` may fire beside it.
 * **`DIRECT_IP_CONNECT`** looks for a host that skips DNS. Implants often
   call a hard-coded address; ordinary software usually looks a name up first.
-  `megalodon run --source scapy` and JSONL input (`dns_answers`) report the
-  A and AAAA addresses in each DNS response (at most 32 per response, never
-  stored), and the detector remembers every address they named. After
+  `megalodon run --source scapy`, the HUD's TShark capture, saved captures
+  replayed with `python -m megalodon.offline.events --dns-names`, and JSONL
+  input (`dns_answers`) report the A and AAAA addresses in each DNS response
+  from port 53 (at most 32 per response, never stored), and the detector
+  remembers every address they named. Multicast DNS and LLMNR answers name
+  local hosts and are not read. After
   `direct_ip_learning_seconds` (an hour) from the first answer, a TCP
   connection start from an internal host to a public address no answer named
   is reported as LOW, once per host and address per cooldown. It stays quiet
@@ -263,8 +267,9 @@ When enabled:
   through DNS over HTTPS while the same host also uses plain DNS, peer-to-peer
   and game clients, VPNs, apps with built-in addresses, and answers cached
   before capture or learning began. Answers share `max_tracked_keys`, so an
-  address forgotten there reads as unnamed. The HUD's TShark capture does not
-  read answers yet, so the rule is quiet there.
+  address forgotten there reads as unnamed. With names on, a TShark row may
+  be up to 8 KiB, enough for several hundred addresses; a longer response row is
+  skipped and counted, so it never stops a capture or replay.
 * **Domain watchlist entries** (for example `evil.example`) match the name
   and every subdomain. A bare TLD is refused. `import-stix` converts
   `[domain-name:value = '…']` patterns too.

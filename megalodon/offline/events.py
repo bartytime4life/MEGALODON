@@ -40,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
                      allow_abbrev=False)
     parser.add_argument('--input-root', required=True, help='Absolute local directory; no symlink components.')
     parser.add_argument('--input', required=True, help='Relative .pcap or .pcapng file below input-root.')
-    parser.add_argument('--dns-names', action='store_true', help='Also read DNS query names.')
+    parser.add_argument('--dns-names', action='store_true', help='Also read DNS query names and the A and AAAA addresses in responses from port 53.')
     parser.add_argument('--tls-fingerprints', action='store_true',
                         help='Also read TLS ClientHello JA3/JA4 fingerprints and server names.')
     parser.add_argument('--lan-integrity', action='store_true',

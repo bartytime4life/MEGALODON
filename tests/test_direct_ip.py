@@ -171,6 +171,57 @@ def test_scapy_answer_sections_keep_only_address_records():
     assert _scapy_dns_answers(SimpleNamespace(an=first)) == ("8.8.4.4",)
 
 
+def _tshark_row(*, sport="53", dport="53000", response="1", a="", aaaa="", proto="17"):
+    from megalodon.offline import tshark
+    values = {"frame.time_epoch": "1893456000", "ip.src": RESOLVER, "ip.dst": HOST, "ip.proto": proto,
+              "frame.len": "120"}
+    values.update({"udp.srcport": sport, "udp.dstport": dport} if proto == "17" else
+                  {"tcp.srcport": sport, "tcp.dstport": dport, "tcp.flags": "0x0018"})
+    values.update({"dns.flags.response": response, "dns.a": a, "dns.aaaa": aaaa})
+    return "\t".join(values.get(name, "") for name in tshark.fields(True))
+
+
+def test_tshark_rows_carry_unicast_answers():
+    from megalodon.offline import tshark
+    event = tshark.parse_fields(_tshark_row(a=f"{NAMED},8.8.4.4,{NAMED}", aaaa="2001:DB8::1"), dns_names=True)
+    assert event.dns_answers == (NAMED, "8.8.4.4", "2001:db8::1") and event.dns_query_name is None
+    # DNS over TCP from port 53 counts too.
+    assert tshark.parse_fields(_tshark_row(proto="6", a=NAMED), dns_names=True).dns_answers == (NAMED,)
+    # Capped like scapy; an odd value is skipped, never guessed.
+    many = ",".join(f"8.8.8.{n}" for n in range(1, 60))
+    assert len(tshark.parse_fields(_tshark_row(a=many), dns_names=True).dns_answers) == MAX_DNS_ANSWERS
+    assert tshark.parse_fields(_tshark_row(a="999.1.1.1," + NAMED), dns_names=True).dns_answers == (NAMED,)
+    for quiet in (_tshark_row(response="0", a=NAMED),             # a query
+                  _tshark_row(response="1,1", a=NAMED),           # two DNS messages in one frame
+                  _tshark_row(sport="5353", dport="5353", a=NAMED),  # multicast DNS names local hosts
+                  _tshark_row(sport="5355", a=NAMED),             # LLMNR
+                  _tshark_row(a="")):                             # a response without addresses
+        assert tshark.parse_fields(quiet, dns_names=True).dns_answers is None
+
+
+def test_tshark_answers_need_the_dns_opt_in_and_bound_the_row():
+    from megalodon.offline import tshark
+    assert "dns.a" not in tshark.FIELDS and "dns.aaaa" not in tshark.fixed_argv(7, tshark.Limits())
+    assert tshark.row_limit(False) == 1024 and tshark.row_limit(True) == tshark.DNS_ROW_BYTES
+    long_answer = _tshark_row(a=",".join(f"8.8.{n // 250}.{n % 250 + 1}" for n in range(200)))
+    assert 1024 < len(long_answer) <= tshark.DNS_ROW_BYTES
+    assert len(tshark.parse_fields(long_answer, dns_names=True).dns_answers) == MAX_DNS_ANSWERS
+    with pytest.raises(tshark.OfflineError):
+        tshark.parse_fields(_tshark_row(a=",".join(f"8.8.{n // 250}.{n % 250 + 1}" for n in range(1000))),
+                            dns_names=True)
+
+
+def test_tshark_answers_drive_the_rule_like_scapy():
+    from megalodon.offline import tshark
+    detector = ThreatDetector(ThreatDetectionSettings(dns_names=True))
+    first = tshark.parse_fields(_tshark_row(a=NAMED), dns_names=True)
+    later = tshark.parse_fields(_tshark_row(a=NAMED).replace("1893456000", str(1893456000 + HOUR + 11)),
+                                dns_names=True)
+    events = [first, query(HOUR + 10), later, connect(HOUR + 12, NAMED), connect(HOUR + 20, UNNAMED)]
+    found = direct(detector, events)
+    assert [item.dst_ip for item in found] == [UNNAMED]
+
+
 def test_catalog_and_settings_file_agree():
     rule = BY_ID["DIRECT_IP_CONNECT"]
     assert rule.severity == "LOW" and rule.attack == ("T1071",) and rule.response_party == "destination"
