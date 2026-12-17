@@ -56,6 +56,9 @@ Zeek 8.0.10 installation, bubblewrap with user namespace isolation and
 `prlimit`. Check **Setup → Advanced** for installed tool directories.
 A missing prerequisite or unsupported sandbox prevents completion.
 Starting a session never installs software or requests privileges.
+Before opening an interface, the isolated decoder must process an empty
+stream and report the pinned version within five seconds. **Stop Zeek**
+also cancels this check. Its time counts toward the session limit.
 
 Full frames go directly through a pipe. No packet file is kept. The fixed
 policy suppresses normal log writes and emits selected fields only. It omits

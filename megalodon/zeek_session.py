@@ -7,6 +7,7 @@ import re
 import secrets
 import selectors
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -64,7 +65,7 @@ def _decoder(binary, script):
                 raise ValueError
             mounts += ['--ro-bind', str(path), str(path)]
     return ['/usr/bin/prlimit', '--as=2147483648', '--core=0', '--fsize=1048576',
-            '--cpu=905', '--', '/usr/bin/bwrap', '--unshare-all', '--die-with-parent',
+            '--cpu=905', '--', '/usr/bin/bwrap', '--unshare-all', '--unshare-user', '--die-with-parent',
             '--disable-userns', '--assert-userns-disabled', '--cap-drop', 'ALL',
             '--ro-bind', '/usr', '/usr', '--symlink', 'usr/lib', '/lib',
             '--symlink', 'usr/lib64', '/lib64', *mounts,
@@ -218,13 +219,52 @@ class ZeekSession:
                 self._state.update(state=result, finished=now(), elapsed=int(time.monotonic()-self._clock))
                 self._clock = None
 
+    def _preflight(self, decoder, options):
+        """Require the sandbox and pinned policy to accept an empty stream first."""
+        self._admit()
+        # Classic little-endian pcap global header, Ethernet, no frame records.
+        header = struct.pack('<IHHIIII', 0xa1b2c3d4, 2, 4, 0, 0, 65535, 1)
+        probe = Projection('0'*32, time.time(), 0)
+        deadline = time.monotonic() + 5
+        child = subprocess.Popen(decoder, stdin=subprocess.PIPE, **options)
+        try:
+            with child.stdin as stream:
+                stream.write(header)
+            with selectors.DefaultSelector() as selector:
+                selector.register(child.stdout, selectors.EVENT_READ)
+                selector.register(child.stderr, selectors.EVENT_READ)
+                while selector.get_map() or child.poll() is None:
+                    self._admit()
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError
+                    for key, _ in selector.select(.05):
+                        chunk = os.read(key.fd, 1024)
+                        if not chunk:
+                            selector.unregister(key.fd)
+                        elif key.fileobj is child.stderr or probe.size + len(chunk) > 1024:
+                            raise ValueError
+                        else:
+                            probe.feed(chunk)
+            if child.returncode or probe.rows or probe.packets != 0:
+                raise ValueError
+            probe.finish(time.time())
+        finally:
+            try:
+                _cleanup([child])
+            except RuntimeError:
+                with self._lock:
+                    self._closed = self._cleanup_failed = True
+                raise
+
     def _observe(self, directory, decoder, capture, projection, interface, seconds):
         self._admit()
         processes = []
         options = dict(cwd=directory, env={'PATH':'/usr/bin:/bin', 'HOME':directory, 'LC_ALL':'C'},
                        start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                        close_fds=True, umask=0o077)
-        deadline = time.monotonic() + seconds
+        self._preflight(decoder, options)
+        self._admit()
+        deadline = self._clock + seconds
         diagnostics = bytearray()
         warnings = 0
         try:

@@ -74,6 +74,9 @@ def inert(tmp_path, monkeypatch):
     monkeypatch.setattr(support_config, 'interfaces', lambda: [dict(name='test0', default=True)])
     monkeypatch.setattr(session, '_readiness', lambda home: ('available', '/usr/bin/zeek'))
     monkeypatch.setattr(session, '_owned_directory', lambda p, private: p.mkdir(mode=0o700, parents=True))
+    (tmp_path/'probe.py').write_text(
+        'import sys,json\nassert len(sys.stdin.buffer.read()) == 24\n'
+        f'print(json.dumps({START!r}))\nprint(json.dumps(dict(kind="end",packets=0)))\n')
     (tmp_path/'helper.py').write_text('print("sentinel")')
     (tmp_path/'decoder.py').write_text(
         'import sys,time,json\nassert sys.stdin.read().strip()=="sentinel"\n'
@@ -84,6 +87,8 @@ def inert(tmp_path, monkeypatch):
 
     def fake(args, **options):
         name = {'/usr/bin/prlimit': 'decoder.py', '/usr/bin/dumpcap': 'helper.py'}[args[0]]
+        if options['stdin'] == subprocess.PIPE:
+            name = 'probe.py'
         child = real([sys.executable, '-I', '-B', str(tmp_path/name)], **options)
         calls.append((args, options, child))
         return child
@@ -117,7 +122,9 @@ def test_explicit_session(inert):
     assert records[0]['data']['producer'] == 'Zeek 8.0.10, unqualified producer (#445)'
     assert records[0]['data']['fields']['src_ip'] == '192.0.2.1'
     assert 'sentinel' not in json.dumps(records)
-    assert calls[1][0] == ['/usr/bin/dumpcap', '-i', 'test0', '-p', '-s', '0', '-q',
+    assert calls[0][0] == calls[1][0]
+    assert {'--unshare-user', '--disable-userns', '--assert-userns-disabled'} <= set(calls[0][0])
+    assert calls[2][0] == ['/usr/bin/dumpcap', '-i', 'test0', '-p', '-s', '0', '-q',
                            '-a', 'duration:60', '-c', '2000', '-P', '-w', '-']
     assert '--unshare-all' in calls[0][0] and calls[0][0][-3:] == ['-r', '-', '/policy.zeek']
     assert all(opt['start_new_session'] and opt['umask'] == 0o077 and
@@ -133,7 +140,8 @@ def test_stop_and_cleanup(inert, tmp_path, monkeypatch, cleanup_error):
 
         def fail(processes):
             clean(processes)
-            raise RuntimeError
+            if len(processes) > 1:
+                raise RuntimeError
 
         monkeypatch.setattr(session, '_cleanup', fail)
     worker.start('test0', 300, 25, None)
@@ -141,7 +149,7 @@ def test_stop_and_cleanup(inert, tmp_path, monkeypatch, cleanup_error):
         if worker.snapshot()['state'] == 'running':
             break
         time.sleep(.01)
-    assert len(calls) == 2
+    assert len(calls) == 3
     with pytest.raises(ValueError):
         worker.start('test0', 60, 25, None)
     with pytest.raises(ValueError):
@@ -176,7 +184,9 @@ def test_hard_deadline_terminates_stubborn_helper(inert, tmp_path, monkeypatch):
 
     worker, calls = inert
     (tmp_path/'helper.py').write_text('import time\ntime.sleep(60)')
-    ticks = iter([0., 0., 60., 62.])
+    ticks = iter([0., 60., 62.])
+    # Isolate the live deadline from the separate preflight budget.
+    monkeypatch.setattr(worker, '_preflight', lambda decoder, options: None)
     monkeypatch.setattr(session, 'time', SimpleNamespace(time=time.time, monotonic=lambda: next(ticks, 62.)))
     sent = []
     signal_group = session._signal_group
@@ -213,3 +223,35 @@ def test_bad_suffix_persists_nothing(inert, tmp_path):
     state = worker.snapshot()
     assert not saved and state['state'] == 'failed' and state['stored'] == 0
     assert 'untrusted' not in json.dumps(state)
+
+
+@pytest.mark.parametrize('probe', [
+    'raise SystemExit(1)',
+    'print("unrecognized policy")',
+    'print("x"*1025)',
+    'import json\nprint(json.dumps(dict(kind="start",version="8.0.9")))',
+    'import json\nprint(json.dumps(dict(kind="start",version="8.0.10")))',
+])
+def test_decoder_refusal_never_opens_capture(inert, tmp_path, probe):
+    worker, calls = inert
+    (tmp_path/'probe.py').write_text('import sys\nsys.stdin.buffer.read()\n'+probe)
+    worker.start('test0', 60, 20, None)
+    worker._thread.join(4)
+    assert worker.snapshot()['state'] == 'failed'
+    assert len(calls) == 1 and calls[0][0][0] == '/usr/bin/prlimit'
+    assert calls[0][2].poll() is not None
+
+
+def test_stop_during_decoder_probe_never_opens_capture(inert, tmp_path):
+    worker, calls = inert
+    (tmp_path/'probe.py').write_text('import time\ntime.sleep(60)')
+    worker.start('test0', 60, 20, None)
+    for _ in range(100):
+        if calls:
+            break
+        time.sleep(.01)
+    assert worker.snapshot()['state'] == 'starting'
+    worker.stop(worker.snapshot()['session'])
+    worker._thread.join(4)
+    assert worker.snapshot()['state'] == 'stopped'
+    assert len(calls) == 1 and calls[0][2].poll() is not None
