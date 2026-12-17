@@ -33,6 +33,7 @@ process.stdin.on('end', async () => {
       if(options?.method==='POST')writes.push({path, options});
       if(path==='/api/knowledge?view=kev')return new Promise(resolve=>reads.push({path,options,resolve}));
       if(path.startsWith('/api/knowledge?view=epss&ids='))return new Promise(resolve=>reads.push({path,options,resolve}));
+      if(path.startsWith('/api/knowledge?view=cve&ids='))return new Promise(resolve=>reads.push({path,options,resolve}));
       if (path.startsWith('/api/knowledge/search?') || path.startsWith('/api/intelligence?device=')) return new Promise((resolve, reject) => reads.push({path, resolve, reject}));
       statusReads++;
       if(holdStatus)return new Promise(resolve=>heldStatus.push({path,resolve}));
@@ -120,6 +121,57 @@ process.stdin.on('end', async () => {
     await swapped;
     assert.match(coverage.textContent,/could not be verified/);
     assert.doesNotMatch(list.textContent,/EPSS highest|No CVE ID in this notice is scored/);
+    return;
+  }
+  if (scenario === 'supplier-cve') {
+    const file=get('ki-usn-file'),list=get('ki-usn-list'),show=get('ki-usn-cve'),coverage=get('ki-usn-cve-coverage');
+    const read=data=>{file.files=[{size:100,text:async()=>JSON.stringify(data)}];return file.events.change();};
+    const entry={name:'demo',version:'1:2.0-1ubuntu0.1',is_source:true};
+    const base={type:'USN',is_hidden:false,published:'2026-12-14T12:30:00',release_packages:{noble:[entry]}};
+    const a='CVE-2026-0001',b='CVE-2026-0002',c='CVE-2026-12345678';
+    const page={notices:[{...base,id:'USN-1-1',cves_ids:[a,b]},{...base,id:'USN-2-1',cves_ids:[c]},{...base,id:'USN-3-1',cves_ids:[]}]};
+    const record=(cve,extra={})=>({schema:'megalodon-cve-summary-v1',cve,state:'PUBLISHED',cwe:['CWE-77'],ssvc:null,kev_date_added:null,
+      cvss:[{version:'3.1',score:5.3,severity:'MEDIUM',source:'cna'}],...extra});
+    const kept={[a]:record(a,{ssvc:{exploitation:'active',automatable:'yes',technical_impact:'total'},kev_date_added:'2026-12-01',
+      cvss:[{version:'3.1',score:9.8,severity:'CRITICAL',source:'cna'}]})};
+    const answer=(ids,rows,busy=false)=>({records:ids.filter(id=>rows[id]).map(id=>rows[id]),missing:ids.filter(id=>!rows[id]),busy});
+    const idsOf=request=>request.path.split('ids=')[1].split(',');
+    await read(page);
+    show.events.click();
+    assert.match(coverage.textContent,/still loading/);
+    await poll();
+    assert.equal(show.disabled,false);
+    const pending=show.events.click();
+    let request=reads.at(-1);
+    assert.equal(request.options.headers['X-Megalodon-Check'],'1');
+    request.resolve(response(answer(idsOf(request),kept)));
+    await settle();await settle();await settle();
+    // Records not kept are asked for once, with the intelligence token, then read back after the fetch.
+    const fetchCall=writes.at(-1);
+    assert.equal(fetchCall.path,'/api/knowledge');
+    assert.deepEqual(JSON.parse(fetchCall.options.body),{action:'cve-fetch',ids:[b,c]});
+    assert.equal(fetchCall.options.headers['X-Megalodon-Intelligence-Token'],'a'.repeat(32));
+    assert.match(list.children[1].textContent,/Fetching CVE records/);
+    const timer=[...timers].find(([,t])=>t.delay===1500);
+    assert.ok(timer);timers.delete(timer[0]);timer[1].fn();
+    await settle();
+    request=reads.at(-1);
+    assert.deepEqual(idsOf(request),[b,c]);
+    request.resolve(response(answer(idsOf(request),{[c]:record(c)})));
+    await pending;
+    assert.match(list.children[0].textContent,/CVE records · CVE-2026-0001 · SSVC exploitation active, automatable yes, impact total · KEV since 2026-12-01 · CVSS 3\.1 9\.8 CRITICAL · CWE-77/);
+    assert.match(list.children[1].textContent,/CVE-2026-12345678 · CVSS 3\.1 5\.3 MEDIUM/);
+    assert.match(coverage.textContent,/CVE records for 2 of 3 distinct CVE IDs · 1 marked exploited in the wild by CISA SSVC\. 1 have no record yet.*Local exposure unknown/);
+    // A record that fails its checks refuses the whole answer, and nothing stays on the cards.
+    const again=show.events.click();
+    request=reads.at(-1);
+    request.resolve(response(answer(idsOf(request),{...kept,[b]:record(b,{cvss:[{version:'3.1',score:11}]}),[c]:record(c)})));
+    await again;
+    assert.match(coverage.textContent,/could not be read or verified/);
+    assert.doesNotMatch(list.textContent,/CVE records ·/);
+    // A new file clears the details.
+    await read(page);
+    assert.equal(coverage.textContent,'');
     return;
   }
   if (scenario === 'supplier' || scenario === 'supplier-kev') {

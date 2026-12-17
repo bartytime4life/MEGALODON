@@ -117,6 +117,48 @@ so a refreshed list applies from the next start.
   directory you own. The base list gets the same owner-private checks as any
   watchlist.
 
+## Warninglists: common values kept out of the watchlist
+
+Feeds sometimes list values that are almost never malicious on their own: a
+public resolver such as 8.8.8.8, a private or documentation address, a very
+popular site, a CDN edge range or a URL shortener. A match on one raises
+`IOC_MATCH` for ordinary traffic. The MISP project publishes curated lists of
+these values, the [warninglists](https://github.com/MISP/misp-warninglists)
+(CC0 1.0), and MEGALODON can check every feed indicator against them.
+
+```bash
+megalodon feeds warninglists --update    # fetch the chosen lists once
+megalodon feeds warninglists             # status: version, entries, age (exit 1 if one is missing)
+megalodon feeds refresh                  # now drops feed indicators the lists cover
+```
+
+```toml
+[feeds]
+# Default: public-dns-v4, public-dns-v6, rfc1918, rfc5735, rfc6598, rfc3849,
+# rfc6761, multicast, cloudflare, fastly, akamai, google, tranco10k, url-shortener.
+warninglists = ["public-dns-v4", "rfc1918", "rfc5735", "tranco10k"]
+warninglist_action = "drop"      # or "label": keep it, labelled feed:<name> warninglist:<list>
+```
+
+* Lists are fetched only by `--update`, from one fixed address per list name,
+  through the knowledge library's download worker (no redirect, no proxy,
+  4 MiB per list). Only a closed set of 20 list names is accepted. A list that
+  fails to download keeps its last good copy. `feeds refresh` renews a kept
+  list once it is a week old, and never fetches one that was not kept.
+* Only `cidr`, `hostname` and `string` lists are read. Nothing in a list is
+  used as a pattern.
+* An address range covers a feed network only when the whole network is
+  inside it. A name covers itself, and its subdomains only inside the same
+  registrable domain by the packaged Public Suffix List. So `pages.dev` in
+  the top-sites list never hides `evil.pages.dev`. The special-use names list
+  (RFC 6761: `test`, `example`, `invalid`, `localhost`) covers every name below
+  its entries.
+* Only feed indicators are checked. Your own base list is never filtered.
+* The refresh report lists the lists applied, those missing, and the hits per
+  list and per feed, so a noisy feed is easy to spot.
+
+A warninglist hit means "this value is common", not "this value is safe".
+
 ## Limits
 
 * Feed quality decides finding quality. Lists go stale, and shared hosting,

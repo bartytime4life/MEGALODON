@@ -242,7 +242,13 @@ def build_parser() -> argparse.ArgumentParser:
     feeds_refresh.add_argument("--if-older", type=_bounded_cli_integer("minutes", 1, 525600), metavar="MINUTES",
                                help="skip sources checked within this many minutes")
     feeds_status = feeds_sub.add_parser("status", help="show each source's indicator count and age (exit 1 if stale)")
-    for command in (feeds_refresh, feeds_status):
+    feeds_lists = feeds_sub.add_parser(
+        "warninglists", help="MISP warninglists that keep common values (public resolvers, private ranges, popular "
+                             "sites) out of the feeds watchlist: status, or --update to fetch them (exit 1 if any "
+                             "failed or is missing)")
+    feeds_lists.add_argument("--update", action="store_true",
+                             help="fetch every list in feeds.warninglists through the fixed download worker")
+    for command in (feeds_refresh, feeds_status, feeds_lists):
         command.add_argument("--config", type=Path,
                              help="settings file (default ~/.config/megalodon/settings.toml)")
 
@@ -476,6 +482,24 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    trust = sub.add_parser(
+        "trust", help="baseline and check trusted root certificates, browser certificate databases and certificate "
+                      "overrides")
+    trust_sub = trust.add_subparsers(dest="trust_command", required=True)
+    for name, text in (("baseline", "record the trusted roots and certificate settings; report local roots and "
+                                    "checks already off"),
+                       ("check", "report roots added, programs pointed at other bundles and certificate checks "
+                                 "turned off (exit 1 on findings)"),
+                       ("accept", "after review, record the current state")):
+        command = trust_sub.add_parser(name, help=text)
+        command.add_argument("--manifest", type=Path, help="baseline file (default ~/.config/megalodon/trust.json)")
+        if name == "baseline":
+            command.add_argument("--replace", action="store_true", help="overwrite an existing baseline")
+        if name == "check":
+            command.add_argument("--alert", action="store_true",
+                                 help="also send findings to the [alerts] destinations in the settings file")
+            command.add_argument("--config", type=Path,
+                                 help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
     packages = sub.add_parser(
         "packages", help="baseline and check package sources, signing keys and package manager hooks")
     packages_sub = packages.add_subparsers(dest="packages_command", required=True)
@@ -734,6 +758,18 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("cves", nargs="*", metavar="CVE")
     command.add_argument("--from", dest="source", type=Path,
                          help="also look up every CVE ID named in this local text or JSON file")
+
+    cve = sub.add_parser(
+        "cve", help="keep CVE Program records (with CISA's SSVC exploitation decision points) for the CVEs you name")
+    cve_sub = cve.add_subparsers(dest="cve_command", required=True)
+    command = cve_sub.add_parser("lookup", help="each CVE's record summary: SSVC, CVSS, weakness and affected "
+                                                "versions; fetches records not kept yet unless --offline")
+    command.add_argument("cves", nargs="*", metavar="CVE")
+    command.add_argument("--from", dest="source", type=Path,
+                         help="also look up every CVE ID named in this local text or JSON file")
+    command.add_argument("--offline", action="store_true", help="read kept records only; connect nowhere")
+    cve_sub.add_parser("refresh", help="fetch again the kept records that the CVE list's 30-day change log shows "
+                                       "changed (exit 1 if any failed)")
 
     credentials = sub.add_parser(
         "credentials", help="report programs opening SSH keys, browser password stores, cloud tokens and wallets")
@@ -1951,12 +1987,23 @@ def _feeds(args: argparse.Namespace) -> int:
     path = args.config or Path.home() / ".config/megalodon/settings.toml"
     try:
         settings = load_settings(path).feeds
+        if args.feeds_command == "warninglists":
+            from . import warninglists
+            if args.update:
+                result = warninglists.update(settings.warninglists, settings.state_dir)
+                bad = any(item["status"] == "failed" for item in result["lists"].values())
+            else:
+                result = warninglists.status(settings.warninglists, settings.state_dir)
+                bad = any(item.get("kept") is False for item in result["lists"].values())
+            result.update(action=settings.warninglist_action, schema="megalodon-feed-warninglists-v1")
+            print(json.dumps(result, indent=2, sort_keys=True))
+            return 1 if bad else 0
         if args.feeds_command == "status":
             result = threat_feeds.status(settings)
             print(json.dumps(result, indent=2, sort_keys=True))
             return 1 if any(item["stale"] for item in result["sources"].values()) else 0
         result = threat_feeds.refresh(settings, only_if_older_minutes=args.if_older)
-    except (ValidationError, threat_feeds.FeedError, OSError) as exc:
+    except (ValidationError, ValueError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
@@ -2548,6 +2595,40 @@ def _hardening(args: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def _trust(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import trust_store
+
+    manifest = args.manifest or Path(trust_store.DEFAULT_MANIFEST).expanduser()
+    try:
+        if args.trust_command == "baseline":
+            result = trust_store.baseline(manifest, replace=args.replace)
+        elif args.trust_command == "accept":
+            result = trust_store.accept(manifest)
+        else:
+            result = trust_store.check(manifest)
+    except (trust_store.TrustStoreError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    _keep(args, result)
+    findings = result.get("findings", [])
+    if args.trust_command == "check" and args.alert and findings:
+        from .alerts import HostNotice
+        dispatcher = _alert_dispatcher(args)
+        if dispatcher is _ALERTS_UNAVAILABLE:
+            return 2
+        if dispatcher is not None:
+            listed = "; ".join(f["detail"] for f in findings[:5])
+            dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
+                                          f"{_count(len(findings), 'trusted certificate finding')}: {listed}",
+                                          tuple(sorted({t for f in findings for t in f["techniques"]})),
+                                          "A trusted root certificate was added, or a program was pointed at another "
+                                          "certificate bundle or told not to check certificates.")])
+    return 1 if findings else 0
+
+
 def _packages(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
@@ -3064,6 +3145,22 @@ def _epss(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0
+
+
+def _cve(args: argparse.Namespace) -> int:
+    from . import cve_records
+
+    try:
+        if args.cve_command == "refresh":
+            result = cve_records.refresh()
+        else:
+            cves = list(args.cves) + (cve_records.cves_in(args.source) if args.source else [])
+            result = cve_records.lookup(cves, offline=args.offline)
+    except (cve_records.CveError, ValueError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 1 if result.get("failed") or result.get("missing") else 0
 
 
 def _credentials(args: argparse.Namespace) -> int:
@@ -4824,6 +4921,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _logins(args)
     elif args.command == "epss":
         code = _epss(args)
+    elif args.command == "cve":
+        code = _cve(args)
     elif args.command == "boot":
         code = _boot(args)
     elif args.command == "clock":
@@ -4840,6 +4939,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _hardening(args)
     elif args.command == "packages":
         code = _packages(args)
+    elif args.command == "trust":
+        code = _trust(args)
     elif args.command == "secrets":
         code = _secrets(args)
     elif args.command == "report":

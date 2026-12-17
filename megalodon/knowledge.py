@@ -41,6 +41,8 @@ class KnowledgeLibrary:
         self.lock = RLock()
         self.stop = Event()
         self.news = NewsDesk(self)
+        from .cve_records import Desk
+        self.cve = Desk(folder=self.root.parent/'cve', fetch=downloader, stop=self.stop)
         self.thread = self.worker = self.slot_claim = None
         self.token = secrets.token_hex(16)
         self.busy = self.fallback = False
@@ -281,6 +283,10 @@ class KnowledgeLibrary:
         return dict(edition={k: result['edition'].get(k) for k in keys},
                     scores=result['scores'], gaps=result['gaps'], note=result['note'])
 
+    def cve_records(self, ids):
+        """Kept CVE record summaries for up to 50 IDs (`megalodon cve lookup`); a read never downloads."""
+        return self.cve.read(ids)
+
     def usage(self):
         with self.lock:
             return dict(used_bytes=self._used(),cap_bytes=CAP,separate_from_evidence=True,
@@ -336,6 +342,14 @@ class KnowledgeLibrary:
             return self.news.action(body)
         if body == {'action':'update'}:
             return self.update()
+        if type(body) is dict and set(body) == {'action', 'ids'} and body['action'] == 'cve-fetch':
+            ids = body['ids']
+            if (type(ids) is not list or not 1 <= len(ids) <= 50 or len(set(ids)) != len(ids)
+                    or not all(type(i) is str and KEV_CVE_ID.fullmatch(i) for i in ids)):
+                raise ValueError('Invalid CVE fetch')
+            from . import execution_boundary
+            execution_boundary.require_effects_allowed()
+            return self.cve.start(ids)
         with self.lock:
             if self.busy: raise ValueError('A reference update is already running')
             if body == {'action':'rollback'} and self.state['previous']:
@@ -464,6 +478,7 @@ class KnowledgeLibrary:
         self.stop.set()
         for thread in (self.thread,self.worker,self.news.worker):
             if thread:thread.join(timeout=20)
+        self.cve.close()
 
 
 def checked_kev_index(generation, metadata, rows):

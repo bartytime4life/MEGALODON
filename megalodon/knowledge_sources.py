@@ -39,6 +39,17 @@ EPSS_URL = 'https://epss.empiricalsecurity.com/epss_scores-current.csv.gz'
 # FIRST serves the current file as a redirect to the dated daily file on the same host.
 EPSS_DAILY = re.compile(r'https://epss\.empiricalsecurity\.com/epss_scores-20[0-9]{2}-[01][0-9]-[0-3][0-9]\.csv\.gz')
 KEV_CVE_ID = re.compile(r'CVE-[0-9]{4}-[0-9]{4,8}')
+# MISP warninglists (megalodon/warninglists.py, CC0 1.0), fetched only by `megalodon feeds warninglists --update`
+# and refreshed by `feeds refresh` once a kept copy is a week old. A closed set of list names.
+WARNINGLIST_URL = RAW + 'MISP/misp-warninglists/main/lists/{}/list.json'
+WARNINGLIST_NAMES = ('akamai', 'amazon-aws', 'cisco_top1000', 'cisco_top10k', 'cloudflare', 'fastly', 'google',
+                     'microsoft-azure', 'multicast', 'public-dns-hostname', 'public-dns-v4', 'public-dns-v6',
+                     'rfc1918', 'rfc3849', 'rfc5735', 'rfc6598', 'rfc6761', 'second-level-tlds', 'tranco10k',
+                     'url-shortener')
+# CVE Program records (megalodon/cve_records.py), one record per CVE ID, and the rolling 30-day change log.
+CVE_RECORD = re.compile(re.escape(RAW) + r'CVEProject/cvelistV5/main/cves/((?:199|20[0-9])[0-9])/([0-9]{1,5})xxx/'
+                        r'CVE-\1-([0-9]{4,8})\.json')
+CVE_DELTA_URL = RAW + 'CVEProject/cvelistV5/main/cves/deltaLog.json'
 LICENSE_URLS = {
     'attack': RAW+'mitre-attack/attack-stix-data/master/LICENSE.txt',
     'atlas': RAW+'mitre-atlas/atlas-data/main/LICENSE',
@@ -82,7 +93,15 @@ def approved_url(url):
     fixed = {s['url'] for k, s in SOURCES.items() if k != 'owasp'}
     return (url in fixed or url in LICENSE_URLS.values() or url in (RANSOMWARE_URL, EUREPOC_URL, EPSS_URL) or url in {OWASP + f + '.md' for f in OWASP_FILES}
             or re.fullmatch(re.escape(ATLAS)+r'ATLAS-20[0-9]{2}\.(?:0[1-9]|1[0-2])\.yaml', url) is not None
-            or EPSS_DAILY.fullmatch(url) is not None)
+            or EPSS_DAILY.fullmatch(url) is not None
+            or url in {WARNINGLIST_URL.format(n) for n in WARNINGLIST_NAMES} or url == CVE_DELTA_URL
+            or _cve_record_url(url))
+
+
+def _cve_record_url(url):
+    match = CVE_RECORD.fullmatch(url)
+    return match is not None and int(match.group(3)) // 1000 == int(match.group(2)) and \
+        match.group(2) == str(int(match.group(2)))
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
