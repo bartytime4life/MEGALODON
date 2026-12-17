@@ -226,6 +226,10 @@ capture-buffer sizing or loss-free operation under production load.
    route: an explicit non-root Linux HUD launch and its per-launch operator
    token authorize fixed installation/service-start recipes and opening a
    closed list of desktop support apps, not telemetry or firewall application.
+   On an installed Ubuntu desktop, the same launch gate can request a fixed
+   unprivileged update terminal. The request carries only the application ID.
+   Only an operator in that terminal can elect Ubuntu package maintenance,
+   approve a tested application revision or request a model refresh.
 9. **Loopback binds only.** The dashboard refuses non-loopback addresses and
    the legacy remote opt-in. It does not provide remote authentication.
 10. **Fail closed for live response.** Every CLI and direct-backend apply

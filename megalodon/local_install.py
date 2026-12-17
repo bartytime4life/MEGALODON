@@ -1001,7 +1001,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("repair", help="restore missing managed launchers without changing data")
     commands.add_parser("uninstall", help="remove directly without prompting (preserves settings and data)")
     maintenance = commands.add_parser("maintenance", help="interactively update or remove this desktop installation")
-    maintenance.add_argument("action", choices=("update", "uninstall"))
+    maintenance.add_argument("action", choices=("update", "ubuntu", "uninstall"),
+                             help="ubuntu opens the guided system and desktop update")
     maintenance.add_argument("--from-menu", action="store_true", help="keep the terminal open after the result")
     password_parser = commands.add_parser("password", help="manage the local HUD sign-in password")
     password_commands = password_parser.add_subparsers(dest="password_command", required=True)

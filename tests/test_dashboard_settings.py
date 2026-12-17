@@ -51,8 +51,10 @@ def test_readiness_starts_with_the_platform_check(monkeypatch):
     linux = dashboard_settings.compose_settings(original)
     assert linux.index('id="setup-check"') < linux.index('id="settings-apps-summary"') < linux.index('Software maintenance')
     assert 'href="#setup-category-apps"><span>Optional apps' in linux
+    assert linux.count('id="ubuntu-update-open"') == 1
     monkeypatch.setattr(dashboard_settings, 'sys', SimpleNamespace(platform='darwin'))
     mac = dashboard_settings.compose_settings(original)
+    assert 'ubuntu-update-open' not in mac
     overview = mac.split('id="setup-category-overview"', 1)[1].split('id="setup-category-traffic"', 1)[0]
     visible, hidden = overview.split('<div hidden>', 1)
     assert 'href="#macos-software-title"' in visible and 'id="macos-software-title"' in mac
@@ -62,6 +64,8 @@ def test_readiness_starts_with_the_platform_check(monkeypatch):
 def test_composition_retains_every_existing_control_without_runtime_reparenting():
     before, after = Elements(before_settings()), Elements(INDEX_HTML)
     expected = before.controls | {'router-guide-profile', 'switch-guide-profile', 'router-guide-mode'}
+    if sys.platform == 'linux':
+        expected.add('ubuntu-update-open')
     if sys.platform == 'darwin':
         from megalodon.dashboard_macos import BREW_COMMANDS, GUIDANCE
 
@@ -81,7 +85,7 @@ def test_local_install_session_recovers_without_terminal_paste_or_ambiguous_repl
     if node is None:
         pytest.skip('Node unavailable')
     start = INTEGRATIONS_JS.index('const supportAppNames')
-    end = INTEGRATIONS_JS.index('async function openSupportApp')
+    end = INTEGRATIONS_JS.index('const integrationStatuses')
     scripts = {'code': HEARTBEAT_JS, 'support': INTEGRATIONS_JS[start:end]}
     assert 'href="#support-app-launch-title"' in INDEX_HTML
     result = subprocess.run([node, str(Path(__file__).with_name('heartbeat_session.cjs'))],
