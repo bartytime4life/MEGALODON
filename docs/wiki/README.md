@@ -4,6 +4,8 @@
 
 ![The four stations use the current Findings page. The drawing contains no selected event.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/46304992f90b6b11211261dc19258ba4b8608048/assets/docs/2026-12-16/stations.svg)
 
+**[December 17 source and Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-17-source-and-mac-evaluation)** · [34 changes since the setup pin](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-17.md) · [Local Finder app](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#set-up-the-local-mac-app)
+
 **December 16 field guide** · [Read the live overview](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) · [Check a model choice](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-integrations.md) · [December 15 milestone snapshot](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md#milestones-and-open-work)
 
 [What ships with MEGALODON?](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md) · [Compare the two wheel fixtures](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) · [Review proposed milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#milestone-plan)

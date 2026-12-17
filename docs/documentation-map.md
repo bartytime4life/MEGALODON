@@ -1,5 +1,7 @@
 # Complete documentation catalog
 
+**December 17 inventory** · [`56a24439`](https://github.com/bartytime4life/MEGALODON/tree/56a244392e1e7a5230f5bb8d871adf6e7f2d933f) had 290 Markdown files. Including the December 17 change log, this catalog lists 291 paths. Of those, 242 are in `docs/`, 31 in `contracts/`, 11 at the repository root and 7 elsewhere. [Check the source and Mac evaluation](current-state.md#december-17-source-and-mac-evaluation).
+
 **December 16 inventory** · At [6ea337f4](https://github.com/bartytime4life/MEGALODON/tree/6ea337f4f4d2863d61a165a760adf15a78f0bca6), Git tracked 283 Markdown files, including 234 under `docs/` and 31 under `contracts/`. [Start with the source checks](current-state.md#december-16-status-and-evidence).
 
 **December 14 inventory snapshot** · [The reviewed tree](https://github.com/bartytime4life/MEGALODON/tree/4ef97ed025b8ca622ed323de5dcad7e8ce615499) had 267 Markdown files. Adding the open-source guide brought that snapshot to 268 files, with 222 under `docs/` including the Wiki, 30 in `contracts/`, 9 at the repository root and 7 elsewhere.
@@ -19,10 +21,13 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 
 [Task guides](#task-guides-and-technical-references) · [Planning and acceptance](#planning-and-acceptance-material) · [Historical records](#preserved-historical-records) · [Wiki](#wiki-source) · [Visual assets](#visual-assets)
 
-## December 17 additions
+## December 17 additions and reconciled guides
 
 | Document | Repository path |
 | --- | --- |
+| [December 17 change log](documentation-refresh-2026-12-17.md) | `docs/documentation-refresh-2026-12-17.md` |
+| [Rehearse an archive restore on Linux](archive-rehearsal.md) | `docs/archive-rehearsal.md` |
+| [Preview a missing packet summary on Linux](rollup-preview.md) | `docs/rollup-preview.md` |
 | [Parser fuzzing: hostile files must not end a check](parser-fuzzing.md) | `docs/parser-fuzzing.md` |
 
 ## December 16 additions

@@ -86,7 +86,8 @@ form.addEventListener('submit', async (event) => {
     });
     if (response.ok) {
       password.value = '';
-      location.replace('/');
+      // Keep only the Finder launcher's fixed Mac setup destination.
+      location.replace(location.hash === '#macos-software-title' ? '/#macos-software-title' : '/');
       return;
     }
     message.textContent = response.status === 429 ? 'Too many attempts. Wait a moment and try again.' : 'That password did not work. Check the HUD terminal or your configured password.';

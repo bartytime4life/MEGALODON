@@ -1,6 +1,6 @@
 # MEGALODON field guide
 
-**December 16 field guide** · [Inspect a finding](findings-review.md#intrusion-detection) · [Check the installed desktop](workstation-validation.md) · [Trace a guide answer](current-state.md#where-the-answer-came-from) · [Compare process modes](current-state.md#check-the-process-mode)
+**[December 17 field guide](current-state.md#december-17-source-and-mac-evaluation)** · [Inspect a finding](findings-review.md#intrusion-detection) · [Check the installed desktop](workstation-validation.md) · [Trace a guide answer](current-state.md#where-the-answer-came-from) · [Compare process modes](current-state.md#check-the-process-mode)
 
 ![MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation.](../assets/docs/field-guide-cover.png)
 
@@ -17,12 +17,14 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | I want to… | Start here | Then inspect |
 | --- | --- | --- |
 | Choose one companion app | [Compare the 12 Linux app cards](software-downloads.md#choose-a-setup-route) | [What each button does](hud-workflow.md#read-the-controls) |
-| See what works and what evidence is still needed | [December 16 status and evidence](current-state.md#december-16-status-and-evidence) | [Coverage chart and ledger](cybersecurity-coverage.md) |
+| Check which features are in my copy | [December 17 source and Mac evaluation](current-state.md#december-17-source-and-mac-evaluation) | [December 16 checks](current-state.md#december-16-status-and-evidence) · [Coverage ledger](cybersecurity-coverage.md) |
 | Install, update or remove the desktop app | [Install](../INSTALL.md#linux-reference-desktop) · [Update](updating.md#linux-application-only) · [Uninstall](../UNINSTALL.md#linux-desktop--standard-removal) | [Identify which copy is running](updating.md#first-identify-your-linux-installation-no-changes) |
+| Launch a sample from the Mac Dock | [Build the local Finder app](source-evaluation-setup.md#set-up-the-local-mac-app) | [Check supporting apps](macos-install-readiness.md#check-supporting-apps-in-the-finder-app) · [Prepare one install command](macos-install-readiness.md#set-up-several-optional-apps-together) |
 | Try the core on Windows or macOS | [Guided source evaluation](source-evaluation-setup.md) · [Mac software and OS readiness](macos-install-readiness.md) | [What the unsigned packaging checks cover](native-installer-kits.md) |
 | Check what ships in the wheel | [Open-source inventory](open-source-review.md) | [Offline release comparison](open-source-review.md#offline-release-comparison) |
-| Trace a source change | [24 commits and verification](documentation-refresh-2026-12-15.md) | [December 14 baseline](documentation-refresh-2026-12-14.md) |
-| Review outstanding decisions | [Milestones and open issues](documentation-refresh-2026-12-15.md#milestones-and-open-work) | [Live milestones](https://github.com/bartytime4life/MEGALODON/milestones) |
+| Trace a source change | [34 commits after the December 15 pin](documentation-refresh-2026-12-17.md) | [December 15 change log](documentation-refresh-2026-12-15.md) · [December 14 baseline](documentation-refresh-2026-12-14.md) |
+| Check Linux storage recovery options | [Rehearse an archive restore](archive-rehearsal.md) | [Preview a missing packet summary](rollup-preview.md) |
+| Review outstanding decisions | [December 15 milestone snapshot](documentation-refresh-2026-12-15.md#milestones-and-open-work) | [Live milestones](https://github.com/bartytime4life/MEGALODON/milestones) |
 | Interpret the HUD | [Connection overview and Traffic](horizon.md) | [Assess a finding](findings-review.md) |
 | Choose an AI runtime | [Supported Setup choices](local-ai-integrations.md) | [Model selection](local-model-selection.md) |
 | See how the project grew from the first commit | [Project evolution chart](documentation-refresh-2026-12-08.md#the-project-so-far) | [Weekly counts and marker dates](project-evolution.tsv) |
@@ -83,7 +85,7 @@ compromise. See [security boundaries](wiki/security-boundaries.md).
 
 ## Know which document governs
 
-[Current state and acceptance](current-state.md#december-16-status-and-evidence)
+[Current state and acceptance](current-state.md#december-17-source-and-mac-evaluation)
 records what changed, what works and what does not, and maps each subsystem to
 its implementation, hosted checks and missing operational evidence. The
 [completeness estimate](completeness-vision.md) is a judgment built on it. [The documentation catalog](documentation-map.md) indexes every
