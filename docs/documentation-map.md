@@ -281,6 +281,9 @@ or source basis.
 | [Known-vulnerable software: fixes waiting, exposed services first](known-vulnerable-software.md) | `docs/known-vulnerable-software.md` |
 | [Open doors: services that let anyone in with no password](open-doors.md) | `docs/open-doors.md` |
 | [Boot integrity: kernels, initramfs, bootloader and boot-time protections](boot-integrity.md) | `docs/boot-integrity.md` |
+| [Measured boot: the event log replayed against the PCRs](measured-boot.md) | `docs/measured-boot.md` |
+| [Clock quality: synchronized, stepped or unknown](clock-quality.md) | `docs/clock-quality.md` |
+| [Crypto inventory: what the host relies on, and its IR 8547 era](crypto-inventory.md) | `docs/crypto-inventory.md` |
 | [Login watch: successful logins that do not fit](login-watch.md) | `docs/login-watch.md` |
 | [Credential access watch: who reads keys, passwords and tokens](credential-watch.md) | `docs/credential-watch.md` |
 | [Tamper detection: a sensor switched off or changed](tamper-detection.md) | `docs/tamper-detection.md` |

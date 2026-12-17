@@ -635,6 +635,45 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    clock = sub.add_parser(
+        "clock", help="report whether the clock is synchronized and whether it stepped, and label uncertain times")
+    clock_sub = clock.add_subparsers(dest="clock_command", required=True)
+    command = clock_sub.add_parser("check", help="read the synchronization state and source, measure any step since "
+                                                 "the previous check, and label the interval (exit 1 on findings)")
+    command.add_argument("--state", type=Path, help="previous reading (default ~/.local/state/megalodon/clock.json)")
+    command.add_argument("--log", type=Path,
+                         help="interval log (default ~/.local/state/megalodon/clock-quality.jsonl)")
+    command.add_argument("--alert", action="store_true",
+                         help="also send findings to the [alerts] destinations in the settings file")
+    command.add_argument("--config", type=Path,
+                         help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
+
+    tpm = sub.add_parser(
+        "tpm", help="replay the firmware's measured-boot event log against the TPM's PCRs (read-only)")
+    tpm_sub = tpm.add_subparsers(dest="tpm_command", required=True)
+    for name, text in (("baseline", "record the replayed PCR values"),
+                       ("check", "replay the event log, compare it with the PCRs and the baseline (exit 1 on "
+                                 "findings)"),
+                       ("accept", "after a reviewed firmware or bootloader update, record the current replay")):
+        command = tpm_sub.add_parser(name, help=text)
+        command.add_argument("--manifest", type=Path, help="baseline file (default ~/.config/megalodon/tpm.json)")
+        if name == "baseline":
+            command.add_argument("--replace", action="store_true", help="overwrite an existing baseline")
+        if name == "check":
+            command.add_argument("--alert", action="store_true",
+                                 help="also send findings to the [alerts] destinations in the settings file")
+            command.add_argument("--config", type=Path,
+                                 help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
+
+    crypto = sub.add_parser(
+        "crypto", help="inventory host cryptography and label each item's NIST IR 8547 transition era (read-only)")
+    crypto_sub = crypto.add_subparsers(dest="crypto_command", required=True)
+    command = crypto_sub.add_parser("inventory", help="list SSH host keys and algorithms, the crypto policy, package "
+                                                      "signing keys and service certificates")
+    command.add_argument("--cert", action="append", type=Path, default=[],
+                         help="also read this PEM or DER certificate (repeatable); its use is recorded as unknown")
+    command.add_argument("--root", type=Path, default=Path("/"), help=argparse.SUPPRESS)
+
     logins = sub.add_parser(
         "logins", help="learn who logs in from where, how and when, and report successful logins that do not fit")
     logins_sub = logins.add_subparsers(dest="logins_command", required=True)
@@ -2536,7 +2575,7 @@ def _timeline(args: argparse.Namespace) -> int:
         if args.timeline_command == "list":
             result = tl.incidents(hours=args.hours, **paths)
         else:
-            result = tl.show(args.incident, entity=args.entity, **paths)
+            result = tl.label_clock(tl.show(args.incident, entity=args.entity, **paths))
     except (tl.TimelineError, engine.ResponseError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
@@ -2739,6 +2778,78 @@ def _boot(args: argparse.Namespace) -> int:
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "The kernel, initramfs, bootloader or a boot-time protection changed.")])
     return 1 if findings else 0
+
+
+def _host_alert(args, findings, title, why):
+    """Send up to five findings as one host notice; _ALERTS_UNAVAILABLE when the settings cannot send."""
+    from datetime import datetime, timezone
+    from .alerts import HostNotice
+    dispatcher = _alert_dispatcher(args)
+    if dispatcher is _ALERTS_UNAVAILABLE:
+        return dispatcher
+    if dispatcher is not None:
+        listed = "; ".join(f["detail"] for f in findings[:5])
+        dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
+                                      f"{_count(len(findings), title)}: {listed}",
+                                      tuple(sorted({t for f in findings for t in f["techniques"]})), why)])
+    return None
+
+
+def _clock(args: argparse.Namespace) -> int:
+    from . import clock_quality as clock
+
+    try:
+        result = clock.check(args.state or Path(clock.DEFAULT_STATE).expanduser(),
+                             args.log or Path(clock.DEFAULT_LOG).expanduser())
+    except (clock.ClockError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    if args.state is None and args.log is None:
+        _keep(args, result)
+    findings = result.get("findings", [])
+    if args.alert and findings and _host_alert(args, findings, "clock finding",
+                                               "The clock stepped or lost synchronization: recorded times around "
+                                               "it are uncertain.") is _ALERTS_UNAVAILABLE:
+        return 2
+    return 1 if findings else 0
+
+
+def _tpm(args: argparse.Namespace) -> int:
+    from . import measured_boot as mb
+
+    manifest = args.manifest or Path(mb.DEFAULT_MANIFEST).expanduser()
+    try:
+        if args.tpm_command == "baseline":
+            result = mb.baseline(manifest, replace=args.replace)
+        elif args.tpm_command == "accept":
+            result = mb.accept(manifest)
+        else:
+            result = mb.check(manifest)
+    except (mb.MeasuredBootError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    _keep(args, result)
+    findings = result.get("findings", [])
+    if args.tpm_command == "check" and args.alert and findings and _host_alert(
+            args, findings, "measured boot finding",
+            "The firmware's event log no longer explains the TPM's PCRs, or what was measured at boot changed."
+    ) is _ALERTS_UNAVAILABLE:
+        return 2
+    return 1 if findings else 0
+
+
+def _crypto(args: argparse.Namespace) -> int:
+    from . import crypto_inventory as ci
+
+    try:
+        result = ci.inventory(root=str(args.root), certificates=[str(p) for p in args.cert])
+    except (ci.InventoryError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
 
 
 def _logins(args: argparse.Namespace) -> int:
@@ -4459,6 +4570,12 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _logins(args)
     elif args.command == "boot":
         code = _boot(args)
+    elif args.command == "clock":
+        code = _clock(args)
+    elif args.command == "tpm":
+        code = _tpm(args)
+    elif args.command == "crypto":
+        code = _crypto(args)
     elif args.command == "ebpf":
         code = _ebpf(args)
     elif args.command == "containers":
