@@ -8,7 +8,7 @@ WEEK_HTML = r'''
       <p id="week-coverage"></p>
       <p id="week-stories" hidden></p>
       <div class="reports-page"><button type="button" id="week-save" disabled>Save totals · JSON</button>
-        <a href="#pattern-reviews-title">Review activity →</a></div>
+        <a href="#room-findings-title">Review activity →</a></div>
       <details><summary>What this can’t tell you</summary>
         <p>Up to 64 saved reviews, grouped by earliest source date. A dash means no review returned for that day.
         Collection gaps, older evidence and paused learning can hide activity. Review counts cannot establish safety or attacks.

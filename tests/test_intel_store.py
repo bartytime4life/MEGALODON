@@ -317,3 +317,59 @@ def test_cli_and_symlink_rejection(tmp_path, monkeypatch, capsys, tester_storage
     for call in (store.query, index.rebuild):
         with pytest.raises(ValueError):
             call(tmp_path)
+
+
+def test_hud_clears_rendered_rows_when_the_display_window_expires():
+    import shutil
+    import subprocess
+    from megalodon.dashboard_intel_index import METADATA_JS
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js is needed to check the rendered expiry")
+    program = r"""
+const assert = require('node:assert/strict');
+let now = Date.parse('2026-12-17T08:00:00Z');
+Date.now = () => now;
+const timers = [];
+globalThis.setTimeout = (fn, ms) => { timers.push({fn, ms}); return timers.length; };
+globalThis.clearTimeout = () => {};
+const listeners = {};
+function node(attrs = {}) {
+  return {attrs, children: [], disabled: false, textContent: '', handlers: {},
+    getAttribute(name) { return this.attrs[name]; },
+    addEventListener(name, fn) { this.handlers[name] = fn; },
+    appendChild(child) { this.children.push(child); return child; },
+    replaceChildren() { this.children = []; }};
+}
+const nodes = {read: node({'data-index-page': 'first'}), next: node(), rows: node(), state: node(), model: node()};
+globalThis.localHudLaunch = {};
+globalThis.document = {getElementById: id => nodes[id.replace('intel-index-', '')],
+  createElement: () => node(), addEventListener: (name, fn) => { listeners[name] = fn; }};
+globalThis.fetch = async () => ({ok: true, json: async () => ({schema: 'megalodon-intel-index-v1',
+  rows: [{kind: 'host', label: 'a', source: 's', hour: '2026-12-17T07:00:00Z', evidence_ref: 'r'}],
+  gaps: [], provider_request_performed: false, model: 'disabled', entities: 30, start: 's', end: 'e',
+  expires: '2026-12-17T09:00:00Z', next_cursor: 'c'})});
+""" + METADATA_JS + r"""
+(async () => {
+  await nodes.read.handlers.click();
+  assert.equal(nodes.rows.children.length, 1);
+  assert.equal(nodes.next.disabled, false);
+  const expiry = timers.find(t => t.ms > 8000);
+  assert.ok(expiry && expiry.ms <= 3601000);
+  now = Date.parse('2026-12-17T08:30:00Z');
+  listeners.visibilitychange();
+  assert.equal(nodes.rows.children.length, 1);
+  now = Date.parse('2026-12-17T09:00:01Z');
+  listeners.visibilitychange();
+  assert.equal(nodes.rows.children.length, 0);
+  assert.equal(nodes.next.disabled, true);
+  assert.match(nodes.state.textContent, /expired/);
+  // An already expired snapshot is refused before anything renders.
+  now = Date.parse('2026-12-17T09:30:00Z');
+  await nodes.read.handlers.click();
+  assert.equal(nodes.rows.children.length, 0);
+  assert.equal(nodes.next.disabled, true);
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    subprocess.run([node, "-"], input=program, text=True, check=True, timeout=15)

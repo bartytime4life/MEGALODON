@@ -51,5 +51,8 @@ def test_digest_uses_the_existing_reader_and_resets_on_error():
     assert 'weeklyIntelUpdate(null)' in DASHBOARD_JS
     assert INDEX_HTML.count('id="weekly-intel"') == 1
     assert 'id="week-save" disabled' in INDEX_HTML
+    # The legacy pattern list is inert and hidden; link the active Findings workbench.
+    assert 'id="weekly-intel"' in INDEX_HTML and 'href="#pattern-reviews-title"' not in INDEX_HTML
+    assert 'href="#room-findings-title">Review activity' in INDEX_HTML.split('id="weekly-intel"', 1)[1]
     for fragment in ('fetch(', 'localStorage', 'innerHTML', 'setInterval', 'row.analysis', 'row.device'):
         assert fragment not in WEEK_JS

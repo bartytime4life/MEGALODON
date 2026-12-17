@@ -40,7 +40,17 @@ METADATA_JS = r'''
   const first = indexNode('read');
   if (first?.getAttribute?.('data-index-page') !== 'first') return;
   const next = indexNode('next'), rows = indexNode('rows'), state = indexNode('state');
-  let cursor = null;
+  let cursor = null, expiresAt = 0, expiryTimer = null;
+  function expireDisplay() {
+    if (!expiresAt || Date.now() < expiresAt) return;
+    clearTimeout(expiryTimer);
+    expiryTimer = null;
+    expiresAt = 0;
+    cursor = null;
+    rows.replaceChildren();
+    next.disabled = true;
+    state.textContent = 'Display expired after 24 hours. Read again or run megalodon intel index locally.';
+  }
   function append(parent, tag, value) {
     const node = document.createElement(tag);
     node.textContent = value;
@@ -52,6 +62,9 @@ METADATA_JS = r'''
     const path = '/api/intelligence?view=metadata' + (more ? '&cursor=' + encodeURIComponent(cursor) : '');
     first.disabled = next.disabled = true;
     cursor = null;
+    clearTimeout(expiryTimer);
+    expiryTimer = null;
+    expiresAt = 0;
     rows.replaceChildren();
     state.textContent = 'Reading local index…';
     const controller = new AbortController();
@@ -63,6 +76,8 @@ METADATA_JS = r'''
       const data = await response.json();
       if (data.schema !== 'megalodon-intel-index-v1' || !Array.isArray(data.rows) || data.rows.length > 25 ||
           !Array.isArray(data.gaps) || data.provider_request_performed !== false) throw new Error();
+      const expires = Date.parse(data.expires);
+      if (!Number.isFinite(expires) || expires <= Date.now()) throw new Error();
       for (const row of data.rows) {
         const card = document.createElement('li');
         append(card, 'strong', row.kind.replaceAll('_',' ') + ' · ' + row.label);
@@ -80,6 +95,8 @@ METADATA_JS = r'''
       state.textContent = data.rows.length + ' shown · ' + data.entities + ' indexed · ' +
         data.start + ' – ' + data.end + ' · Gaps · ' + data.gaps.join(' · ').replaceAll('_',' ');
       cursor = data.next_cursor;
+      expiresAt = expires;
+      expiryTimer = setTimeout(expireDisplay, Math.min(expires - Date.now() + 1000, 86400000 + 1000));
     } catch {
       rows.replaceChildren();
       state.textContent = 'Index unavailable, expired or changed. Read again or run megalodon intel index locally.';
@@ -87,8 +104,10 @@ METADATA_JS = r'''
       clearTimeout(timeout);
       first.disabled = false;
       next.disabled = !cursor;
+      expireDisplay();
     }
   }
+  document.addEventListener?.('visibilitychange', expireDisplay);
   first.addEventListener('click', () => page(false));
   next.addEventListener('click', () => page(true));
   first.disabled = false;
