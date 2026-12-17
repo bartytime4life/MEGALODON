@@ -301,7 +301,7 @@ def test_a_slow_dns_tunnel_adds_up_what_its_names_carry():
     assert finding.evidence["allowance_bits_per_second"] == 2
     assert 5500 <= finding.evidence["span_seconds"] <= 6500       # about 100 minutes
     assert finding.evidence["response_target"] == PROBER
-    assert "exfil-example.com" in finding.message
+    assert "exfil-example.com" in finding.message.split()      # a whole word of the message
 
 
 def test_repeated_and_ordinary_names_carry_nothing_new():
