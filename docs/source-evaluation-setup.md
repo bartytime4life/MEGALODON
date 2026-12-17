@@ -74,8 +74,8 @@ and Apple Command Line Tools or Xcode with Swift.
    Dock. Next time open the app directly. Setup will not replace it.
 3. Choose **Open synthetic evaluation**. The app prepares 13 sample events
    and opens the browser once its own dashboard is listening. Check the
-   address against the app, then use **Show password** to sign in as
-   `megalodon`. Keep this temporary password private.
+   address against the app, then choose **Show password** in the app.
+   Enter only the temporary password in the browser. Keep it private.
 4. Minimize the app to keep the dashboard running. **Open dashboard**
    returns to it. Closing the browser tab leaves it running. Choose **Stop sample**
    to end this sample or **Quit MEGALODON** to close the app as well.
@@ -102,9 +102,23 @@ Both the local app and this Terminal launcher try `127.0.0.1` on ports
 one specific port, run `./Open-MEGALODON-Evaluation.command --port 8798`
 from the checkout. If the requested port is busy, the launch stops.
 
-This launcher is separate from the Linux `hud` command and from a native
-desktop installation. Native browser and installed-Mac acceptance remain
-separate gates.
+### Read the Mac sample dashboard
+
+With either the local app or `Open-MEGALODON-Evaluation.command`,
+you see a page for this synthetic run after sign-in. Compare the summary
+with the ingestion receipt. Expect **13 stored sample events** and
+normally **0 detections**.
+Live monitoring is off. These numbers describe only the sample.
+
+If the receipt is stale or disagrees with the summary, the page shows
+**Sample totals unavailable**. It leaves the counts unknown instead of displaying zeros.
+Confirm the browser address matches this launch, then stop and reopen
+the sample if needed.
+
+Use [Prepare your Mac](macos-install-readiness.md#mac-software-and-os-readiness-in-the-evaluation-dashboard)
+to check optional software. This page skips the Linux HUD and its live
+operations and history views. Running `megalodon dashboard` directly still
+opens the standard dashboard.
 
 ### Finder script with a MEGALODON shield
 

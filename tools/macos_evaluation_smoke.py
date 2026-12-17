@@ -145,6 +145,34 @@ def request(path: str, authorization: str | None = None) -> tuple[int, bytes]:
         connection.close()
 
 
+def check_sample(credential: str) -> None:
+    """Check the fixed fixture and served assets without running browser actions."""
+    require(request("/api/summary")[0] == 401, "MACOS_LAUNCHER:AUTH_REQUIRED")
+    status, body = request("/api/summary", credential)
+    expected = {"events": 13, "detections": 0, "actions": 0, "high_or_critical": 0}
+    try:
+        summary = json.loads(body)
+    except (ValueError, RecursionError):
+        raise RuntimeError("MACOS_LAUNCHER:SUMMARY") from None
+    require(status == 200 and summary == expected and all(type(n) is int for n in summary.values()),
+            "MACOS_LAUNCHER:SUMMARY")
+
+    status, html = request("/", credential)
+    markers = (b"MEGALODON", b"Live monitoring off", b"Prepare your Mac",
+               b'id="macos-group-copy"', b"/assets/dashboard.js")
+    require(status == 200 and all(marker in html for marker in markers), "MACOS_LAUNCHER:HTML")
+    for field, text in ((b"mac-sample-title", b"Synthetic sample"), (b"sample-events", b"13"),
+                        (b"sample-detections", b"0"), (b"sample-actions", b"0")):
+        values = re.findall(rb'\sid="' + field + rb'"[^<>]*>([^<]*)<', html)
+        require(len(values) == 1 and values[0].strip() == text, "MACOS_LAUNCHER:SAMPLE_FIELD")
+
+    status, script = request("/assets/dashboard.js", credential)
+    require(status == 200 and b"/api/macos-readiness" in script
+            and all(route not in script and route not in html
+                    for route in (b"/api/operations", b"/api/storage/history")),
+            "MACOS_LAUNCHER:SAMPLE_SCRIPT")
+
+
 def check_launcher_port() -> None:
     # Match HTTPServer's address reuse for closed connections in TIME_WAIT.
     # Do not request SO_REUSEPORT or contact an existing listener.
@@ -174,7 +202,10 @@ def main() -> None:
             read_until(master, selector, transcript, rb"Type OPEN SYNTHETIC EVALUATION to continue:")
             os.write(master, b"OPEN SYNTHETIC EVALUATION\n")
             match = read_until(master, selector, transcript,
-                               rb"MEGALODON local dashboard sign-in password: ([A-Za-z0-9_-]{8,32})[\r\n]+")
+                               rb"MEGALODON local dashboard sign-in password: ([A-Za-z0-9_-]{8,32})[\r\n]+"
+                               rb"MEGALODON dashboard listening on http://127\.0\.0\.1:([0-9]{4,5})/[\r\n]+")
+            # A launch that fell back to a different port does not own our target.
+            require(match.group(2) == str(PORT).encode("ascii"), "MACOS_LAUNCHER:PORT_CHANGED")
             credential = "Basic " + base64.b64encode(b"megalodon:" + match.group(1)).decode("ascii")
             # Never print or retain the terminal credential/transcript.
             transcript.clear()
@@ -189,12 +220,7 @@ def main() -> None:
                     pass
                 require(time.monotonic() < deadline, "MACOS_LAUNCHER:LOOPBACK_TIMEOUT")
                 time.sleep(0.2)
-            require(request("/api/summary")[0] == 401, "MACOS_LAUNCHER:AUTH_REQUIRED")
-            status, body = request("/api/summary", credential)
-            require(status == 200 and isinstance(json.loads(body), dict), "MACOS_LAUNCHER:SUMMARY")
-            status, body = request("/", credential)
-            require(status == 200 and b"MEGALODON" in body and b"Prepare your Mac" in body,
-                    "MACOS_LAUNCHER:HTML")
+            check_sample(credential)
         # Only the new process group created above; no host service or PID search.
         os.killpg(child.pid, signal.SIGINT)
         wait_for_stop(master, child)

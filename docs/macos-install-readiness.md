@@ -10,9 +10,9 @@ and [removal](../UNINSTALL.md#macos-core-evaluation).
 **For the Mac core, use one native Python installation with SQLite and venv.**
 For a Dock shortcut, [set up the local Mac app](source-evaluation-setup.md#set-up-the-local-mac-app)
 with Swift. The Terminal route needs no Swift. Both use a browser for
-the dashboard. A reviewed source archive works without Git. If the sample opens and the signed-in
-dashboard loads, you can stop here. An optional app marked **Not seen** is
-not a failed prerequisite.
+the dashboard. A reviewed source archive works without Git. Check the [signed-in sample summary and receipt](source-evaluation-setup.md#read-the-mac-sample-dashboard)
+before adding tools. If the sample shows 13 stored events, no optional
+software is required to complete that check.
 
 From a fresh, private checkout, run `./Start-MEGALODON-Evaluation.command --check`
 before installing. After [guided setup](source-evaluation-setup.md), run
@@ -118,7 +118,7 @@ availability. Check the exact OS and CPU before selecting a build. Only the
 first row is required for the guided core. The dashboard checks fixed locations
 for 18 entries without installing, running or connecting them.
 
-In **Setup → Apps**, search for an app or choose a task. **Show all** clears
+In **Prepare your Mac**, search for an app or choose a task. **Show all** clears
 both filters. Expand **Set up** for instructions. **Check Mac software**
 checks all 18 catalog entries with fixed locations even when the list is filtered.
 Six tools offer a downloadable setup script and a copyable command when
@@ -190,10 +190,16 @@ Ubuntu companion setup and protected host checks are not Mac scripts.
 
 ## Mac software and OS readiness in the evaluation dashboard
 
-The **Setup → Apps → Prepare your Mac** panel appears only when the serving
-Python process runs on macOS. The Finder app and Terminal sample launcher
-already require sign-in. If you have a qualified private synthetic database
-and launch the dashboard directly, use the local sign-in option:
+On the [Mac sample page](source-evaluation-setup.md#read-the-mac-sample-dashboard),
+go to **Prepare your Mac**. The Finder app's **Open app setup** button
+links to this section (`#macos-software-title`). If prompted, enter the
+password from **Show password** in the app or from the Terminal session
+that started the sample. Choose **Check Mac software** to check standard
+locations. Opening the section alone runs no software check.
+
+**Direct dashboard launch.** If you already have a qualified private
+synthetic database and want the standard dashboard, use the local sign-in
+option. On macOS, find the panel under **Setup → Apps → Prepare your Mac**.
 
 ```bash
 .venv/bin/python -m megalodon dashboard --host 127.0.0.1 --port 8797 --require-sign-in --no-auto-companions
@@ -202,9 +208,8 @@ and launch the dashboard directly, use the local sign-in option:
 Use an already qualified private synthetic database as required by the
 [core acceptance instructions](macos-core-acceptance.md). Do not use
 the full Linux HUD launch or enable automatic tools. The terminal provides
-the local sign-in password. The explicit **Check Mac software** action
-requires that sign-in and a loopback listener. No host observation occurs
-when merely opening this panel.
+the local sign-in password. **Check Mac software** requires sign-in and
+a loopback listener.
 
 ### Set up several optional apps together
 
@@ -220,7 +225,7 @@ when merely opening this panel.
 
 ### Set up one optional app
 
-1. Under **Setup → Apps → Prepare your Mac**, select **Check Mac software**.
+1. Under **Prepare your Mac**, select **Check Mac software**.
    Expand **Set up** beside the tool you want. A location match means you
    should review configuration before considering another installation.
 2. **Publisher guide** opens an external site. Review the Mac build and its

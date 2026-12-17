@@ -31,14 +31,16 @@ def test_refuse_foreign_or_stale_environment(tmp_path):
     installed.mkdir(parents=True)
     with pytest.raises(ValueError, match="wrong installation"):
         builder._check_package(tmp_path, ROOT / "megalodon")
-    for name in ("dashboard_macos.py", "dashboard.py", "dashboard_settings.py",
+    for name in ("dashboard_macos.py", "dashboard_macos_sample.py", "dashboard.py", "dashboard_settings.py",
                  "dashboard_signin.py", "cli.py", "execution_boundary.py"):
         for folder in (source, installed):
             (folder / name).write_text(name)
     builder._check_package(tmp_path, installed)
-    (installed / "dashboard_macos.py").write_text("previous release")
-    with pytest.raises(ValueError, match="stale"):
-        builder._check_package(tmp_path, installed)
+    for name in ("dashboard_macos.py", "dashboard_macos_sample.py"):
+        (installed / name).write_text("previous release")
+        with pytest.raises(ValueError, match="stale"):
+            builder._check_package(tmp_path, installed)
+        (installed / name).write_text(name)
 
 
 def test_builder_refuses_stage0_before_work(monkeypatch, tmp_path):
