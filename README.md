@@ -8,9 +8,9 @@
 
 Start from any folder with Git and Python. Each command block checks its pinned revision before launch. Review the source pin and [prerequisites](INSTALL.md#before-you-start) before running them.
 
-**Installation pin** · The setup blocks select `753ec1ab`, a December 15 `main` commit whose CI run passed. The [December 15 change log](docs/documentation-refresh-2026-12-15.md) lists the 24 changes since the December 14 review, including web-probe and AI-service exposure signals, labelled accuracy receipts and the Linux tester. Check the revision of your copy before looking for these features.
+**Installation pin** · The setup blocks select `93441c30`, the December 17 `main` merge of [#1603](https://github.com/bartytime4life/MEGALODON/pull/1603). CI, the native Linux installer lifecycle and the Windows and Mac synthetic runs passed on its tree. The [0.2.0 release notes](docs/release-notes-v0.2.0.md) list the 35 changes since the December 15 pin `753ec1ab`, including the workspace revamp, operator-started Zeek sessions and slow-attack detectors. The pin is not a signed release.
 
-**Using a newer checkout?** [Compare the 34 changes through `56a24439`](docs/documentation-refresh-2026-12-17.md) and [check the December 17 evidence](docs/current-state.md#december-17-source-and-mac-evaluation). The [local Mac app](docs/source-evaluation-setup.md#set-up-the-local-mac-app) needs a checkout containing `Setup-MEGALODON-Mac.command`. The pinned Mac command starts the earlier core setup.
+**Using a newer checkout?** [Check the December 17 evidence](docs/current-state.md#december-17-source-and-mac-evaluation). The pinned source contains `Setup-MEGALODON-Mac.command` for the [local Mac app](docs/source-evaluation-setup.md#set-up-the-local-mac-app). The pinned Mac command below starts the core setup.
 
 [December 16 source checks](docs/current-state.md#december-16-status-and-evidence) · [Explore the HUD](docs/wiki/visual-tour.md) · [Compare 12 app cards](docs/software-downloads.md#choose-a-setup-route) · [See the project timeline](#how-megalodon-got-here)
 
@@ -64,7 +64,7 @@ The program is never launched or unpacked; results give no safety verdict.
 | --- | --- |
 | **Ubuntu / Linux desktop** | [Install the private desktop app](INSTALL.md#linux-reference-desktop) · [Open the HUD](docs/gui-quick-start.md) |
 | **Windows 11 x64** | [Guided core evaluation](docs/source-evaluation-setup.md) · [PowerShell instructions](INSTALL.md#windows-core-evaluation) |
-| **macOS Intel or Apple Silicon** | [Local Finder app](docs/source-evaluation-setup.md#set-up-the-local-mac-app) · [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) · [Mac apps by feature](docs/macos-install-readiness.md#which-apps-do-i-need) · [Prepare and check your Mac](docs/macos-install-readiness.md) |
+| **macOS Intel or Apple Silicon** | [Local Finder app](docs/source-evaluation-setup.md#set-up-the-local-mac-app) · [Update the Mac app and tools](docs/updating.md#macos-core-evaluation) · [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) · [Mac apps by feature](docs/macos-install-readiness.md#which-apps-do-i-need) · [Prepare and check your Mac](docs/macos-install-readiness.md) |
 
 ### Install directly from GitHub
 
@@ -72,7 +72,7 @@ The program is never launched or unpacked; results give no safety verdict.
 
 Open a terminal **in any folder** and copy one complete block. No ZIP or
 Downloads path is needed. First check [prerequisites](INSTALL.md#before-you-start)
-and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/753ec1ab267e236783987399d96d53c2272b3d91).
+and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/93441c30d456b3d01cc0b6ff88146e1c5201b3fa).
 These commands require Git and Python. Run as an ordinary user with a private,
 local home directory. Each run creates a new `MEGALODON.*` source folder,
 prints its location and checks the commit before starting setup. Keep the
@@ -93,7 +93,7 @@ per-user desktop app. To update an existing managed app, use the
 (
   set -eu
   umask 077
-  rev=753ec1ab267e236783987399d96d53c2272b3d91
+  rev=93441c30d456b3d01cc0b6ff88146e1c5201b3fa
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -117,7 +117,7 @@ Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
 (
   set -eu
   umask 077
-  rev=753ec1ab267e236783987399d96d53c2272b3d91
+  rev=93441c30d456b3d01cc0b6ff88146e1c5201b3fa
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -139,7 +139,7 @@ before continuing.
 ```powershell
 & {
   $ErrorActionPreference = 'Stop'
-  $rev = '753ec1ab267e236783987399d96d53c2272b3d91'
+  $rev = '93441c30d456b3d01cc0b6ff88146e1c5201b3fa'
   $folder = Join-Path $HOME ("MEGALODON." + [guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $folder | Out-Null
   Write-Host "Source folder: $folder"
@@ -246,6 +246,8 @@ The [December 6 coverage ledger](docs/cybersecurity-coverage.md) was reviewed at
 | --- | --- | --- |
 | [Metadata analysis](docs/jsonl-admission.md) | Validates bounded network metadata, applies three fixed core heuristics and records linked decisions in private SQLite | The audit excludes packet payloads. Source coverage and observation windows limit conclusions |
 | [Threat-feed refresh](docs/threat-feeds.md) | `megalodon feeds refresh` updates a labeled private watchlist from operator-chosen IP/CIDR, domain, hosts-file and JA3 feeds. `feeds status` reports freshness | Conditional fetches and last-good cache preserve available indicators. A match is an investigation lead |
+| [Slow-attack detection](docs/threat-detection.md) | `SEQUENTIAL_SCAN` (a random walk over first-contact outcomes), `SLOW_EXFILTRATION` (a CUSUM of upload bytes over an allowance), `DNS_TUNNEL_VOLUME` (with opt-in DNS names) add up evidence that window rules miss at slow paces. `LATERAL_NEW_EDGE` reports the first SSH, SMB, RDP or WinRM connection between two internal hosts after a day of learning, and `DIRECT_IP_CONNECT` (with DNS names) a connection to an address no visible DNS answer named. Hourly baselines add [`VOLUME_SPIKE`](docs/layered-activity-review.md). [Labelled synthetic receipts](docs/detector-accuracy-receipts.md#the-bundled-slow-attack-result) list each rule's misses and false alarms | Synthetic cases only; the receipts map where rules are blind, not operational accuracy. DNS-name rules stay off unless `dns_names` is enabled |
+| [Rhythm check](docs/rhythm-check.md) | `megalodon rhythm check` fits a comb to stored contact starts and reports jittered, gappy or slow beacons the interval rule misses (`BEACON_COMB`) and expected rhythms that went silent (`RHYTHM_SILENT`). The scheduler runs it hourly; `megalodon report` lists its findings and `--alert` sends each new one once | Read-only, last 72 hours of the audit store. A steady rhythm is not malicious by itself; list known services as expected rhythms |
 | [Log integrity](docs/log-integrity.md) | `megalodon logwatch baseline/check/accept` reviews system logs and journal files for deletion, truncation, replacement, changes to reviewed content or widened access | Reviewed content ranges and file metadata define coverage. Newly appended lines await review |
 | [Linux installation tester](docs/megalodon-tester.md) | Compare installed package bytes, replay synthetic scenarios and optionally verify the managed HUD, audit reader and saved Ollama response | Checks run locally. The explicit READY test leaves general AI analysis on hold |
 | [Self-test drill](docs/self-test-drill.md) | `megalodon drill --fixtures-only` exercises network metadata in memory and three temporary host fixtures. The standard drill adds SQLite audit verification and supported native watcher checks | The JSON report distinguishes passed, failed and skipped checks. Live sensor and alert-delivery acceptance require separate evidence |

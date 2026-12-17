@@ -30,6 +30,16 @@ def store():
     return source
 
 
+def test_mac_surface_keeps_update_review_in_finder_and_excludes_linux_tools(store):
+    html = sample_html(store, SINCE)
+    assert "Update MEGALODON</strong> in the Finder app" in html
+    assert "Homebrew tools already installed on this Mac" in html
+    assert "Live monitoring off" in html and "Check Mac software" in html
+    rendered = (html + MACOS_JS).casefold()
+    for name in ("linux", "nftables", "iptables", "systemd", "apt-get", "ubuntu-update", "pkexec"):
+        assert name not in rendered
+
+
 def test_counts_come_from_the_checked_store(store):
     store.ingestion_runs.return_value[0].update(detection_count=3, action_count=3)
     store.summary.return_value.update(detections=3, actions=3, high_or_critical=1)

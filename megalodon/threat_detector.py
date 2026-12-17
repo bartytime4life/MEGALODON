@@ -81,6 +81,7 @@ MAX_WALK_CONTACTS = 256
 # Subdomains of one domain one host is remembered to have queried, for DNS_TUNNEL_VOLUME.
 MAX_CARRIED_NAMES = 512
 MAX_DECOY_ADDRESSES = 256
+MAX_LATERAL_PORTS = 64
 MAX_DHCP_SERVERS = 16
 MAX_IPV6_ROUTERS = 16
 MAX_DNS_RESOLVERS = 16
@@ -142,6 +143,13 @@ def oast_service(name: str) -> str | None:
         if name.endswith("." + service):
             return service
     return None
+
+
+# Remote-administration services LATERAL_NEW_EDGE names; other listed ports read "remote administration".
+_LATERAL_SERVICES = {
+    22: "SSH", 135: "RPC endpoint mapper", 139: "NetBIOS session (SMB)", 445: "SMB", 3389: "RDP",
+    5900: "VNC", 5985: "WinRM", 5986: "WinRM over TLS",
+}
 
 
 def _connection_start(event: PacketEvent) -> bool:
@@ -208,6 +216,11 @@ class ThreatDetectionSettings:
     scan_walk_threshold: int = 8
     scan_walk_reply_seconds: int = 5
     scan_walk_idle_seconds: int = 21600
+    # LATERAL_NEW_EDGE: after a learning period, the first connection start from
+    # one internal host to another on a remote-administration port (SSH, RPC,
+    # SMB, RDP, VNC, WinRM) that this detector has not seen before.
+    lateral_learning_hours: int = 24
+    lateral_ports: tuple[int, ...] = (22, 135, 139, 445, 3389, 5900, 5985, 5986)
     beacon_min_intervals: int = 8
     beacon_min_interval_seconds: int = 5
     beacon_max_interval_seconds: int = 3600
@@ -230,6 +243,12 @@ class ThreatDetectionSettings:
     # an allowance per second, for tunnels paced below the churn window.
     dns_volume_allowance_bits: int = 2
     dns_volume_threshold_kib: int = 16
+    # DIRECT_IP_CONNECT (with dns_names): an internal host that uses visible DNS
+    # opens TCP to a public address no DNS answer seen here has named. Learning
+    # lasts this long after the first answer, for addresses looked up earlier;
+    # the host must have sent a DNS query within direct_ip_query_seconds.
+    direct_ip_learning_seconds: int = 3600
+    direct_ip_query_seconds: int = 3600
     # Opt-in: read TLS ClientHello JA3/JA4 fingerprints and server names (SNI)
     # from capture. Off by default: server names are a record of sites visited.
     tls_fingerprints: bool = False
@@ -262,6 +281,13 @@ class ThreatDetectionSettings:
 
     def __post_init__(self) -> None:
         self._validate_decoys()
+        ports = self.lateral_ports
+        if (not isinstance(ports, tuple) or len(ports) > MAX_LATERAL_PORTS
+                or any(isinstance(p, bool) or not isinstance(p, int) or not 1 <= p <= 65535 for p in ports)
+                or len(set(ports)) != len(ports)):
+            raise ValueError(
+                f"threat_detection.lateral_ports must be up to {MAX_LATERAL_PORTS} distinct ports 1-65535"
+            )
         servers = self.dhcp_servers
         if (not isinstance(servers, tuple) or len(servers) > MAX_DHCP_SERVERS
                 or not all(isinstance(s, str) for s in servers)):
@@ -315,6 +341,9 @@ class ThreatDetectionSettings:
             ("scan_walk_threshold", 3, 256),
             ("scan_walk_reply_seconds", 1, 60),
             ("scan_walk_idle_seconds", 300, 604800),
+            ("lateral_learning_hours", 1, 720),
+            ("direct_ip_learning_seconds", 60, 604800),
+            ("direct_ip_query_seconds", 60, 86400),
             ("beacon_min_intervals", 3, 256),
             ("beacon_min_interval_seconds", 1, 3600),
             ("beacon_max_interval_seconds", 1, 3600),
@@ -486,6 +515,7 @@ class ThreatDetector:
         self._fast_ports = fast_scan[1]
         self._decoy_ports = frozenset(self.settings.decoy_ports)
         self._decoy_addresses = frozenset(self.settings.decoy_addresses)
+        self._lateral_ports = frozenset(self.settings.lateral_ports)
         # rule-scoped state maps; every key is also tracked in one LRU.
         self.brute: dict[tuple[str, str, int], deque[int]] = {}
         self.sweep: dict[str, OrderedDict[str, int]] = {}
@@ -500,6 +530,15 @@ class ThreatDetector:
         self.walk_score: dict[str, tuple[int, int, int, int, int]] = {}
         # Address -> when the capture last saw it send TCP: whether its replies are visible.
         self.speakers: dict[str, int] = {}
+        # (source, destination, port) -> last connection start on a remote-administration port;
+        # source -> last such start it made; "since" -> when this detector began learning those edges.
+        self.edges: dict[tuple[str, str, int], int] = {}
+        self.admins: dict[str, int] = {}
+        self.lateral_clock: dict[str, int] = {}
+        # Address -> when a DNS answer last named it; host -> its last DNS query; "since"/"last" -> answers seen.
+        self.answered: dict[str, int] = {}
+        self.queriers: dict[str, int] = {}
+        self.answer_clock: dict[str, int] = {}
         self.beacon: dict[tuple[str, str, int], deque[int]] = {}
         self.churn: dict[tuple[str, str], OrderedDict[str, int]] = {}
         # (source, domain) -> subdomains seen lately; -> (bits above allowance, last time, run start, names).
@@ -526,7 +565,7 @@ class ThreatDetector:
             raise RuntimeError("cannot copy a threat detector with a pending preparation")
         clone = ThreatDetector.__new__(ThreatDetector)
         for name, value in self.__dict__.items():
-            if name in {"settings", "allowlist", "watchlist", "_decoy_ports", "_decoy_addresses",
+            if name in {"settings", "allowlist", "watchlist", "_decoy_ports", "_decoy_addresses", "_lateral_ports",
                         "_dhcp_servers", "_ipv6_routers", "_dns_resolvers"}:
                 setattr(clone, name, value)
             else:
@@ -554,7 +593,7 @@ class ThreatDetector:
                 dst = str(_canonical(event.dst_ip))
                 rules = [self._decoy, self._ioc, self._brute_force, self._host_sweep,
                          self._slow_scan, self._scan_walk, self._exfiltration, self._slow_exfiltration,
-                         self._beaconing]
+                         self._beaconing, self._lateral_edge]
                 if event.arp_opcode is not None:
                     # An ARP frame is not traffic between hosts: only binding
                     # checks, and decoys for ARP scans of unassigned addresses.
@@ -567,6 +606,8 @@ class ThreatDetector:
                     rules.append(self._ndp_spoofing)
                     if event.nd_type == 134:
                         rules.append(self._rogue_router)
+                if self.settings.dns_names:
+                    rules.append(self._direct_ip)
                 if self.settings.dns_names and event.dns_query_name:
                     rules += [self._domain_ioc, self._generated_domain, self._dns_churn, self._dns_volume,
                               self._oast_lookup]
@@ -956,6 +997,98 @@ class ThreatDetector:
                 "distinct_hosts": hosts,
                 "span_seconds": span,
                 "reply_window_seconds": self.settings.scan_walk_reply_seconds,
+            },
+        )
+
+    def _lateral_edge(self, event, src, dst, now, journal, touched):
+        """A first-ever internal-to-internal connection start on a remote-administration port, after learning."""
+        port = event.dst_port
+        if (port not in self._lateral_ports or src == dst or not _connection_start(event)
+                or not is_internal(src) or not is_internal(dst)):
+            return None
+        if dst in self._decoy_addresses or port in self._decoy_ports:
+            return None     # DECOY_TOUCH reports a tripwire
+        since = self.lateral_clock.get("since")
+        if since is None:
+            journal.set_item(self.lateral_clock, "since", now)
+            since = now
+        key = (src, dst, port)
+        known = key in self.edges
+        admin = self.admins.get(src)
+        touched.append(("edge", key))
+        touched.append(("admin", src))
+        journal.set_item(self.edges, key, max(now, self.edges.get(key, now)))
+        journal.set_item(self.admins, src, max(now, admin if admin is not None else now))
+        if known or now - since < self.settings.lateral_learning_hours * 3600 * _US:
+            return None
+        emit_key = ("LATERAL_NEW_EDGE", key)
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        # A host that already opened admin connections (a jump box, an admin's laptop) reaching a new peer is
+        # less surprising than a host that never did.
+        seasoned = admin is not None
+        service = _LATERAL_SERVICES.get(port, "remote administration")
+        return self._result(
+            event, "LATERAL_NEW_EDGE", src,
+            f"internal {src} opened {service} (TCP {port}) to internal {dst} for the first time since this "
+            f"detector began learning {(now - since) // (3600 * _US)} hours ago"
+            + ("" if seasoned else f"; {src} had made no admin-port connection before"),
+            {
+                "new_edges": 1,
+                "service": service,
+                "learning_hours": self.settings.lateral_learning_hours,
+                "hours_observed": (now - since) // (3600 * _US),
+                "source_had_admin_connections": seasoned,
+                "tracked_edges": len(self.edges),
+            },
+            severity=None if not seasoned else "LOW",
+        )
+
+    def _direct_ip(self, event, src, dst, now, journal, touched):
+        """An internal host that uses visible DNS opens TCP to a public address no seen answer named."""
+        settings = self.settings
+        if event.dns_answers:
+            # A response: learn every address it names. The answer clock says DNS is visible here.
+            for address in event.dns_answers:
+                canonical = str(_canonical(address))
+                touched.append(("answered", canonical))
+                journal.set_item(self.answered, canonical, max(now, self.answered.get(canonical, now)))
+            if "since" not in self.answer_clock:
+                journal.set_item(self.answer_clock, "since", now)
+            journal.set_item(self.answer_clock, "last", max(now, self.answer_clock.get("last", now)))
+            return None
+        if event.dns_query_name:
+            touched.append(("querier", src))
+            journal.set_item(self.queriers, src, max(now, self.queriers.get(src, now)))
+            return None
+        if (event.dst_port is None or not _connection_start(event) or not event.tcp_flags
+                or not is_internal(src) or not is_public(dst)):
+            return None     # a flow record carries no start to judge, and the rule needs one
+        since, last = self.answer_clock.get("since"), self.answer_clock.get("last")
+        queried = self.queriers.get(src)
+        window = settings.direct_ip_query_seconds * _US
+        if (since is None or now - since < settings.direct_ip_learning_seconds * _US
+                or now - last > window or queried is None or now - queried > window):
+            return None     # still learning, DNS not visible lately, or this host's lookups are not seen
+        if dst in self.answered:
+            return None
+        if dst in self._dns_resolvers or public_resolvers.provider_for_address(dst) is not None:
+            return None     # DNS over TLS or HTTPS to a resolver: DNS_BYPASS's question
+        emit_key = ("DIRECT_IP_CONNECT", (src, dst))
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        return self._result(
+            event, "DIRECT_IP_CONNECT", dst,
+            f"internal {src} opened TCP port {event.dst_port} to public {dst}, an address no DNS answer seen "
+            f"here named, although {src} looked names up through visible DNS",
+            {
+                "connections": 1,
+                "port": event.dst_port,
+                "learning_seconds": settings.direct_ip_learning_seconds,
+                "seconds_since_source_query": (now - queried) // _US,
+                "answered_addresses_tracked": len(self.answered),
             },
         )
 
@@ -1477,7 +1610,8 @@ class ThreatDetector:
 
     _STATE_MAPS: ClassVar[dict] = {"brute": "brute", "sweep": "sweep", "slow": "slow", "exfil": "exfil", "beacon": "beacon",
                    "churn": "churn", "arp": "arp", "nd": "nd", "trickle": "trickle", "walk": "walk",
-                   "speaker": "speakers", "carried": "carried"}
+                   "speaker": "speakers", "carried": "carried", "edge": "edges", "admin": "admins",
+                   "answered": "answered", "querier": "queriers"}
 
     def _touch(self, item: tuple[str, Any]) -> None:
         lru = self.lru
@@ -1498,7 +1632,8 @@ class ThreatDetector:
 
     def state_size(self) -> int:
         return (len(self.brute) + len(self.sweep) + len(self.slow) + len(self.exfil) + len(self.beacon)
-                + len(self.churn) + len(self.trickle) + len(self.walk) + len(self.speakers) + len(self.carried) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
+                + len(self.churn) + len(self.trickle) + len(self.walk) + len(self.speakers) + len(self.carried)
+                + len(self.edges) + len(self.admins) + len(self.answered) + len(self.queriers) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
                 + len(self.last_emitted))
 
 
@@ -1535,7 +1670,7 @@ def registry_document() -> dict[str, object]:
         "default_settings": {
             k: v for k, v in settings.__dict__.items()
             if k not in {"watchlist_path", "watchlist_severity", "decoy_ports", "decoy_addresses",
-                         "dhcp_servers"}
+                         "dhcp_servers", "lateral_ports"}
             and not isinstance(v, tuple)
         },
         "auth_services": {str(port): name for port, name in sorted(AUTH_SERVICES.items())},

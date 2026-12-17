@@ -13,12 +13,26 @@ nothing.
 
 ```bash
 megalodon rhythm check                                     # the audit store, last 72 hours
-megalodon rhythm check --hours 168 --expected ~/.config/megalodon/rhythms.txt --html /tmp/rhythms.html
+megalodon rhythm check --hours 168 --expected ~/.config/megalodon/expected-rhythms.txt --html /tmp/rhythms.html
 megalodon rhythm check --input conn.log                    # a Zeek conn.log (TSV or JSON)
 megalodon rhythm check --input starts.jsonl --as-of 2026-12-17T09:00:00Z
 ```
 
 Exit codes: 1 when there are findings, 0 when there are none, 2 on an error.
+
+## Scheduled runs
+
+`megalodon schedule` installs an hourly `rhythm check --alert` (at minute 53)
+over the audit store's last 72 hours. Each run's result is kept for
+`megalodon report`, under **Steady call-home rhythms**, and lists every
+current finding. `--alert` sends only findings the previous kept run did not
+have, keyed by rule, source, destination and port, so a beacon that persists
+for days is sent once. A run whose alert could not be sent exits 2, and its
+findings count as new again next time. A check of `--input` files or at
+another `--as-of` time is not kept and alerts every finding.
+
+Without `--expected`, the check reads `~/.config/megalodon/expected-rhythms.txt`
+when that file exists.
 
 ## The idea
 

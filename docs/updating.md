@@ -1,10 +1,10 @@
 # Updating MEGALODON: which copy you have
 
-**Comparing a new guide with an older HUD?** The [source checks](current-state.md#december-16-status-and-evidence) cover `6ea337f4`. The quick install commands select `753ec1ab`. Record the active release before and after maintenance, then [check the installed desktop](workstation-validation.md).
+**Comparing a new guide with an older HUD?** The [source checks](current-state.md#december-16-status-and-evidence) cover `6ea337f4`. The quick install commands select `93441c30` (December 17). Record the active release before and after maintenance, then [check the installed desktop](workstation-validation.md).
 
 **Choose the target first** · [Linux desktop](#linux-application-only) · [Windows core](#windows-core-evaluation) · [Mac core](#macos-core-evaluation) · [Companion software](software-downloads.md#choose-a-setup-route)
 
-On a Mac, start with the [guided launcher](source-evaluation-setup.md) from a fresh reviewed checkout. If Terminal reported `/include`, stop and check your working directory. Leave existing environments intact. Avoid pasting lines with trailing comments into interactive zsh.
+On a Mac, choose [Update MEGALODON in the Finder app](#macos-core-evaluation). For first setup, start with the [guided launcher](source-evaluation-setup.md) from a fresh reviewed checkout. If Terminal reported `/include`, stop and check your working directory. Leave existing environments intact. Avoid pasting lines with trailing comments into interactive zsh.
 
 The app you open, a checkout you develop in, and a scheduled job can each run a different revision. Identify the copy you intend to change first.
 
@@ -74,8 +74,8 @@ copies are found, identify the intended one before changing anything.
 
 The installed manager's help establishes which commands that particular build
 supports. A `maintenance` invalid-choice error means its manager predates that
-command, not that the application is missing. The package version may still be
-`0.1.0` across many different development builds. Recent status output includes
+command, not that the application is missing. Every development build before
+December 17 reports `0.1.0`; later source reports `0.2.0`. Recent status output includes
 the recorded selected release ID (also `selected_release` in `status --json`);
 it is not a Git commit attestation or proof that a running HUD has reloaded.
 
@@ -225,8 +225,24 @@ firewall change or native updater is provided.
 
 ### macOS core evaluation
 
-If you use the [local Finder app](source-evaluation-setup.md#set-up-the-local-mac-app),
-quit it and run `Setup-MEGALODON-Mac.command` in the new reviewed checkout.
+**In the Finder app** · Stop the sample and wait for any tool check to finish.
+Choose **Update MEGALODON…** beside the app name.
+
+1. Choose **Check all** for the app and installed Homebrew tools, or **App only** to leave Homebrew alone. The first option refreshes Homebrew metadata and can update Homebrew itself.
+2. Review the current and offered Git revisions, open the commit link if needed, and check the package list. **Install update** approves that plan. **Cancel** leaves the application and listed formulas alone. An unanswered review expires after five minutes.
+3. Watch progress in the window. A changed revision or package list stops the affected operation. The app requires the same successful GitHub main test and wheel checks as the desktop updater. It builds a fresh environment under `~/MEGALODON-Evaluations`, checks the CLI, builds the app, verifies its local signature and runs the launcher self-test.
+4. Choose **Open new app** or **Show in Finder**. Keep the old folder as a fallback. Check your sample before changing the Dock shortcut.
+
+The Mac tool list covers installed, outdated, unpinned Homebrew formulas for ClamAV,
+AIDE, YARA, Lynis, Zeek, Suricata, Wireshark (TShark), SQLite and Git.
+Missing or unsupported tools are skipped. A current app can still have tool upgrades.
+Dependencies can change. A tool failure may leave a complete new app and partially
+updated packages. Check the result in Homebrew before retrying. The updater does
+not handle casks, models, system software, services or private signatures.
+
+**Earlier app or archive** · The button needs a [local Finder app](source-evaluation-setup.md#set-up-the-local-mac-app)
+built from a Git checkout that includes the updater. For the first upgrade,
+quit the old app and run `Setup-MEGALODON-Mac.command` in a fresh reviewed Git checkout.
 Keep each app with its original environment. Update the Dock shortcut after
 testing the replacement. Review the new source before using
 [Prepare ClamAV and AIDE](macos-install-readiness.md#prepare-clamav-and-aide)
@@ -262,8 +278,7 @@ directory and preserve existing environments. For a working installation,
 run `./Open-MEGALODON-Evaluation.command` from its original checkout.
 
 Keep the old environment and evidence until the new synthetic core passes the
-[macOS evaluation contract](macos-core-acceptance.md). No notarized app or
-native updater is provided. Intel and Apple Silicon require separate evidence.
+[macOS evaluation contract](macos-core-acceptance.md). The Finder app is locally signed and has no notarized release or background updater. Intel and Apple Silicon require separate evidence.
 
 ## The copies
 

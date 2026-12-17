@@ -94,7 +94,7 @@ def sample_html(store: DashboardReader, since: datetime) -> str:
       <h1 id="mac-sample-title">Synthetic sample</h1>
       <p>These totals cover generated events in this session only. Your files and live traffic are outside the sample.</p>
       {receipt}
-      <p>Live sensors and managed history require the Linux HUD.
+      <p>The Mac sample does not collect live data or keep a permanent history.
       To remove the sample, choose <b>Stop sample</b> in the app or press <kbd>Control+C</kbd> in Terminal.</p>
     </section>
     <section id="workspace-setup" aria-label="Mac app setup">

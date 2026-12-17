@@ -355,3 +355,14 @@ def test_ubuntu_changed_selection_stops_before_build(ubuntu, desktop, github, mo
     _answers(monkeypatch, "y", "y")
     assert maintenance.run_interactive("ubuntu") == 2
     assert ubuntu == ["lock", "unlock"]
+
+
+def test_mac_uses_same_main_and_package_gate_without_install_date(github):
+    assert maintenance._tested_main() == SHA
+    assert not github[2]
+
+
+def test_mac_refuses_failed_wheel_without_install_date(github):
+    github[1][1]["conclusion"] = "failure"
+    with pytest.raises(local_install.InstallError, match="wheel-smoke"):
+        maintenance._tested_main()

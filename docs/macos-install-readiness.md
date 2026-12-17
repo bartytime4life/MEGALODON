@@ -5,6 +5,10 @@ Silicon and Intel are separate targets. See [installation](../INSTALL.md),
 [macOS acceptance](macos-core-acceptance.md), [update](updating.md#macos-core-evaluation)
 and [removal](../UNINSTALL.md#macos-core-evaluation).
 
+To maintain an existing Git installation, choose [**Update MEGALODON… → Check all**](updating.md#macos-core-evaluation)
+in the Finder window. Only eligible installed Mac formulas appear in the upgrade list.
+Use **Prepare ClamAV & AIDE** separately for private files.
+
 ## Which apps do I need?
 
 **For the Mac core, use one native Python installation with SQLite and venv.**

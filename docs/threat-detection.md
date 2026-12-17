@@ -14,11 +14,13 @@ adds the five detections a defender most often expects from a network sensor:
 | `DATA_EXFILTRATION` | an internal host sends ≥ 100 MiB of reported bytes to **one public address** within 300 s | HIGH | destination | T1041, T1048 |
 | `SLOW_EXFILTRATION` | an internal host's upload to **one public address** stays above 128 KiB/s until 512 MiB of excess adds up, at any pace (CUSUM) | MEDIUM | destination | T1041, T1048 |
 | `BEACONING` | 9 consecutive connection starts (8 intervals) from an internal host to one public `address:port` at a near-constant interval (≤ 10 % deviation from the median, 5 s – 3600 s) | MEDIUM | destination | T1071, T1573 |
+| `LATERAL_NEW_EDGE` | after 24 hours of learning, an internal host starts its first connection to another internal host on a remote-administration port (SSH, RPC, SMB, RDP, VNC, WinRM) | MEDIUM (LOW from a host that already made admin connections) | source | T1021 |
 | `DECOY_TOUCH` | anything contacts a configured **decoy port** or **unassigned decoy address** | CRITICAL | source | T1046, T1018 |
 | `IOC_MATCH` | the source or destination matches an operator-supplied **local watchlist** indicator (an address, or with `dns_names` a looked-up domain) | HIGH (configurable) | matched address, or the querying host | T1071 |
 | `DGA_DOMAIN` | *(opt-in `dns_names`)* a looked-up domain has two or more machine-generated spelling signals | MEDIUM | querying host | T1568.002 |
 | `DNS_TUNNEL_CHURN` | *(opt-in `dns_names`)* one host queries 30 distinct subdomains of one domain within 60 s | HIGH | querying host | T1071.004, T1048.003 |
 | `DNS_TUNNEL_VOLUME` | *(opt-in `dns_names`)* one host's new subdomains of one domain could carry 16 KiB above 2 bits/s, at any pace (CUSUM of name entropy) | HIGH | querying host | T1071.004, T1048.003 |
+| `DIRECT_IP_CONNECT` | *(opt-in `dns_names`)* after an hour of learning, an internal host that sends visible DNS queries opens TCP to a public address no DNS answer seen here named | LOW | the unnamed address | T1071 |
 | `TLS_WITHOUT_SNI` | *(opt-in `tls_fingerprints`)* an internal host opens TLS directly to a public address without a server name | LOW | the bare server | T1573, T1071.001 |
 | `ARP_SPOOFING` | *(opt-in `lan_integrity`)* an IPv4 address claimed by a different hardware address soon after another | HIGH | source | T1557.002 |
 | `ROGUE_DHCP` | *(opt-in `lan_integrity`)* a DHCP or DHCPv6 reply from a server outside the expected set | HIGH | source | T1557.003 |
@@ -38,9 +40,11 @@ Findings view shows next to the finding:
 * `DATA_EXFILTRATION` — cloud backup, file sync, video calls, large uploads.
 * `SLOW_EXFILTRATION` — cloud backup, photo and file sync, long video calls, large uploads.
 * `BEACONING` — update checks, telemetry, keep-alives, monitoring agents.
+* `LATERAL_NEW_EDGE` — a new computer, an administrator's new task, backup or management agents, and every pair after a restart of this detector (what it learned is kept in memory only).
 * `DECOY_TOUCH` — a misconfigured client, a stale DNS or ARP entry, or your own test.
 * `IOC_MATCH` — stale indicators, shared hosting, reassigned addresses.
 * `DNS_TUNNEL_VOLUME` — telemetry, anti-spam and anti-malware lookups that encode data in subdomains.
+* `DIRECT_IP_CONNECT` — browsers and apps using DNS over HTTPS, peer-to-peer and game clients, VPNs, apps with built-in addresses, and names looked up before capture began.
 * `DNS_BYPASS` — browsers with secure DNS turned on, VPN clients, phones and smart TVs with built-in resolvers.
 * `OAST_CALLBACK` — your own authorized scanner's out-of-band checks (nuclei, ARTEX), and security tools run on the host itself.
 
@@ -177,6 +181,8 @@ dns_churn_window_seconds = 60
 dns_churn_distinct_subdomains = 30
 dns_volume_allowance_bits = 2        # per second, 0 to 1048576
 dns_volume_threshold_kib = 16        # 1 to 65536
+direct_ip_learning_seconds = 3600    # 60 to 604800
+direct_ip_query_seconds = 3600       # 60 to 86400
 ```
 
 When enabled:
@@ -234,6 +240,24 @@ When enabled:
   callback server, Burp Collaborator and any other service are not matched;
   the list is fixed in code. The same name usually also reads as generated, so
   `DGA_DOMAIN` may fire beside it.
+* **`DIRECT_IP_CONNECT`** looks for a host that skips DNS. Implants often
+  call a hard-coded address; ordinary software usually looks a name up first.
+  `megalodon run --source scapy` and JSONL input (`dns_answers`) report the
+  A and AAAA addresses in each DNS response (at most 32 per response, never
+  stored), and the detector remembers every address they named. After
+  `direct_ip_learning_seconds` (an hour) from the first answer, a TCP
+  connection start from an internal host to a public address no answer named
+  is reported as LOW, once per host and address per cooldown. It stays quiet
+  when no answer has been seen within `direct_ip_query_seconds` (an hour), so
+  a network whose DNS has moved to an encrypted path is not flooded, and for
+  a host that has not sent a visible query in that time. Connections to the
+  configured `dns_resolvers` and to well-known public resolvers are left to
+  `DNS_BYPASS`. Look-alikes are common: browsers and apps that resolve
+  through DNS over HTTPS while the same host also uses plain DNS, peer-to-peer
+  and game clients, VPNs, apps with built-in addresses, and answers cached
+  before capture or learning began. Answers share `max_tracked_keys`, so an
+  address forgotten there reads as unnamed. The HUD's TShark capture does not
+  read answers yet, so the rule is quiet there.
 * **Domain watchlist entries** (for example `evil.example`) match the name
   and every subdomain. A bare TLD is refused. `import-stix` converts
   `[domain-name:value = '…']` patterns too.
@@ -495,6 +519,33 @@ transfer already reported by `DATA_EXFILTRATION` is not reported again.
 Uploads that run for hours (backups, sync, long video calls) look the same:
 allow-list a backup destination you trust, or raise the allowance.
 
+## First admin connections between internal hosts
+
+Once an attacker holds one machine, the next one is usually reached over a
+remote-administration service: SSH, SMB and RPC, RDP, VNC or WinRM (ATT&CK
+T1021). On a home or small-office network the pairs of internal hosts that
+use those services are few and stable, so a pair never seen before is worth a
+look.
+
+**`LATERAL_NEW_EDGE`** remembers each (source, destination, port) for which
+it has seen a TCP connection start (`SYN` without `ACK`, or a flow record)
+between two internal addresses on one of `lateral_ports`
+(22, 135, 139, 445, 3389, 5900, 5985, 5986 by default). Learning starts with
+the first such connection and lasts `lateral_learning_hours` (24). After that,
+a pair not seen before is reported once, and is then known. A source that had
+already made admin connections (a jump box, an administrator's laptop) gets
+LOW instead of MEDIUM, because a new peer for it is less surprising than a
+host that never made one.
+
+Limits: what it learned is kept in memory only, shares `max_tracked_keys`
+with every other rule and starts again when the service restarts, so a pair
+that was forgotten, or that is used less often than once per restart, is
+reported again. A connection start does not show that a login succeeded, and
+traffic that never crosses the capture point (two hosts on the same switch,
+seen from a router port) is not seen. Decoy addresses and ports are left to
+`DECOY_TOUCH`. Admin services on other ports can be listed in
+`lateral_ports`.
+
 ## Atomicity and bounds
 
 The layer uses the same staged `prepare → commit / rollback` protocol as the core
@@ -531,6 +582,8 @@ slow_exfiltration_threshold_mib = 512
 scan_walk_threshold = 8              # net failed first contacts, 3 to 256
 scan_walk_reply_seconds = 5          # 1 to 60
 scan_walk_idle_seconds = 21600       # 300 to 604800
+lateral_learning_hours = 24          # 1 to 720
+lateral_ports = [22, 135, 139, 445, 3389, 5900, 5985, 5986]  # up to 64
 beacon_min_intervals = 8
 beacon_min_interval_seconds = 5
 beacon_max_interval_seconds = 3600

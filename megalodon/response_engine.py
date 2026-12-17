@@ -494,7 +494,7 @@ actions = ["notify"]
 
 [[response.playbook]]
 name = "attacker-at-the-door"
-rules = ["BRUTE_FORCE", "HOST_SWEEP", "DECOY_TOUCH", "SYN_FLOOD", "PORT_SCAN", "SLOW_SCAN", "SEQUENTIAL_SCAN", "AUTH_FAILURE_BURST",
+rules = ["BRUTE_FORCE", "HOST_SWEEP", "LATERAL_NEW_EDGE", "DECOY_TOUCH", "SYN_FLOOD", "PORT_SCAN", "SLOW_SCAN", "SEQUENTIAL_SCAN", "AUTH_FAILURE_BURST",
          "PASSWORD_SPRAY", "WEB_PATH_SCAN", "WEB_PARAM_SCAN", "WEB_ID_WALK", "AI_SURFACE_PROBE"]
 min_severity = "HIGH"
 actions = ["block_address", "notify"]
@@ -503,7 +503,7 @@ block_minutes = 30
 [[response.playbook]]
 name = "command-and-control-or-exfiltration"
 rules = ["BEACONING", "DATA_EXFILTRATION", "IOC_MATCH", "DGA_DOMAIN", "DNS_TUNNELING", "DNS_TUNNEL_CHURN",
-         "OAST_CALLBACK", "SLOW_EXFILTRATION", "DNS_TUNNEL_VOLUME"]
+         "OAST_CALLBACK", "SLOW_EXFILTRATION", "DNS_TUNNEL_VOLUME", "DIRECT_IP_CONNECT"]
 min_severity = "HIGH"
 # Act only when a second, independent source agrees, such as a host finding about the same address.
 require_corroboration = true

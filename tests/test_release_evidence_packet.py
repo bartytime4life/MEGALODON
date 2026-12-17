@@ -474,7 +474,9 @@ def test_canonical_sbom_profile_matches_current_package_metadata():
     assert project["name"] == tool.PACKAGE_NAME
     assert project["license"] == tool.DISTRIBUTION_LICENSE
     assert project["dependencies"] == []
-    assert namespace["__version__"] == VERSION
+    # The packet fixtures stay at the 0.1.0 they were recorded with; the package itself has moved on.
+    assert tool.VERSION.fullmatch(namespace["__version__"]) and tool.VERSION.fullmatch(VERSION)
+    assert tuple(map(int, namespace["__version__"].split("."))) >= tuple(map(int, VERSION.split(".")))
 
 
 def test_unrecognized_license_profiles_are_refused(tmp_path):

@@ -30,6 +30,7 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 | [Preview a missing packet summary on Linux](rollup-preview.md) | `docs/rollup-preview.md` |
 | [Parser fuzzing: hostile files must not end a check](parser-fuzzing.md) | `docs/parser-fuzzing.md` |
 | [Release provenance: signed proof of where a release came from](release-provenance.md) | `docs/release-provenance.md` |
+| [MEGALODON 0.2.0 release notes](release-notes-v0.2.0.md) | `docs/release-notes-v0.2.0.md` |
 
 ## December 16 additions
 

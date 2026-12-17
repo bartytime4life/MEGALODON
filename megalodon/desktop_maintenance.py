@@ -100,7 +100,11 @@ def _github(path: str) -> dict:
     raise local_install.InstallError("Unexpected GitHub response. No update selected.")
 
 
-def _tested_main(installed_at: object) -> str | None:
+# The checkout-bound Mac app compares Git identities, not installation dates.
+_NO_INSTALL_DATE = object()
+
+
+def _tested_main(installed_at: object = _NO_INSTALL_DATE) -> str | None:
     """Offer only the current main tip with a successful push run and both jobs."""
     execution_boundary.require_effects_allowed()
     commit = _github("git/ref/heads/main").get("object")
@@ -127,9 +131,12 @@ def _tested_main(installed_at: object) -> str | None:
     created = run.get("created_at")
     try:
         fmt = "%Y-%m-%dT%H:%M:%SZ"
-        if not isinstance(created, str) or not isinstance(installed_at, str):
+        if not isinstance(created, str):
             raise ValueError
-        if datetime.strptime(created, fmt) <= datetime.strptime(installed_at, fmt):
+        started = datetime.strptime(created, fmt)
+        if installed_at is not _NO_INSTALL_DATE and not isinstance(installed_at, str):
+            raise ValueError
+        if isinstance(installed_at, str) and started <= datetime.strptime(installed_at, fmt):
             print("No newer main CI run since installation. Use a reviewed SHA to select another revision.")
             return None
     except (TypeError, ValueError) as exc:

@@ -14,11 +14,11 @@ and [main at `56a24439`](https://github.com/bartytime4life/MEGALODON/tree/56a244
 If you followed the December 16 review below, the two later additions are
 the offline [three-review comparison](local-ai-first-value.md#compare-three-supplied-reviews-offline)
 and the [Ubuntu update center](updating.md#ubuntu-update-center).
-The setup blocks still select `753ec1ab`. [Identify your copy](updating.md)
+The setup blocks now select `93441c30`, the merge of #1603 ([0.2.0 release notes](release-notes-v0.2.0.md)). [Identify your copy](updating.md)
 before comparing it with a newer checkout.
 
-**Mac evaluation under review.** [PR #1603](https://github.com/bartytime4life/MEGALODON/pull/1603)
-includes the original Mac work from [closed PR #1596](https://github.com/bartytime4life/MEGALODON/pull/1596).
+**Mac evaluation.** [PR #1603](https://github.com/bartytime4life/MEGALODON/pull/1603),
+merged December 17 as `93441c30`, includes the original Mac work from [closed PR #1596](https://github.com/bartytime4life/MEGALODON/pull/1596).
 It adds a [Finder launcher](source-evaluation-setup.md#set-up-the-local-mac-app),
 a private, signed-in sample with its own loopback port, cancellable version
 checks and a grouped install command for selected missing Homebrew tools.

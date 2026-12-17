@@ -155,6 +155,8 @@ not substitutes for authentication. Repeated JSON keys, untyped/unknown tools or
 bodies and ambiguous or overlong lengths fail closed. Default HUD observations
 and guides still work without a token.
 
+The Mac Finder launcher starts maintenance only from its own private checkout while the sample and tool checks are idle. The signed-in sample has no update endpoint. The operator selects the scope, then approves a fixed Git revision and optional Mac formula list. A metadata refresh can update Homebrew. Formula updates can affect dependencies outside the checkout. The replacement app has a local ad hoc signature, which does not authenticate its publisher. Native acceptance and private AIDE baseline review remain separate.
+
 The Ubuntu update button uses the same token and exact-origin support-app
 gate to request a fixed GNOME Terminal invocation of the installed manager.
 The launch has no update authority. No command arguments, revision, password

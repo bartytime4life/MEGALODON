@@ -1,6 +1,6 @@
 # Detector accuracy receipts
 
-**Status: synthetic harness with one bundled corpus.** This adds the tool that
+**Status: synthetic harness with two bundled corpora.** This adds the tool that
 issue [#1418](https://github.com/bartytime4life/MEGALODON/issues/1418) asks for
 and a first synthetic receipt. It does not supply the representative,
 owner-authorized corpus that coverage row DE-06 still needs, so DE-06 stays
@@ -27,7 +27,15 @@ starts capture, writes the database or takes a host action.
 
 ## What one receipt says
 
-For each of the three fixed rules (`SYN_FLOOD`, `PORT_SCAN`, `DNS_TUNNELING`):
+The three fixed core rules (`SYN_FLOOD`, `PORT_SCAN`, `DNS_TUNNELING`) are always scored. A corpus
+may also label nine threat-detector rules: `SEQUENTIAL_SCAN`, `SLOW_SCAN`, `DATA_EXFILTRATION`,
+`SLOW_EXFILTRATION`, `BEACONING`, `DNS_TUNNEL_CHURN`, `DNS_TUNNEL_VOLUME`, `LATERAL_NEW_EDGE` and
+`DIRECT_IP_CONNECT`. Each one is scored only
+when at least one case labels it, so a corpus written for the core rules gives the same receipt as
+before. Other threat rules depend on watchlists, decoys or LAN frames that a metadata corpus does
+not carry, and are refused as labels (`INVALID_LABELS`).
+
+For each scored rule:
 
 * **True positives, false positives, false negatives and true negatives**, counted over
   cases. A case is one file of event metadata replayed through a fresh detector. A rule
@@ -84,9 +92,40 @@ things worth acting on: per-source windows miss distributed and slow activity; a
 can look like a flood; and query length alone mislabels long legitimate names while missing
 tunnels that use short ones.
 
+## The bundled slow-attack result
+
+`--bundled labelled-slow-v1` replays 25 cases written for the slow-attack, beacon, lateral
+movement and direct-address rules (`tools/build_slow_corpus.py`). Threat rules run with shipped defaults except that
+DNS name review (`dns_names`) is turned on and `LATERAL_NEW_EDGE` learns for one hour instead of
+24, and the receipt records every threat setting it used under
+`effective_threat_settings`.
+
+| Rule | TP | FP | FN | TN | Misclassified cases |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `SEQUENTIAL_SCAN` | 3 | 0 | 1 | 2 | a scan whose target is never seen answering |
+| `SLOW_SCAN` | 1 | 0 | 2 | 3 | 12 ports in 12 minutes; 20 dropped probes |
+| `PORT_SCAN` | 0 | 0 | 3 | 3 | every paced scan |
+| `DATA_EXFILTRATION` | 1 | 0 | 2 | 2 | 1 GiB in an hour; 1 GiB in three hours |
+| `SLOW_EXFILTRATION` | 1 | 0 | 1 | 3 | 1 GiB in three hours, under the 128 KiB/s allowance |
+| `BEACONING` | 1 | 0 | 2 | 1 | a beacon with 25% jitter; a two-hour beacon |
+| `DNS_TUNNEL_CHURN` | 1 | 1 | 1 | 1 | one busy page load (35 names in 20 s); a slow tunnel |
+| `DNS_TUNNEL_VOLUME` | 1 | 0 | 1 | 2 | a fast tunnel of 40 short names |
+| `DNS_TUNNELING` | 1 | 0 | 1 | 2 | the same fast tunnel of short names |
+| `LATERAL_NEW_EDGE` | 2 | 0 | 0 | 2 | none; these four cases only check the rule's basic contract |
+| `DIRECT_IP_CONNECT` | 1 | 0 | 0 | 1 | none; two cases check the basic contract, without DNS over HTTPS look-alikes |
+
+3,176 rows read and replayed. Capture loss: not recorded. `SYN_FLOOD` has no labels here.
+
+Read this as a map too. The slow rules catch what the window rules miss (a scan paced at one port
+a minute, 1 GiB uploaded over an hour, a tunnel at one name every 10 seconds), and each still has a
+written limit: the walk cannot count probes to a host it never hears from, the upload allowance
+hides anything slower, a busy page looks like DNS churn, and `BEACONING` needs a fixed rhythm under
+an hour. The offline [rhythm check](rhythm-check.md) is aimed at the jittered and long-period beacons,
+but it reads the store, not a corpus, so it is not scored here.
+
 ## Labelling your own corpus
 
-A corpus is a directory with `manifest.json` and one `.jsonl` file per case, each line one
+A corpus is a directory with `manifest.json` and one `.jsonl` (or bzip2 `.jsonl.bz2`) file per case, each line one
 event in the [JSONL admission](jsonl-admission.md) format. The manifest
 (`megalodon-labelled-corpus-v1`) must state:
 
@@ -98,14 +137,18 @@ event in the [JSONL admission](jsonl-admission.md) format. The manifest
   [Public dataset cases](public-dataset-cases.md) builds one from a packet capture;
 * `population` and `labelling_rules`: what the cases represent and how labels were decided;
 * `labeller`, `detector_profile`, `detector_clock` and `capture_loss`;
+* optionally `threat_profile`: overrides of the threat detector's numeric and on/off settings
+  (for example `{"dns_names": true}`), refused with `INVALID_THREAT_PROFILE` for any other field
+  or type. Without it the threat rules run with shipped defaults, so the DNS-name rules can only miss;
 * per case: `id`, `file`, `sha256`, `records` and `labels` (`positive`, `negative` or
   `indeterminate` per rule; a rule left out is unlabelled).
 
 Freeze the directory before running: any changed byte is refused with
-`CASE_DIGEST_MISMATCH`. Two cases with identical bytes are refused with
+`CASE_DIGEST_MISMATCH`. A compressed case's `sha256` covers its uncompressed JSONL, and a damaged
+stream, trailing data or an expansion past 8 MiB is refused with `CASE_UNREADABLE`. Two cases with identical bytes are refused with
 `DUPLICATE_CASE_CONTENT`, because one observation would be counted twice. Label before replaying, and keep private captures out of the
-repository. `tools/build_labelled_corpus.py` shows a complete example and rebuilds the bundled
-corpus deterministically (`--check` verifies it).
+repository. `tools/build_labelled_corpus.py` and `tools/build_slow_corpus.py` show complete
+examples and rebuild the bundled corpora deterministically (`--check` verifies them).
 
 ## What remains open for DE-06
 

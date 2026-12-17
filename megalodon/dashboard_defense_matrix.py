@@ -33,6 +33,8 @@ CASES = {
     "SEQUENTIAL_SCAN": "slow_attacks.py::test_a_paced_scan_of_refused_ports_is_a_sequential_scan",
     "SLOW_EXFILTRATION": "slow_attacks.py::test_a_steady_upload_under_the_window_rule_adds_up",
     "DNS_TUNNEL_VOLUME": "slow_attacks.py::test_a_slow_dns_tunnel_adds_up_what_its_names_carry",
+    "LATERAL_NEW_EDGE": "lateral_edge.py::test_a_first_admin_connection_after_learning_is_reported",
+    "DIRECT_IP_CONNECT": "direct_ip.py::test_a_connection_to_an_address_no_answer_named_is_reported",
 }
 
 
@@ -63,8 +65,8 @@ def _references(root):
         return None
 
 
-ARCHIVE_REVISION = "53d94a55575e95e6f363e7d526eee4af87c2c5a7"
-ARCHIVE_SHA256 = "d2a696ff1a07111fc375135a1b77fb927cb58386cfa62e21ba7c9e9e67fd18a2"
+ARCHIVE_REVISION = "ea6d4b63e215aadb6faa36257368bee152b2ed48"
+ARCHIVE_SHA256 = "3400436ee4b3e653d2bbbab59d9323a81ac2d5bc60629bfa5274ed1be26cde1b"
 
 
 def _archive_available():
