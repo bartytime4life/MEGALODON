@@ -1,5 +1,27 @@
 # Efficient recording and automatic visual reports
 
+## Weekly INTEL digest
+
+In **Reports**, expand **Weekly INTEL digest**. Read the seven UTC dates from
+left to right. Today ends at the snapshot time. Stripes and a dash mean no
+review was returned for that date. Open **Review activity** to inspect the
+underlying pattern reviews and their evidence.
+
+The digest groups up to 64 saved reviews by the start of the earliest
+supporting observation. Reviews that began before this window count as
+**earlier**. **To consider** counts reviews without feedback and those marked
+**Investigate**. Several reviews can refer to the same event. Gaps count
+messages from the current reader, so zero messages cannot prove full coverage.
+Learning can be paused even when there are saved reviews.
+
+**Save totals · JSON** downloads the aggregate visible in the digest. Each
+empty day has a null count. Optional story totals have their own rolling
+window of 168 hour buckets including the current partial hour. They can be
+absent if Stories is unavailable, replay is active or the sample has expired.
+Both summaries expire after five minutes. Failed review reads disable saving.
+No address, record ID, model explanation or operator token enters this file.
+The separate report schedule and time selector do not affect the digest.
+
 ## Check whether the file scanner works
 
 In **Sensors**, find **Is my file scanner working?** Save the official 68-byte

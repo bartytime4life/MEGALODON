@@ -2,10 +2,13 @@
 
 from .dashboard_release_review import RELEASE_REVIEW_CSS, RELEASE_REVIEW_HTML, RELEASE_REVIEW_JS
 
+from .dashboard_weekly_intel import WEEK_CSS, WEEK_HTML, WEEK_JS
+
 REPORTS_HTML = r'''
 <section class="workspace-view" id="workspace-reports" role="tabpanel" aria-labelledby="workspace-tab-reports" hidden>
   <section class="reports-desk" aria-labelledby="room-reports-title">
     <header class="reports-heading"><div><p class="eyebrow">YOUR NETWORK / THE STORY SO FAR</p><h2 id="room-reports-title" tabindex="-1">Your network report</h2><p>See what happened, what needs attention, and where the picture is incomplete.</p></div><span class="reports-local">Saved on this PC</span></header>
+''' + WEEK_HTML + r'''
     <div class="reports-toolbar"><button type="button" id="reports-create" class="reports-primary" disabled>Make report now</button><button type="button" id="reports-save" disabled>Save report</button><button type="button" id="reports-print" disabled>Print / save PDF</button><label for="reports-range">Time period<select id="reports-range"><option value="day">Last 24 hours</option><option value="today">Today</option><option value="week">Last 7 days</option><option value="custom">Choose dates</option></select></label></div>
     <div id="reports-custom" class="reports-dates" hidden><label for="reports-start">From · this PC's time<input id="reports-start" type="datetime-local"></label><label for="reports-end">To · this PC's time<input id="reports-end" type="datetime-local"></label></div>
     <p class="reports-feedback" id="reports-status" role="status" aria-live="polite">Checking saved reports…</p>
@@ -121,3 +124,6 @@ REPORTS_JS = r'''
 
 REPORTS_CSS += RELEASE_REVIEW_CSS
 REPORTS_JS += RELEASE_REVIEW_JS
+
+REPORTS_CSS += WEEK_CSS
+REPORTS_JS += WEEK_JS
