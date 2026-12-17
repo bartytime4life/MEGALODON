@@ -63,7 +63,9 @@ def test_occupied_port_refuses_before_collection_or_browser_open(
         occupied.bind(("127.0.0.1", 0))
         occupied.listen(1)
         port = occupied.getsockname()[1]
-        args = cli.build_parser().parse_args(["hud", "--port", str(port), "--open-browser"])
+        # Darwin refuses the full HUD before it reaches the listener.
+        command = "dashboard" if sys.platform == "darwin" else "hud"
+        args = cli.build_parser().parse_args([command, "--port", str(port), "--open-browser"])
         assert cli._dashboard(args) == 2
         if deny_interfaces:
             denied.assert_called()
@@ -96,7 +98,8 @@ def test_manual_dashboard_exit_closes_reader(monkeypatch, capsys, failure, expec
 
     monkeypatch.setattr(cli, "_dashboard_reader", reader)
     monkeypatch.setattr(dashboard, "serve", serve)
-    assert cli._dashboard(cli.build_parser().parse_args(["hud"])) == expected_code
+    command = "dashboard" if sys.platform == "darwin" else "hud"
+    assert cli._dashboard(cli.build_parser().parse_args([command])) == expected_code
     result = capsys.readouterr()
     assert message in result.out + result.err
     assert "Traceback" not in result.err
@@ -699,12 +702,18 @@ def _stop(server, thread):
     thread.join(timeout=2)
 
 
-def _raw_request(server, request: bytes) -> bytes:
+def _raw_request(server, request: bytes, *, expect_refusal: bool = False) -> bytes:
     with socket.create_connection(("127.0.0.1", server.server_port), timeout=2) as connection:
         connection.sendall(request)
         chunks = []
-        while chunk := connection.recv(65536):
-            chunks.append(chunk)
+        try:
+            while chunk := connection.recv(65536):
+                chunks.append(chunk)
+        except ConnectionResetError:
+            # Darwin may reset a connection closed before the request is read.
+            # A partial response or any unexpected reset must still fail.
+            if sys.platform != "darwin" or not expect_refusal or chunks:
+                raise
     return b"".join(chunks)
 
 
@@ -1023,7 +1032,11 @@ def test_server_refuses_another_accounts_connection_before_reading(monkeypatch, 
     thread.start()
     try:
         host = f"127.0.0.1:{server.server_port}"
-        request = _mapped_raw_request if mapped else _raw_request
+        def request(server, data):
+            if mapped:
+                return _mapped_raw_request(server, data)
+            return _raw_request(server, data, expect_refusal=True)
+
         owner = os.geteuid() + 1
         response = request(server, b"GET /api/summary HTTP/1.1\r\nHost: " + host.encode() + b"\r\n\r\n")
         assert response == b"", "another account's connection is closed without a response"
@@ -1031,6 +1044,7 @@ def test_server_refuses_another_accounts_connection_before_reading(monkeypatch, 
         assert seen and seen[-1][1] == ("127.0.0.1", server.server_port)
         owner = None
         assert request(server, b"GET /api/summary HTTP/1.1\r\nHost: " + host.encode() + b"\r\n\r\n") == b""
+        assert not store.summary.called
         owner = os.geteuid()
         assert _host_request(server, (host,))[:2] == (200, {"events": 1})
     finally:

@@ -31,7 +31,8 @@ def test_refuse_foreign_or_stale_environment(tmp_path):
     installed.mkdir(parents=True)
     with pytest.raises(ValueError, match="wrong installation"):
         builder._check_package(tmp_path, ROOT / "megalodon")
-    for name in ("dashboard_macos.py", "dashboard.py", "dashboard_settings.py", "cli.py", "execution_boundary.py"):
+    for name in ("dashboard_macos.py", "dashboard.py", "dashboard_settings.py",
+                 "dashboard_signin.py", "cli.py", "execution_boundary.py"):
         for folder in (source, installed):
             (folder / name).write_text(name)
     builder._check_package(tmp_path, installed)

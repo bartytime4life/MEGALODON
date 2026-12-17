@@ -8,6 +8,7 @@ import pytest
 
 from megalodon.dashboard_installers import FORMULAE
 from megalodon.dashboard_macos import MACOS_JS, macos_setup
+from megalodon.dashboard_signin import SIGNIN_JS
 from megalodon.macos_readiness import SCHEMA, TOOL_IDS
 
 
@@ -118,3 +119,47 @@ require('node:vm').runInNewContext(js, {document:{getElementById:get}, navigator
 """
     inputs = dict(js=MACOS_JS, html=macos_setup("darwin"), schema=SCHEMA, tools=TOOL_IDS)
     subprocess.run([node, "-e", script], input=json.dumps(inputs), check=True, text=True, timeout=10)
+
+
+def test_mac_setup_signin_preserves_only_the_fixed_fragment_after_success():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node required for Mac setup sign-in")
+    assert 'id="macos-software-title"' in macos_setup("darwin")
+    script = r"""
+const assert = require('node:assert/strict');
+const signin = require('node:fs').readFileSync(0,'utf8');
+async function check(hash, status, expected) {
+  const nodes = new Map(), requests = [], destinations = [];
+  function get(id) {
+    if (!nodes.has(id)) nodes.set(id, {
+      addEventListener(name, handler) { this[name] = handler; },
+      classList:{add(){}, remove(){}}, focus(){}
+    });
+    return nodes.get(id);
+  }
+  require('node:vm').runInNewContext(signin, {
+    document:{getElementById:get},
+    location:{hash, replace:path=>destinations.push(path)},
+    fetch:async (path, options)=>{
+      requests.push([path, options.method, options.credentials, options.headers['X-Megalodon-Sign-In']]);
+      return {ok:status===200, status};
+    }
+  });
+  get('password').value = 'synthetic';
+  await get('sign-in-form').submit({preventDefault(){}});
+  assert.deepEqual(requests, [['/sign-in', 'POST', 'same-origin', '1']]);
+  assert.deepEqual(destinations, expected);
+  assert.equal(get('password').value, '');
+  if (status !== 200) assert.equal(get('submit').disabled, false);
+}
+(async ()=>{
+  await check('#macos-software-title', 200, ['/#macos-software-title']);
+  for (const hash of ['', '#setup-category-apps', '#macos-software-title?next=x', '#//example.invalid']) {
+    await check(hash, 200, ['/']);
+  }
+  await check('#macos-software-title', 401, []);
+  await check('#//example.invalid', 429, []);
+})().catch(error=>{console.error(error);process.exitCode=1;});
+"""
+    subprocess.run([node, "-e", script], input=SIGNIN_JS, check=True, text=True, timeout=10)

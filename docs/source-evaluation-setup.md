@@ -77,7 +77,7 @@ and Apple Command Line Tools or Xcode with Swift.
    address against the app, then use **Show password** to sign in as
    `megalodon`. Keep this temporary password private.
 4. Minimize the app to keep the dashboard running. **Open dashboard**
-   returns to it. Closing the browser tab leaves it running. Choose **Stop**
+   returns to it. Closing the browser tab leaves it running. Choose **Stop sample**
    to end this sample or **Quit MEGALODON** to close the app as well.
 
 The launcher uses a local ad hoc signature. It has no notarization, login

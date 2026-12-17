@@ -10,11 +10,13 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import stat
 import struct
 import subprocess
 import sys
 import tempfile
+import time
 
 from megalodon.execution_boundary import require_effects_allowed
 
@@ -82,7 +84,52 @@ def _present(path: Path) -> bool:
     return stat.S_ISREG(info.st_mode) and info.st_size > 0
 
 
-def _check(key: str) -> str:
+class _Session:
+    """A single opt-in invocation. Each worker owns one row and at most one child."""
+
+    def __init__(self):
+        self.parent = os.getppid()
+        self.cancelled = False
+        self.rows = {key: dict(elapsed_ms=None, cpu_ms=None, peak_bytes=None) for key in TOOLS}
+
+    def cancel(self, *_):
+        self.cancelled = True
+
+    def stopped(self):
+        return self.cancelled or self.parent <= 1 or os.getppid() != self.parent
+
+    def measure(self, key, child, start):
+        # Do not poll through Popen first; wait4 must reap this exact process
+        # to attribute usage without counting sibling checks or the dashboard.
+        while not self.stopped():
+            try:
+                pid, status, usage = os.wait4(child.pid, os.WNOHANG)
+            except ChildProcessError:
+                # No longer our waitable child. Never signal an unowned PID.
+                child.wait()
+                return False
+            except OSError:
+                break
+            elapsed = (time.monotonic_ns() - start) // 1_000_000
+            if pid == child.pid:
+                child.returncode = os.waitstatus_to_exitcode(status)
+                cpu = usage.ru_utime + usage.ru_stime
+                # macOS reports ru_maxrss in bytes, unlike Linux.
+                self.rows[key].update(elapsed_ms=elapsed if elapsed >= 0 else None,
+                                      cpu_ms=round(cpu * 1000) if cpu >= 0 else None,
+                                      peak_bytes=usage.ru_maxrss if usage.ru_maxrss >= 0 else None)
+                return child.returncode == 0 and elapsed < 4000
+            if elapsed >= 4000:
+                break
+            time.sleep(0.005)
+        try:
+            child.kill()
+        finally:
+            child.wait()
+        return False
+
+
+def _check(key: str, session: _Session | None = None) -> str:
     prefix, cpu = _profile()
     formula, name, flag = TOOLS[key]
     try:
@@ -99,13 +146,19 @@ def _check(key: str) -> str:
     try:
         path = _binary(prefix, cpu, formula, name)
         with tempfile.TemporaryDirectory(prefix="megalodon-check-") as work:
-            result = subprocess.run(
-                [str(path), flag], cwd=work, timeout=4, check=False,
-                env={"HOME": work, "TMPDIR": work, "PATH": "/usr/bin:/bin", "LANG": "C"},
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-        if result.returncode:
-            return "unverified"
+            options = dict(cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL,
+                           env={"HOME": work, "TMPDIR": work, "PATH": "/usr/bin:/bin", "LANG": "C"})
+            if session is None:
+                if subprocess.run([str(path), flag], timeout=4, check=False, **options).returncode:
+                    return "unverified"
+            else:
+                if session.stopped():
+                    return "unverified"
+                start = time.monotonic_ns()
+                child = subprocess.Popen([str(path), flag], **options)
+                if not session.measure(key, child, start):
+                    return "unverified"
         # Default locations only. No configuration, signature or baseline is opened.
         if key == "clamav":
             db = prefix / "var/lib/clamav"
@@ -120,16 +173,31 @@ def _check(key: str) -> str:
 
 
 def main() -> int:
-    if len(sys.argv) != 1:
+    if not sys.argv or sys.argv[1:] not in ([], ["--session"]):
         return 2
+    handlers = {}
     try:
         _profile()
+        session = _Session() if len(sys.argv) == 2 else None
+        if session:
+            for sig in (signal.SIGTERM, signal.SIGINT):
+                handlers[sig] = signal.signal(sig, session.cancel)
         with ThreadPoolExecutor(max_workers=7) as pool:
-            states = dict(zip(TOOLS, pool.map(_check, TOOLS), strict=True))
+            states = dict(zip(TOOLS, pool.map(lambda key: _check(key, session), TOOLS), strict=True))
+        if session:
+            for key, status in states.items():
+                session.rows[key]["status"] = status
+            states = {"schema": 1, "tools": session.rows}
+        data = json.dumps(states, separators=(",", ":")) + "\n"
+        if len(data) > 4096 or (session and session.stopped()):
+            return 2
+        sys.stdout.write(data)
+        return 0
     except (KeyError, OSError, ValueError, RuntimeError):
         return 2
-    print(json.dumps(states, separators=(",", ":")))
-    return 0
+    finally:
+        for sig, previous in handlers.items():
+            signal.signal(sig, previous)
 
 
 if __name__ == "__main__":

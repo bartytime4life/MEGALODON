@@ -24,7 +24,19 @@ use it to diagnose an already installed environment.
 
 Choose **Check supporting apps** for one background check. To repeat it
 when each sample opens, select **Check tools when opening a sample this session**.
-This option starts off and resets when you quit the app.
+This option starts off and resets when you quit the app. **Cancel check**
+stops the current check and clears its results. You can run it again.
+**Stop sample** ends the dashboard independently. Quitting ends both.
+
+Each row shows elapsed time, CPU time and peak resident memory for one
+short version command. Elapsed time includes launch and the wait for exit.
+These figures do not predict the cost of running a sensor continuously.
+A dash means no measurement was available. The table stays in memory
+and clears when the next check starts or the app quits.
+
+With a sample running, choose **Open app setup** to review optional
+installations. Sign in if prompted, then choose **Check Mac software**.
+The dashboard checks locations separately. It never runs version commands.
 
 With a trusted native Homebrew installation, the app can run version commands for TShark,
 Zeek, Suricata, YARA, ClamAV and AIDE in parallel. No capture, scan or
@@ -32,10 +44,11 @@ service starts. Lynis is a script and is never run.
 
 - **Responded** means the version command succeeded. It cannot establish
   update status, service health or integration with MEGALODON.
-- **Check default setup** means ClamAV's main or daily signature file, or
-  AIDE's configuration or baseline, appears missing or empty at the default
-  location. Check custom locations first. File presence cannot establish
+- **Check signatures** means a default ClamAV main or daily signature file
+  appears missing or empty. **Check config & baseline** means the same
+  for the AIDE configuration or baseline. Check custom locations first. File presence cannot establish
   freshness or validity.
+- **Script skipped** means Lynis was not run.
 - **Not found** or **Unverified** can reflect an alternate installation,
   an unsupported executable or a failed check. For example, the dashboard
   may find TShark inside Wireshark while the app checks only Homebrew.
