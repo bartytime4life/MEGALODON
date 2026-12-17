@@ -170,3 +170,42 @@ def test_decision_replay_is_deterministic_and_separate(tmp_path):
         original.pop('schema')
         assert case == original
     assert not list(tmp_path.iterdir())
+
+
+def test_hud_training_example_tracks_offline_replay():
+    from megalodon.dashboard_intrusion import INTRUSION_HTML
+
+    case = json.loads(subprocess.check_output(
+        [sys.executable, '-IB', str(SCRIPT), '--decisions', '--json']
+    ))[0]
+    panel = INTRUSION_HTML.split('<details id="ids-workspace">')[1].split('<div id="ids-display"')[0]
+    assert 'Synthetic replay · ' + case['scenario'] in panel
+    assert not any(tag in panel for tag in ('<script', '<form', '<button', 'href=', 'src='))
+    snapshot = case['snapshot']
+    assert (snapshot['scope'], snapshot['served_root']) == ('all', 'ai_workspace')
+    assert all(snapshot[k] == 'unknown' for k in ('network_reach', 'disclosure', 'ai_involvement'))
+    assert case['duplicate_count'] == 1
+    assert case['excluded'] == [{'ref': 4, 'reason': 'at_or_after_close'}]
+    assert not case['independent_corroboration']
+    labels = {
+        'child_started': 'Child process started',
+        'sharing_observed': 'AI workspace shared on all interfaces · ' + snapshot['decision'],
+        'root_changed': 'Workspace root changed',
+        'listener_closed': 'Listener closed · ' + case['status'],
+    }
+    times = {}
+    rows = []
+    for event in case['timeline']:
+        offset = event['at'] - case['timeline'][1]['at']
+        stamp = (f'{offset:+d}' if offset else '0').replace('-', '−') + ' s'
+        times[event['ref']] = stamp
+        rows.append(f"<li><b>{stamp}</b> {labels[event['event']]}</li>")
+    assert [line.strip() for line in panel.splitlines() if '<li>' in line] == rows
+    notes = case['review']['annotations']
+    assert len(notes) == 3
+    for note_row in notes:
+        receipt = note_row['activity_receipt']
+        assert f"<b>{times[note_row['ref']]} · {receipt['decision']}</b>" in panel
+        assert receipt['request_sent'] is (receipt['decision'] == 'ERROR')
+        if receipt['request_sent']:
+            assert receipt['response_received'] is None
