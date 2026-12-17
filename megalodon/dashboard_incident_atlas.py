@@ -33,9 +33,21 @@ ATLAS_HTML = f'''
  </header>
  <div class="ki-atlas-kpis" id="ki-atlas-kpis" aria-live="polite">
   <div><strong id="ki-atlas-kpi-incidents">–</strong><span>incidents</span></div>
-  <div><strong id="ki-atlas-kpi-countries">–</strong><span>countries hit</span></div>
+  <div><strong id="ki-atlas-kpi-countries">–</strong><span>countries tagged</span></div>
   <div><strong id="ki-atlas-kpi-actors">–</strong><span>groups and initiators</span></div>
   <div><strong id="ki-atlas-kpi-newest">–</strong><span>newest report</span></div>
+ </div>
+ <div id="ki-atlas-mix" role="group" aria-label="Reports by source" hidden>
+  <div><strong>What’s in this view</strong><span id="ki-atlas-mix-note"></span></div>
+  <svg viewBox="0 0 1000 12" preserveAspectRatio="none" aria-hidden="true">
+   <rect width="1000" height="12" fill="#243f50"/>
+   <rect id="ki-atlas-mix-claims" width="0" height="12" fill="#ff877b"/>
+   <rect id="ki-atlas-mix-research" width="0" height="12" fill="#bda6ff"/>
+  </svg>
+  <div class="ki-chips" role="group" aria-label="Source" id="ki-atlas-sources">
+   <button type="button" data-source="all" aria-pressed="true">All sources</button>
+   <button type="button" data-source="rl" aria-pressed="false"><i class="ki-sw ki-rl"></i>Ransomware claims <span id="ki-atlas-mix-rl"></span></button>
+   <button type="button" data-source="eu" aria-pressed="false"><i class="ki-sw ki-eu"></i>State-linked (EuRepoC) <span id="ki-atlas-mix-eu"></span></button></div>
  </div>
  <div class="ki-atlas-live" role="group" aria-labelledby="ki-atlas-live-title">
   <div><span id="ki-atlas-beat" class="ki-live" aria-hidden="true"></span><h4 id="ki-atlas-live-title">Latest reports</h4>
@@ -49,10 +61,6 @@ ATLAS_HTML = f'''
    <button type="button" data-range="7" aria-pressed="false">7 days</button><button type="button" data-range="30" aria-pressed="false">30 days</button>
    <button type="button" data-range="90" aria-pressed="false">90 days</button><button type="button" data-range="365" aria-pressed="false">1 year</button>
    <button type="button" data-range="all" aria-pressed="true">All time</button></div>
-  <div class="ki-chips" role="group" aria-label="Source" id="ki-atlas-sources">
-   <button type="button" data-source="all" aria-pressed="true">All sources</button>
-   <button type="button" data-source="rl" aria-pressed="false"><i class="ki-sw ki-rl"></i>Ransomware claims</button>
-   <button type="button" data-source="eu" aria-pressed="false"><i class="ki-sw ki-eu"></i>State-linked (EuRepoC)</button></div>
   <label class="ki-atlas-find">Search <input id="ki-atlas-filter" type="search" maxlength="120" autocomplete="off" placeholder="Victim, group, sector, date…"></label>
  </div>
  <div id="ki-atlas-active" class="ki-chips ki-active" role="group" aria-label="Active filters"></div>
@@ -134,6 +142,12 @@ ATLAS_CSS = '''
 #ki-atlas .ki-atlas-fresh{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;max-width:100%}
 #ki-atlas .ki-dot{width:.7rem;height:.7rem;border-radius:50%;background:#6f8a94;flex:none}
 #ki-atlas .ki-dot.ok{background:#5bd6a3}#ki-atlas .ki-dot.busy{background:#e9c46a}#ki-atlas .ki-dot.bad{background:#ff7a6b}
+#ki-atlas-mix{padding:.9rem;border:1px solid #355a6b;border-radius:10px;background:#0b2230;margin:.8rem 0}
+#ki-atlas-mix>div{display:flex;gap:.45rem 1rem;align-items:center;flex-wrap:wrap}
+#ki-atlas-mix-note{font-size:.85rem;color:#b9cedb}
+#ki-atlas-mix svg{display:block;margin:.75rem 0 .5rem;width:100%;height:12px;border-radius:6px}
+#ki-atlas-mix button{min-height:44px;font-size:.9rem;white-space:normal;overflow-wrap:anywhere}
+#ki-atlas-mix button[aria-pressed=true]{outline:2px solid #91e4db}
 #ki-atlas .ki-atlas-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.8rem;margin:1rem 0}
 #ki-atlas .ki-atlas-kpis div{padding:.8rem 1rem;background:#0d2530;border:1px solid #375661;border-radius:10px;min-width:0}
 #ki-atlas .ki-atlas-kpis strong{display:block;font-size:1.6rem;line-height:1.2;color:#f1f7f9;overflow-wrap:anywhere}
@@ -836,6 +850,19 @@ const incidentAtlas=(()=>{
    // Empty filters can yield zero. A missing source cannot supply a count.
    const loaded=rows.some(row=>state.source==='all'||row.source===state.source);
    count('kpi-incidents',loaded?matches.length:null);
+   el('mix').hidden=!rows.length;
+   const claims=matches.filter(r=>r.source==='rl').length;
+   const cut=matches.length?1000*claims/matches.length:0;
+   el('mix-claims').setAttribute('width',cut);
+   el('mix-research').setAttribute('x',cut);
+   el('mix-research').setAttribute('width',matches.length?1000-cut:0);
+   for(const [key,n] of [['rl',claims],['eu',matches.length-claims]]){
+     const value=state.source!=='all'&&state.source!==key?'filtered out':
+       rows.some(r=>r.source===key)?n.toLocaleString('en'):'unavailable';
+     el('mix-'+key).textContent='· '+value;
+   }
+   el('mix-note').textContent=matches.length?'Different sources cover different periods. Public reports do not establish local exposure.':
+     loaded?'No reports match.':'Selected source unavailable.';
    count('kpi-countries',loaded?countries.size:null);
    count('kpi-actors',loaded?actors.size:null);
    el('kpi-newest').textContent=matches[0]?.date||'–';
