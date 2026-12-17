@@ -92,7 +92,7 @@ def test_silent_expected_rhythm_is_a_medium_finding_and_a_live_one_is_not():
     quiet = rc.check(rows(ntp, NTP, 123, 'UDP'), expected=expected, as_of=ntp[-1] + 64 * 10)
     [finding] = quiet['findings']
     assert finding['rule_id'] == 'RHYTHM_SILENT' and finding['severity'] == 'MEDIUM'
-    assert finding['technique'] == 'T1562' and finding['overdue_callbacks'] >= 8
+    assert finding['technique'] == 'T1685' and finding['overdue_callbacks'] >= 8
     live = rc.check(rows(ntp, NTP, 123, 'UDP'), expected=expected, as_of=ntp[-1] + 70)
     assert live['findings'] == [] and live['rhythms'][0]['kind'] == 'expected'
 

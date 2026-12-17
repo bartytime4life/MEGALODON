@@ -26,7 +26,7 @@ It reports:
 * ``RHYTHM_SILENT`` (MEDIUM for an expected rhythm, LOW otherwise): a fitted rhythm whose next
   ``silent_teeth`` callbacks are missing at the time the check is read for. An expected rhythm that goes quiet
   (a log shipper, time sync, an update check, a monitoring agent) is how telemetry being switched off
-  looks from the network (ATT&CK T1562).
+  looks from the network (ATT&CK T1685).
 
 Holes inside the record (missed callbacks) are counted and drawn, not reported as findings.
 
@@ -56,7 +56,7 @@ MAX_STARTS_PER_PAIR = 20_000
 MAX_CANDIDATES = 256
 MAX_EXPECTED = 4096
 MAX_LINE_BYTES = 64 * 1024
-TECHNIQUES = {'BEACON_COMB': 'T1071', 'RHYTHM_SILENT': 'T1562'}
+TECHNIQUES = {'BEACON_COMB': 'T1071', 'RHYTHM_SILENT': 'T1685'}
 # Interval rule defaults in megalodon/threat_detector.py (ThreatDetectionSettings).
 INTERVAL_RULE = dict(min_intervals=8, min_interval_seconds=5, max_interval_seconds=3600, jitter_percent=10)
 

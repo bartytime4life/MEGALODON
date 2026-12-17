@@ -46,7 +46,7 @@ For each internal source, destination and port, the check proceeds as follows:
 | Rule | Severity | Meaning |
 |---|---|---|
 | `BEACON_COMB` | MEDIUM | A regular rhythm from an internal host to a public address that is not on the expected list. `interval_rule_sees` says whether `BEACONING` would also have fired. `why_interval_rule_misses` names what this fit tolerated: jitter, missed callbacks or a period over one hour. ATT&CK T1071. |
-| `RHYTHM_SILENT` | MEDIUM (expected rhythm), LOW (other) | A fitted rhythm whose next `--silent-teeth` callbacks (default 3) are overdue. When an expected rhythm goes quiet (a log shipper, time sync, an update check, a monitoring agent), the network shows what disabled telemetry looks like. ATT&CK T1562. |
+| `RHYTHM_SILENT` | MEDIUM (expected rhythm), LOW (other) | A fitted rhythm whose next `--silent-teeth` callbacks (default 3) are overdue. When an expected rhythm goes quiet (a log shipper, time sync, an update check, a monitoring agent), the network shows what disabled telemetry looks like. ATT&CK T1685. |
 
 Missed callbacks inside the record are counted and drawn, but they are not
 findings.
