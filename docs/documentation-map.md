@@ -281,6 +281,7 @@ or source basis.
 | [Known-vulnerable software: fixes waiting, exposed services first](known-vulnerable-software.md) | `docs/known-vulnerable-software.md` |
 | [EPSS: how likely a CVE is to be exploited](epss.md) | `docs/epss.md` |
 | [Open doors: services that let anyone in with no password](open-doors.md) | `docs/open-doors.md` |
+| [Rhythm check: beacons the interval rule misses, and rhythms that went silent](rhythm-check.md) | `docs/rhythm-check.md` |
 | [APK review: Android app files checked offline](apk-review.md) | `docs/apk-review.md` |
 | [Boot integrity: kernels, initramfs, bootloader and boot-time protections](boot-integrity.md) | `docs/boot-integrity.md` |
 | [Measured boot: the event log replayed against the PCRs](measured-boot.md) | `docs/measured-boot.md` |

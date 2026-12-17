@@ -624,6 +624,29 @@ def build_parser() -> argparse.ArgumentParser:
     command = apk_sub.add_parser("check", help="report risky settings in each APK (exit 1 on findings)")
     command.add_argument("files", nargs="+", type=Path, metavar="FILE.apk")
 
+    rhythm = sub.add_parser("rhythm", help="fit a Dirac comb to outbound contacts: beacons the interval rule "
+                                            "misses, and expected rhythms that went silent (read-only)")
+    rhythm_sub = rhythm.add_subparsers(dest="rhythm_command", required=True)
+    command = rhythm_sub.add_parser("check", help="report BEACON_COMB and RHYTHM_SILENT (exit 1 on findings)")
+    command.add_argument("--input", type=Path, action="append", metavar="FILE",
+                         help="JSON lines (time, src, dst, port, protocol, flags) or a Zeek conn.log; "
+                              "repeatable. Without it, the audit store's events are read")
+    command.add_argument("--hours", type=float, default=72.0,
+                         help="how far back to read the audit store (default 72; ignored with --input)")
+    command.add_argument("--expected", type=Path, metavar="FILE",
+                         help="expected rhythms, one per line: ADDRESS[/PREFIX][:PORT] [label]")
+    command.add_argument("--as-of", metavar="TIME",
+                         help="UTC time to judge overdue callbacks at (default: now for the store, the newest "
+                              "record for --input)")
+    command.add_argument("--max-jitter", type=float, default=0.5,
+                         help="widest sleep jitter a tooth tolerates, 0-0.9 (default 0.5)")
+    command.add_argument("--min-teeth", type=int, default=8, help="gaps that must sit on the comb (default 8)")
+    command.add_argument("--silent-teeth", type=int, default=3,
+                         help="overdue callbacks before a rhythm is reported silent (default 3)")
+    command.add_argument("--html", type=Path, metavar="FILE",
+                         help="also write the comb strip view, a static HTML file with no script")
+    command.add_argument("--config", help="explicit TOML settings file (for the audit store path)")
+
     boot = sub.add_parser(
         "boot", help="baseline and check the kernel, initramfs, bootloader and boot-time protections")
     boot_sub = boot.add_subparsers(dest="boot_command", required=True)
@@ -2782,6 +2805,43 @@ def _apk(args: argparse.Namespace) -> int:
     return 1 if any(r["findings"] for r in results) else 0
 
 
+def _rhythm(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import rhythm_check as rc
+    from .storage import StorageSchemaError
+
+    try:
+        settings = rc.Settings(max_jitter=args.max_jitter, min_teeth=args.min_teeth,
+                               silent_teeth=args.silent_teeth)
+        expected = rc.read_expected(args.expected) if args.expected else []
+        as_of = rc._epoch(args.as_of) if args.as_of else None
+        if args.input:
+            records, skipped = [], 0
+            for path in args.input:
+                found, missed = rc.read_file(path)
+                records.extend(found)
+                skipped += missed
+            source = "file"
+        else:
+            if not 0 < args.hours <= 24 * 90:
+                raise rc.RhythmError("--hours must be between 0 and 2160")
+            now = datetime.now(timezone.utc).timestamp()
+            with _dashboard_reader(_load(args.config).db_path) as reader:
+                records, truncated = rc.read_store(reader, args.hours, now=now)
+            skipped, source = 0, "store-truncated" if truncated else "store"
+            as_of = now if as_of is None else as_of
+        result = rc.check(records, expected=expected, as_of=as_of, settings=settings, skipped=skipped,
+                          source=source)
+        if args.html:
+            args.html.write_text(rc.render_html(result, settings), encoding="utf-8")
+    except (rc.RhythmError, StorageSchemaError, OSError, UnicodeError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 1 if result["findings"] else 0
+
+
 def _boot(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
@@ -4611,6 +4671,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _rootkit(args)
     elif args.command == "apk":
         code = _apk(args)
+    elif args.command == "rhythm":
+        code = _rhythm(args)
     elif args.command == "devices":
         code = _devices(args)
     elif args.command == "webroot":

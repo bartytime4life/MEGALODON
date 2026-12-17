@@ -197,6 +197,19 @@ class TrafficDashboardStore(DashboardStore):
         parameters = history_parameters(start, end, before)
         return self._read_traffic(HISTORY_QUERY, parameters, history=True)
 
+    def rhythm_page(self, query: str, parameters: dict) -> list:
+        """One bounded page of contact-start candidates for `megalodon rhythm check` (rhythm_check.STORE_QUERY)."""
+        from .rhythm_check import STORE_QUERY
+
+        if query != STORE_QUERY:
+            raise StorageSchemaError("DASHBOARD_STORE:READ_FAILED")
+        with self._bounded_read():
+            cursor = self._connection.execute(query, parameters)
+            try:
+                return cursor.fetchall()
+            finally:
+                cursor.close()
+
     def _read_traffic(self, query: str, parameters: dict, *, history: bool = False) -> dict:
         with self._bounded_read():
             cursor = self._connection.execute(query, parameters)
