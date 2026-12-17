@@ -635,7 +635,10 @@ world permission bits. Path ancestors must be root/runtime-user owned and
 non-writable by group/other unless they are trusted sticky directories. The
 writer creates new leaf directories and databases as mode `0700` and `0600`;
 explicit migration requires the same leaf boundary. Both reader and writer
-require a stable `/proc/self/fd` or `/dev/fd` SQLite path on POSIX.
+require a stable `/proc/self/fd` or `/dev/fd` path for POSIX admission.
+Linux passes the descriptor path to SQLite. On macOS, SQLite needs the
+canonical filename for WAL coordination and rollback journals. Both reader
+and writer verify that SQLite opened the admitted file before use.
 Native Windows ACL proof remains a separate #27 acceptance requirement.
 
 When no WAL/SHM files exist, startup first validates the static schema through
