@@ -125,6 +125,9 @@ CHECKS = {
     'rhythm': dict(title='Steady call-home rhythms', group='Break-ins and backdoors',
                    why='Outbound contacts that keep a steady rhythm, even with jitter, gaps or long sleeps, as '
                        'remote-control malware calling home does; and expected rhythms that went silent.'),
+    'web-crashes': dict(title='Web server crashes', group='Break-ins and backdoors',
+                        why='nginx and Apache workers that died on memory faults, one at a time or in bursts: what '
+                            'failed exploit attempts against a memory bug leave in the error log.'),
     'webroot': dict(title='Web server files', group='Break-ins and backdoors', live=True,
                     why='Scripts and code dropped into the folders a web server serves: web shells.',
                     accept=('webroot', 'accept')),
@@ -231,7 +234,8 @@ _MODULES = dict(devices='device_watch', webroot='webroot_watch', ebpf='ebpf_watc
                 hardening='hardening_drift', packages='package_sources', secrets='exposed_secrets',
                 vulns='vuln_check', doors='open_doors', boot='boot_integrity', rootkit='rootkit_check', logins='login_watch',
                 egress='egress_watch', credentials='credential_watch', tamper='tamper', ancestry='process_ancestry',
-                clock='clock_quality', tpm='measured_boot', rhythm='rhythm_check')
+                clock='clock_quality', tpm='measured_boot', rhythm='rhythm_check',
+                **{'web-crashes': 'web_crash_review'})
 
 
 def readable(value, limit=300):

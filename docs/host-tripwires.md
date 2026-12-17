@@ -490,6 +490,29 @@ an error log, `kern.log` or `journalctl -k`. One crash logged by both nginx and 
 **1** on `WEB_CRASH_REPEAT`, like `web-review`. Input is bounded like the access log review: 64 MiB, 8 KiB lines,
 500 findings.
 
+### Scheduled: `megalodon web-crashes check`
+
+```bash
+megalodon web-crashes check            # this machine's logs, the last 24 hours, kept for `megalodon report`
+megalodon web-crashes check --hours 72 --log /srv/www/logs/error.log
+```
+
+The scheduler runs `web-crashes check --alert` hourly (minute 37). Without `--log` it reads the logs that exist of
+`/var/log/nginx/error.log`, `/var/log/apache2/error.log`, `/var/log/httpd/error_log` and `/var/log/kern.log`
+(`/var/log/messages` where there is no `kern.log`), each with its `.1` copy when that was written within the
+window, so a daily rotation does not hide the crashes just before it. All of them go into one review, so a crash
+nginx and the kernel both logged counts once. Crashes older than `--hours` (default 24) are counted in
+`crashes_before_since` and not reported.
+
+It exits **1** on any finding, and its result is kept for `megalodon report` and the HUD's
+[Host checks panel](dashboard-http-contract.md) ("Web server crashes"). `--alert` sends only findings the previous
+kept run did not have (same rule, server and first crash time), so a crash read again each hour is sent once.
+
+These logs are usually readable by root and the `adm` group only. Run as another account, each unreadable log is a
+gap that says so, and the report never calls that all clear. A machine with no web server installed has nothing to
+report here; one with nginx or Apache installed but no error log where it usually writes one gets a gap asking for
+`--log`. `--input` reviews a log once, as above, and is never kept: it may come from another machine.
+
 ### Why this was added (December 17, 2026)
 
 OpenAI described "dynamic weird machine programming" on December 16, 2026: GPT-6 Cyber steered an exploit for

@@ -143,8 +143,10 @@ def parse(line: str, reference: datetime) -> tuple[datetime, str, int, str, str]
 
 
 class CrashReviewer:
-    def __init__(self, *, reference: datetime | None = None):
+    def __init__(self, *, reference: datetime | None = None, since: datetime | None = None):
         self.reference = (reference or datetime.now()).replace(tzinfo=None)
+        self.since = since.replace(tzinfo=None) if since is not None else None
+        self.before_window = 0
         self.findings: list[dict[str, Any]] = []
         self.counts: Counter = Counter()
         self.lines = self.crashes = self.skipped_long = 0
@@ -178,6 +180,9 @@ class CrashReviewer:
         """Take the crashes in time order: a log can be read in reverse, or slices joined out of order."""
         pending, self.pending = sorted(self.pending), []
         for when, _, server, signal, pid, source in pending:
+            if self.since is not None and when < self.since:
+                self.before_window += 1     # an older crash, already reported by an earlier scheduled check
+                continue
             self._crash(when, server, signal, pid, source)
 
     def _crash(self, when: datetime, server: str, signal: int, pid: str, source: str) -> None:
@@ -225,6 +230,7 @@ class CrashReviewer:
         severity, attack, meaning = RULES[rule]
         self.counts[severity] += 1
         finding = {"rule_id": rule, "severity": severity, "attack": list(attack), "server": server,
+                   "location": f"{server} workers",
                    "first_seen": when.isoformat(), "last_seen": when.isoformat(), "summary": summary,
                    "meaning": meaning, "evidence": evidence,
                    "next_steps": [
@@ -253,6 +259,8 @@ class CrashReviewer:
             "lines_read": self.lines,
             "lines_too_long": self.skipped_long,
             "crashes_dropped": self.dropped,
+            "since": self.since.isoformat() if self.since is not None else None,
+            "crashes_before_since": self.before_window,
             "fault_crashes": self.crashes,
             "crashes_by_signal": dict(sorted(self.signals.items())),
             "crashes_by_source": dict(sorted(self.sources.items())),
@@ -273,7 +281,87 @@ class CrashReviewer:
         }
 
 
-def review(lines: Iterable[bytes], *, source: str, reference: datetime | None = None) -> dict[str, Any]:
-    reviewer = CrashReviewer(reference=reference)
+def review(lines: Iterable[bytes], *, source: str, reference: datetime | None = None,
+           since: datetime | None = None) -> dict[str, Any]:
+    reviewer = CrashReviewer(reference=reference, since=since)
     reviewer.feed(lines)
     return reviewer.report(source)
+
+
+# The logs `megalodon web-crashes check` reads on this machine when none is named: each web server's error log
+# where Debian, Ubuntu, Fedora and RHEL put it, and the kernel's log (kern.log, or messages where there is none).
+DEFAULT_LOGS = ("/var/log/nginx/error.log", "/var/log/apache2/error.log", "/var/log/httpd/error_log",
+                "/var/log/kern.log")
+KERNEL_FALLBACK = "/var/log/messages"
+
+
+def default_logs(hours: float, *, now: float | None = None, logs: Iterable[str] = DEFAULT_LOGS,
+                 fallback: str = KERNEL_FALLBACK) -> list[str]:
+    """The logs present here, each with its last rotated copy (``.1``) when that was written within `hours`, so a
+    daily rotation does not hide the crashes just before it."""
+    import os
+    import time
+    now = time.time() if now is None else now
+    found = []
+    logs = list(logs)
+    if not os.path.lexists(logs[-1]) and os.path.lexists(fallback):
+        logs[-1] = fallback
+    for path in logs:
+        rotated = f"{path}.1"
+        try:
+            if os.path.lexists(rotated) and now - os.lstat(rotated).st_mtime <= hours * 3600:
+                found.append(rotated)
+        except OSError:
+            pass
+        if os.path.lexists(path):
+            found.append(path)
+    return found
+
+
+def _installed_servers() -> list[str]:
+    import shutil
+    return [name for name in ("nginx", "apache2", "httpd") if shutil.which(name, path="/usr/sbin:/usr/bin:/sbin:/bin")]
+
+
+def check(paths: Iterable[str], *, hours: float, now: datetime | None = None, read=None,
+          installed=None, named: bool = False) -> dict[str, Any]:
+    """One scheduled look at this machine's logs: crashes within the last `hours`, every log in one review (so a
+    crash nginx and the kernel both logged counts once), and a gap for each log that could not be read."""
+    from .validation import ValidationError
+    read = read or read_lines
+    now = (now or datetime.now()).replace(tzinfo=None)
+    paths = list(paths)
+    gaps: list[str] = []
+    readable: list[str] = []
+
+    def lines():
+        for path in paths:
+            try:
+                for line in read(path):
+                    yield line
+                readable.append(path)
+            except (ValidationError, OSError) as exc:
+                text = str(exc)
+                if "cannot be opened" in text and ("Permission" in text or "not permitted" in text):
+                    gaps.append(f"{path} could not be read: it needs root or the adm group")
+                else:
+                    gaps.append(f"{path} could not be read: {text}")
+
+    reviewer = CrashReviewer(reference=now, since=now - timedelta(hours=hours))
+    reviewer.feed(lines())
+    report = reviewer.report(", ".join(paths) or "none")
+    report["schema"] = CHECK_SCHEMA
+    report["logs_read"] = readable
+    report["hours"] = hours
+    servers = installed() if installed is not None else _installed_servers()
+    from pathlib import PurePosixPath
+    if not named and servers and not any(PurePosixPath(path).parent.name in ("nginx", "apache2", "httpd")
+                                         for path in paths):
+        # A machine with no web server has nothing to report here; one with a server but no log is not watched.
+        gaps.append(f"{', '.join(servers)} is installed, but no error log was found where it usually writes one "
+                    "(/var/log/nginx, /var/log/apache2, /var/log/httpd): name it with --log")
+    report["gaps"] = gaps
+    return report
+
+
+CHECK_SCHEMA = "megalodon-web-crash-check-v1"
