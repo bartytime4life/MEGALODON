@@ -17,7 +17,8 @@ from importlib import resources
 from . import model_roles
 from .rule_catalog import BY_ID
 
-SCHEMA = "megalodon-role-use-v1"
+SCHEMA = "megalodon-role-use-v2"
+RECEIPT_SCHEMA = "megalodon-role-activity-v1"
 # (use, what it does, the model role it would ask)
 USES = (
     ("technique", "Explain a finding's ATT&CK technique", "explain"),
@@ -307,46 +308,86 @@ def _suggestions(reply) -> list:
     return chosen[:MAX_SUGGESTIONS]
 
 
-def answer(use, subject, roles, *, generate=None, admit=None) -> dict:
-    """Answer one use. The written answer is always present; a model's note is optional and labelled.
+_REFUSALS = frozenset({
+    "OWNER_MODEL_BINDING_NOT_RECORDED", "ROLE_NOT_SAVED", "DISABLED", "ROLE_BINDING_INVALID",
+    "ROLE_BINDING_NOT_RECORDED", "BINDING_ADAPTER_MISMATCH", "BINDING_MODEL_MISMATCH",
+    "BINDING_DIGEST_MISMATCH", "BINDING_VERSION_MISMATCH",
+})
 
-    `generate(choice, prompt)` is the only way a model is reached, and only
-    after the role resolves to a saved model, which the release fence prevents.
-    `admit(role, choice)` runs before it; any reason it returns ends the call
-    with no request made.
+
+def _receipt(use, decision, reason, *, authorized=None, attempted=False, validation="not_run"):
+    """Metadata about the optional model contribution only. No material or output travels with it."""
+    roles = {key: role for key, _, role in USES}
+    known = use if type(use) is str and use in roles else None
+    # Callback entry alone provides no transport evidence. Only the caller
+    # that observed the generation request can refine these unknowns.
+    observed = None if attempted else False
+    return dict(schema=RECEIPT_SCHEMA, use=known, role=roles.get(known), decision=decision, reason=reason,
+                role_authorized=authorized, generation_attempted=attempted,
+                request_sent=observed, communication_confirmed=observed, response_received=observed,
+                reply_validation=validation, action_state="not_attempted", action_verified=False,
+                grants_authority=False)
+
+
+def answer(use, subject, roles, *, generate=None, admit=None) -> dict:
+    """Always retain the written answer. The receipt describes the optional model path.
+
+    A role admission is separate from the provider's own checks. A supplied
+    generator may be a fixture, so neither its return nor its exception proves
+    that any communication took place.
     """
     built = packet(use, subject)
     result = dict(schema=SCHEMA, use=built.use, role=built.role, written=built.written,
                   sources=list(built.sources), results=list(built.results), generated=None,
-                  generated_label=None, suggestions=[], model=None, reason=None, held=False,
-                  provider_request_performed=False,
+                  generated_label=None, suggestions=[], model=None, held=False,
                   prompt_bytes=len(built.prompt.encode()) if built.prompt else 0)
+    authorized = None
+    attempted = False
+
+    def finish(decision, reason=None, validation="not_run", **fields):
+        receipt = _receipt(built.use, decision, reason, authorized=authorized,
+                           attempted=attempted, validation=validation)
+        return dict(result, reason=reason, activity_receipt=receipt,
+                    provider_request_performed=receipt["request_sent"], **fields)
+
     if built.prompt is None:
-        return dict(result, reason="NO_APPROVED_MATERIAL")
+        return finish("ABSTAIN", "NO_APPROVED_MATERIAL")
     from . import local_model_runtime
-    choice, reason = model_roles.resolve(roles, built.role)
+    try:
+        choice, reason = model_roles.resolve(roles, built.role)
+        if reason is not None:
+            result["held"] = local_model_runtime.binding_failure() is not None
+        elif admit is not None:
+            reason = admit(built.role, choice)
+            authorized = reason is None
+    except Exception:
+        return finish("ERROR", "ADMISSION_FAILED")
     if reason is not None:
-        return dict(result, reason=reason, held=local_model_runtime.binding_failure() is not None)
-    if admit is not None:
-        refusal = admit(built.role, choice)
-        if refusal is not None:
-            return dict(result, reason=refusal)
+        authorized = False
+        if type(reason) is not str or reason not in _REFUSALS:
+            reason = "ADMISSION_REFUSED"
+        return finish("DENY", reason)
     if generate is None:
-        return dict(result, reason="ROLE_RUNTIME_NOT_CONNECTED")
-    result.update(model=choice["model"], provider_request_performed=True)
+        return finish("ERROR", "ROLE_RUNTIME_NOT_CONNECTED")
+    result["model"] = choice["model"]
+    attempted = True
     try:
         reply = generate(choice, built.prompt)
     except Exception:
-        return dict(result, reason="GENERATION_FAILED")
+        return finish("ERROR", "GENERATION_FAILED")
     if built.use == "manual":
+        if type(reply) is str and len(reply) <= MAX_GENERATED and reply.strip() == "ABSTAIN":
+            return finish("ABSTAIN", "MODEL_ABSTAINED", "abstained")
         chosen = _suggestions(reply)
         if not chosen:
-            return dict(result, reason="REPLY_REJECTED")
-        return dict(result, suggestions=chosen, generated_label=GENERATED_LABEL)
+            return finish("DENY", "REPLY_REJECTED", "rejected")
+        return finish("ANSWER", validation="accepted", suggestions=chosen, generated_label=GENERATED_LABEL)
     text, reason = _text(reply, built)
-    if text is None:
-        return dict(result, reason=reason)
-    return dict(result, generated=text, generated_label=GENERATED_LABEL)
+    if reason == "MODEL_ABSTAINED":
+        return finish("ABSTAIN", reason, "abstained")
+    if reason is not None:
+        return finish("DENY", reason, "rejected")
+    return finish("ANSWER", validation="accepted", generated=text, generated_label=GENERATED_LABEL)
 
 
 def run(use, subject) -> int:
@@ -361,7 +402,8 @@ def run(use, subject) -> int:
                 raise UseError("SUBJECT_INVALID") from None
         result = answer(use, subject, {})
     except UseError as error:
-        print(json.dumps(dict(schema=SCHEMA, error_code=str(error)), sort_keys=True))
+        print(json.dumps(dict(schema=SCHEMA, error_code=str(error),
+                              activity_receipt=_receipt(use, "DENY", str(error))), sort_keys=True))
         return 2
     print(json.dumps(result, sort_keys=True, indent=2))
     return 0
