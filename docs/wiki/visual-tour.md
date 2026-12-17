@@ -1,5 +1,11 @@
 # Visual Tour
 
+| **Follow a case** | **Read a chart** | **Understand the design** |
+| --- | --- | --- |
+| [Saved packet](#follow-a-saved-packet) → [Timeline](#the-recorded-investigation-timeline) | [Coverage](#coverage-by-function) → [Storage tradeoff](engineering-case-studies.md) | [Architecture](technical-deep-dive.md#the-evidence-path) → [Authority](security-boundaries.md) |
+
+**Reading the pictures** · Interface captures show the controls available on the recorded build. Synthetic data illustrates a workflow. A diagram explains relationships. For the source and date behind an image, use the [visual inventory](visual-assets.md).
+
 **[Inside Intrusion Detection](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection)** · The illustration uses the station artwork from the application. Lines connect views. They do not trace a network path.
 
 ![The illustration uses the station artwork from the application. Lines connect views. They do not trace a network path.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/46304992f90b6b11211261dc19258ba4b8608048/assets/docs/2026-12-16/stations.svg)

@@ -1,5 +1,11 @@
 # Uninstall MEGALODON
 
+| What you want to stop | First action |
+| --- | --- |
+| A Mac shortcut sample | Use Control-C in its Terminal. Closing the browser leaves the session running. [Mac session guide](docs/source-evaluation-setup.md#macos-details) |
+| An older app after an update | Verify the replacement opens and matches the intended revision before retiring the fallback. [Update guide](docs/updating.md) |
+| A failed Linux desktop check | [Read the check result](docs/workstation-validation.md). A trust refusal alone does not establish that reinstalling will help. |
+
 **Before removal**, identify the active copy and decide which records to retain. If the problem is a missing desktop launcher or an unexpected revision, [check the installation](docs/updating.md) first. Removing a checkout and removing the managed desktop are separate operations.
 
 **Removing one companion?** Identify its installation method first. In the Linux

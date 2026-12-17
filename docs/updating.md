@@ -1,5 +1,13 @@
 # Updating MEGALODON: which copy you have
 
+| Target | Review before proceeding | Verify afterwards |
+| --- | --- | --- |
+| [Linux desktop](#linux-application-only) | Offered commit and checks. Older managers can ask for an exact SHA. | [Match the running HUD to the installed release](workstation-validation.md). |
+| [Mac Finder app](#macos-core-evaluation) | **App only** leaves Homebrew alone. **Check all** can refresh Homebrew itself. | Open the new sample before changing the Dock shortcut. Keep the previous folder. |
+| [Windows evaluation](#windows-core-evaluation) | Identify the source folder and its environment. | Run the sample from the intended copy. |
+
+**Rollback scope** · An older application folder cannot reverse package manager changes. Record companion versions separately. [Compare package numbers and source revisions](current-state.md#which-build-am-i-reading).
+
 **Comparing a new guide with an older HUD?** The [source checks](current-state.md#december-16-status-and-evidence) cover `6ea337f4`. The quick install commands select `93441c30` (December 17). Record the active release before and after maintenance, then [check the installed desktop](workstation-validation.md).
 
 **Choose the target first** · [Linux desktop](#linux-application-only) · [Windows core](#windows-core-evaluation) · [Mac core](#macos-core-evaluation) · [Companion software](software-downloads.md#choose-a-setup-route)

@@ -1,5 +1,13 @@
 # MEGALODON field guide
 
+| **Set up** | **Investigate** | **Maintain** |
+| --- | --- | --- |
+| [Choose a platform](../INSTALL.md) | [Follow a saved packet](wiki/visual-tour.md#follow-a-saved-packet) | [Identify the active copy](updating.md) |
+| [Check requirements](megalodon-tester.md#before-installation) | [Read the evidence path](wiki/technical-deep-dive.md#the-evidence-path) | [Interpret a blocked check](workstation-validation.md) |
+| [Try a sample](source-evaluation-setup.md) | [Review the benchmark](wiki/engineering-case-studies.md) | [Plan removal](../UNINSTALL.md) |
+
+**Version guide** · [Compare the two December 17 snapshots and the 0.2.0 source](current-state.md#which-build-am-i-reading).
+
 **[December 17 field guide](current-state.md#december-17-source-and-mac-evaluation)** · [Inspect a finding](findings-review.md#intrusion-detection) · [Check the installed desktop](workstation-validation.md) · [Trace a guide answer](current-state.md#where-the-answer-came-from) · [Compare process modes](current-state.md#check-the-process-mode)
 
 ![MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation.](../assets/docs/field-guide-cover.png)

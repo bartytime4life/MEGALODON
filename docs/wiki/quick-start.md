@@ -1,5 +1,13 @@
 # Quick Start
 
+| I have… | My next step | What should open |
+| --- | --- | --- |
+| A Linux desktop | [Install](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md) or [identify an existing copy](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) | The managed local HUD |
+| A Mac with setup complete | [Choose Finder or the shortcut](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#macos-details) | A synthetic evaluation |
+| A Windows checkout | [Follow guided setup](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md) | A core evaluation |
+
+**Missing a button?** [Check the build](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#which-build-am-i-reading). The 0.1.0 setup pin predates the 0.2.0 Mac shortcut and Finder update changes.
+
 **Check the version first.** The README examples select `93441c30` from December 17. That source offers the [local Finder app on Mac](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#set-up-the-local-mac-app), [Mac setup script downloads](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md) for eligible tools and [publisher links on Windows](https://github.com/bartytime4life/MEGALODON/blob/main/docs/windows-core-acceptance.md). Linux remains the reference desktop.
 
 **Using a newer Mac checkout?** If your reviewed folder contains `Setup-MEGALODON-Mac.command`, [build the local Finder app](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#set-up-the-local-mac-app). Start a synthetic sample, then minimize the app to keep the dashboard open. [Check supporting apps](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md#check-supporting-apps-in-the-finder-app) runs short version checks. See the [December 17 evaluation limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-17-source-and-mac-evaluation) and [changes since the setup pin](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-17.md).
