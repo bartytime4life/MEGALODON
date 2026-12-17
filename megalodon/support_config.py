@@ -890,12 +890,12 @@ class SupportConfiguration:
                     raise ValueError('The written model choice could not be restored. Review the private saved profile.')
                 self._model_selection_state = 'saved'
                 if unbound:
-                    message='Saved '+candidate.model+'. Local AI execution remains paused pending model acceptance. No model was loaded and no prompt was sent.'
+                    message='Saved model preference. Local AI execution remains paused pending model acceptance. No model was loaded and no prompt was sent.'
                     self.qwen_status.update(state='needs_setup',message=message,updated_at=now())
                 else:
                     self.model_lifecycle.request()
                     result=status(self.settings.ai,probe=True)
-                    message='Selected '+candidate.model+'. '+('Response verified; HUD analysis and collector advice now use this model.' if result['inference_verified'] else
+                    message='Model selected. '+('Response verified; HUD analysis and collector advice now use this model.' if result['inference_verified'] else
                         'Selection saved; response verification failed ('+result['state']+'). Retry Verify selected model.')
             elif action in {'model_role_set','model_role_clear'}:
                 from . import model_roles
@@ -925,7 +925,7 @@ class SupportConfiguration:
                 self._model_roles_state='saved'
                 held=(' Roles stay off until local AI is accepted for this build.'
                       if binding_failure() is not None else '')
-                message=('Saved '+request['model']+' for '+name+'. No model was loaded and no prompt was sent.'+held
+                message=('Saved model for '+name+'. No model was loaded and no prompt was sent.'+held
                          if action=='model_role_set' else name+' is off. No model is saved for this role.')
             elif action == 'model_test':
                 message=self.model_test.run()
@@ -947,7 +947,7 @@ class SupportConfiguration:
             elif action == 'qwen_check':
                 from .ai_provider import status
                 result=status(self.settings.ai,probe=True);self.model_telemetry.invalidate()
-                message=self.settings.ai.model+': '+('accepted a bounded verification response.' if result['inference_verified'] else 'response verification failed ('+result['state']+').')
+                message='Selected model '+('accepted a bounded verification response.' if result['inference_verified'] else 'response verification failed ('+result['state']+').')
                 if not result['inference_verified']:raise ValueError(message)
             elif action == 'tool_directory_set':
                 saved = save_directory(self.home, request['tool_id'], request['directory'])
