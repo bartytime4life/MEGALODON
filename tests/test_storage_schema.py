@@ -692,38 +692,55 @@ def test_concurrent_processes_creating_one_new_database_all_open(tmp_path):
     assert outcomes == ["OK"] * 16
 
 
+def _change_during_sidecar_lookup(monkeypatch, sidecar, change):
+    """Change the name after a successful lookup, before final validation."""
+    if storage_module._lock_preserving_open():
+        real_open = os.open
+
+        def open_then_change(target, *args, **kwargs):
+            descriptor = real_open(target, *args, **kwargs)
+            if target == sidecar.name:
+                change()
+            return descriptor
+
+        monkeypatch.setattr(os, "open", open_then_change)
+    else:
+        # macOS checks stat, access, then stat again. Opening the sidecar
+        # here could release the process's SQLite locks on close. Keep the
+        # real access check and its no-follow and effective-ID behavior.
+        check = storage_module._refuse_as_open_would
+
+        def check_then_change(mode, flags, target, accessible):
+            check(mode, flags, target, accessible)
+            if target == sidecar.name:
+                change()
+
+        monkeypatch.setattr(storage_module, "_refuse_as_open_would", check_then_change)
+
+
 @pytest.mark.skipif(os.name != "posix", reason="POSIX link-count semantics")
 @pytest.mark.parametrize("suffix", ["-journal", "-wal", "-shm"])
-def test_sidecar_removed_by_its_owner_after_the_open_is_absent(
+def test_sidecar_removed_by_its_owner_during_lookup_is_absent(
     tmp_path, monkeypatch, suffix
 ):
     # Another connection committing, checkpointing or closing removes its
-    # -journal/-wal/-shm between this validator's open and fstat; the open
-    # descriptor then has no links. That is an absent sidecar, not an unsafe
-    # database.
+    # sidecar during validation. The old file no longer describes the name.
     path = tmp_path / "audit.db"
     with Store(path) as store:
         store.summary()
     sidecar = path.with_name(path.name + suffix)
     sidecar.write_bytes(b"")
     sidecar.chmod(0o600)
-    real_open = os.open
-
-    def open_then_owner_removes(target, *args, **kwargs):
-        descriptor = real_open(target, *args, **kwargs)
-        if str(target).endswith(suffix):
-            os.unlink(target, dir_fd=kwargs.get("dir_fd"))
-        return descriptor
-
     directory = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        monkeypatch.setattr(os, "open", open_then_owner_removes)
+        _change_during_sidecar_lookup(monkeypatch, sidecar, sidecar.unlink)
         present = storage_module._validate_sqlite_sidecars(
             path, directory, writable=True, prefix="STORAGE_PATH"
         )
     finally:
         monkeypatch.undo()
         os.close(directory)
+    assert not sidecar.exists()
     assert suffix not in present
 
 
@@ -732,36 +749,34 @@ def test_sidecar_removed_by_its_owner_after_the_open_is_absent(
 def test_sidecar_replaced_after_its_unlink_is_validated_not_skipped(
     tmp_path, monkeypatch, replacement
 ):
-    # An unlinked descriptor describes only the old file; a replacement
-    # already at the name must get the usual validation.
     path = tmp_path / "audit.db"
     with Store(path) as store:
         store.summary()
     sidecar = path.with_name(path.name + "-journal")
     sidecar.write_bytes(b"")
     sidecar.chmod(0o600)
-    real_open = os.open
-    replaced = []
+    # Allocate the replacement while the old inode still exists, including
+    # on systems where no descriptor holds the old inode after unlink.
+    other = tmp_path / "replacement"
+    other.write_bytes(b"")
+    other.chmod(0o600)
+    lookups = 0
 
-    def open_then_owner_replaces(target, *args, **kwargs):
-        descriptor = real_open(target, *args, **kwargs)
-        if str(target).endswith("-journal") and not replaced:
-            replaced.append(True)
-            os.unlink(target, dir_fd=kwargs.get("dir_fd"))
-            other = tmp_path / "replacement"
-            other.write_bytes(b"")
-            other.chmod(0o600)
+    def replace_once():
+        nonlocal lookups
+        lookups += 1
+        if lookups == 1:
+            sidecar.unlink()
             os.link(other, sidecar)
             if replacement == "private":
                 other.unlink()
-        return descriptor
 
     directory = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        monkeypatch.setattr(os, "open", open_then_owner_replaces)
+        _change_during_sidecar_lookup(monkeypatch, sidecar, replace_once)
         if replacement == "hard_linked":
             with pytest.raises(
-                StorageSchemaError, match="STORAGE_PATH:UNSAFE_DATABASE"
+                StorageSchemaError, match=r"^STORAGE_PATH:UNSAFE_DATABASE$"
             ):
                 storage_module._validate_sqlite_sidecars(
                     path, directory, writable=True, prefix="STORAGE_PATH"
@@ -774,6 +789,7 @@ def test_sidecar_replaced_after_its_unlink_is_validated_not_skipped(
     finally:
         monkeypatch.undo()
         os.close(directory)
+    assert lookups == 2
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX link-count semantics")
@@ -784,35 +800,27 @@ def test_sidecar_name_that_never_settles_is_refused(tmp_path, monkeypatch):
     sidecar = path.with_name(path.name + "-journal")
     sidecar.write_bytes(b"")
     sidecar.chmod(0o600)
-    real_open = os.open
-    opens = []
+    lookups = 0
 
-    def open_then_owner_churns(target, *args, **kwargs):
-        descriptor = real_open(target, *args, **kwargs)
-        if str(target).endswith("-journal"):
-            opens.append(target)
-            os.unlink(target, dir_fd=kwargs.get("dir_fd"))
-            os.close(
-                real_open(
-                    target,
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-                    0o600,
-                    dir_fd=kwargs.get("dir_fd"),
-                )
-            )
-        return descriptor
+    def replace_each_time():
+        nonlocal lookups
+        lookups += 1
+        other = tmp_path / "replacement"
+        other.write_bytes(b"")
+        other.chmod(0o600)
+        os.replace(other, sidecar)
 
     directory = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        monkeypatch.setattr(os, "open", open_then_owner_churns)
-        with pytest.raises(StorageSchemaError, match="STORAGE_PATH:UNSAFE_DATABASE"):
+        _change_during_sidecar_lookup(monkeypatch, sidecar, replace_each_time)
+        with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:UNSAFE_DATABASE$"):
             storage_module._validate_sqlite_sidecars(
                 path, directory, writable=True, prefix="STORAGE_PATH"
             )
     finally:
         monkeypatch.undo()
         os.close(directory)
-    assert len(opens) == storage_module._SIDECAR_LOOKUP_ATTEMPTS
+    assert lookups == storage_module._SIDECAR_LOOKUP_ATTEMPTS
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX link-count semantics")
