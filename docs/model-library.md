@@ -283,7 +283,11 @@ changed since `7bd82e71bfc3e8b91a7110670864977600cf0dce`: `model_library.py`,
 `dashboard_model_library.py`, `support_config.py` and
 `dashboard_support_config.py`. `model_artifact.py` and
 `local_model_runtime.py` are unchanged. An installation with any earlier
-copy of the four will report a mismatch.
+copy of the four will report a mismatch. The December 17 combined change
+then updated `dashboard_model_library.py`, `support_config.py` and
+`dashboard_support_config.py` again for hidden local model names in the HUD
+and bounded Zeek sessions, so an installation from
+`2212cf988e3f05b6d892a9409a4390ea056d95c4` also reports a mismatch.
 
 This checkpoint includes the model transport admission
 checks before DNS and between connection/request callbacks, plus the existing
