@@ -102,6 +102,33 @@ process.stdin.on('end',async()=>{
  camera.value='world';camera.events.change();flush();assert.equal(camera.value,'world');
  button('plus').events.click();flush();assert.equal(camera.value,'manual');
  button('links').events.click();flush();assert.equal(earth.tabIndex,-1);
+ if(fixture.connections[0].protocol==='TCP'){
+   const pin=()=>get('.hz-pins').children.find(e=>e.dataset.place!=='home');
+   const list=()=>get('.hz-rows').children[0];
+   const details=()=>get('live-connection-rows').children[0].children[0].children;
+   const value=k=>get('[data-hv="'+k+'"]').textContent;
+   assert.match(pin().title,/TCP 443 · Service unknown/);
+   for(const name of ['ChatGPT','GitHub']){
+     payload.connections[0].service_hint=name;await poll();
+     assert.equal(pin().children[0].children[1].textContent,name);
+     assert.equal(list().attributes['aria-label'],pin().title);
+     assert.ok(pin().title.includes(name+' 1'));
+     assert.equal(details()[2].textContent,'TLS hint · '+name);
+     assert.equal(value('coverage'),'1 of 1 labeled');
+     assert.equal(value('leaders'),name+' 1');
+     list().onclick();assert.ok(value('description').includes(name+' 1'));
+     assert.equal(get('.hz-primary').attributes.href,'#live-connection-table');
+   }
+   payload.connections[0].service_hint='<b>GitHub</b>';await poll();
+   assert.equal(details().length,2);assert.equal(value('coverage'),'0 of 1 labeled');
+   assert.match(value('description'),/No recognized TLS/);
+   assert.doesNotMatch(pin().title+list().title+value('leaders'),/GitHub/);
+   payload.connections[0].service_hint='Claude';await poll();
+   hz.clearMap();flush();
+   assert.equal(get('.hz-services').hidden,true);assert.equal(value('leaders')+value('services'),'');
+   assert.equal(get('.hz-pins').children.length,0);
+   payload=structuredClone(fixture);await poll();
+ }
  button('world').events.click();button('center').events.click();flush();assert.equal(camera.value,'follow');
  get('.hz-rows').children[0].onclick();assert.equal(get('[data-hv="title"]').textContent,'London');
  stage.clientWidth=350;stage.clientHeight=380;button('wide').events.click();flush();assert.equal(earth.width,700);
