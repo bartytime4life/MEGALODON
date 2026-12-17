@@ -355,9 +355,14 @@ def check(path):
         open_ways = [way for way, g in guards.items() if not g]
         name = attributes.get('name') if isinstance(attributes.get('name'), str) else '?'
         shown = sorted({g for g in guards.values() if isinstance(g, str) and g})
+        # A component runs only when both its own and the application's android:enabled allow it (default true).
+        switches = (application.get('enabled'), attributes.get('enabled'))
+        if any(isinstance(v, tuple) for v in switches):
+            gaps.append(f"{attributes.get('name') or tag}: android:enabled is a resource reference, not resolved")
+        enabled = not any(v is False for v in switches)
         components.append(dict(kind=tag, name=name, exported=bool(exported), implicit=implicit and bool(exported),
-                               permission=', '.join(shown) or None))
-        if not exported or not open_ways:
+                               enabled=enabled, permission=', '.join(shown) or None))
+        if not exported or not open_ways or not enabled:
             continue
         how = 'exported by default' if implicit else 'android:exported="true"'
         rule = {'provider': 'APK_EXPORTED_PROVIDER', 'service': 'APK_EXPORTED_SERVICE',

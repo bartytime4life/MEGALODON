@@ -194,3 +194,12 @@ def test_a_bootloader_pcr_with_no_logged_events_is_still_compared(tmp_path):
     state, findings, _gaps = mb.snapshot(machine(tmp_path, build_log(events), pcrs=pcrs))
     assert {(f['bank'], f['pcr']) for f in findings} == {('sha1', 8), ('sha256', 8)}
     assert state['comparison']['sha256']['9'] == 'match'
+
+
+def test_a_baseline_bank_the_current_replay_lacks_is_a_gap(tmp_path):
+    manifest = tmp_path / 'tpm.json'
+    mb.baseline(manifest, root=machine(tmp_path, build_log()))
+    sha1_only = spec_event(((SHA1, 20),)) + b''.join(agile_event(*e, algorithms=('sha1',)) for e in EVENTS)
+    result = mb.check(manifest, root=machine(tmp_path / 'later', sha1_only, banks=('sha1',)))
+    assert result['findings'] == []
+    assert any('holds the sha256 bank and the current replay does not' in g for g in result['gaps'])

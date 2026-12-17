@@ -125,7 +125,65 @@ def test_update_uses_only_the_fixed_allowlisted_address(tmp_path):
     assert asked == [(epss.URL, epss.MAX_DOWNLOAD_BYTES)]
     assert result['edition']['origin'] == dict(kind='download', url=epss.URL, fetched_at='2026-12-17T12:00:00Z')
     assert knowledge_sources.approved_url(epss.URL)
-    assert not knowledge_sources.approved_url(epss.URL.replace('current', '2026-12-16'))
+    assert knowledge_sources.approved_url(epss.URL.replace('current', '2026-12-16'))
+    assert not knowledge_sources.approved_url(epss.URL.replace('current', '2026-12-16') + '?x')
+    assert not knowledge_sources.approved_url(epss.URL.replace('empiricalsecurity.com', 'example.test'))
+
+
+def test_update_falls_back_to_the_dated_daily_files(tmp_path):
+    asked = []
+
+    def fetch(url, limit):
+        asked.append(url)
+        if url.endswith('2026-12-16.csv.gz'):
+            return gzip.compress(scores()), None
+        raise ValueError('Public source is unavailable')
+    result = epss.update(folder=tmp_path, now=NOW, fetch=fetch)
+    assert asked == [epss.URL, epss.URL.replace('current', '2026-12-17'), epss.URL.replace('current', '2026-12-16')]
+    assert result['edition']['origin']['url'].endswith('2026-12-16.csv.gz')
+    def refuse(url, limit):
+        raise ValueError('Public source is unavailable')
+    with pytest.raises(epss.EpssError, match=r'2026-12-15\.csv\.gz: Public source is unavailable'):
+        epss.update(folder=tmp_path, now=NOW, fetch=refuse)
+
+
+def test_the_fetch_worker_follows_only_the_one_epss_hop():
+    import urllib.request
+    handler = knowledge_sources.EpssRedirect()
+    daily = epss.URL.replace('current', '2026-12-16')
+    hop = handler.redirect_request(urllib.request.Request(epss.URL), None, 302, 'Found', {}, daily)
+    assert hop is not None and hop.full_url == daily
+    assert handler.redirect_request(urllib.request.Request(epss.URL), None, 302, 'Found', {},
+                                    'https://example.test/epss_scores-2026-12-16.csv.gz') is None
+    assert handler.redirect_request(urllib.request.Request(daily), None, 302, 'Found', {}, daily) is None
+    assert knowledge_sources.EpssRedirect.max_redirections == 1
+
+
+def test_overlapping_refreshes_never_remove_the_published_scores(tmp_path, monkeypatch):
+    import threading
+    first_published, release = threading.Event(), threading.Event()
+    real = epss._write
+
+    def slow(path, data):
+        real(path, data)
+        if path.name == 'edition.json' and threading.current_thread().name == 'A':
+            first_published.set()
+            release.wait(5)
+    monkeypatch.setattr(epss, '_write', slow)
+    a = threading.Thread(name='A', target=epss.keep, args=(scores(),),
+                         kwargs=dict(origin=dict(kind='file', name='a'), folder=tmp_path, now=NOW))
+    a.start()
+    assert first_published.wait(5)
+    b = threading.Thread(name='B', target=epss.keep, args=(scores(ROWS.replace('0.00043', '0.90000')),),
+                         kwargs=dict(origin=dict(kind='file', name='b'), folder=tmp_path, now=NOW))
+    b.start()
+    b.join(1)          # without the lock B would finish here and remove A's scores; with it, B waits for A
+    release.set()
+    a.join(5)
+    b.join(5)
+    found = epss.lookup(['CVE-2023-0001'], folder=tmp_path, now=NOW)
+    assert found['scores'][0]['epss'] == 0.9
+    assert len(list(tmp_path.glob('scores*.csv.gz'))) == 1
 
 
 def test_the_command_line_imports_and_looks_up(tmp_path, monkeypatch, capsys):

@@ -21,7 +21,8 @@ present here, reachable or exploitable, and a low score does not establish safet
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import fcntl
 import gzip
 import hashlib
 import json
@@ -33,6 +34,8 @@ import tempfile
 import zlib
 
 from .knowledge_sources import EPSS_URL as URL
+
+DAILY_URL = 'https://epss.empiricalsecurity.com/epss_scores-{date}.csv.gz'
 
 SCHEMA = 'megalodon-epss-v1'
 REPORT_SCHEMA = 'megalodon-epss-report-v1'
@@ -179,16 +182,41 @@ def keep(raw, *, origin, folder=None, now=None):
                    stored_sha256=stored_sha256, scores_file=f'scores-{stored_sha256[:16]}.csv.gz', origin=origin,
                    kept_at=_iso(now), attribution=ATTRIBUTION)
     # Each edition's scores get a file of their own. Replacing edition.json is the one step that publishes the new
-    # edition, so a refresh that fails part way leaves the previous edition whole and readable.
-    _write(target / edition['scores_file'], stored)
-    _write(target / 'edition.json', json.dumps(edition, sort_keys=True).encode())
-    for old in target.glob('scores*.csv.gz'):
-        if old.name != edition['scores_file']:
-            try:
-                old.unlink()
-            except OSError:
-                pass
+    # edition, so a refresh that fails part way leaves the previous edition whole and readable. One lock covers
+    # writing, publishing and removing old files, so two refreshes cannot remove each other's scores.
+    with _locked(target, fcntl.LOCK_EX):
+        _write(target / edition['scores_file'], stored)
+        _write(target / 'edition.json', json.dumps(edition, sort_keys=True).encode())
+        for old in target.glob('scores*.csv.gz'):
+            if old.name != edition['scores_file']:
+                try:
+                    old.unlink()
+                except OSError:
+                    pass
     return edition
+
+
+class _locked:
+    """An flock on the folder's private .lock file: exclusive to change the edition, shared to read it."""
+
+    def __init__(self, target, mode):
+        self.target, self.mode, self.fd = target, mode, None
+
+    def __enter__(self):
+        if self.mode == fcntl.LOCK_EX:
+            self.target.mkdir(mode=0o700, parents=True, exist_ok=True)
+        elif not self.target.is_dir():
+            return self
+        try:
+            self.fd = os.open(self.target / '.lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        except OSError as exc:
+            raise EpssError(f'{self.target / ".lock"} cannot be opened: {exc.strerror}') from None
+        fcntl.flock(self.fd, self.mode)
+        return self
+
+    def __exit__(self, *_exc):
+        if self.fd is not None:
+            os.close(self.fd)
 
 
 def import_file(path, *, folder=None, now=None):
@@ -208,20 +236,34 @@ def update(*, folder=None, now=None, fetch=None):
     """Fetch FIRST's current scores through the knowledge library's fixed download worker and keep them."""
     if fetch is None:
         from .knowledge_sources import fetch
-    try:
-        raw, _tag = fetch(URL, MAX_DOWNLOAD_BYTES)
-    except ValueError as exc:
-        raise EpssError(f'the EPSS download failed: {exc}') from None
-    if not raw:
-        raise EpssError('the EPSS download returned nothing')
     now = now or _now()
-    edition = keep(raw, origin=dict(kind='download', url=URL, fetched_at=_iso(now)), folder=folder, now=now)
+    # The current address redirects to the dated file; if that hop is refused or fails, the dated files for the
+    # last three days are asked for directly, newest first.
+    tried, raw, used = [], None, None
+    for url in [URL] + [DAILY_URL.format(date=(now - timedelta(days=d)).strftime('%Y-%m-%d')) for d in range(3)]:
+        try:
+            raw, _tag = fetch(url, MAX_DOWNLOAD_BYTES)
+        except ValueError as exc:
+            tried.append(f'{url}: {exc}')
+            continue
+        if raw:
+            used = url
+            break
+        tried.append(f'{url}: returned nothing')
+    if used is None:
+        raise EpssError('the EPSS download failed: ' + '; '.join(tried))
+    edition = keep(raw, origin=dict(kind='download', url=used, fetched_at=_iso(now)), folder=folder, now=now)
     return dict(schema=REPORT_SCHEMA, action='update', edition=edition)
 
 
 def edition(folder=None):
     """The kept edition's description and its scores, or EpssError when there is none or it does not verify."""
     target = _folder(folder)
+    with _locked(target, fcntl.LOCK_SH):
+        return _edition(target)
+
+
+def _edition(target):
     meta = _private_read(target / 'edition.json', 64 * 1024)
     if meta is None:
         raise EpssError(MISSING)

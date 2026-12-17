@@ -45,7 +45,8 @@ presents the earlier result as a current match.
 
 No TPM, no event log, no read permission, a truncated or malformed log, a bank
 the TPM has but the log does not record, and a bank the log records but the
-TPM does not show are each reported under `gaps`. A truncated log is replayed
+TPM does not show are each reported under `gaps`. So is a bank the baseline
+holds that the current replay does not, since its registers were not compared. A truncated log is replayed
 up to the break, but no PCR is called a match.
 
 ## Boundaries

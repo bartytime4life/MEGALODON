@@ -24,12 +24,16 @@ megalodon epss lookup --from ~/Downloads/usn-7000-1.json
   `~/.local/share/megalodon/epss/`, with the file's SHA-256. Each edition's
   scores are written to a file of their own first. Replacing `edition.json`
   then publishes them in one step, so a refresh that fails part way leaves the
-  previous edition readable. A gzip file made of several members is read
+  previous edition readable. A lock on the folder lets only one import or
+  update change the edition at a time. A gzip file made of several members is read
   member by member, under one decompression limit.
 * **`update`** fetches `https://epss.empiricalsecurity.com/epss_scores-current.csv.gz`
   through the same fixed download worker the knowledge library uses. The
-  worker allows only that exact address, follows no redirect and no proxy, and
-  stops past 16 MiB or 90 seconds. Decompression stops past 96 MiB. Nothing is
+  worker uses no proxy and stops past 16 MiB or 90 seconds. That address
+  redirects to the dated daily file, so the worker follows exactly one hop,
+  and only to `https://epss.empiricalsecurity.com/epss_scores-YYYY-MM-DD.csv.gz`.
+  If that fails, the dated files for today and the two days before are asked
+  for directly. The address that answered is recorded with the edition. Decompression stops past 96 MiB. Nothing is
   fetched unless you run this command.
 * **`lookup`** lists each CVE's score and percentile, highest first. A CVE not
   in the edition is said to be unscored, not scored 0. An edition more than

@@ -150,20 +150,32 @@ def _chronyc(run):
 
 
 def timesyncd_servers(root='/'):
-    """NTP= and FallbackNTP= servers set in timesyncd.conf and its drop-ins, as configured (last value wins)."""
-    files = [os.path.join(root, 'etc/systemd/timesyncd.conf')]
-    for folder in ('etc/systemd/timesyncd.conf.d', 'run/systemd/timesyncd.conf.d', 'usr/lib/systemd/timesyncd.conf.d'):
+    """NTP= and FallbackNTP= servers in effect from timesyncd.conf and its drop-ins, merged as systemd does.
+
+    Drop-ins from /etc, /run, /usr/local/lib and /usr/lib are sorted together by file name, and a file in an earlier
+    folder hides one of the same name in a later folder. Each assignment adds to the list and an empty one resets
+    it (timesyncd.conf(5))."""
+    main = os.path.join(root, 'etc/systemd/timesyncd.conf')
+    if not os.path.exists(main):
+        main = os.path.join(root, 'usr/lib/systemd/timesyncd.conf')
+    chosen = {}
+    for folder in ('etc/systemd/timesyncd.conf.d', 'run/systemd/timesyncd.conf.d',
+                   'usr/local/lib/systemd/timesyncd.conf.d', 'usr/lib/systemd/timesyncd.conf.d'):
         try:
-            files += sorted(os.path.join(root, folder, n) for n in os.listdir(os.path.join(root, folder))
-                            if n.endswith('.conf'))
+            names = os.listdir(os.path.join(root, folder))
         except OSError:
-            pass
+            continue
+        for name in names:
+            if name.endswith('.conf') and name not in chosen:
+                chosen[name] = os.path.join(root, folder, name)
     servers = dict(ntp=None, fallback=None)
-    for path in files:
+    for path in [main] + [chosen[n] for n in sorted(chosen)]:
         for line in (_read_text(path) or '').splitlines():
             match = re.match(r'\s*(NTP|FallbackNTP)\s*=\s*(.*?)\s*$', line)
             if match:
-                servers['ntp' if match.group(1) == 'NTP' else 'fallback'] = match.group(2).split()
+                key = 'ntp' if match.group(1) == 'NTP' else 'fallback'
+                values = match.group(2).split()
+                servers[key] = (servers[key] or []) + values if values else []
     return servers
 
 
