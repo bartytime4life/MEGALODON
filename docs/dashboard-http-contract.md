@@ -832,6 +832,24 @@ in the browser or included in the snapshot. Decoder EOF ends intake even if the
 helper's diagnostic descriptor is still open. Process cleanup and finite packet,
 time, metadata and storage bounds remain in force.
 
+### Explicit Zeek session
+
+The existing protected `/api/support-config` GET adds `zeek_session`.
+Readiness reports prerequisites only. GET never launches a helper. POST with
+the existing origin, token and non-root requirements accepts two closed actions.
+
+* `zeek_start` takes an existing local `interface`, integer `seconds` (60, 300
+  or 900) and integer `packets` (1 through 50,000).
+* `zeek_stop` takes the exact current 32-character lowercase hex `session`
+  and can signal cancellation while another maintenance action holds the lock.
+
+Both return 202 with the schema and session projection on acceptance.
+Poll until terminal state. The [closed line schema](../contracts/zeek-session/v1/metadata.schema.json)
+covers the fixed decoder projection. Unknown fields, invalid data, broken
+framing and output beyond 2,048 bytes per line, 50,000 rows or 16 MiB per
+session invalidate the stream before storage. This is separate from native
+producer qualification. See [Zeek controls](support-configuration.md#capture-with-zeek).
+
 ### Startup settings
 
 The protected support-configuration route accepts the closed, fieldless

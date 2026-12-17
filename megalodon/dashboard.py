@@ -1715,7 +1715,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except (ValueError, OSError, RecursionError):
             self._send_json({"error": "unsupported configuration request"}, status=400)
             return
-        needs_lock = body['action'] != 'model_cancel'
+        needs_lock = body['action'] not in {'model_cancel', 'zeek_stop'}
         if needs_lock and not self.maintenance_lock.acquire(blocking=False):
             self._send_json({'error':'A local operation is in progress; retry shortly.'},status=409)
             return
