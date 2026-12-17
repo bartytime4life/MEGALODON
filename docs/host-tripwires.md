@@ -4,7 +4,8 @@ Two host-side checks complement the network detectors. Both are explicit
 operator commands that read local state, write nothing outside the paths you
 name, contact no network service and take no action. A third,
 [web log review](#web-log-review-web-review), reads a web server's access
-log the same way.
+log the same way, and a fourth, [web worker crashes](#web-worker-crashes-web-crashes),
+reads its error log or the kernel log.
 
 ## In the HUD
 
@@ -464,3 +465,59 @@ as a note when the policy names the log and nothing reads it yet.
 * **Where processes cannot be listed** (no `/proc`, or `/proc` mounted with `hidepid`): the first log that exists
   is chosen as before, and no gap is given.
 * **A process named like a server.** The name is all that is checked. This is advice on setup, not a control.
+
+## Web worker crashes (`web-crashes`)
+
+```bash
+megalodon web-crashes --input /var/log/nginx/error.log
+megalodon web-crashes --input /var/log/apache2/error.log
+journalctl -k -o short-iso --since -1d | megalodon web-crashes --input -
+```
+
+An exploit for a memory bug in a web server often crashes a worker before it works. nginx and Apache start a new
+worker at once and the site keeps answering, so the only trace is one line in the error log. `web-crashes` reads
+those lines:
+
+| Finding | Severity | Means |
+|---|---|---|
+| `WEB_WORKER_CRASH` | MEDIUM | An nginx or Apache worker ended on a fault signal (SIGSEGV 11, SIGBUS 7, SIGABRT 6, SIGILL 4, SIGFPE 8) and was replaced. One finding per server per hour, counting the crashes it covers. |
+| `WEB_CRASH_REPEAT` | HIGH | Three or more such crashes of one server within ten minutes. |
+
+It reads nginx's `worker process N exited on signal 11`, Apache's `AH00051: child pid N exit signal Segmentation
+fault (11)` and the kernel's `nginx[N]: segfault at ...` and `traps: httpd[N] general protection fault` lines, from
+an error log, `kern.log` or `journalctl -k`. One crash logged by both nginx and the kernel counts once. Signals 9
+(killed, often by the out-of-memory killer) and 15 (asked to stop) are not faults and are not reported. It exits
+**1** on `WEB_CRASH_REPEAT`, like `web-review`. Input is bounded like the access log review: 64 MiB, 8 KiB lines,
+500 findings.
+
+### Why this was added (December 17, 2026)
+
+OpenAI described "dynamic weird machine programming" on December 16, 2026: GPT-6 Cyber steered an exploit for
+CVE-2026-123007, an nginx HTTP/2 heap overflow found by Ikotas Labs with Codex and fixed in nginx 1.31.9 and
+1.30.7. On a heavily loaded Rocky Linux test server the hand-written exploit stopped in every run OpenAI observed;
+the model-driven one reached code execution in every trial. OpenAI gave no trial counts and described no detection
+signals ([OpenAI](https://openai.com/index/dynamic-weird-machine-programming/),
+[CSO Online](https://www.csoonline.com/article/4261919/openai-demonstrates-ai-technique-that-adapts-exploits-during-execution.html)).
+
+The written exploit stopped where going on would have crashed the worker, and the model read live memory and
+picked another path. Two things follow for a defender, and this check is built around both:
+
+* **Crashes still show the clumsy attempts.** Scanners that fire published exploits, and anyone tuning one, crash
+  workers on the way. Nothing in MEGALODON watched for that before.
+* **A clean error log proves nothing.** An exploit that adapts as it runs may crash no worker at all. The report
+  says so in its `limits`. The fix that matters is the patch: `megalodon vulns check` reports a security update
+  waiting for a service that listens beyond the machine (`VULNERABLE_EXPOSED_SERVICE`, CRITICAL).
+
+The same reports advise reassessing deferred fixes that were put off because exploitation looked too complex, and
+not adding an arbitrary "AI multiplier" to CVSS or EPSS scores. MEGALODON's [EPSS lookup](../megalodon/epss.py)
+stays a population estimate, as before.
+
+**What this does not tell:**
+
+* **Which request crashed a worker.** The crash line names no client. Read the access log for the same minutes
+  (`web-review`) for one address or one kind of request in common.
+* **Whether it was an attack.** A broken module, bad memory or an old build crashes workers too. A burst asks for a
+  check, not a conclusion.
+* **Times across zones.** nginx and Apache write local time without a zone, and times are kept as written: windows
+  are measured within one log.
+* **Accuracy on real traffic.** Every test line is synthetic. No real crash or exploit was recorded.

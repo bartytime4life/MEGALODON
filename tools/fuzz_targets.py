@@ -24,7 +24,7 @@ if str(ROOT) not in sys.path:
 
 from megalodon import apk_review, crypto_inventory, domain_signals, epss, incident_atlas  # noqa: E402
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
-from megalodon import cve_records, trust_store, warninglists, web_exposure  # noqa: E402
+from megalodon import cve_records, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
 
 from parser_fuzz import Target  # noqa: E402
 
@@ -319,6 +319,18 @@ def _trust(data):
     trust_store.environment_settings(text, '/fuzz')
 
 
+def _crash_seeds():
+    return [b'2026/12/17 06:00:01 [alert] 1200#1200: worker process 5001 exited on signal 11 (core dumped)\n'
+            b'[Thu Dec 17 06:00:02.123456 2026] [core:notice] [pid 900:tid 1] AH00051: child pid 6001 exit signal '
+            b'Segmentation fault (11), possible coredump in /etc/apache2\n'
+            b'Dec 17 06:00:03 web kernel: [12.5] nginx[5002]: segfault at 0 ip 1 sp 2 error 4 in nginx[55d0+1000]\n'
+            b'2026-12-17T06:00:04.000000+00:00 web kernel: traps: httpd[6002] general protection fault ip:1 sp:2\n']
+
+
+def _crashes(data):
+    web_crash_review.review(data.splitlines(keepends=True), source='fuzz')
+
+
 TARGETS = {t.name: t for t in (
     Target('tpm-event-log', _tpm, (), _tpm_seeds, 'parse() keeps what it read and names the error itself.'),
     Target('apk-manifest', apk_review.parse_manifest, (apk_review.ApkError,), _manifest_seeds),
@@ -334,6 +346,7 @@ TARGETS = {t.name: t for t in (
     Target('ransomware-live', incident_atlas.parse_ransomware, (ValueError,), _ransomware_seeds,
            'A downloaded recent-victims list.'),
     Target('eurepoc-csv', incident_atlas.parse_eurepoc, (ValueError,), _eurepoc_seeds, 'A downloaded incident CSV.'),
+    Target('web-crash-log', _crashes, (), _crash_seeds, 'What `megalodon web-crashes` reads.'),
     Target('har', _har, (web_exposure.ExposureError,), _har_seeds, 'What `megalodon web-exposure` catches.'),
     Target('warninglist', _warninglist, (warninglists.WarninglistError,), _warninglist_seeds,
            'A downloaded MISP warninglist and the matcher built from it.'),
