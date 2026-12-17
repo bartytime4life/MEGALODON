@@ -73,6 +73,11 @@ dns_churn_distinct_subdomains = 30
 # could carry, above an allowance per second, for tunnels slower than churn.
 dns_volume_allowance_bits = 2
 dns_volume_threshold_kib = 16
+# DIRECT_IP_CONNECT (with dns_names): a host that uses visible DNS connects to a
+# public address no DNS answer seen here named. Learning time after the first
+# answer, and how recently the host must have sent a query.
+direct_ip_learning_seconds = 3600
+direct_ip_query_seconds = 3600
 # TLS client fingerprinting (JA3/JA4 and server name). OFF by default: server
 # names are a record of sites visited. When on, they stay in memory; only a
 # fingerprint or name that triggers a finding is kept.

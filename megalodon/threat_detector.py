@@ -243,6 +243,12 @@ class ThreatDetectionSettings:
     # an allowance per second, for tunnels paced below the churn window.
     dns_volume_allowance_bits: int = 2
     dns_volume_threshold_kib: int = 16
+    # DIRECT_IP_CONNECT (with dns_names): an internal host that uses visible DNS
+    # opens TCP to a public address no DNS answer seen here has named. Learning
+    # lasts this long after the first answer, for addresses looked up earlier;
+    # the host must have sent a DNS query within direct_ip_query_seconds.
+    direct_ip_learning_seconds: int = 3600
+    direct_ip_query_seconds: int = 3600
     # Opt-in: read TLS ClientHello JA3/JA4 fingerprints and server names (SNI)
     # from capture. Off by default: server names are a record of sites visited.
     tls_fingerprints: bool = False
@@ -336,6 +342,8 @@ class ThreatDetectionSettings:
             ("scan_walk_reply_seconds", 1, 60),
             ("scan_walk_idle_seconds", 300, 604800),
             ("lateral_learning_hours", 1, 720),
+            ("direct_ip_learning_seconds", 60, 604800),
+            ("direct_ip_query_seconds", 60, 86400),
             ("beacon_min_intervals", 3, 256),
             ("beacon_min_interval_seconds", 1, 3600),
             ("beacon_max_interval_seconds", 1, 3600),
@@ -527,6 +535,10 @@ class ThreatDetector:
         self.edges: dict[tuple[str, str, int], int] = {}
         self.admins: dict[str, int] = {}
         self.lateral_clock: dict[str, int] = {}
+        # Address -> when a DNS answer last named it; host -> its last DNS query; "since"/"last" -> answers seen.
+        self.answered: dict[str, int] = {}
+        self.queriers: dict[str, int] = {}
+        self.answer_clock: dict[str, int] = {}
         self.beacon: dict[tuple[str, str, int], deque[int]] = {}
         self.churn: dict[tuple[str, str], OrderedDict[str, int]] = {}
         # (source, domain) -> subdomains seen lately; -> (bits above allowance, last time, run start, names).
@@ -594,6 +606,8 @@ class ThreatDetector:
                     rules.append(self._ndp_spoofing)
                     if event.nd_type == 134:
                         rules.append(self._rogue_router)
+                if self.settings.dns_names:
+                    rules.append(self._direct_ip)
                 if self.settings.dns_names and event.dns_query_name:
                     rules += [self._domain_ioc, self._generated_domain, self._dns_churn, self._dns_volume,
                               self._oast_lookup]
@@ -1029,6 +1043,53 @@ class ThreatDetector:
                 "tracked_edges": len(self.edges),
             },
             severity=None if not seasoned else "LOW",
+        )
+
+    def _direct_ip(self, event, src, dst, now, journal, touched):
+        """An internal host that uses visible DNS opens TCP to a public address no seen answer named."""
+        settings = self.settings
+        if event.dns_answers:
+            # A response: learn every address it names. The answer clock says DNS is visible here.
+            for address in event.dns_answers:
+                canonical = str(_canonical(address))
+                touched.append(("answered", canonical))
+                journal.set_item(self.answered, canonical, max(now, self.answered.get(canonical, now)))
+            if "since" not in self.answer_clock:
+                journal.set_item(self.answer_clock, "since", now)
+            journal.set_item(self.answer_clock, "last", max(now, self.answer_clock.get("last", now)))
+            return None
+        if event.dns_query_name:
+            touched.append(("querier", src))
+            journal.set_item(self.queriers, src, max(now, self.queriers.get(src, now)))
+            return None
+        if (event.dst_port is None or not _connection_start(event) or not event.tcp_flags
+                or not is_internal(src) or not is_public(dst)):
+            return None     # a flow record carries no start to judge, and the rule needs one
+        since, last = self.answer_clock.get("since"), self.answer_clock.get("last")
+        queried = self.queriers.get(src)
+        window = settings.direct_ip_query_seconds * _US
+        if (since is None or now - since < settings.direct_ip_learning_seconds * _US
+                or now - last > window or queried is None or now - queried > window):
+            return None     # still learning, DNS not visible lately, or this host's lookups are not seen
+        if dst in self.answered:
+            return None
+        if dst in self._dns_resolvers or public_resolvers.provider_for_address(dst) is not None:
+            return None     # DNS over TLS or HTTPS to a resolver: DNS_BYPASS's question
+        emit_key = ("DIRECT_IP_CONNECT", (src, dst))
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        return self._result(
+            event, "DIRECT_IP_CONNECT", dst,
+            f"internal {src} opened TCP port {event.dst_port} to public {dst}, an address no DNS answer seen "
+            f"here named, although {src} looked names up through visible DNS",
+            {
+                "connections": 1,
+                "port": event.dst_port,
+                "learning_seconds": settings.direct_ip_learning_seconds,
+                "seconds_since_source_query": (now - queried) // _US,
+                "answered_addresses_tracked": len(self.answered),
+            },
         )
 
     def _beaconing(self, event, src, dst, now, journal, touched):
@@ -1549,7 +1610,8 @@ class ThreatDetector:
 
     _STATE_MAPS: ClassVar[dict] = {"brute": "brute", "sweep": "sweep", "slow": "slow", "exfil": "exfil", "beacon": "beacon",
                    "churn": "churn", "arp": "arp", "nd": "nd", "trickle": "trickle", "walk": "walk",
-                   "speaker": "speakers", "carried": "carried", "edge": "edges", "admin": "admins"}
+                   "speaker": "speakers", "carried": "carried", "edge": "edges", "admin": "admins",
+                   "answered": "answered", "querier": "queriers"}
 
     def _touch(self, item: tuple[str, Any]) -> None:
         lru = self.lru
@@ -1571,7 +1633,7 @@ class ThreatDetector:
     def state_size(self) -> int:
         return (len(self.brute) + len(self.sweep) + len(self.slow) + len(self.exfil) + len(self.beacon)
                 + len(self.churn) + len(self.trickle) + len(self.walk) + len(self.speakers) + len(self.carried)
-                + len(self.edges) + len(self.admins) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
+                + len(self.edges) + len(self.admins) + len(self.answered) + len(self.queriers) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
                 + len(self.last_emitted))
 
 

@@ -20,6 +20,7 @@ adds the five detections a defender most often expects from a network sensor:
 | `DGA_DOMAIN` | *(opt-in `dns_names`)* a looked-up domain has two or more machine-generated spelling signals | MEDIUM | querying host | T1568.002 |
 | `DNS_TUNNEL_CHURN` | *(opt-in `dns_names`)* one host queries 30 distinct subdomains of one domain within 60 s | HIGH | querying host | T1071.004, T1048.003 |
 | `DNS_TUNNEL_VOLUME` | *(opt-in `dns_names`)* one host's new subdomains of one domain could carry 16 KiB above 2 bits/s, at any pace (CUSUM of name entropy) | HIGH | querying host | T1071.004, T1048.003 |
+| `DIRECT_IP_CONNECT` | *(opt-in `dns_names`)* after an hour of learning, an internal host that sends visible DNS queries opens TCP to a public address no DNS answer seen here named | LOW | the unnamed address | T1071 |
 | `TLS_WITHOUT_SNI` | *(opt-in `tls_fingerprints`)* an internal host opens TLS directly to a public address without a server name | LOW | the bare server | T1573, T1071.001 |
 | `ARP_SPOOFING` | *(opt-in `lan_integrity`)* an IPv4 address claimed by a different hardware address soon after another | HIGH | source | T1557.002 |
 | `ROGUE_DHCP` | *(opt-in `lan_integrity`)* a DHCP or DHCPv6 reply from a server outside the expected set | HIGH | source | T1557.003 |
@@ -43,6 +44,7 @@ Findings view shows next to the finding:
 * `DECOY_TOUCH` — a misconfigured client, a stale DNS or ARP entry, or your own test.
 * `IOC_MATCH` — stale indicators, shared hosting, reassigned addresses.
 * `DNS_TUNNEL_VOLUME` — telemetry, anti-spam and anti-malware lookups that encode data in subdomains.
+* `DIRECT_IP_CONNECT` — browsers and apps using DNS over HTTPS, peer-to-peer and game clients, VPNs, apps with built-in addresses, and names looked up before capture began.
 * `DNS_BYPASS` — browsers with secure DNS turned on, VPN clients, phones and smart TVs with built-in resolvers.
 * `OAST_CALLBACK` — your own authorized scanner's out-of-band checks (nuclei, ARTEX), and security tools run on the host itself.
 
@@ -179,6 +181,8 @@ dns_churn_window_seconds = 60
 dns_churn_distinct_subdomains = 30
 dns_volume_allowance_bits = 2        # per second, 0 to 1048576
 dns_volume_threshold_kib = 16        # 1 to 65536
+direct_ip_learning_seconds = 3600    # 60 to 604800
+direct_ip_query_seconds = 3600       # 60 to 86400
 ```
 
 When enabled:
@@ -236,6 +240,24 @@ When enabled:
   callback server, Burp Collaborator and any other service are not matched;
   the list is fixed in code. The same name usually also reads as generated, so
   `DGA_DOMAIN` may fire beside it.
+* **`DIRECT_IP_CONNECT`** looks for a host that skips DNS. Implants often
+  call a hard-coded address; ordinary software usually looks a name up first.
+  `megalodon run --source scapy` and JSONL input (`dns_answers`) report the
+  A and AAAA addresses in each DNS response (at most 32 per response, never
+  stored), and the detector remembers every address they named. After
+  `direct_ip_learning_seconds` (an hour) from the first answer, a TCP
+  connection start from an internal host to a public address no answer named
+  is reported as LOW, once per host and address per cooldown. It stays quiet
+  when no answer has been seen within `direct_ip_query_seconds` (an hour), so
+  a network whose DNS has moved to an encrypted path is not flooded, and for
+  a host that has not sent a visible query in that time. Connections to the
+  configured `dns_resolvers` and to well-known public resolvers are left to
+  `DNS_BYPASS`. Look-alikes are common: browsers and apps that resolve
+  through DNS over HTTPS while the same host also uses plain DNS, peer-to-peer
+  and game clients, VPNs, apps with built-in addresses, and answers cached
+  before capture or learning began. Answers share `max_tracked_keys`, so an
+  address forgotten there reads as unnamed. The HUD's TShark capture does not
+  read answers yet, so the rule is quiet there.
 * **Domain watchlist entries** (for example `evil.example`) match the name
   and every subdomain. A bare TLD is refused. `import-stix` converts
   `[domain-name:value = '…']` patterns too.

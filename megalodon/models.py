@@ -25,6 +25,9 @@ from .validation import (
 )
 
 
+# Addresses one DNS response may report; a larger answer section is cut to this many by the adapters.
+MAX_DNS_ANSWERS = 32
+
 @dataclass(frozen=True)
 class PacketEvent:
     observed_at: datetime
@@ -42,6 +45,11 @@ class PacketEvent:
     # memory; storage never writes it, and only a flagged domain is retained,
     # inside that finding's evidence.
     dns_query_name: str | None = None
+    # Transient and opt-in, under the same dns_names switch: the IPv4/IPv6
+    # addresses in one DNS response's answer section (A and AAAA records).
+    # Detectors read them in memory to learn which addresses were looked up;
+    # storage never writes them.
+    dns_answers: tuple[str, ...] | None = None
     # Transient and opt-in ([threat_detection] tls_fingerprints): one TLS
     # ClientHello's JA3/JA4 fingerprints and server name. Never stored.
     tls_ja3: str | None = None
@@ -104,6 +112,13 @@ class PacketEvent:
         )
         if self.dns_query_name is not None:
             object.__setattr__(self, "dns_query_name", parse_dns_name(self.dns_query_name))
+        if self.dns_answers is not None:
+            answers = self.dns_answers
+            if (isinstance(answers, (str, bytes)) or not isinstance(answers, (tuple, list))
+                    or not 1 <= len(answers) <= MAX_DNS_ANSWERS):
+                raise ValidationError(f"dns_answers must list 1 to {MAX_DNS_ANSWERS} addresses")
+            canonical = tuple(dict.fromkeys(parse_ip(address) for address in answers))
+            object.__setattr__(self, "dns_answers", canonical)
         if self.tls_ja3 is not None:
             object.__setattr__(self, "tls_ja3", parse_ja3(self.tls_ja3))
         if self.tls_ja4 is not None:
@@ -163,6 +178,7 @@ class PacketEvent:
             interface=value.get("interface"),
             metadata=value.get("metadata"),
             dns_query_name=value.get("dns_query_name"),
+            dns_answers=value.get("dns_answers"),
             tls_ja3=value.get("tls_ja3"),
             tls_ja4=value.get("tls_ja4"),
             tls_sni=value.get("tls_sni"),
@@ -191,6 +207,8 @@ class PacketEvent:
             "metadata": dict(self.metadata),
         }
         # Opt-in fields appear only when present, so default output is unchanged.
+        if self.dns_answers is not None:
+            result["dns_answers"] = list(self.dns_answers)
         for name in ("dns_query_name", "tls_ja3", "tls_ja4", "tls_sni", "arp_opcode",
                      "arp_sender_mac", "dhcp_message_type", "dhcp_server_id", "nd_type", "nd_mac",
                      "nd_target", "ra_router_lifetime"):

@@ -59,15 +59,16 @@ def test_slow_receipt_scores_each_labelled_threat_rule():
     assert rules["DNS_TUNNEL_CHURN"]["matrix"] == _matrix(1, 1, 1, 1)
     assert rules["DNS_TUNNEL_VOLUME"]["matrix"] == _matrix(1, 0, 1, 2)
     assert rules["LATERAL_NEW_EDGE"]["matrix"] == _matrix(2, 0, 0, 2)
+    assert rules["DIRECT_IP_CONNECT"]["matrix"] == _matrix(1, 0, 0, 1)
     # The known limits show up as named misses and false alarms, not as a clean score.
     assert rules["SEQUENTIAL_SCAN"]["cases_misclassified"] == ["scan-target-never-answers"]
     assert rules["SLOW_EXFILTRATION"]["cases_misclassified"] == ["upload-under-allowance-3h"]
     assert rules["BEACONING"]["cases_misclassified"] == ["beacon-jitter-25pct", "beacon-two-hour-sleep"]
     assert rules["DNS_TUNNEL_CHURN"]["cases_misclassified"] == ["dns-page-load-burst", "dns-tunnel-slow-volume"]
     loss = receipt["results"]["loss"]
-    assert (loss["rows_read"], loss["rows_replayed"], loss["cases_degraded"]) == (2941, 2941, [])
+    assert (loss["rows_read"], loss["rows_replayed"], loss["cases_degraded"]) == (3176, 3176, [])
     for rule in rules.values():
-        assert sum(rule["matrix"].values()) + sum(rule["outside_matrix"].values()) == 23
+        assert sum(rule["matrix"].values()) + sum(rule["outside_matrix"].values()) == 25
 
 
 def test_slow_receipt_records_the_threat_settings_it_ran_with():
@@ -119,10 +120,11 @@ def test_without_dns_name_review_the_dns_rules_can_only_miss(tmp_path):
     rules = _receipt(corpus=target)["results"]["rules"]
     assert rules["DNS_TUNNEL_VOLUME"]["matrix"] == _matrix(0, 0, 2, 2)
     assert rules["DNS_TUNNEL_CHURN"]["matrix"] == _matrix(0, 0, 2, 2)
+    assert rules["DIRECT_IP_CONNECT"]["matrix"] == _matrix(0, 0, 1, 1)
     # The switched-off rules examined nothing, so no negative counts as relevant traffic.
-    for rule in ("DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME"):
+    for rule, negatives in (("DNS_TUNNEL_CHURN", 2), ("DNS_TUNNEL_VOLUME", 2), ("DIRECT_IP_CONNECT", 1)):
         assert rules[rule]["false_positive_rate_examined"]["denominator"] == 0
-        assert rules[rule]["negatives_not_examined"] == 2
+        assert rules[rule]["negatives_not_examined"] == negatives
 
 
 def test_the_core_scan_profile_reaches_the_threat_detector(tmp_path):

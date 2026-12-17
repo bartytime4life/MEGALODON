@@ -34,6 +34,7 @@ CASES = {
     "SLOW_EXFILTRATION": "slow_attacks.py::test_a_steady_upload_under_the_window_rule_adds_up",
     "DNS_TUNNEL_VOLUME": "slow_attacks.py::test_a_slow_dns_tunnel_adds_up_what_its_names_carry",
     "LATERAL_NEW_EDGE": "lateral_edge.py::test_a_first_admin_connection_after_learning_is_reported",
+    "DIRECT_IP_CONNECT": "direct_ip.py::test_a_connection_to_an_address_no_answer_named_is_reported",
 }
 
 

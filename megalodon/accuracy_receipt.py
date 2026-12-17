@@ -65,7 +65,7 @@ RULES = tuple(EMITTING_RULES)
 # watchlists, decoys or LAN frames that a labelled metadata corpus does not carry, and are refused as labels.
 THREAT_RULES = (
     "SEQUENTIAL_SCAN", "SLOW_SCAN", "DATA_EXFILTRATION", "SLOW_EXFILTRATION", "BEACONING",
-    "DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME", "LATERAL_NEW_EDGE",
+    "DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME", "LATERAL_NEW_EDGE", "DIRECT_IP_CONNECT",
 )
 LABELLED_RULES = RULES + THREAT_RULES
 
@@ -344,11 +344,13 @@ _EXAMINES = {
     # A corpus cannot override the port list (a threat_profile holds numbers and switches only).
     "LATERAL_NEW_EDGE": lambda event: event.dst_port in _LATERAL_PORTS and _connection_start(event)
     and event.src_ip != event.dst_ip and is_internal(str(event.src_ip)) and is_internal(str(event.dst_ip)),
+    "DIRECT_IP_CONNECT": lambda event: event.dst_port is not None and bool(event.tcp_flags)
+    and _connection_start(event) and is_internal(str(event.src_ip)) and is_public(str(event.dst_ip)),
 }
 
 
 _LATERAL_PORTS = frozenset(ThreatDetectionSettings().lateral_ports)
-_DNS_NAME_RULES = frozenset({"DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME"})   # run only with dns_names
+_DNS_NAME_RULES = frozenset({"DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME", "DIRECT_IP_CONNECT"})   # run only with dns_names
 
 
 def _upload(event) -> bool:

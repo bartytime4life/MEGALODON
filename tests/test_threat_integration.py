@@ -211,7 +211,7 @@ def test_legacy_snapshot_detector_counts_keep_their_original_labels():
     if not node:
         pytest.skip("Node unavailable")
     script = SNAPSHOT_VALIDATOR_JS + (
-        "\nconst out={};for(const n of [3,8,9,11,12,14,16,17,18,19,21,22,23])out[n]=snapshotDetectorLabels(n);"
+        "\nconst out={};for(const n of [3,8,9,11,12,14,16,17,18,19,21,22,23,24])out[n]=snapshotDetectorLabels(n);"
         "process.stdout.write(JSON.stringify(out));")
     labels = json.loads(subprocess.run([node, "-e", script], check=True, timeout=10, text=True,
                                        capture_output=True).stdout)
@@ -228,4 +228,5 @@ def test_legacy_snapshot_detector_counts_keep_their_original_labels():
     assert labels["19"] == list(rule_catalog.ALL_RULE_IDS[:19]) and labels["19"][-1] == "OAST_CALLBACK"
     assert labels["21"] == list(rule_catalog.ALL_RULE_IDS[:21]) and labels["21"][-1] == "SLOW_EXFILTRATION"
     assert labels["22"] == list(rule_catalog.ALL_RULE_IDS[:22]) and labels["22"][-1] == "DNS_TUNNEL_VOLUME"
-    assert labels["23"] == list(rule_catalog.ALL_RULE_IDS)
+    assert labels["23"] == list(rule_catalog.ALL_RULE_IDS[:23]) and labels["23"][-1] == "LATERAL_NEW_EDGE"
+    assert labels["24"] == list(rule_catalog.ALL_RULE_IDS)

@@ -180,6 +180,14 @@ RULES: tuple[RuleDescription, ...] = (
         "detector that cleared what it learned produces first connections too.",
         ("T1021",), "lateral_movement", "source",
     ),
+    RuleDescription(
+        "DIRECT_IP_CONNECT", THREAT_LAYER, "LOW", "connections", "connections to unnamed addresses", False,
+        "An internal host that looks names up through visible DNS opened a connection to a public address "
+        "that no DNS answer seen here had named.",
+        "Browsers and apps using DNS over HTTPS, peer-to-peer and game clients, VPNs, apps with built-in "
+        "addresses, and names looked up before capture or learning began connect to unnamed addresses too.",
+        ("T1071",), "command_and_control", "destination",
+    ),
 )
 
 BY_ID: dict[str, RuleDescription] = {rule.rule_id: rule for rule in RULES}

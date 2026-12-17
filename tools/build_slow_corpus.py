@@ -33,6 +33,7 @@ MIB = 1024 * 1024
 # stand in for "somewhere on the internet", as in tests/test_slow_attacks.py. No traffic was sent to them.
 HOST, TARGET, RESOLVER = "192.168.1.50", "192.168.1.10", "192.168.1.1"
 ADMIN, NAS = "192.168.1.5", "192.168.1.11"
+NAMED_A, NAMED_B, UNNAMED = "8.8.100.7", "8.8.101.7", "8.8.200.7"
 REMOTE_A, REMOTE_B = "8.8.4.4", "9.9.9.9"
 SCAN = ("SEQUENTIAL_SCAN", "SLOW_SCAN", "PORT_SCAN")
 EXFIL = ("DATA_EXFILTRATION", "SLOW_EXFILTRATION")
@@ -52,6 +53,22 @@ def lookup(t, src, name, sport=53000):
     return {"byte_count": 60 + len(name), "dns_query_length": len(name), "dns_query_name": name,
             "dst_ip": RESOLVER, "dst_port": 53, "interface": IFACE, "metadata": {}, "observed_at": ts(t),
             "protocol": "DNS", "src_ip": src, "src_port": sport, "tcp_flags": []}
+
+
+def dns_answer(t, client, addresses, sport=53000):
+    return {"byte_count": 120, "dns_answers": list(addresses), "dst_ip": client, "dst_port": sport,
+            "interface": IFACE, "metadata": {}, "observed_at": ts(t), "protocol": "DNS", "src_ip": RESOLVER,
+            "src_port": 53, "tcp_flags": []}
+
+
+def browsing(minutes, *, extra=()):
+    """A host that looks up two names every five minutes and connects to the addresses they name."""
+    rows = []
+    for n, t in enumerate(range(0, 60 * minutes, 300)):
+        for k, (name, address) in enumerate((("www.example.com", NAMED_A), ("api.example.net", NAMED_B))):
+            rows += [lookup(t + k, HOST, name, 53000 + n % 1000), dns_answer(t + k + 0.02, HOST, [address]),
+                     tcp(t + k + 0.05, HOST, address, 51000 + n % 1000, 443, {"SYN"})]
+    return rows + list(extra)
 
 
 def contact(t, src, dst, port, answer):
@@ -179,6 +196,17 @@ def cases():
         "opens HTTPS to a third host for the first time.",
         {"LATERAL_NEW_EDGE": "negative"},
         learned + contact(4400, HOST, NAS, 443, "open"))
+    # Connections to addresses that visible DNS answers named, or did not.
+    c["direct-ip-hardcoded-callback"] = (
+        "An internal host looks up two names every five minutes for 75 minutes and connects to the addresses "
+        "they name; then it opens a connection to a public address no answer named.",
+        {"DIRECT_IP_CONNECT": "positive"},
+        browsing(75, extra=[tcp(4510, HOST, UNNAMED, 52000, 8443, {"SYN"})]))
+    c["direct-ip-named-only"] = (
+        "An internal host looks up two names every five minutes for two hours and connects only to the "
+        "addresses they name.",
+        {"DIRECT_IP_CONNECT": "negative"},
+        browsing(120))
     # DNS lookups through the local resolver.
     c["dns-tunnel-slow-volume"] = (
         "An internal host looks up 800 new 52-character encoded names under one domain, one every 10 seconds.",
@@ -218,13 +246,14 @@ def render() -> dict[str, bytes]:
         "origin": "synthetic",
         "population": f"{len(entries)} synthetic cases written to probe the slow-attack and beacon rules at their "
                       "known edges: paced scans, uploads under the window rule, jittered and long-period beacons, "
-                      "slow and fast DNS tunnels, first admin connections between internal hosts, and ordinary look-alikes.",
+                      "slow and fast DNS tunnels, first admin connections between internal hosts, connections to unnamed addresses, and ordinary look-alikes.",
         "labelling_rules": [
             "A label states the behaviour a case contains, decided from its written description before any rule runs.",
             "positive: the case contains the behaviour the rule is named for (a scan of closed or silent ports, "
             "a sustained upload, a fixed-rhythm callback, data carried in DNS names), whatever its speed or pace.",
             "SLOW_SCAN and PORT_SCAN are named for many ports on one host, so a one-port sweep is negative for them.",
             "SLOW_EXFILTRATION is named for uploads that add up over time, so a short fast burst is negative for it.",
+            "DIRECT_IP_CONNECT is named for a connection to a public address no visible DNS answer named.",
             "LATERAL_NEW_EDGE is named for a first remote-administration connection between internal hosts after "
             "learning, so a first HTTPS connection is negative for it.",
             "negative: the case does not contain that behaviour.",

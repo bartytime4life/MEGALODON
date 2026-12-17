@@ -211,6 +211,26 @@
       "sha256": "dc94064db983a15475eeabb003db591e45252260b8c6a068c19d529958598f17"
     },
     {
+      "file": "direct-ip-hardcoded-callback.jsonl.bz2",
+      "id": "direct-ip-hardcoded-callback",
+      "labels": {
+        "DIRECT_IP_CONNECT": "positive"
+      },
+      "note": "An internal host looks up two names every five minutes for 75 minutes and connects to the addresses they name; then it opens a connection to a public address no answer named.",
+      "records": 91,
+      "sha256": "b1fc1804fc1242dada1861d862a26a904ec161d296579fcf7a5b0153be1c1fbd"
+    },
+    {
+      "file": "direct-ip-named-only.jsonl.bz2",
+      "id": "direct-ip-named-only",
+      "labels": {
+        "DIRECT_IP_CONNECT": "negative"
+      },
+      "note": "An internal host looks up two names every five minutes for two hours and connects only to the addresses they name.",
+      "records": 144,
+      "sha256": "bc948074c2edea372e4c26338c450fd173b6f5426f72ef8cf3c60b48594b6cd4"
+    },
+    {
       "file": "dns-tunnel-slow-volume.jsonl.bz2",
       "id": "dns-tunnel-slow-volume",
       "labels": {
@@ -277,6 +297,7 @@
     "positive: the case contains the behaviour the rule is named for (a scan of closed or silent ports, a sustained upload, a fixed-rhythm callback, data carried in DNS names), whatever its speed or pace.",
     "SLOW_SCAN and PORT_SCAN are named for many ports on one host, so a one-port sweep is negative for them.",
     "SLOW_EXFILTRATION is named for uploads that add up over time, so a short fast burst is negative for it.",
+    "DIRECT_IP_CONNECT is named for a connection to a public address no visible DNS answer named.",
     "LATERAL_NEW_EDGE is named for a first remote-administration connection between internal hosts after learning, so a first HTTPS connection is negative for it.",
     "negative: the case does not contain that behaviour.",
     "A rule with no label for a case was not reviewed for that case and is counted as unlabelled."
@@ -288,7 +309,7 @@
     "Threat rules run with shipped defaults, except that DNS name review is turned on and LATERAL_NEW_EDGE learns for one hour instead of 24."
   ],
   "origin": "synthetic",
-  "population": "23 synthetic cases written to probe the slow-attack and beacon rules at their known edges: paced scans, uploads under the window rule, jittered and long-period beacons, slow and fast DNS tunnels, first admin connections between internal hosts, and ordinary look-alikes.",
+  "population": "25 synthetic cases written to probe the slow-attack and beacon rules at their known edges: paced scans, uploads under the window rule, jittered and long-period beacons, slow and fast DNS tunnels, first admin connections between internal hosts, connections to unnamed addresses, and ordinary look-alikes.",
   "schema": "megalodon-labelled-corpus-v1",
   "threat_profile": {
     "dns_names": true,
