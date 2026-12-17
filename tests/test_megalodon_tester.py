@@ -671,3 +671,72 @@ def test_tester_storage_keeps_unsafe_fixture_parent_rejected(tmp_path, tester_st
             os.close(fd)
     finally:
         parent.chmod(0o700)
+
+
+@pytest.mark.parametrize("target,label", [
+    ("replay", "Detector replay"),
+    ("fixture_drill", "Temporary fixtures"),
+    ("binding", "AI release policy"),
+    ("hud", "Running HUD"),
+    ("history", "Audit read"),
+    ("saved_ollama", "Saved Ollama profile"),
+])
+def test_failed_prerequisite_prevents_model_contact(desktop, monkeypatch, target, label):
+    def refuse(*args):
+        raise ValueError("private diagnostic")
+
+    monkeypatch.setattr(tester, target, refuse)
+    monkeypatch.setattr(ModelTest, "prepare", unexpected)
+    report = tester.run(desktop=True, fixtures=target == "fixture_drill", test_ollama=True)
+    assert states(report)[label] == "FAIL"
+    assert states(report)["Ollama response"] == "BLOCKED"
+    assert label in report["checks"][-1]["detail"]
+    assert "private diagnostic" not in json.dumps(report)
+    assert report["result"] == "REVIEW"
+
+
+def test_blocked_catalog_prevents_probe_even_when_audit_passes(desktop, monkeypatch):
+    def held(paths, add):
+        add("Managed history", "BLOCKED", "Protected segments")
+        return "Counts verified"
+
+    monkeypatch.setattr(tester, "history", held)
+    monkeypatch.setattr(ModelTest, "prepare", unexpected)
+    report = tester.run(desktop=True, test_ollama=True)
+    assert states(report)["Audit read"] == "PASS"
+    assert states(report)["Ollama response"] == "BLOCKED"
+    assert "Managed history" in report["checks"][-1]["detail"]
+
+
+@pytest.mark.parametrize("change_at,requests", [(2, 0), (3, 1)])
+def test_changed_hud_cannot_report_ready(desktop, monkeypatch, change_at, requests):
+    checks = []
+    calls = []
+
+    def verify(paths, digest):
+        checks.append(digest)
+        if len(checks) == change_at:
+            raise ValueError("private identity")
+        return "HUD"
+
+    monkeypatch.setattr(tester, "hud", verify)
+    monkeypatch.setattr(ai_provider, "test_selected_model",
+                        lambda settings, *, cancel_event: calls.append(settings))
+    report = tester.run(desktop=True, test_ollama=True)
+    assert calls == [desktop] * requests
+    assert states(report)["Ollama response"] == "FAIL"
+    assert "returned READY" not in json.dumps(report)
+    assert "private identity" not in json.dumps(report)
+
+
+def test_missing_audit_and_empty_hud_result_both_block_probe(desktop, monkeypatch):
+    def missing(*args):
+        raise tester.AuditMissing("Audit unavailable.")
+
+    monkeypatch.setattr(tester, "hud", lambda *args: None)
+    monkeypatch.setattr(tester, "history", missing)
+    monkeypatch.setattr(ModelTest, "prepare", unexpected)
+    report = tester.run(desktop=True, test_ollama=True)
+    assert states(report)["Running HUD"] == "FAIL"
+    assert states(report)["Audit read"] == states(report)["Ollama response"] == "BLOCKED"
+    assert "Running HUD, Audit read" in report["checks"][-1]["detail"]

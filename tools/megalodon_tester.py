@@ -410,6 +410,7 @@ def ready(paths, selected, digest, version):
 
     execution_boundary.require_effects_allowed()
     require(desktop_identity(digest, version) == paths and saved_ollama(paths) == selected)
+    hud(paths, digest)
     probe = ModelTest(lambda: selected)
     probe.prepare()
     try:
@@ -423,6 +424,7 @@ def ready(paths, selected, digest, version):
     state = probe.snapshot()
     require(state["state"] == "passed" and state["error_code"] is None)
     require(desktop_identity(digest, version) == paths and saved_ollama(paths) == selected)
+    hud(paths, digest)
     return f"Saved Ollama model returned READY in {count(state['duration_ms']):,} ms. Quality and general analysis unverified."
 
 
@@ -525,6 +527,7 @@ def run(*, fixtures=False, desktop=False, test_ollama=False, expect_package=None
     def attempt(label, fn, problem, success="Verified"):
         try:
             value = fn()
+            require(bool(value))
         except PathBlocked:
             add(label, "BLOCKED", "Directory trust check refused the path. Retry from a normal desktop terminal. "
                 "Verify ownership before considering any repair.")
@@ -551,6 +554,7 @@ def run(*, fixtures=False, desktop=False, test_ollama=False, expect_package=None
     identity = attempt("Installed wheel", installed_package,
                        "Use the installed virtual environment. Before installing, run with --preflight instead.",
                        "Package files match the local wheel record.")
+    paths = selected = hold = None
     intact = False
     if identity:
         version, digest = identity
@@ -579,9 +583,6 @@ def run(*, fixtures=False, desktop=False, test_ollama=False, expect_package=None
                 selected = attempt("Saved Ollama profile", lambda: saved_ollama(paths),
                                    "No valid private Ollama v2 selection. Save the local model in Setup or check runtime type.",
                                    "Saved selection validated. Availability requires a response test.")
-                if test_ollama and selected and hold:
-                    attempt("Ollama response", lambda: ready(paths, selected, digest, version),
-                            "READY unconfirmed. Check the service and use Setup → Local AI → Test selected model.")
     if not intact and fixtures:
         add("Temporary fixtures", "BLOCKED", "Verify the package before fixture checks.")
     elif not fixtures:
@@ -590,9 +591,16 @@ def run(*, fixtures=False, desktop=False, test_ollama=False, expect_package=None
         add("Desktop checks", "SKIP", "Use --desktop with the active managed release after build verification.")
     elif not intact:
         add("Desktop checks", "BLOCKED", "Verify the package before desktop checks.")
-    if not any(c["check"] == "Ollama response" for c in checks):
-        add("Ollama response", "BLOCKED" if test_ollama else "SKIP",
-            "Resolve prerequisites first." if test_ollama else "No model contacted. Use --desktop --test-ollama to request READY.")
+    # Include nested verdicts: a readable segment can still have a blocked catalog.
+    blockers = [c["check"] for c in checks if c["state"] not in ("PASS", "SKIP")]
+    if not test_ollama:
+        add("Ollama response", "SKIP", "No model contacted. Use --desktop --test-ollama to request READY.")
+    elif blockers or not (paths and selected and hold):
+        reason = ", ".join(blockers) or "desktop selection or release policy"
+        add("Ollama response", "BLOCKED", f"No model contacted. Resolve these checks first: {reason}.")
+    else:
+        attempt("Ollama response", lambda: ready(paths, selected, digest, version),
+                "READY unconfirmed. Check the managed HUD, saved selection and local service.")
     return finish(report, start)
 
 
@@ -658,7 +666,7 @@ def main(argv=None):
     parser.add_argument("--desktop", action="store_true",
                         help="Check managed install, local HUD health, audit counts and saved Ollama selection.")
     parser.add_argument("--test-ollama", action="store_true",
-                        help="Explicitly request one fixed READY test. May load the saved local model.")
+                        help="Request one fixed READY test after prerequisite checks pass. May load the saved local model.")
     parser.add_argument("--format", choices=("text", "json", "html"), default="text")
     args = parser.parse_args(argv)
     if not sys.flags.isolated or not sys.dont_write_bytecode:
