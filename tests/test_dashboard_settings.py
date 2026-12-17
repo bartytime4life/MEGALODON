@@ -36,6 +36,7 @@ class Elements(HTMLParser):
 
 def before_settings():
     source = Path('megalodon/dashboard_assets.py').read_text()
+    source = source.replace('INDEX_HTML = compose_workspaces(INDEX_HTML)', '')
     namespace = {'__package__': 'megalodon'}
     original='INDEX_HTML = compose_findings(compose_settings(INDEX_HTML))'
     assert original in source

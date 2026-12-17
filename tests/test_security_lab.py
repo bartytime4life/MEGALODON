@@ -81,11 +81,12 @@ const rejected=invalid.every(tp=>{try{MegalodonSecurityMath.summarize({tp,fp:0,f
     assert values == dict(rejected=True,low='<0.01%',high='>99.99%',zero='0.00%',one='100.00%',undefined='Undefined · no denominator')
 
 
-def test_lab_is_in_help_and_has_no_effect_interfaces():
+def test_lab_link_in_help_and_has_no_effect_interfaces():
     assert INDEX_HTML.count('id="security-lab-title"') == 1
     help_start = INDEX_HTML.index('id="workspace-help"')
-    assert INDEX_HTML.index('id="security-lab-title"') > help_start
-    assert "'security-lab-title': 'help'" in DASHBOARD_JS
+    assert INDEX_HTML.index('id="workspace-analysis"') < INDEX_HTML.index('id="security-lab-title"') < help_start
+    assert 'href="#security-lab-title"' in INDEX_HTML[help_start:]
+    assert "'security-lab-title': 'analysis'" in DASHBOARD_JS
     assert "'host-protection-title': 'live'" in DASHBOARD_JS
     for operation in ('fetch(', 'localStorage', 'sessionStorage', 'setTimeout(', 'innerHTML'):
         assert operation not in SECURITY_LAB_JS

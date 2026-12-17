@@ -49,13 +49,14 @@ class Layout(HTMLParser):
                 break
 
 
-def test_guide_is_composed_once_in_traffic_before_capture():
+def test_guide_is_composed_once_in_sensors_from_traffic():
     elements = Layout(INDEX_HTML).elements
     ids = Counter(attrs['id'] for _, attrs, _ in elements if 'id' in attrs)
     assert not [identifier for identifier, count in ids.items() if count > 1]
     guide = next(item for item in elements if item[1].get('id') == 'router-compatibility')
-    assert ('section', 'setup-category-traffic') in guide[2]
-    assert INDEX_HTML.index('id="router-compatibility"') < INDEX_HTML.index('id="support-capture-title"')
+    assert ('section', 'workspace-interfaces') in guide[2]
+    assert INDEX_HTML.index('href="#router-compatibility-title"') < INDEX_HTML.index('id="support-capture-title"')
+    assert 'href="#router-compatibility-title"' in INDEX_HTML.split('id="setup-category-traffic"',1)[1].split('id="support-capture-title"',1)[0]
     assert ROUTER_COMPATIBILITY_CSS in DASHBOARD_CSS
     assert DASHBOARD_JS.count(ROUTER_COMPATIBILITY_JS) == 1
     assert CHECKED_ON in ROUTER_COMPATIBILITY_HTML

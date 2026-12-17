@@ -149,7 +149,7 @@ def compose_settings(html: str) -> str:
       <a href="#reports-automation"><span>Daily briefing</span><strong>Report schedule</strong><small>Choose how often to prepare reports</small><b aria-hidden="true">↗</b></a>
       <a href="#setup-category-storage"><span>Evidence</span><strong>Storage limits</strong><small>Review space and retention</small><b aria-hidden="true">↗</b></a>
     </div>'''
-    traffic = ROUTER_COMPATIBILITY_HTML + capture + network_defense + _disclosure('Background sensors · Zeek and Suricata',
+    traffic = '<a href="#router-compatibility-title">Check router and switch placement →</a>' + ROUTER_COMPATIBILITY_HTML + capture + network_defense + _disclosure('Background sensors · Zeek and Suricata',
         _inside(services).split('<div class="support-tool-settings">', 1)[1].rsplit('</div>', 1)[0])
     traffic += _disclosure('Device discovery', network) + _disclosure('IP location data', geography)
     app_body = apps + management + collectors + _disclosure('Host security and threat context', security)

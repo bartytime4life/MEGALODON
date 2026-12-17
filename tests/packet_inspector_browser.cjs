@@ -336,7 +336,7 @@ render('rows',false,'{...capture}','linked','freshStamp');
 assert.equal(back(original,receipt.segment),true);
 assert.equal(byId('room-packet-details').hidden,false);
 assert.equal(document.activeElement,byId('room-packet-details-title'));
-assert.equal(navigations.at(-1),'live');
+assert.equal(navigations.at(-1),'analysis');
 assert.equal(revealed.at(-1),byId('room-packet-details-title'));
 assert.match(notice.textContent,/Returned to the exact saved packet/);
 search('not present');
