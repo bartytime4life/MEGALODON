@@ -18,6 +18,41 @@ MAX_TRACKED = 512
 MAX_RESPONSE_BYTES = 256 * 1024
 
 
+# Only fixed labels leave this projection. Match canonical PacketEvent names
+# at a label boundary, never shared hosting suffixes, ports or IP ranges.
+_TLS_SERVICES = {
+    'facebook.com': 'Facebook', 'instagram.com': 'Instagram',
+    'github.com': 'GitHub', 'google.com': 'Google', 'youtube.com': 'YouTube',
+    'microsoft.com': 'Microsoft', 'microsoftonline.com': 'Microsoft',
+    'chatgpt.com': 'ChatGPT', 'chat.openai.com': 'ChatGPT', 'api.openai.com': 'OpenAI',
+    'claude.ai': 'Claude', 'claude.com': 'Claude', 'api.anthropic.com': 'Anthropic',
+    'ollama.com': 'Ollama', 'ollama.ai': 'Ollama', 'apple.com': 'Apple',
+    'discord.com': 'Discord', 'netflix.com': 'Netflix', 'reddit.com': 'Reddit',
+    'spotify.com': 'Spotify', 'zoom.us': 'Zoom',
+}
+SERVICE_LABELS = tuple(sorted(set(_TLS_SERVICES.values())))
+
+
+def _observe_service(row, event):
+    """Use only an outbound server name from this tuple's opt-in TLS metadata."""
+    if (not row['a']['local'] or row['b']['local'] or not event.src_port
+            or not event.dst_port or event.protocol not in ('TCP', 'UDP')):
+        return
+    name = event.tls_sni
+    if not name:
+        # A fingerprint without a usable name is a new observation, unlike
+        # ordinary packets that should leave the current hint alone.
+        if event.is_client_hello:
+            row['_service'] = None
+        return
+    hint = next((label for domain, label in _TLS_SERVICES.items()
+                 if name == domain or name.endswith('.' + domain)), None)
+    # Unknown or conflicting names keep the tuple unresolved until reuse.
+    if '_service' in row and row['_service'] != hint:
+        hint = None
+    row['_service'] = hint
+
+
 def interface_addresses(interface):
     """Exact addresses assigned to the selected interface, never inferred subnets."""
     execution_boundary.require_effects_allowed()
@@ -100,6 +135,11 @@ class LiveConnections:
                     a=dict(ip=a[0],port=a[1],local=a[0] in self._local), b=dict(ip=b[0],port=b[1],local=b[0] in self._local),
                     a_to_b=dict(empty), b_to_a=dict(empty), first_seen=observed, last_seen=observed, state='recent', flags=[], _seen=stamp)
             row = self._flows[key]
+            # Even with a missed FIN/RST, never carry a hint into a new handshake.
+            if 'SYN' in event.tcp_flags and 'ACK' not in event.tcp_flags:
+                row.pop('_service', None)
+            if not reverse:
+                _observe_service(row, event)
             direction = row['b_to_a' if reverse else 'a_to_b']
             direction['packets'] += 1
             direction['bytes'] += event.byte_count or 0
@@ -203,6 +243,9 @@ class LiveConnections:
         unmapped = 0
         for row in rows:
             row['active'] = capture['state']=='running' and now-row.pop('_seen')<=IDLE_SECONDS and row['state']!='closed'
+            hint = row.pop('_service', None)
+            if hint:
+                row['service_hint'] = hint
             for key in ('a','b'):
                 endpoint = row[key]
                 endpoint['location'] = deepcopy(anchor) if endpoint['local'] else self.geography.lookup(endpoint['ip'])

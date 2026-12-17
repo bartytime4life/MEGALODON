@@ -30,6 +30,8 @@ def test_single_overview_uses_existing_readers_and_bundled_map():
         assert DASHBOARD_JS.count(code) == 1
         for marker in ('fetch(', 'request(', 'innerHTML', 'localStorage', 'setInterval(', 'XMLHttpRequest'):
             assert marker not in code
+    assert INDEX_HTML.count('id="live-connection-table"') == 1
+    assert INDEX_HTML.count('class="hz-services"') == 1
     assert 'overview.showMap(p,current()' in DASHBOARD_JS
     assert 'horizonDesk.guide(' in DASHBOARD_JS
     assert sha256(b64decode(_texture(), validate=True)).hexdigest() == (
@@ -56,6 +58,32 @@ assert.equal(back.rx,3);assert.equal(back.tx,8);assert.equal(back.sent,true);
 assert.equal(back.received,false);
 const idle=horizonPlaces({...p,geography:{anchor:null}},()=>assert.fail());
 assert.equal(idle.missing,5);assert.equal(idle.groups.length,0);
+''')
+
+
+def test_service_hints_count_records_without_relabeling_a_whole_city():
+    javascript(HORIZON_FACTORY.split('function createHorizon', 1)[0] + r'''
+const place={label:'Example',latitude:20,longitude:5};
+const a={local:true,port:51000},b={local:false,location:place,port:443};
+const sent={packets:1,bytes:12},idle={packets:0,bytes:0};
+const flow=service_hint=>({a,b,a_to_b:sent,b_to_a:idle,protocol:'TCP',service_hint});
+const p={geography:{anchor:place},totals:{truncated:true},connections:[
+  flow('GitHub'),{...flow('GitHub'),a:b,b:a,a_to_b:idle,b_to_a:sent},
+  flow('Google'),flow('not a service'),{...flow('Claude'),b:{...b,location:null}},
+  {...flow('Ollama'),a:b,b}, {...flow('ChatGPT'),a_to_b:idle,b_to_a:sent}]};
+const result=horizonPlaces(p,()=>[]);
+assert.equal(result.groups.length,1);
+const g=result.groups[0];
+assert.deepEqual([g.count,g.tx,g.rx,result.missing],[5,48,12,2]);
+assert.equal(g.hints.caption,'GitHub 2/5');
+assert.equal(g.hints.detail,'GitHub 2 · Google 1 · Unknown 2');
+assert.equal(result.hints.matched,4);
+assert.equal(result.unplaced.detail,'Claude 1 · Unknown 1');
+assert.equal(horizonPlaces({...p,geography:{anchor:null}},()=>[]).unplaced.matched,4);
+assert.equal(horizonPlaces({...p,recording_mode:'connection_summaries'},()=>[]).hints.matched,0);
+assert.equal(horizonService({...flow('GitHub'),protocol:'ICMP'},p),null);
+assert.equal(horizonService(flow(['GitHub']),p),null);
+assert.equal(horizonService(flow('github.com'),p),null);
 ''')
 
 

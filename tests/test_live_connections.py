@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timezone
 from ipaddress import ip_address
 from types import SimpleNamespace
@@ -28,6 +29,96 @@ def packet(src='10.0.0.3',dst='8.8.8.8',sport=40000,dport=443,flags=frozenset(),
 
 def snapshot(cache,state='running'):
     return cache.snapshot({'state':state},{'enabled':True})
+
+
+@pytest.mark.parametrize(('name', 'label'), [
+    ('www.facebook.com', 'Facebook'), ('API.GitHub.COM.', 'GitHub'),
+    ('google.com', 'Google'), ('login.microsoft.com', 'Microsoft'),
+    ('chatgpt.com', 'ChatGPT'), ('chat.openai.com', 'ChatGPT'),
+    ('claude.ai', 'Claude'), ('registry.ollama.com', 'Ollama'),
+    ('api.openai.com', 'OpenAI'), ('api.anthropic.com', 'Anthropic'),
+])
+def test_outbound_tls_projects_only_the_service_label(name, label):
+    cache = LiveConnections(Geo())
+    cache._local = {'10.0.0.3'}
+    event = replace(packet(), tls_sni=name)
+    cache.observe(event)
+    row = snapshot(cache)['connections'][0]
+    assert row['service_hint'] == label
+    assert event.tls_sni not in repr(cache._flows) and event.tls_sni not in repr(row)
+    assert '_service' not in row
+
+
+@pytest.mark.parametrize('fields', [
+    dict(tls_sni='notgithub.com'), dict(tls_sni='github.com.example'),
+    dict(tls_sni='tenant.github.io'), dict(dst_port=11434),
+    dict(protocol='UDP', dst_port=53, dns_query_name='google.com'),
+    dict(tls_sni='github.com', src_ip='8.8.8.8', dst_ip='10.0.0.3'),
+    dict(tls_sni='github.com', src_ip='10.0.0.4'),
+    dict(tls_sni='github.com', dst_ip='10.0.0.3'),
+    dict(tls_sni='github.com', src_port=None),
+    dict(tls_sni='github.com', protocol='SCTP'),
+])
+def test_no_service_hint_without_unambiguous_outbound_tls(fields):
+    cache = LiveConnections(Geo())
+    cache._local = {'10.0.0.3'}
+    cache.observe(replace(packet(), **fields))
+    assert 'service_hint' not in snapshot(cache)['connections'][0]
+
+
+def test_labels_follow_the_tuple_across_replies_without_naming_a_shared_ip():
+    cache = LiveConnections(Geo())
+    cache._local = {'10.0.0.3'}
+    cache.observe(replace(packet(), tls_sni='github.com'))
+    cache.observe(packet('8.8.8.8', '10.0.0.3', 443, 40000))
+    cache.observe(packet(sport=40001))
+    cache.observe(replace(packet(), protocol='UDP', tls_sni='chatgpt.com'))
+    hints = {(r['protocol'], r['a']['port']): r.get('service_hint') for r in snapshot(cache)['connections']}
+    assert hints == {('TCP', 40000): 'GitHub', ('TCP', 40001): None, ('UDP', 40000): 'ChatGPT'}
+
+
+@pytest.mark.parametrize('other', ['google.com', 'unknown.example'])
+def test_conflicting_names_stay_unresolved_until_a_new_handshake(other):
+    cache = LiveConnections(Geo())
+    cache._local = {'10.0.0.3'}
+    for name in ('github.com', other, 'github.com'):
+        cache.observe(replace(packet(), tls_sni=name))
+    assert 'service_hint' not in snapshot(cache)['connections'][0]
+    cache.observe(packet(flags={'SYN'}))
+    cache.observe(replace(packet(), tls_sni='google.com'))
+    assert snapshot(cache)['connections'][0]['service_hint'] == 'Google'
+
+
+def test_unnamed_client_hello_on_a_reused_udp_tuple_drops_the_hint():
+    cache = LiveConnections(Geo())
+    cache._local = {'10.0.0.3'}
+    event = replace(packet(), protocol='UDP')
+    cache.observe(replace(event, tls_sni='github.com'))
+    cache.observe(event)
+    assert snapshot(cache)['connections'][0]['service_hint'] == 'GitHub'
+    cache.observe(replace(event, tls_ja3='a' * 32))
+    assert 'service_hint' not in snapshot(cache)['connections'][0]
+
+
+@pytest.mark.parametrize('inbound', [False, True])
+def test_bare_syn_clears_previous_service_even_if_close_was_missed(inbound):
+    cache = LiveConnections(Geo())
+    cache._local = {'10.0.0.3'}
+    cache.observe(replace(packet(), tls_sni='google.com'))
+    syn = packet('8.8.8.8', '10.0.0.3', 443, 40000) if inbound else packet()
+    cache.observe(replace(syn, tcp_flags={'SYN'}))
+    assert 'service_hint' not in snapshot(cache)['connections'][0]
+
+
+def test_summary_application_metadata_cannot_supply_a_service_hint():
+    cache = LiveConnections(Geo())
+    cache._local = {'10.0.0.3'}
+    stamp = datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
+    cache.observe_summary(dict(source='suricata-eve', data=dict(
+        source_id='1', first_seen=stamp, last_seen=stamp, app_proto='GitHub',
+        src_ip='10.0.0.3', dst_ip='8.8.8.8', src_port=40000, dst_port=443, protocol='TCP',
+        sent_bytes=100, received_bytes=0, sent_packets=1, received_packets=0)))
+    assert 'service_hint' not in snapshot(cache)['connections'][0]
 
 
 def test_directions_come_from_observed_packets_and_exact_local_addresses():

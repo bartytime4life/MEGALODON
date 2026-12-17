@@ -14,6 +14,25 @@ start capture, bind an AI model, run a tool or change any saved setting.
 | Evidence | Choose a category, then View records. | Usage vs. configured budget. Category bars compare to the largest category. Time bounds do not imply continuous coverage. |
 | Setup | Change the display for this tab, or follow a shortcut. | View-only choices last until reload. Startup, schedule, storage, traffic, apps and AI settings remain on their original pages with their original gates. Platform-specific setup remains in effect. |
 
+## Read a service hint
+
+In **Links** and **Globe**, the number beside the city counts all connections in
+that location. The second line shows the most common recognized service.
+For example, **GitHub 3/7** means three of seven connections requested a
+GitHub server name. Select the city to see every matching service and the
+unknown count. When no name matches, the second line shows a common peer port
+and transport when available, or **Mixed traffic**.
+
+Expand **Service hints** below the map to see coverage for the whole snapshot.
+Unplaced connections are part of that total. **View connections** opens the
+individual rows in Monitoring, including connections without map coordinates.
+
+Hints require [opt-in TLS metadata](threat-detection.md#tls-client-fingerprints-opt-in)
+in packet mode. The default is off. A missed or encrypted handshake can leave a
+connection unnamed. A requested name can be misleading and does not identify the
+local program, account, model or content. **Ollama** refers to traffic requesting
+an Ollama domain. Local inference and a port number alone cannot produce that label.
+
 ## Interpretation and lifecycle
 
 - One validated connection reader serves the live map and the monitoring details.
