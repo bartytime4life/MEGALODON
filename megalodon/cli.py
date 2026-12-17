@@ -1089,6 +1089,15 @@ def build_parser() -> argparse.ArgumentParser:
                      help="canary manifest whose lures' pages are watched (LURE_FOLLOWED, LURE_USED); without it, "
                           "only path scans (WEB_PATH_SCAN) are reported")
 
+    crashes = sub.add_parser(
+        "web-crashes",
+        help="review a web server error log or kernel log for workers that crashed on fault signals, one at a time "
+             "(WEB_WORKER_CRASH) and in bursts (WEB_CRASH_REPEAT) (exit 1 on HIGH+)",
+    )
+    crashes.add_argument("--input", required=True,
+                         help="error or kernel log path (e.g. /var/log/nginx/error.log, /var/log/kern.log), "
+                              "or - for stdin")
+
     exposure = sub.add_parser(
         "web-exposure",
         help="review a HAR file you recorded on your own site for what passive attack tools flag first, offline "
@@ -3823,6 +3832,19 @@ def _web_review(args: argparse.Namespace) -> int:
     return 1 if report["severity_counts"]["CRITICAL"] or report["severity_counts"]["HIGH"] else 0
 
 
+def _web_crashes(args: argparse.Namespace) -> int:
+    from .validation import ValidationError
+    from .web_crash_review import read_lines, review
+
+    try:
+        report = review(read_lines(args.input), source=args.input)
+    except (ValidationError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 1 if report["severity_counts"]["CRITICAL"] or report["severity_counts"]["HIGH"] else 0
+
+
 def _web_exposure(args: argparse.Namespace) -> int:
     from .web_exposure import ExposureError, read_har, review
 
@@ -4707,6 +4729,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _auth_review(args)
     elif args.command == "web-review":
         code = _web_review(args)
+    elif args.command == "web-crashes":
+        code = _web_crashes(args)
     elif args.command == "web-exposure":
         code = _web_exposure(args)
     elif args.command == "yara":
