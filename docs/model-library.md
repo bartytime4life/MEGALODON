@@ -272,7 +272,7 @@ or an adversary able to conceal and restore changes between observations.
 
 It reads at most 1 MiB per file for six named source files, refuses links and
 nonregular files, and compares SHA-256 with the fixed source checkpoint
-`2212cf988e3f05b6d892a9409a4390ea056d95c4` declared by
+`e0b5f3913cae7f64bfe8e6973d7248f400225a43` declared by
 [`tools/check_model_library_install.py`](../tools/check_model_library_install.py).
 The six files are `model_library.py`, `dashboard_model_library.py`,
 `support_config.py`, `dashboard_support_config.py`, `model_artifact.py` and
@@ -285,7 +285,9 @@ changed since `7bd82e71bfc3e8b91a7110670864977600cf0dce`: `model_library.py`,
 `local_model_runtime.py` are unchanged. An installation with any earlier
 copy of the four will report a mismatch.
 
-This checkpoint includes the model transport admission
+This checkpoint includes the default HUD privacy labels in
+`dashboard_model_library.py`, `dashboard_support_config.py` and `support_config.py`.
+It retains the model transport admission
 checks before DNS and between connection/request callbacks, plus the existing
 model-library refusal, operation-lock cleanup, SQLite schema and support admission
 repairs. All six expected hashes match the files at this checkpoint. Earlier
