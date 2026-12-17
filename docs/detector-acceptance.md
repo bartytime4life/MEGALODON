@@ -52,11 +52,11 @@ The initial archive recorded two matching runs on
 before the formatter, with ledger SHA-256
 `73b38fdf49e91c7276b2b536ddcd6f05b0cd9b0cbfd4417a729aef557c66396c`.
 
-The current archive was produced on December 17, 2026 when `SEQUENTIAL_SCAN` and `SLOW_EXFILTRATION` were
-added: a run and a matching `--compare --archive` rerun on
-[`c56ce437bb385213c5bcedcb2fcd2b71395da860`](https://github.com/bartytime4life/MEGALODON/commit/c56ce437bb385213c5bcedcb2fcd2b71395da860),
-21 of 21 synthetic examples passed. Its bytes are in `megalodon/matrix_archive.py`; their SHA-256 is
-`b0bcdcaa64587e2006150348942a76c04bcb248dacfb8efd5af970a5d962f959`. The previous archive, from December 16
+The current archive was produced on December 17, 2026 when `SEQUENTIAL_SCAN`, `SLOW_EXFILTRATION` and
+`DNS_TUNNEL_VOLUME` were added: a run and a matching `--compare --archive` rerun on
+[`53d94a55575e95e6f363e7d526eee4af87c2c5a7`](https://github.com/bartytime4life/MEGALODON/commit/53d94a55575e95e6f363e7d526eee4af87c2c5a7),
+22 of 22 synthetic examples passed. Its bytes are in `megalodon/matrix_archive.py`; their SHA-256 is
+`d2a696ff1a07111fc375135a1b77fb927cb58386cfa62e21ba7c9e9e67fd18a2`. The previous archive, from December 16
 when `OAST_CALLBACK` was added, recorded 19 of 19 on
 [`0d6772881d06db4afc2c513f58e97fec44f013f0`](https://github.com/bartytime4life/MEGALODON/commit/0d6772881d06db4afc2c513f58e97fec44f013f0).
 
