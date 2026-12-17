@@ -250,7 +250,7 @@ const incidentAtlas=(()=>{
  const points=__POINTS__,pageSize=__PAGE__,maxRecords=__RECORDS__;
  const sources={rl:'ransomware.live',eu:'EuRepoC'};
  const server={rl:[],eu:[]},imported={rl:null,eu:null};
- const state={range:'all',period:null,source:'all',country:'all',actor:null,category:null};
+ const state={range:'all',period:null,source:'all',country:null,actor:null,category:null};
  const search=el('filter');
  let rows=[],matches=[],offset=0,ready=false,snapshot=null,timer=0,pending=false,visible=false,epoch=0;
  // Replay frames are the trend buckets; cursor is the frame on screen, or -1 when not replaying.
@@ -369,10 +369,15 @@ const incidentAtlas=(()=>{
    if(state.period&&!whole)return row.date>=state.period.from&&row.date<=state.period.to;
    return state.range==='all'||row.date>=since(Number(state.range));
  }
+ // A country filter holds one code or the three codes shown when the fact was selected.
+ const mentionsAny=(row,codes)=>row.countries.some(c=>codes.includes(c));
+ function toggleCountry(code){
+   state.country=state.country?.length===1&&state.country[0]===code?null:[code];
+ }
  function passes(row,skip){
    const query=search.value.trim().toLowerCase();
    return (state.source==='all'||row.source===state.source)&&(skip==='time'||inTime(row))
-     &&(skip==='country'||state.country==='all'||keys(row).includes(state.country))
+     &&(skip==='country'||!state.country||mentionsAny(row,state.country))
      &&(skip==='actor'||state.actor===null||row.actor===state.actor)
      &&(skip==='category'||state.category===null||row.category===state.category)
      &&(!query||row.hay.includes(query));
@@ -500,7 +505,7 @@ const incidentAtlas=(()=>{
    const pulsing=code=>cursor>=0?false:recent.has(code)||fresh.has(code);
    frame.contentWindow.postMessage({type:'megalodon:incident-points',caption:cursor>=0?state.period.label.slice(0,40):'',
      points:counts.map(([code,count])=>({code,name:points[code][0],longitude:points[code][1],latitude:points[code][2],count,
-       selected:code===state.country,share:Math.round(count/total*100),top:top(code).slice(0,80),recent:recent.get(code)||0,pulse:pulsing(code)}))},
+       selected:!!state.country?.includes(code),share:Math.round(count/total*100),top:top(code).slice(0,80),recent:recent.get(code)||0,pulse:pulsing(code)}))},
      host.location.origin);
  }
  // A report may occur in several country columns. Coverage counts it only once.
@@ -515,7 +520,7 @@ const incidentAtlas=(()=>{
    el('by-sector').setAttribute('aria-pressed',String(sector));
    el('by-actor').setAttribute('aria-pressed',String(!sector));
    const tagged=matches.filter(r=>r.countries.length&&r[axis]);
-   const countries=tally(tagged,r=>state.country==='all'?new Set(r.countries):[state.country]).slice(0,5);
+   const countries=tally(tagged,r=>new Set(r.countries.filter(c=>!state.country||state.country.includes(c)))).slice(0,5);
    const cols=new Map(countries),visibleRows=tagged.filter(r=>r.countries.some(c=>cols.has(c)));
    const labels=tally(visibleRows,r=>[r[axis]]).slice(0,6);
    const cells=new Map(labels.map(([key])=>[key,new Map(countries.map(([c])=>[c,[]]))]));
@@ -602,18 +607,23 @@ const incidentAtlas=(()=>{
  }
  el('open-pair').addEventListener('click',()=>{
    if(!focusPair)return;
-   stop();state.country=focusPair.code;state[axis]=focusPair.label;refresh();
+   stop();state.country=[focusPair.code];state[axis]=focusPair.label;refresh();
    el('claims-title').focus?.();
  });
  function ranking(id,kind,list,label){
    const counts=tally(list,row=>kind==='country'?keys(row).filter(Boolean):[row[kind]].filter(Boolean)).slice(0,8),top=counts[0]?.[1]||1;
    el(id).replaceChildren(...(counts.length?counts.map(([value,count])=>{
      const item=node('li'),pick=node('button'),bar=node('i'),line=node('span');
-     pick.type='button';pick.setAttribute('aria-pressed',String(state[kind]===value));
+     const selected=kind==='country'?!!state.country?.includes(value):state[kind]===value;
+     pick.type='button';pick.setAttribute('aria-pressed',String(selected));
      line.append(node('span',label(value)),node('b',String(count)));
      bar.style.width=Math.max(2,Math.round(count/top*100))+'%';
      pick.append(line,bar);
-     pick.addEventListener('click',()=>{state[kind]=state[kind]===value?(kind==='country'?'all':null):value;refresh();});
+     pick.addEventListener('click',()=>{
+       if(kind==='country')toggleCountry(value);
+       else state[kind]=selected?null:value;
+       refresh();
+     });
      item.append(pick);return item;
    }):[node('li','None in this selection.')]));
  }
@@ -757,11 +767,13 @@ const incidentAtlas=(()=>{
      }
    }
    if(matches.length){
-     const countries=tally(matches,r=>new Set(r.countries));
-     if(countries.length>=3){
-       const top=countries.slice(0,3),codes=new Set(top.map(([code])=>code));
-       const share=Math.round(matches.filter(r=>r.countries.some(c=>codes.has(c))).length/matches.length*100);
-       out.push({tone:'',big:share+'%',text:'of reports mention a top 3 country',detail:top.map(([c])=>name(c)).join(', '),go:()=>{state.country=top[0][0];}});
+     if(!state.country){
+       const codes=tally(matches,r=>new Set(r.countries)).slice(0,3).map(([c])=>c);
+       if(codes.length===3){
+         const hits=matches.filter(r=>mentionsAny(r,codes)).length;
+         out.push({tone:'',big:Math.round(hits/matches.length*100)+'%',text:'Top 3 countries · '+hits+' of '+matches.length+' reports',
+           detail:codes.map(name).join(', '),go:()=>{state.country=codes;},showReports:true});
+       }
      }
      const tagged=matches.filter(r=>r.category),sectors=tally(tagged,r=>[r.category]);
      if(sectors.length)out.push({tone:'',big:Math.round(sectors[0][1]/tagged.length*100)+'%',text:'hit '+sectors[0][0],
@@ -774,20 +786,20 @@ const incidentAtlas=(()=>{
      const b=node('button',undefined,'ki-fact'+(f.tone?' '+f.tone:''));b.type='button';
      b.append(node('strong',f.big),node('span',f.text),node('small',f.detail));
      b.style.animationDelay=i*70+'ms';
-     b.addEventListener('click',()=>{stop();cursor=-1;f.go();refresh();});
+     b.addEventListener('click',()=>{stop();cursor=-1;f.go();refresh();if(f.showReports)el('claims-title').focus();});
      return b;
    }):[node('p','Facts appear when this selection has enough incidents.')]));
  }
  function chips(){
    const active=[];
    if(state.period)active.push(['period',(state.period.replay?'Replay: ':'Period: ')+state.period.label]);
-   if(state.country!=='all')active.push(['country','Country: '+name(state.country)]);
+   if(state.country)active.push(['country',(state.country.length===1?'Country: ':'Any of: ')+state.country.map(name).join(', ')]);
    if(state.actor!==null)active.push(['actor',state.actor.startsWith('Initiator: ')?state.actor:'Group: '+state.actor]);
    if(state.category!==null)active.push(['category','Sector: '+state.category]);
    if(search.value.trim())active.push(['query','Search: '+search.value.trim()]);
    el('active').replaceChildren(...active.map(([key,label])=>{
      const b=node('button',label+' ✕');b.type='button';b.setAttribute('aria-label','Remove filter '+label);
-     b.addEventListener('click',()=>{if(key==='query')search.value='';else state[key]=key==='country'?'all':null;if(key==='period'){stop();cursor=-1;}refresh();});
+     b.addEventListener('click',()=>{if(key==='query')search.value='';else state[key]=null;if(key==='period'){stop();cursor=-1;}refresh();});
      return b;
    }),...(active.length>1?[(()=>{const b=node('button','Clear all');b.type='button';b.addEventListener('click',reset);return b;})()]:[]));
    for(const b of el('range').querySelectorAll?.('button')||[])b.setAttribute('aria-pressed',String(!state.period&&b.dataset.range===state.range));
@@ -832,12 +844,12 @@ const incidentAtlas=(()=>{
    ranking('sectors','category',rows.filter(row=>passes(row,'category')),v=>v);
    chips();trend();render();feed();facts();matrix();send();
  }
- function reset(){stop();cursor=-1;search.value='';Object.assign(state,{range:'all',period:null,source:'all',country:'all',actor:null,category:null});refresh();}
+ function reset(){stop();cursor=-1;search.value='';Object.assign(state,{range:'all',period:null,source:'all',country:null,actor:null,category:null});refresh();}
  host?.addEventListener?.('message',event=>{
    if(event.source!==frame.contentWindow||event.origin!==host.location.origin)return;
    if(event.data?.type==='megalodon:incident-map-ready'){ready=true;send();}
    else if(event.data?.type==='megalodon:incident-country'&&typeof event.data.code==='string'&&rows.some(row=>row.countries.includes(event.data.code))){
-     state.country=state.country===event.data.code?'all':event.data.code;refresh();}
+     toggleCountry(event.data.code);refresh();}
  });
  el('range').addEventListener('click',event=>{const b=event.target?.closest?.('button')||event.target;if(b?.dataset?.range){stop();cursor=-1;state.range=b.dataset.range;state.period=null;refresh();}});
  el('sources').addEventListener('click',event=>{const b=event.target?.closest?.('button')||event.target;if(b?.dataset?.source){state.source=b.dataset.source;refresh();}});

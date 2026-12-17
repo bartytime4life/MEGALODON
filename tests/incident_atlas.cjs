@@ -117,12 +117,33 @@ async function test() {
   assert.deepEqual(facts(), [
     'New 2 incidents in the 7 days to ' + iso(1) + ' Against 0 the week before',
     '2 new groups first seen in 30 days groupb, groupa',
-    '67% of reports mention a top 3 country Germany, United States of America, Poland',
+    '67% Top 3 countries · 4 of 6 reports Germany, United States of America, Poland',
     '40% hit Manufacturing The most targeted sector of 5 incidents with a sector']);
   atlas('facts').children[2].events.click();
-  assert.equal(atlas('kpi-incidents').textContent, '2', 'a fact focuses the atlas on what it describes');
-  assert.match(atlas('active').textContent, /^Country: Germany ✕/);
+  assert.equal(atlas('kpi-incidents').textContent, '4', 'open all four reports behind 67%');
+  assert.deepEqual(atlas('list').children.map(card => card.children[1].textContent),
+    ['Alpha Foundry', 'Beta Clinic', 'Gamma Ltd', 'Ministries in two states']);
+  assert.equal(focused, atlas('claims-title'));
+  assert.match(atlas('active').textContent, /^Any of: Germany, United States of America, Poland ✕/);
+  const selectedCodes = () => posted.at(-1).value.points.filter(p => p.selected).map(p => p.code).sort();
+  assert.deepEqual(selectedCodes(), ['DE', 'PL', 'US']);
+  assert.match(atlas('coverage').textContent, /^4 of 4 shown/);
+  assert.equal(atlas('countries').children.filter(li => li.children[0].attrs['aria-pressed'] === 'true').length, 3);
+  assert.equal(facts().some(f => f.includes('Top 3 countries')), false);
+  atlas('sources').events.click({target: atlas('sources').children[2]});
+  assert.deepEqual(selectedCodes(), ['DE', 'PL'], 'changing source does not recompute the three countries');
+  assert.equal(list().length, 1, 'the joint report appears once');
+  atlas('sources').events.click({target: atlas('sources').children[0]});
   atlas('active').children[0].events.click();
+  assert.equal(list().length, 6);
+  assert.deepEqual(selectedCodes(), []);
+  atlas('facts').children[2].events.click();
+  message({type: 'megalodon:incident-country', code: 'DE'});
+  assert.deepEqual(selectedCodes(), ['DE']);
+  assert.equal(list().length, 2);
+  atlas('countries').children[0].children[0].events.click();
+  assert.equal(list().length, 6);
+  focused = null;
 
   // The Germany/Poland record contributes once to coverage and once to each column.
   const cells = () => atlas('matrix').children[1].children.flatMap(tr => tr.children.slice(1).map(td => td.children[0]));

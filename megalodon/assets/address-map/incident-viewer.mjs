@@ -42,7 +42,8 @@ function apply(){
   const points=latest,max=Math.max(1,...points.map(p=>p.count)),fill=['match',['get','c']];
   for(const p of points)if(polygons.has(p.code))fill.push(p.code,colour(p.count,max));
   map.setPaintProperty('shade','fill-color',fill.length>2?[...fill,'rgba(0,0,0,0)']:'rgba(0,0,0,0)');
-  map.setFilter('selected',['==',['get','c'],points.find(p=>p.selected)?.code||'']);
+  const selected=points.filter(p=>p.selected).map(p=>p.code);
+  map.setFilter('selected',['in',['get','c'],['literal',selected]]);
   map.getSource('small').setData({type:'FeatureCollection',features:points.filter(p=>!polygons.has(p.code)).map(p=>({type:'Feature',
     properties:{c:p.code,color:colour(p.count,max),selected:p.selected},geometry:{type:'Point',coordinates:[p.longitude,p.latitude]}}))});
   counts=new Map(points.map(p=>[p.code,p]));

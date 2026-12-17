@@ -68,6 +68,11 @@ Active filters appear as chips you can remove one at a time.
   three countries, the most hit sector and the busiest day. Select a fact to
   focus the atlas on it. The 7- and 30-day windows end at the newest report in
   the data, not today.
+- Select **Top 3 countries** to open every report mentioning at least one
+  of the three countries. A joint report appears once. The **Any of** chip
+  keeps those countries fixed as you change sources or dates. Remove the
+  chip to see the current ranking again, or select a country on the map
+  or in the ranking to narrow the filter to that country.
 - **Reports by country** compares the five countries with the most tagged
   reports and the six most frequent sectors or group and initiator labels
   in those countries. The grid follows search, filters and replay. Select a
