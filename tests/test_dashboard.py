@@ -428,7 +428,7 @@ def test_dashboard_ui_has_accessible_read_only_states():
     assert "timeCell.append(timeNode(event.detected_at));" in DASHBOARD_JS
     from megalodon.dashboard_findings import CAUTION_JS
     # The open confirmation checks its local expiry; data polling stays serial.
-    assert "setInterval" not in DASHBOARD_JS.replace(CAUTION_JS, "")
+    assert "setInterval" not in DASHBOARD_JS
     assert "fetch(" not in CAUTION_JS
     assert "innerHTML" not in DASHBOARD_JS
     # Even operator-selected console links expire with the page.
