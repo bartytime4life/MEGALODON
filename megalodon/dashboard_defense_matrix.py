@@ -30,6 +30,8 @@ CASES = {
     "DNS_BYPASS": "dns_bypass.py::test_plain_dns_to_a_public_resolver_is_a_bypass",
     "SLOW_SCAN": "slow_scan.py::test_finding_says_how_many_ports_over_how_long",
     "OAST_CALLBACK": "oast_callback.py::test_a_lookup_under_a_public_oast_server_is_a_callback",
+    "SEQUENTIAL_SCAN": "slow_attacks.py::test_a_paced_scan_of_refused_ports_is_a_sequential_scan",
+    "SLOW_EXFILTRATION": "slow_attacks.py::test_a_steady_upload_under_the_window_rule_adds_up",
 }
 
 

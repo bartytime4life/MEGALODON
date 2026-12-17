@@ -76,6 +76,8 @@ _INTERNAL_NETWORKS = tuple(ipaddress.ip_network(cidr) for cidr in (
 ))
 _LIMITED_BROADCAST = ipaddress.ip_address("255.255.255.255")
 MAX_DECOY_PORTS = 64
+# First contacts one prober's walk remembers; the oldest are forgotten first.
+MAX_WALK_CONTACTS = 256
 MAX_DECOY_ADDRESSES = 256
 MAX_DHCP_SERVERS = 16
 MAX_IPV6_ROUTERS = 16
@@ -177,6 +179,17 @@ class ThreatDetectionSettings:
     slow_scan_distinct_ports: int = 40
     exfiltration_window_seconds: int = 300
     exfiltration_threshold_mib: int = 100
+    # SLOW_EXFILTRATION: a CUSUM (leaky bucket) of reported bytes from one internal
+    # host to one public address. Each second drains the allowance; what is sent
+    # above it accumulates until the excess reaches the threshold, however slowly.
+    slow_exfiltration_allowance_kib: int = 128
+    slow_exfiltration_threshold_mib: int = 512
+    # SEQUENTIAL_SCAN: a threshold random walk over first contacts. A refused or
+    # unanswered contact steps up, an answered one steps down (floored at zero);
+    # the walk reports at `scan_walk_threshold` net failed contacts.
+    scan_walk_threshold: int = 8
+    scan_walk_reply_seconds: int = 5
+    scan_walk_idle_seconds: int = 21600
     beacon_min_intervals: int = 8
     beacon_min_interval_seconds: int = 5
     beacon_max_interval_seconds: int = 3600
@@ -274,6 +287,11 @@ class ThreatDetectionSettings:
             ("slow_scan_distinct_ports", 2, 4096),
             ("exfiltration_window_seconds", 1, 3600),
             ("exfiltration_threshold_mib", 1, 65536),
+            ("slow_exfiltration_allowance_kib", 1, 1_048_576),
+            ("slow_exfiltration_threshold_mib", 1, 1_048_576),
+            ("scan_walk_threshold", 3, 256),
+            ("scan_walk_reply_seconds", 1, 60),
+            ("scan_walk_idle_seconds", 300, 604800),
             ("beacon_min_intervals", 3, 256),
             ("beacon_min_interval_seconds", 1, 3600),
             ("beacon_max_interval_seconds", 1, 3600),
@@ -450,6 +468,13 @@ class ThreatDetector:
         self.slow: dict[tuple[str, str], OrderedDict[int, int]] = {}
         self.exfil: dict[tuple[str, str], deque[list[int]]] = {}
         self.exfil_totals: dict[tuple[str, str], int] = {}
+        # (source, destination) -> (excess bytes, last time, run start, bytes sent in the run).
+        self.trickle: dict[tuple[str, str], tuple[int, int, int, int]] = {}
+        # Prober -> (target, port) -> (first contact time, outcome); prober -> walk tally.
+        self.walk: dict[str, OrderedDict[tuple[str, int], tuple[int, str]]] = {}
+        self.walk_score: dict[str, tuple[int, int, int, int, int]] = {}
+        # Address -> when the capture last saw it send TCP: whether its replies are visible.
+        self.speakers: dict[str, int] = {}
         self.beacon: dict[tuple[str, str, int], deque[int]] = {}
         self.churn: dict[tuple[str, str], OrderedDict[str, int]] = {}
         # IPv4 address -> (sender MAC, last seen); DHCP server -> last reply seen.
@@ -500,7 +525,8 @@ class ThreatDetector:
                 src = str(_canonical(event.src_ip))
                 dst = str(_canonical(event.dst_ip))
                 rules = [self._decoy, self._ioc, self._brute_force, self._host_sweep,
-                         self._slow_scan, self._exfiltration, self._beaconing]
+                         self._slow_scan, self._scan_walk, self._exfiltration, self._slow_exfiltration,
+                         self._beaconing]
                 if event.arp_opcode is not None:
                     # An ARP frame is not traffic between hosts: only binding
                     # checks, and decoys for ARP scans of unassigned addresses.
@@ -753,6 +779,150 @@ class ThreatDetector:
                 "bytes": str(total),
                 "threshold": settings.exfiltration_threshold_mib,
                 "window_seconds": settings.exfiltration_window_seconds,
+            },
+        )
+
+    def _slow_exfiltration(self, event, src, dst, now, journal, touched):
+        """Page's CUSUM on bytes sent: S = max(0, S - allowance * elapsed) + bytes, reported at S >= threshold."""
+        if event.byte_count <= 0 or not is_internal(src) or not is_public(dst):
+            return None
+        settings = self.settings
+        key = (src, dst)
+        touched.append(("trickle", key))
+        allowance = settings.slow_exfiltration_allowance_kib * 1024
+        state = self.trickle.get(key)
+        if state is None:
+            excess, started, sent = 0, now, 0
+        else:
+            excess, last, started, sent = state
+            now = max(now, last)
+            drained = allowance * (now - last) // _US
+            if drained >= excess:
+                # The bucket emptied: the sender fell back under the allowance, so a new run begins.
+                excess, started, sent = 0, now, 0
+            else:
+                excess -= drained
+        excess += event.byte_count
+        sent += event.byte_count
+        journal.set_item(self.trickle, key, (excess, now, started, sent))
+        if excess < settings.slow_exfiltration_threshold_mib * _MIB:
+            return None
+        burst = self.last_emitted.get(("DATA_EXFILTRATION", key))
+        if burst is not None and burst >= started:
+            # The window rule already reported this run; one transfer is not reported twice.
+            return None
+        emit_key = ("SLOW_EXFILTRATION", key)
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        # Restart the sum, so the next report needs another threshold of excess.
+        journal.set_item(self.trickle, key, (0, now, now, 0))
+        span = (now - started) // _US
+        return self._result(
+            event, "SLOW_EXFILTRATION", dst,
+            f"{sent // _MIB} MiB of reported bytes sent from internal {src} to public {dst} over {span}s, "
+            f"{excess // _MIB} MiB above a {settings.slow_exfiltration_allowance_kib} KiB/s allowance",
+            {
+                "excess_mebibytes": excess // _MIB,
+                "sent_mebibytes": sent // _MIB,
+                "bytes": str(sent),
+                "threshold": settings.slow_exfiltration_threshold_mib,
+                "allowance_kib_per_second": settings.slow_exfiltration_allowance_kib,
+                "span_seconds": span,
+            },
+        )
+
+    def _scan_walk(self, event, src, dst, now, journal, touched):
+        """Threshold random walk (Jung et al., 2004) over each prober's first contacts, floored at zero."""
+        if event.protocol != "TCP" or not event.tcp_flags:
+            return None     # flow records carry no answer to read
+        flags = event.tcp_flags
+        settings = self.settings
+        touched.append(("speaker", src))
+        journal.set_item(self.speakers, src, max(now, self.speakers.get(src, now)))
+        if "RST" in flags or ("SYN" in flags and "ACK" in flags):
+            # A reply from `src` to the prober `dst` settles that prober's pending contact.
+            contacts = self.walk.get(dst)
+            if contacts is None or event.src_port is None:
+                return None
+            entry = contacts.get((src, event.src_port))
+            if entry is None or entry[1] != "pending":
+                return None
+            outcome = "refused" if "RST" in flags else "answered"
+            journal.snapshot_ordered(contacts)
+            contacts[(src, event.src_port)] = (entry[0], outcome)
+            return self._walk_step(event, dst, outcome, now, journal, touched)
+        if "SYN" not in flags or "ACK" in flags or event.dst_port is None or src == dst:
+            return None
+        if is_internal(src) and is_public(dst):
+            return None     # outbound connections fail for many ordinary reasons (peers, captive portals)
+        touched.append(("walk", src))
+        contacts = journal.get_or_create(self.walk, src, OrderedDict)
+        journal.snapshot_ordered(contacts)
+        score, failed, answered, silent, last = self.walk_score.get(src, (0, 0, 0, 0, now))
+        now = max(now, last)
+        if now - last > settings.scan_walk_idle_seconds * _US:
+            contacts.clear()
+            score, failed, answered, silent = 0, 0, 0, 0
+        # Contacts left unanswered past the reply window fail, if the target's own packets are visible here.
+        reply = settings.scan_walk_reply_seconds * _US
+        idle = settings.scan_walk_idle_seconds * _US
+        for (target, port), (when, outcome) in list(contacts.items()):
+            if outcome != "pending" or now - when <= reply:
+                continue
+            spoke = self.speakers.get(target)
+            if spoke is not None and now - spoke <= idle:
+                contacts[(target, port)] = (when, "silent")
+                score, failed, silent = score + 1, failed + 1, silent + 1
+            else:
+                contacts[(target, port)] = (when, "unknown")
+        contact = (dst, event.dst_port)
+        if contact not in contacts:
+            contacts[contact] = (now, "pending")
+            while len(contacts) > MAX_WALK_CONTACTS:
+                contacts.popitem(last=False)
+        journal.set_item(self.walk_score, src, (score, failed, answered, silent, now))
+        return self._walk_report(event, src, now, journal, touched)
+
+    def _walk_step(self, event, prober, outcome, now, journal, touched):
+        score, failed, answered, silent, last = self.walk_score.get(prober, (0, 0, 0, 0, now))
+        if outcome == "refused":
+            score, failed = score + 1, failed + 1
+        else:
+            score, answered = max(0, score - 1), answered + 1
+        journal.set_item(self.walk_score, prober, (score, failed, answered, silent, max(now, last)))
+        return self._walk_report(event, prober, now, journal, touched)
+
+    def _walk_report(self, event, prober, now, journal, touched):
+        score, failed, answered, silent, _ = self.walk_score[prober]
+        threshold = self.settings.scan_walk_threshold
+        if score < threshold:
+            return None
+        contacts = self.walk[prober]
+        failures = sorted(when for when, outcome in contacts.values() if outcome in {"refused", "silent"})
+        if failures[-1] - failures[0] <= self._fast_window:
+            return None     # still inside one PORT_SCAN window: wait and see whether it reports a burst
+        if _densest(failures, self._fast_window) >= self._fast_ports:
+            return None     # a burst the core PORT_SCAN rule reports
+        emit_key = ("SEQUENTIAL_SCAN", prober)
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        hosts = len({target for (target, _), (_, outcome) in contacts.items() if outcome in {"refused", "silent"}})
+        span = (failures[-1] - failures[0]) // _US if failures else 0
+        return self._result(
+            event, "SEQUENTIAL_SCAN", prober,
+            f"{prober}'s first contacts failed {score} more times than they succeeded "
+            f"({failed} refused or unanswered, {answered} answered, {hosts} hosts, over {span}s)",
+            {
+                "net_failures": score,
+                "threshold": threshold,
+                "failed_contacts": failed,
+                "unanswered_contacts": silent,
+                "answered_contacts": answered,
+                "distinct_hosts": hosts,
+                "span_seconds": span,
+                "reply_window_seconds": self.settings.scan_walk_reply_seconds,
             },
         )
 
@@ -1217,7 +1387,8 @@ class ThreatDetector:
         )
 
     _STATE_MAPS: ClassVar[dict] = {"brute": "brute", "sweep": "sweep", "slow": "slow", "exfil": "exfil", "beacon": "beacon",
-                   "churn": "churn", "arp": "arp", "nd": "nd"}
+                   "churn": "churn", "arp": "arp", "nd": "nd", "trickle": "trickle", "walk": "walk",
+                   "speaker": "speakers"}
 
     def _touch(self, item: tuple[str, Any]) -> None:
         lru = self.lru
@@ -1229,12 +1400,14 @@ class ThreatDetector:
                 getattr(self, self._STATE_MAPS[kind]).pop(key, None)
                 if kind == "exfil":
                     self.exfil_totals.pop(key, None)
+                elif kind == "walk":
+                    self.walk_score.pop(key, None)
             else:
                 self.last_emitted.pop((kind, key), None)
 
     def state_size(self) -> int:
         return (len(self.brute) + len(self.sweep) + len(self.slow) + len(self.exfil) + len(self.beacon)
-                + len(self.churn) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
+                + len(self.churn) + len(self.trickle) + len(self.walk) + len(self.speakers) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
                 + len(self.last_emitted))
 
 

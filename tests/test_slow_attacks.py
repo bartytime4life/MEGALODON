@@ -1,0 +1,234 @@
+"""SEQUENTIAL_SCAN and SLOW_EXFILTRATION: evidence that adds up, at any pace.
+
+The window rules count to a number inside a fixed time, so a scan or upload paced below the window is never
+reported. These two rules accumulate evidence instead: a threshold random walk over first-contact outcomes (Jung et
+al., IEEE S&P 2004) and Page's CUSUM over upload bytes. All traffic here is synthetic.
+"""
+from __future__ import annotations
+
+import copy
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from megalodon.config import load_settings
+from megalodon.models import PacketEvent
+from megalodon.rule_catalog import BY_ID
+from megalodon.threat_detector import MAX_WALK_CONTACTS, ThreatDetectionSettings, ThreatDetector, registry_document
+from megalodon.validation import ValidationError
+
+T0 = datetime(2030, 1, 1, tzinfo=timezone.utc)
+PROBER, TARGET, OTHER = "192.168.1.50", "192.168.1.10", "192.168.1.11"
+MIB = 1024 * 1024
+
+
+def tcp(at, src, dst, flags, src_port, dst_port, size=60):
+    return PacketEvent(T0 + timedelta(seconds=at), src, dst, "TCP", src_port=src_port, dst_port=dst_port,
+                       tcp_flags=frozenset(flags), byte_count=size)
+
+
+def contact(at, port, answer, *, src=PROBER, dst=TARGET):
+    """One first contact and the target's answer: "open", "closed" (reset) or None (dropped)."""
+    events = [tcp(at, src, dst, {"SYN"}, 40000 + port % 20000, port)]
+    if answer == "open":
+        events.append(tcp(at + 0.01, dst, src, {"SYN", "ACK"}, port, 40000 + port % 20000))
+    elif answer == "closed":
+        events.append(tcp(at + 0.01, dst, src, {"RST", "ACK"}, port, 40000 + port % 20000))
+    return events
+
+
+def run(detector, events):
+    return [item for event in events for item in detector.analyze(event)]
+
+
+def named(found, rule):
+    return [item for item in found if item.rule_id == rule]
+
+
+# ------------------------------------------------------------------ SEQUENTIAL_SCAN
+
+def test_a_paced_scan_of_refused_ports_is_a_sequential_scan():
+    detector = ThreatDetector()
+    # One port a minute: far below PORT_SCAN (20 in 5 s) and SLOW_SCAN (40 in 30 min).
+    events = [event for n in range(12) for event in contact(60 * n, 1000 + n, "open" if n == 2 else "closed")]
+    found = run(detector, events)
+    assert [item.rule_id for item in found] == ["SEQUENTIAL_SCAN"]
+    finding = found[0]
+    # 9 refused, 1 answered: the walk reaches 8 at the tenth contact.
+    assert finding.detected_at == T0 + timedelta(seconds=9 * 60 + 0.01)
+    assert finding.evidence["net_failures"] == 8
+    assert finding.evidence["failed_contacts"] == 9
+    assert finding.evidence["answered_contacts"] == 1
+    assert finding.evidence["distinct_hosts"] == 1
+    assert finding.evidence["response_target"] == PROBER
+    assert finding.severity == BY_ID["SEQUENTIAL_SCAN"].severity == "MEDIUM"
+    assert PROBER in finding.message and "8 more times" in finding.message
+
+
+def test_a_slow_sweep_of_one_port_across_hosts_is_reported():
+    detector = ThreatDetector()
+    hosts = [f"192.168.1.{n}" for n in range(100, 110)]
+    events = [event for n, host in enumerate(hosts) for event in contact(120 * n, 445, "closed", dst=host)]
+    found = named(run(detector, events), "SEQUENTIAL_SCAN")
+    assert len(found) == 1 and found[0].evidence["distinct_hosts"] == 8
+
+
+def test_dropped_contacts_count_only_when_the_target_is_visible():
+    # A host firewall that drops probes sends no reset; the target never answers.
+    blind = ThreatDetector()
+    events = [event for n in range(20) for event in contact(30 * n, 2000 + n, None)]
+    assert run(blind, events) == []          # the capture never saw the target send: unknown, not failed
+
+    seen = ThreatDetector()
+    # The target's own traffic shows this capture sees both directions.
+    seen.analyze(tcp(-1, TARGET, "192.168.1.1", {"ACK"}, 5000, 22))
+    found = named(run(seen, events), "SEQUENTIAL_SCAN")
+    assert len(found) == 1
+    assert found[0].evidence["unanswered_contacts"] == 8
+    assert found[0].evidence["reply_window_seconds"] == 5
+
+
+def test_answered_contacts_walk_down_and_the_floor_is_zero():
+    detector = ThreatDetector()
+    # An ordinary client: 30 first contacts answered, a few refused among them.
+    events = [event for n in range(30) for event in contact(10 * n, 3000 + n, "closed" if n % 5 == 0 else "open")]
+    assert run(detector, events) == []
+    # The floor at zero: credit earned earlier does not hide a scan that starts later.
+    later = [event for n in range(8) for event in contact(400 + 10 * n, 4000 + n, "closed")]
+    found = run(detector, later)
+    assert [item.rule_id for item in found] == ["SEQUENTIAL_SCAN"]
+    assert found[0].evidence["answered_contacts"] == 24
+
+
+def test_retries_and_outbound_contacts_do_not_step_the_walk():
+    detector = ThreatDetector()
+    # The same refused port, tried again and again, is one first contact.
+    events = [event for n in range(20) for event in contact(10 * n, 8080, "closed")]
+    assert run(detector, events) == []
+    # Contacts from an internal host to public addresses fail for ordinary reasons (peers, blocked sites).
+    events = [event for n in range(20) for event in contact(500 + 10 * n, 6881, "closed", dst=f"8.8.{n}.7")]
+    assert run(detector, events) == []
+    # Flow records carry no answer.
+    flows = [PacketEvent(T0 + timedelta(seconds=n), PROBER, TARGET, "TCP", dst_port=5000 + n) for n in range(20)]
+    assert run(detector, flows) == []
+
+
+def test_an_inbound_scanner_from_outside_is_walked():
+    detector = ThreatDetector()
+    events = [event for n in range(8) for event in contact(30 * n, 100 + n, "closed", src="203.0.113.9")]
+    found = run(detector, events)
+    assert [item.rule_id for item in found] == ["SEQUENTIAL_SCAN"]
+    assert found[0].evidence["response_target"] == "203.0.113.9"
+
+
+def test_a_fast_scan_is_left_to_port_scan():
+    detector = ThreatDetector()
+    events = [event for n in range(30) for event in contact(n * 0.1, 1 + n, "closed")]
+    assert named(run(detector, events), "SEQUENTIAL_SCAN") == []
+
+
+def test_an_idle_source_starts_a_new_walk():
+    detector = ThreatDetector()
+    first = [event for n in range(7) for event in contact(10 * n, 100 + n, "closed")]
+    assert run(detector, first) == []
+    later = [event for n in range(7) for event in contact(21600 + 100 + 10 * n, 200 + n, "closed")]
+    assert run(detector, later) == []      # 7 then 7 after six idle hours: never 8 in one walk
+
+
+def test_a_walk_remembers_a_bounded_number_of_contacts():
+    detector = ThreatDetector(ThreatDetectionSettings(scan_walk_threshold=256))
+    events = [event for n in range(MAX_WALK_CONTACTS + 50) for event in contact(n, 10000 + n, "open")]
+    run(detector, events)
+    assert len(detector.walk[PROBER]) == MAX_WALK_CONTACTS
+
+
+# ------------------------------------------------------------------ SLOW_EXFILTRATION
+
+def upload(seconds, kib_per_second, *, start=0, step=10, dst="8.8.4.4"):
+    size = kib_per_second * 1024 * step
+    return [tcp(start + t, PROBER, dst, {"ACK"}, 50000, 443, size) for t in range(0, seconds, step)]
+
+
+def test_a_steady_upload_under_the_window_rule_adds_up():
+    detector = ThreatDetector()
+    # 1 GiB an hour: about 0.28 MiB a second, under DATA_EXFILTRATION's 100 MiB in 300 s.
+    found = run(detector, upload(3600, 1024 * 1024 // 3600))
+    assert [item.rule_id for item in found] == ["SLOW_EXFILTRATION"]
+    finding = found[0]
+    assert finding.evidence["excess_mebibytes"] == 512
+    assert finding.evidence["allowance_kib_per_second"] == 128
+    assert finding.evidence["response_target"] == "8.8.4.4"
+    assert 3000 <= finding.evidence["span_seconds"] <= 3500       # about 56 minutes
+    assert finding.severity == "MEDIUM"
+
+
+def test_an_upload_at_the_allowance_never_reports():
+    detector = ThreatDetector()
+    assert run(detector, upload(36000, 128, step=60)) == []
+
+
+def test_bursts_with_quiet_between_drain_away():
+    detector = ThreatDetector()
+    # 50 MiB every 10 minutes: 83 KiB/s on average, below the allowance.
+    events = [tcp(600 * n, PROBER, "8.8.4.4", {"ACK"}, 50000, 443, 50 * MIB) for n in range(60)]
+    assert run(detector, events) == []
+
+
+def test_a_burst_reported_by_the_window_rule_is_not_reported_again():
+    detector = ThreatDetector()
+    burst = [tcp(t, PROBER, "8.8.4.4", {"ACK"}, 50000, 443, 2 * MIB) for t in range(0, 300, 1)]
+    steady = upload(3000, 300, start=300, step=10)   # the same run goes on below the window rule
+    found = run(detector, burst + steady)
+    assert [item.rule_id for item in found] == ["DATA_EXFILTRATION"]
+
+
+def test_a_long_transfer_is_reported_once_per_threshold_of_excess():
+    detector = ThreatDetector()
+    found = run(detector, upload(4 * 3600, 284, step=20))
+    assert [item.rule_id for item in found] == ["SLOW_EXFILTRATION"] * 4
+
+
+def test_only_internal_to_public_uploads_are_summed():
+    detector = ThreatDetector()
+    inbound = [tcp(t, "8.8.4.4", PROBER, {"ACK"}, 443, 50000, 10 * MIB) for t in range(0, 3600, 10)]
+    lan = [tcp(t, PROBER, TARGET, {"ACK"}, 50000, 445, 10 * MIB) for t in range(0, 3600, 10)]
+    assert run(detector, inbound + lan) == []
+
+
+# ------------------------------------------------------------------ shared contract
+
+def test_rollback_restores_both_rules_exactly():
+    detector = ThreatDetector()
+    detector.analyze(tcp(-1, TARGET, "192.168.1.1", {"ACK"}, 5000, 22))
+    run(detector, [event for n in range(5) for event in contact(10 * n, 100 + n, None)])
+    run(detector, upload(600, 900))
+    before = copy.deepcopy(detector)
+    for event in contact(100, 999, "closed") + upload(60, 900, start=700) + contact(400, 998, None):
+        prepared = detector.prepare(event)
+        prepared.rollback()
+    for name in ("walk", "walk_score", "speakers", "trickle", "last_emitted", "lru"):
+        assert getattr(detector, name) == getattr(before, name), name
+
+
+def test_settings_are_bounded_and_load_from_toml(tmp_path):
+    for name, value in (("scan_walk_threshold", 2), ("scan_walk_reply_seconds", 61),
+                        ("scan_walk_idle_seconds", 10), ("slow_exfiltration_allowance_kib", 0),
+                        ("slow_exfiltration_threshold_mib", True)):
+        with pytest.raises(ValueError):
+            ThreatDetectionSettings(**{name: value})
+    path = tmp_path / "settings.toml"
+    path.write_text("[threat_detection]\nscan_walk_threshold = 12\nslow_exfiltration_allowance_kib = 256\n")
+    loaded = load_settings(path).threat
+    assert (loaded.scan_walk_threshold, loaded.slow_exfiltration_allowance_kib) == (12, 256)
+    path.write_text("[threat_detection]\nscan_walk_threshold = 1\n")
+    with pytest.raises(ValidationError):
+        load_settings(path)
+
+
+def test_registry_describes_both_rules():
+    document = registry_document()
+    rules = {rule["rule_id"]: rule for rule in document["rules"]}
+    assert rules["SEQUENTIAL_SCAN"]["attack"] == ["T1046", "T1018"]
+    assert rules["SLOW_EXFILTRATION"]["response_party"] == "destination"
+    assert document["default_settings"]["scan_walk_threshold"] == 8
+    assert document["default_settings"]["slow_exfiltration_threshold_mib"] == 512

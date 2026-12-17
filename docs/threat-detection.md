@@ -10,7 +10,9 @@ adds the five detections a defender most often expects from a network sensor:
 | `BRUTE_FORCE` | 15 connection attempts from one source to **one host's authentication service** within 60 s | HIGH | source | T1110 |
 | `HOST_SWEEP` | one source contacts 24 distinct **internal** hosts within 15 s | MEDIUM | source | T1018, T1046 |
 | `SLOW_SCAN` | one source tries 40 distinct ports on **one host** within 1800 s, too slowly for the core `PORT_SCAN` rule | MEDIUM | source | T1046 |
+| `SEQUENTIAL_SCAN` | one source's first contacts to hosts and TCP ports are refused or unanswered 8 more times than they are answered, at any pace (threshold random walk) | MEDIUM | source | T1046, T1018 |
 | `DATA_EXFILTRATION` | an internal host sends ≥ 100 MiB of reported bytes to **one public address** within 300 s | HIGH | destination | T1041, T1048 |
+| `SLOW_EXFILTRATION` | an internal host's upload to **one public address** stays above 128 KiB/s until 512 MiB of excess adds up, at any pace (CUSUM) | MEDIUM | destination | T1041, T1048 |
 | `BEACONING` | 9 consecutive connection starts (8 intervals) from an internal host to one public `address:port` at a near-constant interval (≤ 10 % deviation from the median, 5 s – 3600 s) | MEDIUM | destination | T1071, T1573 |
 | `DECOY_TOUCH` | anything contacts a configured **decoy port** or **unassigned decoy address** | CRITICAL | source | T1046, T1018 |
 | `IOC_MATCH` | the source or destination matches an operator-supplied **local watchlist** indicator (an address, or with `dns_names` a looked-up domain) | HIGH (configurable) | matched address, or the querying host | T1071 |
@@ -31,7 +33,9 @@ Findings view shows next to the finding:
 * `BRUTE_FORCE` — reconnecting clients, health checks, configuration-management runs.
 * `HOST_SWEEP` — inventory scanners, backup agents, printer/NAS discovery.
 * `SLOW_SCAN` — file-transfer data connections (FTP), service monitors, some peer-to-peer and game software.
+* `SEQUENTIAL_SCAN` — software still looking for a service that moved or stopped, a misconfigured client, network discovery that tries closed ports.
 * `DATA_EXFILTRATION` — cloud backup, file sync, video calls, large uploads.
+* `SLOW_EXFILTRATION` — cloud backup, photo and file sync, long video calls, large uploads.
 * `BEACONING` — update checks, telemetry, keep-alives, monitoring agents.
 * `DECOY_TOUCH` — a misconfigured client, a stale DNS or ARP entry, or your own test.
 * `IOC_MATCH` — stale indicators, shared hosting, reassigned addresses.
@@ -419,6 +423,59 @@ The opt-in fields above can also be read from a saved `.pcap`/`.pcapng`:
 `megalodon run --source jsonl`. See
 [offline analysis](offline-analysis.md#saved-captures-as-packet-events).
 
+## Slow attacks at any pace
+
+The window rules above count to a number inside a fixed time. Anything paced
+below the window never fills it: one new port a minute stays under
+`SLOW_SCAN`, and an upload of 1 GiB an hour (about 0.28 MiB a second) stays
+under `DATA_EXFILTRATION`'s 100 MiB in 300 s for as long as it runs. Two
+rules measure accumulated evidence instead of a rate.
+
+**`SEQUENTIAL_SCAN`** is a threshold random walk (Jung, Paxson, Berger and
+Balakrishnan, *Fast Portscan Detection Using Sequential Hypothesis Testing*,
+IEEE S&P 2004). A scanner's first contacts mostly fail, because it does not
+know which hosts and ports are open; an ordinary client's mostly succeed. For
+each source, the walk reads the outcome of each first contact to a host and
+TCP port:
+
+* the target answers `SYN-ACK`: one step down, never below zero;
+* the target answers `RST`, or sends nothing for `scan_walk_reply_seconds`
+  (5 s): one step up.
+
+The finding is raised at `scan_walk_threshold` (8) steps. With the paper's
+success probabilities (0.8 for a benign source, 0.2 for a scanner) every
+outcome is worth the same likelihood ratio, 4, so 8 net failures is odds of
+4⁸ ≈ 65,000 to 1 under that model. That number is a property of the model,
+not a measured false-alert rate. The floor at zero (Page's CUSUM) keeps a
+source that looked benign earlier under watch. Time between contacts does not
+matter: a scan of one port a minute is reported after its eighth net failure.
+A source silent for `scan_walk_idle_seconds` (6 hours) starts a new walk, and
+each source remembers its newest 256 first contacts.
+
+Limits: a contact left unanswered counts only when this capture has seen the
+target send TCP within that idle time, so a capture that sees one direction
+does not turn every contact into a failure. Contacts from an internal host to
+public addresses are not counted (peer-to-peer and blocked sites fail
+routinely), and flow records carry no answer, so the walk needs packets.
+Failures that hold a burst `PORT_SCAN` reports are left to it, and the walk
+waits until its failures span more than one `PORT_SCAN` window, so a fast
+scan is not reported twice. A fast scan too small for `PORT_SCAN` is
+reported only if the source fails again after that window.
+
+**`SLOW_EXFILTRATION`** is Page's cumulative sum (CUSUM; Page, *Continuous
+Inspection Schemes*, Biometrika 1954) over reported bytes from one internal
+host to one public address. In exact integer bytes:
+
+    S = max(0, S - slow_exfiltration_allowance_kib × 1024 × elapsed seconds) + bytes
+
+It reports when `S` reaches `slow_exfiltration_threshold_mib` (512 MiB), then
+starts the sum again, so a long transfer is reported once per 512 MiB of
+excess. At the default 128 KiB/s allowance, 1 GiB an hour reaches the
+threshold in about 56 minutes. A steady 128 KiB/s or less never does. A
+transfer already reported by `DATA_EXFILTRATION` is not reported again.
+Uploads that run for hours (backups, sync, long video calls) look the same:
+allow-list a backup destination you trust, or raise the allowance.
+
 ## Atomicity and bounds
 
 The layer uses the same staged `prepare → commit / rollback` protocol as the core
@@ -450,6 +507,11 @@ slow_scan_window_seconds = 1800      # 60 to 86400
 slow_scan_distinct_ports = 40
 exfiltration_window_seconds = 300
 exfiltration_threshold_mib = 100
+slow_exfiltration_allowance_kib = 128  # per second, 1 to 1048576
+slow_exfiltration_threshold_mib = 512
+scan_walk_threshold = 8              # net failed first contacts, 3 to 256
+scan_walk_reply_seconds = 5          # 1 to 60
+scan_walk_idle_seconds = 21600       # 300 to 604800
 beacon_min_intervals = 8
 beacon_min_interval_seconds = 5
 beacon_max_interval_seconds = 3600

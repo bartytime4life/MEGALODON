@@ -25,6 +25,7 @@ FAMILIES = {
     'ARP_SPOOFING': 'credential_access', 'ROGUE_DHCP': 'credential_access',
     'NDP_SPOOFING': 'credential_access', 'ROGUE_IPV6_ROUTER': 'credential_access',
     'DNS_BYPASS': 'dns', 'SLOW_SCAN': 'discovery', 'OAST_CALLBACK': 'dns',
+    'SEQUENTIAL_SCAN': 'discovery', 'SLOW_EXFILTRATION': 'traffic_volume',
     'NEW_DESTINATION_PORT': 'baseline_change',
     'PROTOCOL_SHIFT': 'baseline_change', 'SERVICE_SHIFT': 'baseline_change',
 }
