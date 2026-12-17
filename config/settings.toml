@@ -48,6 +48,8 @@ scan_walk_idle_seconds = 21600
 # LATERAL_NEW_EDGE: after learning for this many hours, report the first
 # connection start between two internal hosts on a remote-administration port.
 lateral_learning_hours = 24
+# On start, relearn known pairs from this many days of stored events; 0 = none.
+lateral_history_days = 30
 lateral_ports = [22, 135, 139, 445, 3389, 5900, 5985, 5986]
 beacon_min_intervals = 8
 beacon_min_interval_seconds = 5
@@ -69,6 +71,9 @@ decoy_addresses = []
 dns_names = false
 dns_churn_window_seconds = 60
 dns_churn_distinct_subdomains = 30
+# Count a subdomain only when this many of its characters are new (static1,
+# static2 ... from one page load are not); 0 counts every subdomain.
+dns_churn_min_new_chars = 8
 # DNS_TUNNEL_VOLUME: a CUSUM of the bits new subdomain names of one domain
 # could carry, above an allowance per second, for tunnels slower than churn.
 dns_volume_allowance_bits = 2

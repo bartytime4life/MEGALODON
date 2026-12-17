@@ -134,7 +134,8 @@
       "file": "beacon-steady-60s.jsonl.bz2",
       "id": "beacon-steady-60s",
       "labels": {
-        "BEACONING": "positive"
+        "BEACONING": "positive",
+        "BEACON_COMB": "positive"
       },
       "note": "An internal host opens a connection to one public address and port every 60 seconds, 15 times.",
       "records": 15,
@@ -144,7 +145,8 @@
       "file": "beacon-jitter-25pct.jsonl.bz2",
       "id": "beacon-jitter-25pct",
       "labels": {
-        "BEACONING": "positive"
+        "BEACONING": "positive",
+        "BEACON_COMB": "positive"
       },
       "note": "An internal host opens a connection to one public address and port about every 60 seconds, each gap varied by up to 25%, 15 times.",
       "records": 15,
@@ -154,17 +156,30 @@
       "file": "beacon-two-hour-sleep.jsonl.bz2",
       "id": "beacon-two-hour-sleep",
       "labels": {
-        "BEACONING": "positive"
+        "BEACONING": "positive",
+        "BEACON_COMB": "positive"
       },
       "note": "An internal host opens a connection to one public address and port every two hours, 12 times.",
       "records": 12,
       "sha256": "2537ef80546c6785b7527fa75d2f057728eff6f2071cb270b07ac53983a663f7"
     },
     {
+      "file": "beacon-jitter-60pct.jsonl.bz2",
+      "id": "beacon-jitter-60pct",
+      "labels": {
+        "BEACONING": "positive",
+        "BEACON_COMB": "positive"
+      },
+      "note": "An internal host opens a connection to one public address and port 24 times, each time after sleeping 60 seconds shortened by up to 60%, as an implant with heavy sleep jitter does.",
+      "records": 24,
+      "sha256": "fdac7c87d5bcd6127525137dbe7798ffe145f6a9aad791bf6a747d587541f773"
+    },
+    {
       "file": "browsing-irregular.jsonl.bz2",
       "id": "browsing-irregular",
       "labels": {
-        "BEACONING": "negative"
+        "BEACONING": "negative",
+        "BEACON_COMB": "negative"
       },
       "note": "An internal host opens 20 connections to one public web server at irregular gaps of 5 to 600 seconds.",
       "records": 20,
@@ -298,6 +313,7 @@
     "SLOW_SCAN and PORT_SCAN are named for many ports on one host, so a one-port sweep is negative for them.",
     "SLOW_EXFILTRATION is named for uploads that add up over time, so a short fast burst is negative for it.",
     "DIRECT_IP_CONNECT is named for a connection to a public address no visible DNS answer named.",
+    "BEACONING and BEACON_COMB are named for a timed callback, so a timer is positive however much its sleep is jittered, and browsing at irregular gaps is negative.",
     "LATERAL_NEW_EDGE is named for a first remote-administration connection between internal hosts after learning, so a first HTTPS connection is negative for it.",
     "negative: the case does not contain that behaviour.",
     "A rule with no label for a case was not reviewed for that case and is counted as unlabelled."
@@ -306,10 +322,11 @@
     "Synthetic cases chosen to exercise edges; their mix is not the mix of any real network.",
     "Rates here describe these cases only and are not population error rates.",
     "Internal addresses are RFC 1918 and names are under RFC 2606 example domains. Addresses in public resolver space (8.8.x.x, 9.9.9.9) stand in for remote hosts; no traffic was sent to them.",
-    "Threat rules run with shipped defaults, except that DNS name review is turned on and LATERAL_NEW_EDGE learns for one hour instead of 24."
+    "Threat rules run with shipped defaults, except that DNS name review is turned on and LATERAL_NEW_EDGE learns for one hour instead of 24.",
+    "BEACON_COMB is the scheduled rhythm check, fitted once over each case's contact starts with its default settings and no expected-rhythm list; it is not a per-event rule."
   ],
   "origin": "synthetic",
-  "population": "25 synthetic cases written to probe the slow-attack and beacon rules at their known edges: paced scans, uploads under the window rule, jittered and long-period beacons, slow and fast DNS tunnels, first admin connections between internal hosts, connections to unnamed addresses, and ordinary look-alikes.",
+  "population": "26 synthetic cases written to probe the slow-attack and beacon rules at their known edges: paced scans, uploads under the window rule, jittered and long-period beacons, slow and fast DNS tunnels, first admin connections between internal hosts, connections to unnamed addresses, and ordinary look-alikes.",
   "schema": "megalodon-labelled-corpus-v1",
   "threat_profile": {
     "dns_names": true,

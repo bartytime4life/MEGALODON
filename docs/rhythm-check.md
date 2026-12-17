@@ -109,14 +109,39 @@ irregular traffic. Measured on Dec 17 2026 with the defaults:
 | 60 s, 20% jitter, 20 starts | 100% | 82% |
 | 60 s, 35% jitter, 20 starts | 100% | 6% |
 | 60 s, 50% jitter, 24 starts | 97% | 1% |
+| 60 s, 60% jitter, 24 starts | 71% | 0% |
+| 60 s, 70% jitter, 24 starts | 24% | 0% |
 | 60 s, 10% jitter, 15% dropped, 30 starts | 94% | 78% |
 | 5 min, 30% jitter, 15% dropped, 30 starts | 94% | 7% |
 | 2 h, 10% jitter, 12 starts | 100% | 0% |
 | 6 h, 30% jitter, 12 starts | 100% | 0% |
 
-Poisson and log-normal gap series with 10 to 60 gaps fitted a comb in at
-most 0.4% of trials. The worst case was 10–14 gaps, and it fell to 0% from
-17 gaps up.
+Poisson and log-normal (σ = 1) gap series with 10 to 60 gaps fitted a comb
+in at most 0.4% of trials. The worst case was 10–14 gaps, and it fell to 0%
+from 17 gaps up. Moderately regular traffic is another matter: log-normal gaps
+with σ = 0.5 (a spread of about half the median) fitted a comb in 4% (60 gaps)
+to 24% (12 gaps) of trials. Software that polls on a loose schedule looks like
+that, so expect such contacts in the findings and list them as expected
+rhythms.
+
+### Heavier jitter: measured on Dec 17 2026, not shipped
+
+Timers jittered by more than 50% fall off the comb: 71% are fitted at 60%
+jitter and 24% at 70%. Two changes were measured on the same synthetic
+series and rejected, because each buys recall with false alarms:
+
+* Widening the tooth (`max_jitter` 0.6 or 0.7) fits 95% and 80% of those
+  timers, but raises false fits on σ = 0.5 log-normal gaps to 43–63% and
+  67–96%, and on Poisson gaps with 10 gaps to 2% and 8%.
+* A second test for a flat gap spread under a hard ceiling (Anderson–Darling
+  against a uniform distribution on the observed range, at least 30 gaps)
+  accepted only 35–65% of 60–90% jitter timers, while accepting up to 13% of
+  bell-shaped series (normal and gamma gaps) and 3% of uniformly random
+  browsing gaps.
+
+Timing alone cannot separate a heavily jittered timer from loosely regular
+traffic. The bundled labelled receipt keeps a 60% jitter beacon as a named
+miss (`beacon-jitter-60pct`).
 
 These numbers come from synthetic timing only. They do not measure accuracy
 on real traffic. On a real network the false alarms come from software that

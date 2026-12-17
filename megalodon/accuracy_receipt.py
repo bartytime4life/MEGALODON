@@ -1,9 +1,10 @@
 """Labelled offline accuracy receipts per detector rule (issue #1418).
 
 The three fixed core rules are always scored. A corpus may also label the
-slow-attack and beacon rules of the threat detector (THREAT_RULES); those are
-scored only when at least one case labels them, so a corpus written for the
-core rules gives the same receipt as before.
+slow-attack and beacon rules of the threat detector (THREAT_RULES), and the
+scheduled rhythm check's BEACON_COMB (CHECK_RULES, fitted once per case over its
+contact starts); those are scored only when at least one case labels them, so a
+corpus written for the core rules gives the same receipt as before.
 
 A receipt counts, for each rule, how its findings line up with labels written
 before the run: true and false positives, false and true negatives, with every
@@ -43,6 +44,7 @@ from pathlib import Path
 import re
 import secrets
 
+from . import rhythm_check
 from .capture import _jsonl_event
 from .config import DetectionSettings
 from .detector import EMITTING_RULES, Detector
@@ -67,7 +69,9 @@ THREAT_RULES = (
     "SEQUENTIAL_SCAN", "SLOW_SCAN", "DATA_EXFILTRATION", "SLOW_EXFILTRATION", "BEACONING",
     "DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME", "LATERAL_NEW_EDGE", "DIRECT_IP_CONNECT",
 )
-LABELLED_RULES = RULES + THREAT_RULES
+# Scheduled checks that read stored contacts rather than one event at a time: fitted once per case.
+CHECK_RULES = ("BEACON_COMB",)
+LABELLED_RULES = RULES + THREAT_RULES + CHECK_RULES
 
 MAX_MANIFEST_BYTES = 262_144
 MAX_CASES = 1_000
@@ -346,6 +350,9 @@ _EXAMINES = {
     and event.src_ip != event.dst_ip and is_internal(str(event.src_ip)) and is_internal(str(event.dst_ip)),
     "DIRECT_IP_CONNECT": lambda event: event.dst_port is not None and bool(event.tcp_flags)
     and _connection_start(event) and is_internal(str(event.src_ip)) and is_public(str(event.dst_ip)),
+    # The rhythm check fits every contact start; it reports a rhythm only to a public address.
+    "BEACON_COMB": lambda event: event.dst_port is not None and is_public(str(event.dst_ip))
+    and rhythm_check.is_contact_start(event.protocol, event.tcp_flags),
 }
 
 
@@ -372,13 +379,14 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
     threats = (ThreatDetector(threat, fast_scan=(profile.port_scan_window_seconds, profile.port_scan_distinct_ports))
                if threat is not None else None)
     # A rule the threat settings switch off examines nothing, so its negatives cannot count as relevant traffic.
-    live = {rule for rule in scored if rule in RULES or (
+    live = {rule for rule in scored if rule in RULES or rule in CHECK_RULES or (
         threat is not None and threat.enabled and (rule not in _DNS_NAME_RULES or threat.dns_names))}
     fired: Counter[str] = Counter()
     examined: Counter[str] = Counter()
     refused: list[dict[str, object]] = []
     refusal_counts: Counter[str] = Counter()
     admitted = 0
+    starts: list[tuple] = []
     for number, line in enumerate(lines, start=1):
         stage = "admission"
         try:
@@ -399,6 +407,19 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
         for result in results:
             if result.rule_id in scored and result.suppressed_reason is None:
                 fired[result.rule_id] += 1
+        if "BEACON_COMB" in scored and event.dst_port is not None:
+            try:
+                start = rhythm_check.record(event.observed_at.timestamp(), event.src_ip, event.dst_ip, event.dst_port,
+                                            event.protocol, event.tcp_flags)
+            except rhythm_check.RhythmError:
+                start = None
+            if start is not None:
+                starts.append(start)
+    if "BEACON_COMB" in scored and starts:
+        # As the scheduled check reads the store: in time order, judged at the newest start, no expected list.
+        starts.sort()
+        found = rhythm_check.check(starts)["findings"]
+        fired["BEACON_COMB"] += sum(1 for finding in found if finding["rule_id"] == "BEACON_COMB")
     return {
         "rows_read": len(lines),
         "rows_replayed": admitted,
@@ -495,9 +516,9 @@ def build_receipt(
     manifest_bytes = _read_limited(root.joinpath("manifest.json"), MAX_MANIFEST_BYTES, "MANIFEST_UNREADABLE")
     manifest = parse_manifest(manifest_bytes)
     labelled = {rule for case in manifest["cases"] for rule in case["labels"]}
-    scored = RULES + tuple(rule for rule in THREAT_RULES if rule in labelled)
+    scored = RULES + tuple(rule for rule in THREAT_RULES + CHECK_RULES if rule in labelled)
     threat = manifest.get("threat_profile")
-    if threat is None and len(scored) > len(RULES):
+    if threat is None and any(rule in THREAT_RULES for rule in scored):
         threat = ThreatDetectionSettings()
     replayed = []
     for case in manifest["cases"]:

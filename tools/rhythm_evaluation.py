@@ -35,7 +35,7 @@ def timer(r, sleep, jitter, n, drop=0.0):
 
 def benign(r, kind, n):
     gaps = ([r.expovariate(1 / 60) for _ in range(n)] if kind == 'poisson'
-            else [r.lognormvariate(4, 1) for _ in range(n)])
+            else [r.lognormvariate(4, 0.5 if kind == 'lognormal-0.5' else 1) for _ in range(n)])
     return [T0 + x for x in itertools.accumulate(gaps)]
 
 
@@ -44,6 +44,8 @@ BEACONS = [
     ('60 s, 20% jitter, 20 starts', lambda r: timer(r, 60, .2, 20)),
     ('60 s, 35% jitter, 20 starts', lambda r: timer(r, 60, .35, 20)),
     ('60 s, 50% jitter, 24 starts', lambda r: timer(r, 60, .5, 24)),
+    ('60 s, 60% jitter, 24 starts', lambda r: timer(r, 60, .6, 24)),
+    ('60 s, 70% jitter, 24 starts', lambda r: timer(r, 60, .7, 24)),
     ('60 s, 10% jitter, 15% dropped, 30 starts', lambda r: timer(r, 60, .1, 30, .15)),
     ('5 min, 30% jitter, 15% dropped, 30 starts', lambda r: timer(r, 300, .3, 30, .15)),
     ('2 h, 10% jitter, 12 starts', lambda r: timer(r, 7200, .1, 12)),
@@ -61,7 +63,7 @@ def evaluate(trials: int) -> dict:
             rule += rc.interval_rule_sees(times)
         rows.append(dict(case=name, comb=comb / trials, interval_rule=rule / trials))
     false = []
-    for kind in ('poisson', 'lognormal'):
+    for kind in ('poisson', 'lognormal', 'lognormal-0.5'):
         for n in (10, 12, 14, 17, 25, 60):
             hits = sum(rc.fit(benign(random.Random(seed), kind, n)) is not None for seed in range(trials))
             false.append(dict(case=f'{kind}, {n} gaps', comb=hits / trials))
