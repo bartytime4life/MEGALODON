@@ -1,6 +1,6 @@
 # Updating MEGALODON: which copy you have
 
-**Comparing a new guide with an older HUD?** The [source checks](current-state.md#december-16-status-and-evidence) cover `6ea337f4`. The quick install commands select `753ec1ab`. Record the active release before and after maintenance, then [check the installed desktop](workstation-validation.md).
+**Comparing a new guide with an older HUD?** The [source checks](current-state.md#december-16-status-and-evidence) cover `6ea337f4`. The quick install commands select `93441c30` (December 17). Record the active release before and after maintenance, then [check the installed desktop](workstation-validation.md).
 
 **Choose the target first** · [Linux desktop](#linux-application-only) · [Windows core](#windows-core-evaluation) · [Mac core](#macos-core-evaluation) · [Companion software](software-downloads.md#choose-a-setup-route)
 
@@ -74,8 +74,8 @@ copies are found, identify the intended one before changing anything.
 
 The installed manager's help establishes which commands that particular build
 supports. A `maintenance` invalid-choice error means its manager predates that
-command, not that the application is missing. The package version may still be
-`0.1.0` across many different development builds. Recent status output includes
+command, not that the application is missing. Every development build before
+December 17 reports `0.1.0`; later source reports `0.2.0`. Recent status output includes
 the recorded selected release ID (also `selected_release` in `status --json`);
 it is not a Git commit attestation or proof that a running HUD has reloaded.
 

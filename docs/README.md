@@ -8,7 +8,7 @@
 
 Start from any folder with Git and Python. Each command block checks its pinned revision before launch. Review the source pin and [prerequisites](../INSTALL.md#before-you-start) before running them.
 
-The linked setup blocks select `753ec1ab` from December 15. The [December 15 change log](documentation-refresh-2026-12-15.md) lists the 24 changes since the [December 14 review](documentation-refresh-2026-12-14.md).
+The linked setup blocks select `93441c30` from December 17. The [0.2.0 release notes](release-notes-v0.2.0.md) list the 35 changes since the December 15 pin `753ec1ab`.
 
 MEGALODON brings bounded network metadata, local evidence, visual investigation,
 and separately scoped Linux workflows into one workspace. Start with the task

@@ -10,7 +10,7 @@
 
 [What ships with MEGALODON?](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md) · [Compare the two wheel fixtures](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) · [Review proposed milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#milestone-plan)
 
-The setup command links select `753ec1ab` from December 15. Check your source revision before looking for controls added later.
+The setup command links select `93441c30` from December 17. Check your source revision before looking for controls added later.
 
 ![MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/bb6d1492bc7bca43c41f3eee00059ba7e0d71fc1/assets/docs/field-guide-cover.png)
 

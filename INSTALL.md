@@ -15,7 +15,7 @@ acceptance. Neither a source archive nor a CI artifact is an approved release.
 
 Already installed on Linux? [See the update and removal flow](docs/updating.md#linux-desktop-maintenance-at-a-glance).
 
-**Check the source revision.** The [GitHub commands](README.md#install-directly-from-github) select `753ec1ab` from December 15. That revision includes the optional Mac script downloads, the Windows publisher links and the one-click Ubuntu Install with OS authorization; the [December 15 change log](docs/documentation-refresh-2026-12-15.md) lists what changed since December 14. The core evaluation can run without those optional tools. Check the selected revision before troubleshooting an absent button.
+**Check the source revision.** The [GitHub commands](README.md#install-directly-from-github) select `93441c30` from December 17. That revision includes the Mac Finder launcher, operator-started Zeek sessions, the Ubuntu update center and the workspace revamp; the [0.2.0 release notes](docs/release-notes-v0.2.0.md) list what changed since the December 15 pin `753ec1ab`. The core evaluation can run without those optional tools. Check the selected revision before troubleshooting an absent button.
 
 **Check what you are installing.** The [inventory guide](docs/open-source-review.md) distinguishes built-in map and reference files from optional packages, external programs and model weights. A publisher link or a package listed in a guide cannot confirm what is on this computer.
 

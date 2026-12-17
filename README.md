@@ -8,9 +8,9 @@
 
 Start from any folder with Git and Python. Each command block checks its pinned revision before launch. Review the source pin and [prerequisites](INSTALL.md#before-you-start) before running them.
 
-**Installation pin** · The setup blocks select `753ec1ab`, a December 15 `main` commit whose CI run passed. The [December 15 change log](docs/documentation-refresh-2026-12-15.md) lists the 24 changes since the December 14 review, including web-probe and AI-service exposure signals, labelled accuracy receipts and the Linux tester. Check the revision of your copy before looking for these features.
+**Installation pin** · The setup blocks select `93441c30`, the December 17 `main` merge of [#1603](https://github.com/bartytime4life/MEGALODON/pull/1603). CI, the native Linux installer lifecycle and the Windows and Mac synthetic runs passed on its tree. The [0.2.0 release notes](docs/release-notes-v0.2.0.md) list the 35 changes since the December 15 pin `753ec1ab`, including the workspace revamp, operator-started Zeek sessions and slow-attack detectors. The pin is not a signed release.
 
-**Using a newer checkout?** [Compare the 34 changes through `56a24439`](docs/documentation-refresh-2026-12-17.md) and [check the December 17 evidence](docs/current-state.md#december-17-source-and-mac-evaluation). The [local Mac app](docs/source-evaluation-setup.md#set-up-the-local-mac-app) needs a checkout containing `Setup-MEGALODON-Mac.command`. The pinned Mac command starts the earlier core setup.
+**Using a newer checkout?** [Check the December 17 evidence](docs/current-state.md#december-17-source-and-mac-evaluation). The pinned source contains `Setup-MEGALODON-Mac.command` for the [local Mac app](docs/source-evaluation-setup.md#set-up-the-local-mac-app). The pinned Mac command below starts the core setup.
 
 [December 16 source checks](docs/current-state.md#december-16-status-and-evidence) · [Explore the HUD](docs/wiki/visual-tour.md) · [Compare 12 app cards](docs/software-downloads.md#choose-a-setup-route) · [See the project timeline](#how-megalodon-got-here)
 
@@ -72,7 +72,7 @@ The program is never launched or unpacked; results give no safety verdict.
 
 Open a terminal **in any folder** and copy one complete block. No ZIP or
 Downloads path is needed. First check [prerequisites](INSTALL.md#before-you-start)
-and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/753ec1ab267e236783987399d96d53c2272b3d91).
+and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/93441c30d456b3d01cc0b6ff88146e1c5201b3fa).
 These commands require Git and Python. Run as an ordinary user with a private,
 local home directory. Each run creates a new `MEGALODON.*` source folder,
 prints its location and checks the commit before starting setup. Keep the
@@ -93,7 +93,7 @@ per-user desktop app. To update an existing managed app, use the
 (
   set -eu
   umask 077
-  rev=753ec1ab267e236783987399d96d53c2272b3d91
+  rev=93441c30d456b3d01cc0b6ff88146e1c5201b3fa
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -117,7 +117,7 @@ Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
 (
   set -eu
   umask 077
-  rev=753ec1ab267e236783987399d96d53c2272b3d91
+  rev=93441c30d456b3d01cc0b6ff88146e1c5201b3fa
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -139,7 +139,7 @@ before continuing.
 ```powershell
 & {
   $ErrorActionPreference = 'Stop'
-  $rev = '753ec1ab267e236783987399d96d53c2272b3d91'
+  $rev = '93441c30d456b3d01cc0b6ff88146e1c5201b3fa'
   $folder = Join-Path $HOME ("MEGALODON." + [guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $folder | Out-Null
   Write-Host "Source folder: $folder"

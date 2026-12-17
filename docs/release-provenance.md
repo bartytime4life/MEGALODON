@@ -38,5 +38,5 @@ pushed tag can start the workflow (owner decision, December 17, 2026).
 
 Provenance says where and how a file was built. It does not say the code is safe, that the release passed owner
 acceptance (still on hold), or that the build is reproducible. The workflow has not run yet: no version tag exists
-as of main 56a2443. `tests/test_release_provenance_workflow.py` fixes the tag-only trigger, the job-scoped
+as of main 93441c30. The [0.2.0 release notes](release-notes-v0.2.0.md) give the steps for the first tag, `v0.2.0`. `tests/test_release_provenance_workflow.py` fixes the tag-only trigger, the job-scoped
 permissions, the pinned actions and the version check, and refuses widened copies of each.
