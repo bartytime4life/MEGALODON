@@ -62,8 +62,8 @@ def _references(root):
         return None
 
 
-ARCHIVE_REVISION = "0d6772881d06db4afc2c513f58e97fec44f013f0"
-ARCHIVE_SHA256 = "b5fce7bf7bb66ee115402f480b5ec251a6ae8d69d92c4e4d16a6e03d19823606"
+ARCHIVE_REVISION = "c56ce437bb385213c5bcedcb2fcd2b71395da860"
+ARCHIVE_SHA256 = "b0bcdcaa64587e2006150348942a76c04bcb248dacfb8efd5af970a5d962f959"
 
 
 def _archive_available():
