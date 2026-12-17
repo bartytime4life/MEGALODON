@@ -62,7 +62,7 @@ The program is never launched or unpacked; results give no safety verdict.
 | --- | --- |
 | **Ubuntu / Linux desktop** | [Install the private desktop app](INSTALL.md#linux-reference-desktop) · [Open the HUD](docs/gui-quick-start.md) |
 | **Windows 11 x64** | [Guided core evaluation](docs/source-evaluation-setup.md) · [PowerShell instructions](INSTALL.md#windows-core-evaluation) |
-| **macOS Intel or Apple Silicon** | [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) · [Mac apps by feature](docs/macos-install-readiness.md#which-apps-do-i-need) · [Prepare and check your Mac](docs/macos-install-readiness.md) |
+| **macOS Intel or Apple Silicon** | [Local Finder app](docs/source-evaluation-setup.md#set-up-the-local-mac-app) · [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) · [Mac apps by feature](docs/macos-install-readiness.md#which-apps-do-i-need) · [Prepare and check your Mac](docs/macos-install-readiness.md) |
 
 ### Install directly from GitHub
 

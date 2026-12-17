@@ -77,3 +77,4 @@ secrets*.json
 *.p12
 *.pfx
 *.jks
+/MEGALODON.app/

@@ -225,6 +225,11 @@ firewall change or native updater is provided.
 
 ### macOS core evaluation
 
+If you use the [local Finder app](source-evaluation-setup.md#set-up-the-local-mac-app),
+quit it and run `Setup-MEGALODON-Mac.command` in the new reviewed checkout.
+Keep each app with its original environment. Update the Dock shortcut after
+testing the replacement. For Terminal setup alone, follow the steps below.
+
 For an update, use a separately reviewed newer checkout in a fresh private folder. Keep your existing checkout intact.
 In Terminal, type `cd ` followed by a space, drag that folder from Finder
 into Terminal and press Return. Run this from the checkout root as your

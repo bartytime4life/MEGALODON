@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import time
 from threading import Lock, Thread
 from urllib.error import HTTPError
@@ -516,7 +517,9 @@ def test_dashboard_ui_has_accessible_read_only_states():
     ids = re.findall(r'\bid="([^"]+)"', INDEX_HTML)
     referenced_ids = re.findall(r"byId\('([^']+)'\)", DASHBOARD_JS)
     assert len(ids) == len(set(ids))
-    assert set(referenced_ids) <= set(ids)
+    # The shared script guards both Ubuntu controls, which are Linux-only.
+    absent = set() if sys.platform == "linux" else {"ubuntu-update-open", "ubuntu-update-state"}
+    assert set(referenced_ids) - set(ids) == absent
 
 
 def _reference_http(server, method, path):

@@ -93,6 +93,11 @@ A future native installer must also provide an ordinary Installed Apps removal.
 
 ## macOS core evaluation
 
+If you built the [local Finder app](docs/source-evaluation-setup.md#set-up-the-local-mac-app),
+choose **Quit MEGALODON** first. Remove its Dock shortcut and move only that
+checkout's `MEGALODON.app` to the Trash to remove the launcher. This leaves
+the Python environment and independently installed apps in place.
+
 Close the evaluation, enter its exact reviewed checkout, and verify the
 private interpreter and installed package:
 

@@ -8,8 +8,9 @@ and [removal](../UNINSTALL.md#macos-core-evaluation).
 ## Which apps do I need?
 
 **For the Mac core, use one native Python installation with SQLite and venv.**
-Use Terminal for the launchers and a browser for the dashboard. A reviewed
-source archive works without Git. If the sample opens and the signed-in
+For a Dock shortcut, [set up the local Mac app](source-evaluation-setup.md#set-up-the-local-mac-app)
+with Swift. The Terminal route needs no Swift. Both use a browser for
+the dashboard. A reviewed source archive works without Git. If the sample opens and the signed-in
 dashboard loads, you can stop here. An optional app marked **Not seen** is
 not a failed prerequisite.
 
@@ -18,6 +19,26 @@ before installing. After [guided setup](source-evaluation-setup.md), run
 `./Open-MEGALODON-Evaluation.command` to open a disposable synthetic sample.
 Follow the Terminal prompts. The check expects an absent `.venv`, so do not
 use it to diagnose an already installed environment.
+
+### Check supporting apps in the Finder app
+
+Choose **Check supporting apps** for one background check. To repeat it
+when each sample opens, select **Check tools when opening a sample this session**.
+This option starts off and resets when you quit the app.
+
+With a trusted native Homebrew installation, the app can run version commands for TShark,
+Zeek, Suricata, YARA, ClamAV and AIDE in parallel. No capture, scan or
+service starts. Lynis is a script and is never run.
+
+- **Responded** means the version command succeeded. It cannot establish
+  update status, service health or integration with MEGALODON.
+- **Check default setup** means ClamAV's main or daily signature file, or
+  AIDE's configuration or baseline, appears missing or empty at the default
+  location. Check custom locations first. File presence cannot establish
+  freshness or validity.
+- **Not found** or **Unverified** can reflect an alternate installation,
+  an unsupported executable or a failed check. For example, the dashboard
+  may find TShark inside Wireshark while the app checks only Homebrew.
 
 ### Choose software by task
 
@@ -32,7 +53,7 @@ checks all 18 catalog entries with fixed locations even when the list is filtere
 Six tools offer a downloadable setup script and a copyable command when
 the tool is unseen and Homebrew is found. Check for custom installations first.
 
-The native Mac setup assistant keeps **Python downloads** separate and
+The separate [native kit](native-installer-kits.md) setup assistant keeps **Python downloads** separate and
 lists the other 24 guides under **Optional software guides**. Selecting a
 guide opens the browser. It does not install software or grant permissions.
 
@@ -99,8 +120,9 @@ Ubuntu companion setup and protected host checks are not Mac scripts.
 ## Mac software and OS readiness in the evaluation dashboard
 
 The **Setup → Apps → Prepare your Mac** panel appears only when the serving
-Python process runs on macOS. For the documented read-only core dashboard,
-use the local sign-in option:
+Python process runs on macOS. The Finder app and Terminal sample launcher
+already require sign-in. If you have a qualified private synthetic database
+and launch the dashboard directly, use the local sign-in option:
 
 ```bash
 .venv/bin/python -m megalodon dashboard --host 127.0.0.1 --port 8797 --require-sign-in --no-auto-companions
@@ -112,6 +134,18 @@ the full Linux HUD launch or enable automatic tools. The terminal provides
 the local sign-in password. The explicit **Check Mac software** action
 requires that sign-in and a loopback listener. No host observation occurs
 when merely opening this panel.
+
+### Set up several optional apps together
+
+1. After signing in, select **Check Mac software**. If Homebrew is found,
+   **Optional Homebrew tools** offers only supported tools marked **Not seen**.
+   Check for custom installations before selecting anything.
+2. Select the tools you want. Review the single `brew install --formula`
+   command as it changes, then choose **Copy command for selected tools**.
+   Run it in Terminal only if you agree to the downloads and possible
+   dependency updates. The browser never runs the command.
+3. Wait at least five seconds after installation and check again. A fresh
+   check clears your selections. Review each tool's configuration separately.
 
 ### Set up one optional app
 
