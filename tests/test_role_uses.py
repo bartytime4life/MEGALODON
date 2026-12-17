@@ -43,6 +43,12 @@ def test_fenced_answer_is_written_by_code_and_asks_no_model(use, subject):
     assert result["generated"] is None and result["suggestions"] == []
     assert result["reason"] == FENCE and result["held"] is True
     assert result["provider_request_performed"] is False
+    assert result["schema"] == "megalodon-role-use-v2"
+    assert result["activity_receipt"] == dict(
+        schema="megalodon-role-activity-v1", use=use, role=result["role"], decision="DENY", reason=FENCE,
+        role_authorized=False, generation_attempted=False, request_sent=False, communication_confirmed=False,
+        response_received=False, reply_validation="not_run", action_state="not_attempted",
+        action_verified=False, grants_authority=False)
     assert 0 < result["prompt_bytes"] <= role_uses.MAX_PROMPT_BYTES
     json.dumps(result)
 
@@ -78,6 +84,8 @@ def test_technique_outside_the_offline_reference_abstains_without_a_packet():
     assert "not in the offline reference" in packet.written
     result = role_uses.answer("technique", "T1200", SAVED, generate=refuse)
     assert result["reason"] == "NO_APPROVED_MATERIAL" and result["prompt_bytes"] == 0
+    assert result["activity_receipt"]["decision"] == "ABSTAIN"
+    assert result["activity_receipt"]["role_authorized"] is None
     assert result["held"] is False and result["generated"] is None
     assert role_uses.packet("technique", "NOT_A_RULE").prompt is None
     assert role_uses.packet("technique", "T1046").sources[0]["title"] == "Network Service Discovery"
@@ -176,8 +184,11 @@ def test_unfenced_reply_is_bounded_labelled_and_kept_apart_from_the_written_answ
     assert result["generated"] == "Green means the process was seen."
     assert result["generated_label"] == role_uses.GENERATED_LABEL
     assert result["written"] == role_uses.packet("label", "green").written
-    assert result["reason"] is None and result["provider_request_performed"] is True
+    assert result["reason"] is None and result["provider_request_performed"] is None
     assert result["model"] == "local:qwen-test"
+    receipt = result["activity_receipt"]
+    assert receipt["decision"] == "ANSWER" and receipt["role_authorized"] is None
+    assert receipt["reply_validation"] == "accepted" and receipt["response_received"] is None
 
 
 @pytest.mark.parametrize(("reply", "reason"), [
@@ -187,7 +198,10 @@ def test_unfenced_reply_is_bounded_labelled_and_kept_apart_from_the_written_answ
 def test_unfenced_bad_replies_leave_only_the_written_answer(unfenced, reply, reason):
     result = role_uses.answer("label", "green", SAVED, generate=lambda choice, prompt: reply)
     assert result["generated"] is None and result["generated_label"] is None
-    assert result["reason"] == reason and result["provider_request_performed"] is True
+    assert result["reason"] == reason and result["provider_request_performed"] is None
+    receipt = result["activity_receipt"]
+    assert (receipt["decision"], receipt["reply_validation"]) == (
+        ("ABSTAIN", "abstained") if reason == "MODEL_ABSTAINED" else ("DENY", "rejected"))
 
 
 def test_unfenced_failure_is_a_fixed_reason(unfenced):
@@ -196,6 +210,10 @@ def test_unfenced_failure_is_a_fixed_reason(unfenced):
 
     result = role_uses.answer("label", "green", SAVED, generate=broken)
     assert result["reason"] == "GENERATION_FAILED" and "/private" not in json.dumps(result)
+    receipt = result["activity_receipt"]
+    assert receipt["generation_attempted"] is True and receipt["decision"] == "ERROR"
+    assert result["provider_request_performed"] is receipt["request_sent"] is None
+    assert receipt["communication_confirmed"] is receipt["response_received"] is None
 
 
 def test_unfenced_report_reply_may_not_add_a_number(unfenced):
@@ -214,6 +232,11 @@ def test_unfenced_manual_suggestions_must_be_indexed_pages(unfenced):
     assert result["generated"] is None and result["generated_label"] == role_uses.GENERATED_LABEL
     none = role_uses.answer("manual", "model files", SAVED, generate=lambda c, p: "http://example.test")
     assert none["suggestions"] == [] and none["reason"] == "REPLY_REJECTED"
+    assert result["activity_receipt"]["decision"] == "ANSWER"
+    assert none["activity_receipt"]["decision"] == "DENY"
+    skipped = role_uses.answer("manual", "model files", SAVED, generate=lambda *_: "ABSTAIN")
+    assert skipped["activity_receipt"]["decision"] == "ABSTAIN"
+    assert skipped["activity_receipt"]["reply_validation"] == "abstained"
 
 
 def test_module_never_reaches_a_provider_itself():
@@ -238,7 +261,11 @@ def test_cli_answers_with_no_model_and_no_settings(capsys, monkeypatch):
     assert "8 findings" in json.loads(capsys.readouterr().out)["written"]
     assert run(["ai", "use", "--use", "label", "--subject", "x" * 500]) == 2
     out = capsys.readouterr()
-    assert json.loads(out.out) == {"error_code": "SUBJECT_INVALID", "schema": role_uses.SCHEMA}
+    invalid = json.loads(out.out)
+    receipt = invalid.pop("activity_receipt")
+    assert invalid == {"error_code": "SUBJECT_INVALID", "schema": role_uses.SCHEMA}
+    assert receipt["decision"] == "DENY" and receipt["reason"] == "SUBJECT_INVALID"
+    assert receipt["generation_attempted"] is False and "xxx" not in out.out
     assert run(["ai", "use", "--use", "report", "--subject", "{"]) == 2
     assert json.loads(capsys.readouterr().out)["error_code"] == "SUBJECT_INVALID"
     assert run(["ai", "use"]) == 2
@@ -267,3 +294,15 @@ def test_unfenced_note_may_repeat_the_names_its_packet_gave(unfenced):
     note = "The PORT_SCAN rule points to T1046, Network Service Discovery."
     result = role_uses.answer("technique", "PORT_SCAN", SAVED, generate=lambda c, p: note)
     assert result["generated"] == note and result["reason"] is None
+
+
+def test_receipts_are_independent_of_subject_text_and_previous_results():
+    def read(subject):
+        return role_uses.answer("manual", subject, {})["activity_receipt"]
+
+    first = read("model files private example")
+    snapshot = first.copy()
+    first["grants_authority"] = True
+    assert read("different model query") == snapshot
+    assert "private" not in json.dumps(snapshot)
+    assert len(json.dumps(snapshot)) < 512

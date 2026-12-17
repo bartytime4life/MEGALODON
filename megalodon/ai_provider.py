@@ -222,10 +222,19 @@ def _test_request_allowed(test, path, method, body, timeout):
         path=='/api/generate' or timeout<=3)
 
 
+@dataclass(slots=True)
+class GenerationObservation:
+    """One call's generation POST only. No prompt, reply, identifiers or shared state."""
+    request_sent: bool | None = None
+    communication_confirmed: bool | None = None
+    response_received: bool | None = None
+
+
 def _request(path: str, method: str, body: bytes | None, timeout: float,
              *, deadline: float | None = None, catalog_read: bool = False,
              model_test: _ModelTest | None = None,
-             runtime: local_runtime_adapter.RuntimeCall | None = None) -> bytes:
+             runtime: local_runtime_adapter.RuntimeCall | None = None,
+             observation: GenerationObservation | None = None) -> bytes:
     """Exactly one request on the compiled literal-loopback transport."""
     from .execution_boundary import require_effects_allowed
     require_effects_allowed()
@@ -284,8 +293,19 @@ def _request(path: str, method: str, body: bytes | None, timeout: float,
         headers = {"Accept": "application/json", "Connection": "close"}
         if body is not None:
             headers["Content-Type"] = "application/json"
+        if observation is not None:
+            # An interrupted write may have sent some bytes. Do not claim zero.
+            observation.request_sent = None
+            observation.communication_confirmed = None
+            observation.response_received = None
         connection.request(method, path, body=body, headers=headers)
+        if observation is not None:
+            observation.request_sent = True
         response = connection.getresponse()
+        if observation is not None:
+            # Response headers establish contact, even for an error status.
+            observation.communication_confirmed = True
+            observation.response_received = False
         if response.status != 200:
             raise AIProviderError("MODEL_MISSING" if response.status == 404 else "PROVIDER_ERROR")
         if response.getheader("Content-Encoding") not in (None, "identity"):
@@ -294,6 +314,8 @@ def _request(path: str, method: str, body: bytes | None, timeout: float,
         if not content_type.lower().startswith("application/json"):
             raise AIProviderError("INVALID_RESPONSE")
         data = transport._read_provider_body(response, connection, request_deadline, getattr(_request_context,"cancel",None))
+        if observation is not None:
+            observation.response_received = True
         reason = guard.finish()
         if reason is not None:
             raise AIProviderError("REQUEST_CANCELLED" if reason == 'CANCELLED_DURING_RESPONSE' else "REQUEST_TIMEOUT")
@@ -589,7 +611,8 @@ MAX_PROMPT_BYTES = 4096
 
 
 def _generate(settings: AISettings, prompt: str, *, max_tokens: int = 256, response_format: str = 'text',
-              choices: tuple[str, ...] = (), deadline: float | None = None) -> str:
+              choices: tuple[str, ...] = (), deadline: float | None = None,
+              observation: GenerationObservation | None = None) -> str:
     """One deterministic request after live listener and manifest admission."""
     if type(settings.timeout_seconds) is not int or not 1 <= settings.timeout_seconds <= 1800:
         raise AIProviderError("POLICY_REJECTION")
@@ -645,7 +668,8 @@ def _generate(settings: AISettings, prompt: str, *, max_tokens: int = 256, respo
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise AIProviderError("REQUEST_TIMEOUT")
-    data = _request("/api/generate", "POST", body, remaining, deadline=deadline)
+    observed = {"observation": observation} if observation is not None else {}
+    data = _request("/api/generate", "POST", body, remaining, deadline=deadline, **observed)
     try:
         output, _ = transport._parse_provider_output(data, settings.model)
         summary = transport._plain_summary(output)
@@ -684,9 +708,14 @@ def prepare_model(settings: AISettings) -> None:
 
 def generate(settings: AISettings, prompt: str, *, max_tokens: int = 256, response_format: str = 'text',
              priority: str = 'manual', owner=None, choices: tuple[str, ...] = (),
-             deadline: float | None = None, load_only: bool = False) -> str:
+             deadline: float | None = None, load_only: bool = False,
+             observation: GenerationObservation | None = None) -> str:
     """Generate once and retain truthful readiness observations without disk writes."""
     _require_enabled(settings)
+    if observation is not None:
+        observation.request_sent = False
+        observation.communication_confirmed = False
+        observation.response_received = False
     key=(settings.model,settings.model_digest,settings.compute_mode);start=time.monotonic()
     def record(**fields):
         with _observation_lock:
@@ -739,7 +768,7 @@ def generate(settings: AISettings, prompt: str, *, max_tokens: int = 256, respon
             raise AIProviderError('REQUEST_TIMEOUT')
         result=(_prepare(settings,deadline) if load_only else
                 _generate(settings,prompt,max_tokens=max_tokens,response_format=response_format,
-                          choices=choices,deadline=deadline))
+                          choices=choices,deadline=deadline,observation=observation))
     except AIProviderError as exc:
         # A competing request must not erase the result of an active invocation.
         if not load_only and exc.code!='CONCURRENCY_LIMIT_REACHED':
