@@ -653,6 +653,18 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    epss = sub.add_parser(
+        "epss", help="keep FIRST's daily EPSS exploitation-likelihood scores locally and look CVEs up in them")
+    epss_sub = epss.add_subparsers(dest="epss_command", required=True)
+    command = epss_sub.add_parser("import", help="check a saved daily scores file (.csv or .csv.gz) and keep it")
+    command.add_argument("file", type=Path)
+    epss_sub.add_parser("update", help="fetch FIRST's current scores through the fixed download worker and keep "
+                                       "them (the only command here that connects anywhere)")
+    command = epss_sub.add_parser("lookup", help="each CVE's score and percentile in the kept edition, highest first")
+    command.add_argument("cves", nargs="*", metavar="CVE")
+    command.add_argument("--from", dest="source", type=Path,
+                         help="also look up every CVE ID named in this local text or JSON file")
+
     credentials = sub.add_parser(
         "credentials", help="report programs opening SSH keys, browser password stores, cloud tokens and wallets")
     credentials_sub = credentials.add_subparsers(dest="credentials_command", required=True)
@@ -2770,6 +2782,24 @@ def _logins(args: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def _epss(args: argparse.Namespace) -> int:
+    from . import epss
+
+    try:
+        if args.epss_command == "import":
+            result = epss.import_file(args.file)
+        elif args.epss_command == "update":
+            result = epss.update()
+        else:
+            cves = list(args.cves) + (epss.cves_in(args.source) if args.source else [])
+            result = epss.lookup(cves)
+    except (epss.EpssError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
 def _credentials(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
     from threading import Event
@@ -4457,6 +4487,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _credentials(args)
     elif args.command == "logins":
         code = _logins(args)
+    elif args.command == "epss":
+        code = _epss(args)
     elif args.command == "boot":
         code = _boot(args)
     elif args.command == "ebpf":

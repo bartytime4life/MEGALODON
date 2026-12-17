@@ -67,6 +67,10 @@ machine is never merged with its program's other processes.
 The report also gives the number of updates, the number of security
 updates, the age of the lists in days, and the running and newest kernels.
 
+When a security notice names CVE IDs, [`megalodon epss lookup --from`](epss.md)
+ranks them by FIRST's estimate of how likely each is to be exploited. That
+ranking does not say whether a flaw is present or reachable here.
+
 ## Limits
 
 * **The lists are only as new as the last refresh.** Run `apt update` or
