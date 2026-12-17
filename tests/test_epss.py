@@ -216,6 +216,14 @@ def test_a_verified_edition_is_parsed_once_and_a_changed_file_is_not_answered_fr
     for _ in range(3):
         assert epss.lookup(['CVE-2024-3400'], folder=tmp_path, now=NOW)['scores'][0]['epss'] == 0.943
     assert len(parsed) == 1
+    # A description edited after a warm read is still checked against the file.
+    meta = tmp_path / 'edition.json'
+    original = meta.read_text()
+    meta.write_text(original.replace('"score_date": "2026-12-16"', '"score_date": "2026-12-17"'))
+    with pytest.raises(epss.EpssError, match='do not match their description'):
+        epss.lookup(['CVE-2024-3400'], folder=tmp_path, now=NOW)
+    meta.write_text(original)
+    assert len(parsed) == 1
     kept.write_bytes(gzip.compress(scores(ROWS.replace('0.94300', '0.10000'))))
     with pytest.raises(epss.EpssError, match='recorded SHA-256'):
         epss.lookup(['CVE-2024-3400'], folder=tmp_path, now=NOW)
