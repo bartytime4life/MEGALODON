@@ -5,6 +5,8 @@ Silicon and Intel are separate targets. See [installation](../INSTALL.md),
 [macOS acceptance](macos-core-acceptance.md), [update](updating.md#macos-core-evaluation)
 and [removal](../UNINSTALL.md#macos-core-evaluation).
 
+**Already set up?** [Choose the right Mac icon](source-evaluation-setup.md#which-mac-icon-should-i-open). A version check can find an executable even when the tool still needs data. Check ClamAV definitions separately and review the AIDE baseline before relying on it. Keep prior baselines for comparison.
+
 To maintain an existing Git installation, choose [**Update MEGALODON… → Check all**](updating.md#macos-core-evaluation)
 in the Finder window. Only eligible installed Mac formulas appear in the upgrade list.
 Use **Prepare ClamAV & AIDE** separately for private files.
