@@ -11,33 +11,33 @@
 | [Protection simulator](2026-12-16/simulator.svg) | Bundled shadow-impact case counts | `9fb55fd994c59b59e99e022aae9070392e59f63f932551b1abf840f6ed52b03b` |
 | [Inspection stations](2026-12-16/stations.svg) | Inline SVG from [dashboard_intrusion.py](../../megalodon/dashboard_intrusion.py), scaled and captioned without dynamic values | `700265a2f8e8780eda19bcfbede102e6989791530fb303869d095c2c56ea8bbf` |
 
-## December 15, 2026 archive
+## December 17, 2026 edition
 
-The [visual inventory](../../docs/wiki/visual-assets.md) covers all 27 images. Nineteen were rendered for this edition at source `753ec1ab`, a `main` commit whose CI run was green. Eight historical captures and walkthrough files keep their original bytes. Exact bytes, SHA-256, dimensions, animation timing, classification and input hashes are in [visual-provenance-20261215.json](visual-provenance-20261215.json). The December 12 manifest stays beside it as the prior record.
+The [visual inventory](../../docs/wiki/visual-assets.md) covers all 27 images. Nineteen were re-rendered for this edition at source `4f368b5e`, the `main` commit for #1615. CI was green on that commit. Eight historical captures and walkthrough files keep their original bytes. Exact bytes, SHA-256, dimensions, animation timing, classification and input hashes are in [visual-provenance-20261217.json](visual-provenance-20261217.json). The December 15 and December 12 manifests stay beside it as earlier records.
 
 | Evidence date | Meaning |
 | --- | --- |
-| December 15 rendering | New image output and source-diagram review; not a new application test |
-| December 15 coverage reassessment, `753ec1ab` | Same 36 outcome classifications: 15 implemented, 15 partial/held, six proposed. Only two limit notes gained the December 15 web-probe and AI-service exposure rules, which are synthetic-only |
-| October 1 benchmark | Same historical JSON workload, retained count and latency tradeoff; benchmark not rerun |
+| December 17 rendering | New image output and a review of the source diagrams, not a new application test |
+| December 17 coverage reassessment, `4f368b5e` | All 36 outcome classifications are unchanged: 15 implemented, 15 partial or held, six proposed. Two limit notes changed. DE-01 now names the December 17 slow-attack, lateral-movement and direct-address rules and the rhythm check, all scored only on synthetic receipts. DE-04 now names the hourly web-crash check and the HUD host-check panel |
+| October 1 benchmark | Same historical JSON workload, retained count and latency tradeoff. The benchmark was not rerun |
 | Original browser runs | Original synthetic captures, with their own candidate revisions and receipts |
 
-The coverage TSV remains the authoritative source for all counts and percentages. Rendering never promotes an outcome, changes the denominator or establishes operational readiness, accuracy or compliance. The model diagram shows the rules-based Evidence assistant separately from held general model analysis. The lifecycle diagram explains the controls without executing update, removal or a service operation.
+The coverage TSV remains the authoritative source for all counts and percentages. Rendering never promotes an outcome or changes the denominator, and it does not establish operational readiness, accuracy or compliance. The model diagram shows the rules-based Evidence assistant separately from the held general model analysis. The lifecycle diagram explains the controls without running an update, a removal or a service operation.
 
-## December 15 project evolution
+## December 17 project evolution
 
-[project-evolution.png](project-evolution.png) and [project-evolution-mobile.png](project-evolution-mobile.png) plot first-parent commits on `main` from September 6 through `753ec1ab` on December 15, 2026: 1,200 commits over 101 days. Both charts are included in the manifest. The [evolution ledger](../../docs/project-evolution.tsv) supplies every count, date and marker.
+[project-evolution.png](project-evolution.png) and [project-evolution-mobile.png](project-evolution-mobile.png) plot first-parent commits on `main` from September 6 through `4f368b5e` on December 17, 2026: 1,241 commits over 103 days. Both charts are in the manifest. The [evolution ledger](../../docs/project-evolution.tsv) supplies every count, date and marker. The twelfth marker, December 17, is for the slow-attack rules, the rhythm check and the host checks.
 
 | Asset | Basis | SHA-256 |
 | --- | --- | --- |
-| [project-evolution.png](project-evolution.png) | 16 weekly bars, three totals and eleven dated markers, 1200 × 1010 | `36040b4f34752627a27c397f891afd83f3f797140e9cbb66e57155aa4757419b` |
-| [project-evolution-mobile.png](project-evolution-mobile.png) | Four monthly bars and the same eleven markers as a list, 600 × 929 | `75c0247b1c0c8b8bc9dc7274cefc50fac998394a226fb140b70850c6339e5fb5` |
+| [project-evolution.png](project-evolution.png) | 16 weekly bars, three totals and twelve dated markers, 1200 × 1010 | `30d778aa76ae9f927f89c151a9c7f26872fc7494327f5f67000e1d45d4fefa5b` |
+| [project-evolution-mobile.png](project-evolution-mobile.png) | Four monthly bars and the same twelve markers as a list, 600 × 962 | `57df43df23cdb700c58114b103e1278e3164b42decfb564004442f6f633d7ca1` |
 
-Weeks start on Monday and use author dates in Central time. A marker is the day a guide for that area first reached `main`. Regenerate with `python tools/render_project_evolution.py` and verify with `--check`. With a full clone, `--verify-git` recounts all 1,200 first-parent commits against the ledger. This revision used Pillow 13.0.0 and local DejaVu Sans; another Pillow or font build can produce different bytes for the same picture. The chart counts activity. It does not measure quality or readiness.
+Weeks start on Monday and use author dates in Central time. A marker is the day a guide for that area first reached `main`. Regenerate with `python tools/render_project_evolution.py` and verify with `--check`. With a full clone, `--verify-git` recounts all 1,241 first-parent commits against the ledger. This revision used Pillow 13.0.0 and local DejaVu Sans. Another Pillow or font build can produce different bytes for the same picture. The chart counts activity. It does not measure quality or readiness.
 
 ## Build and verify
 
-Use a Pillow-compatible documentation interpreter with local DejaVu fonts. The recorded environment is Python 3.12.16 and Pillow 13.0.0. No new application or test dependency is introduced. The standard-library regression checks can run without Pillow; image generation and the render comparison need it.
+Use a Pillow-compatible documentation interpreter with local DejaVu fonts. The December 17 edition was rendered with Python 3.13.18 and Pillow 13.0.0 (the December 15 one with Python 3.12.16 and the same Pillow). No new application or test dependency is introduced. The standard-library regression checks can run without Pillow; image generation and the render comparison need it.
 
 ```bash
 python tools/render_current_visuals.py
@@ -57,6 +57,6 @@ The editorial cover and original project identity remain identity artwork. The O
 
 ## Wiki asset identity
 
-Repository image paths follow their branch. Wiki image URLs for refreshed assets pin their immutable asset commit; retained captures keep an immutable historical carrier. Wiki pages are generated from reviewed `docs/wiki` through the normal post-merge publisher, with ownership-manifest protection for manually edited obsolete pages. The prior [December 12 asset record](https://github.com/bartytime4life/MEGALODON/blob/753ec1ab267e236783987399d96d53c2272b3d91/assets/docs/README.md) preserves the earlier hashes and rendering instructions, and the [December 6 asset record](https://github.com/bartytime4life/MEGALODON/blob/7ed6bfb1be996897e5a1474f01176310ec13f34c/assets/docs/README.md) the ones before it.
+Repository image paths follow their branch. Wiki image URLs for refreshed assets pin their immutable asset commit; retained captures keep an immutable historical carrier. Wiki pages are generated from reviewed `docs/wiki` through the normal post-merge publisher, with ownership-manifest protection for manually edited obsolete pages. The prior [December 15 asset record](https://github.com/bartytime4life/MEGALODON/blob/4f368b5e55eac02da049a1a2930e9e554f62beb7/assets/docs/README.md) and [December 12 asset record](https://github.com/bartytime4life/MEGALODON/blob/753ec1ab267e236783987399d96d53c2272b3d91/assets/docs/README.md) preserve the earlier hashes and rendering instructions, and the [December 6 asset record](https://github.com/bartytime4life/MEGALODON/blob/7ed6bfb1be996897e5a1474f01176310ec13f34c/assets/docs/README.md) the ones before it.
 
 Refreshed Wiki images pin asset commit [`bb6d1492bc7bca43c41f3eee00059ba7e0d71fc1`](https://github.com/bartytime4life/MEGALODON/commit/bb6d1492bc7bca43c41f3eee00059ba7e0d71fc1). The source cutoff is [`753ec1ab`](https://github.com/bartytime4life/MEGALODON/commit/753ec1ab267e236783987399d96d53c2272b3d91).

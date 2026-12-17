@@ -14,8 +14,8 @@ import struct
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = "753ec1ab267e236783987399d96d53c2272b3d91"
-MANIFEST = "assets/docs/visual-provenance-20261215.json"
+SOURCE = "4f368b5e55eac02da049a1a2930e9e554f62beb7"
+MANIFEST = "assets/docs/visual-provenance-20261217.json"
 RENDERERS = (
     "tools/render_security_coverage.py", "tools/render_documentation_motion.py",
     "tools/render_field_guide.py", "tools/render_signal_path.py",
@@ -70,7 +70,7 @@ def lifecycle():
         for offset, line in enumerate(lines[2:]):
             write(left + 22, top + 105 + offset * 34, line, 20, color="#b0ccdf", max_width=497)
     write(44, 673, "EXPLANATORY DIAGRAM / NO INSTALL, SERVICE CHANGE OR DATA ACCESS", 17, bold=True, color="#b0ccdf")
-    write(44, 709, "Source 753ec1ab / rendered 15 DEC 2026 / user confirmation remains separate", 17, color="#b0ccdf")
+    write(44, 709, "Source 4f368b5e / rendered 17 DEC 2026 / user confirmation remains separate", 17, color="#b0ccdf")
     output = ROOT / "assets/docs"
     still = image.copy()
     for box, color in zip(boxes, colors, strict=True):
@@ -90,14 +90,14 @@ def lifecycle():
     face = ImageFont.truetype(str(fonts / "DejaVuSans.ttf"), 20)
     title = ImageFont.truetype(str(fonts / "DejaVuSans-Bold.ttf"), 27)
     md.text((24, 28), "MEGALODON / LIFECYCLE", font=title, fill="#4ff3cf")
-    md.text((24, 76), "GitHub → Linux desktop   /   753ec1ab", font=face, fill="#b0ccdf")
+    md.text((24, 76), "GitHub → Linux desktop   /   4f368b5e", font=face, fill="#b0ccdf")
     for index, lines in enumerate(content):
         top = 130 + index * 200
         md.rounded_rectangle((24, top, 576, top + 180), radius=14, fill="#102942", outline=colors[index], width=2)
         for number, line in enumerate(lines):
             md.text((42, top + 16 + number * 38), line, font=title if number == 1 else face,
                     fill=colors[index] if number == 0 else "#f0f8ff")
-    md.text((24, 957), "Rendered 15 DEC 2026. No action performed.", font=face, fill="#b0ccdf")
+    md.text((24, 957), "Rendered 17 DEC 2026. No action performed.", font=face, fill="#b0ccdf")
     md.text((24, 996), "Update and removal are separate choices.", font=face, fill="#b0ccdf")
     mobile.save(output / "maintenance-lifecycle-mobile.png", optimize=True)
 
@@ -175,8 +175,8 @@ def build_manifest():
             assets[str(path.relative_to(ROOT))] = {
                 "kind": classify(path), "disposition": "refreshed" if path.stem in REFRESHED else "retained",
                 "bytes": path.stat().st_size, "sha256": digest(path), **image_metadata(path)}
-    return {"schema": "megalodon-public-visuals-v1", "source_basis": SOURCE, "rendered_on": "2026-12-15",
-            "coverage_assessed_on": "2026-12-15", "coverage_assessed_source": "753ec1ab267e236783987399d96d53c2272b3d91",
+    return {"schema": "megalodon-public-visuals-v1", "source_basis": SOURCE, "rendered_on": "2026-12-17",
+            "coverage_assessed_on": "2026-12-17", "coverage_assessed_source": "4f368b5e55eac02da049a1a2930e9e554f62beb7",
             "coverage_counts": dict(Counter(row["status"] for row in outcomes)),
             "benchmark_observed_on": "2026-10-01", "benchmark_rerun": False,
             "inputs": {name: digest(ROOT / name) for name in INPUTS}, "assets": assets,

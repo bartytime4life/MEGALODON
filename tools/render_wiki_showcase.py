@@ -18,7 +18,7 @@ def canvas(kicker, title, subtitle):
     draw = ImageDraw.Draw(image)
     draw.rectangle((70, 68, 78, 200), fill=CYAN)
     draw.text((105, 64), kicker, font=font(20, True), fill=CYAN)
-    draw.text((1530, 64), "RENDERED 15 DEC 2026 / SOURCE 753ec1ab", font=font(18), fill=MUTED, anchor='ra')
+    draw.text((1530, 64), "RENDERED 17 DEC 2026 / SOURCE 4f368b5e", font=font(18), fill=MUTED, anchor='ra')
     draw.text((105, 108), title, font=font(52, True), fill=INK)
     draw.text((105, 183), subtitle, font=font(24), fill=MUTED)
     return image, draw

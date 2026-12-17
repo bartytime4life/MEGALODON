@@ -30,7 +30,7 @@ def render():
             d.ellipse((x, y, x+1, y+1), fill="#17313e")
     d.rectangle((44, 40, 50, 149), fill=CYAN)
     d.text((72, 40), "MEGALODON / THE SIGNAL PATH", font=font(18, True), fill=CYAN)
-    d.text((1156, 42), "SOURCE 753ec1ab / 15 DEC 2026", font=font(14), fill=MUTED, anchor='ra')
+    d.text((1156, 42), "SOURCE 4f368b5e / 17 DEC 2026", font=font(14), fill=MUTED, anchor='ra')
     d.text((72, 77), "How a record reaches the HUD", font=font(34, True), fill=INK)
     d.text((72, 130), "Follow one record through validation, analysis, storage and review.", font=font(21), fill=MUTED)
     stages = [
@@ -89,8 +89,8 @@ def main():
     manifest = {
         "schema": 1,
         "kind": "explanatory-metadata-schematic",
-        "source_basis": "753ec1ab267e236783987399d96d53c2272b3d91",
-        "rendered_on": "2026-12-15",
+        "source_basis": "4f368b5e55eac02da049a1a2930e9e554f62beb7",
+        "rendered_on": "2026-12-17",
         "motion": "One 4.8-second play; no loop extension; final still retained.",
         "limits": ["Not an application recording", "Not network routes or measured throughput",
                    "No host, model, sensor or private data read"],
