@@ -122,24 +122,35 @@ opens the standard dashboard.
 
 ### Finder script with a MEGALODON shield
 
-For a reviewed private installation in `~/MEGALODON-Mac`, the optional
-`MEGALODON.command` opens a button dialog in Terminal. This is a script,
-not a notarized application. Keep the original checkout and environment
-in place. Extract the reviewed ZIP in Finder to retain the custom icon.
-Stop if macOS blocks the file. Do not change security settings.
+Double-click `MEGALODON.command` to open the Mac dashboard directly in
+your browser. Keep the shortcut beside `Open-MEGALODON-Evaluation.command`
+in your reviewed, private installation to skip the folder picker. From
+elsewhere, choose the folder where you completed Mac setup. Check the path
+shown before continuing. An older installation without the Mac sample
+view needs a fresh [Mac setup](#set-up-the-local-mac-app). Stop if macOS
+blocks the script. Leave your security settings in place.
 
-- **Start Sample** creates a temporary synthetic evaluation and asks the
-  signed-in dashboard to open the browser after it binds. Use the name
-  `megalodon` and the temporary password in Terminal. Keep that window
-  open and press Control-C there to stop.
-- **Open Running** opens the fixed URL `http://127.0.0.1:8797/` only.
-  Choose it only when your own MEGALODON Terminal already reports that
-  exact address. The shortcut cannot identify an existing listener.
-- **Cancel** leaves the dashboard alone.
+- **Start with Support** prepares the 13-event sample, runs the
+  [Mac version checks](macos-install-readiness.md#check-supporting-apps-in-the-finder-app)
+  in the background and tries to start a separate local Ollama server.
+  These checks report tool availability. They do not start live sensors.
+- **Dashboard Only** opens the same sample without starting helpers.
+- **Cancel** exits before running the installation.
 
-The script uses the installed checkout's evaluation helper and its existing
-environment and receipt checks. It never installs software or changes login
-items. Removing the shortcut leaves the original installation intact.
+Sign in with the temporary password in Terminal. The shortcut tries ports
+8797 through 8806 and opens only its own bound dashboard. Keep Terminal open.
+**Control-C** ends the sample and stops only the Ollama child started here.
+Closing the browser alone leaves the session running.
+
+The optional server uses the CLI in `/Applications/Ollama.app` or the
+native Homebrew formula. If port 11434 is busy, the shortcut leaves it
+alone without probing the listener. If startup cannot be verified, the
+dashboard can still open. The child uses a temporary home, requests
+[local-only mode](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
+and binds to `127.0.0.1:11434`. Local clients can access and modify the
+existing `~/.ollama/models` directory when present and unlinked. The
+shortcut itself requests no model download or inference. It grants no
+MEGALODON model authority, installs nothing and creates no login item.
 
 Maintainers can package this script from a reviewed source root on macOS
 with Swift developer tools. Git does not store Finder icon resource forks.
