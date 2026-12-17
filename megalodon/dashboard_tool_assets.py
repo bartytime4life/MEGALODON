@@ -307,8 +307,7 @@ const companionSetupGuides = {
 const MegalodonControls = (() => {
   const ids = ['core', 'tshark', 'zeek', 'suricata', 'scapy', 'nftables', 'clamav', 'osquery', 'qwen', 'nmap', 'lynis', 'aide'];
   const localConsoleSuggestions = Object.freeze({});
-  const storageKey = 'megalodon-console-links-v1';
-  let memory = null;
+  const memory = Object.create(null);
   function consoleURL(raw) {
     if (typeof raw !== 'string' || raw.length > 2048 || /[\s\\]/.test(raw)) throw new Error('Use a complete http:// or https:// console address without spaces.');
     const url = new URL(raw);
@@ -318,22 +317,6 @@ const MegalodonControls = (() => {
     return url.href;
   }
   function links() {
-    if (memory !== null) return memory;
-    memory = {};
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw && raw.length <= 32768) {
-        const data = JSON.parse(raw);
-        if (data && typeof data === 'object' && !Array.isArray(data)) {
-          ids.forEach(id => {
-            if (Object.hasOwn(data, id)) { try { memory[id] = consoleURL(data[id]); } catch (_) {} }
-          });
-          if (['greenbone', 'nagios', 'ossec', 'zabbix'].some(id => Object.hasOwn(data, id))) {
-            localStorage.setItem(storageKey, JSON.stringify(memory));
-          }
-        }
-      }
-    } catch (_) { /* Session-only operation remains available. */ }
     return memory;
   }
   function save(id, raw) {
@@ -341,8 +324,7 @@ const MegalodonControls = (() => {
     const value = raw ? consoleURL(raw) : null;
     const data = links();
     if (value) data[id] = value; else delete data[id];
-    try { localStorage.setItem(storageKey, JSON.stringify(data)); return true; }
-    catch (_) { return false; }
+    return true;
   }
   const node = (tag, text, className) => {
     const element = document.createElement(tag);
@@ -382,22 +364,22 @@ const MegalodonControls = (() => {
       input.value = url || '';
       destination.textContent = url ? `Saved destination: ${url}`
         : suggestedURL ? `Suggested local address: ${suggestedURL} Fixed suggestion; not checked or saved.`
-        : 'Have a web console for this tool? Add its address once.';
+        : 'Add a console link for this page only.';
       if (view) view.textContent = url ? 'View saved console in HUD'
         : suggestedURL ? 'View suggested console in HUD' : 'View in HUD';
       removeButton.disabled = !url;
     };
     saveButton.addEventListener('click', () => {
       try {
-        const persistent = save(id, input.value.trim()); repaint();
-        feedback.textContent = persistent ? 'Link saved in this browser. No connection was tested.' : 'Link kept for this page only; browser storage is unavailable.';
+        save(id, input.value.trim()); repaint();
+        feedback.textContent = links()[id] ? 'Link kept until reload. No connection was tested.' : 'Console link removed.';
         editor.open = false;
         (open.hidden ? editor.querySelector('summary') : open).focus();
         if (typeof options.changed === 'function') options.changed(id);
       } catch (error) { feedback.textContent = error.message; input.focus(); }
     });
     removeButton.addEventListener('click', () => { save(id, ''); repaint(); feedback.textContent = 'Console link removed.'; input.focus(); if (typeof options.changed === 'function') options.changed(id); });
-    editor.append(label, saveButton, removeButton, node('p', 'Saved only in this browser and origin. Do not paste credentials. Opens the actual companion app in a new tab; it is not a data connection.', 'companion-help'));
+    editor.append(label, saveButton, removeButton, node('p', 'Reloading clears this link. Never paste credentials. Open the console in a separate tab to use it.', 'companion-help'));
     if(!options.compact)root.append(open);
     if (suggestedURL) root.append(suggested);
     if(!options.compact)root.append(destination, editor);

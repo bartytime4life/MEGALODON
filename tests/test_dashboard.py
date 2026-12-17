@@ -431,9 +431,9 @@ def test_dashboard_ui_has_accessible_read_only_states():
     assert "setInterval" not in DASHBOARD_JS.replace(CAUTION_JS, "")
     assert "fetch(" not in CAUTION_JS
     assert "innerHTML" not in DASHBOARD_JS
-    # Browser persistence is restricted to explicit companion-console bookmarks.
+    # Even operator-selected console links expire with the page.
     from megalodon.dashboard_tool_assets import CONTROLS_JS
-    assert "localStorage" not in DASHBOARD_JS.replace(CONTROLS_JS, "")
+    assert "localStorage" not in DASHBOARD_JS
     from megalodon.dashboard_setup import SETUP_JS
     from megalodon.dashboard_support_apps import SUPPORT_APPS_JS
     from megalodon.dashboard_macos import MACOS_JS
