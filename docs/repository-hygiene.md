@@ -1,7 +1,7 @@
 # Repository hygiene guard
 
 The required `test` job runs `tools/check_repository_hygiene.py` before package
-installation. It scans only files tracked by Git and prints only a generic
+installation. In this default mode it scans Git-tracked files and prints a generic
 pass/fail status plus an aggregate finding count. Individual finding categories,
 paths, and secret-marker details are deliberately withheld from all output. It
 reads at most 5 MiB plus one byte
@@ -16,14 +16,11 @@ The guard fails on:
 - a tracked binary file larger than 1 MiB; or
 - a file that is unreadable, replaced, or changes during its scan.
 
-It also reports high-confidence private-key, AWS access-key, GitHub token, and
-Slack token markers. This is a lightweight repository guard, not a complete
-secret scanner, history rewrite, malware detector, SBOM, or substitute for
-external credential rotation. The existing `.gitignore`, exact CI constraints,
-full-SHA Actions, and no-persisted-checkout-credentials checks remain separate
-controls.
+It checks for private keys, AWS access keys, GitHub and Slack token markers,
+and recognizable AI workspace links. A match fails the check even inside a
+Markdown comment. Existing credential handling and CI controls still apply.
 
-Run it from a trusted checkout with:
+From the trusted checkout root, run the tracked file check before pushing.
 
 ```bash
 python tools/check_repository_hygiene.py
@@ -31,6 +28,41 @@ python tools/check_repository_hygiene.py
 
 A clean result is repository-state evidence only; it does not authorize a
 release, package publication, deployment, or production-readiness claim.
+
+## Before you publish
+
+CI checks tracked files after push. Commit messages and PR descriptions need
+a separate local check **before** they leave your machine. For a branch with
+unpublished commits based on a current `origin/main`, use Bash from the
+repository root. Keep the PR title and body together in a private UTF-8 file
+outside the checkout. Adjust the draft filename to match your file.
+
+```bash
+(
+  set -o pipefail
+  git log --format=%B origin/main..HEAD | python tools/check_repository_hygiene.py --stdin &&
+    python tools/check_repository_hygiene.py --stdin < "$HOME/pr-draft.md"
+)
+```
+
+Stop on any failed command. Review the text locally and rerun after every
+edit, including changes an assistant adds to a footer. For other targets use
+the intended base. The draft check reads one stream up to 5 MiB plus an
+overflow byte. It prints a fixed result without reproducing input.
+
+| Exit | Meaning | Next step |
+| --- | --- | --- |
+| 0 | No supported marker matched | Review the final text and attachments yourself. |
+| 1 | A marker matched | Remove the link or sensitive value before publishing. |
+| 2 | Invalid arguments or incomplete check | Supply readable, nonempty UTF-8 within the limit, without NUL bytes. |
+
+Both modes recognize common direct Claude project, code session and chat
+links, ChatGPT conversations, projects and Codex tasks, and Gemini chats,
+including selected share links. They can miss encoded links, redirects,
+unrecognized formats, screenshots, real names, model aliases and prompts.
+The draft check runs only when invoked. It does not read remote PRs, change
+Git history, remove published text or prevent a tool from appending links
+afterward. Report an existing disclosure privately without quoting it.
 
 ## Read consistency and failure evidence
 

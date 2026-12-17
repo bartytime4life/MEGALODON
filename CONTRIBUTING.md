@@ -30,6 +30,13 @@ the kind of evidence behind each status, and lists the rows whose cited files ch
 since the assessed commit, so a reassessment starts from what moved. It changes no
 classification.
 
+## Check what will be public
+
+Keep private AI links, local profile names, prompts and host details out of
+commits and pull requests. Review generated footers and hidden Markdown
+comments too. Use the [local draft check](docs/repository-hygiene.md#before-you-publish)
+on commit messages before pushing and on the final title and body before submission.
+
 ## Establish the exact baseline
 
 Record the current main commit, the working branch head, relevant open issues,
