@@ -126,7 +126,8 @@ which runs only inside the sandbox
 
 The first version supports ELF executable/shared objects, PE EXE/DLL, and thin
 or universal Mach-O executable/library files. Object files, core dumps,
-archives, APKs, scripts and firmware extraction are unsupported. Identification
+archives, APKs, scripts and firmware extraction are unsupported here; APK
+settings are read by [`megalodon apk check`](apk-review.md). Identification
 uses the pinned basic Detect It Easy database; recursive, deep, aggressive and
 heuristic modes and custom/extra signature paths are disabled. Universal
 Mach-O is limited to 16 non-overlapping, complete executable slices; incomplete
