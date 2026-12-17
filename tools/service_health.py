@@ -34,13 +34,13 @@ INTERVAL = {
     'evidence-push': 300, 'logins': 300, 'tamper': 900, 'persistence': 900,
     'logwatch': 900, 'ebpf': 900, 'containers': 900, 'hardening': 3600,
     'packages': 3600, 'boot': 3600, 'rootkit': 3600, 'doors': 3600, 'binaries': 86400,
-    'secrets': 86400, 'vulns': 86400, 'report': 86400,
+    'secrets': 86400, 'vulns': 86400, 'report': 86400, 'clock': 900, 'tpm': 86400,
 }
 BASELINE = {
     **{job: job + '.json' for job in (
         'binaries', 'boot', 'containers', 'devices', 'ebpf', 'egress', 'hardening',
         'listeners', 'logins', 'packages', 'persistence', 'ransomware', 'secrets',
-        'tamper', 'webroot',
+        'tamper', 'webroot', 'tpm',
     )},
     'logwatch': 'log-integrity.json', 'respond': 'response-policy.toml',
 }
