@@ -127,6 +127,43 @@ def test_a_fast_scan_is_left_to_port_scan():
     assert named(run(detector, events), "SEQUENTIAL_SCAN") == []
 
 
+def test_a_reply_settles_only_its_own_probe():
+    detector = ThreatDetector()
+    events = []
+    for n in range(10):
+        port = 7000 + n
+        events.append(tcp(30 * n, PROBER, TARGET, {"SYN"}, 41000 + n, port))
+        # A reset from another connection between the same hosts, then the probe's real answer.
+        events.append(tcp(30 * n + 0.01, TARGET, PROBER, {"RST", "ACK"}, port, 52000 + n))
+        events.append(tcp(30 * n + 0.02, TARGET, PROBER, {"SYN", "ACK"}, port, 41000 + n))
+    assert run(detector, events) == []
+    assert detector.walk_score[PROBER][2] == 10          # ten answered contacts
+
+
+def test_a_same_port_burst_across_hosts_does_not_hide_a_later_slow_sweep():
+    detector = ThreatDetector()
+    hosts = [f"192.168.2.{n}" for n in range(1, 33)]
+    # 20 refused contacts to port 445 within two seconds: one port, so PORT_SCAN cannot report them.
+    burst = [event for n, host in enumerate(hosts[:20]) for event in contact(n * 0.1, 445, "closed", dst=host)]
+    slow = [event for n, host in enumerate(hosts[20:]) for event in contact(30 + 30 * n, 445, "closed", dst=host)]
+    found = run(detector, burst + slow)
+    assert [item.rule_id for item in found] == ["SEQUENTIAL_SCAN"]
+
+
+def test_a_score_whose_failures_were_forgotten_still_reports_without_error():
+    detector = ThreatDetector()
+    failed = [event for n in range(270) for event in contact(10 * n, 20000 + n, "closed")]
+    answered = [event for n in range(MAX_WALK_CONTACTS) for event in contact(2700 + 10 * n, 40000 + n, "open")]
+    found = run(detector, failed + answered)
+    # The walk stays above 8 after the history has forgotten every failure; reports go on, without an error.
+    assert detector.walk_score[PROBER][0] >= 8
+    assert not any(outcome in {"refused", "silent"} for _, outcome, _ in detector.walk[PROBER].values())
+    assert named(found, "SEQUENTIAL_SCAN")
+    # The next contact after the cooldown reports from the score alone: no retained failure to index.
+    walked = named(run(detector, contact(2700 + 10 * MAX_WALK_CONTACTS + 700, 60000, None)), "SEQUENTIAL_SCAN")
+    assert walked[0].evidence["distinct_hosts"] == 0 and walked[0].evidence["span_seconds"] == 0
+
+
 def test_an_idle_source_starts_a_new_walk():
     detector = ThreatDetector()
     first = [event for n in range(7) for event in contact(10 * n, 100 + n, "closed")]

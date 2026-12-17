@@ -168,6 +168,22 @@ def _densest(times: list[int], width: int) -> int:
     return most
 
 
+def _densest_ports(items: list[tuple[int, int]], width: int) -> int:
+    """The most distinct ports that any span of `width` holds, over ascending (time, port) pairs."""
+    most = first = 0
+    held: dict[int, int] = {}
+    for moment, port in items:
+        held[port] = held.get(port, 0) + 1
+        while moment - items[first][0] > width:
+            old = items[first][1]
+            held[old] -= 1
+            if not held[old]:
+                del held[old]
+            first += 1
+        most = max(most, len(held))
+    return most
+
+
 @dataclass(frozen=True)
 class ThreatDetectionSettings:
     enabled: bool = True
@@ -479,8 +495,8 @@ class ThreatDetector:
         self.exfil_totals: dict[tuple[str, str], int] = {}
         # (source, destination) -> (excess bytes, last time, run start, bytes sent in the run).
         self.trickle: dict[tuple[str, str], tuple[int, int, int, int]] = {}
-        # Prober -> (target, port) -> (first contact time, outcome); prober -> walk tally.
-        self.walk: dict[str, OrderedDict[tuple[str, int], tuple[int, str]]] = {}
+        # Prober -> (target, port) -> (first contact time, outcome, prober's port); prober -> walk tally.
+        self.walk: dict[str, OrderedDict[tuple[str, int], tuple[int, str, int | None]]] = {}
         self.walk_score: dict[str, tuple[int, int, int, int, int]] = {}
         # Address -> when the capture last saw it send TCP: whether its replies are visible.
         self.speakers: dict[str, int] = {}
@@ -859,11 +875,12 @@ class ThreatDetector:
             if contacts is None or event.src_port is None:
                 return None
             entry = contacts.get((src, event.src_port))
-            if entry is None or entry[1] != "pending":
+            # The reply must answer the probe's own socket, not another connection between the same hosts.
+            if entry is None or entry[1] != "pending" or event.dst_port != entry[2]:
                 return None
             outcome = "refused" if "RST" in flags else "answered"
             journal.snapshot_ordered(contacts)
-            contacts[(src, event.src_port)] = (entry[0], outcome)
+            contacts[(src, event.src_port)] = (entry[0], outcome, entry[2])
             return self._walk_step(event, dst, outcome, now, journal, touched)
         if "SYN" not in flags or "ACK" in flags or event.dst_port is None or src == dst:
             return None
@@ -880,18 +897,18 @@ class ThreatDetector:
         # Contacts left unanswered past the reply window fail, if the target's own packets are visible here.
         reply = settings.scan_walk_reply_seconds * _US
         idle = settings.scan_walk_idle_seconds * _US
-        for (target, port), (when, outcome) in list(contacts.items()):
+        for (target, port), (when, outcome, client) in list(contacts.items()):
             if outcome != "pending" or now - when <= reply:
                 continue
             spoke = self.speakers.get(target)
             if spoke is not None and now - spoke <= idle:
-                contacts[(target, port)] = (when, "silent")
+                contacts[(target, port)] = (when, "silent", client)
                 score, failed, silent = score + 1, failed + 1, silent + 1
             else:
-                contacts[(target, port)] = (when, "unknown")
+                contacts[(target, port)] = (when, "unknown", client)
         contact = (dst, event.dst_port)
         if contact not in contacts:
-            contacts[contact] = (now, "pending")
+            contacts[contact] = (now, "pending", event.src_port)
             while len(contacts) > MAX_WALK_CONTACTS:
                 contacts.popitem(last=False)
         journal.set_item(self.walk_score, src, (score, failed, answered, silent, now))
@@ -912,16 +929,19 @@ class ThreatDetector:
         if score < threshold:
             return None
         contacts = self.walk[prober]
-        failures = sorted(when for when, outcome in contacts.values() if outcome in {"refused", "silent"})
-        if failures[-1] - failures[0] <= self._fast_window:
+        kept = sorted((when, port) for (_, port), (when, outcome, _) in contacts.items()
+                      if outcome in {"refused", "silent"})
+        failures = [when for when, _ in kept]
+        # The score can outlive failures the bounded history has forgotten; judge bursts on what remains.
+        if failures and failures[-1] - failures[0] <= self._fast_window:
             return None     # still inside one PORT_SCAN window: wait and see whether it reports a burst
-        if _densest(failures, self._fast_window) >= self._fast_ports:
-            return None     # a burst the core PORT_SCAN rule reports
+        if _densest_ports(kept, self._fast_window) >= self._fast_ports:
+            return None     # distinct ports in one window: a burst the core PORT_SCAN rule reports
         emit_key = ("SEQUENTIAL_SCAN", prober)
         touched.append(emit_key)
         if not self._can_emit(emit_key, now, journal):
             return None
-        hosts = len({target for (target, _), (_, outcome) in contacts.items() if outcome in {"refused", "silent"}})
+        hosts = len({target for (target, _), (_, outcome, _) in contacts.items() if outcome in {"refused", "silent"}})
         span = (failures[-1] - failures[0]) // _US if failures else 0
         return self._result(
             event, "SEQUENTIAL_SCAN", prober,
