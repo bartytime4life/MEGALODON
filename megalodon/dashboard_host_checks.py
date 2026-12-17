@@ -60,11 +60,12 @@ function validHostChecks(p) {
     &&Array.isArray(c.findings)&&c.findings.length<=__MAX_FINDINGS__&&c.findings.every(finding)
     &&(c.status==='findings')===(c.findings.length>0)&&c.finding_count>=c.findings.length&&maybe(c.next,300);
   const coverage=o=>keys(o,['checks','ran','never_run','errors','stale'])&&Object.values(o).every(count);
-  return keys(p,['schema','state','action_authority','generated_at','verdict','headline','counts','coverage','checks','more_checks','full_report'])
+  return keys(p,['schema','state','action_authority','generated_at','verdict','headline','counts','coverage','checks','more_checks','full_report','root_report'])
     &&p.schema===__SCHEMA__&&p.state==='ready'&&p.action_authority==='none'&&stamp(p.generated_at)
     &&verdicts.includes(p.verdict)&&text(p.headline,300)&&levels(p.counts)&&coverage(p.coverage)
     &&Array.isArray(p.checks)&&p.checks.length<=__MAX_CHECKS__&&p.checks.every(check)
-    &&new Set(p.checks.map(c=>c.check)).size===p.checks.length&&count(p.more_checks)&&p.full_report==='megalodon report';
+    &&new Set(p.checks.map(c=>c.check)).size===p.checks.length&&count(p.more_checks)&&p.full_report==='megalodon report'
+    &&(p.root_report===null?p.verdict!=='elsewhere':(p.verdict==='elsewhere'&&p.checks.length===0&&text(p.root_report,400)&&/^(sudo )?\S*megalodon report$/.test(p.root_report)));
 }
 function renderHostChecks(panel, state, payload) {
   if(!panel)return;
@@ -76,6 +77,10 @@ function renderHostChecks(panel, state, payload) {
   if(!validHostChecks(payload)){chip('Unavailable','gaps');panel.replaceChildren(node('p','Host check results could not be read. Run megalodon report in a terminal.'));return;}
   const labels={act:'Act now',review:'Review',gaps:'Gaps',clear:'All clear',elsewhere:'Root runs checks'};
   chip(labels[payload.verdict],payload.verdict);
+  if(payload.root_report!==null){
+    const p=node('p','Run root\'s report in a terminal: ');p.append(node('code',payload.root_report));
+    panel.replaceChildren(node('p',payload.headline),p);return;
+  }
   const c=payload.coverage,children=[node('p',payload.headline)];
   children.push(node('p',`${c.ran} of ${c.checks} checks ran · ${c.never_run} never ran · ${c.errors} with problems · ${c.stale} out of date · read ${when(payload.generated_at)}.`));
   const never=payload.checks.filter(item=>item.status==='never_run');
@@ -104,15 +109,13 @@ function renderHostChecks(panel, state, payload) {
     children.push(card);
   }
   if(never.length){
-    const card=document.createElement('details');card.dataset.check='never-run';card.dataset.status='never_run';card.className='fw-host-checks-quiet';
+    const card=document.createElement('details');card.dataset.check='never-run';card.dataset.refreshKey='never-run';card.dataset.status='never_run';card.className='fw-host-checks-quiet';
     card.append(node('summary',`${never.length} ${never.length===1?'check has':'checks have'} not run yet`));
     const list=document.createElement('ul');for(const item of never){const row=node('li',`${item.title} · ${item.group}`);if(item.next){row.append(node('span',' · run by hand: '),node('code',item.next));}list.append(row);}
     const p=node('p','Run megalodon report in a terminal for the command that schedules them on this PC.');
     card.append(list,p);children.push(card);
   }
   if(payload.more_checks)children.push(node('p',`${payload.more_checks} more checks: run megalodon report.`));
-  const open=new Set(Array.from(panel.children||[]).filter(n=>n.open&&n.dataset).map(n=>n.dataset.check));
-  for(const card of children)if(card.dataset&&open.has(card.dataset.check))card.open=true;
   panel.replaceChildren(...children);
 }
 (function hostChecksPanel(){
@@ -123,6 +126,8 @@ function renderHostChecks(panel, state, payload) {
   const body=document.getElementById('fw-host-checks-body'),state=document.getElementById('fw-host-checks-state');
   const view=document.getElementById('workspace-findings');
   if(!body||!view)return;
+  // Keyed reconciliation keeps each card's open or closed state and the focused summary across polls.
+  const render=typeof stableReview==='function'?stableReview(renderHostChecks):renderHostChecks;
   let timer=null,reading=false,last=0,stopped=false;
   const visible=()=>!document.hidden&&!view.hidden;
   async function read(){
@@ -131,11 +136,11 @@ function renderHostChecks(panel, state, payload) {
     let delay=60000;
     try{
       const r=await fetch('/api/host-checks',{method:'GET',headers:{'X-Megalodon-Check':'1'},credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal:controller.signal});
-      if(r.status===403){stopped=true;renderHostChecks(body,state,{local_only:true});return;}
+      if(r.status===403){stopped=true;render(body,state,{local_only:true});return;}
       const raw=await r.text();if(!r.ok||raw.length>262144)throw Error('host checks');
-      const value=JSON.parse(raw);renderHostChecks(body,state,value);last=Date.now();
+      const value=JSON.parse(raw);render(body,state,value);last=Date.now();
       if(hostChecksPending(value)&&value.state==='pending')delay=3000;
-    }catch(e){renderHostChecks(body,state,null);delay=30000;}
+    }catch(e){render(body,state,null);delay=30000;}
     finally{clearTimeout(abort);reading=false;if(!stopped){clearTimeout(timer);timer=setTimeout(read,delay);}}
   }
   const wake=()=>{if(visible()&&Date.now()-last>=60000){clearTimeout(timer);read();}};

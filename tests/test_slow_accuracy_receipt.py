@@ -206,3 +206,13 @@ def test_cli_refuses_a_bundled_name_with_a_directory(tmp_path, capsys):
     assert evaluation.main(["accuracy-receipt", "--source-commit", COMMIT, "--source-tree", TREE,
                             "--bundled", "labelled-slow-v1", "--corpus", str(_copy(tmp_path, CORE))]) == 2
     assert "CORPUS_CONFLICT" in capsys.readouterr().out
+
+
+def test_public_to_public_starts_are_not_examined_by_the_rhythm_check():
+    from megalodon.accuracy_receipt import _EXAMINES
+    from megalodon.models import PacketEvent
+    from datetime import datetime, timezone
+    at = datetime(2030, 1, 1, tzinfo=timezone.utc)
+    outside = PacketEvent(at, "8.8.4.4", "9.9.9.9", "TCP", src_port=5000, dst_port=443, tcp_flags=frozenset({"SYN"}))
+    inside = PacketEvent(at, "192.168.1.50", "9.9.9.9", "TCP", src_port=5000, dst_port=443, tcp_flags=frozenset({"SYN"}))
+    assert _EXAMINES["BEACON_COMB"](outside) is False and _EXAMINES["BEACON_COMB"](inside) is True

@@ -42,7 +42,10 @@ def views(tmp_path, monkeypatch):
         "clock": (dict(findings=[], gaps=[]), 0),
         "tpm": (None, 2)})
     clean = _report(tmp_path / "b", monkeypatch, {"rhythm": (dict(findings=[], gaps=[]), 0)})
-    return dict(beacon=host_checks_view.project(beacon), clean=host_checks_view.project(clean))
+    rooted = dict(beacon, root_schedule=dict(jobs=["rhythm"], command="sudo megalodon report"),
+                  verdict="elsewhere", headline="Root runs this machine's checks (1 jobs).")
+    return dict(beacon=host_checks_view.project(beacon), clean=host_checks_view.project(clean),
+                rooted=host_checks_view.project(rooted))
 
 
 def test_projection_lists_the_rhythm_finding_first_and_stays_bounded(views):
@@ -58,6 +61,13 @@ def test_projection_lists_the_rhythm_finding_first_and_stays_bounded(views):
     assert view["verdict"] == "review" and view["counts"]["MEDIUM"] == 1
     assert all(len(c["findings"]) <= host_checks_view.MAX_FINDINGS for c in view["checks"])
     assert len(json.dumps(view)) < 262_144
+
+
+def test_a_root_schedule_hides_this_accounts_older_results(views):
+    rooted = views["rooted"]
+    assert rooted["verdict"] == "elsewhere" and rooted["checks"] == [] and rooted["root_report"] == "sudo megalodon report"
+    assert "BEACON_COMB" not in json.dumps(rooted) and set(rooted["counts"].values()) == {0}
+    assert views["beacon"]["root_report"] is None
 
 
 def test_projection_refuses_inconsistent_or_hostile_report_values():
@@ -144,6 +154,9 @@ def test_panel_is_in_the_findings_workbench_and_read_only():
         assert forbidden not in HOST_CHECKS_JS
     assert HOST_CHECKS_JS.count("fetch(") == 1     # the one GET
     assert "'/api/host-checks'" in HOST_CHECKS_JS
+    # Polls reconcile by key, so a card the operator closed stays closed and focus stays put.
+    assert "stableReview(renderHostChecks)" in HOST_CHECKS_JS
+    assert DASHBOARD_JS.index("function stableReview") < DASHBOARD_JS.index("function renderHostChecks")
 
 
 def test_panel_renders_projected_reports_and_rejects_forged_payloads(views):

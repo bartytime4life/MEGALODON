@@ -350,8 +350,9 @@ _EXAMINES = {
     and event.src_ip != event.dst_ip and is_internal(str(event.src_ip)) and is_internal(str(event.dst_ip)),
     "DIRECT_IP_CONNECT": lambda event: event.dst_port is not None and bool(event.tcp_flags)
     and _connection_start(event) and is_internal(str(event.src_ip)) and is_public(str(event.dst_ip)),
-    # The rhythm check fits every contact start; it reports a rhythm only to a public address.
-    "BEACON_COMB": lambda event: event.dst_port is not None and is_public(str(event.dst_ip))
+    # The rhythm check groups contact starts from internal sources only, and reports a rhythm only to a public address.
+    "BEACON_COMB": lambda event: event.dst_port is not None and is_internal(str(event.src_ip))
+    and is_public(str(event.dst_ip))
     and rhythm_check.is_contact_start(event.protocol, event.tcp_flags),
 }
 

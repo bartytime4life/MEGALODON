@@ -86,21 +86,27 @@ def _order(check):
 
 def project(report: dict, *, generated_at: str | None = None) -> dict:
     """The HUD's bounded view of a `security_report.build()` result."""
-    views = [v for v in report.get('checks') or [] if isinstance(v, dict)
-             and isinstance(v.get('check'), str) and _NAME.match(v['check'])]
+    root = report.get('root_schedule') if isinstance(report.get('root_schedule'), dict) else None
+    # Root runs this machine's checks and keeps their results where this account cannot read them. This account's
+    # own results are older ones, which `megalodon report` leaves out too: show none, and root's report command.
+    views = [] if root else [v for v in report.get('checks') or [] if isinstance(v, dict)
+                             and isinstance(v.get('check'), str) and _NAME.match(v['check'])]
     checks = sorted((_check(v) for v in views), key=_order)[:MAX_CHECKS]
     counts = report.get('counts') if isinstance(report.get('counts'), dict) else {}
     coverage = report.get('coverage') if isinstance(report.get('coverage'), dict) else {}
     verdict = report.get('verdict') if report.get('verdict') in VERDICTS else 'gaps'
+    if root:
+        verdict = 'elsewhere'
     return dict(
         schema=SCHEMA, state='ready', action_authority='none',
         generated_at=_stamp(generated_at) or _stamp(report.get('generated_at'))
         or datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
         verdict=verdict, headline=_text(report.get('headline'), 300) or 'Host check status.',
-        counts={level: _count(counts.get(level)) for level in RANK},
-        coverage={key: _count(coverage.get(key)) for key in ('checks', 'ran', 'never_run', 'errors', 'stale')},
+        counts={level: 0 if root else _count(counts.get(level)) for level in RANK},
+        coverage={key: 0 if root else _count(coverage.get(key)) for key in ('checks', 'ran', 'never_run', 'errors', 'stale')},
         checks=checks, more_checks=max(0, len(views) - len(checks)),
         full_report='megalodon report',
+        root_report=(_text(root.get('command'), 400) or 'sudo megalodon report') if root else None,
     )
 
 
