@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict'), vm = require('node:vm');
 const code = require('node:fs').readFileSync(0, 'utf8');
 const nodes = new Map(), effects = [], posted = [], listeners = {}, requests = [];
+let focused = null;
 function node(tag) {
   if (['a', 'img', 'script'].includes(tag)) effects.push(tag);
   const n = {
@@ -10,6 +11,7 @@ function node(tag) {
     get textContent() { return this.text + this.children.map(c => c.textContent ?? c).join(' '); },
     set textContent(value) { this.text = String(value); this.children = []; },
     set innerHTML(value) { effects.push('markup'); },
+    focus() { focused = this; },
     append(...values) { this.children.push(...values); },
     replaceChildren(...values) { this.text = ''; this.children = values; },
     addEventListener(type, fn) { this.events[type] = fn; },
@@ -66,7 +68,7 @@ async function fakeFetch(path, options) {
 }
 const timers = [], callbacks = [];
 vm.runInNewContext(code, {
-  document: {getElementById: get, createElement: node, createElementNS: (_, tag) => node(tag), hidden: false},
+  document: {get activeElement() { return focused; }, getElementById: get, createElement: node, createElementNS: (_, tag) => node(tag), hidden: false},
   window: {location: {origin}, addEventListener(type, fn) { listeners[type] = fn; }},
   fetch: fakeFetch, AbortController, Date, Map, Set, JSON, Math, Number, String, Object, Array, Promise,
   setTimeout(fn, ms) { timers.push(ms); callbacks.push(fn); return timers.length; }, clearTimeout() {},
@@ -115,12 +117,46 @@ async function test() {
   assert.deepEqual(facts(), [
     'New 2 incidents in the 7 days to ' + iso(1) + ' Against 0 the week before',
     '2 new groups first seen in 30 days groupb, groupa',
-    '83% of incidents hit the top 3 countries Germany, United States of America, Poland',
+    '67% of reports mention a top 3 country Germany, United States of America, Poland',
     '40% hit Manufacturing The most targeted sector of 5 incidents with a sector']);
   atlas('facts').children[2].events.click();
   assert.equal(atlas('kpi-incidents').textContent, '2', 'a fact focuses the atlas on what it describes');
   assert.match(atlas('active').textContent, /^Country: Germany ✕/);
   atlas('active').children[0].events.click();
+
+  // The Germany/Poland record contributes once to coverage and once to each column.
+  const cells = () => atlas('matrix').children[1].children.flatMap(tr => tr.children.slice(1).map(td => td.children[0]));
+  const findCell = text => cells().find(b => b.getAttribute('aria-label').startsWith(text));
+  assert.match(atlas('coverage').textContent, /^5 of 6 shown · Missing country or sector: 1/);
+  assert.equal(cells().length, 12);
+  assert.equal(findCell('Germany · Manufacturing').disabled, true);
+  assert.equal(findCell('Germany · State institutions').textContent, '1');
+  assert.equal(findCell('Poland · State institutions').textContent, '1');
+  findCell('United States of America · Manufacturing').events.click();
+  assert.match(atlas('pair').textContent, /Manufacturing.*US 2 of 2 · 100%.*Elsewhere 0 of 3 · 0%/);
+  findCell('Germany · State institutions').events.click();
+  assert.match(atlas('pair').textContent, /DE 1 of 2 · 50%.*Elsewhere 1 of 3 · 33%.*0 ransomware.live +1 EuRepoC.*2021-05-03/);
+  assert.equal(atlas('kpi-incidents').textContent, '6', 'inspection alone leaves the selection intact');
+  atlas('open-pair').events.click();
+  assert.equal(list().length, 1);
+  assert.equal(cells().length, 1, 'a joint report cannot widen a selected country');
+  assert.match(atlas('pair').textContent, /No tagged reports elsewhere/);
+  assert.match(list()[0], /Ministries in two states/);
+  atlas('by-actor').events.click();
+  assert.equal(atlas('inspect').hidden, true, 'no actor, no inferred assignment');
+  assert.equal(atlas('matrix').children.length, 0);
+  atlas('active').children.at(-1).events.click();
+  assert.equal(findCell('United States of America · groupa').textContent, '2');
+  atlas('by-sector').events.click();
+  assert.equal(requests.length, 1, 'comparisons are entirely local');
+
+  // A background read must keep keyboard navigation independent of the inspected pair.
+  const keyboardCell = () => findCell('Germany · Healthcare');
+  keyboardCell().focus();
+  await callbacks.at(-1)();
+  assert.equal(focused, keyboardCell(), 'restore the same country and row after polling');
+  assert.match(atlas('pair').textContent, /Manufacturing/, 'focus does not select another pair');
+  focused = null;
 
   // Replay steps through the trend buckets and drives the map caption.
   assert.equal(atlas('play').disabled, false);
@@ -128,6 +164,8 @@ async function test() {
   const before = timers.length;
   atlas('play').events.click();
   assert.equal(atlas('when').textContent, '2021');
+  assert.match(atlas('coverage').textContent, /^1 of 1 shown/);
+  assert.equal(cells().length, 2, 'one multi-country report in the replay frame');
   assert.equal(atlas('kpi-incidents').textContent, '1');
   assert.equal(atlas('play').textContent, '❚❚ Pause');
   assert.equal(posted.at(-1).value.caption, '2021');
@@ -251,6 +289,7 @@ async function test() {
   snapshot = {...snapshot, state: 'ready', enabled: true, rows: []};
   await atlas('update').events.click(); await flush();
   assert.equal(atlas('frame').hidden, true);
+  assert.equal(atlas('cross').hidden, true);
   assert.match(atlas('empty').textContent, /^Downloading incident lists for the first time/);
   // Before the first download finishes, the panel re-reads within seconds.
   snapshot = {...snapshot, state: 'ready', sources: Object.fromEntries(Object.entries(snapshot.sources).map(
