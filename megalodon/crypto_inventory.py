@@ -294,23 +294,41 @@ def _subpackets(data):
 
 
 def _signature_times(body):
-    """(created, key_expires_after_seconds) from a version 4 or 6 signature's hashed subpackets."""
+    """(kind, created, key_expires_after_seconds, issuers) from a version 4 or 6 signature. Times come from the
+    hashed subpackets; issuers (key IDs and fingerprints, upper-case hex) from either area."""
     if not body or body[0] not in (4, 6) or len(body) < 6:
-        return None, None, None
-    kind = body[1]
-    if body[0] == 4:
-        size, start = struct.unpack_from('>H', body, 4)[0], 6
-    else:
-        if len(body) < 8:
-            return None, None, None
-        size, start = struct.unpack_from('>I', body, 4)[0], 8
+        return None, None, None, set()
+    kind, wide = body[1], body[0] == 6
+    if wide and len(body) < 8:
+        return None, None, None, set()
+    width = 4 if wide else 2
+    size = int.from_bytes(body[4:4 + width], 'big')
+    start = 4 + width
+    hashed = body[start:start + size]
+    unhashed_at = start + size
+    unhashed_size = int.from_bytes(body[unhashed_at:unhashed_at + width], 'big')
+    unhashed = body[unhashed_at + width:unhashed_at + width + unhashed_size]
     created = expires = None
-    for tag, value in _subpackets(body[start:start + size]):
-        if tag == 2 and len(value) == 4:
-            created = struct.unpack('>I', value)[0]
-        elif tag == 9 and len(value) == 4:
-            expires = struct.unpack('>I', value)[0]
-    return kind, created, expires
+    issuers = set()
+    for area, data in (('hashed', hashed), ('unhashed', unhashed)):
+        for tag, value in _subpackets(data):
+            if tag == 16 and len(value) == 8:
+                issuers.add(value.hex().upper())
+            elif tag == 33 and len(value) > 1:
+                issuers.add(value[1:].hex().upper())
+            elif area == 'hashed' and tag == 2 and len(value) == 4:
+                created = struct.unpack('>I', value)[0]
+            elif area == 'hashed' and tag == 9 and len(value) == 4:
+                expires = struct.unpack('>I', value)[0]
+    return kind, created, expires, issuers
+
+
+def _names_key(issuers, fingerprint, version):
+    """Whether a signature's issuers are this key: true when it names none (it cannot then be told apart)."""
+    if not issuers:
+        return True
+    key_id = fingerprint[:16] if version == 6 else fingerprint[-16:]
+    return fingerprint in issuers or key_id in issuers
 
 
 def openpgp_keys(raw):
@@ -336,8 +354,11 @@ def openpgp_keys(raw):
             elif tag == 13 and not current['uid']:
                 current['uid'] = body[:256].decode('utf-8', 'replace')
             elif tag == 2 and not in_subkeys:
-                kind, created, expires = _signature_times(body)
-                if kind in (0x10, 0x11, 0x12, 0x13, 0x1F) and created is not None and (best is None or created >= best):
+                kind, created, expires, issuers = _signature_times(body)
+                # Key expiry belongs to the key's own self-signatures (RFC 9580 5.2.3.13): a newer certification
+                # by someone else, which carries none, must not erase it.
+                if kind in (0x10, 0x11, 0x12, 0x13, 0x1F) and created is not None and (best is None or created >= best) \
+                        and _names_key(issuers, current['fingerprint'], current['version']):
                     best = created
                     key_created = datetime.fromisoformat(current['created'].replace('Z', '+00:00'))
                     current['expires'] = (datetime.fromtimestamp(key_created.timestamp() + expires, timezone.utc)

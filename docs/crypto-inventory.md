@@ -21,8 +21,8 @@ megalodon crypto inventory --cert /path/to/certificate.pem
 * The system crypto policy (`/etc/crypto-policies/config` and
   `state/current`).
 * APT and RPM signing keys: algorithm, size, creation and expiry. Expiry comes
-  from the newest self-certification before the first subkey. Signatures are
-  not verified.
+  from the newest self-certification before the first subkey. A certification
+  that names another key as its issuer is skipped. Signatures are not verified.
 * Certificates named by nginx `ssl_certificate`, Apache `SSLCertificateFile`
   and Let's Encrypt `live/*/cert.pem`, and any given with `--cert`: key
   algorithm and size, signature algorithm, subject and expiry.
