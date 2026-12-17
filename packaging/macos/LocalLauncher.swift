@@ -19,9 +19,10 @@ enum CheckMode: String {
     }
 }
 
-func child(check: Bool, mode: CheckMode = .versions) throws -> Process {
+func child(check: Bool, mode: CheckMode = .versions, updateTools: Bool? = nil) throws -> Process {
     // Never search for a checkout, use PATH to locate Python, or run as root.
-    let script = check ? "tools/macos_companion_check.py" : "tools/macos_evaluation_open.py"
+    let script = updateTools != nil ? "tools/macos_update.py"
+        : (check ? "tools/macos_companion_check.py" : "tools/macos_evaluation_open.py")
     var info = stat()
     guard getuid() != 0, geteuid() == getuid(), lstat(root.path, &info) == 0,
           Bundle.main.object(forInfoDictionaryKey: "MEGALODONCheckout") as? String == "\(UInt32(bitPattern: info.st_dev)):\(info.st_ino)"
@@ -39,6 +40,9 @@ func child(check: Bool, mode: CheckMode = .versions) throws -> Process {
                            "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
     if !check { process.environment?["MEGALODON_APP_PARENT"] = String(getpid()) }
     process.arguments = ["-IB", script] + (check ? [mode.rawValue] : [])
+    if let updateTools {
+        process.arguments = ["-IB", script, updateTools ? "--with-tools" : "--app-only"]
+    }
     process.standardError = FileHandle.nullDevice
     return process
 }
@@ -265,6 +269,74 @@ final class Session {
     }
 }
 
+// A native review can approve only the complete plan from this window's child.
+struct UpdatePlan {
+    static let supported = ["clamav", "aide", "yara", "lynis", "zeek", "suricata", "wireshark", "sqlite", "git"]
+    let current: String
+    let offered: String
+    let formulae: [String]
+
+    init?(_ line: String) {
+        let parts = line.components(separatedBy: " ")
+        guard parts.count >= 3, parts[0] == "review",
+              parts[1...2].allSatisfy({ $0.count == 40 && $0.allSatisfy { "0123456789abcdef".contains($0) } })
+        else { return nil }
+        let names = Array(parts.dropFirst(3))
+        guard names == Self.supported.filter({ names.contains($0) }),
+              parts[1] != parts[2] || !names.isEmpty else { return nil }
+        current = parts[1]
+        offered = parts[2]
+        formulae = names
+    }
+
+    func builtApp(_ line: String) -> URL? {
+        let prefix = "built update-" + String(offered.prefix(12)) + "-"
+        let suffix = line.dropFirst(prefix.count)
+        guard current != offered, line.hasPrefix(prefix), suffix.count == 8,
+              suffix.allSatisfy({ "abcdefghijklmnopqrstuvwxyz0123456789_".contains($0) })
+        else { return nil }
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("MEGALODON-Evaluations")
+            .appendingPathComponent(String(line.dropFirst(6)))
+            .appendingPathComponent("MEGALODON.app")
+    }
+}
+
+// Keep the Main thread free while Git, Python, Swift and Homebrew work.
+// Only fixed status words and a bounded review plan cross this pipe.
+func readUpdates(_ process: Process, receive: @escaping (String, FileHandle) -> Void,
+                 finish: @escaping (Bool) -> Void) throws {
+    let input = Pipe(), output = Pipe()
+    process.standardInput = input
+    process.standardOutput = output
+    try process.run()
+    DispatchQueue.global(qos: .utility).async {
+        let stream = output.fileHandleForReading
+        var buffer = Data()
+        var count = 0
+        do {
+            while let data = try stream.read(upToCount: 1), let byte = data.first {
+                if byte == 10 {
+                    count += 1
+                    guard count <= 16, let line = String(data: buffer, encoding: .ascii) else { throw LaunchError.invalid }
+                    DispatchQueue.main.async { receive(line, input.fileHandleForWriting) }
+                    buffer.removeAll()
+                } else {
+                    guard buffer.count < 256, (32...126).contains(byte) else { throw LaunchError.invalid }
+                    buffer.append(byte)
+                }
+            }
+        } catch {
+            try? input.fileHandleForWriting.close()
+            count = -1
+        }
+        try? stream.close()
+        process.waitUntilExit()
+        let ok = count > 0 && buffer.isEmpty && process.terminationStatus == 0
+        DispatchQueue.main.async { finish(ok) }
+    }
+}
+
 final class Launcher: NSObject, NSApplicationDelegate {
     private var window: NSWindow!
     private var session: Session?
@@ -272,6 +344,10 @@ final class Launcher: NSObject, NSApplicationDelegate {
     private var awaitingConsent = false
     private var resultCells: [String: [NSTextField]] = [:]
     private var quitting = false
+    private var updating = false
+    private var reviewURL: URL?
+    private lazy var updater = button("Update MEGALODON…", #selector(startUpdate))
+    private let progress = NSProgressIndicator()
     private let status = NSTextField(labelWithString: "Ready for a private sample")
     private let tools = NSTextField(wrappingLabelWithString: "The standard check looks for versions and files. Private setup is optional.")
     private lazy var start = button("Open synthetic evaluation", #selector(begin))
@@ -289,12 +365,16 @@ final class Launcher: NSObject, NSApplicationDelegate {
         NSButton(title: text, target: self, action: action)
     }
     private func update() {
-        start.isEnabled = session == nil && !quitting
+        start.isEnabled = session == nil && !quitting && !updating
+        updater.isEnabled = start.isEnabled && !awaitingConsent && currentCheck == nil
+        updater.toolTip = session != nil ? "Stop the sample before updating." : "Review the app and installed Mac tools."
+        window.standardWindowButton(.closeButton)?.isEnabled = !updating
+        if updating { progress.startAnimation(nil) } else { progress.stopAnimation(nil) }
         stop.isEnabled = session != nil && session?.stopping == false
         open.isEnabled = session?.ready != nil
         reveal.isEnabled = open.isEnabled
         setup.isEnabled = open.isEnabled
-        check.isEnabled = currentCheck == nil && !awaitingConsent && !quitting
+        check.isEnabled = currentCheck == nil && !awaitingConsent && !quitting && !updating
         prepare.isEnabled = check.isEnabled
         verify.isEnabled = check.isEnabled
         cancel.isEnabled = currentCheck?.stopping == false && !quitting
@@ -334,7 +414,10 @@ final class Launcher: NSObject, NSApplicationDelegate {
         tools.font = .systemFont(ofSize: 12)
         let divider = NSBox()
         divider.boxType = .separator
-        let stack = NSStackView(views: [NSStackView(views: [icon, heading]), status, hint,
+        progress.style = .spinning
+        progress.controlSize = .small
+        progress.isDisplayedWhenStopped = false
+        let stack = NSStackView(views: [NSStackView(views: [icon, heading, updater, progress]), status, hint,
             NSStackView(views: [start, open, reveal, stop]), divider, NSStackView(views: [group, automatic]),
             NSStackView(views: [check, cancel, setup]), NSStackView(views: [prepare, verify]),
             tools, makeTable(), detail])
@@ -356,8 +439,148 @@ final class Launcher: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    @objc private func startUpdate() {
+        guard session == nil, currentCheck == nil, !updating, !quitting, !awaitingConsent else { return }
+        updating = true
+        update()
+        let alert = NSAlert()
+        alert.messageText = "Check for Mac updates?"
+        alert.informativeText = """
+        MEGALODON checks GitHub for a tested revision. Check all also refreshes Homebrew and checks installed Mac tools. Homebrew can update itself during the check.
+
+        You’ll review the list before any app upgrades.
+        """
+        alert.addButton(withTitle: "Check all")
+        alert.addButton(withTitle: "App only")
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        let choice = alert.runModal()
+        guard choice == .alertFirstButtonReturn || choice == .alertSecondButtonReturn else {
+            updating = false
+            update()
+            return
+        }
+        let includeTools = choice == .alertFirstButtonReturn
+        var plan: UpdatePlan?
+        var newApp: URL?
+        var last = ""
+        var approved = false
+        status.stringValue = "Checking your private installation…"
+        do {
+            let process = try child(check: false, updateTools: includeTools)
+            try readUpdates(process, receive: { [weak self] line, writer in
+                guard let self else { return }
+                last = line
+                switch line {
+                case "local": self.status.stringValue = "Checking your Mac installation…"
+                case "github": self.status.stringValue = "1 of 4   ·   Checking GitHub tests and package build…"
+                case "inventory": self.status.stringValue = "1 of 4   ·   Checking installed Mac tools with Homebrew…"
+                case "recheck": self.status.stringValue = "2 of 4   ·   Confirming the approved revision…"
+                case "download": self.status.stringValue = "2 of 4   ·   Downloading a separate copy…"
+                case "build": self.status.stringValue = "3 of 4   ·   Preparing the private environment…"
+                case "sign": self.status.stringValue = "3 of 4   ·   Building, signing and testing the Mac app…"
+                case "packages":
+                    self.status.stringValue = "4 of 4   ·   Upgrading and verifying the selected Mac tools…"
+                    self.display()
+                    self.tools.stringValue = "Check supporting apps again after maintenance."
+                case "done", "current", "cancelled": break
+                default:
+                    if let offer = UpdatePlan(line), plan == nil, includeTools || offer.formulae.isEmpty {
+                        plan = offer
+                        self.status.stringValue = "Review the update before continuing"
+                        if self.review(offer), process.isRunning {
+                            do {
+                                try writer.write(contentsOf: Data(("approve " + line + "\n").utf8))
+                                approved = true
+                            } catch { self.status.stringValue = "Approval expired. Check again." }
+                        }
+                        try? writer.close()
+                    } else if approved, let app = plan?.builtApp(line) {
+                        newApp = app
+                    } else {
+                        try? writer.close()
+                    }
+                }
+            }, finish: { [weak self] ok in
+                guard let self else { return }
+                self.updating = false
+                self.update()
+                if ok && last == "current" {
+                    self.status.stringValue = includeTools ? "App and eligible Mac tools are current" : "App matches tested main"
+                } else if ok && last == "cancelled" {
+                    self.status.stringValue = "Update cancelled or expired. No upgrades started."
+                } else if let app = newApp {
+                    self.showReplacement(app, complete: ok && last == "done")
+                } else if ok && approved && last == "done" && plan?.current == plan?.offered {
+                    self.status.stringValue = "Mac tools updated. MEGALODON was already current."
+                } else {
+                    switch last {
+                    case "local": self.status.stringValue = "Open the app from its original Git checkout with Apple tools installed."
+                    case "inventory": self.status.stringValue = "Homebrew unavailable. Check its setup or choose App only."
+                    case "github", "recheck": self.status.stringValue = "Couldn’t verify the revision and tests. Try again later."
+                    case "packages": self.status.stringValue = "Tools unverified. Some packages may have changed. Check again."
+                    default: self.status.stringValue = "Update stopped. Keep this app and check Apple tools and disk space."
+                    }
+                }
+            })
+        } catch {
+            updating = false
+            status.stringValue = "Keep the app in its original checkout and try again."
+            update()
+        }
+    }
+
+    private func review(_ plan: UpdatePlan) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Review your Mac update"
+        let app = plan.current == plan.offered ? "MEGALODON already matches this revision."
+            : "A new app will be built alongside your current copy. Build requirements may download from PyPI."
+        let packages = plan.formulae.isEmpty ? "No supporting apps selected."
+            : "Homebrew will upgrade " + plan.formulae.joined(separator: ", ") + ". Dependencies can also change."
+        let versions = "Current  \(plan.current.prefix(12))   →   Offered  \(plan.offered.prefix(12))"
+        alert.informativeText = [versions, app, packages, "Your current checkout and private baseline stay in place."].joined(separator: "\n\n")
+        reviewURL = URL(string: "https://github.com/bartytime4life/MEGALODON/commit/" + plan.offered)
+        defer { reviewURL = nil }
+        alert.accessoryView = NSButton(title: "Review commit " + String(plan.offered.prefix(12)) + " ↗",
+                                      target: self, action: #selector(showCommit))
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Install update")
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    @objc private func showCommit() {
+        if let url = reviewURL {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private func showReplacement(_ app: URL, complete: Bool) {
+        status.stringValue = complete ? "New app ready. This window still runs the previous copy."
+            : "New app ready. Supporting tools need review."
+        let alert = NSAlert()
+        alert.messageText = status.stringValue
+        alert.informativeText = (complete ? "" : "Some packages may have changed. Check Homebrew again.\n\n")
+            + "Keep the app in its new folder. After you verify it, replace the old Dock shortcut."
+        alert.addButton(withTitle: "Open new app")
+        alert.addButton(withTitle: "Show in Finder")
+        guard alert.runModal() == .alertFirstButtonReturn else {
+            NSWorkspace.shared.activateFileViewerSelecting([app])
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: app, configuration: configuration) { opened, error in
+            DispatchQueue.main.async {
+                if opened?.bundleURL?.standardizedFileURL == app.standardizedFileURL && error == nil {
+                    NSApp.terminate(nil)
+                } else {
+                    NSWorkspace.shared.activateFileViewerSelecting([app])
+                }
+            }
+        }
+    }
+
     @objc private func begin() {
-        guard session == nil, !quitting else { return }
+        guard session == nil, !quitting, !updating else { return }
         do {
             let current = try Session()
             session = current
@@ -455,7 +678,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
     @objc private func verifyPrivate() { runCheck(.verify) }
 
     @objc private func preparePrivate() {
-        guard currentCheck == nil, !awaitingConsent, !quitting else { return }
+        guard currentCheck == nil, !awaitingConsent, !quitting, !updating else { return }
         awaitingConsent = true
         update()
         let alert = NSAlert()
@@ -480,7 +703,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
     }
 
     private func runCheck(_ mode: CheckMode) {
-        guard currentCheck == nil, !awaitingConsent, !quitting else { return }
+        guard currentCheck == nil, !awaitingConsent, !quitting, !updating else { return }
         display(placeholder: "Checking…")
         switch mode {
         case .versions: tools.stringValue = "Checking installed tools in the background…"
@@ -525,6 +748,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if updating { return .terminateCancel }
         if session == nil && currentCheck == nil { return .terminateNow }
         quitting = true
         cancelCheck()
@@ -534,6 +758,16 @@ final class Launcher: NSObject, NSApplicationDelegate {
 }
 
 if CommandLine.arguments == [CommandLine.arguments[0], "--self-test"] {
+    let one = String(repeating: "a", count: 40)
+    let two = String(repeating: "b", count: 40)
+    guard let approved = UpdatePlan("review \(one) \(two) clamav git"),
+          approved.builtApp("built update-bbbbbbbbbbbb-12345678") != nil,
+          approved.builtApp("built update-aaaaaaaaaaaa-12345678") == nil,
+          approved.builtApp("built update-bbbbbbbbbbbb-../../x1") == nil,
+          UpdatePlan("review \(one) \(two) unknown") == nil,
+          UpdatePlan("review \(one) \(two) git git") == nil,
+          UpdatePlan("review \(one) \(one)") == nil,
+          UpdatePlan("review main \(two)") == nil else { exit(2) }
     let fixture = "MEGALODON local dashboard sign-in password: TEST_ONLY_00\nMEGALODON dashboard listening on http://127.0.0.1:8798/\n"
     guard Ready(Data(fixture.utf8))?.url.port == 8798,
           Ready(Data((fixture + fixture).utf8)) == nil,

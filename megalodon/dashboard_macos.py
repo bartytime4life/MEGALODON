@@ -11,14 +11,14 @@ CATALOG = (
     ("git", "Git", "Only needed for Git workflows. A reviewed source archive works without Git. The Apple command may be a shim.", "https://git-scm.com/download/mac"),
     ("developer-tools", "Apple developer tools", "Xcode or Command Line Tools for Swift builds. Skip for a prebuilt core wheel.", "https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/"),
     ("wireshark", "Wireshark", "View saved captures separately. Skip capture helpers for the core evaluation.", "https://www.wireshark.org/download.html"),
-    ("tshark", "TShark", "Command-line companion in the Wireshark bundle. The MEGALODON offline adapter still requires Linux.", "https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallOSXInstall.html"),
+    ("tshark", "TShark", "Wireshark includes this command-line tool. The Mac sample does not import its output.", "https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallOSXInstall.html"),
     ("ollama", "Ollama", "Runs local models separately. Installing Ollama or downloading Qwen does not enable MEGALODON inference.", "https://ollama.com/download/mac"),
     ("zeek", "Zeek", "Produces network activity logs. No accepted Mac connection to MEGALODON.", "https://zeek.org/get-zeek/"),
     ("suricata", "Suricata", "Produces sensor alerts. Finding it does not confirm an active sensor or imported alerts.", "https://suricata.io/download/"),
-    ("clamav", "ClamAV", "Checks files against signatures independently. It does not enable the Linux file inspector.", "https://formulae.brew.sh/formula/clamav"),
-    ("osquery", "osquery", "Reports system inventory. It does not enable Linux host watches.", "https://github.com/osquery/osquery/releases/latest"),
+    ("clamav", "ClamAV", "Checks files against signatures independently. The Finder app can verify its private signatures.", "https://formulae.brew.sh/formula/clamav"),
+    ("osquery", "osquery", "Reports system inventory independently. The Mac sample does not query it.", "https://github.com/osquery/osquery/releases/latest"),
     ("nmap", "Nmap", "No Mac inventory operation is enabled. Skip for the core evaluation.", "https://nmap.org/download"),
-    ("lynis", "Lynis", "Reviews system configuration independently. Linux hardening checks remain unavailable.", "https://cisofy.com/lynis/"),
+    ("lynis", "Lynis", "Reviews system configuration independently. The Finder app skips audit scripts.", "https://cisofy.com/lynis/"),
     ("aide", "AIDE", "Compares files against a baseline. The Finder app can check four MEGALODON source files.", "https://aide.github.io/"),
     ("yara", "YARA", "Separate file classification utility. No Mac inspector connection.", "https://formulae.brew.sh/formula/yara"),
     ("lulu", "LuLu", "Independent outbound firewall. Changes can affect other apps.", "https://objective-see.org/products/lulu.html"),
@@ -55,7 +55,7 @@ REFERENCE_GROUPS = (
     )),
     ("Independent file tools", (
         ("LIEF", "File format library. Installing it separately does not enable Inspect a File on macOS.", "https://lief.re/doc/stable/installation.html"),
-        ("Detect It Easy", "Separate file identification app. The MEGALODON inspector still requires Linux isolation.", "https://github.com/horsicq/DIE-engine/releases"),
+        ("Detect It Easy", "Identifies file formats independently of the Mac sample.", "https://github.com/horsicq/DIE-engine/releases"),
     )),
 )
 
@@ -147,7 +147,8 @@ def macos_setup(platform: str) -> str:
     )
     return '''<section class="macos-evaluation" aria-labelledby="macos-software-title">
       <header><p class="eyebrow">MACOS / CORE EVALUATION</p><h3 id="macos-software-title">Prepare your Mac</h3>
-      <p>Only Python is required for the core. Use the Finder launcher or Terminal to open the sample. Choose optional software by task.</p></header>
+      <p>Only Python is required for the core. Use the Finder launcher or Terminal to open the sample. Choose optional software by task.</p>
+      <p>To review updates, stop the sample and choose <strong>Update MEGALODON</strong> in the Finder app. You can include supported Homebrew tools already installed on this Mac.</p></header>
       <div class="macos-os-summary">
         <div><span>macOS version</span><strong id="macos-version">Not checked</strong></div>
         <div><span>Python process architecture</span><strong id="macos-arch">Not checked</strong></div>
@@ -179,7 +180,7 @@ def macos_setup(platform: str) -> str:
       <p id="macos-matches" role="status"></p>
       ''' + groups + '''
       <h4>macOS permissions and prerequisites</h4>
-      <p>Keep Gatekeeper, System Integrity Protection, Privacy &amp; Security and existing firewall protections enabled. No Full Disk Access, BPF helper, launch daemon, Rosetta installation or OS security exception is needed for this evaluation. Scapy and nftables are not checked; the existing Linux integration remains gated. Python and SQLite versions report the running evaluation process, not every installed version.</p>
+      <p>Keep Gatekeeper, System Integrity Protection, Privacy &amp; Security and existing firewall protections enabled. No Full Disk Access, BPF helper, launch daemon, Rosetta installation or OS security exception is needed for this evaluation. Python and SQLite versions report the running evaluation process, not every installed version.</p>
       <p>Review OS updates and security settings in System Settings manually. This panel never checks or changes their state.</p>
       <p><a href="https://support.apple.com/en-us/108382" target="_blank" rel="noopener noreferrer">macOS Software Update ↗</a> ·
       <a href="https://support.apple.com/guide/mac-help/block-connections-to-your-mac-with-a-firewall-mh34041/mac" target="_blank" rel="noopener noreferrer">Apple firewall guidance ↗</a> ·

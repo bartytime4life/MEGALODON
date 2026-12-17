@@ -155,7 +155,7 @@ def compose_settings(html: str) -> str:
     app_body = apps + management + collectors + _disclosure('Host security and threat context', security)
     if sys.platform == 'darwin':
         app_body = macos_setup(sys.platform) + '<div hidden>' + app_body + '</div>'
-        overview = ('<p>Mac evaluation: use Setup → Apps for fixed-location checks. Linux collection controls are not accepted on macOS.</p>'
+        overview = ('<p>Use Setup → Apps to check this Mac. Choose Update MEGALODON in the Finder app for updates.</p>'
                     '<a href="#macos-software-title">Mac setup and readiness →</a>' + update_handoff(sys.platform)
                     + '<div hidden>' + cards + startup + health + '</div>')
     elif sys.platform == 'win32':
