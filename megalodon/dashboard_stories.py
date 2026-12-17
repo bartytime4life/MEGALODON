@@ -8,6 +8,12 @@ STORIES_HTML = '''
  <div class="story-replay"><label for="story-hour">Replay through</label>
   <input id="story-hour" type="range" min="0" max="167" value="167" step="1" disabled autocomplete="off">
   <output id="story-time" for="story-hour">No window</output></div>
+ <div role="group" id="story-scope" hidden aria-label="Local activity by replay window">
+  <div class="story-key"><strong id="story-lead"></strong><button type="button" id="story-latest">Latest hour</button></div>
+  <div id="story-inputs" aria-label="Inspect retained evidence"></div>
+  <div id="story-windows" role="group" aria-label="Replay to the end of a window"></div>
+  <p id="story-guide"></p>
+ </div>
  <p id="story-status" role="status">Open INTEL to read retained observations.</p>
  <div id="story-grid"></div>
  <details id="story-inventory"><summary>Compare source package names</summary>
@@ -28,6 +34,34 @@ STORIES_CSS = '''
 #ki-stories input[type=range]{flex:1 1 12rem;min-width:0;accent-color:#82e2d3;min-height:44px}
 #ki-stories output{font-variant-numeric:tabular-nums;font-size:.9rem;color:#aff3df}
 #story-status,#ki-stories small{color:#b2cbd7;font-size:.84rem;line-height:1.5}
+#story-scope{margin:.8rem 0;padding:.9rem;border-radius:12px;background:linear-gradient(120deg,#102f3e,#091e2b);border:1px solid #31576a}
+#story-scope .story-key{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
+#story-lead{font-size:1.08rem;color:#e2f5fa}
+#story-windows:not([hidden]){display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:.6rem 0}
+#story-windows button{display:grid;min-width:0;padding:.55rem .15rem;gap:.35rem;justify-items:center;border:1px solid #345469;border-radius:7px;background:#0d2432;color:#c2dbe4;font:inherit;font-size:.85rem;font-variant-numeric:tabular-nums}
+#story-windows button[aria-pressed=true]{border-color:#84e9d6;background:#153d46;box-shadow:inset 0 -3px #84e9d6}
+#story-windows button:hover{background:#1d4755}
+#story-windows button:focus-visible,#ki-directory button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#story-windows b{font-size:1.12rem;color:#9af2de}
+#story-windows svg{width:100%;height:64px;display:block}
+#story-windows .later{background:repeating-linear-gradient(135deg,#102531 0 5px,#18323e 5px 7px)}
+#story-guide{color:#c0d6df;font-size:.88rem;line-height:1.5}
+#story-grid #story-incidents{border-top:3px solid #c5afff;grid-column:1/-1}
+#story-inputs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;margin:.6rem 0}
+#story-inputs button{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.3rem;background:#0a1e2b;border:1px solid #416879;text-align:left;padding:.7rem;white-space:normal;color:#d7ebf3;font-size:.86rem}
+#story-inputs button::after{content:"↓";color:#a2bdcc}
+#story-inputs b{grid-column:1/-1;color:#93e8db;font-size:1.25rem}
+#story-inputs .missing b{color:#beced9;font-size:.96rem}
+#story-inputs button:hover{border-color:#8ee8d6}
+#story-grid article:focus{outline:3px solid #a0e9de;outline-offset:2px}
+#story-grid .story-public-days{display:flex;gap:.4rem;align-items:flex-end;padding:.7rem 0}
+#story-grid .story-public-days>div{display:grid;gap:.3rem;flex:1;min-width:0;text-align:center;color:#dbd1ff;font-variant-numeric:tabular-nums}
+#story-grid .story-public-days svg{width:100%;height:60px;background:#132e40;border-radius:.3rem}
+#story-grid .story-public-days .no-row{background:repeating-linear-gradient(135deg,#0d2431 0 4px,#233b49 4px 6px)}
+#story-grid .story-public-days time{font-size:clamp(.64rem,2.4vw,.88rem);color:#c1d8e3}
+@media(max-width:480px){#story-grid .story-public-days{gap:2px}}
+@media(max-width:700px){#story-inputs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){#ki-stories #story-scope{padding:.55rem}#story-windows{gap:2px}#story-windows button{font-size:.68rem;padding:.45rem 0}#story-windows b{font-size:.91rem}#story-windows svg{height:46px}}
 #story-grid{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));margin:1rem 0}
 #story-grid article{background:#0f2533;border:1px solid #315464;border-radius:.65rem;padding:.95rem;min-width:0;display:flex;flex-direction:column;gap:.5rem}
 #story-grid article h3{font-size:1rem;font-weight:600;color:#c8e3eb}
@@ -136,7 +170,7 @@ const storyDeck=(()=>{
    const d=node('details');d.append(node('summary',title),content);return d;
  }
  function card(key,title,lead,headline,chart,gap,rows,href,action,note,period=caption){
-   const box=node('article');box.id='story-'+key;
+   const box=node('article');box.id='story-'+key;box.tabIndex=-1;
    if(!data&&period===issue){lead='Awaiting observations';gap='Coverage unknown';}
    box.append(node('h3',title),node('strong',lead),node('p',headline));
    if(chart)box.append(chart);
@@ -191,7 +225,7 @@ const storyDeck=(()=>{
    return card('changes','What changed?',changes.length?count(changes.length,'change'):samples.length?hours+' / 24 hours':'No comparison',
      changes.length?changes[0].label+' on '+changes[0].src+'.':samples.length?'No change review returned for this window.':'Learning needs eligible completed hours.',
      marks,saved+' saved · '+leads.length+' new labels in matched hours',changes.map(c=>stamp(c.at)+' · '+c.src+' · '+c.label+' · '+(c.hours===null?'prior inventory':c.hours+' eligible hours')+' since '+stamp(c.since)+' · '+c.ref),
-     'pattern-reviews-title','Review patterns','Ports and service or protocol shares use at least 24 eligible hours per group. Device additions use a nearby inventory snapshot. Destination and country leads compare the selected group with at least 24 eligible hours whose flow totals match this page. Countries use today’s local estimates. Missing or replaced rows can obscure changes. ASNs, DNS names and TLS fingerprints lack comparable learned histories. Growth in this group does not qualify another group.');
+     'room-findings-title','Open Findings','Ports and service or protocol shares use at least 24 eligible hours per group. Device additions use a nearby inventory snapshot. Destination and country leads compare the selected group with at least 24 eligible hours whose flow totals match this page. Countries use today’s local estimates. Missing or replaced rows can obscure changes. ASNs, DNS names and TLS fingerprints lack comparable learned histories. Growth in this group does not qualify another group.');
  }
  function activity(samples){
    const g=data?.group, cells=node('div',undefined,'story-heat');
@@ -282,17 +316,104 @@ const storyDeck=(()=>{
      'A shared name is a lead, not proof of exposure. The list and local KEV and EPSS editions are current selections even during replay. Check edition dates and gaps in Ubuntu notices. Versions, installed state and applicability remain unknown. EPSS estimates exploitation across systems, not this PC. Only compared Ubuntu IDs have EPSS context. A notice may cover several packages. Publisher metadata can overlap or omit dates. Partial days are excluded.',
      dateRange());
  }
+   const svg=(tag,attrs)=>{
+     const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
+     for(const [key,value] of Object.entries(attrs))n.setAttribute(key,String(value));
+     return n;
+   };
+ function publicDays(matches){
+   const chart=node('div',undefined,'story-public-days'),dates=new Map(matches);
+   const peak=Math.max(1,...dates.values());
+   const start=Date.parse(fromDay()+'T00:00:00Z')/1000;
+   for(let i=0;i<7;i++){
+     const key=day(start+i*24*H);
+     if(key>=day(through))break;
+     const n=dates.get(key),cell=node('div'),date=node('time',key.slice(5).replace('-','/'));
+     date.dateTime=key;
+     const graph=svg('svg',{viewBox:'0 0 100 60',preserveAspectRatio:'none','aria-hidden':'true'});
+     if(n){
+       const h=Math.max(2,60*n/peak);
+       graph.append(svg('rect',{x:0,y:60-h,width:100,height:h,fill:'#bba8ff'}));
+     }else graph.setAttribute('class','no-row');
+     cell.append(node('b',n?String(n):'—'),graph,date);chart.append(cell);
+   }
+   return chart;
+ }
  function context(){
    const matches=(atlas||[]).filter(r=>r[0]>=fromDay()&&r[0]<day(through));
    const n=matches.reduce((sum,r)=>sum+r[1],0);
-   return card('incidents','Incident context',atlas===null?'No source loaded':n?count(n,'report'):'No reports in view',
-     atlas?'Filters follow the atlas country and sector selection.':'Load local incident data in the atlas.',
-     bars(matches.slice(0,3)),'Partial days excluded · Public coverage varies',
+   return card('incidents','Public incident reports',atlas===null?'No source loaded':n?count(n,'report'):'No reports in view',
+     atlas?'Atlas filters apply. These reports describe public events, not activity on this PC.':'Load local incident data in the atlas.',
+     matches.length?publicDays(matches):null,'Complete UTC days · Stripes mean no matching reports returned · Coverage varies',
      matches.map(([date,count])=>date+' · '+count+' public reports'),
      'ki-atlas','Filter atlas','Public reports cannot link an incident to this PC. Ransomware.live claims are unverified, non-commercial and attributed. EuRepoC is CC BY-NC 4.0. Dates and reporting coverage vary.',
      dateRange());
  }
  let expire;
+ // Seven blocks of 24 hourly buckets, aligned to the reader's start.
+ // Never include observations beyond the replay cursor in heights or totals.
+ const scopeBox=el('scope'), windows=el('windows'), latest=el('latest');
+ function jump(i){
+   if(!data||hour.disabled)return;
+   hour.value=String(i);render();
+ }
+ latest.addEventListener('click',()=>jump(167));
+ const inputs=[['Flow rows','routes'],['Flagged DNS rows','names'],['Recorded changes','changes'],['Eligible hours','activity']].map(([label,target])=>{
+   const button=node('button'),value=node('b');
+   button.type='button';button.append(value,node('span',label));
+   button.addEventListener('click',()=>el(target)?.focus());
+   el('inputs').append(button);return {button,value};
+ });
+ const tiles=Array.from({length:7},(_,i)=>{
+   const b=node('button');b.type='button';
+   b.addEventListener('click',()=>jump(i*24+23));
+   windows.append(b);return b;
+ });
+ function overview(frame,flows,names,changes){
+   scopeBox.hidden=!data;
+   if(!data){
+     el('lead').textContent='';el('guide').textContent='';
+     for(const b of tiles){b.replaceChildren();b.removeAttribute('aria-label');b.title='';}
+     for(const {value} of inputs)value.textContent='';
+     return;
+   }
+   const buckets=Array(168).fill(0);
+   for(const row of flows)buckets[Math.floor((row.at-data.start)/H)]++;
+   const peak=Math.max(1,...buckets);
+   const date=t=>day(t).slice(5).replace('-','/');
+   latest.disabled=frame===167;
+   const eligible=(data.group?.samples||[]).filter(s=>s.eligible&&s.at+H<=through).length;
+   const totals=[flows.length,names.length,changes.length,eligible];
+   inputs.forEach(({button,value},i)=>{
+     button.className=totals[i]?'':'missing';
+     value.textContent=totals[i]?String(totals[i]):'None returned';
+   });
+   el('lead').textContent=totals.some(Boolean)?'Local evidence through '+stamp(through)+' UTC':
+     'No rows for these four measures · check Sensors';
+   windows.hidden=!flows.length&&frame===167;
+   tiles.forEach((button,i)=>{
+     const start=data.start+i*24*H, stop=Math.min(start+24*H,data.end);
+     const later=i*24>frame, active=Math.floor(frame/24)===i;
+     const values=buckets.slice(i*24,i*24+24),total=values.reduce((a,b)=>a+b,0);
+     const graph=svg('svg',{viewBox:'0 0 96 52',preserveAspectRatio:'none','aria-hidden':'true'});
+     values.forEach((n,j)=>{
+       const future=i*24+j>frame;
+       const height=n?3+Math.round(47*n/peak):2;
+       if(!future)graph.append(svg('rect',{x:4*j,y:51-height,width:3,height,rx:1,fill:n?'#77e4cd':'#7895a5'}));
+     });
+     const label=later?'Later':total?String(total):'—';
+     button.className=later?'later':'';
+     button.setAttribute('aria-pressed',String(active));
+     button.title='Replay to '+stamp(stop)+' UTC';
+     button.setAttribute('aria-label',button.title+'. From '+stamp(start)+' UTC. '+
+       (later?'Beyond replay':(total?total+' flow rows':'No returned flow rows')+' through '+stamp(Math.min(stop,through))+' UTC'));
+     button.replaceChildren(node('span',date(start)),graph,node('b',label));
+   });
+   el('guide').textContent=windows.hidden?'Choose a measure to see what it needs. Missing evidence cannot establish inactivity.':
+     'Select a start date to replay 24 hourly buckets. The last hour may be partial. '+
+     (flows.length?'Bars show TCP / UDP rows by hour. Peak '+peak+'. ':'Open Sensors to check collection and retention. ')+
+     'A dash means no returned flow rows. Missing evidence cannot establish inactivity.';
+ }
  function totals(detail){
    document.dispatchEvent(new CustomEvent('megalodon:story-totals',{detail}));
  }
@@ -307,15 +428,22 @@ const storyDeck=(()=>{
    const until=rows=>rows.filter(r=>r.at<through);
    const flows=until(data?.flows||[]).filter(f=>f.port!==null&&['TCP','UDP'].includes(f.protocol));
    const counts=(data?.group?.samples||[]).filter(s=>s.at+H<=through);
+   const names=until(data?.names||[]),changes=until(data?.changes||[]);
+   overview(frame,flows,names,changes);
    totals(data&&frame===167&&now()-data.end<300?
      {start:data.start,end:data.end,flows:flows.length,names:data.names.length,changes:data.changes.length,gaps:data.gaps.length}:null);
    const untilLabel=data?stamp(through)+' UTC':'No window';
    el('time').textContent=untilLabel;hour.setAttribute('aria-valuetext',untilLabel);
    el('status').textContent=data?caption+' · TCP / UDP · Up to 512 flow and 128 name candidates · Coverage incomplete. '+data.gaps.join(' '):issue;
-   grid.replaceChildren(comparison(until(data?.changes||[]),counts,flows),routes(flows),activity(counts),cadence(flows),
-     rare(until(data?.names||[])),outside(flows),context(),
-     ...(data?.sessions?.length?[explicitSessions(until(data.sessions))]:[]));
+   const local=[comparison(changes,counts,flows),routes(flows),activity(counts),cadence(flows),rare(names)];
+   const sessions=until(data?.sessions||[]);
+   if(sessions.length)local.push(explicitSessions(sessions));
+   const publicCards=[context(),outside(flows)];
+   // Keep the DOM reading order aligned with the visual order.
+   const sparse=!flows.length&&!counts.length&&!changes.length&&!names.length&&!sessions.length;
+   grid.replaceChildren(...(sparse?[...publicCards,...local]:[...local,publicCards[1],publicCards[0]]));
    for(const d of grid.querySelectorAll('details'))d.open=open.has(d.closest('article').id+'-'+d.querySelector('summary').textContent.split(' (')[0]);
+   if(owner&&focus===owner)document.getElementById(owner.id)?.focus({preventScroll:true});
    if(slot>=0){
      const next=document.getElementById(owner.id)?.querySelectorAll('a,summary,.story-rows')[slot];
      if(next?.tagName===focus.tagName)next.focus({preventScroll:true});
@@ -347,7 +475,7 @@ const storyDeck=(()=>{
  const visible=()=>!tab.hidden&&!document.hidden;
  function sync(){
    if(visible())read();
-   else {invalidate();grid.replaceChildren();}
+   else {invalidate();overview();grid.replaceChildren();}
  }
  new MutationObserver(sync).observe(tab,{attributes:true,attributeFilter:['hidden']});
  document.addEventListener('visibilitychange',sync);

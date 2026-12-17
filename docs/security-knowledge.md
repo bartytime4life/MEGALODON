@@ -44,6 +44,31 @@ it does not train model weights. Background analysis proposes only. Inventory
 refresh, file scanning and containment use the existing operator-reviewed
 defense routes. Model text never becomes a command.
 
+## Read the INTEL visuals
+
+Start with **Stories**. Choose a local measure to jump to its evidence card.
+Flow rows are retained TCP or UDP summaries with a port. Flagged DNS rows
+come from saved findings. Recorded changes count saved entries, while the
+detail card can also derive comparison leads. Eligible hours cover one
+source group and count only completed hours accepted for learning.
+
+Select a start date below the slider to replay through that block. Each
+block has 24 UTC hour slots starting at the reader’s first hour. The final
+slot can be partial. Teal bars count returned flow rows on the same scale
+across the visible replay. A dash means no rows returned, and stripes mark
+later windows. **Latest hour** returns to the latest saved snapshot.
+When the latest view has no flows, use the slider or check **Sensor coverage**.
+Missing records cannot establish inactivity.
+
+**Public incident reports** follow the Atlas filters and exclude partial UTC
+days. Violet columns show matching reports by date. Stripes mean that
+no matching rows were returned for that date. When the local measures are empty, the public context moves above the
+detail cards. The Atlas bar divides matching reports by source. Select a
+source to focus the map and list, or choose **All sources** to compare them.
+A missing source, an excluded source and a loaded source with zero matches
+have distinct labels. Reporting periods differ. A report alone cannot link
+a public incident to this computer.
+
 ## Review defensive readiness
 
 Start in **INTEL → Defensive readiness**. Package inventory opens the saved osquery DEB count and observation time when available. A count cannot identify installed versions. Use a separate, trusted inventory to check the product, release and version against the publisher’s guidance. Local patch status stays unknown here.
@@ -181,6 +206,10 @@ Reloading discards the timeline.
 [News · CISA KEV changes](news-tracking.md) compares a separate, opt-in
 headline cache with exact Debian package names and the kept local EPSS edition.
 Its network schedule starts off. Manual supplier selections remain in this tab.
+
+Choose a topic to narrow the directory. Topic counts include the current
+search and pin filter. Bars use the full directory as their scale. Select the
+same topic again or **All sources** to clear just the topic.
 
 Search the built-in directory by publisher or category. Pin frequently used
 sources and select **Pinned only** to narrow the list. **Reset filters** keeps

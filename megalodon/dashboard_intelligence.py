@@ -86,6 +86,7 @@ INTEL_HTML = '''
     <label><input type="checkbox" autocomplete="off"> Pinned only</label>
     <button type="button">Reset filters</button>
    </div>
+   <div id="ki-categories" role="group" aria-label="Filter sources by topic"></div>
    <p role="status"></p>
    <ul>''' + _source_directory() + '''</ul>
   </div>
@@ -127,6 +128,22 @@ KNOWLEDGE_CSS = NEWS_CSS + '''
 #ki-readiness li,#ki-directory li{padding:1rem;border-radius:10px;border:1px solid #375661;background:#0d2530}
 #ki-directory li:has(:checked){border-color:#86e4cf}
 #ki-directory small{display:block;color:#b3cad4}
+#ki-directory li:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:.6rem;padding:.65rem .9rem;border-left:3px solid var(--topic,#567689)}
+#ki-directory li a{grid-column:1;overflow-wrap:anywhere;margin:.2rem 0}
+#ki-directory li label{grid-column:2;grid-row:1/3}
+#ki-directory label:has(input[type=checkbox]){display:inline-flex;align-items:center;gap:.4rem;min-height:44px;cursor:pointer}
+#ki-directory input[type=checkbox]{accent-color:#83e7d8;margin:0}
+#ki-categories{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.45rem;margin-top:.7rem}
+#ki-categories button{display:grid;align-content:space-between;text-align:left;gap:.35rem;padding:.7rem;background:#102936;border:1px solid #385a6d;color:#c8dfe8;min-width:0;white-space:normal}
+#ki-categories button[aria-pressed=true]{border-color:var(--topic);color:white;background:#1a3c4c}
+#ki-categories strong{font:600 1.25rem/1.2 system-ui;color:var(--topic)}
+#ki-categories progress{display:block;width:100%;height:.5rem;accent-color:var(--topic)}
+#ki-directory .topic-0{--topic:#87e5ce}
+#ki-directory .topic-1{--topic:#7bcfff}
+#ki-directory .topic-2{--topic:#ffca83}
+#ki-directory .topic-3{--topic:#c2afff}
+#ki-directory .topic-4{--topic:#ffabaf}
+#ki-directory .topic-5{--topic:#9ee2f5}
 #ki-readiness a,#ki-directory a{display:block;margin:.5rem 0;color:#86e4cf}
 #ki-directory .ki-actions{align-items:center}
 #ki-directory input[type=checkbox]{min-width:0;width:1.1rem;height:1.1rem;flex:none;vertical-align:middle}
@@ -161,23 +178,42 @@ KNOWLEDGE_JS = r'''
    const only=directory.querySelector('.ki-actions input[type=checkbox]');
    const cards=Array.from(directory.querySelectorAll('li'));
    const status=directory.querySelector('[role=status]');
+   const topics=['All sources',...new Set(cards.map(card=>card.querySelector('small').textContent))];
+   let selectedTopic=0;
+   const groups=topics.map((name,i)=>{
+     const button=node('button',undefined,'topic-'+i),value=node('strong'),bar=node('progress');
+     button.type='button';bar.max=cards.length;bar.setAttribute('aria-hidden','true');
+     button.append(node('span',name),value,bar);
+     button.addEventListener('click',()=>{selectedTopic=selectedTopic===i?0:i;filterSources();});
+     el('ki-categories').append(button);
+     return {button,value,bar};
+   });
+   for(const card of cards)card.classList.add('topic-'+topics.indexOf(card.querySelector('small').textContent));
    function filterSources(){
      const query=search.value.trim().toLowerCase();
      let visible=0,pinned=0;
+     const counts=topics.map(()=>0);
      for(const card of cards){
        const checked=card.querySelector('input').checked;
        const text=card.querySelector('small').textContent+' '+card.querySelector('a').textContent;
-       card.hidden=(only.checked&&!checked)||!text.toLowerCase().includes(query);
+       const topic=topics.indexOf(card.querySelector('small').textContent);
+       const matches=(!only.checked||checked)&&text.toLowerCase().includes(query);
+       if(matches){counts[0]++;counts[topic]++;}
+       card.hidden=!matches||(selectedTopic!==0&&selectedTopic!==topic);
        if(!card.hidden)visible++;
        if(checked)pinned++;
      }
+     groups.forEach(({button,value,bar},i)=>{
+       button.setAttribute('aria-pressed',String(i===selectedTopic));
+       value.textContent=String(counts[i]);bar.value=counts[i];
+     });
      status.textContent='Showing '+visible+' of '+cards.length+' sources · '+pinned+' pinned.'+
        (visible?'':' Reset filters to see all sources.');
    }
    directory.addEventListener('input',filterSources);
    directory.querySelector('button').addEventListener('click',()=>{
      search.value='';
-     only.checked=false;
+     only.checked=false;selectedTopic=0;
      filterSources();
      search.focus();
    });

@@ -106,6 +106,7 @@ const {code,stories}=JSON.parse(fs.readFileSync(0,'utf8'));
    Object.assign(grid,{tagName:'DIV',contains:()=>false,querySelectorAll:()=>[]});
    get('story-hour').value='167';
    document.createElement=tag=>Object.assign(new E(tag),{dataset:{}});
+   document.createElementNS=(namespaceURI,tag)=>Object.assign(new E(tag),{namespaceURI});
    document.dispatchEvent=event=>listeners[event.type]?.(event);
    const requests=[];
    vm.runInNewContext(stories,{
@@ -116,6 +117,12 @@ const {code,stories}=JSON.parse(fs.readFileSync(0,'utf8'));
    });
    await settle();
    assert.deepEqual(requests,['/api/intelligence?view=stories']);
+   const windows=get('story-windows').children;
+   assert.equal(windows.length,7);
+   for(const tile of windows){
+     const chart=tile.children.find(child=>child.tagName==='svg');
+     assert.equal(chart?.namespaceURI,'http://www.w3.org/2000/svg');
+   }
    assert.match(get('week-stories').textContent,/INTEL sample/);
    get('story-hour').value='166';get('story-hour').events.input();
    assert.match(get('week-stories').textContent,/No current story sample/);
