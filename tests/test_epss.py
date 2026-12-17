@@ -216,6 +216,14 @@ def test_a_verified_edition_is_parsed_once_and_a_changed_file_is_not_answered_fr
     for _ in range(3):
         assert epss.lookup(['CVE-2024-3400'], folder=tmp_path, now=NOW)['scores'][0]['epss'] == 0.943
     assert len(parsed) == 1
+    # A description edited after a warm read is still checked against the file.
+    meta = tmp_path / 'edition.json'
+    original = meta.read_text()
+    meta.write_text(original.replace('"score_date": "2026-12-16"', '"score_date": "2026-12-17"'))
+    with pytest.raises(epss.EpssError, match='do not match their description'):
+        epss.lookup(['CVE-2024-3400'], folder=tmp_path, now=NOW)
+    meta.write_text(original)
+    assert len(parsed) == 1
     kept.write_bytes(gzip.compress(scores(ROWS.replace('0.94300', '0.10000'))))
     with pytest.raises(epss.EpssError, match='recorded SHA-256'):
         epss.lookup(['CVE-2024-3400'], folder=tmp_path, now=NOW)
@@ -226,6 +234,6 @@ def test_the_library_projects_scores_without_local_paths(tmp_path, monkeypatch):
     monkeypatch.setattr(epss, 'DEFAULT_FOLDER', str(tmp_path / 'kept'))
     epss.keep(scores(), origin=dict(kind='file', name='private-name.csv'), now=NOW)
     value = KnowledgeLibrary.epss_scores(None, ['CVE-2024-3400', 'CVE-2099-0001'])
-    assert set(value['edition']) == {'model_version', 'score_date', 'rows', 'attribution'}
+    assert set(value['edition']) == {'model_version', 'score_date', 'rows', 'attribution', 'sha256'}
     assert [r['cve'] for r in value['scores']] == ['CVE-2024-3400', 'CVE-2099-0001']
     assert 'private-name' not in json.dumps(value) and str(tmp_path) not in json.dumps(value)

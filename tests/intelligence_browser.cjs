@@ -56,7 +56,8 @@ process.stdin.on('end', async () => {
     const base={type:'USN',is_hidden:false,published:'2026-12-14T12:30:00',release_packages:{noble:[entry]}};
     const a='CVE-2026-0001',b='CVE-2026-0002',c='CVE-2026-12345678';
     const page={notices:[{...base,id:'USN-1-1',cves_ids:[a,b]},{...base,id:'USN-2-1',cves_ids:[c]},{...base,id:'USN-3-1',cves_ids:[]}]};
-    const edition={model_version:'v2026.06.15',score_date:'2026-12-16',rows:3,attribution:'EPSS scores from FIRST (https://www.first.org/epss/)'};
+    const edition={model_version:'v2026.06.15',score_date:'2026-12-16',rows:3,sha256:'a'.repeat(64),attribution:'EPSS scores from FIRST (https://www.first.org/epss/)'};
+    const order=()=>list.children.map(card=>card.children[0].textContent.slice(0,7));
     const answer=(ids,rows,extra={})=>({edition,scores:ids.map(id=>rows[id]||{cve:id,epss:null,percentile:null}),gaps:[],...extra});
     const rows={[a]:{cve:a,epss:0.012,percentile:0.81},[c]:{cve:c,epss:0.9,percentile:0.995}};
     const click=async value=>{
@@ -73,16 +74,20 @@ process.stdin.on('end', async () => {
     assert.equal(rank.disabled,false);
     await click(ids=>response(answer(ids,rows)));
     assert.deepEqual(list.children.map(card=>card.children[0].textContent.slice(0,7)),['USN-2-1','USN-1-1','USN-3-1']);
-    assert.match(list.children[0].textContent,/EPSS highest · CVE-2026-12345678 90% \(99th percentile\)/);
-    assert.match(list.children[1].textContent,/EPSS highest · CVE-2026-0001 1\.2% \(81th percentile\)/);
+    assert.match(list.children[0].textContent,/EPSS highest · CVE-2026-12345678 90% \(percentile 99\)/);
+    assert.match(list.children[1].textContent,/EPSS highest · CVE-2026-0001 1\.2% \(percentile 81\)/);
     assert.match(coverage.textContent,/ranked by their highest EPSS score · 2 of 3 distinct CVE IDs scored · EPSS 2026-12-16 · model v2026\.06\.15 · EPSS scores from FIRST.*Local exposure unknown/);
     // KEV comparison must not wipe the ranking; a new file must.
     await click(ids=>response(answer(ids,rows,{gaps:['the kept scores are from 2026-12-01, 16 days ago: scores change daily']})));
     assert.match(coverage.textContent,/16 days ago/);
+    assert.deepEqual(order(),['USN-2-1','USN-1-1','USN-3-1']);
     await click(()=>response({error:'No verified local EPSS edition. Run megalodon epss update or megalodon epss import FILE.'},false));
     assert.match(coverage.textContent,/No verified local EPSS edition\. Run megalodon epss update/);
+    // A failed rerank leaves no earlier score or ranked order behind.
+    assert.doesNotMatch(list.textContent,/EPSS highest/);
+    assert.deepEqual(order(),['USN-1-1','USN-2-1','USN-3-1']);
     for(const bad of [ids=>answer(ids,{...rows,[a]:{cve:a,epss:1.5,percentile:0.5}}),ids=>answer(ids.slice(1),rows),
-                      ids=>({...answer(ids,rows),edition:{...edition,score_date:'yesterday'}}),ids=>answer(ids,{[a]:{cve:'CVE-2026-9999',epss:0.1,percentile:0.1}})]){
+                      ids=>({...answer(ids,rows),edition:{...edition,score_date:'yesterday'}}),ids=>({...answer(ids,rows),edition:{...edition,sha256:'x'}}),ids=>answer(ids,{[a]:{cve:'CVE-2026-9999',epss:0.1,percentile:0.1}})]){
       await click(ids=>response(bad(ids)));
       assert.match(coverage.textContent,/could not be verified/);
     }
@@ -106,6 +111,15 @@ process.stdin.on('end', async () => {
     await batches;
     assert.match(coverage.textContent,/0 of 60 distinct CVE IDs scored/);
     assert.match(list.textContent,/No CVE ID in this notice is scored/);
+    // A different import between batches, even with the same date and model, refuses the whole ranking.
+    const swapped=rank.events.click();
+    reads.at(-1).resolve(response(answer(reads.at(-1).path.split('ids=')[1].split(','),{})));
+    await settle();await settle();
+    const other=reads.at(-1);
+    other.resolve(response({...answer(other.path.split('ids=')[1].split(','),{}),edition:{...edition,sha256:'b'.repeat(64)}}));
+    await swapped;
+    assert.match(coverage.textContent,/could not be verified/);
+    assert.doesNotMatch(list.textContent,/EPSS highest|No CVE ID in this notice is scored/);
     return;
   }
   if (scenario === 'supplier' || scenario === 'supplier-kev') {

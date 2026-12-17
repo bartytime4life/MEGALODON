@@ -111,6 +111,26 @@ INTRUSION_HTML = '''
  <label>Observation on this page<select id="ids-case"></select></label></header>
  <p id="ids-status" role="status"></p>
  ''' + _impact_preview() + '''
+ <details id="ids-workspace">
+  <summary>Synthetic replay · Temporary workspace share</summary>
+  <p>Training example only · Independent of your selected observation. No model or host action runs.</p>
+  <ol>
+   <li><b>−6 s</b> Child process started</li>
+   <li><b>0 s</b> AI workspace shared on all interfaces · ELEVATED</li>
+   <li><b>+9 s</b> Workspace root changed</li>
+   <li><b>+24 s</b> Listener closed · CLOSED</li>
+  </ol>
+  <details><summary>Review 3 simulated AI decisions</summary>
+   <p><b>0 s · DENY</b> No owner binding recorded. No request sent.</p>
+   <p><b>+9 s · ERROR</b> Request sent. Whether a response arrived is unknown.</p>
+   <p><b>+24 s · ABSTAIN</b> No approved material. No request sent.</p>
+  </details>
+  <details><summary>What remains unknown?</summary>
+   <p>One duplicate observation collapsed. One observation excluded after closure.
+   The receipts provide no independent corroboration. Network reach, disclosure and AI involvement remain unknown.
+   Closure does not establish who changed the workspace or why.</p>
+  </details>
+ </details>
  <div id="ids-display" hidden>
  <div class="ids-stage">
  <svg viewBox="0 0 800 236" aria-hidden="true" focusable="false">
@@ -150,6 +170,12 @@ INTRUSION_HTML = '''
 '''
 
 INTRUSION_CSS = '''
+#ids-workspace{margin:0 16px 14px;padding:0 14px;background:#102438;border:1px solid #36596c;border-radius:8px;overflow-wrap:anywhere;color:#deecfa}
+#ids-workspace summary{display:list-item;cursor:pointer;padding:12px 0;color:#99eee3;font-weight:600}
+#ids-workspace ol{list-style:none;padding:0 0 0 12px;border-left:2px solid #548aa9}
+#ids-workspace li{padding:6px 0}
+#ids-workspace b{display:inline-block;min-width:5em;color:#ffd18b}
+#ids-workspace details{border-top:1px solid #36596c}
 #ids-impact{margin:0 16px 14px;background:#102438;border:1px solid #36596c;border-radius:8px;padding:0 14px}
 #ids-impact summary{display:list-item;cursor:pointer;padding:13px 0;color:#99eee3;font-weight:600;line-height:1.5}
 #ids-impact p,#ids-impact li{color:#c3d9e5;line-height:1.55;font-size:.92rem;margin:6px 0 12px}
