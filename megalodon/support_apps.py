@@ -16,7 +16,7 @@ from threading import Lock
 from time import monotonic
 from typing import Any, Callable
 
-from . import execution_boundary
+from . import execution_boundary, ubuntu_update
 from .capabilities import runtime_platform
 
 
@@ -89,33 +89,41 @@ class SupportAppLauncher:
                 "available": reason is None,
                 "reason": reason or "available",
             })
-        return {"schema": SCHEMA, "apps": apps}
+        return {"schema": SCHEMA, "apps": apps,
+                "ubuntu_update": desktop_reason is None and ubuntu_update.launch_command() is not None}
 
     def launch(self, app_id: str) -> dict[str, Any]:
         execution_boundary.require_effects_allowed()
-        app = _APPS_BY_ID.get(app_id)
-        if app is None:
-            raise SupportAppUnavailable
         if _desktop_reason() is not None:
             raise SupportAppUnavailable
-        executable = self._which(app.executable)
+        if app_id == "ubuntu_update":
+            command = ubuntu_update.launch_command()
+            if not command:
+                raise SupportAppUnavailable
+        else:
+            app = _APPS_BY_ID.get(app_id)
+            if app is None:
+                raise SupportAppUnavailable
+            executable = self._which(app.executable)
+            execution_boundary.require_effects_allowed()
+            if not executable or not os.path.isabs(executable):
+                raise SupportAppUnavailable
+            command = [executable]
         execution_boundary.require_effects_allowed()
-        if not executable or not os.path.isabs(executable):
-            raise SupportAppUnavailable
         now = monotonic()
         with self._lock:
-            last_launch = self._last_launch.get(app.id)
+            last_launch = self._last_launch.get(app_id)
             if last_launch is not None and now - last_launch < _COOLDOWN_SECONDS:
                 raise SupportAppBusy
-            self._last_launch[app.id] = now
+            self._last_launch[app_id] = now
         execution_boundary.require_effects_allowed()
         try:
-            self._runner([executable], stdin=subprocess.DEVNULL,
+            self._runner(command, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          close_fds=True, start_new_session=True)
         except (OSError, ValueError):
             with self._lock:
-                self._last_launch.pop(app.id, None)
+                self._last_launch.pop(app_id, None)
             raise SupportAppLaunchFailed from None
-        return {"app": app.id, "state": "launch_requested",
+        return {"app": app_id, "state": "launch_requested",
                 "window_verified": False}

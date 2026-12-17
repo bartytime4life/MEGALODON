@@ -96,8 +96,11 @@ interface becomes available after the local server starts.
 
 ### Update or uninstall MEGALODON itself
 
-Open **Setup → Overview → Software maintenance**. Choose
-**Update MEGALODON** to open the [update guide](updating.md), or
+On an installed Ubuntu desktop, choose [**Setup → Overview → Update center → Update MEGALODON**](updating.md#ubuntu-update-center).
+The terminal shows the release and asks for your choices. Enter a system password only at the sudo prompt there.
+
+For instructions on any platform, open **Setup → Overview → Software maintenance**. Choose
+**Update MEGALODON guide** to open the [update guide](updating.md), or
 **Uninstall MEGALODON** to open the [removal guide](../UNINSTALL.md).
 Both links open the instructions matching the server's operating system in a
 new tab. They start a documented review, not an automatic install or removal.

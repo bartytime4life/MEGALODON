@@ -155,6 +155,16 @@ not substitutes for authentication. Repeated JSON keys, untyped/unknown tools or
 bodies and ambiguous or overlong lengths fail closed. Default HUD observations
 and guides still work without a token.
 
+The Ubuntu update button uses the same token and exact-origin support-app
+gate to request a fixed GNOME Terminal invocation of the installed manager.
+The launch has no update authority. No command arguments, revision, password
+or terminal output cross that route. In the terminal the operator can choose
+system-wide APT maintenance with sudo. The package preview is advisory and
+can differ from APT's final transaction. Reject unexpected changes there.
+Package upgrades can restart services and are outside desktop rollback.
+The assistant expires sudo authorization before the ordinary-user build.
+Optional model pulls require separate confirmation and can replace weights.
+
 Authorized recipes can install Python/Ubuntu packages, download the example
 Qwen model, or start fixed existing systemd units. System package/service steps
 use the OS `pkexec` prompt; package installation can itself start services. These

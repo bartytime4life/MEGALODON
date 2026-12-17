@@ -14,7 +14,8 @@ The app you open, a checkout you develop in, and a scheduled job can each run a 
 | --- | --- |
 | Linux desktop application | [Identify the installed copy](#first-identify-your-linux-installation-no-changes), then [update the desktop](#linux-application-only) |
 | Windows or macOS core evaluation | Prepare a fresh checkout and environment using the [Windows](#windows-core-evaluation) or [macOS](#macos-core-evaluation) instructions |
-| Browser HUD | **Setup → Overview → Software maintenance → Update MEGALODON** opens the guide for the OS running the HUD |
+| Installed Ubuntu desktop | [Setup → Overview → Update center → Update MEGALODON](#ubuntu-update-center) |
+| Browser HUD | **Setup → Overview → Software maintenance → Update MEGALODON guide** opens the guide for the OS running the HUD |
 | Multiple working copies or scheduled jobs | Check the source and interpreter for each one before using the broader updater described below |
 
 ### Linux desktop maintenance at a glance
@@ -88,6 +89,31 @@ it is not a Git commit attestation or proof that a running HUD has reloaded.
 
 If identity remains unclear, stop and retain the diagnostic output for support.
 Do not remove existing copies, settings, evidence or models to resolve uncertainty.
+
+### Ubuntu update center
+
+Save active work. Open **Setup → Overview → Update center → Update MEGALODON**.
+The four cards show the plan. Follow progress in the local terminal, which can stay open while the managed HUD restarts.
+A launch request alone confirms neither a window nor a successful update.
+
+The button needs the installed Ubuntu release, GNOME Terminal, an active graphical session and an authorized local tool session.
+For another terminal, run this from any directory as the desktop owner.
+
+```bash
+"$HOME/.local/bin/megalodon-manage" maintenance ubuntu
+```
+
+If the installed manager lacks `ubuntu`, use [Linux application only](#linux-application-only) first.
+Never start the manager as root or put an Ubuntu password into a HUD field.
+
+1. **Choose scope.** Press **A** for the application alone or **Y** to include system packages and checks. Enter alone cancels. Both routes check GitHub first. Review the exact revision and test links and press **Y** to approve an offered build. Failed or pending CI stops the sequence. When there is no newer offer, the full route can still update packages and run checks.
+2. **Review Ubuntu packages.** In full mode, sudo may ask for your password in the terminal. APT refreshes indexes, simulates a no-removal upgrade and stops on an unrecognized plan or recognized container or Open WebUI package changes. Check APT’s actual list before proceeding. Cancel if it differs or includes Docker or Open WebUI. APT can restart services. Choose **A** whenever uninterrupted service matters. The assistant checks package consistency and expires cached sudo access before building the app.
+3. **Verify the desktop.** The existing manager checks the selected installation under its maintenance lock, stages the approved revision and checks status after the update. A later failure cannot undo earlier Ubuntu upgrades. If interrupted, check the selected release before retrying.
+4. **Check local AI and tools.** Full mode reports executable presence, disk space, GPU memory, the reboot marker and local Ollama version, installed models and loaded models. Only APT-managed software participates in the system upgrade. For an independently installed Ollama runtime, [review the publisher instructions](https://docs.ollama.com/linux) separately. The assistant does not pipe a downloaded installer into a shell, manage containers or reboot.
+
+Model downloads are a separate **Y** choice, limited to already listed `qwen3:8b`, `qwen3.8:latest` and `qwen3-embedding:0.6b`.
+Press **Enter** to preserve your model versions. Refreshing can replace weights and invalidate previous qualification results.
+The custom `qwen-local-fast:16k` tag is excluded. A listed model does not prove in-app inference.
 
 ### Linux application only
 
