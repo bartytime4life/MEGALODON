@@ -54,10 +54,9 @@ Do not rewrite either answer after seeing the results.
 ## Method
 
 - One 32 GB M4 MacBook Air on AC power at launch, Ollama 0.40.19,
-  `barta-m4-mlx:latest`, Qwen3.8 NVFP4 DFlash2, MLX runner.
-  Local profile digest
-  `7a0875101c95f38d82eac4593bd4a36f0def97a8ae1a21cc66c41b530b0ac221`.
-  The digest identifies the local profile. It does not qualify a release.
+  Qwen3.8 NVFP4 DFlash2, MLX runner. The December 17, 2026 public edit
+  omits the local alias and profile digest. No trials were repeated or
+  reclassified. This experiment does not qualify a release.
 - [Generator](build_cases.py) seed 20261213. The [frozen questions](cases.json)
   contain ten variants of each of ten templates in shuffled order. The
   questions were new to this experiment. They share task types with previous

@@ -2,25 +2,24 @@
 
 Status at `main@0430df5b9dd07599ef0bd5b7f5c21f0c70102305` (2026-09-28):
 **UNBOUND / OWNER_MODEL_BINDING_NOT_RECORDED**. This packet nominates one
-historically observed, already-local candidate for a future owner decision;
-it does not record that decision. The canonical
+repository candidate for a future owner decision. The canonical
 [`qwen.unbound.json`](../config/model-bindings/qwen.unbound.json) stays unchanged.
 No model or host was inspected or operated for this packet.
 
 ## Candidate and evidence limits
 
-The [2026-09-21 host observation](ai-host-observation-2026-09-21.md) recorded
-the installed tag `qwen2.5:7b-instruct-fp16`, local manifest digest
-`59805ce4a4046be2d8f63231a78daacd2e66f5dccf1a64d0d138ebeeb26ff16c`,
-and the active `/usr/local/bin/ollama` reporting version `0.24.0`. A disabled
-Snap Ollama `0.32.14` was also present. These are dated observations, not
-fresh byte measurements, an owner selection, or provenance verification.
-The observed wildcard listener and absent effective egress/resource controls
-are containment failures for a future provider acceptance claim. The
+The [September observation](ai-host-observation-2026-09-21.md) failed the
+loopback requirement and did not establish effective egress or resource
+limits. The serving binary's origin remained unresolved. The December 17,
+2026 privacy edit omits local inventory and preserves those findings.
+
+The [binding plan](qwen-provider-binding-plan.md#proposed-identity-chain)
+records the repository candidate and comparison pin. Neither proves
+current installation, publisher identity or owner selection. The
 [`bound.example.json`](../tests/fixtures/local_model_binding/bound.example.json)
 uses synthetic identifiers and hashes and must never be promoted to a binding.
-The proposed `local:qwen-2.5-7b-instruct-fp16-v1` is a *logical alias proposal*;
-the observed tag is not an alias-resolution receipt. The disabled default in
+The logical alias `local:qwen-2.5-7b-instruct-fp16-v1` remains a proposal.
+A configured tag cannot establish alias resolution. The disabled default in
 [`settings.toml`](../config/settings.toml) also does not constitute approval.
 
 The narrow eventual target is only `local-model-anomaly-advisory-v1` with the
@@ -33,10 +32,10 @@ No alias creation or model operation follows from recording this target.
 
 | Binding field | Current evidence | Still required before BOUND |
 | --- | --- | --- |
-| `logical_alias`, `artifact.installed_tag` | Proposed alias and historically observed exact FP16 tag above | Owner selects this one local artifact and records exact alias-to-tag/component resolution. No mutable `:latest`. |
-| `provider.version`, `executable_sha256`, `provenance_ref` | Historical active version `0.24.0` and path only | Current executable SHA-256, serving-process/build identity, installer/source provenance; distinguish disabled Snap. |
-| `artifact.manifest_sha256`, `model_weight_sha256`, `components`, `provenance_ref`, `license_refs` | Historical manifest digest only | Rehash actual local manifest bytes; define and hash the weight bytes, every referenced component with size/role, publisher/source/revision and license/notice evidence. Do not copy the manifest digest into a weight field. |
-| `host_profile` | Historical Ubuntu 24.04.5, x86_64 and announced CUDA 13.0/RTX 5080 | Exact named execution profile, backend/driver/runtime and effective configuration digest on the candidate host; historical GPU visibility does not prove use. |
+| `logical_alias`, `artifact.installed_tag` | Proposed alias and repository FP16 candidate | Owner selects one local artifact and records exact alias-to-tag/component resolution. No mutable `:latest`. |
+| `provider.version`, `executable_sha256`, `provenance_ref` | Serving build unverified | Current executable SHA-256, serving-process/build identity and installer/source provenance. Distinguish inactive installations. |
+| `artifact.manifest_sha256`, `model_weight_sha256`, `components`, `provenance_ref`, `license_refs` | Repository comparison pin only | Rehash actual local manifest bytes. Define and hash the weight bytes and each referenced component with size, role, source, revision and license evidence. Never copy a manifest digest into a weight field. |
+| `host_profile` | Historical driver visibility only | Exact execution profile, backend, driver, runtime and effective configuration digest on the candidate host. GPU use requires its own evidence. |
 | `registry.registry_id`, `fingerprint_sha256` | Proposed single-entry `qwen-anomaly-registry-v1`, no owner-pinned fingerprint | Closed one-entry registry with exact alias/artifact/limits, empty tools, canonical SHA-256 and independently retained pin; match request and containment receipts. The checked-in example registry is synthetic. |
 | `operator_decision` | `NOT_RECORDED` | Owner's explicit selection of the completed identity chain, named actor/time and authenticated evidence references. A nomination or document merge is insufficient. |
 
@@ -140,6 +139,6 @@ artifact, provider, effective configuration and results, followed by a
 separate owner acceptance decision. Release, deployment, Site publication,
 host changes, model operation and detector/action authority remain separate.
 
-**Owner decision pending:** select the one already-local candidate (or decline
+**Owner decision pending:** select the nominated candidate (or decline
 it) only after the missing exact values and authenticated references above are
 available. Until then the canonical record remains `UNBOUND`.

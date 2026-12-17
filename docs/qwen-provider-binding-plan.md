@@ -16,33 +16,28 @@ must be compared explicitly rather than inheriting this snapshot's identity.
 The source evidence is the [dated operator-host observation](ai-host-observation-2026-09-21.md),
 [disabled AI configuration](../config/settings.toml), [separate AI control-plane contract](ai-control-plane.md),
 and [canonical inert companion guidance](../megalodon/dashboard_tool_assets.py).
-The host observation is historical; this plan performs no fresh host inspection.
+The December 17, 2026 privacy edit omits local inventory and installation
+details. No host inspection or qualification was repeated.
 
 | Candidate | Repository evidence | Proposed disposition |
 | --- | --- | --- |
-| `qwen2.5:7b-instruct-fp16` | Recorded installed tag and disabled control-plane default; local manifest recorded below | Sole first qualification candidate; minimize departure from the recorded installation, not a claim of superior security or quality |
-| `qwen3.6:35b` | Recorded installed tag, but not the selected disabled default | Defer; different bytes and runtime profile require separate binding and review |
-| `qwen3.6:latest` | Resolved to the same manifest as `qwen3.6:35b` in that one snapshot | Exclude as a binding target; no implicit tracking of a mutable latest tag |
+| `qwen2.5:7b-instruct-fp16` | Disabled control-plane default | Sole first qualification candidate. No comparative security or quality claim. |
+| Alternate model | A versioned tag and a mutable tag resolved to the same manifest in one snapshot | Defer the separate runtime profile. Exclude mutable tags from binding even when they once matched. |
 | `qwen2.5:7b` | Explicit example tag in the companion guidance | Example only; do not substitute it for the FP16 candidate or execute its download command to satisfy #261 |
 
-The recorded Qwen 3.6 manifest is
-`07d35212591fc27746f0a317c975a6d68754fb38e9053d82e25f06057af28522`.
-These observations are not a qualified-model compatibility matrix, current
-catalog metadata, artifact provenance, or a reason to pull a new model.
-
-The same host record identifies active `/usr/local/bin/ollama` version `0.24.0`
-and a separate, disabled Snap Ollama `0.32.14`. The active binary's installer
-provenance was not established. Qualify one exact executable/build; do not
-silently exchange these installations or infer compatibility from a version.
+The observation distinguished an active installation from an inactive one.
+The active binary's installer provenance was unresolved. Qualify one exact
+executable and build. Never infer compatibility from a version or treat
+this comparison as authority to pull a model.
 
 ## Proposed identity chain
 
-Proposed logical contract alias: `local:qwen-2.5-7b-instruct-fp16-v1`.
-Recorded installed Ollama tag: `qwen2.5:7b-instruct-fp16`.
-Recorded local manifest SHA-256:
+The proposed logical alias is `local:qwen-2.5-7b-instruct-fp16-v1`.
+The repository candidate tag is `qwen2.5:7b-instruct-fp16`.
+The repository manifest comparison pin is the SHA-256 value
 `59805ce4a4046be2d8f63231a78daacd2e66f5dccf1a64d0d138ebeeb26ff16c`.
 
-These are three different identity fields. The observed manifest digest is
+These are three different identity fields. The manifest digest is
 not automatically the model-weight digest, publisher authentication, or an
 attestation of bytes loaded in memory. The [containment schema](../contracts/local-model-containment/v1/schema.json)
 requires a `local:qwen-*` alias; the installed tag does not satisfy that field.
@@ -106,9 +101,9 @@ alias creation, package/model acquisition, persistence, service configuration,
 firewall changes, GPU changes and network allowances are separate choices.
 No command for performing any of them is included or authorized here.
 
-The historical host snapshot recorded a wildcard listener and missing effective
-egress/resource controls. A later receipt must observe the actual successor
-configuration rather than rewriting that record. The [hardening recipes](qwen-provider-hardening.md)
+The historical observation failed the loopback requirement and did not establish
+effective egress or resource controls. A later receipt must document the actual
+successor configuration. The [hardening recipes](qwen-provider-hardening.md)
 are guidance, not exercised acceptance: the rootless container example does not
 establish no-egress or separation from the invoking host identity.
 
