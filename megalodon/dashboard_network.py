@@ -160,9 +160,31 @@ function visible(){return !document.hidden&&(!(el('workspace-live')?.hidden)||!(
 function paused(){return typeof state!=='undefined'&&state.paused;}
 function motion(){panel.classList.toggle('motion-paused',document.hidden||Boolean(el('workspace-live')?.hidden)||!net.intersecting||paused());}
 function schedule(){clearTimeout(net.timer);net.timer=null;if(!visible()||paused())return;net.timer=setTimeout(()=>{motion();if(net.value&&Date.now()-net.receivedAt>15000){panel.classList.add('snapshot-stale');el('network-state').textContent='Previous observations';el('network-state').dataset.state='stale';selection();}refresh();},5000);}
+function firstReadUnavailable(){
+ el('network-observed').textContent='Local snapshot unavailable. Refresh to try again.';
+ el('network-computer-note').textContent='This computer’s addresses are unavailable.';
+ el('network-computer-addresses').hidden=true;
+ el('network-router-note').textContent='Router information is unavailable.';
+ el('network-total').textContent='Count unavailable';
+ el('network-directory').replaceChildren(node('p','Device observations could not be loaded. Refresh to try again.','network-empty'));
+ const row=node('tr'),cell=node('td','Local observations unavailable.');
+ cell.colSpan=3;row.append(cell);el('network-rows').replaceChildren(row);
+ for(const id of ['network-visibility','network-discovery-status'])el(id).textContent='Discovery status unavailable.';
+ el('network-available').textContent='Interface choices unavailable.';
+ el('network-scope-summary').textContent='Saved scopes unavailable.';
+ el('network-setup-status').textContent='Network setup is unavailable until the local API responds.';
+ for(const id of ['network-enabled','network-scopes','network-save'])el(id).disabled=true;
+}
 async function refresh(){
  motion();if(net.pending||net.posted||!visible()||paused()){schedule();return;}net.pending=true;const revision=net.revision;net.controller=new AbortController();const timeout=setTimeout(()=>net.controller?.abort(),5000);
- try{const path=`/api/network?offset=${net.offset}&limit=${net.limit}&query=${encodeURIComponent(net.query)}&group=${encodeURIComponent(net.group)}&view=${net.view}`;const value=await request(path,{signal:net.controller.signal});if(revision!==net.revision||!visible()||paused())return;render(value);}catch(_){if(revision===net.revision){panel.classList.add('snapshot-stale');el('network-state').textContent=net.value?'Previous observations':'Unavailable';el('network-state').dataset.state='stale';el('network-observed').textContent='Refresh unavailable. Previous observations remain visible.';selection();if(!net.value){el('network-setup-status').textContent='Network setup is unavailable until the local API responds.';el('network-directory').replaceChildren(node('p','Device observations could not be loaded. Refresh to try again.','network-empty'));}}}finally{clearTimeout(timeout);net.pending=false;net.controller=null;if(revision!==net.revision)setTimeout(refresh,0);else schedule();}
+ try{const path=`/api/network?offset=${net.offset}&limit=${net.limit}&query=${encodeURIComponent(net.query)}&group=${encodeURIComponent(net.group)}&view=${net.view}`;const value=await request(path,{signal:net.controller.signal});if(revision!==net.revision||!visible()||paused())return;render(value);}catch(_){
+  if(revision===net.revision){
+   panel.classList.add('snapshot-stale');el('network-state').textContent=net.value?'Previous observations':'Unavailable';el('network-state').dataset.state='stale';
+   if(net.value)el('network-observed').textContent='Refresh unavailable. Previous observations remain visible.';
+   else firstReadUnavailable();
+   selection();
+  }
+ }finally{clearTimeout(timeout);net.pending=false;net.controller=null;if(revision!==net.revision)setTimeout(refresh,0);else schedule();}
 }
 function change(){net.revision++;net.controller?.abort();net.offset=0;setTimeout(refresh,0);}
 for(const id of ['network-enabled','network-scopes'])el(id).addEventListener('input',()=>{net.dirty=true;net.posted=false;scopeControls();});

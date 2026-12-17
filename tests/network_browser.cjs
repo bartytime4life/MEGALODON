@@ -8,7 +8,20 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
  const context={localHudLaunch:{},document,window,state:{paused:false},Date:Clock,TextDecoder,TextEncoder,Uint8Array,AbortController,AbortSignal,setTimeout(fn,ms){const id=++serial;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),fetch:async(path,opts)=>{requests.push({path,opts});if(held)await held;if(failure)throw Error('private detail');const data=path.startsWith('/api/network/history')?{schema:'megalodon-device-history-v1',records:[{observed_at:fixture.observed_at,node:fixture.nodes[2]}],gaps:[],next_cursor:null}:payload;const bytes=new TextEncoder().encode(JSON.stringify(data));let done=false;return {ok:true,body:{getReader:()=>({read:async()=>done?{done:true}:(done=true,{done:false,value:bytes}),cancel:async()=>{}})}};}};
  const settle=()=>new Promise(r=>setImmediate(r)),all=n=>[n,...n.children.flatMap(all)],text=n=>n.textContent+n.children.map(text).join(' '),click=async id=>{get(id).events.click();await settle();await settle();},poll=async()=>{const timer=[...timers].find(([,v])=>v.ms===5000);assert.ok(timer);timers.delete(timer[0]);await timer[1].fn();await settle();await settle();},flushTimer=async ms=>{const timer=[...timers].find(([,v])=>v.ms===ms);assert.ok(timer);timers.delete(timer[0]);await timer[1].fn();await settle();await settle();};
  const directory=()=>all(get('network-directory')).filter(n=>n.dataset.networkSurface==='directory'),byId=id=>directory().find(n=>n.dataset.networkNode===id);
- vm.runInNewContext(code,context);await settle();await settle();assert.equal(requests.length,1);assert.equal(requests[0].opts.headers['X-Megalodon-Check'],'1');assert.equal(get('network-save').disabled,false);assert.equal(get('network-enabled').checked,false);assert.equal(requests.filter(r=>r.opts.method==='POST').length,0);
+ // The initial read can fail before there is any retained snapshot.
+ failure=true;vm.runInNewContext(code,context);await settle();await settle();
+ assert.equal(requests.length,1);
+ for(const id of ['network-computer-note','network-router-note','network-total','network-visibility',
+     'network-available','network-scope-summary','network-discovery-status','network-observed','network-rows']){
+   assert.match(text(get(id)),/unavailable/i,id+' shows a terminal state on first failure');
+ }
+ assert.equal(get('network-computer-addresses').hidden,true);
+ for(const id of ['network-enabled','network-scopes','network-save'])assert.equal(get(id).disabled,true);
+ failure=false;await click('network-refresh');assert.equal(requests.length,2);
+ assert.equal(get('network-computer-addresses').hidden,false);
+ assert.match(get('network-computer-note').textContent,/1 returned address/);
+ assert.equal(get('network-scopes').disabled,false);
+ assert.equal(requests[0].opts.headers['X-Megalodon-Check'],'1');assert.equal(get('network-save').disabled,false);assert.equal(get('network-enabled').checked,false);assert.equal(requests.filter(r=>r.opts.method==='POST').length,0);
  assert.equal(directory().length,2,'this computer does not repeat in the device directory');assert.equal(get('network-computer-list').children.length,1);assert.equal(get('network-selection-content').hidden,true);assert.match(text(get('network-directory')),/Traffic seen/);assert.match(text(get('network-directory')),/Found, traffic not visible/);assert.equal(all(get('network-directory')).filter(n=>n.tag==='svg'||n.tag==='path').length,0,'overview is a directory, not a tangled diagram');
  // Selecting a discovery-only address stays inline, requests nothing, and does not invent traffic.
  const beforeSelection=requests.length;byId('discovered').events.click();assert.equal(selected,null,'ordinary selection never opens the distant inspector');assert.equal(requests.length,beforeSelection);assert.equal(get('network-selected-title').textContent,'Unnamed device');assert.equal(get('network-selected-address').textContent,'192.168.2.30');assert.equal(get('network-selected-traffic').hidden,true);assert.match(get('network-selected-summary').textContent,/cannot see its traffic/);assert.match(get('network-selected-summary').textContent,/does not mean it is offline/);assert.equal(get('network-counterpart-list').children.length,0,'discovery paths are not observed exchanges');
