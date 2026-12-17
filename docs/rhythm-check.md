@@ -31,6 +31,12 @@ for days is sent once. A run whose alert could not be sent exits 2, and its
 findings count as new again next time. A check of `--input` files or at
 another `--as-of` time is not kept and alerts every finding.
 
+The local HUD shows the same kept results on the **Findings** page, in the
+**Host checks** panel (`GET /api/host-checks`), beside every other scheduled
+check: status, last run, and the first three findings of each check with the
+command that shows the rest. The panel is read-only and refreshes at most
+every two minutes.
+
 Without `--expected`, the check reads `~/.config/megalodon/expected-rhythms.txt`
 when that file exists.
 

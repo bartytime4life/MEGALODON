@@ -1,0 +1,142 @@
+"""The scheduled host checks, as `megalodon report` sees them, bounded for the HUD.
+
+`megalodon report` reads the kept result of every check (beacon rhythms, persistence, logins, clock,
+TPM and the rest) and says what each found, whether it ran, and what to type next. The HUD had no view of
+it. This module projects that report into a small, fixed-shape document the Findings workbench can show:
+a verdict, each check's status, and its first few findings with the command that shows the rest.
+
+Read-only. Nothing here runs a check, accepts a finding or changes a baseline; commands are text to copy.
+The report is built in one background thread at most once per TTL, so a slow systemd query never holds up
+an HTTP request.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+from datetime import datetime, timezone
+import re
+from threading import Lock, Thread
+import time
+
+SCHEMA = 'megalodon-host-checks-v1'
+TTL_SECONDS = 120
+MAX_CHECKS = 48
+MAX_FINDINGS = 3
+RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO')
+STATUSES = ('findings', 'error', 'never_run', 'watching', 'clean')
+VERDICTS = ('act', 'review', 'gaps', 'clear', 'elsewhere')
+_CONTROL = re.compile(r'[\x00-\x1f\x7f\u2028\u2029]')
+_NAME = re.compile(r'^[a-z][a-z0-9-]{0,31}$')
+_RULE = re.compile(r'^[A-Za-z0-9_.:-]{1,80}$')
+_STAMP = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
+
+
+def _text(value, limit):
+    """Display text on one line, cut to `limit` characters; None for anything else or nothing left."""
+    if not isinstance(value, str):
+        return None
+    value = _CONTROL.sub(' ', value).strip()
+    if not value:
+        return None
+    return value if len(value) <= limit else value[: limit - 1].rstrip() + '…'
+
+
+def _count(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+
+
+def _stamp(value):
+    return value if isinstance(value, str) and _STAMP.match(value) else None
+
+
+def _finding(item):
+    severity = item.get('severity') if item.get('severity') in RANK else 'INFO'
+    rule = item.get('rule_id') if isinstance(item.get('rule_id'), str) and _RULE.match(item['rule_id']) else 'FINDING'
+    choices = item.get('choices') if isinstance(item.get('choices'), list) else []
+    first = choices[0] if choices and isinstance(choices[0], dict) else {}
+    repeats = _count(item.get('repeats'))
+    return dict(rule_id=rule, severity=severity, where=_text(item.get('where'), 256),
+                detail=_text(item.get('detail'), 400), meaning=_text(item.get('meaning'), 300),
+                command=_text(first.get('command'), 300), repeats=repeats if repeats > 1 else 1)
+
+
+def _check(view):
+    status = view.get('status') if view.get('status') in STATUSES else 'error'
+    findings = [f for f in view.get('findings') or [] if isinstance(f, dict)]
+    if (status == 'findings') != bool(findings):
+        # The report lists findings exactly when a check's status says so; anything else is not trusted as either.
+        status, findings = 'error', []
+    severities = view.get('severities') if isinstance(view.get('severities'), dict) else {}
+    return dict(
+        check=view['check'], title=_text(view.get('title'), 80) or view['check'],
+        group=_text(view.get('group'), 80) or 'Other checks',
+        status=status, status_text=_text(view.get('status_text'), 400) or status.replace('_', ' '),
+        last_run=_stamp(view.get('last_run')), stale=view.get('stale') is True, live=view.get('live') is True,
+        finding_count=_count(view.get('finding_count')),
+        severities={level: _count(severities.get(level)) for level in RANK},
+        findings=[_finding(f) for f in findings[:MAX_FINDINGS]],
+        next=_text(view.get('next'), 300),
+    )
+
+
+def _order(check):
+    worst = next((i for i, level in enumerate(RANK) if check['severities'][level]), len(RANK))
+    return (STATUSES.index(check['status']) if check['status'] != 'findings' else -1, worst,
+            not check['stale'], check['title'])
+
+
+def project(report: dict, *, generated_at: str | None = None) -> dict:
+    """The HUD's bounded view of a `security_report.build()` result."""
+    views = [v for v in report.get('checks') or [] if isinstance(v, dict)
+             and isinstance(v.get('check'), str) and _NAME.match(v['check'])]
+    checks = sorted((_check(v) for v in views), key=_order)[:MAX_CHECKS]
+    counts = report.get('counts') if isinstance(report.get('counts'), dict) else {}
+    coverage = report.get('coverage') if isinstance(report.get('coverage'), dict) else {}
+    verdict = report.get('verdict') if report.get('verdict') in VERDICTS else 'gaps'
+    return dict(
+        schema=SCHEMA, state='ready', action_authority='none',
+        generated_at=_stamp(generated_at) or _stamp(report.get('generated_at'))
+        or datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+        verdict=verdict, headline=_text(report.get('headline'), 300) or 'Host check status.',
+        counts={level: _count(counts.get(level)) for level in RANK},
+        coverage={key: _count(coverage.get(key)) for key in ('checks', 'ran', 'never_run', 'errors', 'stale')},
+        checks=checks, more_checks=max(0, len(views) - len(checks)),
+        full_report='megalodon report',
+    )
+
+
+def _build():
+    from . import security_report
+    return project(security_report.build())
+
+
+class HostChecks:
+    """The last projected report, refreshed by one background thread at most once per `ttl` seconds."""
+
+    def __init__(self, build=_build, ttl: float = TTL_SECONDS, monotonic=time.monotonic):
+        self._build, self._ttl, self._monotonic = build, ttl, monotonic
+        self._lock = Lock()
+        self._value: dict | None = None
+        self._at: float | None = None
+        self._refreshing = False
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            stale = self._at is None or self._monotonic() - self._at >= self._ttl
+            if stale and not self._refreshing:
+                self._refreshing = True
+                Thread(target=self._refresh, daemon=True, name='megalodon-host-checks').start()
+            if self._value is None:
+                return dict(schema=SCHEMA, state='pending', action_authority='none')
+            return deepcopy(self._value)
+
+    def _refresh(self) -> None:
+        try:
+            value = self._build()
+        except (OSError, ValueError, TypeError, KeyError, RecursionError):
+            value = dict(schema=SCHEMA, state='unavailable', action_authority='none')
+        except BaseException:
+            with self._lock:
+                self._refreshing = False
+            raise
+        with self._lock:
+            self._value, self._at, self._refreshing = value, self._monotonic(), False
