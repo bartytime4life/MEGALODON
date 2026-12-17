@@ -218,6 +218,7 @@ def test_saving_a_role_writes_a_private_file_and_loads_nothing(manager, tmp_path
     assert manager._job['state'] == 'finished', manager._job['message']
     assert 'No model was loaded and no prompt was sent' in manager._job['message']
     assert 'Explain' in manager._job['message']
+    assert 'qwen3:4b' not in manager._job['message']
     path = role_file(tmp_path)
     assert path.stat().st_mode & 0o777 == 0o600
     assert json.loads(path.read_text()) == dict(schema='megalodon-model-roles-v1', roles={

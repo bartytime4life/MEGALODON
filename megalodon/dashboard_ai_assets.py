@@ -604,7 +604,7 @@ aiCheck.addEventListener('click', async () => {
     // Model drift is the operator's next step, so lead with it instead of the generic safety-check line.
     const summary = drift ? `${drift.text} (${value.error_code}).`
       : `${AI_STATE_TEXT[value.state] || `Unrecognized status (${value.state}).`}${aiErrorReason(value.error_code)}`;
-    aiSetStatus(`${summary} Model ${value.model || 'unknown'}. Inference verified: ${value.inference_verified === true ? 'yes' : 'no'}.`,
+    aiSetStatus(`${summary} Inference verified: ${value.inference_verified === true ? 'yes' : 'no'}.`,
       drift ? 'warn' : AI_STATE_TONE[value.state] || 'error', drift ? drift.badge : AI_STATE_BADGE[value.state] || 'Not ready');
     aiShowSetupLink(value.state === 'unbound' ? AI_BINDING_CODE : value.error_code);
   } catch (err) {

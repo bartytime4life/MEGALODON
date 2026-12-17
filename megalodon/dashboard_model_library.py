@@ -81,7 +81,8 @@ MODEL_LIBRARY_JS = r'''
     if(stores.dataset.catalog!==storeKey){const chosen=stores.value;stores.replaceChildren(...(v?.stores||[]).map(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.label;return o;}));stores.value=(v?.stores||[]).some(x=>x.id===chosen)?chosen:'user';stores.dataset.catalog=storeKey;}
     el('model-library-local').replaceChildren(...(v?.local_models||[]).map(x=>{const row=document.createElement('li'),m=state.payload?.model;
       const current=m?.model===x.model&&m?.selected_digest===x.manifest_sha256;
-      row.textContent=x.model+' · '+x.store_id+' · '+({verifying:'Checking existing files',files_verified:'Files verified at last check',failed:'Not verified',interrupted:'Interrupted · recheck required'}[x.state])+(current?'':' · Previous selection; recheck before use')+' · '+x.manifest_sha256.slice(0,12)+(x.error_code?' · '+x.error_code:'');return row;}));
+      const status=' · '+x.store_id+' · '+({verifying:'Checking existing files',files_verified:'Files verified at last check',failed:'Not verified',interrupted:'Interrupted · recheck required'}[x.state])+(current?'':' · Previous selection; recheck before use')+(x.error_code?' · '+x.error_code:'');
+      modelLabel(row,'Local model'+status,x.model+status+' · '+x.manifest_sha256.slice(0,12));return row;}));
     el('model-library-status').textContent=v?.message||'Staging status unavailable. Retry the Setup connection.';
     const active=v?.active,entry=catalog.find(x=>x.id===active?.catalog_id),progress=el('model-library-progress');
     progress.hidden=!active||!entry;progress.max=entry?.size_bytes||1;progress.value=active?.bytes_received||0;

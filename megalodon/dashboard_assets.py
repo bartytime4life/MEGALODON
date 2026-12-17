@@ -214,8 +214,10 @@ INDEX_HTML = """<!doctype html>
     </div>
     <dl class="analysis-facts">
       <div><dt>Outcome</dt><dd id="analysis-outcome">Checking</dd></div>
-      <div><dt>Model</dt><dd id="analysis-model">Not supplied</dd></div>
-      <div><dt>Artifact SHA-256</dt><dd id="analysis-digest" class="receipt-digest">Not supplied</dd></div>
+      <div><dt>Model</dt><dd><details><summary>Show receipt identity</summary>
+        <span id="analysis-model">Not supplied</span>
+        <p>Artifact SHA-256</p><span id="analysis-digest" class="receipt-digest">Not supplied</span>
+      </details></dd></div>
       <div><dt>Policy</dt><dd id="analysis-policy">local-model-advisory-v1</dd></div>
     </dl>
   </section>

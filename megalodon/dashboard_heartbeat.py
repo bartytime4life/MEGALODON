@@ -44,7 +44,13 @@ function heartbeatAge(iso) {
 function heartbeatText(tool) {
   if (heartbeatStale()) return heartbeatState.report ? 'Previous observation is stale · retrying while this tab is visible' : 'Heartbeat unavailable · retrying while this tab is visible';
   if (!tool) return heartbeatState.failed ? 'Heartbeat unavailable' : 'Checking…';
-  if(tool.selected_model){const selected=tool.selected_model;return (selected.connection_state==='reachable'?'Ollama is reachable. ':'')+selected.message+(selected.updated_at?' · installed list checked '+new Date(selected.updated_at).toLocaleTimeString():'');}
+  if(tool.selected_model){
+    const selected=tool.selected_model;
+    const connection={reachable:'Local runtime reached. ',unavailable:'Local runtime unavailable. ',error:'Connection check failed. '}[selected.connection_state]||'';
+    const state=selected.drift?'Check the saved version in Setup.':selected.binding_status==='UNBOUND'?'Analysis paused.':'Review model status in Setup.';
+    return connection+state+
+      (selected.updated_at?' · installed list checked '+new Date(selected.updated_at).toLocaleTimeString():'');
+  }
   const modelOnly = tool.light === 'amber' && tool.service !== 'stopped' && tool.model === 'missing';
   const parts = [modelOnly ? 'Ollama observed · example model not found'
     : tool.light === 'amber' && tool.service === 'stopped' ? 'Installed · expected process not observed'
@@ -241,7 +247,7 @@ function renderInstallControl(wrap, entry, tool, job, previousRemoval) {
   const mine = job && job.tool === toolId;
   const model = entry.method === 'ollama';
   if(model && tool?.selected_model){
-    const selected=textNode('p','Selected model: '+tool.selected_model.model+'. Choose or verify installed models in Setup.','hb-detail');wrap.append(selected);
+    const selected=textNode('p','Choose or verify installed models in Setup.','hb-detail');wrap.append(selected);
     const link=textNode('a','Choose local AI model →','hb-detail');link.href='#support-model-title';wrap.append(rememberInstallControl(wrap, link, 'choose-model'));
     return;
   }

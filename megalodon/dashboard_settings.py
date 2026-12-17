@@ -431,7 +431,7 @@ SETTINGS_JS = ROUTER_COMPATIBILITY_JS + r'''
    const states = {idle:'Not capturing', stopped:'Stopped', starting:'Starting', running:'Capturing', failed:'Needs attention'};
    traffic.textContent = states[value.capture?.state] || 'Unavailable';
    ai.textContent = modelSummary(value.model, value.analysisPaused);
-   document.getElementById('settings-model-name').textContent = value.model?.model || 'No saved model';
+   document.getElementById('settings-model-name').textContent = value.model?.selection_state==='invalid'?'Check saved profile':value.model?.selection_state==='none'||!value.model?.model?'No saved model':'Review saved model';
  });
  function apps() {
    const summary = document.getElementById('settings-apps-summary');

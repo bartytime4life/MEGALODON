@@ -33,12 +33,26 @@ process.stdin.on('end',async()=>{
 
  // Saving sends only the role, the name and the version the list reported.
  choose('model-role-model','qwen3:4b');assert.equal(get('model-role-save').disabled,false);
+ const beforeReveal=requests.length;
+ const privateLists=()=>[...texts('support-model-select'),...texts('model-role-model'),...texts('model-role-list')].join(' ');
+ assert.doesNotMatch(privateLists(),/qwen3:4b|phi3:mini|bbbbbbbbbbbb/);
+ await click('support-model-privacy');
+ assert.match(privateLists(),/phi3:mini/);
+ await click('support-model-privacy');
+ assert.doesNotMatch(privateLists(),/qwen3:4b|phi3:mini|bbbbbbbbbbbb/);
+ assert.equal(requests.length,beforeReveal);
+ assert.equal(get('model-role-model').value,'qwen3:4b','relabeling preserves an unsaved role');
  await click('model-role-save');await settle();
  assert.deepEqual(posts(),[{action:'model_role_set',role:'explain',model:'qwen3:4b',model_digest:'b'.repeat(64)}]);
  assert.equal(get('support-model-load').disabled,true,'a role choice does not lift the hold');
- payload={...payload,job:{...fixture.job,state:'finished',action:'model_role_set',message:'Saved qwen3:4b for Explain.'},model:{...payload.model,roles:roles(installed[0],'saved')}};
+ payload={...payload,job:{...fixture.job,state:'finished',action:'model_role_set',message:'Saved model for Explain.'},model:{...payload.model,roles:roles(installed[0],'saved')}};
  const next=[...timers.entries()].at(-1);timers.delete(next[0]);await next[1].fn();await settle();
+ assert.equal(texts('model-role-list')[0],'Explain · Saved model · held');
+ await click('support-model-privacy');
  assert.equal(texts('model-role-list')[0],'Explain · qwen3:4b · version bbbbbbbbbbbb · held');
+ document.hidden=true;listeners.visibilitychange();
+ assert.doesNotMatch(privateLists(),/qwen3:4b|phi3:mini|bbbbbbbbbbbb/);
+ document.hidden=false;listeners.visibilitychange();await settle();
  assert.equal(get('model-role-model').value,'qwen3:4b');
  assert.equal(get('model-role-save').disabled,true,'the saved choice is not offered again');
 

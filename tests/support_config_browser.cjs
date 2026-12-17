@@ -38,6 +38,16 @@ process.stdin.on('end',async()=>{
  assert.deepEqual(JSON.parse(requests.at(-1).opts.body),{action:'model_refresh'});
  assert.equal(get('support-model-select').children.length,4);
  change('support-model-select','llama3.2:3b');change('support-model-compute','auto');
+ const draftPicker=get('support-model-select'),draftRequests=requests.length;
+ const draftLabels=()=>draftPicker.children.map(option=>option.textContent).join(' ');
+ assert.doesNotMatch(draftLabels(),/llama3|qwen2|GiB/);
+ await click('support-model-privacy');
+ assert.match(draftLabels(),/llama3\.2:3b · 1\.0 GiB/);
+ await click('support-model-privacy');
+ assert.doesNotMatch(draftLabels(),/llama3|qwen2|GiB/);
+ assert.equal(draftPicker.value,'llama3.2:3b');
+ assert.equal(get('support-model-compute').value,'auto');
+ assert.equal(requests.length,draftRequests);
  payload={...payload,model:{...payload.model,model:'llama3.2:3b',compute_mode:'auto'},job:{...fixture.job,state:'finished',action:'model_select'}};
  await click('support-model-save');await settle();
  assert.deepEqual(JSON.parse(requests.at(-1).opts.body),{action:'model_select',model:'llama3.2:3b',model_digest:'b'.repeat(64),compute_mode:'auto',timeout_seconds:300});

@@ -70,6 +70,11 @@ STARTUP_CSS = r'''
   #workspace-setup .model-signals dd { font-size:.83rem; gap:.35rem; }
 }
 @media(max-width:360px) { #workspace-setup .model-signals { grid-template-columns:1fr; } }
+#workspace-setup .model-privacy { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; margin:12px 0; color:#b9d1da; font-size:.88rem; }
+#workspace-setup .model-privacy span { flex:1 1 220px; }
+#workspace-setup .model-privacy button { min-height:44px; }
+#workspace-setup .model-privacy button[data-visible="true"] { color:#ffe2ac; border-color:#e1ab54; }
+#workspace-setup #support-model-saved { overflow-wrap:anywhere; }
 #workspace-setup .model-step { padding:20px; margin:14px 0; border:1px solid #29434f; border-radius:8px; background:#0b1c27; }
 #workspace-setup .settings-model button[data-next="true"] { border-color:#9be3cb; box-shadow:inset 0 0 0 1px #9be3cb; }
 #workspace-setup #support-model-next { overflow-wrap:anywhere; }
@@ -144,7 +149,7 @@ STARTUP_JS = r'''
     el('startup-collectors').textContent=(b?'Now: '+activity[b.state]+'.':'Status not available.')+
       (selected.length?' Saved: '+selected.join(', ')+'.':'');
     const invalid=m?.selection_state==='invalid';
-    setupSignal('startup-model-name',!m?'Unavailable':invalid?'Check profile':saved?m.model:'None saved',
+    setupSignal('startup-model-name',!m?'Unavailable':invalid?'Check profile':saved?'Saved model':'None saved',
       invalid||m?.drift?'review':saved?'ok':'neutral');
     el('startup-model-note').textContent=!m?'No model status.':invalid?'Saved settings could not be read.':
       m.drift?'Installed version needs review.':saved?'Remembered, not necessarily loaded.':'Choose a model once to remember it.';

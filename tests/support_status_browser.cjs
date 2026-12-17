@@ -4,7 +4,7 @@ process.stdin.on('data', value => input += value);
 process.stdin.on('end', async () => {
   const {code, settings_code, fixture, unbound_model} = JSON.parse(input), nodes = new Map(), listeners = new Map(), timers = new Map(), requests = [];
   let serial = 0, failure = false, hold = null;
-  const model = {model: 'Synthetic saved model', message: 'Saved choice.', compute_mode: 'cpu', options: [],
+  const model = {model: 'Synthetic saved model', message: 'Synthetic saved model · version aaaaaaaaaaaa.', compute_mode: 'cpu', options: [],
     updated_at: null, last_response_at: null, last_attempt_at: null, response_ms: null,
     loaded: true, memory_bytes: 1024, vram_bytes: 0, selection_state: 'saved',
     response_test: {state: 'passed', model: 'Synthetic saved model', message: 'Synthetic completed reply.', selection_saved: true,
@@ -36,14 +36,34 @@ process.stdin.on('end', async () => {
   assert.equal(get('settings-traffic-summary').textContent, 'Capturing');
   assert.equal(get('settings-model-summary').textContent, 'Local test passed');
   assert.equal(get('settings-apps-summary').textContent, '1 of 3 found');
+  const toggle = get('support-model-privacy');
+  const visibleLabels = () => ['support-model-saved', 'support-model-status', 'support-model-test-status',
+    'startup-model-name', 'settings-model-name', 'ai-local-name'].map(id => get(id).textContent)
+    .concat(get('support-model-select').children.map(o => o.textContent)).join(' ');
+  const before = requests.length;
+  assert.doesNotMatch(visibleLabels(), /Synthetic saved model|aaaaaaaaaaaa/);
+  assert.equal(toggle.disabled, false);
+  toggle.events.click();
+  assert.equal(toggle.textContent, 'Hide model names');
+  assert.match(get('support-model-saved').textContent, /Synthetic saved model/);
+  assert.match(get('support-model-status').textContent, /aaaaaaaaaaaa/);
+  assert.match(get('support-model-test-status').textContent, /Synthetic saved model/);
+  assert.doesNotMatch(get('settings-model-name').textContent, /Synthetic saved model/);
+  window.dispatchEvent({type:'pagehide'});
+  assert.doesNotMatch(visibleLabels(), /Synthetic saved model|aaaaaaaaaaaa/);
+  assert.equal(requests.length, before, 'revealing labels never requests a refresh or a test');
+  toggle.events.click();
   let release; hold = new Promise(resolve => release = resolve);
   const reading = window.megalodonSupportConfiguration.refresh(true);
   assert.equal(get('settings-traffic-summary').textContent, 'Capturing', 'pending is distinct from a failed observation');
   assert.equal(get('settings-model-summary').textContent, 'Local test passed');
   failure = true; release(); await reading; hold = null;
+  assert.equal(toggle.disabled, true);
+  assert.equal(toggle.textContent, 'Show model names');
+  assert.doesNotMatch(visibleLabels(), /Synthetic saved model|aaaaaaaaaaaa/);
   assert.equal(get('settings-traffic-summary').textContent, 'Unavailable');
   assert.equal(get('settings-model-summary').textContent, 'Unavailable');
-  assert.equal(get('settings-model-name').textContent, 'Synthetic saved model', 'a failed observation does not erase the saved preference');
+  assert.equal(get('settings-model-name').textContent, 'Review saved model', 'a failed observation does not erase the saved preference');
   assert.equal(get('settings-apps-summary').textContent, '1 of 3 found', 'installed-app heartbeat is a separate source');
   for (const id of ['support-config-capture-start', 'support-config-qwen', 'support-model-test']) {
     assert.equal(get(id).disabled, true, id + ' must refuse stale authority');
@@ -71,7 +91,7 @@ process.stdin.on('end', async () => {
     payload = {...payload, model: {...model, ...hold}};
     await window.megalodonSupportConfiguration.refresh(true);
     assert.equal(get('settings-model-summary').textContent, 'Analysis paused');
-    assert.equal(get('settings-model-name').textContent, 'Synthetic saved model');
+    assert.equal(get('settings-model-name').textContent, 'Review saved model');
   }
   for (const mismatch of [{model: 'Different model'}, {selection_saved: false}, {compute_mode: 'auto'}]) {
     payload = {...payload, model: {...model, response_test: {...model.response_test, ...mismatch}}};
