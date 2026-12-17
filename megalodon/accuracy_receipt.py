@@ -1,4 +1,9 @@
-"""Labelled offline accuracy receipts for the three fixed core rules (issue #1418).
+"""Labelled offline accuracy receipts per detector rule (issue #1418).
+
+The three fixed core rules are always scored. A corpus may also label the
+slow-attack and beacon rules of the threat detector (THREAT_RULES); those are
+scored only when at least one case labels them, so a corpus written for the
+core rules gives the same receipt as before.
 
 A receipt counts, for each rule, how its findings line up with labels written
 before the run: true and false positives, false and true negatives, with every
@@ -25,6 +30,7 @@ the corpus's own stated population.
 
 from __future__ import annotations
 
+import bz2
 from collections import Counter
 from dataclasses import asdict, fields
 from datetime import datetime, timezone
@@ -41,15 +47,27 @@ from .capture import _jsonl_event
 from .config import DetectionSettings
 from .detector import EMITTING_RULES, Detector
 from .detector_registry import registry_sha256
+from .threat_detector import (
+    ThreatDetectionSettings, ThreatDetector, _connection_start, _port_probe, is_internal, is_public,
+)
 from .validation import ValidationError, parse_timestamp
 
 SCHEMA = "detector-accuracy-receipt-v1"
 CORPUS_SCHEMA = "megalodon-labelled-corpus-v1"
 BUNDLED_CORPUS = "labelled-v1"
+# Bundled synthetic corpora: the core-rule corpus, and slow attacks and beacons for the threat rules.
+BUNDLED_CORPORA = (BUNDLED_CORPUS, "labelled-slow-v1")
 ORIGINS = ("synthetic", "owner_authorized_real", "public_labelled")
 SOURCE_ORIGIN = "public_labelled"  # the only origin that names a third-party source
 LABELS = ("positive", "negative", "indeterminate")
 RULES = tuple(EMITTING_RULES)
+# Threat-detector rules a corpus may label. Each has a row test in _EXAMINES; other threat rules depend on
+# watchlists, decoys or LAN frames that a labelled metadata corpus does not carry, and are refused as labels.
+THREAT_RULES = (
+    "SEQUENTIAL_SCAN", "SLOW_SCAN", "DATA_EXFILTRATION", "SLOW_EXFILTRATION", "BEACONING",
+    "DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME",
+)
+LABELLED_RULES = RULES + THREAT_RULES
 
 MAX_MANIFEST_BYTES = 262_144
 MAX_CASES = 1_000
@@ -61,7 +79,7 @@ MAX_RULE_LINES = 64
 MAX_LISTED_REFUSALS = 20
 
 _ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,95}")
-_FILE = re.compile(r"[a-z0-9][a-z0-9._-]{0,95}\.jsonl")
+_FILE = re.compile(r"[a-z0-9][a-z0-9._-]{0,95}\.jsonl(?:\.bz2)?")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _HEX40 = re.compile(r"[0-9a-f]{40}")
 _HTTPS = re.compile(r"https://[!-~]{1,2040}")
@@ -118,6 +136,24 @@ def _profile(value) -> DetectionSettings:
     return DetectionSettings(**value)
 
 
+def _threat_profile(value) -> ThreatDetectionSettings:
+    """Overrides of the threat detector's numeric and on/off settings; every other field keeps its default."""
+    allowed = {item.name: type(item.default) for item in fields(ThreatDetectionSettings)
+               if type(item.default) in (bool, int)}
+    if type(value) is not dict or not value.keys() <= allowed.keys():
+        _fail("INVALID_THREAT_PROFILE")
+    for name, item in value.items():
+        if allowed[name] is bool:
+            if type(item) is not bool:
+                _fail("INVALID_THREAT_PROFILE")
+        else:
+            _count(item, "INVALID_THREAT_PROFILE", 10_000_000)
+    try:
+        return ThreatDetectionSettings(**value)
+    except ValueError:
+        _fail("INVALID_THREAT_PROFILE")
+
+
 def _capture_loss(value) -> dict[str, object]:
     if type(value) is not dict or value.get("status") not in ("not_recorded", "declared"):
         _fail("INVALID_CAPTURE_LOSS")
@@ -170,7 +206,7 @@ def _case(value, seen_ids: set[str], seen_files: set[str], seen_digests: set[str
         # The same bytes under a second ID would be one observation counted twice.
         _fail("DUPLICATE_CASE_CONTENT")
     labels = value["labels"]
-    if type(labels) is not dict or not labels.keys() <= set(RULES):
+    if type(labels) is not dict or not labels.keys() <= set(LABELLED_RULES):
         _fail("INVALID_LABELS")
     if any(label not in LABELS for label in labels.values()):
         _fail("INVALID_LABELS")
@@ -203,7 +239,7 @@ def parse_manifest(data: bytes) -> dict[str, object]:
     _exact_keys(raw, {
         "schema", "corpus_id", "origin", "population", "labelling_rules", "labeller",
         "detector_profile", "detector_clock", "capture_loss", "cases",
-    }, {"limitations", "source"}, "INVALID_MANIFEST")
+    }, {"limitations", "source", "threat_profile"}, "INVALID_MANIFEST")
     if raw["schema"] != CORPUS_SCHEMA:
         _fail("UNSUPPORTED_CORPUS_SCHEMA")
     if type(raw["corpus_id"]) is not str or not _ID.fullmatch(raw["corpus_id"]):
@@ -242,6 +278,7 @@ def parse_manifest(data: bytes) -> dict[str, object]:
         "capture_loss": _capture_loss(raw["capture_loss"]),
         "cases": [_case(item, seen_ids, seen_files, seen_digests) for item in cases],
         **({"source": source} if source else {}),
+        **({"threat_profile": _threat_profile(raw["threat_profile"])} if "threat_profile" in raw else {}),
     }
 
 
@@ -256,9 +293,29 @@ def _read_limited(path, maximum: int, code: str) -> bytes:
     return data
 
 
-def _corpus_root(directory: str | os.PathLike | None):
+def _read_case(root, name: str) -> bytes:
+    """A case's JSONL bytes; a .jsonl.bz2 file is decompressed under the same size bound."""
+    if not name.endswith(".bz2"):
+        return _read_limited(root.joinpath(name), MAX_CASE_BYTES, "CASE_UNREADABLE")
+    packed = _read_limited(root.joinpath(name), MAX_CASE_BYTES, "CASE_UNREADABLE")
+    decompressor = bz2.BZ2Decompressor()
+    try:
+        data = decompressor.decompress(packed, max_length=MAX_CASE_BYTES + 1)
+    except (OSError, ValueError, EOFError):
+        _fail("CASE_UNREADABLE")
+    if len(data) > MAX_CASE_BYTES or not decompressor.eof or decompressor.unused_data:
+        _fail("CASE_UNREADABLE")
+    return data
+
+
+def _corpus_root(directory: str | os.PathLike | None, bundled: str | None = None):
+    if directory is not None and bundled is not None:
+        _fail("CORPUS_CONFLICT")
     if directory is None:
-        return resources.files("megalodon.reference").joinpath(BUNDLED_CORPUS), "bundled"
+        name = BUNDLED_CORPUS if bundled is None else bundled
+        if name not in BUNDLED_CORPORA:
+            _fail("CORPUS_NOT_FOUND")
+        return resources.files("megalodon.reference").joinpath(name), "bundled"
     path = Path(directory)
     if not path.is_dir():
         _fail("CORPUS_NOT_FOUND")
@@ -275,10 +332,24 @@ _EXAMINES = {
     and not event.tcp_flags.intersection({"ACK", "RST"}),
     "DNS_TUNNELING": lambda event: event.protocol in {"DNS", "UDP"}
     and event.dns_query_length is not None,
+    # Threat rules, mirroring each rule's own input check in ThreatDetector.
+    "SEQUENTIAL_SCAN": lambda event: event.protocol == "TCP" and bool(event.tcp_flags),
+    "SLOW_SCAN": lambda event: event.src_ip != event.dst_ip and _port_probe(event),
+    "DATA_EXFILTRATION": lambda event: _upload(event),
+    "SLOW_EXFILTRATION": lambda event: _upload(event),
+    "BEACONING": lambda event: event.dst_port is not None and _connection_start(event)
+    and is_internal(str(event.src_ip)) and is_public(str(event.dst_ip)),
+    "DNS_TUNNEL_CHURN": lambda event: bool(event.dns_query_name),
+    "DNS_TUNNEL_VOLUME": lambda event: bool(event.dns_query_name),
 }
 
 
-def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, clock: datetime):
+def _upload(event) -> bool:
+    return event.byte_count > 0 and is_internal(str(event.src_ip)) and is_public(str(event.dst_ip))
+
+
+def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, clock: datetime,
+            scored: tuple[str, ...] = RULES, threat: ThreatDetectionSettings | None = None):
     if _sha256(data) != case["sha256"]:
         _fail("CASE_DIGEST_MISMATCH")
     lines = data.split(b"\n")
@@ -287,6 +358,8 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
     if len(lines) != case["records"]:
         _fail("CASE_RECORD_COUNT_MISMATCH")
     detector = Detector(profile, clock=lambda: clock)
+    # A fresh threat detector per case too; it reads time from each row, not from the clock.
+    threats = ThreatDetector(threat) if threat is not None else None
     fired: Counter[str] = Counter()
     examined: Counter[str] = Counter()
     refused: list[dict[str, object]] = []
@@ -300,15 +373,17 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
             event = _jsonl_event(line.decode("utf-8"))
             stage = "detector"
             results = detector.analyze(event)
+            if threats is not None:
+                results = [*results, *threats.analyze(event)]
         except (KeyError, TypeError, OverflowError, ValidationError, UnicodeDecodeError, ValueError):
             refusal_counts[stage] += 1
             if len(refused) < MAX_LISTED_REFUSALS:
                 refused.append({"line": number, "stage": stage})
             continue
         admitted += 1
-        examined.update(rule for rule in RULES if _EXAMINES[rule](event))
+        examined.update(rule for rule in scored if _EXAMINES[rule](event))
         for result in results:
-            if result.rule_id in RULES and result.suppressed_reason is None:
+            if result.rule_id in scored and result.suppressed_reason is None:
                 fired[result.rule_id] += 1
     return {
         "rows_read": len(lines),
@@ -316,8 +391,8 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
         "rows_refused_by_admission": refusal_counts["admission"],
         "rows_refused_by_detector": refusal_counts["detector"],
         "first_refusals": refused,
-        "findings": {rule: fired[rule] for rule in RULES},
-        "rows_examined": {rule: examined[rule] for rule in RULES},
+        "findings": {rule: fired[rule] for rule in scored},
+        "rows_examined": {rule: examined[rule] for rule in scored},
     }
 
 
@@ -398,19 +473,24 @@ def _source_identity(source_commit: str, source_tree: str) -> dict[str, object]:
 
 def build_receipt(
     *, source_commit: str, source_tree: str, corpus: str | os.PathLike | None = None,
-    now: datetime | None = None,
+    now: datetime | None = None, bundled: str | None = None,
 ) -> dict[str, object]:
     """Replay a labelled corpus and return a receipt; nothing is written."""
     identity = _source_identity(source_commit, source_tree)
-    root, corpus_kind = _corpus_root(corpus)
+    root, corpus_kind = _corpus_root(corpus, bundled)
     manifest_bytes = _read_limited(root.joinpath("manifest.json"), MAX_MANIFEST_BYTES, "MANIFEST_UNREADABLE")
     manifest = parse_manifest(manifest_bytes)
+    labelled = {rule for case in manifest["cases"] for rule in case["labels"]}
+    scored = RULES + tuple(rule for rule in THREAT_RULES if rule in labelled)
+    threat = manifest.get("threat_profile")
+    if threat is None and len(scored) > len(RULES):
+        threat = ThreatDetectionSettings()
     replayed = []
     for case in manifest["cases"]:
-        data = _read_limited(root.joinpath(case["file"]), MAX_CASE_BYTES, "CASE_UNREADABLE")
-        outcome = _replay(case, data, manifest["detector_profile"], manifest["detector_clock"])
+        data = _read_case(root, case["file"])
+        outcome = _replay(case, data, manifest["detector_profile"], manifest["detector_clock"], scored, threat)
         replayed.append({**case, **outcome})
-    rules = {rule: _matrix(rule, replayed) for rule in RULES}
+    rules = {rule: _matrix(rule, replayed) for rule in scored}
     loss = {
         "rows_read": sum(case["rows_read"] for case in replayed),
         "rows_replayed": sum(case["rows_replayed"] for case in replayed),
@@ -458,6 +538,7 @@ def build_receipt(
         "unit": "case: one file replayed through a fresh detector; a rule fired when it returned "
                 "at least one unsuppressed finding there",
         "effective_settings": asdict(manifest["detector_profile"]),
+        **({"effective_threat_settings": asdict(threat)} if threat is not None else {}),
         "detector_clock": manifest["detector_clock"].isoformat().replace("+00:00", "Z"),
         "results": results,
         "results_sha256": results_sha256,

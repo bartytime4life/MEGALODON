@@ -1,0 +1,255 @@
+{
+  "capture_loss": {
+    "status": "not_recorded"
+  },
+  "cases": [
+    {
+      "file": "scan-paced-refused-ports.jsonl.bz2",
+      "id": "scan-paced-refused-ports",
+      "labels": {
+        "PORT_SCAN": "positive",
+        "SEQUENTIAL_SCAN": "positive",
+        "SLOW_SCAN": "positive"
+      },
+      "note": "One internal host tries 12 ports on another, one a minute; 11 are refused and one answers.",
+      "records": 24,
+      "sha256": "f563ea06cec8c2940ccb2c8165f657f29698a602a7281e28bd9adc958ea71bbe"
+    },
+    {
+      "file": "sweep-slow-one-port.jsonl.bz2",
+      "id": "sweep-slow-one-port",
+      "labels": {
+        "PORT_SCAN": "negative",
+        "SEQUENTIAL_SCAN": "positive",
+        "SLOW_SCAN": "negative"
+      },
+      "note": "One internal host tries port 445 on ten neighbours, one every two minutes; every one refuses.",
+      "records": 20,
+      "sha256": "a3959cd3ef6ba8ead8ee306db87513da280982d5430e74fbfab153870e86f794"
+    },
+    {
+      "file": "scan-target-never-answers.jsonl.bz2",
+      "id": "scan-target-never-answers",
+      "labels": {
+        "PORT_SCAN": "positive",
+        "SEQUENTIAL_SCAN": "positive",
+        "SLOW_SCAN": "positive"
+      },
+      "note": "One internal host tries 20 ports on a neighbour, one every 30 seconds; a firewall drops every probe and the neighbour is never seen sending.",
+      "records": 20,
+      "sha256": "5aa95d98e63c8fb8472d283b919ccb23912eaf755c694121f52ac4994932d09f"
+    },
+    {
+      "file": "scan-slow-many-ports.jsonl.bz2",
+      "id": "scan-slow-many-ports",
+      "labels": {
+        "PORT_SCAN": "positive",
+        "SEQUENTIAL_SCAN": "positive",
+        "SLOW_SCAN": "positive"
+      },
+      "note": "One internal host tries 45 ports on a neighbour over 22 minutes; every one is refused.",
+      "records": 90,
+      "sha256": "3ac90e9c8d72e78ce062ffe95ab105e855b1c1e37d48ec20a8d5e4436beb6155"
+    },
+    {
+      "file": "client-mostly-answered.jsonl.bz2",
+      "id": "client-mostly-answered",
+      "labels": {
+        "PORT_SCAN": "negative",
+        "SEQUENTIAL_SCAN": "negative",
+        "SLOW_SCAN": "negative"
+      },
+      "note": "An internal client makes 30 first contacts to services on a neighbour over five minutes; every fifth is refused and the rest answer.",
+      "records": 60,
+      "sha256": "7f021568e996c46fd4ab6e150b2f94ef37a0e59f796b575a0a2472005dccfbdb"
+    },
+    {
+      "file": "outbound-peers-refused.jsonl.bz2",
+      "id": "outbound-peers-refused",
+      "labels": {
+        "PORT_SCAN": "negative",
+        "SEQUENTIAL_SCAN": "negative",
+        "SLOW_SCAN": "negative"
+      },
+      "note": "An internal file-sharing client contacts 20 public peers on port 6881; every one refuses.",
+      "records": 40,
+      "sha256": "d8290bf75a245e04871ca601e83526fbd0ce1533a15c924664804de82081f4c9"
+    },
+    {
+      "file": "upload-steady-1gib-hour.jsonl.bz2",
+      "id": "upload-steady-1gib-hour",
+      "labels": {
+        "DATA_EXFILTRATION": "positive",
+        "SLOW_EXFILTRATION": "positive"
+      },
+      "note": "An internal host uploads 1 GiB to one public address over an hour at a steady rate, below the window rule's 100 MiB in five minutes.",
+      "records": 360,
+      "sha256": "8c41d43a559043ff1c47237ec505651fb5568ae7ba103e076b9cfd663351b737"
+    },
+    {
+      "file": "upload-burst-200mib.jsonl.bz2",
+      "id": "upload-burst-200mib",
+      "labels": {
+        "DATA_EXFILTRATION": "positive",
+        "SLOW_EXFILTRATION": "negative"
+      },
+      "note": "An internal host uploads 200 MiB to one public address in 100 seconds.",
+      "records": 100,
+      "sha256": "d43979d1b601e9b9ba556316cfb7f7a886c48abd19974649276f4ce6ca4bfa47"
+    },
+    {
+      "file": "upload-under-allowance-3h.jsonl.bz2",
+      "id": "upload-under-allowance-3h",
+      "labels": {
+        "DATA_EXFILTRATION": "positive",
+        "SLOW_EXFILTRATION": "positive"
+      },
+      "note": "An internal host uploads about 1 GiB to one public address over three hours at 96 KiB/s, below the slow rule's 128 KiB/s allowance.",
+      "records": 180,
+      "sha256": "e54fc8fde723cbffb27b3088a9d79d1e4014900fca6aa95de783c4ac4866854c"
+    },
+    {
+      "file": "video-call-upload.jsonl.bz2",
+      "id": "video-call-upload",
+      "labels": {
+        "DATA_EXFILTRATION": "negative",
+        "SLOW_EXFILTRATION": "negative"
+      },
+      "note": "An internal host sends 64 KiB/s to one public address for 30 minutes, as a video call does.",
+      "records": 180,
+      "sha256": "adf2c27accd32d5b30575b6097f3797e0c1b06893ca6c2c21af424120143573e"
+    },
+    {
+      "file": "download-large-inbound.jsonl.bz2",
+      "id": "download-large-inbound",
+      "labels": {
+        "DATA_EXFILTRATION": "negative",
+        "SLOW_EXFILTRATION": "negative"
+      },
+      "note": "A public server sends 2 GiB to an internal host in ten minutes; the host only acknowledges.",
+      "records": 240,
+      "sha256": "68dd4917e2b40f0768843a37b815a6de01113fdd0733b0131dab2e750be7c7ad"
+    },
+    {
+      "file": "beacon-steady-60s.jsonl.bz2",
+      "id": "beacon-steady-60s",
+      "labels": {
+        "BEACONING": "positive"
+      },
+      "note": "An internal host opens a connection to one public address and port every 60 seconds, 15 times.",
+      "records": 15,
+      "sha256": "703768da41b54350a1f3d86675ab922b7241a68461a690f31517f16917baa544"
+    },
+    {
+      "file": "beacon-jitter-25pct.jsonl.bz2",
+      "id": "beacon-jitter-25pct",
+      "labels": {
+        "BEACONING": "positive"
+      },
+      "note": "An internal host opens a connection to one public address and port about every 60 seconds, each gap varied by up to 25%, 15 times.",
+      "records": 15,
+      "sha256": "d0132ebccf5008b499942f849c80f0f0c29518c09ea448dc8bd996fbd7cfbc9f"
+    },
+    {
+      "file": "beacon-two-hour-sleep.jsonl.bz2",
+      "id": "beacon-two-hour-sleep",
+      "labels": {
+        "BEACONING": "positive"
+      },
+      "note": "An internal host opens a connection to one public address and port every two hours, 12 times.",
+      "records": 12,
+      "sha256": "2537ef80546c6785b7527fa75d2f057728eff6f2071cb270b07ac53983a663f7"
+    },
+    {
+      "file": "browsing-irregular.jsonl.bz2",
+      "id": "browsing-irregular",
+      "labels": {
+        "BEACONING": "negative"
+      },
+      "note": "An internal host opens 20 connections to one public web server at irregular gaps of 5 to 600 seconds.",
+      "records": 20,
+      "sha256": "a8ca4cbea09f05f43a10c5b328ae9aebd444649837cf4197b3996f7f7cc88982"
+    },
+    {
+      "file": "dns-tunnel-slow-volume.jsonl.bz2",
+      "id": "dns-tunnel-slow-volume",
+      "labels": {
+        "DNS_TUNNELING": "positive",
+        "DNS_TUNNEL_CHURN": "positive",
+        "DNS_TUNNEL_VOLUME": "positive"
+      },
+      "note": "An internal host looks up 800 new 52-character encoded names under one domain, one every 10 seconds.",
+      "records": 800,
+      "sha256": "85b697d59bce2be7d8e3ff3dcd7db74277f4c49ebaf153225215a5f644fd5070"
+    },
+    {
+      "file": "dns-tunnel-fast-churn.jsonl.bz2",
+      "id": "dns-tunnel-fast-churn",
+      "labels": {
+        "DNS_TUNNELING": "positive",
+        "DNS_TUNNEL_CHURN": "positive",
+        "DNS_TUNNEL_VOLUME": "positive"
+      },
+      "note": "An internal host looks up 40 new 20-character encoded names under one domain within 30 seconds.",
+      "records": 40,
+      "sha256": "cfb822b84c0eafed9f3cc05050f6ffd8d0729dd186b2db6dcb68542cac15daea"
+    },
+    {
+      "file": "dns-routine-repeats.jsonl.bz2",
+      "id": "dns-routine-repeats",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "DNS_TUNNEL_CHURN": "negative",
+        "DNS_TUNNEL_VOLUME": "negative"
+      },
+      "note": "An internal host looks up 40 ordinary service names under one domain, again and again, 600 times over ten hours.",
+      "records": 600,
+      "sha256": "9ddd86a70b5ce8141f915c6500bd65a62c8e094019c917dc44ba71c1498b85c7"
+    },
+    {
+      "file": "dns-page-load-burst.jsonl.bz2",
+      "id": "dns-page-load-burst",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "DNS_TUNNEL_CHURN": "negative",
+        "DNS_TUNNEL_VOLUME": "negative"
+      },
+      "note": "An internal host looks up 35 distinct short service names under one domain within 20 seconds, as one busy page load does.",
+      "records": 35,
+      "sha256": "fb263d98ff5d0ce584d53aa01d6fe53edcc256bc6587f327317467862d7ff848"
+    }
+  ],
+  "corpus_id": "synthetic-labelled-slow-v1",
+  "detector_clock": "2030-01-01T00:00:00.000000Z",
+  "detector_profile": {
+    "alert_cooldown_seconds": 30,
+    "dns_query_length": 50,
+    "max_events_per_source_window": 4096,
+    "max_tracked_sources": 4096,
+    "port_scan_distinct_ports": 20,
+    "port_scan_window_seconds": 5,
+    "syn_flood_threshold": 100,
+    "syn_flood_window_seconds": 10
+  },
+  "labeller": "tools/build_slow_corpus.py (synthetic, written with the case descriptions)",
+  "labelling_rules": [
+    "A label states the behaviour a case contains, decided from its written description before any rule runs.",
+    "positive: the case contains the behaviour the rule is named for (a scan of closed or silent ports, a sustained upload, a fixed-rhythm callback, data carried in DNS names), whatever its speed or pace.",
+    "SLOW_SCAN and PORT_SCAN are named for many ports on one host, so a one-port sweep is negative for them.",
+    "SLOW_EXFILTRATION is named for uploads that add up over time, so a short fast burst is negative for it.",
+    "negative: the case does not contain that behaviour.",
+    "A rule with no label for a case was not reviewed for that case and is counted as unlabelled."
+  ],
+  "limitations": [
+    "Synthetic cases chosen to exercise edges; their mix is not the mix of any real network.",
+    "Rates here describe these cases only and are not population error rates.",
+    "Internal addresses are RFC 1918 and names are under RFC 2606 example domains. Addresses in public resolver space (8.8.x.x, 9.9.9.9) stand in for remote hosts; no traffic was sent to them.",
+    "Threat rules run with shipped defaults, except that DNS name review is turned on."
+  ],
+  "origin": "synthetic",
+  "population": "19 synthetic cases written to probe the slow-attack and beacon rules at their known edges: paced scans, uploads under the window rule, jittered and long-period beacons, slow and fast DNS tunnels, and ordinary look-alikes.",
+  "schema": "megalodon-labelled-corpus-v1",
+  "threat_profile": {
+    "dns_names": true
+  }
+}

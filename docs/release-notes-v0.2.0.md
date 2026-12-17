@@ -37,9 +37,9 @@ The tree of `93441c30` (`854e4bc4`) is identical to the final head of #1603
 These are hosted synthetic runs. They do not show a clean installation on an owner
 workstation, native Zeek capture, or operational detection accuracy.
 
-## What changed since `753ec1ab`
+## What 0.2.0 contains since `753ec1ab`
 
-35 first-parent changes landed between December 15 and December 17. The dated
+35 first-parent changes landed between December 15 and December 17, plus the change that sets 0.2.0. The dated
 change logs list them: [December 15](documentation-refresh-2026-12-15.md) and
 [December 17](documentation-refresh-2026-12-17.md) (through `56a24439`), then #1603.
 
@@ -51,6 +51,7 @@ change logs list them: [December 15](documentation-refresh-2026-12-15.md) and
 | Detection | `SEQUENTIAL_SCAN`, `SLOW_EXFILTRATION`, `DNS_TUNNEL_VOLUME`, `VOLUME_SPIKE` and significance tests on baseline shifts; `megalodon rhythm check` for jittered beacons and silent rhythms |
 | Host evidence | `megalodon clock check`, `tpm baseline/check/accept`, `crypto inventory`, `epss import/update/lookup`, `apk check` |
 | Quality | Coverage-guided parser fuzzer with a nightly run, model-based detector rollback tests, private SQLite metadata index |
+| Accuracy receipts | `megalodon-evaluate accuracy-receipt --bundled labelled-slow-v1` scores seven threat rules on 19 labelled synthetic cases ([results](detector-accuracy-receipts.md#the-bundled-slow-attack-result)) |
 | Platforms | Mac Finder launcher and sample receipt, Ubuntu update center |
 | Supply chain | Tag-only SLSA build provenance |
 

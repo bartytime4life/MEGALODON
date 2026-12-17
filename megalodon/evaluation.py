@@ -120,12 +120,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     accuracy = groups.add_parser(
         "accuracy-receipt", allow_abbrev=False,
-        help="Labelled offline accuracy receipt per core rule; synthetic unless --corpus names one.",
+        help="Labelled offline accuracy receipt per rule; synthetic unless --corpus names one.",
     )
     accuracy.add_argument("--source-commit", required=True, action=_Once)
     accuracy.add_argument("--source-tree", required=True, action=_Once)
     accuracy.add_argument("--corpus", action=_Once,
                           help="A labelled corpus directory; the bundled synthetic corpus when omitted.")
+    accuracy.add_argument("--bundled", action=_Once, choices=("labelled-v1", "labelled-slow-v1"),
+                          help="Which bundled synthetic corpus to replay (default labelled-v1); not with --corpus.")
     accuracy.add_argument("--out", action=_Once,
                           help="Write the receipt into this existing directory under a new name.")
 
@@ -243,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
             from .accuracy_receipt import AccuracyReceiptError, build_receipt, write_receipt
             try:
                 result = build_receipt(source_commit=args.source_commit, source_tree=args.source_tree,
-                                       corpus=args.corpus)
+                                       corpus=args.corpus, bundled=args.bundled)
                 if args.out is not None:
                     result = {**result, "written_to": str(write_receipt(result, args.out))}
             except AccuracyReceiptError as exc:
