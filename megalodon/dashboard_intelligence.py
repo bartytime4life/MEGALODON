@@ -5,6 +5,7 @@ from html import escape
 from .dashboard_abb import ABB_CSS, ABB_HTML, ABB_JS
 from .dashboard_incident_atlas import ATLAS_CSS, ATLAS_HTML, ATLAS_JS
 from .dashboard_publishers import TIMELINE_CSS, TIMELINE_HTML, TIMELINE_JS
+from .dashboard_stories import STORIES_CSS, STORIES_HTML, STORIES_JS
 
 
 KNOWLEDGE_HTML = '''
@@ -55,6 +56,7 @@ def _source_directory() -> str:
 
 INTEL_HTML = '''
 <section class="workspace-view" id="workspace-intel" role="tabpanel" aria-labelledby="workspace-tab-intel" hidden>
+''' + STORIES_HTML + '''
  <div class="storage-panel">
   <p class="eyebrow">INTEL / OFFLINE REVIEW</p>
   <h2>Defensive readiness</h2>
@@ -228,6 +230,7 @@ KNOWLEDGE_JS = r'''
    card.append(delta);
  }
  function clearRanking(){
+   storyDeck?.epss(null);
    // No score or ranked order outlives the answer it came from.
    for(const item of selection){item.epss.textContent='';item.top=undefined;}
    if(selection.some((item,i)=>item.order!==i)){selection.sort((a,b)=>a.order-b.order);renderNotices();}
@@ -239,6 +242,8 @@ KNOWLEDGE_JS = r'''
    epssCoverage.textContent='';
  }
  function resetComparison(){
+   storyDeck?.kev(null);
+   storyDeck?.ubuntu(selection);
    ++kevRevision;
    for(const item of selection){
      item.result.textContent='';
@@ -279,6 +284,7 @@ KNOWLEDGE_JS = r'''
        item.result.textContent=matches.length?'Listed in this KEV edition · '+matches.join(', '):
          'No matching ID in this local copy.';
      }
+     storyDeck?.kev(catalog);
      coverage.textContent='Whole file · '+hits.size+' of '+all.size+' distinct CVE IDs listed · '+checked+' of '+selection.length+' notices compared. '+
        'KEV '+data.edition+' · '+ids.length+' records · '+data.coverage+' · Retrieved '+stamp(data.retrieved_at)+
        (knowledge.state==='needs_review'?' · Library needs review.':' ·')+' Local impact unknown.';
@@ -330,6 +336,7 @@ KNOWLEDGE_JS = r'''
          'EPSS highest · '+rows.slice(0,3).map(r=>r.cve+' '+percent(r.epss)+' (percentile '+Math.floor(r.percentile*100)+')').join(' · ');
      }
      scores.forEach(v=>{if(v)++scored;});
+     storyDeck?.epss(scores);
      selection.sort((a,b)=>(b.top??-1)-(a.top??-1));
      renderNotices();
      epssCoverage.textContent='Notices ranked by their highest EPSS score · '+scored+' of '+ids.length+' distinct CVE IDs scored · EPSS '+
@@ -524,6 +531,8 @@ KNOWLEDGE_JS = r'''
 '''
 
 
+KNOWLEDGE_JS = STORIES_JS + KNOWLEDGE_JS
+KNOWLEDGE_CSS += STORIES_CSS
 KNOWLEDGE_CSS += ABB_CSS + TIMELINE_CSS + ATLAS_CSS
 KNOWLEDGE_JS = '(()=>{\n' + TIMELINE_JS + KNOWLEDGE_JS + ABB_JS + ATLAS_JS + '\n})();\n'
 

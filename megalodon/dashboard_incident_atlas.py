@@ -829,6 +829,7 @@ const incidentAtlas=(()=>{
    matches=rows.filter(row=>passes(row,'')).sort((a,b)=>b.date.localeCompare(a.date)||a.title.localeCompare(b.title,'en'));
    offset=0;
    const countries=new Set(matches.flatMap(r=>r.countries)),actors=new Set(matches.map(r=>r.actor).filter(Boolean));
+   if(typeof storyDeck!=='undefined')storyDeck?.incidents(tally(matches,r=>[r.date]));
    count('kpi-incidents',matches.length);
    count('kpi-countries',countries.size);
    count('kpi-actors',actors.size);
