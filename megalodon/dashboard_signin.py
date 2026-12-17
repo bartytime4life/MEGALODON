@@ -1,6 +1,19 @@
 """Static, same-origin sign-in presentation for the loopback dashboard."""
 
-SIGNIN_HTML = """<!doctype html>
+
+def sign_in_html(*, macos_sample: bool = False) -> str:
+    label = "Temporary password" if macos_sample else "HUD password"
+    instructions = (
+        "In the MEGALODON app, choose Show password. If you started the sample in Terminal, use the password shown there."
+        if macos_sample else
+        "Use the password shown in the terminal that started this HUD, or your configured password."
+    )
+    introduction = (
+        "Enter the temporary password to view your private Mac sample."
+        if macos_sample else
+        "Enter your HUD password to view the telemetry stored on this computer."
+    )
+    return f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -16,14 +29,14 @@ SIGNIN_HTML = """<!doctype html>
     <section class="card" aria-labelledby="title">
       <p class="eyebrow">Local dashboard</p>
       <h1 id="title">Welcome back</h1>
-      <p class="intro">Enter your HUD password to view the telemetry stored on this computer.</p>
+      <p class="intro">{introduction}</p>
       <form id="sign-in-form" method="post" action="/sign-in" autocomplete="on">
-        <label for="password">HUD password</label>
+        <label for="password">{label}</label>
         <div class="password-row">
           <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="64" autofocus>
           <button id="show-password" type="button" aria-label="Show password" aria-pressed="false">Show</button>
         </div>
-        <p id="message" class="message" role="status" aria-live="polite">Use the password shown in the terminal that started this HUD, or your configured password.</p>
+        <p id="message" class="message" role="status" aria-live="polite">{instructions}</p>
         <button id="submit" class="submit" type="submit">Sign in</button>
       </form>
     </section>
@@ -32,6 +45,9 @@ SIGNIN_HTML = """<!doctype html>
 </body>
 </html>
 """
+
+
+SIGNIN_HTML = sign_in_html()
 
 SIGNIN_CSS = """
 :root { color-scheme:dark; font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
@@ -62,6 +78,7 @@ SIGNIN_JS = """
 const form = document.getElementById('sign-in-form');
 const password = document.getElementById('password');
 const message = document.getElementById('message');
+const passwordHint = message.textContent;
 const submit = document.getElementById('submit');
 const show = document.getElementById('show-password');
 show.addEventListener('click', () => {
@@ -90,9 +107,9 @@ form.addEventListener('submit', async (event) => {
       location.replace(location.hash === '#macos-software-title' ? '/#macos-software-title' : '/');
       return;
     }
-    message.textContent = response.status === 429 ? 'Too many attempts. Wait a moment and try again.' : 'That password did not work. Check the HUD terminal or your configured password.';
+    message.textContent = response.status === 429 ? 'Too many attempts. Wait a moment and try again.' : 'That password did not work. ' + passwordHint;
   } catch (_) {
-    message.textContent = 'The local HUD is unavailable. Check that it is still running.';
+    message.textContent = 'The local dashboard is unavailable. Check that it is still running.';
   }
   password.value = '';
   password.focus();

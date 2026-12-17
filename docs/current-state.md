@@ -17,8 +17,9 @@ and the [Ubuntu update center](updating.md#ubuntu-update-center).
 The setup blocks still select `753ec1ab`. [Identify your copy](updating.md)
 before comparing it with a newer checkout.
 
-**Mac evaluation under review.** [PR #1596](https://github.com/bartytime4life/MEGALODON/pull/1596)
-adds a [Finder launcher](source-evaluation-setup.md#set-up-the-local-mac-app),
+**Mac evaluation under review.** [PR #1603](https://github.com/bartytime4life/MEGALODON/pull/1603)
+includes the original Mac work from [closed PR #1596](https://github.com/bartytime4life/MEGALODON/pull/1596).
+It adds a [Finder launcher](source-evaluation-setup.md#set-up-the-local-mac-app),
 a private, signed-in sample with its own loopback port, cancellable version
 checks and a grouped install command for selected missing Homebrew tools.
 The dashboard checks locations. Use the [private ClamAV and AIDE controls](macos-install-readiness.md#prepare-clamav-and-aide)
@@ -31,16 +32,22 @@ in the local app for functional checks.
 | Can ClamAV load official signatures? | Main and daily CVD verification passed. One generated ordinary file scanned clean. | No personal files or malware samples were scanned. Detection effectiveness remains unmeasured. |
 | Does AIDE catch a change? | The baseline matched, a one-byte edit to a disposable copy registered one changed file, and restoring it matched again. A different source revision triggered a mismatch without replacing the baseline. | Four selected MEGALODON source files only. The initial source still needs independent review. |
 
-The local evaluation leaves the system-wide configuration alone. The initial
-Rosetta query and bundled AppKit startup could not complete in the test
-sandbox. A normal Finder installation, browser handoff, independent operator
+The initial sandbox blocked the Rosetta query and bundled AppKit startup.
+In a later trial of [PR #1596 at `f6e06487`](https://github.com/bartytime4life/MEGALODON/tree/f6e0648763edbf9c76a2743eadd1687afb7f17d6),
+Launch Services opened the app and handed off to Chrome on one prepared
+Apple Silicon checkout. The Linux operations and history views reported
+unavailable data. In the [dedicated Mac sample page](source-evaluation-setup.md#read-the-mac-sample-dashboard)
+follow-up, a prepared macOS 26.7.3 run showed 13 stored events, zero
+detections and zero action records. Chrome opened the receipt and the
+Mac software check without polling Linux operations or history.
+A clean first installation, independent operator
 review and Intel run remain open under [#1254](https://github.com/bartytime4life/MEGALODON/issues/1254).
 Stage 0 stays offline, operational AI stays **UNBOUND** and release acceptance
 stays **HOLD**.
 
-### Separate work still in review
+### Earlier review snapshot
 
-At the December 17 readback, GitHub listed 15 open pull requests, including
+Before consolidation into #1603 on December 17, GitHub listed 15 open pull requests, including
 the Mac work above. These proposals are outside the count of 34 merged
 changes. Follow the linked reviews for their current disposition.
 

@@ -31,7 +31,7 @@ def _check_package(root: Path, installed: Path) -> None:
     source = root / "megalodon"
     if not installed.is_relative_to(root / ".venv"):
         raise ValueError("wrong installation")
-    for name in ("dashboard_macos.py", "dashboard.py", "dashboard_settings.py",
+    for name in ("dashboard_macos.py", "dashboard_macos_sample.py", "dashboard.py", "dashboard_settings.py",
                  "dashboard_signin.py", "cli.py", "execution_boundary.py"):
         if (source / name).read_bytes() != (installed / name).read_bytes():
             raise ValueError("stale installation")
