@@ -176,8 +176,8 @@ RULES: tuple[RuleDescription, ...] = (
         "LATERAL_NEW_EDGE", THREAT_LAYER, "MEDIUM", "new_edges", "new internal admin connections", False,
         "After the learning period, one internal host opened a remote-administration service (SSH, SMB, RPC, "
         "RDP, VNC or WinRM) on another internal host for the first time.",
-        "A new computer, an administrator's new task, a backup or management agent, or a restart of this "
-        "detector that cleared what it learned produces first connections too.",
+        "A new computer, an administrator's new task, a backup or management agent, or a pair last used "
+        "before the stored history a restart relearns from produces first connections too.",
         ("T1021",), "lateral_movement", "source",
     ),
     RuleDescription(

@@ -51,7 +51,7 @@ change logs list them: [December 15](documentation-refresh-2026-12-15.md) and
 | Detection | `SEQUENTIAL_SCAN`, `SLOW_EXFILTRATION`, `DNS_TUNNEL_VOLUME`, `LATERAL_NEW_EDGE` (first admin connection between internal hosts after learning), `DIRECT_IP_CONNECT` (opt-in: a connection to an address no visible DNS answer named), `VOLUME_SPIKE` and significance tests on baseline shifts; `megalodon rhythm check` for jittered beacons and silent rhythms, run hourly by the scheduler and kept for `megalodon report` |
 | Host evidence | `megalodon clock check`, `tpm baseline/check/accept`, `crypto inventory`, `epss import/update/lookup`, `apk check` |
 | Quality | Coverage-guided parser fuzzer with a nightly run, model-based detector rollback tests, private SQLite metadata index |
-| Accuracy receipts | `megalodon-evaluate accuracy-receipt --bundled labelled-slow-v1` scores nine threat rules on 25 labelled synthetic cases ([results](detector-accuracy-receipts.md#the-bundled-slow-attack-result)) |
+| Accuracy receipts | `megalodon-evaluate accuracy-receipt --bundled labelled-slow-v1` scores nine threat rules and the rhythm check on 26 labelled synthetic cases ([results](detector-accuracy-receipts.md#the-bundled-slow-attack-result)) |
 | Platforms | Mac Finder launcher and sample receipt, Ubuntu update center |
 | Supply chain | Tag-only SLSA build provenance |
 

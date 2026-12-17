@@ -1,0 +1,155 @@
+"""Findings workbench panel: the scheduled host checks, as `megalodon report` sees them.
+
+Beacon rhythms, persistence, logins, clock, TPM and every other kept check result reach the HUD here, read
+from GET /api/host-checks (megalodon.host_checks_view). Read-only: commands are shown as text to copy, and
+nothing in this panel runs, accepts or changes anything.
+"""
+import json
+
+from .host_checks_view import MAX_CHECKS, MAX_FINDINGS, RANK, SCHEMA, STATUSES, VERDICTS
+
+HOST_CHECKS_HTML = r'''
+<section id="fw-host-checks" class="fw-host-checks" aria-labelledby="fw-host-checks-title">
+ <header><div><p class="eyebrow">THIS PC / SCHEDULED CHECKS</p><h3 id="fw-host-checks-title" tabindex="-1">Host checks</h3></div><span id="fw-host-checks-state" class="fw-host-checks-state" data-verdict="pending" role="status">Reading</span></header>
+ <p class="fw-meta">The latest result of each scheduled check on this PC: steady call-home rhythms, things set to start by themselves, logins, clock, boot measurements and more. Read-only. A finding is a reason to look, not proof of an intrusion.</p>
+ <div id="fw-host-checks-body" aria-live="polite"><p>Host check results have not been read yet.</p></div>
+</section>
+'''
+
+HOST_CHECKS_CSS = r'''
+#fw-host-checks { border:1px solid #28424e; border-left:3px solid #9aedde; border-radius:8px; padding:14px 16px; margin:0 0 18px; min-width:0; overflow-wrap:anywhere; }
+#fw-host-checks > header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:6px; }
+#fw-host-checks .fw-host-checks-state { font-size:.8rem; font-weight:700; padding:.35rem .6rem; border:1px solid #647888; border-radius:4px; color:#cfdae3; }
+#fw-host-checks .fw-host-checks-state[data-verdict="act"] { border-color:#b0544a; color:#ffb3a7; }
+#fw-host-checks .fw-host-checks-state[data-verdict="review"],#fw-host-checks .fw-host-checks-state[data-verdict="gaps"] { border-color:#90743f; color:#f2ce8b; }
+#fw-host-checks .fw-host-checks-state[data-verdict="clear"] { border-color:#427c71; color:#a6f4d7; }
+#fw-host-checks-body > p { margin:.5rem 0; }
+#fw-host-checks details { border-top:1px solid #28424e; padding:.4rem 0; }
+#fw-host-checks summary { cursor:pointer; min-height:44px; line-height:1.6; padding:.5rem 0; }
+#fw-host-checks summary:focus-visible,#fw-host-checks h3:focus-visible { outline:3px solid #e9bc6b; outline-offset:3px; }
+#fw-host-checks [data-status="findings"] > summary { color:#f2ce8b; font-weight:650; }
+#fw-host-checks [data-worst="CRITICAL"] > summary,#fw-host-checks [data-worst="HIGH"] > summary { color:#ffb3a7; }
+#fw-host-checks [data-status="error"] > summary { color:#ffb3a7; }
+#fw-host-checks ul { list-style:none; margin:.3rem 0; padding:0; }
+#fw-host-checks li { margin:.6rem 0; line-height:1.6; }
+#fw-host-checks li strong { display:block; }
+#fw-host-checks code { display:inline-block; white-space:normal; overflow-wrap:anywhere; font-size:.82rem; padding:.1rem .35rem; border:1px solid #3d5965; border-radius:4px; }
+#fw-host-checks .fw-host-checks-quiet > summary { color:#b0c5cf; font-weight:400; }
+'''
+
+HOST_CHECKS_JS = r'''
+function hostChecksPending(p) {
+  return !!p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).sort().join()==='action_authority,schema,state'
+    &&p.schema===__SCHEMA__&&['pending','unavailable'].includes(p.state)&&p.action_authority==='none';
+}
+function validHostChecks(p) {
+  const text=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&!/[\x00-\x1f\x7f\u2028\u2029]/.test(s);
+  const maybe=(s,max)=>s===null||text(s,max);
+  const stamp=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s)&&Number.isFinite(Date.parse(s));
+  const count=n=>Number.isSafeInteger(n)&&n>=0;
+  const keys=(o,names)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join()===[...names].sort().join();
+  const rank=__RANK__,statuses=__STATUSES__,verdicts=__VERDICTS__;
+  const levels=o=>keys(o,rank)&&rank.every(k=>count(o[k]));
+  const finding=f=>keys(f,['rule_id','severity','where','detail','meaning','command','repeats'])
+    &&typeof f.rule_id==='string'&&/^[A-Za-z0-9_.:-]{1,80}$/.test(f.rule_id)&&rank.includes(f.severity)
+    &&maybe(f.where,256)&&maybe(f.detail,400)&&maybe(f.meaning,300)&&maybe(f.command,300)&&count(f.repeats)&&f.repeats>=1;
+  const check=c=>keys(c,['check','title','group','status','status_text','last_run','stale','live','finding_count','severities','findings','next'])
+    &&typeof c.check==='string'&&/^[a-z][a-z0-9-]{0,31}$/.test(c.check)&&text(c.title,80)&&text(c.group,80)
+    &&statuses.includes(c.status)&&text(c.status_text,400)&&(c.last_run===null||stamp(c.last_run))
+    &&typeof c.stale==='boolean'&&typeof c.live==='boolean'&&count(c.finding_count)&&levels(c.severities)
+    &&Array.isArray(c.findings)&&c.findings.length<=__MAX_FINDINGS__&&c.findings.every(finding)
+    &&(c.status==='findings')===(c.findings.length>0)&&c.finding_count>=c.findings.length&&maybe(c.next,300);
+  const coverage=o=>keys(o,['checks','ran','never_run','errors','stale'])&&Object.values(o).every(count);
+  return keys(p,['schema','state','action_authority','generated_at','verdict','headline','counts','coverage','checks','more_checks','full_report','root_report'])
+    &&p.schema===__SCHEMA__&&p.state==='ready'&&p.action_authority==='none'&&stamp(p.generated_at)
+    &&verdicts.includes(p.verdict)&&text(p.headline,300)&&levels(p.counts)&&coverage(p.coverage)
+    &&Array.isArray(p.checks)&&p.checks.length<=__MAX_CHECKS__&&p.checks.every(check)
+    &&new Set(p.checks.map(c=>c.check)).size===p.checks.length&&count(p.more_checks)&&p.full_report==='megalodon report'
+    &&(p.root_report===null?p.verdict!=='elsewhere':(p.verdict==='elsewhere'&&p.checks.length===0&&text(p.root_report,400)&&/^(sudo )?\S*megalodon report$/.test(p.root_report)));
+}
+function renderHostChecks(panel, state, payload) {
+  if(!panel)return;
+  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
+  const when=s=>s.replace('T',' ').replace('Z',' UTC');
+  const chip=(label,verdict)=>{if(state){state.textContent=label;state.dataset.verdict=verdict;}};
+  if(hostChecksPending(payload)&&payload.state==='pending'){chip('Reading','pending');panel.replaceChildren(node('p','Reading the latest host check results…'));return;}
+  if(payload&&payload.local_only===true){chip('Local HUD only','gaps');panel.replaceChildren(node('p','Host check results are shown in the local HUD on this PC. Run megalodon report in a terminal.'));return;}
+  if(!validHostChecks(payload)){chip('Unavailable','gaps');panel.replaceChildren(node('p','Host check results could not be read. Run megalodon report in a terminal.'));return;}
+  const labels={act:'Act now',review:'Review',gaps:'Gaps',clear:'All clear',elsewhere:'Root runs checks'};
+  chip(labels[payload.verdict],payload.verdict);
+  if(payload.root_report!==null){
+    const p=node('p','Run root\'s report in a terminal: ');p.append(node('code',payload.root_report));
+    panel.replaceChildren(node('p',payload.headline),p);return;
+  }
+  const c=payload.coverage,children=[node('p',payload.headline)];
+  children.push(node('p',`${c.ran} of ${c.checks} checks ran · ${c.never_run} never ran · ${c.errors} with problems · ${c.stale} out of date · read ${when(payload.generated_at)}.`));
+  const never=payload.checks.filter(item=>item.status==='never_run');
+  for(const item of payload.checks){
+    if(never.includes(item))continue;
+    const card=document.createElement('details');card.dataset.check=item.check;card.dataset.status=item.status;card.dataset.refreshKey=item.check;
+    const worst=item.findings.length?item.findings[0].severity:null;if(worst)card.dataset.worst=worst;
+    if(item.status==='clean'||item.status==='watching')card.className='fw-host-checks-quiet';
+    card.open=item.status==='findings'&&(worst==='CRITICAL'||worst==='HIGH');
+    card.append(node('summary',`${item.title} · ${item.status_text}${item.stale?' (out of date)':''}`));
+    card.append(node('p',`${item.group}${item.live?' · watches all the time':''} · ${item.last_run?'last run '+when(item.last_run):'no run recorded'}.`));
+    if(item.findings.length){
+      const list=document.createElement('ul');
+      for(const f of item.findings){
+        const row=document.createElement('li');
+        row.append(node('strong',`${f.severity} · ${f.rule_id}${f.where?' · '+f.where:''}${f.repeats>1?' ('+f.repeats+' times)':''}`));
+        if(f.detail)row.append(node('span',f.detail));
+        if(f.meaning)row.append(node('p',f.meaning));
+        if(f.command){const p=node('p','To look: ');p.append(node('code',f.command));row.append(p);}
+        list.append(row);
+      }
+      card.append(list);
+      if(item.finding_count>item.findings.length)card.append(node('p',`${item.finding_count-item.findings.length} more: run megalodon report.`));
+    }
+    if(item.next){const p=node('p','Next: ');p.append(node('code',item.next));card.append(p);}
+    children.push(card);
+  }
+  if(never.length){
+    const card=document.createElement('details');card.dataset.check='never-run';card.dataset.refreshKey='never-run';card.dataset.status='never_run';card.className='fw-host-checks-quiet';
+    card.append(node('summary',`${never.length} ${never.length===1?'check has':'checks have'} not run yet`));
+    const list=document.createElement('ul');for(const item of never){const row=node('li',`${item.title} · ${item.group}`);if(item.next){row.append(node('span',' · run by hand: '),node('code',item.next));}list.append(row);}
+    const p=node('p','Run megalodon report in a terminal for the command that schedules them on this PC.');
+    card.append(list,p);children.push(card);
+  }
+  if(payload.more_checks)children.push(node('p',`${payload.more_checks} more checks: run megalodon report.`));
+  panel.replaceChildren(...children);
+}
+(function hostChecksPanel(){
+  // Only in a real page: the Findings workbench owns its markup there, and timers and observers exist.
+  if(typeof document==='undefined'||typeof fetch!=='function'||typeof setTimeout!=='function'||typeof MutationObserver!=='function')return;
+  const root=document.getElementById('findings-workbench');
+  if(root?.getAttribute?.('data-findings-owned')!=='true'||typeof root.querySelectorAll!=='function')return;
+  const body=document.getElementById('fw-host-checks-body'),state=document.getElementById('fw-host-checks-state');
+  const view=document.getElementById('workspace-findings');
+  if(!body||!view)return;
+  // Keyed reconciliation keeps each card's open or closed state and the focused summary across polls.
+  const render=typeof stableReview==='function'?stableReview(renderHostChecks):renderHostChecks;
+  let timer=null,reading=false,last=0,stopped=false;
+  const visible=()=>!document.hidden&&!view.hidden;
+  async function read(){
+    if(reading||stopped||!visible())return;reading=true;
+    const controller=new AbortController(),abort=setTimeout(()=>controller.abort(),12000);
+    let delay=60000;
+    try{
+      const r=await fetch('/api/host-checks',{method:'GET',headers:{'X-Megalodon-Check':'1'},credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal:controller.signal});
+      if(r.status===403){stopped=true;render(body,state,{local_only:true});return;}
+      const raw=await r.text();if(!r.ok||raw.length>262144)throw Error('host checks');
+      const value=JSON.parse(raw);render(body,state,value);last=Date.now();
+      if(hostChecksPending(value)&&value.state==='pending')delay=3000;
+    }catch(e){render(body,state,null);delay=30000;}
+    finally{clearTimeout(abort);reading=false;if(!stopped){clearTimeout(timer);timer=setTimeout(read,delay);}}
+  }
+  const wake=()=>{if(visible()&&Date.now()-last>=60000){clearTimeout(timer);read();}};
+  document.addEventListener('visibilitychange',wake);
+  new MutationObserver(wake).observe(view,{attributes:true,attributeFilter:['hidden']});
+  read();
+})();
+'''
+for _name, _value in (('__SCHEMA__', SCHEMA), ('__RANK__', list(RANK)), ('__STATUSES__', list(STATUSES)),
+                      ('__VERDICTS__', list(VERDICTS)), ('__MAX_FINDINGS__', MAX_FINDINGS),
+                      ('__MAX_CHECKS__', MAX_CHECKS)):
+    HOST_CHECKS_JS = HOST_CHECKS_JS.replace(_name, json.dumps(_value))

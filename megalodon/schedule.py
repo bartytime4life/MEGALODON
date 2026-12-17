@@ -142,6 +142,10 @@ JOBS = (
     # slower than hourly) and expected rhythms that went silent. Alerts only on findings the previous run did not have.
     Job('rhythm', 'MEGALODON beacon rhythm check', ('rhythm', 'check', '--alert'), 'hourly', cron='53 * * * *',
         interval=3600),
+    # Reads the nginx and Apache error logs and the kernel log for workers that died on fault signals in the last
+    # 24 hours. The logs are usually readable by root and the adm group only: as another account it reports the gap.
+    Job('web-crashes', 'MEGALODON web server crash check', ('web-crashes', 'check', '--alert'), 'hourly',
+        cron='37 * * * *', interval=3600),
     # The port test briefly binds every free port; scheduled runs leave it out.
     # One plain-language page of every check's latest result, the incidents and the setup, each finding with your
     # choices (`megalodon report`): it runs no check itself, so it costs nothing.

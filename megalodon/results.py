@@ -33,7 +33,7 @@ MAX_BYTES = 4 * 1024 * 1024          # a result larger than this keeps its first
 MAX_FINDINGS = 500
 NAMES = ('persistence', 'listeners', 'logwatch', 'devices', 'webroot', 'binaries', 'ebpf', 'containers',
          'hardening', 'packages', 'secrets', 'vulns', 'doors', 'boot', 'rootkit', 'logins', 'egress', 'credentials',
-         'ancestry', 'tamper', 'clock', 'tpm', 'rhythm')
+         'ancestry', 'tamper', 'clock', 'tpm', 'rhythm', 'web-crashes')
 
 
 class ResultError(OSError):

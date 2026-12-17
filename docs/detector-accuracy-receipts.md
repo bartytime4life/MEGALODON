@@ -94,11 +94,13 @@ tunnels that use short ones.
 
 ## The bundled slow-attack result
 
-`--bundled labelled-slow-v1` replays 25 cases written for the slow-attack, beacon, lateral
+`--bundled labelled-slow-v1` replays 26 cases written for the slow-attack, beacon, lateral
 movement and direct-address rules (`tools/build_slow_corpus.py`). Threat rules run with shipped defaults except that
 DNS name review (`dns_names`) is turned on and `LATERAL_NEW_EDGE` learns for one hour instead of
 24, and the receipt records every threat setting it used under
-`effective_threat_settings`.
+`effective_threat_settings`. `BEACON_COMB` is the scheduled [rhythm check](rhythm-check.md), not a
+per-event rule: it is fitted once over each case's contact starts, with default settings and no
+expected-rhythm list, as the hourly job reads the store.
 
 | Rule | TP | FP | FN | TN | Misclassified cases |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -107,21 +109,24 @@ DNS name review (`dns_names`) is turned on and `LATERAL_NEW_EDGE` learns for one
 | `PORT_SCAN` | 0 | 0 | 3 | 3 | every paced scan |
 | `DATA_EXFILTRATION` | 1 | 0 | 2 | 2 | 1 GiB in an hour; 1 GiB in three hours |
 | `SLOW_EXFILTRATION` | 1 | 0 | 1 | 3 | 1 GiB in three hours, under the 128 KiB/s allowance |
-| `BEACONING` | 1 | 0 | 2 | 1 | a beacon with 25% jitter; a two-hour beacon |
-| `DNS_TUNNEL_CHURN` | 1 | 1 | 1 | 1 | one busy page load (35 names in 20 s); a slow tunnel |
+| `BEACONING` | 1 | 0 | 3 | 1 | beacons with 25% and 60% jitter; a two-hour beacon |
+| `BEACON_COMB` | 3 | 0 | 1 | 1 | a beacon with 60% sleep jitter |
+| `DNS_TUNNEL_CHURN` | 1 | 0 | 1 | 2 | a slow tunnel |
 | `DNS_TUNNEL_VOLUME` | 1 | 0 | 1 | 2 | a fast tunnel of 40 short names |
 | `DNS_TUNNELING` | 1 | 0 | 1 | 2 | the same fast tunnel of short names |
 | `LATERAL_NEW_EDGE` | 2 | 0 | 0 | 2 | none; these four cases only check the rule's basic contract |
 | `DIRECT_IP_CONNECT` | 1 | 0 | 0 | 1 | none; two cases check the basic contract, without DNS over HTTPS look-alikes |
 
-3,176 rows read and replayed. Capture loss: not recorded. `SYN_FLOOD` has no labels here.
+3,200 rows read and replayed. Capture loss: not recorded. `SYN_FLOOD` has no labels here.
 
 Read this as a map too. The slow rules catch what the window rules miss (a scan paced at one port
 a minute, 1 GiB uploaded over an hour, a tunnel at one name every 10 seconds), and each still has a
 written limit: the walk cannot count probes to a host it never hears from, the upload allowance
-hides anything slower, a busy page looks like DNS churn, and `BEACONING` needs a fixed rhythm under
-an hour. The offline [rhythm check](rhythm-check.md) is aimed at the jittered and long-period beacons,
-but it reads the store, not a corpus, so it is not scored here.
+hides anything slower, and `BEACONING` needs a fixed rhythm under an hour. The hourly rhythm check
+covers the 25% jitter and two-hour beacons that `BEACONING` misses; a timer jittered by 60% or more
+is missed by both ([measured trade-off](rhythm-check.md#heavier-jitter-measured-on-dec-17-2026-not-shipped)).
+Until Dec 17 2026 one busy page load (35 short names in 20 s) raised `DNS_TUNNEL_CHURN`; churn now
+counts only names with at least 8 new characters, so that case is a true negative.
 
 ## Labelling your own corpus
 

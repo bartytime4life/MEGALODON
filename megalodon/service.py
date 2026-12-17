@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 from pathlib import Path
 from threading import RLock
@@ -44,6 +44,7 @@ class MegalodonService:
             fast_scan=(settings.detection.port_scan_window_seconds,
                        settings.detection.port_scan_distinct_ports),
         )
+        self._relearn_lateral_history()
         self.firewall = firewall or NftablesFirewall(
             allowlist=settings.blocking.allowlist,
             public_only=settings.blocking.public_only,
@@ -58,6 +59,19 @@ class MegalodonService:
             self.alerts = dispatcher_for(getattr(settings, "alerts", None) or _NO_ALERTS)
         except AlertConfigError as exc:
             raise ValidationError(str(exc)) from None
+
+    def _relearn_lateral_history(self) -> None:
+        """Restore LATERAL_NEW_EDGE's learned pairs and clock from stored events, so a restart forgets nothing."""
+        threat = self.settings.threat
+        if not threat.enabled or not threat.lateral_history_days or not hasattr(self.store, "lateral_history"):
+            return
+        since = datetime.now(timezone.utc) - timedelta(days=threat.lateral_history_days)
+        earliest, edges = self.store.lateral_history(threat.lateral_ports, since, threat.max_tracked_keys)
+        learned = self.threat_detector.learn_lateral_history(earliest, edges)
+        if earliest is not None:
+            logging.getLogger("megalodon.service").info(
+                "relearned %d internal admin-port pair(s) from events since %s", learned, earliest.isoformat()
+            )
 
     def process(
         self, event: PacketEvent, *, run_id: int | None = None

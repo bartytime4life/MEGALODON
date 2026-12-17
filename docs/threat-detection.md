@@ -18,7 +18,7 @@ adds the five detections a defender most often expects from a network sensor:
 | `DECOY_TOUCH` | anything contacts a configured **decoy port** or **unassigned decoy address** | CRITICAL | source | T1046, T1018 |
 | `IOC_MATCH` | the source or destination matches an operator-supplied **local watchlist** indicator (an address, or with `dns_names` a looked-up domain) | HIGH (configurable) | matched address, or the querying host | T1071 |
 | `DGA_DOMAIN` | *(opt-in `dns_names`)* a looked-up domain has two or more machine-generated spelling signals | MEDIUM | querying host | T1568.002 |
-| `DNS_TUNNEL_CHURN` | *(opt-in `dns_names`)* one host queries 30 distinct subdomains of one domain within 60 s | HIGH | querying host | T1071.004, T1048.003 |
+| `DNS_TUNNEL_CHURN` | *(opt-in `dns_names`)* one host queries 30 distinct subdomains of one domain within 60 s, each with at least 8 new characters | HIGH | querying host | T1071.004, T1048.003 |
 | `DNS_TUNNEL_VOLUME` | *(opt-in `dns_names`)* one host's new subdomains of one domain could carry 16 KiB above 2 bits/s, at any pace (CUSUM of name entropy) | HIGH | querying host | T1071.004, T1048.003 |
 | `DIRECT_IP_CONNECT` | *(opt-in `dns_names`)* after an hour of learning, an internal host that sends visible DNS queries opens TCP to a public address no DNS answer seen here named | LOW | the unnamed address | T1071 |
 | `TLS_WITHOUT_SNI` | *(opt-in `tls_fingerprints`)* an internal host opens TLS directly to a public address without a server name | LOW | the bare server | T1573, T1071.001 |
@@ -40,7 +40,7 @@ Findings view shows next to the finding:
 * `DATA_EXFILTRATION` — cloud backup, file sync, video calls, large uploads.
 * `SLOW_EXFILTRATION` — cloud backup, photo and file sync, long video calls, large uploads.
 * `BEACONING` — update checks, telemetry, keep-alives, monitoring agents.
-* `LATERAL_NEW_EDGE` — a new computer, an administrator's new task, backup or management agents, and every pair after a restart of this detector (what it learned is kept in memory only).
+* `LATERAL_NEW_EDGE` — a new computer, an administrator's new task, backup or management agents, and a pair last used before the stored history a restart relearns from (`lateral_history_days`, 30).
 * `DECOY_TOUCH` — a misconfigured client, a stale DNS or ARP entry, or your own test.
 * `IOC_MATCH` — stale indicators, shared hosting, reassigned addresses.
 * `DNS_TUNNEL_VOLUME` — telemetry, anti-spam and anti-malware lookups that encode data in subdomains.
@@ -179,6 +179,7 @@ domain-based detection:
 dns_names = true
 dns_churn_window_seconds = 60
 dns_churn_distinct_subdomains = 30
+dns_churn_min_new_chars = 8          # 0 to 253; 0 counts every subdomain
 dns_volume_allowance_bits = 2        # per second, 0 to 1048576
 dns_volume_threshold_kib = 16        # 1 to 65536
 direct_ip_learning_seconds = 3600    # 60 to 604800
@@ -211,7 +212,13 @@ When enabled:
   including private tenants, longest rules, wildcards and exceptions. DGA
   cooldowns use the same boundary; both findings record its version and digest.
   Reverse lookups, `.local`, `.lan`, `.internal` and generated-name
-  providers are exempt.
+  providers are exempt. A subdomain counts only when at least
+  `dns_churn_min_new_chars` (8) of its characters are new, that is, not shared
+  as a common prefix and suffix with a subdomain already counted in the window.
+  A tunnel puts fresh encoded data in every name, while one busy page asks for
+  `static1`, `static2` ... `static35`, which differ by a digit or two. Before
+  Dec 17 2026 such a page load raised this rule. A tunnel that numbers short,
+  empty chunks is now left to `DNS_TUNNEL_VOLUME`, which also carries little data.
 * **`DNS_TUNNEL_VOLUME`** catches a tunnel paced below the churn window. A
   tunnel moves data in subdomain names, so for each *new* subdomain of a
   registrable domain it estimates what the name could carry: its characters
@@ -537,10 +544,19 @@ already made admin connections (a jump box, an administrator's laptop) gets
 LOW instead of MEDIUM, because a new peer for it is less surprising than a
 host that never made one.
 
-Limits: what it learned is kept in memory only, shares `max_tracked_keys`
-with every other rule and starts again when the service restarts, so a pair
-that was forgotten, or that is used less often than once per restart, is
-reported again. A connection start does not show that a login succeeded, and
+When the service starts, it relearns these pairs from the audit store: the
+newest connection start of each internal admin-port pair in the last
+`lateral_history_days` (30) of stored events, up to `max_tracked_keys` pairs.
+The learning clock restarts at the oldest stored event in that span, so a
+restart after the first day does not open a new 24-hour learning period.
+Stored events keep addresses, ports and flags only, so nothing new is written
+for this. Set `lateral_history_days = 0` to start from an empty memory, as
+before Dec 17 2026.
+
+Limits: what it learned shares `max_tracked_keys` with every other rule, so a
+pair forgotten under that limit, or last used before the stored history
+(retention purges, or `lateral_history_days`), is reported again. Events
+imported from another network's files count as history too. A connection start does not show that a login succeeded, and
 traffic that never crosses the capture point (two hosts on the same switch,
 seen from a router port) is not seen. Decoy addresses and ports are left to
 `DECOY_TOUCH`. Admin services on other ports can be listed in
@@ -583,6 +599,7 @@ scan_walk_threshold = 8              # net failed first contacts, 3 to 256
 scan_walk_reply_seconds = 5          # 1 to 60
 scan_walk_idle_seconds = 21600       # 300 to 604800
 lateral_learning_hours = 24          # 1 to 720
+lateral_history_days = 30            # 0 to 365; 0 = relearn nothing at start
 lateral_ports = [22, 135, 139, 445, 3389, 5900, 5985, 5986]  # up to 64
 beacon_min_intervals = 8
 beacon_min_interval_seconds = 5

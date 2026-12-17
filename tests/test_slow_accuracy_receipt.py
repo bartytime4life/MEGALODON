@@ -10,7 +10,7 @@ import sys
 import pytest
 
 from megalodon import evaluation
-from megalodon.accuracy_receipt import THREAT_RULES, AccuracyReceiptError, build_receipt
+from megalodon.accuracy_receipt import CHECK_RULES, THREAT_RULES, AccuracyReceiptError, build_receipt
 from megalodon.rule_catalog import THREAT_RULE_IDS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,26 +49,31 @@ def test_slow_receipt_scores_each_labelled_threat_rule():
     rules = receipt["results"]["rules"]
     assert receipt["corpus"]["corpus_id"] == "synthetic-labelled-slow-v1"
     assert receipt["corpus"]["kind"] == "bundled"
-    assert set(rules) == {"SYN_FLOOD", "PORT_SCAN", "DNS_TUNNELING", *THREAT_RULES}
+    assert set(rules) == {"SYN_FLOOD", "PORT_SCAN", "DNS_TUNNELING", *THREAT_RULES, *CHECK_RULES}
     assert rules["SEQUENTIAL_SCAN"]["matrix"] == _matrix(3, 0, 1, 2)
     assert rules["SLOW_SCAN"]["matrix"] == _matrix(1, 0, 2, 3)
     assert rules["PORT_SCAN"]["matrix"] == _matrix(0, 0, 3, 3)
     assert rules["DATA_EXFILTRATION"]["matrix"] == _matrix(1, 0, 2, 2)
     assert rules["SLOW_EXFILTRATION"]["matrix"] == _matrix(1, 0, 1, 3)
-    assert rules["BEACONING"]["matrix"] == _matrix(1, 0, 2, 1)
-    assert rules["DNS_TUNNEL_CHURN"]["matrix"] == _matrix(1, 1, 1, 1)
+    assert rules["BEACONING"]["matrix"] == _matrix(1, 0, 3, 1)
+    assert rules["BEACON_COMB"]["matrix"] == _matrix(3, 0, 1, 1)
+    assert rules["DNS_TUNNEL_CHURN"]["matrix"] == _matrix(1, 0, 1, 2)
     assert rules["DNS_TUNNEL_VOLUME"]["matrix"] == _matrix(1, 0, 1, 2)
     assert rules["LATERAL_NEW_EDGE"]["matrix"] == _matrix(2, 0, 0, 2)
     assert rules["DIRECT_IP_CONNECT"]["matrix"] == _matrix(1, 0, 0, 1)
     # The known limits show up as named misses and false alarms, not as a clean score.
     assert rules["SEQUENTIAL_SCAN"]["cases_misclassified"] == ["scan-target-never-answers"]
     assert rules["SLOW_EXFILTRATION"]["cases_misclassified"] == ["upload-under-allowance-3h"]
-    assert rules["BEACONING"]["cases_misclassified"] == ["beacon-jitter-25pct", "beacon-two-hour-sleep"]
-    assert rules["DNS_TUNNEL_CHURN"]["cases_misclassified"] == ["dns-page-load-burst", "dns-tunnel-slow-volume"]
+    assert rules["BEACONING"]["cases_misclassified"] == [
+        "beacon-jitter-25pct", "beacon-jitter-60pct", "beacon-two-hour-sleep"]
+    # The scheduled rhythm check covers the jittered and two-hour beacons; heavy jitter stays a named miss.
+    assert rules["BEACON_COMB"]["cases_misclassified"] == ["beacon-jitter-60pct"]
+    # A busy page of numbered names is no longer churn (Dec 17 2026); the slow tunnel is left to VOLUME.
+    assert rules["DNS_TUNNEL_CHURN"]["cases_misclassified"] == ["dns-tunnel-slow-volume"]
     loss = receipt["results"]["loss"]
-    assert (loss["rows_read"], loss["rows_replayed"], loss["cases_degraded"]) == (3176, 3176, [])
+    assert (loss["rows_read"], loss["rows_replayed"], loss["cases_degraded"]) == (3200, 3200, [])
     for rule in rules.values():
-        assert sum(rule["matrix"].values()) + sum(rule["outside_matrix"].values()) == 25
+        assert sum(rule["matrix"].values()) + sum(rule["outside_matrix"].values()) == 26
 
 
 def test_slow_receipt_records_the_threat_settings_it_ran_with():
@@ -201,3 +206,13 @@ def test_cli_refuses_a_bundled_name_with_a_directory(tmp_path, capsys):
     assert evaluation.main(["accuracy-receipt", "--source-commit", COMMIT, "--source-tree", TREE,
                             "--bundled", "labelled-slow-v1", "--corpus", str(_copy(tmp_path, CORE))]) == 2
     assert "CORPUS_CONFLICT" in capsys.readouterr().out
+
+
+def test_public_to_public_starts_are_not_examined_by_the_rhythm_check():
+    from megalodon.accuracy_receipt import _EXAMINES
+    from megalodon.models import PacketEvent
+    from datetime import datetime, timezone
+    at = datetime(2030, 1, 1, tzinfo=timezone.utc)
+    outside = PacketEvent(at, "8.8.4.4", "9.9.9.9", "TCP", src_port=5000, dst_port=443, tcp_flags=frozenset({"SYN"}))
+    inside = PacketEvent(at, "192.168.1.50", "9.9.9.9", "TCP", src_port=5000, dst_port=443, tcp_flags=frozenset({"SYN"}))
+    assert _EXAMINES["BEACON_COMB"](outside) is False and _EXAMINES["BEACON_COMB"](inside) is True
