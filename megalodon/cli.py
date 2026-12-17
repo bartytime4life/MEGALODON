@@ -2817,12 +2817,15 @@ def _rhythm(args: argparse.Namespace) -> int:
         expected = rc.read_expected(args.expected) if args.expected else []
         as_of = rc._epoch(args.as_of) if args.as_of else None
         if args.input:
-            records, skipped = [], 0
+            records, skipped, newest = [], 0, None
             for path in args.input:
-                found, missed = rc.read_file(path)
+                found, missed, reached = rc.read_file(path)
                 records.extend(found)
                 skipped += missed
+                if reached is not None:
+                    newest = reached if newest is None else max(newest, reached)
             source = "file"
+            as_of = newest if as_of is None else as_of
         else:
             if not 0 < args.hours <= 24 * 90:
                 raise rc.RhythmError("--hours must be between 0 and 2160")

@@ -156,7 +156,11 @@ def is_contact_start(protocol: str, flags) -> bool:
         return False
     if isinstance(flags, str):
         flags = {part for part in flags.replace(',', ' ').replace('|', ' ').upper().split() if part}
-    flags = set(flags or ())
+    elif flags is None:
+        flags = ()
+    elif not isinstance(flags, (list, tuple, set, frozenset)) or not all(isinstance(f, str) for f in flags):
+        raise RhythmError('invalid flags')
+    flags = {f.upper() for f in flags}
     return not flags or ('SYN' in flags and 'ACK' not in flags)
 
 
@@ -168,7 +172,7 @@ def record(time, src, dst, port, protocol='TCP', flags=()) -> tuple | None:
     return (_epoch(time), _address(src), _address(dst), _port(port), protocol)
 
 
-def _json_record(item: dict) -> tuple | None:
+def _json_record(item: dict) -> tuple:
     def pick(*names):
         for name in names:
             if name in item:
@@ -177,16 +181,19 @@ def _json_record(item: dict) -> tuple | None:
     flags = item.get('tcp_flags', item.get('flags', ()))
     if 'history' in item and 'tcp_flags' not in item and 'flags' not in item:
         flags = ()  # A Zeek conn record is one connection: treat it as one start.
-    return record(pick('time', 'ts', 'observed_at'), pick('src', 'src_ip', 'id.orig_h'),
-                  pick('dst', 'dst_ip', 'id.resp_h'), pick('port', 'dst_port', 'id.resp_p'),
-                  item.get('protocol', item.get('proto', 'TCP')), flags)
+    time = _epoch(pick('time', 'ts', 'observed_at'))
+    src, dst = _address(pick('src', 'src_ip', 'id.orig_h')), _address(pick('dst', 'dst_ip', 'id.resp_h'))
+    port = _port(pick('port', 'dst_port', 'id.resp_p'))
+    # Every valid record, start or not, shows the record reaches this time.
+    return record(time, src, dst, port, item.get('protocol', item.get('proto', 'TCP')), flags), time
 
 
-def read_file(path: Path) -> tuple[list[tuple], int]:
+def read_file(path: Path) -> tuple[list[tuple], int, float | None]:
     """Read JSON lines (time, src, dst, port, protocol, flags) or a Zeek conn.log (TSV or JSON).
 
-    Returns the contact starts and the number of lines skipped as malformed."""
-    records, skipped, fields = [], 0, None
+    Returns the contact starts, the number of lines skipped as malformed, and the newest valid record's time
+    (start or not), which is how far the file's record reaches."""
+    records, skipped, fields, newest = [], 0, None, None
     with open(path, 'rb') as handle:
         for raw in handle:
             if len(raw) > MAX_LINE_BYTES:
@@ -208,15 +215,16 @@ def read_file(path: Path) -> tuple[list[tuple], int]:
                     item = json.loads(line)
                     if not isinstance(item, dict):
                         raise RhythmError('not an object')
-                start = _json_record(item)
-            except (RhythmError, ValueError, RecursionError):
+                start, start_time = _json_record(item)
+            except (RhythmError, ValueError, TypeError, RecursionError):
                 skipped += 1
                 continue
+            newest = start_time if newest is None else max(newest, start_time)
             if start is not None:
                 records.append(start)
                 if len(records) > MAX_RECORDS:
                     raise RhythmError(f'more than {MAX_RECORDS} contact starts in one check')
-    return records, skipped
+    return records, skipped, newest
 
 
 def read_expected(path: Path) -> list[dict]:
@@ -258,11 +266,14 @@ def _expected_label(expected: list[dict], dst: str, port: int) -> str | None:
 
 # ----------------------------------------------------------------------------- the comb fit
 
-def starts_by_pair(records, settings: Settings) -> tuple[dict, int]:
-    """Group starts from internal sources by (source, destination, port); merge retransmits and parallel sockets."""
+def starts_by_pair(records, settings: Settings) -> tuple[dict, dict, int]:
+    """Group starts from internal sources by (source, destination, port); merge retransmits and parallel sockets.
+
+    Also returns each group's TCP start times alone, which are all the live BEACONING rule counts."""
     pairs: dict[tuple, list[float]] = {}
+    tcp: dict[tuple, list[float]] = {}
     dropped = 0
-    for time, src, dst, port, _protocol in sorted(records, key=lambda r: r[0]):
+    for time, src, dst, port, protocol in sorted(records, key=lambda r: r[0]):
         if not is_internal(src) or src == dst:
             continue
         key = (src, dst, port)
@@ -272,12 +283,17 @@ def starts_by_pair(records, settings: Settings) -> tuple[dict, int]:
                 dropped += 1
                 continue
             starts = pairs[key] = []
+        if protocol == 'TCP':
+            times = tcp.setdefault(key, [])
+            if len(times) >= MAX_STARTS_PER_PAIR:
+                times.pop(0)
+            times.append(time)
         if starts and time - starts[-1] < settings.merge_seconds:
             continue
         if len(starts) >= MAX_STARTS_PER_PAIR:
             starts.pop(0)
         starts.append(time)
-    return pairs, dropped
+    return pairs, tcp, dropped
 
 
 def _classify(gaps, period, settings):
@@ -318,6 +334,8 @@ def fit(times: list[float], settings: Settings = Settings()) -> dict | None:
         singles = sum(1 for _, m in inliers if m == 1)
         if not inliers or singles < settings.single_share * len(inliers):
             continue
+        if not settings.min_period_seconds <= period <= settings.max_period_seconds:
+            continue  # An inadmissible period must not hide an admissible one.
         score = (len(inliers), singles, -abs(period - candidate))
         if best is None or score > best[0]:
             best = (score, period, rows)
@@ -406,7 +424,7 @@ def silent_teeth(last: float, as_of: float, period: float, settings: Settings) -
 def check(records, *, expected=(), as_of: float | None = None, settings: Settings = Settings(),
           skipped: int = 0, source: str = 'file') -> dict:
     expected = list(expected)
-    pairs, dropped = starts_by_pair(records, settings)
+    pairs, tcp, dropped = starts_by_pair(records, settings)
     newest = max((r[0] for r in records), default=None)
     if as_of is None:
         as_of = newest
@@ -418,7 +436,7 @@ def check(records, *, expected=(), as_of: float | None = None, settings: Setting
         label = _expected_label(expected, dst, port)
         public = is_public(dst)
         missing = silent_teeth(times[-1], as_of, comb['period_seconds'], settings) if as_of is not None else 0
-        sees = interval_rule_sees(times)
+        sees = interval_rule_sees(tcp.get((src, dst, port), []))
         rhythm = dict(src=src, dst=dst, port=port, expected=label, public=public,
                       first=times[0], last=times[-1], starts=[round(t, 3) for t in times[-400:]],
                       starts_total=len(times), overdue_callbacks=missing,
@@ -478,9 +496,10 @@ def _duration(seconds: float) -> str:
 
 # ----------------------------------------------------------------------------- the store
 
+# Newest first, so a store with more starts than one check reads keeps the newest ones.
 STORE_QUERY = ('SELECT id,observed_at,src_ip,dst_ip,protocol,dst_port,tcp_flags FROM events '
-               'WHERE observed_at>=:start AND (observed_at>:after OR (observed_at=:after AND id>:id)) '
-               "AND protocol IN ('TCP','UDP') AND dst_port IS NOT NULL ORDER BY observed_at,id LIMIT 5000")
+               'WHERE observed_at>=:start AND (observed_at<:before OR (observed_at=:before AND id<:id)) '
+               "AND protocol IN ('TCP','UDP') AND dst_port IS NOT NULL ORDER BY observed_at DESC,id DESC LIMIT 5000")
 
 
 def read_store(store, hours: float, *, now: float | None = None, limit: int = MAX_RECORDS) -> tuple[list, bool]:
@@ -490,9 +509,10 @@ def read_store(store, hours: float, *, now: float | None = None, limit: int = MA
     now = datetime.now(timezone.utc).timestamp() if now is None else now
     # The store spells UTC as +00:00; compare in the same spelling.
     start = datetime.fromtimestamp(now - hours * 3600, timezone.utc).isoformat()
-    after, last_id, records, truncated = start, 0, [], False
+    # Above any stored spelling of a time and any row id.
+    before, last_id, records, truncated = '9999', 2**63 - 1, [], False
     while True:
-        rows = store.rhythm_page(STORE_QUERY, dict(start=start, after=after, id=last_id))
+        rows = store.rhythm_page(STORE_QUERY, dict(start=start, before=before, id=last_id))
         for row in rows:
             try:
                 flags = row['tcp_flags'] or ''
@@ -503,13 +523,14 @@ def read_store(store, hours: float, *, now: float | None = None, limit: int = MA
                 continue
             if item is not None:
                 records.append(item)
+        if len(records) >= limit:
+            truncated = len(rows) == 5000 or len(records) > limit
+            records = records[:limit]
+            break
         if len(rows) < 5000:
             break
-        after, last_id = rows[-1]['observed_at'], rows[-1]['id']
-        if len(records) >= limit:
-            truncated = True
-            records = records[-limit:]
-            break
+        before, last_id = rows[-1]['observed_at'], rows[-1]['id']
+    records.reverse()
     return records, truncated
 
 

@@ -126,8 +126,9 @@ def test_contact_starts_merge_retransmits_and_skip_inbound_and_established():
     assert rc.record(T0, HOST, C2, 443, 'ICMP') is None
     starts = [rc.record(T0, HOST, C2, 443, 'TCP', 'SYN'), rc.record(T0 + 1, HOST, C2, 443, 'TCP', 'SYN'),
               rc.record(T0 + 60, HOST, C2, 443, 'TCP', ''), rc.record(T0 + 60, C2, HOST, 443, 'TCP', 'SYN')]
-    pairs, dropped = rc.starts_by_pair(starts, rc.Settings())
+    pairs, tcp, dropped = rc.starts_by_pair(starts, rc.Settings())
     assert pairs == {(HOST, C2, 443): [T0, T0 + 60]} and dropped == 0
+    assert tcp == {(HOST, C2, 443): [T0, T0 + 1, T0 + 60]}
 
 
 def test_reads_json_lines_and_zeek_conn_logs(tmp_path):
@@ -138,12 +139,12 @@ def test_reads_json_lines_and_zeek_conn_logs(tmp_path):
                                                                           'history': 'ShADadFf'})),
                                 json.dumps(dict(observed_at='2023-11-14T22:15:20Z', src_ip=HOST, dst_ip=C2,
                                                 dst_port=443, protocol='UDP'))]))
-    found, skipped = rc.read_file(jsonl)
-    assert [r[0] for r in found] == [T0, T0 + 60, T0 + 120] and skipped == 1
+    found, skipped, newest = rc.read_file(jsonl)
+    assert [r[0] for r in found] == [T0, T0 + 60, T0 + 120] and skipped == 1 and newest == T0 + 120
     zeek = tmp_path / 'conn.log'
     zeek.write_text('#separator \\x09\n#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\n'
                     f'{T0}\tC1\t{HOST}\t50000\t{C2}\t443\ttcp\n{T0 + 60}\tC2\t{HOST}\t50001\t{C2}\t443\ttcp\n')
-    found, skipped = rc.read_file(zeek)
+    found, skipped, _ = rc.read_file(zeek)
     assert found == [(T0, HOST, C2, 443, 'TCP'), (T0 + 60, HOST, C2, 443, 'TCP')] and skipped == 0
 
 
@@ -158,12 +159,13 @@ def test_store_pages_are_read_in_order_with_the_fixed_query():
             if self.pages == 1:
                 return [dict(id=i, observed_at=datetime.fromtimestamp(T0 + i, timezone.utc).isoformat(),
                              src_ip=HOST, dst_ip=C2, protocol='TCP', dst_port=443,
-                             tcp_flags='["SYN"]' if i % 2 else '["SYN", "ACK"]') for i in range(1, 5001)]
-            assert parameters['id'] == 5000
+                             tcp_flags='["SYN"]' if i % 2 else '["SYN", "ACK"]') for i in range(5000, 0, -1)]
+            assert parameters['id'] == 1
             return []
     store = Store()
     found, truncated = rc.read_store(store, 24, now=T0 + 6000)
     assert len(found) == 2500 and not truncated and store.pages == 2
+    assert found == sorted(found)
 
 
 def test_strip_view_is_static_escaped_and_draws_holes(tmp_path):
@@ -230,3 +232,54 @@ def test_audit_store_feeds_the_check_through_the_bounded_reader(tmp_path):
     assert len(found) == 20 and not truncated
     result = rc.check(found, as_of=start.timestamp() + 1900)
     assert [f['rule_id'] for f in result['findings']] == ['BEACON_COMB']
+
+
+def test_truncated_store_read_keeps_the_newest_starts():
+    class Store:
+        def rhythm_page(self, query, parameters):
+            top = 10_000 if parameters['id'] > 10_000 else parameters['id'] - 1
+            return [dict(id=i, observed_at=datetime.fromtimestamp(T0 + i, timezone.utc).isoformat(),
+                         src_ip=HOST, dst_ip=C2, protocol='UDP', dst_port=53, tcp_flags='')
+                    for i in range(top, max(0, top - 5000), -1)]
+    found, truncated = rc.read_store(Store(), 24, now=T0 + 20_000, limit=7000)
+    assert truncated and len(found) == 7000
+    assert found[0][0] == T0 + 3001 and found[-1][0] == T0 + 10_000
+
+
+def test_malformed_flag_types_are_skipped_not_fatal(tmp_path):
+    data = tmp_path / 'starts.jsonl'
+    data.write_text(json.dumps(dict(time=T0, src=HOST, dst=C2, port=443, flags=123)) + '\n'
+                    + json.dumps(dict(time=T0 + 60, src=HOST, dst=C2, port=443, flags=['SYN'])))
+    found, skipped, _ = rc.read_file(data)
+    assert len(found) == 1 and skipped == 1
+
+
+def test_udp_rhythm_is_not_claimed_for_the_tcp_only_interval_rule():
+    times = [T0 + 60 * k for k in range(12)]
+    [finding] = rc.check(rows(times, protocol='UDP'))['findings']
+    assert finding['rule_id'] == 'BEACON_COMB' and finding['interval_rule_sees'] is False
+    [finding] = rc.check(rows(times))['findings']
+    assert finding['interval_rule_sees'] is True
+
+
+def test_later_non_start_records_set_how_far_a_file_reaches(tmp_path, capsys):
+    data = tmp_path / 'starts.jsonl'
+    lines = [json.dumps(dict(time=T0 + 60 * k, src=HOST, dst=NTP, port=123, flags='SYN')) for k in range(12)]
+    lines.append(json.dumps(dict(time=T0 + 60 * 11 + 600, src=HOST, dst=C2, port=443, flags='ACK')))
+    data.write_text('\n'.join(lines))
+    listed = tmp_path / 'expected.txt'
+    listed.write_text(f'{NTP}:123 time sync\n')
+    with pytest.raises(SystemExit) as exit_:
+        cli.entry(['rhythm', 'check', '--input', str(data), '--expected', str(listed)])
+    assert exit_.value.code == 1
+    [finding] = json.loads(capsys.readouterr().out)['findings']
+    assert finding['rule_id'] == 'RHYTHM_SILENT'
+
+
+def test_an_out_of_range_period_does_not_hide_an_admissible_one():
+    t, times = T0, [T0]
+    for gap in [8, 10, 9, 11, 10, 14, 7, 7, 8, 12, 15, 12]:
+        t += gap
+        times.append(t)
+    comb = rc.fit(times)
+    assert comb is not None and comb['period_seconds'] >= 10
