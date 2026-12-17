@@ -239,6 +239,16 @@ establish local exposure. A miss can reflect a limited or older catalog.
 Select the button again after changing files or when a library status
 refresh clears the comparison.
 
+Choose **Rank by local EPSS** to sort the selected notices by the highest
+EPSS score among their CVE IDs, and show each notice's top three. The
+scores come from the edition kept on this computer by `megalodon epss update`
+or `megalodon epss import FILE` ([EPSS scores](epss.md)). Only CVE IDs are
+sent to the local HUD, never notice content. The coverage line names the
+score date, model version and FIRST's attribution, and says when the scores
+are more than three days old. EPSS estimates exploitation activity across all
+systems in the next 30 days. It cannot establish local exposure, and a low
+score does not establish safety.
+
 Only the notice’s own `cves_ids` and `cves[].id` lists qualify. Each list
 can contain up to 128 distinct IDs. If both are present, they must agree
 regardless of order. Missing, empty, invalid or conflicting references leave

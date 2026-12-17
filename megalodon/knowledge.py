@@ -294,6 +294,13 @@ class KnowledgeLibrary:
             return dict(generation=generation, edition=edition, coverage=coverage,
                         retrieved_at=retrieved, identifiers=sorted(identifiers))
 
+    def epss_scores(self, ids):
+        """EPSS scores for up to 50 CVE IDs from the operator's kept edition (`megalodon epss import/update`)."""
+        from . import epss
+        result = epss.lookup(ids)
+        return dict(edition={k: result['edition'].get(k) for k in ('model_version', 'score_date', 'rows', 'attribution')},
+                    scores=result['scores'], gaps=result['gaps'], note=result['note'])
+
     def usage(self):
         with self.lock:
             return dict(used_bytes=self._used(),cap_bytes=CAP,separate_from_evidence=True,

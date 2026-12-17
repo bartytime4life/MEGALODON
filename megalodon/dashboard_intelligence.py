@@ -91,9 +91,11 @@ INTEL_HTML = '''
   An absent notice does not imply withdrawal. Clear notices or reload to forget both selections.</p>
   <p>Open <a href="https://ubuntu.com/security/notices.json?limit=10" target="_blank" rel="noopener noreferrer">Canonical’s latest 10 notices (JSON)</a>, save the page as JSON and select it here. The link opens an external site.</p>
   <p>Local preview only. File origin, freshness, installed versions and update availability on this computer are unverified. Confirm each notice with Canonical.</p>
-  <div class="ki-actions"><label>Notice file (2 MiB maximum) <input id="ki-usn-file" type="file" accept=".json,application/json"></label><button type="button" id="ki-usn-compare" disabled>Compare with local KEV</button><button type="button" id="ki-usn-clear">Clear notices</button></div>
+  <div class="ki-actions"><label>Notice file (2 MiB maximum) <input id="ki-usn-file" type="file" accept=".json,application/json"></label><button type="button" id="ki-usn-compare" disabled>Compare with local KEV</button><button type="button" id="ki-usn-epss" disabled>Rank by local EPSS</button><button type="button" id="ki-usn-clear">Clear notices</button></div>
   <p>Check CVE IDs against the local CISA Known Exploited Vulnerabilities (KEV) catalog. The file stays in this browser. A listing does not establish exposure, and a missing ID does not establish safety.</p>
   <p id="ki-usn-coverage" role="status"></p>
+  <p>Rank notices by FIRST’s Exploit Prediction Scoring System (EPSS): the estimated chance of exploitation activity against each CVE in the next 30 days, across all systems. Scores come from the edition kept by <code>megalodon epss update</code> or <code>megalodon epss import</code> on this computer. A high score does not establish exposure here, and a low one does not establish safety.</p>
+  <p id="ki-usn-epss-coverage" role="status"></p>
   <label>Filter by notice, CVE, release, package or version <input type="search" id="ki-usn-filter" maxlength="120" disabled></label>
   <p role="status" id="ki-usn-status">No file selected.</p><div id="ki-usn-list"></div>
  </div>
@@ -130,6 +132,8 @@ KNOWLEDGE_CSS = '''
 #ki-usn-coverage:not(:empty){padding:.75rem 1rem;background:#102c39;border-left:3px solid #86e4cf}
 #ki-usn-list .ki-kev-hit{border-color:#e6ba70}
 #ki-usn-list .ki-kev-hit .ki-kev-result{color:#ffdc96}
+#ki-usn-epss-coverage:not(:empty){padding:.75rem 1rem;background:#102c39;border-left:3px solid #9fc3ff}
+#ki-usn-list .ki-epss-result:not(:empty){color:#c9dcff}
 #ki-usn-list details{margin-top:.6rem}
 #ki-usn-file{display:block;max-width:100%;min-width:0}.ki-actions label:has(#ki-usn-file){min-width:0}
 .ki-actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.ki-actions input{min-width:160px;flex:1}.ki-setup details{border-top:1px solid #31515c;padding:16px 0}.ki-setup summary{cursor:pointer;font-weight:600}
@@ -177,7 +181,8 @@ KNOWLEDGE_JS = r'''
  const usnFile=el('ki-usn-file'),usnList=el('ki-usn-list'),usnStatus=el('ki-usn-status');
  const usnFilter=el('ki-usn-filter');
  const compare=el('ki-usn-compare'),coverage=el('ki-usn-coverage');
- let usnRevision=0,selection=[],kevRevision=0;
+ let usnRevision=0,selection=[],kevRevision=0,epssRevision=0;
+ const rankEpss=el('ki-usn-epss'),epssCoverage=el('ki-usn-epss-coverage');
  const validCve=id=>typeof id==='string'&&/^CVE-[0-9]{4}-[0-9]{4,8}$/.test(id);
  function catalogKey(status){
    const source=status?.sources.kev;
@@ -221,6 +226,12 @@ KNOWLEDGE_JS = r'''
    if(added.length)delta.append(node('p','Only in this selection · '+added.join(', ')));
    if(removed.length)delta.append(node('p','Only in previous selection · '+removed.join(', ')));
    card.append(delta);
+ }
+ function resetEpss(){
+   ++epssRevision;
+   for(const item of selection){item.epss.textContent='';item.top=undefined;}
+   rankEpss.disabled=!selection.some(item=>item.refs.ids?.length);
+   epssCoverage.textContent='';
  }
  function resetComparison(){
    ++kevRevision;
@@ -274,6 +285,57 @@ KNOWLEDGE_JS = r'''
      if(revision===kevRevision)compare.disabled=false;
    }
  });
+ const percent=value=>(value*100).toFixed(value>=.1?0:value>=.01?1:2)+'%';
+ rankEpss.addEventListener('click',async()=>{
+   if(rankEpss.disabled||!selection.length)return;
+   const revision=++epssRevision;
+   rankEpss.disabled=true;
+   const ids=[...new Set(selection.flatMap(item=>item.refs.ids||[]))];
+   if(!ids.length||ids.length>500){
+     epssCoverage.textContent=ids.length?'More than 500 distinct CVE IDs. Rank a smaller file.':'No comparable CVE IDs.';
+     rankEpss.disabled=!ids.length;return;
+   }
+   epssCoverage.textContent='Reading the local EPSS edition…';
+   try{
+     const scores=new Map();let edition,gaps=new Set();
+     for(let at=0;at<ids.length;at+=50){
+       const batch=ids.slice(at,at+50);
+       const data=await request('/api/knowledge?view=epss&ids='+batch.join(','));
+       if(revision!==epssRevision)return;
+       const e=data.edition;
+       if(!e||typeof e.score_date!=='string'||!/^\d{4}-\d\d-\d\d$/.test(e.score_date)||typeof e.model_version!=='string'||
+          typeof e.attribution!=='string'||!Array.isArray(data.scores)||data.scores.length!==batch.length||
+          (edition&&(edition.score_date!==e.score_date||edition.model_version!==e.model_version)))throw Error('Invalid EPSS answer');
+       edition=e;
+       for(const row of data.scores){
+         const unscored=row.epss===null&&row.percentile===null;
+         if(!batch.includes(row.cve)||scores.has(row.cve)||(!unscored&&!(typeof row.epss==='number'&&row.epss>=0&&row.epss<=1&&
+            typeof row.percentile==='number'&&row.percentile>=0&&row.percentile<=1)))throw Error('Invalid EPSS row');
+         scores.set(row.cve,unscored?null:row);
+       }
+       (Array.isArray(data.gaps)?data.gaps:[]).filter(g=>typeof g==='string'&&/kept scores are from/.test(g)).forEach(g=>gaps.add(g));
+     }
+     let scored=0;
+     for(const item of selection){
+       const rows=(item.refs.ids||[]).map(id=>scores.get(id)).filter(Boolean).sort((a,b)=>b.epss-a.epss);
+       item.top=rows.length?rows[0].epss:-1;
+       item.epss.textContent=!item.refs.ids?.length?'':!rows.length?'No CVE ID in this notice is scored in this EPSS edition.':
+         'EPSS highest · '+rows.slice(0,3).map(r=>r.cve+' '+percent(r.epss)+' ('+Math.floor(r.percentile*100)+'th percentile)').join(' · ');
+     }
+     scores.forEach(v=>{if(v)++scored;});
+     selection.sort((a,b)=>(b.top??-1)-(a.top??-1));
+     renderNotices();
+     epssCoverage.textContent='Notices ranked by their highest EPSS score · '+scored+' of '+ids.length+' distinct CVE IDs scored · EPSS '+
+       edition.score_date+' · model '+edition.model_version+' · '+edition.attribution+'.'+(gaps.size?' '+[...gaps].join(' ')+'.':'')+' Local exposure unknown.';
+   }catch(error){
+     if(revision!==epssRevision)return;
+     epssCoverage.textContent=/No verified local EPSS edition/.test(error?.message||'')?
+       'No verified local EPSS edition. Run megalodon epss update (or megalodon epss import FILE) on this computer, then rank again.':
+       'Local EPSS scores could not be verified. Rank again, or check megalodon epss lookup.';
+   }finally{
+     if(revision===epssRevision)rankEpss.disabled=false;
+   }
+ });
  function renderNotices(){
    const query=usnFilter.value.trim().toLowerCase();
    const matches=selection.filter(item=>item.search.includes(query));
@@ -287,6 +349,7 @@ KNOWLEDGE_JS = r'''
    publisherTimeline?.ubuntu(selection);
    el('ki-usn-readiness').textContent='No notice preview.';
    resetComparison();
+   resetEpss();
    usnFilter.value='';
    usnFilter.disabled=true;
    usnList.replaceChildren();
@@ -334,8 +397,8 @@ KNOWLEDGE_JS = r'''
        const label=!previous.size?'First selection':!prior?'Only in this selection':
          changed?'Package rows changed':'Same package rows';
        card.append(node('strong',label));
-       const refs=noticeReferences(cves_ids,cves),result=node('p','','ki-kev-result');
-       card.append(result);
+       const refs=noticeReferences(cves_ids,cves),result=node('p','','ki-kev-result'),epss=node('p','','ki-epss-result');
+       card.append(result,epss);
        referenceDetails(card,refs,prior?.refs);
        function packageList(values){
          const list=node('ul');
@@ -348,11 +411,12 @@ KNOWLEDGE_JS = r'''
          details.append(node('summary','Previous selection'),packageList(prior.lines));
          card.append(details);
        }
-       return {id,day,lines,refs,result,card,search:[id,...lines,...(refs.ids||[])].join('\n').toLowerCase()};
+       return {id,day,lines,refs,result,epss,card,search:[id,...lines,...(refs.ids||[])].join('\n').toLowerCase()};
      });
      selection=cards;
      publisherTimeline?.ubuntu(cards);
      resetComparison();
+     resetEpss();
      usnFilter.disabled=false;
      renderNotices();
      const total=cards.reduce((sum,item)=>sum+item.lines.length,0);

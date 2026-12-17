@@ -500,6 +500,7 @@ def test_dashboard_ui_has_accessible_read_only_states():
     parser.close()
     assert sorted(pickers, key=lambda picker: picker[0] or "") == [
         ("activity-globe-file", ".csv,text/csv", False),
+        ("ais-file", ".json,application/json", False),
         ("file-inspection-input", None, True),
         ("ki-abb-file", ".json,application/json", False),
         ("ki-atlas-eurepoc-file", ".csv,text/csv", False),

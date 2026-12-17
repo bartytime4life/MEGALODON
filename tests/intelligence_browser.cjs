@@ -32,6 +32,7 @@ process.stdin.on('end', async () => {
     fetch(path, options) {
       if(options?.method==='POST')writes.push({path, options});
       if(path==='/api/knowledge?view=kev')return new Promise(resolve=>reads.push({path,options,resolve}));
+      if(path.startsWith('/api/knowledge?view=epss&ids='))return new Promise(resolve=>reads.push({path,options,resolve}));
       if (path.startsWith('/api/knowledge/search?') || path.startsWith('/api/intelligence?device=')) return new Promise((resolve, reject) => reads.push({path, resolve, reject}));
       statusReads++;
       if(holdStatus)return new Promise(resolve=>heldStatus.push({path,resolve}));
@@ -48,6 +49,65 @@ process.stdin.on('end', async () => {
     assert.ok(entry); timers.delete(entry[0]); await entry[1].fn(); };
   const edit = value => { get('ki-search').value = value; get('ki-search').events.input?.(); };
   const submit = () => get('ki-search-form').events.submit({preventDefault() {}});
+  if (scenario === 'supplier-epss') {
+    const file=get('ki-usn-file'),list=get('ki-usn-list'),rank=get('ki-usn-epss'),coverage=get('ki-usn-epss-coverage');
+    const read=data=>{file.files=[{size:100,text:async()=>JSON.stringify(data)}];return file.events.change();};
+    const entry={name:'demo',version:'1:2.0-1ubuntu0.1',is_source:true};
+    const base={type:'USN',is_hidden:false,published:'2026-12-14T12:30:00',release_packages:{noble:[entry]}};
+    const a='CVE-2026-0001',b='CVE-2026-0002',c='CVE-2026-12345678';
+    const page={notices:[{...base,id:'USN-1-1',cves_ids:[a,b]},{...base,id:'USN-2-1',cves_ids:[c]},{...base,id:'USN-3-1',cves_ids:[]}]};
+    const edition={model_version:'v2026.06.15',score_date:'2026-12-16',rows:3,attribution:'EPSS scores from FIRST (https://www.first.org/epss/)'};
+    const answer=(ids,rows,extra={})=>({edition,scores:ids.map(id=>rows[id]||{cve:id,epss:null,percentile:null}),gaps:[],...extra});
+    const rows={[a]:{cve:a,epss:0.012,percentile:0.81},[c]:{cve:c,epss:0.9,percentile:0.995}};
+    const click=async value=>{
+      const pending=rank.events.click();
+      const request=reads.at(-1);
+      assert.equal(request.options.headers['X-Megalodon-Check'],'1');
+      assert.equal(request.options.body,undefined);
+      const ids=request.path.split('ids=')[1].split(',');
+      request.resolve(typeof value==='function'?value(ids):value);
+      await pending;
+    };
+    assert.equal(rank.disabled,undefined);
+    await read(page);
+    assert.equal(rank.disabled,false);
+    await click(ids=>response(answer(ids,rows)));
+    assert.deepEqual(list.children.map(card=>card.children[0].textContent.slice(0,7)),['USN-2-1','USN-1-1','USN-3-1']);
+    assert.match(list.children[0].textContent,/EPSS highest · CVE-2026-12345678 90% \(99th percentile\)/);
+    assert.match(list.children[1].textContent,/EPSS highest · CVE-2026-0001 1\.2% \(81th percentile\)/);
+    assert.match(coverage.textContent,/ranked by their highest EPSS score · 2 of 3 distinct CVE IDs scored · EPSS 2026-12-16 · model v2026\.06\.15 · EPSS scores from FIRST.*Local exposure unknown/);
+    // KEV comparison must not wipe the ranking; a new file must.
+    await click(ids=>response(answer(ids,rows,{gaps:['the kept scores are from 2026-12-01, 16 days ago: scores change daily']})));
+    assert.match(coverage.textContent,/16 days ago/);
+    await click(()=>response({error:'No verified local EPSS edition. Run megalodon epss update or megalodon epss import FILE.'},false));
+    assert.match(coverage.textContent,/No verified local EPSS edition\. Run megalodon epss update/);
+    for(const bad of [ids=>answer(ids,{...rows,[a]:{cve:a,epss:1.5,percentile:0.5}}),ids=>answer(ids.slice(1),rows),
+                      ids=>({...answer(ids,rows),edition:{...edition,score_date:'yesterday'}}),ids=>answer(ids,{[a]:{cve:'CVE-2026-9999',epss:0.1,percentile:0.1}})]){
+      await click(ids=>response(bad(ids)));
+      assert.match(coverage.textContent,/could not be verified/);
+    }
+    // A reply that arrives after the file was replaced is ignored.
+    const late=rank.events.click();
+    const stale=reads.at(-1);
+    await read(page);
+    stale.resolve(response(answer(stale.path.split('ids=')[1].split(','),rows)));
+    await late;
+    assert.equal(coverage.textContent,'');
+    assert.doesNotMatch(list.textContent,/EPSS highest/);
+    // More than 50 distinct IDs are asked for in batches of 50, all from the same edition.
+    const many=Array.from({length:60},(_,i)=>'CVE-2026-'+String(1000+i));
+    await read({notices:[{...base,id:'USN-9-1',cves_ids:many}]});
+    const batches=rank.events.click();
+    reads.at(-1).resolve(response(answer(reads.at(-1).path.split('ids=')[1].split(','),{})));
+    await settle();await settle();
+    const second=reads.at(-1);
+    assert.equal(second.path.split('ids=')[1].split(',').length,10);
+    second.resolve(response(answer(second.path.split('ids=')[1].split(','),{})));
+    await batches;
+    assert.match(coverage.textContent,/0 of 60 distinct CVE IDs scored/);
+    assert.match(list.textContent,/No CVE ID in this notice is scored/);
+    return;
+  }
   if (scenario === 'supplier' || scenario === 'supplier-kev') {
     const file=get('ki-usn-file'), list=get('ki-usn-list'), status=get('ki-usn-status');
     const read=(data,size=100,text=async()=>JSON.stringify(data))=>{
