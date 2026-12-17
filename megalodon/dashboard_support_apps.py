@@ -44,7 +44,7 @@ SUPPORT_APPS_JS = r'''
 (() => {
   const el = id => document.getElementById(id);
   if (typeof localHudLaunch === 'undefined' || !el('support-apps')) return;
-  const workspace=el('workspace-live'),visible=()=>!document.hidden&&!(workspace&&workspace.hidden);
+  const workspace=el('workspace-interfaces'),visible=()=>!document.hidden&&!(workspace&&workspace.hidden);
   const app = {payload:null, token:null, command:null, pending:false, starting:false, valid:false, timer:null, deadline:0};
   const labels = {idle:'Not started',checking:'Checking',running:'Running',launched:'Launch requested',queued:'Queued',missing:'Not installed',needs_setup:'Needs setup',failed:'Failed',not_needed:'On demand / standby'};
   const text = (v,max=512) => typeof v === 'string' && v.length <= max && !/[\x00-\x1f\x7f]/.test(v);

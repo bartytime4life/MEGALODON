@@ -58,6 +58,8 @@ async def exercise_startup_ux(browser, port, password, passed):
         await expect(page.locator('#support-model-save')).to_be_disabled()
         assert actions==[]
         await page.locator('#settings-tab-overview').click()
+        await page.locator('details.task-fold:has(> #startup-settings) > summary').press('Enter')
+        await expect(page.locator('#startup-settings')).to_be_visible()
         await page.locator('#startup-check').focus();await page.keyboard.press('Enter')
         await expect(page.locator('#startup-login-state')).to_contain_text('Off')
         await expect(page.locator('#startup-service-list')).to_contain_text('Enabled at boot · running')

@@ -175,8 +175,8 @@ for (const id of workspaceIds) {
 const scrollport = mock('workspace-content');
 const details = mock('timeline-layout', byId('workspace-live'), 'DETAILS');
 mock('ops-pulse-title', byId('workspace-live')).parentElement = details;
-const history = mock('operations-history', byId('workspace-live'), 'DETAILS');
-mock('room-packet-title', byId('workspace-live'), 'H3').parentElement = history;
+const history = mock('operations-history', byId('workspace-analysis'), 'DETAILS');
+mock('room-packet-title', byId('workspace-analysis'), 'H3').parentElement = history;
 mock('ai-control-title', byId('workspace-analysis')).parentElement = mock('ai-control', byId('workspace-analysis'), 'DETAILS');
 function clickLink(hash) {
   const link = {getAttribute: () => hash, hasAttribute: () => false};
@@ -213,7 +213,8 @@ assert.equal(focused, 'room-packet-title');
 window.location.hash = '#room-packet-title';
 events.hashchange();
 assert.equal(scrolled, 'room-packet-title');
-assert.equal(refreshed, 2, 'opening saved packets keeps the current workspace active');
+assert.equal(workspaceNavigation.active, 'analysis');
+assert.equal(refreshed, 3, 'opening saved packets activates Evidence only once');
 assert.equal(workspaceFromHash('#unknown'), null);
 assert.equal(workspaceFromHash('#setup-app-zeek'), 'setup');
 '''

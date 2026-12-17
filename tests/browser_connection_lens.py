@@ -97,6 +97,8 @@ async def exercise_connection_lens(browser, port, password, passed):
     try:
         await page.goto(origin+'/')
         await page.locator('#password').fill(password);await page.locator('#submit').click()
+        await page.locator('details.task-fold:has(> .ops-investigation) > summary').press('Enter')
+        await expect(page.locator('#ops-lens-title')).to_be_visible()
         lens=page.locator('#ops-lens');nodes=lens.get_by_role('button')
         await expect(nodes).to_have_count(6)
         await expect(lens.locator('.ops-lens-link')).to_have_count(4)

@@ -11,7 +11,15 @@ The [December 6 browser run](https://github.com/bartytime4life/MEGALODON/actions
 The local **HUD** combines interface speeds, resources, storage coverage, the
 traffic globe, local topology and endpoint details. **Findings** and retained
 history provide evidence tables. **Setup** contains installation, permissions
-and configuration; **Start background tools** remains in the HUD.
+and configuration. Open **Sensors → Collection controls** to start background
+tools or check their last result. **Coverage by source** and the placement
+guide explain what each sensor can see.
+
+Each tab opens with a question, shortcuts and a **What this can’t tell you**
+disclosure. Select **Saved coverage** for retained history. **Evidence**
+also holds saved packet details, rule evidence and the synthetic practice lab.
+**Help** links to those references. Opening a direct link reveals its folded
+section. A dash means that a reading is unavailable.
 
 Start at **Defense overview**. **Protect this PC** opens the existing inbound
 protection controls and shows the last verified policy state when available.
@@ -42,7 +50,7 @@ remain compatible. The globe uses its own recent observed connections; unknown
 locations remain unmapped. Opening a view does not itself start a sensor.
 
 Choose **Inspect packets** under **Live network** to open the packet inspector
-in the HUD.
+in **Evidence**.
 Search by address, port, or record ID, then choose a protocol or a TCP shortcut.
 Select **Inspect** beside a row to see its endpoints, flags, reported bytes and
 ingestion status. Search and filters apply to the returned page in the selected

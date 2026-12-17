@@ -13,6 +13,7 @@ from .dashboard_reports import REPORTS_CSS, REPORTS_JS
 from .dashboard_integrations import APPS_SETUP_HTML, APPS_SETUP_JS
 from .dashboard_operations import OPERATIONS_CSS, OPERATIONS_JS, compose_operations
 from .dashboard_workflows import WORKFLOWS_CSS, WORKFLOWS_JS, compose_workflows, local_workflow_script
+from .dashboard_workspaces import compose_workspaces, WORKSPACE_CSS, WORKSPACE_JS
 from .dashboard_lenses import LENSES_CSS, LENSES_JS, compose_lenses
 from .dashboard_horizon import HORIZON_CSS, HORIZON_HTML, HORIZON_JS
 from .dashboard_live_globe import LIVE_GLOBE_CSS, LIVE_GLOBE_JS, compose_live_globe
@@ -748,12 +749,12 @@ const workspaceIds = ['live', 'findings', 'interfaces', 'setup', 'reports', 'ana
 const workspaceNavigation = {active: 'live', scroll: Object.create(null), pageScroll: Object.create(null)};
 const workspaceTargets = {
   'knowledge-setup':'setup','knowledge-title':'setup','pattern-reviews':'findings','pattern-reviews-title':'findings',
-  'live-globe-title': 'live', 'live-globe-history': 'live', 'support-config-title': 'setup', 'support-apps-title': 'live', 'pc-live-title': 'live',
-  'activity-globe-title': 'live', 'hud-export-title': 'reports', 'inventory-title': 'live', 'clamav-title': 'live', 'file-inspection-title':'live', 'osquery-title': 'live', 'telemetry-coverage-title': 'live',
-  'workspace-traffic': 'live', 'workspace-findings': 'findings',
-  'storage-history-title':'setup', 'network-setup-title':'setup', 'storage-evidence-title':'analysis', 'network-title':'live', 'support-model-title':'setup', 'setup-location-title':'setup', 'support-capture-title':'setup', 'support-config-interface':'setup', 'workspace-setup':'setup', 'settings':'setup', 'operations-title':'live', 'operations-history':'live', 'workspace-reports': 'reports', 'workspace-intel': 'intel', 'workspace-help': 'help',
+  'live-globe-title': 'live', 'live-globe-history': 'analysis', 'support-config-title': 'setup', 'support-apps-title': 'interfaces', 'pc-live-title': 'live',
+  'activity-globe-title': 'analysis', 'hud-export-title': 'reports', 'inventory-title': 'analysis', 'clamav-title': 'analysis', 'file-inspection-title': 'analysis', 'osquery-title': 'analysis', 'telemetry-coverage-title': 'interfaces',
+  'workspace-traffic': 'analysis', 'workspace-findings': 'findings',
+  'storage-history-title':'setup', 'network-setup-title':'setup', 'storage-evidence-title':'analysis', 'network-title':'live', 'support-model-title':'setup', 'setup-location-title':'setup', 'support-capture-title':'setup', 'support-config-interface':'setup', 'workspace-setup':'setup', 'settings':'setup', 'operations-title':'live', 'operations-history': 'analysis', 'workspace-reports': 'reports', 'workspace-intel': 'intel', 'workspace-help': 'help',
   '': 'live', 'page-title': 'live', 'live-review-title': 'live', 'detections-title': 'analysis',
-  'room-home-title': 'live', 'setup-title': 'setup', 'tool-management-controls': 'setup', 'room-traffic-title': 'live', 'room-findings-title': 'findings',
+  'room-home-title': 'live', 'setup-title': 'setup', 'tool-management-controls': 'setup', 'room-traffic-title': 'analysis', 'room-findings-title': 'findings',
   'apps-connections-title':'setup', 'macos-software-title':'setup', 'windows-software-title':'setup', 'apps-connections':'setup', 'room-reports-title': 'reports', 'room-help-title': 'help', 'setup-software-title': 'setup',
   'workspace-live': 'live', 'ops-lens-title':'live', 'deep-analysis-title': 'analysis', 'suricata-title': 'analysis', 'suricata-provenance': 'analysis', 'ingestion-runs-title': 'analysis', 'reference-title': 'analysis',
   'offline-title': 'analysis', 'workspace-analysis': 'analysis', 'integrations-title': 'interfaces',
@@ -761,7 +762,7 @@ const workspaceTargets = {
   ...Object.fromEntries(['core','tshark','zeek','suricata','scapy','nftables','clamav','osquery','qwen','nmap','lynis','aide'].map(id=>['setup-app-'+id,'setup'])),
   'support-host-security':'setup', 'support-config-clamav-title':'setup',
   ...Object.fromEntries(['zeek','suricata-setup','clamav-save','osquery','qwen-setup','nmap-save'].map(id=>['support-config-'+id,'setup'])),
-  'help-language': 'help', 'status-glossary': 'help', 'packet-evidence-glossary': 'help', 'security-lab-title': 'help', 'defense-matrix': 'help', 'host-protection-title': 'live'
+  'help-language': 'help', 'status-glossary': 'help', 'packet-evidence-glossary': 'help', 'security-lab-title': 'analysis', 'defense-matrix': 'analysis', 'host-protection-title': 'live'
 };
 const state = {
   events: [],
@@ -2260,6 +2261,8 @@ INDEX_HTML = INDEX_HTML.replace('  <section class="analysis-window"', AI_PANEL +
 INDEX_HTML = compose_polish(compose_intelligence(INDEX_HTML))
 INDEX_HTML = compose_findings(compose_settings(INDEX_HTML))
 INDEX_HTML = compose_lenses(INDEX_HTML)
+DASHBOARD_CSS += WORKSPACE_CSS
+DASHBOARD_JS += WORKSPACE_JS
 # Keep explicit single-file inspection beside the separate saved folder summary.
 INDEX_HTML = INDEX_HTML.replace(CLAMAV_HTML, CLAMAV_HTML + FILE_INSPECTION_HTML, 1)
 INDEX_HTML = INDEX_HTML.replace('<span id="ops-status"', '<a class="companion-local-link" href="#file-inspection-title">Inspect a file →</a><span id="ops-status"', 1)
@@ -2276,3 +2279,5 @@ DASHBOARD_JS += REFERENCE_CONTRACT_JS + LIFECYCLE_JS + READINESS_JS + CONTROLS_J
 DASHBOARD_JS = local_support_script(local_workflow_script(DASHBOARD_JS))
 INDEX_HTML = INDEX_HTML.replace('<details class="ops-history" id="operations-history">', HOST_PROTECTION_HTML + '<details class="ops-history" id="operations-history">', 1)
 INDEX_HTML = INDEX_HTML.replace("__DEFENSE_MATRIX__", matrix_html(), 1)
+
+INDEX_HTML = compose_workspaces(INDEX_HTML)
