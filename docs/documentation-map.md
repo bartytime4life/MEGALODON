@@ -297,6 +297,7 @@ or source basis.
 | [Automated attack campaigns: machine-speed attackers across sensors](automated-campaigns.md) | `docs/automated-campaigns.md` |
 | [Self-test drill: prove the detections fire](self-test-drill.md) | `docs/self-test-drill.md` |
 | [Log integrity: wiped, truncated or rewritten logs](log-integrity.md) | `docs/log-integrity.md` |
+| [Review security news](news-tracking.md) | `docs/news-tracking.md` |
 | [Threat-feed refresh into the IOC watchlist](threat-feeds.md) | `docs/threat-feeds.md` |
 | [Tool heartbeat and one-click install](tool-heartbeat.md) | `docs/tool-heartbeat.md` |
 | [Local tool readiness receipt](tool-readiness.md) | `docs/tool-readiness.md` |

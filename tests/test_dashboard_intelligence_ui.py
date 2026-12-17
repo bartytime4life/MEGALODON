@@ -63,8 +63,9 @@ def test_intel_directory_uses_fixed_publisher_links():
     links = []
     directory = INDEX_HTML.split('id="ki-directory"', 1)[1].split('</ul>', 1)[0]
     Links().feed(directory)
-    assert len(links) == 16
+    assert len(links) == 19
     assert {urlsplit(link['href']).netloc for link in links} == {
+        'www.cisa.gov', 'www.ncsc.gov.uk', 'www.cert.europa.eu',
         'ubuntu.com', 'learn.microsoft.com', 'support.apple.com', 'source.android.com',
         'www.mozilla.org', 'www.nvidia.com', 'www.githubstatus.com', 'www.cloudflarestatus.com',
         'status.cloud.google.com', 'status.openai.com', 'www.apple.com', 'www.microsoft.com',

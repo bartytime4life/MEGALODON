@@ -178,6 +178,10 @@ Reloading discards the timeline.
 
 ## Find publisher updates in INTEL
 
+[News · CISA KEV changes](news-tracking.md) compares a separate, opt-in
+headline cache with exact Debian package names and the kept local EPSS edition.
+Its network schedule starts off. Manual supplier selections remain in this tab.
+
 Search the built-in directory by publisher or category. Pin frequently used
 sources and select **Pinned only** to narrow the list. **Reset filters** keeps
 pins. Reloading clears them. The directory does not poll sites, read inventory

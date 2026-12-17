@@ -32,6 +32,15 @@ clears the earlier scores and order, and a replaced or cleared file discards
 a pending answer. The edition is checked
 against its recorded SHA-256 on every read; only the parse is cached.
 
+`GET /api/knowledge?view=news` accepts only that literal query under the same
+read controls. The local snapshot includes the knowledge action token, source
+edition, check state and up to 100 saved headlines with review status.
+It starts no external work. The protected `POST /api/knowledge` also accepts
+`news-check` alone, `news-schedule` with integer `hours` of 0, 6 or 24,
+and `news-seen` or `news-match` with the current nonempty `generation`.
+Only the check and its opt-in schedule use the fixed public worker.
+[News source decisions and data limits](news-tracking.md) cover all four actions.
+
 In the HUD, open **Setup → Local AI → Knowledge and automatic review** for this
 public-reference search. Each response and failure is bound to the submitted
 query and a monotonic search revision; editing the field invalidates the old

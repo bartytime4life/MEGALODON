@@ -24,6 +24,7 @@ from .knowledge_sources import (
     ATLAS, KEV_CVE_ID, LICENSE_URLS, MAX_ENTRIES, OWASP, OWASP_FILES, SOURCES,
     digest, fetch, license_identity, parse,
 )
+from .news import NewsDesk
 from .reporting import latest_slot, local_zone
 
 CAP = 512 * 1024**2
@@ -39,6 +40,7 @@ class KnowledgeLibrary:
         self.clock, self.downloader = clock, downloader
         self.lock = RLock()
         self.stop = Event()
+        self.news = NewsDesk(self)
         self.thread = self.worker = self.slot_claim = None
         self.token = secrets.token_hex(16)
         self.busy = self.fallback = False
@@ -355,6 +357,8 @@ class KnowledgeLibrary:
             return self.search(CONTEXT[pattern][2],3)
 
     def action(self, body):
+        if type(body) is dict and body.get('action') in ('news-check', 'news-schedule', 'news-match', 'news-seen'):
+            return self.news.action(body)
         if body == {'action':'update'}:
             return self.update()
         with self.lock:
@@ -474,6 +478,8 @@ class KnowledgeLibrary:
         self.stop.clear()
         def run():
             while not self.stop.wait(30):
+                try:self.news.tick()
+                except (OSError,ValueError):pass
                 try:self.tick()
                 except (OSError,ValueError,sqlite3.Error):pass
         self.thread=Thread(target=run,name='megalodon-knowledge-schedule',daemon=True)
@@ -481,5 +487,5 @@ class KnowledgeLibrary:
 
     def close(self):
         self.stop.set()
-        for thread in (self.thread,self.worker):
+        for thread in (self.thread,self.worker,self.news.worker):
             if thread:thread.join(timeout=20)
