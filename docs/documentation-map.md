@@ -23,6 +23,8 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 
 | Document | Repository path |
 | --- | --- |
+| [Preview a missing packet summary](rollup-preview.md) | `docs/rollup-preview.md` |
+| [Rehearse an archive restore](archive-rehearsal.md) | `docs/archive-rehearsal.md` |
 | [Workstation assessment](workstation-assessment.md) | `docs/workstation-assessment.md` |
 | [Validate the installed desktop](workstation-validation.md) | `docs/workstation-validation.md` |
 | [Your site as a passive attack tool sees it](web-exposure.md) | `docs/web-exposure.md` |

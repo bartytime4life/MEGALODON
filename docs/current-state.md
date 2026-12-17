@@ -6,6 +6,33 @@ UNBOUND / HOLD and adds no native observation, model execution or acceptance.
 The dated source snapshots, counts and operational results below retain their
 original scope.
 
+## December 16, 2026 Central · workspace review
+
+**Review basis** · [Main at 56a24439](https://github.com/bartytime4life/MEGALODON/tree/56a244392e1e7a5230f5bb8d871adf6e7f2d933f) · Stage 0 · UNBOUND / HOLD.
+
+Open **Reports → Weekly INTEL digest** for up to 64 returned reviews across
+seven UTC dates, including today. [How to read the digest](efficient-recording-reports.md#weekly-intel-digest)
+explains partial coverage and the local export. The digest works without the
+other proposals. Each linked change has its own base comparison, screenshots
+and tests. Check the installed revision before looking for its controls.
+
+| Review area | What to check before acceptance |
+| --- | --- |
+| [Audit and fixes #1586](https://github.com/bartytime4life/MEGALODON/pull/1586) and [workspace layout #1587](https://github.com/bartytime4life/MEGALODON/pull/1587) | Follow links between tabs with the keyboard. Check failure states and the retained disclosures at both widths. |
+| [Stories #1590](https://github.com/bartytime4life/MEGALODON/pull/1590) and [KEV news #1589](https://github.com/bartytime4life/MEGALODON/pull/1589) | Compare sampled hours with their source rows. Treat matching product names as leads. Ubuntu notices still need an operator-selected file. |
+| [Zeek #1588](https://github.com/bartytime4life/MEGALODON/pull/1588) | Native policy compatibility and capture remain unverified. Keep [producer qualification #445](https://github.com/bartytime4life/MEGALODON/issues/445) open. No packet file is retained. |
+| [Metadata index #1591](https://github.com/bartytime4life/MEGALODON/pull/1591) | Review explicit indexing, expiry and isolated recovery. The proposal leaves model enrichment disabled. [#750](https://github.com/bartytime4life/MEGALODON/issues/750) and [#732](https://github.com/bartytime4life/MEGALODON/issues/732) remain separate decisions. |
+| [Help #1592](https://github.com/bartytime4life/MEGALODON/pull/1592) | Check task shortcuts with absent tools and confirm glossary and reference results still reach the right tab. |
+
+**Synthetic comparison** · A disposable application of the patches produced
+2,116 full static words on HUD, 4,332 in Setup and 2,125 in Help. The base
+had 3,825, 8,083 and 4,032 respectively. Counts include folded text. Some
+content moved into Evidence and Sensors. These counts cannot measure task
+success, production coverage or time saved. The combined local wheel contained
+12,473,852 bytes under `megalodon/`, leaving 888,698 bytes with the map allowance.
+No installation, host acceptance, live capture or model qualification follows
+from this comparison.
+
 ## Remaining work after PR 1581
 
 **December 16, 2026 Central** · [Source `93d7a447`](https://github.com/bartytime4life/MEGALODON/tree/93d7a4474c83d23c59ef23851d08b71cdd6a56af) · [CI](https://github.com/bartytime4life/MEGALODON/actions/runs/49976093273) · [Linux browser](https://github.com/bartytime4life/MEGALODON/actions/runs/49976093031)

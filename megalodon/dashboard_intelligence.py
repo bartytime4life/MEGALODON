@@ -484,6 +484,7 @@ KNOWLEDGE_JS = r'''
    results.textContent=message;
  }
  function unavailable(error){
+   if(typeof weeklyIntelUpdate==='function')weeklyIntelUpdate(null);
    knowledge=null;patterns=null;lastLibrary='';lastKey='';selectionRevision++;deviceReviews=null;
    resetComparison();
    for(const id of ['ki-save','ki-update','ki-rollback','ki-cancel'])el(id).disabled=true;
@@ -514,6 +515,7 @@ KNOWLEDGE_JS = r'''
      if(libraryChanged)resetComparison();
      if(recovering)el('ki-setup-status').textContent=dirty?'Status recovered. Your unsaved choices are still in the form.':'Status available. Preferences are saved on this PC.';
      render();
+     if(typeof weeklyIntelUpdate==='function')weeklyIntelUpdate(patterns);
    }catch(e){unavailable(e);}finally{refreshing=false;render();}
  }
  async function act(path,body){if(pending||refreshing||!patterns||!knowledge)return false;pending=true;render();try{await request(path,body,path==='/api/knowledge'?knowledge.token:patterns.token);el('ki-setup-status').textContent='Saved locally.';lastKey='';return true;}catch(e){el('ki-setup-status').textContent=e.message;el('ki-review-state').textContent=e.message;return false;}finally{pending=false;await refresh();}}
