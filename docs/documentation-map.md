@@ -211,6 +211,7 @@ or source basis.
 | [Efficient recording and automatic visual reports](efficient-recording-reports.md) | `docs/efficient-recording-reports.md` |
 | [Exact-head evidence and the retired owner lifecycle gate](exact-head-owner-lifecycle.md) | `docs/exact-head-owner-lifecycle.md` |
 | [Threat context and SIEM/SOAR exchange contract](external-exchange-contract.md) | `docs/external-exchange-contract.md` |
+| [Workspace audit and desktop and phone evidence](gui-revamp-audit.md) | `docs/gui-revamp-audit.md` |
 | [Start with the visual workspace](gui-quick-start.md) | `docs/gui-quick-start.md` |
 | [Read-only host-backup evidence admission](host-backup-evidence.md) | `docs/host-backup-evidence.md` |
 | [Local host security and dated threat context](host-security.md) | `docs/host-security.md` |

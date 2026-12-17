@@ -48,9 +48,10 @@ let snapshot = {schema: 'megalodon-incident-atlas-v1', token, enabled: true, sta
                  next_check_at: new Date(Date.now() + 3 * 3600e3).toISOString(), count: 4, skipped: 0, error: null, license: 'Source: Ransomware.live'},
             eu: {name: 'EuRepoC', retrieved_at: new Date(Date.now() - 3 * 864e5).toISOString(), checked_at: null,
                  next_check_at: null, count: 2, skipped: 1, error: null, license: 'CC BY-NC 4.0'}}};
-let hold = null;
+let hold = null, unavailable = true;
 async function fakeFetch(path, options) {
   requests.push({path, options});
+  if(unavailable) return {ok: false, text: async () => "{}"};
   if (hold && options.method !== 'POST') {
     const stale = JSON.stringify(snapshot);
     return new Promise(resolve => { hold = () => resolve({ok: true, text: async () => stale}); });
@@ -81,6 +82,13 @@ const message = (data, source = frameWindow, from = origin) => listeners.message
 async function test() {
   await flush(); await flush();
   assert.equal(requests.length, 1, 'the panel reads the local cache once on load');
+  for (const field of ['incidents', 'countries', 'actors']) {
+    assert.equal(atlas('kpi-'+field).textContent, '–', 'an unreadable cache has no count');
+  }
+  assert.match(atlas('fresh').textContent,/unavailable/);
+  assert.doesNotMatch(atlas('empty').textContent,/downloads it automatically/);
+  unavailable = false;
+  await callbacks.at(-1)(); await flush();
   assert.equal(atlas('kpi-incidents').textContent, '6');
   assert.equal(atlas('kpi-countries').textContent, '4');
   assert.equal(atlas('kpi-actors').textContent, '4');
@@ -169,7 +177,7 @@ async function test() {
   atlas('active').children.at(-1).events.click();
   assert.equal(findCell('United States of America · groupa').textContent, '2');
   atlas('by-sector').events.click();
-  assert.equal(requests.length, 1, 'comparisons are entirely local');
+  assert.equal(requests.length, 2, 'only the initial read and retry were sent, comparisons are entirely local');
 
   // A background read must keep keyboard navigation independent of the inspected pair.
   const keyboardCell = () => findCell('Germany · Healthcare');
