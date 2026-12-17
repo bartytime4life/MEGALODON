@@ -280,6 +280,7 @@ or source basis.
 | [Enforcement: carrying out allowed decisions, with undo](enforcement.md) | `docs/enforcement.md` |
 | [Known-vulnerable software: fixes waiting, exposed services first](known-vulnerable-software.md) | `docs/known-vulnerable-software.md` |
 | [Open doors: services that let anyone in with no password](open-doors.md) | `docs/open-doors.md` |
+| [APK review: Android app files checked offline](apk-review.md) | `docs/apk-review.md` |
 | [Boot integrity: kernels, initramfs, bootloader and boot-time protections](boot-integrity.md) | `docs/boot-integrity.md` |
 | [Login watch: successful logins that do not fit](login-watch.md) | `docs/login-watch.md` |
 | [Credential access watch: who reads keys, passwords and tokens](credential-watch.md) | `docs/credential-watch.md` |

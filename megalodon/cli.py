@@ -653,6 +653,12 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    apk = sub.add_parser("apk", help="check Android app files offline for debug signing, backup, and open "
+                                      "components (nothing is installed or run)")
+    apk_sub = apk.add_subparsers(dest="apk_command", required=True)
+    command = apk_sub.add_parser("check", help="report risky settings in each APK (exit 1 on findings)")
+    command.add_argument("files", nargs="+", type=Path, metavar="FILE.apk")
+
     credentials = sub.add_parser(
         "credentials", help="report programs opening SSH keys, browser password stores, cloud tokens and wallets")
     credentials_sub = credentials.add_subparsers(dest="credentials_command", required=True)
@@ -2770,6 +2776,23 @@ def _logins(args: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def _apk(args: argparse.Namespace) -> int:
+    from . import apk_review
+
+    results, failed = [], False
+    for path in args.files:
+        try:
+            results.append(apk_review.check(path))
+        except (apk_review.ApkError, OSError) as exc:
+            print(f"megalodon: {path}: {exc}", file=sys.stderr)
+            failed = True
+    print(json.dumps(results[0] if len(results) == 1 and len(args.files) == 1 else results, indent=2,
+                     sort_keys=True))
+    if failed:
+        return 2
+    return 1 if any(r["findings"] for r in results) else 0
+
+
 def _credentials(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
     from threading import Event
@@ -4455,6 +4478,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _egress(args)
     elif args.command == "credentials":
         code = _credentials(args)
+    elif args.command == "apk":
+        code = _apk(args)
     elif args.command == "logins":
         code = _logins(args)
     elif args.command == "boot":
