@@ -645,7 +645,9 @@ def build_parser() -> argparse.ArgumentParser:
                          help="overdue callbacks before a rhythm is reported silent (default 3)")
     command.add_argument("--html", type=Path, metavar="FILE",
                          help="also write the comb strip view, a static HTML file with no script")
-    command.add_argument("--config", help="explicit TOML settings file (for the audit store path)")
+    command.add_argument("--alert", action="store_true",
+                         help="also send findings the previous kept check did not have to the [alerts] destinations")
+    command.add_argument("--config", help="explicit TOML settings file (for the audit store path and --alert)")
 
     boot = sub.add_parser(
         "boot", help="baseline and check the kernel, initramfs, bootloader and boot-time protections")
@@ -2831,7 +2833,11 @@ def _rhythm(args: argparse.Namespace) -> int:
     try:
         settings = rc.Settings(max_jitter=args.max_jitter, min_teeth=args.min_teeth,
                                silent_teeth=args.silent_teeth)
-        expected = rc.read_expected(args.expected) if args.expected else []
+        if args.expected:
+            expected = rc.read_expected(args.expected)
+        else:
+            default = Path(rc.DEFAULT_EXPECTED).expanduser()
+            expected = rc.read_expected(default) if default.is_file() else []
         as_of = rc._epoch(args.as_of) if args.as_of else None
         if args.input:
             records, skipped, newest = [], 0, None
@@ -2859,7 +2865,33 @@ def _rhythm(args: argparse.Namespace) -> int:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
+    if _kept(args) is None:
+        fresh = result["findings"]
+    else:
+        fresh = _new_rhythm_findings(result["findings"])
+        _keep(args, result)
+    if args.alert and fresh and _host_alert(
+            args, [dict(f, detail=f["summary"]) for f in fresh], "rhythm finding",
+            "Outbound contacts keep a steady rhythm the interval rule misses, or an expected rhythm went silent."
+    ) is _ALERTS_UNAVAILABLE:
+        return 2
     return 1 if result["findings"] else 0
+
+
+def _new_rhythm_findings(findings):
+    """Findings the previous kept rhythm check did not report: a beacon seen every hour is alerted once, while
+    `megalodon report` lists it every time."""
+    from . import results
+    try:
+        record = results.latest().get("rhythm") or {}
+    except (results.ResultError, OSError):
+        record = {}
+    # A run whose alert could not be sent (exit 2) did not tell anyone: its findings are still new.
+    previous = record.get("result") if record.get("exit_code") in (0, 1) else None
+    previous = previous if isinstance(previous, dict) else {}
+    known = {(f.get("rule_id"), f.get("src"), f.get("dst"), f.get("port"))
+             for f in previous.get("findings", []) if isinstance(f, dict)}
+    return [f for f in findings if (f["rule_id"], f["src"], f["dst"], f["port"]) not in known]
 
 
 def _boot(args: argparse.Namespace) -> int:
@@ -4433,6 +4465,8 @@ def _kept(args):
         return None
     if args.command == "clock" and (args.state is not None or args.log is not None):
         return None                     # a clock check with its own state or log is not this machine's record
+    if args.command == "rhythm" and (args.input or args.as_of):
+        return None                     # files, or a judgement at another time, are not this machine's state now
     return args.command
 
 

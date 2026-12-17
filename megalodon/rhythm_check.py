@@ -57,6 +57,15 @@ MAX_CANDIDATES = 256
 MAX_EXPECTED = 4096
 MAX_LINE_BYTES = 64 * 1024
 TECHNIQUES = {'BEACON_COMB': 'T1071', 'RHYTHM_SILENT': 'T1685'}
+# What each finding means, for `megalodon report`.
+RULES = {
+    'BEACON_COMB': 'A machine here contacts one public address on a steady rhythm, as remote-control malware '
+                   'calling home does, though updates and keep-alives do too.',
+    'RHYTHM_SILENT': 'A contact that kept a steady rhythm has stopped: a log shipper, time sync or other '
+                     'expected callback may have been switched off.',
+}
+# Known rhythms the scheduled check reads when it is given no --expected file.
+DEFAULT_EXPECTED = '~/.config/megalodon/expected-rhythms.txt'
 # Interval rule defaults in megalodon/threat_detector.py (ThreatDetectionSettings).
 INTERVAL_RULE = dict(min_intervals=8, min_interval_seconds=5, max_interval_seconds=3600, jitter_percent=10)
 
@@ -448,8 +457,8 @@ def check(records, *, expected=(), as_of: float | None = None, settings: Setting
                     f"~{_duration(comb['period_seconds'])} rhythm "
                     f"({round(comb['on_comb_share'] * 100)}% of gaps on the comb)")
             finding = dict(rule_id='BEACON_COMB', severity='MEDIUM', technique=TECHNIQUES['BEACON_COMB'],
-                           src=src, dst=dst, port=port, summary=text,
-                           interval_rule_sees=sees)
+                           techniques=[TECHNIQUES['BEACON_COMB']], src=src, dst=dst, port=port,
+                           location=f'{src} -> {dst}:{port}', summary=text, interval_rule_sees=sees)
             if not sees:
                 finding['why_interval_rule_misses'] = _misses(comb)
             findings.append(finding)
@@ -457,7 +466,8 @@ def check(records, *, expected=(), as_of: float | None = None, settings: Setting
             name = f" ({label})" if label else ''
             findings.append(dict(
                 rule_id='RHYTHM_SILENT', severity='MEDIUM' if label else 'LOW',
-                technique=TECHNIQUES['RHYTHM_SILENT'], src=src, dst=dst, port=port,
+                technique=TECHNIQUES['RHYTHM_SILENT'], techniques=[TECHNIQUES['RHYTHM_SILENT']],
+                src=src, dst=dst, port=port, location=f'{src} -> {dst}:{port}',
                 summary=(f"the ~{_duration(comb['period_seconds'])} rhythm from {src} to {dst}:{port}{name} "
                          f"has missed {missing} callbacks since {_utc(times[-1])}"),
                 overdue_callbacks=missing, expected=label))

@@ -48,7 +48,7 @@ change logs list them: [December 15](documentation-refresh-2026-12-15.md) and
 | Workspaces | Status and next actions first in all eight tabs, HUD failure states, searchable Help tasks, Intrusion Detection room, incident case files, weekly INTEL digest |
 | INTEL | Automatic incident atlas, replayable stories with explicit gaps, local KEV changes, Ubuntu notice comparison, local EPSS ranking, ABB advisory history |
 | Sensors | Bounded, operator-started Zeek sessions (native capture still unverified, [#445](https://github.com/bartytime4life/MEGALODON/issues/445)) |
-| Detection | `SEQUENTIAL_SCAN`, `SLOW_EXFILTRATION`, `DNS_TUNNEL_VOLUME`, `VOLUME_SPIKE` and significance tests on baseline shifts; `megalodon rhythm check` for jittered beacons and silent rhythms |
+| Detection | `SEQUENTIAL_SCAN`, `SLOW_EXFILTRATION`, `DNS_TUNNEL_VOLUME`, `VOLUME_SPIKE` and significance tests on baseline shifts; `megalodon rhythm check` for jittered beacons and silent rhythms, run hourly by the scheduler and kept for `megalodon report` |
 | Host evidence | `megalodon clock check`, `tpm baseline/check/accept`, `crypto inventory`, `epss import/update/lookup`, `apk check` |
 | Quality | Coverage-guided parser fuzzer with a nightly run, model-based detector rollback tests, private SQLite metadata index |
 | Accuracy receipts | `megalodon-evaluate accuracy-receipt --bundled labelled-slow-v1` scores seven threat rules on 19 labelled synthetic cases ([results](detector-accuracy-receipts.md#the-bundled-slow-attack-result)) |

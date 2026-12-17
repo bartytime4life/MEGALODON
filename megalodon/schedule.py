@@ -138,6 +138,10 @@ JOBS = (
     Job('tpm', 'MEGALODON measured boot check', ('tpm', 'check', '--alert'), 'daily',
         manifest='~/.config/megalodon/tpm.json', baseline=('tpm', 'baseline'), cron='37 5 * * *', interval=86400,
         root_only=True),
+    # Reads the audit store's last 72 hours of contact starts: beacons the interval rule misses (jittered, gappy or
+    # slower than hourly) and expected rhythms that went silent. Alerts only on findings the previous run did not have.
+    Job('rhythm', 'MEGALODON beacon rhythm check', ('rhythm', 'check', '--alert'), 'hourly', cron='53 * * * *',
+        interval=3600),
     # The port test briefly binds every free port; scheduled runs leave it out.
     # One plain-language page of every check's latest result, the incidents and the setup, each finding with your
     # choices (`megalodon report`): it runs no check itself, so it costs nothing.
