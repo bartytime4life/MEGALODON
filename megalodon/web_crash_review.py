@@ -62,17 +62,21 @@ REPEAT_WINDOW = timedelta(minutes=10)
 COOLDOWN = timedelta(hours=1)
 MAX_LINE_BYTES = 8 * 1024
 MAX_FINDINGS = 500
+MAX_CRASHES = 200_000      # crash lines kept to be put in time order; past it, later ones are counted as dropped
+# nginx and the kernel can both log one crash, a moment apart: the same worker and signal within this is one crash.
+# A process number used again later (after a reboot, or once numbers wrap) is a new worker.
+DUPLICATE_WINDOW = timedelta(seconds=60)
 _MONTHS = {name: number for number, name in enumerate(
     ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), start=1)}
 
 _NGINX = re.compile(r"^(?P<stamp>\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) \[\w+\] \d+#\d+: "
-                    r"worker process (?P<pid>\d+) exited on signal (?P<signal>\d+)")
+                    r"worker process (?P<pid>\d{1,10}) exited on signal (?P<signal>\d{1,3})\b")
 _APACHE = re.compile(r"^\[(?:\w{3} )?(?P<month>\w{3}) +(?P<day>\d{1,2}) (?P<time>\d\d:\d\d:\d\d)(?:\.\d+)? "
-                     r"(?P<year>\d{4})\].*?\bchild pid (?P<pid>\d+) exit signal (?P<name>[A-Za-z ]+?) "
-                     r"\((?P<signal>\d+)\)")
+                     r"(?P<year>\d{4})\].*?\bchild pid (?P<pid>\d{1,10}) exit signal (?P<name>[A-Za-z ]{1,40}?) "
+                     r"\((?P<signal>\d{1,3})\)")
 _ISO = re.compile(r"^(?P<stamp>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)\S* \S+ kernel: (?P<rest>.*)$")
 _CLASSIC = re.compile(r"^(?P<month>\w{3}) +(?P<day>\d{1,2}) (?P<time>\d\d:\d\d:\d\d) \S+ kernel: (?P<rest>.*)$")
-_SEGFAULT = re.compile(r"^(?:\[\s*\d+\.\d+\] )?(?:traps: )?(?P<comm>[\w.\-]{1,15})\[(?P<pid>\d+)\]:? "
+_SEGFAULT = re.compile(r"^(?:\[\s*\d+\.\d+\] )?(?:traps: )?(?P<comm>[\w.\-]{1,15})\[(?P<pid>\d{1,10})\]:? "
                        r"(?P<what>segfault at|general protection(?: fault)?|trap invalid opcode|trap divide error)")
 _KERNEL_SIGNAL = {"segfault at": 11, "general protection": 11, "general protection fault": 11,
                   "trap invalid opcode": 4, "trap divide error": 8}
@@ -146,7 +150,9 @@ class CrashReviewer:
         self.lines = self.crashes = self.skipped_long = 0
         self.signals: Counter = Counter()
         self.sources: Counter = Counter()
-        self.seen: set[tuple[str, str, int]] = set()       # (server, pid, signal): a crash logged twice is one
+        self.seen: dict[tuple[str, str, int], datetime] = {}   # (server, pid, signal): when last seen
+        self.pending: list[tuple[datetime, int, str, int, str, str]] = []
+        self.dropped = 0
         self.recent: dict[str, deque] = defaultdict(deque)
         self.last: dict[tuple[str, str], datetime] = {}
         self.open_crash: dict[str, dict[str, Any]] = {}
@@ -160,15 +166,27 @@ class CrashReviewer:
                 self.skipped_long += 1
                 continue
             parsed = parse(raw.decode("utf-8", errors="replace").rstrip("\r\n"), self.reference)
-            if parsed:
-                self._crash(*parsed)
+            if not parsed:
+                continue
+            if len(self.pending) >= MAX_CRASHES:
+                self.dropped += 1
+                continue
+            when, server, signal, pid, source = parsed
+            self.pending.append((when, len(self.pending), server, signal, pid, source))
+
+    def _flush(self) -> None:
+        """Take the crashes in time order: a log can be read in reverse, or slices joined out of order."""
+        pending, self.pending = sorted(self.pending), []
+        for when, _, server, signal, pid, source in pending:
+            self._crash(when, server, signal, pid, source)
 
     def _crash(self, when: datetime, server: str, signal: int, pid: str, source: str) -> None:
         # nginx and the kernel can both log one crash: keep the first line for a worker and signal.
         key = (server, pid, signal)
-        if key in self.seen:
+        earlier = self.seen.get(key)
+        self.seen[key] = when
+        if earlier is not None and when - earlier <= DUPLICATE_WINDOW:
             return
-        self.seen.add(key)
         self.crashes += 1
         self.signals[FAULT_SIGNALS[signal]] += 1
         self.sources[source] += 1
@@ -227,12 +245,14 @@ class CrashReviewer:
         return finding
 
     def report(self, source: str) -> dict[str, Any]:
+        self._flush()
         findings = sorted(self.findings, key=lambda f: (SEVERITIES.index(f["severity"]), f["first_seen"]))
         return {
             "schema": SCHEMA,
             "source": source,
             "lines_read": self.lines,
             "lines_too_long": self.skipped_long,
+            "crashes_dropped": self.dropped,
             "fault_crashes": self.crashes,
             "crashes_by_signal": dict(sorted(self.signals.items())),
             "crashes_by_source": dict(sorted(self.sources.items())),

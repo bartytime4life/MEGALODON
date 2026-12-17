@@ -128,3 +128,28 @@ def test_impossible_dates_are_skipped():
     report = run(["2026-42-17T06:00:04.000000+00:00 web kernel: traps: httpd[6002] general protection fault ip:1\n",
                   "2026/02/30 12:00:00 [alert] 1#1: worker process 5 exited on signal 11\n"])
     assert report["fault_crashes"] == 0 and report["lines_read"] == 2
+
+
+def test_a_process_number_used_again_later_is_a_new_crash():
+    # Codex review on #1614: one pid, two hours apart (reboot or wrap), is two workers.
+    report = run([nginx(NOW + timedelta(hours=2 * n), 5001) for n in range(3)], reference=NOW + timedelta(hours=6))
+    assert report["fault_crashes"] == 3
+    assert [f["rule_id"] for f in report["findings"]] == ["WEB_WORKER_CRASH"] * 3
+
+
+def test_out_of_order_lines_are_put_in_time_order():
+    # Codex review on #1614: 12:00, 11:40, 11:20 are 20 minutes apart each, not a burst.
+    report = run([nginx(NOW - timedelta(minutes=20 * n), 5000 + n) for n in range(3)])
+    assert "WEB_CRASH_REPEAT" not in rules(report)
+    report = run([nginx(NOW - timedelta(minutes=3 * n), 5000 + n) for n in range(3)])
+    repeat = [f for f in report["findings"] if f["rule_id"] == "WEB_CRASH_REPEAT"]
+    assert repeat and repeat[0]["evidence"]["span_seconds"] == 360
+
+
+def test_huge_numbers_are_skipped_not_fatal():
+    # Codex review on #1614: a 5,000-digit signal would pass the 8 KiB line limit and overflow int() conversion.
+    digits = "1" * 5000
+    report = run([f"2026/12/15 12:00:00 [alert] 1#1: worker process 5 exited on signal {digits}\n",
+                  f"[Tue Dec 15 12:00:00 2026] [core:notice] AH00051: child pid 6 exit signal Segmentation fault "
+                  f"({digits})\n"])
+    assert report["fault_crashes"] == 0 and report["lines_read"] == 2
