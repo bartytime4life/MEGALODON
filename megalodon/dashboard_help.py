@@ -23,6 +23,8 @@ HELP_CSS = r"""
 #workspace-help .help-guide > .help-status { padding-top:14px; }
 #workspace-help .help-guide > .help-status h3 { margin:0 0 5px; }
 #workspace-help .help-guide summary { cursor:pointer; min-height:44px; padding-block:12px; }
+#workspace-help .help-reference-links { display:flex; flex-wrap:wrap; gap:4px 16px; }
+#workspace-help .help-reference-links a { display:inline-flex; align-items:center; min-height:44px; }
 #workspace-help .help-reference { border-top:1px solid #365765; }
 #workspace-help #help-results { max-width:56rem; overflow-wrap:anywhere; }
 #help-matches:empty { display:none; }
@@ -83,6 +85,16 @@ async function helpLookup(term) {
           result.match_count + ' registrations · up to 8 shown · ' + result.warning,
           rows:result.matches.map(r => [r.service_name || r.keyword || 'Unnamed registration',
                  r.description || r.protocol_name || referenceQueryLabel(kind,query)])};
+}
+
+// The two authored references may live in another tab. Route to the focusable
+// heading so the workspace router opens its current owner and any disclosures.
+function indexHelpReferences(add, get) {
+  for (const [panel,heading] of [['help-matrix-details','defense-matrix'],
+                                 ['help-lab-details','security-lab-title']]) {
+    const block = get(panel), target = get(heading);
+    if (block && target && block.contains(target)) add(target,target.textContent.trim(),block.textContent);
+  }
 }
 
 // Each edit, submission or departure cancels the previous view, including A → B → A.
@@ -159,10 +171,11 @@ function bindHelpLookup(input, submit, hint, results, index, lookup = helpLookup
     const heading = row.closest('.status-glossary-group').querySelector('h4').firstChild.textContent;
     add(row,row.textContent + ' · ' + heading,row.parentElement.textContent);
   }
-  for (const block of workspace.querySelectorAll('.help-status details,.help-troubleshoot,.help-advanced,.help-reference,.help-topics details')) {
+  for (const block of workspace.querySelectorAll('.help-status details,.help-troubleshoot,.help-advanced,.help-topics details')) {
     const summary = block.querySelector('summary');
     if (summary.id !== 'help-glossary') add(summary,summary.textContent,block.textContent);
   }
+  indexHelpReferences(add,el);
   const reset = bindHelpLookup(input,el('help-search-go'),el('help-matches'),el('help-results'),index);
   new MutationObserver(() => {
     if (workspace.hidden) reset();

@@ -36,6 +36,30 @@ def _node(script):
     assert run.returncode == 0, run.stderr
 
 
+def test_reference_index_uses_owned_headings_even_when_details_move_to_evidence():
+    assert 'indexHelpReferences(add,el);' in HELP_JS
+    _node(r"""
+const matrix={id:'defense-matrix',textContent:'Defense Matrix'};
+const lab={id:'security-lab-title',textContent:'Why an alert needs evidence'};
+const panels={
+  'help-matrix-details':{contains:x=>x===matrix,textContent:'A specific rule'},
+  'help-lab-details':{contains:x=>x===lab,textContent:'A worked example'},
+  [matrix.id]:matrix,[lab.id]:lab
+};
+const read=()=>{
+  const index=[];
+  indexHelpReferences((target,title,key)=>index.push([target.id,title,key]),id=>panels[id]);
+  return index;
+};
+assert.deepEqual(read(),[[matrix.id,matrix.textContent,'A specific rule'],
+                         [lab.id,lab.textContent,'A worked example']]);
+delete panels['help-lab-details'];
+assert.deepEqual(read(),[[matrix.id,matrix.textContent,'A specific rule']]);
+panels[matrix.id]=lab;
+assert.deepEqual(read(),[]);
+""")
+
+
 def test_local_reference_binding_and_untrusted_titles():
     _node(r"""
 const row={source:'attack',edition:'v1',identifier:'T1046',title:'<script>fixture</script>',

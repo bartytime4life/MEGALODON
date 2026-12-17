@@ -228,13 +228,21 @@ def test_help_routes_common_tasks_to_existing_gui_controls_and_keeps_commands_ad
             assert 'data-lab-example' in item['attrs'], 'Help never starts a host workflow'
             assert any('security-lab' in a['attrs'].get('class','').split() for a in item['ancestors'])
     advanced = next(item for item in help_elements if item["tag"] == "details" and "help-advanced" in item["attrs"].get("class", "").split())
+    assert advanced["attrs"]["aria-labelledby"] == "help-terminal"
+    assert "Defense Matrix and practice" not in INDEX_HTML, "Reference links replace the legacy navigation disclosure"
     assert "open" not in advanced["attrs"], "advanced terminal instructions start collapsed"
     assert all(advanced in item["ancestors"] for item in help_elements if item["tag"] == "code")
     for hook in ("room-help-title", "help-here", "help-data", "help-language", "help-terminal",
                  "help-launch-intro", "help-reopen-command", "help-source-launch", "status-glossary"):
         assert len(by_id[hook]) == 1, f"existing Help hook remains unique: {hook}"
     assert "Refreshing alone cannot grant permission" in INDEX_HTML
-    assert "Setup also contains “Advanced actions, desktop apps and capability reference.”" in INDEX_HTML
+    assert '<a href="#action-plane-title">Advanced actions, desktop apps and capability reference</a>' in INDEX_HTML
+    assert {'#action-check-pc', '#setup-next-session'} <= hrefs
+    visible_references = {link["attrs"].get("href") for link in links if any(
+        ancestor["attrs"].get("class") == "help-reference-links" for ancestor in link["ancestors"])
+        and not any(ancestor["tag"] == "details" or "hidden" in ancestor["attrs"]
+                    for ancestor in link["ancestors"] if ancestor["attrs"].get("id") != "workspace-help")}
+    assert visible_references == {"#defense-matrix", "#security-lab-title"}
     assert "Live traffic shows its own recent capture window." in INDEX_HTML
     assert "Use “Stored evidence time range” for saved metadata and Findings" in INDEX_HTML
     assert "After the first import into a previously missing store, restart the HUD." not in INDEX_HTML

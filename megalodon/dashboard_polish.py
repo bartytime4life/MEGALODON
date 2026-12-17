@@ -88,8 +88,6 @@ HELP_HTML = r'''
         <li><a href="#support-model-title"><span><strong>Check local AI</strong><small>Choose an installed model and verify a reply on this PC.</small></span><span aria-hidden="true">→</span></a></li>
         <li><a href="#network-setup-title"><span><strong>Find devices on my network</strong><small>Review private networks you manage before enabling discovery.</small></span><span aria-hidden="true">→</span></a></li>
         <li><a href="#room-findings-title"><span><strong>Review a finding</strong><small>Read the recorded evidence. A finding is a reason to investigate.</small></span><span aria-hidden="true">→</span></a></li>
-        <li><a href="#defense-matrix"><span><strong>Explore the Defense Matrix</strong><small>Look up a rule and its packaged ATT&amp;CK references.</small></span><span aria-hidden="true">→</span></a></li>
-        <li><a href="#security-lab-title"><span><strong>Explore security science</strong><small>Try alert mathematics and learn which evidence each attack pattern needs.</small></span><span aria-hidden="true">→</span></a></li>
       </ul></nav>
       <div class="help-more-links" aria-label="More setup help"><a href="#support-config-clamav-title">File scans &amp; signatures</a><a href="#storage-history-title">Storage &amp; history</a><a href="#support-host-security">Host security checks</a></div>
       <p class="help-note">Need a tool first? <a href="#setup-software-title">Find software in Setup</a>. For current collector activity, open <a href="#integrations-title">Sensors</a>.</p></details>
@@ -101,13 +99,17 @@ HELP_HTML = r'''
         <li>Live traffic shows its own recent capture window. Use “Stored evidence time range” for saved metadata and Findings, or open <a href="#storage-evidence-title">retained history</a>. A stopped session or quiet interface can leave the view empty.</li>
       </ol>
       <a class="help-primary-link" href="#support-capture-title">Open Network capture <span aria-hidden="true">→</span></a>
-      <details><summary>Packets arrive, but the view is still empty</summary><p>Received packets and accepted metadata answer different questions. Read skipped-packet counts and the capture message, then choose <span class="help-control">Check this computer</span> in <a href="#setup-title">Setup</a> to check whether the selected store is readable. A store error needs review; do not weaken file permissions to force it open.</p><p>Device discovery finds addresses; it does not make every device’s traffic visible. A switched or Wi-Fi network usually shows this PC’s traffic. <a href="#network-setup-title">Review discovery and visibility settings</a>.</p></details>
+      <details><summary>Packets arrive, but the view is still empty</summary><p>Received packets and accepted metadata answer different questions. Read skipped-packet counts and the capture message, then choose <a href="#action-check-pc">Check this computer</a> to check whether the selected store is readable. A store error needs review; do not weaken file permissions to force it open.</p><p>Device discovery finds addresses; it does not make every device’s traffic visible. A switched or Wi-Fi network usually shows this PC’s traffic. <a href="#network-setup-title">Review discovery and visibility settings</a>.</p></details>
     </details>
     <section class="help-status" aria-labelledby="help-language"><h3 id="help-language" tabindex="-1">Reference</h3>
+      <nav class="help-reference-links" aria-label="Rule evidence and practice">
+        <a href="#defense-matrix">Defense Matrix</a>
+        <a href="#security-lab-title">Why an alert needs evidence</a>
+      </nav>
       <details><summary>What this can't tell you</summary>
       <p>An IP address alone cannot establish intent. A registration is context only. A file inspection cannot prove safety. Zeek presence is independent of HUD capture, and its producer remains unqualified (#445).</p>
       <p>Read each result next to its label and check time. An installed tool, a running process, an AI reply and collected evidence are separate checks. None is a certificate that the network is safe.</p>
-      <p><a href="#integrations-title">Sensors</a> refreshes local workflow status while its view is open. Capability references keep their startup observations; <span class="help-control">Check this computer</span> in Setup does not refresh that older reference. <strong>Stale</strong> means an observation is old or its refresh failed.</p>
+      <p><a href="#integrations-title">Sensors</a> refreshes local workflow status while its view is open. Capability references keep their startup observations; <a href="#action-check-pc">Check this computer</a> does not refresh that older reference. <strong>Stale</strong> means an observation is old or its refresh failed.</p>
       </details>
       <details><summary id="help-glossary">Full status glossary (every page)</summary>
         __HELP_STATUS_GLOSSARY__
@@ -128,11 +130,11 @@ HELP_HTML = r'''
     <details class="help-reference" id="help-lab-details"><summary>Why an alert needs evidence</summary>
       __SECURITY_LAB__
     </details>
-    <details class="help-advanced"><summary id="help-terminal">Advanced: imports, desktop apps and launch options</summary><div class="help-advanced-body">
+    <details class="help-advanced" aria-labelledby="help-terminal"><summary id="help-terminal">Advanced: imports, desktop apps and launch options</summary><div class="help-advanced-body">
       <p>Routine capture, local AI and collector settings are available in <a href="#support-config-title">Setup</a>. The steps below cover work that still needs a desktop app or terminal.</p>
       <h4>Import an existing metadata file</h4><p>Other saved-file imports use their adapter commands. Import only sources you are authorized to inspect. To see supported run options, use <code>python -m megalodon run --help</code> in your MEGALODON terminal. Choose <span class="help-control">Refresh metadata</span> after importing into the selected store. If that store was missing at launch, refresh can read it once a valid store exists at the same location. Selecting a different data source needs a new session.</p>
-      <h4>Change data for a new session</h4><p>In <a href="#setup-title">Setup → Data and tools</a>, expand “Change data for the next launch” to prepare a command for an existing completed offline run or another supported source. It affects only a new session. Review that run’s snapshots under Evidence.</p>
-      <h4>Use optional desktop apps or advanced commands</h4><p>Setup also contains “Advanced actions, desktop apps and capability reference.” Software downloads open the official publisher instructions. Availability does not establish that a tool is feeding the HUD.</p>
+      <h4>Change data for a new session</h4><p>Expand <a href="#setup-next-session">Change data for the next launch</a> to prepare a command for an existing completed offline run or another supported source. It affects only a new session. Review that run’s snapshots under Evidence.</p>
+      <h4>Use optional desktop apps or advanced commands</h4><p>Open <a href="#action-plane-title">Advanced actions, desktop apps and capability reference</a>. Software downloads open the official publisher instructions. Availability does not establish that a tool is feeding the HUD.</p>
       <h4 id="help-reopen" tabindex="-1">Reopen or stop MEGALODON</h4><p><a href="#setup-reopen">Copy a reopen command in Setup</a></p><p id="help-launch-intro">Reading the launch method for this HUD…</p><code id="help-reopen-command">Launch command unavailable</code><p>A foreground HUD stays in its launch terminal; Ctrl+C there stops that session. For the installed background HUD, follow the stop instructions in Setup. Stop that session before reopening the same managed store, even on a different port. Launch options apply to the new session only. The <code>--no-auto-companions</code> option disables collection only in the new session. Reopening does not create sample traffic or start network capture.</p><p id="help-source-launch" hidden>From your reviewed repository folder, you can also run <code>./scripts/start-local.sh --check</code>, then <code>./scripts/start-local.sh</code>.</p>
       <p><a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-pc-setup.md" target="_blank" rel="noopener noreferrer">Local PC setup and troubleshooting <span aria-hidden="true">↗</span></a></p>
     </div></details>
