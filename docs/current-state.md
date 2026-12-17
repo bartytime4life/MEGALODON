@@ -29,7 +29,7 @@ and tests. Check the installed revision before looking for its controls.
 had 3,825, 8,083 and 4,032 respectively. Counts include folded text. Some
 content moved into Evidence and Sensors. These counts cannot measure task
 success, production coverage or time saved. The combined local wheel contained
-12,472,590 bytes under `megalodon/`, leaving 889,960 bytes with the map allowance.
+12,474,415 bytes under `megalodon/`, leaving 888,135 bytes with the map allowance.
 No installation, host acceptance, live capture or model qualification follows
 from this comparison.
 
