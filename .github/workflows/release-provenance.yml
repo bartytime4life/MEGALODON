@@ -1,0 +1,89 @@
+name: Release provenance
+
+# Signed SLSA build provenance for a release, and only for a release: it runs when the owner pushes a version tag
+# (v0.1.0, ...), never on a pull request or a branch. It builds the wheel and sdist with the same hash-locked
+# toolchain as release-subject-evidence.yml, binds them to the tagged commit and tree, and asks GitHub's
+# attest-build-provenance action for a Sigstore-signed in-toto statement over the two files.
+#
+# The repository is public, so each attestation is written to Sigstore's public transparency log (Rekor) and
+# cannot be withdrawn. That is why nothing but a tag the owner pushes can start this workflow. Nothing is
+# published to PyPI or to a GitHub release: the files are kept as a run artifact for the owner to review.
+# Verify a file with:  gh attestation verify FILE --repo bartytime4life/MEGALODON --signer-workflow
+#                      bartytime4life/MEGALODON/.github/workflows/release-provenance.yml
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-provenance-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  attest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Build and bind the release distributions
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(git rev-parse --verify HEAD)" = "$EXPECTED_COMMIT"
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          expected_tree="$(git rev-parse --verify 'HEAD^{tree}')"
+          version="$(python -c 'import megalodon; print(megalodon.__version__)')"
+          # The tag must name the version the files carry: v0.1.0 for 0.1.0.
+          test "$TAG" = "v$version"
+          unset PYTHONPATH PYTHONHOME
+          python -I -m venv "$RUNNER_TEMP/release-build"
+          "$RUNNER_TEMP/release-build/bin/python" -I -m pip install \
+            --require-hashes --only-binary=:all: --no-cache-dir \
+            -r constraints/build-linux-cp312.txt
+          "$RUNNER_TEMP/release-build/bin/python" -I -m pip check
+          mkdir -m 700 "$RUNNER_TEMP/release-subjects"
+          PIP_NO_INDEX=1 "$RUNNER_TEMP/release-build/bin/python" -I -m build \
+            --no-isolation --sdist --wheel --outdir "$RUNNER_TEMP/release-subjects"
+          wheel="$RUNNER_TEMP/release-subjects/megalodon_defense-${version}-py3-none-any.whl"
+          sdist="$RUNNER_TEMP/release-subjects/megalodon_defense-${version}.tar.gz"
+          python -I tools/release_subjects.py collect \
+            --checkout . --expected-commit "$EXPECTED_COMMIT" \
+            --expected-tree "$expected_tree" --package-version "$version" \
+            --wheel "$wheel" --sdist "$sdist" \
+            > "$RUNNER_TEMP/release-subjects/subjects.json"
+          python -I tools/release_subjects.py verify \
+            --directory "$RUNNER_TEMP/release-subjects" \
+            --expected-commit "$EXPECTED_COMMIT" --expected-tree "$expected_tree"
+          test -z "$(git status --porcelain --untracked-files=normal)"
+      - name: Attest build provenance for the wheel and sdist
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/release-subjects/megalodon_defense-*.whl
+            ${{ runner.temp }}/release-subjects/megalodon_defense-*.tar.gz
+      - name: Keep the attested files for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ github.ref_name }}-${{ github.sha }}
+          path: ${{ runner.temp }}/release-subjects/
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: false
+          include-hidden-files: false

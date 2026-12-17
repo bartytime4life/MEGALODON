@@ -19,6 +19,12 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 
 [Task guides](#task-guides-and-technical-references) · [Planning and acceptance](#planning-and-acceptance-material) · [Historical records](#preserved-historical-records) · [Wiki](#wiki-source) · [Visual assets](#visual-assets)
 
+## December 17 additions
+
+| Document | Repository path |
+| --- | --- |
+| [Release provenance: signed proof of where a release came from](release-provenance.md) | `docs/release-provenance.md` |
+
 ## December 16 additions
 
 | Document | Repository path |
