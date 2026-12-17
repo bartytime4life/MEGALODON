@@ -236,7 +236,12 @@ def test_mac_catalog_groups_each_presence_once_and_keeps_optional_tools_out_of_c
             target = f'id="macos-presence-{key}"'
             assert html.count(target) == 1 and target in section
     assert "does not enable MEGALODON inference" in html
-    assert "offline adapter still requires Linux" in html
+    assert "Mac sample does not import its output" in html
+    assert set(mac.TOOL_IDS) == {
+        "homebrew", "python", "git", "developer-tools", "wireshark", "tshark", "ollama",
+        "zeek", "suricata", "clamav", "osquery", "nmap", "lynis", "aide", "yara",
+        "lulu", "knockknock", "blockblock",
+    }
 
 
 def test_mac_setup_uses_fixed_recipes_and_known_locations(monkeypatch):

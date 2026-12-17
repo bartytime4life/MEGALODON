@@ -80,6 +80,8 @@ and Apple Command Line Tools or Xcode with Swift.
    returns to it. Closing the browser tab leaves it running. Choose **Stop sample**
    to end this sample or **Quit MEGALODON** to close the app as well.
 
+After setup, stop the sample and choose [**Update MEGALODON…**](updating.md#macos-core-evaluation) to review the app and installed Mac tools. This requires the original Git checkout.
+
 The launcher uses a local ad hoc signature. It has no notarization, login
 item or background service. Stop if macOS blocks it. The sample starts
 no capture or model. [Background version checks](macos-install-readiness.md#check-supporting-apps-in-the-finder-app)
