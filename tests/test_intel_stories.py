@@ -222,3 +222,11 @@ state.source='all';refresh();
 assert.equal(context(),'No reports in view');
 """
     subprocess.run(['node', '-e', harness], check=True, timeout=10)
+
+
+@pytest.mark.skipif(not which('node'), reason='Node is required to exercise replay')
+def test_story_overview_replay_limits_and_empty_state():
+    from pathlib import Path
+
+    subprocess.run([which('node'), str(Path(__file__).with_name('intel_replay.cjs'))],
+                   input=STORIES_JS, text=True, check=True, timeout=15)
