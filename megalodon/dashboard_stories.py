@@ -85,6 +85,10 @@ const storyDeck=(()=>{
      (f.producer===null||safe(f.producer,128))&&(f.country===null||/^[A-Z]{2}$/.test(f.country))&&(f.service===null||safe(f.service,64))&&
      (f.port===null||(Number.isInteger(f.port)&&f.port>=0&&f.port<=65535))&&safe(f.first,40)&&
      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}\+00:00$/.test(f.first)&&Date.parse(f.first)<(f.at+1)*1000));
+   const sessions=v.sessions===undefined?[]:v.sessions;
+   valid(Array.isArray(sessions)&&sessions.length<=128&&sessions.every(f=>at(f)&&ref(f.ref)&&address(f.src)&&address(f.dst)&&
+     f.producer==='Zeek 8.0.10, unqualified producer (#445)'&&safe(f.interface,15)&&['TCP','UDP'].includes(f.protocol)&&
+     Number.isInteger(f.port)&&f.port>=0&&f.port<=65535));
    valid(Array.isArray(v.names)&&v.names.length<=128&&v.names.every(n=>at(n)&&ref(n.ref)&&address(n.src)&&
      safe(n.name,253)&&safe(n.domain,253)&&(n.name===n.domain||n.name.endsWith('.'+n.domain))));
    valid(Array.isArray(v.changes)&&v.changes.length<=64&&v.changes.every(c=>at(c)&&ref(c.ref)&&address(c.src)&&safe(c.label,100)&&
@@ -228,6 +232,16 @@ const storyDeck=(()=>{
      flows.map(f=>stamp(f.at)+' · '+f.source+' / '+f.interface+' / '+(f.producer||'unnamed')+' · '+f.src+' → '+f.dst+' · '+f.protocol+' / '+(f.port??'—')+' · '+(f.service||'unknown')+' · '+(f.country||'?')+' · '+f.ref),
      'storage-evidence-title','Browse history','Flow counts are not bytes or packets. Sensors can overlap. The latest update per connection in the returned page is used. A source IP is not a device identity. Ports are hints. Country uses the current local DB-IP City Lite estimate. It cannot establish origin. Zeek remains unqualified (#445), and samples have gaps.');
  }
+ function explicitSessions(rows){
+   const grouped=group(rows,f=>f.src);
+   return card('sessions','Explicit Zeek sessions',count(rows.length,'connection row'),
+     rows.length?'Leading source addresses in stored sessions.':'No session rows through this replay hour.',
+     bars(grouped.slice(0,3).map(([src,items])=>[src,items.length])),
+     'Zeek 8.0.10, unqualified producer (#445) · Up to 128 log candidates',
+     rows.map(f=>stamp(f.at)+' · '+f.interface+' · '+f.src+' → '+f.dst+' · '+f.protocol+' / '+f.port+' · '+f.ref),
+     document.getElementById('zeek-title')?'zeek-title':'workspace-interfaces','Review Sensors',
+     'TCP and UDP starts only. Connections can still be open when a session stops. Storage and capture gaps can hide rows. Sessions can overlap other sensors and are kept separate from flow totals, exports, timing and learning.');
+ }
  function cadence(flows){
    const rhythmsFound=data?rhythms(flows,data.start,through):[],first=rhythmsFound[0];
    const fmt=n=>String(n/1e6)+' s';
@@ -257,8 +271,8 @@ const storyDeck=(()=>{
    const ids=[...new Set(overlaps.flatMap(r=>r.cves))],hits=ids.filter(id=>kev?.has(id));
    const scores=ids.map(id=>epss?.get(id)?.epss).filter(v=>typeof v==='number');
    const score=scores.length?' · Top FIRST EPSS '+Math.max(...scores).toFixed(3):'';
-   const missing=[!packages.size?'No pasted inventory':'Operator list',newsLimited?'Limited news':'',
-     !kev?'KEV unchecked':'Local KEV only',
+   const missing=[!packages.size?'No pasted inventory':'Operator list',newsLimited?'Limited news':news.length?'CISA KEV product names':'No news rows',
+     !kev?'Library KEV unchecked':'Local KEV only',
      scores.length<ids.length?'EPSS partial':''].filter(Boolean).join(' · ');
    return card('outside','Outside meets inside',!items.length?'No dated notices':!packages.size&&!observed.size?'No comparison':count(ids.length,'CVE ID'),
      items.length?count(overlaps.length,'notice')+(overlaps.length===1?' matches':' match')+' local names'+(kev?' · '+hits.length+' in local KEV':'')+score+'.':'Choose Ubuntu notices or review publisher data.',
@@ -271,7 +285,7 @@ const storyDeck=(()=>{
  function context(){
    const matches=(atlas||[]).filter(r=>r[0]>=fromDay()&&r[0]<day(through));
    const n=matches.reduce((sum,r)=>sum+r[1],0);
-   return card('incidents','Incident context',n?count(n,'report'):'No reports in view',
+   return card('incidents','Incident context',atlas===null?'No source loaded':n?count(n,'report'):'No reports in view',
      atlas?'Filters follow the atlas country and sector selection.':'Load local incident data in the atlas.',
      bars(matches.slice(0,3)),'Partial days excluded · Public coverage varies',
      matches.map(([date,count])=>date+' · '+count+' public reports'),
@@ -299,7 +313,8 @@ const storyDeck=(()=>{
    el('time').textContent=untilLabel;hour.setAttribute('aria-valuetext',untilLabel);
    el('status').textContent=data?caption+' · TCP / UDP · Up to 512 flow and 128 name candidates · Coverage incomplete. '+data.gaps.join(' '):issue;
    grid.replaceChildren(comparison(until(data?.changes||[]),counts,flows),routes(flows),activity(counts),cadence(flows),
-     rare(until(data?.names||[])),outside(flows),context());
+     rare(until(data?.names||[])),outside(flows),context(),
+     ...(data?.sessions?.length?[explicitSessions(until(data.sessions))]:[]));
    for(const d of grid.querySelectorAll('details'))d.open=open.has(d.closest('article').id+'-'+d.querySelector('summary').textContent.split(' (')[0]);
    if(slot>=0){
      const next=document.getElementById(owner.id)?.querySelectorAll('a,summary,.story-rows')[slot];
@@ -353,6 +368,7 @@ const storyDeck=(()=>{
      valid(typeof truncated==='boolean'&&Array.isArray(rows)&&rows.length<=500&&rows.every(r=>safe(r.id,100)&&dateOk(r.day)&&
        Array.isArray(r.cves)&&r.cves.length<=128&&r.cves.every(c=>safe(c,20)&&/^CVE-\d{4}-\d{4,8}$/.test(c))&&
        Array.isArray(r.packages)&&r.packages.length<=40&&r.packages.every(packageName)));
+     valid(rows.every(r=>r.cves.length===1&&r.id===r.cves[0]));
      news=rows;newsLimited=truncated;
    }catch{}
    if(visible())render();

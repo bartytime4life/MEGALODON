@@ -176,3 +176,49 @@ assert.deepEqual(storyDeck(flows,g,samples),[]);
 """
     subprocess.run(['node', '-e', harness+STORIES_JS.split(' function comparison(')[0]+checks],
                    check=True, timeout=10)
+
+
+def test_explicit_session_projection_stays_out_of_primary_flows():
+    from megalodon.flow_ingestion import normalize_zeek
+    from megalodon.intel_stories import SESSION_PRODUCER
+
+    _, flow = normalize_zeek({'ts': START, 'uid': 'syntheticA', 'duration': 3, 'proto': 'tcp',
+                              'id.orig_h': '192.0.2.1', 'id.resp_h': '198.51.100.2',
+                              'id.orig_p': 32100, 'id.resp_p': 443, 'orig_ip_bytes': 200,
+                              'resp_ip_bytes': 400, 'orig_pkts': 2, 'resp_pkts': 2})
+    session = dict(fields=dict(flow['data'], completed=False), kind='conn', producer=SESSION_PRODUCER,
+                   interface='eth0', session='b'*32)
+
+    def entry(n, **changes):
+        return ('sensor_logs', SEGMENT, dict(id=n, source='zeek-session', observed_at=utc(START),
+                                             data=json.dumps(dict(session, **changes))))
+
+    rows = [retained(0), entry(2), entry(3), entry(4, producer='unknown'),
+            entry(5, kind='dns', fields={'qtype': 1}), entry(6, unexpected='private')]
+    sessions, gaps = [], set()
+    flows, names = _project(rows, START, START+HOUR, None, gaps, sessions=sessions)
+    assert len(flows) == 1 and flows[0]['source'] == 'zeek-conn' and not names
+    assert gaps and sessions == [dict(at=START, ref=SEGMENT+':2', src='192.0.2.1',
+                                     dst='198.51.100.2', port=443, protocol='TCP',
+                                     interface='eth0', producer=SESSION_PRODUCER)]
+
+
+@pytest.mark.skipif(not which('node'), reason='Node not installed')
+def test_atlas_missing_source_is_distinct_from_empty_filter():
+    from megalodon.dashboard_incident_atlas import ATLAS_JS
+    hook = ATLAS_JS.split("if(typeof storyDeck!=='undefined')")[1].split(';')[0]
+    context = STORIES_JS.split(" function context(){")[1].split(' let expire;')[0]
+    harness = """
+const assert=require('node:assert/strict');
+let atlas=null;
+const storyDeck={incidents:days=>atlas=days};
+const state={source:'eu'},rows=[{source:'rl'}],matches=[],tally=()=>[];
+const fromDay=()=>'',through=0,day=()=>'',dateRange=()=>'',bars=()=>{},card=(...args)=>args[2];
+function refresh(){""" + hook + """}
+function context(){""" + context + """
+refresh();
+assert.equal(context(),'No source loaded');
+state.source='all';refresh();
+assert.equal(context(),'No reports in view');
+"""
+    subprocess.run(['node', '-e', harness], check=True, timeout=10)

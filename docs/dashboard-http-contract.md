@@ -50,6 +50,10 @@ slots end at the current partial hour. Up to 32 recent flow segments and
 eight packet segments contribute up to 512 flow and 128 flagged DNS candidates before
 filtering. Only original, receipt-qualified packet findings supply names.
 Compaction, retention, skipped rows or sensor downtime can leave gaps.
+Up to 128 explicit Zeek session candidates from eight sensor log segments
+supply a separate TCP/UDP connection card. Only the pinned unqualified
+producer projection is accepted. Session rows never contribute to primary
+flow totals, cadence, learning, inventory joins or weekly report counts.
 
 **INTEL → Stories** replays that snapshot locally by observation time.
 Each connection contributes its latest returned update. Timing uses

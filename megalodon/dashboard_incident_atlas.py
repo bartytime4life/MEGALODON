@@ -827,7 +827,8 @@ const incidentAtlas=(()=>{
    document.getElementById('ki-atlas')?.classList?.toggle('ki-animate',animate&&!calm);
    animate=false;
    matches=rows.filter(row=>passes(row,'')).sort((a,b)=>b.date.localeCompare(a.date)||a.title.localeCompare(b.title,'en'));
-   if(typeof storyDeck!=='undefined')storyDeck?.incidents(tally(matches,r=>[r.date]));
+   if(typeof storyDeck!=='undefined')storyDeck?.incidents(
+     rows.some(row=>state.source==='all'||row.source===state.source)?tally(matches,r=>[r.date]):null);
    offset=0;
    const countries=new Set(matches.flatMap(r=>r.countries)),actors=new Set(matches.map(r=>r.actor).filter(Boolean));
    count('kpi-incidents',matches.length);

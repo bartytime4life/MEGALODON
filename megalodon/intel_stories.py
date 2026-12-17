@@ -19,7 +19,8 @@ HOUR = 3600
 MAX_BYTES = 384 * 1024
 REF = re.compile(r'[a-f0-9]{32}:[1-9][0-9]{0,18}')
 SOURCES = {'suricata-eve', 'zeek-conn', 'zeek-sample'}
-LIMITS = {'flows': 512, 'packets': 128}
+LIMITS = {'flows': 512, 'packets': 128, 'sensor_logs': 128}
+SESSION_PRODUCER = 'Zeek 8.0.10, unqualified producer (#445)'
 # Reuse the retained reader's packet qualification. Never project arbitrary
 # event or finding content. Only flagged DNS observations can be counted.
 _NAMES = """
@@ -37,6 +38,13 @@ SELECT id, observed_at, source, data FROM records
 WHERE length(CAST(data AS BLOB))<=32768 AND length(CAST(source AS BLOB))<=40
  AND length(CAST(observed_at AS BLOB))<=40
 ORDER BY id DESC LIMIT ?"""
+
+
+_QUERIES = {
+    'flows': _FLOWS,
+    'packets': _NAMES,
+    'sensor_logs': _FLOWS.replace('WHERE length', "WHERE source='zeek-session' AND length", 1),
+}
 
 
 def _read(evidence, start, end, gaps):
@@ -63,7 +71,7 @@ def _read(evidence, start, end, gaps):
             try:
                 with evidence.lock, evidence._db(entry) as db:
                     db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
-                    rows = db.execute(_FLOWS if category == 'flows' else _NAMES, (remaining+1,)).fetchall()
+                    rows = db.execute(_QUERIES[category], (remaining+1,)).fetchall()
                 if len(rows) > remaining:
                     gaps.add('The most recent candidate page is limited.')
                 for row in rows[:remaining]:
@@ -90,8 +98,38 @@ def _name(row):
     return dict(src=parse_ip(row['src_ip']), name=name, domain=parent)
 
 
-def _project(records, start, end, geography, gaps):
+def _session(row, stamp, ref, seen):
+    # Explicit sessions can overlap primary sensors. Never submit them to
+    # primary flow accounting, baselines, timing checks or package matching.
+    data = json.loads(row['data'], object_pairs_hook=_strict_pairs)
+    if (row['source'] != 'zeek-session' or type(data) is not dict
+            or set(data) != {'kind', 'fields', 'interface', 'session', 'producer'}
+            or data['producer'] != SESSION_PRODUCER
+            or not re.fullmatch('[a-f0-9]{32}', data['session'])
+            or not re.fullmatch('[A-Za-z0-9_.:@-]{1,15}', data['interface'])):
+        raise ValueError
+    if data['kind'] != 'conn':
+        return None
+    f = data['fields']
+    if (type(f) is not dict or f['completed'] is not False or f['byte_basis'] != 'ip_bytes'
+            or not re.fullmatch('[A-Za-z0-9]{1,64}', f['source_id'])
+            or epoch(f['first_seen']) != stamp or not stamp <= epoch(f['last_seen']) <= stamp + 900):
+        raise ValueError
+    key, signature, _ = _connection_identity(dict(row, id=ref, data=dict(f, interface=data['interface'])))
+    identity = data['session'], key[3]
+    if identity in seen:
+        raise ValueError
+    seen.add(identity)
+    src, dst, _, port, protocol = signature
+    if protocol not in {'TCP', 'UDP'} or port is None:
+        return None
+    return dict(at=int(stamp), ref=ref, src=src, dst=dst, port=port, protocol=protocol,
+                interface=key[1], producer=SESSION_PRODUCER)
+
+
+def _project(records, start, end, geography, gaps, *, sessions=None):
     names, latest, conflicts = [], {}, set()
+    seen_sessions = set()
     for category, segment, row in records:
         try:
             stamp = epoch(row['observed_at'])
@@ -100,6 +138,11 @@ def _project(records, start, end, geography, gaps):
             ref = f"{segment}:{row['id']}"
             if not REF.fullmatch(ref):
                 raise ValueError
+            if category == 'sensor_logs':
+                value = _session(row, stamp, ref, seen_sessions)
+                if value and sessions is not None:
+                    sessions.append(value)
+                continue
             if category == 'packets':
                 value = _name(row)
                 if value:
@@ -224,14 +267,16 @@ def snapshot(provider):
     if retained_start > start:
         gaps.add('Retention covers only part of this window.')
     readings = _read(provider.evidence, retained_start, end, gaps)
-    flows, names = _project(readings, retained_start, end, getattr(provider.configuration, 'geography', None), gaps)
+    sessions = []
+    flows, names = _project(readings, retained_start, end,
+                            getattr(provider.configuration, 'geography', None), gaps, sessions=sessions)
     group, changes = _learning(provider, start, end, gaps)
     with provider.evidence.lock:
         ids = {entry['id'] for entry in provider.evidence._catalog['entries'] if entry['state'] in {'open', 'closed'}}
-        if any(row['ref'].split(':')[0] not in ids for row in flows + names):
+        if any(row['ref'].split(':')[0] not in ids for row in flows + names + sessions):
             raise ValueError('Source retired during read.')
     result = dict(schema='megalodon-stories-v1', start=start, end=end, gaps=sorted(gaps),
-                  flows=flows, names=names, group=group, changes=changes)
+                  flows=flows, names=names, group=group, changes=changes, sessions=sessions)
     if len(json.dumps(result, allow_nan=False).encode()) > MAX_BYTES:
         raise ValueError('Story response exceeded its bound.')
     return result
