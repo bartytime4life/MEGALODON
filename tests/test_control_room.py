@@ -14,12 +14,14 @@ from megalodon.storage import Store
 from test_dashboard_traffic import add_run
 
 
-def test_seven_workspaces_and_persistent_return():
-    for name in ('live', 'setup', 'findings', 'interfaces', 'reports', 'analysis', 'help'):
+def test_eight_workspaces_and_persistent_return():
+    for name in ('live', 'setup', 'findings', 'interfaces', 'reports', 'analysis', 'intel', 'help'):
         assert f'id="workspace-tab-{name}"' in INDEX_HTML
         assert f'id="workspace-{name}"' in INDEX_HTML
     assert INDEX_HTML.count('class="room-back"') == 1
-    assert 'Audit history — may include sample and unlinked rows' in INDEX_HTML
+    # Retain both warnings on the Evidence disclosure after relabeling.
+    assert INDEX_HTML.count('Audit rows · may include sample and unlinked records') == 1
+    assert INDEX_HTML.index('id="workspace-analysis"') < INDEX_HTML.index('Audit rows ·')
     assert 'id="reports-create"' in INDEX_HTML
     assert 'id="reports-save" disabled' in INDEX_HTML
     assert 'id="reports-document"' in INDEX_HTML
