@@ -83,5 +83,12 @@ fails on the code before the fix.
 
 A campaign that finds nothing shows only that the inputs it tried stayed inside the contracts. It is not a proof
 that a parser is safe, and coverage is measured in lines, not branches. Scapy's packet dissection, the kernel BTF
-reader (its input comes from the kernel) and the eBPF programs are not fuzzed here. Long campaigns are for a
-developer machine; nothing schedules one in CI.
+reader (its input comes from the kernel) and the eBPF programs are not fuzzed here. Coverage of a 150-run campaign is
+shallow by design, to keep the pull request suite fast.
+
+## Nightly campaign
+
+`.github/workflows/parser-fuzz.yml` runs every night at 05:23 UTC (and on demand): up to 50,000 inputs or 150
+seconds per target on Python 3.13, seeded with the run number so each night searches differently. It needs only
+read access to the repository. A finding fails the job and keeps its minimised input as an artifact for 14 days;
+replay it with `--replay` and add it under `tests/fixtures/parser-fuzz/` with the fix.
