@@ -246,7 +246,7 @@ def test_generated_data_is_closed_pinned_and_under_80_kib():
     ) == 30
 
     declared = {
-        "iana-v1": {"manifest.json", *(item["path"] for item in iana["artifacts"])},
+        "iana-v1": {"manifest.json", *(item["path"] + ".bz2" for item in iana["artifacts"])},
         "corpus-v1": {
             "manifest.json",
             *(
@@ -267,7 +267,10 @@ def test_generated_data_is_closed_pinned_and_under_80_kib():
         )
 
     for artifact in iana["artifacts"]:
-        data = (REFERENCE_ROOT / "iana-v1" / artifact["path"]).read_bytes()
+        packed = (REFERENCE_ROOT / "iana-v1" / (artifact["path"] + ".bz2")).read_bytes()
+        assert packed.startswith(b"BZh1")
+        assert 0 < len(packed) <= loader.IANA_LIMITS["max_shard_bytes"]
+        data = bz2.decompress(packed)
         assert len(data) == artifact["bytes"]
         assert hashlib.sha256(data).hexdigest() == artifact["sha256"]
         assert len(data.splitlines()) == artifact["rows"]
@@ -339,7 +342,7 @@ def test_corpus_event_rejects_real_world_address():
 
 def test_unrelated_iana_shard_digest_failure_blocks_lookup(monkeypatch):
     manifest = _manifest("iana-v1")
-    target = manifest["artifacts"][-2]["path"]
+    target = manifest["artifacts"][-2]["path"] + ".bz2"
     original = loader._read_resource
 
     def tampered(parts, maximum):
@@ -715,7 +718,7 @@ def test_corpus_generator_is_byte_reproducible(tmp_path):
 def test_packed_corpus_requires_one_complete_bounded_stream(fault):
     raw = b"synthetic\n"
     packed = bz2.compress(raw, compresslevel=1)
-    assert loader._decode_corpus_shard(packed, len(raw)) == raw
+    assert loader._decode_bz2_shard(packed, len(raw)) == raw
     bad = {
         "truncated": packed[:-1],
         "extra": packed + b"!",
@@ -726,7 +729,7 @@ def test_packed_corpus_requires_one_complete_bounded_stream(fault):
         "corrupt": packed[:4] + b"!" + packed[5:],
     }[fault]
     with pytest.raises(ReferenceDataError, match=r"^REFERENCE_DATA:ARTIFACT_INTEGRITY$"):
-        loader._decode_corpus_shard(bad, len(raw))
+        loader._decode_bz2_shard(bad, len(raw))
 
 
 def test_packed_corpus_pin_is_required_even_with_correct_decoded_content(monkeypatch):
@@ -755,3 +758,28 @@ def test_corpus_publication_migrates_complete_plain_bundle_and_refuses_mixed_fil
     generator._publish_bundle(staged, target)
     assert not list(target.glob("*.jsonl"))
     assert len(list(target.glob("*.jsonl.bz2"))) == 30
+
+
+def test_iana_shards_are_stored_as_bzip2_with_decoded_hashes_pinned(tmp_path):
+    """The generator writes level-1 bzip2 shards; the manifest pins the decoded bytes."""
+    generator = _load_generator()
+    output = tmp_path / "iana-v1"
+    output.mkdir()
+    rows = [b'{"n":%d}\n' % index for index in range(5)]
+    artifacts = generator._write_shards(output, "example", "example-schema-v1", rows)
+    assert [item["path"] for item in artifacts] == ["example.part-001.jsonl"]
+    assert {path.name for path in output.iterdir()} == {"example.part-001.jsonl.bz2"}
+    packed = (output / "example.part-001.jsonl.bz2").read_bytes()
+    assert packed.startswith(b"BZh1")
+    data = bz2.decompress(packed)
+    assert artifacts[0]["bytes"] == len(data) and artifacts[0]["rows"] == 5
+    assert artifacts[0]["sha256"] == hashlib.sha256(data).hexdigest()
+
+
+def test_iana_loader_refuses_a_plain_shard_beside_the_stored_copies(monkeypatch):
+    manifest = _manifest("iana-v1")
+    names = loader._resource_names("iana-v1")
+    plain = manifest["artifacts"][0]["path"]
+    monkeypatch.setattr(loader, "_resource_names", lambda directory: names | {plain})
+    with pytest.raises(ReferenceDataError, match=r"^REFERENCE_DATA:RESOURCE_SET$"):
+        load_iana()

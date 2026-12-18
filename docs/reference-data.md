@@ -91,8 +91,17 @@ per-line limits, and validates every record against its closed schema. A
 failure anywhere invalidates the whole bundle; lookup never falls back to a
 partially loaded dataset.
 
+Each shard is stored in the package as a level-1 bzip2 copy named
+`<shard>.jsonl.bz2`, the same way the synthetic corpus is stored. The manifest
+still names the logical `.jsonl` path and pins the decoded bytes, so the
+bundle identity did not change. The loader decodes each copy within the shard
+limit and refuses a stream that is not level 1, is longer or shorter than the
+pinned byte count, or has trailing data. A plain `.jsonl` file beside the
+stored copies is an unexpected resource and fails the whole bundle.
+
 This snapshot has 73 service-port shards and one protocol-number shard totaling
-2,651,866 derived bytes. Its manifest SHA-256 is
+2,651,866 derived bytes, stored as 222,274 bytes of bzip2 data. Its manifest
+SHA-256 is
 `cb3254221886266c2fc6efe7f458c12cd35b97a1e5fc6cb284bf7b4c9972e6ff`.
 
 The loader also rejects duplicate JSON object keys, unsupported numeric forms,

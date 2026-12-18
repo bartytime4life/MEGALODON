@@ -553,9 +553,11 @@ def _protocol_record(value: object) -> ProtocolNumberRecord:
 
 
 def _iana_artifact(metadata: dict[str, Any]) -> bytes:
-    data = _read_resource(
-        ("iana-v1", metadata["path"]), IANA_LIMITS["max_shard_bytes"]
+    """Decode one stored ``<path>.bz2`` shard; the manifest pins the decoded bytes."""
+    packed = _read_resource(
+        ("iana-v1", metadata["path"] + ".bz2"), IANA_LIMITS["max_shard_bytes"]
     )
+    data = _decode_bz2_shard(packed, metadata["bytes"], IANA_LIMITS["max_shard_bytes"])
     if len(data) != metadata["bytes"] or _sha256(data) != metadata["sha256"]:
         _fail("ARTIFACT_INTEGRITY")
     return data
@@ -564,7 +566,10 @@ def _iana_artifact(metadata: dict[str, Any]) -> bytes:
 def load_iana() -> IanaBundle:
     manifest_data = _read_resource(("iana-v1", "manifest.json"), 32 * 1024)
     manifest = _iana_manifest(manifest_data)
-    expected_files = {"manifest.json", *(item["path"] for item in manifest["artifacts"])}
+    expected_files = {
+        "manifest.json",
+        *(item["path"] + ".bz2" for item in manifest["artifacts"]),
+    }
     if _resource_names("iana-v1") != expected_files:
         _fail("RESOURCE_SET")
     verified_artifacts = [(item, _iana_artifact(item)) for item in manifest["artifacts"]]
@@ -842,9 +847,11 @@ def _corpus_event(value: object) -> PacketEvent:
     return event
 
 
-def _decode_corpus_shard(packed: bytes, size: int) -> bytes:
+def _decode_bz2_shard(
+    packed: bytes, size: int, maximum: int = CORPUS_LIMITS["max_shard_bytes"]
+) -> bytes:
     """Admit one level-1 bzip2 stream within the manifest's decoded byte count."""
-    if not packed.startswith(b"BZh1") or not 0 < size <= CORPUS_LIMITS["max_shard_bytes"]:
+    if not packed.startswith(b"BZh1") or not 0 < size <= maximum:
         _fail("ARTIFACT_INTEGRITY")
     decoder = bz2.BZ2Decompressor()
     try:
@@ -941,7 +948,7 @@ def load_corpus() -> CorpusBundle:
                 _fail("CORPUS_MANIFEST")
             packed = _read_resource(("corpus-v1", stored_name), CORPUS_LIMITS["max_shard_bytes"])
             packed_digest.update(hashlib.sha256(packed).digest())
-            part = _decode_corpus_shard(packed, size)
+            part = _decode_bz2_shard(packed, size)
             if _sha256(part) != shard["sha256"]:
                 _fail("ARTIFACT_INTEGRITY")
             if len(_lines(part, CORPUS_LIMITS["max_line_bytes"])) != count:

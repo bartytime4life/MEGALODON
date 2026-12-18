@@ -303,7 +303,7 @@ version = {attr = "megalodon.__version__"}
   "psl-v1/*.json",
   "psl-v1/*.txt",
   "iana-v1/*.json",
-  "iana-v1/*.jsonl",
+  "iana-v1/*.jsonl.bz2",
   "corpus-v1/*.json",
   "corpus-v1/*.jsonl.bz2",
   "security-v1/*.json",
