@@ -556,3 +556,71 @@ def test_a_line_more_than_a_day_ahead_is_no_login_event():
              for day in ("2026-11-29", "2036-11-28")]
     assert [e["when"].isoformat() for e in lw.events_from_lines(lines, reference=reference)] == [
         "2026-11-29T10:00:00+00:00"]
+
+
+def _clock_login(hour, minute, user="alice"):
+    return dict(kind="login", when=datetime(2026, 11, 28, hour, minute, tzinfo=timezone.utc), user=user,
+                source=None, method="publickey", key=KEY, via="ssh")
+
+
+def _hours_baseline(counts, user="alice"):
+    baseline = lw._empty()
+    hours = [0] * 24
+    for hour, count in counts.items():
+        hours[hour] = count
+    baseline["users"][user] = dict(networks=[], methods=["publickey"], keys=[KEY], hours=hours,
+                                   logins=sum(hours), remote=False)
+    return baseline
+
+
+def _unusual(baseline, hour, minute):
+    return [f for f in lw.judge(baseline, _clock_login(hour, minute)) if f["rule_id"] == "LOGIN_UNUSUAL_HOUR"]
+
+
+def test_a_login_minutes_before_the_usual_hours_is_not_unusual_because_of_a_bin_edge(monkeypatch):
+    monkeypatch.setattr(lw, "_account", lambda user: None)
+    # Logs in from 09:00 to 17:59 every day: the hour bins 8 and 18 are empty, but their near edges are not unusual.
+    workday = _hours_baseline({hour: 10 for hour in range(9, 18)})
+    for hour, minute in ((8, 57), (8, 40), (18, 0), (18, 15)):
+        assert _unusual(workday, hour, minute) == [], (hour, minute)
+    for hour, minute in ((3, 5), (7, 30), (20, 0), (6, 0)):
+        found = _unusual(workday, hour, minute)
+        assert len(found) == 1, (hour, minute)
+    detail = _unusual(workday, 3, 5)[0]["detail"]
+    assert detail == "alice logged in at 03:05, an hour it never logs in; its nearest usual hour is 09:00-09:59"
+
+
+def test_the_clock_face_wraps_at_midnight(monkeypatch):
+    monkeypatch.setattr(lw, "_account", lambda user: None)
+    night = _hours_baseline({22: 15, 23: 15})
+    assert _unusual(night, 0, 5) == []
+    assert lw.hour_support(night["users"]["alice"]["hours"], _clock_login(0, 5)["when"]) > lw.HOUR_SUPPORT
+    found = _unusual(night, 12, 0)
+    assert len(found) == 1 and found[0]["detail"].endswith("its nearest usual hour is 22:00-22:59")
+    # The nearest hour is measured around the clock: at 02:00, 23:00-23:59 is two hours back, not 21 ahead.
+    assert lw._nearest_hour(night["users"]["alice"]["hours"], _clock_login(2, 0)["when"]) == 23
+
+
+def test_the_smoothing_only_ever_removes_hour_findings(monkeypatch):
+    monkeypatch.setattr(lw, "_account", lambda user: None)
+    # An hour with any login is never unusual, as before; an empty hour is reported only when the kernel also
+    # finds no support around the minute. So the rule reports a subset of what the hour-bin rule did.
+    sparse = _hours_baseline({4: 1, 9: 19})
+    assert _unusual(sparse, 4, 59) == []
+    for hour in range(24):
+        for minute in (0, 30, 59):
+            bin_rule = sparse["users"]["alice"]["hours"][hour] == 0
+            assert not _unusual(sparse, hour, minute) or bin_rule
+    # Below the minimum number of logins, hours are not judged at all.
+    few = _hours_baseline({9: lw.MIN_LOGINS_FOR_HOURS - 1})
+    assert _unusual(few, 3, 0) == []
+
+
+def test_hour_support_counts_an_hour_like_its_own_logins():
+    hours = [0] * 24
+    hours[9] = 4
+    middle = datetime(2026, 11, 28, 9, 30, tzinfo=timezone.utc)
+    # Mid-hour, the kernel finds most of the hour's own logins; an hour away, about a quarter of them.
+    assert 3.0 < lw.hour_support(hours, middle) < 4.0
+    assert 0.5 < lw.hour_support(hours, middle.replace(hour=10)) < 1.5
+    assert lw.hour_support(hours, middle.replace(hour=21)) < 1e-9
