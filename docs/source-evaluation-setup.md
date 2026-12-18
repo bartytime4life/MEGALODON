@@ -67,7 +67,7 @@ is refused; a failed partial environment is not deleted automatically.
 | Open in a browser | `MEGALODON.command` beside `Open-MEGALODON-Evaluation.command` after setup | Skips folder selection. Mode selection and sign-in still apply. |
 | Update the app | [Update MEGALODON…](updating.md#macos-core-evaluation) in a supported Finder build | Review the plan and test the new copy before changing the Dock. |
 
-**Still getting a folder picker?** A shortcut copied into Downloads can be separate from the prepared folder. In Finder, check that both command files are together in the same private, reviewed checkout. If the shortcut is missing, [check the source revision](current-state.md#which-build-am-i-reading). Keep Gatekeeper enabled.
+**Missing the shortcut?** In a prepared checkout without the top-level shortcut, open `packaging/macos/MEGALODON.command` if present. Keep it in place. A detached copy in Downloads can prompt for a folder. The top-level shortcut requires setup in its own checkout and stops if the environment is missing. Keep Gatekeeper enabled.
 
 ### Set up the local Mac app
 
