@@ -168,10 +168,21 @@ With `--held-out`, the current and the proposed value are both replayed
 through the real detectors on the second corpus, with the tuning window.
 The report gives each value's matrix, receipt digest and coverage. Degraded
 cases and refused rows are listed, and the status becomes
-`replayed_with_exclusions`. A held-out corpus whose manifest digest
+`replayed_with_exclusions`. If either replay lacks a matrix for the requested
+rule or has zero scored cases, `insufficient_evidence` takes precedence.
+Inspect both arms for missing scores and exclusions. Replay status alone
+does not establish accuracy, dataset independence or adoption authority.
+Before replay the evaluator refuses a shared case digest, a shared declared
+source archive (even for different subsets), or a difference in the parsed
+detector or threat settings other than the two overridden fields. Each
+receipt must match the checked held-out manifest. Different dataset clocks
+are allowed. Missing archive information, rewritten records and correlated
+samples still require a separate provenance review.
+A held-out corpus whose manifest digest
 equals the tuning corpus's is refused (`HELD_OUT_IS_TUNING_CORPUS`). The
 report says `settings_changed: false`, and nothing writes a setting.
-Adoption stays rule 3 above: one recorded owner action.
+For an optional offline review, use the [ABYSS ledger](abyss.md#evidence-ledger) with the
+`held_out.research_record` summary. Adoption stays rule 3 above: one recorded owner action.
 
 ## Limits and next steps
 

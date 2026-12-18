@@ -19,6 +19,7 @@ through the real detectors on it, and the two receipts' counts for the rule are 
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import asdict
 import hashlib
 import math
 
@@ -295,7 +296,8 @@ def propose(rule: str, *, corpus=None, bundled: str | None = None, days_per_aler
                           f"({fit['method']}). Largest count seen: {fit.get('largest', 'none')}. A proposal needs at least "
                           f"{MIN_EXCEEDANCES} samples above the {int(LEVEL_QUANTILE * 100)}th percentile.")
     if held_out is not None or held_out_bundled is not None:
-        result["held_out"] = _held_out(rule, result, held_out, held_out_bundled, source_commit, source_tree)
+        result["held_out"] = _held_out(rule, result, held_out, held_out_bundled, source_commit, source_tree,
+                                       tuning=manifest)
     return result
 
 
@@ -306,7 +308,59 @@ def _bounds(settings_class, setting, settings):
     return limits[setting]
 
 
-def _held_out(rule, result, corpus, bundled, source_commit, source_tree):
+def _check_comparison(tuning, held, rule):
+    # Compare validated identities, not filenames, corpus names or labels.
+    known = {case["sha256"] for case in tuning["cases"]}
+    if any(case["sha256"] in known for case in held["cases"]):
+        _fail("HELD_OUT_CASE_OVERLAP")
+    archive = tuning.get("source", {}).get("archive_sha256")
+    if archive and archive == held.get("source", {}).get("archive_sha256"):
+        _fail("HELD_OUT_SHARED_ARCHIVE")
+
+    # Compare defaults as well as explicit settings. Only the two fields
+    # overwritten in both replays may differ in the selected profile.
+    selected, setting, window = RULES[rule][:3]
+    for profile in (DetectionSettings, ThreatDetectionSettings):
+        left = asdict(_settings(tuning, profile))
+        right = asdict(_settings(held, profile))
+        if profile is selected:
+            for key in (setting, window):
+                left.pop(key)
+                right.pop(key)
+        if left != right:
+            _fail("HELD_OUT_PROFILE_MISMATCH")
+
+
+def _research_record(rule, tuning, held, result, rows, status, held_digest, commit, tree):
+    """Project aggregate evidence only. Missing loss data is not zero loss."""
+    def dropped(manifest):
+        loss = manifest.get("capture_loss", {})
+        return loss.get("dropped_packets") if loss.get("status") == "declared" else None
+
+    def arm(row):
+        matrix = row.get("matrix", {})
+        coverage = row["coverage"]
+        return {
+            "results_sha256": row["results_sha256"],
+            "positives": matrix.get("true_positive", 0) + matrix.get("false_negative", 0),
+            "negatives": matrix.get("true_negative", 0) + matrix.get("false_positive", 0),
+            "outside": sum(row.get("outside_matrix", {}).values()),
+            "refused": coverage["rows_refused_by_admission"] + coverage["rows_refused_by_detector"],
+        }
+
+    return {
+        "schema": "abyss-evidence-v1", "rule": rule, "status": status,
+        "source_commit": commit, "source_tree": tree,
+        "tuning": result["tuning_corpus"]["manifest_sha256"], "held": held_digest,
+        "tuning_refused": result["tuning_corpus"]["rows_refused"],
+        "tuning_excluded": len(result["tuning_corpus"]["negative_cases_excluded"]),
+        "tuning_loss": dropped(tuning), "held_loss": dropped(held),
+        "archives_known": bool(tuning.get("source") and held.get("source")),
+        "current": arm(rows["current"]), "proposed": arm(rows["proposed"]),
+    }
+
+
+def _held_out(rule, result, corpus, bundled, source_commit, source_tree, *, tuning):
     if not source_commit or not source_tree:
         _fail("SOURCE_IDENTITY_REQUIRED")
     _root, _kind, raw, _manifest = _corpus(corpus, bundled)
@@ -316,6 +370,7 @@ def _held_out(rule, result, corpus, bundled, source_commit, source_tree):
         _fail("HELD_OUT_IS_TUNING_CORPUS")
     if result["proposed_value"] is None:
         return {"manifest_sha256": digest, "status": "not_replayed", "reason": "no proposed value"}
+    _check_comparison(tuning, _manifest, rule)
     setting, window_setting = result["setting"], RULES[rule][2]
     rows = {}
     excluded = False
@@ -328,6 +383,8 @@ def _held_out(rule, result, corpus, bundled, source_commit, source_tree):
                                        bundled=bundled, settings_overrides=overrides)
         except ar.AccuracyReceiptError as exc:
             _fail(str(exc))
+        if receipt["corpus"]["manifest_sha256"] != digest:
+            _fail("HELD_OUT_MANIFEST_CHANGED")
         matrix = receipt["results"]["rules"].get(rule)
         loss = receipt["results"]["loss"]
         coverage = {key: loss[key] for key in ("rows_read", "rows_replayed", "rows_refused_by_admission",
@@ -339,8 +396,13 @@ def _held_out(rule, result, corpus, bundled, source_commit, source_tree):
                       **({"matrix": matrix["matrix"], "outside_matrix": matrix["outside_matrix"],
                           "cases_misclassified": matrix["cases_misclassified"]}
                          if matrix else {"status": "rule_not_scored_on_held_out_corpus"})}
+    status = "replayed_with_exclusions" if excluded else "replayed"
+    if any(not any(row.get("matrix", {}).values()) for row in rows.values()):
+        status = "insufficient_evidence"
     return {"corpus_id": _manifest["corpus_id"], "manifest_sha256": digest,
-            "status": "replayed_with_exclusions" if excluded else "replayed", **rows,
+            "status": status, **rows,
+            "research_record": _research_record(rule, tuning, _manifest, result, rows, status, digest,
+                                                source_commit, source_tree),
             "basis": "Both values replayed through the real detectors on the held-out corpus only, with the tuning "
                      "window. Excluded cases and refused rows are listed under coverage and outside_matrix, never "
                      "counted as quiet results."}
