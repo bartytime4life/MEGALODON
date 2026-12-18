@@ -25,7 +25,8 @@ import math
 from . import accuracy_receipt as ar
 from .capture import _jsonl_event
 from .config import DetectionSettings
-from .threat_detector import ThreatDetectionSettings, _port_probe, is_internal, is_public
+from .detector import Detector
+from .threat_detector import ThreatDetectionSettings, ThreatDetector, _canonical, _port_probe, is_internal, is_public
 from .validation import ValidationError
 
 SCHEMA = "megalodon-threshold-proposal-v1"
@@ -64,12 +65,14 @@ def _fail(code: str):
 
 
 def _key(rule, event):
+    # One host is one key whatever its spelling (an IPv4-mapped IPv6 address is its IPv4 address), as the detectors
+    # key it, so two spellings cannot split one host's count and lower the proposal.
+    src, dst = str(_canonical(str(event.src_ip))), str(_canonical(str(event.dst_ip)))
     if rule == "PORT_SCAN":
-        return (str(event.src_ip),) if _core_probe(event) else None
+        return (src,) if _core_probe(event) else None
     if rule == "SLOW_SCAN":
-        src, dst = str(event.src_ip), str(event.dst_ip)
         return (src, dst) if src != dst and _port_probe(event) else None
-    return (str(event.src_ip), str(event.dst_ip)) if _upload(event) else None
+    return (src, dst) if _upload(event) else None
 
 
 def _peaks(rule: str, events: list, window_seconds: int) -> list[int]:
@@ -165,22 +168,37 @@ def _corpus(corpus, bundled):
     return root, kind, raw, ar.parse_manifest(raw)
 
 
-def _events(root, case) -> tuple[list, float]:
+def _events(root, case, manifest) -> tuple[list, float, int]:
+    """The rows the real detectors admit, in arrival order, as a receipt replays them; and how many were refused.
+
+    Future-dated and per-source reordered rows are refused by the detectors' own checks, so they never become
+    calibration evidence.
+    """
     data = ar._read_case(root, case["file"])
     if hashlib.sha256(data).hexdigest() != case["sha256"]:
         _fail("CASE_DIGEST_MISMATCH")
-    events = []
+    profile, clock = manifest["detector_profile"], manifest["detector_clock"]
+    core = Detector(profile, clock=lambda: clock)
+    threats = ThreatDetector(manifest.get("threat_profile") or ThreatDetectionSettings(),
+                             fast_scan=(profile.port_scan_window_seconds, profile.port_scan_distinct_ports))
+    events, refused = [], 0
     for line in data.split(b"\n"):
-        if not line or len(line) > ar.MAX_LINE_BYTES:
+        if not line:
             continue
         try:
-            events.append(_jsonl_event(line.decode("utf-8")))
+            if len(line) > ar.MAX_LINE_BYTES:
+                raise ValidationError("line too long")
+            event = _jsonl_event(line.decode("utf-8"))
+            core.analyze(event)
+            threats.analyze(event)
         except (KeyError, TypeError, OverflowError, ValidationError, UnicodeDecodeError, ValueError):
-            continue    # refused rows are refused by the detector too; the receipt counts them
+            refused += 1
+            continue
+        events.append(event)
     if not events:
-        return events, 0.0
+        return events, 0.0, refused
     times = [event.observed_at.timestamp() for event in events]
-    return events, max(times) - min(times)
+    return events, max(times) - min(times), refused
 
 
 def _settings(manifest, settings_class):
@@ -203,13 +221,18 @@ def propose(rule: str, *, corpus=None, bundled: str | None = None, days_per_aler
     current = getattr(current_settings, setting)
     window = getattr(current_settings, window_setting)
     samples: list[int] = []
-    negatives = 0
+    negatives = refused_rows = 0
     span_seconds = 0.0
+    excluded: list[str] = []
     for case in manifest["cases"]:
         if case["labels"].get(rule) != "negative":
             continue
         negatives += 1
-        events, span = _events(root, case)
+        events, span, refused = _events(root, case, manifest)
+        refused_rows += refused
+        if not events:
+            excluded.append(case["id"])     # nothing admitted: no exposure and no samples, as a receipt degrades it
+            continue
         # A case shorter than one window still exposes one window of traffic.
         span_seconds += max(span, float(window))
         samples.extend(_peaks(rule, events, window))
@@ -227,7 +250,7 @@ def propose(rule: str, *, corpus=None, bundled: str | None = None, days_per_aler
         "tuning_corpus": {
             "corpus_id": manifest["corpus_id"], "kind": kind, "origin": manifest["origin"],
             "manifest_sha256": hashlib.sha256(raw).hexdigest(), "negative_cases": negatives,
-            "exposure_days": round(days, 6),
+            "negative_cases_excluded": excluded, "rows_refused": refused_rows, "exposure_days": round(days, 6),
         },
         "sample": f"peak {measure} per key in each {window}s block, from cases labelled negative for {rule}",
         "tail": fit,
@@ -242,9 +265,12 @@ def propose(rule: str, *, corpus=None, bundled: str | None = None, days_per_aler
     if samples and days > 0 and fit["method"] == "generalized_pareto_pwm":
         per_day = len(samples) / days
         probability = (1 / days_per_alert) / per_day
-        level = return_level(fit, probability, ordered)
         result["target"].update(samples_per_day=round(per_day, 6), exceedance_probability=round(probability, 9))
-        if level is not None:
+        level = return_level(fit, probability, ordered) if probability < 1 else None
+        if level is None:
+            result["note"] = ("No proposal: the target allows at least as many alerts as this traffic has samples, "
+                              "so any value meets it. Choose a stricter --days-per-alert.")
+        else:
             result["return_level"] = round(level, 3)
             if probability * len(samples) < 1 and level < ordered[-1]:
                 # The target allows less than one such alert in this whole corpus, yet the normal traffic already
@@ -254,10 +280,16 @@ def propose(rule: str, *, corpus=None, bundled: str | None = None, days_per_aler
                 result["floored_at_largest_seen"] = True
             # The rule fires at count >= setting * unit: the smallest setting strictly above the return level.
             proposed = math.floor(level / unit) + 1
-            low, high = _bounds(settings_class, setting)
-            result["proposed_value"] = min(max(proposed, low), high)
-            result["direction"] = ("raise" if result["proposed_value"] > current
-                                   else "lower" if result["proposed_value"] < current else "keep")
+            low, high = _bounds(settings_class, setting, current_settings)
+            if proposed > high:
+                # The detector could never count that far (PORT_SCAN keeps at most max_events_per_source_window
+                # rows per source), or the setting refuses it: abstain rather than propose an unusable value.
+                result["note"] = (f"No proposal: the target needs {setting} = {proposed}, above the most this "
+                                  f"detector can count or accept ({high}).")
+            else:
+                result["proposed_value"] = max(proposed, low)
+                result["direction"] = ("raise" if result["proposed_value"] > current
+                                       else "lower" if result["proposed_value"] < current else "keep")
     else:
         result["note"] = ("No proposal: the tail could not be fitted here "
                           f"({fit['method']}). Largest count seen: {fit.get('largest', 'none')}. A proposal needs at least "
@@ -267,9 +299,9 @@ def propose(rule: str, *, corpus=None, bundled: str | None = None, days_per_aler
     return result
 
 
-def _bounds(settings_class, setting):
+def _bounds(settings_class, setting, settings):
     if settings_class is DetectionSettings:
-        return 1, 10_000_000
+        return 1, settings.max_events_per_source_window
     limits = {"slow_scan_distinct_ports": (2, 4096), "exfiltration_threshold_mib": (1, 65536)}
     return limits[setting]
 
@@ -284,20 +316,34 @@ def _held_out(rule, result, corpus, bundled, source_commit, source_tree):
         _fail("HELD_OUT_IS_TUNING_CORPUS")
     if result["proposed_value"] is None:
         return {"manifest_sha256": digest, "status": "not_replayed", "reason": "no proposed value"}
-    setting = result["setting"]
+    setting, window_setting = result["setting"], RULES[rule][2]
     rows = {}
+    excluded = False
     for name, value in (("current", result["current_value"]), ("proposed", result["proposed_value"])):
+        # The tuning window goes with both values, so the comparison measures the threshold that was proposed even
+        # when the held-out corpus declares another window.
+        overrides = {setting: value, window_setting: result["window_seconds"]}
         try:
             receipt = ar.build_receipt(source_commit=source_commit, source_tree=source_tree, corpus=corpus,
-                                       bundled=bundled, settings_overrides={setting: value})
+                                       bundled=bundled, settings_overrides=overrides)
         except ar.AccuracyReceiptError as exc:
             _fail(str(exc))
         matrix = receipt["results"]["rules"].get(rule)
-        rows[name] = {"value": value, "results_sha256": receipt["results_sha256"],
-                      **({"matrix": matrix["matrix"], "cases_misclassified": matrix["cases_misclassified"]}
+        loss = receipt["results"]["loss"]
+        coverage = {key: loss[key] for key in ("rows_read", "rows_replayed", "rows_refused_by_admission",
+                                                "rows_refused_by_detector", "cases_degraded")}
+        excluded = excluded or bool(loss["cases_degraded"] or loss["rows_refused_by_admission"]
+                                    or loss["rows_refused_by_detector"])
+        rows[name] = {"value": value, "settings_overrides": overrides, "results_sha256": receipt["results_sha256"],
+                      "coverage": coverage,
+                      **({"matrix": matrix["matrix"], "outside_matrix": matrix["outside_matrix"],
+                          "cases_misclassified": matrix["cases_misclassified"]}
                          if matrix else {"status": "rule_not_scored_on_held_out_corpus"})}
-    return {"corpus_id": _manifest["corpus_id"], "manifest_sha256": digest, "status": "replayed", **rows,
-            "basis": "Both values replayed through the real detectors on the held-out corpus only."}
+    return {"corpus_id": _manifest["corpus_id"], "manifest_sha256": digest,
+            "status": "replayed_with_exclusions" if excluded else "replayed", **rows,
+            "basis": "Both values replayed through the real detectors on the held-out corpus only, with the tuning "
+                     "window. Excluded cases and refused rows are listed under coverage and outside_matrix, never "
+                     "counted as quiet results."}
 
 
 SUPPORTED = tuple(RULES)

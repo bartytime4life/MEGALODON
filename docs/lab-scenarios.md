@@ -157,9 +157,18 @@ megalodon-evaluate threshold-propose --rule SLOW_SCAN --corpus ~/normal-traffic 
   --held-out ~/held-out-corpus --source-commit COMMIT --source-tree TREE
 ```
 
+Only rows the real detectors admit are sampled: future-dated and per-source
+reordered rows are refused there too, and a negative case with no admitted
+row is listed as excluded. One host is one key whatever its address
+spelling. A value above what the detector can count (for `PORT_SCAN`, the
+profile's `max_events_per_source_window`) is not proposed, and neither is
+anything when the target allows more alerts than the traffic has samples.
+
 With `--held-out`, the current and the proposed value are both replayed
-through the real detectors on the second corpus. The report gives each
-value's matrix and receipt digest. A held-out corpus whose manifest digest
+through the real detectors on the second corpus, with the tuning window.
+The report gives each value's matrix, receipt digest and coverage. Degraded
+cases and refused rows are listed, and the status becomes
+`replayed_with_exclusions`. A held-out corpus whose manifest digest
 equals the tuning corpus's is refused (`HELD_OUT_IS_TUNING_CORPUS`). The
 report says `settings_changed: false`, and nothing writes a setting.
 Adoption stays rule 3 above: one recorded owner action.
