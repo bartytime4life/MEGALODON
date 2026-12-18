@@ -43,6 +43,7 @@ Exit 0 means nothing was found, 1 that a finding was written, 2 a usage error.
 | `apk-manifest` | binary AndroidManifest.xml | `ApkError` |
 | `firmware-keys` | the whole `megalodon firmware keys` on one file | nothing (unreadable layers become gaps) |
 | `squashfs` | the squashfs 4.0 reader on a firmware root filesystem | `SquashfsError` (damage inside a readable image becomes a gap) |
+| `block-codecs` | the pure-Python lz4 and lzo block decoders that squashfs uses | `CodecError` |
 | `tpm-event-log` | `measured_boot.parse` and `replay` | nothing (errors are reported inside the result) |
 | `x509` | `crypto_inventory.certificate` | `ValueError`, `IndexError`, `UnicodeDecodeError` (what its caller turns into a gap) |
 | `ssh-key`, `openpgp` | OpenSSH key lines, OpenPGP keyrings | `ValueError` |

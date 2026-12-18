@@ -25,6 +25,7 @@ if str(ROOT) not in sys.path:
 from megalodon import apk_review, crypto_inventory, domain_signals, epss, firmware_keys, incident_atlas  # noqa: E402
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
 from megalodon import cve_records, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
+from megalodon import block_codecs  # noqa: E402
 from megalodon import squashfs_reader  # noqa: E402
 
 from parser_fuzz import Target  # noqa: E402
@@ -155,13 +156,28 @@ def _firmware_file(data):
 
 def _squashfs_seeds():
     files = {'etc/hosts': b'127.0.0.1\n', 'etc/sub/a': b'a' * 9000, 'b': b'', **{f'm/{i}': b'%d' % i for i in range(20)}}
-    return [squashfs_fixture.build(files), squashfs_fixture.build(files, compress=False)]
+    return [squashfs_fixture.build(files), squashfs_fixture.build(files, compress=False),
+            squashfs_fixture.build(files, compressor='lz4'), squashfs_fixture.build(files, compressor='lzo')]
 
 
 def _squashfs(data):
     image = squashfs_reader.Image(data, limit=1 << 20)
     for _path, _content in image.files(max_files=200, room=lambda: 1 << 16, gaps=[], where='fuzz'):
         pass
+
+
+def _block_seeds():
+    # lz4: literals 'ab', a 10-byte overlapping match, last literal; lzo: literals, a near match, end marker.
+    return [b'\x01' + bytes([0x26]) + b'ab\x02\x00\x10c',
+            b'\x00' + squashfs_fixture.lzo_literals(b'firmware key ' * 3),
+            b'\x00\x15abcd\x40\x00\x11\x00\x00']
+
+
+def _blocks(data):
+    # The first byte picks the decoder, so one corpus mutates both formats.
+    decode = block_codecs.lz4_block if data[:1] == b'\x01' else block_codecs.lzo1x
+    out = decode(data[1:], 1 << 16)
+    assert len(out) <= 1 << 16
 
 
 # ------------------------------------------------------------------ X.509, OpenSSH and OpenPGP
@@ -372,6 +388,8 @@ TARGETS = {t.name: t for t in (
     Target('firmware-keys', _firmware_file, (), _firmware_seeds, 'The whole `megalodon firmware keys` on one file.'),
     Target('squashfs', _squashfs, (squashfs_reader.SquashfsError,), _squashfs_seeds,
            'A firmware root filesystem; damage inside a readable image becomes a gap.'),
+    Target('block-codecs', _blocks, (block_codecs.CodecError,), _block_seeds,
+           'The pure-Python lz4 and lzo block decoders squashfs uses.'),
     Target('x509', crypto_inventory.certificate, (ValueError, IndexError, UnicodeDecodeError), _certificate_seeds,
            'Errors certificate_items() turns into a gap.'),
     Target('ssh-key', _ssh, (ValueError,), _ssh_seeds),

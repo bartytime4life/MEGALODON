@@ -43,6 +43,19 @@ def test_every_file_comes_back_byte_for_byte(compress):
     assert files == FILES and gaps == []
 
 
+@pytest.mark.parametrize('compressor', ['lz4', 'lzo'])
+def test_lz4_and_lzo_images_come_back_byte_for_byte(compressor):
+    image = squashfs_fixture.build(FILES, compressor=compressor)
+    assert sr.Image(image, limit=1 << 24).compressor == compressor
+    files, gaps = _read(image)
+    assert files == FILES and gaps == []
+
+
+def _has_stdlib_zstd() -> bool:
+    from megalodon.block_codecs import zstd_available
+    return zstd_available()
+
+
 def test_bounds_are_gaps_not_silence():
     image = squashfs_fixture.build(FILES)
     files, gaps = _read(image, max_files=10)
@@ -56,8 +69,7 @@ def test_bounds_are_gaps_not_silence():
 
 @pytest.mark.parametrize('damage, message', [
     (lambda image: image[:len(image) // 2], 'cut short'),
-    (lambda image: image[:20] + struct.pack('<H', 3) + image[22:], 'lzo compression is not read'),
-    (lambda image: image[:20] + struct.pack('<H', 6) + image[22:], 'zstd compression is not read'),
+    (lambda image: image[:20] + struct.pack('<H', 7) + image[22:], 'compressor 7 compression is not read'),
 ])
 def test_an_unreadable_image_says_why(damage, message):
     with pytest.raises(sr.SquashfsError, match=message):
@@ -92,15 +104,34 @@ def test_a_key_in_a_squashfs_root_filesystem_is_found_with_its_path(tmp_path):
 
 def test_an_unreadable_squashfs_is_a_gap_in_the_report(tmp_path):
     image = bytearray(squashfs_fixture.build({'k': b'x'}))
-    image[20:22] = struct.pack('<H', 5)
-    (tmp_path / 'lz4.sqfs').write_bytes(bytes(image))
-    report = fk.scan([tmp_path / 'lz4.sqfs'])
-    assert report['findings'] == [] and any('lz4 compression is not read' in gap for gap in report['gaps'])
+    image[20:22] = struct.pack('<H', 9)
+    (tmp_path / 'odd.sqfs').write_bytes(bytes(image))
+    report = fk.scan([tmp_path / 'odd.sqfs'])
+    assert report['findings'] == [] and any('compressor 9 compression is not read' in gap for gap in report['gaps'])
+
+
+def test_a_block_in_the_wrong_format_is_a_gap_not_a_crash():
+    image = bytearray(squashfs_fixture.build({'a/blob': RNG.randbytes(3000) * 3}))
+    image[20:22] = struct.pack('<H', 3)                 # zlib blocks labelled lzo
+    files, gaps = _read(bytes(image))
+    assert 'a/blob' not in files and any('squashfs /a/blob not read' in gap for gap in gaps)
+
+
+@pytest.mark.skipif(_has_stdlib_zstd(), reason='this Python reads zstd')
+def test_zstd_without_a_stdlib_reader_is_a_gap_that_names_the_python(tmp_path):
+    image = bytearray(squashfs_fixture.build({'a/blob': RNG.randbytes(3000) * 3}))
+    image[20:22] = struct.pack('<H', 6)
+    (tmp_path / 'z.sqfs').write_bytes(bytes(image))
+    report = fk.scan([tmp_path / 'z.sqfs'])
+    assert any('zstd compression is not read: zstd needs Python 3.14' in gap for gap in report['gaps'])
 
 
 @pytest.mark.skipif(shutil.which('mksquashfs') is None, reason='mksquashfs is not installed')
 @pytest.mark.parametrize('options', [['-comp', 'gzip'], ['-comp', 'xz'], ['-comp', 'lzma'], ['-no-fragments'],
-                                     ['-noI', '-noD', '-noF']])
+                                     ['-noI', '-noD', '-noF'], ['-comp', 'lzo'], ['-comp', 'lz4'],
+                                     ['-comp', 'lz4', '-Xhc'],
+                                     pytest.param(['-comp', 'zstd'], marks=pytest.mark.skipif(
+                                         not _has_stdlib_zstd(), reason='zstd needs Python 3.14'))])
 def test_images_made_by_mksquashfs_read_the_same(tmp_path, options):
     root = tmp_path / 'root'
     for name, content in FILES.items():
