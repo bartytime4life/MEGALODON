@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Catalog for PR #1617** · The tables below list **300 distinct Markdown paths**, 251 of them under `docs/`. The three added since `7d805a38` are the [CVE record guide](cve-records.md), the [trusted certificate watch](trust-store.md) and the December 17 evening change log. These counts describe the index. The earlier inventories below describe their dated revisions.
+**Current catalog** · The tables below list **301 distinct Markdown paths**, 252 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -55,6 +55,7 @@ At [`753ec1ab`](https://github.com/bartytime4life/MEGALODON/tree/753ec1ab267e236
 | [December 15 change log and milestone review](documentation-refresh-2026-12-15.md) | `docs/documentation-refresh-2026-12-15.md` |
 | [ARTEX findings triage](artex-findings-triage.md) | `docs/artex-findings-triage.md` |
 | [MEGALODON tester for Linux](megalodon-tester.md) | `docs/megalodon-tester.md` |
+| [ABYSS offline comparison pilot](abyss.md) | `docs/abyss.md` |
 | [Lab scenarios: labelled synthetic sweeps](lab-scenarios.md) | `docs/lab-scenarios.md` |
 | [Building the isolated lab](lab-setup.md) | `docs/lab-setup.md` |
 | [Public dataset cases](public-dataset-cases.md) | `docs/public-dataset-cases.md` |

@@ -1,0 +1,61 @@
+{
+  "schema": "abyss-input-v1",
+  "pairs": {
+    "trust": {
+      "reference": {
+        "findings": 0,
+        "gaps": 0,
+        "local_roots": 1,
+        "scope": 1
+      },
+      "current": {
+        "findings": 1,
+        "gaps": 0,
+        "local_roots": 2,
+        "scope": 1
+      }
+    },
+    "feed": {
+      "reference": {
+        "hits": 2,
+        "indicators": 100,
+        "missing_lists": 0,
+        "scope": 1
+      },
+      "current": {
+        "hits": 5,
+        "indicators": 100,
+        "missing_lists": 0,
+        "scope": 1
+      }
+    },
+    "domain": {
+      "reference": {
+        "flagged": 2,
+        "evaluated": 100,
+        "refused": 0,
+        "scope": 1
+      },
+      "current": {
+        "flagged": 2,
+        "evaluated": 100,
+        "refused": 0,
+        "scope": 1
+      }
+    },
+    "replay": {
+      "reference": {
+        "events": 100,
+        "scanned_records": 100,
+        "skipped_records": 0,
+        "scope": 1
+      },
+      "current": {
+        "events": 99,
+        "scanned_records": 100,
+        "skipped_records": 1,
+        "scope": 1
+      }
+    }
+  }
+}
