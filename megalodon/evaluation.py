@@ -131,6 +131,23 @@ def build_parser() -> argparse.ArgumentParser:
     accuracy.add_argument("--out", action=_Once,
                           help="Write the receipt into this existing directory under a new name.")
 
+    proposal = groups.add_parser(
+        "threshold-propose", allow_abbrev=False,
+        help="Propose one count rule's threshold from the tail of normal traffic; never changes a setting.",
+    )
+    proposal.add_argument("--rule", required=True, action=_Once,
+                          choices=("PORT_SCAN", "SLOW_SCAN", "DATA_EXFILTRATION"))
+    proposal.add_argument("--corpus", action=_Once, help="The labelled corpus to tune on (its negative cases).")
+    proposal.add_argument("--bundled", action=_Once, choices=("labelled-v1", "labelled-slow-v1"),
+                          help="A bundled synthetic corpus to tune on instead; not with --corpus.")
+    proposal.add_argument("--days-per-alert", type=lambda value: _bounded_decimal(value, 1, 3650), action=_Once,
+                          help="Target: at most one false alert per this many days of such traffic (default 30).")
+    proposal.add_argument("--held-out", action=_Once,
+                          help="A different labelled corpus: replay the current and proposed value on it.")
+    proposal.add_argument("--held-out-bundled", action=_Once, choices=("labelled-v1", "labelled-slow-v1"))
+    proposal.add_argument("--source-commit", action=_Once, help="Needed with a held-out corpus.")
+    proposal.add_argument("--source-tree", action=_Once, help="Needed with a held-out corpus.")
+
     groups.add_parser(
         "adversary-replay", allow_abbrev=False,
         help="Replay documented ARTEX scan and fuzz pacing through the default rules; synthetic, offline.",
@@ -239,6 +256,17 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 result = shadow_impact(source_commit=args.source_commit, source_tree=args.source_tree)
             except AccuracyReceiptError as exc:
+                print(json.dumps(_failure(str(exc)), sort_keys=True))
+                return 2
+        elif args.group == "threshold-propose":
+            from .accuracy_receipt import AccuracyReceiptError
+            from .threshold_proposal import ThresholdProposalError, propose
+            try:
+                result = propose(args.rule, corpus=args.corpus, bundled=args.bundled,
+                                 days_per_alert=args.days_per_alert or 30, held_out=args.held_out,
+                                 held_out_bundled=args.held_out_bundled, source_commit=args.source_commit,
+                                 source_tree=args.source_tree)
+            except (AccuracyReceiptError, ThresholdProposalError) as exc:
                 print(json.dumps(_failure(str(exc)), sort_keys=True))
                 return 2
         elif args.group == "accuracy-receipt":

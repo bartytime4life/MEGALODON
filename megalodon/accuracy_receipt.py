@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import bz2
 from collections import Counter
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
 from datetime import datetime, timezone
 import hashlib
 import math
@@ -507,11 +507,39 @@ def _source_identity(source_commit: str, source_tree: str) -> dict[str, object]:
     }
 
 
+def _override(profile: DetectionSettings, threat: ThreatDetectionSettings | None, overrides: dict[str, int]):
+    """The two profiles with named whole-number settings replaced; a name neither profile has is refused."""
+    core = {item.name for item in fields(DetectionSettings)}
+    numeric = {item.name for item in fields(ThreatDetectionSettings) if type(item.default) is int}
+    changes_core, changes_threat = {}, {}
+    for name, value in overrides.items():
+        if type(value) is not int or value < 0:
+            _fail("INVALID_SETTINGS_OVERRIDE")
+        if name in core:
+            changes_core[name] = value
+        elif name in numeric:
+            changes_threat[name] = value
+        else:
+            _fail("INVALID_SETTINGS_OVERRIDE")
+    try:
+        if changes_core:
+            profile = replace(profile, **changes_core)
+        if changes_threat:
+            threat = replace(threat or ThreatDetectionSettings(), **changes_threat)
+    except ValueError:
+        _fail("INVALID_SETTINGS_OVERRIDE")
+    return profile, threat
+
+
 def build_receipt(
     *, source_commit: str, source_tree: str, corpus: str | os.PathLike | None = None,
-    now: datetime | None = None, bundled: str | None = None,
+    now: datetime | None = None, bundled: str | None = None, settings_overrides: dict[str, int] | None = None,
 ) -> dict[str, object]:
-    """Replay a labelled corpus and return a receipt; nothing is written."""
+    """Replay a labelled corpus and return a receipt; nothing is written.
+
+    `settings_overrides` replaces named numeric settings of the corpus's detector or threat profile for this replay
+    only (a proposed threshold checked on a held-out corpus); the receipt names them.
+    """
     identity = _source_identity(source_commit, source_tree)
     root, corpus_kind = _corpus_root(corpus, bundled)
     manifest_bytes = _read_limited(root.joinpath("manifest.json"), MAX_MANIFEST_BYTES, "MANIFEST_UNREADABLE")
@@ -521,6 +549,8 @@ def build_receipt(
     threat = manifest.get("threat_profile")
     if threat is None and any(rule in THREAT_RULES for rule in scored):
         threat = ThreatDetectionSettings()
+    if settings_overrides:
+        manifest["detector_profile"], threat = _override(manifest["detector_profile"], threat, settings_overrides)
     replayed = []
     for case in manifest["cases"]:
         data = _read_case(root, case["file"])
@@ -575,6 +605,7 @@ def build_receipt(
                 "at least one unsuppressed finding there",
         "effective_settings": asdict(manifest["detector_profile"]),
         **({"effective_threat_settings": asdict(threat)} if threat is not None else {}),
+        **({"settings_overrides": dict(sorted(settings_overrides.items()))} if settings_overrides else {}),
         "detector_clock": manifest["detector_clock"].isoformat().replace("+00:00", "Z"),
         "results": results,
         "results_sha256": results_sha256,
