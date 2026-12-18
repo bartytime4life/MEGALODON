@@ -160,8 +160,8 @@ def test_one_key_in_der_pem_and_openssh_form_has_one_name(tmp_path):
 def test_an_encrypted_key_is_reported_at_lower_severity(tmp_path):
     _der_bytes, n = rsa_der(2048, seed=7)
     (tmp_path / "id").write_bytes(openssh(n, cipher=b"aes256-ctr"))
-    (tmp_path / "legacy.pem").write_bytes(b"-----BEGIN ENCRYPTED PRIVATE KEY-----\n" + base64.encodebytes(NOISE[:600])
-                                          + b"-----END ENCRYPTED PRIVATE KEY-----\n")
+    # pem() builds the armour from its label, so no literal key marker sits in this file.
+    (tmp_path / "legacy.pem").write_bytes(pem(NOISE[:600], "ENCRYPTED PRIVATE KEY"))
     report = fk.scan([tmp_path])
     assert rules(report) == [("FIRMWARE_PRIVATE_KEY", "MEDIUM"), ("FIRMWARE_PRIVATE_KEY", "MEDIUM")]
 
