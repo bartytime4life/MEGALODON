@@ -260,3 +260,52 @@ def test_finder_handoff_with_spaces_and_no_shell_evaluation(tmp_path, choice, re
                          env={"HOME": str(tmp_path), "FIXTURE": picked}, timeout=10, text=True)
     assert run.returncode == (2 if result is None else 0)
     assert run.stdout == (result or "")
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Finder uses Bash")
+@pytest.mark.parametrize("case", ["prepared", "missing", "linked", "shared", "arguments", "cancel"])
+def test_root_mac_shortcut(tmp_path, case):
+    if os.getuid() == 0 or not Path("/bin/bash").exists():
+        pytest.skip("ordinary Bash session required")
+    source = Path(__file__).resolve().parents[1]
+    root = tmp_path.resolve() / "Mac $(exit 1) & files"
+    package = root / "packaging/macos"
+    for folder in (root, package.parent, package, root / "tools", root / ".venv", root / ".venv/bin"):
+        folder.mkdir(mode=0o700)
+    (root / "tools/macos_evaluation_open.py").touch()
+    (root / "megalodon").mkdir()
+    (root / "megalodon/dashboard_macos_sample.py").touch()
+    python = root / ".venv/bin/python"
+    python.write_text('#!/bin/bash\nprintf "%s" "$4"\n')
+    python.chmod(0o700)
+
+    # Exercise both scripts. Stand in for Finder and reject any folder prompt.
+    for target in (root / "MEGALODON.command", package / "MEGALODON.command"):
+        script = (source / target.relative_to(root)).read_text()
+        script = script.replace("$(/usr/bin/uname -s)", "Darwin").replace("[ -t 0 ] && [ -t 1 ]", "true")
+        if sys.platform != "darwin":
+            script = script.replace("/usr/bin/stat -f %Lp", "stat -c %a")
+        script = script.replace("/usr/bin/osascript -", "dialog_fixture -")
+        script = script.replace("set -eu", """set -eu
+dialog_fixture() {
+    [ "$2" = "$EXPECTED" ] || exit 9
+    if [ "$CANCEL" = yes ]; then echo Cancel; else echo "Dashboard Only$2"; fi
+}""")
+        target.write_text(script)
+        target.chmod(0o700)
+    if case == "missing":
+        python.unlink()
+    if case == "linked":
+        package.rename(root / "other")
+        package.symlink_to(root / "other")
+    if case == "shared":
+        package.chmod(0o777)
+    args = ["--bad"] if case == "arguments" else []
+    run = subprocess.run(["/bin/bash", str(root / "MEGALODON.command"), *args], cwd=tmp_path,
+                         env={"HOME": str(tmp_path), "EXPECTED": str(root),
+                              "CANCEL": "yes" if case == "cancel" else "no"},
+                         capture_output=True, text=True, timeout=10)
+    assert run.returncode == (0 if case in ("prepared", "cancel") else 2)
+    assert run.stdout == ("dashboard" if case == "prepared" else "")
+    if case == "missing":
+        assert "Start-MEGALODON-Evaluation.command" in run.stderr
