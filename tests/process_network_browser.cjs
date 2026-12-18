@@ -1,12 +1,17 @@
 const assert=require('node:assert/strict'),vm=require('node:vm');let input='';process.stdin.on('data',x=>input+=x);process.stdin.on('end',()=>{
  const {code,result,empty,pending,wide}=JSON.parse(input);
- function element(tag=''){const n={tag,textContent:'',children:[],dataset:{},append(...x){this.children.push(...x);},replaceChildren(...x){this.children=x;}};Object.defineProperty(n,'innerHTML',{set(){throw Error('unsafe HTML sink')}});return n;}
+ function element(tag=''){const n={tag,textContent:'',children:[],dataset:{},setAttribute(k,v){this[k]=v;},append(...x){this.children.push(...x);},replaceChildren(...x){this.children=x;}};Object.defineProperty(n,'innerHTML',{set(){throw Error('unsafe HTML sink')}});return n;}
  const document={createElement:element};const context={document};vm.runInNewContext(code,context);
  const text=n=>n.textContent+' '+n.children.map(text).join(' ');
  const render=value=>{const panel=element('div');context.renderProcessNetwork(panel,value);return panel;};
  for(const value of [result,empty,wide])assert.equal(context.validProcessNetwork(value),true);
  assert.equal(context.validProcessNetwork({...result,gaps:Array(7).fill('gap')}),true,'every gap the review can emit at once is accepted');
  const panel=render(result),body=text(panel);
+ const shares=p=>p.children.filter(c=>c.className==='socket-share').map(row=>row.children[1]);
+ const values=['established','listening','other'].map(k=>result.programs.reduce((n,r)=>n+r[k],0));
+ assert.deepEqual(shares(panel).map(bar=>bar.value),values);
+ assert.ok(shares(panel).every(bar=>bar.max===values.reduce((a,b)=>a+b)));
+ for(const state of [empty,pending,null])assert.equal(shares(render(state)).length,0);
  assert.match(body,/4 programs hold network sockets · 3 need review · \d+ of this account's processes reviewed · checked \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC/);
  assert.match(body,/Review · x · \/home\/u\/\.cache\/x/);assert.match(body,/Program file deleted · ATT&CK T1070\.004/);
  assert.match(body,/Program runs from memory · ATT&CK T1620/);assert.match(body,/Program in a temporary folder · ATT&CK T1105/);

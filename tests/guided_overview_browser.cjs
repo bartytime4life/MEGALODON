@@ -96,6 +96,8 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   };
   matrix('Packet capture running','No intake report');
   assert.equal(coverage('suricata_flows'), 'Unknown');
+  const totals=()=>['recent','older','none','unknown'].map(age=>coverage('total-'+age));
+  assert.deepEqual(totals(),['0','0','0','4']);
   const badge=key=>get('ops-sensor-state-'+key);
   assert.equal(badge('suricata_flows').dataset.age,'unknown');
   const times = {suricata_flows:fixture.observed_at, suricata_alerts:null,
@@ -105,6 +107,7 @@ process.stdin.on('data', value => input += value).on('end', async () => {
     suricata_intake:{state:'checked',checked_at:fixture.observed_at}};
   payload={...fixture,recording_mode:'connection_summaries',sensor_ingestion:intake};
   await poll();
+  assert.deepEqual(totals(),['1','1','2','0']);
   assert.match(coverage('mode'), /Suricata/);
   assert.match(coverage('suricata_flows'), /2026-09-30 23:00:00 UTC/);
   assert.match(coverage('zeek_flows'), /Over 2 min/);
