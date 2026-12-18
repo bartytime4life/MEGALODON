@@ -33,9 +33,9 @@ one place, the innermost.
 
 ## How it reads
 
-* **Layers:** zip and tar archives, and gzip, bzip2 and xz streams, are
-  opened whole or wherever they are embedded in an image, to a depth of
-  three. A zip after a firmware header is found by its end record. A tar
+* **Layers:** squashfs root filesystems, zip and tar archives, and gzip,
+  bzip2 and xz streams, are opened whole or wherever they are embedded in an
+  image, to a depth of three. A zip after a firmware header is found by its end record. A tar
   that is cut short keeps what was read and lists the rest under `gaps`.
 * **Keys:** PEM blocks are decoded (PKCS #1, PKCS #8, SEC1 and OpenSSH).
   The bytes are also searched for DER keys directly, so a key stored raw in
@@ -61,6 +61,20 @@ own allowance of 256 possible starts, so false gzip headers cannot hide an
 xz stream. When a bound cuts a read short, or a folder cannot be listed, it
 is listed under `gaps`.
 
+## squashfs
+
+Most Linux firmware keeps its root filesystem in squashfs, so a key left in
+`/etc` sits behind it. `megalodon/squashfs_reader.py` reads squashfs 4.0
+in pure Python: it lists folders and reads files, with gzip, xz or lzma
+blocks, fragments, sparse blocks and extended inodes. It never mounts or
+runs anything. A finding names the path inside the image, such as
+`fw.bin > squashfs@1310720:/etc/ssl/private/device.pem @ 0`. Its tables
+count against the 256 MiB layer bound and each file against the unpacking
+budget. An image it cannot read (lzo, lz4 or zstd, big-endian pre-4.0, cut
+short or damaged) and any folder or file it cannot read are listed under
+`gaps`. Tests build images in memory with `tools/squashfs_fixture.py` and,
+where `mksquashfs` is installed, also check real images.
+
 ## What it cannot see
 
 A clean result covers only what was read. These are gaps, not clean
@@ -69,8 +83,8 @@ results:
 * keys stored with no structure, such as raw CRT numbers or a
   vendor-encrypted secure-store record (the HDCP keys were stored both
   ways);
-* formats it does not unpack: squashfs, UBI, JFFS2, cpio and vendor
-  containers;
+* formats it does not unpack: UBI, JFFS2, cpio and vendor containers, and
+  squashfs compressed with lzo, lz4 or zstd (named in `gaps`);
 * encrypted archive members, which are listed in `gaps`.
 
 Nothing is installed, run, mounted or sent. The parser is a fuzz target

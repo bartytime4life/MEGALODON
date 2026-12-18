@@ -25,8 +25,10 @@ if str(ROOT) not in sys.path:
 from megalodon import apk_review, crypto_inventory, domain_signals, epss, firmware_keys, incident_atlas  # noqa: E402
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
 from megalodon import cve_records, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
+from megalodon import squashfs_reader  # noqa: E402
 
 from parser_fuzz import Target  # noqa: E402
+import squashfs_fixture  # noqa: E402
 
 _SCRATCH = tempfile.mkdtemp(prefix='megalodon-fuzz-')
 os.chmod(_SCRATCH, 0o700)
@@ -143,11 +145,23 @@ def _firmware_seeds():
     der = (bytes([0x30, len(body)]) if len(body) < 0x80 else bytes([0x30, 0x81, len(body)])) + body
     label = b'RSA PRIVATE ' + b'KEY'   # split so the repository hygiene guard sees no key marker in this file
     pem = b'-----BEGIN ' + label + b'-----\n' + base64.encodebytes(der) + b'-----END ' + label + b'-----\n'
-    return [b'\x00' * 64 + der, pem, gzip.compress(b'junk' + der)]
+    return [b'\x00' * 64 + der, pem, gzip.compress(b'junk' + der),
+            squashfs_fixture.build({'etc/key.der': der, 'bin/x': b'y' * 5000})]
 
 
 def _firmware_file(data):
     firmware_keys.scan([_scratch('fuzz.bin', data)])
+
+
+def _squashfs_seeds():
+    files = {'etc/hosts': b'127.0.0.1\n', 'etc/sub/a': b'a' * 9000, 'b': b'', **{f'm/{i}': b'%d' % i for i in range(20)}}
+    return [squashfs_fixture.build(files), squashfs_fixture.build(files, compress=False)]
+
+
+def _squashfs(data):
+    image = squashfs_reader.Image(data, limit=1 << 20)
+    for _path, _content in image.files(max_files=200, room=lambda: 1 << 16, gaps=[], where='fuzz'):
+        pass
 
 
 # ------------------------------------------------------------------ X.509, OpenSSH and OpenPGP
@@ -356,6 +370,8 @@ TARGETS = {t.name: t for t in (
     Target('apk-manifest', apk_review.parse_manifest, (apk_review.ApkError,), _manifest_seeds),
     Target('apk-file', _apk_file, (apk_review.ApkError,), _apk_seeds, 'The whole `megalodon apk check`.'),
     Target('firmware-keys', _firmware_file, (), _firmware_seeds, 'The whole `megalodon firmware keys` on one file.'),
+    Target('squashfs', _squashfs, (squashfs_reader.SquashfsError,), _squashfs_seeds,
+           'A firmware root filesystem; damage inside a readable image becomes a gap.'),
     Target('x509', crypto_inventory.certificate, (ValueError, IndexError, UnicodeDecodeError), _certificate_seeds,
            'Errors certificate_items() turns into a gap.'),
     Target('ssh-key', _ssh, (ValueError,), _ssh_seeds),

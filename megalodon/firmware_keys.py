@@ -13,8 +13,8 @@ vendor's downloads, so the owner should know first what the files they keep, mir
   holding one file holds the key of everything that carries it.
 * ``FIRMWARE_WEAK_KEY`` (MEDIUM): an RSA key under 2048 bits (HDCP 2.x receivers use RSA-1024).
 
-Layers are opened as they are found, to a depth of three: zip and tar archives, and gzip, bzip2 and xz streams,
-whole or embedded anywhere in an image. PEM blocks are decoded, and the bytes are also searched for DER keys
+Layers are opened as they are found, to a depth of three: squashfs 4.0 root filesystems (gzip, xz or lzma), zip
+and tar archives, and gzip, bzip2 and xz streams, whole or embedded anywhere in an image. PEM blocks are decoded, and the bytes are also searched for DER keys
 directly, so a key stored raw in a flash region is found as well as a key file. Every read and every expansion is
 bounded, and what a bound cut short is reported as a gap.
 
@@ -23,8 +23,8 @@ OpenSSH public key blob (as `ssh-keygen -l` prints it), or of an EC key's public
 point is named by a keyed hash that holds for one run only. Nothing is installed, run, mounted or sent.
 
 What it cannot see is a gap, never a clean result: keys stored without any structure (the HDCP keys sat in an
-encrypted vendor record and as raw CRT numbers), formats it does not unpack (squashfs, UBI, vendor containers),
-and encrypted layers.
+encrypted vendor record and as raw CRT numbers), formats it does not unpack (UBI, JFFS2, vendor containers, squashfs
+with lzo/lz4/zstd), and encrypted layers.
 """
 from __future__ import annotations
 
@@ -45,6 +45,8 @@ import stat
 import tarfile
 import zipfile
 import zlib
+
+from megalodon import squashfs_reader
 
 SCHEMA = 'megalodon-firmware-keys-v1'
 MAX_FILE_BYTES = 512 * 1024 * 1024       # one image read
@@ -379,8 +381,9 @@ def _inflate(make, data: bytes, budget: _Budget, gaps, where):
     return out
 
 
-def _streams(data: bytes, budget, gaps, where):
-    """Compressed streams in `data`, whole or embedded: (label, bytes)."""
+def _streams(data: bytes, budget, gaps, where, skip=()):
+    """Compressed streams in `data`, whole or embedded: (label, bytes). Starts inside `skip` spans (squashfs images
+    already read, whose xz blocks are its files' pieces) are not tried."""
     starts = []
     allowance = MAX_EMBEDDED * 4      # each format has its own, so one cannot crowd out another
     for magic, label in ((_GZIP, 'gzip'), (_XZ, 'xz')):
@@ -396,7 +399,7 @@ def _streams(data: bytes, budget, gaps, where):
     if len(bzip2) > allowance:
         gaps.append(f'{where}: more than {allowance} possible bzip2 starts; the rest were not tried')
     starts += [(match.start(), 'bzip2') for match in bzip2[:allowance]]
-    starts.sort()
+    starts = sorted(start for start in starts if not any(low <= start[0] < high for low, high in skip))
     makers = {'gzip': lambda: zlib.decompressobj(31), 'xz': lzma.LZMADecompressor, 'bzip2': bz2.BZ2Decompressor}
     opened = 0
     for at, label in starts:
@@ -498,8 +501,40 @@ def _tar_members(data: bytes, budget, gaps, where):
             yield member.name, out
 
 
-def _members(data: bytes, budget, gaps, where):
-    """Regular files inside a zip or tar archive: (name, bytes)."""
+def _squashfs_members(data: bytes, budget, gaps, where, spans):
+    """Files inside squashfs images, at the start of `data` or embedded in it; each image read is added to `spans`."""
+    at, images = data.find(squashfs_reader.MAGIC), 0
+    while at != -1:
+        if squashfs_reader.looks_like(data, at):
+            images += 1
+            if images > MAX_EMBEDDED // 8:
+                gaps.append(f'{where}: more than {MAX_EMBEDDED // 8} squashfs images; the rest were not read')
+                return
+            label = '' if at == 0 else f'squashfs@{at}:'
+            try:
+                image = squashfs_reader.Image(data, at, limit=min(MAX_LAYER_BYTES, MAX_EXPANDED_BYTES - budget.expanded))
+            except squashfs_reader.SquashfsError as exc:
+                gaps.append(f'{where}: a squashfs image at {at} was not read ({exc})')
+            else:
+                spans.append((at, at + image.bytes_used))
+                budget.expanded += image.metadata_read
+
+                def room():
+                    return min(MAX_LAYER_BYTES, MAX_EXPANDED_BYTES - budget.expanded)
+
+                for path, out in image.files(max_files=MAX_MEMBERS, room=room, gaps=gaps, where=where):
+                    budget.expanded += len(out)
+                    yield f'{label}/{path}', out
+                at = max(at + 1, at + image.bytes_used)
+                at = data.find(squashfs_reader.MAGIC, at)
+                continue
+        at = data.find(squashfs_reader.MAGIC, at + 1)
+
+
+def _members(data: bytes, budget, gaps, where, spans=None):
+    """Regular files inside a zip or tar archive or squashfs images: (name, bytes)."""
+    if spans is not None:
+        yield from _squashfs_members(data, budget, gaps, where, spans)
     sources = _zip_sources(data, gaps, where)
     if sources:
         for source in sources:
@@ -514,12 +549,14 @@ def _walk(data: bytes, chain: tuple[str, ...], depth: int, budget, gaps, run_key
     for offset, key in keys_in(data, run_key, gaps, where):
         out.append((chain, offset, key))
     if depth >= MAX_DEPTH:
-        if b'PK\x03\x04' in data or data[:3] == _GZIP or data[:6] == _XZ or data[257:262] == b'ustar':
+        if (b'PK\x03\x04' in data or squashfs_reader.MAGIC in data or data[:3] == _GZIP or data[:6] == _XZ
+                or data[257:262] == b'ustar'):
             gaps.append(f'{where}: nested deeper than {MAX_DEPTH} layers; not opened')
         return
-    for name, inner in _members(data, budget, gaps, where):
+    spans: list[tuple[int, int]] = []
+    for name, inner in _members(data, budget, gaps, where, spans):
         _walk(inner, chain + (name,), depth + 1, budget, gaps, run_key, out)
-    for label, inner in _streams(data, budget, gaps, where):
+    for label, inner in _streams(data, budget, gaps, where, spans):
         _walk(inner, chain + (label,), depth + 1, budget, gaps, run_key, out)
 
 
@@ -625,6 +662,7 @@ def scan(paths) -> dict[str, object]:
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['rule_id'], f['detail']))
     return dict(schema=SCHEMA, files=len(images), images=images, findings=findings, gaps=gaps,
                 note='Key bytes are never shown. RSA keys are confirmed by p * q = n. Keys with no structure '
-                     '(raw numbers, vendor-encrypted records) and unopened formats (squashfs, UBI) are not seen: '
+                     '(raw numbers, vendor-encrypted records) and unopened formats (UBI, JFFS2, squashfs with lzo, lz4 or '
+                     'zstd) are not seen: '
                      'a clean result covers only what was read.',
                 network_access_performed=False)
