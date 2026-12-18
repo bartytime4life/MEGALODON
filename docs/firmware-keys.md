@@ -65,15 +65,25 @@ is listed under `gaps`.
 
 Most Linux firmware keeps its root filesystem in squashfs, so a key left in
 `/etc` sits behind it. `megalodon/squashfs_reader.py` reads squashfs 4.0
-in pure Python: it lists folders and reads files, with gzip, xz or lzma
-blocks, fragments, sparse blocks and extended inodes. It never mounts or
-runs anything. A finding names the path inside the image, such as
+in pure Python: it lists folders and reads files, with gzip, xz, lzma,
+lzo, lz4 or zstd blocks, fragments, sparse blocks and extended inodes. It
+never mounts or runs anything. gzip, xz and lzma use the standard library.
+lzo and lz4 blocks use the bounded pure-Python decoders in
+`megalodon/block_codecs.py`, which refuse a read past the block, a match
+before the start of the output, or output past the block size. zstd needs
+the standard library's `compression.zstd`, so it is read on Python 3.14 and
+later. On an older Python a zstd image is listed in `gaps` with that reason.
+The pure-Python decoders are slower than C: an 8 MiB text root filesystem
+took about 1.2 s with lzo and 0.3 s with lz4 on one test machine. A finding names the path inside the image, such as
 `fw.bin > squashfs@1310720:/etc/ssl/private/device.pem @ 0`. Its tables
 count against the 256 MiB layer bound and each file against the unpacking
-budget. An image it cannot read (lzo, lz4 or zstd, big-endian pre-4.0, cut
-short or damaged) and any folder or file it cannot read are listed under
-`gaps`. Tests build images in memory with `tools/squashfs_fixture.py` and,
-where `mksquashfs` is installed, also check real images.
+budget. An image it cannot read (an unknown compressor, zstd before Python
+3.14, big-endian pre-4.0, cut short or damaged) and any folder or file it cannot read are listed under
+`gaps`. Tests build images in memory with `tools/squashfs_fixture.py`
+(gzip, or literal-only lz4 and lzo blocks). `tests/test_block_codecs.py`
+decodes lz4, lz4hc and lzo1x blocks made by the reference C libraries. Where
+`mksquashfs` is installed, tests also check real gzip, xz, lzma, lzo, lz4
+and zstd images.
 
 ## What it cannot see
 
@@ -84,7 +94,7 @@ results:
   vendor-encrypted secure-store record (the HDCP keys were stored both
   ways);
 * formats it does not unpack: UBI, JFFS2, cpio and vendor containers, and
-  squashfs compressed with lzo, lz4 or zstd (named in `gaps`);
+  zstd squashfs on Python before 3.14 (named in `gaps`);
 * encrypted archive members, which are listed in `gaps`.
 
 Nothing is installed, run, mounted or sent. The parser is a fuzz target

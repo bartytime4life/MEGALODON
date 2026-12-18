@@ -39,7 +39,7 @@ authorized external producer.
 | `config/settings.toml` | Example conservative settings | Maintainers | `megalodon/config.py` only when explicitly selected with `--config`; otherwise built-in defaults apply |
 | `config/rules.toml` | Fixed detection-rule reference | Maintainers | Documentation/reference only; the runtime does not load this file |
 | `contracts/*/v1/` | Inert schemas, accepted/rejected fixtures, and per-contract `README.md` boundary notes | Maintainers | Contract tests; `tools/build_reference_assets.py` and related build tooling |
-| `megalodon/reference/iana-v1/` (2.7 MiB) | SHA-256-pinned IANA service/port and protocol snapshot | `tools/build_reference_assets.py` | `megalodon/reference/loader.py`; the dashboard's read-only Reference Library panel |
+| `megalodon/reference/iana-v1/` (0.2 MiB stored as bzip2, 2.7 MiB decoded) | SHA-256-pinned IANA service/port and protocol snapshot | `tools/build_reference_assets.py` | `megalodon/reference/loader.py`; the dashboard's read-only Reference Library panel |
 | `megalodon/reference/corpus-v1/` (54,052 bytes including manifest) | [Compressed synthetic evaluation corpus](reference-data.md#synthetic-scenario-corpus) | `tools/build_reference_assets.py` | `megalodon.reference.loader.evaluate_corpus`, exposed by `python -m megalodon.evaluation corpus` |
 | `megalodon/reference/layered-v1/` | Hash-pinned synthetic case and label manifests | Maintainers; no operational telemetry | `python -m megalodon.evaluation layered-report`; stdout JSON only |
 | `site/retired/` | HTTP 410 retirement worker; former hosted assets are recoverable in Git | Historical deployment identity only | No runtime dependency |

@@ -1,7 +1,9 @@
 """Build tiny squashfs 4.0 images in memory, for tests and fuzz seeds: no mksquashfs needed.
 
 `build(files)` takes {'etc/key.der': b'...', ...} and returns image bytes. Data blocks are zlib (the squashfs gzip
-compressor) when that is smaller, else stored. Metadata blocks are stored, so inode and directory references are
+compressor) when that is smaller, else stored. `compressor='lz4'` or `'lzo'` writes every data block as a valid
+literal-only block of that format instead (no encoder is needed for that), so the reader's lz4 and lzo paths run
+without mksquashfs; tests/test_block_codecs.py checks real compressed blocks. Metadata blocks are stored, so inode and directory references are
 plain arithmetic. Only basic directory and file inodes and no fragments: enough to exercise
 megalodon/squashfs_reader.py, which also reads what mksquashfs writes (extended inodes, fragments, xz, lzma).
 """
@@ -33,7 +35,32 @@ class _Metadata:
         return bytes(out)
 
 
-def build(files: dict[str, bytes], *, compress: bool = True) -> bytes:
+COMPRESSOR_IDS = {'gzip': 1, 'lzo': 3, 'lz4': 5}
+
+
+def lz4_literals(block: bytes) -> bytes:
+    """One LZ4 block that is a single literal run."""
+    count, out = len(block), bytearray()
+    out.append(min(count, 15) << 4)
+    if count >= 15:
+        rest = count - 15
+        out += b'\xff' * (rest // 255) + bytes([rest % 255])
+    return bytes(out + block)
+
+
+def lzo_literals(block: bytes) -> bytes:
+    """One LZO1X block that is a single literal run followed by the end-of-stream marker."""
+    count = len(block)
+    if count <= 238:
+        head = bytes([17 + count])
+    else:
+        rest = count - 18                       # t = 0: 15 + 255 per zero byte + the final byte, plus 3
+        zeros = (rest - 1) // 255
+        head = b'\x00' + b'\x00' * zeros + bytes([rest - zeros * 255])
+    return head + block + b'\x11\x00\x00'
+
+
+def build(files: dict[str, bytes], *, compress: bool = True, compressor: str = 'gzip') -> bytes:
     tree: dict = {}
     for path, content in files.items():
         node = tree
@@ -49,6 +76,11 @@ def build(files: dict[str, bytes], *, compress: bool = True) -> bytes:
         start, sizes = len(data), []
         for at in range(0, len(content), BLOCK):
             block = content[at:at + BLOCK]
+            if compressor != 'gzip':
+                packed = (lz4_literals if compressor == 'lz4' else lzo_literals)(block)
+                data.extend(packed)
+                sizes.append(len(packed))
+                continue
             packed = zlib.compress(block) if compress else block
             if len(packed) < len(block):
                 data.extend(packed)
@@ -104,6 +136,7 @@ def build(files: dict[str, bytes], *, compress: bool = True) -> bytes:
     id_table = len(data)
     data += struct.pack('<Q', id_block)
     block, offset = inodes.ref(root_pos)
-    struct.pack_into('<4sIIIIHHHHHHQQQQQQQQ', data, 0, b'hsqs', root_number, 0, BLOCK, 0, 1, BLOCK_LOG, 0, 1, 4,
+    struct.pack_into('<4sIIIIHHHHHHQQQQQQQQ', data, 0, b'hsqs', root_number, 0, BLOCK, 0,
+                     COMPRESSOR_IDS[compressor], BLOCK_LOG, 0, 1, 4,
                      0, (block << 16) | offset, len(data), id_table, NONE, inode_table, dir_table, NONE, NONE)
     return bytes(data)

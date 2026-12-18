@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 import base64
+import bz2
 import functools
 import gzip
 import hashlib
@@ -569,8 +570,18 @@ def test_sbom_lists_each_bundled_component_with_version_license_and_recorded_has
     registry = bundled["bundled:iana-v1"]
     assert (registry["type"], registry["version"]) == ("data", iana["bundle_id"])
     assert _license(registry) == [{"license": {"id": "CC0-1.0"}}]
+    stored = {item["name"]: item for item in registry["components"] if item["type"] == "file"}
     for row in iana["artifacts"]:
-        assert _files(registry)["megalodon/reference/iana-v1/" + row["path"]] == row["sha256"]
+        path = "megalodon/reference/iana-v1/" + row["path"] + ".bz2"
+        packed = (ROOT / path).read_bytes()
+        assert _files(registry)[path] == hashlib.sha256(packed).hexdigest()
+        assert hashlib.sha256(bz2.decompress(packed)).hexdigest() == row["sha256"]
+        assert stored[path]["properties"] == [
+            {"name": "megalodon:bundled:encoding", "value": "bzip2"},
+            {"name": "megalodon:bundled:decoded-sha256", "value": row["sha256"]},
+        ]
+    assert set(_files(registry)) == {"megalodon/reference/iana-v1/manifest.json",
+        *("megalodon/reference/iana-v1/" + row["path"] + ".bz2" for row in iana["artifacts"])}
 
     starter = json.loads((ROOT / "megalodon/reference/security-v1/starter.json").read_text())
     security = bundled["bundled:security-v1"]
@@ -625,12 +636,17 @@ def test_packaged_data_file_that_belongs_to_no_component_is_refused(tmp_path, ex
     "megalodon/assets/address-map/maplibre-gl.mjs.gz",
     "megalodon/assets/address-map/land.geojson.gz",
     "megalodon/reference/psl-v1/public_suffix_list.dat",
-    "megalodon/reference/iana-v1/protocol-numbers.part-001.jsonl",
+    "megalodon/reference/iana-v1/protocol-numbers.part-001.jsonl.bz2",
     "megalodon/reference/security-v1/starter.json",
 ])
 def test_bundled_file_that_differs_from_its_recorded_hash_is_refused(tmp_path, member):
     raw = (ROOT / member).read_bytes()
-    changed = gzip.compress(gzip.decompress(raw) + b" ", mtime=0) if member.endswith(".gz") else raw + b"\n"
+    if member.endswith(".gz"):
+        changed = gzip.compress(gzip.decompress(raw) + b" ", mtime=0)
+    elif member.endswith(".bz2"):
+        changed = bz2.compress(bz2.decompress(raw) + b"\n", compresslevel=1)
+    else:
+        changed = raw + b"\n"
     with pytest.raises(tool.PacketError, match="BUNDLED_MISMATCH"):
         generate(tmp_path, wheel_bytes({member: changed}))
 

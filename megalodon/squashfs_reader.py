@@ -2,8 +2,10 @@
 
 Most Linux firmware keeps its root filesystem in squashfs, so keys left in `/etc` of an image sit behind it. This
 reader lists directories and reads file contents in pure Python; it never mounts, runs or writes anything. gzip, xz
-and the legacy lzma compressor are read with the standard library. lzo, lz4 and zstd images, big-endian (pre-4.0)
-images, and anything damaged or past a bound are reported as gaps by the caller, never as an empty filesystem.
+and the legacy lzma compressor are read with the standard library, lzo and lz4 with the bounded decoders in
+megalodon/block_codecs.py, and zstd where the standard library has it (Python 3.14 and later). zstd images on an
+older Python, big-endian (pre-4.0) images, and anything damaged or past a bound are reported as gaps by the caller,
+never as an empty filesystem.
 
 Layout (squashfs 4.0, little-endian): a 96-byte superblock; metadata blocks (a 2-byte header, at most 8 KiB
 uncompressed) for the inode and directory tables; data blocks listed per file; tail ends kept in shared fragments.
@@ -14,12 +16,14 @@ import lzma
 import struct
 import zlib
 
+from megalodon import block_codecs
+
 MAGIC = b'hsqs'
 SUPERBLOCK = struct.Struct('<4sIIIIHHHHHHQQQQQQQQ')
 METADATA_MAX = 8192
 NO_FRAGMENT = 0xFFFFFFFF
 COMPRESSORS = {1: 'gzip', 2: 'lzma', 3: 'lzo', 4: 'xz', 5: 'lz4', 6: 'zstd'}
-READABLE = {'gzip', 'lzma', 'xz'}
+READABLE = {'gzip', 'lzma', 'lzo', 'xz', 'lz4', 'zstd'}
 _FILE, _DIR, _EXT_FILE, _EXT_DIR = 2, 1, 9, 8
 
 
@@ -44,8 +48,16 @@ def _decompress(name: str, raw: bytes, limit: int) -> bytes:
             out = lzma.LZMADecompressor(lzma.FORMAT_XZ).decompress(raw, limit + 1)
         elif name == 'lzma':
             out = lzma.LZMADecompressor(lzma.FORMAT_ALONE).decompress(raw, limit + 1)
+        elif name == 'lz4':
+            out = block_codecs.lz4_block(raw, limit)
+        elif name == 'lzo':
+            out = block_codecs.lzo1x(raw, limit)
+        elif name == 'zstd':
+            out = block_codecs.zstd_frame(raw, limit)
         else:
             raise SquashfsError(f'{name} compression is not read')
+    except block_codecs.CodecUnavailable as exc:
+        raise SquashfsError(f'{name} compression is not read: {exc}') from exc
     except (zlib.error, lzma.LZMAError, EOFError, ValueError) as exc:
         raise SquashfsError(f'a {name} block could not be decompressed') from exc
     if len(out) > limit:
@@ -65,6 +77,8 @@ class Image:
         self.compressor = COMPRESSORS.get(compressor, f'compressor {compressor}')
         if self.compressor not in READABLE:
             raise SquashfsError(f'{self.compressor} compression is not read')
+        if self.compressor == 'zstd' and not block_codecs.zstd_available():
+            raise SquashfsError('zstd compression is not read: zstd needs Python 3.14 or later')
         if self.bytes_used > len(data) - at:
             raise SquashfsError('the image is cut short')
         self.view = memoryview(data)[at:at + self.bytes_used]

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import bz2
 import ctypes
 from datetime import datetime
 import errno
@@ -378,6 +379,33 @@ def _decoded_matches(members: dict[str, bytes], path: str, recorded, recorded_by
         _fail("BUNDLED_MISMATCH")
 
 
+def _bzip2_matches(members: dict[str, bytes], path: str, recorded, recorded_bytes) -> None:
+    """A bzip2-stored file must decode to the bytes its manifest records for the original."""
+    _hex64(recorded)
+    if type(recorded_bytes) is not int or not 0 <= recorded_bytes <= MAX_ARTIFACT_BYTES:
+        _fail("BUNDLED_INVALID")
+    decoder = bz2.BZ2Decompressor()
+    try:
+        decoded = decoder.decompress(members[path], recorded_bytes + 1)
+    except (OSError, ValueError):
+        _fail("BUNDLED_MISMATCH")
+    if (not decoder.eof or decoder.unused_data or len(decoded) != recorded_bytes
+            or hashlib.sha256(decoded).hexdigest() != recorded):
+        _fail("BUNDLED_MISMATCH")
+
+
+def _bzip2_file(members: dict[str, bytes], path: str, claimed: set[str], recorded, recorded_bytes) -> dict:
+    """One ``<path>.bz2`` member whose decoded bytes match the manifest row for ``path``."""
+    stored = path + ".bz2"
+    component = _bundled_file(members, stored, claimed)
+    _bzip2_matches(members, stored, recorded, recorded_bytes)
+    component["properties"] = [
+        {"name": "megalodon:bundled:encoding", "value": "bzip2"},
+        {"name": "megalodon:bundled:decoded-sha256", "value": recorded},
+    ]
+    return component
+
+
 def _bundled_properties(folder: str, *notices: str) -> list[dict]:
     return [
         {"name": "megalodon:bundled:folder", "value": folder},
@@ -513,7 +541,8 @@ def _iana(members: dict[str, bytes], claimed: set[str]) -> dict:
     if manifest["artifact_count"] != len(rows) or len({row["path"] for row in rows}) != len(rows):
         _fail("BUNDLED_INVALID")
     files = [_bundled_file(members, folder + "manifest.json", claimed)]
-    files.extend(_bundled_file(members, folder + row["path"], claimed, row["sha256"], row["bytes"]) for row in rows)
+    files.extend(_bzip2_file(members, folder + _member_name(row["path"]), claimed, row["sha256"], row["bytes"])
+                 for row in rows)
     return {
         "type": "data",
         "bom-ref": "bundled:iana-v1",

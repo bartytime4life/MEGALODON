@@ -559,17 +559,6 @@ def _scenario_definitions() -> tuple[dict[str, object], ...]:
     )
 
 
-def _artifact(path: Path, schema: str, rows: int) -> dict[str, object]:
-    data = path.read_bytes()
-    return {
-        "bytes": len(data),
-        "path": path.name,
-        "rows": rows,
-        "schema": schema,
-        "sha256": _digest(data),
-    }
-
-
 def _reject_symlink_components(path: Path, label: str) -> None:
     """Reject existing symlinks from the filesystem root through ``path``."""
 
@@ -619,7 +608,7 @@ def _matches_bundle_names(bundle: Path, actual: set[str], *, existing: bool = Fa
         or len(names) != len(set(names))
     ):
         raise ValueError("bundle manifest contains unsafe artifact names")
-    if bundle.name == "corpus-v1":
+    if bundle.name in {"corpus-v1", "iana-v1"}:
         # Permit migration from a complete plain bundle, never a mixed set.
         if existing and actual == {"manifest.json", *names}:
             return True
@@ -705,9 +694,22 @@ def _write_shards(
 ) -> list[dict[str, object]]:
     artifacts: list[dict[str, object]] = []
     for part, (data, rows) in enumerate(_chunks(lines), start=1):
-        path = output_root / f"{prefix}.part-{part:03d}.jsonl"
-        path.write_bytes(data)
-        artifacts.append(_artifact(path, schema, rows))
+        name = f"{prefix}.part-{part:03d}.jsonl"
+        # The manifest keeps the logical JSONL path and decoded hash; the
+        # package stores a level-1 bzip2 copy beside it to save wheel space.
+        packed = bz2.compress(data, compresslevel=1)
+        if len(packed) > MAX_SHARD_BYTES:
+            raise ValueError("compressed IANA shard exceeds limit")
+        (output_root / (name + ".bz2")).write_bytes(packed)
+        artifacts.append(
+            {
+                "bytes": len(data),
+                "path": name,
+                "rows": rows,
+                "schema": schema,
+                "sha256": _digest(data),
+            }
+        )
     if not artifacts:
         raise ValueError("empty artifact group")
     return artifacts
