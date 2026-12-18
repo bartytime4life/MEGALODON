@@ -262,8 +262,17 @@ def test_finder_handoff_with_spaces_and_no_shell_evaluation(tmp_path, choice, re
     assert run.stdout == (result or "")
 
 
+def test_root_shortcut_in_source_distribution():
+    root = SCRIPT.parents[2]
+    assert "include MEGALODON.command" in (root / "MANIFEST.in").read_text().splitlines()
+    entry = root / "MEGALODON.command"
+    assert entry.is_file()
+    if os.name == "posix":
+        assert entry.stat().st_mode & 0o100
+
+
 @pytest.mark.skipif(os.name != "posix", reason="Finder uses Bash")
-@pytest.mark.parametrize("case", ["prepared", "missing", "linked", "shared", "arguments", "cancel"])
+@pytest.mark.parametrize("case", ["prepared", "support", "missing", "linked", "shared", "arguments", "cancel"])
 def test_root_mac_shortcut(tmp_path, case):
     if os.getuid() == 0 or not Path("/bin/bash").exists():
         pytest.skip("ordinary Bash session required")
@@ -289,7 +298,7 @@ def test_root_mac_shortcut(tmp_path, case):
         script = script.replace("set -eu", """set -eu
 dialog_fixture() {
     [ "$2" = "$EXPECTED" ] || exit 9
-    if [ "$CANCEL" = yes ]; then echo Cancel; else echo "Dashboard Only$2"; fi
+    if [ "$CHOICE" = Cancel ]; then echo Cancel; else echo "$CHOICE$2"; fi
 }""")
         target.write_text(script)
         target.chmod(0o700)
@@ -300,12 +309,13 @@ dialog_fixture() {
         package.symlink_to(root / "other")
     if case == "shared":
         package.chmod(0o777)
+    choice = {"support": "Start with Support", "cancel": "Cancel"}.get(case, "Dashboard Only")
     args = ["--bad"] if case == "arguments" else []
     run = subprocess.run(["/bin/bash", str(root / "MEGALODON.command"), *args], cwd=tmp_path,
                          env={"HOME": str(tmp_path), "EXPECTED": str(root),
-                              "CANCEL": "yes" if case == "cancel" else "no"},
+                              "CHOICE": choice},
                          capture_output=True, text=True, timeout=10)
-    assert run.returncode == (0 if case in ("prepared", "cancel") else 2)
-    assert run.stdout == ("dashboard" if case == "prepared" else "")
+    assert run.returncode == (0 if case in ("prepared", "support", "cancel") else 2)
+    assert run.stdout == {"prepared": "dashboard", "support": "support"}.get(case, "")
     if case == "missing":
         assert "Start-MEGALODON-Evaluation.command" in run.stderr
