@@ -46,7 +46,8 @@ def test_generated_and_encoded_names_need_two_signals_for_review(name):
 
 
 def test_one_signal_is_a_note_and_hyphenated_words_are_not_random():
-    assert assess('mxlqjrtwvb.ru')['level'] == 'note'
+    assert assess('angstschwein.de')['level'] == 'note'      # a consonant run in real words
+    assert assess('duckduckgo.com')['level'] == 'note'       # rare letter pairs alone
     result = assess('international-business-machines.example.com')
     assert [s['id'] for s in result['signals']] == ['long_label'] and result['level'] == 'note'
     assert assess('xn--pple-43d.com')['signals'][0]['id'] == 'punycode'
@@ -80,13 +81,16 @@ def test_review_is_bounded_deduplicated_and_ordered():
     names = [dict(name=n) for n in ('mxlqjrtwvb.ru', 'XKQZJVBWMTRPLHGN.com', 'xkqzjvbwmtrplhgn.com',
                                     'www.google.com', 'a8f3k2j9x7q1m4z6.net', 'qwrtpsdfgh.info', 'b9x7q1m4z6a8f3k2.org')]
     result = review(names)
-    assert [r['name'] for r in result] == ['a8f3k2j9x7q1m4z6.net', 'xkqzjvbwmtrplhgn.com', 'mxlqjrtwvb.ru', 'qwrtpsdfgh.info']
+    # Short random consonant strings now carry two signals (a consonant run and rare letter pairs).
+    assert [r['name'] for r in result] == ['a8f3k2j9x7q1m4z6.net', 'mxlqjrtwvb.ru', 'qwrtpsdfgh.info',
+                                           'xkqzjvbwmtrplhgn.com']
     assert len(names) > MAX_NAMES + 1 and 'b9x7q1m4z6a8f3k2.org' not in {r['name'] for r in result}  # read stops at MAX_NAMES distinct names
     assert review(None) == [] and review([None, 'x', dict(name=3)]) == []
 
 
 def test_thresholds_are_code_constants():
     assert (domain_signals.HIGH_ENTROPY_BITS, domain_signals.ENTROPY_MIN_CHARS, domain_signals.LONG_LABEL_CHARS) == (3.5, 12, 24)
+    assert (domain_signals.BIGRAM_BITS, domain_signals.BIGRAM_MIN_LETTERS) == (-5.0, 8)
     assert all(isinstance(s, str) and '.' in s for s in domain_signals.GENERATED_SUFFIXES)
 
 
@@ -147,7 +151,7 @@ def test_equivalent_spellings_count_once():
 
 
 def test_snapshot_cap_keeps_review_records_ahead_of_earlier_notes():
-    note = assess('mxlqjrtwvb.ru')
+    note = assess('angstschwein.de')
     flagged = assess('xkqzjvbwmtrplhgn.com')
     groups = [[note] * 5 for _ in range(13)] + [[note, flagged]]
     capped = domain_signals.cap(groups)
@@ -170,3 +174,44 @@ def test_a_name_that_starts_with_a_service_label_is_scored_like_any_other(first)
 @pytest.mark.parametrize('value', ['_', '-a.example.com', '.example.com', '_a..example.com', 'a_.b-.example.com'])
 def test_names_that_are_not_hostnames_still_produce_no_signal(value):
     assert assess(value) is None
+
+
+# ------------------------------------------------------------------ letter pairs
+
+ORDINARY = ('facebook', 'wikipedia', 'stackoverflow', 'bankofamerica', 'cloudflare', 'squarespace', 'homedepot',
+            'salesforce', 'microsoft', 'instagram', 'pinterest', 'wellsfargo', 'mastercard', 'yourbusinessname',
+            'weatherforecast', 'pizzahut', 'cheapflights', 'gardeningtips', 'schoolboard', 'neighborhood')
+
+
+@pytest.mark.parametrize('word', ORDINARY)
+def test_ordinary_names_have_likely_letter_pairs(word):
+    assert domain_signals.bigram_bits(word) > domain_signals.BIGRAM_BITS
+    result = assess(word + '.com')
+    assert result is None or 'unlikely_letter_pairs' not in {s['id'] for s in result['signals']}
+
+
+def test_random_letters_have_unlikely_pairs_and_reach_review_sooner():
+    import random
+    rng = random.Random(7)
+    names = [''.join(rng.choice('abcdefghijklmnopqrstuvwxyz') for _ in range(rng.randint(8, 11))) for _ in range(500)]
+    flagged = sum(domain_signals.bigram_bits(n) < domain_signals.BIGRAM_BITS for n in names)
+    reviewed = sum((r := assess(n + '.com')) is not None and r['level'] == 'review' for n in names)
+    # Measured on this seed: about 9 in 10 carry the signal, and over a third now reach review
+    # (without it, no 8-11 letter random name had two signals).
+    assert flagged > 400 and reviewed > 150
+
+
+def test_the_model_comes_from_the_pinned_snapshot_and_fails_soft(monkeypatch):
+    table = domain_signals._bigram_table()
+    assert len(table) == 27 * 27 and all(v < 0 for v in table.values())
+    assert domain_signals.bigram_bits('') is None and domain_signals.bigram_bits('ab1') is None
+    domain_signals._bigram_table.cache_clear()
+
+    def broken():
+        raise domain_signals.public_suffix.PublicSuffixError('missing')
+    monkeypatch.setattr(domain_signals.public_suffix, 'load', broken)
+    try:
+        assert domain_signals.bigram_bits('xkqzjvbwmtrplhgn') is None
+        assert 'unlikely_letter_pairs' not in {s['id'] for s in assess('xkqzjvbwmtrplhgn.com')['signals']}
+    finally:
+        domain_signals._bigram_table.cache_clear()

@@ -154,6 +154,10 @@ CHECKS = {
     'tpm': dict(title='What the firmware measured at boot', group='Tampering and integrity',
                 why="The TPM's record of what started the machine, replayed and compared: firmware and bootloader "
                     "changes that file checks cannot see.", accept=('tpm', 'accept')),
+    'trust': dict(title='Which certificates are trusted', group='Tampering and integrity',
+                  why='A root certificate added to the system or a browser, or a program pointed at its own bundle or '
+                      'told not to check certificates, lets whoever holds that root read and change HTTPS traffic.',
+                  accept=('trust', 'accept')),
     'clock': dict(title='Whether the clock can be trusted', group='Tampering and integrity',
                   why='A clock that is not synchronized or that jumped makes every recorded time uncertain; setting '
                       'it back can make new activity look old.'),
@@ -235,7 +239,7 @@ _MODULES = dict(devices='device_watch', webroot='webroot_watch', ebpf='ebpf_watc
                 vulns='vuln_check', doors='open_doors', boot='boot_integrity', rootkit='rootkit_check', logins='login_watch',
                 egress='egress_watch', credentials='credential_watch', tamper='tamper', ancestry='process_ancestry',
                 clock='clock_quality', tpm='measured_boot', rhythm='rhythm_check',
-                **{'web-crashes': 'web_crash_review'})
+                trust='trust_store', **{'web-crashes': 'web_crash_review'})
 
 
 def readable(value, limit=300):

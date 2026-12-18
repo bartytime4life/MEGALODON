@@ -98,11 +98,13 @@ INTEL_HTML = '''
   An absent notice does not imply withdrawal. Clear notices or reload to forget both selections.</p>
   <p>Open <a href="https://ubuntu.com/security/notices.json?limit=10" target="_blank" rel="noopener noreferrer">Canonical’s latest 10 notices (JSON)</a>, save the page as JSON and select it here. The link opens an external site.</p>
   <p>Local preview only. File origin, freshness, installed versions and update availability on this computer are unverified. Confirm each notice with Canonical.</p>
-  <div class="ki-actions"><label>Notice file (2 MiB maximum) <input id="ki-usn-file" type="file" accept=".json,application/json"></label><button type="button" id="ki-usn-compare" disabled>Compare with local KEV</button><button type="button" id="ki-usn-epss" disabled>Rank by local EPSS</button><button type="button" id="ki-usn-clear">Clear notices</button></div>
+  <div class="ki-actions"><label>Notice file (2 MiB maximum) <input id="ki-usn-file" type="file" accept=".json,application/json"></label><button type="button" id="ki-usn-compare" disabled>Compare with local KEV</button><button type="button" id="ki-usn-epss" disabled>Rank by local EPSS</button><button type="button" id="ki-usn-cve" disabled>Show CVE details</button><button type="button" id="ki-usn-clear">Clear notices</button></div>
   <p>Check CVE IDs against the local CISA Known Exploited Vulnerabilities (KEV) catalog. The file stays in this browser. A listing does not establish exposure, and a missing ID does not establish safety.</p>
   <p id="ki-usn-coverage" role="status"></p>
   <p>Rank notices by FIRST’s Exploit Prediction Scoring System (EPSS): the estimated chance of exploitation activity against each CVE in the next 30 days, across all systems. Scores come from the edition kept by <code>megalodon epss update</code> or <code>megalodon epss import</code> on this computer. A high score does not establish exposure here, and a low one does not establish safety.</p>
   <p id="ki-usn-epss-coverage" role="status"></p>
+  <p>Show each notice’s CVE records from the CVE Program: CISA’s SSVC decision points (exploitation none, proof of concept or active; automatable; technical impact), CVSS scores and weakness types. Records not kept yet are fetched once from the CVE list on GitHub through the fixed download worker, then kept on this computer (<code>megalodon cve lookup</code> does the same). A record describes a flaw, not this computer.</p>
+  <p id="ki-usn-cve-coverage" role="status"></p>
   <label>Filter by notice, CVE, release, package or version <input type="search" id="ki-usn-filter" maxlength="120" disabled></label>
   <p role="status" id="ki-usn-status">No file selected.</p><div id="ki-usn-list"></div>
  </div>
@@ -157,6 +159,8 @@ KNOWLEDGE_CSS = NEWS_CSS + '''
 #ki-usn-list .ki-kev-hit .ki-kev-result{color:#ffdc96}
 #ki-usn-epss-coverage:not(:empty){padding:.75rem 1rem;background:#102c39;border-left:3px solid #9fc3ff}
 #ki-usn-list .ki-epss-result:not(:empty){color:#c9dcff}
+#ki-usn-cve-coverage:not(:empty){padding:.75rem 1rem;background:#102c39;border-left:3px solid #e6ba70}
+#ki-usn-list .ki-cve-result:not(:empty){color:#ffe2b0}
 #ki-usn-list details{margin-top:.6rem}
 #ki-usn-file{display:block;max-width:100%;min-width:0}.ki-actions label:has(#ki-usn-file){min-width:0}
 .ki-actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.ki-actions input{min-width:160px;flex:1}.ki-setup details{border-top:1px solid #31515c;padding:16px 0}.ki-setup summary{cursor:pointer;font-weight:600}
@@ -225,6 +229,7 @@ KNOWLEDGE_JS = r'''
  const compare=el('ki-usn-compare'),coverage=el('ki-usn-coverage');
  let usnRevision=0,selection=[],kevRevision=0,epssRevision=0;
  const rankEpss=el('ki-usn-epss'),epssCoverage=el('ki-usn-epss-coverage');
+ const showCve=el('ki-usn-cve'),cveCoverage=el('ki-usn-cve-coverage');let cveRevision=0;
  const validCve=id=>typeof id==='string'&&/^CVE-[0-9]{4}-[0-9]{4,8}$/.test(id);
  function catalogKey(status){
    const source=status?.sources.kev;
@@ -280,6 +285,12 @@ KNOWLEDGE_JS = r'''
    clearRanking();
    rankEpss.disabled=!selection.some(item=>item.refs.ids?.length);
    epssCoverage.textContent='';
+ }
+ function resetCve(){
+   ++cveRevision;
+   for(const item of selection)item.cve.textContent='';
+   showCve.disabled=!selection.some(item=>item.refs.ids?.length);
+   cveCoverage.textContent='';
  }
  function resetComparison(){
    storyDeck?.kev(null);
@@ -391,6 +402,90 @@ KNOWLEDGE_JS = r'''
      if(revision===epssRevision)rankEpss.disabled=false;
    }
  });
+ const SSVC_RANK={active:3,poc:2,none:1};
+ function cveRank(r){const v=r.ssvc||{};return (SSVC_RANK[v.exploitation]||0)*100+(v.automatable==='yes'?50:0)+(v.technical_impact==='total'?20:0)+Math.max(0,...(r.cvss||[]).map(c=>c.score));}
+ function cveLine(r){
+   if(r.state==='REJECTED')return r.cve+' · rejected by the CVE Program';
+   const parts=[r.cve],v=r.ssvc;
+   if(v)parts.push('SSVC exploitation '+(v.exploitation||'?')+', automatable '+(v.automatable||'?')+', impact '+(v.technical_impact||'?'));
+   if(r.kev_date_added)parts.push('KEV since '+r.kev_date_added);
+   const top=(r.cvss||[]).slice().sort((a,b)=>b.score-a.score)[0];
+   if(top)parts.push('CVSS '+top.version+' '+top.score.toFixed(1)+(top.severity?' '+top.severity:''));
+   if(r.cwe?.length)parts.push(r.cwe.slice(0,2).join(', '));
+   return parts.join(' · ');
+ }
+ const validRecord=r=>r&&typeof r==='object'&&validCve(r.cve)&&(r.state==='PUBLISHED'||r.state==='REJECTED')&&
+   (r.ssvc===null||r.ssvc===undefined||typeof r.ssvc==='object')&&(r.cvss===undefined||Array.isArray(r.cvss))&&
+   (r.cvss||[]).every(c=>typeof c?.score==='number'&&c.score>=0&&c.score<=10&&typeof c.version==='string')&&
+   (r.cwe===undefined||(Array.isArray(r.cwe)&&r.cwe.every(c=>typeof c==='string'&&/^CWE-[0-9]{1,6}$/.test(c))));
+ async function readCve(ids,records){
+   let missing=[],busy=false;
+   for(let at=0;at<ids.length;at+=50){
+     const batch=ids.slice(at,at+50);
+     const data=await request('/api/knowledge?view=cve&ids='+batch.join(','));
+     if(!Array.isArray(data.records)||!Array.isArray(data.missing)||data.records.length+data.missing.length!==batch.length||
+        !data.missing.every(id=>batch.includes(id)))throw Error('Invalid CVE answer');
+     for(const r of data.records){if(!validRecord(r)||!batch.includes(r.cve))throw Error('Invalid CVE record');records.set(r.cve,r);}
+     missing=missing.concat(data.missing);busy=busy||data.busy===true;
+   }
+   return {missing,busy};
+ }
+ function renderCve(records,ids,fetching){
+   let exploited=0;
+   for(const item of selection){
+     const rows=(item.refs.ids||[]).map(id=>records.get(id)).filter(Boolean).sort((a,b)=>cveRank(b)-cveRank(a));
+     item.cve.textContent=!item.refs.ids?.length?'':!rows.length?(fetching?'Fetching CVE records…':'No CVE record kept for this notice.'):
+       'CVE records · '+rows.slice(0,3).map(cveLine).join(' | ');
+   }
+   records.forEach(r=>{if(r.ssvc?.exploitation==='active')++exploited;});
+   return 'CVE records for '+records.size+' of '+ids.length+' distinct CVE IDs · '+exploited+' marked exploited in the wild by CISA SSVC.';
+ }
+ showCve.addEventListener('click',async()=>{
+   if(showCve.disabled||!selection.length)return;
+   if(!knowledge){cveCoverage.textContent='Local library status is still loading. Try again in a moment.';return;}
+   const revision=++cveRevision;
+   showCve.disabled=true;
+   const ids=[...new Set(selection.flatMap(item=>item.refs.ids||[]))];
+   if(!ids.length||ids.length>500){
+     cveCoverage.textContent=ids.length?'More than 500 distinct CVE IDs. Use a smaller file.':'No comparable CVE IDs.';
+     showCve.disabled=!ids.length;return;
+   }
+   const records=new Map(),wait=ms=>new Promise(done=>setTimeout(done,ms));
+   const attribution=' CVE records from the CVE Program (cve.org), CVE Program Terms of Use; SSVC from CISA. Local exposure unknown.';
+   cveCoverage.textContent='Reading kept CVE records…';
+   try{
+     let {missing}=await readCve(ids,records),asked=0;
+     // At most 200 downloads per click, 50 at a time; each round waits for the one background fetch to finish.
+     // A batch refused because another tab's fetch is running is kept and asked for again once that fetch ends.
+     let refusals=0;
+     while(missing.length&&asked<200){
+       if(revision!==cveRevision)return;
+       const batch=missing.slice(0,50);
+       cveCoverage.textContent=renderCve(records,ids,true)+' Fetching '+batch.length+' more from the CVE list…';
+       const started=await request('/api/knowledge',{action:'cve-fetch',ids:batch},knowledge.token);
+       const accepted=started?.accepted!==false;
+       if(accepted){missing=missing.slice(50);asked+=batch.length;}
+       else if(!started.busy||++refusals>3)break;
+       let state={busy:true};
+       for(let tries=0;tries<40&&state.busy;tries++){
+         await wait(1500);
+         if(revision!==cveRevision)return;
+         state=await readCve(batch,records);
+       }
+       if(state.busy)break;
+       if(!accepted)missing=missing.filter(id=>!records.has(id));
+     }
+     if(revision!==cveRevision)return;
+     const unread=ids.filter(id=>!records.has(id)).length;
+     cveCoverage.textContent=renderCve(records,ids,false)+(unread?' '+unread+' have no record yet (unpublished, unreachable or past the 200 per click limit).':'')+attribution;
+   }catch{
+     if(revision!==cveRevision)return;
+     for(const item of selection)item.cve.textContent='';
+     cveCoverage.textContent='CVE records could not be read or verified. Try again, or run megalodon cve lookup on this computer.';
+   }finally{
+     if(revision===cveRevision)showCve.disabled=false;
+   }
+ });
  function renderNotices(){
    const query=usnFilter.value.trim().toLowerCase();
    const matches=selection.filter(item=>item.search.includes(query));
@@ -405,6 +500,7 @@ KNOWLEDGE_JS = r'''
    el('ki-usn-readiness').textContent='No notice preview.';
    resetComparison();
    resetEpss();
+   resetCve();
    usnFilter.value='';
    usnFilter.disabled=true;
    usnList.replaceChildren();
@@ -452,8 +548,8 @@ KNOWLEDGE_JS = r'''
        const label=!previous.size?'First selection':!prior?'Only in this selection':
          changed?'Package rows changed':'Same package rows';
        card.append(node('strong',label));
-       const refs=noticeReferences(cves_ids,cves),result=node('p','','ki-kev-result'),epss=node('p','','ki-epss-result');
-       card.append(result,epss);
+       const refs=noticeReferences(cves_ids,cves),result=node('p','','ki-kev-result'),epss=node('p','','ki-epss-result'),cve=node('p','','ki-cve-result');
+       card.append(result,epss,cve);
        referenceDetails(card,refs,prior?.refs);
        function packageList(values){
          const list=node('ul');
@@ -466,12 +562,13 @@ KNOWLEDGE_JS = r'''
          details.append(node('summary','Previous selection'),packageList(prior.lines));
          card.append(details);
        }
-       return {id,day,order,lines,refs,result,epss,card,search:[id,...lines,...(refs.ids||[])].join('\n').toLowerCase()};
+       return {id,day,order,lines,refs,result,epss,cve,card,search:[id,...lines,...(refs.ids||[])].join('\n').toLowerCase()};
      });
      selection=cards;
      publisherTimeline?.ubuntu(cards);
      resetComparison();
      resetEpss();
+     resetCve();
      usnFilter.disabled=false;
      renderNotices();
      const total=cards.reduce((sum,item)=>sum+item.lines.length,0);

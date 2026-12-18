@@ -188,9 +188,10 @@ direct_ip_query_seconds = 3600       # 60 to 86400
 
 When enabled:
 
-* **Where names come from.** The HUD's TShark capture adds `dns.qry.name` and
-  `dns.flags.response`, and `megalodon run --source scapy` reads the query
-  name. Only *queries* count: responses echo the client's question, and rows
+* **Where names come from.** The HUD's TShark capture and the saved-capture
+  bridge (`python -m megalodon.offline.events --dns-names`) add
+  `dns.flags.response`, `dns.qry.name`, `dns.a` and `dns.aaaa`, and
+  `megalodon run --source scapy` reads the query name. Only *queries* count: responses echo the client's question, and rows
   with several questions are ambiguous, so neither yields a name. JSONL input
   may carry a `dns_query_name` field.
 * **Whole packets.** With names on, the HUD capture keeps whole packets
@@ -202,10 +203,25 @@ When enabled:
   inside that finding's evidence. A test checks the raw database bytes for
   routine lookups.
 * **`DGA_DOMAIN`** reuses the reviewed spelling scorer in `domain_signals.py`
-  (entropy, length, digit mixing, consonant runs, hexadecimal, stacked or
-  deep labels). It fires at its `review` level: two or more signals, and not
-  under a provider that generates names by design (CloudFront, Akamai,
-  Fastly, Azure, Google user content, reverse-lookup zones).
+  (entropy, length, digit mixing, consonant runs, rare letter pairs,
+  hexadecimal, stacked or deep labels). It fires at its `review` level: two or
+  more signals, and not under a provider that generates names by design
+  (CloudFront, Akamai, Fastly, Azure, Google user content, reverse-lookup
+  zones).
+  The **rare letter pairs** signal (`unlikely_letter_pairs`) scores the
+  longest letters-only run of a label of 8 or more letters with a letter-pair
+  (bigram) Markov model. The model is learned, with add-one smoothing, from the
+  labels of the bundled public suffix list (MPL 2.0, about 5,400 distinct words
+  of 4 or more letters), so no extra data ships. A label whose mean log2
+  probability per pair is below -5.0 bits carries the signal. Trained on half
+  of those words and scored on the other half, that threshold marked 0.7% of
+  real labels of 8 or more letters and 93% of random ones. With it, random
+  8 to 11 letter names reach `review` about 37% of the time (none did before,
+  since they rarely had two signals), and 12 to 20 letter names about 79%
+  (32% before). The suffix list is a stand-in for real site names: names in
+  languages it barely covers (Polish or Ukrainian place names, for example)
+  and brands like `duckduckgo` carry the signal too, which on its own only
+  makes a note. Dictionary-word generators are not caught.
 * **`DNS_TUNNEL_CHURN`** counts distinct subdomains per (host, registrable
   domain), the pattern used by iodine and dnscat2 and by DNS exfiltration.
   Boundaries use the [packaged Public Suffix List](public-suffix-boundaries.md),
@@ -249,9 +265,12 @@ When enabled:
   `DGA_DOMAIN` may fire beside it.
 * **`DIRECT_IP_CONNECT`** looks for a host that skips DNS. Implants often
   call a hard-coded address; ordinary software usually looks a name up first.
-  `megalodon run --source scapy` and JSONL input (`dns_answers`) report the
-  A and AAAA addresses in each DNS response (at most 32 per response, never
-  stored), and the detector remembers every address they named. After
+  `megalodon run --source scapy`, the HUD's TShark capture, saved captures
+  replayed with `python -m megalodon.offline.events --dns-names`, and JSONL
+  input (`dns_answers`) report the A and AAAA addresses in each DNS response
+  from port 53 (at most 32 per response, never stored), and the detector
+  remembers every address they named. Multicast DNS and LLMNR answers name
+  local hosts and are not read. After
   `direct_ip_learning_seconds` (an hour) from the first answer, a TCP
   connection start from an internal host to a public address no answer named
   is reported as LOW, once per host and address per cooldown. It stays quiet
@@ -263,8 +282,9 @@ When enabled:
   through DNS over HTTPS while the same host also uses plain DNS, peer-to-peer
   and game clients, VPNs, apps with built-in addresses, and answers cached
   before capture or learning began. Answers share `max_tracked_keys`, so an
-  address forgotten there reads as unnamed. The HUD's TShark capture does not
-  read answers yet, so the rule is quiet there.
+  address forgotten there reads as unnamed. With names on, a TShark row may
+  be up to 8 KiB, enough for several hundred addresses; a longer response row is
+  skipped and counted, so it never stops a capture or replay.
 * **Domain watchlist entries** (for example `evil.example`) match the name
   and every subdomain. A bare TLD is refused. `import-stix` converts
   `[domain-name:value = '…']` patterns too.

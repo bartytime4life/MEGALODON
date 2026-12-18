@@ -956,6 +956,25 @@ def test_reordered_capture_row_is_rejected_without_stopping_live_feed(manager):
     assert reader.ingestion_runs()[0]['processed_count']==2
 
 
+def test_dns_capture_skips_an_oversized_answer_row_and_keeps_running(manager):
+    # With DNS names on, a response row lists every address it carries. One longer than the
+    # bound is dropped and counted; without names the same row would stop the session.
+    from megalodon.offline.tshark import DNS_NAME_FIELDS, DNS_ROW_BYTES
+    settings=replace(manager.settings,threat=replace(manager.settings.threat,dns_names=True))
+    def dns_row(epoch,answers):
+        return field_row().replace('1788710400.123456',epoch)+'\t'+'\t'.join(('1','',answers,''))
+    huge=','.join(f'8.8.{i//250}.{i%250+1}' for i in range(DNS_ROW_BYTES//8))
+    rows=[dns_row('1788710400.1',huge),dns_row('1788710400.2','8.8.100.7'),field_row().replace('1788710400.123456','1788710400.3')+'\t'*len(DNS_NAME_FIELDS)]
+    def spawn(argv,**kwargs):
+        code='pass' if argv[0].endswith('dumpcap') else '\n'.join('print('+repr(row)+')' for row in rows)
+        return subprocess.Popen([sys.executable,'-c',code],**kwargs)
+    capture=ManagedCapture(settings,manager.home,popen=spawn)
+    capture.start('eth0');capture._thread.join(5)
+    value=capture.snapshot()
+    assert value['state']=='stopped',value
+    assert (value['received'],value['accepted'],value['skipped'])==(3,2,1)
+
+
 def test_stop_cancels_a_start_still_preparing_its_settings(manager,monkeypatch):
     from threading import Event
     waiting,release=Event(),Event()

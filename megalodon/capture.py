@@ -449,7 +449,8 @@ def iter_scapy(interface: str, *, dns_names: bool = False) -> Iterator[PacketEve
             query_length = None
             query_name = None
             answers = None
-            if dns_names and DNS in packet and packet[DNS].qr == 1:
+            # Only unicast DNS (port 53) answers count; multicast DNS and LLMNR name local hosts.
+            if dns_names and src_port == 53 and DNS in packet and packet[DNS].qr == 1:
                 answers = _scapy_dns_answers(packet[DNS])
             if DNS in packet and DNSQR in packet:
                 protocol = "DNS"

@@ -55,9 +55,9 @@ class DocumentationVisuals(unittest.TestCase):
     def test_coverage_render_does_not_promote_historical_assessment(self):
         data = visuals.validate()
         self.assertEqual(data["coverage_counts"], {"Has": 15, "Partial / held": 15, "Should have": 6})
-        # The 15 December edition reassessed the rows against its source commit:
+        # The 17 December edition reassessed the rows against its source commit:
         # only limit wording changed, so the counts above stay as they were.
-        self.assertEqual(data["coverage_assessed_on"], "2026-12-15")
+        self.assertEqual(data["coverage_assessed_on"], "2026-12-17")
         self.assertEqual(data["coverage_assessed_source"], data["source_basis"])
         self.assertFalse(data["benchmark_rerun"])
         self.assertEqual(data["benchmark_observed_on"], "2026-10-01")

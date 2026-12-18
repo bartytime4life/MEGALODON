@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 import time
 
-from ..models import PacketEvent
+from ..models import MAX_DNS_ANSWERS, PacketEvent
 from ..validation import ValidationError, parse_dns_name, parse_ip, parse_ja3, parse_ja4, parse_mac
 from .common import (Batch, Limits, OfflineError, ip, open_input,
                      require_unprivileged_linux, timestamp, uint, version)
@@ -25,7 +25,18 @@ FIELDS = ('frame.time_epoch', 'ip.src', 'ip.dst', 'ipv6.src', 'ipv6.dst',
           'udp.dstport', 'tcp.flags', 'frame.len')
 # Read only when the operator opts in ([threat_detection] dns_names). By
 # default no DNS name leaves the packet, and FIELDS never contains one.
-DNS_NAME_FIELDS = ('dns.flags.response', 'dns.qry.name')
+# The A and AAAA addresses in a response from port 53 feed DIRECT_IP_CONNECT;
+# they stay in memory like the names and are never stored.
+DNS_NAME_FIELDS = ('dns.flags.response', 'dns.qry.name', 'dns.a', 'dns.aaaa')
+# A row is one packet's fields. Without names it never needs 1 KiB. With names
+# a response lists every A and AAAA address (an EDNS answer of 4096 bytes holds
+# about 250 A records), so the bound is larger, and a longer row is skipped and
+# counted instead of stopping the capture.
+ROW_BYTES, DNS_ROW_BYTES = 1024, 8192
+
+
+def row_limit(dns_names: bool = False) -> int:
+    return DNS_ROW_BYTES if dns_names else ROW_BYTES
 
 
 # Read only when the operator opts in ([threat_detection] tls_fingerprints).
@@ -152,6 +163,29 @@ def _tls(values: dict[str, str]) -> tuple[str | None, str | None, str | None]:
         except ValidationError:
             out.append(None)
     return out[0], out[1], out[2]
+
+
+def _dns_answers(response: str, source_port: int | None, *values: str) -> tuple[str, ...] | None:
+    """A and AAAA addresses of one unicast DNS response, at most MAX_DNS_ANSWERS.
+
+    Only a single response from port 53 counts: multicast DNS and LLMNR answers
+    name local hosts and say nothing about whether this network's DNS is visible.
+    An address TShark printed oddly is skipped, never guessed.
+    """
+    if source_port != 53 or ',' in response or response not in {'1', 'True', 'true'}:
+        return None
+    found: list[str] = []
+    for value in values:
+        for text in value.split(',') if value else ():
+            try:
+                address = parse_ip(text)
+            except ValidationError:
+                continue
+            if address not in found:
+                found.append(address)
+            if len(found) == MAX_DNS_ANSWERS:
+                return tuple(found)
+    return tuple(found) or None
 
 
 def _dns_name(response: str, name: str) -> str | None:
@@ -289,7 +323,7 @@ def _bounded_run(argv: tuple[str, ...], *, env: dict[str, str], cwd: str, limits
 def parse_fields(row: str, *, dns_names: bool = False,
                  tls: tuple[str, ...] = (), lan: tuple[str, ...] = ()) -> PacketEvent | None:
     """Reject multi-valued/tunnel ambiguity, never silently take the first field."""
-    if len(row) > 1024 or any((ord(c) < 32 and c != '\t') or ord(c) > 126 for c in row):
+    if len(row) > row_limit(dns_names) or any((ord(c) < 32 and c != '\t') or ord(c) > 126 for c in row):
         raise OfflineError('INVALID_FIELD_ROW')
     columns = row.split('\t')
     if len(columns) != len(fields(dns_names, tls, lan)):
@@ -297,9 +331,11 @@ def parse_fields(row: str, *, dns_names: bool = False,
     optional = columns[len(FIELDS):]
     columns = columns[:len(FIELDS)]
     query_name = None
+    dns_values: list[str] = []
     if dns_names:
         query_name = _dns_name(*optional[:2])
-        optional = optional[2:]
+        dns_values = optional[:len(DNS_NAME_FIELDS)]
+        optional = optional[len(DNS_NAME_FIELDS):]
     ja3, ja4, sni = _tls(dict(zip(tls, optional, strict=False))) if tls else (None, None, None)
     lan_values = dict(zip(lan, optional[len(tls):], strict=True))
     if any(',' in value for value in columns):
@@ -343,6 +379,8 @@ def parse_fields(row: str, *, dns_names: bool = False,
     elif any((ts, td, us, ud, flags)):
         raise OfflineError('UNSUPPORTED_TRANSPORT')
     protocol = {6: 'TCP', 17: 'UDP', 1: 'ICMP', 58: 'ICMPV6'}.get(number, 'OTHER')
+    answers = (_dns_answers(dns_values[0], source_port, *dns_values[2:])
+               if dns_values and number in {6, 17} else None)
     dhcp_type = dhcp_server = None
     if number == 17 and 'dhcp.option.dhcp' in lan_values and {source_port, destination_port} <= {67, 68}:
         dhcp_type, dhcp_server = _dhcp(lan_values)
@@ -356,7 +394,7 @@ def parse_fields(row: str, *, dns_names: bool = False,
                        metadata={'source_adapter': ADAPTER},
                        # With names opted in, the core length rule sees queries too.
                        dns_query_length=len(query_name) if query_name else None,
-                       dns_query_name=query_name, tls_ja3=ja3, tls_ja4=ja4, tls_sni=sni,
+                       dns_query_name=query_name, dns_answers=answers, tls_ja3=ja3, tls_ja4=ja4, tls_sni=sni,
                        dhcp_message_type=dhcp_type, dhcp_server_id=dhcp_server,
                        nd_type=nd_type, nd_mac=nd_mac, nd_target=nd_target, ra_router_lifetime=ra_lifetime)
 
@@ -442,7 +480,9 @@ def replay(root: str, relative: str, limits: Limits = Limits(), *, dns_names: bo
         rows = raw.split(b'\n')[:-1] if raw else []
         records = []
         for row in rows:
-            if len(row) > min(1024, limits.line_bytes):
+            if len(row) > min(row_limit(bool(dns_names)), limits.line_bytes):
+                if dns_names:
+                    continue  # A response naming hundreds of addresses: counted as skipped.
                 raise OfflineError('FIELD_LINE_LIMIT')
             try:
                 event = parse_fields(row.decode('ascii'), dns_names=bool(dns_names), tls=tls, lan=lan)

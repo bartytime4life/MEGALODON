@@ -47,7 +47,9 @@ Each IP row also carries `name_review`, a separate list built by
 It records spelling signals only: varied characters in a label (Shannon
 entropy of at least 3.5 bits per character over 12 or more characters, measured
 on the longest hyphen-free segment), a label of 24 or more characters, digits
-mixed through a label, a run of six consonants, an all-hexadecimal label,
+mixed through a label, a run of six consonants, letter pairs that real domain
+names rarely use (a bigram model learned from the bundled public suffix list,
+on labels of 8 or more letters), an all-hexadecimal label,
 punycode, three or more labels of 10 or more characters, or a name with six or
 more labels or 100 or more characters. Two or more signals make a `review`
 record; one makes a `note`. Names under a small fixed list of provider suffixes

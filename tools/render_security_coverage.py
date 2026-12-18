@@ -20,7 +20,7 @@ SECONDARY = '#B0CCDF'
 
 
 # Source revision assessed by the documentation, independent of the rendering host.
-REVIEW = '15 DEC 2026  /  753ec1ab'
+REVIEW = '17 DEC 2026  /  4f368b5e'
 PAPER = '#061425'
 RULE = '#34506A'
 STATUS_STYLE = {
@@ -41,7 +41,7 @@ def canvas(title, subtitle, *, height, basis=REVIEW):
     draw.rectangle((0, 0, 1199, 10), fill='#4FF3CF')
     draw.text((44, 32), 'MEGALODON', font=font(21, bold=True), fill='#4FF3CF')
     draw.text((1154, 32), basis, font=font(20), fill=SECONDARY, anchor='ra')
-    stamp = ('Rendered 15 DEC 2026  /  Assessment dated above' if basis == REVIEW
+    stamp = ('Rendered 17 DEC 2026  /  Assessment dated above' if basis == REVIEW
              else 'Source illustration  /  No live telemetry')
     draw.text((1154, 59), stamp,
               font=font(14), fill=SECONDARY, anchor='ra')
@@ -108,7 +108,7 @@ def compact_coverage(rows):
             draw.rounded_rectangle((x - 61, y - 20, x + 61, y + 20), radius=5, fill=tint)
             draw.text((x, y), str(counts[status]), font=font(25, bold=True), fill=ink, anchor='mm')
     draw.text((24, 618), 'Each outcome counts once.', font=font(20), fill=SECONDARY)
-    draw.text((24, 654), 'Rendered and assessed 15 DEC 2026', font=font(15), fill=SECONDARY)
+    draw.text((24, 654), 'Rendered and assessed 17 DEC 2026', font=font(15), fill=SECONDARY)
     return image
 
 
@@ -122,7 +122,7 @@ def panel(draw, left, top, right, bottom, title, lines, *, tint, ink):
 def flow():
     image, draw = canvas('Follow a saved packet',
                          'Traffic and Findings can reopen the same recorded evidence.', height=665,
-                         basis='SOURCE 753ec1ab / 15 DEC 2026')
+                         basis='SOURCE 4f368b5e / 17 DEC 2026')
     panel(draw, 44, 210, 573, 406, 'Live network', (
         'Choose Inspect packets.',
         'Select a row. Read Evidence quality',

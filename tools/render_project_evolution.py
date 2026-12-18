@@ -18,8 +18,8 @@ ASSETS = ROOT / 'assets/docs'
 FONTS = Path('/usr/share/fonts/truetype/dejavu')
 
 # Source revision counted by the ledger, independent of the rendering host.
-REVIEW = '15 DEC 2026  /  753ec1ab'
-FIRST, LAST = date(2026, 9, 6), date(2026, 12, 15)
+REVIEW = '17 DEC 2026  /  4f368b5e'
+FIRST, LAST = date(2026, 9, 6), date(2026, 12, 17)
 PAPER, RULE = '#061425', '#34506A'
 INK, SECONDARY = '#F0F8FF', '#B0CCDF'
 BRAND, BAR, PARTIAL = '#4FF3CF', '#50E4C5', '#FFC272'
@@ -181,7 +181,7 @@ def verify_git(data):
     """Recount first-parent commits by author date in Central time."""
     stamps = subprocess.run(
         ('git', '-C', str(ROOT), 'log', '--first-parent', '--format=%ad', '--date=format-local:%Y-%m-%d',
-         '753ec1ab267e236783987399d96d53c2272b3d91'),
+         '4f368b5e55eac02da049a1a2930e9e554f62beb7'),
         check=True, capture_output=True, text=True, env={**os.environ, 'TZ': 'America/Chicago'}).stdout.split()
     days = [date.fromisoformat(stamp) for stamp in stamps]
     weeks = Counter(day - timedelta(days=day.weekday()) for day in days)

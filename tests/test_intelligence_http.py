@@ -252,3 +252,19 @@ def test_news_read_and_action_stay_inside_existing_authorization(local_api):
     assert status == 200 and json.loads(raw) == {'rows': [], 'token': provider.token}
     assert local_api.request('POST', '/api/knowledge', {'action':'news-check'})[0] == 200
     assert local_api.calls == ['news', {'action':'news-check'}]
+
+
+def test_cve_view_reads_only_a_closed_list_of_cve_ids(local_api):
+    asked = []
+    answer = dict(records=[dict(cve='CVE-2026-0001', state='PUBLISHED')], missing=['CVE-2026-12345678'], busy=False)
+    local_api.provider.cve_records = lambda ids: asked.append(ids) or answer
+    good = '/api/knowledge?view=cve&ids=CVE-2026-0001,CVE-2026-12345678'
+    assert local_api.request('GET', good, omit=['X-Megalodon-Check'])[0] == 403
+    for query in ('view=cve', 'view=cve&ids=', 'view=cve&ids=cve-2026-0001', 'view=cve&ids=CVE-2026-0001,CVE-2026-0001',
+                  'view=cve&ids=CVE-2026-0001&q=x', 'view=cve&ids=CVE-2026-0001%2C..%2Fx',
+                  'view=cve&ids=' + ','.join(f'CVE-2026-{1000 + i}' for i in range(51))):
+        assert local_api.request('GET', '/api/knowledge?' + query)[0] == 422, query
+    assert asked == []
+    status, raw = local_api.request('GET', good)
+    assert status == 200 and json.loads(raw) == answer
+    assert asked == [['CVE-2026-0001', 'CVE-2026-12345678']]

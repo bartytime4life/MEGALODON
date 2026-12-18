@@ -33,6 +33,8 @@ import urllib.request
 
 from .alerts import AlertConfigError, check_url, read_secret
 from .validation import ValidationError, parse_ja3
+from .warninglists import ACTIONS as WARNINGLIST_ACTIONS, DEFAULT as DEFAULT_WARNINGLISTS
+from .warninglists import check_names as check_warninglists
 from .watchlist import (MAX_INDICATORS, MAX_WATCHLIST_BYTES, _label, _read_private, parse_domain,
                         parse_indicator, parse_lines, render, watchlist_lines, write_private)
 
@@ -95,6 +97,9 @@ class FeedSettings:
     state_dir: str = DEFAULT_STATE
     stale_hours: int = 48
     sources: tuple[FeedSource, ...] = field(default_factory=tuple)
+    # MISP warninglists checked against feed indicators (megalodon/warninglists.py); applied only once kept.
+    warninglists: tuple[str, ...] = DEFAULT_WARNINGLISTS
+    warninglist_action: str = 'drop'
 
     def __post_init__(self):
         for name in ('output', 'base', 'state_dir'):
@@ -109,9 +114,16 @@ class FeedSettings:
         names = [s.name for s in self.sources]
         if len(set(names)) != len(names):
             raise FeedError('feed source names must be unique')
+        try:
+            object.__setattr__(self, 'warninglists', check_warninglists(self.warninglists))
+        except ValueError as exc:
+            raise FeedError(str(exc)) from None
+        if self.warninglist_action not in WARNINGLIST_ACTIONS:
+            raise FeedError('feeds.warninglist_action must be "drop" or "label"')
 
 
-SETTINGS = frozenset({'output', 'base', 'state_dir', 'stale_hours', 'source'})
+SETTINGS = frozenset({'output', 'base', 'state_dir', 'stale_hours', 'source', 'warninglists',
+                      'warninglist_action'})
 
 
 def parse_settings(raw):
@@ -134,7 +146,11 @@ def parse_settings(raw):
         if 'url' not in item or 'name' not in item:
             raise FeedError('each [[feeds.source]] needs a name and a url')
         sources.append(FeedSource(**item))
-    values = {k: raw[k] for k in ('output', 'base', 'state_dir', 'stale_hours') if k in raw}
+    values = {k: raw[k] for k in ('output', 'base', 'state_dir', 'stale_hours', 'warninglist_action') if k in raw}
+    if 'warninglists' in raw:
+        if type(raw['warninglists']) is not list:
+            raise FeedError('feeds.warninglists must be a list of warninglist names')
+        values['warninglists'] = tuple(raw['warninglists'])
     return FeedSettings(sources=tuple(sources), **values)
 
 
@@ -328,7 +344,7 @@ def _age_hours(stamp, now=None):
 
 # ---------------------------------------------------------------- refresh
 
-def refresh(settings, *, fetcher=fetch, only_if_older_minutes=None):
+def refresh(settings, *, fetcher=fetch, only_if_older_minutes=None, list_fetch=None):
     """Refresh every source, then rebuild the output watchlist. Returns a report."""
     if not settings.sources:
         raise FeedError('no [[feeds.source]] is configured')
@@ -385,6 +401,12 @@ def refresh(settings, *, fetcher=fetch, only_if_older_minutes=None):
         age = _age_hours(item.get('validated_at'))
         item['stale'] = age is None or age > settings.stale_hours
         report['sources'][source.name] = item
+    if settings.warninglists:
+        from . import warninglists
+        # Only lists the operator already fetched once are kept fresh here; nothing new is downloaded unasked.
+        lists = warninglists.update(settings.warninglists, settings.state_dir, fetch=list_fetch,
+                                    only_kept_older_than_days=warninglists.REFRESH_DAYS)['lists']
+        report['warninglists'] = {n: v['status'] for n, v in lists.items()}
     report['output'] = build_output(settings)
     return report
 
@@ -418,20 +440,35 @@ def build_output(settings):
         for indicator, label in parse_lines(watchlist_lines(text)):
             add(indicator, label)
         base = len(entries)
-    counts = {}
+    counts, guard = {}, None
+    if settings.warninglists:
+        from . import warninglists
+        guard, applied = warninglists.matcher(settings.warninglists, settings.state_dir)
+        applied.update(action=settings.warninglist_action, hits={}, by_feed={})
     for source in settings.sources:
         _, items = _read_state(state, source)
         before = len(entries)
         for indicator in items:
-            add(indicator, _label(f'feed:{source.name}'))
+            label = f'feed:{source.name}'
+            hit = guard.match(indicator) if guard else None
+            if hit:
+                applied['hits'][hit] = applied['hits'].get(hit, 0) + 1
+                applied['by_feed'][source.name] = applied['by_feed'].get(source.name, 0) + 1
+                if settings.warninglist_action == 'drop':
+                    continue
+                label += f' warninglist:{hit}'
+            add(indicator, _label(label))
         counts[source.name] = len(entries) - before
     output = Path(settings.output).expanduser()
     output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     text = render(entries, f'MEGALODON feeds watchlist, generated {_now()}; edit the base list, not this file')
     parse_lines(watchlist_lines(text))  # The output must load exactly as the service will read it.
     write_private(output, text, replace=True)
-    return dict(path=str(output), indicators=len(entries), from_base=base, from_feeds=counts,
-                dropped_over_limit=dropped)
+    result = dict(path=str(output), indicators=len(entries), from_base=base, from_feeds=counts,
+                  dropped_over_limit=dropped)
+    if settings.warninglists:
+        result['warninglists'] = applied
+    return result
 
 
 def status(settings):
@@ -445,4 +482,7 @@ def status(settings):
             checked_at=meta.get('checked_at') if meta else None,
             validated_at=meta.get('validated_at') if meta else None,
             stale=age is None or age > settings.stale_hours)
+    if settings.warninglists:
+        from . import warninglists
+        result['warninglists'] = warninglists.status(settings.warninglists, settings.state_dir)['lists']
     return result

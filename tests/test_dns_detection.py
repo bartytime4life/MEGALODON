@@ -86,20 +86,20 @@ def _row(extra=()):
 
 def test_tshark_reads_names_only_when_opted_in():
     assert "dns.qry.name" not in tshark.FIELDS and tshark.fields(False) == tshark.FIELDS
-    assert tshark.fields(True)[-2:] == ("dns.flags.response", "dns.qry.name")
+    assert tshark.fields(True)[-4:] == ("dns.flags.response", "dns.qry.name", "dns.a", "dns.aaaa")
     assert tshark.fixed_argv(7, tshark.Limits()).count("dns.qry.name") == 0
     _, decode = capture_commands("eth0")
     assert "dns.qry.name" not in decode
     _, decode = capture_commands("eth0", dns_names=True)
-    assert decode[-2:] == ["-e", "dns.qry.name"]
-    event = tshark.parse_fields(_row(("0", "Mail.Example.com")), dns_names=True)
+    assert decode[-6:] == ["-e", "dns.qry.name", "-e", "dns.a", "-e", "dns.aaaa"]
+    event = tshark.parse_fields(_row(("0", "Mail.Example.com", "", "")), dns_names=True)
     assert (event.dns_query_name, event.dns_query_length) == ("mail.example.com", 16)
     # Responses echo the client's question; multi-question rows are ambiguous.
-    assert tshark.parse_fields(_row(("1", "mail.example.com")), dns_names=True).dns_query_name is None
-    assert tshark.parse_fields(_row(("0", "a.example,b.example")), dns_names=True).dns_query_name is None
-    assert tshark.parse_fields(_row(("0", "bad..name")), dns_names=True).dns_query_name is None
+    assert tshark.parse_fields(_row(("1", "mail.example.com", "", "")), dns_names=True).dns_query_name is None
+    assert tshark.parse_fields(_row(("0", "a.example,b.example", "", "")), dns_names=True).dns_query_name is None
+    assert tshark.parse_fields(_row(("0", "bad..name", "", "")), dns_names=True).dns_query_name is None
     with pytest.raises(tshark.OfflineError):
-        tshark.parse_fields(_row(("0", "mail.example.com")))  # wrong column count when not opted in
+        tshark.parse_fields(_row(("0", "mail.example.com", "", "")))  # wrong column count when not opted in
 
 
 # ----------------------------------------------------------------- rules

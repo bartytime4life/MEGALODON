@@ -46,6 +46,12 @@ def read(handler, route):
                 handler._send_json({'error': 'No verified local EPSS edition. Run megalodon epss update or '
                                              'megalodon epss import FILE.'}, status=422)
                 return
+        elif route.path == '/api/knowledge' and set(query) == {'view', 'ids'} and query['view'] == ['cve']:
+            ids = query['ids'][0].split(',')
+            if (not 1 <= len(ids) <= 50 or len(set(ids)) != len(ids)
+                    or not all(re.fullmatch(r'CVE-[0-9]{4}-[0-9]{4,8}', i) for i in ids)):
+                raise ValueError('Invalid CVE query')
+            value = provider.cve_records(ids)
         elif route.path in {'/api/knowledge','/api/incidents'} and not query:value=provider.snapshot(include_token=True)
         elif route.path == '/api/intelligence' and route.query == 'view=stories':
             from .intel_stories import snapshot

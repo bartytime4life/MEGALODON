@@ -9,6 +9,7 @@ import base64
 import gzip
 import hashlib
 import io
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -23,8 +24,7 @@ if str(ROOT) not in sys.path:
 
 from megalodon import apk_review, crypto_inventory, domain_signals, epss, incident_atlas  # noqa: E402
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
-from megalodon import web_crash_review  # noqa: E402
-from megalodon import web_exposure  # noqa: E402
+from megalodon import cve_records, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
 
 from parser_fuzz import Target  # noqa: E402
 
@@ -270,6 +270,55 @@ def _har(data):
     web_exposure.review(web_exposure.read_har(_scratch('fuzz.har', data)), ['app.example.test'])
 
 
+def _warninglist_seeds():
+    return [json.dumps(dict(name='Synthetic resolvers', type='cidr', version=20261217,
+                            list=['192.0.2.53', '198.51.100.0/24', '2001:db8::53'])).encode(),
+            json.dumps(dict(name='Synthetic names', type='hostname', version=1,
+                            list=['example.test', '.cdn.example', '*.wild.example'])).encode()]
+
+
+def _warninglist(data):
+    parsed = warninglists.parse('public-dns-v4', data)
+    guard = warninglists.Matcher([parsed])
+    guard.match('host.example.test')
+    guard.match(ipaddress.ip_network('192.0.2.53/32'))
+
+
+def _cve_seeds():
+    record = {'dataType': 'CVE_RECORD', 'dataVersion': '5.2',
+              'cveMetadata': {'cveId': 'CVE-2026-0001', 'state': 'PUBLISHED', 'dateUpdated': '2026-12-17T00:00:00Z'},
+              'containers': {'cna': {'descriptions': [{'lang': 'en', 'value': 'Synthetic flaw.'}],
+                                     'problemTypes': [{'descriptions': [{'cweId': 'CWE-79'}]}],
+                                     'metrics': [{'cvssV3_1': {'baseScore': 6.1, 'baseSeverity': 'MEDIUM'}}],
+                                     'affected': [{'vendor': 'Example', 'product': 'demo',
+                                                   'versions': [{'version': '1.0', 'lessThan': '1.2',
+                                                                 'status': 'affected'}]}]},
+                             'adp': [{'providerMetadata': {'shortName': 'CISA-ADP'},
+                                      'metrics': [{'other': {'type': 'ssvc', 'content': {'options': [
+                                          {'Exploitation': 'poc'}, {'Automatable': 'no'},
+                                          {'Technical Impact': 'partial'}]}}}]}]}}
+    return [json.dumps(record).encode()]
+
+
+def _cve(data):
+    cve_records.summarize('CVE-2026-0001', data)
+
+
+def _trust_seeds():
+    return [b'-----BEGIN CERTIFICATE-----\n' + base64.encodebytes(_certificate_seeds()[0]) +
+            b'-----END CERTIFICATE-----\n', b'[http]\n\tsslVerify = false\nca_certificate = /tmp/x\n',
+            b'export SSL_CERT_FILE="/tmp/ca.pem"\nEnvironment="NODE_EXTRA_CA_CERTS=/x" GIT_SSL_NO_VERIFY=1\n']
+
+
+def _trust(data):
+    for der in trust_store.certificates(data):
+        trust_store.describe(der)
+    text = data.decode('utf-8', 'replace')
+    for tool in trust_store.TOOL_FILES:
+        trust_store.tool_settings(tool, text, '/fuzz')
+    trust_store.environment_settings(text, '/fuzz')
+
+
 def _crash_seeds():
     return [b'2026/12/17 06:00:01 [alert] 1200#1200: worker process 5001 exited on signal 11 (core dumped)\n'
             b'[Thu Dec 17 06:00:02.123456 2026] [core:notice] [pid 900:tid 1] AH00051: child pid 6001 exit signal '
@@ -299,6 +348,10 @@ TARGETS = {t.name: t for t in (
     Target('eurepoc-csv', incident_atlas.parse_eurepoc, (ValueError,), _eurepoc_seeds, 'A downloaded incident CSV.'),
     Target('web-crash-log', _crashes, (), _crash_seeds, 'What `megalodon web-crashes` reads.'),
     Target('har', _har, (web_exposure.ExposureError,), _har_seeds, 'What `megalodon web-exposure` catches.'),
+    Target('warninglist', _warninglist, (warninglists.WarninglistError,), _warninglist_seeds,
+           'A downloaded MISP warninglist and the matcher built from it.'),
+    Target('cve-record', _cve, (cve_records.CveError,), _cve_seeds, 'A downloaded CVE JSON 5 record.'),
+    Target('trust-files', _trust, (), _trust_seeds, 'Certificate bundles and tool settings `megalodon trust` reads.'),
     Target('domain-name', _names, (validation.ValidationError,), _names_seeds,
            'Names capture admits must pass the DGA and churn rules.'),
 )}
