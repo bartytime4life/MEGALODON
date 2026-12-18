@@ -650,9 +650,17 @@ DASHBOARD_CSS += r"""
 .traffic-facts div { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(3, 13, 19, .38); }
 .traffic-facts dt { color: var(--muted); font-size: .65rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .traffic-facts dd { margin: 5px 0 0; overflow-wrap: anywhere; font-size: .88rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-.protocol-mix { display: flex; flex-wrap: wrap; gap: 7px; padding: 0 18px 12px; }
-.protocol-pill { display: inline-flex; gap: 7px; align-items: center; padding: 6px 9px; border: 1px solid var(--line); border-radius: 999px; background: rgba(110, 216, 255, .045); color: #d9f5f7; font-size: .7rem; }
-.protocol-pill b { color: var(--aqua); font-variant-numeric: tabular-nums; }
+.protocol-mix { display: grid; gap: 10px; padding: 0 18px 12px; font-variant-numeric: tabular-nums; }
+.protocol-share { display: grid; grid-template-columns: 5rem minmax(0, 1fr) 4rem 12rem; align-items: center; gap: 10px; font-size: .8rem; }
+.protocol-share strong { overflow-wrap: anywhere; }
+.protocol-share progress { min-width: 0; appearance: none; }
+.protocol-share b { text-align: right; color: var(--aqua); }
+.protocol-share span { text-align: right; color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .protocol-share { grid-template-columns: auto minmax(0, 1fr) auto; gap: 5px 8px; }
+  .protocol-share progress { grid-area: 2 / 1 / 3 / -1; }
+  .protocol-share span { grid-area: 1 / 2; }
+}
 .traffic-boundary { margin: 0; padding: 9px 18px; border-top: 1px solid var(--line); color: var(--muted); background: rgba(3, 13, 19, .26); font-size: .66rem; line-height: 1.4; }
 .hud-start { display: grid; grid-template-columns: 1fr; align-content: start; margin: 0; padding: 16px; border-color: var(--line); border-radius: var(--radius); background: linear-gradient(145deg, rgba(15, 38, 50, .9), rgba(7, 22, 31, .9)); }
 .hud-start h2, .hud-start h3 { margin: 0; font-size: 1rem; }
@@ -1524,10 +1532,25 @@ function renderTraffic(traffic) {
     observed.textContent = formatRefreshTime(new Date(traffic.last_observed_at));
     byId('traffic-last').replaceChildren(observed);
   }
-  byId('protocol-mix').replaceChildren(...traffic.protocols.map(item => {
-    const pill = document.createElement('span'); pill.className = 'protocol-pill';
-    pill.append(textNode('span', item.protocol), textNode('b', `${formatNumber(item.events)} · ${formatBytes(item.bytes)}`)); return pill;
-  }));
+  const percent = new Intl.NumberFormat(undefined, {style: 'percent', maximumFractionDigits: 1});
+  const shares = traffic.protocols.map(item => {
+    const row = document.createElement('div');
+    row.className = 'protocol-share';
+    const bar = document.createElement('progress');
+    bar.max = traffic.sampled_events;
+    bar.value = item.events;
+    bar.setAttribute('aria-hidden', 'true');
+    const count = formatNumber(item.events);
+    row.append(
+      textNode('strong', item.protocol), bar,
+      textNode('b', percent.format(item.events / traffic.sampled_events)),
+      textNode('span', `${count} ${item.events === 1 ? 'record' : 'records'} · ${formatBytes(item.bytes)}`)
+    );
+    return row;
+  });
+  const mix = byId('protocol-mix');
+  mix.replaceChildren();
+  if (shares.length) mix.append(textNode('h3', 'Protocol mix · Share of records', 'eyebrow'), ...shares);
   byId('traffic-status').textContent = traffic.sampled_events
     ? `Showing the newest ${formatNumber(traffic.sampled_events)} stored metadata records in chronological bins.`
     : 'The audit store is connected, but no event metadata is recorded yet.';
