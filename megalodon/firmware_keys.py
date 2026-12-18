@@ -133,9 +133,11 @@ def rsa_private_key(data: bytes, at: int):
     return n, n.bit_length(), head[2]
 
 
-def ec_private_key(data: bytes, at: int):
-    """A SEC1 ECPrivateKey starting at `at`: (curve, public point or None, private scalar, end) or None."""
-    head = _tlv(data, at, len(data))
+def ec_private_key(data: bytes, at: int, curve=None, end=None):
+    """A SEC1 ECPrivateKey starting at `at`: (curve, public point or None, private scalar, end) or None.
+
+    `curve` is the named curve a PKCS #8 wrapper gave, for keys that do not repeat it inside."""
+    head = _tlv(data, at, len(data) if end is None else end)
     if head is None or head[0] != 0x30:
         return None
     version = _tlv(data, head[1], head[2])
@@ -144,7 +146,7 @@ def ec_private_key(data: bytes, at: int):
     scalar = _tlv(data, version[2], head[2])
     if scalar is None or scalar[0] != 0x04:
         return None
-    curve, point, rest = None, None, scalar[2]
+    outer, point, rest = curve, None, scalar[2]
     while rest < head[2]:
         item = _tlv(data, rest, head[2])
         if item is None:
@@ -152,12 +154,45 @@ def ec_private_key(data: bytes, at: int):
         inner = _tlv(data, item[1], item[2])
         if item[0] == 0xa0 and inner and inner[0] == 0x06:
             curve = _EC_OIDS.get(data[inner[1]:inner[2]])
+            if outer is not None and curve != outer:
+                return None
         elif item[0] == 0xa1 and inner and inner[0] == 0x03 and inner[2] - inner[1] > 1:
             point = data[inner[1] + 1:inner[2]]
         rest = item[2]
     if curve is None or scalar[2] - scalar[1] != curve[1]:
         return None
     return curve[0], point, data[scalar[1]:scalar[2]], head[2]
+
+
+_EC_PUBLIC_KEY = bytes.fromhex('2a8648ce3d0201')
+
+
+def pkcs8_ec_private_key(data: bytes, at: int):
+    """A PKCS #8 PrivateKeyInfo holding an EC key, starting at `at`; the curve is read from its
+    AlgorithmIdentifier. (curve, point or None, scalar, end) or None."""
+    head = _tlv(data, at, len(data))
+    if head is None or head[0] != 0x30:
+        return None
+    version = _tlv(data, head[1], head[2])
+    if version is None or version[0] != 0x02 or data[version[1]:version[2]] != b'\x00':
+        return None
+    algorithm = _tlv(data, version[2], head[2])
+    if algorithm is None or algorithm[0] != 0x30:
+        return None
+    kind = _tlv(data, algorithm[1], algorithm[2])
+    if kind is None or kind[0] != 0x06 or data[kind[1]:kind[2]] != _EC_PUBLIC_KEY:
+        return None
+    named = _tlv(data, kind[2], algorithm[2])
+    if named is None or named[0] != 0x06 or named[2] != algorithm[2]:
+        return None
+    curve = _EC_OIDS.get(data[named[1]:named[2]])
+    body = _tlv(data, algorithm[2], head[2])
+    if curve is None or body is None or body[0] != 0x04:
+        return None
+    key = ec_private_key(data, body[1], curve, body[2])
+    if key is None or key[3] != body[2]:
+        return None
+    return key[0], key[1], key[2], head[2]
 
 
 def openssh_private_key(blob: bytes):
@@ -181,8 +216,25 @@ def openssh_private_key(blob: bytes):
     if len(public) != size or len(public) < 4:
         return None
     name_size = int.from_bytes(public[:4], 'big')
-    kind = public[4:4 + name_size].decode('ascii', 'replace')
-    return kind, public, fields[0] != b'none'
+    kind_bytes = public[4:4 + name_size]
+    kind = kind_bytes.decode('ascii', 'replace')
+    # The private section must be there: a header and public key alone are not a private key.
+    at += 8 + size
+    if at + 4 > len(blob):
+        return None
+    size = int.from_bytes(blob[at:at + 4], 'big')
+    private = blob[at + 4:at + 4 + size]
+    if len(private) != size or size == 0 or size % 8:
+        return None
+    encrypted = fields[0] != b'none'
+    if not encrypted:
+        # Unencrypted: two equal check numbers, then the same key type as the public part, then its numbers.
+        if size < 12 or private[:4] != private[4:8]:
+            return None
+        inner = int.from_bytes(private[8:12], 'big')
+        if private[12:12 + inner] != kind_bytes or len(private) < 12 + inner + 4:
+            return None
+    return kind, public, encrypted
 
 
 # ------------------------------------------------------------------ keys in one layer
@@ -263,10 +315,12 @@ def keys_in(data: bytes, run_key: bytes, gaps: list[str], where: str) -> list[tu
         else:
             found[match.start()] = key
     tried = 0
-    for pattern in (b'\x02\x01\x00\x02', b'\x02\x01\x01\x04'):
+    spans = list(pem_spans)
+    # PKCS #8 (version 0 then an AlgorithmIdentifier) first, so the SEC1 key inside it is not tried alone.
+    for pattern in (b'\x02\x01\x00\x30', b'\x02\x01\x00\x02', b'\x02\x01\x01\x04'):
         at = data.find(pattern)
         while at != -1:
-            if any(start <= at < end for start, end in pem_spans):
+            if any(start <= at < end for start, end in spans):
                 at = data.find(pattern, at + 1)
                 continue
             tried += 1
@@ -278,7 +332,13 @@ def keys_in(data: bytes, run_key: bytes, gaps: list[str], where: str) -> list[tu
                 start = at - back
                 if start < 0 or start in found:
                     continue
-                if pattern[2] == 0:
+                if pattern[3] == 0x30:
+                    ec = pkcs8_ec_private_key(data, start)
+                    if ec:
+                        found[start] = _ec_key(ec[0], ec[1], ec[2], run_key)
+                        spans.append((start, ec[3]))
+                        break
+                elif pattern[2] == 0:
                     rsa = rsa_private_key(data, start)
                     if rsa:
                         found[start] = _rsa_key(rsa[0], rsa[1])
@@ -322,12 +382,20 @@ def _inflate(make, data: bytes, budget: _Budget, gaps, where):
 def _streams(data: bytes, budget, gaps, where):
     """Compressed streams in `data`, whole or embedded: (label, bytes)."""
     starts = []
+    allowance = MAX_EMBEDDED * 4      # each format has its own, so one cannot crowd out another
     for magic, label in ((_GZIP, 'gzip'), (_XZ, 'xz')):
-        at = data.find(magic)
-        while at != -1 and len(starts) < MAX_EMBEDDED * 4:
+        at, count = data.find(magic), 0
+        while at != -1:
+            if count >= allowance:
+                gaps.append(f'{where}: more than {allowance} possible {label} starts; the rest were not tried')
+                break
             starts.append((at, label))
+            count += 1
             at = data.find(magic, at + 1)
-    starts += [(match.start(), 'bzip2') for match in islice(_BZIP2.finditer(data), MAX_EMBEDDED * 4)]
+    bzip2 = list(islice(_BZIP2.finditer(data), allowance + 1))
+    if len(bzip2) > allowance:
+        gaps.append(f'{where}: more than {allowance} possible bzip2 starts; the rest were not tried')
+    starts += [(match.start(), 'bzip2') for match in bzip2[:allowance]]
     starts.sort()
     makers = {'gzip': lambda: zlib.decompressobj(31), 'xz': lzma.LZMADecompressor, 'bzip2': bz2.BZ2Decompressor}
     opened = 0
@@ -341,61 +409,104 @@ def _streams(data: bytes, budget, gaps, where):
             yield f'{label}@{at}', out
 
 
-def _members(data: bytes, budget, gaps, where):
-    """Regular files inside a zip or tar archive: (name, bytes)."""
+_EOCD = b'PK\x05\x06'
+
+
+def _zip_sources(data: bytes, gaps, where):
+    """The zip archives in `data`: one at its start, or ones found by their end record after a firmware prefix."""
     if data[:4] == b'PK\x03\x04':
-        try:
-            archive = zipfile.ZipFile(io.BytesIO(data))
-            infos = archive.infolist()
-        except (zipfile.BadZipFile, OSError, ValueError, EOFError):
+        return [data]
+    if b'PK\x03\x04' not in data:
+        return []
+    sources, at = [], data.rfind(_EOCD)
+    while at != -1:
+        if len(sources) >= MAX_EMBEDDED // 8:
+            gaps.append(f'{where}: more than {MAX_EMBEDDED // 8} zip end records; the rest were not opened')
+            break
+        if at + 22 <= len(data):
+            stop = at + 22 + int.from_bytes(data[at + 20:at + 22], 'little')
+            if stop <= len(data):
+                # ZipFile finds the end record at the end and works out where a prefixed archive starts.
+                sources.append(data if stop == len(data) else data[:stop])
+        at = data.rfind(_EOCD, 0, at)
+    return sources
+
+
+def _zip_members(source: bytes, budget, gaps, where):
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(source))
+        infos = archive.infolist()
+    except (zipfile.BadZipFile, OSError, ValueError, EOFError):
+        return
+    for count, info in enumerate(infos):
+        if count >= MAX_MEMBERS:
+            gaps.append(f'{where}: more than {MAX_MEMBERS} archive members; the rest were not read')
             return
-        for count, info in enumerate(infos):
+        if info.is_dir():
+            continue
+        if info.flag_bits & 0x1:
+            gaps.append(f'{where}: {info.filename} is encrypted and was not read')
+            continue
+        room = min(MAX_LAYER_BYTES, MAX_EXPANDED_BYTES - budget.expanded)
+        try:
+            with archive.open(info) as handle:
+                out = handle.read(room + 1)
+        except (zipfile.BadZipFile, OSError, ValueError, EOFError, NotImplementedError, zlib.error,
+                lzma.LZMAError, RuntimeError):
+            gaps.append(f'{where}: {info.filename} could not be read')
+            continue
+        if len(out) > room:
+            gaps.append(f'{where}: {info.filename} is larger than {room} bytes; its first {room} were read')
+            out = out[:room]
+        budget.expanded += len(out)
+        yield info.filename, out
+
+
+def _tar_members(data: bytes, budget, gaps, where):
+    try:
+        archive = tarfile.open(fileobj=io.BytesIO(data), mode='r:')
+    except (tarfile.TarError, OSError, ValueError, EOFError):
+        gaps.append(f'{where}: a tar archive could not be opened')
+        return
+    with archive:
+        members, count = iter(archive), 0
+        while True:
+            try:
+                member = next(members)
+            except StopIteration:
+                return
+            except (tarfile.TarError, OSError, ValueError, EOFError):
+                gaps.append(f'{where}: the tar archive is damaged after {count} members; the rest were not read')
+                return
             if count >= MAX_MEMBERS:
                 gaps.append(f'{where}: more than {MAX_MEMBERS} archive members; the rest were not read')
                 return
-            if info.is_dir():
-                continue
-            if info.flag_bits & 0x1:
-                gaps.append(f'{where}: {info.filename} is encrypted and was not read')
+            count += 1
+            if not member.isreg():
                 continue
             room = min(MAX_LAYER_BYTES, MAX_EXPANDED_BYTES - budget.expanded)
             try:
-                with archive.open(info) as handle:
-                    out = handle.read(room + 1)
-            except (zipfile.BadZipFile, OSError, ValueError, EOFError, NotImplementedError, zlib.error,
-                    lzma.LZMAError, RuntimeError):
-                gaps.append(f'{where}: {info.filename} could not be read')
+                handle = archive.extractfile(member)
+                out = handle.read(room + 1) if handle else b''
+            except (tarfile.TarError, OSError, ValueError, EOFError):
+                gaps.append(f'{where}: {member.name} could not be read')
                 continue
             if len(out) > room:
-                gaps.append(f'{where}: {info.filename} is larger than {room} bytes; its first {room} were read')
+                gaps.append(f'{where}: {member.name} is larger than {room} bytes; its first {room} were read')
                 out = out[:room]
             budget.expanded += len(out)
-            yield info.filename, out
+            yield member.name, out
+
+
+def _members(data: bytes, budget, gaps, where):
+    """Regular files inside a zip or tar archive: (name, bytes)."""
+    sources = _zip_sources(data, gaps, where)
+    if sources:
+        for source in sources:
+            yield from _zip_members(source, budget, gaps, where)
         return
     if len(data) > 262 and data[257:262] == b'ustar':
-        try:
-            archive = tarfile.open(fileobj=io.BytesIO(data), mode='r:')
-        except (tarfile.TarError, OSError, ValueError, EOFError):
-            return
-        with archive:
-            for count, member in enumerate(archive):
-                if count >= MAX_MEMBERS:
-                    gaps.append(f'{where}: more than {MAX_MEMBERS} archive members; the rest were not read')
-                    return
-                if not member.isreg():
-                    continue
-                room = min(MAX_LAYER_BYTES, MAX_EXPANDED_BYTES - budget.expanded)
-                try:
-                    handle = archive.extractfile(member)
-                    out = handle.read(room + 1) if handle else b''
-                except (tarfile.TarError, OSError, ValueError, EOFError):
-                    gaps.append(f'{where}: {member.name} could not be read')
-                    continue
-                if len(out) > room:
-                    gaps.append(f'{where}: {member.name} is larger than {room} bytes; its first {room} were read')
-                    out = out[:room]
-                budget.expanded += len(out)
-                yield member.name, out
+        yield from _tar_members(data, budget, gaps, where)
 
 
 def _walk(data: bytes, chain: tuple[str, ...], depth: int, budget, gaps, run_key, out):
@@ -403,7 +514,7 @@ def _walk(data: bytes, chain: tuple[str, ...], depth: int, budget, gaps, run_key
     for offset, key in keys_in(data, run_key, gaps, where):
         out.append((chain, offset, key))
     if depth >= MAX_DEPTH:
-        if data[:4] == b'PK\x03\x04' or data[:3] == _GZIP or data[:6] == _XZ or data[257:262] == b'ustar':
+        if b'PK\x03\x04' in data or data[:3] == _GZIP or data[:6] == _XZ or data[257:262] == b'ustar':
             gaps.append(f'{where}: nested deeper than {MAX_DEPTH} layers; not opened')
         return
     for name, inner in _members(data, budget, gaps, where):
@@ -414,12 +525,17 @@ def _walk(data: bytes, chain: tuple[str, ...], depth: int, budget, gaps, run_key
 
 # ------------------------------------------------------------------ files and findings
 
-def _files(paths) -> list[Path]:
+def _files(paths, gaps: list[str]) -> list[Path]:
     found: list[Path] = []
+
+    def unreadable(error: OSError):
+        # A folder that cannot be listed is part of the scan that was not done: say so.
+        gaps.append(f'{error.filename}: folder not listed ({error.strerror}); its files were not read')
+
     for raw in paths:
         path = Path(raw).expanduser()
         if path.is_dir():
-            for folder, dirs, names in os.walk(path, followlinks=False):
+            for folder, dirs, names in os.walk(path, followlinks=False, onerror=unreadable):
                 dirs.sort()
                 for name in sorted(names):
                     candidate = Path(folder) / name
@@ -463,7 +579,7 @@ def scan(paths) -> dict[str, object]:
     run_key = secrets.token_bytes(32)
     gaps: list[str] = []
     images, located = [], []
-    for path in _files(paths):
+    for path in _files(paths, gaps):
         data = _read(path, gaps)
         if data is None:
             continue

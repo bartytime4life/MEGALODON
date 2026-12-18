@@ -64,12 +64,30 @@ def _ssh_string(raw):
     return len(raw).to_bytes(4, "big") + raw
 
 
-def openssh(n, e=65537, cipher=b"none"):
-    public = _ssh_string(b"ssh-rsa") + _ssh_string(e.to_bytes(3, "big")) + _ssh_string(b"\x00" + n.to_bytes(
-        (n.bit_length() + 7) // 8, "big"))
+def openssh(n, e=65537, cipher=b"none", private=None):
+    modulus = _ssh_string(b"\x00" + n.to_bytes((n.bit_length() + 7) // 8, "big"))
+    public = _ssh_string(b"ssh-rsa") + _ssh_string(e.to_bytes(3, "big")) + modulus
+    if private is None and cipher == b"none":
+        # check numbers, key type, n, e, d, iqmp, p, q (stand-in numbers), comment, padding to 8
+        private = b"\x12\x34\x56\x78" * 2 + _ssh_string(b"ssh-rsa") + modulus + _ssh_string(b"\x01\x00\x01")
+        private += _ssh_string(b"\x05" * 32) * 4 + _ssh_string(b"lab")
+        private += bytes(range(1, 9 - len(private) % 8)) if len(private) % 8 else b""
+    elif private is None:
+        private = NOISE[:64]
     body = (fk._OPENSSH_MAGIC + _ssh_string(cipher) + _ssh_string(b"none" if cipher == b"none" else b"bcrypt")
-            + _ssh_string(b"") + (1).to_bytes(4, "big") + _ssh_string(public) + _ssh_string(b"\x00" * 64))
+            + _ssh_string(b"") + (1).to_bytes(4, "big") + _ssh_string(public)
+            + (_ssh_string(private) if private != b"missing" else b""))
     return pem(body, "OPENSSH PRIVATE KEY")
+
+
+def pkcs8_ec(seed=3):
+    """An EC key as OpenSSL writes PKCS #8: the curve only in the outer AlgorithmIdentifier."""
+    rng = random.Random(seed)
+    scalar = rng.getrandbits(256).to_bytes(32, "big")
+    point = b"\x00\x04" + rng.getrandbits(512).to_bytes(64, "big")
+    inner = _der(0x30, _int(1) + _der(0x04, scalar) + _der(0xa1, _der(0x03, point)))
+    algorithm = _der(0x30, _der(0x06, bytes.fromhex("2a8648ce3d0201")) + _der(0x06, bytes.fromhex("2a8648ce3d030107")))
+    return _der(0x30, _int(0) + algorithm + _der(0x04, inner))
 
 
 def _tar(members):
@@ -215,6 +233,75 @@ def test_an_encrypted_zip_member_is_a_gap_not_a_clean_result(tmp_path):
     data[central + 8] |= 0x1            # central directory flag
     (tmp_path / "locked.zip").write_bytes(bytes(data))
     assert any("encrypted and was not read" in gap for gap in fk.scan([tmp_path / "locked.zip"])["gaps"])
+
+
+def test_an_openssh_header_without_its_private_section_is_not_a_key(tmp_path):
+    _der_bytes, n = rsa_der(2048, seed=13)
+    (tmp_path / "header-only").write_bytes(openssh(n, private=b"missing"))
+    (tmp_path / "wrong-check").write_bytes(openssh(n, private=b"\x00\x00\x00\x01\x00\x00\x00\x02" * 2))
+    (tmp_path / "real").write_bytes(openssh(n))
+    report = fk.scan([tmp_path])
+    assert [f["file"].rsplit("/", 1)[1] for f in report["findings"]] == ["real"]
+    assert len(report["gaps"]) == 2 and all("was not a key this check can read" in gap for gap in report["gaps"])
+
+
+def test_a_pkcs8_ec_key_takes_its_curve_from_the_wrapper(tmp_path):
+    der = pkcs8_ec()
+    (tmp_path / "raw.bin").write_bytes(NOISE + der + NOISE)
+    (tmp_path / "key.pem").write_bytes(pem(der, "PRIVATE KEY"))
+    report = fk.scan([tmp_path])
+    found = [f for f in report["findings"] if f["rule_id"] == "FIRMWARE_PRIVATE_KEY"]
+    assert len(found) == 2 and {f["kind"] for f in found} == {"EC nistp256"}
+    assert {f["fingerprint_basis"] for f in found} == {"ec_public_point"}
+    assert ("FIRMWARE_KEY_REUSED", "CRITICAL") in rules(report) and report["gaps"] == []
+    assert all(len(f["locations"]) == 1 for f in found)
+
+
+def test_a_zip_after_a_firmware_header_is_opened(tmp_path):
+    der, _n = rsa_der(2048, seed=14)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("etc/key.pem", pem(der))
+    (tmp_path / "fw.bin").write_bytes(b"FWHDR\x01" + NOISE + buffer.getvalue())
+    (tmp_path / "fw-tail.bin").write_bytes(b"FWHDR\x01" + NOISE + buffer.getvalue() + NOISE)
+    report = fk.scan([tmp_path])
+    files = sorted(f["file"].rsplit("/", 1)[1] for f in report["findings"] if f["rule_id"] == "FIRMWARE_PRIVATE_KEY")
+    assert files == ["fw-tail.bin", "fw.bin"]
+    assert all("etc/key.pem" in f["locations"][0] for f in report["findings"] if f.get("file"))
+
+
+def test_a_truncated_tar_keeps_its_findings_and_reports_the_rest(tmp_path):
+    der, _n = rsa_der(2048, seed=15)
+    data = _tar([("a.pem", pem(der)), ("b.bin", NOISE * 4)])
+    second = data.index(b"b.bin")                              # the second member's header
+    (tmp_path / "cut.tar").write_bytes(data[:second + 512 + 100])  # its data cut short
+    (tmp_path / "other.bin").write_bytes(der)
+    report = fk.scan([tmp_path])
+    assert ("FIRMWARE_KEY_REUSED", "CRITICAL") in rules(report)
+    assert any("cut.tar" in gap and ("damaged" in gap or "could not be read" in gap) for gap in report["gaps"])
+
+
+def test_many_false_gzip_starts_do_not_hide_an_xz_stream(tmp_path):
+    der, _n = rsa_der(2048, seed=16)
+    image = fk._GZIP * (fk.MAX_EMBEDDED * 4 + 1) + NOISE + lzma.compress(pem(der))
+    (tmp_path / "img").write_bytes(image)
+    report = fk.scan([tmp_path / "img"])
+    assert ("FIRMWARE_PRIVATE_KEY", "HIGH") in rules(report)
+    assert any("possible gzip starts" in gap for gap in report["gaps"])
+
+
+def test_a_folder_that_cannot_be_listed_is_a_gap(tmp_path, monkeypatch):
+    (tmp_path / "ok.bin").write_bytes(NOISE)
+    real_walk = fk.os.walk
+
+    def walk(top, **kwargs):
+        kwargs["onerror"](PermissionError(13, "Permission denied", str(tmp_path / "locked")))
+        yield from real_walk(top, **{k: v for k, v in kwargs.items() if k != "onerror"})
+
+    monkeypatch.setattr(fk.os, "walk", walk)
+    report = fk.scan([tmp_path])
+    assert report["files"] == 1
+    assert any("locked: folder not listed (Permission denied)" in gap for gap in report["gaps"])
 
 
 def _exit(argv):

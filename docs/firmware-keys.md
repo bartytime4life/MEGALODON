@@ -35,13 +35,17 @@ one place, the innermost.
 
 * **Layers:** zip and tar archives, and gzip, bzip2 and xz streams, are
   opened whole or wherever they are embedded in an image, to a depth of
-  three.
+  three. A zip after a firmware header is found by its end record. A tar
+  that is cut short keeps what was read and lists the rest under `gaps`.
 * **Keys:** PEM blocks are decoded (PKCS #1, PKCS #8, SEC1 and OpenSSH).
   The bytes are also searched for DER keys directly, so a key stored raw in
-  a flash region is found as well as a key file.
+  a flash region is found as well as a key file. A PKCS #8 EC key takes its
+  curve from the outer algorithm field, as OpenSSL writes it.
 * **Confirmation:** an RSA key counts only when its two primes multiply to
   its modulus. An EC key counts when its curve is named and its private
-  scalar has that curve's length. Look-alikes, such as public keys, broken
+  scalar has that curve's length. An OpenSSH key counts only when its
+  private section is there; unencrypted, its two check numbers must match
+  and its key type must repeat the public one. Look-alikes, such as public keys, broken
   keys and random bytes, are not reported.
 * **Naming:** a key is named by a public fingerprint: SHA-256 of its RSA
   modulus or of its EC public point. So one key in DER, PEM and OpenSSH
@@ -52,8 +56,10 @@ one place, the innermost.
 
 Bounds are 512 MiB read per file, 256 MiB per unpacked layer, 1 GiB
 unpacked per file, 64 embedded streams per layer, 20,000 archive members
-and 20,000 possible DER key starts per layer. When a bound cuts a read
-short, it is listed under `gaps`.
+and 20,000 possible DER key starts per layer. Each compressed format has its
+own allowance of 256 possible starts, so false gzip headers cannot hide an
+xz stream. When a bound cuts a read short, or a folder cannot be listed, it
+is listed under `gaps`.
 
 ## What it cannot see
 
