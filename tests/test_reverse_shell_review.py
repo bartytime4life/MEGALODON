@@ -115,10 +115,17 @@ def test_reverse_shell_rows_render_in_the_hud(root):
     assert max(len(row["flags"]) for row in result["programs"]) == 3
     script = PROCESS_NETWORK_JS + """
 const input=JSON.parse(require('fs').readFileSync(0,'utf8'));
-function el(){const n={textContent:'',children:[],dataset:{},append(...x){this.children.push(...x);},replaceChildren(...x){this.children=x;}};return n;}
+function el(tag){
+  return {tag,textContent:'',children:[],dataset:{},attributes:{},
+    setAttribute(name,value){this.attributes[name]=String(value);},
+    append(...x){this.children.push(...x);},replaceChildren(...x){this.children=x;}};
+}
 const document={createElement:el};globalThis.document=document;
 if(!validProcessNetwork(input))throw Error('rejected');
 const panel=el();renderProcessNetwork(panel,input);
+const bars=panel.children.flatMap(row=>row.children).filter(n=>n.tag==='progress');
+require('node:assert/strict').deepEqual(bars.map(bar=>bar.attributes['aria-label']),
+  ['Connected sockets','Listening sockets','Other sockets']);
 const text=n=>n.textContent+' '+n.children.map(text).join(' ');process.stdout.write(text(panel));"""
     out = subprocess.run([shutil.which("node"), "-e", script], input=json.dumps(result),
                          capture_output=True, text=True, timeout=10)
