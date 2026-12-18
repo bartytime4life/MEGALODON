@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import ipaddress
 import json
+import math
 import os
 from pathlib import Path
 import pwd
@@ -38,6 +39,14 @@ MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 MAX_USERS = 4096
 MAX_PER_USER = 512
 MIN_LOGINS_FOR_HOURS = 20
+# Hours are on a clock face, so 23:50 sits next to 00:10. The baseline keeps a count per clock hour; a login is
+# weighed against them with a von Mises kernel (the circle's normal curve) spread over each hour it counts, so a login
+# at 07:58 by an account that logs in from 08:00 is not reported because it fell on the wrong side of a bin edge.
+# HOUR_KAPPA sets the kernel's width: one login an hour away still counts a quarter (exp(kappa*(cos(2pi/24)-1)) = 1/4).
+# A login is unusual when the kernel finds less than HOUR_SUPPORT logins' worth of weight around it.
+HOUR_KAPPA = math.log(4) / (1 - math.cos(2 * math.pi / 24))
+HOUR_SUPPORT = 1.0
+_HOUR_STEPS = 12  # each counted hour is spread over twelve five-minute points
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 # The programs that refuse a login, wherever the system keeps them: /usr/sbin/nologin on Debian, /sbin/nologin on
 # Fedora and Alpine, /usr/bin/nologin on Arch (its nobody, UID 65534, has it), a store path on NixOS.
@@ -452,6 +461,41 @@ def _finding(rule, event, detail):
                           if v is not None})
 
 
+def _clock(moment):
+    """The time of day in hours, 0 <= h < 24, to the second."""
+    return moment.hour + moment.minute / 60 + moment.second / 3600
+
+
+def hour_support(hours, moment):
+    """How many logins' worth of the baseline lie around `moment`'s time of day, on the clock face.
+
+    Each count in `hours` is spread evenly over its hour, and each part is weighed by the von Mises kernel
+    exp(kappa * (cos(angle) - 1)): 1 at the same minute, a quarter an hour away, under 1/200 two hours away. An hour with
+    logins always gives its own minutes more than half a login's weight; an empty hour next to a busy one gives
+    its edge minutes most of the neighbour's.
+    """
+    at = _clock(moment)
+    total = 0.0
+    for hour, count in enumerate(hours):
+        if not count:
+            continue
+        weight = 0.0
+        for step in range(_HOUR_STEPS):
+            angle = 2 * math.pi * (hour + (step + 0.5) / _HOUR_STEPS - at) / 24
+            weight += math.exp(HOUR_KAPPA * (math.cos(angle) - 1))
+        total += count * weight / _HOUR_STEPS
+    return total
+
+
+def _nearest_hour(hours, moment):
+    """The counted clock hour nearest `moment` around the clock face, or None when none is counted."""
+    at = _clock(moment)
+    counted = [hour for hour, count in enumerate(hours) if count]
+    if not counted:
+        return None
+    return min(counted, key=lambda hour: (min((at - hour - 0.5) % 24, (hour + 0.5 - at) % 24), hour))
+
+
 def judge(baseline, event):
     """Findings for one event against the baseline (the event is then learned, so it is reported once)."""
     found, user = [], event['user']
@@ -482,9 +526,13 @@ def judge(baseline, event):
         elif event.get('method') and entry['methods'] and event['method'] not in entry['methods']:
             found.append(_finding('LOGIN_NEW_METHOD', event, f'{user} logged in by {event["method"]}; it always used '
                                                              f'{", ".join(entry["methods"])}'))
-        if entry['logins'] >= MIN_LOGINS_FOR_HOURS and entry['hours'][event['when'].hour] == 0:
-            found.append(_finding('LOGIN_UNUSUAL_HOUR', event, f'{user} logged in at {event["when"]:%H}:00, an hour '
-                                                               'it never logs in'))
+        if (entry['logins'] >= MIN_LOGINS_FOR_HOURS and entry['hours'][event['when'].hour] == 0
+                and hour_support(entry['hours'], event['when']) < HOUR_SUPPORT):
+            nearest = _nearest_hour(entry['hours'], event['when'])
+            found.append(_finding('LOGIN_UNUSUAL_HOUR', event,
+                                  f'{user} logged in at {event["when"]:%H:%M}, an hour it never logs in'
+                                  + (f'; its nearest usual hour is {nearest:02d}:00-{nearest:02d}:59'
+                                     if nearest is not None else '')))
     elif event['kind'] == 'sudo':
         # A line whose folder or command holds a USER= field can be read as more than one user: each is weighed.
         targets = baseline['sudo'].get(user)

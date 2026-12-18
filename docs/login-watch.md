@@ -74,9 +74,22 @@ read and reported without the interface, as connections and blocks name it.
 | `LOGIN_NEW_ACCOUNT` | HIGH | An account that never logged in did |
 | `SUDO_FIRST_USE` | HIGH | An account that never used `sudo` ran a command as another user |
 | `LOGIN_NEW_METHOD` | MEDIUM | An account logged in a way it never has, such as by password when it always used a key |
-| `LOGIN_UNUSUAL_HOUR` | MEDIUM | An account with at least 20 recorded logins logged in at an hour it never logs in |
+| `LOGIN_UNUSUAL_HOUR` | MEDIUM | An account with at least 20 recorded logins logged in at an hour it never logs in, away from the edge of the hours it does (see below) |
 | `SUDO_NEW_TARGET` | MEDIUM | An account used `sudo` as a user it never did before |
 | `SU_NEW` | MEDIUM | An account switched to another user with `su` for the first time |
+
+The baseline keeps a count of logins for each clock hour. A login in an
+hour with no count is reported only when it is also clear of the hours
+around it. Hours sit on a clock face, so 23:50 is next to 00:10, and each
+counted hour is weighed against the login's own minute with a von Mises
+kernel, the circle's bell curve. One login an hour away counts a quarter,
+and two hours away it counts under 1/200. When the weight around the
+minute is less than one login, the login is reported. So an account that
+logs in from 09:00 is not reported at 08:57 or 08:40, as the old hour-bin
+rule did, but it still is at 07:30 or 03:05. An hour with any login in the
+baseline is never reported, so the rule reports a subset of what the
+hour-bin rule reported. The finding names the nearest hour the account
+does log in.
 
 `UID_MIN` is read from `/etc/login.defs` as useradd reads it. The last
 `UID_MIN` line wins, and its value may be decimal, hex (`0x7D0`) or octal
