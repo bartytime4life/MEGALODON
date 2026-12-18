@@ -1,0 +1,303 @@
+"""Propose a count threshold from the tail of normal traffic (peaks over threshold), and never adopt it.
+
+This is the "propose" half of the threshold contract in docs/lab-scenarios.md ("Adopting a threshold"): a value
+tuned on one corpus is only a proposal, its evidence must come from a different held-out corpus, and only the owner
+changes a setting. Nothing here writes a setting.
+
+For one count rule, every case labelled negative for it is read as normal traffic. The rule's own count (distinct
+ports, or bytes sent) is measured over the rule's own sliding window, and the peak of each key in each window-long
+block is one sample. Extreme value theory says the part of such samples above a high level follows a generalized
+Pareto distribution (Pickands-Balkema-de Haan). Its scale and shape are fitted by probability-weighted moments
+(Hosking and Wallis, 1987), which need no optimizer and stay stable on a few dozen points. The proposal is the
+smallest setting whose expected false alerts on this traffic stay within the target rate, read off that fitted tail.
+
+When fewer than MIN_EXCEEDANCES samples lie above the level, no tail is fitted and no value is proposed: the report
+gives the largest count seen instead. With a held-out corpus, both the current and the proposed value are replayed
+through the real detectors on it, and the two receipts' counts for the rule are returned side by side.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+import hashlib
+import math
+
+from . import accuracy_receipt as ar
+from .capture import _jsonl_event
+from .config import DetectionSettings
+from .threat_detector import ThreatDetectionSettings, _port_probe, is_internal, is_public
+from .validation import ValidationError
+
+SCHEMA = "megalodon-threshold-proposal-v1"
+_US = 1_000_000
+_MIB = 1024 * 1024
+LEVEL_QUANTILE = 0.90       # the tail starts above this share of the samples
+MIN_EXCEEDANCES = 20        # fewer points above the level than this fit no tail
+MAX_SHAPE = 0.5             # probability-weighted moments are unreliable for heavier tails
+DEFAULT_DAYS_PER_ALERT = 30
+
+
+def _core_probe(event) -> bool:
+    # Detector.analyze counts TCP to a port without ACK or RST toward PORT_SCAN, from one source to any host.
+    return event.protocol == "TCP" and event.dst_port is not None and not event.tcp_flags.intersection({"ACK", "RST"})
+
+
+def _upload(event) -> bool:
+    return event.byte_count > 0 and is_internal(str(event.src_ip)) and is_public(str(event.dst_ip))
+
+
+# rule -> (settings class, setting name, window setting name, unit of the setting in counted units, measure)
+RULES = {
+    "PORT_SCAN": (DetectionSettings, "port_scan_distinct_ports", "port_scan_window_seconds", 1, "ports"),
+    "SLOW_SCAN": (ThreatDetectionSettings, "slow_scan_distinct_ports", "slow_scan_window_seconds", 1, "ports"),
+    "DATA_EXFILTRATION": (ThreatDetectionSettings, "exfiltration_threshold_mib", "exfiltration_window_seconds",
+                          _MIB, "bytes"),
+}
+
+
+class ThresholdProposalError(ValueError):
+    pass
+
+
+def _fail(code: str):
+    raise ThresholdProposalError(code)
+
+
+def _key(rule, event):
+    if rule == "PORT_SCAN":
+        return (str(event.src_ip),) if _core_probe(event) else None
+    if rule == "SLOW_SCAN":
+        src, dst = str(event.src_ip), str(event.dst_ip)
+        return (src, dst) if src != dst and _port_probe(event) else None
+    return (str(event.src_ip), str(event.dst_ip)) if _upload(event) else None
+
+
+def _peaks(rule: str, events: list, window_seconds: int) -> list[int]:
+    """The rule's count over its sliding window, peaked per key per window-long block of time."""
+    streams = defaultdict(list)
+    for event in events:
+        key = _key(rule, event)
+        if key is not None:
+            streams[key].append(event)
+    width = window_seconds * _US
+    peaks: list[int] = []
+    for stream in streams.values():
+        stream.sort(key=lambda event: event.observed_at)
+        blocks: dict[int, int] = {}
+        if RULES[rule][4] == "ports":
+            seen: dict[int, int] = {}      # port -> last time, oldest first
+            for event in stream:
+                now = int(event.observed_at.timestamp() * _US)
+                seen.pop(event.dst_port, None)
+                seen[event.dst_port] = now
+                for port in [port for port, moment in seen.items() if moment < now - width]:
+                    del seen[port]
+                block = now // width
+                blocks[block] = max(blocks.get(block, 0), len(seen))
+        else:
+            # As _exfiltration does: per-second buckets, the window's seconds counted inclusively.
+            buckets: list[list[int]] = []
+            total = 0
+            for event in stream:
+                second = int(event.observed_at.timestamp())
+                if buckets and buckets[-1][0] >= second:
+                    buckets[-1][1] += event.byte_count
+                else:
+                    buckets.append([second, event.byte_count])
+                total += event.byte_count
+                cutoff = buckets[-1][0] - window_seconds + 1
+                while buckets and buckets[0][0] < cutoff:
+                    total -= buckets.pop(0)[1]
+                block = second // window_seconds
+                blocks[block] = max(blocks.get(block, 0), total)
+        peaks.extend(blocks.values())
+    return peaks
+
+
+def fit_tail(samples: list[float], level_quantile: float = LEVEL_QUANTILE) -> dict[str, object]:
+    """Peaks over threshold: the level, and a generalized Pareto fit to what lies above it.
+
+    The exceedances y = x - level are fitted by probability-weighted moments: with a0 their mean and
+    a1 = mean of y_(i) * (k - i) / (k - 1) over the ascending order statistics (i = 1..k), the shape is
+    xi = 2 - a0 / (a0 - 2 a1) and the scale sigma = 2 a0 a1 / (a0 - 2 a1). Exponential data gives xi = 0.
+    """
+    ordered = sorted(samples)
+    n = len(ordered)
+    if n == 0:
+        return {"method": "no_samples", "samples": 0}
+    level = ordered[min(n - 1, int(math.floor(level_quantile * n)))]
+    over = [value - level for value in ordered if value > level]
+    k = len(over)
+    base = {"samples": n, "level": level, "exceedances": k, "largest": ordered[-1]}
+    if k < MIN_EXCEEDANCES:
+        return {"method": "insufficient_tail", **base}
+    a0 = sum(over) / k
+    a1 = sum(value * (k - i) / (k - 1) for i, value in enumerate(over, start=1)) / k
+    denominator = a0 - 2 * a1
+    if denominator <= 0:
+        return {"method": "tail_too_heavy", **base}
+    shape = 2 - a0 / denominator
+    scale = 2 * a0 * a1 / denominator
+    if scale <= 0 or shape >= MAX_SHAPE:
+        return {"method": "tail_too_heavy", **base, "shape": round(shape, 6)}
+    return {"method": "generalized_pareto_pwm", **base, "shape": round(shape, 6), "scale": round(scale, 6)}
+
+
+def return_level(fit: dict[str, object], probability: float, ordered: list[float]) -> float | None:
+    """The count a sample exceeds with the given probability, from the fitted tail or, inside the body, the data."""
+    n = len(ordered)
+    if fit.get("method") != "generalized_pareto_pwm" or probability <= 0:
+        return None
+    tail_share = fit["exceedances"] / n
+    if probability >= tail_share:
+        # Inside the observed body: the empirical quantile is the better estimate.
+        return float(ordered[min(n - 1, int(math.ceil((1 - probability) * n)) - 1)])
+    shape, scale, level = fit["shape"], fit["scale"], fit["level"]
+    ratio = tail_share / probability
+    if abs(shape) < 1e-9:
+        return level + scale * math.log(ratio)
+    return level + scale / shape * (ratio ** shape - 1)
+
+
+def _corpus(corpus, bundled):
+    root, kind = ar._corpus_root(corpus, bundled)
+    raw = ar._read_limited(root.joinpath("manifest.json"), ar.MAX_MANIFEST_BYTES, "MANIFEST_UNREADABLE")
+    return root, kind, raw, ar.parse_manifest(raw)
+
+
+def _events(root, case) -> tuple[list, float]:
+    data = ar._read_case(root, case["file"])
+    if hashlib.sha256(data).hexdigest() != case["sha256"]:
+        _fail("CASE_DIGEST_MISMATCH")
+    events = []
+    for line in data.split(b"\n"):
+        if not line or len(line) > ar.MAX_LINE_BYTES:
+            continue
+        try:
+            events.append(_jsonl_event(line.decode("utf-8")))
+        except (KeyError, TypeError, OverflowError, ValidationError, UnicodeDecodeError, ValueError):
+            continue    # refused rows are refused by the detector too; the receipt counts them
+    if not events:
+        return events, 0.0
+    times = [event.observed_at.timestamp() for event in events]
+    return events, max(times) - min(times)
+
+
+def _settings(manifest, settings_class):
+    if settings_class is DetectionSettings:
+        return manifest["detector_profile"]
+    return manifest.get("threat_profile") or ThreatDetectionSettings()
+
+
+def propose(rule: str, *, corpus=None, bundled: str | None = None, days_per_alert: float = DEFAULT_DAYS_PER_ALERT,
+            held_out=None, held_out_bundled: str | None = None, source_commit: str | None = None,
+            source_tree: str | None = None) -> dict[str, object]:
+    """A proposal for one rule's threshold from one corpus; optionally its replay on a held-out corpus."""
+    if rule not in RULES:
+        _fail("RULE_NOT_SUPPORTED")
+    if not (isinstance(days_per_alert, (int, float)) and 0 < days_per_alert <= 3650):
+        _fail("INVALID_TARGET")
+    settings_class, setting, window_setting, unit, measure = RULES[rule]
+    root, kind, raw, manifest = _corpus(corpus, bundled)
+    current_settings = _settings(manifest, settings_class)
+    current = getattr(current_settings, setting)
+    window = getattr(current_settings, window_setting)
+    samples: list[int] = []
+    negatives = 0
+    span_seconds = 0.0
+    for case in manifest["cases"]:
+        if case["labels"].get(rule) != "negative":
+            continue
+        negatives += 1
+        events, span = _events(root, case)
+        # A case shorter than one window still exposes one window of traffic.
+        span_seconds += max(span, float(window))
+        samples.extend(_peaks(rule, events, window))
+    days = span_seconds / 86400
+    ordered = sorted(samples)
+    fit = fit_tail(ordered)
+    result: dict[str, object] = {
+        "schema": SCHEMA,
+        "status": "proposal_only",
+        "rule": rule,
+        "setting": setting,
+        "setting_unit": "MiB" if unit == _MIB else "distinct ports",
+        "current_value": current,
+        "window_seconds": window,
+        "tuning_corpus": {
+            "corpus_id": manifest["corpus_id"], "kind": kind, "origin": manifest["origin"],
+            "manifest_sha256": hashlib.sha256(raw).hexdigest(), "negative_cases": negatives,
+            "exposure_days": round(days, 6),
+        },
+        "sample": f"peak {measure} per key in each {window}s block, from cases labelled negative for {rule}",
+        "tail": fit,
+        "target": {"days_per_false_alert": days_per_alert},
+        "proposed_value": None,
+        "network_access_performed": False,
+        "settings_changed": False,
+        "adoption": "Not adopted. The contract in docs/lab-scenarios.md (Adopting a threshold) needs a held-out "
+                    "corpus with a different digest, its receipt, and one recorded owner action naming the rule, "
+                    "the old and new values and both corpus digests.",
+    }
+    if samples and days > 0 and fit["method"] == "generalized_pareto_pwm":
+        per_day = len(samples) / days
+        probability = (1 / days_per_alert) / per_day
+        level = return_level(fit, probability, ordered)
+        result["target"].update(samples_per_day=round(per_day, 6), exceedance_probability=round(probability, 9))
+        if level is not None:
+            result["return_level"] = round(level, 3)
+            if probability * len(samples) < 1 and level < ordered[-1]:
+                # The target allows less than one such alert in this whole corpus, yet the normal traffic already
+                # reached a higher count: a bounded fit (common with ties among small whole counts) has put its end
+                # point below the data. The proposal never sits below a count normal traffic was seen to reach.
+                level = float(ordered[-1])
+                result["floored_at_largest_seen"] = True
+            # The rule fires at count >= setting * unit: the smallest setting strictly above the return level.
+            proposed = math.floor(level / unit) + 1
+            low, high = _bounds(settings_class, setting)
+            result["proposed_value"] = min(max(proposed, low), high)
+            result["direction"] = ("raise" if result["proposed_value"] > current
+                                   else "lower" if result["proposed_value"] < current else "keep")
+    else:
+        result["note"] = ("No proposal: the tail could not be fitted here "
+                          f"({fit['method']}). Largest count seen: {fit.get('largest', 'none')}. A proposal needs at least "
+                          f"{MIN_EXCEEDANCES} samples above the {int(LEVEL_QUANTILE * 100)}th percentile.")
+    if held_out is not None or held_out_bundled is not None:
+        result["held_out"] = _held_out(rule, result, held_out, held_out_bundled, source_commit, source_tree)
+    return result
+
+
+def _bounds(settings_class, setting):
+    if settings_class is DetectionSettings:
+        return 1, 10_000_000
+    limits = {"slow_scan_distinct_ports": (2, 4096), "exfiltration_threshold_mib": (1, 65536)}
+    return limits[setting]
+
+
+def _held_out(rule, result, corpus, bundled, source_commit, source_tree):
+    if not source_commit or not source_tree:
+        _fail("SOURCE_IDENTITY_REQUIRED")
+    _root, _kind, raw, _manifest = _corpus(corpus, bundled)
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest == result["tuning_corpus"]["manifest_sha256"]:
+        # Contract rule 1: a value tuned on a corpus always looks good on that corpus.
+        _fail("HELD_OUT_IS_TUNING_CORPUS")
+    if result["proposed_value"] is None:
+        return {"manifest_sha256": digest, "status": "not_replayed", "reason": "no proposed value"}
+    setting = result["setting"]
+    rows = {}
+    for name, value in (("current", result["current_value"]), ("proposed", result["proposed_value"])):
+        try:
+            receipt = ar.build_receipt(source_commit=source_commit, source_tree=source_tree, corpus=corpus,
+                                       bundled=bundled, settings_overrides={setting: value})
+        except ar.AccuracyReceiptError as exc:
+            _fail(str(exc))
+        matrix = receipt["results"]["rules"].get(rule)
+        rows[name] = {"value": value, "results_sha256": receipt["results_sha256"],
+                      **({"matrix": matrix["matrix"], "cases_misclassified": matrix["cases_misclassified"]}
+                         if matrix else {"status": "rule_not_scored_on_held_out_corpus"})}
+    return {"corpus_id": _manifest["corpus_id"], "manifest_sha256": digest, "status": "replayed", **rows,
+            "basis": "Both values replayed through the real detectors on the held-out corpus only."}
+
+
+SUPPORTED = tuple(RULES)

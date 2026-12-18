@@ -155,6 +155,12 @@ stream, trailing data or an expansion past 8 MiB is refused with `CASE_UNREADABL
 repository. `tools/build_labelled_corpus.py` and `tools/build_slow_corpus.py` show complete
 examples and rebuild the bundled corpora deterministically (`--check` verifies them).
 
+A threshold proposal checked on a held-out corpus
+([Adopting a threshold](lab-scenarios.md#adopting-a-threshold)) replays it with one setting
+replaced. That receipt names the replacement under `settings_overrides`, and a receipt without one
+is byte-for-byte what it was. An unknown, negative or non-integer replacement is refused with
+`INVALID_SETTINGS_OVERRIDE`.
+
 ## What remains open for DE-06
 
 * A representative, owner-authorized corpus with its population written down, labelled

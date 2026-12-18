@@ -111,7 +111,7 @@ python tools/lab_capture_case.py runs/scan-1s run.pcap lab.json ~/lab-corpus \
 
 ## Adopting a threshold
 
-**Status: contract only; no tool adopts thresholds yet.** A sweep shows where
+**Status: proposals only; no tool adopts thresholds.** A sweep shows where
 a rule starts to fire. It must not also be the evidence that a new threshold
 is right, because a value tuned on a corpus always looks good on that corpus.
 The rules below follow the self-improvement contract in ARTEX's `RSI.md`
@@ -132,6 +132,37 @@ decides.
    repeated actions.
 5. **Rollback is one step.** The previous value and its receipt are kept so
    the change can be undone without a new sweep.
+
+### Proposing a value from normal traffic
+
+`megalodon-evaluate threshold-propose` is the "propose" step for three count
+rules: `PORT_SCAN`, `SLOW_SCAN` and `DATA_EXFILTRATION`. It reads the cases
+a corpus labels negative for the rule as normal traffic. It measures the
+rule's own count (distinct ports, or bytes sent) over the rule's own window,
+and takes the peak of each key in each window-long block as one sample.
+
+Above the 90th percentile of those samples, it fits a generalized Pareto
+tail by probability-weighted moments. This is the peaks-over-threshold method
+of extreme value theory. The proposal is the smallest setting whose expected
+false alerts stay under the target, one per 30 days of such traffic unless
+`--days-per-alert` says otherwise. When the target allows less than one alert
+in the whole corpus, the proposal never sits below the largest count the
+normal traffic reached. With fewer than 20 samples above the 90th percentile,
+nothing is proposed, and the report gives the largest count seen. That is the
+case for both bundled synthetic corpora, which hold a handful of edge cases,
+not weeks of normal traffic.
+
+```bash
+megalodon-evaluate threshold-propose --rule SLOW_SCAN --corpus ~/normal-traffic \
+  --held-out ~/held-out-corpus --source-commit COMMIT --source-tree TREE
+```
+
+With `--held-out`, the current and the proposed value are both replayed
+through the real detectors on the second corpus. The report gives each
+value's matrix and receipt digest. A held-out corpus whose manifest digest
+equals the tuning corpus's is refused (`HELD_OUT_IS_TUNING_CORPUS`). The
+report says `settings_changed: false`, and nothing writes a setting.
+Adoption stays rule 3 above: one recorded owner action.
 
 ## Limits and next steps
 
