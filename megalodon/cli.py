@@ -648,6 +648,12 @@ def build_parser() -> argparse.ArgumentParser:
     command = apk_sub.add_parser("check", help="report risky settings in each APK (exit 1 on findings)")
     command.add_argument("files", nargs="+", type=Path, metavar="FILE.apk")
 
+    firmware = sub.add_parser("firmware", help="look inside firmware images and update packages offline for "
+                                                "private keys, and keys shared between files (nothing is run)")
+    firmware_sub = firmware.add_subparsers(dest="firmware_command", required=True)
+    command = firmware_sub.add_parser("keys", help="report private, shared and weak keys (exit 1 on findings)")
+    command.add_argument("paths", nargs="+", type=Path, metavar="FILE_OR_FOLDER")
+
     rhythm = sub.add_parser("rhythm", help="fit a Dirac comb to outbound contacts: beacons the interval rule "
                                             "misses, and expected rhythms that went silent (read-only)")
     rhythm_sub = rhythm.add_subparsers(dest="rhythm_command", required=True)
@@ -2925,6 +2931,18 @@ def _apk(args: argparse.Namespace) -> int:
     return 1 if any(r["findings"] for r in results) else 0
 
 
+def _firmware(args: argparse.Namespace) -> int:
+    from . import firmware_keys
+
+    try:
+        report = firmware_keys.scan(args.paths)
+    except firmware_keys.FirmwareKeyError as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 1 if report["findings"] else 0
+
+
 def _rhythm(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
@@ -4903,6 +4921,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _rootkit(args)
     elif args.command == "apk":
         code = _apk(args)
+    elif args.command == "firmware":
+        code = _firmware(args)
     elif args.command == "rhythm":
         code = _rhythm(args)
     elif args.command == "devices":

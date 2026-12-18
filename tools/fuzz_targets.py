@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from megalodon import apk_review, crypto_inventory, domain_signals, epss, incident_atlas  # noqa: E402
+from megalodon import apk_review, crypto_inventory, domain_signals, epss, firmware_keys, incident_atlas  # noqa: E402
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
 from megalodon import cve_records, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
 
@@ -128,6 +128,25 @@ def _apk_seeds():
 
 def _apk_file(data):
     apk_review.check(_scratch('fuzz.apk', data))
+
+
+# ------------------------------------------------------------------ firmware keys
+
+def _firmware_seeds():
+    # A small RSA key (p * q = n holds; 256-bit modulus, the smallest the check reads) raw, in PEM, and gzipped.
+    p, q = (1 << 127) + 0x1b, (1 << 128) + 0x33   # the check confirms p * q == n, not that p and q are prime
+    n = p * q
+    def integer(value):
+        raw = value.to_bytes(value.bit_length() // 8 + 1, 'big')
+        return bytes([2, len(raw)]) + raw
+    body = b''.join(integer(v) for v in (0, n, 65537, 3, p, q, 1, 1, 1))
+    der = (bytes([0x30, len(body)]) if len(body) < 0x80 else bytes([0x30, 0x81, len(body)])) + body
+    pem = b'-----BEGIN RSA PRIVATE KEY-----\n' + base64.encodebytes(der) + b'-----END RSA PRIVATE KEY-----\n'
+    return [b'\x00' * 64 + der, pem, gzip.compress(b'junk' + der)]
+
+
+def _firmware_file(data):
+    firmware_keys.scan([_scratch('fuzz.bin', data)])
 
 
 # ------------------------------------------------------------------ X.509, OpenSSH and OpenPGP
@@ -335,6 +354,7 @@ TARGETS = {t.name: t for t in (
     Target('tpm-event-log', _tpm, (), _tpm_seeds, 'parse() keeps what it read and names the error itself.'),
     Target('apk-manifest', apk_review.parse_manifest, (apk_review.ApkError,), _manifest_seeds),
     Target('apk-file', _apk_file, (apk_review.ApkError,), _apk_seeds, 'The whole `megalodon apk check`.'),
+    Target('firmware-keys', _firmware_file, (), _firmware_seeds, 'The whole `megalodon firmware keys` on one file.'),
     Target('x509', crypto_inventory.certificate, (ValueError, IndexError, UnicodeDecodeError), _certificate_seeds,
            'Errors certificate_items() turns into a gap.'),
     Target('ssh-key', _ssh, (ValueError,), _ssh_seeds),
