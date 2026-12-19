@@ -289,7 +289,7 @@ class KnowledgeLibrary:
 
     def relations(self, key):
         """Read-only connections around one rule or library entry (megalodon/knowledge_relations.py)."""
-        from .knowledge_relations import build
+        from .knowledge_relations import RelationKeyError, build
         columns = ('id', 'source', 'identifier', 'title', 'url')
 
         def from_db(db):
@@ -306,6 +306,13 @@ class KnowledgeLibrary:
                 + [(r, o, False) for r, o in db.execute(
                     'SELECT relation,origin FROM relationships WHERE target=? ORDER BY relation,origin LIMIT 64', (i,))])
 
+        try:
+            return self._relations(key, build, from_db)
+        except RelationKeyError as error:
+            # A refused or unknown key is the caller's mistake, never a sign the library is damaged.
+            raise ValueError(str(error)) from None
+
+    def _relations(self, key, build, from_db):
         with self.lock:
             value = self._read_active(from_db)
             generation = self.state['active']

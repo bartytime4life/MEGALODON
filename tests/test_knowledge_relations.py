@@ -74,3 +74,18 @@ def test_only_https_links_are_passed_on():
                                    url='javascript:alert(1)')}
     value = relations.build('attack@1:T0001', lookup=docs.get, find=lambda s, c: None, neighbours=lambda k: [])
     assert value['nodes'][0]['url'] is None
+
+
+def test_a_refused_key_leaves_the_installed_library_in_service(tmp_path):
+    library = KnowledgeLibrary(home=tmp_path)
+    served = library.relations('PORT_SCAN')['generation']
+    for key in ('NOT_A_RULE', 'attack@2000-01-01:T9999'):
+        with pytest.raises(ValueError):
+            library.relations(key)
+    assert library.fallback is False and library.state['error'] is None
+    assert library.relations('PORT_SCAN')['generation'] == served != library.seed_generation
+
+
+def test_the_list_view_follows_each_link_to_its_outer_end():
+    from megalodon.dashboard_relations import RELATIONS_JS
+    assert 'other=a.depth>b.depth?a:b;' in RELATIONS_JS

@@ -132,7 +132,7 @@ RELATIONS_JS = r'''
  function list(v){
    const names=new Map(v.nodes.map(n=>[n.key,n]));
    return v.edges.map(e=>{
-     const li=node('li'),a=names.get(e.origin),b=names.get(e.target),other=a.key===v.center?b:a;
+     const li=node('li'),a=names.get(e.origin),b=names.get(e.target),other=a.depth>b.depth?a:b;
      li.append(node('span',`${a.identifier} ${e.relation} ${b.identifier} · ${short(other.title,120)}`));
      if(other.url){const link=node('a','Open source');link.href=other.url;link.target='_blank';link.rel='noopener noreferrer';li.append(' ',link);}
      const go=node('button','Recentre');go.type='button';go.addEventListener('click',()=>show(other.key,true));li.append(go);

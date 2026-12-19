@@ -34,6 +34,10 @@ NOTE = ('Reference links from the local library and MEGALODON rule tables. They 
         'catalogues relate entries, not what is present or missing on this network.')
 
 
+class RelationKeyError(Exception):
+    """The key names no rule or library entry. Not a ValueError, so a library read does not take it for damage."""
+
+
 def rule_links():
     """{rule or pattern id: [(source, identifier), ...]} from the rule catalog and the review pattern table."""
     from .rule_catalog import RULES
@@ -62,7 +66,7 @@ def build(key, *, lookup, find, neighbours):
     A document dict has id, source, identifier, title and url.
     """
     if not isinstance(key, str) or not (RULE_KEY.fullmatch(key) or DOCUMENT_KEY.fullmatch(key)):
-        raise ValueError('Name one rule or one ATT&CK, ATLAS or D3FEND library entry')
+        raise RelationKeyError('Name one rule or one ATT&CK, ATLAS or D3FEND library entry')
     links = rule_links()
     titles = rule_titles()
     by_reference = {}
@@ -127,12 +131,12 @@ def build(key, *, lookup, find, neighbours):
 
     if RULE_KEY.fullmatch(key):
         if key not in links and key not in titles:
-            raise ValueError('Unknown MEGALODON rule')
+            raise RelationKeyError('Unknown MEGALODON rule')
         add(rule_node(key), 0)
     else:
         row = lookup(key)
         if not row or row['source'] not in KINDS:
-            raise ValueError('That entry is not in the active library')
+            raise RelationKeyError('That entry is not in the active library')
         add(document_node(row), 0)
     for child in around(key, 1):
         around(child, 2)
