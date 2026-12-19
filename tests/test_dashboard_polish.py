@@ -10,6 +10,7 @@ from megalodon.dashboard_assets import INDEX_HTML, DASHBOARD_CSS, DASHBOARD_JS
 from megalodon.dashboard_polish import APP_RAIL_TOOLS, POLISH_CSS, POLISH_JS
 from megalodon.tool_heartbeat import TOOL_IDS
 from megalodon.dashboard_visual_controls import VISUAL_CONTROLS_CSS
+from megalodon.dashboard_data_style import DATA_STYLE_CSS
 
 
 def test_status_dots_cover_every_heartbeat_tool_and_link_to_setup():
@@ -27,7 +28,7 @@ def test_status_dots_cover_every_heartbeat_tool_and_link_to_setup():
 
 
 def test_polish_layer_is_last_presentation_only_and_motion_safe():
-    assert POLISH_CSS in DASHBOARD_CSS and DASHBOARD_CSS.endswith(VISUAL_CONTROLS_CSS)
+    assert POLISH_CSS in DASHBOARD_CSS and DASHBOARD_CSS.endswith(VISUAL_CONTROLS_CSS + DATA_STYLE_CSS)
     assert POLISH_JS in DASHBOARD_JS and DASHBOARD_JS.index(POLISH_JS) < DASHBOARD_JS.rindex('bootstrap();')
     for forbidden in ('innerHTML', 'fetch(', 'localStorage', 'clipboard', 'XMLHttpRequest', 'eval('):
         assert forbidden not in POLISH_JS
