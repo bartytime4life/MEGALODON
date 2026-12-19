@@ -26,6 +26,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.match(reason.textContent,/High severity.*No assessment returned/);
   assert.match(text(key),/Critical 2.*High 2.*Unknown 1/);
   assert.deepEqual(chart.children.map(s=>s.style['--count']),['2','2','1']);
+  assert.deepEqual(key.children.map(item=>item.children[0].textContent),[.4,.4,.2].map(n=>n.toLocaleString(undefined,{style:'percent'})));
   const stableBar=chart.children[0];await poll();
   assert.equal(chart.children[0],stableBar,'identical reads keep the existing graph');
   assert.equal(requests.length,3);
@@ -37,6 +38,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.match(reason.textContent,/Critical severity.*Investigate/);
   assert.equal(open.hidden,false);assert.equal(open.disabled,false);
   find(fixture.items[1].id);
+  assert.equal(key.children[0].children[0].textContent,(1).toLocaleString(undefined,{style:'percent'}));
   assert.equal(open.hidden,true);assert.match(text(key),/High 1/);assert.doesNotMatch(text(key),/Critical/);
   find('not in the returned records');assert.equal(panel.hidden,true);assert.equal(chart.children.length,0);
   find('');review('expected');assert.doesNotMatch(headline.textContent,/Review first/);assert.equal(open.hidden,true);
@@ -715,6 +717,10 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   get('fw-page-size').value='50';await get('fw-page-size').events.change();await settle();assert.ok(requests.at(-1).path.includes('limit=50'));
   for(const count of [0,1,25,50])for(const mode of ['same','edge']){
    feed=structuredClone(fixture);feed.items=Array.from({length:count},(_,index)=>({...structuredClone(fixture.items[0]),id:'detector:'+'a'.repeat(32)+':'+(100+index),title:'Observation '+index,observed_at:new Date(current-1000-(mode==='same'?0:index<40?index%3:90000+index)).toISOString()}));feed.page={...feed.page,limit:50,returned:count,next_cursor:null};feed.selected=structuredClone(fixture.selected);feed.state=count?'available':'empty';await poll();const buttons=get('fw-timeline').querySelectorAll('button');assert.ok(buttons.length<=6,'bounded group hit areas');assert.equal(buttons.reduce((sum,b)=>sum+Number(b.children[0].textContent),0),count,'all returned records counted exactly once');for(const b of buttons){assert.equal(b.style.left,undefined,'no absolute marker positioning');if(b.disabled)assert.equal(b.style['--fill'],'0%','an empty interval has no invented amplitude');}
+   for(const b of buttons){
+    const fraction=Number(b.children[0].textContent)/count;
+    assert.equal(b.children[2].textContent,fraction.toLocaleString(undefined,{style:'percent',maximumFractionDigits:1}));
+   }
    const reachable=new Set();for(const button of buttons.filter(b=>!b.disabled)){await button.events.click();await settle();for(const option of get('fw-observation').children)if(option.value)reachable.add(option.value);const last=get('fw-observation').children.at(-1);if(last?.value){get('fw-observation').value=last.value;await get('fw-observation').events.change();await settle();assert.equal(get('fw-case-title').textContent,feed.items.find(r=>r.id===last.value).title,'every original observation can be selected through the grouped picker');}}
    assert.equal(reachable.size,count,'identical timestamps never hide original records');assert.equal(posts().length,0,'visual exploration never invokes AI or an action');
   }

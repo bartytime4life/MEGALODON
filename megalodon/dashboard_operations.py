@@ -177,6 +177,12 @@ OPERATIONS_HTML = r'''
     <p id="ops-sensor-mode">Recording mode unknown</p>
     <p id="ops-sensor-reason">Waiting for intake evidence.</p>
     <h3>Last successful import this session</h3>
+    <div class="import-summary" role="group" aria-label="Four import channels by age">
+      <span>Within 2 min <b id="ops-sensor-total-recent">—</b></span>
+      <span>Over 2 min <b id="ops-sensor-total-older">—</b></span>
+      <span>No import <b id="ops-sensor-total-none">—</b></span>
+      <span>Unknown <b id="ops-sensor-total-unknown">—</b></span>
+    </div>
     <dl>
       <div><dt>Suricata flows <span class="import-state" id="ops-sensor-state-suricata_flows">Unknown</span></dt><dd id="ops-sensor-suricata_flows">Unknown</dd></div>
       <div><dt>Suricata alerts <span class="import-state" id="ops-sensor-state-suricata_alerts">Unknown</span></dt><dd id="ops-sensor-suricata_alerts">Unknown</dd></div>
@@ -304,6 +310,13 @@ OPERATIONS_CSS = STORY_CSS + r'''
 .ops-sensor-coverage[data-gaps="true"] summary span { color:var(--ops-amber); }
 .ops-sensor-coverage h3 { font-size:.96rem; margin:1rem 0 .5rem; }
 .ops-sensor-coverage dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.65rem; margin:.5rem 0 1rem; }
+.ops-sensor-coverage .import-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap:.5rem; }
+.ops-sensor-coverage .import-summary span { display:flex; align-items:center; justify-content:space-between; gap:.4rem; font-size:.82rem; color:#bed0db; background:#071b25; border-radius:8px; padding:.55rem .75rem; }
+.ops-sensor-coverage .import-summary b { font-size:1.2rem; font-variant-numeric:tabular-nums; }
+#ops-sensor-total-recent { color:#80efcf; }
+#ops-sensor-total-older { color:#ffcb89; }
+.ops-sensor-coverage dl div:has([data-age="recent"]) { border-color:#80efcf; background:linear-gradient(100deg,#103b3a,#112c39); }
+.ops-sensor-coverage dl div:has([data-age="older"]) { border-color:#ffcb89; background:linear-gradient(100deg,#38312a,#112c39); }
 .ops-sensor-coverage dl div { padding:.75rem; border-left:2px solid #688592; background:#112c39; }
 .ops-sensor-coverage dt { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem; }
 .ops-sensor-coverage .import-state { color:#ccdae2; background:#071b25; border-radius:5px; padding:.2rem .5rem; font-weight:650; }
@@ -521,18 +534,21 @@ OPERATIONS_JS = r'''
     const now=Date.now();
     const old=at=>now-at>120000;
     const ages={recent:'Within 2 min',older:'Over 2 min',none:'No import',unknown:'Unknown'};
+    const totals={recent:0,older:0,none:0,unknown:0};
     let latest=null,invalid=false;
     for(const key of ['suricata_flows','suricata_alerts','zeek_flows','zeek_samples']){
       const value=times?.[key],at=instant(value);
       if(at!==null)latest=Math.max(latest??at,at);
       else if(value!==null)invalid=true;
       const age=value===null?'none':at===null?'unknown':old(at)?'older':'recent';
+      totals[age]++;
       const badge=el('ops-sensor-state-'+key);
       if(badge.dataset.age!==age)badge.dataset.age=age;
       put('state-'+key,ages[age]);
       put(key,value===null?'No import this session':at===null?'Unknown':
         (old(at)?'Over 2 min ago · ':'')+date(value));
     }
+    for(const [age,total] of Object.entries(totals))put('total-'+age,String(total));
     const primary=s?.source==='suricata'&&s.source_detail==='file'?'suricata_flows':
       s?.source==='zeek'&&s.source_detail==='file'?'zeek_flows':
       s?.source==='zeek'&&s.source_detail==='sample'?'zeek_samples':null;
