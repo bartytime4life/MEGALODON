@@ -305,6 +305,8 @@ server's own access log shows what was asked for. `web-review` reads it for thes
 | `WEB_PATH_SCAN` | MEDIUM | One address was answered "not found" (404 or 410) for 40 different pages within ten minutes. |
 | `WEB_PARAM_SCAN` | MEDIUM | One address asked one page for 40 different query parameter names within ten minutes. |
 | `WEB_ID_WALK` | MEDIUM | One address asked for 40 different object numbers under one path within ten minutes, close together. |
+| `WEB_RACE_BURST` | MEDIUM | One address sent the same POST, PUT, PATCH or DELETE to one page 10 times or more within one logged second: trying to win a race (spend a balance twice, reuse a coupon). |
+| `WEB_UPSTREAM_FAILING` | MEDIUM, or LOW in an outage | One address got 15 failed-backend answers (502, 503, 504) in a row on at least two pages, after normal answers. LOW, and said so, when two or more other addresses got them in the same minute. |
 | `AI_SURFACE_PROBE` | LOW | One address asked for a local AI server's API path (`/api/tags`, `/v1/models`, `/v1/messages`, `/mcp`...) that this site does not serve or refuses. Once an hour per address. |
 
 A person follows links, and links lead to pages that exist. A scanner works through a list of paths and is told
@@ -358,6 +360,15 @@ does not hold.
   and tests of that check ([OWASP API1:2023](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/)).
   `WEB_ID_WALK` sees only a number in the path, walked in order: IDs in a query string, header or body, and random
   IDs, are not seen. The fix is in the application; the log only shows someone trying.
+* **Races and a failing backend.** ARTEX added two wire tools in December 2026 (168fa12, 2da648a): RaceHTTP sends
+  up to four requests on one connection so they arrive together, the single-packet way to win a race in what a page
+  changes, and its target-health check stops a run once a host that answered normally has given 15 consecutive
+  502/503/504 or transport failures on at least two routes. `WEB_RACE_BURST` and `WEB_UPSTREAM_FAILING` use the same
+  shapes from the defender's side. An access log times requests to the second, so a race over two seconds or from
+  several addresses is not one burst, and a quiet site with one visitor cannot tell that visitor breaking the backend
+  from the backend failing alone: `megalodon web-crashes` over the error log for the same minutes tells them apart.
+  Requests refused for ambiguous framing (both Content-Length and Transfer-Encoding, a duplicate Content-Length) are
+  not read: nginx and Apache log those refusals only at the `info` level, which their default error log level hides.
 * **Parameter guessing.** ffuf puts each word of a list where `FUZZ` stands, for example `?FUZZ=value` to try
   parameter names, and by default keeps answers 200, 204, 301, 302, 307, 401, 403, 405 and 500
   ([ffuf wiki](https://github.com/ffuf/ffuf/wiki)). That is why `WEB_PARAM_SCAN` counts every answer, not only
@@ -420,9 +431,9 @@ time from an earlier release has it dropped, and the log is read again as a firs
 A recorded scan joins the incident of that address's other findings, and is shown in the
 [timeline](incident-timeline.md). It counts toward an [automated campaign](automated-campaigns.md) from the same
 address, as a sensor of its own beside the network and the login records. Nothing acts on a scan alone:
-`WEB_PATH_SCAN`, `WEB_PARAM_SCAN`, `WEB_ID_WALK` and `AI_SURFACE_PROBE` are listed in the `attacker-at-the-door`
-playbook beside `PORT_SCAN`, but they are MEDIUM or LOW and that playbook starts at HIGH. `web_scan = true` turns on
-all four. The engine's summary is made from the review's counts; the pages asked for are the
+`WEB_PATH_SCAN`, `WEB_PARAM_SCAN`, `WEB_ID_WALK`, `AI_SURFACE_PROBE`, `WEB_RACE_BURST` and `WEB_UPSTREAM_FAILING`
+are listed in the `attacker-at-the-door` playbook beside `PORT_SCAN`, but they are MEDIUM or LOW and that playbook
+starts at HIGH. `web_scan = true` turns on all six. The engine's summary is made from the review's counts; the pages asked for are the
 scanner's own words and stay in `web-review`'s output.
 
 ### Which log is watched

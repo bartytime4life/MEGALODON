@@ -84,7 +84,9 @@ def test_the_status_is_read_from_both_formats_and_a_line_without_one_is_still_a_
     assert report["input"]["requests"] == 7 and report["input"]["unrecognized_lines"] == 0
     assert report["path_scan"] == dict(enabled=True, window_seconds=600, distinct_paths=40, not_found_requests=3,
                                        distinct_params=40, query_parameters=0, distinct_ids=40, id_density=4,
-                                       numbered_requests=0, ai_api_requests=0)
+                                       numbered_requests=0, ai_api_requests=0, race_requests=10,
+                                       state_changing_requests=0, failure_streak=15, failure_pages=2,
+                                       upstream_failures=0)
     assert report["findings"] == [] and report["lure_pages_watched"] == 0
 
 

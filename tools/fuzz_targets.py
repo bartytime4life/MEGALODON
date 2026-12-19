@@ -6,6 +6,7 @@ Every seed is assembled here from synthetic values: no real APK, key, certificat
 from __future__ import annotations
 
 import base64
+from datetime import datetime, timezone
 import gzip
 import hashlib
 import io
@@ -25,7 +26,7 @@ if str(ROOT) not in sys.path:
 from megalodon import apk_review, crypto_inventory, domain_signals, epss, firmware_keys, incident_atlas  # noqa: E402
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
 from megalodon import cve_records, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
-from megalodon import block_codecs  # noqa: E402
+from megalodon import block_codecs, web_review  # noqa: E402
 from megalodon import squashfs_reader  # noqa: E402
 
 from parser_fuzz import Target  # noqa: E402
@@ -346,12 +347,37 @@ def _cve_seeds():
                              'adp': [{'providerMetadata': {'shortName': 'CISA-ADP'},
                                       'metrics': [{'other': {'type': 'ssvc', 'content': {'options': [
                                           {'Exploitation': 'poc'}, {'Automatable': 'no'},
-                                          {'Technical Impact': 'partial'}]}}}]}]}}
+                                          {'Technical Impact': 'partial'}]}}}]},
+                                     {'x_adpType': 'supplier', 'providerMetadata': {'shortName': 'demo-SADP'},
+                                      'affected': [{'vendor': 'Demo', 'product': 'downstream',
+                                                    'defaultStatus': 'unaffected'}],
+                                      'metrics': [{'other': {'type': 'Demo severity rating',
+                                                             'content': {'value': 'Low'}}}],
+                                      'references': [{'url': 'https://vex.example/cve-2026-0001.json',
+                                                      'tags': ['x_sadp-csaf-vex']}]}]}}
     return [json.dumps(record).encode()]
 
 
 def _cve(data):
     cve_records.summarize('CVE-2026-0001', data)
+
+
+def _access_seeds():
+    stamp = '[19/Dec/2026:12:00:00 +0000]'
+    lines = [f'203.0.113.5 - - {stamp} "GET / HTTP/1.1" 200 5 "-" "-"']
+    lines += [f'203.0.113.5 - - {stamp} "POST /redeem HTTP/1.1" 200 5'] * 10
+    lines += [f'203.0.113.5 - - {stamp} "GET /p{n % 2}?a=1&b=2 HTTP/1.1" 503 0' for n in range(15)]
+    lines += [f'::ffff:198.51.100.2 - - {stamp} "GET /api/orders/{n} HTTP/1.1" 404 0' for n in range(5)]
+    return [('\n'.join(lines) + '\n').encode()]
+
+
+def _access(data):
+    reviewer = web_review.WebReviewer(lure_pages=['/lure-page'],
+                                      scan=web_review.ScanSettings(distinct_paths=5, distinct_params=5, distinct_ids=5,
+                                                                   race_requests=3, failure_streak=5),
+                                      reference=datetime(2026, 12, 19, tzinfo=timezone.utc))
+    reviewer.feed(data.splitlines(keepends=True))
+    reviewer.report('fuzz')
 
 
 def _trust_seeds():
@@ -396,6 +422,7 @@ TARGETS = {t.name: t for t in (
     Target('openpgp', crypto_inventory.openpgp_keys, (ValueError,), _openpgp_seeds),
     Target('wtmp', _wtmp, (login_watch.LoginError,), _wtmp_seeds),
     Target('auth-log', _auth, (), _auth_seeds),
+    Target('web-access-log', _access, (), _access_seeds, 'What `megalodon web-review` reads.'),
     Target('journal-header', journal_integrity.header, (), _journal_seeds),
     Target('epss-scores', epss.parse, (epss.EpssError,), _epss_seeds, 'A downloaded or imported daily scores file.'),
     Target('ransomware-live', incident_atlas.parse_ransomware, (ValueError,), _ransomware_seeds,
