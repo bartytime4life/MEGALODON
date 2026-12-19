@@ -128,6 +128,30 @@ is missed by both ([measured trade-off](rhythm-check.md#heavier-jitter-measured-
 Until Dec 17 2026 one busy page load (35 short names in 20 s) raised `DNS_TUNNEL_CHURN`; churn now
 counts only names with at least 8 new characters, so that case is a true negative.
 
+## Does a rule beat a detector that uses no evidence?
+
+Each receipt also carries `baselines`, worked out from the counts above and kept outside
+`results` (and its digest). For each rule, on its positive and negative cases, it gives:
+
+* what three evidence-free detectors would score: **always alert** (precision equal to the
+  share of positives, recall 1), **never alert** (recall 0) and **alert at random as often as
+  the rule did** (precision equal to the share of positives, recall equal to its
+  false-positive rate);
+* the rule's own precision, recall, false-positive rate and Youden's J (recall minus
+  false-positive rate; every evidence-free detector has J = 0);
+* a one-sided Fisher exact p-value (`fisher_one_sided_p`) for "firing and a positive label go
+  together this strongly by chance", and `best_possible_p`, the smallest p-value the corpus
+  allows even for a rule that separated every case;
+* a verdict: better than chance (p < 0.05 and J > 0), cannot be shown on this corpus (even a
+  perfect rule would not reach p < 0.05), the same as never or always alerting, or not shown.
+
+On the bundled corpora, measured Dec 19 2026, no rule is shown to beat chance. In the
+synthetic corpus the three core rules have J between 0.26 and 0.52, but p is 0.05 to 0.33
+on 17 labelled cases. In the slow-attack corpus every labelled rule has 2 to 6 labelled cases,
+too few for even a perfect rule to reach p < 0.05. These corpora map where rules are blind;
+showing that a rule works needs a larger labelled corpus, such as an owner-authorized or
+public labelled one.
+
 ## Labelling your own corpus
 
 A corpus is a directory with `manifest.json` and one `.jsonl` (or bzip2 `.jsonl.bz2`) file per case, each line one
