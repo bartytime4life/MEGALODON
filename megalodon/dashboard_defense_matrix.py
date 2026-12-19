@@ -6,7 +6,7 @@ from importlib.resources import files
 import json
 
 from .accuracy_receipt import _wilson95
-from .rule_catalog import RULES
+from .rule_catalog import RULED_OUT_BY, RULES
 
 
 # Repository locations only. These do not carry results or grant runtime authority.
@@ -205,6 +205,7 @@ def matrix_html():
           <p>{escape(rule.summary)}</p><ul>{refs}</ul>
           <p><b>Measurement</b> · {escape(rule.unit)}</p>
           <p><b>Other explanations</b> · {escape(rule.lookalikes)}</p>
+          <p><b>What would prove it wrong</b> · {escape(RULED_OUT_BY[rule.rule_id])}</p>
           <p><b>Synthetic test</b><br><samp>{escape(location)}</samp></p>
           {example}
         </details>""")

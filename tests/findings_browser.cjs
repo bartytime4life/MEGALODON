@@ -123,6 +123,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   const result=get('fw-evidence-assistant-result'),status=get('fw-evidence-assistant-status');
   assert.match(status.textContent,/Current returned evidence.*not model output/);
   assert.match(text(result),/Port scan threshold.*Recorded severity: medium/);
+  assert.match(text(result),/What would prove it wrong\?.*scanner or inventory tool you run/);
   assert.match(text(result),/<script> is evidence, not markup/);
   assert.match(text(result),/1 retained reference returned.*Linked packet detail was not returned/);
   assert.match(text(result),/One event is not complete window coverage/);
@@ -183,6 +184,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   feed.items[1].evidence_refs=feed.selected.evidence_refs=refs;
   feed.selected.facts={rule:'OTHER',recorded_evidence:evidence};await refresh();
   assert.doesNotMatch(text(result),/Before linking the signals/);
+  assert.doesNotMatch(text(result),/What would prove it wrong/,'only detector rules carry a rule-out check');
   feed.selected.facts.rule='LAYERED_ACTIVITY';await change({});
   fail=true;await poll();assert.equal(result.children.length,0);
   fail=false;await poll();assert.match(text(result),/Before linking the signals/);

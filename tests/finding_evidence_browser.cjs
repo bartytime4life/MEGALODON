@@ -104,6 +104,7 @@ const copy = () => JSON.parse(JSON.stringify(payload));
   assert.match(byId('room-evidence-version').textContent, /unknown; not stored/);
   assert.match(byId('room-evidence-explanation').textContent, /authorized testing/);
   assert.match(byId('room-evidence-explanation').textContent, /not proof/);
+  assert.match(byId('room-evidence-falsifier').textContent, /^What would prove it wrong: .*removes only that explanation/);
   assert.match(byId('room-evidence-age').textContent, /refreshed projection does not make/);
   assert.equal(document.activeElement, byId('room-evidence-title'));
   assert.equal(firstButton().attrs['aria-expanded'], 'true');
