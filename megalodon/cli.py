@@ -4758,6 +4758,13 @@ class _Said:
         return getattr(self._stream, name)
 
 
+def _carried_ends(args):
+    from . import results
+    if args.command not in results.NAMES or getattr(args, "manifest", None) is not None:
+        return False
+    return getattr(args, f"{args.command.replace('-', '_')}_command", None) in ("accept", "baseline", "learn")
+
+
 def _run_and_keep(args) -> int:
     """Run the command. A check whose result is kept is kept however it ends: with what it found, with why it
     could not run, or with the error it stopped on, so the report never shows an older result as current."""
@@ -4770,6 +4777,13 @@ def _run_and_keep(args) -> int:
                 results.forget(args.command)
             except OSError as exc:
                 print(f"megalodon: what the watch saw before is still in `megalodon report`: {exc}", file=sys.stderr)
+        elif (code == 0 and _carried_ends(args)):
+            # Earlier findings kept open across incomplete runs are what was just accepted or learnt.
+            from . import results
+            try:
+                results.drop_carried(args.command)
+            except OSError as exc:
+                print(f"megalodon: earlier findings are still open in `megalodon report`: {exc}", file=sys.stderr)
         return code
     said = _Said(sys.stderr)
     sys.stderr = said

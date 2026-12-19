@@ -524,16 +524,29 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
                 listed_seen.setdefault(_severity(level), 0)
                 seen_unkept[_severity(level)] = seen_unkept.get(_severity(level), 0) + count
         seen_unkept = {level: max(0, count - listed_seen.get(level, 0)) for level, count in seen_unkept.items()}
-    if record.get('exit_code') == 1 and record.get('ran') and not findings:
+    fresh = bool(findings)
+    carried = record.get('carried') if isinstance(record.get('carried'), dict) else {}
+    carried_listed = [e for e in carried.get('findings') or []
+                      if isinstance(e, dict) and isinstance(e.get('finding'), dict)]
+    carried_total = carried.get('total') if isinstance(carried.get('total'), int) else len(carried_listed)
+    carried_total = max(carried_total, len(carried_listed))
+    # Earlier findings the last run did not see again, kept open because that run did not read everything: a
+    # finding is gone only after a complete re-read.
+    known = {results.identity(f) for f in findings}
+    for entry in carried_listed:
+        if results.identity(entry['finding']) not in known:
+            findings.append(dict(entry['finding'], _still_open=entry.get('last_seen') or 'an earlier run'))
+    if record.get('exit_code') == 1 and record.get('ran') and not fresh:
         # The check said it found something (exit 1) that this report does not know how to list: never "nothing".
         findings = [dict(rule_id='CHECK_REPORTED_SOMETHING', severity='HIGH',
-                         detail=f'megalodon {check} check exited 1 (findings) with nothing this report can list')]
+                         detail=f'megalodon {check} check exited 1 (findings) with nothing this report can list')] \
+            + findings
     if not record.get('ran') or record.get('exit_code') not in (0, 1):
         reason = record.get('reason') if isinstance(record.get('reason'), str) else ''
         # A check without a baseline says which command records one; that, not running it again, is the fix.
         first = re.search(rf'; run megalodon {re.escape(check)} (baseline|learn)$', reason)
         problem = f'Could not run: {clean(reason, 300)}' if reason else 'Could not run the last time it was started'
-        if findings:
+        if fresh:
             # It found something, then failed (an alert that could not be sent): the findings still count.
             problem = (f'Its last run found what follows, then failed: {clean(reason, 300)}' if reason
                        else 'Its last run found what follows, then failed')
@@ -546,13 +559,18 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
         rule = _rule(check, finding)
         where = _where(finding)
         detail = finding.get('detail') or finding.get('message') or finding.get('summary')
+        if finding.get('_still_open'):
+            detail = (f'Still open: not seen again since {finding["_still_open"]}, but the runs since did not read '
+                      'everything' + (f'. {detail}' if detail else ''))
         view['findings'].append(dict(
             rule_id=clean(rule, 80), severity=_severity(finding.get('severity')),
             where=clean(where) if where else None, detail=readable(detail) if detail else None,
             meaning=_meaning(check, rule), choices=_choices(check, finding, rule, where)))
     view['findings'].sort(key=lambda f: RANK.index(f['severity']))
     # Every finding the check kept (a cut result keeps fewer than it found), and those added above.
-    view['finding_count'] = max(record.get('findings', listed), listed) + len(findings) - listed + seen_extra
+    view['finding_count'] = (max(record.get('findings', listed), listed) + len(findings) - listed + seen_extra
+                             + carried_total - len(carried_listed))
+    view['still_open'] = carried_total
     # A live watch's log says when it saw something, not that a timer stopped.
     watched = seen is not None
     stale = not record.get('only_seen') and age is not None and interval and age > 3 * interval
@@ -563,7 +581,15 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
                                 f'{view["finding_count"]} to review, the worst {worst.lower()}'
                     + (f' — its watch saw some, the last at {seen.get("at")}' if watched else ''))
     else:
-        view.update(status='clean', status_text='Nothing found')
+        view.update(status='clean', status_text='Nothing found in what it could read' if gaps else 'Nothing found')
+    if carried_total:
+        view['status_text'] += (f' — {carried_total} earlier finding{"s" if carried_total != 1 else ""} still open: '
+                                'not counted as fixed until a run reads everything')
+    cleared = record.get('cleared') if isinstance(record.get('cleared'), dict) else {}
+    if isinstance(cleared.get('count'), int) and cleared['count'] > 0:
+        view['cleared'] = cleared['count']
+        view['status_text'] += (f' — {cleared["count"]} earlier finding{"s" if cleared["count"] != 1 else ""} '
+                                'gone after a complete re-read')
     if stale:
         view.update(stale=True, stale_for=_ago(age),
                     status_text=view['status_text'] + f' — but its last run was {_ago(age)} ago')

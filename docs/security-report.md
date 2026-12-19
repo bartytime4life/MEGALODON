@@ -140,6 +140,26 @@ found something and then failed (an alert it could not send), or a live
 watch that has stopped, shows its findings and says what went wrong, and
 that problem is among the next steps.
 
+### A finding is fixed only after a complete re-read
+
+A finding the last run had is counted as gone only when the next run read
+everything it looks at: it finished (exit 0 or 1), named no gap and kept its
+whole result. After an incomplete run (a folder it could not read, a cut
+result, a run that could not finish) the earlier finding stays open. The
+report lists it with "Still open: not seen again since TIME, but the runs since
+did not read everything", it still counts toward the totals and the verdict,
+and the check's line says how many earlier findings are still open. Each one
+keeps the time it was last seen across further incomplete runs.
+
+When a complete run no longer sees earlier findings, the check's line says
+how many are "gone after a complete re-read". `accept`, a new `baseline` or
+`learn` for that check also ends what was kept open, since those findings are
+what you just accepted. At most 200 earlier findings are listed per check; the
+rest are still counted. A check that names no gaps at all is treated as having
+read everything, so this rule is only as good as each check's own gap
+reporting. A check that found nothing but named a gap says "Nothing found in
+what it could read".
+
 ## Your choices for each finding
 
 Every finding lists what you can do, each as the exact command. Nothing is
