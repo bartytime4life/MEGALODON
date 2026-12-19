@@ -164,8 +164,8 @@ def _carry(previous, result, exit_code, findings):
     everything: after an incomplete run (a gap, a cut result, a run that could not finish) it stays open, with
     when it was last seen. After a complete run, how many went is counted, and none are carried. Those counted but
     not listed are kept as counts by severity, so a serious one past the cap still counts."""
-    now = {identity(f) for f in findings if isinstance(f, dict)}
-    now |= {identity(f) for f in _current(result)}
+    now = {identity(f): _level(f) for f in findings if isinstance(f, dict)}
+    now.update((identity(f), _level(f)) for f in _current(result))
     opened, unlisted = _open(previous)
     missing, known = [], set()
     for finding, last_seen in opened:
@@ -175,6 +175,14 @@ def _carry(previous, result, exit_code, findings):
         known.add(key)
         missing.append(dict(finding=finding, last_seen=last_seen))
     if complete(result, exit_code):
+        # A count past either cap has no identity. Each distinct current finding
+        # not already matched can account for one of those at its severity.
+        # Credit only the minimum number that must have disappeared.
+        if unlisted:
+            for key in now.keys() - {identity(f) for f, _ in opened}:
+                level = now[key]
+                if unlisted.get(level, 0) > 0:
+                    unlisted[level] -= 1
         gone = len(missing) + sum(unlisted.values())
         return None, (dict(count=gone, after_complete_read=True) if gone else None)
     for entry in missing[MAX_CARRIED:]:
