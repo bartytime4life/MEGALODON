@@ -198,3 +198,31 @@ def test_an_accept_that_exits_1_after_recording_still_ends_what_was_carried(home
     with pytest.raises(SystemExit) as done:
         cli.main(["hardening", "accept"])
     assert done.value.code == 1 and calls == ["hardening"]
+
+
+def test_returning_findings_beyond_the_carry_cap_are_not_reported_gone(home, monkeypatch):
+    monkeypatch.setattr(results, "MAX_CARRIED", 1)
+    keep([A, B], EARLY)
+    keep([], LATER, gaps=["partial"])
+    assert record()["carried"]["severities"] == {"MEDIUM": 1}
+    keep([A, B], LAST)
+    assert "cleared" not in record() and "carried" not in record()
+    assert "cleared" not in view()
+
+
+def test_cut_result_only_credits_proven_removals_on_reread(home, monkeypatch):
+    monkeypatch.setattr(results, "MAX_BYTES", 2500)
+    monkeypatch.setattr(results, "MAX_FINDINGS", 1)
+    many = [dict(A, path=f"/srv/app/{i}.env") for i in range(40)]
+    keep(many, EARLY)
+    assert record()["truncated"]
+    keep(many[1:], LATER)
+    assert record()["cleared"]["count"] == 1
+
+
+def test_known_match_cannot_also_account_for_an_unlisted_finding(home, monkeypatch):
+    monkeypatch.setattr(results, "MAX_CARRIED", 1)
+    keep([A, dict(A, path="/srv/app/other.env")], EARLY)
+    keep([], LATER, gaps=["partial"])
+    keep([A], LAST)
+    assert record()["cleared"]["count"] == 1
