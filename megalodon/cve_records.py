@@ -57,6 +57,9 @@ MAX_FROM_BYTES = 16 * 1024 * 1024
 MAX_PRODUCTS = 16
 MAX_VERSIONS = 12
 MAX_SUPPLIERS = 8
+MAX_SUPPLIER_PRODUCTS = 4
+MAX_SUPPLIER_VERSIONS = 4
+MAX_KEPT_BYTES = 256 * 1024
 MAX_VEX_LINKS = 4
 CVE = re.compile(r'CVE-((?:199|20[0-9])[0-9])-([0-9]{4,8})')
 CWE = re.compile(r'CWE-[0-9]{1,6}')
@@ -157,17 +160,17 @@ def _ssvc(metric):
     return dict(values, timestamp=_stamp(content.get('timestamp')), version=_text(content.get('version'), 16) or None)
 
 
-def _affected(items):
+def _affected(items, max_products=MAX_PRODUCTS, max_versions=MAX_VERSIONS):
     products, more = [], 0
     for item in items if isinstance(items, list) else ():
         if not isinstance(item, dict):
             continue
-        if len(products) >= MAX_PRODUCTS:
+        if len(products) >= max_products:
             more += 1
             continue
         versions = []
         for version in item.get('versions') if isinstance(item.get('versions'), list) else ():
-            if not isinstance(version, dict) or len(versions) >= MAX_VERSIONS:
+            if not isinstance(version, dict) or len(versions) >= max_versions:
                 continue
             row = {k: _text(version.get(k), 64) for k in ('version', 'lessThan', 'lessThanOrEqual', 'versionType')}
             status = version.get('status')
@@ -188,14 +191,19 @@ def _is_supplier(adp, provider):
             or (isinstance(short, str) and short.endswith('-SADP')))
 
 
-def _verdict(products):
-    """One word for a supplier's products: affected, not affected, mixed (some of each) or unknown."""
+def _verdict(items):
+    """One word for all of a supplier's products, read before any is cut for size: affected, not affected, mixed
+    (some of each) or unknown."""
+    known = ('affected', 'unaffected')
     seen = set()
-    for product in products:
-        statuses = {v['status'] for v in product['versions']}
-        if product['default_status']:
-            statuses.add(product['default_status'])
-        seen |= statuses - {'unknown'}
+    for item in items if isinstance(items, list) else ():
+        if not isinstance(item, dict):
+            continue
+        if item.get('defaultStatus') in known:
+            seen.add(item['defaultStatus'])
+        for version in item.get('versions') if isinstance(item.get('versions'), list) else ():
+            if isinstance(version, dict) and version.get('status') in known:
+                seen.add(version['status'])
     if seen == {'affected'}:
         return 'affected'
     if seen == {'unaffected'}:
@@ -206,7 +214,7 @@ def _verdict(products):
 def _supplier(adp, provider):
     short = provider.get('shortName') if isinstance(provider.get('shortName'), str) else ''
     name = short[:-5] if short.endswith('-SADP') else short
-    products, more = _affected(adp.get('affected'))
+    products, more = _affected(adp.get('affected'), MAX_SUPPLIER_PRODUCTS, MAX_SUPPLIER_VERSIONS)
     rating = None
     for metric in adp.get('metrics') if isinstance(adp.get('metrics'), list) else ():
         other = metric.get('other') if isinstance(metric, dict) else None
@@ -222,7 +230,7 @@ def _supplier(adp, provider):
         if (any(isinstance(t, str) and t.startswith('x_sadp-') for t in tags) and isinstance(url, str)
                 and re.fullmatch(r'https://[A-Za-z0-9.-]{1,253}/[!-~]{0,400}', url)):
             vex.append(url)
-    return dict(supplier=_text(name, 40) or '(unnamed supplier)', status=_verdict(products), products=products,
+    return dict(supplier=_text(name, 40) or '(unnamed supplier)', status=_verdict(adp.get('affected')), products=products,
                 products_more=more,
                 severity=rating, vex=vex, updated=_stamp(provider.get('dateUpdated')))
 
@@ -302,7 +310,7 @@ def _read(folder, cve):
     try:
         info = path.lstat()
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077 \
-                or info.st_size > 256 * 1024:
+                or info.st_size > MAX_KEPT_BYTES:
             return None
         data = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError, RecursionError):
@@ -409,8 +417,11 @@ def _fetch_one(path, cve, fetch, now, stop=None):
     if raw is None:
         raise CveError(f'{cve}: the server answered with no record')
     summary = dict(summarize(cve, raw), kept_at=_iso(now))
+    data = json.dumps(summary, sort_keys=True).encode('utf-8')
+    if len(data) > MAX_KEPT_BYTES:      # kept only if it can be read back
+        raise CveError(f'{cve}: the summary is larger than {MAX_KEPT_BYTES} bytes and is not kept')
     with _Locked(path):
-        _write(_path(path, cve), json.dumps(summary, sort_keys=True).encode('utf-8'))
+        _write(_path(path, cve), data)
     return summary
 
 
