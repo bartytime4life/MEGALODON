@@ -194,15 +194,16 @@ def _is_supplier(adp, provider):
 def _verdict(items):
     """One word for all of a supplier's products, read before any is cut for size: affected, not affected, mixed
     (some of each) or unknown."""
+    known = ('affected', 'unaffected')
     seen = set()
     for item in items if isinstance(items, list) else ():
         if not isinstance(item, dict):
             continue
-        seen.add(item.get('defaultStatus'))
+        if item.get('defaultStatus') in known:
+            seen.add(item['defaultStatus'])
         for version in item.get('versions') if isinstance(item.get('versions'), list) else ():
-            if isinstance(version, dict):
-                seen.add(version.get('status'))
-    seen &= {'affected', 'unaffected'}
+            if isinstance(version, dict) and version.get('status') in known:
+                seen.add(version['status'])
     if seen == {'affected'}:
         return 'affected'
     if seen == {'unaffected'}:

@@ -302,6 +302,9 @@ def test_a_supplier_verdict_counts_products_and_versions_past_the_shown_limits()
     assert shown['products_more'] == len(many) - cve_records.MAX_SUPPLIER_PRODUCTS
     versions = [{'version': str(n), 'status': 'unaffected'} for n in range(20)] + [{'version': '99', 'status': 'affected'}]
     assert supplier([{'product': 'p', 'versions': versions}])['status'] == 'mixed'
+    malformed = [{'product': 'p', 'defaultStatus': ['affected'], 'versions': [{'version': '1', 'status': {'x': 1}}]},
+                 {'product': 'q', 'defaultStatus': 'unaffected'}]
+    assert supplier(malformed)['status'] == 'not affected'
 
 
 def test_the_largest_possible_summary_is_still_read_back(tmp_path):
