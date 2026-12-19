@@ -26,7 +26,7 @@ if str(ROOT) not in sys.path:
 from megalodon import apk_review, crypto_inventory, domain_signals, epss, firmware_keys, incident_atlas  # noqa: E402
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
 from megalodon import cve_records, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
-from megalodon import block_codecs, web_review  # noqa: E402
+from megalodon import block_codecs, rsa_weakness, web_review  # noqa: E402
 from megalodon import dex_strings, misp_feed, squashfs_reader, threat_feeds  # noqa: E402
 
 from parser_fuzz import Target  # noqa: E402
@@ -221,6 +221,25 @@ def _ssh_seeds():
 
 def _ssh(data):
     crypto_inventory.ssh_public_key(data.decode('utf-8', 'replace'))
+
+
+def _public_key_seeds():
+    """One file of each format `megalodon crypto keys` reads, all with the same synthetic 1024-bit number."""
+    modulus = ((1 << 1023) | 0x10001).to_bytes(128, 'big')
+    public = _der(0x30, _der(0x02, b'\0' + modulus) + _der(0x02, b'\x01\x00\x01'))
+    spki = _der(0x30, _der(0x30, _der(0x06, bytes.fromhex('2a864886f70d010101')) + b'\x05\x00')
+                + _der(0x03, b'\0' + public))
+    blob = _ssh_string(b'ssh-rsa') + _ssh_string(b'\x01\x00\x01') + _ssh_string(b'\0' + modulus)
+
+    def armour(label, data):
+        return f'-----BEGIN {label}-----\n{base64.b64encode(data).decode()}\n-----END {label}-----\n'.encode()
+    return [f'no-pty ssh-rsa {base64.b64encode(blob).decode()} fuzz@example.test\n'.encode(),
+            armour('PUBLIC KEY', spki), armour('RSA PUBLIC KEY', public), spki] + _certificate_seeds()[:1]
+
+
+def _public_keys(data):
+    moduli = [(m, 'fuzz') for m in crypto_inventory._moduli_in(data) if m]
+    rsa_weakness.assess(moduli + moduli)
 
 
 def _openpgp_seeds():
@@ -456,6 +475,8 @@ TARGETS = {t.name: t for t in (
            'Errors certificate_items() turns into a gap.'),
     Target('ssh-key', _ssh, (ValueError,), _ssh_seeds),
     Target('openpgp', crypto_inventory.openpgp_keys, (ValueError,), _openpgp_seeds),
+    Target('public-keys', _public_keys, (), _public_key_seeds,
+           'What `megalodon crypto keys` reads from one file, then the RSA weakness tests.'),
     Target('wtmp', _wtmp, (login_watch.LoginError,), _wtmp_seeds),
     Target('auth-log', _auth, (), _auth_seeds),
     Target('web-access-log', _access, (), _access_seeds, 'What `megalodon web-review` reads.'),

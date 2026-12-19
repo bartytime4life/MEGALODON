@@ -18,6 +18,11 @@ IR 8547 (October 2026), where every approved strength of RSA, ECDSA, EdDSA and (
 and disallowed after 2035. Where the algorithm is known but its use is not, the item abstains from a label. A
 label describes what was read; it does not establish compliance.
 
+Every RSA modulus read (SSH host keys, signing keys, and each certificate in a file) is also tested with the number
+theory in ``rsa_weakness``: shared primes across all moduli at once (batch GCD), primes close enough for Fermat's
+method, small factors, and the ROCA fingerprint. Those are ``findings``; a factor is never shown. ``megalodon crypto
+keys PATH...`` runs the same tests on any public key, certificate or keyring files and folders.
+
 No private key is opened: only ``.pub`` files, keyrings and certificate files are read, and of a certificate file
 only its CERTIFICATE blocks are decoded. What a running service actually presents is not checked.
 """
@@ -31,7 +36,7 @@ import re
 import stat
 import struct
 
-from . import hardening_review, package_sources
+from . import hardening_review, package_sources, rsa_weakness
 
 SCHEMA = 'megalodon-crypto-inventory-v1'
 REFERENCE = dict(name='NIST IR 8547 (final), Transition to Post-Quantum Cryptography Standards',
@@ -184,10 +189,18 @@ def _ssh_string(blob, at):
 
 def ssh_public_key(text):
     """(type, family, bits) of one OpenSSH public key line; raises ValueError when it cannot be read."""
+    return _ssh_key(text)[:3]
+
+
+def _ssh_key(text):
+    """(type, family, bits, RSA modulus or None) of one OpenSSH public key line."""
     fields = text.strip().split()
     if len(fields) < 2:
         raise ValueError('not an OpenSSH public key line')
-    blob = base64.b64decode(fields[1], validate=True)
+    return _ssh_blob(base64.b64decode(fields[1], validate=True))
+
+
+def _ssh_blob(blob):
     kind, at = _ssh_string(blob, 0)
     kind = kind.decode('ascii', 'replace')
     base = kind.replace('-cert-v01@openssh.com', '')
@@ -196,9 +209,10 @@ def ssh_public_key(text):
             _nonce, at = _ssh_string(blob, at)
         _exponent, at = _ssh_string(blob, at)
         modulus, at = _ssh_string(blob, at)
-        return kind, 'RSA', int.from_bytes(modulus, 'big').bit_length()
+        number = int.from_bytes(modulus, 'big')
+        return kind, 'RSA', number.bit_length(), number
     family, bits = SSH_SIGNATURES.get(base, (None, None))
-    return kind, family, bits
+    return kind, family, bits, None
 
 
 def ssh_items(root, gaps, now):
@@ -208,12 +222,12 @@ def ssh_items(root, gaps, now):
         if raw is None:
             continue
         try:
-            kind, family, bits = ssh_public_key(raw.decode('ascii', 'replace'))
+            kind, family, bits, modulus = _ssh_key(raw.decode('ascii', 'replace'))
         except ValueError:
             gaps.append(f'{path} is not a readable OpenSSH public key')
             continue
         items.append(_item('openssh-server', 'host authentication (signature)', kind, bits=bits, family=family,
-                           now=now, source=path))
+                           now=now, source=path, **_held(modulus)))
     if not os.path.exists(os.path.join(root, 'etc/ssh/sshd_config')):
         return items
     try:
@@ -344,7 +358,8 @@ def openpgp_keys(raw):
     for block in blocks:
         for tag, body in package_sources._packets(block):
             if tag == 6:
-                current = dict(package_sources._key(body), uid='', expires=None)
+                current = dict(package_sources._key(body), uid='', expires=None,
+                               rsa_modulus=_openpgp_rsa_modulus(body))
                 keys.append(current)
                 in_subkeys, best = False, None
             elif current is None:
@@ -364,6 +379,18 @@ def openpgp_keys(raw):
                     current['expires'] = (datetime.fromtimestamp(key_created.timestamp() + expires, timezone.utc)
                                           if expires else None)
     return keys
+
+
+def _openpgp_rsa_modulus(body):
+    """The modulus of an RSA public key packet (algorithms 1-3), or None: the first MPI of its key material."""
+    version = body[0] if body else 0
+    algorithm, offset = {4: (5, 6), 5: (5, 10), 6: (5, 10), 2: (7, 8), 3: (7, 8)}.get(version, (None, None))
+    if offset is None or len(body) < offset + 2 or body[algorithm] not in (1, 2, 3):
+        return None
+    count = (int.from_bytes(body[offset:offset + 2], 'big') + 7) // 8
+    if len(body) < offset + 2 + count:
+        return None
+    return int.from_bytes(body[offset + 2:offset + 2 + count], 'big') or None
 
 
 def signing_key_items(root, gaps, now):
@@ -386,7 +413,7 @@ def signing_key_items(root, gaps, now):
             items.append(_item(f'{manager} signing keys', 'package signature verification', key['algorithm'],
                                bits=key['bits'], expires=key['expires'], now=now, source=path,
                                fingerprint=key['fingerprint'], uid=key['uid'], created=key['created'],
-                               key_version=key['version']))
+                               key_version=key['version'], **_held(key['rsa_modulus'])))
             if len(items) >= MAX_ITEMS:
                 gaps.append(f'more than {MAX_ITEMS} signing keys: the rest were not read')
                 return items
@@ -459,12 +486,10 @@ def certificate(der):
     algorithm_part, key_part = _children(der, spki[1], spki[2])[:2]
     algorithm_items = _children(der, algorithm_part[1], algorithm_part[2])
     key_oid = _oid(der[algorithm_items[0][1]:algorithm_items[0][2]])
-    family, bits = OIDS.get(key_oid, key_oid), None
+    family, bits, rsa_modulus = OIDS.get(key_oid, key_oid), None, None
     if family == 'RSA':
-        key = der[key_part[1] + 1:key_part[2]]          # past the BIT STRING's unused-bits byte
-        _t, s, e = _tlv(key, 0)
-        modulus = _children(key, s, e)[0]
-        bits = int.from_bytes(key[modulus[1]:modulus[2]], 'big').bit_length()
+        rsa_modulus = _pkcs1_modulus(der[key_part[1] + 1:key_part[2]])     # past the BIT STRING's unused-bits byte
+        bits = rsa_modulus.bit_length()
     elif family == 'EC' and len(algorithm_items) > 1:
         curve = _oid(der[algorithm_items[1][1]:algorithm_items[1][2]])
         name, bits = CURVES.get(curve, (curve, None))
@@ -482,7 +507,28 @@ def certificate(der):
             if len(pair) == 2 and _oid(der[pair[0][1]:pair[0][2]]) == COMMON_NAME:
                 common_name = der[pair[1][1]:pair[1][2]].decode('utf-8', 'replace')[:256]
     return dict(key_algorithm=family, bits=bits, signature_algorithm=OIDS.get(signature_oid, signature_oid),
-                subject_cn=common_name, not_before=not_before, not_after=not_after)
+                subject_cn=common_name, not_before=not_before, not_after=not_after, rsa_modulus=rsa_modulus)
+
+
+def _pkcs1_modulus(key):
+    """The modulus of a PKCS #1 RSAPublicKey (SEQUENCE { modulus, exponent })."""
+    tag, s, e = _tlv(key, 0)
+    parts = _children(key, s, e)
+    if tag != 0x30 or not parts or parts[0][0] != 0x02:
+        raise ValueError('not an RSA public key')
+    return int.from_bytes(key[parts[0][1]:parts[0][2]], 'big')
+
+
+def _spki_rsa_modulus(der):
+    """The modulus of a SubjectPublicKeyInfo (a PEM PUBLIC KEY block), or None when its key is not RSA."""
+    tag, s, e = _tlv(der, 0)
+    parts = _children(der, s, e)
+    if tag != 0x30 or len(parts) < 2 or parts[1][0] != 0x03:
+        raise ValueError('not a public key')
+    algorithm = _children(der, parts[0][1], parts[0][2])
+    if not algorithm or OIDS.get(_oid(der[algorithm[0][1]:algorithm[0][2]])) != 'RSA':
+        return None
+    return _pkcs1_modulus(der[parts[1][1] + 1:parts[1][2]])
 
 
 def _certificate_blocks(raw):
@@ -516,6 +562,12 @@ def service_certificates(root, gaps):
     return list(dict.fromkeys(found))
 
 
+def _held(modulus, others=()):
+    """The RSA moduli an item carries for the weakness tests; inventory() takes them out before anything is shown."""
+    moduli = [m for m in (modulus, *others) if m]
+    return {'_rsa_moduli': moduli} if moduli else {}
+
+
 def certificate_items(root, gaps, now, extra=()):
     items = []
     wanted = [(p, c, 'TLS server authentication (from configuration)') for p, c in service_certificates(root, gaps)]
@@ -539,10 +591,17 @@ def certificate_items(root, gaps, now, extra=()):
         except (ValueError, IndexError, UnicodeDecodeError) as exc:
             gaps.append(f'{path} could not be read as a certificate: {exc}')
             continue
+        # The rest of the chain is described by nobody here, but its RSA keys are tested too.
+        chain = []
+        for number, block in enumerate(blocks[1:MAX_ITEMS], 2):
+            try:
+                chain.append(certificate(block)['rsa_modulus'])
+            except (ValueError, IndexError):
+                gaps.append(f'{path}: certificate {number} could not be read, so its key was not tested')
         items.append(_item(component, use, leaf['key_algorithm'], bits=leaf['bits'], expires=leaf['not_after'],
                            now=now, source=path, subject_cn=leaf['subject_cn'],
                            signature_algorithm=leaf['signature_algorithm'], not_before=_iso(leaf['not_before']),
-                           chain_certificates=len(blocks)))
+                           chain_certificates=len(blocks), **_held(leaf['rsa_modulus'], chain)))
     if wanted:
         gaps.append('certificates are read from configuration files: what a running service presents is not checked')
     return items
@@ -555,10 +614,100 @@ def inventory(root='/', *, certificates=(), now=None):
     gaps = []
     items = (ssh_items(root, gaps, now) + policy_items(root, gaps) + signing_key_items(root, gaps, now)
              + certificate_items(root, gaps, now, certificates))
-    counts = {}
+    counts, moduli = {}, []
     for item in items:
         counts[item['era']] = counts.get(item['era'], 0) + 1
+        moduli += [(m, item.get('source') or item['component']) for m in item.pop('_rsa_moduli', ())]
+    weakness = rsa_weakness.assess(moduli)
     return dict(schema=SCHEMA, action='inventory', inventoried_at=_iso(now), reference=REFERENCE, eras=ERAS,
-                counts=counts, items=items, gaps=list(dict.fromkeys(gaps)),
+                counts=counts, items=items, findings=weakness['findings'], rsa_moduli_checked=weakness['checked'],
+                gaps=list(dict.fromkeys(gaps + weakness['gaps'])),
                 note='An era label describes the algorithm and use read here. It does not establish compliance, '
-                     'and expiry is reported separately from it. No private key was opened.')
+                     'and expiry is reported separately from it. Findings come from number-theory tests on the '
+                     'public RSA moduli read (shared primes, close primes, small factors, ROCA); no factor is shown, '
+                     'and a clean result does not prove a key was well generated. No private key was opened.')
+
+
+# ------------------------------------------------------------------ crypto keys PATH...
+
+KEYS_SCHEMA = 'megalodon-rsa-keys-v1'
+MAX_KEY_FILES = 20000
+_SSH_RSA = re.compile(r'(?<![\w@.-])(ssh-rsa(?:-cert-v01@openssh\.com)?)\s+([A-Za-z0-9+/]{64,}={0,2})(?![A-Za-z0-9+/=])')
+_PUBLIC_PEM = re.compile(r'-----BEGIN (CERTIFICATE|PUBLIC KEY|RSA PUBLIC KEY)-----(.*?)-----END \1-----', re.S)
+_PRIVATE_MARK = re.compile(rb'-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|openssh-key-v1\x00')
+
+
+def _key_files(paths, gaps):
+    for path in paths:
+        if os.path.isdir(path) and not os.path.islink(path):
+            def failed(exc, gaps=gaps):
+                gaps.append(f'{exc.filename} could not be listed: {exc.strerror}')
+            for folder, names, files in os.walk(path, onerror=failed):
+                names.sort()
+                for name in sorted(files):
+                    yield os.path.join(folder, name)
+        else:
+            yield path
+
+
+def _moduli_in(raw):
+    """RSA moduli in one file's bytes: OpenSSH public key lines (authorized_keys and known_hosts included), PEM
+    CERTIFICATE, PUBLIC KEY and RSA PUBLIC KEY blocks, a DER certificate, and OpenPGP public keyrings."""
+    found = []
+    if raw[:1] == b'\x30':
+        try:
+            return [certificate(raw)['rsa_modulus']]
+        except (ValueError, IndexError):
+            try:
+                return [_spki_rsa_modulus(raw)]
+            except (ValueError, IndexError):
+                pass
+    text = raw.decode('ascii', 'replace')
+    if b'-----BEGIN PGP PUBLIC KEY BLOCK-----' in raw or raw[:1] in (b'\x99', b'\xc6'):
+        try:
+            return [key['rsa_modulus'] for key in openpgp_keys(raw)]
+        except (ValueError, IndexError):
+            pass
+    for match in _SSH_RSA.finditer(text):
+        try:
+            found.append(_ssh_blob(base64.b64decode(match.group(2), validate=True))[3])
+        except (ValueError, IndexError):
+            continue
+    for match in _PUBLIC_PEM.finditer(text):
+        try:
+            der = base64.b64decode(''.join(match.group(2).split()), validate=True)
+            found.append(certificate(der)['rsa_modulus'] if match.group(1) == 'CERTIFICATE'
+                         else _spki_rsa_modulus(der) if match.group(1) == 'PUBLIC KEY' else _pkcs1_modulus(der))
+        except (ValueError, IndexError):
+            continue
+    return found
+
+
+def key_scan(paths) -> dict:
+    """Test every RSA public modulus in the named files and folders with rsa_weakness, all against each other."""
+    gaps, moduli, files = [], [], 0
+    for path in _key_files([os.path.abspath(str(p)) for p in paths], gaps):
+        if files >= MAX_KEY_FILES:
+            gaps.append(f'more than {MAX_KEY_FILES} files: the rest were not read')
+            break
+        if path.endswith('.key') or 'PRIVATE' in os.path.basename(path).upper():
+            gaps.append(f'{path} looks like a private key file and was not read')
+            continue
+        raw = _read('/', path, gaps, follow=True)
+        if raw is None:
+            if not os.path.lexists(path):
+                gaps.append(f'{path} does not exist')
+            continue
+        files += 1
+        if _PRIVATE_MARK.search(raw):
+            # Only the marker was looked at: nothing in a file holding a private key is decoded.
+            gaps.append(f'{path} holds a private key and was not read further')
+            continue
+        moduli += [(m, path) for m in _moduli_in(raw) if m]
+    weakness = rsa_weakness.assess(moduli)
+    return dict(schema=KEYS_SCHEMA, files=files, rsa_keys=len(moduli), rsa_moduli_checked=weakness['checked'],
+                findings=weakness['findings'], gaps=list(dict.fromkeys(gaps + weakness['gaps'])),
+                note='Only public keys are decoded and no factor is shown. Shared primes are found across every key '
+                     'read in this run, so read related keys together. A clean result means none of the four tests '
+                     'applies; it does not prove a key was well generated.',
+                network_access_performed=False)

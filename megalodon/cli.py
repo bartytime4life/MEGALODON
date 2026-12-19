@@ -734,6 +734,11 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--cert", action="append", type=Path, default=[],
                          help="also read this PEM or DER certificate (repeatable); its use is recorded as unknown")
     command.add_argument("--root", type=Path, default=Path("/"), help=argparse.SUPPRESS)
+    command = crypto_sub.add_parser(
+        "keys", help="test RSA public keys, certificates and keyrings for shared primes, close primes, small factors "
+                     "and the ROCA fingerprint (read-only; no private key is opened)")
+    command.add_argument("paths", nargs="+", type=Path, metavar="PATH",
+                         help="public key, authorized_keys, known_hosts, certificate or keyring file, or a folder")
 
     logins = sub.add_parser(
         "logins", help="learn who logs in from where, how and when, and report successful logins that do not fit")
@@ -3127,12 +3132,15 @@ def _crypto(args: argparse.Namespace) -> int:
     from . import crypto_inventory as ci
 
     try:
-        result = ci.inventory(root=str(args.root), certificates=[str(p) for p in args.cert])
+        if args.crypto_command == "keys":
+            result = ci.key_scan(args.paths)
+        else:
+            result = ci.inventory(root=str(args.root), certificates=[str(p) for p in args.cert])
     except (ci.InventoryError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
-    return 0
+    return 1 if result["findings"] else 0
 
 
 def _logins(args: argparse.Namespace) -> int:
