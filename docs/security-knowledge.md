@@ -311,6 +311,35 @@ Keep the edition and subset size visible when citing the result. The CISA
 open-source guidance is a separate planning reference. This documentation
 update leaves the packaged starter and refresh behavior unchanged.
 
+## See how a rule connects
+
+**Setup → Local AI → Knowledge → See how a rule connects to ATT&CK, ATLAS and
+D3FEND** draws one MEGALODON rule or review pattern, or one library entry, as
+a small graph. Choose a rule and press **Show connections**, or press **Show
+connections** on an ATT&CK, ATLAS or D3FEND search result. The graph shows:
+
+- the entries the rule names (its ATT&CK ids in the rule catalog and its
+  review links);
+- the library's own relationships, as the publisher states them: a mitigation
+  *mitigates* a technique, a sub-technique is *subtechnique-of* its parent, an
+  ATLAS case study *employs* a technique;
+- the other MEGALODON rules that name the same entry.
+
+Select a node, with the mouse or with Tab and Enter, to recentre on it, and
+**Back** returns to the previous centre. **Save picture (SVG)** downloads the
+drawing. **Connections as a list** gives the same links as text with each
+publisher link.
+
+The graph is two steps from its centre at most and holds at most 40 entries,
+12 from any one entry; the status line counts what did not fit. It reads only
+the active library generation, or the starter pack while the library needs
+review, and MEGALODON's own rule tables. It reads no evidence and downloads
+nothing. A link is a reference link, not a statement about this network: a
+mitigation listed here is one the publisher relates to the technique, not one
+this host lacks. The API is `GET /api/knowledge?view=relations&key=<rule or
+library id>` (module `megalodon/knowledge_relations.py`). The idea comes from
+MISP's Pivotick relationship explorer; no MISP code is used.
+
 ## Reference library
 
 The packaged starter is a deliberately small **202-document subset**. Its JSON
