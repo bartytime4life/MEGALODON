@@ -31,6 +31,7 @@ SCHEMA = 'megalodon-check-result-v1'
 DEFAULT_FOLDER = '~/.local/state/megalodon/results'
 MAX_BYTES = 4 * 1024 * 1024          # a result larger than this keeps its first findings only
 MAX_FINDINGS = 500
+MAX_CARRIED = 200                     # earlier findings kept open across incomplete runs; the rest are counted
 NAMES = ('persistence', 'listeners', 'logwatch', 'devices', 'webroot', 'binaries', 'ebpf', 'containers',
          'hardening', 'packages', 'secrets', 'vulns', 'doors', 'boot', 'rootkit', 'logins', 'egress', 'credentials',
          'ancestry', 'tamper', 'clock', 'tpm', 'rhythm', 'web-crashes', 'trust')
@@ -68,6 +69,12 @@ def keep(check, result, exit_code, *, folder=None, now=None, reason=None):
                   ran=result is not None, findings=len(findings), severities=severities, result=result)
     if reason:
         record['reason'] = str(reason)[:500]
+    target = _folder(folder)
+    carried, cleared = _carry(_previous(target / f'{check}.json'), result, exit_code, findings)
+    if carried:
+        record['carried'] = carried
+    if cleared:
+        record['cleared'] = cleared
     data = json.dumps(record, sort_keys=True, default=str)
     if len(data) > MAX_BYTES and isinstance(result, dict):
         # A very large report keeps its first findings and says so; the count stays exact.
@@ -78,7 +85,13 @@ def keep(check, result, exit_code, *, folder=None, now=None, reason=None):
         if len(data) > MAX_BYTES:
             record.update(result=dict(findings=findings[:50]))
             data = json.dumps(record, sort_keys=True, default=str)
-    target = _folder(folder)
+        if len(data) > MAX_BYTES and carried:
+            # The earlier findings stay counted, by severity, when there is no room to list them.
+            levels = dict(carried.get('severities') or {})
+            for entry in carried['findings']:
+                levels[_level(entry['finding'])] = levels.get(_level(entry['finding']), 0) + 1
+            record['carried'] = dict(findings=[], total=carried['total'], severities=dict(sorted(levels.items())))
+            data = json.dumps(record, sort_keys=True, default=str)
     target.mkdir(mode=0o700, parents=True, exist_ok=True)
     if check in SEEN_CHECKS:
         # Moving what an earlier version kept and replacing the result are one step: two checks at once, or one
@@ -87,6 +100,109 @@ def keep(check, result, exit_code, *, folder=None, now=None, reason=None):
             _move_watch_record(check, folder)
             return _write(check, data, target)
     return _write(check, data, target)
+
+
+def complete(result, exit_code):
+    """Whether a run read everything it looks at: it ran, ended as a check does (0 or 1) and named no gap."""
+    if not isinstance(result, dict) or exit_code not in (0, 1):
+        return False
+    gaps = result.get('gaps')
+    return not (isinstance(gaps, list) and gaps) and not result.get('truncated')
+
+
+def _previous(path):
+    """The record this run replaces, or None when there is none or it cannot be trusted."""
+    try:
+        return _read(path)
+    except (ResultError, OSError):
+        return None
+
+
+def _current(result):
+    """What a result has open: its findings, and the entries a persistence baseline holds that carry an intruder's
+    signs (`suspicious`), which the report shows as findings too, marked as such."""
+    result = result if isinstance(result, dict) else {}
+    found = [f for f in _findings(result) if isinstance(f, dict)]
+    suspicious = result.get('suspicious') if isinstance(result.get('suspicious'), list) else []
+    return found + [dict(f, change='suspicious') for f in suspicious if isinstance(f, dict)]
+
+
+def _level(finding):
+    return str(finding.get('severity') or '').upper() if isinstance(finding, dict) else ''
+
+
+def _open(record):
+    """([(finding, last_seen)], {severity: count}) the record still had open: what it found and what it carried
+    from before, then the severities of those it counted but did not list (a cut result, a capped carry)."""
+    if not isinstance(record, dict):
+        return [], {}
+    listed = _findings(record.get('result'))
+    found = [(f, record.get('at')) for f in _current(record.get('result'))]
+    unlisted = {}
+    saved = record.get('severities')
+    if record.get('truncated') and isinstance(saved, dict):
+        # A cut result counted every finding: those past the kept ones stay counted by severity.
+        shown = {}
+        for finding in listed:
+            shown[_level(finding)] = shown.get(_level(finding), 0) + 1
+        for level, count in saved.items():
+            if isinstance(level, str) and type(count) is int and count > shown.get(level, 0):
+                unlisted[level] = count - shown.get(level, 0)
+    carried = record.get('carried') if isinstance(record.get('carried'), dict) else {}
+    for entry in carried.get('findings') or []:
+        if isinstance(entry, dict) and isinstance(entry.get('finding'), dict):
+            found.append((entry['finding'], entry.get('last_seen')))
+    before = carried.get('severities') if isinstance(carried.get('severities'), dict) else {}
+    for level, count in before.items():
+        if isinstance(level, str) and type(count) is int and count > 0:
+            unlisted[level] = unlisted.get(level, 0) + count
+    return found, unlisted
+
+
+def _carry(previous, result, exit_code, findings):
+    """(carried, cleared). A finding the last run had and this one does not is gone only when this run read
+    everything: after an incomplete run (a gap, a cut result, a run that could not finish) it stays open, with
+    when it was last seen. After a complete run, how many went is counted, and none are carried. Those counted but
+    not listed are kept as counts by severity, so a serious one past the cap still counts."""
+    now = {identity(f) for f in findings if isinstance(f, dict)}
+    now |= {identity(f) for f in _current(result)}
+    opened, unlisted = _open(previous)
+    missing, known = [], set()
+    for finding, last_seen in opened:
+        key = identity(finding)
+        if key in now or key in known:
+            continue
+        known.add(key)
+        missing.append(dict(finding=finding, last_seen=last_seen))
+    if complete(result, exit_code):
+        gone = len(missing) + sum(unlisted.values())
+        return None, (dict(count=gone, after_complete_read=True) if gone else None)
+    for entry in missing[MAX_CARRIED:]:
+        level = _level(entry['finding'])
+        unlisted[level] = unlisted.get(level, 0) + 1
+    if not missing and not unlisted:
+        return None, None
+    carried = dict(findings=missing[:MAX_CARRIED], total=len(missing[:MAX_CARRIED]) + sum(unlisted.values()))
+    if unlisted:
+        carried['severities'] = dict(sorted(unlisted.items()))
+    return carried, None
+
+
+def drop_carried(check, *, folder=None):
+    """After `accept`, a new baseline or `learn`, earlier findings are no longer open: take them off the kept result
+    (the result itself stays). Returns whether there were any."""
+    path = _folder(folder) / f'{check}.json'
+    record = _previous(path)
+    if not isinstance(record, dict) or 'carried' not in record:
+        return False
+    record.pop('carried')
+    data = json.dumps(record, sort_keys=True, default=str)
+    if check in SEEN_CHECKS:
+        with _locked(check, folder):
+            _write(check, data, _folder(folder))
+    else:
+        _write(check, data, _folder(folder))
+    return True
 
 
 def _write(check, data, target):
@@ -291,7 +407,11 @@ def _read(path):
     # The parts the report counts and lists: a record changed by hand or by someone else is that check's error,
     # not a traceback that ends the whole report.
     if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('findings', 0)) is not int or \
-            (type(result) is dict and any(type(result.get(key, [])) is not list for key in ('findings', 'suspicious'))):
+            (type(result) is dict and any(type(result.get(key, [])) is not list for key in ('findings', 'suspicious'))) \
+            or ('carried' in value and (type(value['carried']) is not dict
+                                        or type(value['carried'].get('findings')) is not list
+                                        or type(value['carried'].get('total')) is not int
+                                        or type(value['carried'].get('severities', {})) is not dict)):
         raise ResultError(f'{path} has an unsupported format')
     return value
 

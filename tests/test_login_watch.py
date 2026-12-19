@@ -358,7 +358,7 @@ def engine(paths, tmp_path, monkeypatch):
     log = write(tmp_path / "auth.log", "2026-11-28T10:02:00+00:00 host sshd[24]: Accepted password for daemon from "
                 "45.33.32.9 port 40004 ssh2\n")
     real = lw.read_events
-    monkeypatch.setattr(lw, "read_events", lambda logs=None: real(logs or [log]))
+    monkeypatch.setattr(lw, "read_events", lambda logs=None, gaps=None: real(logs or [log], gaps))
     policy_path = tmp_path / "policy.toml"
     re_.write_default_policy(policy_path)
     policy = re_.load_policy(policy_path)
@@ -624,3 +624,41 @@ def test_hour_support_counts_an_hour_like_its_own_logins():
     assert 3.0 < lw.hour_support(hours, middle) < 4.0
     assert 0.5 < lw.hour_support(hours, middle.replace(hour=10)) < 1.5
     assert lw.hour_support(hours, middle.replace(hour=21)) < 1e-9
+
+
+def test_a_wtmp_past_its_read_window_names_the_records_it_did_not_read(tmp_path):
+    size = struct.calcsize(lw.UTMP_FORMAT)
+    stamp = int(datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc).timestamp())
+    record = struct.pack(lw.UTMP_FORMAT, 7, 100, b"pts/0", b"", b"alice", b"93.184.216.10", 0, 0, 0, stamp, 0,
+                         b"\0" * 16)
+    wtmp = tmp_path / "wtmp"
+    with open(wtmp, "wb") as stream:
+        stream.truncate(size * 200003)
+        stream.seek(0, os.SEEK_END)
+        stream.write(record)
+    gaps = []
+    lw.events_from_wtmp(wtmp, reference=datetime(2026, 11, 21, tzinfo=timezone.utc), gaps=gaps)
+    assert gaps == [f"{wtmp}: only its last 200,000 records were read; 4 older ones were not"]
+    small = tmp_path / "small"
+    small.write_bytes(record)
+    gaps = []
+    lw.events_from_wtmp(small, reference=datetime(2026, 11, 21, tzinfo=timezone.utc), gaps=gaps)
+    assert gaps == []
+
+
+def test_a_rotated_auth_log_changed_after_the_last_check_is_a_gap(paths, tmp_path, monkeypatch):
+    lw.learn(paths["manifest"], logs=[paths["history"]], cursor=paths["cursor"])
+    log = tmp_path / "auth.log"
+    log.write_text(HISTORY)
+    monkeypatch.setattr(lw, "LOGS", (str(log),))
+    report = lw.check(paths["manifest"], cursor=paths["cursor"])
+    assert report["gaps"] == []
+    rotated = tmp_path / "auth.log.1"
+    rotated.write_text("")
+    future = datetime.now(timezone.utc).timestamp() + 3600
+    os.utime(rotated, (future, future))
+    report = lw.check(paths["manifest"], cursor=paths["cursor"])
+    assert len(report["gaps"]) == 1 and report["gaps"][0].startswith(f"{rotated} changed after the last check")
+    old = datetime(2000, 1, 1, tzinfo=timezone.utc).timestamp()
+    os.utime(rotated, (old, old))
+    assert lw.check(paths["manifest"], cursor=paths["cursor"])["gaps"] == []

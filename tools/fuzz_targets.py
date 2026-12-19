@@ -27,7 +27,7 @@ from megalodon import apk_review, crypto_inventory, domain_signals, epss, firmwa
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
 from megalodon import cve_records, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
 from megalodon import block_codecs, web_review  # noqa: E402
-from megalodon import squashfs_reader  # noqa: E402
+from megalodon import dex_strings, misp_feed, squashfs_reader, threat_feeds  # noqa: E402
 
 from parser_fuzz import Target  # noqa: E402
 import squashfs_fixture  # noqa: E402
@@ -295,6 +295,42 @@ def _epss_seeds():
     return [text, gzip.compress(text, mtime=0)]
 
 
+def _dex_seeds():
+    texts = [b'Lcom/example/Main;', b'https://api.example.net/v2', b'http://tracker.example.org/b?id=']
+    header = bytearray(0x70)
+    header[:8] = b'dex\n035\0'
+    struct.pack_into('<I', header, 0x28, 0x12345678)
+    table, data = bytearray(), bytearray()
+    for text in texts:
+        table += struct.pack('<I', 0x70 + 4 * len(texts) + len(data))
+        data += bytes([len(text)]) + text + b'\0'
+    struct.pack_into('<II', header, 0x38, len(texts), 0x70)
+    return [bytes(header + table + data)]
+
+
+def _dex(data):
+    dex_strings.endpoints(dex_strings.strings(data))
+
+
+def _misp_feed_seeds():
+    event = dict(Event=dict(timestamp='1764590400', Attribute=[
+        dict(type='ip-dst', value='203.0.113.66', to_ids=True, timestamp='1764590400'),
+        dict(type='domain|ip', value='relay.bad.example|192.0.2.77', to_ids=True, last_seen='2026-11-30T12:00:00Z'),
+        dict(type='ip-dst', value='192.0.2.50', to_ids=False)],
+        Object=[dict(Attribute=[dict(type='hostname', value='stage.bad.example', to_ids='1')])]))
+    manifest = {'5b2c7a1e-0d3c-4f0e-9a51-6f8d0e1c2a01': dict(timestamp='1764590400', Tag=[dict(name='tlp:clear')])}
+    return [json.dumps(event).encode(), json.dumps(manifest).encode()]
+
+
+def _misp_feed(data):
+    # The same bytes as a manifest and as an event: each reader refuses only with its own error.
+    try:
+        misp_feed.parse_manifest(data)
+    except misp_feed.MispFeedError:
+        pass
+    misp_feed.parse_event(data, threat_feeds._key)
+
+
 def _ransomware_seeds():
     rows = [dict(victim='Example Clinic', group='fuzzgroup', country='GB', discovered='2026-12-15 10:00:00.000000',
                  attackdate='2026-12-14', activity='Healthcare'),
@@ -436,4 +472,8 @@ TARGETS = {t.name: t for t in (
     Target('trust-files', _trust, (), _trust_seeds, 'Certificate bundles and tool settings `megalodon trust` reads.'),
     Target('domain-name', _names, (validation.ValidationError,), _names_seeds,
            'Names capture admits must pass the DGA and churn rules.'),
+    Target('dex-strings', _dex, (dex_strings.DexError,), _dex_seeds,
+           'The string table of an APK\'s classes*.dex that `megalodon apk check` reads.'),
+    Target('misp-feed', _misp_feed, (misp_feed.MispFeedError,), _misp_feed_seeds,
+           'A downloaded MISP feed manifest or event file.'),
 )}

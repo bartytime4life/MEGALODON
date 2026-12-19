@@ -32,6 +32,7 @@ import urllib.parse
 import urllib.request
 
 from .alerts import AlertConfigError, check_url, read_secret
+from .misp_feed import MispFeedError
 from .validation import ValidationError, parse_ja3
 from .warninglists import ACTIONS as WARNINGLIST_ACTIONS, DEFAULT as DEFAULT_WARNINGLISTS
 from .warninglists import check_names as check_warninglists
@@ -39,7 +40,7 @@ from .watchlist import (MAX_INDICATORS, MAX_WATCHLIST_BYTES, _label, _read_priva
                         parse_indicator, parse_lines, render, watchlist_lines, write_private)
 
 SCHEMA = 'megalodon-feed-state-v1'
-FORMATS = ('ip', 'domain', 'hosts', 'ja3')
+FORMATS = ('ip', 'domain', 'hosts', 'ja3', 'misp')
 NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,31}')
 HEADER = re.compile(r'[A-Za-z0-9-]{1,40}')
 # Headers the client sets itself; a secret under one of these would be overwritten or forwarded.
@@ -69,6 +70,12 @@ class FeedSource:
     max_entries: int = 50000
     header_name: str = ''
     token_file: str = ''
+    # Decay of a copy that is not renewed (MISP decaying models, polynomial formula; CC0 numbers from the NIDS
+    # simple model: 120 days, speed 2, threshold 30, base score 80). 0 days: no decay.
+    lifetime_days: int = 0
+    decay_speed: float = 2.0
+    decay_threshold: int = 30
+    base_score: int = 80
 
     def __post_init__(self):
         if type(self.name) is not str or not NAME.fullmatch(self.name):
@@ -88,6 +95,14 @@ class FeedSource:
         if self.header_name and (not HEADER.fullmatch(self.header_name)
                                  or self.header_name.lower() in RESERVED_HEADERS):
             raise FeedError(f'feed {self.name}: header_name must be an HTTP header name the client does not set itself')
+        if type(self.lifetime_days) is not int or not 0 <= self.lifetime_days <= 3650:
+            raise FeedError(f'feed {self.name}: lifetime_days must be 0-3650 (0: no decay)')
+        if type(self.decay_speed) not in (int, float) or not 0.1 <= self.decay_speed <= 10:
+            raise FeedError(f'feed {self.name}: decay_speed must be 0.1-10')
+        if type(self.base_score) is not int or not 1 <= self.base_score <= 100:
+            raise FeedError(f'feed {self.name}: base_score must be 1-100')
+        if type(self.decay_threshold) is not int or not 0 <= self.decay_threshold < self.base_score:
+            raise FeedError(f'feed {self.name}: decay_threshold must be 0 or more and below base_score')
 
 
 @dataclass(frozen=True)
@@ -122,6 +137,7 @@ class FeedSettings:
             raise FeedError('feeds.warninglist_action must be "drop" or "label"')
 
 
+INT_FIELDS = frozenset({'max_entries', 'lifetime_days', 'decay_threshold', 'base_score'})
 SETTINGS = frozenset({'output', 'base', 'state_dir', 'stale_hours', 'source', 'warninglists',
                       'warninglist_action'})
 
@@ -141,7 +157,10 @@ def parse_settings(raw):
         if set(item) - allowed:
             raise FeedError('feeds.source contains unsupported settings: ' + ', '.join(sorted(set(item) - allowed)))
         for key, value in item.items():
-            if (key == 'max_entries') != (type(value) is int):
+            if key == 'decay_speed':
+                if type(value) not in (int, float):
+                    raise FeedError(f'feeds.source.{key} has the wrong type')
+            elif (key in INT_FIELDS) != (type(value) is int):
                 raise FeedError(f'feeds.source.{key} has the wrong type')
         if 'url' not in item or 'name' not in item:
             raise FeedError('each [[feeds.source]] needs a name and a url')
@@ -285,6 +304,29 @@ def fetch(source, previous=None, *, timeout=TIMEOUT_SECONDS):
         raise FeedError(f'the reply could not be read ({type(exc).__name__})') from None
 
 
+def _fetch_misp(source, meta, fetcher):
+    """A MISP feed as (status, indicators, etag, last_modified, {key: last seen}, counts with a digest)."""
+    from . import misp_feed
+    status, found, dates, info = misp_feed.fetch_feed(source, meta, fetcher, _key)
+    if status == 304:
+        return 304, None, info['etag'], info['last_modified'], None, None
+    counts = dict(info['misp'], digest=dict(manifest=hashlib.sha256(info['body']).hexdigest(),
+                                             indicators=sorted(_key(v) for v in found)))
+    return 200, found, info['etag'], info['last_modified'], dates, counts
+
+
+def _read_dates(directory, source):
+    """{indicator key: last seen} a MISP feed's copy keeps, or {}."""
+    if source.format != 'misp':
+        return {}
+    try:
+        value = json.loads((directory / f'{source.name}.dates.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return {k: v for k, v in value.items() if isinstance(k, str) and isinstance(v, str)} \
+        if type(value) is dict else {}
+
+
 # ---------------------------------------------------------------- state
 
 def _private_dir(path):
@@ -363,7 +405,11 @@ def refresh(settings, *, fetcher=fetch, only_if_older_minutes=None, list_fetch=N
                 report['sources'][source.name] = item
                 continue
         try:
-            status, body, etag, modified = fetcher(source, meta)
+            dates = None
+            if source.format == 'misp':
+                status, body, etag, modified, dates, misp_counts = _fetch_misp(source, meta, fetcher)
+            else:
+                status, body, etag, modified = fetcher(source, meta)
             if status == 304:
                 if meta is None:
                     raise FeedError('server reported no change but no earlier copy exists')
@@ -371,12 +417,16 @@ def refresh(settings, *, fetcher=fetch, only_if_older_minutes=None, list_fetch=N
                 meta = dict(meta, checked_at=stamp, validated_at=stamp)
                 item.update(status='not_modified', indicators=len(entries))
             else:
-                try:
-                    text = body.decode('utf-8-sig')
-                except UnicodeDecodeError:
-                    raise FeedError('feed is not UTF-8 text') from None
-                parsed, invalid = parse_feed(text, source.format)
-                if not parsed or invalid > len(parsed):
+                if source.format == 'misp':
+                    parsed, invalid = body, misp_counts['unreadable']
+                    body = json.dumps(misp_counts['digest'], sort_keys=True).encode('utf-8')
+                else:
+                    try:
+                        text = body.decode('utf-8-sig')
+                    except UnicodeDecodeError:
+                        raise FeedError('feed is not UTF-8 text') from None
+                    parsed, invalid = parse_feed(text, source.format)
+                if not parsed or (invalid > len(parsed) and source.format != 'misp'):
                     raise FeedError(f'content does not look like a {source.format} feed '
                                     f'({len(parsed)} indicators, {invalid} unreadable lines)')
                 unique = list({_key(v): v for v in parsed}.values())
@@ -389,10 +439,15 @@ def refresh(settings, *, fetcher=fetch, only_if_older_minutes=None, list_fetch=N
                             truncated=truncated)
                 _write_atomic(state / f'{source.name}.txt',
                               render(((v, '') for v in entries), f'feed {source.name}').encode('utf-8'))
+                if dates is not None:
+                    kept = {_key(v): dates.get(_key(v)) for v in entries}
+                    _write_atomic(state / f'{source.name}.dates.json', json.dumps(kept, sort_keys=True).encode())
+                    meta['misp'] = {k: v for k, v in misp_counts.items() if k != 'digest'}
+                    item['misp'] = meta['misp']
                 item.update(status='updated', indicators=len(entries), invalid_lines=invalid, truncated=truncated)
             _write_atomic(state / f'{source.name}.json', json.dumps(meta, sort_keys=True).encode('utf-8'))
             item.update(fetched_at=meta.get('fetched_at'), validated_at=meta.get('validated_at'))
-        except (FeedError, AlertConfigError, OSError, urllib.error.URLError) as exc:
+        except (FeedError, MispFeedError, AlertConfigError, OSError, urllib.error.URLError) as exc:
             # Keep the last good copy; a failed download never empties coverage.
             reason = str(exc) if isinstance(exc, (FeedError, AlertConfigError)) else type(exc).__name__
             item.update(status='failed', error=reason[:200], indicators=len(entries),
@@ -409,6 +464,25 @@ def refresh(settings, *, fetcher=fetch, only_if_older_minutes=None, list_fetch=N
         report['warninglists'] = {n: v['status'] for n, v in lists.items()}
     report['output'] = build_output(settings)
     return report
+
+
+def decay_score(source, validated_at, now=None):
+    """The source's score now, by the polynomial decaying model: base * (1 - (age / lifetime) ** (1 / speed)),
+    the age counted from the last time the copy was confirmed current (downloaded or a 304). None: no decay set.
+    A copy with no confirmed time, or one dated in the future, scores 0."""
+    if not source.lifetime_days:
+        return None
+    hours = _age_hours(validated_at, now=now)
+    if hours is None:
+        return 0.0
+    ratio = hours / 24 / source.lifetime_days
+    if ratio >= 1:
+        return 0.0
+    return round(source.base_score * (1 - ratio ** (1 / source.decay_speed)), 1)
+
+
+def _decayed(source, score):
+    return score is not None and score < source.decay_threshold
 
 
 def build_output(settings):
@@ -445,11 +519,31 @@ def build_output(settings):
         from . import warninglists
         guard, applied = warninglists.matcher(settings.warninglists, settings.state_dir)
         applied.update(action=settings.warninglist_action, hits={}, by_feed={})
+    decay = {}
     for source in settings.sources:
-        _, items = _read_state(state, source)
+        meta, items = _read_state(state, source)
         before = len(entries)
+        score = decay_score(source, meta.get('validated_at') if meta else None)
+        if score is not None:
+            decay[source.name] = dict(score=score, threshold=source.decay_threshold,
+                                      left_out=len(items) if _decayed(source, score) else 0)
+            if _decayed(source, score):
+                # A copy not confirmed current for too long has decayed below its threshold: it stops matching.
+                counts[source.name] = 0
+                continue
+        dates = _read_dates(state, source) if score is not None else {}
+        aged = 0
         for indicator in items:
-            label = f'feed:{source.name}'
+            mine = score
+            if dates:
+                # A MISP feed dates each indicator: it decays from when MISP last saw it, never above its source.
+                last = dates.get(_key(indicator))
+                own = decay_score(source, last) if last else score
+                mine = min(score, own)
+                if _decayed(source, mine):
+                    aged += 1
+                    continue
+            label = f'feed:{source.name}' + (f' score:{mine:g}' if mine is not None else '')
             hit = guard.match(indicator) if guard else None
             if hit:
                 applied['hits'][hit] = applied['hits'].get(hit, 0) + 1
@@ -459,6 +553,8 @@ def build_output(settings):
                 label += f' warninglist:{hit}'
             add(indicator, _label(label))
         counts[source.name] = len(entries) - before
+        if score is not None and aged:
+            decay[source.name]['left_out'] = aged
     output = Path(settings.output).expanduser()
     output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     text = render(entries, f'MEGALODON feeds watchlist, generated {_now()}; edit the base list, not this file')
@@ -468,6 +564,8 @@ def build_output(settings):
                   dropped_over_limit=dropped)
     if settings.warninglists:
         result['warninglists'] = applied
+    if decay:
+        result['decay'] = decay
     return result
 
 
@@ -482,6 +580,9 @@ def status(settings):
             checked_at=meta.get('checked_at') if meta else None,
             validated_at=meta.get('validated_at') if meta else None,
             stale=age is None or age > settings.stale_hours)
+        score = decay_score(source, meta.get('validated_at') if meta else None)
+        if score is not None:
+            result['sources'][source.name].update(score=score, decayed=_decayed(source, score))
     if settings.warninglists:
         from . import warninglists
         result['warninglists'] = warninglists.status(settings.warninglists, settings.state_dir)['lists']

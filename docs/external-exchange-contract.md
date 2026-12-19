@@ -17,6 +17,11 @@ operator-invoked:
 The checked-in schema records limits and refusals. It does not consume the
 accepted fixture as configuration or authorization.
 
+A separate, operator-invoked command, `megalodon misp export`
+([MISP export](misp-export.md)), reuses the SIEM lane's new-file writer to
+write one MISP event file. It adds no network path and does not change the
+three lanes above.
+
 ## Trust and data rules
 
 Threat-intelligence objects are untrusted context. The reader preserves a
