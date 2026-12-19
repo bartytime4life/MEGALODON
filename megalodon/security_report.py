@@ -530,6 +530,12 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
                       if isinstance(e, dict) and isinstance(e.get('finding'), dict)]
     carried_total = carried.get('total') if isinstance(carried.get('total'), int) else len(carried_listed)
     carried_total = max(carried_total, len(carried_listed))
+    # Earlier findings counted but not listed (past the cap): their severities still count.
+    carried_levels = {}
+    for level, count in (carried.get('severities') or {}).items() if isinstance(carried.get('severities'), dict) \
+            else ():
+        if type(count) is int and count > 0:
+            carried_levels[_severity(level)] = carried_levels.get(_severity(level), 0) + count
     # Earlier findings the last run did not see again, kept open because that run did not read everything: a
     # finding is gone only after a complete re-read.
     known = {results.identity(f) for f in findings}
@@ -575,7 +581,7 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
     watched = seen is not None
     stale = not record.get('only_seen') and age is not None and interval and age > 3 * interval
     if view['findings']:
-        worst = view['findings'][0]['severity']
+        worst = min([view['findings'][0]['severity'], *carried_levels], key=RANK.index)
         view.update(status='findings', worst=worst,
                     status_text=f'{"at least " if watched and seen.get("at_least") else ""}'
                                 f'{view["finding_count"]} to review, the worst {worst.lower()}'
@@ -600,6 +606,8 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
     view['severities'] = {level: sum(1 for f in view['findings'] if f['severity'] == level) for level in RANK}
     for level, count in seen_unkept.items():
         view['severities'][level] += count
+    for level, count in carried_levels.items():
+        view['severities'][level] += count
     saved = record.get('severities')
     if record.get('truncated') and isinstance(saved, dict):
         # The saved counts cover the check's `findings`; entries added above (suspicious ones) come on top.
@@ -610,6 +618,8 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
         for finding in findings[listed:]:
             view['severities'][_severity(finding.get('severity'))] += 1
         for level, count in seen_unkept.items():
+            view['severities'][level] += count
+        for level, count in carried_levels.items():
             view['severities'][level] += count
     kept = len(view['findings'])        # findings kept, each one: what was counted but not kept is measured by it
     view['findings'] = _grouped(view['findings'])

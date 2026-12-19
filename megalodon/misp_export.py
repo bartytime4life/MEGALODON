@@ -49,7 +49,9 @@ MAX_RULES_PER_VALUE = 6
 MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 THREAT_LEVEL = {'CRITICAL': '1', 'HIGH': '1', 'MEDIUM': '2', 'LOW': '3'}
 SEVERITY_ORDER = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
-DOMAIN_KEYS = ('domain', 'indicator')
+DOMAIN_KEYS = ('domain', 'indicator', 'registrable_domain')
+# Evidence keys that name a domain only for some rules: elsewhere they name a service such as "ssh".
+RULE_DOMAIN_KEYS = {'OAST_CALLBACK': ('service',)}
 _RULE = re.compile(r'[A-Z][A-Z0-9_]{1,63}')
 
 
@@ -99,7 +101,7 @@ def _address(value: object) -> str | None:
     return str(getattr(address, 'ipv4_mapped', None) or address)
 
 
-def _domains(evidence: object) -> list[str]:
+def _domains(evidence: object, rule: str = '') -> list[str]:
     if isinstance(evidence, str):
         if len(evidence) > 32768:
             return []
@@ -110,7 +112,7 @@ def _domains(evidence: object) -> list[str]:
     if not isinstance(evidence, Mapping):
         return []
     found = []
-    for key in DOMAIN_KEYS:
+    for key in DOMAIN_KEYS + RULE_DOMAIN_KEYS.get(rule, ()):
         value = evidence.get(key)
         if isinstance(value, str) and '.' in value and _address(value) is None:
             try:
@@ -163,7 +165,7 @@ def build_event(findings: Iterable[Mapping[str, Any]], *, now: datetime, info: s
                 continue
             candidates.append((kind, raw))
         evidence = row.get('evidence', row.get('evidence_json'))
-        candidates += [('domain', name) for name in _domains(evidence)]
+        candidates += [('domain', name) for name in _domains(evidence, rule)]
         for kind, value in candidates:
             key = (kind, value)
             entry = values.get(key)

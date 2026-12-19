@@ -114,3 +114,15 @@ def test_the_command_reads_the_store_and_tags_sample_runs(tmp_path, monkeypatch,
     assert _run(cli, out) == 2
     assert 'already exists' in capsys.readouterr().err
     assert oct(os.stat(out).st_mode & 0o777) == '0o600'
+
+
+def test_domains_come_from_the_fields_each_rule_stores_them_in():
+    from megalodon import misp_export
+    oast = dict(detected_at="2026-12-19T10:00:00Z", rule_id="OAST_CALLBACK", severity="HIGH", src_ip="192.168.1.5",
+                dst_ip="192.168.1.1", evidence_json=json.dumps(dict(service="oast.pro", lookups=1)))
+    tunnel = dict(oast, rule_id="DNS_TUNNEL_CHURN", evidence_json=json.dumps(dict(registrable_domain="bad.example")))
+    brute = dict(oast, rule_id="BRUTE_FORCE", evidence_json=json.dumps(dict(service="ssh.example")))
+    event, summary = misp_export.build_event([oast, tunnel, brute], now=datetime(2026, 12, 19, tzinfo=timezone.utc))
+    values = sorted(a["value"] for a in event["Event"]["Attribute"])
+    assert values == ["bad.example", "oast.pro"], "a service name is a domain only where the rule says so"
+    assert summary["findings_used"] == 2

@@ -145,3 +145,56 @@ def test_a_carried_section_changed_by_hand_is_not_trusted(home):
     # The next run does not trust it either: it starts from what it finds.
     keep([A], LAST, gaps=["x"])
     assert "carried" not in record()
+
+
+def test_findings_past_a_cut_result_stay_counted_by_severity(home, monkeypatch):
+    monkeypatch.setattr(results, "MAX_BYTES", 2500)
+    monkeypatch.setattr(results, "MAX_FINDINGS", 5)
+    many = [dict(A, path=f"/srv/app/{i:03}.env", severity="LOW") for i in range(40)]
+    keep(many + [dict(A, path="/srv/app/zz.env", severity="CRITICAL")], EARLY)
+    assert record()["truncated"] and record()["findings"] == 41
+    keep([], LATER, gaps=["x"])
+    carried = record()["carried"]
+    assert carried["total"] == 41
+    assert carried["severities"] == {"CRITICAL": 1, "LOW": 35}
+    shown = view()
+    assert shown["severities"]["CRITICAL"] == 1 and "the worst critical" in shown["status_text"]
+    assert sr.build(now=NOW, system=False)["verdict"] == "act"
+
+
+def test_a_serious_finding_past_the_carry_cap_still_decides_the_worst(home, monkeypatch):
+    monkeypatch.setattr(results, "MAX_CARRIED", 3)
+    lows = [dict(A, path=f"/srv/app/{i}.env", severity="LOW") for i in range(3)]
+    keep(lows + [dict(A, path="/srv/app/z.env", severity="CRITICAL")], EARLY)
+    keep([], LATER, gaps=["x"])
+    carried = record()["carried"]
+    assert len(carried["findings"]) == 3 and carried["total"] == 4
+    shown = view()
+    assert shown["finding_count"] == 4 and shown["severities"]["CRITICAL"] == 1
+    assert "the worst critical" in shown["status_text"]
+
+
+def test_persistence_suspicious_entries_stay_open_and_are_not_doubled(home):
+    account = dict(category="account", location="/etc/passwd:toor", severity="CRITICAL", detail="uid 0 account")
+    results.keep("persistence", dict(findings=[], suspicious=[account], gaps=[]), 1, now=EARLY)
+    results.keep("persistence", dict(findings=[], suspicious=[], gaps=["/etc/shadow unreadable"]), 0, now=LATER)
+    carried = results.latest()["persistence"]["carried"]
+    assert carried["total"] == 1 and carried["findings"][0]["finding"]["change"] == "suspicious"
+    report = sr.build(now=NOW, system=False)
+    shown = next(c for c in report["checks"] if c["check"] == "persistence")
+    assert shown["status"] == "findings" and shown["finding_count"] == 1
+    # Seen again: listed once, not carried.
+    results.keep("persistence", dict(findings=[], suspicious=[account], gaps=["/etc/shadow unreadable"]), 1, now=LAST)
+    assert "carried" not in results.latest()["persistence"]
+    shown = next(c for c in sr.build(now=NOW, system=False)["checks"] if c["check"] == "persistence")
+    assert shown["finding_count"] == 1
+
+
+def test_an_accept_that_exits_1_after_recording_still_ends_what_was_carried(home, monkeypatch):
+    from megalodon import cli, hardening_drift
+    calls = []
+    monkeypatch.setattr(hardening_drift, "accept", lambda *a, **k: dict(findings=[A], gaps=[]))
+    monkeypatch.setattr(results, "drop_carried", lambda check, **k: calls.append(check))
+    with pytest.raises(SystemExit) as done:
+        cli.main(["hardening", "accept"])
+    assert done.value.code == 1 and calls == ["hardening"]

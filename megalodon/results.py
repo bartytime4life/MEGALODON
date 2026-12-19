@@ -86,8 +86,11 @@ def keep(check, result, exit_code, *, folder=None, now=None, reason=None):
             record.update(result=dict(findings=findings[:50]))
             data = json.dumps(record, sort_keys=True, default=str)
         if len(data) > MAX_BYTES and carried:
-            # The earlier findings stay counted when there is no room to list them.
-            record['carried'] = dict(carried, findings=[])
+            # The earlier findings stay counted, by severity, when there is no room to list them.
+            levels = dict(carried.get('severities') or {})
+            for entry in carried['findings']:
+                levels[_level(entry['finding'])] = levels.get(_level(entry['finding']), 0) + 1
+            record['carried'] = dict(findings=[], total=carried['total'], severities=dict(sorted(levels.items())))
             data = json.dumps(record, sort_keys=True, default=str)
     target.mkdir(mode=0o700, parents=True, exist_ok=True)
     if check in SEEN_CHECKS:
@@ -115,43 +118,74 @@ def _previous(path):
         return None
 
 
+def _current(result):
+    """What a result has open: its findings, and the entries a persistence baseline holds that carry an intruder's
+    signs (`suspicious`), which the report shows as findings too, marked as such."""
+    result = result if isinstance(result, dict) else {}
+    found = [f for f in _findings(result) if isinstance(f, dict)]
+    suspicious = result.get('suspicious') if isinstance(result.get('suspicious'), list) else []
+    return found + [dict(f, change='suspicious') for f in suspicious if isinstance(f, dict)]
+
+
+def _level(finding):
+    return str(finding.get('severity') or '').upper() if isinstance(finding, dict) else ''
+
+
 def _open(record):
-    """[(finding, last_seen)] the record still had open: what it found, and what it carried from before."""
+    """([(finding, last_seen)], {severity: count}) the record still had open: what it found and what it carried
+    from before, then the severities of those it counted but did not list (a cut result, a capped carry)."""
     if not isinstance(record, dict):
-        return []
-    found = [(f, record.get('at')) for f in _findings(record.get('result')) if isinstance(f, dict)]
+        return [], {}
+    listed = _findings(record.get('result'))
+    found = [(f, record.get('at')) for f in _current(record.get('result'))]
+    unlisted = {}
+    saved = record.get('severities')
+    if record.get('truncated') and isinstance(saved, dict):
+        # A cut result counted every finding: those past the kept ones stay counted by severity.
+        shown = {}
+        for finding in listed:
+            shown[_level(finding)] = shown.get(_level(finding), 0) + 1
+        for level, count in saved.items():
+            if isinstance(level, str) and type(count) is int and count > shown.get(level, 0):
+                unlisted[level] = count - shown.get(level, 0)
     carried = record.get('carried') if isinstance(record.get('carried'), dict) else {}
     for entry in carried.get('findings') or []:
         if isinstance(entry, dict) and isinstance(entry.get('finding'), dict):
             found.append((entry['finding'], entry.get('last_seen')))
-    return found
+    before = carried.get('severities') if isinstance(carried.get('severities'), dict) else {}
+    for level, count in before.items():
+        if isinstance(level, str) and type(count) is int and count > 0:
+            unlisted[level] = unlisted.get(level, 0) + count
+    return found, unlisted
 
 
 def _carry(previous, result, exit_code, findings):
     """(carried, cleared). A finding the last run had and this one does not is gone only when this run read
     everything: after an incomplete run (a gap, a cut result, a run that could not finish) it stays open, with
-    when it was last seen. After a complete run, how many went is counted, and none are carried."""
+    when it was last seen. After a complete run, how many went is counted, and none are carried. Those counted but
+    not listed are kept as counts by severity, so a serious one past the cap still counts."""
     now = {identity(f) for f in findings if isinstance(f, dict)}
+    now |= {identity(f) for f in _current(result)}
+    opened, unlisted = _open(previous)
     missing, known = [], set()
-    for finding, last_seen in _open(previous):
+    for finding, last_seen in opened:
         key = identity(finding)
         if key in now or key in known:
             continue
         known.add(key)
         missing.append(dict(finding=finding, last_seen=last_seen))
-    unkept = 0
-    if isinstance(previous, dict) and isinstance(previous.get('carried'), dict):
-        # Earlier findings counted but not listed stay counted until a complete run.
-        before = previous['carried']
-        listed = len(before.get('findings') or [])
-        if isinstance(before.get('total'), int):
-            unkept = max(0, before['total'] - listed)
     if complete(result, exit_code):
-        gone = len(missing) + unkept
+        gone = len(missing) + sum(unlisted.values())
         return None, (dict(count=gone, after_complete_read=True) if gone else None)
-    if not missing and not unkept:
+    for entry in missing[MAX_CARRIED:]:
+        level = _level(entry['finding'])
+        unlisted[level] = unlisted.get(level, 0) + 1
+    if not missing and not unlisted:
         return None, None
-    return dict(findings=missing[:MAX_CARRIED], total=len(missing) + unkept), None
+    carried = dict(findings=missing[:MAX_CARRIED], total=len(missing[:MAX_CARRIED]) + sum(unlisted.values()))
+    if unlisted:
+        carried['severities'] = dict(sorted(unlisted.items()))
+    return carried, None
 
 
 def drop_carried(check, *, folder=None):
@@ -376,7 +410,8 @@ def _read(path):
             (type(result) is dict and any(type(result.get(key, [])) is not list for key in ('findings', 'suspicious'))) \
             or ('carried' in value and (type(value['carried']) is not dict
                                         or type(value['carried'].get('findings')) is not list
-                                        or type(value['carried'].get('total')) is not int)):
+                                        or type(value['carried'].get('total')) is not int
+                                        or type(value['carried'].get('severities', {})) is not dict)):
         raise ResultError(f'{path} has an unsupported format')
     return value
 

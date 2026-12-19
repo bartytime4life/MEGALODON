@@ -4777,8 +4777,9 @@ def _run_and_keep(args) -> int:
                 results.forget(args.command)
             except OSError as exc:
                 print(f"megalodon: what the watch saw before is still in `megalodon report`: {exc}", file=sys.stderr)
-        elif (code == 0 and _carried_ends(args)):
-            # Earlier findings kept open across incomplete runs are what was just accepted or learnt.
+        elif code in (0, 1) and _carried_ends(args):
+            # Earlier findings kept open across incomplete runs are what was just accepted or learnt. An accept
+            # that records the baseline and prints what it accepted exits 1, and has still accepted.
             from . import results
             try:
                 results.drop_carried(args.command)
