@@ -283,3 +283,46 @@ def test_supplier_adp_containers_become_a_fixed_field_product_status():
     data['containers']['adp'] = [dict(data['containers']['adp'][2], providerMetadata={'shortName': f'v{i}-SADP'})
                                  for i in range(20)]
     assert len(summarize('CVE-2024-3400', json.dumps(data).encode())['suppliers']) == cve_records.MAX_SUPPLIERS
+
+
+def _long(n):
+    return 'x' * n
+
+
+def test_a_supplier_verdict_counts_products_and_versions_past_the_shown_limits():
+    def supplier(affected):
+        data = json.loads(record())
+        data['containers']['adp'] = [{'x_adpType': 'supplier', 'providerMetadata': {'shortName': 'demo-SADP'},
+                                      'affected': affected}]
+        return summarize('CVE-2024-3400', json.dumps(data).encode())['suppliers'][0]
+    many = [{'product': f'p{n}', 'defaultStatus': 'unaffected'} for n in range(20)] + \
+           [{'product': 'last', 'defaultStatus': 'affected'}]
+    shown = supplier(many)
+    assert shown['status'] == 'mixed' and len(shown['products']) == cve_records.MAX_SUPPLIER_PRODUCTS
+    assert shown['products_more'] == len(many) - cve_records.MAX_SUPPLIER_PRODUCTS
+    versions = [{'version': str(n), 'status': 'unaffected'} for n in range(20)] + [{'version': '99', 'status': 'affected'}]
+    assert supplier([{'product': 'p', 'versions': versions}])['status'] == 'mixed'
+
+
+def test_the_largest_possible_summary_is_still_read_back(tmp_path):
+    version = {'version': _long(500), 'lessThan': _long(500), 'lessThanOrEqual': _long(500),
+               'versionType': _long(500), 'status': 'affected'}
+    product = {'vendor': _long(500), 'product': _long(500), 'packageName': _long(500), 'defaultStatus': 'affected',
+               'versions': [version] * 13}
+    data = json.loads(record())
+    data['containers']['cna'].update(title=_long(2000), descriptions=[{'lang': 'en', 'value': _long(20000)}],
+                                     affected=[product] * 17,
+                                     problemTypes=[{'descriptions': [{'cweId': f'CWE-{n}'} for n in range(500)]}])
+    data['containers']['adp'] = [{'x_adpType': 'supplier', 'providerMetadata': {'shortName': _long(500) + '-SADP',
+                                                                                 'dateUpdated': '2026-12-19T00:00:00Z'},
+                                  'affected': [product] * 5,
+                                  'metrics': [{'other': {'type': 'severity', 'content': {'value': _long(500)}}}],
+                                  'references': [{'url': 'https://v.example/' + _long(390), 'tags': ['x_sadp-vex']}] * 9}
+                                 ] * 9
+    store = {cve_records.record_url('CVE-2024-3400'): json.dumps(data).encode()}
+    folder = tmp_path / 'cve'
+    first = cve_records.lookup(['CVE-2024-3400'], folder=folder, fetch=fetcher(store, []))
+    assert first['failed'] == {} and len(first['records'][0]['suppliers']) == cve_records.MAX_SUPPLIERS
+    assert (folder / 'records' / 'CVE-2024-3400.json').stat().st_size <= cve_records.MAX_KEPT_BYTES
+    again = cve_records.lookup(['CVE-2024-3400'], folder=folder, offline=True)
+    assert again['missing'] == [] and again['records'][0]['cve'] == 'CVE-2024-3400'
