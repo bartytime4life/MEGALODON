@@ -402,7 +402,7 @@ KNOWLEDGE_JS = r'''
      if(revision===epssRevision)rankEpss.disabled=false;
    }
  });
- const SSVC_RANK={active:3,poc:2,none:1};
+ const SSVC_RANK={active:3,poc:2,none:1},SUPPLIER_STATUS=['affected','not affected','mixed','unknown'];
  function cveRank(r){const v=r.ssvc||{};return (SSVC_RANK[v.exploitation]||0)*100+(v.automatable==='yes'?50:0)+(v.technical_impact==='total'?20:0)+Math.max(0,...(r.cvss||[]).map(c=>c.score));}
  function cveLine(r){
    if(r.state==='REJECTED')return r.cve+' · rejected by the CVE Program';
@@ -412,12 +412,15 @@ KNOWLEDGE_JS = r'''
    const top=(r.cvss||[]).slice().sort((a,b)=>b.score-a.score)[0];
    if(top)parts.push('CVSS '+top.version+' '+top.score.toFixed(1)+(top.severity?' '+top.severity:''));
    if(r.cwe?.length)parts.push(r.cwe.slice(0,2).join(', '));
+   for(const s of (r.suppliers||[]).slice(0,2))parts.push(s.supplier+' says '+s.status+(s.severity?' ('+s.severity+')':''));
    return parts.join(' · ');
  }
  const validRecord=r=>r&&typeof r==='object'&&validCve(r.cve)&&(r.state==='PUBLISHED'||r.state==='REJECTED')&&
    (r.ssvc===null||r.ssvc===undefined||typeof r.ssvc==='object')&&(r.cvss===undefined||Array.isArray(r.cvss))&&
    (r.cvss||[]).every(c=>typeof c?.score==='number'&&c.score>=0&&c.score<=10&&typeof c.version==='string')&&
-   (r.cwe===undefined||(Array.isArray(r.cwe)&&r.cwe.every(c=>typeof c==='string'&&/^CWE-[0-9]{1,6}$/.test(c))));
+   (r.cwe===undefined||(Array.isArray(r.cwe)&&r.cwe.every(c=>typeof c==='string'&&/^CWE-[0-9]{1,6}$/.test(c))))&&
+   (r.suppliers===undefined||(Array.isArray(r.suppliers)&&r.suppliers.every(s=>s&&typeof s.supplier==='string'&&
+     SUPPLIER_STATUS.includes(s.status)&&(s.severity===null||s.severity===undefined||typeof s.severity==='string'))));
  async function readCve(ids,records){
    let missing=[],busy=false;
    for(let at=0;at<ids.length;at+=50){

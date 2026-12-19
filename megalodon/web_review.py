@@ -22,6 +22,19 @@ Two more kinds of probing land on pages that exist, so no "not found" shows them
 ``/1002``, ...) within ten minutes, packed within four times their count, is walking objects in order to find ones
 it should not see: ``WEB_ID_WALK`` (MEDIUM). Only names and numbers are kept, never a parameter's value.
 
+Two more patterns come from tools that attack web applications rather than look for them (ARTEX's RawHTTP and
+RaceHTTP, December 2026). One address sending the same state-changing request (POST, PUT, PATCH or DELETE to one
+page) 10 or more times within one second is trying to win a race: spend a balance twice, use a coupon or an
+invitation more than once, slip a change in between a check and its use. That is ``WEB_RACE_BURST`` (MEDIUM). A
+double click sends two; a form that retries sends a few, spaced out. Access logs time requests to the second, so a
+burst is counted within one logged second.
+
+One address whose requests keep being answered 502, 503 or 504 (the site's backend failed or did not answer), 15
+times in a row on at least two different pages, after the site had answered it normally, is knocking the backend
+over or making it crash: ``WEB_UPSTREAM_FAILING`` (MEDIUM). When two or more other addresses got such answers in the
+same minute, the backend more likely failed for everyone: the finding is LOW and says so. A worker crash in the
+error log at the same time (``megalodon web-crashes``) tells the two apart. Any other answer ends a run.
+
 A request for a local AI server's API path (Ollama's ``/api/tags``, an OpenAI-compatible ``/v1/models``, an MCP
 server's ``/mcp``) that this site does not serve, or refuses, is someone looking for an AI service to use:
 ``AI_SURFACE_PROBE`` (LOW), once an hour per address.
@@ -59,7 +72,15 @@ SCAN_RULE = "WEB_PATH_SCAN"
 PARAM_RULE = "WEB_PARAM_SCAN"
 ID_RULE = "WEB_ID_WALK"
 AI_RULE = "AI_SURFACE_PROBE"
-PROBE_RULES = (SCAN_RULE, PARAM_RULE, ID_RULE, AI_RULE)
+RACE_RULE = "WEB_RACE_BURST"
+FAIL_RULE = "WEB_UPSTREAM_FAILING"
+PROBE_RULES = (SCAN_RULE, PARAM_RULE, ID_RULE, AI_RULE, RACE_RULE, FAIL_RULE)
+RACE_ATTACK = ["T1190"]             # Exploit Public-Facing Application: a race in its own logic
+FAIL_ATTACK = ["T1499.003"]         # Endpoint Denial of Service: Application Exhaustion Flood
+MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+UPSTREAM_FAILED = frozenset({502, 503, 504})
+OUTAGE_ADDRESSES = 2                # other addresses failing in the same minute: an outage, not this address
+OUTAGE_WINDOW = timedelta(seconds=60)
 AI_SEVERITY = "LOW"
 AI_ATTACK = ["T1595.002"]           # Active Scanning: Vulnerability Scanning
 # The API paths of local AI servers, as each project documents them: Ollama's, the OpenAI-compatible ones that
@@ -135,10 +156,14 @@ class ScanSettings:
     distinct_paths: int = 40
     distinct_params: int = 40
     distinct_ids: int = 40
+    race_requests: int = 10
+    failure_streak: int = 15
+    failure_pages: int = 2
 
     def __post_init__(self) -> None:
         for name, low, high in (("window_seconds", 10, 86400), ("distinct_paths", 5, 1000),
-                                ("distinct_params", 5, 1000), ("distinct_ids", 5, 1000)):
+                                ("distinct_params", 5, 1000), ("distinct_ids", 5, 1000), ("race_requests", 3, 1000),
+                                ("failure_streak", 5, 1000), ("failure_pages", 1, 50)):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
                 raise ValidationError(f"web scan {name} must be an integer from {low} to {high}")
@@ -270,6 +295,12 @@ class WebReviewer:
         # Parameter names asked of one page by one address, and object numbers walked under one path by one address.
         self.params = _Distinct()
         self.ids = _Distinct()
+        # The latest second each (address, method, page) sent state-changing requests in, and how many; for each
+        # address its run of failed-backend answers (count, pages, start, whether it was answered normally before);
+        # and when each address last got such an answer, to tell one address's run from an outage.
+        self.races: OrderedDict[tuple[str, str, bytes], tuple[datetime, int]] = OrderedDict()
+        self.failures: OrderedDict[str, list[Any]] = OrderedDict()
+        self.failing: OrderedDict[str, datetime] = OrderedDict()
         self.findings: list[dict[str, Any]] = []
         self.severity_totals: Counter[str] = Counter()
         self.truncated = False
@@ -325,6 +356,10 @@ class WebReviewer:
                     self._missed(when, address, path, target)
                 if not ipaddress.ip_address(address).is_loopback:
                     self._probed(when, address, path, target)
+                    if method in MUTATING:
+                        self._raced(when, address, method, path)
+                    if status is not None:
+                        self._answered(when, address, path, status)
                     shown = _ai_path(path) if status in NOT_SERVED else None
                     if shown is not None:
                         self._ai_probe(when, address, method, shown, status)
@@ -424,6 +459,76 @@ class WebReviewer:
             "attack": ID_ATTACK, "identity": f"{address}:ids",
         })
 
+    def _raced(self, when: datetime, address: str, method: str, path: str) -> None:
+        """WEB_RACE_BURST: the same state-changing request sent many times within one logged second."""
+        self.stats["state_changing_requests"] += 1
+        page = path.rstrip("/") or "/"
+        key = (address, method, hashlib.blake2b(page.encode("utf-8", errors="replace"), digest_size=8).digest())
+        second, count = self.races.get(key, (None, 0))
+        count = count + 1 if second == when else 1
+        self.races[key] = (when, count)
+        self.races.move_to_end(key)
+        while len(self.races) > MAX_TRACKED_KEYS:
+            self.races.popitem(last=False)
+        if count != self.scan.race_requests or self._held((address, RACE_RULE), when):
+            return
+        self._found({
+            "rule_id": RACE_RULE, "severity": SCAN_SEVERITY, "observed_at": when.isoformat(), "subject": address,
+            "message": f"{address} sent {count} {method} requests to one page of this site within one second: trying "
+                       f"to win a race in what the page changes.",
+            "evidence": {"source": address, "method": method, "page": page[:SCAN_SAMPLE_CHARS], "requests": count,
+                         "threshold": self.scan.race_requests, "window_seconds": 1},
+            "attack": RACE_ATTACK, "identity": f"{address}:race",
+        })
+
+    def _answered(self, when: datetime, address: str, path: str, status: int) -> None:
+        """WEB_UPSTREAM_FAILING: a long run of failed-backend answers to one address on several pages, after normal
+        answers. Any other answer ends the run; 500 and 501 neither count nor end it."""
+        state = self.failures.get(address)
+        if state is None:
+            state = self.failures[address] = [0, set(), when, False]
+        self.failures.move_to_end(address)
+        while len(self.failures) > MAX_SCAN_ADDRESSES:
+            self.failures.popitem(last=False)
+        if status < 500:
+            state[0], state[1], state[3] = 0, set(), True
+            return
+        if status not in UPSTREAM_FAILED:
+            return
+        self.stats["upstream_failures"] += 1
+        self.failing[address] = when
+        self.failing.move_to_end(address)
+        while len(self.failing) > MAX_SCAN_ADDRESSES:
+            self.failing.popitem(last=False)
+        if not state[3]:
+            return          # never answered normally: a site that was down already, or one this address never reached
+        if state[0] == 0:
+            state[2] = when
+        state[0] += 1
+        if len(state[1]) < 64:
+            state[1].add(hashlib.blake2b((path.rstrip("/") or "/").encode("utf-8", errors="replace"),
+                                         digest_size=8).digest())
+        settings = self.scan
+        if state[0] < settings.failure_streak or len(state[1]) < settings.failure_pages \
+                or self._held((address, FAIL_RULE), when):
+            return
+        others = sum(1 for other, at in self.failing.items()
+                     if other != address and timedelta(0) <= when - at <= OUTAGE_WINDOW)
+        outage = others >= OUTAGE_ADDRESSES
+        span = int((when - state[2]).total_seconds())
+        self._found({
+            "rule_id": FAIL_RULE, "severity": "LOW" if outage else SCAN_SEVERITY, "observed_at": when.isoformat(),
+            "subject": address,
+            "message": f"{address} got {state[0]} failed-backend answers (502, 503 or 504) in a row on {len(state[1])} "
+                       f"pages within {span} s, after normal answers" + (
+                           f"; {others} other addresses got them in the same minute, so the backend more likely "
+                           f"failed for everyone." if outage else ": knocking the backend over, or making it crash."),
+            "evidence": {"source": address, "failures": state[0], "pages": len(state[1]),
+                         "threshold": settings.failure_streak, "pages_threshold": settings.failure_pages,
+                         "span_seconds": span, "other_addresses_failing": others, "outage": outage},
+            "attack": FAIL_ATTACK, "identity": f"{address}:upstream",
+        })
+
     def _ai_probe(self, when: datetime, address: str, method: str, page: str, status: int) -> None:
         """AI_SURFACE_PROBE: a request for a local AI server's API path that this site does not serve."""
         self.stats["ai_api_requests"] += 1
@@ -466,18 +571,29 @@ class WebReviewer:
                 "distinct_params": self.scan.distinct_params, "query_parameters": self.stats["query_parameters"],
                 "distinct_ids": self.scan.distinct_ids, "id_density": ID_DENSITY,
                 "numbered_requests": self.stats["numbered_requests"],
-                "ai_api_requests": self.stats["ai_api_requests"]},
+                "ai_api_requests": self.stats["ai_api_requests"],
+                "race_requests": self.scan.race_requests,
+                "state_changing_requests": self.stats["state_changing_requests"],
+                "failure_streak": self.scan.failure_streak, "failure_pages": self.scan.failure_pages,
+                "upstream_failures": self.stats["upstream_failures"]},
             # Every finding made, including those past the limit that `findings` does not hold.
             "severity_counts": {severity: self.severity_totals[severity] for severity in SEVERITIES},
             "findings": self.findings, "truncated": self.truncated,
             "limitations": [
                 "Reported: requests for a lure's page; one address asking for many pages that are not there; for "
-                "many query parameter names on one page; or for many object numbers in order under one path. "
+                "many query parameter names on one page; for many object numbers in order under one path; the "
+                "same state-changing request many times in one second; or a long run of failed-backend answers. "
                 "What a request carries (injection, password guessing in a form) is not judged, and object "
                 "numbers taken from elsewhere rather than walked in order are not seen; this is not a web "
                 "application firewall.",
                 "A crawler reading a site's numbered pages in order (a catalogue, a forum) can look like an "
                 "object walk; one sending many filters to a search page can look like a parameter scan.",
+                "Access logs time requests to the second: a race spread over two logged seconds, or sent from "
+                "several addresses, is not seen as one burst. A client that resends a form on purpose many times "
+                "a second looks like a race.",
+                "A failed-backend run from one address can be the backend failing for every visitor: when other "
+                "addresses fail in the same minute the finding is LOW, but a quiet site with one visitor cannot "
+                "tell the two apart.",
                 "A site that answers a missing page with its front page, a redirect or a login page shows no "
                 "page as not there: a scan of it is not seen.",
                 "Only nginx's and Apache's combined and common formats are read; other lines are skipped.",

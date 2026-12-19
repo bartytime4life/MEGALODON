@@ -495,7 +495,8 @@ actions = ["notify"]
 [[response.playbook]]
 name = "attacker-at-the-door"
 rules = ["BRUTE_FORCE", "HOST_SWEEP", "LATERAL_NEW_EDGE", "DECOY_TOUCH", "SYN_FLOOD", "PORT_SCAN", "SLOW_SCAN", "SEQUENTIAL_SCAN", "AUTH_FAILURE_BURST",
-         "PASSWORD_SPRAY", "WEB_PATH_SCAN", "WEB_PARAM_SCAN", "WEB_ID_WALK", "AI_SURFACE_PROBE"]
+         "PASSWORD_SPRAY", "WEB_PATH_SCAN", "WEB_PARAM_SCAN", "WEB_ID_WALK", "AI_SURFACE_PROBE", "WEB_RACE_BURST",
+         "WEB_UPSTREAM_FAILING"]
 min_severity = "HIGH"
 actions = ["block_address", "notify"]
 block_minutes = 30
@@ -1283,7 +1284,7 @@ def web_signals(report, cursor=None, lures=None):
     """Requests for a lure's page and path scans, from `megalodon web-review` over a web access log, newer than
     `cursor`, and the new cursor. The address that asked is linked, and so is a lure's file: its read and the
     request are one incident."""
-    from .web_review import AI_PATHS, AI_RULE, COOLDOWN_SECONDS, ID_RULE, PARAM_RULE, SCAN_RULE
+    from .web_review import AI_PATHS, AI_RULE, COOLDOWN_SECONDS, FAIL_RULE, ID_RULE, PARAM_RULE, RACE_RULE, SCAN_RULE
 
     def describe(rule, f, evidence, at):
         if rule == AI_RULE:
@@ -1301,6 +1302,22 @@ def web_signals(report, cursor=None, lures=None):
             return ((f"{evidence.get('source')} asked this site for {count} {what}, within {span} s." if counted
                      else f"{evidence.get('source')} probed many pages of this site.")[:300],
                     _entities(address=[evidence.get('source')]))
+        if rule == RACE_RULE:
+            # From the review's own counts and fixed method list alone: the page is the sender's words.
+            count, method = evidence.get('requests'), evidence.get('method')
+            method = method if method in ('POST', 'PUT', 'PATCH', 'DELETE') else 'state-changing'
+            return ((f"{evidence.get('source')} sent {count} {method} requests to one page of this site within one "
+                     "second: trying to win a race in what the page changes." if type(count) is int
+                     else f"{evidence.get('source')} sent a burst of state-changing requests to this site.")[:300],
+                    _entities(address=[evidence.get('source')]))
+        if rule == FAIL_RULE:
+            count, pages = evidence.get('failures'), evidence.get('pages')
+            counted = type(count) is int and type(pages) is int
+            tail = (' Other addresses failed in the same minute: more likely a backend outage.'
+                    if evidence.get('outage') is True else ' Check the backend and the web-crashes review.')
+            return ((f"{evidence.get('source')} got {count} failed-backend answers in a row on {pages} pages of this "
+                     "site." if counted else f"{evidence.get('source')} kept getting failed-backend answers.")
+                    + tail)[:300], _entities(address=[evidence.get('source')])
         if rule == SCAN_RULE:
             # From the review's own counts alone: the pages asked for are the scanner's words, and stay in the review.
             count, span = evidence.get('distinct_paths'), evidence.get('span_seconds')

@@ -11,6 +11,13 @@ a CISA-ADP container with CISA's Stakeholder-Specific Vulnerability Categorizati
 
 and, for catalogue entries, the CISA KEV date added. Together with KEV and EPSS these say which fix comes first.
 
+Since April 2026 (the CVE Program's Supplier ADP pilot, https://github.com/CVEProject/sadp-pilot) a downstream
+supplier can add a container of its own (``x_adpType`` ``supplier``, short name ``<supplier>-SADP``; Red Hat and
+Siemens so far) saying whether and how its products are affected by the upstream flaw: a VEX-like product status,
+often with the supplier's own severity rating and a link to its CSAF VEX document. The summary keeps up to
+MAX_SUPPLIERS of these as ``suppliers``, reduced to the same fixed fields as the numbering authority's products. A
+supplier's word is about the supplier's products only, not about another build of the same software.
+
 `megalodon cve`:
 
 * ``lookup CVE ... | --from FILE`` fetches each record that is not kept yet through the knowledge library's
@@ -40,7 +47,7 @@ from .knowledge_sources import CVE_DELTA_URL, RAW, bounded_json, clean
 SCHEMA = 'megalodon-cve-summary-v1'
 REPORT_SCHEMA = 'megalodon-cve-report-v1'
 ATTRIBUTION = ('CVE records from the CVE Program (https://www.cve.org), CVE Program Terms of Use; SSVC and KEV '
-               'decision points from the CISA ADP container')
+               'decision points from the CISA ADP container; supplier product status from Supplier ADP containers')
 DEFAULT_FOLDER = '~/.local/share/megalodon/cve'
 MAX_RECORD_BYTES = 4 * 1024 * 1024
 MAX_DELTA_BYTES = 64 * 1024 * 1024
@@ -49,6 +56,8 @@ MAX_FETCH = 200
 MAX_FROM_BYTES = 16 * 1024 * 1024
 MAX_PRODUCTS = 16
 MAX_VERSIONS = 12
+MAX_SUPPLIERS = 8
+MAX_VEX_LINKS = 4
 CVE = re.compile(r'CVE-((?:199|20[0-9])[0-9])-([0-9]{4,8})')
 CWE = re.compile(r'CWE-[0-9]{1,6}')
 SSVC_KEYS = {'exploitation': ('none', 'poc', 'active'), 'automatable': ('no', 'yes'),
@@ -172,6 +181,52 @@ def _affected(items):
     return products, more
 
 
+def _is_supplier(adp, provider):
+    """A Supplier ADP container: marked by x_adpType (container or provider metadata) or a *-SADP short name."""
+    short = provider.get('shortName')
+    return ('supplier' in (adp.get('x_adpType'), provider.get('x_adpType'))
+            or (isinstance(short, str) and short.endswith('-SADP')))
+
+
+def _verdict(products):
+    """One word for a supplier's products: affected, not affected, mixed (some of each) or unknown."""
+    seen = set()
+    for product in products:
+        statuses = {v['status'] for v in product['versions']}
+        if product['default_status']:
+            statuses.add(product['default_status'])
+        seen |= statuses - {'unknown'}
+    if seen == {'affected'}:
+        return 'affected'
+    if seen == {'unaffected'}:
+        return 'not affected'
+    return 'mixed' if seen else 'unknown'
+
+
+def _supplier(adp, provider):
+    short = provider.get('shortName') if isinstance(provider.get('shortName'), str) else ''
+    name = short[:-5] if short.endswith('-SADP') else short
+    products, more = _affected(adp.get('affected'))
+    rating = None
+    for metric in adp.get('metrics') if isinstance(adp.get('metrics'), list) else ():
+        other = metric.get('other') if isinstance(metric, dict) else None
+        if (isinstance(other, dict) and isinstance(other.get('type'), str) and 'severity' in other['type'].lower()
+                and isinstance(other.get('content'), dict)):
+            rating = _text(other['content'].get('value'), 40) or rating
+    vex = []
+    for ref in adp.get('references') if isinstance(adp.get('references'), list) else ():
+        if not isinstance(ref, dict) or len(vex) >= MAX_VEX_LINKS:
+            continue
+        tags = ref.get('tags') if isinstance(ref.get('tags'), list) else []
+        url = ref.get('url')
+        if (any(isinstance(t, str) and t.startswith('x_sadp-') for t in tags) and isinstance(url, str)
+                and re.fullmatch(r'https://[A-Za-z0-9.-]{1,253}/[!-~]{0,400}', url)):
+            vex.append(url)
+    return dict(supplier=_text(name, 40) or '(unnamed supplier)', status=_verdict(products), products=products,
+                products_more=more,
+                severity=rating, vex=vex, updated=_stamp(provider.get('dateUpdated')))
+
+
 def summarize(cve, raw):
     """A checked, fixed-field summary of one CVE JSON 5 record, or CveError."""
     record_url(cve)
@@ -202,11 +257,15 @@ def summarize(cve, raw):
     products, more = _affected(cna.get('affected'))
     summary.update(title=_text(cna.get('title'), 200), description=_english(cna.get('descriptions')),
                    cwe=_cwes(cna.get('problemTypes')), cvss=_cvss(cna.get('metrics'), 'cna'),
-                   affected=products, affected_more=more, ssvc=None, kev_date_added=None)
+                   affected=products, affected_more=more, ssvc=None, kev_date_added=None, suppliers=[])
     for adp in containers.get('adp') if isinstance(containers.get('adp'), list) else ():
         if not isinstance(adp, dict):
             continue
         provider = adp.get('providerMetadata') if isinstance(adp.get('providerMetadata'), dict) else {}
+        if _is_supplier(adp, provider):
+            if len(summary['suppliers']) < MAX_SUPPLIERS:
+                summary['suppliers'].append(_supplier(adp, provider))
+            continue
         if provider.get('shortName') != 'CISA-ADP':
             continue
         for metric in adp.get('metrics') if isinstance(adp.get('metrics'), list) else ():
