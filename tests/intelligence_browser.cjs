@@ -159,10 +159,10 @@ process.stdin.on('end', async () => {
     await settle();
     request=reads.at(-1);
     assert.deepEqual(idsOf(request),[b,c]);
-    request.resolve(response(answer(idsOf(request),{[c]:record(c)})));
+    request.resolve(response(answer(idsOf(request),{[c]:record(c,{suppliers:[{supplier:'redhat',status:'not affected',severity:'Low',products:[],vex:[]}]})})));
     await pending;
     assert.match(list.children[0].textContent,/CVE records · CVE-2026-0001 · SSVC exploitation active, automatable yes, impact total · KEV since 2026-12-01 · CVSS 3\.1 9\.8 CRITICAL · CWE-77/);
-    assert.match(list.children[1].textContent,/CVE-2026-12345678 · CVSS 3\.1 5\.3 MEDIUM/);
+    assert.match(list.children[1].textContent,/CVE-2026-12345678 · CVSS 3\.1 5\.3 MEDIUM · CWE-77 · redhat says not affected \(Low\)/);
     assert.match(coverage.textContent,/CVE records for 2 of 3 distinct CVE IDs · 1 marked exploited in the wild by CISA SSVC\. 1 have no record yet.*Local exposure unknown/);
     // A batch refused while another tab's fetch runs is kept, and asked for again once that fetch ends.
     const cveFetches=()=>writes.filter(w=>w.path==='/api/knowledge'&&JSON.parse(w.options.body).action==='cve-fetch');

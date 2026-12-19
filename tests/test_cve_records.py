@@ -252,3 +252,34 @@ def test_a_download_that_ends_after_close_is_not_kept(tmp_path):
 def threading_event():
     import threading
     return threading.Event()
+
+
+def test_supplier_adp_containers_become_a_fixed_field_product_status():
+    data = json.loads(record())
+    data['containers']['adp'] += [
+        {'x_adpType': 'supplier', 'providerMetadata': {'shortName': 'redhat-SADP', 'dateUpdated': '2026-07-15T01:28:05Z'},
+         'affected': [{'vendor': 'Red Hat', 'product': 'Red Hat Enterprise Linux 9', 'packageName': 'demo',
+                       'defaultStatus': 'unaffected'}],
+         'metrics': [{'other': {'type': 'Red Hat severity rating', 'content': {'value': 'Important'}}}],
+         'references': [{'url': 'https://security.access.redhat.com/data/csaf/v2/vex/2024/cve-2024-3400.json',
+                         'tags': ['x_sadp-csaf-vex']},
+                        {'url': 'javascript:alert(1)', 'tags': ['x_sadp-csaf-vex']},
+                        {'url': 'https://bugzilla.example/1', 'tags': ['issue-tracking']}]},
+        {'providerMetadata': {'shortName': 'siemens-SADP', 'x_adpType': 'supplier'},
+         'affected': [{'vendor': 'Siemens', 'product': 'SIMATIC', 'defaultStatus': 'unknown',
+                       'versions': [{'version': '0', 'lessThan': 'V3.1', 'status': 'affected'},
+                                    {'version': 'V3.1', 'status': 'unaffected'}]}]},
+        {'x_adpType': 'supplier', 'providerMetadata': {'shortName': 'acme-SADP'}, 'affected': 'not a list'},
+    ]
+    summary = summarize('CVE-2024-3400', json.dumps(data).encode())
+    assert [(s['supplier'], s['status']) for s in summary['suppliers']] == [
+        ('redhat', 'not affected'), ('siemens', 'mixed'), ('acme', 'unknown')]
+    red = summary['suppliers'][0]
+    assert red['severity'] == 'Important' and red['products'][0]['package'] == 'demo'
+    assert red['vex'] == ['https://security.access.redhat.com/data/csaf/v2/vex/2024/cve-2024-3400.json']
+    assert red['updated'] == '2026-07-15T01:28:05Z'
+    # Supplier containers never feed CISA's SSVC, scores or weaknesses.
+    assert summary['ssvc']['exploitation'] == 'active' and all(c['source'] != 'redhat-SADP' for c in summary['cvss'])
+    data['containers']['adp'] = [dict(data['containers']['adp'][2], providerMetadata={'shortName': f'v{i}-SADP'})
+                                 for i in range(20)]
+    assert len(summarize('CVE-2024-3400', json.dumps(data).encode())['suppliers']) == cve_records.MAX_SUPPLIERS
