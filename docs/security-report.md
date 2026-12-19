@@ -160,6 +160,17 @@ read everything, so this rule is only as good as each check's own gap
 reporting. A check that found nothing but named a gap says "Nothing found in
 what it could read".
 
+An audit on Dec 19 2026 looked at each kept check for a gaps list in its
+result. Every check but one returns one (for unreadable files, processes or
+partitions, and cut reads); how complete each list is was not re-verified
+check by check. `logins check` returned none; it now names two: a
+wtmp larger than the 200,000 records it reads, when the oldest record read is
+newer than the last check, and a rotated `auth.log.1` (or `.1.gz`, `.0`)
+changed after the last check, whose newer logins were rotated out unread. The
+sensor-tamper check names no gaps of its own on purpose: a file it cannot read
+records no digest, which shows as a change, so it is a finding rather than a
+silent skip.
+
 ## Your choices for each finding
 
 Every finding lists what you can do, each as the exact command. Nothing is

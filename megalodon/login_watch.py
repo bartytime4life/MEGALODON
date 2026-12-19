@@ -35,6 +35,7 @@ DEFAULT_MANIFEST = '~/.config/megalodon/logins.json'
 DEFAULT_CURSOR = '~/.local/state/megalodon/logins-cursor.json'
 LOGS = ('/var/log/auth.log', '/var/log/secure')
 WTMP = '/var/log/wtmp'
+WTMP_UNREAD = 'older ones were not'
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 MAX_USERS = 4096
 MAX_PER_USER = 512
@@ -193,7 +194,7 @@ def _sudo_use(rest):
 UTMP_FORMAT = '<h2xi32s4s32s256shhiii16s20x'
 
 
-def events_from_wtmp(path=WTMP, *, reference=None):
+def events_from_wtmp(path=WTMP, *, reference=None, gaps=None):
     """Logins recorded in wtmp (any login, without method or key).
 
     A record dated more than a day after `reference` (now) is left out, as a log line is: written while the clock
@@ -204,12 +205,17 @@ def events_from_wtmp(path=WTMP, *, reference=None):
     try:
         with open(path, 'rb') as stream:
             if stream.seekable():
-                stream.seek(max(0, stream.seek(0, os.SEEK_END) - keep))
+                end = stream.seek(0, os.SEEK_END)
+                stream.seek(max(0, end - keep))
                 data = stream.read(keep)
+                skipped = max(0, end - keep) // size
             else:
-                data = stream.read()[-keep:]
+                whole = stream.read()
+                data, skipped = whole[-keep:], max(0, len(whole) - keep) // size
     except OSError as exc:
         raise LoginError(f'{path} cannot be read: {exc.strerror}') from None
+    if skipped and gaps is not None:
+        gaps.append(f'{path}: only its last 200,000 records were read; {skipped} {WTMP_UNREAD}')
     out = []
     for offset in range(len(data) % size, len(data) - size + 1, size):
         kind, _pid, line, _, user, host, _, _, _, seconds, _, address = struct.unpack_from(UTMP_FORMAT, data, offset)
@@ -233,13 +239,33 @@ def events_from_wtmp(path=WTMP, *, reference=None):
     return out
 
 
-def read_events(logs=None):
-    """Events from the given logs ('-' is standard input), else the system auth log, else wtmp."""
+def _rotated_since(since):
+    """Gaps for rotated copies of the system auth log changed after `since`: the logins they hold past the last
+    check were rotated out before this one read the log."""
+    out = []
+    for log in LOGS:
+        if not os.path.exists(log):
+            continue
+        for rotated in (f'{log}.1', f'{log}.1.gz', f'{log}.0'):
+            try:
+                changed = datetime.fromtimestamp(os.stat(rotated).st_mtime, timezone.utc)
+            except OSError:
+                continue
+            if changed > since:
+                out.append(f'{rotated} changed after the last check ({_iso(since)}): logins it holds since then '
+                           'were not read; run megalodon logins check --log ' + rotated)
+        break
+    return out
+
+
+def read_events(logs=None, gaps=None):
+    """Events from the given logs ('-' is standard input), else the system auth log, else wtmp. What could not
+    be read is added to `gaps`."""
     if logs:
         out = []
         for log in logs:
             if os.path.basename(str(log)).startswith(('wtmp', 'btmp')):
-                out += events_from_wtmp(log)
+                out += events_from_wtmp(log, gaps=gaps)
             else:
                 out += events_from_lines(read_lines(str(log)))
         return sorted(out, key=lambda e: e['when'])
@@ -247,7 +273,7 @@ def read_events(logs=None):
         if os.path.exists(log):
             return sorted(events_from_lines(read_lines(log)), key=lambda e: e['when'])
     if os.path.exists(WTMP):
-        return sorted(events_from_wtmp(WTMP), key=lambda e: e['when'])
+        return sorted(events_from_wtmp(WTMP, gaps=gaps), key=lambda e: e['when'])
     raise LoginError('no auth log or wtmp found; pass --log, or pipe `journalctl -o short-iso` with --log -')
 
 
@@ -557,13 +583,20 @@ def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=
     `last` and `seen`.
     """
     baseline = _baseline(manifest, '; run megalodon logins learn')
-    events = read_events(logs)
+    gaps = []
+    events = read_events(logs, gaps)
     since = None
     if after is not None and not every:
         since, seen = _cursor_time(after), _marks(seen)
     elif cursor and not every and Path(cursor).expanduser().exists():
         kept = _read(cursor, SCHEMA + '-cursor', 'login cursor')
         since, seen = _cursor_time(kept.get('last')), _marks(kept.get('seen'))
+    if since is not None:
+        # Records past the last 200,000 of wtmp matter only when the oldest one read is newer than the last check.
+        if events and events[0]['when'] <= since:
+            gaps = [g for g in gaps if not g.endswith(WTMP_UNREAD)]
+        if not logs:
+            gaps += _rotated_since(since)
     fresh = _after(events, since, seen)
     findings = []
     for event in fresh:
@@ -574,6 +607,6 @@ def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=
         _write(cursor, _cursor(events))
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['when']))
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()), checked_at=_iso(_now()),
-                events=len(fresh), findings=findings, last=_cursor_text(events[-1]['when']) if events else after,
+                events=len(fresh), findings=findings, gaps=gaps, last=_cursor_text(events[-1]['when']) if events else after,
                 seen=_seen(events) if events else _marks(seen),
                 note='Logins you recognize can be added with `megalodon logins learn` over the same log.')
