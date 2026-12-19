@@ -32,6 +32,7 @@ import urllib.parse
 import urllib.request
 
 from .alerts import AlertConfigError, check_url, read_secret
+from .misp_feed import MispFeedError
 from .validation import ValidationError, parse_ja3
 from .warninglists import ACTIONS as WARNINGLIST_ACTIONS, DEFAULT as DEFAULT_WARNINGLISTS
 from .warninglists import check_names as check_warninglists
@@ -39,7 +40,7 @@ from .watchlist import (MAX_INDICATORS, MAX_WATCHLIST_BYTES, _label, _read_priva
                         parse_indicator, parse_lines, render, watchlist_lines, write_private)
 
 SCHEMA = 'megalodon-feed-state-v1'
-FORMATS = ('ip', 'domain', 'hosts', 'ja3')
+FORMATS = ('ip', 'domain', 'hosts', 'ja3', 'misp')
 NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,31}')
 HEADER = re.compile(r'[A-Za-z0-9-]{1,40}')
 # Headers the client sets itself; a secret under one of these would be overwritten or forwarded.
@@ -303,6 +304,29 @@ def fetch(source, previous=None, *, timeout=TIMEOUT_SECONDS):
         raise FeedError(f'the reply could not be read ({type(exc).__name__})') from None
 
 
+def _fetch_misp(source, meta, fetcher):
+    """A MISP feed as (status, indicators, etag, last_modified, {key: last seen}, counts with a digest)."""
+    from . import misp_feed
+    status, found, dates, info = misp_feed.fetch_feed(source, meta, fetcher, _key)
+    if status == 304:
+        return 304, None, info['etag'], info['last_modified'], None, None
+    counts = dict(info['misp'], digest=dict(manifest=hashlib.sha256(info['body']).hexdigest(),
+                                             indicators=sorted(_key(v) for v in found)))
+    return 200, found, info['etag'], info['last_modified'], dates, counts
+
+
+def _read_dates(directory, source):
+    """{indicator key: last seen} a MISP feed's copy keeps, or {}."""
+    if source.format != 'misp':
+        return {}
+    try:
+        value = json.loads((directory / f'{source.name}.dates.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return {k: v for k, v in value.items() if isinstance(k, str) and isinstance(v, str)} \
+        if type(value) is dict else {}
+
+
 # ---------------------------------------------------------------- state
 
 def _private_dir(path):
@@ -381,7 +405,11 @@ def refresh(settings, *, fetcher=fetch, only_if_older_minutes=None, list_fetch=N
                 report['sources'][source.name] = item
                 continue
         try:
-            status, body, etag, modified = fetcher(source, meta)
+            dates = None
+            if source.format == 'misp':
+                status, body, etag, modified, dates, misp_counts = _fetch_misp(source, meta, fetcher)
+            else:
+                status, body, etag, modified = fetcher(source, meta)
             if status == 304:
                 if meta is None:
                     raise FeedError('server reported no change but no earlier copy exists')
@@ -389,12 +417,16 @@ def refresh(settings, *, fetcher=fetch, only_if_older_minutes=None, list_fetch=N
                 meta = dict(meta, checked_at=stamp, validated_at=stamp)
                 item.update(status='not_modified', indicators=len(entries))
             else:
-                try:
-                    text = body.decode('utf-8-sig')
-                except UnicodeDecodeError:
-                    raise FeedError('feed is not UTF-8 text') from None
-                parsed, invalid = parse_feed(text, source.format)
-                if not parsed or invalid > len(parsed):
+                if source.format == 'misp':
+                    parsed, invalid = body, misp_counts['unreadable']
+                    body = json.dumps(misp_counts['digest'], sort_keys=True).encode('utf-8')
+                else:
+                    try:
+                        text = body.decode('utf-8-sig')
+                    except UnicodeDecodeError:
+                        raise FeedError('feed is not UTF-8 text') from None
+                    parsed, invalid = parse_feed(text, source.format)
+                if not parsed or (invalid > len(parsed) and source.format != 'misp'):
                     raise FeedError(f'content does not look like a {source.format} feed '
                                     f'({len(parsed)} indicators, {invalid} unreadable lines)')
                 unique = list({_key(v): v for v in parsed}.values())
@@ -407,10 +439,15 @@ def refresh(settings, *, fetcher=fetch, only_if_older_minutes=None, list_fetch=N
                             truncated=truncated)
                 _write_atomic(state / f'{source.name}.txt',
                               render(((v, '') for v in entries), f'feed {source.name}').encode('utf-8'))
+                if dates is not None:
+                    kept = {_key(v): dates.get(_key(v)) for v in entries}
+                    _write_atomic(state / f'{source.name}.dates.json', json.dumps(kept, sort_keys=True).encode())
+                    meta['misp'] = {k: v for k, v in misp_counts.items() if k != 'digest'}
+                    item['misp'] = meta['misp']
                 item.update(status='updated', indicators=len(entries), invalid_lines=invalid, truncated=truncated)
             _write_atomic(state / f'{source.name}.json', json.dumps(meta, sort_keys=True).encode('utf-8'))
             item.update(fetched_at=meta.get('fetched_at'), validated_at=meta.get('validated_at'))
-        except (FeedError, AlertConfigError, OSError, urllib.error.URLError) as exc:
+        except (FeedError, MispFeedError, AlertConfigError, OSError, urllib.error.URLError) as exc:
             # Keep the last good copy; a failed download never empties coverage.
             reason = str(exc) if isinstance(exc, (FeedError, AlertConfigError)) else type(exc).__name__
             item.update(status='failed', error=reason[:200], indicators=len(entries),
@@ -494,8 +531,19 @@ def build_output(settings):
                 # A copy not confirmed current for too long has decayed below its threshold: it stops matching.
                 counts[source.name] = 0
                 continue
+        dates = _read_dates(state, source) if score is not None else {}
+        aged = 0
         for indicator in items:
-            label = f'feed:{source.name}' + (f' score:{score:g}' if score is not None else '')
+            mine = score
+            if dates:
+                # A MISP feed dates each indicator: it decays from when MISP last saw it, never above its source.
+                last = dates.get(_key(indicator))
+                own = decay_score(source, last) if last else score
+                mine = min(score, own)
+                if _decayed(source, mine):
+                    aged += 1
+                    continue
+            label = f'feed:{source.name}' + (f' score:{mine:g}' if mine is not None else '')
             hit = guard.match(indicator) if guard else None
             if hit:
                 applied['hits'][hit] = applied['hits'].get(hit, 0) + 1
@@ -505,6 +553,8 @@ def build_output(settings):
                 label += f' warninglist:{hit}'
             add(indicator, _label(label))
         counts[source.name] = len(entries) - before
+        if score is not None and aged:
+            decay[source.name]['left_out'] = aged
     output = Path(settings.output).expanduser()
     output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     text = render(entries, f'MEGALODON feeds watchlist, generated {_now()}; edit the base list, not this file')
