@@ -777,6 +777,23 @@ def build_parser() -> argparse.ArgumentParser:
     cve_sub.add_parser("refresh", help="fetch again the kept records that the CVE list's 30-day change log shows "
                                        "changed (exit 1 if any failed)")
 
+    misp = sub.add_parser("misp", help="export stored findings as one MISP event file for your own MISP")
+    misp_sub = misp.add_subparsers(dest="misp_command", required=True)
+    command = misp_sub.add_parser(
+        "export", help="write the newest stored findings' public addresses and domains as a MISP event JSON file "
+                       "(a new file; nothing is sent; to_ids is always false)")
+    command.add_argument("output", type=Path, help="new file to write; an existing file is never replaced")
+    command.add_argument("--limit", type=_bounded_cli_integer("--limit", 1, 2000), default=200,
+                         help="newest findings to read (1-2000, default 200)")
+    command.add_argument("--tlp", choices=("clear", "green", "amber", "amber+strict", "red"), default="amber",
+                         help="TLP tag for the event (default amber)")
+    command.add_argument("--exercise", action="store_true",
+                         help="tag the event exercise:generic (lab or replayed data); sample findings always are")
+    command.add_argument("--include-internal", action="store_true",
+                         help="also export private, loopback and other non-public addresses")
+    command.add_argument("--info", help="event title (default 'MEGALODON findings export')")
+    command.add_argument("--config", type=Path, help="explicit TOML settings file")
+
     credentials = sub.add_parser(
         "credentials", help="report programs opening SSH keys, browser password stores, cloud tokens and wallets")
     credentials_sub = credentials.add_subparsers(dest="credentials_command", required=True)
@@ -3181,6 +3198,34 @@ def _cve(args: argparse.Namespace) -> int:
     return 1 if result.get("failed") or result.get("missing") else 0
 
 
+def _misp(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import misp_export
+    from .siem_export import SiemExportError
+    from .storage import StorageSchemaError
+
+    try:
+        with _dashboard_reader(_load(args.config).db_path) as reader:
+            rows = reader.detections_for_export(args.limit)
+        event, summary = misp_export.build_event(
+            rows, now=datetime.now(timezone.utc), info=args.info, tlp=args.tlp, exercise=args.exercise,
+            include_internal=args.include_internal)
+        summary["output_bytes"] = misp_export.write_event(event, args.output)
+    except SiemExportError as exc:
+        reason = {"SIEM_EXPORT_V1:DESTINATION_EXISTS": "already exists; choose a new file name",
+                  "SIEM_EXPORT_V1:DESTINATION_UNSAFE": "is not in a private directory you own"}.get(
+            str(exc), "could not be written")
+        print(f"megalodon: {args.output} {reason}", file=sys.stderr)
+        return 2
+    except (misp_export.MispExportError, StorageSchemaError, OSError, ValueError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    summary["output"] = str(args.output)
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
+
+
 def _credentials(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
     from threading import Event
@@ -4713,6 +4758,13 @@ class _Said:
         return getattr(self._stream, name)
 
 
+def _carried_ends(args):
+    from . import results
+    if args.command not in results.NAMES or getattr(args, "manifest", None) is not None:
+        return False
+    return getattr(args, f"{args.command.replace('-', '_')}_command", None) in ("accept", "baseline", "learn")
+
+
 def _run_and_keep(args) -> int:
     """Run the command. A check whose result is kept is kept however it ends: with what it found, with why it
     could not run, or with the error it stopped on, so the report never shows an older result as current."""
@@ -4725,6 +4777,14 @@ def _run_and_keep(args) -> int:
                 results.forget(args.command)
             except OSError as exc:
                 print(f"megalodon: what the watch saw before is still in `megalodon report`: {exc}", file=sys.stderr)
+        elif code in (0, 1) and _carried_ends(args):
+            # Earlier findings kept open across incomplete runs are what was just accepted or learnt. An accept
+            # that records the baseline and prints what it accepted exits 1, and has still accepted.
+            from . import results
+            try:
+                results.drop_carried(args.command)
+            except OSError as exc:
+                print(f"megalodon: earlier findings are still open in `megalodon report`: {exc}", file=sys.stderr)
         return code
     said = _Said(sys.stderr)
     sys.stderr = said
@@ -4943,6 +5003,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _epss(args)
     elif args.command == "cve":
         code = _cve(args)
+    elif args.command == "misp":
+        code = _misp(args)
     elif args.command == "boot":
         code = _boot(args)
     elif args.command == "clock":

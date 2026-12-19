@@ -300,3 +300,36 @@ def test_a_rule_fires_only_on_cases_holding_rows_it_examines():
         for rule, count in case["findings"].items():
             if count:
                 assert case["rows_examined"][rule] > 0, (case["id"], rule)
+
+
+def test_baselines_compare_each_rule_with_evidence_free_detectors():
+    from megalodon.accuracy_receipt import _baseline, _fisher_greater, _ratio
+
+    def scored(tp, fp, fn, tn):
+        return {"matrix": {"true_positive": tp, "false_positive": fp, "false_negative": fn, "true_negative": tn},
+                "precision": _ratio(tp, tp + fp), "recall": _ratio(tp, tp + fn),
+                "false_positive_rate": _ratio(fp, fp + tn)}
+
+    perfect = _baseline("R", scored(10, 0, 0, 10))
+    assert perfect["fisher_one_sided_p"] == perfect["best_possible_p"] < 0.05
+    assert perfect["verdict"].startswith("better than chance") and perfect["rule"]["youden_j"] == 1.0
+    assert perfect["always_alert"] == {"precision": 0.5, "recall": 1.0, "false_positive_rate": 1.0}
+    # A rule that alerts on every case is always-alert, whatever its recall.
+    assert "always alerting" in _baseline("R", scored(10, 10, 0, 0))["verdict"]
+    assert "never alerting" in _baseline("R", scored(0, 0, 10, 10))["verdict"]
+    # Random-looking: half the positives and half the negatives.
+    coin = _baseline("R", scored(5, 5, 5, 5))
+    assert coin["rule"]["youden_j"] == 0.0 and coin["verdict"].startswith("not shown")
+    small = _baseline("R", scored(3, 0, 0, 3))
+    assert small["best_possible_p"] == 0.05 and small["verdict"].startswith("cannot be shown")
+    assert _baseline("R", scored(3, 0, 1, 0))["verdict"].startswith("undefined")
+    # Hypergeometric tail by hand: 2x2 table [[3,1],[1,3]] -> P(X>=3) = (16 + 1) / 70.
+    assert _fisher_greater(3, 1, 1, 3) == round(17 / 70, 6)
+
+
+def test_the_bundled_receipt_carries_baselines_outside_its_results_digest():
+    receipt = build_receipt(source_commit="a" * 40, source_tree="b" * 40)
+    assert set(receipt["baselines"]["rules"]) == set(receipt["results"]["rules"])
+    assert "baselines" not in receipt["results"]
+    for verdict in receipt["baselines"]["rules"].values():
+        assert not verdict["verdict"].startswith("better than chance"), "17 cases cannot show it yet"

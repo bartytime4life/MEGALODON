@@ -495,6 +495,73 @@ def _matrix(rule: str, cases: list[dict[str, object]]) -> dict[str, object]:
     }
 
 
+def _fisher_greater(tp: int, fp: int, fn: int, tn: int) -> float:
+    """One-sided Fisher exact p-value that firing and a positive label go together at least this strongly by
+    chance: the hypergeometric tail P(X >= tp) with the table's margins fixed."""
+    positives, fired, total = tp + fn, tp + fp, tp + fp + fn + tn
+    ways = math.comb(total, fired)
+    tail = sum(math.comb(positives, k) * math.comb(total - positives, fired - k)
+               for k in range(tp, min(positives, fired) + 1))
+    return round(min(1.0, tail / ways), 6)
+
+
+def _baseline(rule: str, scored: dict[str, object]) -> dict[str, object]:
+    """How a rule compares with detectors that use no evidence, on the same labelled cases. Always alerting has
+    precision equal to the share of positives and recall 1; never alerting has recall 0; alerting at random as
+    often as the rule did expects that same precision, and recall equal to its false-positive rate. A rule that
+    adds nothing over these has precision near the share of positives and recall - FPR (Youden's J) near 0."""
+    m = scored["matrix"]
+    tp, fp, fn, tn = m["true_positive"], m["false_positive"], m["false_negative"], m["true_negative"]
+    positives, total = tp + fn, tp + fp + fn + tn
+    if not positives or positives == total:
+        return {"verdict": "undefined: the cases need both positive and negative labels for this comparison",
+                "labelled_cases": total, "positives": positives}
+    share = positives / total
+    precision, recall = scored["precision"], scored["recall"]
+    fpr = scored["false_positive_rate"]
+    youden = round(recall["value"] - fpr["value"], 6)
+    p_value = _fisher_greater(tp, fp, fn, tn)
+    # The smallest p-value these margins allow: a rule that separated every case perfectly.
+    best = round(1 / math.comb(total, positives), 6)
+    lower = precision["wilson95"][0] if precision["wilson95"] else None
+    if p_value < 0.05 and youden > 0:
+        verdict = "better than chance on this corpus (one-sided Fisher exact p < 0.05)"
+    elif best >= 0.05:
+        verdict = "cannot be shown on this corpus: even a perfect rule would not reach p < 0.05 with these cases"
+    elif tp + fp == 0:
+        verdict = "not shown: the rule never fired, the same as never alerting"
+    elif tp + fp == total:
+        verdict = "not shown: the rule fired on every case, the same as always alerting"
+    else:
+        verdict = "not shown on this corpus: too few cases, or no better than alerting at random"
+    return {
+        "labelled_cases": total, "positives": positives,
+        "always_alert": {"precision": round(share, 6), "recall": 1.0, "false_positive_rate": 1.0},
+        "never_alert": {"precision": "undefined", "recall": 0.0, "false_positive_rate": 0.0},
+        "random_at_rule_rate": {"alert_rate": round((tp + fp) / total, 6), "precision": round(share, 6),
+                                "recall": round((tp + fp) / total, 6),
+                                "false_positive_rate": round((tp + fp) / total, 6)},
+        "rule": {"precision": precision["value"], "recall": recall["value"],
+                 "false_positive_rate": fpr["value"], "youden_j": youden},
+        "precision_lower_bound_above_share": None if lower is None else lower > share,
+        "fisher_one_sided_p": p_value,
+        "best_possible_p": best,
+        "verdict": verdict,
+    }
+
+
+def baselines(receipt: dict[str, object]) -> dict[str, object]:
+    """Each scored rule against detectors that use no evidence. Derived from the receipt's counts only, so it adds
+    no evidence and is kept outside `results` (and its digest)."""
+    rules = receipt["results"]["rules"]
+    return {
+        "basis": "Derived from each rule's matrix on the labelled cases (indeterminate, unlabelled and degraded "
+                 "cases stay outside). It says whether the rule beats evidence-free detectors on this corpus "
+                 "only; a small corpus can fail to show a real difference.",
+        "rules": {rule: _baseline(rule, scored) for rule, scored in rules.items()},
+    }
+
+
 def _source_identity(source_commit: str, source_tree: str) -> dict[str, object]:
     for value in (source_commit, source_tree):
         if type(value) is not str or not _HEX40.fullmatch(value):
@@ -609,6 +676,7 @@ def build_receipt(
         "detector_clock": manifest["detector_clock"].isoformat().replace("+00:00", "Z"),
         "results": results,
         "results_sha256": results_sha256,
+        "baselines": baselines({"results": results}),
         "scope": f"Counts describe only this corpus: {manifest['population']} "
                  "They are not a population error rate, a prevalence, or evidence about other traffic."
                  + (" Labels come from the named public dataset, not from the owner's network, and "
