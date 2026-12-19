@@ -45,7 +45,7 @@ from typing import Any, ClassVar
 
 from . import domain_signals, public_resolvers, public_suffix
 from .models import DetectionResult, PacketEvent
-from .rule_catalog import BY_ID, THREAT_RULE_IDS
+from .rule_catalog import BY_ID, RULED_OUT_BY, THREAT_RULE_IDS
 
 
 _US = 1_000_000
@@ -1723,6 +1723,7 @@ def registry_document() -> dict[str, object]:
                 "measurement": BY_ID[rule_id].unit,
                 "summary": BY_ID[rule_id].summary,
                 "lookalikes": BY_ID[rule_id].lookalikes,
+                "ruled_out_by": RULED_OUT_BY[rule_id],
                 "attack": list(BY_ID[rule_id].attack),
                 "response_party": BY_ID[rule_id].response_party,
             }
