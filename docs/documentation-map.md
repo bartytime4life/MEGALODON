@@ -302,6 +302,7 @@ or source basis.
 | [Known-vulnerable software: fixes waiting, exposed services first](known-vulnerable-software.md) | `docs/known-vulnerable-software.md` |
 | [EPSS: how likely a CVE is to be exploited](epss.md) | `docs/epss.md` |
 | [CVE records: CISA's exploitation decision points beside KEV and EPSS](cve-records.md) | `docs/cve-records.md` |
+| [Export findings to your own MISP](misp-export.md) | `docs/misp-export.md` |
 | [Open doors: services that let anyone in with no password](open-doors.md) | `docs/open-doors.md` |
 | [Rhythm check: beacons the interval rule misses, and rhythms that went silent](rhythm-check.md) | `docs/rhythm-check.md` |
 | [APK review: Android app files checked offline](apk-review.md) | `docs/apk-review.md` |
