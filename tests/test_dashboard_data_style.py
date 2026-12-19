@@ -44,7 +44,11 @@ function table(head,rows,extra){
   const h=head.map(t=>cell('TH',t)),body=rows.map(r=>({children:r.map(([tag,t])=>cell(tag,t))}));
   return {head:h,body,isConnected:true,closest:s=>extra&&extra.closest?extra.closest(s):null,
     querySelector:s=>extra&&extra.span?{}:null,
-    querySelectorAll(s){if(s==='tbody tr')return body;if(s==='thead tr:last-child > *')return h;return [];}};}
+    querySelectorAll(s){
+      if(s==='tbody tr')return body;
+      if(s==='thead tr:last-child > *')return h;
+      if(s==='[data-num],[data-quiet]')return [...h,...body.flatMap(r=>r.children)].filter(c=>num(c)||quiet(c));
+      return [];}};}
 const apps=table(['App','Processes','CPU','Disk'],[
   [['TH','MEGALODON'],['TD','1'],['TD','0.1%'],['TD','12.5 MiB/s']],
   [['TH','Zeek'],['TD','0'],['TD','0%'],['TD','0 B/s']],
@@ -53,17 +57,19 @@ const mixed=table(['Observed','Bytes','Record'],[
   [['TD','2026-09-06T15:00:02Z'],['TD','1,300'],['TD','Inspect 152']],
   [['TD','2026-09-06T15:00:01Z'],['TD','140'],['TD','Inspect 151']]]);
 const words=table(['Source','Kind'],[[['TD','192.0.2.10'],['TD','DNS']],[['TD','8.8.8.8'],['TD','0 records returned']]]);
-const spanned=table(['A','B'],[[['TD','1'],['TD','2']]],{span:true});
-const tables=[apps,mixed,words,spanned];
-let frames=[],observed=null;
+const layout={span:true};
+const spanned=table(['A','B'],[[['TD','1'],['TD','0']]],layout);
+const findings=table(['Count'],[[['TD','0']]],{closest:s=>s==='#room-findings-table'});
+const tables=[apps,mixed,words,spanned,findings];
+const num=c=>'data-num' in c.attrs,quiet=c=>'data-quiet' in c.attrs;
+let frames=[],observed=null,notify;
 const root={querySelectorAll:s=>s==='table'?tables:[]};
 const context={document:{getElementById:id=>id==='workspace-content'?root:null},
   requestAnimationFrame:f=>frames.push(f),
-  MutationObserver:class{constructor(f){this.f=f;}observe(target,options){observed=options;}}};
+  MutationObserver:class{constructor(f){notify=f;}observe(target,options){observed=options;}}};
 vm.runInNewContext(code,context);
 assert.equal(frames.length,1);frames.shift()();
-assert.equal(JSON.stringify(observed),JSON.stringify({childList:true,characterData:true,subtree:true}));
-const num=c=>'data-num' in c.attrs,quiet=c=>'data-quiet' in c.attrs;
+assert.ok(observed.childList && observed.characterData && observed.subtree);
 // Columns of readings align right, header included; row labels do not.
 assert.deepEqual(apps.head.map(num),[false,true,true,true]);
 assert.deepEqual(apps.body[0].children.map(num),[false,true,true,true]);
@@ -78,6 +84,33 @@ assert.deepEqual(words.head.map(num),[false,false]);
 assert.equal(quiet(words.body[1].children[1]),false);
 // Spanned tables are left exactly as their panel drew them.
 assert.deepEqual(spanned.body[0].children.map(num),[false,false]);
+assert.deepEqual(findings.body[0].children[0].attrs,{});
+function refresh(t,type='childList'){
+  const target={nodeType:1,closest:()=>t};
+  notify([{type,target},{type,target}]);
+  assert.equal(frames.length,1);
+  frames.shift()();
+}
+// Replacing all readings must not leave the old alignment on persistent headers.
+const previous=apps.body.splice(0);
+refresh(apps);
+assert.ok(!apps.head.some(num));
+apps.body.push(...previous);
+refresh(apps);
+assert.deepEqual(apps.head.map(num),[false,true,true,true]);
+// A span can change in place without replacing any rows or text.
+assert.deepEqual([...observed.attributeFilter].sort(),['colspan','rowspan']);
+layout.span=false;
+refresh(spanned,'attributes');
+assert.ok(spanned.head.every(num) && quiet(spanned.body[0].children[1]));
+layout.span=true;
+refresh(spanned,'attributes');
+assert.ok(!spanned.head.some(num));
+assert.ok(spanned.body[0].children.every(c=>!num(c)&&!quiet(c)));
+layout.span=false;
+spanned.body[0].children[1].textContent='unknown';
+refresh(spanned);
+assert.deepEqual(spanned.head.map(num),[true,false]);
 console.log('ok');
 '''
 

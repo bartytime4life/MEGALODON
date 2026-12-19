@@ -99,7 +99,14 @@ DATA_STYLE_JS = r'''
  function columns(table){
   if(table.closest?.(SKIP))return;
   const rows=[...table.querySelectorAll('tbody tr')];
-  if(!rows.length||table.querySelector('[colspan],[rowspan]'))return;
+  if(!rows.length||table.querySelector('[colspan],[rowspan]')){
+   // Empty states can reuse headers and cells from a previous numeric layout.
+   table.querySelectorAll('[data-num],[data-quiet]').forEach(cell=>{
+    cell.removeAttribute('data-num');
+    cell.removeAttribute('data-quiet');
+   });
+   return;
+  }
   const numeric=[];
   rows.forEach(row=>[...row.children].forEach((cell,i)=>{
    const t=(cell.textContent||'').trim();
@@ -115,7 +122,19 @@ DATA_STYLE_JS = r'''
  }
  function flush(){queued=false;const tables=[...pending];pending.clear();tables.forEach(t=>{if(t.isConnected!==false)columns(t);});}
  function queue(table){if(!table)return;pending.add(table);if(!queued){queued=true;requestAnimationFrame(flush);}}
- new MutationObserver(records=>{for(const r of records){const n=r.target.nodeType===1?r.target:r.target.parentElement;if(!n)continue;const t=n.closest?.('table');if(t){queue(t);continue;}if(r.type==='childList'&&n.querySelectorAll)n.querySelectorAll('table').forEach(queue);}}).observe(root,{childList:true,characterData:true,subtree:true});
+ new MutationObserver(records=>{
+  for(const r of records){
+   const n=r.target.nodeType===1?r.target:r.target.parentElement;
+   if(!n)continue;
+   const t=n.closest?.('table');
+   if(t){queue(t);continue;}
+   if(r.type==='childList'&&n.querySelectorAll)n.querySelectorAll('table').forEach(queue);
+  }
+ }).observe(root,{
+  childList:true,characterData:true,subtree:true,
+  // Observe layout changes, never the presentation attributes written above.
+  attributeFilter:['colspan','rowspan']
+ });
  root.querySelectorAll('table').forEach(queue);
 })();
 '''
