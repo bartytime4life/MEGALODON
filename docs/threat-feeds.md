@@ -194,6 +194,26 @@ lifetime_days = 120      # optional decay, per indicator (below)
 `megalodon misp export` writes MEGALODON's own findings as a MISP event, the
 other way round; see [MISP export](misp-export.md).
 
+## Tor exit relays
+
+The Tor Project publishes the addresses its exit relays connect from, one per
+line, which the `ip` format reads as it is:
+
+```toml
+[[feeds.source]]
+name = "tor-exits"
+url = "https://check.torproject.org/torbulkexitlist"
+format = "ip"
+lifetime_days = 7        # exits come and go; a copy a week old should stop matching
+```
+
+A match labelled `feed:tor-exits` means the other end of the connection was a
+Tor exit at the time of the last refresh: someone reached this machine through
+Tor, or something on it talked to an exit address directly. That is a reason
+to look, not a sign of an attack. Many people use Tor for ordinary privacy.
+MEGALODON bundles no Tor data. You choose the source and accept its terms, and
+the list is only as current as your last refresh.
+
 ## Decay: a copy that is not renewed stops matching
 
 A feed that keeps failing keeps its last good copy, so without decay its
