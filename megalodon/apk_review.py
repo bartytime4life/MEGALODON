@@ -30,9 +30,12 @@ from __future__ import annotations
 import hashlib
 import os
 from pathlib import Path
+import re
 import struct
 import zipfile
 import zlib
+
+from . import dex_strings
 
 SCHEMA = 'megalodon-apk-review-v1'
 MAX_APK_BYTES = 2 * 1024 * 1024 * 1024
@@ -83,7 +86,12 @@ RULES = {
                                          'network can read or change.'),
     'APK_UNSIGNED': ('MEDIUM', [], 'The file carries no signature data: Android will not install it as it is, and '
                                    'where it came from cannot be told.'),
+    'APK_CLEARTEXT_ENDPOINT': ('LOW', [], 'The app\'s code names plain http:// addresses: what it sends there '
+                                         'crosses the network unencrypted, if the app uses them and the network '
+                                         'security rules allow it.'),
 }
+MAX_DEX_FILES = 64
+DEX_NAME = re.compile(r'classes[0-9]*\.dex')
 
 
 class ApkError(ValueError):
@@ -291,6 +299,20 @@ def check(path):
                 gaps.append(f'{member.filename} is larger than 4 MiB and was not read')
         if signature_files:
             schemes = ['v1'] + schemes
+        texts, dex_read = [], 0
+        dex_files = sorted((m for m in members if DEX_NAME.fullmatch(m.filename)), key=lambda m: m.filename)
+        for member in dex_files[:MAX_DEX_FILES]:
+            if member.file_size > dex_strings.MAX_DEX_BYTES:
+                gaps.append(f'{member.filename} is larger than 64 MiB and its strings were not read')
+                continue
+            try:
+                texts += dex_strings.strings(_member(archive, member))
+                dex_read += 1
+            except dex_strings.DexError as exc:
+                gaps.append(f'{member.filename} could not be read as DEX: {exc}')
+        if len(dex_files) > MAX_DEX_FILES:
+            gaps.append(f'{len(dex_files) - MAX_DEX_FILES} more classes*.dex files were not read')
+        web = dict(dex_strings.endpoints(texts), dex_files=dex_read)
     root = elements[0][2]
     application = next((a for _d, t, a in elements if t == 'application'), {})
     sdk = next((a for _d, t, a in elements if t == 'uses-sdk'), {})
@@ -325,6 +347,13 @@ def check(path):
     elif cleartext is None and application.get('networkSecurityConfig') is None and target is not None and target < 28:
         findings.append(_finding('APK_CLEARTEXT_TRAFFIC', subject, f'targets SDK {target}, below 28, with no '
                                  'network security configuration: cleartext HTTP is allowed by default'))
+    if web['http']:
+        shown = ', '.join(web['http'][:10])
+        more = len(web['http']) - 10 + web['http_more']
+        findings.append(_finding('APK_CLEARTEXT_ENDPOINT', subject,
+                                 f'its code names http:// addresses on {len(web["http"]) + web["http_more"]} '
+                                 f'host{"s" if len(web["http"]) + web["http_more"] != 1 else ""}: {shown}'
+                                 + (f' and {more} more' if more > 0 else '')))
     if application.get('networkSecurityConfig') is not None:
         gaps.append('the app names a network security configuration file, which is not read: whether it allows '
                     'cleartext traffic or user-added certificates is not known')
@@ -395,6 +424,7 @@ def check(path):
                 else None, version_code=root.get('versionCode') if isinstance(root.get('versionCode'), int) else None,
                 min_sdk=minimum, target_sdk=target, signing_schemes=schemes, debug_certificate=debug_signed,
                 permissions=permissions, sensitive_permissions=sensitive, components=components,
-                findings=findings, gaps=gaps,
-                note='Read offline. Signatures are not verified, resources are not resolved, and nothing was '
-                     'installed or run. A clean result does not establish that the app is safe.')
+                web_addresses=web, findings=findings, gaps=gaps,
+                note='Read offline. Signatures are not verified, resources are not resolved, code is not decoded '
+                     '(web addresses come from the DEX string tables only), and nothing was installed or run. A '
+                     'clean result does not establish that the app is safe.')

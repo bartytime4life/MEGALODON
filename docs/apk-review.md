@@ -20,6 +20,15 @@ megalodon apk check a.apk b.apk                  # a JSON list, one result per f
 * **The signature data**: whether v1 (JAR) signature files and a v2/v3 APK
   Signing Block are present, and whether the certificate named is an Android
   SDK debug certificate (`CN=Android Debug`).
+* **The string tables of `classes*.dex`** (up to 64 files, 64 MiB each): every
+  web address the code names. `web_addresses` lists the `https` and `http`
+  hosts (200 each at most, `*_more` counts the rest), leaving out XML namespace,
+  licence and schema hosts (`schemas.android.com`, `www.w3.org`,
+  `www.apache.org` and the like) and local ones (`localhost`, `10.0.2.2`, the
+  emulator's host address, `127.*`). Only the string table is read: the code is
+  never decoded, so a listed address is one the app *may* use, and an address
+  built at run time from parts is not seen. A DEX file that cannot be read, or
+  is too large, is a gap.
 
 | Rule | Severity | Meaning |
 |---|---|---|
@@ -31,6 +40,7 @@ megalodon apk check a.apk b.apk                  # a JSON list, one result per f
 | `APK_ALLOW_BACKUP` | MEDIUM, LOW when unset | The app's data can be copied out by backup. Unset means true. |
 | `APK_CLEARTEXT_TRAFFIC` | LOW | Unencrypted HTTP is allowed, explicitly or by a target SDK below 28. With a network security configuration, the flag only counts below Android 7.0 (SDK 24), where the configuration does not apply. |
 | `APK_UNSIGNED` | MEDIUM | No signature data at all. |
+| `APK_CLEARTEXT_ENDPOINT` | LOW | The code names plain `http://` addresses on these hosts (the first 10 in the detail). Whether the app can reach them also depends on its cleartext settings. Libraries often carry documentation links, so read the hosts before acting. |
 
 Exported activities are listed under `components` but are not findings,
 because apps export activities so that they can be opened. Defaults follow the
