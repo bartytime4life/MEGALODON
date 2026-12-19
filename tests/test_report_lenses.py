@@ -158,3 +158,52 @@ def test_long_windows_show_dates_and_only_compare_measured_windows(sample):
     assert '36 more than in the previous window.' in document
     assert 'No previous window with records to compare.' in document
     assert '<p>6 more than in the previous window.' not in document
+
+
+def test_category_widths_and_labels_use_the_whole_returned_breakdown():
+    from megalodon.reporting import _categories
+
+    values = {'TCP': 88, **{f'group-{i}': 1 for i in range(12)}}
+    chart = _categories(values, 'Packet protocols', 'packet records')
+    assert '100 packet records' in chart
+    assert 'width="88.00000000%"' in chart and '>88.0%<' in chart
+    assert chart.count('<dt ') == 12
+    assert 'Showing 12 of 13 categories' in chart
+    assert 'remaining categories account for 1 of the total' in chart
+    assert 'group-11' not in chart
+    assert 'chart-scroll' not in chart
+
+
+def test_category_chart_distinguishes_zero_rare_and_missing_counts():
+    from megalodon.reporting import _categories
+
+    chart = _categories({'a': 9999, 'b': 1, 'c': 0}, 'Connections')
+    assert '&gt;99.9%' in chart and '&lt;0.1%' in chart
+    assert 'width="0.00000000%"' in chart and '>0.0%<' in chart
+    assert 'Percentage shares are unavailable' in _categories({'a': 0}, 'Connections')
+    assert 'Missing collection coverage' in _categories({}, 'Connections')
+    assert '1 connection</strong>' in _categories({'TCP': 1}, 'Protocols', 'connections')
+
+
+def test_saved_outcome_shares_exclude_missing_details_and_preserve_labels(sample):
+    stamp = sample['start']
+    label = 'Synthetic source name longer than 28 characters <img>'
+    sample.update(source_counts={label: 21, 'other': 7}, responses=[
+        dict(observed_at=stamp, state=state, source='sample', detail='observation')
+        for state in ['planned', 'planned', 'not_attempted', '<script>']
+    ])
+    sample['coverage']['response_details_truncated'] = True
+    sample['summary']['response_count'] = 10
+    before = deepcopy(sample)
+    document = render_html(sample)
+    assert before == sample
+    assert 'Shares cover only the saved rows below' in document
+    chart = document.split('<figure class="mix outcomes"', 1)[1].split('</figure>', 1)[0]
+    assert '4 saved outcomes and notes' in chart and '>50.0%<' in chart
+    assert 'not_attempted' in chart and '&lt;script&gt;' in chart
+    assert '<script' not in document and '<img' not in document
+    sources = document.split('aria-label="Evidence by source"', 1)[1].split('</figure>', 1)[0]
+    assert '28 source rows' in sources and '>75.0%<' in sources
+    assert 'Synthetic source name longer than 28 characters &lt;img&gt;' in sources
+    assert '<summary>Outcome history</summary>' in document
+    assert '<summary>Exact times, sources and methodology</summary>' in document
