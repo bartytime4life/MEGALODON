@@ -159,6 +159,39 @@ warninglist_action = "drop"      # or "label": keep it, labelled feed:<name> war
 
 A warninglist hit means "this value is common", not "this value is safe".
 
+## Decay: a copy that is not renewed stops matching
+
+A feed that keeps failing keeps its last good copy, so without decay its
+indicators match forever. Set `lifetime_days` on a source to let that copy
+fade instead. MEGALODON scores the copy with the polynomial formula from the
+MISP decaying models (CC0 1.0; [misp-decaying-models](https://github.com/MISP/misp-decaying-models)):
+
+    score = base_score * (1 - (age / lifetime_days) ** (1 / decay_speed))
+
+The age counts from the last time the copy was confirmed current: a download
+or a 304 "not modified" answer. When the score falls below `decay_threshold`,
+the source's indicators are left out of the watchlist until the next
+successful refresh. The defaults are the MISP NIDS simple model's numbers.
+
+```toml
+[[feeds.source]]
+name = "feodo"
+url = "https://feodotracker.abuse.ch/downloads/ipblocklist.txt"
+lifetime_days = 120     # 0 (the default): no decay
+decay_speed = 2         # 0.1-10; above 1 drops fast early, below 1 holds then drops
+decay_threshold = 30    # below this score the copy stops matching
+base_score = 80         # score of a copy confirmed just now
+```
+
+With these numbers a copy confirmed 30 days ago scores 40, and one not
+confirmed for about 47 days drops out. Each kept indicator is labelled
+`feed:<name> score:<n>`, so an `IOC_MATCH` shows how current its source was
+when the watchlist was built. `feeds status` gives each source's `score` and
+`decayed`, and the refresh report's `output.decay` gives how many indicators
+were left out. The score is the source's, not each indicator's: line-based
+feeds carry no per-indicator dates. The watchlist is rebuilt on each refresh,
+so the score in a label is from that rebuild.
+
 ## Limits
 
 * Feed quality decides finding quality. Lists go stale, and shared hosting,

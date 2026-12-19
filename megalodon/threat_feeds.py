@@ -69,6 +69,12 @@ class FeedSource:
     max_entries: int = 50000
     header_name: str = ''
     token_file: str = ''
+    # Decay of a copy that is not renewed (MISP decaying models, polynomial formula; CC0 numbers from the NIDS
+    # simple model: 120 days, speed 2, threshold 30, base score 80). 0 days: no decay.
+    lifetime_days: int = 0
+    decay_speed: float = 2.0
+    decay_threshold: int = 30
+    base_score: int = 80
 
     def __post_init__(self):
         if type(self.name) is not str or not NAME.fullmatch(self.name):
@@ -88,6 +94,14 @@ class FeedSource:
         if self.header_name and (not HEADER.fullmatch(self.header_name)
                                  or self.header_name.lower() in RESERVED_HEADERS):
             raise FeedError(f'feed {self.name}: header_name must be an HTTP header name the client does not set itself')
+        if type(self.lifetime_days) is not int or not 0 <= self.lifetime_days <= 3650:
+            raise FeedError(f'feed {self.name}: lifetime_days must be 0-3650 (0: no decay)')
+        if type(self.decay_speed) not in (int, float) or not 0.1 <= self.decay_speed <= 10:
+            raise FeedError(f'feed {self.name}: decay_speed must be 0.1-10')
+        if type(self.base_score) is not int or not 1 <= self.base_score <= 100:
+            raise FeedError(f'feed {self.name}: base_score must be 1-100')
+        if type(self.decay_threshold) is not int or not 0 <= self.decay_threshold < self.base_score:
+            raise FeedError(f'feed {self.name}: decay_threshold must be 0 or more and below base_score')
 
 
 @dataclass(frozen=True)
@@ -122,6 +136,7 @@ class FeedSettings:
             raise FeedError('feeds.warninglist_action must be "drop" or "label"')
 
 
+INT_FIELDS = frozenset({'max_entries', 'lifetime_days', 'decay_threshold', 'base_score'})
 SETTINGS = frozenset({'output', 'base', 'state_dir', 'stale_hours', 'source', 'warninglists',
                       'warninglist_action'})
 
@@ -141,7 +156,10 @@ def parse_settings(raw):
         if set(item) - allowed:
             raise FeedError('feeds.source contains unsupported settings: ' + ', '.join(sorted(set(item) - allowed)))
         for key, value in item.items():
-            if (key == 'max_entries') != (type(value) is int):
+            if key == 'decay_speed':
+                if type(value) not in (int, float):
+                    raise FeedError(f'feeds.source.{key} has the wrong type')
+            elif (key in INT_FIELDS) != (type(value) is int):
                 raise FeedError(f'feeds.source.{key} has the wrong type')
         if 'url' not in item or 'name' not in item:
             raise FeedError('each [[feeds.source]] needs a name and a url')
@@ -411,6 +429,25 @@ def refresh(settings, *, fetcher=fetch, only_if_older_minutes=None, list_fetch=N
     return report
 
 
+def decay_score(source, validated_at, now=None):
+    """The source's score now, by the polynomial decaying model: base * (1 - (age / lifetime) ** (1 / speed)),
+    the age counted from the last time the copy was confirmed current (downloaded or a 304). None: no decay set.
+    A copy with no confirmed time, or one dated in the future, scores 0."""
+    if not source.lifetime_days:
+        return None
+    hours = _age_hours(validated_at, now=now)
+    if hours is None:
+        return 0.0
+    ratio = hours / 24 / source.lifetime_days
+    if ratio >= 1:
+        return 0.0
+    return round(source.base_score * (1 - ratio ** (1 / source.decay_speed)), 1)
+
+
+def _decayed(source, score):
+    return score is not None and score < source.decay_threshold
+
+
 def build_output(settings):
     """Base list first, then each feed in order, deduplicated and capped; atomic write."""
     state = _private_dir(settings.state_dir)
@@ -445,11 +482,20 @@ def build_output(settings):
         from . import warninglists
         guard, applied = warninglists.matcher(settings.warninglists, settings.state_dir)
         applied.update(action=settings.warninglist_action, hits={}, by_feed={})
+    decay = {}
     for source in settings.sources:
-        _, items = _read_state(state, source)
+        meta, items = _read_state(state, source)
         before = len(entries)
+        score = decay_score(source, meta.get('validated_at') if meta else None)
+        if score is not None:
+            decay[source.name] = dict(score=score, threshold=source.decay_threshold,
+                                      left_out=len(items) if _decayed(source, score) else 0)
+            if _decayed(source, score):
+                # A copy not confirmed current for too long has decayed below its threshold: it stops matching.
+                counts[source.name] = 0
+                continue
         for indicator in items:
-            label = f'feed:{source.name}'
+            label = f'feed:{source.name}' + (f' score:{score:g}' if score is not None else '')
             hit = guard.match(indicator) if guard else None
             if hit:
                 applied['hits'][hit] = applied['hits'].get(hit, 0) + 1
@@ -468,6 +514,8 @@ def build_output(settings):
                   dropped_over_limit=dropped)
     if settings.warninglists:
         result['warninglists'] = applied
+    if decay:
+        result['decay'] = decay
     return result
 
 
@@ -482,6 +530,9 @@ def status(settings):
             checked_at=meta.get('checked_at') if meta else None,
             validated_at=meta.get('validated_at') if meta else None,
             stale=age is None or age > settings.stale_hours)
+        score = decay_score(source, meta.get('validated_at') if meta else None)
+        if score is not None:
+            result['sources'][source.name].update(score=score, decayed=_decayed(source, score))
     if settings.warninglists:
         from . import warninglists
         result['warninglists'] = warninglists.status(settings.warninglists, settings.state_dir)['lists']
