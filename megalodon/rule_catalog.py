@@ -192,6 +192,53 @@ RULES: tuple[RuleDescription, ...] = (
 
 BY_ID: dict[str, RuleDescription] = {rule.rule_id: rule for rule in RULES}
 ALL_RULE_IDS: tuple[str, ...] = tuple(rule.rule_id for rule in RULES)
+# The check that would show the usual innocent explanation is the right one, so the finding is a false alarm.
+# Each names something an operator can look at, not a verdict MEGALODON reaches. A check that comes back
+# negative does not prove an attack either; it only removes that one explanation.
+RULED_OUT_BY: dict[str, str] = {
+    "SYN_FLOOD": "The source is a load test or service you run, and its handshakes completed at the same rate.",
+    "PORT_SCAN": "The source is a scanner or inventory tool you run, and its schedule matches the finding's time.",
+    "DNS_TUNNELING": "The long name belongs to a service you use (a CDN, anti-spam or telemetry domain) and the "
+                     "host's other lookups to it look the same.",
+    "BRUTE_FORCE": "The attempts came from your own client, monitor or configuration tool, and the service log "
+                   "shows them succeeding or retrying one known account.",
+    "HOST_SWEEP": "The source is an inventory, backup or discovery agent you run, on its usual schedule.",
+    "DATA_EXFILTRATION": "The destination belongs to a backup, sync, video or upload service the host is set up "
+                         "to use, and the volume matches a job or upload you know of.",
+    "BEACONING": "The destination and interval belong to an update, telemetry or monitoring agent installed on "
+                 "the host.",
+    "DECOY_TOUCH": "The touch came from a client you can name whose setting or DNS record points at the decoy, "
+                   "or from your own test.",
+    "IOC_MATCH": "The indicator's source no longer lists it, or the address now belongs to shared hosting "
+                 "serving a site the host meant to reach.",
+    "DGA_DOMAIN": "The name resolves under a CDN, tracker or cloud service the host uses, and other hosts look "
+                  "up names of the same shape.",
+    "DNS_TUNNEL_CHURN": "The domain belongs to a telemetry, anti-spam or CDN service that encodes data in "
+                        "subdomains on purpose.",
+    "TLS_WITHOUT_SNI": "The address belongs to an app, VPN or device on the host that is known to connect to "
+                       "bare addresses.",
+    "ARP_SPOOFING": "Both hardware addresses belong to devices you can name: a failover pair, a virtual machine, "
+                    "a dock or a replaced device.",
+    "ROGUE_DHCP": "The server is a router, mesh node or hotspot you added; add it to the expected set.",
+    "NDP_SPOOFING": "Both hardware addresses belong to devices you can name: a failover pair, a virtual machine, "
+                    "a dock or a replaced device.",
+    "ROGUE_IPV6_ROUTER": "The router is one you added (a new router, mesh node, hotspot or VM host); add it to the "
+                         "expected set.",
+    "DNS_BYPASS": "The host's browser, VPN or device is set to use that resolver on purpose.",
+    "SLOW_SCAN": "The ports belong to a file transfer, monitor or peer-to-peer app running between the two hosts.",
+    "OAST_CALLBACK": "An authorized scanner or security tool you ran was testing this host at that time.",
+    "SEQUENTIAL_SCAN": "The source is looking for a service you moved or stopped; its failed contacts go to that "
+                       "service's old address or port.",
+    "SLOW_EXFILTRATION": "The destination belongs to a backup, sync, video or upload service the host uses, and "
+                         "the sending matches a job or upload you know of.",
+    "DNS_TUNNEL_VOLUME": "The domain belongs to a telemetry, anti-spam, anti-malware or CDN service that encodes "
+                         "data in subdomains on purpose.",
+    "LATERAL_NEW_EDGE": "An administrator, a new computer, or a backup or management agent you can name made the "
+                        "connection, at a time that matches its task.",
+    "DIRECT_IP_CONNECT": "The host's browser or app uses DNS over HTTPS, or the app is known to connect to "
+                         "built-in addresses, or the name was looked up before capture began.",
+}
+
 CORE_RULE_IDS: tuple[str, ...] = tuple(r.rule_id for r in RULES if r.layer == CORE_LAYER)
 THREAT_RULE_IDS: tuple[str, ...] = tuple(r.rule_id for r in RULES if r.layer == THREAT_LAYER)
 MEASUREMENT_UNITS: dict[str, str] = {rule.rule_id: rule.unit for rule in RULES}
@@ -206,6 +253,7 @@ def browser_constants() -> str:
             "units": MEASUREMENT_UNITS,
             "unwindowed": sorted(UNWINDOWED_RULES),
             "summaries": {r.rule_id: f"{r.summary} {r.lookalikes}" for r in RULES},
+            "ruled_out_by": {r.rule_id: RULED_OUT_BY[r.rule_id] for r in RULES},
         },
         sort_keys=True,
         separators=(",", ":"),

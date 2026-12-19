@@ -99,6 +99,21 @@ and missing information remain available through the evidence disclosures.
 Compacted findings retain qualified original links when those links are present.
 Missing measurements are not reconstructed from current settings.
 
+### What would prove it wrong?
+
+Every detector rule names its usual innocent explanation and the check that
+would show that explanation is the right one. For a packet detector finding,
+**Evidence and limitations** adds **What would prove it wrong?**: for
+PORT_SCAN, for example, "The source is a scanner or inventory tool you run, and
+its schedule matches the finding's time." If the check shows the innocent
+explanation, mark the finding **Expected activity**. A check that comes back
+negative removes only that one explanation; it does not prove an attack. The
+evidence inspector and the Defense Matrix card show the same line, and the
+threat-signal registry carries it as `ruled_out_by`. The texts live in
+`megalodon/rule_catalog.py` (`RULED_OUT_BY`), one per rule, and a test refuses a
+rule without one. The idea comes from ARTEX's falsification debrief (behaviour
+only; no ARTEX code is used).
+
 ### Incident investigation
 
 Use **Evidence review** and **Timeline** to jump to the current finding.
