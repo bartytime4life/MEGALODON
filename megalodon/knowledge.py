@@ -287,6 +287,45 @@ class KnowledgeLibrary:
         """Kept CVE record summaries for up to 50 IDs (`megalodon cve lookup`); a read never downloads."""
         return self.cve.read(ids)
 
+    def relations(self, key):
+        """Read-only connections around one rule or library entry (megalodon/knowledge_relations.py)."""
+        from .knowledge_relations import build
+        columns = ('id', 'source', 'identifier', 'title', 'url')
+
+        def from_db(db):
+            def one(sql, args):
+                row = db.execute(sql, args).fetchone()
+                return dict(zip(columns, row, strict=True)) if row else None
+            return build(
+                key,
+                lookup=lambda i: one('SELECT id,source,identifier,title,url FROM documents WHERE id=?', (i,)),
+                find=lambda s, c: one('SELECT id,source,identifier,title,url FROM documents WHERE source=? '
+                                      'AND identifier=? ORDER BY id LIMIT 1', (s, c)),
+                neighbours=lambda i: [(r, t, True) for r, t in db.execute(
+                    'SELECT relation,target FROM relationships WHERE origin=? ORDER BY relation,target LIMIT 64', (i,))]
+                + [(r, o, False) for r, o in db.execute(
+                    'SELECT relation,origin FROM relationships WHERE target=? ORDER BY relation,origin LIMIT 64', (i,))])
+
+        with self.lock:
+            value = self._read_active(from_db)
+            generation = self.state['active']
+            if value is None:
+                rows = {r['id']: r for r in self.seed['entries']}
+                pairs = {}
+                for r in self.seed['entries']:
+                    for relation, target in r.get('links', []):
+                        qualified = f"{r['source']}@{r['edition']}:{target}"
+                        if qualified in rows:
+                            pairs.setdefault(r['id'], []).append((relation, qualified, True))
+                            pairs.setdefault(qualified, []).append((relation, r['id'], False))
+                value = build(
+                    key, lookup=lambda i: rows.get(i),
+                    find=lambda s, c: next((r for r in self.seed['entries']
+                                            if r['source'] == s and r['identifier'] == c), None),
+                    neighbours=lambda i: pairs.get(i, [])[:128])
+                generation = self.seed_generation
+        return dict(value, generation=generation)
+
     def usage(self):
         with self.lock:
             return dict(used_bytes=self._used(),cap_bytes=CAP,separate_from_evidence=True,

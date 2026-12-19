@@ -268,3 +268,21 @@ def test_cve_view_reads_only_a_closed_list_of_cve_ids(local_api):
     status, raw = local_api.request('GET', good)
     assert status == 200 and json.loads(raw) == answer
     assert asked == [['CVE-2026-0001', 'CVE-2026-12345678']]
+
+
+def test_relations_view_passes_one_key_to_the_library(local_api):
+    asked = []
+    answer = dict(center='PORT_SCAN', nodes=[], edges=[], more=0, note='n', context_only=True, generation='g')
+    local_api.provider.relations = lambda key: asked.append(key) or answer
+    good = '/api/knowledge?view=relations&key=PORT_SCAN'
+    assert local_api.request('GET', good, omit=['X-Megalodon-Check'])[0] == 403
+    for query in ('view=relations', 'view=relations&key=PORT_SCAN&key=SYN_FLOOD', 'view=relations&key=PORT_SCAN&q=x'):
+        assert local_api.request('GET', '/api/knowledge?' + query)[0] == 422, query
+    assert asked == []
+    status, raw = local_api.request('GET', good)
+    assert status == 200 and json.loads(raw) == answer and asked == ['PORT_SCAN']
+
+    def refuse(key):
+        raise ValueError('Unknown MEGALODON rule')
+    local_api.provider.relations = refuse
+    assert local_api.request('GET', '/api/knowledge?view=relations&key=NOPE')[0] == 422

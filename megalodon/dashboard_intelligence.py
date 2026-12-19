@@ -6,6 +6,7 @@ from .dashboard_abb import ABB_CSS, ABB_HTML, ABB_JS
 from .dashboard_incident_atlas import ATLAS_CSS, ATLAS_HTML, ATLAS_JS
 from .dashboard_news import NEWS_CSS, NEWS_HTML, NEWS_JS
 from .dashboard_publishers import TIMELINE_CSS, TIMELINE_HTML, TIMELINE_JS
+from .dashboard_relations import RELATIONS_CSS, RELATIONS_HTML, RELATIONS_JS
 from .dashboard_stories import STORIES_CSS, STORIES_HTML, STORIES_JS
 
 
@@ -20,6 +21,7 @@ KNOWLEDGE_HTML = '''
  <details><summary>Sources, freshness and licenses</summary><div id="ki-sources"></div><p>Downloaded documents are reference data. They cannot install scripts, alter detector rules or grant permissions. Port registrations from the existing IANA library describe possible services, not confirmed applications.</p></details>
  <p><a href="#workspace-intel">Open INTEL to compare Ubuntu supplier notices →</a></p>
  <details><summary>Search the local security library</summary><form id="ki-search-form"><label for="ki-search">Technique, networking term or exact CVE</label><div class="ki-actions"><input id="ki-search" maxlength="160" placeholder="For example: prompt injection" required><button type="submit">Search references</button></div></form><div id="ki-search-results" aria-live="polite"></div></details>
+''' + RELATIONS_HTML + '''
 </section>
 '''
 
@@ -664,7 +666,7 @@ KNOWLEDGE_JS = r'''
    const current=()=>revision===searchRevision&&query===el('ki-search').value;
    el('ki-search-results').setAttribute('aria-busy','true');el('ki-search-results').textContent='Searching local references…';
    try{const value=await request('/api/knowledge/search?q='+encodeURIComponent(query));if(!current())return;
-     el('ki-search-results').replaceChildren(...(value.results.length?value.results.map(r=>{const p=node('article',undefined,'ki-source');p.append(link(`${r.title} · ${r.identifier} (${r.edition})`,r.url),node('p',r.excerpt));return p;}):[node('p','No matching reference in the active library.')]));
+     el('ki-search-results').replaceChildren(...(value.results.length?value.results.map(r=>{const p=node('article',undefined,'ki-source');p.append(link(`${r.title} · ${r.identifier} (${r.edition})`,r.url),node('p',r.excerpt));if(['attack','atlas','d3fend'].includes(r.source)&&window.MegalodonRelations){const b=node('button','Show connections');b.type='button';b.addEventListener('click',()=>window.MegalodonRelations.show(r.id));p.append(b);}return p;}):[node('p','No matching reference in the active library.')]));
    }catch(error){if(current())el('ki-search-results').textContent=error.message;}
    finally{if(current())el('ki-search-results').setAttribute('aria-busy','false');}
  });
@@ -676,8 +678,8 @@ KNOWLEDGE_JS = r'''
 
 KNOWLEDGE_JS = STORIES_JS + KNOWLEDGE_JS
 KNOWLEDGE_CSS += STORIES_CSS
-KNOWLEDGE_CSS += ABB_CSS + TIMELINE_CSS + ATLAS_CSS
-KNOWLEDGE_JS = '(()=>{\n' + TIMELINE_JS + KNOWLEDGE_JS + ABB_JS + ATLAS_JS + '\n})();\n'
+KNOWLEDGE_CSS += ABB_CSS + TIMELINE_CSS + ATLAS_CSS + RELATIONS_CSS
+KNOWLEDGE_JS = '(()=>{\n' + TIMELINE_JS + KNOWLEDGE_JS + ABB_JS + ATLAS_JS + RELATIONS_JS + '\n})();\n'
 
 
 def compose_intelligence(html):

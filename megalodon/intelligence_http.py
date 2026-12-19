@@ -52,6 +52,8 @@ def read(handler, route):
                     or not all(re.fullmatch(r'CVE-[0-9]{4}-[0-9]{4,8}', i) for i in ids)):
                 raise ValueError('Invalid CVE query')
             value = provider.cve_records(ids)
+        elif route.path == '/api/knowledge' and set(query) == {'view', 'key'} and query['view'] == ['relations']:
+            value = provider.relations(query['key'][0])
         elif route.path in {'/api/knowledge','/api/incidents'} and not query:value=provider.snapshot(include_token=True)
         elif route.path == '/api/intelligence' and route.query == 'view=stories':
             from .intel_stories import snapshot
