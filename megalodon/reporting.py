@@ -26,7 +26,8 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from .evidence_storage import epoch, utc
-from .report_lenses import LENS_CSS, overview
+from .report_lenses import LENS_CSS, PRIORITY_LABELS, overview
+from .report_history import HISTORY_CSS, ReportHistory, briefing
 from .flow_ingestion import producer_scope
 from .local_install import _atomic_write, _regular_owned_file
 
@@ -78,7 +79,7 @@ main{max-width:1440px;margin:auto;padding:30px}h1{font-size:clamp(28px,4vw,42px)
  .mix dd strong{color:var(--ink)}.mix svg{fill:var(--cyan);height:6px}
 }
 @media(forced-colors:active){.mix svg{fill:CanvasText}}
-""" + LENS_CSS
+""" + LENS_CSS + HISTORY_CSS
 
 
 def local_zone():
@@ -300,6 +301,7 @@ class ReportService(RetainedEvidenceReader):
         begin = self.monotonic()
         flows = {}
         resource_bins = {}
+        history = ReportHistory()
         response_ids = set()
         response_total = 0
         response_overflow = False
@@ -341,11 +343,13 @@ class ReportService(RetainedEvidenceReader):
                         last = stamp if last is None else max(last, stamp)
                         matched += 1
                         data, source, category = row['data'], row['source'], row['category']
+                        bucket = min(47, int((stamp - start) / (end - start) * 48))
+                        history.observe(bucket, category, source, data)
                         grouping_overflow |= _counter(result['source_counts'], source)
                         if category == 'packets':
                             result['summary']['packet_records'] += 1
                             result['summary']['packet_bytes'] += int(_number(data.get('byte_count')) or 0)
-                            result['timeline'][min(47, int((stamp-start)/(end-start)*48))] += 1
+                            result['timeline'][bucket] += 1
                             grouping_overflow |= _counter(result['packet_protocols'], data.get('protocol', 'Unknown'))
                             for key in ('src_ip', 'dst_ip'):
                                 grouping_overflow |= _counter(result['endpoints'], data.get(key, 'Unknown'))
@@ -420,7 +424,6 @@ class ReportService(RetainedEvidenceReader):
                                 finding_overflow = True
                         elif category == 'resources':
                             result['summary']['resource_samples'] += 1
-                            bucket = min(47, int((stamp-start)/(end-start)*48))
                             resource_bins.setdefault(bucket, []).append(data)
                             # Keep at most one minute's sample array per bin; fold
                             # into weighted means to bound memory, preserving
@@ -548,6 +551,12 @@ class ReportService(RetainedEvidenceReader):
                                   response_details_truncated=response_overflow, grouping_limited=grouping_overflow,
                                   flow_totals_truncated=flow_overflow, compacted_packet_records=compacted_records,
                                   compacted_segments=len(compacted_segments))
+        # A bounded copy of existing accounting points, never a fresh sample per bin.
+        with self.evidence.lock:
+            points = self.evidence._catalog.get('growth_samples', [])
+            samples = points[-1441:] if isinstance(points, list) else []
+        result['report_history'] = history.finish(samples, start, end, first)
+        result['report_history']['daily'] = end - start == 86400
         status = self.evidence.snapshot()
         result['storage'] = {k: status.get(k) for k in ('policy', 'used_bytes', 'oldest_at', 'newest_at', 'estimated_days', 'warnings')}
         intelligence=getattr(self,'intelligence',None)
@@ -565,6 +574,9 @@ class ReportService(RetainedEvidenceReader):
             # before aggregation so output cannot bypass evidence capacity.
             with self.evidence.working_reservation(MAX_BODY):
                 result = self._aggregate(identifier, start, end)
+                # Local daily schedule boundaries can be 23 or 25 hours apart.
+                if scheduled:
+                    result['report_history']['daily'] = scheduled['slot'].startswith('daily:')
                 self._check()
                 raw = json.dumps(result, separators=(',', ':'), sort_keys=True, allow_nan=False).encode()
                 if len(raw) > MAX_BODY:
@@ -932,6 +944,7 @@ def render_html(value):
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         '<title>MEGALODON network report</title><style>' + REPORT_CSS + '</style></head><body><main>',
         overview(value, interval, lambda stamp: _friendly(stamp, zone), _size_label),
+        briefing(value, interval, _size_label, epoch, PRIORITY_LABELS),
         '<section><h2>Findings by source and severity</h2>',
         _categories(severities, 'Findings by source and severity', 'findings', tone='findings'),
         '<details><summary>Source and severity counts</summary>',
