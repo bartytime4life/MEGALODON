@@ -73,6 +73,19 @@ a public incident to this computer.
 
 Start in **INTEL → Defensive readiness**. Package inventory opens the saved osquery DEB count and observation time when available. A count cannot identify installed versions. Use a separate, trusted inventory to check the product, release and version against the publisher’s guidance. Local patch status stays unknown here.
 
+**Patch readiness · Ubuntu** summarizes the selected Ubuntu notice file. Select **Compare source names** to use the same page-local list as Stories. The summary covers the whole file regardless of the replay hour or notice filters. It makes no requests. The separate **Show CVE details** control can request missing [CVE records](cve-records.md) when permitted.
+
+| Measure | How to interpret it |
+| --- | --- |
+| Notices with name matches | Each notice counts once if any source name matches exactly. A blank or invalid inventory gives Unknown. A valid list with no overlap gives zero. Neither establishes local patch status. |
+| Notices with CVE IDs | Counts notices with at least one validated structured ID. An empty or unusable list provides no comparable ID. |
+| Published CVE records | Counts published records against distinct IDs across the file. Rejected and unavailable records stay separate. If no records can be verified the result is Unknown. |
+| Supplier statements | Counts statements on published records by reported status. A shared record contributes once. Statements may describe different products or versions. |
+
+The oldest usable local save day and its coverage show how much date evidence is available. Invalid and future save days are excluded. The latest notice date cannot establish file freshness or the date of the pasted inventory.
+
+Open **Manual review** to see every notice, with name matches first and file order within each group. A **Review** button clears both notice filters and focuses the selected local card. Check its release and package rows against trusted installed versions and the supplier’s guidance. There is no saved completion state. **Clear list** removes names independently of **Clear notices**.
+
 Ubuntu totals cover the entire selected page, even when the list is filtered. ABB counts vendor fix labels in one selected advisory. Repeated labels can cover different products. Zero means the file supplied no such labels. Selecting an index replaces the advisory preview. Clearing or rejecting a file removes that supplier’s totals.
 
 Open **Sensor coverage** to check for gaps, then **Incident investigation** to review a finding on its own evidence. The links do not correlate findings with notices or start a scan, update or block.

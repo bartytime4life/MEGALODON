@@ -481,10 +481,13 @@ const storyDeck=(()=>{
  document.addEventListener('visibilitychange',sync);
  el('refresh').addEventListener('click',read);
  hour.addEventListener('input',render);
+ let inventoryChanged=null;
  function pasted(){
-   const rows=input.value.trim().split(/\s+/);
+   const raw=input.value,rows=raw.length<=131072?raw.trim().split(/\s+/):[];
    packages=rows.length<=5000&&rows.every(packageName)?new Set(rows):new Set();
-   el('count').textContent=packages.size?' '+packages.size+' distinct source names.':input.value.trim()?' List withheld. Check names and size.':' List empty.';
+   const invalid=!packages.size&&!!raw.trim();
+   el('count').textContent=packages.size?' '+packages.size+' distinct source names.':invalid?' List withheld. Check names and size.':' List empty.';
+   inventoryChanged?.({size:packages.size,has:packages.has.bind(packages),invalid});
    if(visible())render();
  }
  input.addEventListener('input',pasted);
@@ -503,6 +506,7 @@ const storyDeck=(()=>{
  });
  if(visible())read();
  return {
+   onInventory(handler){inventoryChanged=handler;},
    ubuntu(rows){notices=rows.map(r=>({id:r.id,day:r.day,packages:[...new Set(r.lines.map(line=>line.split(' · ')[1]))],cves:r.refs.ids||[]}));if(visible())render();},
    kev(ids){kev=ids;if(visible())render();},
    epss(values){epss=values;if(visible())render();},

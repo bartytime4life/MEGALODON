@@ -67,6 +67,19 @@ INTEL_HTML = '''
   <p class="eyebrow">INTEL / OFFLINE REVIEW</p>
   <h2>Defensive readiness</h2>
   <p>Local patch status unknown. Compare supplier guidance with installed versions before deciding whether a fix applies.</p>
+  <div id="ki-patch" aria-labelledby="ki-patch-title" role="group">
+   <h3 id="ki-patch-title">Patch readiness · Ubuntu</h3>
+   <p id="ki-patch-status" role="status">Select a notice file to start a review.</p>
+   <div id="ki-patch-metrics"></div>
+   <p id="ki-patch-dates"></p>
+   <details id="ki-patch-review" hidden>
+    <summary id="ki-patch-summary">Manual review</summary>
+    <p>Check the installed release and version against the publisher’s guidance. Names alone cannot confirm a fix. Opening a notice clears both notice filters.</p>
+    <ol id="ki-patch-queue"></ol>
+   </details>
+   <div class="ki-actions"><button type="button" id="ki-patch-names">Compare source names</button>
+    <a href="#ki-ubuntu">Choose Ubuntu notices</a></div>
+  </div>
   <ul id="ki-readiness">
    <li><a href="#osquery-title">Package inventory</a>Check the saved DEB count and time. Versions are unavailable here.</li>
    <li><a href="#ki-ubuntu">Ubuntu notices</a><span id="ki-usn-readiness">No notice preview.</span></li>
@@ -140,6 +153,21 @@ KNOWLEDGE_CSS = NEWS_CSS + '''
 .ki-strip{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 16px;border:1px solid #31515c;border-radius:8px;margin-bottom:12px;background:#0c222b}
 .ki-settings{display:grid;gap:12px;margin:20px 0}.ki-setup .ki-settings label{display:flex;flex-direction:row;align-items:center;gap:12px;max-width:80ch}.ki-setup .ki-settings input{margin:0;padding:0;width:18px;height:18px;min-height:18px;flex:none}
 #workspace-intel .storage-panel{max-width:76rem;margin:1rem auto;overflow-wrap:anywhere}
+#ki-patch{padding:1rem;border:1px solid #365666;border-radius:12px;background:linear-gradient(110deg,#102f3e,#091e2b)}
+#ki-patch h3,#ki-patch p{margin:.25rem 0 .65rem}
+#ki-patch-metrics{display:grid;gap:.6rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))}
+#ki-patch-metrics>div{min-width:0;padding:.8rem;background:#0a1e29;border-radius:8px;border-top:2px solid #76c3e8}
+#ki-patch-metrics strong{display:block;color:#9cf2df;font-size:1.4rem;font-variant-numeric:tabular-nums;margin:.3rem 0}
+#ki-patch-metrics progress{width:100%;display:block;height:.55rem;accent-color:#83e7d8;margin:.5rem 0}
+#ki-patch-metrics small,#ki-patch-dates{color:#bfd6e0;font-size:.9rem}
+#ki-patch summary{cursor:pointer;color:#ffcf91;font-weight:600;padding:.8rem 0}
+#ki-patch-queue{list-style:none;padding:0;margin:0}
+#ki-patch-queue li{display:flex;align-items:center;flex-wrap:wrap;gap:.7rem;padding:.6rem 0;border-top:1px solid #315363}
+#ki-patch-queue span{flex:1 1 18rem;min-width:0}
+#ki-patch button{min-height:44px;white-space:normal}
+#ki-patch .ki-actions{align-items:center;margin-bottom:0}
+#ki-patch a{color:#9cf2df}
+#ki-usn-list article:focus{outline:3px solid #86e4cf;outline-offset:2px}
 #ki-readiness,#ki-directory ul{list-style:none;padding:0;display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))}
 #ki-readiness li,#ki-directory li{padding:1rem;border-radius:10px;border:1px solid #375661;background:#0d2530}
 #ki-directory li:has(:checked){border-color:#86e4cf}
@@ -340,8 +368,84 @@ KNOWLEDGE_JS = r'''
    }
    add(r.updated,'CVE Program · Record updated');
    add(r.kept_at,'Local copy saved','local');
-   return {state:r.state,events};
+   return {state:r.state,events,saved:reportedDay(r.kept_at),
+     statuses:r.state==='PUBLISHED'?(r.suppliers||[]).map(s=>s.status):[]};
  }
+ // Whole-file evidence only. Neither replayed service labels nor osquery counts identify packages.
+ let inventory=null;
+ function patchReadiness(){
+   const metrics=el('ki-patch-metrics'),queue=el('ki-patch-queue'),review=el('ki-patch-review');
+   const status=el('ki-patch-status'),dates=el('ki-patch-dates');
+   metrics.replaceChildren();
+   queue.replaceChildren();
+   dates.textContent='';
+   review.hidden=!selection.length;
+   const names=inventory?.size;
+   const source=names?names+(names===1?' distinct source name':' distinct source names')+' · Inventory date unknown':
+     inventory?.invalid?'List withheld · Check names and size':'No source list';
+   if(!selection.length){
+     review.open=false;
+     el('ki-patch-summary').textContent='Manual review';
+     status.textContent=source+' · Select a notice file to start a review.';
+     return;
+   }
+   const rows=selection.map(row=>{
+     const matches=names?[...new Set(row.lines.map(line=>line.split(' · ')[1]).filter(inventory.has))]:[];
+     return {row,matches};
+   }).sort((a,b)=>Number(!!b.matches.length)-Number(!!a.matches.length)||a.row.order-b.row.order);
+   const records=[...(recordHistory?.values()||[])],published=records.filter(r=>r.state==='PUBLISHED');
+   const statements=published.flatMap(r=>r.statuses),total=noticeIndex.size;
+   const missing=selection.filter(row=>!row.refs.ids?.length).length;
+   const checked=records.length>0;
+   status.textContent='Whole file · '+source+' · Latest notice '+selection.map(row=>row.day).sort().at(-1);
+   function metric(title,value,limit,note){
+     const box=node('div');
+     box.append(node('span',title),node('strong',value===null?'Unknown':limit?value+' / '+limit:String(value)));
+     if(value!==null&&limit){
+       const bar=node('progress');
+       bar.setAttribute('aria-label',title);
+       bar.max=limit;bar.value=value;
+       box.append(bar);
+     }
+     box.append(node('small',note));
+     metrics.append(box);
+   }
+   metric('Notices with name matches',names?rows.filter(r=>r.matches.length).length:null,rows.length,
+     names?'Exact source names only':'Supply a valid source list');
+   metric('Notices with CVE IDs',rows.length-missing,rows.length,'Checked structured lists');
+   metric('Published CVE records',checked?published.length:null,total,
+     checked?(records.length-published.length)+' rejected · '+(total-records.length)+' unavailable':
+     recordHistory!==null?'Records unavailable':!total?'No comparable IDs':total>500?'Over the 500-ID lookup limit':'Use Show CVE details to check');
+   metric('Supplier statements',published.length?statements.length:null,0,
+     statements.length?SUPPLIER_STATUS.map(s=>statements.filter(v=>v===s).length+' '+s).join(' · '):'Supplier guidance unconfirmed');
+   const today=new Date().toISOString().slice(0,10);
+   const saved=records.map(r=>r.saved).filter(day=>day&&day<=today).sort();
+   dates.textContent=(saved.length?'Oldest local copy '+saved[0]+' · '+saved.length+' of '+total+' IDs with usable save dates':
+     'Local copy dates unknown')+'. File freshness and installed versions remain unverified.';
+   el('ki-patch-summary').textContent='Manual review · '+rows.length+(rows.length===1?' notice':' notices');
+   for(const {row,matches} of rows){
+     const item=node('li'),button=node('button','Review '+row.id);
+     button.type='button';
+     button.addEventListener('click',()=>{
+       if(!selection.includes(row))return;
+       exactCve.value='';usnFilter.value='';
+       traceCve();renderNotices();
+       row.card.tabIndex=-1;
+       row.card.focus();
+     });
+     const match=!names?'Inventory unchecked':matches.length?'Matched names · '+matches.join(', '):'No exact name match';
+     const refs=row.refs.ids;
+     const evidence=!refs?.length?'No comparable CVE IDs':!checked?(recordHistory===null?'Records unchecked':'Records unavailable'):
+       refs.filter(id=>recordHistory.get(id)?.state==='PUBLISHED').length+' of '+refs.length+' IDs published';
+     item.append(button,node('span',row.day+' · '+match+' · '+evidence));
+     queue.append(item);
+   }
+ }
+ storyDeck?.onInventory(value=>{inventory=value;patchReadiness();});
+ el('ki-patch-names').addEventListener('click',()=>{
+   el('story-inventory').open=true;
+   el('story-packages').focus();
+ });
  function traceCve(){
    const id=exactCve.value,rows=noticeIndex.get(id),record=recordHistory?.get(id);
    const state=recordHistory===null?'Record not checked':record?'CVE record '+record.state:'Record unavailable';
@@ -415,6 +519,7 @@ KNOWLEDGE_JS = r'''
  function resetCve(){
    ++cveRevision;
    recordHistory=null;
+   patchReadiness();
    traceCve();
    for(const item of selection)item.cve.textContent='';
    showCve.disabled=!selection.some(item=>item.refs.ids?.length);
@@ -627,7 +732,7 @@ KNOWLEDGE_JS = r'''
      for(const item of selection)item.cve.textContent='';
      cveCoverage.textContent='CVE records could not be read or verified. Try again, or run megalodon cve lookup on this computer.';
    }finally{
-     if(revision===cveRevision)showCve.disabled=false;
+     if(revision===cveRevision){showCve.disabled=false;patchReadiness();}
    }
  });
  function renderNotices(){
