@@ -83,12 +83,15 @@ function pending(){
   assert.match(steps.textContent,/Complete.*Rejected/);
   steps.children[6].click();
   assert.match(detail.textContent,/No host action/);
+  assert.equal(el('order').children.length,0);
   for(const r of fixtures){
     await load(r);
     assert.match(status.textContent,/Imported receipt.*Unverified origin/);
     assert.ok(status.textContent.includes(r.reason));
     assert.equal(steps.children.length,7);
   }
+  assert.equal(el('order').children.length,fixtures.length);
+  assert.equal(el('totals').children.length,4);
   const held=fixtures[0];
   const accepted={...held,role_authorized:true,generation_attempted:true,request_sent:true,
     communication_confirmed:true,response_received:true,reply_validation:'accepted',decision:'ANSWER',reason:null};
@@ -96,6 +99,8 @@ function pending(){
   assert.match(status.textContent,/Unverified origin.*ANSWER/);
   await load({...accepted,request_sent:null,communication_confirmed:null,response_received:null,role_authorized:null});
   assert.match(steps.textContent,/Unknown.*Attempted.*Unknown.*Unknown.*Unknown.*Accepted/);
+  assert.match(el('order').children[0].textContent,/ANSWER/);
+  const count=el('order').children.length;
   for(const patch of [{role:'explain'},{schema:'private'},{prompt:'private'},{action_state:'applied'},
       {action_verified:true},{grants_authority:true},{role_authorized:1},{decision:'ERROR'},
       {reply_validation:'accepted'},{reason:'private'},{request_sent:null},{use:'__proto__'}]){
@@ -108,13 +113,23 @@ function pending(){
   let read=false;
   await pick({size:2049,arrayBuffer(){read=true;}});
   assert.equal(read,false);empty();
+  assert.equal(el('order').children.length,count);
+  assert.doesNotMatch(el('history').textContent+el('order').textContent,/private|OWNER_MODEL/);
+  for(let i=0;i<13;i++)await load(held);
+  assert.equal(el('order').children.length,12);
+  assert.match(el('totals').textContent,/DENY 12 of 12/);
   let done=pending();
   await load(accepted);await done();
   assert.match(status.textContent,/ANSWER/);
   done=pending();el('clear').click();await done();empty();
+  assert.equal(el('order').children.length,0);
+  assert.equal(el('history').hidden,true);
   done=pending();el('timeout').click();await done();
   assert.match(status.textContent,/Simulated activity/);
+  await load(accepted);
   done=pending();win.pagehide();await done();empty();
+  assert.equal(el('order').children.length,0);
+  assert.equal(el('totals').children.length,0);
   el('release').click();assert.match(status.textContent,/Release check/);
 })().catch(error=>{console.error(error);process.exitCode=1;});
 """
