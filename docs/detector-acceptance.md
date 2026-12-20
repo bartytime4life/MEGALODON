@@ -52,11 +52,14 @@ The initial archive recorded two matching runs on
 before the formatter, with ledger SHA-256
 `73b38fdf49e91c7276b2b536ddcd6f05b0cd9b0cbfd4417a729aef557c66396c`.
 
-The current archive was produced on December 17, 2026 when `DIRECT_IP_CONNECT` was added: a run and a
+The current archive was produced on December 20, 2026 when `LOOKALIKE_DOMAIN` was added: a run and a
 matching `--compare --archive` rerun on
-[`ea6d4b63e215aadb6faa36257368bee152b2ed48`](https://github.com/bartytime4life/MEGALODON/commit/ea6d4b63e215aadb6faa36257368bee152b2ed48),
-24 of 24 synthetic examples passed. Its bytes are in `megalodon/matrix_archive.py`; their SHA-256 is
-`3400436ee4b3e653d2bbbab59d9323a81ac2d5bc60629bfa5274ed1be26cde1b`. Earlier archives: 23 of 23 on
+[`a68ea548e1fb7cdebf28e1234548a0f3ae6fc3d4`](https://github.com/bartytime4life/MEGALODON/commit/a68ea548e1fb7cdebf28e1234548a0f3ae6fc3d4),
+25 of 25 synthetic examples passed. Its bytes are in `megalodon/matrix_archive.py`; their SHA-256 is
+`e42d3bc6078854e94f7d2dde329317bb00fd146fd40b00842da70b94b8b78cba`. Earlier archives: 24 of 24 on
+[`ea6d4b63e215aadb6faa36257368bee152b2ed48`](https://github.com/bartytime4life/MEGALODON/commit/ea6d4b63e215aadb6faa36257368bee152b2ed48)
+when `DIRECT_IP_CONNECT` was added (SHA-256
+`3400436ee4b3e653d2bbbab59d9323a81ac2d5bc60629bfa5274ed1be26cde1b`), 23 of 23 on
 [`bff280e1bcb90bb999a4602d037da8f691ddf30c`](https://github.com/bartytime4life/MEGALODON/commit/bff280e1bcb90bb999a4602d037da8f691ddf30c)
 when `LATERAL_NEW_EDGE` was added, and from earlier on December 17, when `SEQUENTIAL_SCAN`, `SLOW_EXFILTRATION`
 and `DNS_TUNNEL_VOLUME` were added, 22 of 22 on
