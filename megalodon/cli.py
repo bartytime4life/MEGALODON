@@ -248,7 +248,10 @@ def build_parser() -> argparse.ArgumentParser:
                              "failed or is missing)")
     feeds_lists.add_argument("--update", action="store_true",
                              help="fetch every list in feeds.warninglists through the fixed download worker")
-    for command in (feeds_refresh, feeds_status, feeds_lists):
+    feeds_lifetimes = feeds_sub.add_parser(
+        "lifetimes", help="how long each feed keeps an indicator listed (Kaplan-Meier, from past refreshes) and a "
+                          "suggested lifetime_days for decay (exit 0; nothing is downloaded)")
+    for command in (feeds_refresh, feeds_status, feeds_lists, feeds_lifetimes):
         command.add_argument("--config", type=Path,
                              help="settings file (default ~/.config/megalodon/settings.toml)")
 
@@ -2044,6 +2047,10 @@ def _feeds(args: argparse.Namespace) -> int:
             result.update(action=settings.warninglist_action, schema="megalodon-feed-warninglists-v1")
             print(json.dumps(result, indent=2, sort_keys=True))
             return 1 if bad else 0
+        if args.feeds_command == "lifetimes":
+            from . import feed_lifetimes
+            print(json.dumps(feed_lifetimes.report(settings), indent=2, sort_keys=True))
+            return 0
         if args.feeds_command == "status":
             result = threat_feeds.status(settings)
             print(json.dumps(result, indent=2, sort_keys=True))

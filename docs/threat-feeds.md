@@ -247,6 +247,45 @@ were left out. The score is the source's, not each indicator's: line-based
 feeds carry no per-indicator dates (MISP feeds do: see above). The watchlist is rebuilt on each refresh,
 so the score in a label is from that rebuild.
 
+## How long does a feed keep an indicator? (`feeds lifetimes`)
+
+The 120-day lifetime above is MISP's general default, not your feed's. Each
+successful refresh also records which indicators appeared and which dropped
+out, in `<name>.listing.json` next to the cached copy. `megalodon feeds
+lifetimes` turns that into a Kaplan-Meier survival estimate (the product-limit
+estimator, with Greenwood standard errors) of how long the feed keeps an
+indicator listed. Nothing is downloaded.
+
+```bash
+megalodon feeds lifetimes
+```
+
+For each source it reports the number of listing spells, how many were
+`removed` and how many are `still_listed` (right-censored: listed at least
+that long), the `median_days`, `removed_90_days` (when 90% had been removed),
+the share still listed after 7, 30, 90 and 180 days, and
+`suggested_lifetime_days` next to the `configured_lifetime_days`. A suggestion
+is only made after at least 20 removals and once 90% of spells have ended.
+Otherwise the status is `insufficient_evidence`, with the reason in `gaps`.
+
+What the estimate cannot see:
+
+* Indicators already listed on the first recorded refresh have no known start.
+  They are left out and counted as `listed_before_history`.
+* A removal is noticed at the next refresh or 304 answer, so times are only as
+  fine as `resolution_hours`, the longest gap between them.
+* A refresh that kept only `max_entries` of a longer list closes nothing,
+  because a cut-off indicator was not removed by the feed. Those are counted
+  as `skipped_closures`. Indicators such a refresh could not confirm are kept
+  open up to twice `max_entries`, the oldest discarded first and counted as
+  `discarded_open`.
+* A spell still open is censored at the last successful refresh, not at the
+  time of the report, so a feed that stopped refreshing does not gain survival.
+* A MISP feed keeps only its 100 newest events, so there "removed" also means
+  "aged out of that window".
+* A changed URL starts the history again. A damaged history file is ignored
+  and rebuilt from the next refresh.
+
 ## Limits
 
 * Feed quality decides finding quality. Lists go stale, and shared hosting,

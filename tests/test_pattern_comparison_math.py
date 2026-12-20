@@ -1,12 +1,13 @@
 """Exact share boundaries and source-qualified history selection."""
 from copy import deepcopy
 from fractions import Fraction
+import math
 from random import Random
 
 import pytest
 
 from megalodon.evidence_storage import utc
-from megalodon.security_patterns import analyze_hour, inventory_hour
+from megalodon.security_patterns import analyze_hour, holt_winters_forecast, inventory_hour
 
 START = 1_792_080_000
 SEGMENT = 'a' * 32
@@ -272,3 +273,81 @@ def test_a_borderline_shift_among_hundreds_of_share_tests_is_held_to_the_false_d
     assert kept == ['198.18.0.2', '198.18.0.2'] and gaps == []
     kept, _gaps = many_devices({'198.18.0.1': (17, 40, 20, 100), '198.18.0.2': (45, 100, 25, 100)})
     assert sorted(set(kept)) == ['198.18.0.1', '198.18.0.2']
+
+
+def new_ports(extra_hours):
+    """A device that learned port 443 for 24 hours; `extra_hours` of them also had a port no other hour had."""
+    learned = history(100, 100)
+    for n in range(extra_hours):
+        learned[n]['ports'] = dict(learned[n]['ports'], **{f'TCP:{9000+n}': 3})
+    current = compact_rows(100, 100)
+    current[0]['data'] = dict(current[0]['data'], dst_port=8443)
+    _, checks, gaps = analyze_hour(current, START, START+3600, learned)
+    return [c for c in checks if c['rule'] == 'NEW_DESTINATION_PORT'], gaps
+
+
+def test_a_new_port_is_reported_where_learned_hours_rarely_bring_one():
+    found, gaps = new_ports(0)
+    assert [(c['facts']['port'], c['facts']['ports_in_one_hour'], c['facts']['new_ports_per_hour'])
+            for c in found] == [(8443, 0, 0.0)]
+    assert not gaps
+    # One hour in 24 with its own port: Q1 / T = 1/24, about 4%, still below the 5% turnover.
+    found, gaps = new_ports(1)
+    assert [(c['facts']['ports_in_one_hour'], c['facts']['new_ports_per_hour']) for c in found] == [(1, 0.0417)]
+    assert not gaps
+
+
+def test_a_new_port_in_a_device_with_ordinary_port_turnover_is_left_out_with_a_gap():
+    # Two hours in 24 each brought a port no other hour had: Q1 / T = 1/12, so a new port is ordinary here.
+    found, gaps = new_ports(2)
+    assert found == []
+    assert any(gap.startswith('1 new destination ports were left out') for gap in gaps)
+
+
+def daily_week(level=lambda hour: 300, hours=168):
+    """A learned week whose hourly record count follows `level(hour of day)` with small seeded noise."""
+    template = history(50, 100)[0]
+    random = Random(20261220)
+    learned = []
+    for n in range(1, hours + 1):
+        begin = START - n * 3600
+        sample = dict(deepcopy(template), start=begin, end=begin + 3600)
+        sample['count'] = max(1, round(level((begin // 3600) % 24) + random.gauss(0, 10)))
+        learned.append(sample)
+    return learned
+
+
+def drops(current_total, learned):
+    _, checks, _ = analyze_hour(compact_rows(current_total // 2, current_total), START, START + 3600, learned)
+    return [c for c in checks if c['rule'] == 'VOLUME_DROP']
+
+
+def peak_at_this_hour(hour):
+    return 200 + 150 * math.cos(2 * math.pi * (hour - (START // 3600) % 24) / 24)
+
+
+def test_holt_winters_forecasts_the_hour_of_day():
+    learned = {p['start']: p['count'] for p in daily_week(peak_at_this_hour)}
+    expected, scale, residuals = holt_winters_forecast(learned, START)
+    assert abs(expected - 350) < 25 and 5 < scale < 25 and residuals == 144
+    flat = {START - 3600 * n: 100 for n in range(1, 169)}
+    assert holt_winters_forecast(flat, START) == (pytest.approx(100), 1.0, 144)
+    assert holt_winters_forecast({START - 3600 * n: 100 for n in range(1, 40)}, START) is None, "under two days"
+
+
+def test_a_quiet_hour_at_the_busy_time_of_day_is_a_drop():
+    learned = daily_week(peak_at_this_hour)
+    found = drops(40, learned)
+    assert len(found) == 1
+    facts = found[0]['facts']
+    assert facts['observations'] == 40 and abs(facts['seasonal_forecast'] - 350) < 25
+    assert facts['eligible_hours'] == 168 and facts['forecast_residuals'] == 144
+    # The same count at the quiet time of day is ordinary.
+    assert drops(40, daily_week(lambda hour: 200 - 150 * math.cos(
+        2 * math.pi * (hour - (START // 3600) % 24) / 24))) == []
+    assert drops(250, learned) == [], "a dip within the residual scale and above a third of the forecast"
+
+
+def test_a_drop_needs_three_learned_days_and_a_forecast_worth_comparing():
+    assert drops(40, daily_week(peak_at_this_hour, hours=71)) == []
+    assert drops(5, daily_week(lambda hour: 20)) == [], "forecast below 30 records"

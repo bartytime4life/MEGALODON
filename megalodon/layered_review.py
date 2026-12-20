@@ -29,7 +29,7 @@ FAMILIES = {
     'LATERAL_NEW_EDGE': 'lateral_movement', 'DIRECT_IP_CONNECT': 'command_and_control',
     'NEW_DESTINATION_PORT': 'baseline_change',
     'PROTOCOL_SHIFT': 'baseline_change', 'SERVICE_SHIFT': 'baseline_change',
-    'VOLUME_SPIKE': 'baseline_change',
+    'VOLUME_SPIKE': 'baseline_change', 'VOLUME_DROP': 'baseline_change',
 }
 IDENTIFIER = re.compile(r'[a-f0-9]{32}')
 REFERENCE = re.compile(r'[a-f0-9]{32}:[1-9][0-9]{0,18}')

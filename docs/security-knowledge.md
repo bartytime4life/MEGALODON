@@ -496,6 +496,16 @@ removes shifts, and it changes nothing while an hour runs 50 tests or fewer.
 It is step-up, so one strong change lets a nearby borderline one through. A
 shift it removes is counted in the hour's gaps, never dropped in silence.
 
+`NEW_DESTINATION_PORT` also asks how often this device's ordinary hours bring
+a port, since December 20, 2026. It is a Good–Turing estimate for hours: hold
+one learned hour out and count the ports no other hour had. Over all `T`
+learned hours that total is `Q1`, the number of ports seen in exactly one
+hour, so `Q1 / T` estimates how many never-seen ports an ordinary new hour
+brings. Above 1 in 20 (two such ports in 24 hours), the device is in ordinary
+port turnover and a new port there is left out. The hour's gaps count those.
+A reported candidate carries `ports_in_one_hour` and `new_ports_per_hour`, so
+a reader can see how unusual a new port was for that device.
+
 `VOLUME_SPIKE` compares one group's record count in the completed hour with its
 learned finding-free hours. It is raised when the hour has more records than
 every learned hour and at least three times the median learned hour. The first
@@ -505,6 +515,20 @@ minimum. The ratio keeps ordinary busy hours out. Hours with fewer than 20
 records are never learned, so a busy hour after many quiet ones is compared only
 with the busy hours that were learned. It counts records, not bytes, and does
 not model time of day.
+
+`VOLUME_DROP` does model time of day, since December 20, 2026. It runs an
+additive Holt–Winters forecast ([Winters, 1960](https://doi.org/10.1287/mnsc.6.3.324))
+over the group's learned week of hours, with a 24-hour season and fixed
+smoothing (level 0.2, trend 0.01, season 0.3). The model is not fitted, so the
+same history always gives the same forecast. Hours with no learned sample take
+the forecast and do not update the model. The residual scale is 1.4826 × the
+median absolute one-step error over the hours after the first day, and never
+less than one record. An hour is a drop when it is more than 4 scales below the
+forecast and at most a third of it. It needs 72 learned hours, a forecast of at
+least 30 records, at least 48 residuals and two learned samples at the same
+hour of the day. A device that sends nothing at all has no group that hour, so
+complete silence is not compared. A drop can mean a lost capture, a stopped
+service or a switched-off device, and also a holiday or a finished download.
 
 Each hourly pass partitions retained baselines once by address, interface,
 sensor and measurement. History-key selection becomes `O(H + G)` rather than

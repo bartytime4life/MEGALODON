@@ -31,8 +31,21 @@ SHIFT_Z_SQUARED = Fraction(1083, 100)
 # hour's share tests (J. R. Stat. Soc. B 57, 1995): sorted p-values, the k-th smallest must be <= k * q / m. This
 # only ever removes shifts, and changes nothing while an hour runs 50 tests or fewer.
 SHIFT_FDR = 0.05
+# NEW_DESTINATION_PORT: Good-Turing for hours. Hold one learned hour out and count the ports no other hour had;
+# over all T hours that is Q1 (ports seen in exactly one hour), so Q1 / T estimates how many never-seen ports an
+# ordinary new hour brings. A group whose learned hours keep bringing new ports (more than this per hour) is in
+# ordinary turnover, so a new port there is not reported; the hour's gaps say how many were left out.
+NEW_PORT_TURNOVER = Fraction(1, 20)
 # VOLUME_SPIKE: more records than every learned hour, and this many times the median one.
 VOLUME_SPIKE_RATIO = 3
+# VOLUME_DROP: additive Holt-Winters (Winters, Management Science 6, 1960) over the learned week of hours with a
+# 24-hour season. Fixed smoothing, no fitting. An hour is a drop when it is below the forecast by more than
+# VOLUME_DROP_SCALES robust residual scales (1.4826 x median absolute one-step error) and at most a third of it.
+# Needs three learned days (72 hours), a forecast of at least VOLUME_DROP_MIN_FORECAST records and 48 residuals.
+HW_ALPHA, HW_BETA, HW_GAMMA, HW_SEASON = 0.2, 0.01, 0.3, 24
+VOLUME_DROP_SAMPLES = 72
+VOLUME_DROP_SCALES = 4
+VOLUME_DROP_MIN_FORECAST = 30
 MAX_DEPENDENCIES = 256
 FLOW_IDENTITY_INVALID_GAP = 'Invalid connection identities or tuples were excluded; this hour cannot train baselines.'
 FLOW_IDENTITY_CONFLICT_GAP = 'Conflicting connection identities were excluded; this hour cannot train baselines.'
@@ -66,6 +79,7 @@ REFERENCE_LINKS = {
     'PROTOCOL_SHIFT': [('d3fend','NetworkTrafficAnalysis')],
     'SERVICE_SHIFT': [('d3fend','NetworkTrafficAnalysis')],
     'VOLUME_SPIKE': [('d3fend','NetworkTrafficAnalysis'),('attack','T1048')],
+    'VOLUME_DROP': [('d3fend','NetworkTrafficAnalysis')],
     'REGULAR_INTERVAL': [('attack','T1071')],
     'PORT_53_BURST': [('attack','T1071.004')],
     'INVENTORY_CHANGE': [('attack','T1046')],
@@ -119,6 +133,7 @@ CONTEXT = {
     'PROTOCOL_SHIFT': ('The share of an observed protocol changed.', 'Backups, streaming and upgrades can change the traffic mix.', 'network traffic analysis', 'device_changes'),
     'SERVICE_SHIFT': ('The share of a sensor-reported service changed.', 'A sensor label is an observation, not proof of the installed application.', 'network traffic analysis service', 'device_changes'),
     'VOLUME_SPIKE': ('This device sent more records in this hour than in any learned comparison hour, and at least three times a typical one.', 'Exfiltration, scanning and malware raise traffic, but backups, updates, downloads and new software do too. A record count does not reveal content.', 'network traffic analysis', 'device_changes'),
+    'VOLUME_DROP': ('This device sent far fewer records in this hour than the seasonal forecast from its learned hours expected for this time of day.', 'A device that goes quiet may have lost its capture, been switched off, crashed or had a service stopped, but holidays, sleep, a finished download or a moved workload also lower traffic. A record count does not reveal content.', 'network traffic analysis', 'device_changes'),
     'REGULAR_INTERVAL': ('Connections recur at similar intervals.', 'Scheduled tasks, health checks and updates commonly do this; timing alone does not establish a beacon.', 'command control application layer protocol', 'device_changes'),
     'PORT_53_BURST': ('Many observations used destination port 53 within sixty seconds.', 'This counts observations, not confirmed DNS queries. Streaming, updates and retries can cause bursts.', 'DNS traffic analysis', 'evidence_summary'),
     'INVENTORY_CHANGE': ('A device or reported service changed in the observed inventory.', 'Discovery can miss sleeping or inaccessible devices; absence is not proof that a device left.', 'asset inventory network discovery', 'device_changes'),
@@ -178,7 +193,8 @@ def candidate(rule, key, start, end, facts, references, segments, *, gaps=(), so
             'NEW_DESTINATION_PORT':'At least 24 compatible, finding-free hourly samples',
             'PROTOCOL_SHIFT':'At least 24 compatible, finding-free hourly samples',
             'SERVICE_SHIFT':'Sensor service labels in at least 24 compatible hourly samples',
-            'VOLUME_SPIKE':'At least 24 compatible, finding-free hourly samples'}.get(rule,'Committed source-qualified observations'),
+            'VOLUME_SPIKE':'At least 24 compatible, finding-free hourly samples',
+            'VOLUME_DROP':'At least 72 compatible, finding-free hourly samples in the learned week'}.get(rule,'Committed source-qualified observations'),
         state='unreviewed',action_status='not_attempted')
 
 
@@ -320,7 +336,7 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
     # limit below must not change another group's eligibility by row order.
     # Every baseline still discloses all of the hour's gaps.
     hour_gaps=tuple(all_gaps)
-    baselines=[];results=findings[:64];share_tests=[];shifts=[]
+    baselines=[];results=findings[:64];share_tests=[];shifts=[];turnover_skipped=0
     affected={(key[0],key[1],key[4] if len(key)==5 else None) for key,g in groups.items() if g['finding']}
     affected.update((f['device'],f['interface'],f.get('sensor_name')) for f in findings)
     previous_by_key = _history_by_key(previous) if groups else {}
@@ -417,10 +433,16 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
         segments=set(group['segments'])|{s for p in compatible for s in p['source_segments']}
         if len(segments)>MAX_DEPENDENCIES:
             all_gaps.append('Comparison source dependency limit reached.');continue
+        hours_with=Counter(port for sample in compatible for port in set(sample['ports']))
+        seen_once=sum(1 for v in hours_with.values() if v==1)
+        turnover=Fraction(seen_once,len(compatible))
         for port,n in group['ports'].items():
             if port not in known and n>=5 and len(results)<64:
+                if turnover>NEW_PORT_TURNOVER:
+                    turnover_skipped+=1;continue
                 protocol,number=port.split(':')
-                results.append(candidate('NEW_DESTINATION_PORT',key,start,end,dict(protocol=protocol,port=int(number),observations=n,eligible_hours=samples),
+                results.append(candidate('NEW_DESTINATION_PORT',key,start,end,dict(protocol=protocol,port=int(number),observations=n,eligible_hours=samples,
+                    ports_in_one_hour=seen_once,new_ports_per_hour=float(round(turnover,4))),
                     group['refs'],segments,source_start=source_start,
                     gaps=([gap] if conflicting else ())))
         # Distribution-free: with exchangeable hours, a new maximum among n+1 has chance 1/(n+1);
@@ -432,6 +454,16 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
                 busiest_learned_hour=learned[-1],times_typical=float(round(Fraction(count,max(1,typical)),1)),
                 eligible_hours=samples),group['refs'],segments,source_start=source_start,
                 gaps=([gap] if conflicting else ())))
+        if len(compatible)>=VOLUME_DROP_SAMPLES and len(results)<64:
+            seasonal=holt_winters_forecast({p['start']:p['count'] for p in compatible if type(p.get('count')) is int},start)
+            if seasonal:
+                expected,scale,residuals=seasonal
+                if (expected>=VOLUME_DROP_MIN_FORECAST and count<expected-VOLUME_DROP_SCALES*scale
+                        and 3*count<=expected):
+                    results.append(candidate('VOLUME_DROP',key,start,end,dict(observations=count,
+                        seasonal_forecast=round(expected,1),residual_scale=round(scale,1),
+                        forecast_residuals=residuals,eligible_hours=samples),group['refs'],segments,
+                        source_start=source_start,gaps=([gap] if conflicting else ())))
         for field,rule in [('protocols','PROTOCOL_SHIFT'),('services','SERVICE_SHIFT')]:
             prior=Counter()
             for sample in compatible:prior.update(sample.get(field,{}))
@@ -464,9 +496,46 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
             results=[result for index,result in enumerate(results) if index not in dropped]
             all_gaps.append(f'{len(dropped)} share shifts were left out: across this hour\'s {len(share_tests)} share '
                             f'tests they did not pass the {SHIFT_FDR:.0%} false discovery rate.')
+    if turnover_skipped:
+        all_gaps.append(f'{turnover_skipped} new destination ports were left out: their device\'s learned hours bring '
+                        f'a port no other hour had more often than {float(NEW_PORT_TURNOVER):.0%} of the time.')
     all_gaps=list(dict.fromkeys(all_gaps))[:16]
     for baseline in baselines:baseline['gaps']=all_gaps
     return baselines,results,all_gaps
+
+
+def holt_winters_forecast(counts,start):
+    """Additive Holt-Winters over the hourly counts {hour_start: count} of the week before `start`, season 24.
+    Hours with no learned sample take the forecast and do not update the model. Returns (forecast for the hour at
+    `start`, robust residual scale, residuals used), or None when there is too little to fit."""
+    first=start-7*86400
+    series=[counts.get(first+3600*n) for n in range(7*24)]
+    while series and series[0] is None:series.pop(0);first+=3600
+    if len(series)<2*HW_SEASON:return None
+    season=[[v for v in series[h::HW_SEASON] if v is not None] for h in range(HW_SEASON)]
+    # The forecast hour of the day needs two learned samples of its own; other quiet hours just start flat.
+    if len(season[len(series)%HW_SEASON])<2:return None
+    known=[v for v in series if v is not None]
+    mean=sum(known)/len(known)
+    level,trend=mean,0.0
+    seasonal=[sum(values)/len(values)-mean if values else 0.0 for values in season]
+    errors=[]
+    for n,value in enumerate(series):
+        h=n%HW_SEASON
+        forecast=level+trend+seasonal[h]
+        if value is None:
+            level+=trend;continue
+        if n>=HW_SEASON:errors.append(abs(value-forecast))
+        previous=level
+        level=HW_ALPHA*(value-seasonal[h])+(1-HW_ALPHA)*(level+trend)
+        trend=HW_BETA*(level-previous)+(1-HW_BETA)*trend
+        seasonal[h]=HW_GAMMA*(value-level)+(1-HW_GAMMA)*seasonal[h]
+    if len(errors)<2*HW_SEASON:return None
+    errors.sort()
+    middle=len(errors)//2
+    median=errors[middle] if len(errors)%2 else (errors[middle-1]+errors[middle])/2
+    # A perfectly regular device still gets a scale of one record, so a single missing record is never a drop.
+    return level+trend+seasonal[len(series)%HW_SEASON],max(1.0,1.4826*median),len(errors)
 
 
 def fdr_cutoff(p_values,q):
