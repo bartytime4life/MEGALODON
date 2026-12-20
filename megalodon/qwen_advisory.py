@@ -22,6 +22,7 @@ except ImportError:  # pragma: no cover - exercised by non-Linux packaging check
 
 from . import local_model_runtime
 from .model_families import valid_model_id
+from .negation_claims import overbroad
 from .advisory import (
     AirlockDecision,
     FIXED_LIMITS,
@@ -609,6 +610,8 @@ def _plain_summary(output: str) -> str:
         return ""
     if not bounded_advisory_text(summary):
         raise _ProviderResponseInvalid("model output violates the display contract")
+    if overbroad(summary):
+        raise _ProviderResponseInvalid("model output claims more than its metadata can show")
     return summary
 
 
@@ -643,6 +646,10 @@ def _anomaly_summary(output: str, candidate_ids: tuple[str, ...]) -> str:
         raise _ProviderResponseInvalid("anomaly advisory summary is invalid")
     benign = text_list("benign_alternatives")
     missing = text_list("missing_evidence")
+    # A benign alternative is a possibility to check, never a verdict. Missing evidence may well say "no evidence of
+    # X was given", so only the summary and the alternatives are held to this.
+    if any(overbroad(item) for item in (summary, *benign)):
+        raise _ProviderResponseInvalid("anomaly advisory claims more than its metadata can show")
     combined = (
         f"{summary} Candidate references: {', '.join(candidate_ids)}. "
         f"Benign alternatives: {'; '.join(benign)}. "
