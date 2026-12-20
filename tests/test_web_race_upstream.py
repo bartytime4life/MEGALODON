@@ -53,6 +53,25 @@ def test_ten_identical_posts_in_one_second_are_a_race_and_fewer_or_spread_are_no
     assert found(review(burst[:4], race_requests=4), web_review.RACE_RULE)
 
 
+def test_a_burst_that_straddles_a_logged_second_is_still_a_race():
+    # After ARTEX #1802: a total that restarts at each boundary lets a burst hide in two quiet halves.
+    def at(n, seconds):
+        return [line("/api/coupons/redeem", method="POST", at=NOW + timedelta(seconds=seconds))] * n
+    [finding] = found(review(at(9, 0) + at(9, 1)), web_review.RACE_RULE)
+    assert finding["evidence"]["requests"] == 15 and finding["evidence"]["window_seconds"] == 2
+    assert finding["evidence"]["threshold"] == 15 and "two consecutive logged seconds" in finding["message"]
+    assert found(review(at(7, 0) + at(8, 1)), web_review.RACE_RULE)
+    # Ten over two seconds, two seconds apart, or a gap of one quiet second: none.
+    assert not found(review(at(7, 0) + at(7, 1)), web_review.RACE_RULE)
+    assert not found(review(at(9, 0) + at(9, 2)), web_review.RACE_RULE)
+    # A full burst in one second is still reported once, with its one-second window.
+    [single] = found(review(at(9, 0) + at(12, 1)), web_review.RACE_RULE)
+    assert single["evidence"]["window_seconds"] in (1, 2)
+    [one] = found(review(at(12, 0) + at(9, 1)), web_review.RACE_RULE)
+    assert one["evidence"]["window_seconds"] == 1 and one["evidence"]["requests"] == 10
+    assert found(review(at(2, 0) + at(4, 1), race_requests=4), web_review.RACE_RULE)
+
+
 def test_a_long_run_of_failed_backend_answers_after_normal_ones_is_reported():
     lines = [line("/", 200)] + [line(f"/page/{n % 3}", 502 + n % 3, at=NOW + timedelta(seconds=n)) for n in range(15)]
     report = review(lines)
