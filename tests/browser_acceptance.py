@@ -261,6 +261,11 @@ async def review_health_cards(page) -> None:
               "environment": {"platform": "linux", "python_version": "3.12.0", "sqlite_version": "3.45.0"},
               "source": {"status": "unavailable"}, "readiness": observation(readiness),
               "runtime": observation(runtime_status)}
+    for tool in report["readiness"]["tools"]:
+        if tool["id"] == "zeek":
+            tool["status"] = "not_found"
+        elif tool["id"] == "wireshark-tshark":
+            tool["status"] = "executable_found"
     pattern = "**/api/local-checks"
 
     async def respond(route):
@@ -275,11 +280,20 @@ async def review_health_cards(page) -> None:
         store = grid.locator("details").nth(2)
         await store.locator("summary").press("Enter")
         await expect(store.locator("p")).to_be_visible()
+        optional = grid.locator("details").nth(3)
+        await optional.locator("summary").press("Enter")
+        await expect(optional.locator(".dependency-not_found span")).to_have_text("Zeek")
+        await expect(optional.locator(".dependency-executable_found span")).to_have_text("Wireshark / TShark")
+        await expect(optional.locator(".dependency-not_checked span")).to_contain_text("Suricata")
         for width in (375, 1440):
             await page.set_viewport_size({"width": width, "height": 1000})
             passed(f"System Health Center expanded store at {width}px",
                    await grid.evaluate("el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1"))
         await store.locator("summary").press("Enter")
+        await optional.get_by_role("link", name="Review installed tool directories").press("Enter")
+        await expect(page.locator("#setup-category-advanced")).to_be_visible()
+        await expect(page.locator("#support-config-tool-id")).to_be_visible()
+        passed("Dependency guidance opens existing directory controls by keyboard")
     finally:
         await page.unroute(pattern, respond)
 

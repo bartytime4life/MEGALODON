@@ -123,6 +123,15 @@ identifies the local check. Results can be reused for five seconds.
 | Selected data store | Ready means a bounded read succeeded. Attention means no file was configured. Failed means the check could not establish readability. |
 | Optional tools | Checked refers to executable discovery only. Attention indicates missing optional software. Unknown means discovery was incomplete or unavailable. |
 
+Expand **Optional tools** to see the Linux check grouped by name. **Not found**
+covers only the locations checked. **Not checked** means the check could not
+establish availability. Scapy appears separately because it is a Python package.
+If a missing executable supports a custom directory, **Review installed tool
+directories** opens the existing controls in Advanced. The link makes no changes.
+Select the appropriate tool there before reviewing its directory. Return to
+Overview and select **Check now** after any changes. Process observations
+remain under **Observation details**.
+
 During a refresh, previous cards are hidden. If the request fails, prior results
 are marked stale and **Save check report** is disabled until a successful retry.
 A readable store or an executable on disk cannot establish sensor coverage.
