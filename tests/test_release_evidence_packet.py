@@ -526,9 +526,11 @@ def test_sbom_lists_each_bundled_component_with_version_license_and_recorded_has
         "type": "application", "name": "MEGALODON release-evidence packet generator", "version": "2",
     }]
     bundled = _bundled(sbom)
-    assert sorted(bundled) == ["bundled:iana-v1", "bundled:maplibre-gl", "bundled:nasa-black-marble",
-                               "bundled:natural-earth",
+    assert sorted(bundled) == ["bundled:attack-v1", "bundled:iana-v1", "bundled:maplibre-gl",
+                               "bundled:nasa-black-marble", "bundled:natural-earth",
                                "bundled:psl-v1", "bundled:security-v1"]
+    attack = bundled["bundled:attack-v1"]
+    assert (attack["name"], attack["version"]) == ("MITRE ATT&CK Enterprise technique table", "20.1")
 
     address = json.loads((ROOT / "megalodon/assets/address-map/manifest.json").read_text())
     maplibre = bundled["bundled:maplibre-gl"]
@@ -755,8 +757,8 @@ def test_compare_pinned_inventory_in_both_directions(tmp_path, capsys):
         assert report[side]["runtime_entries"] == 0
     assert report["before"]["packet_manifest_sha256"] == full[-1]["packet_manifest_sha256"]
     assert report["after"]["sbom_sha256"] == tool._sha256((small[0] / "megalodon.cdx.json").read_bytes())
-    for kind, ref, count in (("groups", "bundled:nasa-black-marble", 5),
-                             ("files", "bundled-file:" + tool.BLACK_MARBLE_PATH, 89)):
+    for kind, ref, count in (("groups", "bundled:nasa-black-marble", 6),
+                             ("files", "bundled-file:" + tool.BLACK_MARBLE_PATH, 91)):
         assert report["changes"][kind] == {
             "added": [], "removed": [ref], "changed": {}, "unchanged_count": count,
         }

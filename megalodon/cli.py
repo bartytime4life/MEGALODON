@@ -803,6 +803,11 @@ def build_parser() -> argparse.ArgumentParser:
     cve_sub.add_parser("refresh", help="fetch again the kept records that the CVE list's 30-day change log shows "
                                        "changed (exit 1 if any failed)")
 
+    attack = sub.add_parser("attack", help="look up MITRE ATT&CK technique IDs offline (names, tactics, status)")
+    attack_sub = attack.add_subparsers(dest="attack_command", required=True)
+    command = attack_sub.add_parser("lookup", help="name, tactics and status of each technique ID "
+                                                   "(exit 1 if any ID is unknown)")
+    command.add_argument("ids", nargs="+", metavar="ID", help="technique IDs such as T1190 or T1505.003")
     misp = sub.add_parser("misp", help="export stored findings as one MISP event file for your own MISP")
     misp_sub = misp.add_subparsers(dest="misp_command", required=True)
     command = misp_sub.add_parser(
@@ -5107,6 +5112,12 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _epss(args)
     elif args.command == "cve":
         code = _cve(args)
+    elif args.command == "attack":
+        from . import attack_table
+
+        result = attack_table.report(args.ids[:200])
+        print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
+        code = 1 if result["unknown"] else 0
     elif args.command == "misp":
         code = _misp(args)
     elif args.command == "boot":

@@ -67,6 +67,16 @@ def _references(root):
         return None
 
 
+def _full_title(code):
+    """A technique the starter has no text for, titled from the full ATT&CK table."""
+    try:
+        from .attack_table import AttackTableError, title
+        name = title(code)
+    except AttackTableError:
+        name = None
+    return f"{name} (name only; no starter text)" if name else "Absent from starter"
+
+
 ARCHIVE_REVISION = "b2dae7fc0989551dcf59ed23350e96654f471109"
 ARCHIVE_SHA256 = "ab195907b27f17286848d58ac8c54cb87340f21d2eaca02feeaae5306ef19587"
 
@@ -194,7 +204,7 @@ def matrix_html():
             state, label = "gap", "Missing reference"
         refs = "".join(
             f"<li><b>{escape(code)}</b> · "
-            f"{escape(titles.get(code, 'Absent from starter')) if titles is not None else 'Unverified'}</li>"
+            f"{escape(titles.get(code, _full_title(code))) if titles is not None else 'Unverified'}</li>"
             for code in rule.attack
         )
         case = CASES.get(rule.rule_id)
