@@ -318,7 +318,18 @@ discards pending reads. The original file stays on disk.
   product's name, the label above, or the packet's own frame (`USE=`,
   `QUESTION=`, `MATERIAL=`, `ABSTAIN`) unless its material holds those words.
   ARTEX found that text imitating the platform's voice was taken as the
-  platform's own words (BaaRai/ARTEX #1612, 2026-12-16). A search reply is
+  platform's own words (BaaRai/ARTEX #1612, 2026-12-16). A reply that claims
+  an absence of harm is dropped too: "no malware", "no sign of compromise",
+  "the host is safe", "nothing to worry about", "ruled out", "definitely a
+  false positive". A packet is one narrow look, and nothing in it can show a
+  whole machine is clean. ARTEX audits the same kind of universal negation
+  before its agent stores a fact (BaaRai/ARTEX #1728, 2026-12-20). A phrase
+  the material itself holds may be repeated. The same check refuses a Qwen
+  advisory summary, or an anomaly advisory summary or benign alternative,
+  with `PROVIDER_RESPONSE_INVALID`; an anomaly's missing-evidence list may
+  still say "no evidence of X was supplied". The patterns are in
+  `megalodon/negation_claims.py`. They judge wording only, never whether a
+  claim is true. A search reply is
   reduced to page
   names from the index; anything else is dropped. These paths are tested
   with a stand-in function only.

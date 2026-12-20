@@ -15,6 +15,7 @@ from hashlib import sha256
 from importlib import resources
 
 from . import model_roles
+from .negation_claims import overbroad
 from .rule_catalog import BY_ID
 
 SCHEMA = "megalodon-role-use-v2"
@@ -274,7 +275,8 @@ def _names(text: str) -> set:
 
 def _text(reply, built: Packet):
     """Return (text, reason): a bounded single paragraph, or a fixed reason it was dropped. A note may not name a
-    technique, CVE or rule its packet did not give, nor speak in MEGALODON's own voice."""
+    technique, CVE or rule its packet did not give, nor speak in MEGALODON's own voice, nor claim an absence of harm
+    that its packet could not show."""
     if type(reply) is not str:
         return None, "REPLY_REJECTED"
     text = " ".join(reply.split())
@@ -288,6 +290,10 @@ def _text(reply, built: Packet):
     if not _names(text) <= _names(given) | built.named:
         return None, "REPLY_REJECTED"
     if any(marker in text.casefold() and marker not in given.casefold() for marker in _VOICE):
+        return None, "REPLY_REJECTED"
+    # A packet is a narrow look: a note that turns it into "no malware" or "the host is safe" says more than it was
+    # shown (ARTEX #1728).
+    if overbroad(text, given):
         return None, "REPLY_REJECTED"
     if built.use == "report":
         stated = {int(number) for number in re.findall(r"\d+", re.sub(r"(?<=\d),(?=\d)", "", text))}
