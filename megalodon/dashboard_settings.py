@@ -280,6 +280,12 @@ SETTINGS_CSS = ROUTER_COMPATIBILITY_CSS + r'''
 #workspace-setup :is(.health-scope,#setup-check-breakdown-title) { color:#a7cdec; font-size:.83rem; overflow-wrap:anywhere; }
 #workspace-setup .setup-check-row details { min-width:0; overflow-wrap:anywhere; }
 #workspace-setup .setup-check-row details>summary { padding:0; cursor:pointer; }
+#workspace-setup .health-dependencies { display:grid; gap:10px; margin-top:12px; font-size:.84rem; }
+#workspace-setup .health-dependencies>div { padding:10px 12px; border-left:3px solid #8ba3b5; background:#091722; }
+#workspace-setup .health-dependencies>.dependency-not_found { border-color:#ffc579; }
+#workspace-setup .health-dependencies>.dependency-executable_found { border-color:#8ce6cf; }
+#workspace-setup .health-dependencies span { display:block; margin-top:5px; }
+#workspace-setup .health-dependencies a { display:inline-flex; align-items:center; min-height:44px; color:#9cdcff; }
 #workspace-setup .setup-check-row summary strong { display:inline; }
 #workspace-setup .health-label { display:inline-block; margin-left:.55rem; font-weight:650; color:#c3d2de; }
 #workspace-setup .check-ready .health-label { color:#8ce6cf; }

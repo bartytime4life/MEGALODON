@@ -153,15 +153,15 @@ function validatedRuntimeReport(value) {
   });
   return value;
 }
+const setupToolNames = {
+  'python-sqlite': 'MEGALODON core', 'wireshark-tshark': 'Wireshark / TShark', zeek: 'Zeek', suricata: 'Suricata',
+  scapy: 'Scapy', nftables: 'nftables', clamav: 'ClamAV', osquery: 'osquery', 'qwen-ollama': 'Local AI / Ollama',
+  nmap: 'Nmap', lynis:'Lynis', aide:'AIDE'
+};
 function renderToolStatus() {
   const evidence = latestToolEvidence();
   const readiness = evidence.readiness;
   const runtime = evidence.runtime;
-  const names = {
-    'python-sqlite': 'MEGALODON core', 'wireshark-tshark': 'Wireshark / TShark', zeek: 'Zeek', suricata: 'Suricata',
-    scapy: 'Scapy', nftables: 'nftables', clamav: 'ClamAV', osquery: 'osquery', 'qwen-ollama': 'Local AI / Ollama',
-    nmap: 'Nmap', lynis:'Lynis', aide:'AIDE'
-  };
   const installedCount = readiness ? readiness.tools.filter(tool => tool.status === 'executable_found').length : null;
   const runningCount = runtime ? runtime.tools.filter(tool => tool.status === 'running').length : null;
   byId('setup-installed-count').textContent = installedCount === null ? 'Not checked'
@@ -172,7 +172,7 @@ function renderToolStatus() {
   const runtimeLabels = {running: 'Process observed', not_running: 'Process not observed', not_applicable: 'Runtime not applicable', not_checked: 'Runtime not checked'};
   byId('setup-tool-status').replaceChildren(...startupToolIds.map((id, index) => {
     const row = document.createElement('div'); row.className = 'tool-status-row';
-    const name = document.createElement('strong'); name.textContent = names[id] || id;
+    const name = document.createElement('strong'); name.textContent = setupToolNames[id] || id;
     const badges = document.createElement('div'); badges.className = 'tool-status-badges';
     const presenceStatus = readiness ? readiness.tools[index].status : 'not_checked';
     const runtimeStatus = runtime ? runtime.tools[index].status : 'not_checked';
@@ -300,13 +300,44 @@ function optionalToolSummary(readiness) {
   const unchecked = tools.filter(tool => tool.status === 'not_checked').length;
   const eligibleUnchecked = eligible.filter(tool => tool.status === 'not_checked').length;
   const counts = `${found} found · ${missing} not found · ${unchecked} not checked`;
-  if (eligibleUnchecked === eligible.length) return {
-    result: 'Unable to check', state: 'neutral',
-    detail: `${counts}. Executable discovery could not check any eligible tools. This check inspects Linux PATH, known locations and your selected directories; Scapy needs a separate Python-package check.`
+  const none = eligibleUnchecked === eligible.length;
+  return {
+    result: none ? 'Unable to check' : counts,
+    state: eligibleUnchecked ? 'neutral' : missing ? 'attention' : 'ready',
+    detail: none ? `${counts}. Executable discovery could not check any eligible tools.`
+      : eligibleUnchecked ? 'Partial observation: some eligible tools could not be checked.'
+      : 'Executable discovery completed. Missing optional software does not block the HUD.',
+    eligible
   };
-  return {result: counts, state: eligibleUnchecked ? 'neutral' : missing ? 'attention' : 'ready', detail: eligibleUnchecked
-    ? 'Partial observation: some eligible tools could not be checked. Missing optional software does not block the HUD.'
-    : 'Missing optional software does not block the HUD. Scapy is not included in executable discovery. Choose a workflow to see what you need.'};
+}
+function appendDependencyGuidance(body, eligible) {
+  const list = textNode('div', '', 'health-dependencies');
+  const labels = [
+    ['not_found', 'Not found in checked locations'],
+    ['not_checked', 'Not checked'],
+    ['executable_found', 'Executable found']
+  ];
+  const directoryTools = new Set(Array.from(byId('support-config-tool-id').options || [], option => option.value));
+  for (const [status, title] of labels) {
+    const tools = eligible.filter(tool => tool.status === status);
+    if (!tools.length) continue;
+    const group = textNode('div', '', 'dependency-' + status);
+    group.append(textNode('strong', title), textNode('span', tools.map(tool => setupToolNames[tool.id]).join(' · ')));
+    if (status === 'not_found') {
+      const configurable = tools.filter(tool => directoryTools.has(workflowToolIds[startupToolIds.indexOf(tool.id)]));
+      if (configurable.length) {
+        const link = textNode('a', 'Review installed tool directories →');
+        link.setAttribute('href', '#setup-tool-directories');
+        group.append(textNode('p', 'Already installed? Check the directory for ' +
+          configurable.map(tool => setupToolNames[tool.id]).join(', ') + ', then select Check now again.'), link);
+      }
+    } else if (status === 'not_checked') {
+      group.append(textNode('p', 'Availability is unknown. Retry Check now before deciding whether to install anything.'));
+    }
+    list.append(group);
+  }
+  list.append(textNode('p', 'Scapy is a Python package. It counts as not checked and needs separate verification.'));
+  body.append(list);
 }
 function softwarePresence(item) {
   const receipt = localCheckState.snapshot;
@@ -376,12 +407,12 @@ function renderHealthCards(report) {
       'Versions reported by the running service. Compare them with your installation requirements.', 'ready'],
     ['Selected data store', ...store],
     ['Optional tools', optional.state === 'neutral' ? 'Unknown' : optional.state === 'attention' ? 'Attention' : 'Checked',
-      optional.result, optional.detail + ' Open Observation details to review individual tools. Presence alone cannot confirm operation.', optional.state]
+      optional.result, optional.detail + ' Presence alone cannot confirm operation.', optional.state, optional.eligible]
   ];
   byId('setup-check-breakdown-title').textContent = (stale ? 'Previous checks · stale' : 'Local check')
     + ' · ' + report.environment.platform + ' · ' + report.checked_at;
   const expanded = Array.from(grid.children, row => row.children[1].open);
-  grid.replaceChildren(...checks.map(([title, label, value, detail, observation], index) => {
+  grid.replaceChildren(...checks.map(([title, label, value, detail, observation, eligible], index) => {
     const state = stale ? 'neutral' : observation;
     const row = textNode('div', '', 'setup-check-row check-' + state);
     const indicator = textNode('span', state === 'ready' ? '✓' : state === 'neutral' ? '—' : '!', 'setup-check-indicator is-' + state);
@@ -391,6 +422,7 @@ function renderHealthCards(report) {
     summary.append(textNode('strong', title), textNode('span', stale ? 'Stale' : label, 'health-label'),
       textNode('b', (stale ? 'Previous: ' : '') + value));
     body.append(summary, textNode('p', stale ? 'Last check failed. Retry before relying on this result.' : detail));
+    if (!stale && eligible && report.environment.platform === 'linux') appendDependencyGuidance(body, eligible);
     row.append(indicator, body);
     return row;
   }));
