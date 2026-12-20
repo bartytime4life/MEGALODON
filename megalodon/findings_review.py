@@ -19,7 +19,7 @@ import sqlite3
 from threading import Event, RLock, Thread
 import time
 
-from . import ai_provider, local_model_runtime
+from . import ai_provider, local_model_runtime, rule_trust
 from .connection_program import cadence_detail
 from .dashboard_traffic import PROTOCOLS
 from .evidence_storage import epoch, utc
@@ -786,6 +786,8 @@ class FindingsReview(RetainedEvidenceReader):
             raise ValueError('Finding page scope changed. Restart this time range.')
         records, gaps, truncated = self._collect(start, end, source)
         candidate_count = len(records)
+        # The operator's own reviews per rule over the whole scope, before severity and review filters.
+        trust = rule_trust.summarize(records)
         if severity != 'all':
             records = [r for r in records if r['finding']['severity'] == severity]
         if review != 'all':
@@ -822,6 +824,7 @@ class FindingsReview(RetainedEvidenceReader):
                                 selected['capture'] = current['capture']
                 if row['facts'].get('rule')=='REGULAR_INTERVAL' and row['finding']['kind']=='pattern':
                     selected['cadence_connection'] = cadence_detail(self.evidence, row)
+                selected['rule_trust'] = trust.get(row['facts'].get('rule'))
                 selected.update(reference_context=self._reference_context(row),
                                 analysis=self._analysis(row), impact=self.impact(row))
             else:
@@ -838,7 +841,8 @@ class FindingsReview(RetainedEvidenceReader):
             items=[deepcopy(r['finding']) for r in records[offset:offset+limit]],
             page=dict(limit=limit, returned=len(records[offset:offset+limit]), next_cursor=next_cursor,
                       candidate_count=candidate_count, truncated=bool(truncated or next_cursor)), gaps=gaps,
-            selected=selected, selection_message=message, job=job, defense=self.defense.snapshot(include_token=True))
+            selected=selected, selection_message=message, job=job, defense=self.defense.snapshot(include_token=True),
+            rule_trust=trust)
 
     def _persist(self, record, source, data):
         if not self._valid(record):

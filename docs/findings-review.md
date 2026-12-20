@@ -299,6 +299,21 @@ relevance and binding, not factual correctness or proof of malicious intent.
 with the finding. They do not disable a detector, approve a restriction or declare
 a fix. AI output cannot apply or approve an action.
 
+Below the buttons, Findings adds up your reviews of the selected finding's rule
+across the current time range and source, whatever the severity and review
+filters show. Since December 20, 2026 it reads "Your reviews of PORT_SCAN in
+this range: 3 of 10 marked incorrect", followed by the estimated share of
+incorrect findings and a 90 % credible interval. The estimate is the Beta
+posterior of a uniform prior: `k` incorrect among `n` reviewed gives
+`Beta(1 + k, 1 + n − k)`, mean `(k + 1) / (n + 2)` (Laplace's rule of
+succession). The interval comes from the regularized incomplete beta function.
+Expected activity and Investigate both count as not incorrect. Unreviewed
+findings do not count, so the estimate describes your own reviews on this host,
+not the rule's accuracy elsewhere. The page response carries the same numbers
+as `rule_trust` (rule to `reviewed`, `expected`, `investigate`, `incorrect`,
+`incorrect_share` and `credible_interval`, at most 64 rules), and the selected
+finding as `selected.rule_trust`. Nothing changes a detector.
+
 **Prior context** marks a saved operator assessment or model summary.
 Neither provides an independent observation. Findings shows a saved
 assessment only when its context digest matches the current record.

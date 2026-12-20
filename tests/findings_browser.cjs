@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 (async()=>{
- const {code,html,fixture,caseFile=false,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false,reviewHistory=false,aiBlocked=false,pageEvidence=false,priorityBrief=false,evidenceAssistant=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
+ const {code,html,fixture,caseFile=false,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false,reviewHistory=false,aiBlocked=false,pageEvidence=false,priorityBrief=false,evidenceAssistant=false,ruleTrust=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
  class E{constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.style={setProperty(k,v){this[k]=v;}};this.attrs={};this.events={};this.textContent='';this.value='';this.disabled=false;this.hidden=false;this.isConnected=true;}setAttribute(k,v){this.attrs[k]=String(v);}getAttribute(k){return this.attrs[k]??null;}append(...x){this.children.push(...x);}replaceChildren(...x){if(this.children.includes(document.activeElement))document.activeElement=null;this.children=x;this.textContent='';}addEventListener(k,f){this.events[k]=f;}querySelectorAll(s){return this.children.flatMap(x=>[...(x.tagName===s.toUpperCase()?[x]:[]),...x.querySelectorAll(s)]);}focus(){document.activeElement=this;}contains(n){return n===this||[...nodes.values()].includes(n);}set innerHTML(v){throw Error('Unsafe HTML sink');}}
  const get=id=>{if(!nodes.has(id)){const e=new E();e.id=id;nodes.set(id,e);}return nodes.get(id);};for(const id of html.matchAll(/\bid="([^"]+)"/g))get(id[1]);get('findings-workbench').setAttribute('data-findings-owned','true');get('fw-range').value='24';get('fw-source').value=get('fw-severity').value=get('fw-review-filter').value='all';for(const choice of ['expected','investigate','incorrect']){const b=new E('button');b.dataset.choice=choice;get('fw-feedback').append(b);}
  const document={hidden:false,activeElement:null,getElementById:get,createElement:t=>new E(t),addEventListener(){}};
@@ -13,6 +13,18 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
  if(initialHandoff)get('workspace-findings').hidden=true;
  if(pageEvidence)fail=true;
  vm.runInNewContext(code,context);await settle();
+ if(ruleTrust){
+  const line=get('fw-rule-trust'),rule=feed.selected.facts.rule;
+  assert.equal(line.hidden,false);assert.match(line.textContent,new RegExp(`Your reviews of ${rule} in this range: 1 of 1 marked incorrect.*67%.*90% credible`));
+  // Another window reviews a second finding of the same rule: only the posterior changes.
+  feed.selected.rule_trust={reviewed:2,expected:1,investigate:0,incorrect:1,incorrect_share:0.5,credible_interval:[0.0976,0.9024]};
+  await poll();
+  assert.match(line.textContent,/1 of 2 marked incorrect.*50%.*10%.90%/,'a changed posterior refreshes the line');
+  feed.selected.rule_trust={reviewed:-1,expected:0,investigate:0,incorrect:0,incorrect_share:2,credible_interval:[0,1]};
+  await poll();
+  assert.equal(line.hidden,true,'an invalid posterior is not shown');
+  console.log('rule trust ok');return;
+ }
  if(priorityBrief){
   const panel=get('fw-brief'),chart=get('fw-severity-bar'),key=get('fw-severity-key');
   const open=get('fw-open-priority'),headline=get('fw-priority'),reason=get('fw-priority-reason');

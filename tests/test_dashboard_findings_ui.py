@@ -173,3 +173,10 @@ def test_operations_apply_uses_same_caution_without_changing_defense_payload():
 
 def test_cadence_explains_actual_tolerance_and_missing_evidence_without_actions():
     run_harness('findings_browser.cjs',code=FINDINGS_JS,html=FINDINGS_HTML,fixture=findings_fixture(),cadence=True)
+
+
+def test_rule_trust_line_follows_the_returned_posterior():
+    fixture = findings_fixture()
+    fixture['selected']['rule_trust'] = dict(reviewed=1, expected=0, investigate=0, incorrect=1,
+                                             incorrect_share=0.6667, credible_interval=[0.2236, 0.9747])
+    run_harness('findings_browser.cjs', code=FINDINGS_JS, html=FINDINGS_HTML, fixture=fixture, ruleTrust=True)
