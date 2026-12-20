@@ -42,24 +42,24 @@ The static markup has 24 links to 12 app IDs that are created at runtime in `das
 
 ## Review at both widths
 
-Each link opens an original synthetic screenshot. The first table covers the unmodified workspace. The second isolates visible failure states. Preview invalidation used a simulated control test.
+The links open original synthetic screenshots archived on GitHub at commit `b0487d8`. Viewing them requires a connection. The first table covers the unmodified workspace. The second isolates visible failure states. Preview invalidation used a simulated control test.
 
 | Workspace | Desktop · 1440 × 900 | Phone · 390 × 844 |
 | --- | --- | --- |
-| HUD | [1440 px](../assets/docs/gui-audit/before-live-1440.png) | [390 px](../assets/docs/gui-audit/before-live-390.png) |
-| Findings | [1440 px](../assets/docs/gui-audit/before-findings-1440.png) | [390 px](../assets/docs/gui-audit/before-findings-390.png) |
-| Sensors | [1440 px](../assets/docs/gui-audit/before-interfaces-1440.png) | [390 px](../assets/docs/gui-audit/before-interfaces-390.png) |
-| Setup | [1440 px](../assets/docs/gui-audit/before-setup-1440.png) | [390 px](../assets/docs/gui-audit/before-setup-390.png) |
-| Reports | [1440 px](../assets/docs/gui-audit/before-reports-1440.png) | [390 px](../assets/docs/gui-audit/before-reports-390.png) |
-| Evidence | [1440 px](../assets/docs/gui-audit/before-analysis-1440.png) | [390 px](../assets/docs/gui-audit/before-analysis-390.png) |
-| INTEL | [1440 px](../assets/docs/gui-audit/before-intel-1440.png) | [390 px](../assets/docs/gui-audit/before-intel-390.png) |
-| Help | [1440 px](../assets/docs/gui-audit/before-help-1440.png) | [390 px](../assets/docs/gui-audit/before-help-390.png) |
+| HUD | [1440 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-live-1440.png) | [390 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-live-390.png) |
+| Findings | [1440 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-findings-1440.png) | [390 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-findings-390.png) |
+| Sensors | [1440 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-interfaces-1440.png) | [390 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-interfaces-390.png) |
+| Setup | [1440 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-setup-1440.png) | [390 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-setup-390.png) |
+| Reports | [1440 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-reports-1440.png) | [390 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-reports-390.png) |
+| Evidence | [1440 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-analysis-1440.png) | [390 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-analysis-390.png) |
+| INTEL | [1440 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-intel-1440.png) | [390 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-intel-390.png) |
+| Help | [1440 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-help-1440.png) | [390 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-help-390.png) |
 
 | Detail | Before · desktop | Before · phone | After · desktop | After · phone |
 | --- | --- | --- | --- | --- |
-| Network | [1440 px](../assets/docs/gui-audit/before-network-1440.png) | [390 px](../assets/docs/gui-audit/before-network-390.png) | [1440 px](../assets/docs/gui-audit/after-network-1440.png) | [390 px](../assets/docs/gui-audit/after-network-390.png) |
-| Compact | [1440 px](../assets/docs/gui-audit/before-compact-1440.png) | [390 px](../assets/docs/gui-audit/before-compact-390.png) | [1440 px](../assets/docs/gui-audit/after-compact-1440.png) | [390 px](../assets/docs/gui-audit/after-compact-390.png) |
-| Atlas | [1440 px](../assets/docs/gui-audit/before-atlas-1440.png) | [390 px](../assets/docs/gui-audit/before-atlas-390.png) | [1440 px](../assets/docs/gui-audit/after-atlas-1440.png) | [390 px](../assets/docs/gui-audit/after-atlas-390.png) |
+| Network | [1440 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-network-1440.png) | [390 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-network-390.png) | [1440 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/after-network-1440.png) | [390 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/after-network-390.png) |
+| Compact | [1440 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-compact-1440.png) | [390 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-compact-390.png) | [1440 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/after-compact-1440.png) | [390 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/after-compact-390.png) |
+| Atlas | [1440 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-atlas-1440.png) | [390 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/before-atlas-390.png) | [1440 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/after-atlas-1440.png) | [390 px](https://github.com/bartytime4life/MEGALODON/blob/b0487d8bc5ef11dfd8601d37831c5a4583be5ddc/assets/docs/gui-audit/after-atlas-390.png) |
 
 ## Proposed layout
 

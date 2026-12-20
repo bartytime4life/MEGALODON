@@ -395,11 +395,16 @@ def _create_release(paths: InstallPaths, source: Path) -> tuple[str, dict[str, s
         # A fresh private build input prevents ignored artifacts entering the
         # release. The package digest below still binds it to reviewed source.
         with tempfile.TemporaryDirectory(prefix='build-source-',dir=release) as temporary:
-            clean_source=Path(temporary)
-            for name in ('pyproject.toml','README.md','LICENSE','MANIFEST.in'):
-                if (source/name).is_file():shutil.copyfile(source/name,clean_source/name)
-            shutil.copytree(source/'megalodon',clean_source/'megalodon',
-                            ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
+            clean_source = Path(temporary)
+            # Build the desktop wheel from pyproject package data. MANIFEST.in
+            # also selects repository-only files for source distributions.
+            for name in ("pyproject.toml", "README.md", "LICENSE", "LICENSES/CC0-1.0.txt"):
+                if (source / name).is_file():
+                    target = clean_source / name
+                    target.parent.mkdir(exist_ok=True)
+                    shutil.copyfile(source / name, target)
+            shutil.copytree(source / "megalodon", clean_source / "megalodon",
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
             if _run([
                 str(python), "-I", "-m", "pip", "install", "--disable-pip-version-check",
                 str(clean_source) + '[' + ','.join(extras) + ']',
