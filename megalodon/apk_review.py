@@ -45,6 +45,8 @@ import zlib
 from . import dex_strings, exposed_secrets
 
 SCHEMA = 'megalodon-apk-review-v1'
+SECRET_KINDS = ('private key', 'encrypted private key') + tuple(
+    kind for kind, _pattern in exposed_secrets.TOKENS if kind not in exposed_secrets.LOOSE)
 MAX_APK_BYTES = 2 * 1024 * 1024 * 1024
 MAX_ENTRIES = 200_000
 MAX_MANIFEST_BYTES = 8 * 1024 * 1024
@@ -381,10 +383,11 @@ BROAD_PLACES = {'root-path': 'the whole device (root-path)',
 
 def _secrets(texts):
     """{kind: count} of private keys and access tokens among the DEX strings. Only kinds and counts leave here."""
-    counts = {}
-    for kind, _shown, _fingerprint, _line in exposed_secrets.secrets_in('\n'.join(texts), passwords=False):
-        counts[kind] = counts.get(kind, 0) + 1
-    return counts
+    found = [kind for kind, _shown, _fingerprint, _line in exposed_secrets.secrets_in('\n'.join(texts),
+                                                                                        passwords=False)]
+    # Keys come from the fixed list of kind names, never from the scanned text.
+    counts = {name: sum(1 for kind in found if kind == name) for name in SECRET_KINDS}
+    return {name: count for name, count in counts.items() if count}
 
 
 def _xml_resources(archive, names, elements, gaps):
