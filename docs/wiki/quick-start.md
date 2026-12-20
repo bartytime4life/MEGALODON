@@ -45,7 +45,7 @@ to update the installed desktop release without overwriting your existing checko
 A ready status or matching package version alone does not establish that the
 new maintenance commands are installed.
 
-**Update** from the installed application's right-click menu, or use the same terminal prompt. Choose **1** to check GitHub, review the revision, then type **Y** to install. Older prompts need a separately reviewed full commit SHA.
+**Update the installed Ubuntu app** under **Setup → Overview → Update center → Update MEGALODON**. If the button is missing or disabled, right-click the installed Linux app for **Update** or run the command below. Choose **1** to check GitHub, review the revision, then type **Y** to install. Older prompts need a separately reviewed full commit SHA.
 
 ```bash
 "$HOME/.local/bin/megalodon-manage" maintenance update

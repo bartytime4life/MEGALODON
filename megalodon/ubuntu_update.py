@@ -26,7 +26,7 @@ def is_ubuntu() -> bool:
         return False
 
 
-def launch_command() -> list[str] | None:
+def launch_command(*, app_only: bool = False) -> list[str] | None:
     """Offer only the current managed installation, never a PATH lookup."""
     execution_boundary.require_effects_allowed()
     if (os.environ.get("MEGALODON_INSTALL_MODE") != "desktop"
@@ -39,7 +39,8 @@ def launch_command() -> list[str] | None:
             return None
     except (local_install.InstallError, OSError, RuntimeError):
         return None
-    return [_TERMINAL, "--", str(paths.manager_launcher), "maintenance", "ubuntu", "--from-menu"]
+    action = "update" if app_only else "ubuntu"
+    return [_TERMINAL, "--", str(paths.manager_launcher), "maintenance", action, "--from-menu"]
 
 
 def _check_plan(plan: str) -> None:

@@ -12,6 +12,16 @@ execution authority. Start with the [README](README.md), the
 [integration contract](docs/integration-hub.md), and the
 [dashboard HTTP contract](docs/dashboard-http-contract.md).
 
+### Test desktop update changes
+
+[Update MEGALODON](docs/updating.md#linux-application-only) changes the managed desktop. It leaves your development checkout alone. Test the HUD handoff from the checkout root with the project test environment active.
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_dashboard_settings.py tests/test_dashboard_update_handoff.py tests/test_ubuntu_update.py tests/test_support_startup.py tests/test_desktop_maintenance.py
+```
+
+Keep the app-only and Ubuntu assistant choices separate. Verify both fixed argument lists with the fake launcher. A launch request cannot establish installation. On a disposable managed Ubuntu desktop, open **Update MEGALODON**, confirm the **1** prompt and cancel with Enter. Check the selected release stayed unchanged.
+
 ## Documentation maintenance
 
 Use [current state](docs/current-state.md) for the dated source orientation and

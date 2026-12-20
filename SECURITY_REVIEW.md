@@ -157,10 +157,12 @@ and guides still work without a token.
 
 The Mac Finder launcher starts maintenance only from its own private checkout while the sample and tool checks are idle. The signed-in sample has no update endpoint. The operator selects the scope, then approves a fixed Git revision and optional Mac formula list. A metadata refresh can update Homebrew. Formula updates can affect dependencies outside the checkout. The replacement app has a local ad hoc signature, which does not authenticate its publisher. Native acceptance and private AIDE baseline review remain separate.
 
-The Ubuntu update button uses the same token and exact-origin support-app
-gate to request a fixed GNOME Terminal invocation of the installed manager.
+Both Ubuntu update buttons use the same token and exact-origin support-app
+gate to request fixed GNOME Terminal invocations of the installed manager.
+`desktop_update` selects the app-only prompt. Only the separate `ubuntu_update`
+assistant offers APT or model maintenance.
 The launch has no update authority. No command arguments, revision, password
-or terminal output cross that route. In the terminal the operator can choose
+or terminal output cross that route. In the Ubuntu assistant the operator can choose
 system-wide APT maintenance with sudo. The package preview is advisory and
 can differ from APT's final transaction. Reject unexpected changes there.
 Package upgrades can restart services and are outside desktop rollback.

@@ -63,19 +63,26 @@ UBUNTU_UPDATE = """
   <div class="ubuntu-lead">
     <div><small>UBUNTU &nbsp; / &nbsp; DESKTOP</small>
       <h3 id="ubuntu-update-title">Update center</h3></div>
-    <button id="ubuntu-update-open" class="setup-primary" type="button" disabled
-      aria-describedby="ubuntu-update-note">Update MEGALODON</button>
+    <button id="desktop-update-open" class="setup-primary" type="button" disabled
+      aria-describedby="desktop-update-note">Update MEGALODON</button>
   </div>
-  <p id="ubuntu-update-note">Opens a local terminal for review. Save your work first.
-    Enter your Ubuntu password only at the terminal’s sudo prompt.</p>
-  <ol aria-label="Planned steps">
-    <li><b>01</b>Review revision<span>GitHub tests and build</span></li>
-    <li><b>02</b>Ubuntu packages<span>Optional · review APT</span></li>
-    <li><b>03</b>Desktop release<span>Install and verify</span></li>
-    <li><b>04</b>Local AI<span>Check tools · Qwen opt-in</span></li>
+  <p id="desktop-update-note">App only · Opens GNOME Terminal. Your settings and saved evidence stay in place.
+    Save your work first. The HUD may restart.</p>
+  <ol aria-label="Desktop update steps">
+    <li><b>01</b>Check GitHub<span>Type 1 in the terminal</span></li>
+    <li><b>02</b>Review the revision<span>Check the commit and test links</span></li>
+    <li><b>03</b>Confirm installation<span>Y installs · Enter cancels</span></li>
   </ol>
   <p role="status" id="ubuntu-update-state">Checking desktop availability…</p>
-  <details><summary>Terminal option and scope</summary>
+  <details><summary>Update from a terminal instead</summary>
+    <code>"$HOME/.local/bin/megalodon-manage" maintenance update</code>
+    <p>If GitHub is still checking, wait for the tests and package build to pass, then open the prompt again.</p>
+    <p>Verify the selected release after the update.</p>
+    <code>"$HOME/.local/bin/megalodon-manage" status</code>
+  </details>
+  <details><summary>Optional Ubuntu packages and tool checks</summary>
+    <p id="ubuntu-update-note">Opens a separate assistant. Enter your password only at the terminal’s sudo prompt.</p>
+    <button id="ubuntu-update-open" type="button" disabled aria-describedby="ubuntu-update-note">Open Ubuntu assistant</button>
     <code>"$HOME/.local/bin/megalodon-manage" maintenance ubuntu</code>
     <p>Choose A for the desktop alone. Y includes system updates that may restart services.
     Stop if APT lists Docker or Open WebUI. Non-APT Ollama installations need separate review.</p>
@@ -226,7 +233,10 @@ SETTINGS_CSS = ROUTER_COMPATIBILITY_CSS + r'''
 .ubuntu-maintenance summary { cursor:pointer; padding:14px 0 4px; color:#94dfd4; font-size:.85rem; }
 .ubuntu-maintenance code { display:block; padding:10px; background:#06141c; white-space:pre-wrap; user-select:all; }
 #ubuntu-update-state { color:#a3ebdd; }
-#ubuntu-update-open { min-height:46px; padding:12px 18px; border-radius:6px; font-weight:700; }
+#ubuntu-update-open { margin:12px 0; }
+#workspace-setup #desktop-update-open:enabled:hover { background:#aff5df; color:#09251f; }
+#workspace-setup #desktop-update-open:disabled { background:#18303d; color:#b4c6ce; border-color:#516974; opacity:1; }
+#desktop-update-open, #ubuntu-update-open { max-width:100%; white-space:normal; min-height:46px; padding:12px 18px; border-radius:6px; font-weight:700; }
 #workspace-setup .settings-update { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:16px; margin:16px 0; border:1px solid var(--settings-line); border-radius:6px; background:var(--settings-surface); }
 #workspace-setup .settings-update > div { min-width:0; flex:1 1 230px; }
 #workspace-setup .settings-update h3 { margin:0 0 6px; font-size:1rem; }

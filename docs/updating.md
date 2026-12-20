@@ -22,15 +22,16 @@ The app you open, a checkout you develop in, and a scheduled job can each run a 
 | --- | --- |
 | Linux desktop application | [Identify the installed copy](#first-identify-your-linux-installation-no-changes), then [update the desktop](#linux-application-only) |
 | Windows or macOS core evaluation | Prepare a fresh checkout and environment using the [Windows](#windows-core-evaluation) or [macOS](#macos-core-evaluation) instructions |
-| Installed Ubuntu desktop | [Setup → Overview → Update center → Update MEGALODON](#ubuntu-update-center) |
-| Browser HUD | **Setup → Overview → Software maintenance → Update MEGALODON guide** opens the guide for the OS running the HUD |
+| Installed Ubuntu desktop | [Update MEGALODON](#linux-application-only) updates the app only. [Open Ubuntu assistant](#ubuntu-update-center) also offers package and tool maintenance. |
+| Browser HUD | **Setup → Overview → Desktop updates → Software maintenance → Update MEGALODON guide** opens the guide for the OS running the HUD |
 | Multiple working copies or scheduled jobs | Check the source and interpreter for each one before using the broader updater described below |
 
 ### Linux desktop maintenance at a glance
 
 ```mermaid
 flowchart TD
-    HUD["HUD · Setup → Software maintenance"] --> Guide["Read the platform guide"]
+    HUD["HUD · Setup → Overview → Desktop updates"] --> Guide["Read the platform guide"]
+    App["Update MEGALODON in Setup"] --> Pin
     Menu["Linux application menu"] --> Choice{"Choose an action"}
     Choice -->|Update| Pin["Check GitHub or paste a reviewed SHA"]
     Pin --> ConfirmUpdate{"Confirm update?"}
@@ -100,12 +101,16 @@ Do not remove existing copies, settings, evidence or models to resolve uncertain
 
 ### Ubuntu update center
 
-Save active work. Open **Setup → Overview → Update center → Update MEGALODON**.
-The four cards show the plan. Follow progress in the local terminal, which can stay open while the managed HUD restarts.
-A launch request alone confirms neither a window nor a successful update.
+Save active work. Open **Setup → Overview → Update center**. A managed Ubuntu desktop with GNOME Terminal, a graphical session and an authorized local tool session offers two paths.
 
-The button needs the installed Ubuntu release, GNOME Terminal, an active graphical session and an authorized local tool session.
-For another terminal, run this from any directory as the desktop owner.
+| Choose | Terminal prompt | Scope |
+| --- | --- | --- |
+| **Update MEGALODON** | **1** checks GitHub. Review the offer before pressing **Y**. | [Installed desktop only](#linux-application-only). Settings and evidence are retained. |
+| **Optional Ubuntu packages and tool checks → Open Ubuntu assistant** | **A** selects the app only. **Y** includes Ubuntu packages. | Optional system changes and local AI checks. Review each prompt. |
+
+A window request does not prove that a terminal opened or that the app updated. If no window appears, check for an existing terminal before retrying. With an older HUD, **Update MEGALODON** may show the **A/Y** menu. Choose **A** for the app alone, or use the [direct app command](#linux-application-only).
+
+To open the broader Ubuntu assistant from any directory as the desktop owner, run
 
 ```bash
 "$HOME/.local/bin/megalodon-manage" maintenance ubuntu
@@ -125,7 +130,9 @@ The custom `qwen-local-fast:16k` tag is excluded. A listed model does not prove 
 
 ### Linux application only
 
-**Start from the application menu.** Close active work. Right-click **MEGALODON → Update**, or open the same prompt from a terminal as the user who installed the app.
+**Save your work.** In the installed Ubuntu HUD, choose **Setup → Overview → Update center → Update MEGALODON**. The button opens a local terminal. The HUD can restart during installation.
+
+**Missing or disabled button?** Right-click **MEGALODON → Update** in the Linux application menu, or run the following command from any folder as the user who installed the app. This also works for developers with several checkouts. Only the managed desktop changes. Your Git branches, scheduled jobs, system packages and models stay untouched.
 
 ```bash
 "$HOME/.local/bin/megalodon-manage" maintenance update
@@ -133,6 +140,13 @@ The custom `qwen-local-fast:16k` tag is excluded. A listed model does not prove 
 
 1. Type **1** and press Enter to check GitHub. This reads public revision and test information. It does not install anything.
 2. Review the commit and test links. Save active work. Type **Y** and press Enter to install the displayed revision. Pressing Enter alone cancels.
+3. When the prompt finishes, check the selected release against the revision you approved. The package version may stay the same.
+
+```bash
+"$HOME/.local/bin/megalodon-manage" status
+```
+
+**“GitHub is still checking this revision”** means the check ended before installation. Open the test link shown in the terminal. Wait for the current [main CI run](https://github.com/bartytime4life/MEGALODON/actions/workflows/ci.yml?query=branch%3Amain) to pass, then reopen the button or command and choose **1** again. A cancelled or failed run cannot authorize the guided update. If main has moved, review the newly offered commit.
 
 **Only seeing “Reviewed commit SHA”?** That version needs one manual update
 before it can offer the guided option. Paste the full 40-character lowercase

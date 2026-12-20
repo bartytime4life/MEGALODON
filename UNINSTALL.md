@@ -15,7 +15,7 @@ route](docs/software-downloads.md#choose-a-setup-route) before changing a shared
 
 [Installation](INSTALL.md) · [Update](docs/updating.md) · [Full removal design](docs/full-uninstall-design.md)
 
-To begin from the HUD, open **Setup → Overview → Software maintenance →
+To begin from the HUD, open **Setup → Overview → Desktop updates → Software maintenance →
 Uninstall MEGALODON**. This opens the guide for the server's platform; it
 does not stop the HUD, execute removal, or delete anything. From the repository,
 choose **Uninstall MEGALODON** under **Get MEGALODON** in the README.

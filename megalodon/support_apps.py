@@ -89,15 +89,16 @@ class SupportAppLauncher:
                 "available": reason is None,
                 "reason": reason or "available",
             })
-        return {"schema": SCHEMA, "apps": apps,
-                "ubuntu_update": desktop_reason is None and ubuntu_update.launch_command() is not None}
+        ready = desktop_reason is None and ubuntu_update.launch_command() is not None
+        return {"schema": SCHEMA, "apps": apps, "ubuntu_update": ready, "desktop_update": ready}
 
     def launch(self, app_id: str) -> dict[str, Any]:
         execution_boundary.require_effects_allowed()
         if _desktop_reason() is not None:
             raise SupportAppUnavailable
-        if app_id == "ubuntu_update":
-            command = ubuntu_update.launch_command()
+        maintenance = app_id in ("desktop_update", "ubuntu_update")
+        if maintenance:
+            command = ubuntu_update.launch_command(app_only=app_id == "desktop_update")
             if not command:
                 raise SupportAppUnavailable
         else:
@@ -110,12 +111,14 @@ class SupportAppLauncher:
                 raise SupportAppUnavailable
             command = [executable]
         execution_boundary.require_effects_allowed()
+        # Both buttons open the same manager. Rate-limit them together.
+        launch_key = "ubuntu_update" if maintenance else app_id
         now = monotonic()
         with self._lock:
-            last_launch = self._last_launch.get(app_id)
+            last_launch = self._last_launch.get(launch_key)
             if last_launch is not None and now - last_launch < _COOLDOWN_SECONDS:
                 raise SupportAppBusy
-            self._last_launch[app_id] = now
+            self._last_launch[launch_key] = now
         execution_boundary.require_effects_allowed()
         try:
             self._runner(command, stdin=subprocess.DEVNULL,
@@ -123,7 +126,7 @@ class SupportAppLauncher:
                          close_fds=True, start_new_session=True)
         except (OSError, ValueError):
             with self._lock:
-                self._last_launch.pop(app_id, None)
+                self._last_launch.pop(launch_key, None)
             raise SupportAppLaunchFailed from None
         return {"app": app_id, "state": "launch_requested",
                 "window_verified": False}

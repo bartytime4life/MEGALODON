@@ -322,7 +322,7 @@ launches retain the standard view and route behavior.
 | `/api/host-checks` | None; requires `X-Megalodon-Check: 1`, HUD mode | `megalodon-host-checks-v1`: the latest kept result of each scheduled host check (beacon rhythms, web server crashes, persistence, logins, clock, TPM and the rest), projected from `megalodon report` with at most 3 findings per check; built by one background thread at most every 2 minutes. Read-only; commands are text. |
 | `/api/install` | None; requires `X-Megalodon-Check: 1`, HUD mode | Fixed install-recipe catalog and the current job status |
 | `/api/install/token` | None; exactly one `X-Megalodon-Check: 1`, non-root local HUD with Setup; Origin absent or exact bound-host origin | `megalodon-tool-session-v1` with enabled state and this launch's action nonce, or `token: null` when management is disabled; no process starts |
-| `/api/support-apps` | None; requires `X-Megalodon-Check: 1`, HUD mode | Availability of the fixed Linux desktop-app list in the current session |
+| `/api/support-apps` | None; requires `X-Megalodon-Check: 1`, HUD mode | Availability of the fixed Linux desktop-app list and the `desktop_update` and `ubuntu_update` terminal actions |
 | `/api/support-start` | None; requires `X-Megalodon-Check: 1`, non-root Linux HUD | Fixed support-start job, command and separate same-origin action nonce; GET never starts a process |
 | `/api/support-config` | None; requires `X-Megalodon-Check: 1`, non-root Linux HUD | Fixed tool settings, interface choices, setup/capture state, the cached read-only hardening review, the cached bounded persistence summary, the passive local gateway review, this account's programs holding network sockets, read-only recovery readiness from the same saved host-security snapshot, separately pinned external backup-evidence summary, packaged Wireshark presence and separate configuration nonce; see [support configuration](support-configuration.md) for its explicit POST actions |
 | `/api/support-workflows` | None; requires `X-Megalodon-Check: 1`, non-root Linux HUD | Passive, bounded status and aggregate metrics for twelve background tools; never starts services, scans or model inference. See [background tools](background-tools.md). |
@@ -391,12 +391,15 @@ registries in `megalodon/tool_installer.py`; privileged steps go through the OS
 
 `POST /api/support-apps` uses the same non-root HUD opt-in and per-launch token,
 exact same-site `Origin`, `Content-Type: application/json`, and bounded strict
-JSON checks, plus `X-Megalodon-Support-App: 1`. It accepts exactly one fixed app
-id (`wireshark`, `zenmap` or `clamtk`); the body cannot provide a path or
-arguments. The server starts the selected GUI as the current user in a detached
-session. It does not start a
-scan, capture, sensor or service, and reports only that the launch was requested,
-not that a window appeared.
+JSON checks, plus `X-Megalodon-Support-App: 1`. The body accepts one `app` ID.
+The three GUI choices are `wireshark`, `zenmap` and `clamtk`. On a managed
+Ubuntu desktop, `desktop_update` opens the installed manager’s `maintenance update`
+prompt and `ubuntu_update` opens its separate `maintenance ubuntu` assistant.
+Both use fixed GNOME Terminal arguments and share a launch cooldown. The browser
+cannot supply a path, arguments, revision, password or confirmation.
+The server starts the selected GUI as the current user in a detached session.
+A launch request starts no scan, capture, sensor or service. The response
+`launch_requested` with `window_verified: false` confirms only the request.
 
 Data routes with no query contract reject nonempty queries. UI/static asset URLs
 are not parameterized application APIs. A bare empty query is equivalent to no

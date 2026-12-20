@@ -21,7 +21,9 @@ The HUD combines evidence views with separately authorized local workflows. Read
 
 ## Manage the app
 
-In **Setup → Overview → Software maintenance**, choose a platform guide. On a managed Linux installation, right-click **MEGALODON** in the application menu to start **Update** or **Uninstall** in a terminal. For an older manager, first identify your copy. [Update instructions](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) · [Removal and retained data](https://github.com/bartytime4life/MEGALODON/blob/main/UNINSTALL.md).
+To update only the managed Ubuntu app, select **Setup → Overview → Update center → Update MEGALODON**. Type **1** in the terminal, review the revision, then press **Y** to approve. If GitHub is still checking, reopen the prompt after the checks pass. Choose **Open Ubuntu assistant** only if you want the broader package options.
+
+In **Setup → Overview → Desktop updates → Software maintenance**, choose a platform guide. On a managed Linux installation, right-click **MEGALODON** in the application menu to start **Update** or **Uninstall** in a terminal. For an older manager, first identify your copy. [Update instructions](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) · [Removal and retained data](https://github.com/bartytime4life/MEGALODON/blob/main/UNINSTALL.md).
 
 ## Find the right workspace
 

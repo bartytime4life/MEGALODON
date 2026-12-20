@@ -52,10 +52,12 @@ def test_readiness_starts_with_the_platform_check(monkeypatch):
     linux = dashboard_settings.compose_settings(original)
     assert linux.index('id="setup-check"') < linux.index('id="settings-apps-summary"') < linux.index('Software maintenance')
     assert 'href="#setup-category-apps"><span>Optional apps' in linux
-    assert linux.count('id="ubuntu-update-open"') == 1
+    assert linux.count('id="ubuntu-update-open"') == linux.count('id="desktop-update-open"') == 1
+    assert linux.index('id="desktop-update-open"') < linux.index('id="ubuntu-update-open"')
+    assert '"$HOME/.local/bin/megalodon-manage" maintenance update' in linux
     monkeypatch.setattr(dashboard_settings, 'sys', SimpleNamespace(platform='darwin'))
     mac = dashboard_settings.compose_settings(original)
-    assert 'ubuntu-update-open' not in mac
+    assert 'ubuntu-update-open' not in mac and 'desktop-update-open' not in mac
     overview = mac.split('id="setup-category-overview"', 1)[1].split('id="setup-category-traffic"', 1)[0]
     visible, hidden = overview.split('<div hidden>', 1)
     assert 'href="#macos-software-title"' in visible and 'id="macos-software-title"' in mac
@@ -66,7 +68,9 @@ def test_composition_retains_every_existing_control_without_runtime_reparenting(
     before, after = Elements(before_settings()), Elements(INDEX_HTML)
     expected = before.controls | {'router-guide-profile', 'switch-guide-profile', 'router-guide-mode'}
     if sys.platform == 'linux':
-        expected.add('ubuntu-update-open')
+        expected.update({'desktop-update-open', 'ubuntu-update-open'})
+        assert '<summary>Ubuntu maintenance</summary>' not in INDEX_HTML
+        assert INDEX_HTML.index('id="desktop-update-open"') < INDEX_HTML.index('id="ubuntu-update-open"')
     if sys.platform == 'darwin':
         from megalodon.dashboard_macos import BREW_COMMANDS, GUIDANCE
 
