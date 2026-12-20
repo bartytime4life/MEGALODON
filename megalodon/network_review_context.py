@@ -36,6 +36,7 @@ CONTEXT = {
     'PROTOCOL_SHIFT': 'A TCP-to-UDP shift can reflect QUIC use; transport metadata alone cannot identify the application or establish the cause (RFC 9000).',
     'SERVICE_SHIFT': 'A sensor service label is an observation, not proof of an application. QUIC is a secure UDP-based transport (RFC 9000).',
     'VOLUME_SPIKE': 'This comparison counts the records one sensor reported for a device in a completed hour against its learned finding-free hours. A record is a packet, flow or compacted packet count, not bytes, and does not reveal content or application (RFC 9293).',
+    'VOLUME_DROP': 'This comparison forecasts the records one sensor should report for a device in this hour of the day from its learned finding-free week (additive Holt-Winters, 24-hour season). An hour with no records at all is not compared. A record is a packet, flow or compacted packet count, not bytes (RFC 9293; Winters, Management Science 1960).',
 }
 
 

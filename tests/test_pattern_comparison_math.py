@@ -1,12 +1,13 @@
 """Exact share boundaries and source-qualified history selection."""
 from copy import deepcopy
 from fractions import Fraction
+import math
 from random import Random
 
 import pytest
 
 from megalodon.evidence_storage import utc
-from megalodon.security_patterns import analyze_hour, inventory_hour
+from megalodon.security_patterns import analyze_hour, holt_winters_forecast, inventory_hour
 
 START = 1_792_080_000
 SEGMENT = 'a' * 32
@@ -301,3 +302,52 @@ def test_a_new_port_in_a_device_with_ordinary_port_turnover_is_left_out_with_a_g
     found, gaps = new_ports(2)
     assert found == []
     assert any(gap.startswith('1 new destination ports were left out') for gap in gaps)
+
+
+def daily_week(level=lambda hour: 300, hours=168):
+    """A learned week whose hourly record count follows `level(hour of day)` with small seeded noise."""
+    template = history(50, 100)[0]
+    random = Random(20261220)
+    learned = []
+    for n in range(1, hours + 1):
+        begin = START - n * 3600
+        sample = dict(deepcopy(template), start=begin, end=begin + 3600)
+        sample['count'] = max(1, round(level((begin // 3600) % 24) + random.gauss(0, 10)))
+        learned.append(sample)
+    return learned
+
+
+def drops(current_total, learned):
+    _, checks, _ = analyze_hour(compact_rows(current_total // 2, current_total), START, START + 3600, learned)
+    return [c for c in checks if c['rule'] == 'VOLUME_DROP']
+
+
+def peak_at_this_hour(hour):
+    return 200 + 150 * math.cos(2 * math.pi * (hour - (START // 3600) % 24) / 24)
+
+
+def test_holt_winters_forecasts_the_hour_of_day():
+    learned = {p['start']: p['count'] for p in daily_week(peak_at_this_hour)}
+    expected, scale, residuals = holt_winters_forecast(learned, START)
+    assert abs(expected - 350) < 25 and 5 < scale < 25 and residuals == 144
+    flat = {START - 3600 * n: 100 for n in range(1, 169)}
+    assert holt_winters_forecast(flat, START) == (pytest.approx(100), 1.0, 144)
+    assert holt_winters_forecast({START - 3600 * n: 100 for n in range(1, 40)}, START) is None, "under two days"
+
+
+def test_a_quiet_hour_at_the_busy_time_of_day_is_a_drop():
+    learned = daily_week(peak_at_this_hour)
+    found = drops(40, learned)
+    assert len(found) == 1
+    facts = found[0]['facts']
+    assert facts['observations'] == 40 and abs(facts['seasonal_forecast'] - 350) < 25
+    assert facts['eligible_hours'] == 168 and facts['forecast_residuals'] == 144
+    # The same count at the quiet time of day is ordinary.
+    assert drops(40, daily_week(lambda hour: 200 - 150 * math.cos(
+        2 * math.pi * (hour - (START // 3600) % 24) / 24))) == []
+    assert drops(250, learned) == [], "a dip within the residual scale and above a third of the forecast"
+
+
+def test_a_drop_needs_three_learned_days_and_a_forecast_worth_comparing():
+    assert drops(40, daily_week(peak_at_this_hour, hours=71)) == []
+    assert drops(5, daily_week(lambda hour: 20)) == [], "forecast below 30 records"

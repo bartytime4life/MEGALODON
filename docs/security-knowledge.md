@@ -516,6 +516,20 @@ records are never learned, so a busy hour after many quiet ones is compared only
 with the busy hours that were learned. It counts records, not bytes, and does
 not model time of day.
 
+`VOLUME_DROP` does model time of day, since December 20, 2026. It runs an
+additive Holt–Winters forecast ([Winters, 1960](https://doi.org/10.1287/mnsc.6.3.324))
+over the group's learned week of hours, with a 24-hour season and fixed
+smoothing (level 0.2, trend 0.01, season 0.3). The model is not fitted, so the
+same history always gives the same forecast. Hours with no learned sample take
+the forecast and do not update the model. The residual scale is 1.4826 × the
+median absolute one-step error over the hours after the first day, and never
+less than one record. An hour is a drop when it is more than 4 scales below the
+forecast and at most a third of it. It needs 72 learned hours, a forecast of at
+least 30 records, at least 48 residuals and two learned samples at the same
+hour of the day. A device that sends nothing at all has no group that hour, so
+complete silence is not compared. A drop can mean a lost capture, a stopped
+service or a switched-off device, and also a holiday or a finished download.
+
 Each hourly pass partitions retained baselines once by address, interface,
 sensor and measurement. History-key selection becomes `O(H + G)` rather than
 `O(H × G)`, for `H` historical rows and `G` current groups. Distribution
