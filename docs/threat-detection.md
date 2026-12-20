@@ -14,7 +14,7 @@ adds the five detections a defender most often expects from a network sensor:
 | `DATA_EXFILTRATION` | an internal host sends ≥ 100 MiB of reported bytes to **one public address** within 300 s | HIGH | destination | T1041, T1048 |
 | `SLOW_EXFILTRATION` | an internal host's upload to **one public address** stays above 128 KiB/s until 512 MiB of excess adds up, at any pace (CUSUM) | MEDIUM | destination | T1041, T1048 |
 | `BEACONING` | 9 consecutive connection starts (8 intervals) from an internal host to one public `address:port` at a near-constant interval (≤ 10 % deviation from the median, 5 s – 3600 s) | MEDIUM | destination | T1071, T1573 |
-| `LATERAL_NEW_EDGE` | after 24 hours of learning, an internal host starts its first connection to another internal host on a remote-administration port (SSH, RPC, SMB, RDP, VNC, WinRM) | MEDIUM (LOW from a host that already made admin connections) | source | T1021 |
+| `LATERAL_NEW_EDGE` | after 24 hours of learning, an internal host starts its first connection to another internal host on a remote-administration port (SSH, RPC, SMB, RDP, VNC, WinRM) | MEDIUM (LOW from a host that already made admin connections, unless it made 30 or more and rarely reaches a new peer) | source | T1021 |
 | `DECOY_TOUCH` | anything contacts a configured **decoy port** or **unassigned decoy address** | CRITICAL | source | T1046, T1018 |
 | `IOC_MATCH` | the source or destination matches an operator-supplied **local watchlist** indicator (an address, or with `dns_names` a looked-up domain) | HIGH (configurable) | matched address, or the querying host | T1071 |
 | `DGA_DOMAIN` | *(opt-in `dns_names`)* a looked-up domain has two or more machine-generated spelling signals | MEDIUM | querying host | T1568.002 |
@@ -564,8 +564,18 @@ already made admin connections (a jump box, an administrator's laptop) gets
 LOW instead of MEDIUM, because a new peer for it is less surprising than a
 host that never made one.
 
+Since December 20, 2026, that LOW is also checked with a Good–Turing estimate.
+The detector counts each pair's connection starts. A source's chance that its
+next admin start goes to a peer it never used is about `N1 / n`: the pairs it
+started exactly once, over all its starts. When a source has made at least 30
+admin starts and that chance is below 5%, it rarely reaches a new peer. A
+backup box that only ever talks to one server is one example. A new peer from
+such a source stays MEDIUM, and the message says so. The evidence carries
+`source_admin_starts`, `source_pairs_started_once` and `new_peer_chance`.
+A jump box that keeps reaching new hosts stays LOW.
+
 When the service starts, it relearns these pairs from the audit store: the
-newest connection start of each internal admin-port pair in the last
+newest connection start and the start count of each internal admin-port pair in the last
 `lateral_history_days` (30) of stored events, up to `max_tracked_keys` pairs.
 The learning clock restarts at the oldest stored event in that span, so a
 restart after the first day does not open a new 24-hour learning period.
