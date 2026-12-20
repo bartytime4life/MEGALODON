@@ -798,6 +798,9 @@ def test_root_install_is_refused(monkeypatch, source):
 
 def test_release_creation_uses_private_venv_and_installed_import(layout, source, monkeypatch):
     local_install._prepare_directories(layout)
+    (source / "MANIFEST.in").write_text("recursive-include docs *")
+    (source / "LICENSES").mkdir()
+    (source / "LICENSES/CC0-1.0.txt").write_bytes(b"fixture license")
     stale=source/'build/lib/megalodon/deleted_module.py'
     stale.parent.mkdir(parents=True);stale.write_text('obsolete build artifact')
     calls = []
@@ -816,6 +819,8 @@ def test_release_creation_uses_private_venv_and_installed_import(layout, source,
                     package_sha256=package_digest(source/'megalodon'))), ""
             )
         clean=Path(command[-1].removesuffix('[geo,knowledge]'))
+        assert not (clean / "MANIFEST.in").exists()
+        assert (clean / "LICENSES/CC0-1.0.txt").read_bytes() == b"fixture license"
         assert clean!=source and not (clean/'build').exists()
         assert (clean/'megalodon/__init__.py').read_bytes()==(source/'megalodon/__init__.py').read_bytes()
         return subprocess.CompletedProcess(command, 0, "", "")

@@ -443,10 +443,6 @@ def apt_locations(settings):
     return out
 
 
-def _true(value):
-    return str(value).strip().lower() in ('1', 'yes', 'true', 'on', 'enable')
-
-
 def _false(value):
     return str(value).strip().lower() in ('0', 'no', 'false', 'off', 'disable')
 
