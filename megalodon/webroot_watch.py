@@ -64,10 +64,18 @@ INERT_SUFFIXES = {'.jpg', '.jpeg', '.png', '.gif', '.ico', '.bmp', '.webp', '.sv
                   '.woff', '.woff2', '.ttf', '.mp4', '.mp3', '.json', '.xml', '.csv', '.log'}
 UPLOAD_FOLDERS = {'upload', 'uploads', 'images', 'image', 'img', 'media', 'files', 'tmp', 'temp', 'cache',
                   'attachments', 'avatars', 'static', 'assets'}
+# Browser JavaScript is served, not run, so a `.js` file is recorded only when it is Node.js server code that can
+# run commands or code: it names child_process or vm, or feeds request input to a command or eval.
+NODE_SUFFIXES = {'.js', '.mjs', '.cjs'}
+_NODE_SERVER = re.compile(rb'child_process|[\'"](?:node:)?vm[\'"]|\b(?:req|request)\s*\.\s*(?:query|body|params)\b')
 _CODE_OPENERS = re.compile(rb'<\?php|<\?=|<%@|<%=|<%\s|<script[^>]+runat\s*=\s*["\']?server', re.I)
 SKIP_FOLDERS = {'.git', 'node_modules', '.svn', '.hg'}
 
 _REQUEST = r'\$_(?:GET|POST|REQUEST|COOKIE|SERVER|FILES)\b'
+_PY_REQUEST = (r'(?:\brequest\s*\.\s*(?:args|form|values|cookies|headers|data|json|files|get_json|GET|POST|COOKIES'
+               r'|META|body|query_params)\b|\bcgi\s*\.\s*FieldStorage\b|\bform\s*\.\s*getvalue\b'
+               r'|\bos\s*\.\s*environ\s*\[\s*[\'"]QUERY_STRING)')
+_NODE_REQUEST = r'\b(?:req|request|ctx(?:\s*\.\s*request)?)\s*\.\s*(?:query|body|params|headers|cookies)\b'
 _DECODE = r'(?:base64_decode|gzinflate|gzuncompress|gzdecode|str_rot13|hex2bin|convert_uudecode)'
 INDICATORS = (
     ('a command or eval call fed straight from request input', re.compile(
@@ -82,8 +90,27 @@ INDICATORS = (
     ('a Java command run from a request parameter', re.compile(
         r'Runtime\s*\.\s*getRuntime\s*\(\s*\)\s*\.\s*exec\s*\(\s*request\s*\.\s*getParameter', re.I)),
     ('an ASP eval or process start fed from the request', re.compile(
-        r'\b(?:eval|execute)\s*\(\s*Request\b|Process\s*\.\s*Start\s*\([^)]{0,160}Request\b', re.I)),
-)
+        r'(?<![.\w])(?:eval|execute)\s*\(\s*Request\b|Process\s*\.\s*Start\s*\([^)]{0,160}Request\b', re.I)),
+) + tuple((label, re.compile(pattern)) for label, pattern in (
+    # Python: Flask, Django and CGI request input reaching exec, eval, os.system or subprocess on one line.
+    ('a Python command or eval fed from request input',
+     r'(?:(?<![.\w])(?:eval|exec|compile)|\bos\s*\.\s*(?:system|popen|exec[lv]p?e?)|\bpty\s*\.\s*spawn'
+     r'|\bsubprocess\s*\.\s*(?:call|run|Popen|check_output|check_call|getoutput|getstatusoutput))\s*\('
+     r'[^\n]{0,160}?' + _PY_REQUEST),
+    ('Python exec of decoded or decompressed text',
+     r'(?<![.\w])(?:exec|eval)\s*\(\s*(?:[\w.]+\s*\(\s*){0,3}'
+     r'(?:base64\s*\.\s*(?:b64|b32|b16|b85|a85|urlsafe_b64)decode|zlib\s*\.\s*decompress|marshal\s*\.\s*loads'
+     r'|codecs\s*\.\s*decode|bytes\s*\.\s*fromhex)\s*\('),
+    # Node.js: Express and Koa request input reaching child_process, eval, Function or vm in one statement.
+    ('a Node.js command or eval fed from request input',
+     r'(?:(?<![.\w$])(?:exec|execSync|spawn|spawnSync|execFile|execFileSync|eval)'
+     r'|\b(?:child_process|childProcess|cp)[\'"]?\s*\)?\s*\.\s*(?:exec|execSync|spawn|spawnSync|execFile|execFileSync)'
+     r'|\bnew\s+Function|\bvm\s*\.\s*run(?:InNewContext|InThisContext|InContext)|\bvm\s*\.\s*Script)\s*\('
+     r'[^;\n]{0,160}?' + _NODE_REQUEST),
+    ('Node.js eval of decoded text',
+     r'(?:(?<![.\w$])eval|\bnew\s+Function|\bvm\s*\.\s*run(?:InNewContext|InThisContext|InContext))\s*\(\s*'
+     r'(?:Buffer\s*\.\s*from\s*\([^;\n]{0,4096}?[\'"](?:base64|hex)[\'"]|atob\s*\(|unescape\s*\()'),
+))
 
 RULES = {
     'CODE_IN_NON_SCRIPT_FILE': ('CRITICAL', 'Server-side code inside a file that should only be served, such as an '
@@ -143,6 +170,8 @@ def _classify(path, head):
         return 'script'
     if _CODE_OPENERS.search(head):
         return 'hidden' if suffix in INERT_SUFFIXES else 'script'
+    if suffix in NODE_SUFFIXES and _NODE_SERVER.search(head):
+        return 'script'
     return None
 
 

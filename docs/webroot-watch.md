@@ -87,6 +87,13 @@ in an image's metadata near its start, or added to its end
 middle of a large file is not looked for. `.git`, `node_modules` and other
 version-control folders are skipped.
 
+A `.js`, `.mjs` or `.cjs` file is recorded as a script only when it is
+Node.js server code that can run commands or code: its first or last 4 KiB
+name `child_process` or `vm`, or read `req.query`, `req.body` or
+`req.params`. Browser JavaScript is only served, so it is not recorded. An
+Express app already under a web root is therefore reported once as new
+scripts after this check is updated; `accept` records them.
+
 The per-folder settings files `.htaccess` (Apache) and `.user.ini` (PHP
 under CGI and FastCGI, such as PHP-FPM) are recorded as scripts too. They
 decide what runs:
@@ -105,7 +112,20 @@ A new one in an upload folder is reported as `SCRIPT_IN_UPLOAD_FOLDER`.
 * `preg_replace` with the code-running `/e` flag;
 * `create_function` or backticks built from request input;
 * Java `Runtime.getRuntime().exec(request.getParameter(...))`;
-* ASP `eval(Request...)`, `Execute(Request...)` or `Process.Start(...Request...)`.
+* ASP `eval(Request...)`, `Execute(Request...)` or `Process.Start(...Request...)`
+  (a bare call: `cursor.execute(request...)` is a method, not ASP);
+* Python `exec`, `eval`, `os.system`, `os.popen`, `pty.spawn` or `subprocess`
+  fed on the same line from Flask, Django or CGI request input
+  (`request.args`, `request.form`, `request.GET`, `cgi.FieldStorage`...);
+* Python `exec` or `eval` of `base64`, `zlib`, `marshal` or `codecs` output;
+* Node.js `child_process` calls (`exec`, `execSync`, `spawn`...), `eval`,
+  `new Function` or `vm.run...` fed in the same statement from Express or Koa
+  request input (`req.query`, `req.body`, `req.params`, `ctx.request.body`...);
+* Node.js `eval`, `new Function` or `vm.run...` of `Buffer.from(..., 'base64')`,
+  `atob` or `unescape` output.
+
+The Python and Node.js shapes follow the code-running places that ARTEX's
+source review looks for; only the behaviour was taken, not its code.
 
 These are looked for in each new, changed or baselined file, in its first
 2 MiB. A longer file records how many bytes were not searched
