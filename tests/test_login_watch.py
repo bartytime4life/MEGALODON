@@ -662,3 +662,54 @@ def test_a_rotated_auth_log_changed_after_the_last_check_is_a_gap(paths, tmp_pat
     old = datetime(2000, 1, 1, tzinfo=timezone.utc).timestamp()
     os.utime(rotated, (old, old))
     assert lw.check(paths["manifest"], cursor=paths["cursor"])["gaps"] == []
+
+
+def _gt_login(user, source, hour=10, day=0):
+    return dict(kind="login", user=user, source=source, method="publickey",
+                when=datetime(2030, 1, 1 + day, hour, tzinfo=timezone.utc))
+
+
+def _gt_learned(*sources):
+    baseline = lw._empty()
+    for n, source in enumerate(sources):
+        lw.record(baseline, _gt_login("alice", source, day=n % 20))
+    return baseline
+
+
+def _gt_new_source(baseline, source="8.8.200.7"):
+    return [f for f in lw.judge(baseline, _gt_login("alice", source)) if f["rule_id"] == "LOGIN_NEW_SOURCE"]
+
+
+def test_an_account_that_stays_on_a_few_networks_keeps_a_new_network_high():
+    # 40 remote logins from two networks: no network seen once, so a new one is surprising.
+    baseline = _gt_learned(*(["8.8.1.7"] * 20 + ["8.8.2.7"] * 20))
+    assert baseline["users"]["alice"]["network_logins"] == {lw._network("8.8.1.7"): 20, lw._network("8.8.2.7"): 20}
+    [finding] = _gt_new_source(baseline)
+    assert finding["severity"] == "HIGH"
+    assert finding["evidence"]["remote_logins"] == 40 and finding["evidence"]["new_network_chance"] == 0.0
+
+
+def test_a_roaming_account_gets_a_new_network_at_medium():
+    # 30 logins, 10 of them from networks seen once (a phone on mobile data): Good-Turing 10/30.
+    baseline = _gt_learned(*(["8.8.1.7"] * 20 + [f"8.8.{100 + n}.7" for n in range(10)]))
+    [finding] = _gt_new_source(baseline)
+    assert finding["severity"] == "MEDIUM" and finding["evidence"]["new_network_chance"] == pytest.approx(0.3333)
+    assert "often logs in from new networks" in finding["detail"]
+
+
+def test_too_few_or_uncounted_logins_keep_the_old_rule():
+    few = _gt_learned(*([f"8.8.{100 + n}.7" for n in range(10)]))
+    [finding] = _gt_new_source(few)
+    assert finding["severity"] == "HIGH" and "new_network_chance" not in finding["evidence"]
+    old = _gt_learned(*(["8.8.1.7"] * 20 + [f"8.8.{100 + n}.7" for n in range(10)]))
+    old["users"]["alice"]["networks"].append(lw._network("8.8.250.7"))     # learned before counts were kept
+    [finding] = _gt_new_source(old)
+    assert finding["severity"] == "HIGH" and "new_network_chance" not in finding["evidence"]
+
+
+def test_a_damaged_network_count_makes_the_profile_unreadable():
+    entry = _gt_learned("8.8.1.7")["users"]["alice"]
+    assert lw._kept(entry)
+    for bad in ({"x": 0}, {"x": "1"}, ["x"], {"x": True}):
+        assert not lw._kept(dict(entry, network_logins=bad))
+    assert lw._kept({k: v for k, v in entry.items() if k != "network_logins"}), "a profile from before counts"

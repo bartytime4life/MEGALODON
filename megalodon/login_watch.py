@@ -47,6 +47,12 @@ MIN_LOGINS_FOR_HOURS = 20
 # A login is unusual when the kernel finds less than HOUR_SUPPORT logins' worth of weight around it.
 HOUR_KAPPA = math.log(4) / (1 - math.cos(2 * math.pi / 24))
 HOUR_SUPPORT = 1.0
+# LOGIN_NEW_SOURCE and Good-Turing: an account's chance that its next remote login comes from a network it never used
+# is about N1 / n, its networks seen in exactly one login over all its counted remote logins. An account that has
+# logged in remotely this many times and still reaches a new network more often than ROAMING_MASS roams (a laptop, a
+# phone on mobile data), so its new network is MEDIUM; one that stays on a few networks keeps HIGH.
+ROAMING_MIN_LOGINS = 30
+ROAMING_MASS = 0.05
 _HOUR_STEPS = 12  # each counted hour is spread over twelve five-minute points
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 # The programs that refuse a login, wherever the system keeps them: /usr/sbin/nologin on Debian, /sbin/nologin on
@@ -338,7 +344,13 @@ def _kept(entry):
     return (type(entry) is dict and all(_strings(entry.get(key)) for key in ('networks', 'methods', 'keys'))
             and type(entry.get('hours')) is list and len(entry['hours']) == 24
             and all(type(count) is int for count in entry['hours'])
-            and type(entry.get('logins')) is int and type(entry.get('remote', False)) is bool)
+            and type(entry.get('logins')) is int and type(entry.get('remote', False)) is bool
+            and _counts(entry.get('network_logins', {})))
+
+
+def _counts(value):
+    return (type(value) is dict and len(value) <= MAX_PER_USER
+            and all(type(k) is str and type(n) is int and n >= 1 for k, n in value.items()))
 
 
 def _empty():
@@ -359,7 +371,11 @@ def record(baseline, event):
         entry = users.setdefault(event['user'], dict(networks=[], methods=[], keys=[], hours=[0] * 24, logins=0,
                                                      remote=False))
         if event.get('source') and _scope(event['source']) != 'local':
-            _add(entry['networks'], _network(event['source']))
+            network = _network(event['source'])
+            _add(entry['networks'], network)
+            counts = entry.setdefault('network_logins', {})
+            if network in counts or len(counts) < MAX_PER_USER:
+                counts[network] = counts.get(network, 0) + 1
             entry['remote'] = True
         _add(entry['methods'], event.get('method'))
         _add(entry['keys'], event.get('key'))
@@ -522,6 +538,16 @@ def _nearest_hour(hours, moment):
     return min(counted, key=lambda hour: (min((at - hour - 0.5) % 24, (hour + 0.5 - at) % 24), hour))
 
 
+def new_network_chance(entry):
+    """(Good-Turing chance of a never-used network, counted remote logins), or None while fewer than
+    ROAMING_MIN_LOGINS are counted or a learned network has no count (learned before counts were kept)."""
+    counts = entry.get('network_logins') or {}
+    logins = sum(counts.values())
+    if logins < ROAMING_MIN_LOGINS or any(network not in counts for network in entry['networks']):
+        return None
+    return sum(1 for n in counts.values() if n == 1) / logins, logins
+
+
 def judge(baseline, event):
     """Findings for one event against the baseline (the event is then learned, so it is reported once)."""
     found, user = [], event['user']
@@ -545,8 +571,16 @@ def judge(baseline, event):
         if remote and user == 'root' and not entry.get('remote'):
             found.append(_finding('LOGIN_ROOT_REMOTE', event, f'root logged in from {source}'))
         elif remote and _network(source) not in entry['networks']:
-            found.append(_finding('LOGIN_NEW_SOURCE', event, f'{user} logged in from {source}, a network it has '
-                                                             'never used'))
+            finding = _finding('LOGIN_NEW_SOURCE', event, f'{user} logged in from {source}, a network it has '
+                                                          'never used')
+            roaming = new_network_chance(entry)
+            if roaming is not None:
+                chance, logins = roaming
+                finding['evidence'].update(remote_logins=logins, new_network_chance=round(chance, 4))
+                if chance >= ROAMING_MASS and finding['severity'] == 'HIGH':
+                    finding['severity'] = 'MEDIUM'
+                    finding['detail'] += f'; it often logs in from new networks ({chance:.0%} of {logins} logins)'
+            found.append(finding)
         if event.get('key') and event['key'] not in entry['keys']:
             found.append(_finding('LOGIN_NEW_KEY', event, f'{user} logged in with a new SSH key {event["key"]}'))
         elif event.get('method') and entry['methods'] and event['method'] not in entry['methods']:
