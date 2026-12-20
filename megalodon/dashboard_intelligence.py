@@ -107,6 +107,13 @@ INTEL_HTML = '''
   <p id="ki-usn-epss-coverage" role="status"></p>
   <p>Show each notice’s CVE records from the CVE Program: CISA’s SSVC decision points (exploitation none, proof of concept or active; automatable; technical impact), CVSS scores and weakness types. Records not kept yet are fetched once from the CVE list on GitHub through the fixed download worker, then kept on this computer (<code>megalodon cve lookup</code> does the same). A record describes a flaw, not this computer.</p>
   <p id="ki-usn-cve-coverage" role="status"></p>
+  <div id="ki-usn-index" hidden>
+   <strong>CVE cross-reference</strong>
+   <p id="ki-usn-counts"></p>
+   <label>Exact CVE ID <select id="ki-usn-exact" disabled></select></label>
+   <p id="ki-usn-trace" role="status"></p>
+   <small>Shared IDs appear in multiple notices. Repetition does not establish local exposure. Selecting an ID makes no request.</small>
+  </div>
   <label>Filter by notice, CVE, release, package or version <input type="search" id="ki-usn-filter" maxlength="120" disabled></label>
   <p role="status" id="ki-usn-status">No file selected.</p><div id="ki-usn-list"></div>
  </div>
@@ -153,6 +160,12 @@ KNOWLEDGE_CSS = NEWS_CSS + '''
 #ki-directory input[type=checkbox]{min-width:0;width:1.1rem;height:1.1rem;flex:none;vertical-align:middle}
 #ki-directory input[type=search]{max-width:100%;min-width:0}
 #ki-usn-filter{display:block;width:min(100%,32rem);margin-top:.5rem}
+#ki-usn-index{margin:1rem 0;padding:1rem;background:#0d2530;border:1px solid #375661;border-radius:10px}
+#ki-usn-index strong{color:#86e4cf}
+#ki-usn-index p{margin:.55rem 0;font-variant-numeric:tabular-nums}
+#ki-usn-exact{display:block;margin-top:.4rem;width:min(100%,25rem);min-height:44px}
+#ki-usn-trace:not(:empty){padding-left:.75rem;border-left:3px solid #86e4cf;line-height:1.6}
+#ki-usn-index small{display:block;color:#b3cad4}
 #ki-usn-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));gap:1rem;overflow-wrap:anywhere}
 #ki-usn-list article{padding:1rem;border:1px solid #375661;border-radius:10px;background:#0d2530}
 #ki-usn-list strong{display:block;color:#86e4cf;margin-top:.6rem}
@@ -228,6 +241,8 @@ KNOWLEDGE_JS = r'''
  // Render a bounded selection of supplier claims. Never use URLs from the file.
  const usnFile=el('ki-usn-file'),usnList=el('ki-usn-list'),usnStatus=el('ki-usn-status');
  const usnFilter=el('ki-usn-filter');
+ const exactCve=el('ki-usn-exact'),noticeIndex=new Map();
+ let recordStates=null;
  const compare=el('ki-usn-compare'),coverage=el('ki-usn-coverage');
  let usnRevision=0,selection=[],kevRevision=0,epssRevision=0;
  const rankEpss=el('ki-usn-epss'),epssCoverage=el('ki-usn-epss-coverage');
@@ -252,6 +267,43 @@ KNOWLEDGE_JS = r'''
    if(lists.length===2&&lists[0].join()!==lists[1].join())return {issue:'Conflicting CVE lists'};
    return {ids:lists[0]};
  }
+ // Index each checked (notice, ID) pair once. Keep file order independent of EPSS ranking.
+ function indexNotices(){
+   noticeIndex.clear();
+   let references=0,empty=0,unverified=0;
+   for(const {id,day,refs} of selection){
+     if(!refs.ids){++unverified;continue;}
+     if(!refs.ids.length)++empty;
+     for(const code of refs.ids){
+       if(!noticeIndex.has(code))noticeIndex.set(code,[]);
+       noticeIndex.get(code).push(id+' ('+day+')');
+       ++references;
+     }
+   }
+   const entries=[...noticeIndex].sort(([a,x],[b,y])=>y.length-x.length||(a<b?-1:a>b?1:0));
+   const shared=entries.filter(([,rows])=>rows.length>1).length;
+   const count=(n,noun)=>n+' '+noun+(n===1?'':'s');
+   el('ki-usn-counts').textContent=selection.length?['Whole file',count(references,'reference'),
+     count(entries.length,'distinct ID'),count(shared,'shared ID'),count(empty,'empty list'),
+     count(unverified,'unverified list')].join(' · '):'';
+   const all=node('option','All notices');
+   all.value='';
+   exactCve.replaceChildren(all);
+   for(const [id,rows] of entries){
+     const option=node('option',id+' · '+count(rows.length,'notice'));
+     option.value=id;
+     exactCve.append(option);
+   }
+   exactCve.value='';
+   exactCve.disabled=!entries.length;
+   el('ki-usn-index').hidden=!selection.length;
+ }
+ function traceCve(){
+   const id=exactCve.value,rows=noticeIndex.get(id);
+   const state=recordStates===null?'Record not checked':recordStates.has(id)?'CVE record '+recordStates.get(id):'Record unavailable';
+   el('ki-usn-trace').textContent=rows?id+' · '+state+' · Whole file · '+rows.join(' · '):'';
+ }
+ exactCve.addEventListener('change',()=>{traceCve();renderNotices();});
  function referenceDetails(card,refs,prior){
    if(refs.issue){
      card.append(node('p',refs.issue+'. References unverified.'));
@@ -290,6 +342,8 @@ KNOWLEDGE_JS = r'''
  }
  function resetCve(){
    ++cveRevision;
+   recordStates=null;
+   traceCve();
    for(const item of selection)item.cve.textContent='';
    showCve.disabled=!selection.some(item=>item.refs.ids?.length);
    cveCoverage.textContent='';
@@ -423,14 +477,19 @@ KNOWLEDGE_JS = r'''
    (r.cwe===undefined||(Array.isArray(r.cwe)&&r.cwe.every(c=>typeof c==='string'&&/^CWE-[0-9]{1,6}$/.test(c))))&&
    (r.suppliers===undefined||(Array.isArray(r.suppliers)&&r.suppliers.every(s=>s&&typeof s.supplier==='string'&&
      SUPPLIER_STATUS.includes(s.status)&&(s.severity===null||s.severity===undefined||typeof s.severity==='string'))));
- async function readCve(ids,records){
+ async function readCve(ids,records,revision){
    let missing=[],busy=false;
    for(let at=0;at<ids.length;at+=50){
      const batch=ids.slice(at,at+50);
      const data=await request('/api/knowledge?view=cve&ids='+batch.join(','));
+     if(revision!==cveRevision)throw Error('Notice selection changed');
+     // A response must account for each requested ID exactly once, including on re-read.
+     const expected=new Set(batch);
      if(!Array.isArray(data.records)||!Array.isArray(data.missing)||data.records.length+data.missing.length!==batch.length||
-        !data.missing.every(id=>batch.includes(id)))throw Error('Invalid CVE answer');
-     for(const r of data.records){if(!validRecord(r)||!batch.includes(r.cve))throw Error('Invalid CVE record');records.set(r.cve,r);}
+        !data.missing.every(id=>expected.delete(id))||
+        !data.records.every(r=>validRecord(r)&&expected.delete(r.cve)))throw Error('Invalid CVE answer');
+     for(const id of data.missing)records.delete(id);
+     for(const r of data.records)records.set(r.cve,r);
      missing=missing.concat(data.missing);busy=busy||data.busy===true;
    }
    return {missing,busy};
@@ -442,13 +501,14 @@ KNOWLEDGE_JS = r'''
      item.cve.textContent=!item.refs.ids?.length?'':!rows.length?(fetching?'Fetching CVE records…':'No CVE record kept for this notice.'):
        'CVE records · '+rows.slice(0,3).map(cveLine).join(' | ');
    }
-   records.forEach(r=>{if(r.ssvc?.exploitation==='active')++exploited;});
+   records.forEach(r=>{if(r.state==='PUBLISHED'&&r.ssvc?.exploitation==='active')++exploited;});
    return 'CVE records for '+records.size+' of '+ids.length+' distinct CVE IDs · '+exploited+' marked exploited in the wild by CISA SSVC.';
  }
  showCve.addEventListener('click',async()=>{
    if(showCve.disabled||!selection.length)return;
+   resetCve();
    if(!knowledge){cveCoverage.textContent='Local library status is still loading. Try again in a moment.';return;}
-   const revision=++cveRevision;
+   const revision=cveRevision;
    showCve.disabled=true;
    const ids=[...new Set(selection.flatMap(item=>item.refs.ids||[]))];
    if(!ids.length||ids.length>500){
@@ -459,7 +519,7 @@ KNOWLEDGE_JS = r'''
    const attribution=' CVE records from the CVE Program (cve.org), CVE Program Terms of Use; SSVC from CISA. Local exposure unknown.';
    cveCoverage.textContent='Reading kept CVE records…';
    try{
-     let {missing}=await readCve(ids,records),asked=0;
+     let {missing}=await readCve(ids,records,revision),asked=0;
      // At most 200 downloads per click, 50 at a time; each round waits for the one background fetch to finish.
      // A batch refused because another tab's fetch is running is kept and asked for again once that fetch ends.
      let refusals=0;
@@ -475,7 +535,7 @@ KNOWLEDGE_JS = r'''
        for(let tries=0;tries<40&&state.busy;tries++){
          await wait(1500);
          if(revision!==cveRevision)return;
-         state=await readCve(batch,records);
+         state=await readCve(batch,records,revision);
        }
        if(state.busy)break;
        if(!accepted)missing=missing.filter(id=>!records.has(id));
@@ -483,8 +543,12 @@ KNOWLEDGE_JS = r'''
      if(revision!==cveRevision)return;
      const unread=ids.filter(id=>!records.has(id)).length;
      cveCoverage.textContent=renderCve(records,ids,false)+(unread?' '+unread+' have no record yet (unpublished, unreachable or past the 200 per click limit).':'')+attribution;
+     recordStates=new Map([...records].map(([id,r])=>[id,r.state]));
+     traceCve();
    }catch{
      if(revision!==cveRevision)return;
+     recordStates=new Map();
+     traceCve();
      for(const item of selection)item.cve.textContent='';
      cveCoverage.textContent='CVE records could not be read or verified. Try again, or run megalodon cve lookup on this computer.';
    }finally{
@@ -493,7 +557,7 @@ KNOWLEDGE_JS = r'''
  });
  function renderNotices(){
    const query=usnFilter.value.trim().toLowerCase();
-   const matches=selection.filter(item=>item.search.includes(query));
+   const matches=selection.filter(item=>(!exactCve.value||item.refs.ids?.includes(exactCve.value))&&item.search.includes(query));
    usnList.replaceChildren(...matches.map(item=>item.card));
    usnStatus.textContent='Notices in this file: '+selection.length+'. Showing '+matches.length+'. Ubuntu release · source package · published version. Local status unknown.';
  }
@@ -501,6 +565,7 @@ KNOWLEDGE_JS = r'''
  function resetNotices(){
    ++usnRevision;
    selection=[];
+   indexNotices();
    publisherTimeline?.ubuntu(selection);
    el('ki-usn-readiness').textContent='No notice preview.';
    resetComparison();
@@ -570,6 +635,7 @@ KNOWLEDGE_JS = r'''
        return {id,day,order,lines,refs,result,epss,cve,card,search:[id,...lines,...(refs.ids||[])].join('\n').toLowerCase()};
      });
      selection=cards;
+     indexNotices();
      publisherTimeline?.ubuntu(cards);
      resetComparison();
      resetEpss();
