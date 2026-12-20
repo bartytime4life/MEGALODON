@@ -482,6 +482,24 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    graph = sub.add_parser(
+        "exec-graph", help="learn which programs each program starts and report a new one where what it starts had "
+                           "settled (Good-Turing missing mass; Linux)")
+    graph_sub = graph.add_subparsers(dest="graph_command", required=True)
+    for name, text in (("check", "read the running processes, report new parent-child pairs whose parent's children "
+                                 "had settled, then learn them (exit 1 on findings)"),
+                       ("show", "list each learned parent with its counted starts, children and missing mass")):
+        command = graph_sub.add_parser(name, help=text)
+        command.add_argument("--model", type=Path,
+                             help="learned graph (default ~/.config/megalodon/exec-graph.json)")
+        if name == "check":
+            command.add_argument("--no-record", action="store_true", help="report only; do not learn this run")
+            command.add_argument("--from-log", nargs="?", type=Path, const=Path("~/.local/state/megalodon/commands.jsonl"),
+                                 metavar="LOG", help="read the starts the command log wrote since the last run "
+                                                     "instead of the running processes (default log "
+                                                     "~/.local/state/megalodon/commands.jsonl)")
+            command.add_argument("--root", type=Path, default=Path("/"), help=argparse.SUPPRESS)
+
     trust = sub.add_parser(
         "trust", help="baseline and check trusted root certificates, browser certificate databases and certificate "
                       "overrides")
@@ -734,6 +752,11 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--cert", action="append", type=Path, default=[],
                          help="also read this PEM or DER certificate (repeatable); its use is recorded as unknown")
     command.add_argument("--root", type=Path, default=Path("/"), help=argparse.SUPPRESS)
+    command = crypto_sub.add_parser(
+        "keys", help="test RSA public keys, certificates and keyrings for shared primes, close primes, small factors "
+                     "and the ROCA fingerprint (read-only; no private key is opened)")
+    command.add_argument("paths", nargs="+", type=Path, metavar="PATH",
+                         help="public key, authorized_keys, known_hosts, certificate or keyring file, or a folder")
 
     logins = sub.add_parser(
         "logins", help="learn who logs in from where, how and when, and report successful logins that do not fit")
@@ -2618,6 +2641,23 @@ def _hardening(args: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def _exec_graph(args: argparse.Namespace) -> int:
+    from . import exec_graph
+
+    model = args.model or Path(exec_graph.DEFAULT_MODEL).expanduser()
+    try:
+        if args.graph_command == "show":
+            result = exec_graph.show(model)
+        else:
+            result = exec_graph.check(model, root=str(args.root), record=not args.no_record,
+                                      log=args.from_log and args.from_log.expanduser())
+    except (exec_graph.GraphError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 1 if result.get("findings") else 0
+
+
 def _trust(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
@@ -3127,12 +3167,15 @@ def _crypto(args: argparse.Namespace) -> int:
     from . import crypto_inventory as ci
 
     try:
-        result = ci.inventory(root=str(args.root), certificates=[str(p) for p in args.cert])
+        if args.crypto_command == "keys":
+            result = ci.key_scan(args.paths)
+        else:
+            result = ci.inventory(root=str(args.root), certificates=[str(p) for p in args.cert])
     except (ci.InventoryError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
-    return 0
+    return 1 if result["findings"] else 0
 
 
 def _logins(args: argparse.Namespace) -> int:
@@ -4921,7 +4964,7 @@ def _require_known_homes(args: argparse.Namespace) -> None:
 # refuse before running. The macOS and Windows core evaluations do not use them.
 LINUX_ONLY_COMMANDS = frozenset({
     "ancestry", "commands", "credentials", "ebpf", "egress", "enforce",
-    "hardening", "listeners", "schedule",
+    "exec-graph", "hardening", "listeners", "schedule",
 })
 
 
@@ -5023,6 +5066,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _packages(args)
     elif args.command == "trust":
         code = _trust(args)
+    elif args.command == "exec-graph":
+        code = _exec_graph(args)
     elif args.command == "secrets":
         code = _secrets(args)
     elif args.command == "report":

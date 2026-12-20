@@ -282,6 +282,7 @@ or source basis.
 | [Listener watch: new listening ports and bind shells](listener-watch.md) | `docs/listener-watch.md` |
 | [Program integrity: trojaned programs and libraries](binary-integrity.md) | `docs/binary-integrity.md` |
 | [Process ancestry watch: web shells and exploited services](process-ancestry.md) | `docs/process-ancestry.md` |
+| [Exec graph: what each program starts, learned (Good-Turing)](exec-graph.md) | `docs/exec-graph.md` |
 | [Rootkit cross-checks: hidden processes, modules, ports and files](rootkit-check.md) | `docs/rootkit-check.md` |
 | [Device watch: new keyboards, network adapters and storage](device-watch.md) | `docs/device-watch.md` |
 | [Web-root watch: dropped scripts and web shells](webroot-watch.md) | `docs/webroot-watch.md` |

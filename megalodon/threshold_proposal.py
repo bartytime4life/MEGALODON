@@ -360,6 +360,37 @@ def _research_record(rule, tuning, held, result, rows, status, held_digest, comm
     }
 
 
+def mcnemar_exact(only_current_wrong: int, only_proposed_wrong: int) -> float:
+    """Two-sided exact McNemar p-value: the chance, if neither value were better, that the cases on which exactly
+    one value is wrong split at least this unevenly. Under that null each such case is a fair coin, so this is a
+    binomial test on the discordant pairs (McNemar 1947; the exact form avoids the chi-square approximation, which
+    is poor below about 25 discordant cases). Exact integers until the final division."""
+    n = only_current_wrong + only_proposed_wrong
+    if n == 0:
+        return 1.0
+    tail = sum(math.comb(n, k) for k in range(min(only_current_wrong, only_proposed_wrong) + 1))
+    return min(1.0, round(2 * tail / 2 ** n, 6))
+
+
+def _paired(rows):
+    """Compare both values case by case on the same held-out cases: a paired test, not two separate rates."""
+    current = set(rows["current"].get("cases_misclassified", ()))
+    proposed = set(rows["proposed"].get("cases_misclassified", ()))
+    fixed, broken = len(current - proposed), len(proposed - current)
+    p_value = mcnemar_exact(fixed, broken)
+    return {
+        "test": "McNemar exact (two-sided binomial on discordant cases)",
+        "only_current_wrong": fixed, "only_proposed_wrong": broken, "both_wrong": len(current & proposed),
+        "p_value": p_value,
+        # The smallest p-value this many discordant cases could ever give: below 0.05 needs at least 6.
+        "best_possible_p": mcnemar_exact(fixed + broken, 0),
+        "reading": ("no case differs: the two values cannot be told apart on this corpus" if fixed + broken == 0
+                    else "the difference could be chance at the 5% level" if p_value >= 0.05
+                    else "the proposed value is wrong on fewer cases than chance explains" if fixed > broken
+                    else "the proposed value is wrong on more cases than chance explains"),
+    }
+
+
 def _held_out(rule, result, corpus, bundled, source_commit, source_tree, *, tuning):
     if not source_commit or not source_tree:
         _fail("SOURCE_IDENTITY_REQUIRED")
@@ -399,8 +430,9 @@ def _held_out(rule, result, corpus, bundled, source_commit, source_tree, *, tuni
     status = "replayed_with_exclusions" if excluded else "replayed"
     if any(not any(row.get("matrix", {}).values()) for row in rows.values()):
         status = "insufficient_evidence"
+    paired = None if status == "insufficient_evidence" else _paired(rows)
     return {"corpus_id": _manifest["corpus_id"], "manifest_sha256": digest,
-            "status": status, **rows,
+            "status": status, **rows, "paired_comparison": paired,
             "research_record": _research_record(rule, tuning, _manifest, result, rows, status, digest,
                                                 source_commit, source_tree),
             "basis": "Both values replayed through the real detectors on the held-out corpus only, with the tuning "

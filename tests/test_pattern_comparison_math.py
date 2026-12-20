@@ -236,3 +236,39 @@ def test_a_spike_needs_24_learned_hours():
     few = [dict(deepcopy(base[0]), start=START - hour * 3600, end=START - (hour - 1) * 3600) for hour in range(1, 24)]
     _, checks, _ = analyze_hour(compact_rows(500, 1000), START, START + 3600, few)
     assert 'VOLUME_SPIKE' not in {check['rule'] for check in checks}
+
+
+def test_benjamini_hochberg_cutoff():
+    from megalodon.security_patterns import fdr_cutoff
+    assert fdr_cutoff([0.01, 0.04, 0.03, 0.5], 0.05) == 0.01       # limits .0125, .025, .0375, .05
+    assert fdr_cutoff([0.001, 0.008, 0.031, 0.039, 0.9], 0.05) == 0.039   # step-up: 0.031 > 0.03 is still kept
+    assert fdr_cutoff([0.2, 0.3], 0.05) == -1.0
+    assert fdr_cutoff([0.0005], 0.05) == 0.0005                     # one test: q itself
+
+
+def many_devices(shifted):
+    """120 devices whose share holds steady, plus `shifted`: {device: (tcp, total, prior_tcp, prior_total)}."""
+    current, previous = [], []
+    steady = [f'192.0.2.{n}' for n in range(1, 121 - len(shifted))]
+    for device in steady:
+        current += compact_rows(50, 100, device=device)
+        previous += history(50, 100, device=device)
+    for device, (tcp, total, prior_tcp, prior_total) in shifted.items():
+        current += compact_rows(tcp, total, device=device)
+        previous += history(prior_tcp, prior_total, device=device)
+    _, checks, gaps = analyze_hour(current, START, START + 3600, previous)
+    return [c['device'] for c in checks if c['rule'] == 'PROTOCOL_SHIFT'], gaps
+
+
+def test_a_borderline_shift_among_hundreds_of_share_tests_is_held_to_the_false_discovery_rate():
+    # 17 of 40 against a 20 % share passes its own score test (p ~ 0.0004), alone.
+    assert shifts(compact_rows(17, 40), history(20, 100))
+    # Among 120 devices (360 share tests) it does not: BH needs p <= 2 * 0.05 / 360 for its two labels.
+    kept, gaps = many_devices({'198.18.0.1': (17, 40, 20, 100)})
+    assert kept == [] and any('false discovery rate' in gap for gap in gaps)
+    # A strong shift (p ~ 4e-6) stays. It also lifts the borderline one, BH being step-up: with two real changes
+    # among 360 tests, the borderline p ~ 0.0004 is under 3 * 0.05 / 360.
+    kept, gaps = many_devices({'198.18.0.2': (45, 100, 25, 100)})
+    assert kept == ['198.18.0.2', '198.18.0.2'] and gaps == []
+    kept, _gaps = many_devices({'198.18.0.1': (17, 40, 20, 100), '198.18.0.2': (45, 100, 25, 100)})
+    assert sorted(set(kept)) == ['198.18.0.1', '198.18.0.2']
