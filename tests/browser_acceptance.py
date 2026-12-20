@@ -245,6 +245,41 @@ async def review_local_inventory(page) -> None:
     passed("keyboard release review discards stale preview on invalid selection")
 
 
+async def review_notice_timeline(page, width: int) -> None:
+    """Use only in-memory supplier files. Never activate the separate record lookup."""
+    from playwright.async_api import expect
+
+    code = "CVE-2026-1234"
+
+    def notice(number, day, version, reference):
+        package = {"is_source": True, "name": "example", "version": version}
+        return {"type": "USN", "is_hidden": False, "id": f"USN-{number}-1",
+                "published": f"2026-12-{day}T00:00:00Z", "cves_ids": [reference],
+                "release_packages": {"noble": [package]}}
+
+    picker = page.locator("#ki-usn-file")
+    exact = page.locator("#ki-usn-exact")
+    timeline = page.locator("#ki-usn-events")
+    notices = [notice(2, 17, "2.0", code), notice(1, 12, "1.0-" + "a" * 90, code),
+               notice(3, 10, "3.0", code + "5")]
+    await picker.set_input_files({"name": "notices.json", "mimeType": "application/json",
+                                  "buffer": json.dumps({"notices": notices}).encode()})
+    await expect(exact).to_be_enabled()
+    await exact.select_option(code)
+    entries = timeline.locator(":scope > li")
+    await expect(entries).to_have_count(2)
+    await expect(entries.first).to_contain_text("USN-1-1")
+    await expect(entries.last).to_contain_text("USN-2-1")
+    await entries.first.locator("summary").press("Enter")
+    await expect(entries.first.locator("ul")).to_be_visible()
+    await expect(entries.first.locator("ul")).to_contain_text("noble · example · 1.0-")
+    passed(f"exact CVE timeline orders notices and fits expanded versions at {width}px",
+           await timeline.evaluate("el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1"))
+    await page.locator("#ki-usn-clear").click()
+    await expect(timeline).to_be_empty()
+    await expect(exact).to_be_disabled()
+
+
 async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
     from playwright.async_api import expect
     origin = f"http://127.0.0.1:{port}"
@@ -797,6 +832,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
                         await expect(cards).to_have_count(1)
                         await only.uncheck()
                         await pin.uncheck()
+                        await review_notice_timeline(page, width)
                 # Focusing the final app must reveal it within the scroll rail;
                 # keyboard users must not lose it behind clipping or a mask.
                 apps_toggle = page.locator("#hz-apps-toggle")

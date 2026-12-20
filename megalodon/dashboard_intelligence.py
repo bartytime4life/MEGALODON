@@ -113,6 +113,11 @@ INTEL_HTML = '''
    <label>Exact CVE ID <select id="ki-usn-exact" disabled></select></label>
    <p id="ki-usn-trace" role="status"></p>
    <small>Shared IDs appear in multiple notices. Repetition does not establish local exposure. Selecting an ID makes no request.</small>
+   <div id="ki-usn-history" hidden>
+    <h3 id="ki-usn-history-title">Evidence timeline</h3>
+    <small>Oldest first by reported day. Package versions apply to the whole notice. Local installation and patch status are unknown.</small>
+    <ol id="ki-usn-events" aria-labelledby="ki-usn-history-title"></ol>
+   </div>
   </div>
   <label>Filter by notice, CVE, release, package or version <input type="search" id="ki-usn-filter" maxlength="120" disabled></label>
   <p role="status" id="ki-usn-status">No file selected.</p><div id="ki-usn-list"></div>
@@ -166,6 +171,17 @@ KNOWLEDGE_CSS = NEWS_CSS + '''
 #ki-usn-exact{display:block;margin-top:.4rem;width:min(100%,25rem);min-height:44px}
 #ki-usn-trace:not(:empty){padding-left:.75rem;border-left:3px solid #86e4cf;line-height:1.6}
 #ki-usn-index small{display:block;color:#b3cad4}
+#ki-usn-history h3{margin:1rem 0 .25rem}
+#ki-usn-events{list-style:none;margin:1rem 0 0 .4rem;padding:0 0 0 1.2rem;border-left:2px solid #426475}
+#ki-usn-events>li{--dot:#85cfff;position:relative;display:grid;grid-template-columns:7rem minmax(0,1fr);gap:.3rem .6rem;padding:.4rem 0 .65rem}
+#ki-usn-events>li::before{content:"";position:absolute;top:.8rem;left:calc(-1.2rem - 6px);width:10px;height:10px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 3px #0d2530}
+#ki-usn-events>li.notice{--dot:#86e4cf}
+#ki-usn-events>li.supplier{--dot:#ffcf91}
+#ki-usn-events>li.local{--dot:#cebaff}
+#ki-usn-events>li>span{color:var(--dot);font-variant-numeric:tabular-nums}
+#ki-usn-events details{grid-column:2;min-width:0;overflow-wrap:anywhere}
+#ki-usn-events summary{cursor:pointer;color:#bce5ff}
+@media(max-width:640px){#ki-usn-events>li{grid-template-columns:minmax(0,1fr)}#ki-usn-events details{grid-column:1}}
 #ki-usn-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));gap:1rem;overflow-wrap:anywhere}
 #ki-usn-list article{padding:1rem;border:1px solid #375661;border-radius:10px;background:#0d2530}
 #ki-usn-list strong{display:block;color:#86e4cf;margin-top:.6rem}
@@ -242,7 +258,7 @@ KNOWLEDGE_JS = r'''
  const usnFile=el('ki-usn-file'),usnList=el('ki-usn-list'),usnStatus=el('ki-usn-status');
  const usnFilter=el('ki-usn-filter');
  const exactCve=el('ki-usn-exact'),noticeIndex=new Map();
- let recordStates=null;
+ let recordHistory=null;
  const compare=el('ki-usn-compare'),coverage=el('ki-usn-coverage');
  let usnRevision=0,selection=[],kevRevision=0,epssRevision=0;
  const rankEpss=el('ki-usn-epss'),epssCoverage=el('ki-usn-epss-coverage');
@@ -271,12 +287,13 @@ KNOWLEDGE_JS = r'''
  function indexNotices(){
    noticeIndex.clear();
    let references=0,empty=0,unverified=0;
-   for(const {id,day,refs} of selection){
+   for(const row of selection){
+     const {refs}=row;
      if(!refs.ids){++unverified;continue;}
      if(!refs.ids.length)++empty;
      for(const code of refs.ids){
        if(!noticeIndex.has(code))noticeIndex.set(code,[]);
-       noticeIndex.get(code).push(id+' ('+day+')');
+       noticeIndex.get(code).push(row);
        ++references;
      }
    }
@@ -298,10 +315,65 @@ KNOWLEDGE_JS = r'''
    exactCve.disabled=!entries.length;
    el('ki-usn-index').hidden=!selection.length;
  }
+ function packageList(values){
+   const list=node('ul');
+   list.append(...values.map(value=>node('li',value)));
+   return list;
+ }
+ function reportedDay(stamp){
+   if(typeof stamp!=='string'||stamp.length>24||
+      !/^\d{4}-\d\d-\d\d(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,4})?Z?)?$/.test(stamp))return null;
+   const day=stamp.slice(0,10),date=new Date(day+'T00:00:00Z');
+   return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===day?day:null;
+ }
+ // Keep only bounded display fields from a complete lookup. No inferred dates.
+ function recordEvents(r){
+   const events=[];
+   function add(stamp,label,kind='record'){
+     const day=reportedDay(stamp);
+     if(day||kind==='supplier')events.push({day,label,kind});
+   }
+   if(r.state==='PUBLISHED'){
+     add(r.published,'CVE Program · Record published');
+     add(r.kev_date_added,'CISA · Added to KEV');
+     for(const s of r.suppliers||[])add(s.updated,s.supplier+' · Supplier product status · '+s.status,'supplier');
+   }
+   add(r.updated,'CVE Program · Record updated');
+   add(r.kept_at,'Local copy saved','local');
+   return {state:r.state,events};
+ }
  function traceCve(){
-   const id=exactCve.value,rows=noticeIndex.get(id);
-   const state=recordStates===null?'Record not checked':recordStates.has(id)?'CVE record '+recordStates.get(id):'Record unavailable';
-   el('ki-usn-trace').textContent=rows?id+' · '+state+' · Whole file · '+rows.join(' · '):'';
+   const id=exactCve.value,rows=noticeIndex.get(id),record=recordHistory?.get(id);
+   const state=recordHistory===null?'Record not checked':record?'CVE record '+record.state:'Record unavailable';
+   const list=el('ki-usn-events');
+   list.replaceChildren();
+   el('ki-usn-history').hidden=!rows;
+   el('ki-usn-trace').textContent=rows?id+' · '+state+' · Whole file · '+rows.map(r=>r.id+' ('+r.day+')').join(' · '):'';
+   if(!rows)return;
+   const events=[...(record?.events||[])];
+   for(const row of rows){
+     events.push({day:row.day,label:'Ubuntu · '+row.id,kind:'notice',lines:row.lines});
+     const prior=row.prior;
+     if(prior?.refs.ids?.includes(id)){
+       events.push({day:prior.day,label:'Ubuntu · '+row.id+' · Previous file',kind:'notice',lines:prior.lines});
+     }
+   }
+   events.sort((a,b)=>{
+     if(a.day===b.day)return 0;
+     if(!a.day)return 1;
+     if(!b.day)return -1;
+     return a.day<b.day?-1:1;
+   });
+   for(const {day,label,kind,lines} of events){
+     const item=node('li',undefined,kind);
+     item.append(node('span',day||'Date unknown'),node('b',label));
+     if(lines){
+       const details=node('details');
+       details.append(node('summary','Published versions ('+lines.length+')'),packageList(lines));
+       item.append(details);
+     }
+     list.append(item);
+   }
  }
  exactCve.addEventListener('change',()=>{traceCve();renderNotices();});
  function referenceDetails(card,refs,prior){
@@ -342,7 +414,7 @@ KNOWLEDGE_JS = r'''
  }
  function resetCve(){
    ++cveRevision;
-   recordStates=null;
+   recordHistory=null;
    traceCve();
    for(const item of selection)item.cve.textContent='';
    showCve.disabled=!selection.some(item=>item.refs.ids?.length);
@@ -464,7 +536,8 @@ KNOWLEDGE_JS = r'''
    if(r.state==='REJECTED')return r.cve+' · rejected by the CVE Program';
    const parts=[r.cve],v=r.ssvc;
    if(v)parts.push('SSVC exploitation '+(v.exploitation||'?')+', automatable '+(v.automatable||'?')+', impact '+(v.technical_impact||'?'));
-   if(r.kev_date_added)parts.push('KEV since '+r.kev_date_added);
+   const kevDay=reportedDay(r.kev_date_added);
+   if(kevDay)parts.push('KEV since '+kevDay);
    const top=(r.cvss||[]).slice().sort((a,b)=>b.score-a.score)[0];
    if(top)parts.push('CVSS '+top.version+' '+top.score.toFixed(1)+(top.severity?' '+top.severity:''));
    if(r.cwe?.length)parts.push(r.cwe.slice(0,2).join(', '));
@@ -475,7 +548,9 @@ KNOWLEDGE_JS = r'''
    (r.ssvc===null||r.ssvc===undefined||typeof r.ssvc==='object')&&(r.cvss===undefined||Array.isArray(r.cvss))&&
    (r.cvss||[]).every(c=>typeof c?.score==='number'&&c.score>=0&&c.score<=10&&typeof c.version==='string')&&
    (r.cwe===undefined||(Array.isArray(r.cwe)&&r.cwe.every(c=>typeof c==='string'&&/^CWE-[0-9]{1,6}$/.test(c))))&&
-   (r.suppliers===undefined||(Array.isArray(r.suppliers)&&r.suppliers.every(s=>s&&typeof s.supplier==='string'&&
+   (r.suppliers===undefined||(Array.isArray(r.suppliers)&&r.suppliers.length<=8&&r.suppliers.every(s=>s&&
+     typeof s.supplier==='string'&&s.supplier.length<=80&&s.supplier.trim()&&[...s.supplier].length<=40&&
+     !/[\p{C}\p{Zl}\p{Zp}]/u.test(s.supplier)&&
      SUPPLIER_STATUS.includes(s.status)&&(s.severity===null||s.severity===undefined||typeof s.severity==='string'))));
  async function readCve(ids,records,revision){
    let missing=[],busy=false;
@@ -543,11 +618,11 @@ KNOWLEDGE_JS = r'''
      if(revision!==cveRevision)return;
      const unread=ids.filter(id=>!records.has(id)).length;
      cveCoverage.textContent=renderCve(records,ids,false)+(unread?' '+unread+' have no record yet (unpublished, unreachable or past the 200 per click limit).':'')+attribution;
-     recordStates=new Map([...records].map(([id,r])=>[id,r.state]));
+     recordHistory=new Map([...records].map(([id,r])=>[id,recordEvents(r)]));
      traceCve();
    }catch{
      if(revision!==cveRevision)return;
-     recordStates=new Map();
+     recordHistory=new Map();
      traceCve();
      for(const item of selection)item.cve.textContent='';
      cveCoverage.textContent='CVE records could not be read or verified. Try again, or run megalodon cve lookup on this computer.';
@@ -579,7 +654,7 @@ KNOWLEDGE_JS = r'''
  el('ki-usn-clear').addEventListener('click',()=>{usnFile.value='';resetNotices();});
  usnFile.addEventListener('change',async()=>{
    // Carry only normalized rows, never a chain of prior cards or raw files.
-   const previous=new Map(selection.map(({id,lines,refs})=>[id,{lines,refs}]));
+   const previous=new Map(selection.map(({id,day,lines,refs})=>[id,{day,lines,refs}]));
    resetNotices();
    const revision=usnRevision,file=usnFile.files?.[0];
    if(!file)return;
@@ -621,18 +696,14 @@ KNOWLEDGE_JS = r'''
        const refs=noticeReferences(cves_ids,cves),result=node('p','','ki-kev-result'),epss=node('p','','ki-epss-result'),cve=node('p','','ki-cve-result');
        card.append(result,epss,cve);
        referenceDetails(card,refs,prior?.refs);
-       function packageList(values){
-         const list=node('ul');
-         list.append(...values.map(value=>node('li',value)));
-         return list;
-       }
        card.append(packageList(lines));
        if(changed){
          const details=node('details');
          details.append(node('summary','Previous selection'),packageList(prior.lines));
          card.append(details);
        }
-       return {id,day,order,lines,refs,result,epss,cve,card,search:[id,...lines,...(refs.ids||[])].join('\n').toLowerCase()};
+       return {id,day,order,lines,refs,prior:prior&&(changed||day!==prior.day)?prior:null,
+         result,epss,cve,card,search:[id,...lines,...(refs.ids||[])].join('\n').toLowerCase()};
      });
      selection=cards;
      indexNotices();
