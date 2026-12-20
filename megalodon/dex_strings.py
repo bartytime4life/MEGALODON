@@ -10,9 +10,12 @@ DexError for that file only.
 """
 from __future__ import annotations
 
+import ipaddress
 import re
 import struct
 import urllib.parse
+
+from . import public_suffix
 
 MAX_DEX_BYTES = 64 * 1024 * 1024
 MAX_STRINGS = 500_000
@@ -85,7 +88,23 @@ def _host(url):
 
 def _local(host):
     return (host in NAMESPACE_HOSTS or host.endswith(('.local', '.localhost', '.invalid', '.test', '.example'))
-            or host.startswith(('127.', '10.0.2.')) or host in ('0.0.0.0', '::1', '[::1]'))
+            or host.startswith(('127.', '10.0.2.')) or host in ('0.0.0.0', '::1', '[::1]') or not _on_the_web(host))
+
+
+def _on_the_web(host):
+    """Whether a host could be on the internet: an address, or a name whose last label is a top-level domain in the
+    bundled public suffix list. Java feature names written as URLs (http://javax.xml.transform.dom.DOMSource/feature)
+    end in a class name, not a TLD. If the list cannot be read, every name counts."""
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        pass
+    try:
+        suffixes = public_suffix.load()
+    except public_suffix.PublicSuffixError:
+        return True
+    return host.rsplit('.', 1)[-1] in suffixes.exact
 
 
 def endpoints(texts):
