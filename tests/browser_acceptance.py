@@ -275,7 +275,27 @@ async def review_notice_timeline(page, width: int) -> None:
     await expect(entries.first.locator("ul")).to_contain_text("noble · example · 1.0-")
     passed(f"exact CVE timeline orders notices and fits expanded versions at {width}px",
            await timeline.evaluate("el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1"))
+    await page.locator("#ki-patch-names").click()
+    names = page.locator("#story-packages")
+    await expect(names).to_be_focused()
+    await names.fill("example")
+    metrics = page.locator("#ki-patch-metrics")
+    await expect(metrics.locator("strong").first).to_have_text("3 / 3")
+    await page.locator("#ki-patch-summary").press("Enter")
+    queue = page.locator("#ki-patch-queue button")
+    await expect(queue).to_have_count(3)
+    passed(f"patch readiness includes filtered notices and fits at {width}px",
+           await page.locator("#ki-patch").evaluate(
+               "el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1"))
+    await page.get_by_role("button", name="Review USN-1-1", exact=True).press("Enter")
+    await expect(exact).to_have_value("")
+    await expect(page.locator("#ki-usn-list article").nth(1)).to_be_focused()
+    await page.locator("#story-clear").click()
+    await expect(metrics.locator("strong").first).to_have_text("Unknown")
     await page.locator("#ki-usn-clear").click()
+    await expect(metrics).to_be_empty()
+    await expect(queue).to_have_count(0)
+    passed(f"patch readiness keyboard review and clearing at {width}px")
     await expect(timeline).to_be_empty()
     await expect(exact).to_be_disabled()
 
