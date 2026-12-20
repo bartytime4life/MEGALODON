@@ -127,6 +127,8 @@ process.stdin.on('end', async () => {
   }
   if (scenario === 'supplier-cve') {
     const file=get('ki-usn-file'),list=get('ki-usn-list'),show=get('ki-usn-cve'),coverage=get('ki-usn-cve-coverage');
+    const exact=get('ki-usn-exact'),trace=get('ki-usn-trace');
+    const select=id=>{exact.value=id;exact.events.change();};
     const read=data=>{file.files=[{size:100,text:async()=>JSON.stringify(data)}];return file.events.change();};
     const entry={name:'demo',version:'1:2.0-1ubuntu0.1',is_source:true};
     const base={type:'USN',is_hidden:false,published:'2026-12-14T12:30:00',release_packages:{noble:[entry]}};
@@ -164,6 +166,12 @@ process.stdin.on('end', async () => {
     assert.match(list.children[0].textContent,/CVE records · CVE-2026-0001 · SSVC exploitation active, automatable yes, impact total · KEV since 2026-12-01 · CVSS 3\.1 9\.8 CRITICAL · CWE-77/);
     assert.match(list.children[1].textContent,/CVE-2026-12345678 · CVSS 3\.1 5\.3 MEDIUM · CWE-77 · redhat says not affected \(Low\)/);
     assert.match(coverage.textContent,/CVE records for 2 of 3 distinct CVE IDs · 1 marked exploited in the wild by CISA SSVC\. 1 have no record yet.*Local exposure unknown/);
+    select(a);
+    assert.match(trace.textContent,/CVE-2026-0001/);
+    assert.match(trace.textContent,/PUBLISHED/);
+    select(b);
+    assert.match(trace.textContent,/Record unavailable/);
+    assert.doesNotMatch(trace.textContent,/PUBLISHED/);
     // A batch refused while another tab's fetch runs is kept, and asked for again once that fetch ends.
     const cveFetches=()=>writes.filter(w=>w.path==='/api/knowledge'&&JSON.parse(w.options.body).action==='cve-fetch');
     const before=cveFetches().length;
@@ -184,20 +192,63 @@ process.stdin.on('end', async () => {
     tick=[...timers].find(([,t])=>t.delay===1500);timers.delete(tick[0]);tick[1].fn();
     await settle();
     request=reads.at(-1);
-    request.resolve(response(answer([b],{[b]:record(b)})));
+    request.resolve(response(answer([b],{[b]:record(b,{state:'REJECTED',ssvc:{exploitation:'active'},cvss:[],cwe:[]})})));
     await retry;
-    assert.match(coverage.textContent,/CVE records for 3 of 3 distinct CVE IDs/);
+    assert.match(coverage.textContent,/CVE records for 3 of 3 distinct CVE IDs · 1 marked exploited/);
     assert.doesNotMatch(coverage.textContent,/have no record yet/);
-    // A record that fails its checks refuses the whole answer, and nothing stays on the cards.
-    const again=show.events.click();
-    request=reads.at(-1);
-    request.resolve(response(answer(idsOf(request),{...kept,[b]:record(b,{cvss:[{version:'3.1',score:11}]}),[c]:record(c)})));
-    await again;
-    assert.match(coverage.textContent,/could not be read or verified/);
-    assert.doesNotMatch(list.textContent,/CVE records ·/);
-    // A new file clears the details.
+    assert.match(trace.textContent,/REJECTED/);
+    // Each ID must occur exactly once across records and missing, even when the total count fits.
+    for(const bad of [
+      {records:[record(a),record(b,{cvss:[{version:'3.1',score:11}]}),record(c)],missing:[]},
+      {records:[record(a),record(b),record(b)],missing:[]},
+      {records:[record(a),record(b)],missing:[b]},
+      {records:[record(a)],missing:[b,b]}
+    ]){
+      const prior=writes.length,again=show.events.click();
+      reads.at(-1).resolve(response({...bad,busy:false}));
+      await settle();
+      assert.equal(writes.length,prior,'an ambiguous answer must not start a fetch');
+      await again;
+      assert.match(coverage.textContent,/could not be read or verified/);
+      assert.doesNotMatch(list.textContent,/CVE records ·/);
+      assert.doesNotMatch(trace.textContent,/REJECTED|PUBLISHED/);
+    }
+    // Replacing a file invalidates a pending answer even if the same ID is selected again.
+    const many=Array.from({length:51},(_,i)=>'CVE-2026-'+(1000+i));
+    await read({notices:[{...base,id:'USN-4-1',cves_ids:[b,...many]}]});
+    select(b);
+    const late=show.events.click(),stale=reads.at(-1);
     await read(page);
+    assert.equal(exact.value,'');
+    select(b);
+    stale.resolve(response(answer(idsOf(stale),{[b]:record(b)})));
+    await settle();
+    assert.equal(reads.at(-1),stale,'no further batch from the prior file');
+    await late;
     assert.equal(coverage.textContent,'');
+    assert.match(trace.textContent,/Record not checked/);
+    assert.doesNotMatch(trace.textContent,/REJECTED|PUBLISHED/);
+    // An ID outside the card's three-record summary still has its own record state.
+    const four=many.slice(0,4);
+    await read({notices:[{...base,id:'USN-5-1',cves_ids:four}]});
+    const details=show.events.click();
+    reads.at(-1).resolve(response({records:four.map(id=>record(id)),missing:[],busy:false}));
+    await details;
+    select(four[3]);
+    assert.ok(trace.textContent.includes(four[3]));
+    assert.match(trace.textContent,/PUBLISHED/);
+    assert.ok(!list.children[0].children.find(n=>n.className==='ki-cve-result').textContent.includes(four[3]));
+    // The local index covers the maximum file even when record lookup has a smaller limit.
+    const calls=reads.length+writes.length;
+    await read({notices:Array.from({length:10},(_,i)=>({...base,id:'USN-4-'+(i+1),
+      cves_ids:Array.from({length:128},(_,j)=>'CVE-2026-'+(1000+128*i+j))}))});
+    assert.equal(exact.children.length,1281);
+    select('CVE-2026-2279');
+    assert.equal(list.children.length,1);
+    assert.match(trace.textContent,/USN-4-10/);
+    await show.events.click();
+    assert.match(coverage.textContent,/More than 500 distinct CVE IDs/);
+    assert.equal(reads.length+writes.length,calls);
     return;
   }
   if (scenario === 'supplier' || scenario === 'supplier-kev') {
@@ -212,6 +263,7 @@ process.stdin.on('end', async () => {
     const good={notices:[notice]};
     if(scenario==='supplier-kev'){
       const compare=get('ki-usn-compare'),coverage=get('ki-usn-coverage'),filter=get('ki-usn-filter');
+      const index=get('ki-usn-index'),counts=get('ki-usn-counts'),exact=get('ki-usn-exact'),trace=get('ki-usn-trace');
       const a='CVE-2026-0001',b='CVE-2026-0002',c='CVE-2026-12345678';
       const source={edition:'2026.10.01',entries:2,coverage:'Offline starter subset: 2 of 8 supported published records',
                     retrieved_at:'2026-10-02T00:00:00Z'};
@@ -229,7 +281,30 @@ process.stdin.on('end', async () => {
         request.resolve(response(value));
         await pending;
       };
+      // Only structured, exact IDs count. A longer ID sharing a prefix is a different record.
+      await read(page({cves_ids:[a,b+'0']},{cves:[{id:b}]},{cves_ids:[b],published:'2026-12-15T12:30:00'}));
+      assert.equal(index.hidden,false);
+      assert.equal(exact.disabled,false);
+      assert.deepEqual(exact.children.map(option=>option.value),['',b,a,b+'0']);
+      exact.value=b;exact.events.change();
+      assert.equal(list.children.length,2);
+      assert.doesNotMatch(list.textContent,/USN-1234-1/);
+      filter.value='USN-1234-3';filter.events.input();
+      assert.equal(list.children.length,1);
+      assert.match(list.textContent,/USN-1234-3/);
+      for(const term of [b,'USN-1234-2','2026-12-14','USN-1234-3','2026-12-15','Record not checked']){
+        assert.ok(trace.textContent.includes(term),term);
+      }
+      assert.doesNotMatch(trace.textContent,/USN-1234-1/);
+      get('ki-usn-clear').events.click();
+      assert.equal(index.hidden,true);
+      assert.equal(counts.textContent,'');
+      assert.equal(trace.textContent,'');
+      assert.equal(exact.value,'');
+      assert.equal(exact.disabled,true);
       await read(match);
+      assert.match(counts.textContent,/Whole file.*4 references.*2 distinct IDs.*2 shared IDs.*1 empty list.*0 unverified lists/);
+      assert.deepEqual(exact.children.map(option=>option.value),['',a,b]);
       assert.equal(compare.disabled,true);
       assert.equal(reads.length+statusReads+writes.length,0);
       knowledge.sources.kev=source;
@@ -261,6 +336,9 @@ process.stdin.on('end', async () => {
                       {cves_ids:[a+'<b>']},{cves_ids:new Array(129).fill(a)},{cves_ids:null,cves:[{id:a}]}));
       assert.match(list.textContent,/CVE fields absent.*No structured CVE IDs.*Conflicting CVE lists.*duplicate CVE IDs.*More than 128/);
       assert.doesNotMatch(list.textContent,/CVE-2026/);
+      assert.equal(exact.disabled,true);
+      assert.doesNotMatch(exact.textContent,/CVE-/);
+      assert.match(counts.textContent,/0 references.*1 empty list.*6 unverified lists/);
       assert.equal(compare.disabled,true);
       assert.equal(reads.length,1);
       await read(match);
