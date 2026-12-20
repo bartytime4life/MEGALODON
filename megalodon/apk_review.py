@@ -381,7 +381,7 @@ BROAD_PLACES = {'root-path': 'the whole device (root-path)',
                 'external-path': 'all of shared storage (external-path with no folder)'}
 
 
-def _secrets(texts):
+def _leak_counts(texts):
     """{kind: count} of private keys and access tokens among the DEX strings. Only kinds and counts leave here."""
     found = [kind for kind, _shown, _fingerprint, _line in exposed_secrets.secrets_in('\n'.join(texts),
                                                                                         passwords=False)]
@@ -550,7 +550,7 @@ def check(path):
         if len(dex_files) > MAX_DEX_FILES:
             gaps.append(f'{len(dex_files) - MAX_DEX_FILES} more classes*.dex files were not read')
         web = dict(dex_strings.endpoints(texts), dex_files=dex_read)
-        secrets = _secrets(texts)
+        leak_counts = _leak_counts(texts)
         documents = _xml_resources(archive, names, elements, gaps)
     root = elements[0][2]
     application = next((a for _d, t, a in elements if t == 'application'), {})
@@ -617,8 +617,8 @@ def check(path):
             findings.append(_finding('APK_CLEARTEXT_TRAFFIC', subject, '; '.join(reasons)))
     if _bool(application.get('testOnly')):
         findings.append(_finding('APK_TEST_ONLY', subject, 'android:testOnly="true"'))
-    if secrets:
-        listed = ', '.join(f'{count} {kind}' for kind, count in sorted(secrets.items()))
+    if leak_counts:
+        listed = ', '.join(f'{count} {kind}' for kind, count in sorted(leak_counts.items()))
         findings.append(_finding('APK_EMBEDDED_SECRET', subject, f'its code holds {listed} (values not shown)'))
     # Permissions this app declares, with the protection level a component's guard would need. "normal" (0, also
     # the default) is granted to any app that asks; "dangerous" asks the user; "signature" needs the same signer.
@@ -723,7 +723,7 @@ def check(path):
                 permissions=permissions, sensitive_permissions=sensitive, components=components,
                 declared_permissions=dict(sorted(declared.items())) if all(
                     isinstance(v, int) for v in declared.values()) else sorted(declared),
-                web_addresses=web, embedded_secrets=dict(sorted(secrets.items())), findings=findings, gaps=gaps,
+                web_addresses=web, embedded_secrets=dict(sorted(leak_counts.items())), findings=findings, gaps=gaps,
                 note='Read offline. Signatures are not verified, only file resources (the network security '
                      'configuration, FileProvider paths) are resolved, code is not decoded (web addresses and secrets '
                      'come from the DEX string tables only), and nothing was installed or run. A clean result does not '
