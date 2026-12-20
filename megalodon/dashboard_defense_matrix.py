@@ -6,7 +6,7 @@ from importlib.resources import files
 import json
 
 from .accuracy_receipt import _wilson95
-from .rule_catalog import RULED_OUT_BY, RULES
+from .rule_catalog import PLAIN_WORDS, RULED_OUT_BY, RULES
 
 
 # Repository locations only. These do not carry results or grant runtime authority.
@@ -204,6 +204,8 @@ def matrix_html():
           <summary><strong>{escape(rule.rule_id)}</strong>
             <span>{escape(' · '.join(rule.attack))}</span><em>{label}</em>
             <span class="dm-result" hidden></span></summary>
+          <p><b>In plain words</b> · {escape(PLAIN_WORDS[rule.rule_id][0])}
+            First step: {escape(PLAIN_WORDS[rule.rule_id][1])}</p>
           <p>{escape(rule.summary)}</p><ul>{refs}</ul>
           <p><b>Measurement</b> · {escape(rule.unit)}</p>
           <p><b>Other explanations</b> · {escape(rule.lookalikes)}</p>
