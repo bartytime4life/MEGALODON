@@ -82,6 +82,12 @@ MAX_WALK_CONTACTS = 256
 MAX_CARRIED_NAMES = 512
 MAX_DECOY_ADDRESSES = 256
 MAX_LATERAL_PORTS = 64
+# LATERAL_NEW_EDGE severity from Good-Turing: a source's chance that its next admin-port start goes to a peer it
+# never used is about N1 / n (pairs started exactly once over all its starts). A source that already made this many
+# admin starts and keeps that chance below LATERAL_SURPRISE_MASS rarely reaches a new peer, so a new one stays at the
+# rule's MEDIUM even though the source is an admin host; otherwise an admin host's new peer is LOW.
+LATERAL_MIN_STARTS = 30
+LATERAL_SURPRISE_MASS = 0.05
 MAX_DHCP_SERVERS = 16
 MAX_IPV6_ROUTERS = 16
 MAX_DNS_RESOLVERS = 16
@@ -560,6 +566,9 @@ class ThreatDetector:
         # source -> last such start it made; "since" -> when this detector began learning those edges.
         self.edges: dict[tuple[str, str, int], int] = {}
         self.admins: dict[str, int] = {}
+        # (source, destination, port) -> admin-port starts counted for the pair; absent for a pair relearned
+        # from history without a count (left out of the Good-Turing estimate).
+        self.edge_starts: dict[tuple[str, str, int], int] = {}
         self.lateral_clock: dict[str, int] = {}
         # Address -> when a DNS answer last named it; host -> its last DNS query; "since"/"last" -> answers seen.
         self.answered: dict[str, int] = {}
@@ -610,8 +619,10 @@ class ThreatDetector:
         if not self.settings.enabled or earliest is None:
             return 0
         rows = []
-        for raw_src, raw_dst, port, last in edges:
+        for row in edges:
             try:
+                raw_src, raw_dst, port, last = row[:4]
+                starts = row[4] if len(row) > 4 else None
                 src, dst = str(_canonical(raw_src)), str(_canonical(raw_dst))
                 when = _microseconds(last)
             except (TypeError, ValueError, AttributeError):
@@ -619,17 +630,23 @@ class ThreatDetector:
             if (port not in self._lateral_ports or src == dst or not is_internal(src) or not is_internal(dst)
                     or dst in self._decoy_addresses or port in self._decoy_ports):
                 continue
-            rows.append((when, src, dst, port))
-        rows.sort()
+            if type(starts) is not int or starts < 1:
+                starts = None
+            rows.append((when, src, dst, port, starts))
+        rows.sort(key=lambda row: row[:4])
         clock = _microseconds(earliest)
         self.lateral_clock["since"] = min(clock, self.lateral_clock.get("since", clock))
-        for when, src, dst, port in rows:
+        for when, src, dst, port, starts in rows:
             key = (src, dst, port)
+            if starts is None:
+                self.edge_starts.pop(key, None)
+            elif key not in self.edges or key in self.edge_starts:
+                self.edge_starts[key] = self.edge_starts.get(key, 0) + starts
             self.edges[key] = max(when, self.edges.get(key, when))
             self.admins[src] = max(when, self.admins.get(src, when))
             self._touch(("edge", key))
             self._touch(("admin", src))
-        return sum(1 for _, src, dst, port in rows if (src, dst, port) in self.edges)
+        return sum(1 for _, src, dst, port, _ in rows if (src, dst, port) in self.edges)
 
     def analyze(self, event: PacketEvent) -> list[DetectionResult]:
         prepared = self.prepare(event)
@@ -1075,6 +1092,8 @@ class ThreatDetector:
         admin = self.admins.get(src)
         touched.append(("edge", key))
         touched.append(("admin", src))
+        if not known or key in self.edge_starts:
+            journal.set_item(self.edge_starts, key, self.edge_starts.get(key, 0) + 1)
         journal.set_item(self.edges, key, max(now, self.edges.get(key, now)))
         journal.set_item(self.admins, src, max(now, admin if admin is not None else now))
         if known or now - since < self.settings.lateral_learning_hours * 3600 * _US:
@@ -1086,21 +1105,31 @@ class ThreatDetector:
         # A host that already opened admin connections (a jump box, an admin's laptop) reaching a new peer is
         # less surprising than a host that never did.
         seasoned = admin is not None
+        # Good-Turing over the source's earlier counted pairs (this new one left out).
+        counted = [n for (a, b, p), n in self.edge_starts.items() if a == src and (a, b, p) != key]
+        starts = sum(counted)
+        once = sum(1 for n in counted if n == 1)
+        chance = once / starts if starts else None
+        settled = seasoned and starts >= LATERAL_MIN_STARTS and chance < LATERAL_SURPRISE_MASS
         service = _LATERAL_SERVICES.get(port, "remote administration")
         return self._result(
             event, "LATERAL_NEW_EDGE", src,
             f"internal {src} opened {service} (TCP {port}) to internal {dst} for the first time since this "
             f"detector began learning {(now - since) // (3600 * _US)} hours ago"
-            + ("" if seasoned else f"; {src} had made no admin-port connection before"),
+            + ("" if seasoned else f"; {src} had made no admin-port connection before")
+            + (f"; {src} had made {starts} admin-port starts and rarely reached a new peer" if settled else ""),
             {
                 "new_edges": 1,
                 "service": service,
                 "learning_hours": self.settings.lateral_learning_hours,
                 "hours_observed": (now - since) // (3600 * _US),
                 "source_had_admin_connections": seasoned,
+                "source_admin_starts": starts,
+                "source_pairs_started_once": once,
+                "new_peer_chance": None if chance is None else round(chance, 4),
                 "tracked_edges": len(self.edges),
             },
-            severity=None if not seasoned else "LOW",
+            severity=None if not seasoned or settled else "LOW",
         )
 
     def _direct_ip(self, event, src, dst, now, journal, touched):
@@ -1688,6 +1717,8 @@ class ThreatDetector:
                     self.walk_score.pop(key, None)
                 elif kind == "carried":
                     self.carried_bits.pop(key, None)
+                elif kind == "edge":
+                    self.edge_starts.pop(key, None)
             else:
                 self.last_emitted.pop((kind, key), None)
 

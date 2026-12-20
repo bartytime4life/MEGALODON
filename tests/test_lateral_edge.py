@@ -118,6 +118,7 @@ def test_a_rolled_back_preparation_learns_nothing():
     assert [item.rule_id for item in prepared.results] == ["LATERAL_NEW_EDGE"]
     prepared.rollback()
     assert detector.edges == before.edges and detector.admins == before.admins
+    assert detector.edge_starts == before.edge_starts == {(ADMIN, SERVER, 22): 1}
     assert detector.last_emitted == before.last_emitted
     # The same connection is still new after the rollback.
     assert len(lateral(detector, [start(25 * HOUR, LAPTOP, NAS, 445)])) == 1
@@ -188,6 +189,8 @@ def test_a_restart_relearns_known_pairs_and_the_learning_clock_from_the_store(tm
         detector = service.threat_detector
         assert (ADMIN, SERVER, 22) in detector.edges and (LAPTOP, NAS, 445) in detector.edges
         assert len(detector.edges) == 2 and set(detector.admins) == {ADMIN, LAPTOP}
+        # Start counts come back too (the SYN-ACK reply is not a start).
+        assert detector.edge_starts == {(ADMIN, SERVER, 22): 26, (LAPTOP, NAS, 445): 1}
         # Known pairs stay quiet straight after the restart; a new pair is reported without a new learning day.
         assert [f for f in service.process(_now_start(27 * HOUR, LAPTOP, NAS, 445))
                 if f.rule_id == "LATERAL_NEW_EDGE"] == []
@@ -216,6 +219,7 @@ def test_relearning_skips_rows_the_live_rule_would_skip_and_keeps_the_key_limit(
     rows += [(f"192.168.3.{n}", SERVER, 445, T0 + timedelta(seconds=n)) for n in range(40)]
     detector.learn_lateral_history(T0, rows)
     assert (ADMIN, SERVER, 22) not in detector.edges                                # oldest, pushed out by the limit
+    assert detector.edge_starts == {}, "rows without a start count leave the pair uncounted"
     assert len(detector.lru) <= 16 and ("192.168.3.39", SERVER, 445) in detector.edges
     assert detector.lateral_clock == {"since": int(T0.timestamp() * 1_000_000)}
     assert ThreatDetector().learn_lateral_history(None, rows) == 0
@@ -225,3 +229,40 @@ def test_relearning_skips_rows_the_live_rule_would_skip_and_keeps_the_key_limit(
 def test_bad_history_windows_are_refused(days):
     with pytest.raises(ValueError, match="lateral_history_days"):
         ThreatDetectionSettings(lateral_history_days=days)
+
+
+def test_an_admin_host_that_never_reaches_new_peers_keeps_a_new_peer_at_medium():
+    # A backup box: 40 SSH starts to one server, then one to a new host. Good-Turing: 0 pairs started once in
+    # 40 starts, so its chance of a new peer is about 0 and the new pair stays MEDIUM although it is an admin host.
+    detector = ThreatDetector()
+    lateral(detector, [start(h * 1800, ADMIN, SERVER, 22) for h in range(40)])
+    found = lateral(detector, [start(25 * HOUR, ADMIN, NAS, 445)])
+    assert [item.severity for item in found] == ["MEDIUM"]
+    evidence = found[0].evidence
+    assert (evidence["source_admin_starts"], evidence["source_pairs_started_once"], evidence["new_peer_chance"]) == (
+        40, 0, 0.0)
+    assert evidence["source_had_admin_connections"] is True and "rarely reached a new peer" in found[0].message
+
+
+def test_a_jump_box_that_often_reaches_new_peers_stays_low():
+    detector = ThreatDetector()
+    peers = [f"192.168.2.{n}" for n in range(1, 31)]
+    lateral(detector, [start(n * 600, ADMIN, peer, 22) for n, peer in enumerate(peers)])
+    found = lateral(detector, [start(25 * HOUR, ADMIN, NAS, 22)])
+    assert [item.severity for item in found] == ["LOW"]
+    assert found[0].evidence["new_peer_chance"] == 1.0 and found[0].evidence["source_admin_starts"] == 30
+
+
+def test_pairs_relearned_without_counts_stay_out_of_the_estimate():
+    detector = ThreatDetector()
+    detector.learn_lateral_history(T0, [(ADMIN, SERVER, 22, T0), (ADMIN, NAS, 22, T0, 50), (ADMIN, LAPTOP, 22, T0, 0)])
+    assert detector.edge_starts == {(ADMIN, NAS, 22): 50}
+    lateral(detector, [start(60, ADMIN, SERVER, 22), start(61, ADMIN, NAS, 22)])
+    assert detector.edge_starts == {(ADMIN, NAS, 22): 51}, "an uncounted pair stays uncounted"
+
+
+def test_an_evicted_pair_takes_its_count_with_it():
+    detector = ThreatDetector(ThreatDetectionSettings(max_tracked_keys=16))
+    lateral(detector, [start(n, f"192.168.4.{n}", SERVER, 22) for n in range(1, 40)])
+    assert set(detector.edge_starts) <= set(detector.edges) and 0 < len(detector.edge_starts) <= 16
+    assert ("192.168.4.1", SERVER, 22) not in detector.edge_starts

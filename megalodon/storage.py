@@ -2677,7 +2677,7 @@ class Store:
 
     # Newest start per (source, destination, port): a SYN without ACK, or a flagless flow record.
     _LATERAL_HISTORY_QUERY = (
-        "SELECT src_ip, dst_ip, dst_port, MAX(observed_at) AS last_start FROM events "
+        "SELECT src_ip, dst_ip, dst_port, MAX(observed_at) AS last_start, COUNT(*) AS starts FROM events "
         "WHERE observed_at >= ? AND protocol = 'TCP' AND dst_port IN ({ports}) "
         "AND ((tcp_flags LIKE '%SYN%' AND tcp_flags NOT LIKE '%ACK%') OR tcp_flags IN ('[]', '')) "
         "GROUP BY src_ip, dst_ip, dst_port ORDER BY last_start DESC LIMIT ?"
@@ -2685,8 +2685,8 @@ class Store:
 
     def lateral_history(
         self, ports: tuple[int, ...], since: datetime, limit: int
-    ) -> tuple[datetime | None, list[tuple[str, str, int, datetime]]]:
-        """The oldest event at or after `since`, and the newest admin-port starts per pair since then.
+    ) -> tuple[datetime | None, list[tuple[str, str, int, datetime, int]]]:
+        """The oldest event at or after `since`, and the newest admin-port start and start count per pair since then.
 
         Read by the service at start, so LATERAL_NEW_EDGE keeps the pairs it learned across restarts."""
         if not isinstance(since, datetime) or since.tzinfo is None:
@@ -2706,7 +2706,7 @@ class Store:
         edges = []
         for row in rows:
             try:
-                edges.append((row[0], row[1], int(row[2]), datetime.fromisoformat(row[3])))
+                edges.append((row[0], row[1], int(row[2]), datetime.fromisoformat(row[3]), int(row[4])))
             except (TypeError, ValueError):
                 continue
         try:
