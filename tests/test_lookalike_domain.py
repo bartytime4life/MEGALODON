@@ -40,7 +40,7 @@ def test_a_lookup_of_a_look_alike_domain_is_reported():
     assert result.severity == "MEDIUM" and result.src_ip == HOST
     assert result.evidence["kind"] == "homoglyph" and result.evidence["imitates"] == "example.com"
     assert result.evidence["registrable_domain"] == "examp1e.com" and result.evidence["name_source"] == "dns_query"
-    assert "examp1e.com" in result.message and "example.com" in result.message
+    assert {word.strip(",;") for word in result.message.split()} >= {"examp1e.com", "example.com"}
 
 
 @pytest.mark.parametrize("name,kind,protected", [
