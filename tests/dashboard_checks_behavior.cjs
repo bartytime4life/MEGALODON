@@ -248,7 +248,7 @@ process.stdin.on('end', async () => {
     searched.readiness.tools[1].status = 'not_found';
     await run('runLocalChecks()');
     assert.equal(states()[3], 'Attention');
-    assert.equal(group('not_found').children.at(-1).attrs.href, '#setup-tool-directories');
+    assert.equal(group('not_found').children.at(-1).attrs.href, '#support-config-tool-id');
     const notFound = structuredClone(searched);
     for (const tool of notFound.readiness.tools) {
       if (tool.status !== 'not_checked') tool.status = tool.id === 'aide' ? 'not_found' : 'executable_found';

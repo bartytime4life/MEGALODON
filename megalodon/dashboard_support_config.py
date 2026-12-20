@@ -126,7 +126,7 @@ SUPPORT_CONFIG_HTML = r'''
     <!-- HOST_TRIPWIRES -->
     <p class="support-config-note">Audits run as your user and cover readable files only. The initial baseline is an observation, not a clean-system certificate. Checks preserve that baseline. Refresh downloads fixed Spamhaus DROP and IPsum references at most once per day; IP observations stay on this PC. Stale references stop matching. A match supplies context and never authorizes blocking or identifies an attacker.</p>
   </section>
-  <details class="support-config-locations"><summary id="setup-tool-directories">Installed tool directories</summary>
+  <details class="support-config-locations"><summary>Installed tool directories</summary>
     <p>When a tool is outside the HUD service's PATH, select its executable directory here. Only the fixed executable name for that tool is checked. Saving a directory does not start a program. Other service and adapter workflows may still need their packaged location.</p>
     <label for="support-config-tool-id">Tool</label><select id="support-config-tool-id" disabled><option value="zeek">Zeek</option><option value="tshark">TShark</option><option value="suricata">Suricata</option><option value="nftables">nftables</option><option value="clamav">ClamAV</option><option value="osquery">osquery</option><option value="qwen">Ollama</option><option value="nmap">Nmap</option></select>
     <label for="support-config-tool-directory">Directory containing the executable</label><input id="support-config-tool-directory" type="text" maxlength="1024" spellcheck="false" autocomplete="off" placeholder="/absolute/path/to/bin" disabled>

@@ -327,7 +327,7 @@ function appendDependencyGuidance(body, eligible) {
       const configurable = tools.filter(tool => directoryTools.has(workflowToolIds[startupToolIds.indexOf(tool.id)]));
       if (configurable.length) {
         const link = textNode('a', 'Review installed tool directories →');
-        link.setAttribute('href', '#setup-tool-directories');
+        link.setAttribute('href', '#support-config-tool-id');
         group.append(textNode('p', 'Already installed? Check the directory for ' +
           configurable.map(tool => setupToolNames[tool.id]).join(', ') + ', then select Check now again.'), link);
       }
