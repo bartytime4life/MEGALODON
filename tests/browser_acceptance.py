@@ -664,8 +664,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
         passed("unavailable live Sensors state survives filtering without invented tool observations")
         await page.locator("#integrations-clear").click()
         await page.locator("#workspace-tab-setup").click()
-        if not nonempty:
-            await review_health_cards(page)
+        await review_health_cards(page)
         await page.locator("#settings-tab-apps").click()
         search = page.locator("#apps-setup-query")
         await search.fill("packets")
