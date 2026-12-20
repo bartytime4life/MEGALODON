@@ -19,7 +19,14 @@ SECURITY_PANEL = """
       <div id="ais-status" role="status" aria-atomic="true"></div>
       <div id="ais-steps" role="group" aria-label="Inspect each recorded step"></div>
       <p id="ais-detail" aria-live="polite" hidden></p>
-      <p id="ais-scope">Open only the activity_receipt object (JSON, up to 2 KiB). Review stays in this tab. No model or host action runs.</p>
+      <section id="ais-history" aria-labelledby="ais-history-title" hidden>
+        <h4 id="ais-history-title">AI decision history</h4>
+        <p>Last 12 valid imports in this tab, newest first. Reopening a file counts again.
+        Receipts have no decision time. Origin is unverified. Examples and release checks are excluded.</p>
+        <div id="ais-totals"></div>
+        <ol id="ais-order" aria-label="Imported decisions, newest first"></ol>
+      </section>
+      <p id="ais-scope">Open only the activity_receipt object (JSON, up to 2 KiB). Clear removes the review and import history. Nothing is saved outside this tab. No model or host action runs.</p>
     </section>
 """
 
@@ -52,6 +59,21 @@ SECURITY_CSS = """
 #ai-security #ais-steps [aria-pressed=true]{box-shadow:inset 0 -3px var(--dot);border-color:var(--dot);background:#183448}
 #ais-steps b{font-size:.9rem;color:var(--dot)}
 #ai-security #ais-detail{background:#162f43;color:#e0f0f9;padding:.8rem;border-radius:8px;font-size:.88rem;line-height:1.55;margin:.6rem 0}
+#ais-history{margin-top:1rem;border-top:1px solid #375869;font-variant-numeric:tabular-nums}
+#ais-history h4{margin:1rem 0 .2rem}#ais-history p{font-size:.82rem;color:#bdd2e2;line-height:1.5}
+#ais-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem}
+#ais-totals div,#ais-order li{background:#0a1c2d;padding:.65rem;border-radius:9px;font-size:.78rem}
+#ais-history [data-result=ANSWER]{--result:#84e4cf}
+#ais-history [data-result=ABSTAIN]{--result:#b4c9f9}
+#ais-history [data-result=DENY]{--result:#ffce81}
+#ais-history [data-result=ERROR]{--result:#ffacba}
+#ais-totals b{display:block;color:var(--result);margin-bottom:.25rem}
+#ais-totals progress{width:100%;height:.42rem;margin-top:.5rem;accent-color:var(--result)}
+#ais-totals progress::-webkit-progress-value{background:var(--result)}
+#ais-totals progress::-moz-progress-bar{background:var(--result)}
+#ais-order{display:flex;flex-wrap:wrap;gap:.4rem;padding:0;list-style:none}
+#ais-order li{border-left:3px solid var(--result);margin:0}
+@container(max-width:600px){#ais-totals{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #ai-security #ais-scope{color:#a9c1d1;margin:.75rem 0 0;font-size:.78rem;line-height:1.55}
 @container(max-width:830px){#ais-steps:not(:empty){grid-template-columns:repeat(4,minmax(0,1fr))}}
 @container(max-width:480px){#ais-steps:not(:empty){grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -126,9 +148,36 @@ SECURITY_JS = r"""
   function node(tag,text){
     const n=document.createElement(tag);n.textContent=text;return n;
   }
+  // Preserve only fixed labels from validated imports, never an opened file or its contents.
+  const imports=[];
+  function clearHistory(){
+    imports.length=0;
+    el('totals').replaceChildren();el('order').replaceChildren();el('history').hidden=true;
+  }
+  function remember(r){
+    imports.unshift({decision:r.decision,task:r.use?names[r.use]:'Invalid input'});
+    if(imports.length>12)imports.pop();
+    el('totals').replaceChildren(...['ANSWER','ABSTAIN','DENY','ERROR'].map(decision=>{
+      const count=imports.filter(item=>item.decision===decision).length;
+      const tile=node('div',''),bar=document.createElement('progress');
+      tile.dataset.result=decision;
+      bar.max=imports.length;bar.value=count;bar.setAttribute('aria-hidden','true');
+      tile.append(node('b',decision));
+      tile.append(node('span',count+' of '+imports.length));
+      tile.append(bar);
+      return tile;
+    }));
+    el('order').replaceChildren(...imports.map(({decision,task})=>{
+      const item=node('li',decision+' · '+task);
+      item.dataset.result=decision;
+      return item;
+    }));
+    el('history').hidden=false;
+  }
   function show(r,source){
     reset('Receipt unavailable. Choose a valid activity receipt.');
     if(!valid(r))return;
+    if(source==='file')remember(r);
     const origin=source==='release'?'Release check · Fixed manual search at HUD startup':
       source==='file'?'Imported receipt · Unverified origin':'Example · Simulated activity';
     if(controls.includes(source))el(source).setAttribute('aria-pressed','true');
@@ -175,7 +224,7 @@ SECURITY_JS = r"""
     communication_confirmed:null,response_received:null,reply_validation:'not_run'},'timeout'));
   el('rejected').addEventListener('click',()=>show({...base,decision:'DENY',reason:'REPLY_REJECTED',
     communication_confirmed:true,response_received:true,reply_validation:'rejected'},'rejected'));
-  el('clear').addEventListener('click',()=>reset('Review cleared. Choose a receipt or example.'));
+  el('clear').addEventListener('click',()=>{clearHistory();reset('Review cleared. Choose a receipt or example.');});
   el('open').addEventListener('click',()=>{
     reset('Choose an activity receipt to review.');file.click();
   });
@@ -197,7 +246,7 @@ SECURITY_JS = r"""
       if(current===revision)reset('Receipt unavailable. Open one activity_receipt object up to 2 KiB.');
     }
   });
-  window.addEventListener('pagehide',()=>reset('Review cleared.'));
+  window.addEventListener('pagehide',()=>{clearHistory();reset('Review cleared.');});
   show(release,'release');
 })();
 """.replace('__RELEASE__', json.dumps(_release_check(), sort_keys=True)).replace(
