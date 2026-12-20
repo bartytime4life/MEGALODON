@@ -134,6 +134,35 @@ def _apk_file(data):
     apk_review.check(_scratch('fuzz.apk', data))
 
 
+def _string_pool(texts):
+    encoded, offsets = b'', []
+    for text in texts:
+        offsets.append(len(encoded))
+        encoded += struct.pack('<H', len(text)) + text.encode('utf-16-le') + b'\0\0'
+    encoded += b'\0' * (-len(encoded) % 4)
+    header = 28 + 4 * len(offsets)
+    return (struct.pack('<HHIIIIII', 1, 28, header + len(encoded), len(offsets), 0, 0, header, 0)
+            + struct.pack(f'<{len(offsets)}I', *offsets) + encoded)
+
+
+def _resource_seeds():
+    """A resources.arsc with one package, two string pools and one type of two string entries (dense and sparse)."""
+    out = []
+    for flags in (0, 1):
+        entries = b''.join(struct.pack('<HHIHBBI', 8, 0, 0, 8, 0, 3, n) for n in (0, 1))
+        table = struct.pack('<II', 0, 16) if flags == 0 else struct.pack('<HHHH', 0, 0, 1, 4)
+        header = 84
+        chunk = struct.pack('<HHIBBHII', 0x0201, header, header + len(table) + len(entries), 0x14, flags, 0, 2,
+                            header + len(table)) + struct.pack('<I', 64) + b'\0' * 60 + table + entries
+        pools = _string_pool(['xml']) + _string_pool(['a', 'b'])
+        head = struct.pack('<I', 0x7f) + b'f\0u\0z\0z\0'.ljust(256, b'\0')
+        head += struct.pack('<IIIII', 288, 0, 288 + len(_string_pool(['xml'])), 0, 0)
+        package = struct.pack('<HHI', 0x0200, 288, 288 + len(pools) + len(chunk)) + head + pools + chunk
+        body = _string_pool(['res/xml/network_security_config.xml', 'res/xml/file_paths.xml']) + package
+        out.append(struct.pack('<HHII', 2, 12, 12 + len(body), 1) + body)
+    return out
+
+
 # ------------------------------------------------------------------ firmware keys
 
 def _firmware_seeds():
@@ -466,6 +495,8 @@ TARGETS = {t.name: t for t in (
     Target('tpm-event-log', _tpm, (), _tpm_seeds, 'parse() keeps what it read and names the error itself.'),
     Target('apk-manifest', apk_review.parse_manifest, (apk_review.ApkError,), _manifest_seeds),
     Target('apk-file', _apk_file, (apk_review.ApkError,), _apk_seeds, 'The whole `megalodon apk check`.'),
+    Target('apk-resources', apk_review.resource_strings, (apk_review.ApkError,), _resource_seeds,
+           'The resources.arsc table `megalodon apk check` reads to find the files its manifest points to.'),
     Target('firmware-keys', _firmware_file, (), _firmware_seeds, 'The whole `megalodon firmware keys` on one file.'),
     Target('squashfs', _squashfs, (squashfs_reader.SquashfsError,), _squashfs_seeds,
            'A firmware root filesystem; damage inside a readable image becomes a gap.'),

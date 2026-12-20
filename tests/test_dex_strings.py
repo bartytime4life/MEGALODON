@@ -68,6 +68,13 @@ def test_a_damaged_dex_is_a_dex_error(damage):
         dex_strings.strings(damage(build_dex(TEXTS)))
 
 
+def test_java_feature_names_written_as_urls_are_not_hosts():
+    # From a real APK: javax.xml.transform feature identifiers look like http:// URLs but end in a class name.
+    texts = ["http://javax.xml.transform.dom.DOMSource/feature", "http://javax.xml.XMLConstants/feature/secure",
+             "http://tracker.example.org/x", "http://203.0.113.9/a", "http://intranet/x"]
+    assert dex_strings.endpoints(texts)["http"] == ["203.0.113.9", "tracker.example.org"]
+
+
 def test_a_run_on_length_is_refused():
     data = bytearray(build_dex(["x"]))
     at = struct.unpack_from("<I", data, 0x70)[0]
