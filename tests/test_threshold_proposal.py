@@ -134,6 +134,19 @@ def test_the_held_out_corpus_replays_both_values_through_the_detector(corpora):
     # The held-out 30-port scan is caught at the current 20 and missed only if the proposal rose past 30.
     assert replay["current"]["matrix"]["true_positive"] == 1
     assert replay["proposed"]["matrix"]["true_positive"] == (1 if result["proposed_value"] <= 30 else 0)
+    paired = replay["paired_comparison"]
+    missed = 1 if result["proposed_value"] > 30 else 0
+    assert (paired["only_current_wrong"], paired["only_proposed_wrong"]) == (0, missed)
+    # Two cases can never show a difference beyond chance: even a split of 2 to 0 has p = 0.5.
+    assert paired["p_value"] == 1.0 and paired["best_possible_p"] == 1.0
+
+
+def test_mcnemar_exact_matches_the_binomial_tail():
+    assert tp.mcnemar_exact(0, 0) == 1.0
+    assert tp.mcnemar_exact(5, 0) == 0.0625 and tp.mcnemar_exact(0, 6) == 0.03125
+    assert tp.mcnemar_exact(10, 2) == round(2 * (1 + 12 + 66) / 4096, 6)
+    assert tp.mcnemar_exact(3, 3) == 1.0
+    assert tp.mcnemar_exact(10, 2) == tp.mcnemar_exact(2, 10)
 
 
 def test_the_tuning_corpus_cannot_be_its_own_held_out_corpus(corpora):

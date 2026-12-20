@@ -9,6 +9,7 @@ from fractions import Fraction
 import hashlib
 import ipaddress
 import json
+import math
 
 from .evidence_storage import epoch, utc
 from .models import PacketEvent
@@ -25,6 +26,11 @@ SHARE_SHIFT_POINTS = 20
 # learned share: (n - N*p)^2 > z^2 * N*p*(1-p), z^2 = 10.83 (z = 3.29, p ~ 0.001).
 # From about 68 records up, a 20-point shift always passes; below, it must.
 SHIFT_Z_SQUARED = Fraction(1083, 100)
+# Each share test alone allows about 1 false shift in 1,000. An hour can run hundreds (every device and every
+# label), so the shifts that pass are also held to the Benjamini-Hochberg false discovery rate across all of that
+# hour's share tests (J. R. Stat. Soc. B 57, 1995): sorted p-values, the k-th smallest must be <= k * q / m. This
+# only ever removes shifts, and changes nothing while an hour runs 50 tests or fewer.
+SHIFT_FDR = 0.05
 # VOLUME_SPIKE: more records than every learned hour, and this many times the median one.
 VOLUME_SPIKE_RATIO = 3
 MAX_DEPENDENCIES = 256
@@ -314,7 +320,7 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
     # limit below must not change another group's eligibility by row order.
     # Every baseline still discloses all of the hour's gaps.
     hour_gaps=tuple(all_gaps)
-    baselines=[];results=findings[:64]
+    baselines=[];results=findings[:64];share_tests=[];shifts=[]
     affected={(key[0],key[1],key[4] if len(key)==5 else None) for key,g in groups.items() if g['finding']}
     affected.update((f['device'],f['interface'],f.get('sensor_name')) for f in findings)
     previous_by_key = _history_by_key(previous) if groups else {}
@@ -438,15 +444,37 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
                 denominator=current*total
                 # Score test with the learned share p=prior/total, scaled by total^2 to stay in integers:
                 # (n*total - current*prior)^2 > z^2 * current*prior*(total-prior).
-                significant=delta*delta>SHIFT_Z_SQUARED*current*prior[label]*(total-prior[label])
+                variance=current*prior[label]*(total-prior[label])
+                significant=delta*delta>SHIFT_Z_SQUARED*variance
+                # Two-sided normal p-value of the same score statistic. An unchanged share has p = 1; a label that is new
+                # to the learned hours (or the only one they had) and changed has p = 0.
+                p_value=(1.0 if not delta else 0.0 if not variance
+                         else math.erfc(math.sqrt(float(Fraction(delta*delta,variance))/2)))
+                share_tests.append(p_value)
                 if n>=5 and 100*abs(delta)>=SHARE_SHIFT_POINTS*denominator and significant and len(results)<64:
                     shift=float(round(Fraction(100*delta,denominator),1))
+                    shifts.append((len(results),p_value))
                     results.append(candidate(rule,key,start,end,dict(label=label,share_change_points=shift,observations=n,eligible_hours=samples),
                         group['refs'],segments,source_start=source_start,
                         gaps=([gap] if conflicting else ())))
+    if shifts:
+        cutoff=fdr_cutoff(share_tests,SHIFT_FDR)
+        dropped={index for index,p_value in shifts if p_value>cutoff}
+        if dropped:
+            results=[result for index,result in enumerate(results) if index not in dropped]
+            all_gaps.append(f'{len(dropped)} share shifts were left out: across this hour\'s {len(share_tests)} share '
+                            f'tests they did not pass the {SHIFT_FDR:.0%} false discovery rate.')
     all_gaps=list(dict.fromkeys(all_gaps))[:16]
     for baseline in baselines:baseline['gaps']=all_gaps
     return baselines,results,all_gaps
+
+
+def fdr_cutoff(p_values,q):
+    """The Benjamini-Hochberg cutoff: the largest p-value p_(k) with p_(k) <= k*q/m, or -1 when none passes."""
+    ordered=sorted(p_values);m=len(ordered);cutoff=-1.0
+    for rank,p_value in enumerate(ordered,1):
+        if p_value<=rank*q/m:cutoff=p_value
+    return cutoff
 
 
 def inventory_hour(rows,start,end,previous):

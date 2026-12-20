@@ -170,6 +170,12 @@ The report gives each value's matrix, receipt digest and coverage. Degraded
 cases and refused rows are listed, and the status becomes
 `replayed_with_exclusions`. If either replay lacks a matrix for the requested
 rule or has zero scored cases, `insufficient_evidence` takes precedence.
+`paired_comparison` then compares the two values case by case on the same
+held-out cases. It uses the exact McNemar test: a two-sided binomial test on
+the cases where exactly one value is wrong. It reports the counts, the
+p-value, the smallest p-value that many differing cases could ever give, and
+a plain reading. Fewer than 6 differing cases can never fall below 5%. Two
+separate error rates would ignore that both values saw the same cases.
 Inspect both arms for missing scores and exclusions. Replay status alone
 does not establish accuracy, dataset independence or adoption authority.
 Before replay the evaluator refuses a shared case digest, a shared declared

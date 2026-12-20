@@ -47,6 +47,7 @@ Exit 0 means nothing was found, 1 that a finding was written, 2 a usage error.
 | `tpm-event-log` | `measured_boot.parse` and `replay` | nothing (errors are reported inside the result) |
 | `x509` | `crypto_inventory.certificate` | `ValueError`, `IndexError`, `UnicodeDecodeError` (what its caller turns into a gap) |
 | `ssh-key`, `openpgp` | OpenSSH key lines, OpenPGP keyrings | `ValueError` |
+| `public-keys` | what `megalodon crypto keys` reads from one file (OpenSSH lines, PEM and DER keys and certificates, keyrings), then the RSA weakness tests | nothing (unreadable keys are skipped) |
 | `wtmp`, `auth-log` | login records | `LoginError`; nothing |
 | `journal-header` | systemd journal file header | nothing |
 | `epss-scores` | daily EPSS scores file, gzip or not | `EpssError` |
