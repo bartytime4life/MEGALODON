@@ -27,7 +27,9 @@ RaceHTTP, December 2026). One address sending the same state-changing request (P
 page) 10 or more times within one second is trying to win a race: spend a balance twice, use a coupon or an
 invitation more than once, slip a change in between a check and its use. That is ``WEB_RACE_BURST`` (MEDIUM). A
 double click sends two; a form that retries sends a few, spaced out. Access logs time requests to the second, so a
-burst is counted within one logged second.
+burst is counted within one logged second. A burst sent at once can fall across the boundary between two logged
+seconds, so one and a half times the count (15) in two consecutive logged seconds is reported too: a burst of 15 or
+more is found wherever the boundary falls. Ten spread over two seconds is not.
 
 One address whose requests keep being answered 502, 503 or 504 (the site's backend failed or did not answer), 15
 times in a row on at least two different pages, after the site had answered it normally, is knocking the backend
@@ -295,10 +297,11 @@ class WebReviewer:
         # Parameter names asked of one page by one address, and object numbers walked under one path by one address.
         self.params = _Distinct()
         self.ids = _Distinct()
-        # The latest second each (address, method, page) sent state-changing requests in, and how many; for each
+        # The latest second each (address, method, page) sent state-changing requests in, how many, and how many in
+        # the logged second just before it; for each
         # address its run of failed-backend answers (count, pages, start, whether it was answered normally before);
         # and when each address last got such an answer, to tell one address's run from an outage.
-        self.races: OrderedDict[tuple[str, str, bytes], tuple[datetime, int]] = OrderedDict()
+        self.races: OrderedDict[tuple[str, str, bytes], tuple[datetime, int, int]] = OrderedDict()
         self.failures: OrderedDict[str, list[Any]] = OrderedDict()
         self.failing: OrderedDict[str, datetime] = OrderedDict()
         self.findings: list[dict[str, Any]] = []
@@ -460,24 +463,39 @@ class WebReviewer:
         })
 
     def _raced(self, when: datetime, address: str, method: str, path: str) -> None:
-        """WEB_RACE_BURST: the same state-changing request sent many times within one logged second."""
+        """WEB_RACE_BURST: the same state-changing request sent many times within one logged second, or across two."""
         self.stats["state_changing_requests"] += 1
         page = path.rstrip("/") or "/"
         key = (address, method, hashlib.blake2b(page.encode("utf-8", errors="replace"), digest_size=8).digest())
-        second, count = self.races.get(key, (None, 0))
-        count = count + 1 if second == when else 1
-        self.races[key] = (when, count)
+        second, count, before = self.races.get(key, (None, 0, 0))
+        if second == when:
+            count += 1
+        else:
+            # A burst sent at once can straddle a logged second: keep the second just before, so 9 + 9 across the
+            # boundary is not two quiet halves (after ARTEX #1802, totals that reset at each minute's rollover).
+            before = count if second is not None and when - second == timedelta(seconds=1) else 0
+            count = 1
+        self.races[key] = (when, count, before)
         self.races.move_to_end(key)
         while len(self.races) > MAX_TRACKED_KEYS:
             self.races.popitem(last=False)
-        if count != self.scan.race_requests or self._held((address, RACE_RULE), when):
+        needed = self.scan.race_requests
+        pair = needed + needed // 2
+        if count == needed:
+            requests, window = count, 1
+        elif count < needed and before < needed and before + count == pair:
+            requests, window = before + count, 2
+        else:
             return
+        if self._held((address, RACE_RULE), when):
+            return
+        within = "within one second" if window == 1 else "in two consecutive logged seconds"
         self._found({
             "rule_id": RACE_RULE, "severity": SCAN_SEVERITY, "observed_at": when.isoformat(), "subject": address,
-            "message": f"{address} sent {count} {method} requests to one page of this site within one second: trying "
+            "message": f"{address} sent {requests} {method} requests to one page of this site {within}: trying "
                        f"to win a race in what the page changes.",
-            "evidence": {"source": address, "method": method, "page": page[:SCAN_SAMPLE_CHARS], "requests": count,
-                         "threshold": self.scan.race_requests, "window_seconds": 1},
+            "evidence": {"source": address, "method": method, "page": page[:SCAN_SAMPLE_CHARS], "requests": requests,
+                         "threshold": needed if window == 1 else pair, "window_seconds": window},
             "attack": RACE_ATTACK, "identity": f"{address}:race",
         })
 
