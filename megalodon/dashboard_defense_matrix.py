@@ -35,6 +35,8 @@ CASES = {
     "DNS_TUNNEL_VOLUME": "slow_attacks.py::test_a_slow_dns_tunnel_adds_up_what_its_names_carry",
     "LATERAL_NEW_EDGE": "lateral_edge.py::test_a_first_admin_connection_after_learning_is_reported",
     "DIRECT_IP_CONNECT": "direct_ip.py::test_a_connection_to_an_address_no_answer_named_is_reported",
+    "LOOKALIKE_DOMAIN": "lookalike_domain.py::test_a_lookup_of_a_look_alike_domain_is_reported",
+    "SLOW_BRUTE_FORCE": "slow_brute_force.py::test_one_guess_a_minute_adds_up_to_a_slow_brute_force",
 }
 
 
@@ -65,8 +67,8 @@ def _references(root):
         return None
 
 
-ARCHIVE_REVISION = "ea6d4b63e215aadb6faa36257368bee152b2ed48"
-ARCHIVE_SHA256 = "3400436ee4b3e653d2bbbab59d9323a81ac2d5bc60629bfa5274ed1be26cde1b"
+ARCHIVE_REVISION = "b2dae7fc0989551dcf59ed23350e96654f471109"
+ARCHIVE_SHA256 = "ab195907b27f17286848d58ac8c54cb87340f21d2eaca02feeaae5306ef19587"
 
 
 def _archive_available():

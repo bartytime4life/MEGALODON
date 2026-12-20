@@ -41,9 +41,10 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import ipaddress
+import math
 from typing import Any, ClassVar
 
-from . import domain_signals, public_resolvers, public_suffix
+from . import domain_signals, lookalike, public_resolvers, public_suffix
 from .models import DetectionResult, PacketEvent
 from .rule_catalog import BY_ID, RULED_OUT_BY, THREAT_RULE_IDS
 
@@ -218,6 +219,14 @@ class ThreatDetectionSettings:
     enabled: bool = True
     brute_force_window_seconds: int = 60
     brute_force_attempts: int = 15
+    # SLOW_BRUTE_FORCE: Page's CUSUM form of Wald's sequential probability ratio test on connection starts to one
+    # host's authentication service, Poisson rate `normal` against `attack` per hour. Each start adds
+    # ln(attack/normal) nats, each second drains (attack - normal)/3600, and the sum is reported at `threshold`.
+    # At 6 against 60 an hour and 20 nats: one try a minute is reported after about 15, one every two minutes after
+    # about 40, and one every 2.5 minutes or slower never adds up.
+    slow_brute_force_normal_per_hour: int = 6
+    slow_brute_force_attack_per_hour: int = 60
+    slow_brute_force_threshold: int = 20
     host_sweep_window_seconds: int = 15
     host_sweep_distinct_hosts: int = 24
     # SLOW_SCAN: distinct ports one source tries on one host, counted over a
@@ -279,6 +288,10 @@ class ThreatDetectionSettings:
     # the host must have sent a DNS query within direct_ip_query_seconds.
     direct_ip_learning_seconds: int = 3600
     direct_ip_query_seconds: int = 3600
+    # LOOKALIKE_DOMAIN (with dns_names or tls_fingerprints): the domains worth imitating here (your own, your
+    # bank, your mail provider). A looked-up name that imitates one by homoglyphs, a one-letter typo, a hyphenated
+    # word, another suffix or by spelling it in front of another domain is reported. Empty: off.
+    lookalike_domains: tuple[str, ...] = ()
     # Opt-in: read TLS ClientHello JA3/JA4 fingerprints and server names (SNI)
     # from capture. Off by default: server names are a record of sites visited.
     tls_fingerprints: bool = False
@@ -360,6 +373,9 @@ class ThreatDetectionSettings:
         for name, minimum, maximum in (
             ("brute_force_window_seconds", 1, 3600),
             ("brute_force_attempts", 2, 4096),
+            ("slow_brute_force_normal_per_hour", 1, 3600),
+            ("slow_brute_force_attack_per_hour", 2, 36000),
+            ("slow_brute_force_threshold", 1, 1000),
             ("host_sweep_window_seconds", 1, 3600),
             ("host_sweep_distinct_hosts", 2, 4096),
             ("slow_scan_window_seconds", 60, 86400),
@@ -397,6 +413,9 @@ class ThreatDetectionSettings:
                 raise ValueError(
                     f"threat_detection.{name} must be between {minimum} and {maximum}"
                 )
+        if self.slow_brute_force_attack_per_hour <= self.slow_brute_force_normal_per_hour:
+            raise ValueError("threat_detection.slow_brute_force_attack_per_hour must exceed "
+                             "slow_brute_force_normal_per_hour")
         if self.beacon_min_interval_seconds > self.beacon_max_interval_seconds:
             raise ValueError(
                 "threat_detection.beacon_min_interval_seconds must not exceed "
@@ -404,6 +423,7 @@ class ThreatDetectionSettings:
             )
         if not isinstance(self.enabled, bool):
             raise ValueError("threat_detection.enabled must be a boolean")
+        object.__setattr__(self, "lookalike_domains", lookalike.protected_domains(self.lookalike_domains))
         if not isinstance(self.dns_names, bool):
             raise ValueError("threat_detection.dns_names must be a boolean")
         if not isinstance(self.tls_fingerprints, bool):
@@ -557,6 +577,8 @@ class ThreatDetector:
         self.exfil_totals: dict[tuple[str, str], int] = {}
         # (source, destination) -> (excess bytes, last time, run start, bytes sent in the run).
         self.trickle: dict[tuple[str, str], tuple[int, int, int, int]] = {}
+        # (source, host, auth port) -> (log-likelihood sum in nats, last start, run start, starts in the run).
+        self.guess: dict[tuple[str, str, int], tuple[float, int, int, int]] = {}
         # Prober -> (target, port) -> (first contact time, outcome, prober's port); prober -> walk tally.
         self.walk: dict[str, OrderedDict[tuple[str, int], tuple[int, str, int | None]]] = {}
         self.walk_score: dict[str, tuple[int, int, int, int, int]] = {}
@@ -666,7 +688,7 @@ class ThreatDetector:
                 now = _microseconds(event.observed_at)
                 src = str(_canonical(event.src_ip))
                 dst = str(_canonical(event.dst_ip))
-                rules = [self._decoy, self._ioc, self._brute_force, self._host_sweep,
+                rules = [self._decoy, self._ioc, self._brute_force, self._slow_brute_force, self._host_sweep,
                          self._slow_scan, self._scan_walk, self._exfiltration, self._slow_exfiltration,
                          self._beaconing, self._lateral_edge]
                 if event.arp_opcode is not None:
@@ -685,10 +707,10 @@ class ThreatDetector:
                     rules.append(self._direct_ip)
                 if self.settings.dns_names and event.dns_query_name:
                     rules += [self._domain_ioc, self._generated_domain, self._dns_churn, self._dns_volume,
-                              self._oast_lookup]
+                              self._oast_lookup, self._lookalike_lookup]
                 if self.settings.tls_fingerprints and event.is_client_hello:
                     rules += [self._tls_ioc, self._sni_ioc, self._sni_generated,
-                              self._tls_without_sni, self._oast_sni]
+                              self._tls_without_sni, self._oast_sni, self._lookalike_sni]
                 # Scapy capture labels a port-53 packet with a DNS layer "DNS".
                 if (self.settings.dns_bypass and event.protocol in {"TCP", "UDP", "DNS"}
                         and event.dst_port in _DNS_BYPASS_PORTS):
@@ -799,6 +821,60 @@ class ThreatDetector:
                 "attempts": len(window),
                 "threshold": settings.brute_force_attempts,
                 "window_seconds": settings.brute_force_window_seconds,
+                "service": service,
+                "service_port": port,
+            },
+        )
+
+    def _slow_brute_force(self, event, src, dst, now, journal, touched):
+        """A sequential test of connection starts to one authentication service: Poisson `normal` or `attack`."""
+        port = event.dst_port
+        if port not in AUTH_SERVICES or not _connection_start(event):
+            return None
+        settings = self.settings
+        normal = settings.slow_brute_force_normal_per_hour / 3600
+        attack = settings.slow_brute_force_attack_per_hour / 3600
+        key = (src, dst, port)
+        touched.append(("guess", key))
+        state = self.guess.get(key)
+        if state is None:
+            score, started, starts = 0.0, now, 0
+        else:
+            score, last, started, starts = state
+            now = max(now, last)
+            score -= (attack - normal) * (now - last) / _US
+            if score <= 0:
+                # Back under the normal rate: the evidence is gone, and a new run begins here.
+                score, started, starts = 0.0, now, 0
+        score += math.log(attack / normal)
+        starts += 1
+        journal.set_item(self.guess, key, (score, now, started, starts))
+        if score < settings.slow_brute_force_threshold:
+            return None
+        if now - started < settings.brute_force_window_seconds * _US:
+            return None     # Inside one window the fixed rule is the judge: a fast burst is its to report.
+        burst = self.last_emitted.get(("BRUTE_FORCE", key))
+        if burst is not None and burst >= started:
+            return None     # The window rule already reported this run.
+        emit_key = ("SLOW_BRUTE_FORCE", key)
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        journal.set_item(self.guess, key, (0.0, now, now, 0))
+        service = AUTH_SERVICES[port]
+        span = (now - started) // _US
+        return self._result(
+            event, "SLOW_BRUTE_FORCE", src,
+            f"{starts} connection attempts to {service}/{port} on one host over {span}s, paced below the "
+            f"{settings.brute_force_attempts}-in-{settings.brute_force_window_seconds}s rule but faster than "
+            f"{settings.slow_brute_force_normal_per_hour} an hour for long enough to add up",
+            {
+                "attempts": starts,
+                "span_seconds": span,
+                "evidence_nats": round(score, 1),
+                "threshold": settings.slow_brute_force_threshold,
+                "normal_per_hour": settings.slow_brute_force_normal_per_hour,
+                "attack_per_hour": settings.slow_brute_force_attack_per_hour,
                 "service": service,
                 "service_port": port,
             },
@@ -1321,6 +1397,42 @@ class ThreatDetector:
             },
         )
 
+    def _lookalike_lookup(self, event, src, dst, now, journal, touched):
+        return self._lookalike(event, event.dns_query_name, "dns_query", src, now, journal, touched)
+
+    def _lookalike_sni(self, event, src, dst, now, journal, touched):
+        if event.tls_sni is None:
+            return None
+        return self._lookalike(event, event.tls_sni, "tls_sni", src, now, journal, touched)
+
+    def _lookalike(self, event, name, via, src, now, journal, touched):
+        protected = self.settings.lookalike_domains
+        if not protected:
+            return None
+        found = lookalike.match(name, protected)
+        if found is None:
+            return None
+        key = ("LOOKALIKE_DOMAIN", (src, found["registrable_domain"]))
+        touched.append(key)
+        if not self._can_emit(key, now, journal):
+            return None
+        kinds = {"homoglyph": "uses look-alike characters for", "typo": "is one or two letters off",
+                 "combo": "joins a word to", "tld_swap": "uses another suffix than",
+                 "subdomain": "spells out, in front of another domain,"}
+        verb = "looked up" if via == "dns_query" else "opened a TLS session to"
+        return self._result(
+            event, "LOOKALIKE_DOMAIN", src,
+            # A subdomain imitation is in the labels in front of the registrable domain, so the whole name is shown.
+            f"{src} {verb} {found['hostname'] if found['kind'] == 'subdomain' else found['registrable_domain']}, "
+            f"which {kinds[found['kind']]} {found['protected']}",
+            {
+                "lookups": 1, "threshold": 1, "kind": found["kind"], "imitates": found["protected"],
+                "registrable_domain": found["registrable_domain"], "hostname": found["hostname"],
+                "name_source": via,
+                **public_suffix.provenance(),
+            },
+        )
+
     # ------------------------------------------------------ TLS fingerprints
     def _tls_ioc(self, event, src, dst, now, journal, touched):
         if self.watchlist is None or not self.watchlist.has_fingerprints:
@@ -1700,7 +1812,7 @@ class ThreatDetector:
 
     _STATE_MAPS: ClassVar[dict] = {"brute": "brute", "sweep": "sweep", "slow": "slow", "exfil": "exfil", "beacon": "beacon",
                    "churn": "churn", "arp": "arp", "nd": "nd", "trickle": "trickle", "walk": "walk",
-                   "speaker": "speakers", "carried": "carried", "edge": "edges", "admin": "admins",
+                   "speaker": "speakers", "carried": "carried", "edge": "edges", "admin": "admins", "guess": "guess",
                    "answered": "answered", "querier": "queriers"}
 
     def _touch(self, item: tuple[str, Any]) -> None:
@@ -1724,7 +1836,7 @@ class ThreatDetector:
 
     def state_size(self) -> int:
         return (len(self.brute) + len(self.sweep) + len(self.slow) + len(self.exfil) + len(self.beacon)
-                + len(self.churn) + len(self.trickle) + len(self.walk) + len(self.speakers) + len(self.carried)
+                + len(self.churn) + len(self.trickle) + len(self.guess) + len(self.walk) + len(self.speakers) + len(self.carried)
                 + len(self.edges) + len(self.admins) + len(self.answered) + len(self.queriers) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
                 + len(self.last_emitted))
 

@@ -8,6 +8,7 @@ adds the five detections a defender most often expects from a network sensor:
 | Rule | Default trigger | Severity | Response party | ATT&CK |
 | --- | --- | --- | --- | --- |
 | `BRUTE_FORCE` | 15 connection attempts from one source to **one host's authentication service** within 60 s | HIGH | source | T1110 |
+| `SLOW_BRUTE_FORCE` | a sequential test finds connection starts from one source to **one host's authentication service** coming faster than 6 an hour for long enough (one a minute: 14 tries), paced below `BRUTE_FORCE` | MEDIUM | source | T1110 |
 | `HOST_SWEEP` | one source contacts 24 distinct **internal** hosts within 15 s | MEDIUM | source | T1018, T1046 |
 | `SLOW_SCAN` | one source tries 40 distinct ports on **one host** within 1800 s, too slowly for the core `PORT_SCAN` rule | MEDIUM | source | T1046 |
 | `SEQUENTIAL_SCAN` | one source's first contacts to hosts and TCP ports are refused or unanswered 8 more times than they are answered, at any pace (threshold random walk) | MEDIUM | source | T1046, T1018 |
@@ -20,6 +21,7 @@ adds the five detections a defender most often expects from a network sensor:
 | `DGA_DOMAIN` | *(opt-in `dns_names`)* a looked-up domain has two or more machine-generated spelling signals | MEDIUM | querying host | T1568.002 |
 | `DNS_TUNNEL_CHURN` | *(opt-in `dns_names`)* one host queries 30 distinct subdomains of one domain within 60 s, each with at least 8 new characters | HIGH | querying host | T1071.004, T1048.003 |
 | `DNS_TUNNEL_VOLUME` | *(opt-in `dns_names`)* one host's new subdomains of one domain could carry 16 KiB above 2 bits/s, at any pace (CUSUM of name entropy) | HIGH | querying host | T1071.004, T1048.003 |
+| `LOOKALIKE_DOMAIN` | *(opt-in `dns_names` or `tls_fingerprints`, and `lookalike_domains`)* a looked-up or TLS server name imitates a domain you listed: look-alike characters, a one- or two-letter typo, an added word, another suffix, or the domain spelled in front of another one | MEDIUM | querying host | T1071.001 |
 | `DIRECT_IP_CONNECT` | *(opt-in `dns_names`)* after an hour of learning, an internal host that sends visible DNS queries opens TCP to a public address no DNS answer seen here named | LOW | the unnamed address | T1071 |
 | `TLS_WITHOUT_SNI` | *(opt-in `tls_fingerprints`)* an internal host opens TLS directly to a public address without a server name | LOW | the bare server | T1573, T1071.001 |
 | `ARP_SPOOFING` | *(opt-in `lan_integrity`)* an IPv4 address claimed by a different hardware address soon after another | HIGH | source | T1557.002 |
@@ -34,6 +36,7 @@ row in the table above has well-known legitimate look-alikes, which the
 Findings view shows next to the finding:
 
 * `BRUTE_FORCE` — reconnecting clients, health checks, configuration-management runs.
+* `SLOW_BRUTE_FORCE` — a mail client or backup job that reconnects every minute or two, another mail server delivering to port 25, a monitoring probe of the SSH port.
 * `HOST_SWEEP` — inventory scanners, backup agents, printer/NAS discovery.
 * `SLOW_SCAN` — file-transfer data connections (FTP), service monitors, some peer-to-peer and game software.
 * `SEQUENTIAL_SCAN` — software still looking for a service that moved or stopped, a misconfigured client, network discovery that tries closed ports.
@@ -44,6 +47,7 @@ Findings view shows next to the finding:
 * `DECOY_TOUCH` — a misconfigured client, a stale DNS or ARP entry, or your own test.
 * `IOC_MATCH` — stale indicators, shared hosting, reassigned addresses.
 * `DNS_TUNNEL_VOLUME` — telemetry, anti-spam and anti-malware lookups that encode data in subdomains.
+* `LOOKALIKE_DOMAIN` — a regional or campaign domain the brand owns, a typing mistake that went nowhere, a real company with a similar name.
 * `DIRECT_IP_CONNECT` — browsers and apps using DNS over HTTPS, peer-to-peer and game clients, VPNs, apps with built-in addresses, and names looked up before capture began.
 * `DNS_BYPASS` — browsers with secure DNS turned on, VPN clients, phones and smart TVs with built-in resolvers.
 * `OAST_CALLBACK` — your own authorized scanner's out-of-band checks (nuclei, ARTEX), and security tools run on the host itself.
@@ -545,6 +549,75 @@ threshold in about 56 minutes. A steady 128 KiB/s or less never does. A
 transfer already reported by `DATA_EXFILTRATION` is not reported again.
 Uploads that run for hours (backups, sync, long video calls) look the same:
 allow-list a backup destination you trust, or raise the allowance.
+
+## Slow password guessing
+
+`BRUTE_FORCE` counts 15 tries in 60 seconds, so a guesser that waits a
+minute between tries never fills its window. `SLOW_BRUTE_FORCE` runs Wald's
+sequential probability ratio test on connection starts from one source to one
+host's authentication service (SSH, FTP, Telnet, POP3, IMAP, RDP and the other
+`AUTH_SERVICES` ports). It weighs two Poisson rates against each other:
+`slow_brute_force_normal_per_hour` (6) and `slow_brute_force_attack_per_hour`
+(60). In Page's CUSUM form the evidence is
+
+    S = max(0, S - (attack - normal) × elapsed) + ln(attack / normal)
+
+so each try adds ln 10 = 2.30 nats and each quiet second takes 0.015 away.
+It reports when `S` reaches `slow_brute_force_threshold` (20 nats, odds of
+about 5 × 10⁸ to 1 for the faster rate), then starts again. One try a minute
+reports at the 14th, one every two minutes after about 40, one every 150
+seconds after about 14 hours, and one every three minutes or slower never.
+A run shorter than one `brute_force_window_seconds` window is left to
+`BRUTE_FORCE`, and a run that rule already reported is not reported again.
+Only connection starts are counted, not whether a login failed: the detector
+sees traffic, not the server's log (`megalodon logins` reads that). Clients
+that reconnect every minute look the same; allow-list them or raise
+`slow_brute_force_normal_per_hour`.
+
+## Look-alike domains (opt-in)
+
+`LOOKALIKE_DOMAIN` needs `dns_names` or `tls_fingerprints`, plus a list of
+the domains worth imitating on your network: your own, your bank's, your mail
+provider's. With no list it stays off. The list holds registrable domains
+whose first label has four or more characters (`example.com`, not
+`www.example.com`), at most 64. Internationalized names are stored in their
+`xn--` form.
+
+```toml
+[threat_detection]
+dns_names = true
+lookalike_domains = ["example.com", "examplebank.com"]
+```
+
+A name's registrable domain, from the bundled Public Suffix List, is compared
+with each listed domain. The name itself and its subdomains never match. The
+first kind that fits is reported:
+
+* `homoglyph` — the same once punycode is decoded, accents are removed and
+  confusable characters are mapped to one form. The map is a small subset of
+  [Unicode TS #39](https://www.unicode.org/reports/tr39/) confusables:
+  Cyrillic and Greek letters that look Latin, `0 1 3 5` for `o l e s`, `rn`
+  for `m` and `vv` for `w`.
+* `typo` — the first label is within a Damerau–Levenshtein distance of 1 of
+  the listed one, or 2 from ten characters up: one letter added, dropped,
+  changed, or two neighbours swapped. Internationalized labels are compared
+  as shown, with punycode decoded, here and for `combo`.
+* `combo` — the listed label joined to a word with a hyphen
+  (`example-login.com`).
+* `tld_swap` — the same first label under another public suffix
+  (`example.co`).
+* `subdomain` — the listed domain spelled out in front of another
+  registrable domain (`example.com.account-check.net`).
+
+The evidence carries the whole `hostname` as well as its registrable domain,
+and a `subdomain` finding names the whole hostname. Each source and look-alike
+domain is reported once per cooldown. Nothing is
+resolved or contacted. This is the lookup side of phishing (ATT&CK T1566.002)
+and of domains acquired to imitate a brand (T1583.001). The bundled ATT&CK
+starter carries neither, so the catalog cites web protocols (T1071.001).
+Limits: brands own many of their look-alikes, a typo can be another real
+company, the confusable map is not the whole TS #39 table, and a look-alike
+under a different label (`examplesupport.com`) is not compared.
 
 ## First admin connections between internal hosts
 
