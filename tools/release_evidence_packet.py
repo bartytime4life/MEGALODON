@@ -594,6 +594,33 @@ def _security_starter(members: dict[str, bytes], claimed: set[str]) -> dict:
 
 
 BUNDLED_COMPONENTS = (_maplibre, _natural_earth, _public_suffix_list, _iana, _security_starter)
+ATTACK_FOLDER = "megalodon/reference/attack-v1/"
+
+
+def _attack_table(members: dict[str, bytes], claimed: set[str]) -> dict:
+    """The full ATT&CK technique table: names, tactics and status from one pinned Enterprise release."""
+    folder = ATTACK_FOLDER
+    manifest = _member_json(members, folder + "manifest.json")
+    if manifest.get("schema") != "megalodon-attack-table-v1" or manifest.get("file") != "techniques.json":
+        _fail("BUNDLED_INVALID")
+    files = [_bundled_file(members, folder + "manifest.json", claimed),
+             _bzip2_file(members, folder + "techniques.json", claimed, _hex64(manifest["sha256"]),
+                         manifest["bytes"])]
+    return {
+        "type": "data",
+        "bom-ref": "bundled:attack-v1",
+        "name": _text(manifest["name"]),
+        "version": _text(manifest["version"]),
+        "licenses": _licenses(manifest["license"]),
+        "externalReferences": [{"type": "distribution", "url": _text(manifest["url"])}],
+        "properties": [
+            *_bundled_properties(folder, folder + "manifest.json"),
+            {"name": "megalodon:bundled:attribution", "value": _text(manifest["attribution"])},
+            {"name": "megalodon:bundled:coverage", "value": _text(manifest["coverage"])},
+            {"name": "megalodon:bundled:upstream-sha256", "value": _hex64(manifest["upstream_sha256"])},
+        ],
+        "components": files,
+    }
 
 
 def _bundled_components(wheel_raw: bytes) -> list[dict]:
@@ -611,6 +638,14 @@ def _bundled_components(wheel_raw: bytes) -> list[dict]:
     # Earlier v3 packets did not contain the raster; keep their SBOM byte-stable.
     if BLACK_MARBLE_PATH in members:
         components.append(_black_marble(members, claimed))
+    # Wheels before the full ATT&CK table did not carry it; keep their SBOM byte-stable.
+    if ATTACK_FOLDER + "manifest.json" in members:
+        try:
+            components.append(_attack_table(members, claimed))
+        except PacketError:
+            raise
+        except (KeyError, TypeError, AttributeError, ValueError):
+            _fail("BUNDLED_INVALID")
     if any(name not in claimed and not _first_party_data(name) for name in members):
         _fail("BUNDLED_UNCLASSIFIED")
     return components

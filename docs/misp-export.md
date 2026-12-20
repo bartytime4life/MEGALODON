@@ -38,6 +38,81 @@ details, payloads, and this machine's names. The JSON summary printed after
 the write counts findings read and used, rows skipped as invalid, internal
 addresses left out and attributes over the 2,000 limit.
 
+## Report feed matches back as sightings
+
+When traffic matches an indicator that came from a threat feed (an
+`IOC_MATCH` finding labelled `feed:<name>`), the feed's owner only learns the
+indicator is still live if someone reports a sighting back.
+`megalodon misp sightings FILE` writes the newest of those matches as one
+new local file in the shape MISP's `/sightings/add` API takes:
+
+```json
+{"Sighting": [{"value": "203.0.113.66", "type": "0", "date_sighting": "1797710400", "source": "MEGALODON"}]}
+```
+
+```bash
+megalodon misp sightings ~/feed-sightings.json              # newest 500 IOC_MATCH findings
+megalodon misp sightings lab.json --include-watchlist --source lab-1
+```
+
+Each sighting carries the indicator as the feed wrote it (an address, a
+network or a domain), so MISP attaches it to the attribute that holds that
+value, with the time of the match and type 0 ("seen"). Matches on your own
+watchlist stay out unless `--include-watchlist`. Sample-source findings,
+non-public indicators and everything else about the match (your addresses,
+the direction, messages) stay out too. Nothing is sent: post the entries to
+your own MISP with PyMISP or `curl`, after reading them. The summary counts
+sightings per feed and what was left out. Module: `megalodon/misp_sightings.py`.
+
+## Check an event before you share it
+
+Your own MISP may later push an event to partners or a sharing group.
+`megalodon misp share-check FILE` reads any MISP event JSON file, yours or
+one edited in MISP and exported again, and says whether it is fit to pass
+on. It changes nothing and sends nothing.
+
+```bash
+megalodon misp share-check ~/megalodon-findings.json         # exit 0: fit to share, 1: not, 2: unreadable
+megalodon misp share-check lab.json --allow-exercise         # sharing with exercise partners
+megalodon misp share-check event.json --rules share-rules.json
+```
+
+It refuses an event when:
+
+- it has **no TLP tag**, or a TLP the rules do not allow. By default
+  `tlp:red` ("do not pass on") and `tlp:amber+strict` ("this organisation
+  only") are refused; attributes with their own TLP tag are checked too;
+- it is tagged **`exercise:*`**, unless `--allow-exercise`: lab data passed to
+  a partner would read as real activity;
+- an address attribute (`ip-src`, `ip-dst`, `ip-src|port`, `ip-dst|port`,
+  `domain|ip`), in the event or in an object, holds a **private, loopback,
+  link-local, shared (100.64.0.0/10) or other non-public address**, which
+  describes your own network;
+- it carries a tag, attribute type, attribute category or distribution level
+  the rules file blocks.
+
+The rules file is a JSON object with any of these lists:
+
+```json
+{
+  "allowed_tlp": ["clear", "green"],
+  "blocked_tags": ["customer:*", "internal"],
+  "blocked_attribute_types": ["email-src", "email-dst"],
+  "blocked_attribute_categories": ["Person"],
+  "blocked_distribution_levels": ["0"]
+}
+```
+
+`*` at the end of a blocked tag matches every tag that starts that way.
+The report names each refused attribute by uuid, type and reason, never by
+value, so it can go into a ticket. It counts every refusal and lists the
+first 50 of them. Notes say when MISP itself would hold the event back
+anyway (distribution *your organisation only*, or unpublished).
+
+The idea comes from MISP's misp-guard, which filters what one MISP instance
+pushes to another; no misp-guard code is used. Module:
+`megalodon/misp_share_guard.py`.
+
 ## File safety
 
 The file is created new with mode 0600 in a directory you own; an existing

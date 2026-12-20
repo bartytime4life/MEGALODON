@@ -6,7 +6,7 @@ from importlib.resources import files
 import json
 
 from .accuracy_receipt import _wilson95
-from .rule_catalog import RULED_OUT_BY, RULES
+from .rule_catalog import PLAIN_WORDS, RULED_OUT_BY, RULES
 
 
 # Repository locations only. These do not carry results or grant runtime authority.
@@ -65,6 +65,16 @@ def _references(root):
         return titles if titles and len(titles) == source["entries"] else None
     except (OSError, ValueError, TypeError, KeyError, RecursionError):
         return None
+
+
+def _full_title(code):
+    """A technique the starter has no text for, titled from the full ATT&CK table."""
+    try:
+        from .attack_table import AttackTableError, title
+        name = title(code)
+    except AttackTableError:
+        name = None
+    return f"{name} (name only; no starter text)" if name else "Absent from starter"
 
 
 ARCHIVE_REVISION = "b2dae7fc0989551dcf59ed23350e96654f471109"
@@ -194,7 +204,7 @@ def matrix_html():
             state, label = "gap", "Missing reference"
         refs = "".join(
             f"<li><b>{escape(code)}</b> · "
-            f"{escape(titles.get(code, 'Absent from starter')) if titles is not None else 'Unverified'}</li>"
+            f"{escape(titles.get(code, _full_title(code))) if titles is not None else 'Unverified'}</li>"
             for code in rule.attack
         )
         case = CASES.get(rule.rule_id)
@@ -204,6 +214,8 @@ def matrix_html():
           <summary><strong>{escape(rule.rule_id)}</strong>
             <span>{escape(' · '.join(rule.attack))}</span><em>{label}</em>
             <span class="dm-result" hidden></span></summary>
+          <p><b>In plain words</b> · {escape(PLAIN_WORDS[rule.rule_id][0])}
+            First step: {escape(PLAIN_WORDS[rule.rule_id][1])}</p>
           <p>{escape(rule.summary)}</p><ul>{refs}</ul>
           <p><b>Measurement</b> · {escape(rule.unit)}</p>
           <p><b>Other explanations</b> · {escape(rule.lookalikes)}</p>

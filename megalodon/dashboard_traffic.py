@@ -197,22 +197,25 @@ class TrafficDashboardStore(DashboardStore):
         parameters = history_parameters(start, end, before)
         return self._read_traffic(HISTORY_QUERY, parameters, history=True)
 
-    def detections_for_export(self, limit: int = 200) -> list[dict]:
+    def detections_for_export(self, limit: int = 200, rule_id: str | None = None) -> list[dict]:
         """Newest detections with their event's addresses, the recorded evidence and the source kind of the
-        ingestion run, for `megalodon misp export`. Reads only columns this reader is already allowed."""
+        ingestion run, for `megalodon misp export` and `misp sightings` (one rule only, with rule_id). Reads only
+        columns this reader is already allowed."""
         safe_limit = max(1, min(int(limit), 2000))
+        where = "WHERE d.rule_id = ?" if rule_id is not None else ""
         with self._bounded_read():
             cursor = self._connection.execute(
-                """
+                f"""
                 SELECT d.detected_at, d.rule_id, d.severity, d.src_ip, e.dst_ip, d.evidence_json,
                        r.source AS source_kind
                 FROM detections d
                 JOIN events e ON e.id = d.event_id
                 LEFT JOIN ingestion_run_events l ON l.event_id = d.event_id
                 LEFT JOIN ingestion_runs r ON r.id = l.run_id
+                {where}
                 ORDER BY d.detected_at DESC, d.id DESC LIMIT ?
                 """,
-                (safe_limit,),
+                ((str(rule_id),) if rule_id is not None else ()) + (safe_limit,),
             )
             try:
                 return [dict(zip(('detected_at', 'rule_id', 'severity', 'src_ip', 'dst_ip', 'evidence_json',

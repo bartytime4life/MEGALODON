@@ -27,7 +27,7 @@ from megalodon import apk_review, crypto_inventory, domain_signals, epss, firmwa
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
 from megalodon import cve_records, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
 from megalodon import block_codecs, rsa_weakness, web_review  # noqa: E402
-from megalodon import dex_strings, misp_feed, squashfs_reader, threat_feeds  # noqa: E402
+from megalodon import dex_strings, misp_feed, misp_share_guard, squashfs_reader, threat_feeds  # noqa: E402
 
 from parser_fuzz import Target  # noqa: E402
 import squashfs_fixture  # noqa: E402
@@ -379,6 +379,12 @@ def _misp_feed(data):
     misp_feed.parse_event(data, threat_feeds._key)
 
 
+def _share(data):
+    path = _scratch('share.json', data)
+    misp_share_guard.check_file(path)
+    misp_share_guard.check_file(path, allow_exercise=True)
+
+
 def _ransomware_seeds():
     rows = [dict(victim='Example Clinic', group='fuzzgroup', country='GB', discovered='2026-12-15 10:00:00.000000',
                  attackdate='2026-12-14', activity='Healthcare'),
@@ -528,4 +534,6 @@ TARGETS = {t.name: t for t in (
            'The string table of an APK\'s classes*.dex that `megalodon apk check` reads.'),
     Target('misp-feed', _misp_feed, (misp_feed.MispFeedError,), _misp_feed_seeds,
            'A downloaded MISP feed manifest or event file.'),
+    Target('misp-share', _share, (misp_share_guard.ShareGuardError,), _misp_feed_seeds,
+           'A MISP event file `megalodon misp share-check` reads before sharing.'),
 )}

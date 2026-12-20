@@ -9,7 +9,7 @@ import json
 from .dashboard_host_checks import HOST_CHECKS_HTML
 from .dashboard_intrusion import INTRUSION_CSS, INTRUSION_HTML, INTRUSION_JS
 from .dashboard_operations import _take
-from .rule_catalog import RULED_OUT_BY
+from .rule_catalog import PLAIN_WORDS, RULED_OUT_BY
 
 
 FINDINGS_HTML = r'''
@@ -285,6 +285,9 @@ body:has(#workspace-findings:not([hidden])) .room-chrome{display:none}
 #findings-workbench .fw-next-step{background:#0c2833;border-left:3px solid #88d8c8;padding:12px 14px;border-radius:0 8px 8px 0}
 #findings-workbench .fw-next-step strong{font-size:.95rem;color:#dcf8f2;line-height:1.45}
 #findings-workbench .fw-next-step p{margin:.4rem 0 0;color:#b5d3de;font-size:.78rem}
+#findings-workbench .fw-plain-words{background:#14233a;border-left:3px solid #9fb8ff;padding:12px 14px;border-radius:0 8px 8px 0;margin-bottom:10px}
+#findings-workbench .fw-plain-words strong{font-size:.8rem;color:#c9d6ff;text-transform:uppercase;letter-spacing:.06em}
+#findings-workbench .fw-plain-words p{margin:.35rem 0 0;color:#e4ebff;font-size:.9rem;line-height:1.45}
 #findings-workbench .fw-guide-details>summary{color:#bce4e2;cursor:pointer;padding:10px 0;font-size:.85rem}
 #findings-workbench .fw-guide-details>.fw-ai-readout{margin:10px 0}
 @media(max-width:900px){#fw-brief{grid-template-columns:1fr;padding:14px}}
@@ -320,7 +323,7 @@ FINDINGS_JS = r'''
  const workspace=el('workspace-findings'),S={feed:null,detail:null,selected:null,scope:null,cursor:null,history:[],page:1,query:'',reviewFilter:'all',limit:25,dirty:false,stale:true,pending:false,reading:false,serial:0,timer:null,plan:null,planRequest:null,actionRequest:null,renderKey:'',aiKey:'',queueKey:'',targetKey:'',factKey:'',packetKey:'',blockKey:'',receipt:null,groups:[],cluster:0,pickerKey:'',readAgain:false,navigating:false,feedPage:null,lastOk:0,packetHandoff:null};
  const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v),text=(v,n=2048)=>typeof v==='string'&&v.length<=n&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(v),stamp=v=>text(v,40)&&/Z$/.test(v)&&Number.isFinite(Date.parse(v)),hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),id=v=>typeof v==='string'&&/^(detector:[a-f0-9]{32}:\d+|sensor:[a-f0-9]{32}:\d+|pattern:[a-f0-9]{32})$/.test(v),list=(v,n=64)=>Array.isArray(v)&&v.length<=n,strings=(v,n=64)=>list(v,n)&&v.every(s=>text(s)),token=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{32,128}$/.test(v);
  const reviewLabels={unreviewed:'No assessment returned',expected:'Expected activity',investigate:'Investigate',incorrect:'Incorrect match'};
- const ruledOut=Object.freeze(__RULED_OUT__);
+ const ruledOut=Object.freeze(__RULED_OUT__),plainWords=Object.freeze(__PLAIN_WORDS__);
  const kinds={detector:'Packet detector',sensor:'Sensor alert',pattern:'Pattern candidate'},date=v=>stamp(v)?new Date(v).toLocaleString():'Unknown time',utc=v=>stamp(v)?v.replace('T',' ').replace(/\.\d+Z$/,' UTC').replace('Z',' UTC'):'Unknown';
  function node(tag,value,cls){const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);if(cls)n.className=cls;return n;}
  function summary(v){return object(v)&&id(v.id)&&v.id.startsWith(v.kind+':')&&Object.hasOwn(kinds,v.kind)&&text(v.source,256)&&text(v.source_role,512)&&text(v.title,512)&&['critical','high','medium','low','unknown'].includes(v.severity)&&text(v.severity_basis,2048)&&stamp(v.observed_at)&&(v.subject===null||text(v.subject,256))&&text(v.summary,4096)&&['unreviewed','expected','investigate','incorrect'].includes(v.review_state)&&strings(v.evidence_refs);}
@@ -949,7 +952,11 @@ FINDINGS_JS = r'''
    const rule=d.facts.rule;
    if(f.kind==='detector'&&typeof rule==='string'&&Object.hasOwn(ruledOut,rule))details.append(prose('What would prove it wrong?',
      ruledOut[rule]+' If that check shows the innocent explanation, mark the finding Expected activity. A check that comes back negative removes that one explanation; it does not prove an attack.'));
-   result.replaceChildren(cue,details);
+   // The same finding in everyday words for an owner who does not know the rule names, and the first thing to do.
+   const plain=f.kind==='detector'&&typeof rule==='string'&&Object.hasOwn(plainWords,rule)?plainWords[rule]:null;
+   const owner=plain?node('div',undefined,'fw-plain-words'):null;
+   if(owner)owner.append(node('strong','In plain words'),node('p',plain[0]),node('p','First step: '+plain[1]));
+   result.replaceChildren(...[owner,cue,details].filter(Boolean));
    if(guide){
      const panel=node('section',undefined,'fw-ai-readout fw-layered-guide');
      panel.append(node('h4','Before linking the signals'),...guide.map(line=>node('p',line)));
@@ -1034,3 +1041,4 @@ FINDINGS_JS = r'''
 '''
 
 FINDINGS_JS = FINDINGS_JS.replace('__RULED_OUT__', json.dumps(RULED_OUT_BY, sort_keys=True, ensure_ascii=True))
+FINDINGS_JS = FINDINGS_JS.replace('__PLAIN_WORDS__', json.dumps(PLAIN_WORDS, sort_keys=True, ensure_ascii=True))

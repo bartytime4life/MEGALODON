@@ -314,4 +314,6 @@ version = {attr = "megalodon.__version__"}
   "labelled-slow-v1/*.json",
   "labelled-slow-v1/*.jsonl.bz2",
   "artex-v1/*.json.gz",
+  "attack-v1/*.json",
+  "attack-v1/*.json.bz2",
 ]
