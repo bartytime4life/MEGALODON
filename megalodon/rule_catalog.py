@@ -197,6 +197,14 @@ RULES: tuple[RuleDescription, ...] = (
         "companies have similar names.",
         ("T1071.001",), "dns", "source",
     ),
+    RuleDescription(
+        "SLOW_BRUTE_FORCE", THREAT_LAYER, "MEDIUM", "attempts", "connection attempts", False,
+        "Connection attempts from one source to one authentication service came faster than a normal client's "
+        "for long enough to add up, paced below the brute-force window.",
+        "Scripts, backups and configuration tools that open a new SSH or mail connection every minute or two, "
+        "and monitors that check a login service, add up the same way.",
+        ("T1110",), "credential_access", "source",
+    ),
 )
 
 BY_ID: dict[str, RuleDescription] = {rule.rule_id: rule for rule in RULES}
@@ -211,6 +219,8 @@ RULED_OUT_BY: dict[str, str] = {
                      "host's other lookups to it look the same.",
     "BRUTE_FORCE": "The attempts came from your own client, monitor or configuration tool, and the service log "
                    "shows them succeeding or retrying one known account.",
+    "SLOW_BRUTE_FORCE": "The attempts came from your own script, backup, configuration tool or monitor on a fixed "
+                        "schedule, and the service log shows them succeeding as one known account.",
     "HOST_SWEEP": "The source is an inventory, backup or discovery agent you run, on its usual schedule.",
     "DATA_EXFILTRATION": "The destination belongs to a backup, sync, video or upload service the host is set up "
                          "to use, and the volume matches a job or upload you know of.",

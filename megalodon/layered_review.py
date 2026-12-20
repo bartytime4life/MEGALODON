@@ -18,7 +18,7 @@ FAMILIES = {
     'SYN_FLOOD': 'traffic_volume',
     'DNS_TUNNELING': 'dns', 'PORT_53_BURST': 'dns',
     'REGULAR_INTERVAL': 'cadence', 'BEACONING': 'cadence',
-    'BRUTE_FORCE': 'credential_access', 'HOST_SWEEP': 'discovery',
+    'BRUTE_FORCE': 'credential_access', 'SLOW_BRUTE_FORCE': 'credential_access', 'HOST_SWEEP': 'discovery',
     'DATA_EXFILTRATION': 'traffic_volume', 'IOC_MATCH': 'threat_intelligence',
     'DECOY_TOUCH': 'discovery', 'DGA_DOMAIN': 'dns', 'DNS_TUNNEL_CHURN': 'dns',
     'TLS_WITHOUT_SNI': 'command_and_control',
