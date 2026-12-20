@@ -108,9 +108,18 @@ INDEX_HTML = """<!doctype html>
     </div>
     <div class="traffic-layout">
       <div class="traffic-plot-wrap">
-        <div class="traffic-chart" id="traffic-chart" role="img" aria-label="No stored traffic data loaded yet"></div>
+        <div class="traffic-readout">
+          <div><strong id="traffic-volume">—</strong><span id="traffic-count"></span></div>
+          <button type="button" id="traffic-peak" disabled>Jump to peak</button>
+        </div>
+        <p id="traffic-detail">Awaiting stored records</p>
+        <div class="traffic-plot" dir="ltr">
+          <div class="traffic-chart" id="traffic-chart" role="img" aria-label="No stored traffic data loaded yet"></div>
+          <input type="range" id="traffic-cursor" min="1" max="24" value="24" disabled
+                 aria-label="Inspect stored volume by time window" aria-describedby="traffic-guide">
+        </div>
         <div class="traffic-axis"><span>Earlier</span><span>Most recent</span></div>
-        <p class="traffic-explainer">Each bar groups records by time. Taller bars contain more stored metadata bytes.</p>
+        <p class="traffic-explainer" id="traffic-guide">Tap the chart or use arrow keys. Height shows stored bytes. Dots mark windows with records, including zero bytes.</p>
       </div>
       <dl class="traffic-facts">
         <div><dt>Records shown</dt><dd id="traffic-events">—</dd></div>
@@ -638,14 +647,40 @@ DASHBOARD_CSS += r"""
 .traffic-freshness.sample { border-color: rgba(255, 209, 102, .32); color: var(--amber); background: rgba(255, 209, 102, .07); }
 .traffic-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(250px, .58fr); gap: 12px; padding: 0 18px 12px; }
 .traffic-plot-wrap { min-width: 0; padding: 12px 14px 9px; border: 1px solid var(--line); border-radius: 12px; background: rgba(1, 12, 18, .48); }
-.traffic-chart { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); align-items: end; gap: clamp(2px, .55vw, 7px); width: 100%; height: 112px; overflow: hidden; }
-.traffic-bar { display: block; inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; min-height: 3px; justify-self: stretch; overflow: hidden; border-radius: 5px 5px 2px 2px; background: linear-gradient(to top, rgba(81, 230, 207, .35), var(--aqua)); box-shadow: 0 0 14px rgba(81, 230, 207, .12); }
-.traffic-bar.traffic-empty { width: 1px; min-width: 0; max-width: 1px; padding: 0; justify-self: center; opacity: .2; box-shadow: none; }
-.traffic-bar.level-0 { height: 2%; } .traffic-bar.level-1 { height: 10%; } .traffic-bar.level-2 { height: 20%; }
-.traffic-bar.level-3 { height: 30%; } .traffic-bar.level-4 { height: 40%; } .traffic-bar.level-5 { height: 50%; }
-.traffic-bar.level-6 { height: 60%; } .traffic-bar.level-7 { height: 70%; } .traffic-bar.level-8 { height: 80%; }
-.traffic-bar.level-9 { height: 90%; } .traffic-bar.level-10 { height: 100%; }
-.traffic-axis { display: flex; justify-content: space-between; margin-top: 8px; color: var(--muted); font-size: .64rem; text-transform: uppercase; letter-spacing: .08em; }
+.command-overview > .traffic-panel:only-child { grid-column: 1 / -1; }
+.traffic-plot-wrap { container-type: inline-size; }
+.traffic-readout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.traffic-readout strong { display: inline-block; margin-right: .55rem; font-size: 1.35rem; letter-spacing: -.035em; }
+.traffic-readout span, #traffic-detail { color: var(--muted); font-size: .78rem; }
+#traffic-detail { margin: 4px 0 12px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+#traffic-peak { min-height: 40px; padding: 6px 10px; font-size: .75rem; color: var(--cyan); border: 1px solid var(--line); border-radius: 10px; background: rgba(110,216,255,.07); }
+@container (max-width: 300px) {
+  .traffic-readout strong { display: block; margin: 0; font-size: 1.1rem; }
+}
+#traffic-peak:enabled:hover { border-color: currentColor; cursor: pointer; }
+.traffic-plot { position: relative; }
+.traffic-chart { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); height: 124px; background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 25%; }
+.traffic-bar { position: relative; min-width: 0; height: 100%; }
+.traffic-bar svg { position: absolute; bottom: 0; left: 12%; width: 76%; border-radius: 4px 4px 0 0; background: linear-gradient(to top, #167887, var(--aqua)); }
+.traffic-bar::after { content: ""; position: absolute; bottom: -9px; left: 50%; transform: translateX(-50%); width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
+.traffic-bar.traffic-empty::after { background: transparent; }
+.traffic-bar.traffic-high svg { background: linear-gradient(to top, #2776b5, var(--cyan)); }
+.traffic-bar[data-selected="true"] { outline: 1px solid var(--text); outline-offset: -1px; border-radius: 4px; background: rgba(200,255,247,.12); }
+.traffic-bar[data-selected="true"]:not(.traffic-empty)::after { width: 80%; max-width: 16px; border-radius: 2px; background: var(--text); }
+/* A single native slider covers the bars. Its thumb spans one column so
+   tapping the center of any window selects that window, including both ends. */
+#traffic-cursor { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: ew-resize; appearance: none; }
+#traffic-cursor::-webkit-slider-thumb { appearance: none; width: calc(100% / 24); height: 100%; }
+#traffic-cursor::-moz-range-thumb { width: calc(100% / 24); border: 0; }
+#traffic-cursor:disabled { cursor: default; }
+.traffic-plot:focus-within { outline: 3px solid var(--cyan); outline-offset: 3px; }
+@media (forced-colors: active) {
+  .traffic-bar svg { background: CanvasText; forced-color-adjust: none; }
+  .traffic-bar.traffic-high svg { background: Highlight; }
+  .traffic-bar[data-selected="true"] { outline-color: Highlight; }
+  .traffic-bar:not(.traffic-empty)::after { background: CanvasText; }
+}
+.traffic-axis { display: flex; justify-content: space-between; margin-top: 16px; color: var(--muted); font-size: .64rem; text-transform: uppercase; letter-spacing: .08em; }
 .traffic-explainer { margin: 8px 0 0; color: var(--muted); font-size: .68rem; line-height: 1.4; }
 .traffic-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .traffic-facts div { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(3, 13, 19, .38); }
@@ -1482,6 +1517,8 @@ function trafficBins(events, count = 24) {
   const oldest = Math.min(...times), newest = Math.max(...times), span = Math.max(1, newest - oldest + 1);
   events.forEach((item, index) => {
     const target = oldest === newest ? count - 1 : Math.min(count - 1, Math.floor(((times[index] - oldest) / span) * count));
+    const first = bins[target].first;
+    if (first === undefined || times[index] < first) bins[target].first = times[index];
     bins[target].events += 1; bins[target].bytes += BigInt(item.byte_count);
   });
   return bins;
@@ -1504,25 +1541,69 @@ function trafficWindowLabel(firstObserved, lastObserved) {
   const duration = [hours ? `${hours}h` : '', minutes ? `${minutes}m` : '', `${seconds}s`].filter(Boolean).join(' ');
   return `${duration} · ${exactRange}`;
 }
+function renderTrafficPlot(traffic) {
+  const chart = byId('traffic-chart'), cursor = byId('traffic-cursor'), peak = byId('traffic-peak');
+  if (!traffic?.events.length) {
+    chart.replaceChildren();
+    chart.setAttribute('aria-label', traffic ? 'No stored traffic metadata is available in the bounded sample.' : 'Stored traffic metadata is unavailable.');
+    cursor.disabled = peak.disabled = true;
+    cursor.oninput = peak.onclick = null;
+    cursor.value = cursor.max;
+    cursor.removeAttribute('data-manual');
+    cursor.removeAttribute('aria-valuetext');
+    byId('traffic-volume').textContent = '—';
+    byId('traffic-count').textContent = '';
+    byId('traffic-detail').textContent = traffic ? 'No stored records' : 'Volume unavailable';
+    return;
+  }
+  const bins = trafficBins(traffic.events);
+  // On ties start with the most recent populated window, even for zero bytes.
+  const highest = bins.reduce((best, item, index) =>
+    item.events && item.bytes >= bins[best].bytes ? index : best, 0);
+  const maximum = bins[highest].bytes;
+  const bars = bins.map(item => {
+    const bar = document.createElement('span');
+    const high = maximum > 0n && item.bytes === maximum;
+    bar.className = `traffic-bar${item.events ? '' : ' traffic-empty'}${high ? ' traffic-high' : ''}`;
+    // The SVG height is relative to the plot. Keep exact BigInt totals for
+    // peak comparisons and round only the displayed geometry.
+    if (item.bytes > 0n) {
+      const fill = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      fill.setAttribute('height', `${100 * Number(item.bytes) / Number(maximum)}%`);
+      bar.append(fill);
+    }
+    return bar;
+  });
+  chart.replaceChildren(...bars);
+  chart.setAttribute('aria-label', `${traffic.sampled_events} newest stored events across 24 chronological bins, totaling ${formatBytes(traffic.total_bytes)}. Peak volume: ${formatBytes(maximum)}.`);
+  function select(index) {
+    const item = bins[index];
+    const count = item.events === 1 ? '1 record' : `${item.events} records`;
+    const time = item.events ? `First record ${displayTime(new Date(item.first))}` : 'No records';
+    const peakLabel = maximum > 0n && item.bytes === maximum ? 'Peak · ' : '';
+    const label = `${peakLabel}Window ${index + 1} of ${bins.length} · ${time}`;
+    bars.forEach((bar, i) => bar.setAttribute('data-selected', String(i === index)));
+    byId('traffic-volume').textContent = item.events ? formatBytes(item.bytes) : '—';
+    byId('traffic-count').textContent = count;
+    byId('traffic-detail').textContent = label;
+    cursor.value = String(index + 1);
+    cursor.setAttribute('aria-valuetext', item.events ? `${label}, ${item.bytes.toLocaleString()} bytes, ${count}` : label);
+  }
+  // Keep a manually chosen relative window through automatic refreshes.
+  const retain = cursor.dataset?.manual === 'true';
+  cursor.disabled = false;
+  peak.disabled = maximum === 0n;
+  cursor.oninput = () => { cursor.setAttribute('data-manual', 'true'); select(Number(cursor.value) - 1); };
+  peak.onclick = () => { cursor.removeAttribute('data-manual'); select(highest); };
+  select(retain ? Number(cursor.value) - 1 : highest);
+}
 function renderTraffic(traffic) {
   if (traffic.status === 'unavailable') {
     renderTrafficUnavailable(false);
     return;
   }
   state.traffic = traffic;
-  const bins = trafficBins(traffic.events);
-  const maximum = bins.reduce((largest, item) => item.bytes > largest ? item.bytes : largest, 1n);
-  const bars = bins.map((item, index) => {
-    const bar = document.createElement('span');
-    const level = item.events ? Math.max(1, Number((item.bytes * 10n + maximum - 1n) / maximum)) : 0;
-    bar.className = `traffic-bar level-${level}${item.events ? '' : ' traffic-empty'}`;
-    bar.title = `Window ${index + 1}: ${item.events} event${item.events === 1 ? '' : 's'}, ${formatBytes(item.bytes)}`;
-    return bar;
-  });
-  const chart = byId('traffic-chart'); chart.replaceChildren(...bars);
-  chart.setAttribute('aria-label', traffic.sampled_events
-    ? `${traffic.sampled_events} newest stored events across 24 chronological bins, totaling ${formatBytes(traffic.total_bytes)}.`
-    : 'No stored traffic metadata is available in the bounded sample.');
+  renderTrafficPlot(traffic);
   byId('traffic-events').textContent = formatNumber(traffic.sampled_events);
   byId('traffic-bytes').textContent = formatBytes(traffic.total_bytes);
   byId('traffic-window').textContent = trafficWindowLabel(traffic.first_observed_at, traffic.last_observed_at);
@@ -1553,7 +1634,7 @@ function renderTraffic(traffic) {
   mix.replaceChildren();
   if (shares.length) mix.append(textNode('h3', 'Protocol mix · Share of records', 'eyebrow'), ...shares);
   byId('traffic-status').textContent = traffic.sampled_events
-    ? `Showing the newest ${formatNumber(traffic.sampled_events)} stored metadata records in chronological bins.`
+    ? `Showing the newest ${formatNumber(traffic.sampled_events)} stored metadata record${traffic.sampled_events === 1 ? '' : 's'} across 24 time windows.`
     : 'The audit store is connected, but no event metadata is recorded yet.';
   updateTrafficFreshness();
   byId('traffic-panel').setAttribute('aria-busy', 'false');
@@ -1581,8 +1662,7 @@ function renderTrafficUnavailable(preserve = false) {
   byId('traffic-freshness').className = 'traffic-freshness sample';
   if (!preserve) {
     state.traffic = null;
-    byId('traffic-chart').replaceChildren();
-    byId('traffic-chart').setAttribute('aria-label', 'Stored traffic metadata is unavailable.');
+    renderTrafficPlot(null);
     byId('traffic-events').textContent = '—'; byId('traffic-bytes').textContent = '—'; byId('traffic-window').textContent = '—'; byId('traffic-last').textContent = '—';
     byId('protocol-mix').replaceChildren();
   }
