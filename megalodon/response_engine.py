@@ -504,7 +504,7 @@ block_minutes = 30
 [[response.playbook]]
 name = "command-and-control-or-exfiltration"
 rules = ["BEACONING", "DATA_EXFILTRATION", "IOC_MATCH", "DGA_DOMAIN", "DNS_TUNNELING", "DNS_TUNNEL_CHURN",
-         "OAST_CALLBACK", "SLOW_EXFILTRATION", "DNS_TUNNEL_VOLUME", "DIRECT_IP_CONNECT"]
+         "OAST_CALLBACK", "SLOW_EXFILTRATION", "DNS_TUNNEL_VOLUME", "DIRECT_IP_CONNECT", "LOOKALIKE_DOMAIN"]
 min_severity = "HIGH"
 # Act only when a second, independent source agrees, such as a host finding about the same address.
 require_corroboration = true

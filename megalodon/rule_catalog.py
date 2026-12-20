@@ -188,6 +188,15 @@ RULES: tuple[RuleDescription, ...] = (
         "addresses, and names looked up before capture or learning began connect to unnamed addresses too.",
         ("T1071",), "command_and_control", "destination",
     ),
+    RuleDescription(
+        "LOOKALIKE_DOMAIN", THREAT_LAYER, "MEDIUM", "lookups", "lookups of a look-alike domain", False,
+        "A host looked up or connected to a name that imitates one of the domains you listed as worth "
+        "imitating, by look-alike characters, a one-letter typo, an added word, another suffix or by spelling "
+        "it in front of another domain.",
+        "Brands register many of their own look-alikes, typing mistakes land on parked domains, and real "
+        "companies have similar names.",
+        ("T1071.001",), "dns", "source",
+    ),
 )
 
 BY_ID: dict[str, RuleDescription] = {rule.rule_id: rule for rule in RULES}
@@ -235,6 +244,8 @@ RULED_OUT_BY: dict[str, str] = {
                          "data in subdomains on purpose.",
     "LATERAL_NEW_EDGE": "An administrator, a new computer, or a backup or management agent you can name made the "
                         "connection, at a time that matches its task.",
+    "LOOKALIKE_DOMAIN": "The domain belongs to the brand you listed (a regional or campaign domain it owns), or a "
+                        "person mistyped the name and the lookup went nowhere.",
     "DIRECT_IP_CONNECT": "The host's browser or app uses DNS over HTTPS, or the app is known to connect to "
                          "built-in addresses, or the name was looked up before capture began.",
 }

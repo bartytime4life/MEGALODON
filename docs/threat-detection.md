@@ -20,6 +20,7 @@ adds the five detections a defender most often expects from a network sensor:
 | `DGA_DOMAIN` | *(opt-in `dns_names`)* a looked-up domain has two or more machine-generated spelling signals | MEDIUM | querying host | T1568.002 |
 | `DNS_TUNNEL_CHURN` | *(opt-in `dns_names`)* one host queries 30 distinct subdomains of one domain within 60 s, each with at least 8 new characters | HIGH | querying host | T1071.004, T1048.003 |
 | `DNS_TUNNEL_VOLUME` | *(opt-in `dns_names`)* one host's new subdomains of one domain could carry 16 KiB above 2 bits/s, at any pace (CUSUM of name entropy) | HIGH | querying host | T1071.004, T1048.003 |
+| `LOOKALIKE_DOMAIN` | *(opt-in `dns_names` or `tls_fingerprints`, and `lookalike_domains`)* a looked-up or TLS server name imitates a domain you listed: look-alike characters, a one- or two-letter typo, an added word, another suffix, or the domain spelled in front of another one | MEDIUM | querying host | T1071.001 |
 | `DIRECT_IP_CONNECT` | *(opt-in `dns_names`)* after an hour of learning, an internal host that sends visible DNS queries opens TCP to a public address no DNS answer seen here named | LOW | the unnamed address | T1071 |
 | `TLS_WITHOUT_SNI` | *(opt-in `tls_fingerprints`)* an internal host opens TLS directly to a public address without a server name | LOW | the bare server | T1573, T1071.001 |
 | `ARP_SPOOFING` | *(opt-in `lan_integrity`)* an IPv4 address claimed by a different hardware address soon after another | HIGH | source | T1557.002 |
@@ -44,6 +45,7 @@ Findings view shows next to the finding:
 * `DECOY_TOUCH` — a misconfigured client, a stale DNS or ARP entry, or your own test.
 * `IOC_MATCH` — stale indicators, shared hosting, reassigned addresses.
 * `DNS_TUNNEL_VOLUME` — telemetry, anti-spam and anti-malware lookups that encode data in subdomains.
+* `LOOKALIKE_DOMAIN` — a regional or campaign domain the brand owns, a typing mistake that went nowhere, a real company with a similar name.
 * `DIRECT_IP_CONNECT` — browsers and apps using DNS over HTTPS, peer-to-peer and game clients, VPNs, apps with built-in addresses, and names looked up before capture began.
 * `DNS_BYPASS` — browsers with secure DNS turned on, VPN clients, phones and smart TVs with built-in resolvers.
 * `OAST_CALLBACK` — your own authorized scanner's out-of-band checks (nuclei, ARTEX), and security tools run on the host itself.
@@ -545,6 +547,48 @@ threshold in about 56 minutes. A steady 128 KiB/s or less never does. A
 transfer already reported by `DATA_EXFILTRATION` is not reported again.
 Uploads that run for hours (backups, sync, long video calls) look the same:
 allow-list a backup destination you trust, or raise the allowance.
+
+## Look-alike domains (opt-in)
+
+`LOOKALIKE_DOMAIN` needs `dns_names` or `tls_fingerprints`, plus a list of
+the domains worth imitating on your network: your own, your bank's, your mail
+provider's. With no list it stays off. The list holds registrable domains
+whose first label has four or more characters (`example.com`, not
+`www.example.com`), at most 64. Internationalized names are stored in their
+`xn--` form.
+
+```toml
+[threat_detection]
+dns_names = true
+lookalike_domains = ["example.com", "examplebank.com"]
+```
+
+A name's registrable domain, from the bundled Public Suffix List, is compared
+with each listed domain. The name itself and its subdomains never match. The
+first kind that fits is reported:
+
+* `homoglyph` — the same once punycode is decoded, accents are removed and
+  confusable characters are mapped to one form. The map is a small subset of
+  [Unicode TS #39](https://www.unicode.org/reports/tr39/) confusables:
+  Cyrillic and Greek letters that look Latin, `0 1 3 5` for `o l e s`, `rn`
+  for `m` and `vv` for `w`.
+* `typo` — the first label is within a Damerau–Levenshtein distance of 1 of
+  the listed one, or 2 from ten characters up: one letter added, dropped,
+  changed, or two neighbours swapped.
+* `combo` — the listed label joined to a word with a hyphen
+  (`example-login.com`).
+* `tld_swap` — the same first label under another public suffix
+  (`example.co`).
+* `subdomain` — the listed domain spelled out in front of another
+  registrable domain (`example.com.account-check.net`).
+
+Each source and look-alike domain is reported once per cooldown. Nothing is
+resolved or contacted. This is the lookup side of phishing (ATT&CK T1566.002)
+and of domains acquired to imitate a brand (T1583.001). The bundled ATT&CK
+starter carries neither, so the catalog cites web protocols (T1071.001).
+Limits: brands own many of their look-alikes, a typo can be another real
+company, the confusable map is not the whole TS #39 table, and a look-alike
+under a different label (`examplesupport.com`) is not compared.
 
 ## First admin connections between internal hosts
 

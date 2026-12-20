@@ -24,7 +24,7 @@ FAMILIES = {
     'TLS_WITHOUT_SNI': 'command_and_control',
     'ARP_SPOOFING': 'credential_access', 'ROGUE_DHCP': 'credential_access',
     'NDP_SPOOFING': 'credential_access', 'ROGUE_IPV6_ROUTER': 'credential_access',
-    'DNS_BYPASS': 'dns', 'SLOW_SCAN': 'discovery', 'OAST_CALLBACK': 'dns',
+    'DNS_BYPASS': 'dns', 'SLOW_SCAN': 'discovery', 'OAST_CALLBACK': 'dns', 'LOOKALIKE_DOMAIN': 'dns',
     'SEQUENTIAL_SCAN': 'discovery', 'SLOW_EXFILTRATION': 'traffic_volume', 'DNS_TUNNEL_VOLUME': 'dns',
     'LATERAL_NEW_EDGE': 'lateral_movement', 'DIRECT_IP_CONNECT': 'command_and_control',
     'NEW_DESTINATION_PORT': 'baseline_change',

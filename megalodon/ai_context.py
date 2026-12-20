@@ -39,7 +39,7 @@ RULES = frozenset({
     "DNS_TUNNEL_CHURN", "TLS_WITHOUT_SNI", "ARP_SPOOFING", "ROGUE_DHCP",
     "NDP_SPOOFING", "ROGUE_IPV6_ROUTER", "DNS_BYPASS", "SLOW_SCAN",
     "OAST_CALLBACK", "SEQUENTIAL_SCAN", "SLOW_EXFILTRATION", "DNS_TUNNEL_VOLUME",
-    "LATERAL_NEW_EDGE", "DIRECT_IP_CONNECT",
+    "LATERAL_NEW_EDGE", "DIRECT_IP_CONNECT", "LOOKALIKE_DOMAIN",
 })
 FACTS = frozenset({"protocol", "src_port", "dst_port", "tcp_flags", "findings"})
 MISSING_REASONS = frozenset({"not_collected", "not_qualified", "not_applicable"})

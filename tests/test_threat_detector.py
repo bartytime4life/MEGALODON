@@ -49,7 +49,8 @@ def test_catalog_core_rules_match_the_specification_registry():
         "BRUTE_FORCE", "HOST_SWEEP", "DATA_EXFILTRATION", "BEACONING", "DECOY_TOUCH", "IOC_MATCH",
         "DGA_DOMAIN", "DNS_TUNNEL_CHURN", "TLS_WITHOUT_SNI", "ARP_SPOOFING", "ROGUE_DHCP",
         "NDP_SPOOFING", "ROGUE_IPV6_ROUTER", "DNS_BYPASS", "SLOW_SCAN", "OAST_CALLBACK",
-        "SEQUENTIAL_SCAN", "SLOW_EXFILTRATION", "DNS_TUNNEL_VOLUME", "LATERAL_NEW_EDGE", "DIRECT_IP_CONNECT"}
+        "SEQUENTIAL_SCAN", "SLOW_EXFILTRATION", "DNS_TUNNEL_VOLUME", "LATERAL_NEW_EDGE", "DIRECT_IP_CONNECT",
+        "LOOKALIKE_DOMAIN"}
     assert not set(rule_catalog.THREAT_RULE_IDS) & set(RULE_IDS)
     assert '"BEACONING"' in rule_catalog.browser_constants()
 

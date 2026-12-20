@@ -43,7 +43,7 @@ from datetime import datetime, timezone
 import ipaddress
 from typing import Any, ClassVar
 
-from . import domain_signals, public_resolvers, public_suffix
+from . import domain_signals, lookalike, public_resolvers, public_suffix
 from .models import DetectionResult, PacketEvent
 from .rule_catalog import BY_ID, RULED_OUT_BY, THREAT_RULE_IDS
 
@@ -279,6 +279,10 @@ class ThreatDetectionSettings:
     # the host must have sent a DNS query within direct_ip_query_seconds.
     direct_ip_learning_seconds: int = 3600
     direct_ip_query_seconds: int = 3600
+    # LOOKALIKE_DOMAIN (with dns_names or tls_fingerprints): the domains worth imitating here (your own, your
+    # bank, your mail provider). A looked-up name that imitates one by homoglyphs, a one-letter typo, a hyphenated
+    # word, another suffix or by spelling it in front of another domain is reported. Empty: off.
+    lookalike_domains: tuple[str, ...] = ()
     # Opt-in: read TLS ClientHello JA3/JA4 fingerprints and server names (SNI)
     # from capture. Off by default: server names are a record of sites visited.
     tls_fingerprints: bool = False
@@ -404,6 +408,7 @@ class ThreatDetectionSettings:
             )
         if not isinstance(self.enabled, bool):
             raise ValueError("threat_detection.enabled must be a boolean")
+        object.__setattr__(self, "lookalike_domains", lookalike.protected_domains(self.lookalike_domains))
         if not isinstance(self.dns_names, bool):
             raise ValueError("threat_detection.dns_names must be a boolean")
         if not isinstance(self.tls_fingerprints, bool):
@@ -685,10 +690,10 @@ class ThreatDetector:
                     rules.append(self._direct_ip)
                 if self.settings.dns_names and event.dns_query_name:
                     rules += [self._domain_ioc, self._generated_domain, self._dns_churn, self._dns_volume,
-                              self._oast_lookup]
+                              self._oast_lookup, self._lookalike_lookup]
                 if self.settings.tls_fingerprints and event.is_client_hello:
                     rules += [self._tls_ioc, self._sni_ioc, self._sni_generated,
-                              self._tls_without_sni, self._oast_sni]
+                              self._tls_without_sni, self._oast_sni, self._lookalike_sni]
                 # Scapy capture labels a port-53 packet with a DNS layer "DNS".
                 if (self.settings.dns_bypass and event.protocol in {"TCP", "UDP", "DNS"}
                         and event.dst_port in _DNS_BYPASS_PORTS):
@@ -1318,6 +1323,39 @@ class ThreatDetector:
             {
                 "lookups": 1, "threshold": 1, "service": service, "name_source": via,
                 "callback_labels": len(labels), "longest_label_chars": max(len(label) for label in labels),
+            },
+        )
+
+    def _lookalike_lookup(self, event, src, dst, now, journal, touched):
+        return self._lookalike(event, event.dns_query_name, "dns_query", src, now, journal, touched)
+
+    def _lookalike_sni(self, event, src, dst, now, journal, touched):
+        if event.tls_sni is None:
+            return None
+        return self._lookalike(event, event.tls_sni, "tls_sni", src, now, journal, touched)
+
+    def _lookalike(self, event, name, via, src, now, journal, touched):
+        protected = self.settings.lookalike_domains
+        if not protected:
+            return None
+        found = lookalike.match(name, protected)
+        if found is None:
+            return None
+        key = ("LOOKALIKE_DOMAIN", (src, found["registrable_domain"]))
+        touched.append(key)
+        if not self._can_emit(key, now, journal):
+            return None
+        kinds = {"homoglyph": "uses look-alike characters for", "typo": "is one or two letters off",
+                 "combo": "joins a word to", "tld_swap": "uses another suffix than",
+                 "subdomain": "spells out, in front of another domain,"}
+        verb = "looked up" if via == "dns_query" else "opened a TLS session to"
+        return self._result(
+            event, "LOOKALIKE_DOMAIN", src,
+            f"{src} {verb} {found['registrable_domain']}, which {kinds[found['kind']]} {found['protected']}",
+            {
+                "lookups": 1, "threshold": 1, "kind": found["kind"], "imitates": found["protected"],
+                "registrable_domain": found["registrable_domain"], "name_source": via,
+                **public_suffix.provenance(),
             },
         )
 
