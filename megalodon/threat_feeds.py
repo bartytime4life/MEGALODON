@@ -31,6 +31,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from . import feed_lifetimes
 from .alerts import AlertConfigError, check_url, read_secret
 from .misp_feed import MispFeedError
 from .validation import ValidationError, parse_ja3
@@ -445,6 +446,12 @@ def refresh(settings, *, fetcher=fetch, only_if_older_minutes=None, list_fetch=N
                     meta['misp'] = {k: v for k, v in misp_counts.items() if k != 'digest'}
                     item['misp'] = meta['misp']
                 item.update(status='updated', indicators=len(entries), invalid_lines=invalid, truncated=truncated)
+            try:
+                # Listing history for `feeds lifetimes` (a 304 only confirms the list); never fails the refresh.
+                feed_lifetimes.record(state, source.name, [_key(v) for v in entries], stamp,
+                                      truncated=bool(meta.get('truncated')), url=source.url, write=_write_atomic)
+            except OSError as exc:
+                item['history'] = f'not recorded ({type(exc).__name__})'
             _write_atomic(state / f'{source.name}.json', json.dumps(meta, sort_keys=True).encode('utf-8'))
             item.update(fetched_at=meta.get('fetched_at'), validated_at=meta.get('validated_at'))
         except (FeedError, MispFeedError, AlertConfigError, OSError, urllib.error.URLError) as exc:
