@@ -819,6 +819,15 @@ def build_parser() -> argparse.ArgumentParser:
                          help="also export private, loopback and other non-public addresses")
     command.add_argument("--info", help="event title (default 'MEGALODON findings export')")
     command.add_argument("--config", type=Path, help="explicit TOML settings file")
+    command = misp_sub.add_parser(
+        "share-check", help="check a MISP event file before sharing it with another organisation: TLP, exercise "
+                            "tags, non-public addresses and blocked tags or types (exit 1 if it should not go)")
+    command.add_argument("event", type=Path, help="MISP event JSON file, such as one `misp export` wrote")
+    command.add_argument("--rules", type=Path,
+                         help="JSON rules: allowed_tlp, blocked_tags, blocked_attribute_types, "
+                              "blocked_attribute_categories, blocked_distribution_levels")
+    command.add_argument("--allow-exercise", action="store_true",
+                         help="allow an event tagged exercise:* (sharing with exercise partners)")
 
     credentials = sub.add_parser(
         "credentials", help="report programs opening SSH keys, browser password stores, cloud tokens and wallets")
@@ -3252,6 +3261,18 @@ def _misp(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
     from . import misp_export
+
+    if args.misp_command == "share-check":
+        from . import misp_share_guard
+
+        try:
+            result = misp_share_guard.check_file(args.event, misp_share_guard.load_rules(args.rules),
+                                                 allow_exercise=args.allow_exercise)
+        except (misp_share_guard.ShareGuardError, OSError) as exc:
+            print(f"megalodon: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0 if result["share"] else 1
     from .siem_export import SiemExportError
     from .storage import StorageSchemaError
 

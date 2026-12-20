@@ -38,6 +38,55 @@ details, payloads, and this machine's names. The JSON summary printed after
 the write counts findings read and used, rows skipped as invalid, internal
 addresses left out and attributes over the 2,000 limit.
 
+## Check an event before you share it
+
+Your own MISP may later push an event to partners or a sharing group.
+`megalodon misp share-check FILE` reads any MISP event JSON file, yours or
+one edited in MISP and exported again, and says whether it is fit to pass
+on. It changes nothing and sends nothing.
+
+```bash
+megalodon misp share-check ~/megalodon-findings.json         # exit 0: fit to share, 1: not, 2: unreadable
+megalodon misp share-check lab.json --allow-exercise         # sharing with exercise partners
+megalodon misp share-check event.json --rules share-rules.json
+```
+
+It refuses an event when:
+
+- it has **no TLP tag**, or a TLP the rules do not allow. By default
+  `tlp:red` ("do not pass on") and `tlp:amber+strict` ("this organisation
+  only") are refused; attributes with their own TLP tag are checked too;
+- it is tagged **`exercise:*`**, unless `--allow-exercise`: lab data passed to
+  a partner would read as real activity;
+- an address attribute (`ip-src`, `ip-dst`, `ip-src|port`, `ip-dst|port`,
+  `domain|ip`), in the event or in an object, holds a **private, loopback,
+  link-local, shared (100.64.0.0/10) or other non-public address**, which
+  describes your own network;
+- it carries a tag, attribute type, attribute category or distribution level
+  the rules file blocks.
+
+The rules file is a JSON object with any of these lists:
+
+```json
+{
+  "allowed_tlp": ["clear", "green"],
+  "blocked_tags": ["customer:*", "internal"],
+  "blocked_attribute_types": ["email-src", "email-dst"],
+  "blocked_attribute_categories": ["Person"],
+  "blocked_distribution_levels": ["0"]
+}
+```
+
+`*` at the end of a blocked tag matches every tag that starts that way.
+The report names each refused attribute by uuid, type and reason, never by
+value, so it can go into a ticket. It counts every refusal and lists the
+first 50 of them. Notes say when MISP itself would hold the event back
+anyway (distribution *your organisation only*, or unpublished).
+
+The idea comes from MISP's misp-guard, which filters what one MISP instance
+pushes to another; no misp-guard code is used. Module:
+`megalodon/misp_share_guard.py`.
+
 ## File safety
 
 The file is created new with mode 0600 in a directory you own; an existing
