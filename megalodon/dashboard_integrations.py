@@ -200,21 +200,35 @@ function supportAppFeedback(message) {
   const feedback = byId('support-app-launch-feedback');
   if (feedback) feedback.textContent = message;
 }
-const updateButton = byId('ubuntu-update-open');
+const desktopUpdate = byId('desktop-update-open');
+const ubuntuUpdate = byId('ubuntu-update-open');
+const updateActions = new Map([
+  ['desktop_update', [desktopUpdate, 'Update MEGALODON']],
+  ['ubuntu_update', [ubuntuUpdate, 'Open Ubuntu assistant']]
+]);
 let updateNotice = '';
-if (updateButton) updateButton.addEventListener('click', () => openSupportApp('ubuntu_update'));
+for (const [id, [button]] of updateActions) {
+  if (button) button.addEventListener('click', () => openSupportApp(id));
+}
+function updatePending() {
+  return heartbeatState.launchingApps.has('desktop_update') || heartbeatState.launchingApps.has('ubuntu_update');
+}
+function updateAvailable(id) {
+  return !heartbeatState.supportAppsFailed && heartbeatState.supportApps?.[id] === true;
+}
 function paintUpdateButton() {
-  if (!updateButton) return;
-  const pending = heartbeatState.launchingApps.has('ubuntu_update');
-  const ready = heartbeatState.supportApps?.ubuntu_update === true;
+  if (!desktopUpdate || !ubuntuUpdate) return;
+  const pending = updatePending();
   const authorized = heartbeatState.managementEnabled && toolManagementToken();
-  updateButton.disabled = pending || !ready || !authorized;
-  updateButton.textContent = pending ? 'Opening terminal…' : 'Update MEGALODON';
+  for (const [id, [button, label]] of updateActions) {
+    button.disabled = pending || !updateAvailable(id) || !authorized;
+    button.textContent = heartbeatState.launchingApps.has(id) ? 'Opening terminal…' : label;
+  }
   byId('ubuntu-update-state').textContent = pending ? 'Requesting a local window…'
-    : updateNotice || supportAppFetchStatus() || (!ready
-      ? 'Requires the installed Ubuntu desktop and GNOME Terminal. See the terminal option below.'
-      : !authorized ? 'Local actions unavailable. Use the terminal option or review Setup → Apps.'
-      : 'Ready for review. You choose the scope and follow progress in the terminal.');
+    : supportAppFetchStatus() || updateNotice || (!updateAvailable('desktop_update')
+      ? 'Requires the installed Ubuntu desktop and GNOME Terminal. Use the terminal instructions below.'
+      : !authorized ? 'Local actions unavailable. Use the terminal instructions or review Setup → Apps.'
+      : 'Ready to open the terminal. Installation requires your confirmation.');
 }
 function renderSupportApps() {
   paintUpdateButton();
@@ -250,10 +264,10 @@ function renderSupportApps() {
   list.replaceChildren(...rows);
 }
 async function openSupportApp(appId) {
-  const update = appId === 'ubuntu_update';
-  const name = update ? 'Update center' : supportAppNames[appId], token = toolManagementToken();
-  if (heartbeatState.launchingApps.has(appId)) return;
-  const app = update ? {available:heartbeatState.supportApps?.ubuntu_update === true}
+  const update = updateActions.has(appId);
+  const name = update ? updateActions.get(appId)[1] : supportAppNames[appId], token = toolManagementToken();
+  if (heartbeatState.launchingApps.has(appId) || (update && updatePending())) return;
+  const app = update ? {available:updateAvailable(appId)}
                      : heartbeatState.supportApps && heartbeatState.supportApps.apps.find(item => item.id === appId);
   if (!name || !app || !app.available || !heartbeatState.managementEnabled || !token) {
     if (update) { paintUpdateButton(); return; }
@@ -266,7 +280,9 @@ async function openSupportApp(appId) {
     const result = await heartbeatFetch('/api/support-apps', {method:'POST', body:JSON.stringify({app:appId}),
       headers:{'Content-Type':'application/json','X-Megalodon-Support-App':'1','X-Megalodon-Install-Token':token}});
     if (!result || result.app !== appId || result.state !== 'launch_requested' || result.window_verified !== false) throw new Error('Invalid launch response');
-    if (update) updateNotice = 'Window requested. Continue in GNOME Terminal. If it did not open, use the terminal option below.';
+    if (update) updateNotice = appId === 'desktop_update'
+      ? 'Window requested. Type 1 in GNOME Terminal to check GitHub. If no window opens, use the terminal instructions below.'
+      : 'Window requested. Review the package options in GNOME Terminal.';
     else supportAppFeedback(`${name} launch requested. MEGALODON cannot confirm that a window opened; no scan, capture, sensor, or service was started.`);
   } catch (error) {
     if (error.status === 403) byId('tool-management-token').value = '';

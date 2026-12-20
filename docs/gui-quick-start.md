@@ -12,7 +12,7 @@ and [check what the button does](hud-workflow.md#read-the-controls).
 
 **New to MEGALODON?** [Install the Linux desktop app](../INSTALL.md#linux-reference-desktop), then open **MEGALODON** from the application menu. To try the core on Windows or macOS, use [guided source evaluation](source-evaluation-setup.md).
 
-**Already installed?** Right-click the Linux application icon for **Update** or **Uninstall**. In the HUD, **Setup → Overview → Software maintenance** opens the platform instructions. [Check your installation](updating.md#first-identify-your-linux-installation-no-changes).
+**Already installed?** Use [Update MEGALODON](#update-or-uninstall-megalodon-itself) on Ubuntu. Alternatively, right-click the Linux application icon for **Update** or **Uninstall**. In the HUD, **Setup → Overview → Desktop updates → Software maintenance** opens the platform instructions. [Check your installation](updating.md#first-identify-your-linux-installation-no-changes).
 
 **Have a recording?** Choose **Live network → Inspect packets**, select a row, and read **Evidence quality** alongside the recording counters. With a qualified match, open the exact finding and use **Return to saved packet** to come back. [HUD workflow](hud-workflow.md) · [Source and test evidence](current-state.md#december-6-status-and-evidence).
 
@@ -72,7 +72,7 @@ If background services are unavailable, keep the foreground fallback terminal
 open; **Ctrl+C** there stops the HUD.
 
 For an existing desktop installation, check the installed manager's `status`
-and `--help` before updating. **Setup → Overview → Software maintenance** opens
+and `--help` before updating. **Setup → Overview → Desktop updates → Software maintenance** opens
 the [update guide](updating.md#linux-application-only) and [removal guide](../UNINSTALL.md#linux-desktop--standard-removal);
 the confirmed desktop menu actions are separate from the browser HUD. If
 `maintenance` is absent, use the [one-time reviewed-source bootstrap](updating.md#older-manager-one-time-reviewed-source-bootstrap).
@@ -97,9 +97,11 @@ interface becomes available after the local server starts.
 ### Update or uninstall MEGALODON itself
 
 On an installed Ubuntu desktop, choose [**Setup → Overview → Update center → Update MEGALODON**](updating.md#ubuntu-update-center).
-The terminal shows the release and asks for your choices. Enter a system password only at the sudo prompt there.
+Type **1** in GNOME Terminal, review the proposed revision and test results, then type **Y** to install. Press Enter alone to cancel. If the button is unavailable, use the [terminal command](updating.md#linux-application-only). If an older build offers **A/Y**, choose **A** for the app alone.
 
-For instructions on any platform, open **Setup → Overview → Software maintenance**. Choose
+For system packages, expand **Optional Ubuntu packages and tool checks** and choose **Open Ubuntu assistant**. Enter your password only at a terminal sudo prompt.
+
+For instructions on any platform, open **Setup → Overview → Desktop updates → Software maintenance**. Choose
 **Update MEGALODON guide** to open the [update guide](updating.md), or
 **Uninstall MEGALODON** to open the [removal guide](../UNINSTALL.md).
 Both links open the instructions matching the server's operating system in a

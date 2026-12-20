@@ -14,7 +14,7 @@ let input='';process.stdin.on('data',chunk=>input+=chunk);process.stdin.on('end'
     if(path==='/api/support-apps'&&mode==='ready'){
      assert.equal(options.headers['X-Megalodon-Install-Token'],token);
      assert.equal(options.headers['X-Megalodon-Support-App'],'1');
-     return {ok:true,status:202,json:async()=>({app:'ubuntu_update',state:'launch_requested',window_verified:false})};
+     return {ok:true,status:202,json:async()=>({app:JSON.parse(options.body).app,state:'launch_requested',window_verified:false})};
     }
     if(mode==='network'){mode='ready';throw Error('Connection interrupted');}
     if(mode==='expired'){mode='ready';token='u'.repeat(32);return{ok:false,status:403,json:async()=>({error:'expired session'})};}
@@ -64,6 +64,20 @@ let input='';process.stdin.on('data',chunk=>input+=chunk);process.stdin.on('end'
  mode='network';await update.events.click();
  assert.equal(posts().length,beforeUpdate+2,'ambiguous launch cannot retry automatically');
  assert.match(byId('ubuntu-update-state').textContent,/Could not confirm/);
+ const desktop=byId('desktop-update-open'),beforeDesktop=posts().length;
+ assert.equal(desktop.disabled,true,'Ubuntu assistant alone cannot enable app-only updates');
+ await desktop.events.click();assert.equal(posts().length,beforeDesktop);
+ run("heartbeatState.supportApps.desktop_update=true;renderSupportApps()");
+ assert.equal(desktop.disabled,false);
+ const opening=desktop.events.click();
+ await desktop.events.click();await update.events.click();await opening;
+ assert.equal(posts().length,beforeDesktop+1,'both actions share the in-flight guard');
+ assert.deepEqual(JSON.parse(posts().at(-1).options.body),{app:'desktop_update'});
+ assert.match(byId('ubuntu-update-state').textContent,/Type 1/);
+ run('heartbeatState.supportAppsFailed=true;renderSupportApps()');
+ assert.equal(desktop.disabled,true);
+ await desktop.events.click();assert.equal(posts().length,beforeDesktop+1);
+ run('heartbeatState.supportAppsFailed=false;renderSupportApps()');
  confirmed=true;mode='expired';const beforeExpired=posts().length,beforeConfirm=confirmations;
  await run('startInstall("lynis","Lynis",heartbeatState.catalog[0])');await settle();
  assert.equal(posts().length,beforeExpired+2,'known 403 refreshes once and retries once');assert.equal(confirmations,beforeConfirm,'session refresh needs no browser prompt');

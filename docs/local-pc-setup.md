@@ -230,13 +230,11 @@ untracked files occupying managed artifact names are refused.
 
 ### Check, repair, upgrade, or remove the installation
 
-On installed Linux revisions that include the desktop maintenance actions,
-right-click the **MEGALODON** application icon and choose **Update** or
-**Uninstall**. Desktop launchers that support application actions open a
-separate terminal running the existing private manager. The HUD itself does
-not execute maintenance commands or register a browser-to-command handler.
-If your desktop does not display those actions, use the equivalent command
-for the action you intend to take. **Update:**
+In the managed Ubuntu HUD, choose **Setup → Overview → Update center → Update MEGALODON**. GNOME Terminal opens the app-only prompt. Type **1** to check GitHub, review the displayed revision and type **Y** to install. If CI is pending, wait for it to pass and start the prompt again. [Open Ubuntu assistant](updating.md#ubuntu-update-center) offers separate package maintenance.
+
+The Linux application menu also offers **Update** and **Uninstall** when you right-click **MEGALODON**. If the button or menu is unavailable, use the matching terminal command.
+
+**Update the app**
 
 ```bash
 "$HOME/.local/bin/megalodon-manage" maintenance update

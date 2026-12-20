@@ -12,7 +12,8 @@ from megalodon import execution_boundary, local_install, support_apps, ubuntu_up
 PLAN = b"1 upgraded, 0 newly installed, 0 to remove and 1 not upgraded.\nInst git [1] (2)\nConf git (2)\n"
 
 
-def test_only_managed_ubuntu_desktop_can_open_review(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("app_id", "action"), [("desktop_update", "update"), ("ubuntu_update", "ubuntu")])
+def test_only_managed_ubuntu_desktop_can_open_review(tmp_path, monkeypatch, app_id, action):
     paths = local_install.install_paths({"HOME": str(tmp_path)})
     monkeypatch.setattr(update, "__file__", str(paths.current / "venv" / "module.py"))
     monkeypatch.setattr(local_install, "install_paths", lambda: paths)
@@ -23,20 +24,23 @@ def test_only_managed_ubuntu_desktop_can_open_review(tmp_path, monkeypatch):
     monkeypatch.delenv("MEGALODON_INSTALL_MODE", raising=False)
     runner = Mock()
     launcher = support_apps.SupportAppLauncher(which=lambda app: None, runner=runner)
-    assert not launcher.catalog()["ubuntu_update"]
+    assert not launcher.catalog()[app_id]
     monkeypatch.setenv("MEGALODON_INSTALL_MODE", "desktop")
-    assert launcher.catalog()["ubuntu_update"]
+    assert launcher.catalog()[app_id]
     with pytest.raises(support_apps.SupportAppUnavailable):
-        launcher.launch("ubuntu_update --yes")
+        launcher.launch(app_id + " --yes")
     runner.assert_not_called()
-    assert launcher.launch("ubuntu_update")["window_verified"] is False
+    assert launcher.launch(app_id)["window_verified"] is False
     runner.assert_called_once_with(
-        ["/usr/bin/gnome-terminal", "--", str(paths.manager_launcher), "maintenance", "ubuntu", "--from-menu"],
+        ["/usr/bin/gnome-terminal", "--", str(paths.manager_launcher), "maintenance", action, "--from-menu"],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         close_fds=True, start_new_session=True)
+    with pytest.raises(support_apps.SupportAppBusy):
+        launcher.launch("ubuntu_update" if app_id == "desktop_update" else "desktop_update")
+    assert runner.call_count == 1
     monkeypatch.setattr(local_install, "status", lambda selected: (2, {}))
     with pytest.raises(support_apps.SupportAppUnavailable):
-        launcher.launch("ubuntu_update")
+        launcher.launch(app_id)
 
 
 @pytest.fixture

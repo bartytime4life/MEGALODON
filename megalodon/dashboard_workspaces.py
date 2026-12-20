@@ -85,7 +85,6 @@ def compose_workspaces(html):
                         '<h3 id="support-apps-title" tabindex="-1">Collection controls</h3>', 1)
     # Keep read-only references out of the configuration path.
     for pattern, title in (
-        ('section class="ubuntu-maintenance"', 'Ubuntu maintenance'),
         ('section class="settings-update"', 'Desktop updates'),
         ('section id="startup-settings"', 'Startup at sign-in'),
         ('div class="ops-investigation"', 'Explore connections and inspect an endpoint'),

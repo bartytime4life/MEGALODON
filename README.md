@@ -207,7 +207,9 @@ environment for synthetic evaluation. They do not install the Linux HUD.
 **Install or reinstall** using [GitHub from any folder](#linux-bash) or
 [an existing checkout](INSTALL.md#linux-reference-desktop).
 
-**Update** an installed desktop app. Right-click **MEGALODON → Update**, or start the same prompt from any directory. Choose **1** to check GitHub, review the proposed revision, then type **Y** to install. If the prompt only asks for a SHA, follow the [older prompt instructions](docs/updating.md#linux-application-only).
+**Update the app on Ubuntu** · Save your work, then choose [**Setup → Overview → Update center → Update MEGALODON**](docs/updating.md#linux-application-only). In GNOME Terminal, type **1** to check GitHub, review the commit and test links, then type **Y** to install. Enter alone cancels.
+
+**Missing or disabled button?** Right-click **MEGALODON → Update** in the Linux application menu or run this command from any folder. Older builds can open the Ubuntu assistant instead. If the prompt only asks for a SHA, follow the [older prompt instructions](docs/updating.md#linux-application-only).
 
 ```bash
 "$HOME/.local/bin/megalodon-manage" maintenance update
@@ -220,9 +222,9 @@ environment for synthetic evaluation. They do not install the Linux HUD.
 ```
 
 > [!TIP]
-> **Ubuntu desktop** · [Setup → Overview → Update center](docs/updating.md#ubuntu-update-center) opens a local terminal for review. Choose **A** for MEGALODON alone or **Y** to include Ubuntu packages. Enter a system password only at the terminal’s sudo prompt.
+> **GitHub still checking?** Wait for the [main CI run](https://github.com/bartytime4life/MEGALODON/actions/workflows/ci.yml?query=branch%3Amain) to pass, then reopen the prompt. [Open Ubuntu assistant](docs/updating.md#ubuntu-update-center) is a separate option for system packages and tool checks.
 >
-> The desktop menu actions ask you to confirm in a terminal. In the browser HUD, **Setup → Overview → Software maintenance** opens the guides. Missing menu actions, a missing `pipx`, or two source checkouts? [Identify your installation](docs/updating.md#first-identify-your-linux-installation-no-changes). If the installed manager does not recognize `maintenance`, use the [one-time reviewed-source bootstrap](docs/updating.md#older-manager-one-time-reviewed-source-bootstrap), without overwriting your existing development work.
+> The desktop menu actions ask you to confirm in a terminal. In the browser HUD, **Setup → Overview → Desktop updates → Software maintenance** opens the guides. Missing menu actions, a missing `pipx`, or two source checkouts? [Identify your installation](docs/updating.md#first-identify-your-linux-installation-no-changes). If the installed manager does not recognize `maintenance`, use the [one-time reviewed-source bootstrap](docs/updating.md#older-manager-one-time-reviewed-source-bootstrap), without overwriting your existing development work.
 
 [Installation guide](INSTALL.md) · [Update MEGALODON](docs/updating.md) · [Uninstall MEGALODON](UNINSTALL.md) · [Release downloads](https://github.com/bartytime4life/MEGALODON/releases). Windows and macOS currently offer core evaluation. The [unsigned CI kits](docs/native-installer-kits.md) are candidate packaging evidence.
 

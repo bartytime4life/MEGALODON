@@ -18,7 +18,7 @@ The native desktop reference is Linux. Windows and macOS instructions below are
 for synthetic core evaluation only; installation does not confer platform
 acceptance. Neither a source archive nor a CI artifact is an approved release.
 
-Already installed on Linux? [See the update and removal flow](docs/updating.md#linux-desktop-maintenance-at-a-glance).
+Already installed on Ubuntu? Choose **Setup → Overview → Update center → Update MEGALODON**. In the terminal, type **1** to check GitHub, then **Y** after reviewing the offered revision. If your build predates this button, use the [Linux terminal command](docs/updating.md#linux-application-only). [Update and removal flow](docs/updating.md#linux-desktop-maintenance-at-a-glance).
 
 **Check the source revision.** The [GitHub commands](README.md#install-directly-from-github) select `93441c30` from December 17. That revision includes the Mac Finder launcher, operator-started Zeek sessions, the Ubuntu update center and the workspace revamp; the [0.2.0 release notes](docs/release-notes-v0.2.0.md) list what changed since the December 15 pin `753ec1ab`. The core evaluation can run without those optional tools. Check the selected revision before troubleshooting an absent button.
 
