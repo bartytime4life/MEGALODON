@@ -518,6 +518,17 @@ def test_mobile_and_print_chart_labels_keep_intrinsic_size(report_service):
     assert 'tabindex="0" role="region" aria-label="Report chart' not in html  # Empty charts remain plain messages.
 
 
+def test_embedded_and_downloaded_briefings_share_one_stylesheet(report_service):
+    from megalodon.reporting import REPORT_CSS
+
+    document = report_service.download(make(report_service)['id'], 'html')[1].decode()
+    # The sandboxed dashboard replaces inline styles with /assets/report.css.
+    assert 'Daily executive briefing' in document
+    assert '.rh-track' in REPORT_CSS
+    assert document.count('<style>') == 1
+    assert f'<style>{REPORT_CSS}</style>' in document
+
+
 def test_operator_cancellation_skips_only_that_scheduled_occurrence(report_service,monkeypatch):
     def held(*args):
         while not report_service.cancel_event.wait(.01):pass

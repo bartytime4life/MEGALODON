@@ -79,7 +79,7 @@ main{max-width:1440px;margin:auto;padding:30px}h1{font-size:clamp(28px,4vw,42px)
  .mix dd strong{color:var(--ink)}.mix svg{fill:var(--cyan);height:6px}
 }
 @media(forced-colors:active){.mix svg{fill:CanvasText}}
-""" + LENS_CSS
+""" + LENS_CSS + HISTORY_CSS
 
 
 def local_zone():
@@ -942,7 +942,7 @@ def render_html(value):
     parts = [
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        '<title>MEGALODON network report</title><style>' + REPORT_CSS + HISTORY_CSS + '</style></head><body><main>',
+        '<title>MEGALODON network report</title><style>' + REPORT_CSS + '</style></head><body><main>',
         overview(value, interval, lambda stamp: _friendly(stamp, zone), _size_label),
         briefing(value, interval, _size_label, epoch, PRIORITY_LABELS),
         '<section><h2>Findings by source and severity</h2>',
