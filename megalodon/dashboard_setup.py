@@ -13,16 +13,16 @@ SETUP_HTML = """
     <div class="setup-main">
       <section class="setup-health" aria-labelledby="setup-check-title">
         <p class="setup-step">01 / CHECK YOUR COMPUTER</p>
-        <h3 id="setup-check-title">Know what is ready</h3>
+        <h3 id="setup-check-title">System Health Center</h3>
         <p id="setup-check-guide">Python and SQLite run the HUD. Check their versions and whether the selected data store can be read.</p>
         <div class="setup-check-actions"><button id="setup-check" class="setup-primary" type="button">Check this computer <span aria-hidden="true">→</span></button>
           <button id="setup-download-report" class="setup-report-button" type="button" disabled>Save check report</button></div>
         <p id="setup-check-status" class="setup-check-status" role="status" aria-live="polite">Ready when you are. Checks run only when you click.</p>
         <a id="setup-check-next" hidden></a>
-        <details id="setup-check-breakdown" hidden>
-          <summary id="setup-check-breakdown-title">Review all four checks</summary>
+        <div id="setup-check-breakdown" role="group" aria-labelledby="setup-check-breakdown-title" hidden>
+          <p id="setup-check-breakdown-title"></p>
           <div id="setup-check-results" class="setup-check-results" aria-busy="false"></div>
-        </details>
+        </div>
         <p id="setup-source" role="status">Reading the selected data source…</p>
         <div id="hb-summary" class="hb-summary" role="status" aria-live="polite">Reading tool heartbeat…</div>
         <div class="setup-status-grid" aria-label="Tool observations">
@@ -304,7 +304,7 @@ function optionalToolSummary(readiness) {
     result: 'Unable to check', state: 'neutral',
     detail: `${counts}. Executable discovery could not check any eligible tools. This check inspects Linux PATH, known locations and your selected directories; Scapy needs a separate Python-package check.`
   };
-  return {result: counts, state: eligibleUnchecked ? 'neutral' : 'ready', detail: eligibleUnchecked
+  return {result: counts, state: eligibleUnchecked ? 'neutral' : missing ? 'attention' : 'ready', detail: eligibleUnchecked
     ? 'Partial observation: some eligible tools could not be checked. Missing optional software does not block the HUD.'
     : 'Missing optional software does not block the HUD. Scapy is not included in executable discovery. Choose a workflow to see what you need.'};
 }
@@ -361,51 +361,62 @@ function renderSoftwareShelf() {
   });
   byId('setup-software-list').replaceChildren(...(rows.length ? rows : [textNode('p', 'No software matches. Try a product name such as Python, Zeek, or Ollama.', 'setup-check-empty')]));
 }
+function renderHealthCards(report) {
+  const stale = localCheckState.failed;
+  const grid = byId('setup-check-results');
+  const optional = optionalToolSummary(report.readiness);
+  const store = {
+    available: ['Ready', 'Readable', 'The selected store passed a bounded read. Open Evidence to review the records.', 'ready'],
+    not_configured: ['Attention', 'No data file yet', 'You can use setup without data. After importing into the configured location, refresh the HUD. A different data source needs a new session.', 'attention'],
+    unavailable: ['Failed', 'Read unavailable', 'The HUD could not confirm a readable store. Review launch settings and access before retrying.', 'failed']
+  }[report.source.status];
+  const checks = [
+    ['Local service', 'Ready', 'Responded', 'The local HUD answered this request. Check again after restarting the service.', 'ready'],
+    ['Active runtime', 'Ready', `Python ${report.environment.python_version} · SQLite ${report.environment.sqlite_version}`,
+      'Versions reported by the running service. Compare them with your installation requirements.', 'ready'],
+    ['Selected data store', ...store],
+    ['Optional tools', optional.state === 'neutral' ? 'Unknown' : optional.state === 'attention' ? 'Attention' : 'Checked',
+      optional.result, optional.detail + ' Open Observation details to review individual tools. Presence alone cannot confirm operation.', optional.state]
+  ];
+  byId('setup-check-breakdown-title').textContent = (stale ? 'Previous checks · stale' : 'Local check')
+    + ' · ' + report.environment.platform + ' · ' + report.checked_at;
+  const expanded = Array.from(grid.children, row => row.children[1].open);
+  grid.replaceChildren(...checks.map(([title, label, value, detail, observation], index) => {
+    const state = stale ? 'neutral' : observation;
+    const row = textNode('div', '', 'setup-check-row check-' + state);
+    const indicator = textNode('span', state === 'ready' ? '✓' : state === 'neutral' ? '—' : '!', 'setup-check-indicator is-' + state);
+    indicator.setAttribute('aria-hidden', 'true');
+    const body = textNode('details'), summary = textNode('summary');
+    body.open = !!expanded[index];
+    summary.append(textNode('strong', title), textNode('span', stale ? 'Stale' : label, 'health-label'),
+      textNode('b', (stale ? 'Previous: ' : '') + value));
+    body.append(summary, textNode('p', stale ? 'Last check failed. Retry before relying on this result.' : detail));
+    row.append(indicator, body);
+    return row;
+  }));
+}
 function renderLocalCheckResults() {
   const report = localCheckState.snapshot;
   byId('setup-download-report').disabled = !report || localCheckState.busy || localCheckState.failed;
   const nextStep = byId('setup-check-next');
   nextStep.hidden = !report || localCheckState.failed;
   byId('setup-check-breakdown').hidden = !report;
-  byId('setup-check-breakdown-title').textContent = localCheckState.failed ? 'Previous checks · stale' : 'Review all four checks';
   if (localCheckState.failed) byId('setup-check-guide').textContent = 'Runtime and data store access could not be verified.';
   if (!report) {
     if (localCheckState.failed) byId('setup-readiness').textContent = 'Current checks are unavailable. Any startup observations shown below are stale.';
     return;
   }
-  const source = {
-    available: {
-      result: 'Readable', detail: 'The selected store passed a bounded read. Open Evidence to review the records.',
-      label: 'Review evidence', target: '#workspace-analysis'
-    },
-    not_configured: {
-      result: 'No data file yet', detail: 'You can use setup without data. After importing into the configured location, refresh the HUD. A different data source needs a new session.',
-      label: 'Open import help', target: '#room-help-title'
-    },
-    unavailable: {
-      result: 'Needs attention', detail: 'The selected store could not be read. Review your launch settings and the local PC setup guide.',
-      label: 'Review launch settings', target: '#setup-category-advanced'
-    }
-  }[report.source.status];
-  const runtime = `Python ${report.environment.python_version} · SQLite ${report.environment.sqlite_version}`;
   if (!localCheckState.failed) {
-    byId('setup-check-guide').textContent = `Data store — ${source.result}. ${runtime}`;
-    nextStep.textContent = source.label + ' →';
-    nextStep.setAttribute('href', source.target);
+    const [label, target] = {
+      available: ['Review evidence', '#workspace-analysis'],
+      not_configured: ['Open import help', '#room-help-title'],
+      unavailable: ['Review launch settings', '#setup-category-advanced']
+    }[report.source.status];
+    byId('setup-check-guide').textContent = 'Expand a check for its evidence and next step. Results describe this observation only.';
+    nextStep.textContent = label + ' →';
+    nextStep.setAttribute('href', target);
   }
-  const optional = optionalToolSummary(report.readiness);
-  const checks = [
-    ['Local service', 'Responded', 'The HUD answered this check on this computer.', 'ready'],
-    ['Active runtime', runtime, `Reported by the running service · ${report.environment.platform}.`, 'ready'],
-    ['Selected data store', source.result, source.detail, report.source.status === 'available' ? 'ready' : 'attention'],
-    ['Optional tools', optional.result, optional.detail, optional.state]
-  ];
-  byId('setup-check-results').replaceChildren(...checks.map(([title, result, detail, observation]) => {
-    const state = localCheckState.failed ? 'neutral' : observation;
-    const row = textNode('div', '', `setup-check-row check-${state}`);
-    const indicator = textNode('span', state === 'ready' ? '✓' : state === 'attention' ? '!' : '—', `setup-check-indicator is-${state}`); indicator.setAttribute('aria-hidden', 'true');
-    const body = textNode('div'); body.append(textNode('strong', title), textNode('b', `${localCheckState.failed ? 'Previous: ' : ''}${result}`), textNode('p', detail)); row.append(indicator, body); return row;
-  }));
+  renderHealthCards(report);
   byId('setup-source').hidden = true;
   byId('setup-readiness').textContent = `${localCheckState.failed ? 'Previous observations — stale' : 'Observed'} ${formatRefreshTime(new Date(report.checked_at))}. Check again after changing tools. Results may be reused for five seconds.`;
   renderToolStatus();
@@ -432,7 +443,7 @@ async function runLocalChecks(focusTool = null) {
   nextStep.hidden = true;
   nextStep.removeAttribute('href');
   byId('setup-check-guide').textContent = 'Checking the runtime and data store…';
-  byId('setup-check-breakdown-title').textContent = 'Previous checks · refreshing';
+  byId('setup-check-breakdown').hidden = true;
   byId('setup-check').disabled = true; byId('setup-check').textContent = 'Checking this computer…';
   byId('setup-check-results').setAttribute('aria-busy', 'true'); byId('setup-download-report').disabled = true;
   byId('setup-check-status').textContent = 'Reading local versions, the selected store, and tool observations…';
@@ -441,7 +452,7 @@ async function runLocalChecks(focusTool = null) {
     const report = await requestLocalCheck();
     localCheckState.snapshot = report; localCheckState.failed = false; localCheckState.retryAt = 0;
     const item = softwareCatalog.find(entry => entry.id === focusTool);
-    byId('setup-check-status').textContent = item ? `${item.name}: ${softwarePresence(item)}. All local checks updated.` : `Check complete at ${formatRefreshTime(new Date(report.checked_at))}. Review the four checks below.`;
+    byId('setup-check-status').textContent = item ? `${item.name}: ${softwarePresence(item)}. All local checks updated.` : `Check complete. Review the four checks below.`;
     return {ok: true, message: byId('setup-check-status').textContent};
   } catch (error) {
     localCheckState.failed = true;

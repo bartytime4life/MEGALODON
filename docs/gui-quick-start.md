@@ -112,8 +112,26 @@ separate installations and complete removal require their own review.
 
 ## 2. Check this computer
 
-Open **Setup → Overview → This computer**, then select **Check now**. Expand
-**Observation details** for the selected source and tool observations. The
+On Linux, open **Setup → Overview → System Health Center** and select **Check now**.
+Expand any of the four cards for the evidence behind the result. The UTC time
+identifies the local check. Results can be reused for five seconds.
+
+| Check | What the result means |
+| --- | --- |
+| Local service | Ready means the HUD answered the request. |
+| Active runtime | Ready identifies the Python and SQLite versions in use. |
+| Selected data store | Ready means a bounded read succeeded. Attention means no file was configured. Failed means the check could not establish readability. |
+| Optional tools | Checked refers to executable discovery only. Attention indicates missing optional software. Unknown means discovery was incomplete or unavailable. |
+
+During a refresh, previous cards are hidden. If the request fails, prior results
+are marked stale and **Save check report** is disabled until a successful retry.
+A readable store or an executable on disk cannot establish sensor coverage.
+
+On macOS use **Setup → Apps → Check Mac software**. The Windows evaluation
+offers publisher links and leaves installation status unknown. Neither view
+runs the Linux checks from Overview.
+
+On Linux, expand **Observation details** for the selected source and tool observations. The
 **Apps** rail and **Setup → Apps** also show tool heartbeat status:
 
 | Displayed state | Meaning | Next step |
