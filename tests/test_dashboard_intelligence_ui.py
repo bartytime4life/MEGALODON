@@ -34,6 +34,9 @@ def test_intel_workspace_owns_the_only_notice_picker():
     assert 'id="ki-usn-counts"' in panel
     assert '<select id="ki-usn-exact" disabled' in panel
     assert '<p id="ki-usn-trace" role="status"' in panel
+    assert '<div id="ki-usn-history" hidden>' in panel
+    assert '<ol id="ki-usn-events" aria-labelledby="ki-usn-history-title">' in panel
+    assert INDEX_HTML.count('id="ki-usn-history-title"') == 1
     assert INDEX_HTML.count('id="ki-usn-exact"') == 1
     assert DASHBOARD_JS.count(KNOWLEDGE_JS) == 1
     assert 'id="ki-usn-compare" disabled>Compare with local KEV' in panel

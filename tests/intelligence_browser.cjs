@@ -128,6 +128,8 @@ process.stdin.on('end', async () => {
   if (scenario === 'supplier-cve') {
     const file=get('ki-usn-file'),list=get('ki-usn-list'),show=get('ki-usn-cve'),coverage=get('ki-usn-cve-coverage');
     const exact=get('ki-usn-exact'),trace=get('ki-usn-trace');
+    const events=get('ki-usn-events'),history=get('ki-usn-history');
+    const days=()=>events.children.map(item=>item.children[0].textContent);
     const select=id=>{exact.value=id;exact.events.change();};
     const read=data=>{file.files=[{size:100,text:async()=>JSON.stringify(data)}];return file.events.change();};
     const entry={name:'demo',version:'1:2.0-1ubuntu0.1',is_source:true};
@@ -137,6 +139,10 @@ process.stdin.on('end', async () => {
     const record=(cve,extra={})=>({schema:'megalodon-cve-summary-v1',cve,state:'PUBLISHED',cwe:['CWE-77'],ssvc:null,kev_date_added:null,
       cvss:[{version:'3.1',score:5.3,severity:'MEDIUM',source:'cna'}],...extra});
     const kept={[a]:record(a,{ssvc:{exploitation:'active',automatable:'yes',technical_impact:'total'},kev_date_added:'2026-12-01',
+      published:'2026-11-30T23:59:59.900Z',updated:'2026-12-18',kept_at:'2026-12-19T00:12:34Z',
+      suppliers:[{supplier:'Example',status:'mixed',updated:'2026-12-15T05:00:00Z'},
+        {supplier:'Undated',status:'unknown',updated:'2026-02-30'},
+        {supplier:'Third',status:'affected',updated:'2026-12-15'}],
       cvss:[{version:'3.1',score:9.8,severity:'CRITICAL',source:'cna'}]})};
     const answer=(ids,rows,busy=false)=>({records:ids.filter(id=>rows[id]).map(id=>rows[id]),missing:ids.filter(id=>!rows[id]),busy});
     const idsOf=request=>request.path.split('ids=')[1].split(',');
@@ -169,7 +175,14 @@ process.stdin.on('end', async () => {
     select(a);
     assert.match(trace.textContent,/CVE-2026-0001/);
     assert.match(trace.textContent,/PUBLISHED/);
+    assert.deepEqual(days(),['2026-11-30','2026-12-01','2026-12-14','2026-12-15','2026-12-15','2026-12-18','2026-12-19','Date unknown']);
+    assert.match(events.textContent,/Record published.*Added to KEV.*USN-1-1.*noble · demo · 1:2.0-1ubuntu0.1.*Example.*mixed.*Third.*affected.*Record updated.*Local copy saved.*Undated/);
+    assert.doesNotMatch(events.textContent,/2026-02-30|redhat/);
+    select(c);
+    assert.deepEqual(days(),['2026-12-14','Date unknown']);
+    assert.match(events.textContent,/USN-2-1.*redhat.*not affected/);
     select(b);
+    assert.deepEqual(days(),['2026-12-14']);
     assert.match(trace.textContent,/Record unavailable/);
     assert.doesNotMatch(trace.textContent,/PUBLISHED/);
     // A batch refused while another tab's fetch runs is kept, and asked for again once that fetch ends.
@@ -192,15 +205,20 @@ process.stdin.on('end', async () => {
     tick=[...timers].find(([,t])=>t.delay===1500);timers.delete(tick[0]);tick[1].fn();
     await settle();
     request=reads.at(-1);
-    request.resolve(response(answer([b],{[b]:record(b,{state:'REJECTED',ssvc:{exploitation:'active'},cvss:[],cwe:[]})})));
+    request.resolve(response(answer([b],{[b]:record(b,{...kept[a],cve:b,state:'REJECTED'})})));
     await retry;
     assert.match(coverage.textContent,/CVE records for 3 of 3 distinct CVE IDs · 1 marked exploited/);
     assert.doesNotMatch(coverage.textContent,/have no record yet/);
     assert.match(trace.textContent,/REJECTED/);
+    assert.deepEqual(days(),['2026-12-14','2026-12-18','2026-12-19']);
+    assert.doesNotMatch(events.textContent,/Added to KEV|Supplier product status|Record published/);
     // Each ID must occur exactly once across records and missing, even when the total count fits.
     for(const bad of [
       {records:[record(a),record(b,{cvss:[{version:'3.1',score:11}]}),record(c)],missing:[]},
       {records:[record(a),record(b),record(b)],missing:[]},
+      {records:[record(a),record(b,{suppliers:Array(9).fill({supplier:'Overflow',status:'mixed'})}),record(c)],missing:[]},
+      {records:[record(a),record(b,{suppliers:[{supplier:'x'.repeat(41),status:'mixed'}]}),record(c)],missing:[]},
+      {records:[record(a),record(b,{suppliers:[{supplier:'Bad\u202eName',status:'mixed'}]}),record(c)],missing:[]},
       {records:[record(a),record(b)],missing:[b]},
       {records:[record(a)],missing:[b,b]}
     ]){
@@ -212,6 +230,7 @@ process.stdin.on('end', async () => {
       assert.match(coverage.textContent,/could not be read or verified/);
       assert.doesNotMatch(list.textContent,/CVE records ·/);
       assert.doesNotMatch(trace.textContent,/REJECTED|PUBLISHED/);
+      assert.deepEqual(days(),['2026-12-14']);
     }
     // Replacing a file invalidates a pending answer even if the same ID is selected again.
     const many=Array.from({length:51},(_,i)=>'CVE-2026-'+(1000+i));
@@ -221,21 +240,25 @@ process.stdin.on('end', async () => {
     await read(page);
     assert.equal(exact.value,'');
     select(b);
-    stale.resolve(response(answer(idsOf(stale),{[b]:record(b)})));
+    stale.resolve(response(answer(idsOf(stale),{[b]:record(b,{updated:'2026-12-18'})})));
     await settle();
     assert.equal(reads.at(-1),stale,'no further batch from the prior file');
     await late;
     assert.equal(coverage.textContent,'');
     assert.match(trace.textContent,/Record not checked/);
+    assert.deepEqual(days(),['2026-12-14']);
     assert.doesNotMatch(trace.textContent,/REJECTED|PUBLISHED/);
     // An ID outside the card's three-record summary still has its own record state.
     const four=many.slice(0,4);
     await read({notices:[{...base,id:'USN-5-1',cves_ids:four}]});
     const details=show.events.click();
-    reads.at(-1).resolve(response({records:four.map(id=>record(id)),missing:[],busy:false}));
+    reads.at(-1).resolve(response({records:four.map(id=>record(id,{updated:'2026-12-11T25:00:00Z',
+      kev_date_added:'2026-02-30',kept_at:'2026-12-19T12:04:50.250Z'})),missing:[],busy:false}));
     await details;
     select(four[3]);
     assert.ok(trace.textContent.includes(four[3]));
+    assert.deepEqual(days(),['2026-12-14','2026-12-19']);
+    assert.doesNotMatch(list.textContent,/KEV since/);
     assert.match(trace.textContent,/PUBLISHED/);
     assert.ok(!list.children[0].children.find(n=>n.className==='ki-cve-result').textContent.includes(four[3]));
     // The local index covers the maximum file even when record lookup has a smaller limit.
@@ -248,6 +271,27 @@ process.stdin.on('end', async () => {
     assert.match(trace.textContent,/USN-4-10/);
     await show.events.click();
     assert.match(coverage.textContent,/More than 500 distinct CVE IDs/);
+    assert.equal(reads.length+writes.length,calls);
+    // Selection order can run backwards. Only compare rows that name this exact ID in both files.
+    const snapshot=(day,version,cves_ids)=>({notices:[{...base,id:'USN-8-1',published:day+'T00:00:00Z',
+      release_packages:{noble:[{...entry,version}]},cves_ids}]});
+    await read(snapshot('2026-12-18','9.0',[a]));
+    await read(snapshot('2026-12-11','8.0',[a,b]));
+    select(a);
+    assert.equal(history.hidden,false);
+    assert.deepEqual(days(),['2026-12-11','2026-12-18']);
+    assert.match(events.textContent,/8\.0.*Previous file.*9\.0/);
+    select(b);
+    assert.doesNotMatch(events.textContent,/Previous file|9\.0/);
+    await read(snapshot('2026-12-11','8.0',[a,b]));
+    select(a);
+    assert.deepEqual(days(),['2026-12-11']);
+    select('');
+    assert.equal(history.hidden,true);
+    assert.equal(events.children.length,0);
+    select(a);
+    await read({notices:[]});
+    assert.equal(events.children.length,0);
     assert.equal(reads.length+writes.length,calls);
     return;
   }
@@ -296,7 +340,10 @@ process.stdin.on('end', async () => {
         assert.ok(trace.textContent.includes(term),term);
       }
       assert.doesNotMatch(trace.textContent,/USN-1234-1/);
+      assert.match(get('ki-usn-events').textContent,/USN-1234-2.*USN-1234-3/);
+      assert.doesNotMatch(get('ki-usn-events').textContent,/USN-1234-1/);
       get('ki-usn-clear').events.click();
+      assert.equal(get('ki-usn-events').children.length,0);
       assert.equal(index.hidden,true);
       assert.equal(counts.textContent,'');
       assert.equal(trace.textContent,'');
