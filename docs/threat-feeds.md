@@ -276,7 +276,11 @@ What the estimate cannot see:
   fine as `resolution_hours`, the longest gap between them.
 * A refresh that kept only `max_entries` of a longer list closes nothing,
   because a cut-off indicator was not removed by the feed. Those are counted
-  as `skipped_closures`.
+  as `skipped_closures`. Indicators such a refresh could not confirm are kept
+  open up to twice `max_entries`, the oldest discarded first and counted as
+  `discarded_open`.
+* A spell still open is censored at the last successful refresh, not at the
+  time of the report, so a feed that stopped refreshing does not gain survival.
 * A MISP feed keeps only its 100 newest events, so there "removed" also means
   "aged out of that window".
 * A changed URL starts the history again. A damaged history file is ignored

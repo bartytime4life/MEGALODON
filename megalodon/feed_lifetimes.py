@@ -21,6 +21,10 @@ REPORT_SCHEMA = 'megalodon-feed-lifetimes-v1'
 MAX_CLOSED = 20000
 MIN_EVENTS = 20
 REMOVED_SHARE = 0.9
+# Survival is a product of floats: a curve that lands exactly on a quantile must still count as reaching it.
+_TOLERANCE = 1e-9
+# Open spells kept beyond max_entries (indicators missed by truncated downloads), as a multiple of max_entries.
+OPEN_SLACK = 2
 CHECKPOINT_DAYS = (7, 30, 90, 180)
 _FMT = '%Y-%m-%dT%H:%M:%SZ'
 
@@ -59,13 +63,18 @@ def load(state_dir, name):
     if any(type(s) is not list or len(s) != 2 or _days(s[0], s[1]) is None for s in closed):
         return None
     gap = value.get('max_gap_hours', 0)
-    if type(gap) not in (int, float) or gap < 0:
+    if type(gap) not in (int, float) or not 0 <= gap < float('inf'):
         return None
-    return dict(value, max_gap_hours=gap, skipped_closures=int(value.get('skipped_closures') or 0))
+    counters = {k: value.get(k, 0) for k in ('skipped_closures', 'discarded_open')}
+    if any(type(v) is not int or v < 0 for v in counters.values()):
+        return None
+    return dict(value, max_gap_hours=gap, **counters)
 
 
-def record(state_dir, name, keys, stamp, *, truncated, url, write):
-    """Fold one successful download (its indicator keys) into the history; `write(path, bytes)` stores it."""
+def record(state_dir, name, keys, stamp, *, truncated, url, write, limit=None):
+    """Fold one successful download (its indicator keys) into the history; `write(path, bytes)` stores it.
+    `limit` is the source's max_entries: open spells a truncated download could not confirm are kept up to
+    OPEN_SLACK times that, oldest dropped first and counted."""
     history = load(state_dir, name)
     if history is not None and history.get('url') != url:
         history = None  # A new URL is a different list: its history starts again.
@@ -73,7 +82,7 @@ def record(state_dir, name, keys, stamp, *, truncated, url, write):
     if history is None:
         # Indicators already listed on the first download have no known start (None): never in the estimate.
         history = dict(schema=SCHEMA, url=url, first_fetch=stamp, last_fetch=stamp, max_gap_hours=0,
-                       open={k: None for k in keys}, closed=[], skipped_closures=0)
+                       open={k: None for k in keys}, closed=[], skipped_closures=0, discarded_open=0)
     else:
         gap = _days(history['last_fetch'], stamp)
         if gap is None:
@@ -91,6 +100,14 @@ def record(state_dir, name, keys, stamp, *, truncated, url, write):
                     history['closed'].append([start, stamp])
         for key in keys:
             opened.setdefault(key, stamp)
+        if limit is not None and len(opened) > OPEN_SLACK * max(1, limit):
+            # Only spells this download did not list are uncertain; drop the oldest of those.
+            uncertain = sorted((k for k in opened if k not in keys), key=lambda k: (opened[k] is not None,
+                                                                                    opened[k] or '', k))
+            excess = len(opened) - OPEN_SLACK * max(1, limit)
+            for key in uncertain[:excess]:
+                del opened[key]
+            history['discarded_open'] += min(excess, len(uncertain))
         history['closed'] = history['closed'][-MAX_CLOSED:]
         history['last_fetch'] = stamp
     write(_path(state_dir, name), json.dumps(history, sort_keys=True).encode('utf-8'))
@@ -118,7 +135,7 @@ def kaplan_meier(durations, events):
 
 def _time_to(curve, level):
     for t, _, _, survival, _ in curve:
-        if survival <= level:
+        if survival <= level + _TOLERANCE:
             return t
     return None
 
@@ -132,8 +149,9 @@ def _survival_at(curve, t):
     return value, se
 
 
-def estimate(history, now):
-    """The source's listing-time estimate from its history, at `now` (a timestamp string)."""
+def estimate(history):
+    """The source's listing-time estimate from its history. A spell still open is censored at the last
+    successful refresh, the last time it was known to be listed, not at the time of the report."""
     durations, events = [], []
     for start, end in history['closed']:
         durations.append(_days(start, end))
@@ -143,15 +161,19 @@ def estimate(history, now):
         if start is None:
             unknown += 1
             continue
-        age = _days(start, now)
+        age = _days(start, history['last_fetch'])
         if age is not None:
             durations.append(age)
             events.append(0)
     removed = sum(events)
     result = dict(first_fetch=history['first_fetch'], last_fetch=history['last_fetch'], spells=len(durations),
                   removed=removed, still_listed=len(durations) - removed, listed_before_history=unknown,
-                  resolution_hours=history['max_gap_hours'], skipped_closures=history['skipped_closures'])
+                  resolution_hours=history['max_gap_hours'], skipped_closures=history['skipped_closures'],
+                  discarded_open=history.get('discarded_open', 0))
     gaps = []
+    if history.get('discarded_open', 0):
+        gaps.append(f"{history.get('discarded_open', 0)} open listing(s) a truncated refresh could not confirm were "
+                    'discarded to keep the history bounded')
     if history['skipped_closures']:
         gaps.append(f"{history['skipped_closures']} removal(s) not counted: the feed listed more than max_entries")
     if unknown:
@@ -183,7 +205,7 @@ def report(settings, now=None):
             result['sources'][source.name] = dict(status='no_history', gaps=[
                 'no listing history yet: it starts with the next successful refresh'])
             continue
-        item = estimate(history, now)
+        item = estimate(history)
         item['configured_lifetime_days'] = source.lifetime_days
         result['sources'][source.name] = item
     return result

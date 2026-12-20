@@ -93,7 +93,7 @@ def test_a_truncated_download_closes_nothing(tmp_path, monkeypatch):
     history = feed_lifetimes.load(settings.state_dir, "c2")
     assert history["closed"] == [] and history["skipped_closures"] == 1
     assert ip(2) in history["open"]
-    item = feed_lifetimes.estimate(history, at(3))
+    item = feed_lifetimes.estimate(history)
     assert any("max_entries" in gap for gap in item["gaps"])
 
 
@@ -108,7 +108,9 @@ def test_a_new_url_or_a_damaged_file_starts_the_history_again(tmp_path, monkeypa
     assert history["url"] == URL + "/v2" and history["closed"] == [] and history["open"] == {ip(2): None}
     path = Path(settings.state_dir) / "c2.listing.json"
     for bad in ("[" * 20000, json.dumps(dict(history, closed=[["x", "y"]])),
-                json.dumps(dict(history, open={ip(2): 7})), json.dumps(dict(history, max_gap_hours=-1))):
+                json.dumps(dict(history, open={ip(2): 7})), json.dumps(dict(history, max_gap_hours=-1)),
+                json.dumps(dict(history, skipped_closures="bad")), json.dumps(dict(history, skipped_closures=[1])),
+                json.dumps(dict(history, discarded_open=-1))):
         path.write_text(bad)
         assert feed_lifetimes.load(settings.state_dir, "c2") is None
     assert feed.serve(moved, 3, [ip(2)])["sources"]["c2"]["status"] == "updated"
@@ -148,7 +150,7 @@ def test_long_lived_indicators_give_a_median_but_no_suggestion():
     spells = [[at(0), at(d)] for d in range(1, 31)]
     history = dict(first_fetch=at(0), last_fetch=at(60), max_gap_hours=24, skipped_closures=0, closed=spells,
                    open={f"k{n}": at(0) for n in range(10)})
-    item = estimate(history, at(60))
+    item = estimate(history)
     assert item["status"] == "estimated" and item["median_days"] == 20
     assert item["removed_90_days"] is None and "suggested_lifetime_days" not in item
     assert any("90%" in gap for gap in item["gaps"])
@@ -176,3 +178,48 @@ def test_cli_lifetimes(tmp_path, monkeypatch, capsys):
     assert exit_.value.code == 0
     report = json.loads(capsys.readouterr().out)
     assert report["schema"] == "megalodon-feed-lifetimes-v1" and report["sources"]["c2"]["status"] == "no_history"
+
+
+def test_a_damaged_counter_never_stops_the_refresh(tmp_path, monkeypatch):
+    settings = settings_for(tmp_path, FeedSource("c2", URL), FeedSource("next", URL + "/2"))
+    feed = Feed(monkeypatch)
+    feed.serve(settings, 0, [ip(1)])
+    path = Path(settings.state_dir) / "c2.listing.json"
+    path.write_text(json.dumps(dict(json.loads(path.read_text()), skipped_closures="bad")))
+    report = feed.serve(settings, 1, [ip(1)])
+    assert {n: v["status"] for n, v in report["sources"].items()} == {"c2": "updated", "next": "updated"}
+    assert feed_lifetimes.load(settings.state_dir, "c2")["first_fetch"] == at(1)
+
+
+def test_repeated_truncated_downloads_keep_open_spells_bounded(tmp_path, monkeypatch):
+    settings = settings_for(tmp_path, FeedSource("c2", URL, max_entries=2))
+    feed = Feed(monkeypatch)
+    for day in range(20):
+        feed.serve(settings, day, [ip(2 * day), ip(2 * day + 1), ip(999)])
+    history = feed_lifetimes.load(settings.state_dir, "c2")
+    assert len(history["open"]) == feed_lifetimes.OPEN_SLACK * 2
+    assert history["discarded_open"] == 40 - 4
+    assert any("discarded" in gap for gap in feed_lifetimes.estimate(history)["gaps"])
+
+
+def test_open_spells_are_censored_at_the_last_refresh_not_the_report_time(tmp_path):
+    # 20 removed after 10 days; 20 opened a day before the last refresh. Nothing is known after that refresh.
+    history = dict(schema=feed_lifetimes.SCHEMA, url=URL, first_fetch=at(0), last_fetch=at(12), max_gap_hours=24,
+                   skipped_closures=0, discarded_open=0, closed=[[at(0), at(10)] for _ in range(20)],
+                   open={f"k{n}": at(11) for n in range(20)})
+    (tmp_path / "c2.listing.json").write_text(json.dumps(history))
+    settings = settings_for(tmp_path, FeedSource("c2", URL))
+    settings = FeedSettings(output=settings.output, state_dir=str(tmp_path), sources=settings.sources, warninglists=())
+    soon = feed_lifetimes.report(settings, now=at(12))["sources"]["c2"]
+    much_later = feed_lifetimes.report(settings, now=at(400))["sources"]["c2"]
+    assert soon == much_later
+    assert soon["survival"]["30"]["listed"] == 0.0 and soon["suggested_lifetime_days"] == 10
+
+
+def test_a_curve_that_lands_exactly_on_ninety_percent_counts():
+    # 27 removals at days 1-27 and 3 censored at day 200: survival reaches 3/30 = 0.1 at day 27.
+    spells = [[at(0), at(d)] for d in range(1, 28)]
+    history = dict(first_fetch=at(0), last_fetch=at(200), max_gap_hours=24, skipped_closures=0, discarded_open=0,
+                   closed=spells, open={f"k{n}": at(0) for n in range(3)})
+    item = estimate(history)
+    assert item["removed_90_days"] == 27 and item["suggested_lifetime_days"] == 27

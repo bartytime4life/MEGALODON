@@ -449,7 +449,8 @@ def refresh(settings, *, fetcher=fetch, only_if_older_minutes=None, list_fetch=N
             try:
                 # Listing history for `feeds lifetimes` (a 304 only confirms the list); never fails the refresh.
                 feed_lifetimes.record(state, source.name, [_key(v) for v in entries], stamp,
-                                      truncated=bool(meta.get('truncated')), url=source.url, write=_write_atomic)
+                                      truncated=bool(meta.get('truncated')), url=source.url, write=_write_atomic,
+                                      limit=source.max_entries)
             except OSError as exc:
                 item['history'] = f'not recorded ({type(exc).__name__})'
             _write_atomic(state / f'{source.name}.json', json.dumps(meta, sort_keys=True).encode('utf-8'))
