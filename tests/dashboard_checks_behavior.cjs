@@ -184,6 +184,13 @@ process.stdin.on('end', async () => {
     assert.match(allText(byId('setup-check-results')), /Python.*SQLite/);
     assert.match(allText(byId('setup-check-results')), /importing into the configured location, refresh the HUD/);
     assert.equal(timers.size, 0);
+    const cards = byId('setup-check-results');
+    const states = () => cards.children.map(row => row.children[1].children[0].children[1].textContent);
+    assert.equal(cards.children.length, 4);
+    assert.ok(cards.children.every(row => row.children[1].tag === 'details' && row.children[1].children[0].tag === 'summary'));
+    assert.equal(states().slice(0, 3).join(), 'Ready,Ready,Attention');
+    assert.ok(byId('setup-check-breakdown-title').textContent.includes(report.checked_at));
+    cards.children[2].children[1].open = true;
     const nextStep = byId('setup-check-next');
     assert.equal(nextStep.attrs.href, '#room-help-title');
     assert.equal(nextStep.hidden, false);
@@ -207,7 +214,11 @@ process.stdin.on('end', async () => {
       const refresh = run('runLocalChecks()');
       assert.equal(nextStep.hidden, true);
       assert.equal(nextStep.attrs.href, undefined);
+      assert.equal(byId('setup-check-breakdown').hidden, true);
       await refresh;
+      assert.equal(byId('setup-check-breakdown').hidden, false);
+      assert.equal(states()[2], status === 'available' ? 'Ready' : 'Failed');
+      assert.equal(cards.children[2].children[1].open, true);
       assert.equal(nextStep.hidden, false);
       assert.equal(nextStep.attrs.href, href);
     }
@@ -215,12 +226,23 @@ process.stdin.on('end', async () => {
     unchecked.readiness.tools.forEach(tool => {tool.status = 'not_checked';});
     context.fetch = async () => response(unchecked);
     await run('runLocalChecks()');
+    assert.equal(states()[3], 'Unknown');
     const optionalRow = () => byId('setup-check-results').children.find(row => allText(row).includes('Optional tools'));
     assert.match(allText(optionalRow()), /Unable to check/);
     assert.match(allText(optionalRow()), /0 found · 0 not found · 11 not checked/);
     assert.equal(optionalRow().children[0].textContent, '—');
     assert.doesNotMatch(optionalRow().children[0].className, /is-ready/);
     assert.equal(byId('setup-installed-count').textContent, 'Unable to check');
+    const searched = structuredClone(unchecked);
+    for (const tool of searched.readiness.tools) {
+      if (!['scapy', 'python-sqlite'].includes(tool.id)) tool.status = 'executable_found';
+    }
+    context.fetch = async () => response(searched);
+    await run('runLocalChecks()');
+    assert.equal(states()[3], 'Checked');
+    searched.readiness.tools[1].status = 'not_found';
+    await run('runLocalChecks()');
+    assert.equal(states()[3], 'Attention');
     const partial = structuredClone(unchecked);
     partial.readiness.tools[1].status = 'executable_found';
     partial.readiness.tools[2].status = 'not_found';
@@ -243,6 +265,8 @@ process.stdin.on('end', async () => {
     assert.equal(nextStep.hidden, true);
     assert.equal(nextStep.attrs.href, undefined);
     assert.match(byId('setup-check-breakdown-title').textContent, /Previous/);
+    assert.equal(states().join(), 'Stale,Stale,Stale,Stale');
+    assert.doesNotMatch(allText(cards), /Open Evidence|passed a bounded read|PRIVATE_PATH/);
     assert.match(failedCheck.message, /could not be completed/);
     assert.match(byId('setup-check-status').textContent, /Previous results are stale/);
     assert.doesNotMatch(byId('setup-check-status').textContent, /PRIVATE_PATH/);

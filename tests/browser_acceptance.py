@@ -245,6 +245,45 @@ async def review_local_inventory(page) -> None:
     passed("keyboard release review discards stale preview on invalid selection")
 
 
+async def review_health_cards(page) -> None:
+    """Exercise the rendered Setup controls without probing the runner."""
+    from playwright.async_api import expect
+    from megalodon import readiness, runtime_status
+
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+    def observation(module):
+        return {"schema": module.SCHEMA, "platform": "linux", "checked_at": stamp,
+                "probe_mode": module.PROBE_MODE, "boundaries": list(module.BOUNDARIES),
+                "tools": [{"id": key, "status": "not_checked"} for key in readiness.TOOL_IDS]}
+
+    report = {"schema": "dashboard-local-checks-v1", "checked_at": stamp,
+              "environment": {"platform": "linux", "python_version": "3.12.0", "sqlite_version": "3.45.0"},
+              "source": {"status": "unavailable"}, "readiness": observation(readiness),
+              "runtime": observation(runtime_status)}
+    pattern = "**/api/local-checks"
+
+    async def respond(route):
+        await route.fulfill(json=report)
+
+    await page.route(pattern, respond)
+    try:
+        grid = page.locator("#setup-check-results")
+        await expect(grid).to_be_hidden()
+        await page.locator("#setup-check").click()
+        await expect(grid.locator(".health-label")).to_have_text(["Ready", "Ready", "Failed", "Unknown"])
+        store = grid.locator("details").nth(2)
+        await store.locator("summary").press("Enter")
+        await expect(store.locator("p")).to_be_visible()
+        for width in (375, 1440):
+            await page.set_viewport_size({"width": width, "height": 1000})
+            passed(f"System Health Center expanded store at {width}px",
+                   await grid.evaluate("el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1"))
+        await store.locator("summary").press("Enter")
+    finally:
+        await page.unroute(pattern, respond)
+
+
 async def review_notice_timeline(page, width: int) -> None:
     """Use only in-memory supplier files. Never activate the separate record lookup."""
     from playwright.async_api import expect
@@ -625,6 +664,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
         passed("unavailable live Sensors state survives filtering without invented tool observations")
         await page.locator("#integrations-clear").click()
         await page.locator("#workspace-tab-setup").click()
+        await review_health_cards(page)
         await page.locator("#settings-tab-apps").click()
         search = page.locator("#apps-setup-query")
         await search.fill("packets")

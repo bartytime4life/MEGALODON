@@ -141,8 +141,8 @@ def compose_settings(html: str) -> str:
     apps = apps.replace('Apps &amp; connections', 'Installed apps')
     management = management.replace('Authorize Install, Start and Open', 'Installation session and terminal options')
     health = health.replace('<p class="setup-step">01 / CHECK YOUR COMPUTER</p>', '').replace(
-        'Know what is ready', 'This computer'
-    ).replace('Check this computer <span aria-hidden="true">→</span>', 'Check now')
+        'Check this computer <span aria-hidden="true">→</span>', 'Check now'
+    )
     # Observation definitions are important, but do not belong in the default
     # decision path. The live status and check controls remain visible.
     health = re.sub(r'(<p id="setup-source".*?)(<button id="tool-check-now".*?</p>)',
@@ -162,12 +162,14 @@ def compose_settings(html: str) -> str:
     app_body = apps + management + collectors + _disclosure('Host security and threat context', security)
     if sys.platform == 'darwin':
         app_body = macos_setup(sys.platform) + '<div hidden>' + app_body + '</div>'
-        overview = ('<p>Use Setup → Apps to check this Mac. Choose Update MEGALODON in the Finder app for updates.</p>'
+        overview = ('<h3>System Health Center</h3><p class="health-scope">macOS · Core evaluation</p>'
+                    '<p>Use Setup → Apps to check this Mac. Select Check Mac software for runtime versions and fixed-location checks. Choose Update MEGALODON in the Finder app for updates.</p>'
                     '<a href="#macos-software-title">Mac setup and readiness →</a>' + update_handoff(sys.platform)
                     + '<div hidden>' + cards + startup + health + '</div>')
     elif sys.platform == 'win32':
         app_body = windows_setup() + '<div hidden>' + app_body + '</div>'
-        overview = ('<p>Windows evaluation · Setup → Apps opens publisher pages for optional software.</p>'
+        overview = ('<h3>System Health Center</h3><p class="health-scope">Windows · Core evaluation</p>'
+                    '<p>Local software checks are unsupported in this view. Setup → Apps opens publisher pages for optional software. Installation status is unknown.</p>'
                     '<a href="#windows-software-title">Windows downloads →</a>' + update_handoff(sys.platform)
                     + '<div hidden>' + cards + startup + health + '</div>')
     else:
@@ -271,7 +273,20 @@ SETTINGS_CSS = ROUTER_COMPATIBILITY_CSS + r'''
 #workspace-setup .setup-health h3 { font-size:1rem; margin:0 0 5px; }
 #workspace-setup .setup-check-actions { margin:15px 0; display:flex; gap:10px; flex-wrap:wrap; }
 #workspace-setup .setup-check-status { min-height:1.5em; font-size:.8rem; }
-#workspace-setup .setup-check-results { margin:16px 0; }
+#workspace-setup .setup-check-results {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:.65rem;
+  align-items:start; margin:12px 0; border:0;
+}
+#workspace-setup :is(.health-scope,#setup-check-breakdown-title) { color:#a7cdec; font-size:.83rem; overflow-wrap:anywhere; }
+#workspace-setup .setup-check-row details { min-width:0; overflow-wrap:anywhere; }
+#workspace-setup .setup-check-row details>summary { padding:0; cursor:pointer; }
+#workspace-setup .setup-check-row summary strong { display:inline; }
+#workspace-setup .health-label { display:inline-block; margin-left:.55rem; font-weight:650; color:#c3d2de; }
+#workspace-setup .check-ready .health-label { color:#8ce6cf; }
+#workspace-setup .check-attention .health-label { color:#ffd28b; }
+#workspace-setup .check-failed .health-label,#workspace-setup .setup-check-indicator.is-failed { color:#ffacae; }
+#workspace-setup .setup-check-indicator.is-failed { border-color:#af5967; background:#42212c; }
+#workspace-setup .setup-check-row summary:focus-visible { outline:2px solid #9ce9e0; outline-offset:4px; }
 #workspace-setup .setup-check-row { padding:12px 14px; background:#0c1e29; border:0; margin:0 0 5px; border-radius:3px; }
 #workspace-setup .setup-check-row strong { font-size:.85rem; }
 #workspace-setup .setup-check-results :is(p,small) { font-size:.79rem; }
