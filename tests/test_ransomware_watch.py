@@ -546,3 +546,23 @@ def test_head_encryption_of_documents_raises_the_alarm(tmp_path):
         found += d.written(path)
         clock.now += 1
     assert [f.rule_id for f in found] == ["RANSOMWARE_ENCRYPTION"] and found[0].severity == "CRITICAL"
+
+
+def test_chi_square_keeps_compressed_bodies_from_looking_encrypted():
+    import hashlib
+    import zlib
+    from megalodon import ransomware_watch as watch
+    text = b''.join(f'line {n}: the quick brown fox {n * 7919 % 104729}\n'.encode() for n in range(40000))
+    deflated = zlib.compress(text, 9)[2:]                    # a raw deflate body: no signature left
+    stream = b''.join(hashlib.sha256(n.to_bytes(4, 'big')).digest() for n in range(4096))   # cipher-like, 128 KiB
+    sample = watch.SAMPLE_BYTES
+    assert watch.entropy(deflated[:sample]) >= watch.HIGH_ENTROPY
+    assert watch.chi_square(deflated[:sample]) > watch.UNIFORM_CRITICAL
+    assert watch.classify_bytes(deflated[:sample]) == 'opaque'
+    assert watch.chi_square(stream[:sample]) < watch.UNIFORM_CRITICAL
+    assert watch.classify_bytes(stream[:sample]) == 'encrypted'
+    # Too short to judge: a 16 KiB compressed sample stays 'encrypted', as before.
+    assert watch.classify_bytes(deflated[:16384]) == 'encrypted'
+    # Head encrypted, body plain: the whole sample is not high-entropy, so the head-block rule still applies.
+    assert watch.classify_bytes(stream[:4096] + bytes(range(32, 127)) * 600) == 'encrypted'
+    assert abs(watch.UNIFORM_CRITICAL - 330.52) < 0.1

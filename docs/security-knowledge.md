@@ -483,6 +483,19 @@ test only removes small-sample candidates. The learned share is treated as
 known, and records within one hour are not independent, so the 0.001 is a
 property of the model, not a measured false-candidate rate.
 
+One hour runs one such test for every protocol or service label of every
+device group, which can be hundreds of tests. At 0.001 each, a few hundred
+tests would let through about one chance shift every few hours. Since
+December 20, 2026, the shifts that pass are also held to the
+[Benjamini–Hochberg](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x)
+false discovery rate of 5 % across all of that hour's share tests. Each test's
+two-sided normal p-value is taken from the same score statistic. An unchanged
+share counts as p = 1, and a label new to the learned hours counts as p = 0.
+The k-th smallest p-value must be at most `k × 0.05 / m`. This only ever
+removes shifts, and it changes nothing while an hour runs 50 tests or fewer.
+It is step-up, so one strong change lets a nearby borderline one through. A
+shift it removes is counted in the hour's gaps, never dropped in silence.
+
 `VOLUME_SPIKE` compares one group's record count in the completed hour with its
 learned finding-free hours. It is raised when the hour has more records than
 every learned hour and at least three times the median learned hour. The first

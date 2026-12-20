@@ -56,6 +56,14 @@ HIGH_ENTROPY = 7.5
 BLOCK_BYTES = 4096
 RANDOM_BLOCK = 7.5
 LATER_BYTES = 32 * 1024
+# Entropy cannot tell ciphertext from compressed data: both sit near 8 bits per byte. Pearson's chi-square test of
+# the byte counts against a flat 1/256 can, in part, given enough bytes: ciphertext is uniform, so its statistic
+# follows chi-square with 255 degrees of freedom (mean 255, 99.9th percentile ~330), while deflate and bzip2 output
+# keeps a measurable tilt (medians ~354 and ~1,275 on 64 KiB samples of source code; xz/lzma output passes as
+# uniform). The test is used in one direction only: a high-entropy sample of at least 32 KiB whose bytes are
+# clearly not uniform is called 'opaque' (compressed-looking) rather than 'encrypted'. Ciphertext fails it by chance
+# 1 time in 1,000; a file whose head alone was encrypted keeps its own, separate rule.
+UNIFORM_MIN_BYTES = 32 * 1024
 MAX_BASELINE = 50_000
 MAX_DIRS = 8192
 MAX_SUSPECTS = 16
@@ -110,6 +118,25 @@ def entropy(data: bytes) -> float:
     return -sum(c / total * math.log2(c / total) for c in counts if c)
 
 
+def chi_square(data: bytes) -> float:
+    """Pearson's statistic for the byte counts of `data` against a uniform 1/256 distribution."""
+    counts = [0] * 256
+    for byte in data:
+        counts[byte] += 1
+    expected = len(data) / 256
+    return sum((count - expected) ** 2 for count in counts) / expected if data else 0.0
+
+
+def _chi_square_critical(degrees=255, z=3.090232):
+    """The 99.9th percentile of chi-square, by the Wilson-Hilferty cube-root normal approximation (~330.5 for 255
+    degrees of freedom, against 330.52 from the incomplete gamma function)."""
+    k = degrees
+    return k * (1 - 2 / (9 * k) + z * math.sqrt(2 / (9 * k))) ** 3
+
+
+UNIFORM_CRITICAL = _chi_square_critical()
+
+
 def _looks_text(data: bytes) -> bool:
     try:
         # A sample can cut a multi-byte character at its end: a decoder told more may follow keeps that part back
@@ -139,7 +166,11 @@ def classify_bytes(data: bytes, later: bytes = b'') -> str:
         return 'known'
     if _looks_text(data[:8192]):
         return 'encrypted' if _random_block(data) or _random_block(later) else 'text'
-    if entropy(data) >= HIGH_ENTROPY or (len(data) >= BLOCK_BYTES and _random_block(data[:BLOCK_BYTES])):
+    if entropy(data) >= HIGH_ENTROPY:
+        if len(data) >= UNIFORM_MIN_BYTES and chi_square(data) > UNIFORM_CRITICAL:
+            return 'opaque'           # random-looking, but its bytes are tilted the way compressed data is
+        return 'encrypted'
+    if len(data) >= BLOCK_BYTES and _random_block(data[:BLOCK_BYTES]):
         return 'encrypted'
     return 'opaque'
 

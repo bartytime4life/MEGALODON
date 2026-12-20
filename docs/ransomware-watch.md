@@ -48,6 +48,18 @@ All three map to ATT&CK T1486 (Data Encrypted for Impact).
   often does, is still text. On this project's test machine, the
   block rules changed the judgement of none of 90,003 files (after adding
   signatures for `ar` archives, LLVM bitcode, Java modules and Apple icons).
+* **Compressed, not encrypted.** Entropy cannot tell ciphertext from
+  compressed data, because both are near 8 bits per byte. Pearson's
+  chi-square test of the byte counts against a flat 1/256 can, in part.
+  Ciphertext is uniform, so its statistic follows chi-square with 255 degrees
+  of freedom (99.9th percentile 330.5). Deflate and bzip2 output stays tilted:
+  on 64 KiB samples of this project's source, the medians were about 354 and
+  1,275. A whole high-entropy sample of at least 32 KiB whose statistic is
+  above 330.5 is therefore called compressed-looking, not encrypted-looking.
+  This works in one direction only. Real ciphertext is miscalled 1 time in
+  1,000. xz/lzma output looks uniform and is still called encrypted-looking.
+  A file whose head alone is encrypted is judged by the block rule above, as
+  before.
 * **What counts toward the alarm.** An encrypted-looking write counts when:
   * the same file was recognized before, which is in-place encryption;
   * it replaces a file just deleted or renamed in the same folder: the same
