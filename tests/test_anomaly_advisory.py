@@ -314,6 +314,23 @@ def test_answer_at_every_documented_field_limit_is_accepted(provider):
         assert invoke().reason_code == 'PROVIDER_RESPONSE_INVALID'
 
 
+def test_summary_or_alternative_may_not_claim_more_than_the_metadata_shows(provider):
+    base = json.loads(structured_answer())
+    for name, value in (('summary', 'The change is benign and the host is safe.'),
+                        ('benign_alternatives', ['It is definitely a false positive.'])):
+        provider.next_response = FakeResponse(payload={
+            'model': 'local:qwen-approved-v1', 'done': True,
+            'response': json.dumps({**base, name: value}, separators=(',', ':'))})
+        result = invoke()
+        assert result.outcome == 'ERROR' and result.reason_code == 'PROVIDER_RESPONSE_INVALID'
+    # Missing evidence may say what was not given.
+    provider.next_response = FakeResponse(payload={
+        'model': 'local:qwen-approved-v1', 'done': True,
+        'response': json.dumps({**base, 'missing_evidence': ['No evidence of malware was supplied either way.']},
+                               separators=(',', ':'))})
+    assert invoke().outcome == 'ANSWER'
+
+
 def test_concurrency_is_shared_with_v1_and_cancellation_prevents_send(provider):
     assert qwen._INVOCATION_LOCK.acquire(blocking=False)
     try:

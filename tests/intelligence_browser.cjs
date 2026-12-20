@@ -11,6 +11,7 @@ process.stdin.on('end', async () => {
     return {tag, ownText: '', children: [], events: {}, attributes: {}, value: '', hidden: false,
       get textContent() { return this.ownText + this.children.map(child => child.textContent).join(' '); },
       set textContent(value) { this.ownText = String(value); this.children = []; },
+      focus() { this.focused = true; },
       append(...values) { this.children.push(...values); },
       replaceChildren(...values) { this.ownText = ''; this.children = values; },
       setAttribute(key, value) { this.attributes[key] = value; },
@@ -46,12 +47,85 @@ process.stdin.on('end', async () => {
       }
       return Promise.resolve(response(path === '/api/knowledge' ? knowledge : patterns()));
     }};
+  if (scenario === 'supplier-patch') {
+    get('story-grid').tagName='DIV';
+    get('workspace-intel').hidden=true;
+    context.MutationObserver=class { observe() {} };
+  }
   vm.runInNewContext(code, context);
   const settle = () => new Promise(resolve => setImmediate(resolve));
   const poll = async () => { const entry = [...timers].find(([,timer]) => timer.delay === 750 || timer.delay === 15000);
     assert.ok(entry); timers.delete(entry[0]); await entry[1].fn(); };
   const edit = value => { get('ki-search').value = value; get('ki-search').events.input?.(); };
   const submit = () => get('ki-search-form').events.submit({preventDefault() {}});
+  if (scenario === 'supplier-patch') {
+    const file=get('ki-usn-file'),names=get('story-packages'),metrics=get('ki-patch-metrics');
+    const queue=get('ki-patch-queue'),review=get('ki-patch-review'),dates=get('ki-patch-dates');
+    const read=data=>{file.files=[{size:100,text:async()=>JSON.stringify(data)}];return file.events.change();};
+    const paste=value=>{names.value=value;names.events.input();};
+    const entry={name:'demo',version:'1.0',is_source:true};
+    const base={type:'USN',is_hidden:false,published:'2026-12-14T12:30:00',release_packages:{noble:[entry]}};
+    const a='CVE-2026-0001',b='CVE-2026-0002';
+    const page={notices:[
+      {...base,id:'USN-1-1',cves_ids:[a,b],release_packages:{noble:[{...entry,name:'demo-other'}]}},
+      {...base,id:'USN-2-1',cves_ids:[a],release_packages:{noble:[entry],jammy:[entry]}},
+      {...base,id:'USN-3-1',cves_ids:[]}
+    ]};
+    await read(page);
+    assert.match(metrics.textContent,/name matches Unknown/);
+    assert.match(metrics.textContent,/Notices with CVE IDs 2 \/ 3/);
+    assert.match(metrics.textContent,/Published CVE records Unknown/);
+    get('ki-patch-names').events.click();
+    assert.ok(get('story-inventory').open&&names.focused);
+    paste('dem');
+    assert.match(metrics.textContent,/name matches 0 \/ 3/);
+    paste('demo\ndemo');
+    assert.match(metrics.textContent,/name matches 2 \/ 3/);
+    assert.match(queue.children[0].textContent,/USN-2-1 .*Matched names · demo ·/);
+    assert.match(queue.children[1].textContent,/USN-3-1 .*No comparable CVE IDs/);
+    assert.match(queue.children[2].textContent,/USN-1-1 .*No exact name match/);
+    const exact=get('ki-usn-exact'),filter=get('ki-usn-filter'),list=get('ki-usn-list');
+    exact.value=b;exact.events.change();filter.value='demo-other';filter.events.input();
+    assert.equal(list.children.length,1);
+    assert.equal(queue.children.length,3);
+    queue.children[0].children[0].events.click();
+    assert.equal(exact.value,'');assert.equal(filter.value,'');
+    assert.equal(list.children.length,3);assert.ok(list.children[1].focused);
+    for(const invalid of ['demo bad/name','demo '.repeat(5001), 'demo'+' '.repeat(131072)]){
+      paste(invalid);
+      assert.match(metrics.textContent,/name matches Unknown/);
+      assert.match(get('ki-patch-status').textContent,/List withheld/);
+      assert.doesNotMatch(queue.textContent,/Matched names/);
+    }
+    paste('demo');get('story-clear').events.click();
+    assert.match(metrics.textContent,/name matches Unknown/);
+    assert.equal(writes.length+reads.length+statusReads,0);
+    await poll();
+    const lookup=()=>get('ki-usn-cve').events.click();
+    const record={cve:a,state:'PUBLISHED',kept_at:'2025-12-14T12:30:00Z',suppliers:[{supplier:'Example',status:'mixed'}]};
+    const rejected={cve:b,state:'REJECTED',kept_at:'2999-12-14',suppliers:[{supplier:'Other',status:'affected'}]};
+    const complete=records=>reads.at(-1).resolve(response({records,missing:[],busy:false}));
+    let pending=lookup();complete([record,rejected]);await pending;
+    assert.match(metrics.textContent,/Published CVE records 1 \/ 2 .*1 rejected · 0 unavailable/);
+    assert.match(metrics.textContent,/Supplier statements 1 0 affected · 0 not affected · 1 mixed/);
+    assert.match(dates.textContent,/Oldest local copy 2025-12-14 · 1 of 2/);
+    assert.match(queue.children[0].textContent,/1 of 2 IDs published/);
+    pending=lookup();
+    assert.doesNotMatch(dates.textContent,/2025-12-14/);
+    complete([record,record]);await pending;
+    assert.match(metrics.textContent,/Published CVE records Unknown Records unavailable/);
+    assert.doesNotMatch(metrics.textContent,/1 mixed/);
+    pending=lookup();await read({});complete([record,rejected]);await pending;
+    assert.ok(review.hidden);
+    assert.equal(metrics.textContent+dates.textContent+queue.textContent,'');
+    paste('demo');await read(page);
+    assert.match(metrics.textContent,/name matches 2 \/ 3/);
+    assert.match(metrics.textContent,/Published CVE records Unknown/);
+    get('ki-usn-clear').events.click();
+    assert.ok(review.hidden);assert.equal(queue.children.length,0);
+    assert.equal(writes.length,0);
+    return;
+  }
   if (scenario === 'supplier-epss') {
     const file=get('ki-usn-file'),list=get('ki-usn-list'),rank=get('ki-usn-epss'),coverage=get('ki-usn-epss-coverage');
     const read=data=>{file.files=[{size:100,text:async()=>JSON.stringify(data)}];return file.events.change();};
