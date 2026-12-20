@@ -92,18 +92,29 @@ def snapshot(root='/'):
     return dict(starts=starts, gaps=gaps, processes=len(procs))
 
 
-def log_starts(log, after):
-    """dict(starts, gaps, last) from command log lines with a sequence number above `after`.
+def log_starts(log, after, after_mac=None, key_id=None):
+    """dict(starts, gaps, last, mac, key_id) from command log lines with a sequence number above `after`.
 
-    The log is not verified here (``megalodon commands verify`` does that)."""
+    `after_mac` and `key_id` are what the last run saw at `after`. When the log was started over (another key, a
+    different line at that number, or no line that far), it is read again from its first line, with a gap. The log
+    is not verified here (``megalodon commands verify`` does that)."""
     from . import command_log
     try:
         lines = command_log.entries(log)
     except (command_log.CommandLogError, OSError) as exc:
         raise GraphError(f'command log cannot be read: {exc}') from None
-    programs, starts, gaps, last, orphans = {}, {}, [], after, 0
+    programs, starts, gaps, orphans = {}, {}, [], 0
     if not lines:
         gaps.append(f'no command log at {log}; run megalodon commands init and record')
+    numbered = [e for e in lines if type(e.get('seq')) is int]
+    newest = numbered[-1] if numbered else {}
+    at_mark = next((e for e in numbered if e['seq'] == after), None)
+    if after and numbered and ((key_id is not None and newest.get('key_id') != key_id)
+                               or (at_mark is not None and after_mac is not None and at_mark.get('mac') != after_mac)
+                               or max(e['seq'] for e in numbered) < after):
+        gaps.append('the command log was started over since the last run: it was read again from its first line')
+        after = 0
+    last, mac = after, after_mac
     for entry in lines:
         if entry.get('unreadable') or type(entry.get('pid')) is not int:
             continue
@@ -115,7 +126,8 @@ def log_starts(log, after):
                 orphans += 1
             elif path:
                 starts[(pid, f"seq{seq}")] = (parent, path, entry.get('uid'))
-            last = max(last, seq)
+            if seq > last:
+                last, mac = seq, entry.get('mac')
         if path:
             programs.pop(pid, None)
             programs[pid] = (path, start)
@@ -123,7 +135,7 @@ def log_starts(log, after):
                 programs.pop(next(iter(programs)))
     if orphans:
         gaps.append(f'{orphans} logged starts have a parent that started before the log, so they were not counted')
-    return dict(starts=starts, gaps=gaps, last=last)
+    return dict(starts=starts, gaps=gaps, last=last, mac=mac, key_id=newest.get('key_id', key_id))
 
 
 def missing_mass(children):
@@ -169,7 +181,11 @@ def load(path):
     if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('parents')) is not dict \
             or type(value.get('seen')) is not list or type(value.get('runs')) is not int or any(
                 type(children) is not dict or any(type(c) is not int or c < 1 for c in children.values())
-                for children in value['parents'].values()):
+                for children in value['parents'].values()) \
+            or value['runs'] < 0 or any(type(k) is not str for k in value['seen']) \
+            or type(value.get('log_seq', 0)) is not int or value.get('log_seq', 0) < 0 \
+            or value.get('source') not in (None, 'running processes', 'command log') \
+            or any(type(value.get(k)) not in (str, type(None)) for k in ('log_mac', 'log_key_id')):
         raise GraphError('exec graph has an unsupported format')
     return value
 
@@ -199,11 +215,13 @@ def check(model=DEFAULT_MODEL, *, root='/', record=True, now=None, log=None):
     the command log lines written since the last run when `log` is given."""
     now = now or _now()
     state = load(model)
-    mark = state.get('log_seq', 0)
-    if type(mark) is not int:
-        raise GraphError('exec graph has an unsupported format')
+    source = 'command log' if log is not None else 'running processes'
+    if state.get('source', source) != source:
+        # A start counted from one source would be counted again from the other, inflating every parent's history.
+        raise GraphError(f"exec graph {Path(model).expanduser()} learned from the {state['source']}; give "
+                         f'--model another file to learn from the {source}')
     if log is not None:
-        current = log_starts(log, mark)
+        current = log_starts(log, state.get('log_seq', 0), state.get('log_mac'), state.get('log_key_id'))
         current['processes'] = None
         seen_before = set()
     else:
@@ -232,7 +250,7 @@ def check(model=DEFAULT_MODEL, *, root='/', record=True, now=None, log=None):
         n, singletons, mass = edge['history']
         findings.append(dict(
             rule_id='EXEC_EDGE_NEW', severity=edge['severity'], attack=['T1059'], summary=RULES['EXEC_EDGE_NEW'],
-            parent=parent, child=child, instances=edge['instances'], uids=sorted(edge['uids'])[:8],
+            parent=parent, child=child, instances=edge['instances'], uids=sorted(edge['uids'], key=str)[:8],
             parent_starts=n, parent_children=len(parents.get(parent, {})), singletons=singletons,
             missing_mass=round(mass, 6),
             message=f'{parent} started {child}, which it had not started in {n} counted starts of '
@@ -251,13 +269,15 @@ def check(model=DEFAULT_MODEL, *, root='/', record=True, now=None, log=None):
                 continue
             children[child] = children.get(child, 0) + 1
             counted += 1
+        state['source'] = source
         if log is not None:
-            state.update(runs=state['runs'] + 1, updated_at=now, log_seq=current['last'])
+            state.update(runs=state['runs'] + 1, updated_at=now, log_seq=current['last'], log_mac=current['mac'],
+                         log_key_id=current['key_id'])
         else:
             state.update(runs=state['runs'] + 1, updated_at=now, seen=sorted(_key(k) for k in current['starts']))
         _write(model, state)
     return dict(schema=REPORT_SCHEMA, action='check', checked_at=now, model=str(Path(model).expanduser()),
-                source='command log' if log is not None else 'running processes',
+                source=source,
                 runs=state['runs'], recorded=record, processes=current['processes'], new_starts=len(fresh),
                 starts_counted=counted, new_edges=len(new_edges), expected_novelty=expected, findings=findings,
                 gaps=list(dict.fromkeys(gaps)),

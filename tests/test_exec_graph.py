@@ -184,3 +184,36 @@ def test_the_command_log_supplies_every_start_and_is_read_from_where_it_stopped(
 def test_a_missing_command_log_is_a_gap(tmp_path):
     report = eg.check(tmp_path / 'model.json', log=tmp_path / 'none.jsonl')
     assert report['findings'] == [] and any('no command log' in gap for gap in report['gaps'])
+
+
+def test_a_restarted_command_log_is_read_again_from_its_start(tmp_path):
+    log, model = tmp_path / 'commands.jsonl', tmp_path / 'model.json'
+    lines = [dict(seq=1, pid=20, ppid=1, program='/usr/sbin/cron', start=5, key_id='first', mac='m1')]
+    lines += [dict(seq=2 + i, pid=100 + i, ppid=20, uid=0, program='/usr/bin/run-parts', start=10 + i,
+                   key_id='first', mac=f'm{2 + i}') for i in range(120)]
+    write_log(log, lines)
+    eg.check(model, log=log)
+    restarted = [dict(seq=1, pid=20, ppid=1, program='/usr/sbin/cron', start=5, key_id='second', mac='n1'),
+                 dict(seq=2, pid=700, ppid=20, uid=0, program='/bin/sh', start=9, key_id='second', mac='n2')]
+    write_log(log, restarted)
+    report = eg.check(model, log=log)
+    assert [(f['parent'], f['child']) for f in report['findings']] == [('/usr/sbin/cron', '/bin/sh')]
+    assert any('started over' in gap for gap in report['gaps'])
+    state = eg.load(model)
+    assert (state['log_seq'], state['log_key_id'], state['log_mac']) == (2, 'second', 'n2')
+
+
+def test_one_model_learns_from_one_source(host, tmp_path):
+    _proc, root, model = host
+    eg.check(model, root=root)
+    with pytest.raises(eg.GraphError, match='learned from the running processes'):
+        eg.check(model, log=tmp_path / 'commands.jsonl')
+
+
+@pytest.mark.parametrize('broken', [dict(seen=[{}]), dict(log_seq=-1), dict(runs=-1), dict(log_mac=5)])
+def test_a_model_with_wrong_field_types_is_refused(tmp_path, broken):
+    model = tmp_path / 'model.json'
+    model.write_text(json.dumps(dict(dict(schema=eg.SCHEMA, runs=1, seen=[], parents={}), **broken)))
+    model.chmod(0o600)
+    with pytest.raises(eg.GraphError, match='unsupported format'):
+        eg.load(model)

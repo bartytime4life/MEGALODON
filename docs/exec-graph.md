@@ -60,8 +60,13 @@ mass, so the grade can be checked by hand.
   short-lived ones included. A child's parent program is the latest earlier
   log line for its parent's process id. A process id seen earlier but started
   after the child is a reused id and is not used. A start whose parent began
-  before the log is counted as a gap. The log is not verified here: use
-  `megalodon commands verify` for that.
+  before the log is counted as a gap. The model remembers the log's key and
+  the signature at the line where it stopped. If the log was started over
+  (`commands init --replace`), it is read again from its first line, with a
+  gap. The log is not verified here: use `megalodon commands verify` for that.
+* **One source per model.** A start counted from `/proc` would be counted
+  again from the log, so a model refuses the other source. Use `--model` to
+  keep a second model.
 
 ## Boundaries
 
@@ -78,5 +83,5 @@ mass, so the grade can be checked by hand.
 Evidence covered: `tests/test_exec_graph.py` uses synthetic `/proc` folders
 and command log lines. It covers a settled cron parent and a busy shell
 parent, too little history, a long-running process counted once, a reused
-process id, an unreadable path, a command line that must never be stored,
-and unsafe or malformed models.
+process id, a restarted log, mixing sources, an unreadable path, a command line
+that must never be stored, and unsafe or malformed models.

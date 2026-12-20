@@ -27,6 +27,7 @@ FERMAT_ROUNDS = 1000
 SMALL_PRIME_LIMIT = 1 << 16
 MAX_MODULI = 4096
 MIN_BITS = 64
+MAX_BITS = 16384      # Fermat's walk squares the whole number 1,000 times: a huge "key" would stall the run
 
 RULES = {
     'RSA_SHARED_PRIME': ('CRITICAL', ['T1552.004'],
@@ -41,7 +42,9 @@ RULES = {
                          'primes and gives no security.'),
     'RSA_ROCA': ('HIGH', ['T1552.004'],
                  'This RSA modulus has the fingerprint of the Infineon RSALib key generator (ROCA, CVE-2017-15361): '
-                 'its private key can be computed from the public key with Coppersmith\'s method.'),
+                 "for 512 to 2048-bit keys, Coppersmith's method computes the private key from the public key in "
+                 'CPU-hours to CPU-years. Larger keys from it are not known to be practical to factor, but they come '
+                 'from the flawed generator and should be replaced.'),
 }
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 
@@ -218,11 +221,22 @@ def assess(keys) -> dict[str, object]:
 
     The same modulus seen in several places is one key. Factors are never part of the result."""
     places: dict[int, set[str]] = {}
-    gaps = []
+    gaps, tiny, huge = [], set(), set()
     for modulus, source in keys:
-        if not isinstance(modulus, int) or modulus.bit_length() < MIN_BITS:
+        if not isinstance(modulus, int) or modulus < 1:
+            continue
+        if modulus.bit_length() < MIN_BITS:
+            tiny.add(str(source))
+            continue
+        if modulus.bit_length() > MAX_BITS:
+            huge.add(str(source))
             continue
         places.setdefault(modulus, set()).add(str(source))
+    for kind, sources in ((f'under {MIN_BITS} bits are not keys and were', tiny), (f'over {MAX_BITS} bits were', huge)):
+        if sources:
+            shown = sorted(sources)
+            gaps.append(f'RSA numbers {kind} not tested: in ' + ', '.join(shown[:5])
+                        + (f' and {len(shown) - 5} more' if len(shown) > 5 else ''))
     moduli = sorted(places)
     if len(moduli) > MAX_MODULI:
         gaps.append(f'{len(moduli)} distinct RSA moduli: only the first {MAX_MODULI} were compared with each other')

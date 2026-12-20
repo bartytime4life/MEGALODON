@@ -247,3 +247,63 @@ def test_crypto_keys_exits_zero_when_nothing_applies(tmp_path, primes, capsys):
     assert run(['crypto', 'keys', str(tmp_path / 'a.pub'), str(tmp_path / 'b.pem')]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result['findings'] == [] and result['rsa_keys'] == 2
+
+
+# ------------------------------------------------------------------ review fixes: nothing read is silently passed
+
+def pgp_rsa_key(modulus, tag=6, old_format=True):
+    material = struct.pack('>H', modulus.bit_length()) + modulus.to_bytes((modulus.bit_length() + 7) // 8, 'big')
+    body = bytes([4]) + struct.pack('>I', 1_700_000_000) + bytes([1]) + material + struct.pack('>H', 17) + \
+        b'\x01\x00\x01'
+    if old_format and len(body) < 256:
+        return bytes([0x80 | (tag << 2), len(body)]) + body
+    return bytes([0xC0 | tag, 0xFF]) + struct.pack('>I', len(body)) + body
+
+
+def test_an_oversized_or_tiny_number_is_a_gap_not_a_stall():
+    result = rw.assess([((1 << 20000) | 1, 'huge.pub'), ((1 << 60) | 1, 'tiny.pub')])
+    assert result['findings'] == [] and result['checked'] == 0
+    assert result['gaps'] == ['RSA numbers under 64 bits are not keys and were not tested: in tiny.pub',
+                              'RSA numbers over 16384 bits were not tested: in huge.pub']
+
+
+def test_the_remainder_tree_agrees_when_every_level_uses_recursive_division(primes, monkeypatch):
+    _rng, p = primes
+    keys = [p[0] * p[1], p[0] * p[2], p[3] * p[4], p[5] * p[6], p[7] * p[8], p[1] * p[9], p[10] * p[11]]
+    expected = rw.shared_primes(keys)
+    monkeypatch.setattr(rw, '_DIVISION_LIMIT', 64)
+    assert rw.shared_primes(keys) == expected and len(expected) == 3     # p0: keys 0, 1; p1: keys 0, 5
+
+
+def test_undecodable_keys_and_files_with_no_key_are_gaps(tmp_path):
+    (tmp_path / 'broken.pem').write_text('-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkq\n-----END PUBLIC KEY-----\n')
+    (tmp_path / 'garbage.pub').write_text('ssh-rsa ' + 'A' * 80 + ' cut@fixture\n')
+    (tmp_path / 'notes.txt').write_text('nothing here\n')
+    result = ci.key_scan([tmp_path])
+    gaps = ' | '.join(result['gaps'])
+    assert result['rsa_keys'] == 0
+    assert 'broken.pem: 1 public key block(s) or line(s) could not be decoded' in gaps
+    assert 'garbage.pub: 1 public key block(s)' in gaps
+    assert '1 file(s) read held no public key' in gaps
+
+
+def test_short_binary_keyrings_subkeys_and_late_armour_are_read(tmp_path, primes):
+    _rng, p = primes
+    weak = 3 * p[0] * p[1]
+    (tmp_path / 'old.gpg').write_bytes(pgp_rsa_key(weak))            # 0x98: old format, 1-octet length
+    assert (tmp_path / 'old.gpg').read_bytes()[0] == 0x98
+    ed25519 = bytes([0xC6, 43]) + bytes([4]) + struct.pack('>I', 1_700_000_000) + bytes([22]) + bytes(37)
+    (tmp_path / 'subkey.gpg').write_bytes(ed25519 + pgp_rsa_key(5 * p[2] * p[3], tag=14, old_format=False))
+    armoured = armour('PGP PUBLIC KEY BLOCK', pgp_rsa_key(7 * p[4] * p[5], old_format=False))
+    (tmp_path / 'late.asc').write_text('#' * 5000 + '\n' + armoured)
+    result = ci.key_scan([tmp_path])
+    assert sorted(s.rsplit('/', 1)[1] for f in result['findings'] for s in f['sources']) == [
+        'late.asc', 'old.gpg', 'subkey.gpg']
+    assert {f['rule_id'] for f in result['findings']} == {'RSA_SMALL_FACTOR'} and result['gaps'] == []
+
+
+def test_a_link_to_a_private_key_name_is_not_opened(tmp_path):
+    (tmp_path / 'bundle.p12').write_bytes(b'\x30\x03\x02\x01\x03')
+    (tmp_path / 'innocent.pem').symlink_to(tmp_path / 'bundle.p12')
+    gaps = ' | '.join(ci.key_scan([tmp_path / 'innocent.pem'])['gaps'])
+    assert 'looks like a private key file and was not read' in gaps

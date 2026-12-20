@@ -238,7 +238,7 @@ def _public_key_seeds():
 
 
 def _public_keys(data):
-    moduli = [(m, 'fuzz') for m in crypto_inventory._moduli_in(data) if m]
+    moduli = [(m, 'fuzz') for m in crypto_inventory._moduli_in(data)[0] if m]
     rsa_weakness.assess(moduli + moduli)
 
 

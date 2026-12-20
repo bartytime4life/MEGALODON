@@ -348,7 +348,7 @@ def _names_key(issuers, fingerprint, version):
 def openpgp_keys(raw):
     """Primary keys with algorithm, size, creation, user ID and expiry (from the newest self-certification before
     the first subkey; signatures are not verified)."""
-    if raw[:6] == b'-----B' or b'-----BEGIN PGP PUBLIC KEY BLOCK-----' in raw[:4096]:
+    if raw[:6] == b'-----B' or b'-----BEGIN PGP PUBLIC KEY BLOCK-----' in raw:
         blocks = package_sources._dearmor(raw.decode('ascii', 'replace'))
     elif raw[8:12] == b'KBXf':
         raise ValueError('a GnuPG keybox')
@@ -359,13 +359,15 @@ def openpgp_keys(raw):
         for tag, body in package_sources._packets(block):
             if tag == 6:
                 current = dict(package_sources._key(body), uid='', expires=None,
-                               rsa_modulus=_openpgp_rsa_modulus(body))
+                               rsa_modulus=_openpgp_rsa_modulus(body), rsa_subkeys=[])
                 keys.append(current)
                 in_subkeys, best = False, None
             elif current is None:
                 continue
             elif tag == 14:
                 in_subkeys = True
+                if (subkey := _openpgp_rsa_modulus(body)) and len(current['rsa_subkeys']) < 64:
+                    current['rsa_subkeys'].append(subkey)
             elif tag == 13 and not current['uid']:
                 current['uid'] = body[:256].decode('utf-8', 'replace')
             elif tag == 2 and not in_subkeys:
@@ -413,7 +415,7 @@ def signing_key_items(root, gaps, now):
             items.append(_item(f'{manager} signing keys', 'package signature verification', key['algorithm'],
                                bits=key['bits'], expires=key['expires'], now=now, source=path,
                                fingerprint=key['fingerprint'], uid=key['uid'], created=key['created'],
-                               key_version=key['version'], **_held(key['rsa_modulus'])))
+                               key_version=key['version'], **_held(key['rsa_modulus'], key['rsa_subkeys'])))
             if len(items) >= MAX_ITEMS:
                 gaps.append(f'more than {MAX_ITEMS} signing keys: the rest were not read')
                 return items
@@ -650,47 +652,71 @@ def _key_files(paths, gaps):
             yield path
 
 
+def _openpgp_binary(raw):
+    """Whether bytes start with an OpenPGP public key packet (tag 6), in the old or the new packet format."""
+    first = raw[0] if raw else 0
+    if not first & 0x80:
+        return False
+    return (first & 0x3F if first & 0x40 else (first >> 2) & 0x0F) == 6
+
+
 def _moduli_in(raw):
-    """RSA moduli in one file's bytes: OpenSSH public key lines (authorized_keys and known_hosts included), PEM
-    CERTIFICATE, PUBLIC KEY and RSA PUBLIC KEY blocks, a DER certificate, and OpenPGP public keyrings."""
-    found = []
+    """(RSA moduli, blocks or lines that could not be decoded) in one file's bytes: OpenSSH public key lines
+    (authorized_keys and known_hosts included), PEM CERTIFICATE, PUBLIC KEY and RSA PUBLIC KEY blocks, a DER
+    certificate or public key, and OpenPGP public keyrings, subkeys included."""
+    found, broken = [], 0
     if raw[:1] == b'\x30':
         try:
-            return [certificate(raw)['rsa_modulus']]
+            return [certificate(raw)['rsa_modulus']], 0
         except (ValueError, IndexError):
             try:
-                return [_spki_rsa_modulus(raw)]
+                return [_spki_rsa_modulus(raw)], 0
             except (ValueError, IndexError):
-                pass
-    text = raw.decode('ascii', 'replace')
-    if b'-----BEGIN PGP PUBLIC KEY BLOCK-----' in raw or raw[:1] in (b'\x99', b'\xc6'):
+                return [], 1
+    if b'-----BEGIN PGP PUBLIC KEY BLOCK-----' in raw or _openpgp_binary(raw):
         try:
-            return [key['rsa_modulus'] for key in openpgp_keys(raw)]
+            for key in openpgp_keys(raw):
+                found += [key['rsa_modulus'], *key['rsa_subkeys']]
         except (ValueError, IndexError):
-            pass
+            broken += 1
+    text = raw.decode('ascii', 'replace')
     for match in _SSH_RSA.finditer(text):
         try:
-            found.append(_ssh_blob(base64.b64decode(match.group(2), validate=True))[3])
+            kind, _family, _bits, modulus = _ssh_blob(base64.b64decode(match.group(2), validate=True))
         except (ValueError, IndexError):
+            broken += 1
             continue
+        if modulus and kind == match.group(1):
+            found.append(modulus)
+        else:
+            broken += 1          # the text says ssh-rsa, but the key inside is not an RSA key
     for match in _PUBLIC_PEM.finditer(text):
         try:
             der = base64.b64decode(''.join(match.group(2).split()), validate=True)
             found.append(certificate(der)['rsa_modulus'] if match.group(1) == 'CERTIFICATE'
                          else _spki_rsa_modulus(der) if match.group(1) == 'PUBLIC KEY' else _pkcs1_modulus(der))
         except (ValueError, IndexError):
-            continue
-    return found
+            broken += 1
+    return found, broken
+
+
+_PRIVATE_NAMES = ('.key', '.p12', '.pfx', '.p8', '.pk8')
+
+
+def _private_name(path):
+    """A name, or a link target's name, that says private key: such a file is not opened."""
+    names = {os.path.basename(path), os.path.basename(os.path.realpath(path))}
+    return any(n.lower().endswith(_PRIVATE_NAMES) or 'PRIVATE' in n.upper() for n in names)
 
 
 def key_scan(paths) -> dict:
     """Test every RSA public modulus in the named files and folders with rsa_weakness, all against each other."""
-    gaps, moduli, files = [], [], 0
+    gaps, moduli, files, empty = [], [], 0, 0
     for path in _key_files([os.path.abspath(str(p)) for p in paths], gaps):
         if files >= MAX_KEY_FILES:
             gaps.append(f'more than {MAX_KEY_FILES} files: the rest were not read')
             break
-        if path.endswith('.key') or 'PRIVATE' in os.path.basename(path).upper():
+        if _private_name(path):
             gaps.append(f'{path} looks like a private key file and was not read')
             continue
         raw = _read('/', path, gaps, follow=True)
@@ -703,7 +729,14 @@ def key_scan(paths) -> dict:
             # Only the marker was looked at: nothing in a file holding a private key is decoded.
             gaps.append(f'{path} holds a private key and was not read further')
             continue
-        moduli += [(m, path) for m in _moduli_in(raw) if m]
+        found, broken = _moduli_in(raw)
+        if broken:
+            gaps.append(f'{path}: {broken} public key block(s) or line(s) could not be decoded and were not tested')
+        if not found and not broken:
+            empty += 1
+        moduli += [(m, path) for m in found if m]
+    if empty:
+        gaps.append(f'{empty} file(s) read held no public key that is read here')
     weakness = rsa_weakness.assess(moduli)
     return dict(schema=KEYS_SCHEMA, files=files, rsa_keys=len(moduli), rsa_moduli_checked=weakness['checked'],
                 findings=weakness['findings'], gaps=list(dict.fromkeys(gaps + weakness['gaps'])),

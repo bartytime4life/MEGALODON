@@ -46,15 +46,22 @@ megalodon crypto keys /srv/collected-device-certificates/
 It reads OpenSSH public key lines, including `authorized_keys` lines with
 options and `known_hosts` lines. It also reads PEM `CERTIFICATE`,
 `PUBLIC KEY` and `RSA PUBLIC KEY` blocks, DER certificates and public keys, and
-OpenPGP public keyrings. It exits 0 when no test applies, 1 when one does and 2
-when it cannot run.
+OpenPGP public keyrings, armoured or binary and subkeys included. It exits 0 when
+no test applies, 1 when one does and 2 when it cannot run. Nothing read is
+passed in silence. Each of these is a gap:
+
+* a key block or line that cannot be decoded;
+* an `ssh-rsa` line whose key is not RSA;
+* the number of files that held no key read here, such as a Java keystore;
+* a number under 64 bits, or over 16,384 bits (Fermat's walk would stall on a
+  huge one).
 
 | Rule | Severity | Test | Source |
 |---|---|---|---|
 | `RSA_SHARED_PRIME` | CRITICAL | Two different moduli have a common prime: their GCD factors both. Every modulus read in one run is compared with every other at once, using Bernstein's product and remainder trees. | Heninger, Durumeric, Wustrow, Halderman, "Mining Your Ps and Qs", USENIX Security 2012 |
 | `RSA_CLOSE_PRIMES` | CRITICAL | Fermat's method writes N = a² − b² = (a − b)(a + b) within 1,000 steps from ⌈√N⌉, which means the primes are very close together. | CVE-2022-26320 (Bock 2022) |
 | `RSA_SMALL_FACTOR` | CRITICAL | A prime below 2¹⁶ divides N. This is tested with one GCD against the product of those primes. | A damaged or non-RSA number |
-| `RSA_ROCA` | HIGH | For every prime r from 3 to 167, N mod r is in the subgroup that 65537 generates mod r. This is the fingerprint of the Infineon RSALib generator. | CVE-2017-15361 (Nemec et al., CCS 2017) |
+| `RSA_ROCA` | HIGH | For every prime r from 3 to 167, N mod r is in the subgroup that 65537 generates mod r. This is the fingerprint of the Infineon RSALib generator. Keys of 512 to 2,048 bits can be factored in CPU-hours to CPU-years. Larger keys are not known to be practical to factor, but they come from the same flawed generator. | CVE-2017-15361 (Nemec et al., CCS 2017) |
 
 How to read the result:
 
@@ -73,8 +80,9 @@ How to read the result:
   an Ubuntu 24.04 trust store take about half a second, with no findings. Big
   integer division uses Burnikel and Ziegler's recursive method, because plain
   CPython division is quadratic.
-* **Private keys stay closed.** A file whose name ends in `.key` or contains
-  `PRIVATE` is not read. A file that holds a `PRIVATE KEY` armour header is
+* **Private keys stay closed.** A file is not read when its name, or the name
+  of the file a link points to, ends in `.key`, `.p12`, `.pfx`, `.p8` or
+  `.pk8`, or contains `PRIVATE`. A file that holds a `PRIVATE KEY` armour header is
   read only far enough to see the marker, nothing in it is decoded, and it is
   reported as a gap. To test private keys inside firmware, use
   [firmware keys](firmware-keys.md).
@@ -107,6 +115,9 @@ Evidence covered: the fixture tests in `tests/test_crypto_inventory.py` and
 synthetic numbers. The weakness tests build keys from seeded random primes,
 each with one deliberate flaw: a prime shared by two keys, a modulus whose two
 primes are both shared, primes 2²⁰⁰ apart, a factor of 257, and RSALib-form
-primes. Sound keys are the negative control, and 2,000 random 2,048-bit numbers
+primes. Other cases cover a short binary keyring, an RSA subkey under an
+Ed25519 key, armour after 5,000 bytes, undecodable blocks, oversized and tiny
+numbers, a link to a `.p12` file, and the remainder tree with recursive
+division forced at every level. Sound keys are the negative control, and 2,000 random 2,048-bit numbers
 are the ROCA control. The `public-keys` target in
 [parser fuzzing](parser-fuzzing.md) covers the file reader.
