@@ -305,7 +305,7 @@ server's own access log shows what was asked for. `web-review` reads it for thes
 | `WEB_PATH_SCAN` | MEDIUM | One address was answered "not found" (404 or 410) for 40 different pages within ten minutes. |
 | `WEB_PARAM_SCAN` | MEDIUM | One address asked one page for 40 different query parameter names within ten minutes. |
 | `WEB_ID_WALK` | MEDIUM | One address asked for 40 different object numbers under one path within ten minutes, close together. |
-| `WEB_RACE_BURST` | MEDIUM | One address sent the same POST, PUT, PATCH or DELETE to one page 10 times or more within one logged second: trying to win a race (spend a balance twice, reuse a coupon). |
+| `WEB_RACE_BURST` | MEDIUM | One address sent the same POST, PUT, PATCH or DELETE to one page 10 times or more within one logged second, or 15 times in two consecutive logged seconds (a burst that straddles the boundary): trying to win a race (spend a balance twice, reuse a coupon). |
 | `WEB_UPSTREAM_FAILING` | MEDIUM, or LOW in an outage | One address got 15 failed-backend answers (502, 503, 504) in a row on at least two pages, after normal answers. LOW, and said so, when two or more other addresses got them in the same minute. |
 | `AI_SURFACE_PROBE` | LOW | One address asked for a local AI server's API path (`/api/tags`, `/v1/models`, `/v1/messages`, `/mcp`...) that this site does not serve or refuses. Once an hour per address. |
 
