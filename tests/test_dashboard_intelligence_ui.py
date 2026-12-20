@@ -9,7 +9,7 @@ import pytest
 from megalodon.dashboard_intelligence import KNOWLEDGE_JS
 
 
-@pytest.mark.parametrize('scenario', ['supplier', 'supplier-kev', 'supplier-epss', 'supplier-cve', 'success', 'failure', 'edited', 'repeated', 'paused', 'status-failure', 'status-overlap', 'status-malformed-knowledge', 'status-malformed-patterns', 'status-malformed-null', 'status-malformed-boolean', 'status-malformed-token', 'status-malformed-count', 'status-malformed-setting',
+@pytest.mark.parametrize('scenario', ['supplier', 'supplier-kev', 'supplier-epss', 'supplier-cve', 'supplier-patch', 'success', 'failure', 'edited', 'repeated', 'paused', 'status-failure', 'status-overlap', 'status-malformed-knowledge', 'status-malformed-patterns', 'status-malformed-null', 'status-malformed-boolean', 'status-malformed-token', 'status-malformed-count', 'status-malformed-setting',
                                       'before-status', 'library-result', 'library-empty', 'library-late', 'library-error',
                                       'device-success', 'device-failure', 'device-deselected'])
 def test_reference_search_and_learning_status(scenario):
@@ -52,6 +52,10 @@ def test_readiness_links_to_existing_evidence_without_claiming_local_status():
 
     panel = INDEX_HTML.split('id="workspace-intel"', 1)[1].split('</ul>', 1)[0]
     assert 'Local patch status unknown' in panel
+    for name in ('title', 'status', 'metrics', 'dates', 'review', 'summary', 'queue', 'names'):
+        assert f'id="ki-patch-{name}"' in panel
+        assert INDEX_HTML.count(f'id="ki-patch-{name}"') == 1
+    assert '<details id="ki-patch-review" hidden>' in panel
     assert 'No advisory preview.' in panel and 'No notice preview.' in panel
     for target in ('osquery-title', 'ki-ubuntu', 'ki-abb', 'ops-sensor-coverage', 'fw-desk'):
         assert f'href="#{target}"' in panel
