@@ -99,6 +99,19 @@ and missing information remain available through the evidence disclosures.
 Compacted findings retain qualified original links when those links are present.
 Missing measurements are not reconstructed from current settings.
 
+### In plain words
+
+A packet detector finding opens with **In plain words**: what happened in
+everyday words and the first thing to do, for an owner who does not know the
+rule names. For BRUTE_FORCE: "Someone tried to sign in to one service many
+times in a row. First step: Make sure that service uses a strong password or
+a key, and that you know the sender." The Defense Matrix card shows the same
+two lines. Like the rule-out checks below, they describe what was seen and
+never give a verdict; a test refuses rule names, jargon and words such as
+"attack" or "safe" in them. The texts live in `megalodon/rule_catalog.py`
+(`PLAIN_WORDS`), one pair per rule. The idea comes from ARTEX's simple mode,
+which retitles findings for non-specialists (behaviour only, no code).
+
 ### What would prove it wrong?
 
 Every detector rule names its usual innocent explanation and the check that

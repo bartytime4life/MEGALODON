@@ -371,6 +371,27 @@ release, digest, license and selected excerpts together when advancing the pin.
 The starter records the release separately from the date used in document IDs.
 Existing active indexes and the optional update process are unchanged.
 
+### Every ATT&CK technique, by name
+
+Host checks name techniques the starter has no text for: `T1190` for a
+crashing web worker, `T1505.003` for a web shell. The package also carries
+[`reference/attack-v1`](../megalodon/reference/attack-v1/manifest.json): every
+Enterprise technique and sub-technique ID from the same pinned v20.1 bundle,
+with its name, tactics and status (active, deprecated or revoked), and no
+descriptions. It is 8 KiB compressed, and its manifest carries MITRE's
+license text and attribution.
+
+```bash
+megalodon attack lookup T1190 T1505.003      # exit 1 if any ID is unknown
+```
+
+The Defense Matrix titles a technique the starter leaves out from this
+table, marked *name only; no starter text*. A test checks that every
+technique ID named in the code, the docs and the README exists in the table
+and is active, so a typo or a revoked ID fails CI. Rebuild it with
+`tools/build_attack_table.py` from the same `attack.json`, which checks the
+pinned SHA-256. The release SBOM lists it as `bundled:attack-v1`.
+
 | Publisher | Admitted format | License / scope |
 |---|---|---|
 | MITRE ATT&CK | Enterprise STIX, active techniques and mitigations | MITRE license; retired objects excluded |

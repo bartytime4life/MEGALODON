@@ -803,6 +803,11 @@ def build_parser() -> argparse.ArgumentParser:
     cve_sub.add_parser("refresh", help="fetch again the kept records that the CVE list's 30-day change log shows "
                                        "changed (exit 1 if any failed)")
 
+    attack = sub.add_parser("attack", help="look up MITRE ATT&CK technique IDs offline (names, tactics, status)")
+    attack_sub = attack.add_subparsers(dest="attack_command", required=True)
+    command = attack_sub.add_parser("lookup", help="name, tactics and status of each technique ID "
+                                                   "(exit 1 if any ID is unknown)")
+    command.add_argument("ids", nargs="+", metavar="ID", help="technique IDs such as T1190 or T1505.003")
     misp = sub.add_parser("misp", help="export stored findings as one MISP event file for your own MISP")
     misp_sub = misp.add_subparsers(dest="misp_command", required=True)
     command = misp_sub.add_parser(
@@ -819,6 +824,25 @@ def build_parser() -> argparse.ArgumentParser:
                          help="also export private, loopback and other non-public addresses")
     command.add_argument("--info", help="event title (default 'MEGALODON findings export')")
     command.add_argument("--config", type=Path, help="explicit TOML settings file")
+    command = misp_sub.add_parser(
+        "sightings", help="write threat-feed indicator matches as a MISP sightings file for your own MISP "
+                          "(a new file; nothing is sent)")
+    command.add_argument("output", type=Path, help="new file to write; an existing file is never replaced")
+    command.add_argument("--limit", type=_bounded_cli_integer("--limit", 1, 2000), default=500,
+                         help="newest IOC_MATCH findings to read (1-2000, default 500)")
+    command.add_argument("--include-watchlist", action="store_true",
+                         help="also report matches on your own watchlist, not only on feed indicators")
+    command.add_argument("--source", default="MEGALODON", help="sighting source name (default MEGALODON)")
+    command.add_argument("--config", type=Path, help="explicit TOML settings file")
+    command = misp_sub.add_parser(
+        "share-check", help="check a MISP event file before sharing it with another organisation: TLP, exercise "
+                            "tags, non-public addresses and blocked tags or types (exit 1 if it should not go)")
+    command.add_argument("event", type=Path, help="MISP event JSON file, such as one `misp export` wrote")
+    command.add_argument("--rules", type=Path,
+                         help="JSON rules: allowed_tlp, blocked_tags, blocked_attribute_types, "
+                              "blocked_attribute_categories, blocked_distribution_levels")
+    command.add_argument("--allow-exercise", action="store_true",
+                         help="allow an event tagged exercise:* (sharing with exercise partners)")
 
     credentials = sub.add_parser(
         "credentials", help="report programs opening SSH keys, browser password stores, cloud tokens and wallets")
@@ -3252,6 +3276,41 @@ def _misp(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
     from . import misp_export
+
+    if args.misp_command == "sightings":
+        from . import misp_sightings
+        from .siem_export import SiemExportError as _WriteError
+        from .storage import StorageSchemaError as _StoreError
+
+        try:
+            with _dashboard_reader(_load(args.config).db_path) as reader:
+                rows = reader.detections_for_export(args.limit, rule_id="IOC_MATCH")
+            document, summary = misp_sightings.build_sightings(
+                rows, source=args.source, include_watchlist=args.include_watchlist)
+            summary["output_bytes"] = misp_sightings.write_sightings(document, args.output)
+        except _WriteError as exc:
+            reason = {"SIEM_EXPORT_V1:DESTINATION_EXISTS": "already exists; choose a new file name",
+                      "SIEM_EXPORT_V1:DESTINATION_UNSAFE": "is not in a private directory you own"}.get(
+                str(exc), "could not be written")
+            print(f"megalodon: {args.output} {reason}", file=sys.stderr)
+            return 2
+        except (misp_sightings.MispSightingsError, _StoreError, OSError, ValueError) as exc:
+            print(f"megalodon: {exc}", file=sys.stderr)
+            return 2
+        summary["output"] = str(args.output)
+        print(json.dumps(summary, indent=2, sort_keys=True))
+        return 0
+    if args.misp_command == "share-check":
+        from . import misp_share_guard
+
+        try:
+            result = misp_share_guard.check_file(args.event, misp_share_guard.load_rules(args.rules),
+                                                 allow_exercise=args.allow_exercise)
+        except (misp_share_guard.ShareGuardError, OSError) as exc:
+            print(f"megalodon: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0 if result["share"] else 1
     from .siem_export import SiemExportError
     from .storage import StorageSchemaError
 
@@ -5053,6 +5112,12 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _epss(args)
     elif args.command == "cve":
         code = _cve(args)
+    elif args.command == "attack":
+        from . import attack_table
+
+        result = attack_table.report(args.ids[:200])
+        print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
+        code = 1 if result["unknown"] else 0
     elif args.command == "misp":
         code = _misp(args)
     elif args.command == "boot":

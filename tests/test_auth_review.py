@@ -792,3 +792,26 @@ def test_a_name_with_a_space_is_still_a_failed_login():
     report, reviewer = run(lines)
     assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [("AUTH_FAILURE_BURST", ATTACKER)]
     assert reviewer.stats["failed_logins"] == 12
+
+
+# ------------------------------------------------- names a person typed are data, never fields
+def pam_line(second, user_text, rhost="", tty="tty1", service="login", ruser=""):
+    return (f"Nov 17 22:10:{second:02d} web login[700]: pam_unix({service}:auth): authentication failure; "
+            f"logname= uid=0 euid=0 tty={tty} ruser={ruser} rhost={rhost}  user={user_text}")
+
+
+def test_a_typed_name_cannot_make_a_local_failure_look_remote():
+    # Typed at the console: `x rhost=203.0.113.9`. pam_unix writes it last, after its own rhost= (empty here).
+    report, reviewer = run([pam_line(s, "x rhost=203.0.113.9") for s in (0, 20, 40)])
+    assert rules(report) == ["LOCAL_LOGIN_FAILURES"] and reviewer.stats["local_login_failures"] == 3
+    assert report["findings"][0]["evidence"]["user"] == "xrhost=203.0.113.9"
+
+
+def test_a_typed_name_cannot_make_a_remote_failure_look_local():
+    report, reviewer = run([pam_line(s, "x rhost=", rhost=ATTACKER) for s in (0, 20, 40)])
+    assert "LOCAL_LOGIN_FAILURES" not in rules(report) and reviewer.stats["local_login_failures"] == 0
+
+
+def test_another_programs_ruser_text_cannot_hide_the_remote_host():
+    report, reviewer = run([pam_line(s, "root", rhost=ATTACKER, ruser="a rhost=") for s in (0, 20, 40)])
+    assert "LOCAL_LOGIN_FAILURES" not in rules(report) and reviewer.stats["local_login_failures"] == 0
