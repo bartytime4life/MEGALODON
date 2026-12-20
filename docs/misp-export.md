@@ -38,6 +38,32 @@ details, payloads, and this machine's names. The JSON summary printed after
 the write counts findings read and used, rows skipped as invalid, internal
 addresses left out and attributes over the 2,000 limit.
 
+## Report feed matches back as sightings
+
+When traffic matches an indicator that came from a threat feed (an
+`IOC_MATCH` finding labelled `feed:<name>`), the feed's owner only learns the
+indicator is still live if someone reports a sighting back.
+`megalodon misp sightings FILE` writes the newest of those matches as one
+new local file in the shape MISP's `/sightings/add` API takes:
+
+```json
+{"Sighting": [{"value": "203.0.113.66", "type": "0", "date_sighting": "1797710400", "source": "MEGALODON"}]}
+```
+
+```bash
+megalodon misp sightings ~/feed-sightings.json              # newest 500 IOC_MATCH findings
+megalodon misp sightings lab.json --include-watchlist --source lab-1
+```
+
+Each sighting carries the indicator as the feed wrote it (an address, a
+network or a domain), so MISP attaches it to the attribute that holds that
+value, with the time of the match and type 0 ("seen"). Matches on your own
+watchlist stay out unless `--include-watchlist`. Sample-source findings,
+non-public indicators and everything else about the match (your addresses,
+the direction, messages) stay out too. Nothing is sent: post the entries to
+your own MISP with PyMISP or `curl`, after reading them. The summary counts
+sightings per feed and what was left out. Module: `megalodon/misp_sightings.py`.
+
 ## Check an event before you share it
 
 Your own MISP may later push an event to partners or a sharing group.
