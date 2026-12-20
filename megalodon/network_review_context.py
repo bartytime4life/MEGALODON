@@ -40,6 +40,7 @@ CONTEXT = {
     'VOLUME_SPIKE': 'This comparison counts the records one sensor reported for a device in a completed hour against its learned finding-free hours. A record is a packet, flow or compacted packet count, not bytes, and does not reveal content or application (RFC 9293).',
     'VOLUME_DROP': 'This comparison forecasts the records one sensor should report for a device in this hour of the day from its learned finding-free week (additive Holt-Winters, 24-hour season). An hour with no records at all is not compared. A record is a packet, flow or compacted packet count, not bytes (RFC 9293; Winters, Management Science 1960).',
     'VOLUME_SHIFT': 'This comparison looks for a lasting change in the records one sensor reports for a device each hour, after dividing each hour by the median of its own hour of the day over the learned finding-free week (Bayesian online changepoint detection; Adams and MacKay 2007). A record is a packet, flow or compacted packet count, not bytes (RFC 9293).',
+    'DESTINATION_DRIFT': 'This comparison estimates the share of the addresses one device reached in a completed hour that it never reached in its learned finding-free week, from small bottom-k samples of keyed peer hashes (Broder 1997; Bar-Yossef et al. 2002). It compares addresses, not names, ports or content.',
 }
 
 

@@ -58,6 +58,20 @@ VOLUME_SHIFT_SAMPLES = 72
 VOLUME_SHIFT_RUN = (6, 48)
 VOLUME_SHIFT_MASS = 0.9
 VOLUME_SHIFT_RATIO = 1.75
+# DESTINATION_DRIFT: each learned hour keeps a bottom-k sketch of its peers: the PEER_SKETCH smallest 32-bit keyed
+# hashes of the addresses it reached (Broder 1997 MinHash; Bar-Yossef et al. 2002 k-minimum values). The week's
+# sketch is the bottom-k of the hours' sketches, and its k-th value t estimates the week's distinct peers as
+# (k - 1) * 2^32 / t. This hour's peers with a hash at or under t are a uniform sample of them; the share of that
+# sample missing from the week's sketch estimates the share of this hour's peers the week never reached. An hour is
+# reported when that share is at least DRIFT_SHARE, above every learned hour's own share against the hours before
+# it, from at least DRIFT_SAMPLES sampled peers. Needs 72 learned hours with sketches and 24 comparable ones.
+PEER_SKETCH = 256
+DRIFT_SAMPLES = 8
+DRIFT_SHARE = 0.5
+DRIFT_MIN_PEERS = 20
+DRIFT_HOURS = 72
+DRIFT_P = 1e-4
+DRIFT_CHURN_FLOOR = 0.02
 MAX_DEPENDENCIES = 256
 FLOW_IDENTITY_INVALID_GAP = 'Invalid connection identities or tuples were excluded; this hour cannot train baselines.'
 FLOW_IDENTITY_CONFLICT_GAP = 'Conflicting connection identities were excluded; this hour cannot train baselines.'
@@ -95,6 +109,7 @@ REFERENCE_LINKS = {
     'VOLUME_SPIKE': [('d3fend','NetworkTrafficAnalysis'),('attack','T1048')],
     'VOLUME_DROP': [('d3fend','NetworkTrafficAnalysis')],
     'VOLUME_SHIFT': [('d3fend','NetworkTrafficAnalysis')],
+    'DESTINATION_DRIFT': [('d3fend','NetworkTrafficAnalysis')],
     'REGULAR_INTERVAL': [('attack','T1071')],
     'PORT_53_BURST': [('attack','T1071.004')],
     'INVENTORY_CHANGE': [('attack','T1046')],
@@ -152,6 +167,7 @@ CONTEXT = {
     'VOLUME_SPIKE': ('This device sent more records in this hour than in any learned comparison hour, and at least three times a typical one.', 'Exfiltration, scanning and malware raise traffic, but backups, updates, downloads and new software do too. A record count does not reveal content.', 'network traffic analysis', 'device_changes'),
     'VOLUME_DROP': ('This device sent far fewer records in this hour than the seasonal forecast from its learned hours expected for this time of day.', 'A device that goes quiet may have lost its capture, been switched off, crashed or had a service stopped, but holidays, sleep, a finished download or a moved workload also lower traffic. A record count does not reveal content.', 'network traffic analysis', 'device_changes'),
     'VOLUME_SHIFT': ('This device\'s hourly record count moved to a new level some hours ago and has stayed there, after the daily cycle is taken out.', 'A device that starts sending much more for hours on end may be mining, beaconing, syncing stolen data or scanning slowly, and one that sends much less may have lost a service; a new app, a backup schedule, a firmware update or a changed routine look the same. A record count does not reveal content.', 'network traffic analysis', 'device_changes'),
+    'DESTINATION_DRIFT': ('Most of the addresses this device reached in this hour were never reached by it in its learned week, more so than in any learned hour.', 'A device that suddenly talks to mostly new peers may be scanning, spreading, or calling new infrastructure, but a new app, a content-delivery network rotating addresses, peer-to-peer software or travel do the same. Peers are compared by keyed hashes in a small sample, not by name or content.', 'network traffic analysis', 'device_changes'),
     'REGULAR_INTERVAL': ('Connections recur at similar intervals.', 'Scheduled tasks, health checks and updates commonly do this; timing alone does not establish a beacon.', 'command control application layer protocol', 'device_changes'),
     'PORT_53_BURST': ('Many observations used destination port 53 within sixty seconds.', 'This counts observations, not confirmed DNS queries. Streaming, updates and retries can cause bursts.', 'DNS traffic analysis', 'evidence_summary'),
     'INVENTORY_CHANGE': ('A device or reported service changed in the observed inventory.', 'Discovery can miss sleeping or inaccessible devices; absence is not proof that a device left.', 'asset inventory network discovery', 'device_changes'),
@@ -213,7 +229,8 @@ def candidate(rule, key, start, end, facts, references, segments, *, gaps=(), so
             'SERVICE_SHIFT':'Sensor service labels in at least 24 compatible hourly samples',
             'VOLUME_SPIKE':'At least 24 compatible, finding-free hourly samples',
             'VOLUME_DROP':'At least 72 compatible, finding-free hourly samples in the learned week',
-            'VOLUME_SHIFT':'At least 72 compatible, finding-free hourly samples in the learned week'}.get(rule,'Committed source-qualified observations'),
+            'VOLUME_SHIFT':'At least 72 compatible, finding-free hourly samples in the learned week',
+            'DESTINATION_DRIFT':'At least 72 compatible, finding-free hourly samples with peer sketches in the learned week'}.get(rule,'Committed source-qualified observations'),
         state='unreviewed',action_status='not_attempted')
 
 
@@ -307,12 +324,13 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
         if key not in groups:
             if len(groups)>=MAX_GROUPS:
                 all_gaps.append('Device grouping limit reached.');continue
-            groups[key]=dict(records=[],record_refs=[],refs=[],segments=set(),ports=Counter(),protocols=Counter(),services=Counter(),finding=False,times=[])
+            groups[key]=dict(records=[],record_refs=[],refs=[],segments=set(),ports=Counter(),protocols=Counter(),services=Counter(),finding=False,times=[],peers=set())
         group=groups[key]
         if row['id'].split(':')[0] not in group['segments'] and len(group['segments'])>=MAX_DEPENDENCIES:
             all_gaps.append('Source dependency limit reached.');continue
         group['segments'].add(row['id'].split(':')[0]);group['refs'].append(row['id']) if len(group['refs'])<24 else None
         group['times'].append(epoch(row['observed_at']))
+        group['peers'].add(peer)
         amount=data.get('packet_count',0) if compacted else 1
         if type(amount) is not int or not 1<=amount<=2**53:
             all_gaps.append('Invalid compact packet counter.');continue
@@ -380,10 +398,11 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
         eligible=not hour_gaps and not contaminated and count>=20 and max(group['times'])-min(group['times'])>=3000
         baseline=dict(id=stable([key,start]),key=key,start=start,end=end,eligible=eligible,
             count=count,protocols=dict(group['protocols']),ports=dict(group['ports']),services=dict(group['services']),
+            peer_sketch=peer_sketch(group['peers']),
             source_segments=sorted(group['segments']),gaps=all_gaps,
             exclusion='Finding-associated hour' if contaminated else 'Insufficient coverage' if not eligible else None)
         if len(json.dumps(baseline).encode())>28000:
-            baseline.update(eligible=False,ports={},protocols={},services={},exclusion='Baseline size limit')
+            baseline.update(eligible=False,ports={},protocols={},services={},peer_sketch=[],exclusion='Baseline size limit')
             all_gaps.append('An oversized distribution was omitted from learning.')
         baselines.append(baseline)
         # Poll/update time is not connection-start time. All hourly timing
@@ -483,6 +502,11 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
                         seasonal_forecast=round(expected,1),residual_scale=round(scale,1),
                         forecast_residuals=residuals,eligible_hours=samples),group['refs'],segments,
                         source_start=source_start,gaps=([gap] if conflicting else ())))
+        if len(results)<64:
+            drift=destination_drift(compatible,group['peers'])
+            if drift:
+                results.append(candidate('DESTINATION_DRIFT',key,start,end,dict(**drift,eligible_hours=samples),
+                    group['refs'],segments,source_start=source_start,gaps=([gap] if conflicting else ())))
         if len(compatible)>=VOLUME_SHIFT_SAMPLES and len(results)<64:
             shift=volume_shift({p['start']:p['count'] for p in compatible if type(p.get('count')) is int},start,count)
             if shift:
@@ -561,6 +585,70 @@ def holt_winters_forecast(counts,start):
     median=errors[middle] if len(errors)%2 else (errors[middle-1]+errors[middle])/2
     # A perfectly regular device still gets a scale of one record, so a single missing record is never a drop.
     return level+trend+seasonal[len(series)%HW_SEASON],max(1.0,1.4826*median),len(errors)
+
+
+_PEER_KEY = b'megalodon-peer-sketch-v1'
+
+
+def _peer_hash(address):
+    return int.from_bytes(hashlib.blake2b(address.encode(), digest_size=4, key=_PEER_KEY).digest(), 'big')
+
+
+def peer_sketch(peers):
+    """The PEER_SKETCH smallest keyed 32-bit hashes of a set of peer addresses, ascending."""
+    return sorted({_peer_hash(peer) for peer in peers})[:PEER_SKETCH]
+
+
+def _sketch(value):
+    """A stored sketch if it is a valid one (ascending, distinct, 32-bit, at most PEER_SKETCH), else None."""
+    if (type(value) is not list or len(value)>PEER_SKETCH
+            or not all(type(v) is int and 0<=v<2**32 for v in value)
+            or any(a>=b for a,b in zip(value,value[1:],strict=False))):
+        return None
+    return value
+
+
+def _new_share(hashes,union):
+    """(estimated share of `hashes` missing from the set summarized by `union`, sampled count), or None. A full
+    union sketch (PEER_SKETCH values) samples only hashes at or under its largest value; a shorter one is exact."""
+    if not union:return None
+    limit=union[-1] if len(union)>=PEER_SKETCH else 2**32
+    sample=[h for h in hashes if h<=limit]
+    if len(sample)<DRIFT_SAMPLES:return None
+    known=set(union)
+    return sum(1 for h in sample if h not in known)/len(sample),len(sample)
+
+
+def destination_drift(compatible,peers):
+    """DESTINATION_DRIFT facts for this hour's peer set against the learned hours' sketches, or None."""
+    learned=[(p['start'],_sketch(p.get('peer_sketch'))) for p in compatible]
+    learned=[(start,sketch) for start,sketch in learned if sketch is not None]
+    if len(learned)<DRIFT_HOURS or len(peers)<DRIFT_MIN_PEERS:return None
+    learned.sort()
+    union=[];shares=[]
+    for n,(_,sketch) in enumerate(learned):
+        # Each learned hour is held to the hours before it, once a day of them is known.
+        # Its sketch holds all of its hashes under its own largest value, so those under the union's limit are a
+        # uniform sample whichever limit is lower.
+        if n>=24:
+            seen=_new_share(sketch,union)
+            if seen is not None:
+                shares.append(seen[0])
+        union=sorted(set(union)|set(sketch))[:PEER_SKETCH]
+    if len(shares)<24:return None
+    now=_new_share(sorted({_peer_hash(peer) for peer in peers}),union)
+    if now is None:return None
+    share,sampled=now
+    shares.sort()
+    # The learned hours' mean share is the ordinary churn; this hour must be a one-sided binomial outlier against it.
+    churn=max(DRIFT_CHURN_FLOOR,sum(shares)/len(shares))
+    new=round(share*sampled)
+    tail=sum(math.comb(sampled,i)*churn**i*(1-churn)**(sampled-i) for i in range(new,sampled+1))
+    if share<DRIFT_SHARE or tail>=DRIFT_P:return None
+    week=len(union) if len(union)<PEER_SKETCH else round((PEER_SKETCH-1)*2**32/union[-1])
+    return dict(peers_this_hour=len(peers),new_peer_share=round(share,3),sampled_peers=sampled,
+                learned_peers_estimate=week,learned_new_share=round(churn,3),binomial_tail=float(f'{tail:.2g}'),
+                learned_hours_compared=len(shares))
 
 
 def changepoint_run_lengths(values,hazard=CP_HAZARD,prior=CP_PRIOR,*,before_last=False):

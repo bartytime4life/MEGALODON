@@ -7,7 +7,8 @@ from random import Random
 import pytest
 
 from megalodon.evidence_storage import utc
-from megalodon.security_patterns import (analyze_hour, changepoint_run_lengths, holt_winters_forecast, inventory_hour,
+from megalodon.security_patterns import (PEER_SKETCH, analyze_hour, changepoint_run_lengths, holt_winters_forecast,
+                                        inventory_hour, peer_sketch,
                                         volume_shift)
 
 START = 1_792_080_000
@@ -401,3 +402,71 @@ def test_an_ordinary_week_or_a_short_history_has_no_shift():
 def test_volume_shift_needs_this_hour_of_the_day_twice():
     learned = {START - 3600 * n: 100 for n in range(1, 169) if n % 24}
     assert volume_shift(learned, START, 250) is None
+
+
+def peer_rows(peers):
+    return [dict(id=f'{SEGMENT}:{index+1}', observed_at=utc(START), category='packet_rollups',
+                 source='packet-conversation-summary',
+                 data=dict(kind='conversation_v1', src_ip='192.0.2.1', dst_ip=peer, src_port=40000, dst_port=443,
+                           protocol='TCP', app_proto='transport', interface='fixture0', packet_count=1,
+                           first_at=utc(START), last_at=utc(START+3500)))
+            for index, peer in enumerate(sorted(peers))]
+
+
+def peer_week(pool=300, per_hour=40, fresh_per_hour=1, hours=168, seed=20261220):
+    """A learned week: each hour reaches `per_hour` of a stable pool of peers and a few never-seen ones."""
+    template = history(50, 100)[0]
+    random = Random(seed)
+    base = [f'198.18.{n // 250}.{n % 250 + 1}' for n in range(pool)]
+    learned, fresh = [], 0
+    for n in range(1, hours + 1):
+        peers = set(random.sample(base, per_hour))
+        for _ in range(fresh_per_hour):
+            fresh += 1
+            peers.add(f'198.19.{fresh // 250}.{fresh % 250 + 1}')
+        begin = START - n * 3600
+        learned.append(dict(deepcopy(template), start=begin, end=begin + 3600, peer_sketch=peer_sketch(peers)))
+    return learned, base
+
+
+def drifts(peers, learned):
+    _, checks, _ = analyze_hour(peer_rows(peers), START, START + 3600, learned)
+    return [c for c in checks if c['rule'] == 'DESTINATION_DRIFT']
+
+
+def test_each_learned_hour_keeps_a_bottom_k_peer_sketch():
+    base, _, _ = analyze_hour(peer_rows({f'198.18.0.{n}' for n in range(1, 41)}), START, START + 3600, [])
+    sketch = base[0]['peer_sketch']
+    assert len(sketch) == 40 and sketch == sorted(set(sketch)) and all(0 <= v < 2**32 for v in sketch)
+    many = peer_sketch({f'198.18.{n // 250}.{n % 250}' for n in range(1000)})
+    assert len(many) == PEER_SKETCH and many == sorted(many)
+
+
+def test_an_hour_of_mostly_new_peers_is_destination_drift():
+    learned, base = peer_week()
+    new = {f'203.0.113.{n}' for n in range(1, 37)} | set(base[:4])
+    [found] = drifts(new, learned)
+    facts = found['facts']
+    assert facts['peers_this_hour'] == 40 and facts['new_peer_share'] >= 0.8 and facts['sampled_peers'] >= 8
+    assert facts['learned_new_share'] < 0.1 and facts['binomial_tail'] < 1e-4 and facts['eligible_hours'] == 168
+    assert 300 <= facts['learned_peers_estimate'] <= 700, "about 300 pooled and 168 fresh peers"
+
+
+def test_ordinary_hours_and_short_histories_have_no_drift():
+    learned, base = peer_week()
+    assert drifts(set(base[:39]) | {'203.0.113.1'}, learned) == []
+    assert drifts({f'203.0.113.{n}' for n in range(1, 41)}, peer_week(hours=71)[0]) == [], "under three days"
+    assert drifts({f'203.0.113.{n}' for n in range(1, 16)}, learned) == [], "under 20 peers"
+    # A device that always brings many new peers (content networks, peer-to-peer) is held to its own churn.
+    churning, base = peer_week(fresh_per_hour=30, per_hour=10)
+    assert drifts({f'203.0.113.{n}' for n in range(1, 31)} | set(base[:10]), churning) == []
+
+
+def test_damaged_or_missing_sketches_are_not_compared():
+    learned, _ = peer_week()
+    for sample in learned:
+        sample['peer_sketch'] = [3, 2, 1]
+    assert drifts({f'203.0.113.{n}' for n in range(1, 41)}, learned) == []
+    for sample in learned:
+        sample.pop('peer_sketch')
+    assert drifts({f'203.0.113.{n}' for n in range(1, 41)}, learned) == []

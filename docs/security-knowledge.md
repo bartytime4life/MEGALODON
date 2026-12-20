@@ -562,6 +562,29 @@ device-hours without a shift, and caught every rise or fall of 1.75 times or
 more within 30 hours. Facts: `direction`, `level_ratio`, `run_hours`,
 `run_started`, `learned_hours_compared`. The pass costs about 7 ms a group.
 
+`DESTINATION_DRIFT` asks how many of the addresses a device reached in the
+completed hour it never reached in its learned week. Storing every hour's
+peers would not fit in a baseline, so since December 20, 2026 each learned
+hour keeps `peer_sketch`: the 256 smallest keyed 32-bit hashes of its peers
+(a bottom-k sketch: [Broder, 1997](https://doi.org/10.1109/SEQUEN.1997.666900)
+MinHash and the k-minimum-values estimator of Bar-Yossef et al., 2002). The
+week's sketch is the bottom 256 of the hours' sketches. Its 256th value `t`
+estimates the week's distinct peers as `255 × 2^32 / t`, and this hour's
+peers with a hash at or under `t` are a uniform sample of them. The share of
+that sample missing from the week's sketch estimates the share of new peers.
+Each learned hour is measured the same way against the hours before it, once
+a day of them is known, and their mean is the device's ordinary churn (at
+least 2 %). The hour is reported when at least 8 peers are sampled, the new
+share is at least 50 %, and a one-sided binomial tail against the ordinary
+churn is under 10⁻⁴. It needs 20 peers in the hour, 72 learned hours with
+sketches and 24 comparable ones. On simulated devices (pools of 50 to 3,000
+peers, 2 % to 70 % churn) it made no report in 1,200 ordinary hours and
+caught an hour with 70 % new peers in 81–100 % of trials, depending on the
+device. Facts: `peers_this_hour`, `new_peer_share`, `sampled_peers`,
+`learned_peers_estimate`, `learned_new_share`, `binomial_tail`,
+`learned_hours_compared`. Hashes are keyed and truncated, so a sketch does not
+list addresses. The pass costs up to about 16 ms a group.
+
 Each hourly pass partitions retained baselines once by address, interface,
 sensor and measurement. History-key selection becomes `O(H + G)` rather than
 `O(H × G)`, for `H` historical rows and `G` current groups. Distribution
