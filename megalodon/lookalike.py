@@ -107,20 +107,24 @@ def match(name, protected):
         return None
     label, _, suffix = registrable.partition('.')
     shape = skeleton(label)
+    # Edits and added words are measured on the label as it is shown: one letter of an internationalized label
+    # changes its punycode in several places, and two unrelated ones can differ by one punycode character.
+    shown = _decode(label)
     front = name[:-len(registrable)].rstrip('.')
     for domain in protected:
         own, _, own_suffix = domain.partition('.')
+        own_shown = _decode(own)
         kind = None
         if label == own and suffix != own_suffix:
             kind = 'tld_swap'
         elif shape == skeleton(own) and label != own:
             kind = 'homoglyph'
-        elif label.isascii() and damerau_levenshtein(label, own) <= (2 if len(own) >= 10 else 1):
+        elif damerau_levenshtein(shown, own_shown) <= (2 if len(own_shown) >= 10 else 1):
             kind = 'typo'
-        elif label.startswith(own + '-') or label.endswith('-' + own):
+        elif shown.startswith(own_shown + '-') or shown.endswith('-' + own_shown):
             kind = 'combo'
         elif front == domain or front.endswith('.' + domain):
             kind = 'subdomain'
         if kind:
-            return dict(kind=kind, protected=domain, registrable_domain=registrable)
+            return dict(kind=kind, protected=domain, registrable_domain=registrable, hostname=name)
     return None

@@ -600,7 +600,8 @@ first kind that fits is reported:
   for `m` and `vv` for `w`.
 * `typo` — the first label is within a Damerau–Levenshtein distance of 1 of
   the listed one, or 2 from ten characters up: one letter added, dropped,
-  changed, or two neighbours swapped.
+  changed, or two neighbours swapped. Internationalized labels are compared
+  as shown, with punycode decoded, here and for `combo`.
 * `combo` — the listed label joined to a word with a hyphen
   (`example-login.com`).
 * `tld_swap` — the same first label under another public suffix
@@ -608,7 +609,9 @@ first kind that fits is reported:
 * `subdomain` — the listed domain spelled out in front of another
   registrable domain (`example.com.account-check.net`).
 
-Each source and look-alike domain is reported once per cooldown. Nothing is
+The evidence carries the whole `hostname` as well as its registrable domain,
+and a `subdomain` finding names the whole hostname. Each source and look-alike
+domain is reported once per cooldown. Nothing is
 resolved or contacted. This is the lookup side of phishing (ATT&CK T1566.002)
 and of domains acquired to imitate a brand (T1583.001). The bundled ATT&CK
 starter carries neither, so the catalog cites web protocols (T1071.001).

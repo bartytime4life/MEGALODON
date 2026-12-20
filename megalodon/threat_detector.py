@@ -1422,10 +1422,13 @@ class ThreatDetector:
         verb = "looked up" if via == "dns_query" else "opened a TLS session to"
         return self._result(
             event, "LOOKALIKE_DOMAIN", src,
-            f"{src} {verb} {found['registrable_domain']}, which {kinds[found['kind']]} {found['protected']}",
+            # A subdomain imitation is in the labels in front of the registrable domain, so the whole name is shown.
+            f"{src} {verb} {found['hostname'] if found['kind'] == 'subdomain' else found['registrable_domain']}, "
+            f"which {kinds[found['kind']]} {found['protected']}",
             {
                 "lookups": 1, "threshold": 1, "kind": found["kind"], "imitates": found["protected"],
-                "registrable_domain": found["registrable_domain"], "name_source": via,
+                "registrable_domain": found["registrable_domain"], "hostname": found["hostname"],
+                "name_source": via,
                 **public_suffix.provenance(),
             },
         )

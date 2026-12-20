@@ -345,7 +345,8 @@ def _kept(entry):
             and type(entry.get('hours')) is list and len(entry['hours']) == 24
             and all(type(count) is int for count in entry['hours'])
             and type(entry.get('logins')) is int and type(entry.get('remote', False)) is bool
-            and _counts(entry.get('network_logins', {})))
+            and _counts(entry.get('network_logins', {}))
+            and type(entry.get('network_counts_partial', False)) is bool)
 
 
 def _counts(value):
@@ -372,6 +373,10 @@ def record(baseline, event):
                                                      remote=False))
         if event.get('source') and _scope(event['source']) != 'local':
             network = _network(event['source'])
+            if 'network_logins' not in entry and entry['networks']:
+                # Learned before counts were kept: the counts start now and miss the logins before, so they never
+                # stand for the whole history until the baseline is rebuilt.
+                entry['network_counts_partial'] = True
             _add(entry['networks'], network)
             counts = entry.setdefault('network_logins', {})
             if network in counts or len(counts) < MAX_PER_USER:
@@ -540,10 +545,10 @@ def _nearest_hour(hours, moment):
 
 def new_network_chance(entry):
     """(Good-Turing chance of a never-used network, counted remote logins), or None while fewer than
-    ROAMING_MIN_LOGINS are counted or a learned network has no count (learned before counts were kept)."""
+    ROAMING_MIN_LOGINS are counted or the counts miss logins learned before counts were kept."""
     counts = entry.get('network_logins') or {}
     logins = sum(counts.values())
-    if logins < ROAMING_MIN_LOGINS or any(network not in counts for network in entry['networks']):
+    if logins < ROAMING_MIN_LOGINS or entry.get('network_counts_partial') or any(network not in counts for network in entry['networks']):
         return None
     return sum(1 for n in counts.values() if n == 1) / logins, logins
 

@@ -60,7 +60,7 @@ def test_a_lookup_of_a_look_alike_domain_is_reported():
 def test_each_kind_of_imitation(name, kind, protected):
     assert lookalike.match(name, PROTECTED) == dict(kind=kind, protected=protected,
                                                      registrable_domain=lookalike.public_suffix.registrable_domain(
-                                                         name))
+                                                         name), hostname=name)
 
 
 @pytest.mark.parametrize("name", [
@@ -110,3 +110,20 @@ def test_the_rule_is_catalogued():
     assert "LOOKALIKE_DOMAIN" in THREAT_RULE_IDS
     # The bundled ATT&CK starter has no phishing or domain-acquisition technique; web protocols is the nearest.
     assert BY_ID["LOOKALIKE_DOMAIN"].attack == ("T1071.001",)
+
+
+def test_internationalized_labels_are_compared_as_shown():
+    # Codex review: punycode of unrelated Greek labels differs by one character, and an added word rewrites it.
+    protected = lookalike.protected_domains(("αβγδ.com", "bücher.de"))
+    assert lookalike.match("λμνξ.com".encode("idna").decode(), protected) is None
+    combo = lookalike.match("bücher-login.de".encode("idna").decode(), protected)
+    assert combo["kind"] == "combo" and combo["protected"] == "xn--bcher-kva.de"
+    typo = lookalike.match("büchor.de".encode("idna").decode(), protected)
+    assert typo["kind"] == "typo"
+
+
+def test_a_subdomain_imitation_shows_the_whole_name():
+    [result] = found(detector().analyze(query("example.com.account-check.net")))
+    assert result.evidence["kind"] == "subdomain" and result.evidence["registrable_domain"] == "account-check.net"
+    assert result.evidence["hostname"] == "example.com.account-check.net"
+    assert "example.com.account-check.net," in result.message.split()

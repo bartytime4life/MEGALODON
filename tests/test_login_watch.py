@@ -713,3 +713,20 @@ def test_a_damaged_network_count_makes_the_profile_unreadable():
     for bad in ({"x": 0}, {"x": "1"}, ["x"], {"x": True}):
         assert not lw._kept(dict(entry, network_logins=bad))
     assert lw._kept({k: v for k, v in entry.items() if k != "network_logins"}), "a profile from before counts"
+
+
+def test_counts_started_on_a_legacy_profile_stay_partial():
+    # Codex review: 100 logins on each of three networks before counts were kept, then 28, 1 and 1 after. The new
+    # counts would read as two networks seen once in 30 logins; they miss the history, so no estimate is made.
+    legacy = _gt_learned(*(["8.8.1.7", "8.8.2.7", "8.8.3.7"] * 100))
+    entry = legacy["users"]["alice"]
+    del entry["network_logins"]
+    for source in ["8.8.1.7"] * 28 + ["8.8.2.7", "8.8.3.7"]:
+        lw.record(legacy, _gt_login("alice", source))
+    assert entry["network_counts_partial"] is True and lw._kept(entry)
+    assert lw.new_network_chance(entry) is None
+    [finding] = _gt_new_source(legacy)
+    assert finding["severity"] == "HIGH" and "new_network_chance" not in finding["evidence"]
+    assert not lw._kept(dict(entry, network_counts_partial="yes"))
+    # A profile learned with counts from its first login is not partial.
+    assert "network_counts_partial" not in _gt_learned("8.8.1.7", "8.8.2.7")["users"]["alice"]
