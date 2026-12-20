@@ -470,3 +470,25 @@ def test_damaged_or_missing_sketches_are_not_compared():
     for sample in learned:
         sample.pop('peer_sketch')
     assert drifts({f'203.0.113.{n}' for n in range(1, 41)}, learned) == []
+
+
+def test_a_shift_at_the_end_of_warm_up_is_reported_at_its_first_eligible_hour():
+    # Codex review: 72 learned hours, the newest six already shifted. The hour before had 71 and could not report.
+    learned = shifted_week(2.5, 6, hours=72)
+    [found] = level_shifts(875, learned)
+    assert found['facts']['run_hours'] == 7
+
+
+def test_the_binomial_tail_stays_finite_for_thousands_of_sampled_peers():
+    from megalodon.security_patterns import binomial_tail
+    assert binomial_tail(10, 0, 0.3) == 1.0 and binomial_tail(10, 11, 0.3) == 0.0
+    assert binomial_tail(10, 3, 0.3) == pytest.approx(1 - sum(math.comb(10, i) * 0.3**i * 0.7**(10 - i) for i in range(3)))
+    assert 0.0 <= binomial_tail(4000, 3800, 0.02) < 1e-300
+    # Codex review: 200 learned peers in every hour, then those peers plus 3,800 new ones.
+    template = history(50, 100)[0]
+    shared = {f'198.18.{n // 250}.{n % 250 + 1}' for n in range(200)}
+    learned = [dict(deepcopy(template), start=START - n * 3600, end=START - (n - 1) * 3600,
+                    peer_sketch=peer_sketch(shared)) for n in range(1, 169)]
+    current = shared | {f'10.{n // 62500}.{n // 250 % 250}.{n % 250 + 1}' for n in range(3800)}
+    found = drifts(current, learned)
+    assert len(found) == 1 and found[0]['facts']['binomial_tail'] == 0.0

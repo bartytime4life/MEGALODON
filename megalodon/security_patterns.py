@@ -619,6 +619,17 @@ def _new_share(hashes,union):
     return sum(1 for h in sample if h not in known)/len(sample),len(sample)
 
 
+def binomial_tail(n,k,p):
+    """P(X >= k) for X ~ Binomial(n, p), summed in log space so large n cannot overflow a float."""
+    if k<=0 or p>=1:return 1.0
+    if k>n:return 0.0
+    if p<=0:return 0.0
+    log_p,log_q=math.log(p),math.log1p(-p)
+    terms=[math.lgamma(n+1)-math.lgamma(i+1)-math.lgamma(n-i+1)+i*log_p+(n-i)*log_q for i in range(k,n+1)]
+    top=max(terms)
+    return min(1.0,math.exp(top)*sum(math.exp(t-top) for t in terms))
+
+
 def destination_drift(compatible,peers):
     """DESTINATION_DRIFT facts for this hour's peer set against the learned hours' sketches, or None."""
     learned=[(p['start'],_sketch(p.get('peer_sketch'))) for p in compatible]
@@ -643,7 +654,7 @@ def destination_drift(compatible,peers):
     # The learned hours' mean share is the ordinary churn; this hour must be a one-sided binomial outlier against it.
     churn=max(DRIFT_CHURN_FLOOR,sum(shares)/len(shares))
     new=round(share*sampled)
-    tail=sum(math.comb(sampled,i)*churn**i*(1-churn)**(sampled-i) for i in range(new,sampled+1))
+    tail=binomial_tail(sampled,new,churn)
     if share<DRIFT_SHARE or tail>=DRIFT_P:return None
     week=len(union) if len(union)<PEER_SKETCH else round((PEER_SKETCH-1)*2**32/union[-1])
     return dict(peers_this_hour=len(peers),new_peer_share=round(share,3),sampled_peers=sampled,
@@ -704,7 +715,9 @@ def volume_shift(counts,start,count):
         return (run,change) if abs(change)>=math.log(VOLUME_SHIFT_RATIO) else None
     before,after=changepoint_run_lengths(ratios,before_last=True)
     found=shifted(ratios,after)
-    if found is None or shifted(ratios[:-1],before) is not None:return None
+    # The hour before counts as already reported only if it could have been: it met the same readiness.
+    ready_before=len(hours)-1>=VOLUME_SHIFT_SAMPLES and len(series)-1>VOLUME_SHIFT_SAMPLES
+    if found is None or (ready_before and shifted(ratios[:-1],before) is not None):return None
     run,change=found
     return dict(direction='up' if change>0 else 'down',level_ratio=round(math.exp(change),2),run_hours=run,
                 run_started=utc(series[-run][0]),learned_hours_compared=len(series)-1)
