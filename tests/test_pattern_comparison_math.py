@@ -7,7 +7,8 @@ from random import Random
 import pytest
 
 from megalodon.evidence_storage import utc
-from megalodon.security_patterns import analyze_hour, holt_winters_forecast, inventory_hour
+from megalodon.security_patterns import (analyze_hour, changepoint_run_lengths, holt_winters_forecast, inventory_hour,
+                                        volume_shift)
 
 START = 1_792_080_000
 SEGMENT = 'a' * 32
@@ -351,3 +352,52 @@ def test_a_quiet_hour_at_the_busy_time_of_day_is_a_drop():
 def test_a_drop_needs_three_learned_days_and_a_forecast_worth_comparing():
     assert drops(40, daily_week(peak_at_this_hour, hours=71)) == []
     assert drops(5, daily_week(lambda hour: 20)) == [], "forecast below 30 records"
+
+
+def shifted_week(ratio, recent, hours=168):
+    """daily_week(peak_at_this_hour), with the `recent` newest learned hours at `ratio` times their level."""
+    learned = daily_week(peak_at_this_hour, hours)
+    for sample in learned:
+        if START - sample['start'] <= recent * 3600:
+            sample['count'] = round(sample['count'] * ratio)
+    return learned
+
+
+def level_shifts(current_total, learned):
+    _, checks, _ = analyze_hour(compact_rows(current_total // 2, current_total), START, START + 3600, learned)
+    return [c for c in checks if c['rule'] == 'VOLUME_SHIFT']
+
+
+def test_changepoint_run_lengths_find_a_step():
+    weights = changepoint_run_lengths([0.0, 0.05, -0.05] * 30 + [1.0, 1.05, 0.95, 1.0, 1.02, 0.98, 1.0, 1.01])
+    assert max(range(len(weights)), key=weights.__getitem__) == 8 and sum(weights) == pytest.approx(1)
+    steady = changepoint_run_lengths([0.0, 0.05, -0.05] * 30)
+    assert max(range(len(steady)), key=steady.__getitem__) == 90
+
+
+def test_a_lasting_rise_is_reported_once_the_first_hour_it_qualifies():
+    # Five learned hours and this one at 2.5 times the daily cycle: a six-hour run.
+    [found] = level_shifts(875, shifted_week(2.5, 5))
+    facts = found['facts']
+    assert facts['direction'] == 'up' and 2.2 <= facts['level_ratio'] <= 2.8 and facts['run_hours'] == 6
+    assert facts['run_started'] == utc(START - 5 * 3600) and facts['learned_hours_compared'] == 168
+    assert facts['eligible_hours'] == 168
+    assert level_shifts(875, shifted_week(2.5, 6)) == [], "the hour before already qualified"
+    assert level_shifts(875, shifted_week(2.5, 3)) == [], "a run of four hours is too short"
+
+
+def test_a_lasting_fall_is_a_downward_shift():
+    [found] = level_shifts(140, shifted_week(0.4, 6))
+    assert found['facts']['direction'] == 'down' and found['facts']['level_ratio'] < 0.5
+    assert found['facts']['run_hours'] == 7
+
+
+def test_an_ordinary_week_or_a_short_history_has_no_shift():
+    assert level_shifts(350, daily_week(peak_at_this_hour)) == []
+    assert level_shifts(875, shifted_week(2.5, 5, hours=71)) == [], "under three learned days"
+    assert level_shifts(380, shifted_week(1.1, 5)) == [], "a 10% rise is below the 1.75x level change"
+
+
+def test_volume_shift_needs_this_hour_of_the_day_twice():
+    learned = {START - 3600 * n: 100 for n in range(1, 169) if n % 24}
+    assert volume_shift(learned, START, 250) is None

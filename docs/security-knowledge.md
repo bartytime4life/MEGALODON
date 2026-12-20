@@ -543,6 +543,25 @@ hour of the day. A device that sends nothing at all has no group that hour, so
 complete silence is not compared. A drop can mean a lost capture, a stopped
 service or a switched-off device, and also a holiday or a finished download.
 
+`VOLUME_SHIFT` looks for a level that changed and stayed changed, which no
+single hour may show: a device that doubles its traffic for a day never has to
+beat its busiest learned hour. Since December 20, 2026 each learned hour and
+the completed one become `log((count + 1) / (m + 1))`, where `m` is the median
+count at that hour of the day over the learned week (two samples needed). That
+takes the daily cycle out. Bayesian online changepoint detection
+([Adams and MacKay, 2007](https://arxiv.org/abs/0710.3742)) then gives the
+posterior over how many recent hours belong to the current run, with a
+Normal–Gamma model (Student-t predictions, prior standard deviation about 0.3)
+and a changepoint hazard of one a week. A shift is reported when the most
+probable run holds 6 to 48 hours including the completed one, at least 90 % of
+the posterior is on such runs, and the run's mean differs from the hours before
+it by a factor of at least 1.75 either way. It is reported once, the first hour
+this holds. It needs 72 learned hours. On simulated seasonal traffic with
+log-normal noise and random bursts it reported about once in 1,200
+device-hours without a shift, and caught every rise or fall of 1.75 times or
+more within 30 hours. Facts: `direction`, `level_ratio`, `run_hours`,
+`run_started`, `learned_hours_compared`. The pass costs about 7 ms a group.
+
 Each hourly pass partitions retained baselines once by address, interface,
 sensor and measurement. History-key selection becomes `O(H + G)` rather than
 `O(H × G)`, for `H` historical rows and `G` current groups. Distribution
