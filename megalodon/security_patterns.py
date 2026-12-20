@@ -31,6 +31,11 @@ SHIFT_Z_SQUARED = Fraction(1083, 100)
 # hour's share tests (J. R. Stat. Soc. B 57, 1995): sorted p-values, the k-th smallest must be <= k * q / m. This
 # only ever removes shifts, and changes nothing while an hour runs 50 tests or fewer.
 SHIFT_FDR = 0.05
+# NEW_DESTINATION_PORT: Good-Turing for hours. Hold one learned hour out and count the ports no other hour had;
+# over all T hours that is Q1 (ports seen in exactly one hour), so Q1 / T estimates how many never-seen ports an
+# ordinary new hour brings. A group whose learned hours keep bringing new ports (more than this per hour) is in
+# ordinary turnover, so a new port there is not reported; the hour's gaps say how many were left out.
+NEW_PORT_TURNOVER = Fraction(1, 20)
 # VOLUME_SPIKE: more records than every learned hour, and this many times the median one.
 VOLUME_SPIKE_RATIO = 3
 MAX_DEPENDENCIES = 256
@@ -320,7 +325,7 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
     # limit below must not change another group's eligibility by row order.
     # Every baseline still discloses all of the hour's gaps.
     hour_gaps=tuple(all_gaps)
-    baselines=[];results=findings[:64];share_tests=[];shifts=[]
+    baselines=[];results=findings[:64];share_tests=[];shifts=[];turnover_skipped=0
     affected={(key[0],key[1],key[4] if len(key)==5 else None) for key,g in groups.items() if g['finding']}
     affected.update((f['device'],f['interface'],f.get('sensor_name')) for f in findings)
     previous_by_key = _history_by_key(previous) if groups else {}
@@ -417,10 +422,16 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
         segments=set(group['segments'])|{s for p in compatible for s in p['source_segments']}
         if len(segments)>MAX_DEPENDENCIES:
             all_gaps.append('Comparison source dependency limit reached.');continue
+        hours_with=Counter(port for sample in compatible for port in set(sample['ports']))
+        seen_once=sum(1 for v in hours_with.values() if v==1)
+        turnover=Fraction(seen_once,len(compatible))
         for port,n in group['ports'].items():
             if port not in known and n>=5 and len(results)<64:
+                if turnover>NEW_PORT_TURNOVER:
+                    turnover_skipped+=1;continue
                 protocol,number=port.split(':')
-                results.append(candidate('NEW_DESTINATION_PORT',key,start,end,dict(protocol=protocol,port=int(number),observations=n,eligible_hours=samples),
+                results.append(candidate('NEW_DESTINATION_PORT',key,start,end,dict(protocol=protocol,port=int(number),observations=n,eligible_hours=samples,
+                    ports_in_one_hour=seen_once,new_ports_per_hour=float(round(turnover,4))),
                     group['refs'],segments,source_start=source_start,
                     gaps=([gap] if conflicting else ())))
         # Distribution-free: with exchangeable hours, a new maximum among n+1 has chance 1/(n+1);
@@ -464,6 +475,9 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
             results=[result for index,result in enumerate(results) if index not in dropped]
             all_gaps.append(f'{len(dropped)} share shifts were left out: across this hour\'s {len(share_tests)} share '
                             f'tests they did not pass the {SHIFT_FDR:.0%} false discovery rate.')
+    if turnover_skipped:
+        all_gaps.append(f'{turnover_skipped} new destination ports were left out: their device\'s learned hours bring '
+                        f'a port no other hour had more often than {float(NEW_PORT_TURNOVER):.0%} of the time.')
     all_gaps=list(dict.fromkeys(all_gaps))[:16]
     for baseline in baselines:baseline['gaps']=all_gaps
     return baselines,results,all_gaps

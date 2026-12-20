@@ -272,3 +272,32 @@ def test_a_borderline_shift_among_hundreds_of_share_tests_is_held_to_the_false_d
     assert kept == ['198.18.0.2', '198.18.0.2'] and gaps == []
     kept, _gaps = many_devices({'198.18.0.1': (17, 40, 20, 100), '198.18.0.2': (45, 100, 25, 100)})
     assert sorted(set(kept)) == ['198.18.0.1', '198.18.0.2']
+
+
+def new_ports(extra_hours):
+    """A device that learned port 443 for 24 hours; `extra_hours` of them also had a port no other hour had."""
+    learned = history(100, 100)
+    for n in range(extra_hours):
+        learned[n]['ports'] = dict(learned[n]['ports'], **{f'TCP:{9000+n}': 3})
+    current = compact_rows(100, 100)
+    current[0]['data'] = dict(current[0]['data'], dst_port=8443)
+    _, checks, gaps = analyze_hour(current, START, START+3600, learned)
+    return [c for c in checks if c['rule'] == 'NEW_DESTINATION_PORT'], gaps
+
+
+def test_a_new_port_is_reported_where_learned_hours_rarely_bring_one():
+    found, gaps = new_ports(0)
+    assert [(c['facts']['port'], c['facts']['ports_in_one_hour'], c['facts']['new_ports_per_hour'])
+            for c in found] == [(8443, 0, 0.0)]
+    assert not gaps
+    # One hour in 24 with its own port: Q1 / T = 1/24, about 4%, still below the 5% turnover.
+    found, gaps = new_ports(1)
+    assert [(c['facts']['ports_in_one_hour'], c['facts']['new_ports_per_hour']) for c in found] == [(1, 0.0417)]
+    assert not gaps
+
+
+def test_a_new_port_in_a_device_with_ordinary_port_turnover_is_left_out_with_a_gap():
+    # Two hours in 24 each brought a port no other hour had: Q1 / T = 1/12, so a new port is ordinary here.
+    found, gaps = new_ports(2)
+    assert found == []
+    assert any(gap.startswith('1 new destination ports were left out') for gap in gaps)

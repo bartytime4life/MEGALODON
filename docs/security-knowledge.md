@@ -496,6 +496,16 @@ removes shifts, and it changes nothing while an hour runs 50 tests or fewer.
 It is step-up, so one strong change lets a nearby borderline one through. A
 shift it removes is counted in the hour's gaps, never dropped in silence.
 
+`NEW_DESTINATION_PORT` also asks how often this device's ordinary hours bring
+a port, since December 20, 2026. It is a Good–Turing estimate for hours: hold
+one learned hour out and count the ports no other hour had. Over all `T`
+learned hours that total is `Q1`, the number of ports seen in exactly one
+hour, so `Q1 / T` estimates how many never-seen ports an ordinary new hour
+brings. Above 1 in 20 (two such ports in 24 hours), the device is in ordinary
+port turnover and a new port there is left out. The hour's gaps count those.
+A reported candidate carries `ports_in_one_hour` and `new_ports_per_hour`, so
+a reader can see how unusual a new port was for that device.
+
 `VOLUME_SPIKE` compares one group's record count in the completed hour with its
 learned finding-free hours. It is raised when the hour has more records than
 every learned hour and at least three times the median learned hour. The first
