@@ -207,3 +207,23 @@ def test_saved_outcome_shares_exclude_missing_details_and_preserve_labels(sample
     assert 'Synthetic source name longer than 28 characters &lt;img&gt;' in sources
     assert '<summary>Outcome history</summary>' in document
     assert '<summary>Exact times, sources and methodology</summary>' in document
+
+
+def test_saved_report_aligns_four_channels_without_touching_the_summary(sample):
+    from megalodon.report_history import ReportHistory
+
+    history = ReportHistory()
+    for i in range(36):
+        history.observe(i, 'flows', 'zeek-conn', {})
+        if i < 20:
+            history.observe(i, 'flows', 'suricata-eve', {})
+    history.observe(47, 'flows', 'other', {})
+    sample['report_history'] = dict(history.finish([], 0, 86400, None), daily=True)
+    before = deepcopy(sample)
+    document = render_html(sample)
+    assert sample == before
+    assert 'At least one</dt><dd>36<small>' in document
+    assert 'Two or more</dt><dd>20<small>' in document
+    assert 'No rows</dt><dd>12<small>' in document
+    assert 'Longest gap · 12 intervals · Dec 12, 18:00 UTC → Dec 13, 00:00 UTC' in document
+    assert not any(tag in {'script', 'iframe', 'form'} for tag, _ in Inventory(document).tags)
