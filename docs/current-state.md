@@ -8,6 +8,14 @@
 
 This is a source comparison. The [setup pin](#which-build-am-i-reading), a running desktop and a tested release each need their own evidence.
 
+### December 20 follow-up through [8346f1e0](https://github.com/bartytime4life/MEGALODON/tree/8346f1e0c1897259906a4229d237551f79ea5e3f)
+
+| Question | Recorded behavior | Limit |
+| --- | --- | --- |
+| Did the receiver accept an alert? | [Optional webhooks](off-machine-alerts.md) count a 2xx status without waiting for an unused response body. | Delivery is off by default. Acceptance cannot establish that a person saw the alert. |
+| Can reviewers rehearse withdrawing a component? | The [synthetic exercise](../contracts/lab-component-review/v1/README.md) uses a fictional case and receipt schema. | No live component change or operator authorization follows. |
+| Is the VM exercise approved? | [The M06 packet](lab-vm-review-plan.md) records the proposed environment and limits. | **PROPOSED_HOLD**. The plan grants no execution authority. |
+
 ### Follow one investigation
 
 **Illustrative case** · A workstation contacts a different group of destinations after an application update. A supplier notice also appeared today. How much can you conclude?

@@ -136,9 +136,9 @@ def _track(title, series, metric, summary, interval, *, scale=None, binary=False
     )
 
 
-def _panel(title, hint, body, tone, interval):
+def _panel(title, hint, body, tone, interval, *, overview=''):
     return (
-        f'<section class="rh-panel rh-{tone}"><h3>{title}</h3><p>{hint}</p>'
+        f'<section class="rh-panel rh-{tone}"><h3>{title}</h3><p>{hint}</p>{overview}'
         f'<div class="rh-axis"><span>{escape(interval(0))}</span><span>{escape(interval(BINS))}</span></div>'
         + body + '</section>'
     )
@@ -188,8 +188,32 @@ def _storage(value, history, interval, size):
     return _panel('Storage history', usage + 'One retained row may summarize many events.', body, 'storage', interval)
 
 
+def _overlap(channels, interval):
+    """Each channel contributes at most one presence per interval, regardless of volume."""
+    counts = [sum(bool(channels[name][i]) for name in CHANNELS.values()) for i in range(BINS)]
+    shared = sum(n >= 2 for n in counts)
+    empty = counts.count(0)
+    longest = _run(counts)
+    if longest:
+        first = next(i for i in range(BINS) if not any(counts[i:i + longest]))
+        window = f'{escape(interval(first))} → {escape(interval(first + longest))}'
+        label = 'Longest gap (first tie)' if _run(counts[first + longest:]) == longest else 'Longest gap'
+        note = f'{label} · {longest} interval{"s" if longest != 1 else ""} · {window}'
+    else:
+        note = 'At least one channel returned rows in each interval.'
+    stats = ((BINS - empty, 'At least one'), (shared, 'Two or more'), (empty, 'No rows'))
+    summary = ''.join(f'<div><dt>{caption}</dt><dd>{n}<small> / {BINS}</small></dd></div>'
+                      for n, caption in stats)
+    return (
+        '<dl class="rh-overlap">' + summary + '</dl>'
+        '<p class="rh-window">' + note + '</p>'
+    ), _track('Channels with rows', counts, lambda n: f'{n} of 4 channels',
+              'Scale · 0 to 4', interval, scale=len(CHANNELS))
+
+
 def _sensors(history, interval):
-    rows = []
+    summary, track = _overlap(history['channels'], interval)
+    rows = [track]
     for name in CHANNELS.values():
         series = history['channels'][name]
         present = sum(bool(n) for n in series)
@@ -197,9 +221,9 @@ def _sensors(history, interval):
         rows.append(_track(name, series, lambda n: f'{n:,} rows' if n else 'No rows',
                            label, interval, binary=True))
     return _panel('Sensor coverage gaps',
-                  'A tile marks an interval with records. The longest gap counts consecutive intervals without rows. '
+                  'Each total counts intervals. Bars count distinct channels per interval. Tiles below show which channels returned rows. '
                   'Quiet periods, disabled feeds, and missing evidence can look alike. Alerts alone cannot prove uptime.',
-                  ''.join(rows), 'sensors', interval)
+                  ''.join(rows), 'sensors', interval, overview=summary)
 
 
 def _ai(value, interval, index):
@@ -276,6 +300,22 @@ HISTORY_CSS = """
 .rh-facts div:first-child dd{color:var(--gold)}
 .rh-panel{--accent:var(--cyan);margin:12px 0;container-type:inline-size}
 .rh-panel h3{margin:0;font-size:18px}.rh-panel p{max-width:none;margin:5px 0 10px}
+.rh-overlap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:16px 0 0;
+ background:linear-gradient(112deg,#133941,#15283c 62%,#2b2b32);border-radius:10px 10px 0 0}
+.rh-overlap div{padding:12px clamp(6px,2cqi,22px);border-top:3px solid currentColor;color:var(--cyan)}
+.rh-overlap div:nth-child(2),.rh-sensors details:first-of-type{color:#acbeff;--accent:#acbeff}
+.rh-overlap div:last-child{color:var(--gold)}
+.rh-overlap dt{min-height:2.6em;font-size:13px;color:var(--ink)}
+.rh-overlap dd{margin:4px 0 0;font-size:clamp(20px,4cqi,30px);font-weight:700;line-height:1.2}
+.rh-overlap small{font-size:12px;font-weight:400;color:var(--muted)}
+.rh-panel .rh-window{margin:0 0 16px;background:#091c27;padding:10px 14px;
+ border-radius:0 0 10px 10px;color:var(--ink)}
+.rh-sensors details:first-of-type summary svg{height:48px}
+.rh-sensors details+details{border-top:1px solid var(--line)}
+@media print{
+ .rh-overlap,.rh-panel .rh-window{background:white;break-inside:avoid}
+ .rh-overlap div:nth-child(2),.rh-sensors details:first-of-type{color:var(--ink);--accent:var(--ink)}
+}
 .rh-apps{--accent:#acbeff}.rh-storage{--accent:#f0c575}.rh-ai{--accent:#ddbafa}
 .rh-axis{display:flex;justify-content:space-between;gap:8px;font-size:12px}
 .rh-axis span:last-child{text-align:right}
