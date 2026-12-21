@@ -12,7 +12,7 @@ A service hint, a feed match and a local finding answer different questions. Rec
 
 **[Check the cost of interrupting a case](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#what-the-simulator-counts)** · Four cases that should continue raised alerts in this synthetic exercise.
 
-![Four cases that should continue raised alerts in this synthetic exercise.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/46304992f90b6b11211261dc19258ba4b8608048/assets/docs/2026-12-16/simulator.svg)
+![Four cases that should continue raised alerts in this synthetic exercise.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/2026-12-16/simulator.svg)
 
 **When the evidence changes** · Reopen the linked record. A previous judgment supplies context only. On a changed source digest, the next successful read clears the prior assessment, summary and citations from the current view. See [Findings review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md).
 

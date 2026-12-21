@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/docs/field-guide-cover.png" alt="MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation." width="1200">
+  <img src="assets/docs/field-guide-cover.png" alt="MEGALODON local defense field guide. Follow a finding back to its source." width="1200">
 </p>
 
 # MEGALODON
@@ -259,7 +259,7 @@ Choose **Live network → Inspect packets** and read **Evidence quality** alongs
   <img src="assets/docs/investigation-timeline-1440.png" alt="Findings timeline with a recorded finding, its linked packet and the latest returned packet. The recording reports drops and one skipped metadata row." width="573">
 </picture>
 
-This browser capture shows why the recording receipt matters. Two packets were returned, and the recording reports drops. The timeline still shows which packet was linked to the finding. [Desktop capture](assets/docs/investigation-timeline-1440.png) · [Mobile capture](assets/docs/investigation-timeline-390.png) · [Synthetic browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/job/146330286364).
+This December 6 synthetic capture shows why the recording receipt matters. Two packets were returned, and the recording reports drops. The timeline still shows which packet was linked to the finding. [Desktop capture](assets/docs/investigation-timeline-1440.png) · [Mobile capture](assets/docs/investigation-timeline-390.png) · [Synthetic browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/job/146330286364).
 
 | See the situation | Inspect the evidence | Choose the next step |
 | --- | --- | --- |
@@ -417,7 +417,7 @@ login autostart and optional supporting tools remain separate choices.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/docs/signal-path.png">
-  <img src="assets/docs/signal-path.gif" alt="Animated schematic of typed metadata admission, three fixed heuristics, private SQLite evidence and local inspection. Invalid input is refused; a valid record does not authenticate its source." width="1200">
+  <img src="assets/docs/signal-path.gif" alt="Animated schematic of typed metadata admission, fixed rules with three example thresholds, private SQLite evidence and local inspection. Invalid input is refused; a valid record does not authenticate its source." width="1200">
 </picture>
 
 [Still image](assets/docs/signal-path.png). Synthetic direction-of-evidence motion

@@ -12,7 +12,7 @@ Ask which record supports each sentence. If a packet covers ten minutes, it can 
 
 **[Trace a manual search](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#where-the-answer-came-from)** · The local index returned two guides without contacting a model.
 
-![The local index returned two guides without contacting a model.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/46304992f90b6b11211261dc19258ba4b8608048/assets/docs/2026-12-16/manual.svg)
+![The local index returned two guides without contacting a model.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/2026-12-16/manual.svg)
 
 **Which result did you see?** A saved selection records your choice. A READY reply shows that the fixed diagnostic completed. Neither activates general analysis. [Setup supports three runtime adapters](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-integrations.md) and [six pinned catalog entries](https://github.com/bartytime4life/MEGALODON/blob/main/docs/model-library.md#pinned-catalog). Explain, Long read and Search preferences are saved for future use.
 

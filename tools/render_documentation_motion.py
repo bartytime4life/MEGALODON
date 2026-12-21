@@ -16,10 +16,10 @@ from render_field_guide import plate
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'assets/docs'
 FONT = Path('/usr/share/fonts/truetype/dejavu')
-BG, PANEL, LINE = '#061425', '#102942', '#305576'
-INK, MUTED, CYAN, GOLD = '#f0f8ff', '#b0ccdf', '#4ff3cf', '#ffc272'
+BG, PANEL, LINE = '#031321', '#0c2a3d', '#346076'
+INK, MUTED, CYAN, GOLD = '#f0f8ff', '#c6dfea', '#5bf5dc', '#ffcb80'
 SIZE = (1200, 620)
-SOURCE_BASIS = '4f368b5e55eac02da049a1a2930e9e554f62beb7'
+SOURCE_BASIS = 'c430a545d643f5200def2ae86b3c301e20ebe116'
 
 
 def font(size, bold=False):
@@ -31,11 +31,11 @@ def canvas(kicker, title, subtitle):
     d = ImageDraw.Draw(im)
     d.rectangle((44, 38, 50, 148), fill=CYAN)
     d.text((72, 37), kicker, font=font(18, True), fill=CYAN)
-    d.text((1156, 39), 'SOURCE 4f368b5e / 17 DEC 2026', font=font(14), fill=MUTED, anchor='ra')
+    d.text((1156, 39), 'SOURCE c430a545 / 21 DEC 2026', font=font(14), fill=MUTED, anchor='ra')
     d.text((72, 74), title, font=font(42, True), fill=INK)
     d.text((72, 132), subtitle, font=font(21), fill=MUTED)
     d.line((44, 554, 1156, 554), fill=LINE, width=2)
-    d.text((44, 575), 'EXPLANATORY DIAGRAM  /  NO LIVE TELEMETRY  /  NO ACTION PERFORMED',
+    d.text((44, 575), 'FIELD GUIDE     /     WORKFLOW DIAGRAM     /     NO LIVE TELEMETRY OR ACTION',
            font=font(17, True), fill=MUTED)
     return im, d
 
@@ -43,7 +43,7 @@ def canvas(kicker, title, subtitle):
 def card(d, box, label, title, lines, accent=CYAN):
     x, y, _, _ = box
     d.rounded_rectangle(box, radius=16, fill=PANEL, outline=LINE, width=2)
-    d.line((x+18, y+9, x+68, y+9), fill=accent, width=4)
+    d.rounded_rectangle((x+1, y+15, x+5, y+37), radius=2, fill=accent)
     d.text((x+18, y+18), label, font=font(15, True), fill=accent)
     d.text((x+18, y+51), title, font=font(23, True), fill=INK)
     for row, line in enumerate(lines):
@@ -58,16 +58,16 @@ def arrow(d, a, b):
 
 def evidence():
     im, d = canvas('MEGALODON / EVIDENCE PATH', 'Trace a finding to its source',
-                   'Recorded observations, source qualification and review stay connected.')
+                   'Check the source, time window and gaps before interpreting a rule match.')
     boxes = [(44+i*283, 219, 307+i*283, 439) for i in range(4)]
     labels = [
-        ('01 / INPUT', 'Metadata', ['Typed fields', 'Bounded admission', 'No packet payload']),
-        ('02 / ANALYSIS', 'Fixed rules', ['Three heuristics', 'Source + time scope', 'Review the match']),
+        ('01 / INPUT', 'Metadata', ['Check field types', 'Apply size limits', 'No packet payload']),
+        ('02 / ANALYSIS', 'Fixed rules', ['26 catalog rule IDs', 'Source and time range', 'Review the match']),
         ('03 / RETAIN', 'SQLite evidence', ['Event + finding', 'Ingestion receipt', 'Private local history']),
         ('04 / INSPECT', 'Local workspace', ['Linked inspector', 'History + reports', 'Gaps stay visible']),
     ]
     for box, data in zip(boxes, labels, strict=True):
-        card(d, box, *data)
+        card(d, box, *data, accent=(CYAN, '#85cfff', CYAN, GOLD)[boxes.index(box)])
     for i in range(3):
         arrow(d, (boxes[i][2]+3, 327), (boxes[i+1][0]-3, 327))
     d.text((44, 486), 'Observation time, detection time and projection time answer different questions.',
@@ -81,14 +81,14 @@ def model():
     boxes = [(44, 207, 395, 418), (423, 207, 774, 418), (802, 207, 1156, 418)]
     card(d, boxes[0], 'AVAILABLE / RULES', 'Evidence assistant',
          ['Returned finding facts', 'Fixed question choices', 'No model required'])
-    card(d, boxes[1], 'HELD / MODEL', 'Model analysis paused',
-         ['UNBOUND / HOLD', 'Offline artifact checks', 'Selection is not acceptance'])
+    card(d, boxes[1], 'HELD / MODEL', 'General AI on hold',
+         ['UNBOUND / HOLD', 'Offline artifact checks', 'Selection grants no access'])
     card(d, boxes[2], 'DECIDE / SEPARATE WORKFLOW', 'Explicit operator action',
          ['Fixed workflow and scope', 'Independent authorization', 'Outcome and readback'], GOLD)
     d.line((409, 205, 409, 422), fill=GOLD, width=3)
     # A separator, rather than an execution arrow, marks the authority boundary.
     d.line((788, 205, 788, 422), fill=GOLD, width=3)
-    d.text((44, 462), 'Qwen   /   UNBOUND     •     Operator decision   /   NOT_RECORDED',
+    d.text((44, 462), 'Qwen   /   UNBOUND      •      Release   /   HOLD',
            font=font(23, True), fill=GOLD)
     d.text((44, 506), 'A response is not evidence, provider containment, permission or successful execution.',
            font=font(21), fill=MUTED)
@@ -100,10 +100,10 @@ def recovery():
                    'AIDE observations and external backup receipts answer different questions.')
     boxes = [(44, 206, 395, 421), (423, 206, 774, 421), (802, 206, 1156, 421)]
     card(d, boxes[0], 'LOCAL / INTEGRITY', 'AIDE observation',
-         ['Baseline + comparison', 'Change-category flags', 'No malicious attribution'])
-    card(d, boxes[1], 'EXTERNAL / PINNED RECORDS', 'Receipt admission',
+         ['Baseline + comparison', 'Change-category flags', 'Changes need review'])
+    card(d, boxes[1], 'EXTERNAL / PINNED RECORDS', 'Verify the receipt',
          ['Backup + isolated test', 'Separate operator trust', 'Digests, dates and expiry'])
-    card(d, boxes[2], 'CURRENT / HOST RECOVERY', 'Restore stays held',
+    card(d, boxes[2], 'CURRENT / HOST RECOVERY', 'Host restore on hold',
          ['restore_eligible = false', 'Conflicts not assessed', 'No host restore route'], GOLD)
     d.text((44, 465), 'Valid external records do not open a backup or establish a safe current-host restore.',
            font=font(22), fill=INK)
@@ -156,7 +156,7 @@ def main():
         'evidence-flow', 'model-authority', 'recovery-evidence'})
     manifest = {'kind': 'public-documentation-explainers', 'schema': 2,
                 'source_basis': SOURCE_BASIS,
-                'rendered_on': '2026-12-17',
+                'rendered_on': '2026-12-21',
                 'historical_capture_animation': 'finding-walkthrough is retained, not regenerated by this command',
                 'capture_provenance': 'assets/docs/capture-provenance.json',
                 'motion': 'Two 2.4-second plays, no flashes; labels stay visible.',

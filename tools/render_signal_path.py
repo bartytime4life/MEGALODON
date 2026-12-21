@@ -13,8 +13,8 @@ from render_field_guide import plate
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets/docs"
 SIZE = (1200, 700)
-BG, PANEL, LINE = "#061425", "#102942", "#305576"
-INK, MUTED, CYAN, GOLD = "#f0f8ff", "#b0ccdf", "#4ff3cf", "#ffc272"
+BG, PANEL, LINE = "#031321", "#0c2a3d", "#346076"
+INK, MUTED, CYAN, GOLD = "#f0f8ff", "#c6dfea", "#5bf5dc", "#ffcb80"
 FONTS = Path("/usr/share/fonts/truetype/dejavu")
 
 
@@ -30,19 +30,19 @@ def render():
             d.ellipse((x, y, x+1, y+1), fill="#17313e")
     d.rectangle((44, 40, 50, 149), fill=CYAN)
     d.text((72, 40), "MEGALODON / THE SIGNAL PATH", font=font(18, True), fill=CYAN)
-    d.text((1156, 42), "SOURCE 4f368b5e / 17 DEC 2026", font=font(14), fill=MUTED, anchor='ra')
+    d.text((1156, 42), "SOURCE c430a545 / 21 DEC 2026", font=font(14), fill=MUTED, anchor='ra')
     d.text((72, 77), "How a record reaches the HUD", font=font(34, True), fill=INK)
     d.text((72, 130), "Follow one record through validation, analysis, storage and review.", font=font(21), fill=MUTED)
     stages = [
         ("01 / ADMIT", "Validate", ["Typed metadata", "Reviewed fields", "Bounded inputs"]),
-        ("02 / ANALYZE", "Match a pattern", ["Three fixed heuristics", "Per-source windows", "Reviewable findings"]),
+        ("02 / ANALYZE", "Match a pattern", ["26 catalog rule IDs", "Per-source windows", "Reviewable findings"]),
         ("03 / RETAIN", "Keep the evidence", ["Private SQLite", "Event + finding links", "Ingestion receipts"]),
         ("04 / REVIEW", "Inspect evidence", ["Finding inspector", "History and reports", "Source and time scope"]),
     ]
     for i, (label, title, lines) in enumerate(stages):
         x = 44+i*284
         d.rounded_rectangle((x, 216, x+260, 430), radius=18, fill=PANEL, outline=LINE, width=2)
-        d.line((x+18, 227, x+68, 227), fill=CYAN, width=4)
+        d.rounded_rectangle((x+1, 234, x+5, 257), radius=2, fill=CYAN)
         d.text((x+17, 237), label, font=font(16, True), fill=CYAN)
         d.text((x+17, 278), title, font=font(21, True), fill=INK)
         for row, line in enumerate(lines):
@@ -56,10 +56,10 @@ def render():
     d.line((174, 430, 174, 467), fill=GOLD, width=2)
     d.text((44, 480), "Valid fields alone cannot establish who produced the record.", font=font(22), fill=GOLD)
     d.rounded_rectangle((44, 533, 1156, 601), radius=14, fill=PANEL, outline=LINE)
-    for x, title, detail in [(62, "SYN_FLOOD", "100 / 10 s"), (427, "PORT_SCAN", "20 ports / 5 s"), (792, "DNS_TUNNELING", "length >= 50")]:
+    for x, title, detail in [(62, "SYN_FLOOD", "100 SYN events in 10 s"), (427, "PORT_SCAN", "20 distinct ports in 5 s"), (792, "DNS_TUNNELING", "Query length ≥ 50")]:
         d.text((x, 544), title, font=font(17, True), fill=INK)
         d.text((x, 573), detail, font=font(16), fill=MUTED)
-    d.text((44, 630), "DEFAULT RULES / SYNTHETIC MOTION / NO MALWARE VERDICT / NO LIVE TELEMETRY", font=font(17, True), fill=MUTED)
+    d.text((44, 630), "THREE CORE DEFAULTS     /     ILLUSTRATION ONLY     /     NO LIVE TELEMETRY", font=font(17, True), fill=MUTED)
     d.text((44, 662), "Observation time, detection time and projection time remain separate.", font=font(18), fill=MUTED)
     return im, paths
 
@@ -89,8 +89,8 @@ def main():
     manifest = {
         "schema": 1,
         "kind": "explanatory-metadata-schematic",
-        "source_basis": "4f368b5e55eac02da049a1a2930e9e554f62beb7",
-        "rendered_on": "2026-12-17",
+        "source_basis": "c430a545d643f5200def2ae86b3c301e20ebe116",
+        "rendered_on": "2026-12-21",
         "motion": "One 4.8-second play; no loop extension; final still retained.",
         "limits": ["Not an application recording", "Not network routes or measured throughput",
                    "No host, model, sensor or private data read"],

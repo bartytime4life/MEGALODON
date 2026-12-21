@@ -2,7 +2,7 @@
 
 **[Check the launch mode](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#check-the-process-mode)** · The filter state comes from the process that ran the status command.
 
-![The filter state comes from the process that ran the status command.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/46304992f90b6b11211261dc19258ba4b8608048/assets/docs/2026-12-16/modes.svg)
+![The filter state comes from the process that ran the status command.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/2026-12-16/modes.svg)
 
 **Two decisions remain separate.** [Repository merge requirements](https://github.com/bartytime4life/MEGALODON/blob/main/docs/exact-head-owner-lifecycle.md#the-owner-lifecycle-gate-retired) changed in December. [Runtime model acceptance](https://github.com/bartytime4life/MEGALODON/blob/main/docs/qwen-runtime-unbound.md) and the [release candidate packet](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ubuntu-release-evidence.md) still require their own evidence.
 
