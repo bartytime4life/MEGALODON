@@ -14,18 +14,35 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
  programs.forEach((item,i)=>{
    const [label,bar]=item.children[0].children,r=result.programs[i];
    assert.match(label.textContent,/of shown sockets/);
+   const reason=item.children[0].children.find(n=>n.className==='program-reason');
+   assert.equal(!!reason, r.flags.length>0);
+   if(reason)assert.ok(text(item.children.at(-1)).includes(reason.textContent.split(' · ')[0]+' · ATT&CK'));
    assert.equal(bar.value,r.established+r.listening+r.other);
    assert.equal(bar.max,values.reduce((a,b)=>a+b));
  });
  assert.deepEqual(shares(panel).map(bar=>bar.value),values);
  assert.ok(shares(panel).every(bar=>bar.max===values.reduce((a,b)=>a+b)));
  for(const state of [empty,pending,null])assert.equal(shares(render(state)).length,0);
- assert.match(body,/4 programs hold network sockets · 3 need review · \d+ of this account's processes reviewed · checked \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC/);
+ assert.match(body,/4 programs observed with network sockets · 3 need review · \d+ of this account's processes reviewed · checked \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC/);
  assert.match(body,/Review · x · \/home\/u\/\.cache\/x/);assert.match(body,/Program file deleted · ATT&CK T1070\.004/);
  assert.match(body,/Program runs from memory · ATT&CK T1620/);assert.match(body,/Program in a temporary folder · ATT&CK T1105/);
  assert.match(body,/curl · \/usr\/bin\/curl[\s\S]*Remote peers\s+203\.0\.113\.10:443, 203\.0\.113\.9:443/);
  assert.equal(panel.children.filter(c=>c.dataset.review==='true').length,3);
- assert.match(text(render(empty)),/No program of this account holds a non-loopback network socket/);
+ assert.match(text(render(empty)),/No non-loopback sockets were observed/);
+ for(const key of ['tables_complete','scan_complete']){
+   const incomplete=text(render({...empty,[key]:false}));
+   assert.match(incomplete,/Partial review/);
+   assert.match(incomplete,key==='tables_complete'?/Socket tables incomplete/:/Process scan incomplete/);
+   assert.doesNotMatch(incomplete,/No program of this account holds/);
+ }
+ const missingPeers={...result.programs[0],remotes:[],remotes_total:2};
+ assert.match(text(render({...result,programs:[missingPeers]})),/Peer details unavailable/);
+ const omitted=text(render({...result,programs:[]}));
+ assert.match(omitted,/Program details are unavailable/);
+ assert.doesNotMatch(omitted,/No non-loopback sockets/);
+ const group=render({...result,programs:[{...result.programs[0],processes:2,flags:['EXECUTABLE_DELETED','EXECUTABLE_IN_TEMPORARY']} ]});
+ assert.match(text(group),/Program file deleted · 1 more/);
+ assert.match(text(group),/name and parent come from one process/);
  assert.match(text(render(pending)),/Reviewing programs on the network/);assert.equal(context.processPending(pending),true);
  assert.match(text(render(wide)),/\u{1F600}+\.\.\./u);
  const hostile=JSON.parse(JSON.stringify(result));hostile.programs[0].executable='<img src=x onerror=alert(1)>';assert.match(text(render(hostile)),/<img src=x/);
