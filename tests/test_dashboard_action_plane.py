@@ -60,6 +60,8 @@ def test_action_plane_links_to_real_local_controls():
     assert 'id="workspace-tab-setup"' in INDEX_HTML
     assert "'action-plane-title': 'setup'" in DASHBOARD_JS
     assert "byId('setup-check').click()" in DASHBOARD_JS
+    assert "See results in Setup → Overview." in DASHBOARD_JS
+    assert 'href="#setup-title">See detailed results</a>' in INDEX_HTML
     assert "byId('room-refresh').click()" in DASHBOARD_JS
     assert "requestBoundedJSON('/api/automation-preview', 4096" in DASHBOARD_JS
 

@@ -170,7 +170,7 @@ process.stdin.on('end', async () => {
     context.document.activeElement = byId('setup-check');
     const successfulCheck = await run('runLocalChecks()');
     assert.equal(successfulCheck.ok, true);
-    assert.match(successfulCheck.message, /Check complete/);
+    assert.match(successfulCheck.message, /Check complete.*No data file.*import help/);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].path, '/api/local-checks');
     assert.equal(calls[0].options.headers['X-Megalodon-Check'], '1');
@@ -221,6 +221,8 @@ process.stdin.on('end', async () => {
       assert.equal(cards.children[2].children[1].open, true);
       assert.equal(nextStep.hidden, false);
       assert.equal(nextStep.attrs.href, href);
+      assert.match(byId('setup-check-status').textContent, status === 'available'
+        ? /store was readable.*capture separately/ : /could not be verified.*launch settings/);
     }
     byId('support-config-tool-id').options = ['tshark', 'zeek', 'qwen'].map(value => ({value}));
     const unchecked = structuredClone(report);
@@ -228,6 +230,8 @@ process.stdin.on('end', async () => {
     context.fetch = async () => response(unchecked);
     await run('runLocalChecks()');
     assert.equal(states()[3], 'Unknown');
+    const guide = () => byId('setup-check-guide').textContent;
+    assert.match(guide(), /were not checked/);
     const optionalRow = () => byId('setup-check-results').children.find(row => allText(row).includes('Optional tools'));
     const group = status => optionalRow().children[1].children[2].children.find(item => item.className === 'dependency-' + status);
     assert.match(allText(optionalRow()), /Scapy is a Python package/);
@@ -245,10 +249,19 @@ process.stdin.on('end', async () => {
     context.fetch = async () => response(searched);
     await run('runLocalChecks()');
     assert.equal(states()[3], 'Checked');
+    assert.match(guide(), /does not confirm operation/);
     searched.readiness.tools[1].status = 'not_found';
     await run('runLocalChecks()');
     assert.equal(states()[3], 'Attention');
     assert.equal(group('not_found').children.at(-1).attrs.href, '#support-config-tool-id');
+    assert.match(guide(), /Wireshark .*do not block/);
+    const several = structuredClone(searched);
+    several.readiness.tools[2].status = several.readiness.tools[3].status = 'not_found';
+    context.fetch = async () => response(several);
+    await run('runLocalChecks()');
+    assert.match(guide(), /Wireshark .*Zeek and 1 more/);
+    assert.doesNotMatch(guide(), /Suricata|Scapy/);
+    assert.match(allText(group('not_found')), /Suricata/);
     const notFound = structuredClone(searched);
     for (const tool of notFound.readiness.tools) {
       if (tool.status !== 'not_checked') tool.status = tool.id === 'aide' ? 'not_found' : 'executable_found';
@@ -284,6 +297,7 @@ process.stdin.on('end', async () => {
     context.fetch = async () => {throw Error('PRIVATE_PATH');};
     const failedCheck = await run('runLocalChecks()');
     assert.equal(failedCheck.ok, false);
+    assert.doesNotMatch(guide(), /Optional tools|Wireshark|Zeek/);
     assert.equal(nextStep.hidden, true);
     assert.equal(nextStep.attrs.href, undefined);
     assert.match(byId('setup-check-breakdown-title').textContent, /Previous/);
