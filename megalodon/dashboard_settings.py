@@ -484,5 +484,7 @@ SETTINGS_JS = ROUTER_COMPATIBILITY_JS + r'''
 '''
 
 
-SETTINGS_CSS += MACOS_CSS
-SETTINGS_JS += MACOS_JS + WINDOWS_JS
+# Both evaluation panels use the same catalog and receipt styles.
+if sys.platform in ("darwin", "win32"):
+    SETTINGS_CSS += MACOS_CSS
+    SETTINGS_JS += MACOS_JS if sys.platform == "darwin" else WINDOWS_JS
