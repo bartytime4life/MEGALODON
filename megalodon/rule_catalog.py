@@ -269,7 +269,7 @@ PLAIN_WORDS: dict[str, tuple[str, str]] = {
                   "If you do not know the sender, check that only the services you need are open."),
     "DNS_TUNNELING": ("A device asked for an unusually long internet name, a way data can be hidden in lookups.",
                       "Find which app on that device made the lookup and whether you trust it."),
-    "BRUTE_FORCE": ("Someone tried to sign in to one service many times in a row.",
+    "BRUTE_FORCE": ("One computer connected to a sign-in service many times in a row, as password guessing does.",
                     "Make sure that service uses a strong password or a key, and that you know the sender."),
     "HOST_SWEEP": ("One computer contacted many of your devices in a short time, looking for what is there.",
                    "Check whether the sender is a tool you run, such as a network scanner or a backup app."),
@@ -314,7 +314,7 @@ PLAIN_WORDS: dict[str, tuple[str, str]] = {
                           "Find which app made the connection; some apps carry fixed addresses."),
     "LOOKALIKE_DOMAIN": ("A device looked up a name that imitates one of your own names.",
                          "Be careful with links or messages that led there, and find which app made the lookup."),
-    "SLOW_BRUTE_FORCE": ("Someone kept trying to sign in to one service, slowly, over a long time.",
+    "SLOW_BRUTE_FORCE": ("One computer kept connecting to a sign-in service, slowly, over a long time.",
                          "Make sure that service uses a strong password or a key, and that you know the sender."),
 }
 

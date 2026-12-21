@@ -4,13 +4,16 @@ When traffic matches an indicator that came from a threat feed (an
 ``IOC_MATCH`` finding whose label starts ``feed:``), the feed's owner learns
 the indicator is still live only if someone reports a sighting back.
 `megalodon misp sightings OUT` reads the newest stored ``IOC_MATCH`` findings
-(read-only) and writes one JSON file in the shape MISP's ``/sightings/add``
-API takes: ``{"Sighting": [{"value", "type": "0", "date_sighting", "source"}]}``.
-Nothing is sent: the operator posts it to their own MISP (PyMISP, curl) or
-reads it.
+(read-only) and writes one JSON file, ``{"requests": [...]}``, where each
+entry is one body MISP's ``/sightings/add`` API takes as it is:
+``{"value", "timestamp", "type": "0", "source"}``. That API reads one sighting
+request per call, and ``timestamp`` keeps the time of the match (without it,
+MISP would record the sighting as seen now). Nothing is sent: the operator
+posts each entry to their own MISP (PyMISP, curl) or reads them.
 
 What goes in: the indicator value as the feed wrote it (an address, network or
-domain), so MISP attaches the sighting to the attribute that holds it, with
+domain; for a ``flow:`` indicator from an ``ip-port`` object, its address), so
+MISP attaches the sighting to the attribute that holds it, with
 the time of the match, type 0 ("seen"), and a source name. One sighting per
 stored finding: the detector's cooldown already keeps repeats down.
 
@@ -59,6 +62,9 @@ def _public_indicator(value: object) -> str | None:
     """The indicator if it is a public address, a public network or a domain name; else None."""
     if not isinstance(value, str) or not 0 < len(value) <= 253:
         return None
+    if value.startswith('flow:'):
+        # A flow: indicator came from an ip-port object; MISP holds its address as the ip-dst attribute.
+        value = value[5:].split(',', 1)[0]
     try:
         network = ipaddress.ip_network(value, strict=False)
     except ValueError:
@@ -121,13 +127,13 @@ def build_sightings(findings: Iterable[Mapping[str, Any]], *, source: str = 'MEG
             summary['over_limit'] += 1
             continue
         seen.add((value, stamp))
-        sightings.append(dict(value=value, type='0', date_sighting=stamp, source=source))
+        sightings.append(dict(value=value, type='0', timestamp=stamp, source=source))
         name = feed or 'watchlist'
         summary['feeds'][name] = summary['feeds'].get(name, 0) + 1
-    sightings.sort(key=lambda item: (int(item['date_sighting']), item['value']))
+    sightings.sort(key=lambda item: (int(item['timestamp']), item['value']))
     summary['sightings'] = len(sightings)
     summary['feeds'] = dict(sorted(summary['feeds'].items()))
-    return {'Sighting': sightings}, summary
+    return {'requests': sightings}, summary
 
 
 def write_sightings(document: Mapping[str, Any], destination: str | os.PathLike[str]) -> int:

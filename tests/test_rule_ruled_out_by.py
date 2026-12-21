@@ -39,5 +39,5 @@ def test_every_rule_has_plain_words_for_an_owner():
     constants = json.loads(rule_catalog.browser_constants())
     assert constants['plain_words'] == {k: list(v) for k, v in rule_catalog.PLAIN_WORDS.items()}
     assert '__PLAIN_WORDS__' not in dashboard_findings.FINDINGS_JS and 'In plain words' in dashboard_findings.FINDINGS_JS
-    assert 'Someone tried to sign in to one service many times in a row.' in dashboard_findings.FINDINGS_JS
+    assert 'One computer connected to a sign-in service many times in a row, as password guessing does.' in dashboard_findings.FINDINGS_JS
     assert dashboard_defense_matrix.PLAIN_WORDS is rule_catalog.PLAIN_WORDS
