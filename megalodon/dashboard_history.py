@@ -46,7 +46,17 @@ function renderManagedHistory() {
   const grid=byId('room-traffic-grid');grid.replaceChildren();
   const ranked=map=>[...map].sort((a,b)=>b[1]-a[1]).slice(0,12);
   for(const [title,map,unit] of [['Traffic by observation time',bins,'represented packet records'],['Protocol mix',counts,'represented packet records'],['Observed endpoints',peers,'endpoint appearances'],['Separate sensor observations',sensors,'flow updates']]){
-    const panel=roomVisual(grid,title,selection,'Retained page',page.records.length?'data':'unavailable');roomBars(panel,map===bins?[...map].sort((a,b)=>a[0].localeCompare(b[0])).slice(0,12):ranked(map),unit);
+    const panel=roomVisual(grid,title,selection,'Retained page',page.records.length?'data':'unavailable');
+    const rows=map===bins?[...map].sort((a,b)=>a[0].localeCompare(b[0])).slice(0,12):ranked(map);
+    const total=[...map.values()].reduce((sum,n)=>sum+n,0);
+    const shares=Number.isSafeInteger(total)&&total>0;
+    if(shares){
+      const scope=map===bins?'earliest':'largest';
+      const limit=map.size>rows.length?' · '+scope+' '+rows.length+' of '+map.size:'';
+      panel.append(textNode('p','Share of '+total.toLocaleString()+' '+unit+' on this page'+limit+
+        (partialPackets&&map!==sensors?' · excludes partial intervals':''),'room-meta'));
+    }
+    roomBars(panel,rows,unit,undefined,shares?total:null);
     if(map===bins)panel.append(textNode('p','Conversation fragments are placed at their first observation. Packet arrival timing is unavailable after compaction.','room-meta'));
     if(map===sensors)panel.append(textNode('p','Flow updates are not added to packet counts or treated as unique connections.','room-meta'));
   }
