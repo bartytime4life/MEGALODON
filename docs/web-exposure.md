@@ -7,6 +7,7 @@ vulnerabilities.
 Tools such as ARTEX read the web traffic they have already recorded before
 they send a probe. From that traffic they list leads to try first. `megalodon
 web-exposure` looks for the same seven classes in a recording of your own site,
+plus two about routes hidden in your pages and traps that give themselves away,
 so you can close them before someone else's tool finds them. It is written from
 ARTEX's published behaviour; no ARTEX code is used.
 
@@ -46,10 +47,39 @@ not yours to review.
 | `error_disclosure` | medium, or info for a version header | A stack trace, PHP or SQL error, or debug page in a response; or a header such as `X-Powered-By: PHP/8.1.2` |
 | `reflected_param` | medium when markup comes back, low otherwise | A query value of six or more characters returned verbatim in an HTML page. Only the parameter's name is shown |
 | `sourcemap_exposed` | medium when a `.map` file is served, low when a script names one | Your original script source is published |
+| `decoy_tell` | low | A route named only in hidden markup answers 200 without the headers most of your site sends (the name lists them). Since ARTEX #1859 a scanner takes such a route for a trap and skips it |
+| `hidden_route` | info | A route of your site named only where a browser shows nothing: an HTML comment, a hidden or `display:none` element, a `<template>`, or a prefetch-style `<link>`. A tool reads it as surely as a visible link |
 
 A route is shown with identifiers collapsed, such as `/api/orders/{id}`. The
 report never contains a cookie, token, parameter or secret value, nor a hash
 of one.
+
+## Hidden routes and traps
+
+ARTEX #1859 (December 2026) sorts the routes it has seen by where each was
+named. A link a person can see or follow counts as rendered. A route found only
+in a comment, a hidden element, a template or a prefetch link is "unrendered
+only", and so is one found only inside the answer of such a route. It then
+compares answers: when at least five ordinary answers from your site share
+headers such as `Server`, `Set-Cookie`, `X-Request-Id` or
+`Content-Security-Policy`, an unrendered-only route that answers 200 without
+half of them, or with another `Server` or `X-Powered-By`, is taken for a decoy
+served by a front proxy, and skipped.
+
+That cuts two ways for you:
+
+* A forgotten admin or staging link left in a comment is a `hidden_route`.
+  Remove it, or protect what it points to.
+* A trap you planted on purpose and linked from hidden markup is a
+  `decoy_tell` when it answers like a stand-in. Serve it from the same
+  application, with the same headers as your other pages, or the tools you
+  most want to catch will step around it. MEGALODON's own lure page
+  (`canary plant --lure`) is linked from nowhere, so this reading never sees
+  it, but the same advice holds for anything you build around it.
+
+Only answers in the recording are compared, and only HTML bodies are read for
+links; a route named in a script or JSON is not judged. Chains of hidden routes
+are followed 32 steps deep, and the report says when it stopped there.
 
 ## Limits
 
