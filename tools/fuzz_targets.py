@@ -404,7 +404,18 @@ def _har_seeds():
         dict(name='Authorization', value='Bearer eyJhbGciOiJub25lIn0.e30.')]),
         response=dict(status=200, headers=[dict(name='Access-Control-Allow-Origin', value='*')],
                       content=dict(mimeType='application/json', text='{"id":42,"email":"a@example.test"}')))
-    return [json.dumps(dict(log=dict(entries=[entry, dict(entry, response=dict(status=403))]))).encode()]
+    page = dict(request=dict(method='GET', url='https://app.example.test/', headers=[]),
+                response=dict(status=200, headers=[dict(name='Server', value='nginx'), dict(name='Location',
+                                                                                             value='/next')],
+                              content=dict(mimeType='text/html', text=(
+                                  "<a href='/a'>a</a><!-- /old/console --><div style='display:none'>"
+                                  "<a href='/b'>b</a></div><template><a href='../c'>c</a></template>"
+                                  "<link rel='prefetch' href='/d'><form action='/e'></form><div hidden><p>"))))
+    hidden = dict(request=dict(method='GET', url='https://app.example.test/old/console', headers=[]),
+                  response=dict(status=200, headers=[], content=dict(mimeType='text/html',
+                                                                     text="<a href='/old/export'>x</a>")))
+    return [json.dumps(dict(log=dict(entries=[entry, dict(entry, response=dict(status=403))]))).encode(),
+            json.dumps(dict(log=dict(entries=[page] * 5 + [hidden]))).encode()]
 
 
 def _har(data):
