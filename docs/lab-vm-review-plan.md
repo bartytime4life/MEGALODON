@@ -11,6 +11,40 @@ It contains no launch commands, granted intent or authenticated decisions.
 [Plan #974](https://github.com/bartytime4life/MEGALODON/issues/974) remains open.
 The [M06 guide](lab-gateway-response.md) retains the complete gate sequence.
 
+## Repeatable offline consistency check
+
+From a development checkout or extracted source distribution, run:
+
+```bash
+python tools/check_lab_vm_review_plan.py
+```
+
+The development tool reads the selected review JSON only. `--plan FILE` selects
+another paper-review file; names and URLs inside it are never opened. The
+unchanged retained proposal has SHA-256
+`beeb9bd9c819e44f78c7cab5577fe0b213421197608264f0a69886f3a8c1c834`.
+The checker supports this version's incomplete review state: six component
+records with unknown support, the recorded predecessor scope, unrecorded
+decisions, false authority and eight missing-evidence groups. A completed plan
+or a new review format needs a separately reviewed checker revision.
+
+Checks cover closed fields and types, declared source/change bindings, the
+two-link guest/interface graph, unique documentation-subnet addresses and local
+unicast MACs, guest resource totals and phase time inside the proposed wall
+budget. Input is limited to 64 KiB of UTF-8 JSON, 4,096 value nodes, depth 16,
+64 entries per object/array and 1,024 characters per text value. Duplicate keys,
+non-integer numbers and malformed or inconsistent metadata are refused.
+
+A consistent result exits zero with `CONSISTENT_PAPER_REVIEW_HOLD`, the selected
+JSON digest, `execution_ready=false` and `authority_granted=false`. A refusal
+exits nonzero with a fixed code and schema location, without echoing notes or
+file paths. A changed digest still needs review; this result cannot carry a
+prior decision forward. The tool never verifies the named artifact bytes,
+publisher provenance, live issue states, support or the truth of free-text
+claims. Its regular-file read and in-process no-effect tests are not a hostile
+filesystem sandbox. It has no application admission consumer, launcher,
+resource enforcement, sensor, traffic or host-action path.
+
 ## Source and observation basis
 
 The frozen proposed application source is the main snapshot
