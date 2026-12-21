@@ -51,7 +51,7 @@ A match is a reason to investigate. No branch here applies a firewall rule. [Rev
 
 **[Review a finding](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection)** · The four stations use the current Findings page. The drawing contains no selected event.
 
-![The four stations use the current Findings page. The drawing contains no selected event.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/46304992f90b6b11211261dc19258ba4b8608048/assets/docs/2026-12-16/stations.svg)
+![The four stations use the current Findings page. The drawing contains no selected event.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/2026-12-16/stations.svg)
 
 **[December 17 source and Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-17-source-and-mac-evaluation)** · [34 changes from the December 15 pin to 56a24439](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-17.md) · [seven more through 4f368b5e](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-17-evening.md) · [Local Finder app](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#set-up-the-local-mac-app)
 
@@ -61,7 +61,7 @@ A match is a reason to investigate. No branch here applies a firewall rule. [Rev
 
 The setup command links select `93441c30` from December 17. Check your source revision before looking for controls added later.
 
-![MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/44300c59aabe28e752d233bbdb51ad5a023383ea/assets/docs/field-guide-cover.png)
+![MEGALODON local defense field guide. Follow a finding back to its source.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/field-guide-cover.png)
 
 **Build your workspace** · [Choose a platform](quick-start.md) → [Compare 12 Linux app cards](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route) → [Read the controls](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls) → [Follow a finding](investigation-journeys.md)
 
@@ -69,9 +69,9 @@ The setup command links select `93441c30` from December 17. Check your source re
 
 **Explore** · [Evidence assistant for a selected finding](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#ask-for-another-perspective) · [Prepare and check your Mac](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md) · [Local AI help pilot](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-first-value.md) · [From the first commit to today](visual-tour.md#from-the-first-commit-to-today)
 
-## December 17 visual edition
+## December 21 visual edition
 
-The [visual inventory](visual-assets.md) covers 27 images. This edition updates 19 at source `4f368b5e` and preserves eight historical captures and walkthroughs. The coverage ledger was reassessed at the same commit with unchanged counts. The October 1 benchmark retains its original scope.
+The [visual inventory](visual-assets.md) covers 27 images. The December 21 edition updates 19 raster assets and four additional source figures. Eight historical captures and walkthrough files retain their original bytes. The coverage assessment and history ledger still end on December 17. The October 1 benchmark retains its original scope.
 
 ### From GitHub to the desktop
 
@@ -80,12 +80,12 @@ The [visual inventory](visual-assets.md) covers 27 images. This edition updates 
 Each link opens a fixed revision of the guide. Review the source pin and prerequisites before running a command.
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/44300c59aabe28e752d233bbdb51ad5a023383ea/assets/docs/maintenance-lifecycle-mobile.png">
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/44300c59aabe28e752d233bbdb51ad5a023383ea/assets/docs/maintenance-lifecycle.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/44300c59aabe28e752d233bbdb51ad5a023383ea/assets/docs/maintenance-lifecycle.gif" alt="Choose a shell, verify the revision, install or update the Linux desktop, and back up before removal." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/maintenance-lifecycle-mobile.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/maintenance-lifecycle.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/maintenance-lifecycle.gif" alt="Choose a shell, verify the revision, install or update the Linux desktop, and back up before removal." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/44300c59aabe28e752d233bbdb51ad5a023383ea/assets/docs/maintenance-lifecycle.png) and [narrow still](https://raw.githubusercontent.com/bartytime4life/MEGALODON/44300c59aabe28e752d233bbdb51ad5a023383ea/assets/docs/maintenance-lifecycle-mobile.png). One 4.8-second play, then a still. This is a source diagram, not a product capture or an executed update.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/maintenance-lifecycle.png) and [narrow still](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/maintenance-lifecycle-mobile.png). One 4.8-second play, then a still. This is a source diagram, not a product capture or an executed update.
 
 To explore a recording, open **Live network → Inspect packets**. Read **Evidence quality**, follow a matching finding, and use **Return to saved packet** to pick up where you left off. [Investigation walkthrough](investigation-journeys.md).
 
@@ -148,11 +148,11 @@ is from PR #654 / `424d957` /
 ## Understand the system
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/44300c59aabe28e752d233bbdb51ad5a023383ea/assets/docs/evidence-flow.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/44300c59aabe28e752d233bbdb51ad5a023383ea/assets/docs/evidence-flow.gif" alt="Explanatory flow from bounded metadata through fixed heuristics and private SQLite evidence to the local inspector and reports." width="1200">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/evidence-flow.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/evidence-flow.gif" alt="Explanatory flow from bounded metadata through fixed heuristics and private SQLite evidence to the local inspector and reports." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/44300c59aabe28e752d233bbdb51ad5a023383ea/assets/docs/evidence-flow.png). Brief motion repeats twice and stops; all labels remain visible.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/evidence-flow.png). Brief motion repeats twice and stops; all labels remain visible.
 
 The three core heuristics identify SYN bursts, distinct-port patterns and long
 DNS/UDP query-length metadata. They produce evidence for review, not malware

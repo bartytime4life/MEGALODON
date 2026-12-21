@@ -14,7 +14,7 @@ Start with the question you need to answer. [Did traffic change?](layered-activi
 
 **[December 17 field guide](current-state.md#december-17-source-and-mac-evaluation)** · [Inspect a finding](findings-review.md#intrusion-detection) · [Check the installed desktop](workstation-validation.md) · [Trace a guide answer](current-state.md#where-the-answer-came-from) · [Compare process modes](current-state.md#check-the-process-mode)
 
-![MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation.](../assets/docs/field-guide-cover.png)
+![MEGALODON local defense field guide. Follow a finding back to its source.](../assets/docs/field-guide-cover.png)
 
 **GitHub setup commands** · [Linux desktop](../README.md#linux-bash) · [Mac evaluation](../README.md#macos-terminal) · [Windows evaluation](../README.md#windows-powershell)
 
