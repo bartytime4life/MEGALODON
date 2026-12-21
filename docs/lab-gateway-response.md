@@ -94,6 +94,13 @@ or executed by this change.
 
 ## Finite acceptance sequence
 
+The [component withdrawal paper exercise](../contracts/lab-component-review/v1/README.md)
+compares two bounded, fictional dependency plans and prior mock-record bindings.
+It makes same-name digest changes, withdrawn support and unknown evidence
+visible for discussion. It follows no reference and grants no action or record
+reuse authority. This prepares the written component review; it cannot satisfy
+predecessor, native isolation, authenticated operator or owner acceptance gates.
+
 The [finite offline traffic corpus](../contracts/lab-traffic/v1/README.md)
 prepares a header-only TCP control, controlled SYN fanout and known omission/
 truncation views with digest-bound packet ledgers. Its check/generation tools
