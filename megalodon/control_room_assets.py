@@ -224,16 +224,8 @@ ROOM_CSS = r"""
 .room-home summary { min-height:44px; padding:.8rem 0; cursor:pointer; }
 #setup-title { scroll-margin-top:2.25rem; }
 .tool-management-launch { display:grid; gap:8px; margin:12px 0 16px; padding:12px; border-left:3px solid #8cdfce; background:#0a1f27; }
-.room-report-flow { display:grid; gap:1rem; max-width:900px; }
-.room-report-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; margin:0; padding:0; list-style:none; counter-reset:none; }
-.room-report-steps li { display:grid; gap:.4rem; border:1px solid #335064; border-radius:10px; padding:.85rem; background:#0e2330; }
-.room-report-steps span { color:#bfd0d9; font-size:.82rem; line-height:1.5; }
-.room-report-actions { display:flex; flex-wrap:wrap; gap:.6rem; }
-.room-report-actions button { min-height:44px; font:inherit; border:1px solid #426173; border-radius:7px; padding:.65rem .8rem; color:#e9f5f9; background:#112b38; cursor:pointer; }
-.room-report-actions button:disabled { cursor:not-allowed; opacity:.58; }
-.room-report-preview { max-height:48vh; overflow:auto; margin:0; padding:1rem; border:1px solid #335064; border-radius:10px; background:#071923; color:#dcebf0; white-space:pre-wrap; overflow-wrap:anywhere; font-size:.78rem; line-height:1.5; }
-:is(.room-range,.room-actions,.room-visual,.room-table,.room-report-actions) :focus-visible,.room-report-preview:focus-visible,.room-back:focus-visible { outline:3px solid #a6f4df; outline-offset:3px; }
-@media(max-width:760px) { .section-nav { grid-template-columns:repeat(4,minmax(0,1fr)); } .room-report-steps { grid-template-columns:1fr; } .room-grid { grid-template-columns:1fr; } .room-status-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .room-status-headline { max-width:none; } .room-range label { flex:1 1 140px; } .room-range select,.room-range input { max-width:100%; min-width:0; } }
+:is(.room-range,.room-actions,.room-visual,.room-table) :focus-visible,.room-back:focus-visible { outline:3px solid #a6f4df; outline-offset:3px; }
+@media(max-width:760px) { .section-nav { grid-template-columns:repeat(4,minmax(0,1fr)); } .room-grid { grid-template-columns:1fr; } .room-status-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .room-status-headline { max-width:none; } .room-range label { flex:1 1 140px; } .room-range select,.room-range input { max-width:100%; min-width:0; } }
 @media(max-width:440px) { .room-visual-head { display:grid; } .room-visual-state { max-width:100%; justify-self:start; } .room-direction-unknown { grid-template-columns:1fr; } }
 @media(max-width:560px) { .room-status-grid { gap:.35rem; } .room-status-headline,.room-status-grid > div { padding:.5rem; } .room-status-headline span,.room-status-grid span { font-size:.68rem; } .room-status-headline strong,.room-status-grid strong { font-size:.78rem; } .room-range { gap:.4rem; } .room-range button { flex:1 1 130px; font-size:.82rem; } .room-notice { font-size:.78rem; } }
 @media(max-height:500px) { .shell { padding-top:4px; } .topbar { display:none; } .room-chrome { max-height:25vh; } .workspace-scroll { min-height:44px; } }

@@ -722,30 +722,15 @@ DASHBOARD_CSS += r"""
 .next-actions a:hover, .next-actions button:hover { border-color: rgba(81, 230, 207, .38); background: rgba(81, 230, 207, .08); }
 .next-actions strong { font-size: .8rem; }
 .next-actions span { color: var(--muted); font-size: .7rem; line-height: 1.35; }
-.report-studio { margin: 0 0 12px; }
-.report-studio:not([open]) { display: none; }
-.report-studio > summary, .triage-tools > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 58px; padding: 12px 16px; cursor: pointer; list-style: none; }
-.report-studio > summary::-webkit-details-marker, .triage-tools > summary::-webkit-details-marker { display: none; }
-.report-studio > summary span:first-child, .triage-tools > summary span:first-child { display: grid; gap: 3px; }
-.report-studio > summary strong, .triage-tools > summary strong { font-size: .82rem; }
-.report-studio > summary small, .triage-tools > summary small { color: var(--muted); font-size: .7rem; line-height: 1.35; }
+.triage-tools > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 58px; padding: 12px 16px; cursor: pointer; list-style: none; }
+.triage-tools > summary::-webkit-details-marker { display: none; }
+.triage-tools > summary span:first-child { display: grid; gap: 3px; }
+.triage-tools > summary strong { font-size: .82rem; }
+.triage-tools > summary small { color: var(--muted); font-size: .7rem; line-height: 1.35; }
 .summary-action { color: var(--aqua); font-size: .7rem; font-weight: 800; white-space: nowrap; }
-.report-studio[open] > summary { border-bottom: 1px solid var(--line); }
-.report-layout { display: grid; grid-template-columns: minmax(280px, .72fr) minmax(0, 1.28fr); }
-.report-controls { display: grid; gap: 12px; align-content: start; padding: 18px 22px 22px; border-right: 1px solid var(--line); }
-.report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.report-feedback { margin: 0; color: var(--muted); font-size: .72rem; line-height: 1.45; }
-.report-preview { min-height: 230px; padding: 20px 22px; background: rgba(3, 13, 19, .3); }
-.report-preview h3 { margin: 0; font-size: 1.1rem; }
-.report-preview p, .report-preview li { color: var(--muted); font-size: .78rem; line-height: 1.55; }
-.report-preview dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.report-preview dl div { padding: 9px; border: 1px solid var(--line); border-radius: 9px; }
-.report-preview dt { color: var(--muted); font-size: .62rem; font-weight: 800; text-transform: uppercase; }
-.report-preview dd { margin: 4px 0 0; font-size: .8rem; font-weight: 800; overflow-wrap: anywhere; }
 @media (max-width: 880px) {
-  .command-overview, .traffic-layout, .report-layout { grid-template-columns: 1fr; }
+  .command-overview, .traffic-layout { grid-template-columns: 1fr; }
   .traffic-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
-  .report-controls { padding-left: 18px; border-right: 0; border-bottom: 1px solid var(--line); }
 }
 @media (max-width: 560px) {
   .hero { margin-bottom: 14px; }
@@ -756,22 +741,18 @@ DASHBOARD_CSS += r"""
   .traffic-chart { height: 96px; }
   .traffic-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .protocol-mix, .traffic-boundary { padding-right: 14px; padding-left: 14px; }
-  .setup-status-grid, .report-preview dl { grid-template-columns: 1fr; }
+  .setup-status-grid { grid-template-columns: 1fr; }
   .next-actions { grid-template-columns: 1fr; }
   .next-actions a, .next-actions button { min-height: 60px; }
   .metric { min-height: 72px; padding: 10px 11px; }
   .tool-status-row { grid-template-columns: 1fr; }
   .tool-status-badges { justify-content: flex-start; }
-  .report-controls, .report-preview { padding: 16px 14px; }
 }
 @media print {
   body { height: auto; overflow: visible; background: white; color: black; }
-  body::before, .topbar, .section-nav, .hero, .traffic-panel, .section-intro, .trust-strip, .metrics, .triage-panel, .next-actions, .report-studio > summary,
-  #workspace-analysis, #workspace-interfaces, .report-studio .panel-head, .report-controls { display: none !important; }
-  .shell, .workspace-scroll, .workspace-view, .report-studio { display: block !important; width: 100%; height: auto; overflow: visible; margin: 0; padding: 0; border: 0; box-shadow: none; }
-  .report-layout { display: block; }
-  .report-preview { color: black; background: white; }
-  .report-preview p, .report-preview li, .report-preview dt { color: #333; }
+  body::before, .topbar, .section-nav, .hero, .traffic-panel, .section-intro, .trust-strip, .metrics, .triage-panel, .next-actions,
+  #workspace-analysis, #workspace-interfaces { display: none !important; }
+  .shell, .workspace-scroll, .workspace-view { display: block !important; width: 100%; height: auto; overflow: visible; margin: 0; padding: 0; border: 0; box-shadow: none; }
 }
 """
 
