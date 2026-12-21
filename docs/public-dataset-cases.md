@@ -89,18 +89,63 @@ read, plain or gzip-compressed; the receipt records the SHA-256 of the file as s
 * A line over 64 KiB is refused with `LOG_LINE_TOO_LONG`, a damaged gzip file with
   `LOG_UNREADABLE`; malformed records are counted in the corpus limitations.
 
-### Example: TQH-C2
+### Declared stand-ins and per-flow labels
 
-[TQH-C2](https://doi.org/10.5281/zenodo.21523144) (Jeon and Park, v1.2.0, CC BY 4.0) runs
-four C2 profiles at sleeps of 30, 300, 1,800 and 3,600 seconds with 0, 30 and 70 percent
-jitter, 48 cells with benign background traffic, and ships Zeek logs and per-flow labels.
-Write one window per cell for the implant host (positive for BEACONING and BEACON_COMB)
-and one per background host (negative), taking hosts and times from the dataset's README
-and labels, never from what a rule found. Keep the download and the corpus outside this
-repository.
+Two optional plan fields serve labs whose addresses or labels do not fit window and host:
 
-On a synthetic grid of the same shape (6 hours a cell at 30, 300 and 1,800 seconds, one
-browsing host per cell; a two-hour version is in `tests/test_public_zeek_case.py`) with default settings, BEACON_COMB found the 0 and 30
-percent cells at 30, 300 and 1,800 seconds and BEACONING only the 0 percent ones (its
-default `beacon_jitter_percent` is 10). Neither found a 70 percent cell, and neither fired
-on a browsing host. That is a synthetic result; the real cells are the test.
+* `address_map` (both tools): `{"original": "stand-in"}`, one address for another or a
+  network for another of the same size (each host keeps its offset), at most 64 entries, no
+  overlaps or chains. The beacon, lateral and upload rules judge each end as internal
+  (RFC 1918 and similar) or public, and testbeds rarely number hosts that way: a C2 server
+  on a private address, or a lab network on public space. Windows and hosts match the
+  original addresses; every replacement is written into the corpus limitations.
+* `flow_labels` (Zeek tool only, per window): keep only records whose `uid` the dataset's
+  own label file, given with `--flow-labels LABELS_JSONL` (JSON lines with `uid` and
+  `label`), labels with one of these. A flow labelled twice differently is refused with
+  `FLOW_LABEL_CONFLICT`; the label file's SHA-256 goes into the limitations.
+
+### TQH-C2 results (21 Dec 2026)
+
+[TQH-C2](https://doi.org/10.5281/zenodo.21523144) (Jeon, D. and Park, D., v1.2.0, CC BY
+4.0) runs a fleet of 15 to 40 victim agents beaconing to a C2 server in 36 cells: profiles
+A (Sliver, TLS), B (Merlin, QUIC) and C (Mythic, HTTP) by sleeps of 30, 300, 1,800 and
+3,600 s by jitter of 0, 30 and 70 percent, with benign browsing beside it.
+`tools/tqh_c2_plans.py LABELS_DIR PLANS_DIR` writes one plan per cell from the extracted
+`TQH-C2_labels_v110.zip` (SHA-256 `9a76cf80...ef58`): a `cell` window (every flow,
+positive) and a `benign` window (flows the authors labelled `benign` or
+`benign_external`, negative). The C2 server gets a public stand-in, and testbed C's
+172.40.0.0/24 network, which is not private space, is shown as 10.40.0.0/24.
+
+Scored at main 2d987ae8 with default settings, one case per window (36 positive, 36
+negative). The data and corpora stay outside this repository.
+
+| Rule | Cells fired (positive) | Benign windows fired | Misses |
+|---|---|---|---|
+| BEACON_COMB | 25 of 36 (23 on the C2 server itself) | 6 of 36 | all 12 B cells; C at 30 s with 70 % |
+| BEACONING | 12 of 36 | 0 of 36 | every 3,600 s cell, every B cell, most jittered cells |
+
+Per profile, BEACON_COMB found the C2 server in all 12 A cells, including 70 percent
+jitter (13 to 40 of the victims each), and in 11 of 12 C cells. At 70 percent jitter in C
+it found only 1 or 2 of the 30 to 40 victims. BEACONING fired in every 0 percent cell
+below 3,600 s in A and C, in A at 300 and 1,800 s with 30 and 70 percent, and in C at 30
+and 300 s with 30 percent. Its default
+`beacon_jitter_percent` is 10 and `beacon_max_interval_seconds` is 3,600, so the 3,600 s
+cells fall at or past its edge.
+
+What it shows:
+
+* **Long-lived sessions hide the rhythm.** Merlin over QUIC (B) holds one connection per
+  victim for the whole cell, so the conn.log has about two starts per victim and neither
+  rule has a rhythm to fit. The two B cells counted as positive fired on benign traffic,
+  not on the C2 server. Catching that needs request timing inside a session, which a
+  conn.log does not carry.
+* **The comb's false fits are scheduled benign browsing.** The 6 benign windows that fired
+  are 7 findings in all, each 9 to 11 visits from one victim to one public site (CDN,
+  Wikimedia and Microsoft addresses) that the benign generator happens to repeat. Each
+  window has hundreds of such pairs.
+* **Internal means RFC 1918 and similar.** Testbed C's lab network is 172.40.0.0/24. That
+  is public space, so without the stand-in no rule treats its hosts as internal. An owner
+  whose LAN uses such space would get the same silence; MEGALODON has no setting to name
+  internal networks yet.
+
+These are counts over 72 cases from one lab, not a rate for any other network.

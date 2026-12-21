@@ -48,6 +48,9 @@ MAX_PLAN_BYTES = 256 * 1024
 MAX_HOST_NETS = 64
 CHUNK = 1024 * 1024
 _ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+_FLOW_LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,63}")
+MAX_FLOW_LABELS = 16
+MAX_ADDRESS_MAP = 64
 FORMATS = {b"\xd4\xc3\xb2\xa1": ("<", 1_000_000), b"\xa1\xb2\xc3\xd4": (">", 1_000_000),
            b"\x4d\x3c\xb2\xa1": ("<", 1_000_000_000), b"\xa1\xb2\x3c\x4d": (">", 1_000_000_000)}
 
@@ -95,7 +98,7 @@ def load_plan(data: bytes, rules: tuple[str, ...] = LABELLED_RULES) -> dict:
     except ValueError:
         _fail("INVALID_PLAN")
     keys = {"schema", "corpus_id", "source", "population", "labelling_rules", "labeller", "windows"}
-    if type(raw) is not dict or not keys <= raw.keys() or not raw.keys() <= keys | {"limitations", "detector_profile", "threat_profile"}:
+    if type(raw) is not dict or not keys <= raw.keys() or not raw.keys() <= keys | {"limitations", "detector_profile", "threat_profile", "address_map"}:
         _fail("INVALID_PLAN")
     if raw["schema"] != PLAN_SCHEMA:
         _fail("UNSUPPORTED_PLAN_SCHEMA")
@@ -109,7 +112,7 @@ def load_plan(data: bytes, rules: tuple[str, ...] = LABELLED_RULES) -> dict:
     seen, parsed = set(), []
     for item in windows:
         if type(item) is not dict or not {"id", "start", "end", "labels"} <= item.keys() \
-                or not item.keys() <= {"id", "start", "end", "labels", "hosts", "note"}:
+                or not item.keys() <= {"id", "start", "end", "labels", "hosts", "note", "flow_labels"}:
             _fail("INVALID_WINDOW")
         if type(item["id"]) is not str or not _ID.fullmatch(item["id"]) or item["id"] in seen:
             _fail("INVALID_WINDOW_ID")
@@ -131,9 +134,54 @@ def load_plan(data: bytes, rules: tuple[str, ...] = LABELLED_RULES) -> dict:
         note = item.get("note", "")
         if type(note) is not str or len(note) > 1000:
             _fail("INVALID_WINDOW")
+        flow_labels = item.get("flow_labels")
+        if flow_labels is not None and (type(flow_labels) is not list or not 1 <= len(flow_labels) <= MAX_FLOW_LABELS
+                                        or any(type(x) is not str or not _FLOW_LABEL.fullmatch(x) for x in flow_labels)):
+            _fail("INVALID_FLOW_LABELS")
         parsed.append({"id": item["id"], "start": start, "end": end, "labels": dict(labels), "nets": nets,
-                       "hosts": list(hosts), "note": note})
-    return {**raw, "windows": parsed}
+                       "hosts": list(hosts), "note": note,
+                       **({"flow_labels": frozenset(flow_labels)} if flow_labels is not None else {})})
+    return {**raw, "windows": parsed, "address_map": _address_map(raw.get("address_map", {}))}
+
+
+def _address_map(value) -> list[tuple]:
+    """Declared address stand-ins, such as a lab's private C2 server shown as a public address.
+
+    The beacon, lateral and upload rules judge traffic by whether each end is internal (RFC 1918 and similar) or
+    public, and testbeds often number their hosts otherwise: a C2 server on a private address, or victims on a
+    range such as 172.40.0.0/24 that is not private space. A plan may name stand-ins, one address for another or a
+    network for another of the same size (each host keeps its offset); every one is written into the corpus
+    limitations."""
+    if type(value) is not dict or len(value) > MAX_ADDRESS_MAP:
+        _fail("INVALID_ADDRESS_MAP")
+    result = []
+    for old, new in value.items():
+        try:
+            old_net, new_net = ipaddress.ip_network(old, strict=True), ipaddress.ip_network(new, strict=True)
+        except (TypeError, ValueError):
+            _fail("INVALID_ADDRESS_MAP")
+        if old_net == new_net or old_net.version != new_net.version or old_net.prefixlen != new_net.prefixlen:
+            _fail("INVALID_ADDRESS_MAP")
+        result.append((old_net, new_net))
+    nets = [net for pair in result for net in pair]
+    if any(a.overlaps(b) for i, a in enumerate(nets) for b in nets[i + 1:]):
+        _fail("INVALID_ADDRESS_MAP")  # one address, one name: no overlapping sources, targets or chains
+    return result
+
+
+def _mapped(address: str, address_map: list[tuple]) -> str:
+    ip = ipaddress.ip_address(address)
+    for old, new in address_map:
+        if ip.version == old.version and ip in old:
+            return str(new.network_address + (int(ip) - int(old.network_address)))
+    return address
+
+
+def remap(row: dict, address_map: list[tuple]) -> dict:
+    if address_map:
+        row["src_ip"] = _mapped(row["src_ip"], address_map)
+        row["dst_ip"] = _mapped(row["dst_ip"], address_map)
+    return row
 
 
 def _records(handle, digest):
@@ -173,6 +221,8 @@ def _in(nets, address: str) -> bool:
 
 def cut(plan: dict, handle) -> tuple[dict, list[dict]]:
     """Read the capture once; return its digest and counts, and one case per window."""
+    if any("flow_labels" in w for w in plan["windows"]):
+        _fail("FLOW_LABELS_UNSUPPORTED")  # a packet has no flow id to look a label up by
     digest = hashlib.sha256()
     interface = plan["corpus_id"][:64]
     cases = [{"window": w, "rows": [], "last": None, "clamped": 0} for w in plan["windows"]]
@@ -192,7 +242,7 @@ def cut(plan: dict, handle) -> tuple[dict, list[dict]]:
             if w["nets"] and not (_in(w["nets"], row["src_ip"]) or _in(w["nets"], row["dst_ip"])):
                 continue
             placed = True
-            copy = dict(row)
+            copy = remap(dict(row), plan["address_map"])  # hosts above match the addresses as captured
             if case["last"] is not None and at < case["last"]:
                 case["clamped"] += 1  # the detector refuses time running backwards; the live adapter clamps too
                 copy["observed_at"] = lab_capture_case._ts(case["last"])
@@ -230,8 +280,11 @@ def build_corpus(plan: dict, capture: dict, cases: list[dict], plan_sha256: str,
         f"{capture['not_ipv4']} of {capture['packets']} packets were not IPv4 and were skipped."
         if unit == "packets" else
         f"Cut from one Zeek conn.log (sha256 {capture['sha256']}) by label plan sha256 {plan_sha256}.")
+    mapped = plan.get("address_map") or []
     limitations = list(plan.get("limitations", [])) + [
         source_line,
+        *([("Addresses replaced by declared stand-ins (hosts and windows match the original addresses): "
+            + ", ".join(f"{old} -> {new}" for old, new in mapped))[:2000]] if mapped else []),
         "Labels are the dataset authors', applied by time window and host; they inherit that dataset's errors.",
     ]
     manifest = {

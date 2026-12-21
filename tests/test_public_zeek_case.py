@@ -158,3 +158,69 @@ def test_threat_profile_in_the_plan_reaches_the_receipt(tmp_path):
     assert manifest["threat_profile"] == {"beacon_jitter_percent": 25}
     receipt = build_receipt(source_commit="a" * 40, source_tree="b" * 40, corpus=tmp_path / "corpus")
     assert receipt["effective_threat_settings"]["beacon_jitter_percent"] == 25
+
+
+def test_address_map_moves_hosts_and_networks_and_is_named_in_the_corpus(tmp_path):
+    rows = [(T0.timestamp() + 60 * i, "172.40.0.50", "192.168.1.99", 80) for i in range(12)]
+    windows = [{"id": "c2", "start": T0.isoformat(), "end": (T0 + timedelta(hours=1)).isoformat(),
+                "hosts": ["172.40.0.0/24"], "labels": {"BEACON_COMB": "positive"}}]
+    plan = _plan(windows, address_map={"172.40.0.0/24": "10.40.0.0/24", "192.168.1.99/32": "8.8.250.7/32"})
+    assert _run(tmp_path, plan, _tsv(rows)) == 0
+    first = json.loads((tmp_path / "corpus" / "c2.jsonl").read_text().splitlines()[0])
+    assert (first["src_ip"], first["dst_ip"]) == ("10.40.0.50", "8.8.250.7")  # hosts matched the original addresses
+    manifest = json.loads((tmp_path / "corpus" / "manifest.json").read_text())
+    assert any("172.40.0.0/24 -> 10.40.0.0/24" in line and "192.168.1.99/32 -> 8.8.250.7/32" in line
+               for line in manifest["limitations"])
+    receipt = build_receipt(source_commit="a" * 40, source_tree="b" * 40, corpus=tmp_path / "corpus")
+    assert receipt["results"]["cases"][0]["findings"]["BEACON_COMB"] == 1
+
+
+@pytest.mark.parametrize("address_map", [
+    {"10.0.0.0/24": "10.0.0.0/24"},                       # no change
+    {"10.0.0.0/24": "10.1.0.0/16"},                       # different size
+    {"10.0.0.5": "2001:db8::5"},                          # different family
+    {"10.0.0.0/24": "10.1.0.0/24", "10.0.0.7/32": "8.8.8.7/32"},   # overlapping sources
+    {"10.0.0.0/24": "10.1.0.0/24", "10.1.0.0/24": "10.2.0.0/24"},  # a chain
+    {"10.0.0.1/24": "10.1.0.0/24"},                       # host bits set
+    ["10.0.0.1", "8.8.8.7"],
+])
+def test_bad_address_maps_are_refused(address_map):
+    _rows, windows = _grid()
+    with pytest.raises(public_pcap_case.PublicCaseError, match="INVALID_ADDRESS_MAP"):
+        public_pcap_case.load_plan(_plan(windows, address_map=address_map))
+
+
+def _labels(rows, label_of):
+    return "".join(json.dumps({"uid": f"C{i}", "label": label_of(src)}) + "\n"
+                   for i, (_at, src, _dst, _port) in enumerate(rows)).encode()
+
+
+def test_flow_labels_select_the_authors_benign_flows(tmp_path):
+    rows, windows = _grid()
+    cell = {"start": windows[0]["start"], "end": windows[0]["end"], "hosts": ["10.0.0.0/24"]}
+    plan = _plan([{"id": "cell", **cell, "labels": {"BEACON_COMB": "positive"}},
+                  {"id": "benign", **cell, "labels": {"BEACON_COMB": "negative"}, "flow_labels": ["benign"]}])
+    labels = _labels(rows, lambda src: "malicious_c2" if src.endswith(".20") else "benign")
+    (tmp_path / "labeled.jsonl").write_bytes(labels)
+    (tmp_path / "plan.json").write_bytes(plan)
+    (tmp_path / "conn.log").write_bytes(_tsv(rows))
+    assert public_zeek_case.main([str(tmp_path / "plan.json"), str(tmp_path / "conn.log"), str(tmp_path / "corpus"),
+                                  "--flow-labels", str(tmp_path / "labeled.jsonl")]) == 0
+    kept = (tmp_path / "corpus" / "benign.jsonl").read_text()
+    assert "10.0.0.20" not in kept and "10.0.0.30" in kept
+    manifest = json.loads((tmp_path / "corpus" / "manifest.json").read_text())
+    assert any(hashlib.sha256(labels).hexdigest() in line for line in manifest["limitations"])
+    receipt = build_receipt(source_commit="a" * 40, source_tree="b" * 40, corpus=tmp_path / "corpus")
+    assert receipt["results"]["rules"]["BEACON_COMB"]["matrix"] == {
+        "true_positive": 1, "false_positive": 0, "false_negative": 0, "true_negative": 1}
+
+
+def test_flow_label_windows_need_a_label_file_and_one_label_per_flow():
+    rows, windows = _grid()
+    plan = public_pcap_case.load_plan(_plan([{**windows[0], "flow_labels": ["benign"]}]), public_zeek_case.FLOW_RULES)
+    with pytest.raises(public_pcap_case.PublicCaseError, match="FLOW_LABELS_REQUIRED"):
+        public_zeek_case.cut(plan, io.BytesIO(_tsv(rows)))
+    with pytest.raises(public_pcap_case.PublicCaseError, match="FLOW_LABEL_CONFLICT"):
+        public_zeek_case.read_flow_labels(io.BytesIO(b'{"uid":"C1","label":"benign"}\n{"uid":"C1","label":"x"}\n'))
+    with pytest.raises(public_pcap_case.PublicCaseError, match="FLOW_LABELS_UNSUPPORTED"):
+        public_pcap_case.cut(plan, io.BytesIO(b""))

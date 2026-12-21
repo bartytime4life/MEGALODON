@@ -42,7 +42,7 @@ import zlib
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lab_capture_case  # noqa: E402
 import public_pcap_case  # noqa: E402
-from public_pcap_case import PublicCaseError, _fail, _in, build_corpus, load_plan, write_corpus  # noqa: E402
+from public_pcap_case import PublicCaseError, _fail, _in, build_corpus, load_plan, remap, write_corpus  # noqa: E402
 
 from megalodon.accuracy_receipt import MAX_CASE_ROWS  # noqa: E402
 
@@ -50,6 +50,7 @@ from megalodon.accuracy_receipt import MAX_CASE_ROWS  # noqa: E402
 FLOW_RULES = ("BEACONING", "BEACON_COMB", "LATERAL_NEW_EDGE")
 MAX_LINE_BYTES = 64 * 1024
 MAX_LOG_LINES = 50_000_000
+MAX_FLOW_LABEL_ROWS = 5_000_000
 PROTOCOLS = {"tcp": "TCP", "udp": "UDP"}
 _FLOW_NOTE = ("Each Zeek connection record is one connection-start row at its ts (TCP without flags, or UDP), "
               "with no byte count; only connection-start rules are labelled.")
@@ -119,12 +120,32 @@ def _records(lines):
                     yield None
                     continue
             yield {
-                "ts": item["ts"], "proto": item.get("proto", ""),
+                "uid": item.get("uid"), "ts": item["ts"], "proto": item.get("proto", ""),
                 "src": item["id.orig_h"], "sport": item["id.orig_p"],
                 "dst": item["id.resp_h"], "dport": item["id.resp_p"],
             }
         except (KeyError, ValueError, PublicCaseError):
             yield None
+
+
+def read_flow_labels(handle) -> tuple[dict[str, str], str]:
+    """The dataset's own per-flow labels: JSON lines with `uid` and `label` (other fields are ignored)."""
+    digest = hashlib.sha256()
+    labels: dict[str, str] = {}
+    for line in _lines(handle, digest):
+        if not line.strip():
+            continue
+        try:
+            item = json.loads(line, parse_constant=lambda _v: _fail("FLOW_LABELS_INVALID"))
+        except ValueError:
+            _fail("FLOW_LABELS_INVALID")
+        if type(item) is not dict or type(item.get("uid")) is not str or type(item.get("label")) is not str:
+            _fail("FLOW_LABELS_INVALID")
+        if labels.setdefault(item["uid"], item["label"]) != item["label"]:
+            _fail("FLOW_LABEL_CONFLICT")  # one flow, two labels: refuse rather than pick one
+        if len(labels) > MAX_FLOW_LABEL_ROWS:
+            _fail("FLOW_LABELS_TOO_LARGE")
+    return labels, digest.hexdigest()
 
 
 def _time(value) -> datetime:
@@ -164,12 +185,16 @@ def _row(record: dict, interface: str):
     }
 
 
-def cut(plan: dict, handle) -> tuple[dict, list[dict]]:
-    """Read the log once; return its digest and counts, and one case per window, each in time order."""
+def cut(plan: dict, handle, flow_labels: dict[str, str] | None = None) -> tuple[dict, list[dict]]:
+    """Read the log once; return its digest and counts, and one case per window, each in time order.
+
+    A window with `flow_labels` keeps only records whose `uid` the dataset's label file gives one of those labels."""
+    if flow_labels is None and any("flow_labels" in w for w in plan["windows"]):
+        _fail("FLOW_LABELS_REQUIRED")
     digest = hashlib.sha256()
     interface = plan["corpus_id"][:64]
     cases = [{"window": w, "rows": [], "clamped": 0} for w in plan["windows"]]
-    counts = {"records": 0, "malformed": 0, "no_ports": 0, "in_no_window": 0}
+    counts = {"records": 0, "malformed": 0, "no_ports": 0, "in_no_window": 0, "unlabelled": 0}
     for record in _records(_lines(handle, digest)):
         counts["records"] += 1
         try:
@@ -182,6 +207,9 @@ def cut(plan: dict, handle) -> tuple[dict, list[dict]]:
         if row is None:
             counts["no_ports"] += 1
             continue
+        flow_label = None if flow_labels is None else flow_labels.get(str(record["uid"]))
+        if flow_labels is not None and flow_label is None:
+            counts["unlabelled"] += 1
         placed = False
         for case in cases:
             w = case["window"]
@@ -189,8 +217,10 @@ def cut(plan: dict, handle) -> tuple[dict, list[dict]]:
                 continue
             if w["nets"] and not (_in(w["nets"], row["src_ip"]) or _in(w["nets"], row["dst_ip"])):
                 continue
+            if "flow_labels" in w and flow_label not in w["flow_labels"]:
+                continue
             placed = True
-            case["rows"].append((at, len(case["rows"]), row))
+            case["rows"].append((at, len(case["rows"]), remap(dict(row), plan["address_map"])))
             if len(case["rows"]) > MAX_CASE_ROWS:
                 _fail(f"WINDOW_TOO_LARGE:{w['id']}")  # narrow the window or its hosts
         if not placed:
@@ -205,15 +235,24 @@ def main(argv=None) -> int:
     parser.add_argument("label_plan")
     parser.add_argument("conn_log")
     parser.add_argument("corpus_dir")
+    parser.add_argument("--flow-labels", metavar="LABELS_JSONL",
+                        help="the dataset's per-flow labels (uid, label), for windows that select by flow label")
     args = parser.parse_args(argv)
     try:
         plan_bytes = Path(args.label_plan).read_bytes()
         plan = load_plan(plan_bytes, FLOW_RULES)
+        flow_labels, labels_sha256 = None, None
+        if args.flow_labels:
+            with open(args.flow_labels, "rb") as handle:
+                flow_labels, labels_sha256 = read_flow_labels(handle)
         with open(args.conn_log, "rb") as handle:
-            log, cases = cut(plan, handle)
-        plan = {**plan, "limitations": [*plan.get("limitations", []), _FLOW_NOTE,
-                                        f"{log['malformed']} of {log['records']} log records were malformed and "
-                                        f"{log['no_ports']} had no ports (ICMP and others); both were skipped."]}
+            log, cases = cut(plan, handle, flow_labels)
+        extra = [_FLOW_NOTE, f"{log['malformed']} of {log['records']} log records were malformed and "
+                             f"{log['no_ports']} had no ports (ICMP and others); both were skipped."]
+        if labels_sha256:
+            extra.append(f"Windows with flow labels kept records by the dataset's per-flow label file "
+                         f"(sha256 {labels_sha256}); {log['unlabelled']} records had no label there.")
+        plan = {**plan, "limitations": [*plan.get("limitations", []), *extra]}
         capture = {"sha256": log["sha256"], "packets": log["records"], "not_ipv4": log["malformed"] + log["no_ports"]}
         manifest, files = build_corpus(plan, capture, cases, hashlib.sha256(plan_bytes).hexdigest(), unit="records")
         write_corpus(Path(args.corpus_dir), files)
@@ -225,7 +264,7 @@ def main(argv=None) -> int:
         return 2
     print(json.dumps({"status": "written", "corpus_id": manifest["corpus_id"], "log_sha256": log["sha256"],
                       "records": log["records"], "malformed": log["malformed"], "no_ports": log["no_ports"],
-                      "in_no_window": log["in_no_window"],
+                      "in_no_window": log["in_no_window"], "unlabelled": log["unlabelled"],
                       "cases": {c["id"]: c["records"] for c in manifest["cases"]}}, sort_keys=True))
     return 0
 
