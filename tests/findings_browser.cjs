@@ -38,6 +38,8 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.match(reason.textContent,/High severity.*No assessment returned/);
   assert.match(text(key),/Critical 2.*High 2.*Unknown 1/);
   assert.deepEqual(chart.children.map(s=>s.style['--count']),['2','2','1']);
+  assert.deepEqual(key.children.map(item=>item.children[1].value),[2,2,1]);
+  assert.ok(key.children.every(item=>item.children[1].max===5));
   assert.deepEqual(key.children.map(item=>item.children[0].textContent),[.4,.4,.2].map(n=>n.toLocaleString(undefined,{style:'percent'})));
   const stableBar=chart.children[0];await poll();
   assert.equal(chart.children[0],stableBar,'identical reads keep the existing graph');

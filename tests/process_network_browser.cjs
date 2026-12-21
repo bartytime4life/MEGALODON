@@ -9,6 +9,14 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
  const panel=render(result),body=text(panel);
  const shares=p=>p.children.filter(c=>c.className==='socket-share').map(row=>row.children[1]);
  const values=['established','listening','other'].map(k=>result.programs.reduce((n,r)=>n+r[k],0));
+ const programs=panel.children.filter(c=>c.tag==='details'&&c.dataset.refreshKey!=='gaps');
+ assert.equal(programs.length,result.programs.length);
+ programs.forEach((item,i)=>{
+   const [label,bar]=item.children[0].children,r=result.programs[i];
+   assert.match(label.textContent,/of shown sockets/);
+   assert.equal(bar.value,r.established+r.listening+r.other);
+   assert.equal(bar.max,values.reduce((a,b)=>a+b));
+ });
  assert.deepEqual(shares(panel).map(bar=>bar.value),values);
  assert.ok(shares(panel).every(bar=>bar.max===values.reduce((a,b)=>a+b)));
  for(const state of [empty,pending,null])assert.equal(shares(render(state)).length,0);

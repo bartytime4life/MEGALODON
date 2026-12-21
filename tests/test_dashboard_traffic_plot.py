@@ -70,6 +70,23 @@ assert.equal(byId('traffic-volume').textContent, '0 B');
 render();
 assert.equal(plot.children.length, 0);
 assert.ok(cursor.disabled);
+function textNode(tag,text='',cls=''){return Object.assign(element(),{tag,textContent:text,className:cls})}
+const formatNumber=String;
+state.ingestionRuns=[];state.config={refresh_seconds:10};
+function compare(bytes){
+  renderTraffic({events:[event(0,bytes),event(1,0)],sampled_events:2,total_bytes:bytes,
+    first_observed_at:null,last_observed_at:null,protocols:[
+      {protocol:'TCP',events:1,bytes},{protocol:'UDP',events:1,bytes:'0'}]});
+  return byId('protocol-mix').children.slice(1);
+}
+const [tcp,udp]=compare('9007199254740993');
+assert.equal(tcp.children[1].children[1].max,2);
+assert.equal(tcp.children[1].children[2].textContent,'50%');
+assert.equal(tcp.children[2].children[2].textContent,'100%');
+assert.equal(udp.children[2].children[2].textContent,'0%');
+assert.equal(compare('0')[0].children[2].children[1].textContent,'No share');
+renderTrafficUnavailable(false);
+assert.equal(byId('protocol-mix').children.length,0);
 """
     start = DASHBOARD_JS.index("function formatBytes(value)")
     functions = DASHBOARD_JS[start:DASHBOARD_JS.index("function hasActiveFilters()", start)]
