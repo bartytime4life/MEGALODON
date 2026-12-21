@@ -215,18 +215,30 @@ class Watchlist:
     def has_flows(self) -> bool:
         return bool(self._flows)
 
-    def match_flow(self, address: str, port: int | None, protocol: str | None) -> tuple[str, str] | None:
-        """The flow: indicator for exactly this address, port and protocol (DNS rides UDP), if one is listed."""
+    def match_flow(self, address: str, port: int | None, protocol: str | None,
+                   tcp_flags=()) -> tuple[str, str] | None:
+        """The flow: indicator for exactly this address, port and protocol, if one is listed. A DNS event rides
+        UDP unless it carries TCP flags (DNS over TCP). On NAT64 an IPv4 flow also matches 64:ff9b::a.b.c.d."""
         if not self._flows or port is None or protocol is None:
             return None
-        kind = {"TCP": "tcp", "UDP": "udp", "DNS": "udp"}.get(protocol.upper())
+        name = protocol.upper()
+        if name == "DNS":
+            kind = "tcp" if tcp_flags else "udp"
+        else:
+            kind = {"TCP": "tcp", "UDP": "udp"}.get(name)
         if kind is None:
             return None
         parsed = ipaddress.ip_address(address)
         if parsed.version == 6 and parsed.ipv4_mapped is not None:
             parsed = parsed.ipv4_mapped
-        label = self._flows.get((str(parsed), int(port), kind))
-        return None if label is None else (f"flow:{parsed},{int(port)},{kind}", label)
+        forms = [parsed]
+        if parsed in NAT64_WELL_KNOWN:
+            forms.append(ipaddress.IPv4Address(int(parsed) & 0xFFFFFFFF))
+        for form in forms:
+            label = self._flows.get((str(form), int(port), kind))
+            if label is not None:
+                return f"flow:{form},{int(port)},{kind}", label
+        return None
 
     @property
     def has_domains(self) -> bool:

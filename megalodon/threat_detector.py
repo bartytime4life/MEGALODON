@@ -794,7 +794,7 @@ class ThreatDetector:
 
     def _flow_ioc(self, event, dst, now, journal, touched):
         """A flow: indicator: this destination address, port and protocol together, as a MISP ip-port object."""
-        hit = self.watchlist.match_flow(dst, event.dst_port, event.protocol)
+        hit = self.watchlist.match_flow(dst, event.dst_port, event.protocol, event.tcp_flags)
         if hit is None:
             return None
         indicator, label = hit

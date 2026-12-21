@@ -128,7 +128,9 @@ def _object_attributes(item):
     by_relation = {}
     for attribute in members:
         if not _deleted(attribute):
-            by_relation.setdefault(attribute.get('object_relation'), []).append(attribute)
+            relation = attribute.get('object_relation')
+            if isinstance(relation, str):
+                by_relation.setdefault(relation, []).append(attribute)
     addresses, ports, protocols = (by_relation.get(r, []) for r in ('ip-dst', 'dst-port', 'protocol'))
     if len(addresses) != 1 or len(ports) != 1 or len(protocols) != 1:
         return members

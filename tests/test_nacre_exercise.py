@@ -6,7 +6,7 @@ after the guidance was retired. See tests/fixtures/nacre-02/README.md.
 """
 import copy
 import csv
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 
@@ -117,3 +117,34 @@ def test_an_ip_port_object_without_one_protocol_stays_an_address():
         item['Attribute'] = [a for a in item['Attribute'] if a.get('object_relation') != 'protocol']
     found, _counts = _indicators(document)
     assert [str(i) for i in found] == ['198.51.100.27/32']
+
+
+def _alerts(watchlist, destination, protocol, port, flags):
+    event = PacketEvent(datetime(2026, 12, 21, 9, 0, tzinfo=timezone.utc), PARTNER, destination, protocol, src_port=50000,
+                        dst_port=port, tcp_flags=flags)
+    return [r for r in ThreatDetector(watchlist=watchlist).analyze(event) if r.rule_id == 'IOC_MATCH']
+
+
+def test_the_flow_still_matches_through_nat64():
+    watchlist = Watchlist([(('flow', '198.51.100.27,8443,tcp'), 'FLOW01')])
+    [hit] = _alerts(watchlist, '64:ff9b::c633:641b', 'TCP', 8443, ('SYN',))
+    assert hit.evidence['indicator'] == 'flow:198.51.100.27,8443,tcp'
+    assert _alerts(watchlist, '64:ff9b::c633:641b', 'TCP', 8444, ('SYN',)) == []
+
+
+def test_dns_over_tcp_is_not_a_udp_flow():
+    udp = Watchlist([(('flow', '198.51.100.27,53,udp'), '')])
+    tcp = Watchlist([(('flow', '198.51.100.27,53,tcp'), '')])
+    assert _alerts(udp, '198.51.100.27', 'DNS', 53, ('PSH', 'ACK')) == []
+    assert len(_alerts(tcp, '198.51.100.27', 'DNS', 53, ('PSH', 'ACK'))) == 1
+    assert len(_alerts(udp, '198.51.100.27', 'DNS', 53, ())) == 1
+
+
+def test_an_unhashable_object_relation_is_skipped_not_fatal():
+    document = _event()
+    for item in document['Event']['Object']:
+        if item['name'] == 'ip-port':
+            item['Attribute'].append(dict(item['Attribute'][0], object_relation=['ip-dst'], uuid='x'))
+            item['Attribute'].append(dict(item['Attribute'][0], object_relation={'a': 1}, uuid='y'))
+    found, _counts = _indicators(document)
+    assert ('flow', '198.51.100.27,8443,tcp') in found
