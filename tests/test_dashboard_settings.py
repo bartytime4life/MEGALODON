@@ -54,11 +54,13 @@ def test_readiness_starts_with_the_platform_check(monkeypatch):
     assert '<div id="setup-check-breakdown" role="group" aria-labelledby="setup-check-breakdown-title" hidden>' in linux
     assert linux.index('id="setup-check"') < linux.index('id="settings-apps-summary"') < linux.index('Software maintenance')
     assert 'href="#setup-category-apps"><span>Optional apps' in linux
+    assert linux.count('href="#process-network-title"') == linux.count('id="process-network-title"') == 1
     assert linux.count('id="ubuntu-update-open"') == linux.count('id="desktop-update-open"') == 1
     assert linux.index('id="desktop-update-open"') < linux.index('id="ubuntu-update-open"')
     assert '"$HOME/.local/bin/megalodon-manage" maintenance update' in linux
     monkeypatch.setattr(dashboard_settings, 'sys', SimpleNamespace(platform='darwin'))
     mac = dashboard_settings.compose_settings(original)
+    assert 'href="#process-network-title"' not in mac
     assert 'ubuntu-update-open' not in mac and 'desktop-update-open' not in mac
     overview = mac.split('id="setup-category-overview"', 1)[1].split('id="setup-category-traffic"', 1)[0]
     visible, hidden = overview.split('<div hidden>', 1)
@@ -68,6 +70,7 @@ def test_readiness_starts_with_the_platform_check(monkeypatch):
 
     monkeypatch.setattr(dashboard_settings, 'sys', SimpleNamespace(platform='win32'))
     windows = dashboard_settings.compose_settings(original)
+    assert 'href="#process-network-title"' not in windows
     visible = windows.split('id="setup-category-overview"', 1)[1].split('<div hidden>', 1)[0]
     assert 'System Health Center' in visible and 'Installation status is unknown' in visible
     assert 'id="setup-check"' not in visible and 'href="#windows-software-title"' in visible

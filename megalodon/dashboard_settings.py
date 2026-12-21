@@ -164,7 +164,10 @@ def compose_settings(html: str) -> str:
                     '<a href="#windows-software-title">Windows downloads →</a>' + update_handoff(sys.platform)
                     + '<div hidden>' + cards + startup + health + '</div>')
     else:
-        overview = health + cards + (UBUNTU_UPDATE if sys.platform == "linux" else "") + update_handoff(sys.platform) + startup
+        programs = ('<p><a href="#process-network-title">Review programs on the network →</a> '
+                    'See socket counts, remote peers and reasons to review each program.</p>'
+                    if sys.platform == 'linux' else '')
+        overview = health + programs + cards + (UBUNTU_UPDATE if sys.platform == "linux" else "") + update_handoff(sys.platform) + startup
     advanced_body = _disclosure('Local sign-in', account) + launch + data + directories + results
     advanced_body += _disclosure('Software reference and publisher guides', software) + advanced
     groups = [
