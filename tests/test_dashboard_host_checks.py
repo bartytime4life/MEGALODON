@@ -14,7 +14,7 @@ from threading import Event, Thread
 
 import pytest
 
-from megalodon.dashboard_refresh import TEXT_NODE_JS
+from megalodon.dashboard_refresh import REVIEW_HELPERS_JS
 from megalodon import host_checks_view, results, security_report
 from megalodon.dashboard import DashboardHandler
 from megalodon.dashboard_assets import DASHBOARD_CSS, DASHBOARD_JS, INDEX_HTML
@@ -165,6 +165,6 @@ def test_panel_renders_projected_reports_and_rejects_forged_payloads(views):
         pytest.skip("Node unavailable")
     pending = dict(schema=host_checks_view.SCHEMA, state="pending", action_authority="none")
     completed = subprocess.run([shutil.which("node"), str(Path(__file__).with_name("host_checks_browser.cjs"))],
-                               input=json.dumps(dict(code=TEXT_NODE_JS + HOST_CHECKS_JS, pending=pending, **views)),
+                               input=json.dumps(dict(code=REVIEW_HELPERS_JS + HOST_CHECKS_JS, pending=pending, **views)),
                                text=True, capture_output=True, timeout=20)
     assert completed.returncode == 0, completed.stderr + completed.stdout
