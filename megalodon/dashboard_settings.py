@@ -2,7 +2,7 @@
 import re
 import sys
 
-from .dashboard_installers import windows_setup
+from .dashboard_installers import WINDOWS_JS, windows_setup
 from .dashboard_operations import _take
 from .dashboard_macos import macos_setup, MACOS_CSS, MACOS_JS
 from .dashboard_router_compatibility import ROUTER_COMPATIBILITY_HTML, ROUTER_COMPATIBILITY_CSS, ROUTER_COMPATIBILITY_JS
@@ -169,7 +169,7 @@ def compose_settings(html: str) -> str:
     elif sys.platform == 'win32':
         app_body = windows_setup() + '<div hidden>' + app_body + '</div>'
         overview = ('<h3>System Health Center</h3><p class="health-scope">Windows · Core evaluation</p>'
-                    '<p>Local software checks are unsupported in this view. Setup → Apps opens publisher pages for optional software. Installation status is unknown.</p>'
+                    '<p>Local software checks are unsupported in this view. Use Setup → Apps for a manual review and a local receipt. Installation status is unknown.</p>'
                     '<a href="#windows-software-title">Windows downloads →</a>' + update_handoff(sys.platform)
                     + '<div hidden>' + cards + startup + health + '</div>')
     else:
@@ -485,4 +485,4 @@ SETTINGS_JS = ROUTER_COMPATIBILITY_JS + r'''
 
 
 SETTINGS_CSS += MACOS_CSS
-SETTINGS_JS += MACOS_JS
+SETTINGS_JS += MACOS_JS + WINDOWS_JS
