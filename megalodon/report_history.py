@@ -188,7 +188,7 @@ def _storage(value, history, interval, size):
     return _panel('Storage history', usage + 'One retained row may summarize many events.', body, 'storage', interval)
 
 
-def _overlap(channels, interval):
+def _overlap(channels, interval, *, complete=True):
     """Each channel contributes at most one presence per interval, regardless of volume."""
     counts = [sum(bool(channels[name][i]) for name in CHANNELS.values()) for i in range(BINS)]
     shared = sum(n >= 2 for n in counts)
@@ -199,6 +199,13 @@ def _overlap(channels, interval):
         window = f'{escape(interval(first))} → {escape(interval(first + longest))}'
         label = 'Longest gap (first tie)' if _run(counts[first + longest:]) == longest else 'Longest gap'
         note = f'{label} · {longest} interval{"s" if longest != 1 else ""} · {window}'
+        if complete and empty < BINS and not counts[-1]:
+            tail = next(i for i, n in enumerate(reversed(counts)) if n)
+            if first + longest == BINS:
+                note += ' · This gap reaches the end of the report.'
+            else:
+                note += f' · No channel returned rows from {escape(interval(BINS - tail))} to the end of the report.'
+            note += ' Check collection and retention for that period.'
     else:
         note = 'At least one channel returned rows in each interval.'
     stats = ((BINS - empty, 'At least one'), (shared, 'Two or more'), (empty, 'No rows'))
@@ -211,17 +218,24 @@ def _overlap(channels, interval):
               'Scale · 0 to 4', interval, scale=len(CHANNELS))
 
 
-def _sensors(history, interval):
-    summary, track = _overlap(history['channels'], interval)
+def _sensors(history, interval, *, complete=True):
+    summary, track = _overlap(history['channels'], interval, complete=complete)
+    half = BINS // 2
+    comparison = (f'Compare intervals with rows in the first and second halves ({half} each). '
+                  f'The second half starts at {escape(interval(half))}. '
+                  if complete else 'Incomplete totals prevent a comparison between halves. ')
     rows = [track]
     for name in CHANNELS.values():
         series = history['channels'][name]
         present = sum(bool(n) for n in series)
         label = f'{present}/48 · longest gap {_run(series)}' if present else '0/48 · no rows'
+        if complete and present:
+            first = sum(bool(n) for n in series[:half])
+            label += f' · First {first}/{half} · Second {present - first}/{half}'
         rows.append(_track(name, series, lambda n: f'{n:,} rows' if n else 'No rows',
                            label, interval, binary=True))
     return _panel('Sensor coverage gaps',
-                  'Each total counts intervals. Bars count distinct channels per interval. Tiles below show which channels returned rows. '
+                  comparison + 'Bars count distinct channels per interval. '
                   'Quiet periods, disabled feeds, and missing evidence can look alike. Alerts alone cannot prove uptime.',
                   ''.join(rows), 'sensors', interval, overview=summary)
 
@@ -285,7 +299,8 @@ def briefing(value, interval, size, epoch, priority_labels):
         f'<section class="rh"><h2>{title}</h2><p class="rh-lead">{lead}</p><dl class="rh-facts">{tiles}</dl>'
         f'<p class="rh-key">Partial coverage · 48 intervals of {duration} each, earliest first. Select a row for values. '
         'A tick marks a measurement, including zero. A dash means no reading.</p>'
-        + _sensors(history, stamp) + _apps(history, stamp, size)
+        + _sensors(history, stamp, complete=value['coverage']['aggregation_complete'] is True)
+        + _apps(history, stamp, size)
         + _storage(value, history, stamp, size) + _ai(value, stamp, index) + '</section>'
     )
 
