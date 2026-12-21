@@ -34,6 +34,18 @@ Each link opens a fixed revision of the guide. Review the source pin and prerequ
 
 > [Findings walkthrough](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection) · [December 16 evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-16-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
+## Compare the right totals
+
+| View | What fills the bar | How to interpret it |
+| --- | --- | --- |
+| Traffic | Protocol share of records and bytes in the newest stored sample | A protocol can dominate volume even with few records. With zero total bytes, byte share is unavailable. |
+| Intrusion Detection | Recorded severity in the filtered Findings page | Check the unreviewed and investigation counts alongside severity. A high label alone cannot establish an intrusion. |
+| Programs on the network | Each program’s share of the socket counts shown | A large share measures socket counts. It says nothing about bandwidth or risk. |
+| INTEL directory | Topic count divided by sources matching search and pin filters | Selecting a topic narrows the cards while retaining the comparison across topics. No matches leaves the percentage undefined. |
+| Retained history | Each group’s share of its own page total, including groups outside the displayed list | Endpoint appearances, flow updates and represented packets use separate totals. Check the partial-page label before comparing periods. |
+
+**Example** · In a synthetic page with 13 packets and two recorded endpoints per packet, one endpoint appears 13 times. Its share is 13 of 26 appearances (50%), even if only the 12 most frequent endpoints fit on screen.
+
 ## Follow a saved packet
 
 ![Traffic and Findings share a qualified saved packet. Return rechecks its identity, and Wireshark desktop opens the capture file.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/44300c59aabe28e752d233bbdb51ad5a023383ea/assets/docs/packet-review-workflow.png)
