@@ -225,3 +225,14 @@ def test_command_asset_route_serves_startup_snapshot(monkeypatch):
     monkeypatch.setattr(dashboard, "local_python_lifecycle", lambda: pytest.fail("Request must not rediscover paths"))
     handler.do_GET()
     send.assert_called_once_with(200, "text/javascript; charset=utf-8", handler.javascript)
+
+
+def test_generic_script_is_lazy_and_shared_across_direct_handlers(monkeypatch):
+    # serve() supplies its own launch-specific bytes. Only bare handlers need this fallback.
+    assert not isinstance(vars(dashboard.DashboardHandler)["javascript"], bytes)
+    script = dashboard.DASHBOARD_JS.encode()
+    monkeypatch.setattr(dashboard, "local_python_lifecycle", lambda: pytest.fail("unexpected discovery"))
+    first = object.__new__(dashboard.DashboardHandler)
+    second = object.__new__(dashboard.DashboardHandler)
+    assert first.javascript == script
+    assert second.javascript is first.javascript is dashboard.DashboardHandler.javascript
