@@ -262,7 +262,7 @@ body::after { content:""; position:fixed; inset:-20%; pointer-events:none; z-ind
 @keyframes polish-rise { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
 
 /* ---- Panels: glass depth and a soft hover edge ---- */
-:is(.panel,.support-apps,.storage-panel,.network-panel,.live-globe,.support-config,.network-setup,.ops-location-setup,.companion-panel,.reports-desk,.analysis-window,.action-plane,.app-service-start,.setup-software,.setup-health,.hud-start,.pc-live,.ops-pulse,.ops-endpoints,.ops-defense) {
+:is(.panel,.support-apps,.storage-panel,.network-panel,.live-globe,.support-config,.network-setup,.ops-location-setup,.companion-panel,.reports-desk,.analysis-window,.action-plane,.app-service-start,.setup-software,.setup-health,.pc-live,.ops-pulse,.ops-endpoints,.ops-defense) {
   transition: border-color .3s, box-shadow .3s; }
 :is(.panel,.storage-panel,.network-panel,.support-config,.network-setup,.companion-panel,.reports-desk,.action-plane,.setup-software,.setup-health):hover { border-color:rgba(110,216,255,.34); box-shadow:0 18px 50px -30px rgba(81,230,207,.45); }
 .workspace-view .support-apps, .ops-desk .support-apps { position:relative; overflow:hidden; border-radius:10px; background:linear-gradient(135deg,rgba(20,58,72,.72),rgba(9,30,40,.92) 55%,rgba(10,26,38,.95)); box-shadow:0 16px 40px -26px rgba(0,0,0,.8), inset 0 1px rgba(255,255,255,.05); }

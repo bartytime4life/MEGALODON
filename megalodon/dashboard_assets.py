@@ -30,7 +30,7 @@ from .dashboard_integrations import INTEGRATIONS_HTML, INTEGRATIONS_CSS, INTEGRA
 from .dashboard_snapshot import TELEMETRY_CONNECTIONS_JS
 from .dashboard_globe import GLOBE_HTML, GLOBE_CSS, GLOBE_JS
 from .dashboard_reference_contract import REFERENCE_CONTRACT_JS, REFERENCE_CONTRACT_CSS
-from .dashboard_setup import SETUP_HTML, SETUP_JS
+from .dashboard_setup import SETUP_JS
 from .dashboard_settings import compose_settings, SETTINGS_CSS, SETTINGS_JS
 from .dashboard_visual_controls import VISUAL_CONTROLS_CSS, VISUAL_CONTROLS_JS
 from .dashboard_data_style import DATA_STYLE_CSS, DATA_STYLE_JS
@@ -132,7 +132,6 @@ INDEX_HTML = """<!doctype html>
     <p class="traffic-boundary">Shows at most 500 source-qualified records tied to ingestion receipts. This is bounded saved metadata, not network speed or proof that capture is complete.</p>
   </section>
 
-  <!-- HUD_SETUP -->
   </div>
 
   <nav class="next-actions" aria-label="Common tasks">
@@ -698,9 +697,6 @@ DASHBOARD_CSS += r"""
   .protocol-share span { grid-area: 1 / 2; }
 }
 .traffic-boundary { margin: 0; padding: 9px 18px; border-top: 1px solid var(--line); color: var(--muted); background: rgba(3, 13, 19, .26); font-size: .66rem; line-height: 1.4; }
-.hud-start { display: grid; grid-template-columns: 1fr; align-content: start; margin: 0; padding: 16px; border-color: var(--line); border-radius: var(--radius); background: linear-gradient(145deg, rgba(15, 38, 50, .9), rgba(7, 22, 31, .9)); }
-.hud-start h2, .hud-start h3 { margin: 0; font-size: 1rem; }
-.hud-start p { margin: 7px 0; color: var(--muted); font-size: .78rem; line-height: 1.5; }
 .setup-status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 8px; }
 .setup-status-grid div { padding: 10px; border: 1px solid var(--line); border-radius: 11px; background: rgba(3, 13, 19, .42); }
 .setup-status-grid span { display: block; color: var(--muted); font-size: .62rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
@@ -747,7 +743,7 @@ DASHBOARD_CSS += r"""
 .report-preview dt { color: var(--muted); font-size: .62rem; font-weight: 800; text-transform: uppercase; }
 .report-preview dd { margin: 4px 0 0; font-size: .8rem; font-weight: 800; overflow-wrap: anywhere; }
 @media (max-width: 880px) {
-  .command-overview, .traffic-layout, .report-layout, .hud-start { grid-template-columns: 1fr; }
+  .command-overview, .traffic-layout, .report-layout { grid-template-columns: 1fr; }
   .traffic-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
   .report-controls { padding-left: 18px; border-right: 0; border-bottom: 1px solid var(--line); }
 }
@@ -770,7 +766,7 @@ DASHBOARD_CSS += r"""
 }
 @media print {
   body { height: auto; overflow: visible; background: white; color: black; }
-  body::before, .topbar, .section-nav, .hero, .traffic-panel, .hud-start, .section-intro, .trust-strip, .metrics, .triage-panel, .next-actions, .report-studio > summary,
+  body::before, .topbar, .section-nav, .hero, .traffic-panel, .section-intro, .trust-strip, .metrics, .triage-panel, .next-actions, .report-studio > summary,
   #workspace-analysis, #workspace-interfaces, .report-studio .panel-head, .report-controls { display: none !important; }
   .shell, .workspace-scroll, .workspace-view, .report-studio { display: block !important; width: 100%; height: auto; overflow: visible; margin: 0; padding: 0; border: 0; box-shadow: none; }
   .report-layout { display: block; }
@@ -2355,7 +2351,6 @@ from .dashboard_defense_matrix import MATRIX_CSS, MATRIX_JS, matrix_html
 from .dashboard_security_lab import SECURITY_LAB_CSS, SECURITY_LAB_JS
 
 DASHBOARD_CSS += HOST_TELEMETRY_CSS + INVENTORY_CSS + CLAMAV_CSS + OSQUERY_CSS + REFERENCE_CONTRACT_CSS + ROOM_CSS + GLOBE_CSS + APP_VIEWER_CSS + AI_CSS + HEARTBEAT_CSS + ACTION_CSS + SUPPORT_APPS_CSS + SUPPORT_CONFIG_CSS + LIVE_GLOBE_CSS + WORKFLOWS_CSS + OPERATIONS_CSS + NETWORK_CSS + STORAGE_CSS + REPORTS_CSS
-INDEX_HTML = INDEX_HTML.replace("<!-- HUD_SETUP -->", SETUP_HTML)
 INDEX_HTML = local_support_help(compose_control_room(INDEX_HTML))
 INDEX_HTML = INDEX_HTML.replace('<!-- HUD_SUPPORT_APPS -->', SUPPORT_APPS_HTML)
 INDEX_HTML = INDEX_HTML.replace('<!-- HUD_SUPPORT_CONFIG -->', SUPPORT_CONFIG_HTML)
