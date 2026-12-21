@@ -69,7 +69,7 @@ function validHostChecks(p) {
 }
 function renderHostChecks(panel, state, payload) {
   if(!panel)return;
-  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
+  const node=hudTextNode;
   const when=s=>s.replace('T',' ').replace('Z',' UTC');
   const chip=(label,verdict)=>{if(state){state.textContent=label;state.dataset.verdict=verdict;}};
   if(hostChecksPending(payload)&&payload.state==='pending'){chip('Reading','pending');panel.replaceChildren(node('p','Reading the latest host check results…'));return;}

@@ -46,7 +46,7 @@ function persistencePending(p){return !!p&&typeof p==='object'&&!Array.isArray(p
 function persistenceAllowsBaseline(p){return validPersistence(p)&&p.baseline_at===null;}
 function renderPersistence(panel, payload) {
   if(!panel)return;
-  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
+  const node=hudTextNode;
   const time=s=>s.replace('T',' ').replace('Z',' UTC');
   if(!payload||payload.schema!==__SCHEMA__||payload.action_authority!=='none'){
     panel.replaceChildren(node('p','Persistence review is unavailable.'));return;

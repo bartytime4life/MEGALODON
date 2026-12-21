@@ -23,7 +23,7 @@ RECOVERY_READINESS_CSS = r'''
 RECOVERY_READINESS_JS = r'''
 function renderRecoveryReadiness(panel, payload, backupEvidence) {
   if(!panel)return;
-  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
+  const node=hudTextNode;
   const keys=['schema','state','action_authority','action_status','restore_eligible','baseline_state','integrity_state','integrity_operation','checked_at','change_categories','scope','backup_state','causality_state','conflict_state'];
   const scope=__AIDE_SCOPE__, categories=['added','removed','changed'];
   const stamp=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString()===s.replace('Z','.000Z')&&Date.parse(s)<=Date.now()+300000;
@@ -59,7 +59,7 @@ function renderRecoveryReadiness(panel, payload, backupEvidence) {
 }
 
 function renderBackupEvidence(panel, value, open=false) {
-  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
+  const node=hudTextNode;
   const unavailable=()=>panel.append(node('p','External backup evidence unavailable · no backup availability or restore-test result verified.'));
   const fields=__BACKUP_DETAILS__, keys=['schema','state','reason',...fields];
   const object=v=>v&&typeof v==='object'&&!Array.isArray(v);

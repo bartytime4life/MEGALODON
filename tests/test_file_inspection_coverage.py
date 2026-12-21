@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import unittest
 
+from megalodon.dashboard_refresh import TEXT_NODE_JS
 from megalodon.dashboard_file_inspection import FILE_INSPECTION_JS
 from megalodon.file_inspection import normalize_lief
 from megalodon.file_inspection_contract import report, validate_structure
@@ -60,7 +61,7 @@ assert.equal(c.validFileInspectionReport(p.valid),true);
 for(const candidate of p.invalid)assert.equal(c.validFileInspectionReport(candidate),false);
 """
         result = subprocess.run([shutil.which('node'), '-e', script],
-            input=json.dumps(dict(code=FILE_INSPECTION_JS, valid=valid, invalid=candidates)),
+            input=json.dumps(dict(code=TEXT_NODE_JS + FILE_INSPECTION_JS, valid=valid, invalid=candidates)),
             text=True, capture_output=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)
 
