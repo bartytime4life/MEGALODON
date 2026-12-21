@@ -4,12 +4,9 @@ Importing this module only composes local HTML/CSS/JavaScript. Evidence, model
 review and response authority remain with the separately guarded APIs.
 """
 
-import json
-
 from .dashboard_host_checks import HOST_CHECKS_HTML
 from .dashboard_intrusion import INTRUSION_CSS, INTRUSION_HTML, INTRUSION_JS
 from .dashboard_operations import _take
-from .rule_catalog import PLAIN_WORDS, RULED_OUT_BY
 
 
 FINDINGS_HTML = r'''
@@ -326,7 +323,7 @@ FINDINGS_JS = r'''
  const workspace=el('workspace-findings'),S={feed:null,detail:null,selected:null,scope:null,cursor:null,history:[],page:1,query:'',reviewFilter:'all',limit:25,dirty:false,stale:true,pending:false,reading:false,serial:0,timer:null,plan:null,planRequest:null,actionRequest:null,renderKey:'',aiKey:'',queueKey:'',targetKey:'',factKey:'',packetKey:'',blockKey:'',receipt:null,groups:[],cluster:0,pickerKey:'',readAgain:false,navigating:false,feedPage:null,lastOk:0,packetHandoff:null};
  const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v),text=(v,n=2048)=>typeof v==='string'&&v.length<=n&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(v),stamp=v=>text(v,40)&&/Z$/.test(v)&&Number.isFinite(Date.parse(v)),hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),id=v=>typeof v==='string'&&/^(detector:[a-f0-9]{32}:\d+|sensor:[a-f0-9]{32}:\d+|pattern:[a-f0-9]{32})$/.test(v),list=(v,n=64)=>Array.isArray(v)&&v.length<=n,strings=(v,n=64)=>list(v,n)&&v.every(s=>text(s)),token=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{32,128}$/.test(v);
  const reviewLabels={unreviewed:'No assessment returned',expected:'Expected activity',investigate:'Investigate',incorrect:'Incorrect match'};
- const ruledOut=Object.freeze(__RULED_OUT__),plainWords=Object.freeze(__PLAIN_WORDS__);
+ const ruledOut=Object.freeze(roomCatalog.ruled_out_by),plainWords=Object.freeze(roomCatalog.plain_words);
  const kinds={detector:'Packet detector',sensor:'Sensor alert',pattern:'Pattern candidate'},date=v=>stamp(v)?new Date(v).toLocaleString():'Unknown time',utc=v=>stamp(v)?v.replace('T',' ').replace(/\.\d+Z$/,' UTC').replace('Z',' UTC'):'Unknown';
  function node(tag,value,cls){const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);if(cls)n.className=cls;return n;}
  function summary(v){return object(v)&&id(v.id)&&v.id.startsWith(v.kind+':')&&Object.hasOwn(kinds,v.kind)&&text(v.source,256)&&text(v.source_role,512)&&text(v.title,512)&&['critical','high','medium','low','unknown'].includes(v.severity)&&text(v.severity_basis,2048)&&stamp(v.observed_at)&&(v.subject===null||text(v.subject,256))&&text(v.summary,4096)&&['unreviewed','expected','investigate','incorrect'].includes(v.review_state)&&strings(v.evidence_refs);}
@@ -1045,6 +1042,3 @@ FINDINGS_JS = r'''
  S.scope=newScope();new MutationObserver(()=>{if(visible())read();else{invalidate();controls();}}).observe(workspace,{attributes:true,attributeFilter:['hidden']});document.addEventListener('visibilitychange',()=>{if(visible())read();else{invalidate();controls();}});async function poll(){await read();if(S.plan&&!planValid())invalidate();controls();S.timer=setTimeout(poll,3000);}poll();
 })();
 '''
-
-FINDINGS_JS = FINDINGS_JS.replace('__RULED_OUT__', json.dumps(RULED_OUT_BY, sort_keys=True, ensure_ascii=True))
-FINDINGS_JS = FINDINGS_JS.replace('__PLAIN_WORDS__', json.dumps(PLAIN_WORDS, sort_keys=True, ensure_ascii=True))

@@ -14,7 +14,7 @@ from megalodon import ai_context, rule_catalog
 from megalodon.ai_broker import _recorded_measurement
 from megalodon.config import Settings, load_settings
 from megalodon.control_room_assets import ROOM_JS
-from megalodon.dashboard_finding_evidence import FINDING_EVIDENCE_JS
+from megalodon.dashboard_assets import DASHBOARD_JS
 from megalodon.dashboard_snapshot import SNAPSHOT_VALIDATOR_JS
 from megalodon.dashboard_traffic import TrafficDashboardStore
 from megalodon.hud_snapshot import snapshot_from_projection
@@ -154,8 +154,10 @@ def test_every_catalog_rule_has_consumer_context():
     for rule in rule_catalog.ALL_RULE_IDS:
         assert rule in CONTEXT and rule in REFERENCE_LINKS
     assert ai_context.RULES == frozenset(rule_catalog.ALL_RULE_IDS)
-    assert "__RULE_CATALOG__" not in ROOM_JS and "__RULE_CATALOG__" not in FINDING_EVIDENCE_JS
-    assert '"IOC_MATCH"' in ROOM_JS and '"IOC_MATCH"' in FINDING_EVIDENCE_JS
+    assert "__RULE_CATALOG__" not in DASHBOARD_JS
+    assert '"IOC_MATCH"' in ROOM_JS
+    assert DASHBOARD_JS.count(rule_catalog.browser_constants()) == 1
+    assert ROOM_JS.index("const roomCatalog =") < ROOM_JS.index("roomCatalog.summaries")
 
 
 def test_core_explanations_are_unchanged_by_the_catalog():
