@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 
+from megalodon.dashboard_refresh import TEXT_NODE_JS
 from megalodon import process_network
 from megalodon.dashboard_process_network import PROCESS_NETWORK_JS
 from test_process_network import UID, row, tables
@@ -113,7 +114,7 @@ def test_reverse_shell_rows_render_in_the_hud(root):
     process(root, 161, "/tmp/.x/bash (deleted)", {0: "socket:501"}, comm="bash")
     result = process_network.review(root, uid=UID, now=NOW)
     assert max(len(row["flags"]) for row in result["programs"]) == 3
-    script = PROCESS_NETWORK_JS + """
+    script = TEXT_NODE_JS + PROCESS_NETWORK_JS + """
 const input=JSON.parse(require('fs').readFileSync(0,'utf8'));
 function el(tag){
   return {tag,textContent:'',children:[],dataset:{},attributes:{},

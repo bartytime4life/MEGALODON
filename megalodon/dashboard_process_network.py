@@ -54,7 +54,7 @@ function validProcessNetwork(p) {
 }
 function renderProcessNetwork(panel, payload) {
   if(!panel)return;
-  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
+  const node=hudTextNode;
   const time=s=>s.replace('T',' ').replace('Z',' UTC');
   if(!payload||payload.schema!==__SCHEMA__||payload.action_authority!=='none'){
     panel.replaceChildren(node('p','Programs on the network are unavailable.'));return;

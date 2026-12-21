@@ -7,6 +7,7 @@ import subprocess
 
 import pytest
 
+from megalodon.dashboard_refresh import TEXT_NODE_JS
 from megalodon.dashboard_recovery_readiness import RECOVERY_READINESS_JS
 from megalodon.dashboard_support_config import SUPPORT_CONFIG_HTML, SUPPORT_CONFIG_JS
 from megalodon.host_findings import aide_review
@@ -44,7 +45,7 @@ def test_real_projections_render_and_forged_or_stale_readiness_is_cleared():
     if node is None:
         pytest.skip('Node unavailable')
     result = subprocess.run([node, str(Path(__file__).with_name('recovery_readiness_browser.cjs'))],
-                            input=json.dumps(dict(code=RECOVERY_READINESS_JS, payloads=projections())),
+                            input=json.dumps(dict(code=TEXT_NODE_JS + RECOVERY_READINESS_JS, payloads=projections())),
                             text=True, capture_output=True, timeout=10)
     assert result.returncode == 0, result.stderr
 
@@ -70,7 +71,7 @@ def test_external_evidence_renders_without_granting_restoration_and_clears_on_in
     test['conflicts'] = 'reported_legitimate_changes'
     conflict = backup_review(*packet(backup, test, trust), now=NOW)
     result = subprocess.run([node, str(Path(__file__).with_name('backup_evidence_browser.cjs'))],
-                            input=json.dumps(dict(code=RECOVERY_READINESS_JS,
+                            input=json.dumps(dict(code=TEXT_NODE_JS + RECOVERY_READINESS_JS,
                                 readiness=projections()['missing'], valid=valid,
                                 conflict=conflict, missing=unavailable())),
                             text=True, capture_output=True, timeout=10)

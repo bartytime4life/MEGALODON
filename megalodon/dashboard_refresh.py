@@ -1,6 +1,14 @@
 """Keep read-only review DOM stable across local status polling."""
 
-REFRESH_JS = r'''
+TEXT_NODE_JS = r'''
+function hudTextNode(tag, text) {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  return element;
+}
+'''
+
+REFRESH_JS = TEXT_NODE_JS + r'''
 function stableReview(render) {
   return function(panel, ...args) {
     if (!panel || !panel.ownerDocument || typeof panel.insertBefore !== 'function') return render(panel, ...args);

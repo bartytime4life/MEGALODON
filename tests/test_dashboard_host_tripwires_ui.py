@@ -7,6 +7,7 @@ import subprocess
 
 import pytest
 
+from megalodon.dashboard_refresh import TEXT_NODE_JS
 from megalodon import canary, host_tripwires
 from megalodon.dashboard_host_tripwires import HOST_TRIPWIRES_JS
 from megalodon.dashboard_support_config import SUPPORT_CONFIG_CSS, SUPPORT_CONFIG_HTML, SUPPORT_CONFIG_JS
@@ -84,7 +85,7 @@ def test_panel_renders_real_reviews_and_rejects_forged_payloads(reviews):
         pytest.skip("Node unavailable")
     pending = dict(schema=host_tripwires.SCHEMA, state="pending", action_authority="none")
     completed = subprocess.run([shutil.which("node"), str(Path(__file__).with_name("host_tripwires_browser.cjs"))],
-                               input=json.dumps(dict(code=HOST_TRIPWIRES_JS, pending=pending, **reviews)),
+                               input=json.dumps(dict(code=TEXT_NODE_JS + HOST_TRIPWIRES_JS, pending=pending, **reviews)),
                                text=True, capture_output=True, timeout=10)
     assert completed.returncode == 0, completed.stderr + completed.stdout
 

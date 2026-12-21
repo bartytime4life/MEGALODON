@@ -72,7 +72,7 @@ function validHostTripwires(p) {
 }
 function renderHostTripwires(panel, payload) {
   if(!panel)return;
-  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
+  const node=hudTextNode;
   const time=s=>s.replace('T',' ').replace(/(\.\d+)?(Z|[+-]\d{2}:\d{2})$/,m=>m.endsWith('Z')?' UTC':' '+m.replace(/^\.\d+/,''));
   if(hostTripwiresPending(payload)){panel.replaceChildren(node('p','Reviewing tripwires and login records…'));return;}
   if(!payload||payload.schema!==__SCHEMA__||payload.action_authority!=='none'){

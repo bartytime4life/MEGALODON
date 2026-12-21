@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 
+from megalodon.dashboard_refresh import TEXT_NODE_JS
 from megalodon import persistence_review
 from megalodon.dashboard_persistence import PERSISTENCE_JS, TECHNIQUES
 from megalodon.dashboard_support_config import SUPPORT_CONFIG_HTML, SUPPORT_CONFIG_JS
@@ -42,7 +43,7 @@ def test_persistence_panel_renders_real_summaries_and_rejects_forged_payloads(tm
     fresh, changed, wide = summaries(tmp_path)
     assert {f['rule'] for f in changed['findings']} >= {'ADDED', 'CHANGED'} and changed['baseline_at']
     result = subprocess.run([shutil.which('node'), str(Path(__file__).with_name('persistence_browser.cjs'))],
-                            input=json.dumps(dict(code=PERSISTENCE_JS, fresh=fresh, changed=changed, wide=wide)),
+                            input=json.dumps(dict(code=TEXT_NODE_JS + PERSISTENCE_JS, fresh=fresh, changed=changed, wide=wide)),
                             text=True, capture_output=True, timeout=10)
     assert result.returncode == 0, result.stderr
 

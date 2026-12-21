@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 
+from megalodon.dashboard_refresh import TEXT_NODE_JS
 from megalodon.dashboard_assets import INDEX_HTML, DASHBOARD_CSS, DASHBOARD_JS
 from megalodon.dashboard_host_findings import HOST_FINDINGS_HTML, HOST_FINDINGS_CSS, HOST_FINDINGS_JS
 from megalodon.host_findings import aide_review, lynis_review
@@ -29,7 +30,7 @@ def test_host_findings_browser_behavior():
         pytest.skip('Node unavailable')
     fixture = host_findings_fixture()
     result = subprocess.run([node, str(Path(__file__).with_name('host_findings_browser.cjs'))],
-        input=json.dumps(dict(code=HOST_FINDINGS_JS, fixture=fixture)), text=True, capture_output=True, timeout=10, check=False)
+        input=json.dumps(dict(code=TEXT_NODE_JS + HOST_FINDINGS_JS, fixture=fixture)), text=True, capture_output=True, timeout=10, check=False)
     assert result.returncode == 0, result.stderr
 
 
