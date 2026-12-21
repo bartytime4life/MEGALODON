@@ -337,6 +337,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   const kinds=()=>events.children.map(row=>row.dataset.kind);
   assert.equal(panel.hidden,false);assert.deepEqual(kinds(),['finding','linked','neighbor']);
   assert.match(text(events.children[0]),/Finding recorded.*Port scan threshold/);
+  assert.match(text(events.children[0]),/Fixed detector · medium severity · 1 retained reference/);
   assert.match(text(events.children[1]),/Linked packet recorded.*Record 23/);
   assert.match(scope.textContent,/2 returned packets.*one recording run/);
   assert.match(coverage.textContent,/Capture coverage is unknown/);
@@ -730,12 +731,34 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
  if(cadence){
   const row=feed.items[0];row.kind='pattern';row.id='pattern:'+'a'.repeat(32);feed.selected.finding=row;
   feed.selected.facts={rule:'REGULAR_INTERVAL',recorded_evidence:{protocol:'TCP',port:443,unique_observations:5,median_interval_us:10000000,interval_spread_us:500000}};
+  row.source='zeek-conn';
+  row.evidence_refs=feed.selected.evidence_refs=Array.from({length:5},(_,i)=>'b'.repeat(32)+':'+(i+1));
   feed.selected.cadence_connection={destination:'198.51.100.1',programs:{},checked:5};
   await poll();await get('fw-list').children[0].events.click();await settle();
   assert.match(text(get('fw-cadence')),/5 connection starts, typically 10 seconds/);
   assert.match(text(get('fw-cadence')),/0.5 seconds \(5% of the lower median gap\)/);
   assert.match(text(get('fw-cadence')),/not a maliciousness score/);
   assert.match(text(get('fw-cadence')),/missing starts or jitter/);
+  const card=get('fw-cadence'),link=feed.selected.cadence_connection;
+  assert.match(text(get('fw-investigation-events')),/zeek-conn · medium severity · 5 retained references/);
+  link.programs={browser:3,updater:1};await poll();
+  assert.match(text(card),/browser .*3 of 5.*updater .*1 of 5.*Program unknown for 1/);
+  for(const change of [{programs:{browser:4,updater:2}},{checked:4},{programs:{browser:1,'<img>':1}},{destination:null}]){
+    feed.selected.cadence_connection={...link,...change};await poll();
+    assert.match(text(card),/Program unknown/);assert.doesNotMatch(text(card),/browser|updater|<img>/);
+  }
+  feed.selected.cadence_connection=link;
+  const refs=feed.selected.evidence_refs;
+  feed.selected.evidence_refs=[...refs].reverse();await poll();
+  assert.doesNotMatch(text(card),/browser|updater/);
+  feed.selected.evidence_refs=refs;await poll();
+  assert.match(text(card),/browser/);
+  feed.selected.facts.recorded_evidence.protocol='UDP';await poll();
+  assert.doesNotMatch(text(card),/browser|updater/);
+  feed.selected.facts.recorded_evidence.protocol='TCP';await poll();
+  assert.match(text(card),/browser/);
+  fail=true;await poll();assert.equal(card.hidden,true);assert.equal(card.children.length,0);
+  fail=false;await poll();assert.match(text(card),/browser/);
   feed.selected.facts.recorded_evidence.interval_spread_us=500001;await poll();
   assert.doesNotMatch(text(get('fw-cadence')),/Why this pattern qualified/,'inconsistent facts cannot claim qualification');
   feed.selected.facts.recorded_evidence.interval_spread_us=0;feed.selected.facts.recorded_evidence.unique_observations=4;await poll();assert.doesNotMatch(text(get('fw-cadence')),/Why this pattern qualified/,'four starts cannot claim qualification');

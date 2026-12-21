@@ -15,7 +15,8 @@ async def exercise_findings_workbench(browser, port, password, passed):
 
     origin = f'http://127.0.0.1:{port}'
     base = findings_fixture()
-    base['items'][1]['review_state'] = 'expected'
+    base['items'][1].update(review_state='expected', source='zeek-conn',
+                            evidence_refs=['b'*32+':'+str(i) for i in range(1, 6)])
     base['selected']['facts'].update(src_ip='192.0.2.10', dst_ip='1.1.1.1',
         protocol='TCP', recorded_evidence=dict(count=100, window_seconds=10))
     base['selected']['linked_packet'] = dict(id='23', observed_at=base['items'][0]['observed_at'],
@@ -84,6 +85,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
             selected = next((row for row in value['items'] if row['id'] == query['selected'][0]), None)
             value['selected']['finding'] = selected
             if selected and selected['kind']=='pattern':
+                value['selected']['evidence_refs'] = selected['evidence_refs']
                 value['selected'].pop('linked_packet', None)
                 value['selected'].pop('conversation', None)
                 value['selected'].pop('capture', None)
@@ -404,7 +406,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await expect(page.locator('#fw-evidence-context-reference')).to_be_empty()
         await expect(page.locator('#fw-linked-packet-fields')).to_be_empty()
         await expect(page.locator('#fw-conversation-packets')).to_be_empty()
-        card = page.locator('#fw-cadence')
+        card = investigation.locator('#fw-cadence')
         await expect(card).to_contain_text('example-app')
         await expect(card).to_contain_text('4 of 5')
         await expect(card).to_contain_text('Program unknown for 1')
