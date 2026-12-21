@@ -632,3 +632,39 @@ def test_storage_trends_do_not_bridge_missing_or_out_of_range_samples():
     assert _growth(samples, 0, 86400, None) == [None]*48
     assert _growth(samples[::-1], 0, 86400, 0) == [None]*48
     assert _growth([[0, True], [60, 1]], 0, 86400, 0) == [None]*48
+
+
+def test_sensor_overview_counts_channels_once_and_locates_first_tied_gap():
+    from megalodon.report_history import CHANNELS, _sensors
+
+    channels = {name: [0] * 48 for name in CHANNELS.values()}
+    channels['Suricata flows'] = [900] * 48
+    channels['Suricata flows'][3:5] = [0, 0]
+    channels['Suricata flows'][46:] = [0, 0]
+    channels['Zeek samples'][1] = 1
+    channels['Suricata alerts'][1] = 10
+    channels['Zeek connections'][1] = 2
+    document = _sensors({'channels': channels}, lambda i: f'<T{i}>')
+    assert 'At least one</dt><dd>44<small> / 48' in document
+    assert 'Two or more</dt><dd>1<small> / 48' in document
+    assert 'No rows</dt><dd>4<small> / 48' in document
+    assert 'Longest gap (first tie) · 2 intervals · &lt;T3&gt; → &lt;T5&gt;' in document
+    assert '<T3>' not in document
+    assert document.count('4 of 4 channels') == 1
+    assert document.count('1 of 4 channels') == 43
+    assert document.count('0 of 4 channels') == 4
+
+
+def test_sensor_overview_empty_full_and_terminal_gap():
+    from megalodon.report_history import CHANNELS, _overlap
+
+    channels = {name: [0] * 48 for name in CHANNELS.values()}
+    summary, _ = _overlap(channels, str)
+    assert 'Longest gap · 48 intervals · 0 → 48' in summary
+    channels['Zeek samples'] = [1] * 48
+    summary, track = _overlap(channels, str)
+    assert 'At least one channel returned rows in each interval.' in summary
+    assert 'Two or more</dt><dd>0<' in summary
+    assert 'Scale · 0 to 4' in track
+    channels['Zeek samples'][-1] = 0
+    assert 'Longest gap · 1 interval · 47 → 48' in _overlap(channels, str)[0]
