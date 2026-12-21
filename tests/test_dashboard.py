@@ -407,7 +407,16 @@ def test_dashboard_ui_has_accessible_read_only_states():
     assert "prefers-reduced-motion" in DASHBOARD_CSS
     assert "forced-colors: active" in DASHBOARD_CSS
     assert ".traffic-bar.traffic-empty" in DASHBOARD_CSS
-    assert ".report-studio:not([open])" in DASHBOARD_CSS
+    assert ".reports-desk :focus-visible" in DASHBOARD_CSS
+    assert ".triage-tools > summary" in DASHBOARD_CSS
+    assert ".ops-primary-strip" in DASHBOARD_CSS
+    for retired in (
+        ".report-studio", ".report-layout", ".report-controls", ".report-preview",
+        ".report-actions", ".report-feedback", ".room-report-flow", ".room-report-steps",
+        ".room-report-actions", ".room-report-preview", ".ops-metrics", ".ops-resource-strip",
+        ".trust-facts", ".hud-tool-search",
+    ):
+        assert retired not in DASHBOARD_CSS
     assert ".integration-card > summary" in DASHBOARD_CSS
     assert "' traffic-empty'" in DASHBOARD_JS
     assert ".analysis-window" in DASHBOARD_CSS

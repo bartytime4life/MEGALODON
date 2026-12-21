@@ -30,7 +30,7 @@ from .dashboard_integrations import INTEGRATIONS_HTML, INTEGRATIONS_CSS, INTEGRA
 from .dashboard_snapshot import TELEMETRY_CONNECTIONS_JS
 from .dashboard_globe import GLOBE_HTML, GLOBE_CSS, GLOBE_JS
 from .dashboard_reference_contract import REFERENCE_CONTRACT_JS, REFERENCE_CONTRACT_CSS
-from .dashboard_setup import SETUP_HTML, SETUP_JS
+from .dashboard_setup import SETUP_JS
 from .dashboard_settings import compose_settings, SETTINGS_CSS, SETTINGS_JS
 from .dashboard_visual_controls import VISUAL_CONTROLS_CSS, VISUAL_CONTROLS_JS
 from .dashboard_data_style import DATA_STYLE_CSS, DATA_STYLE_JS
@@ -132,7 +132,6 @@ INDEX_HTML = """<!doctype html>
     <p class="traffic-boundary">Shows at most 500 source-qualified records tied to ingestion receipts. This is bounded saved metadata, not network speed or proof that capture is complete.</p>
   </section>
 
-  <!-- HUD_SETUP -->
   </div>
 
   <nav class="next-actions" aria-label="Common tasks">
@@ -475,10 +474,6 @@ h1 { max-width: 760px; margin: 0; font-size: clamp(2rem, 5vw, 4.25rem); line-hei
 .trust-message { margin: 0; color: var(--text); font-size: .82rem; line-height: 1.55; }
 .snapshot-scope { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; margin: 0; }
 .snapshot-scope span { padding: 5px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: .66rem; font-weight: 750; }
-.trust-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 0; }
-.trust-facts div { padding: 10px 11px; border: 1px solid var(--line); border-radius: 11px; background: rgba(3, 13, 19, .42); }
-.trust-facts dt { color: var(--muted); font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-.trust-facts dd { margin: 5px 0 0; color: #d8ebee; font-size: .78rem; font-weight: 750; line-height: 1.35; }
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
 .metric, .panel {
   border: 1px solid var(--line); background: linear-gradient(145deg, rgba(18, 45, 59, .92), rgba(8, 24, 33, .9));
@@ -611,7 +606,7 @@ code { padding: 2px 5px; border: 1px solid var(--line); border-radius: 6px; back
 @media (max-width: 560px) {
   .shell { width: min(100% - 20px, 2200px); padding: 12px 0 10px; }
   .topbar { align-items: flex-start; } .brand-subtitle { display: none; } .connection { max-width: 145px; }
-  .trust-strip { padding: 14px; } .trust-facts { grid-template-columns: 1fr; }
+  .trust-strip { padding: 14px; }
   .section-nav { gap: 4px; padding: 4px; } .section-nav button { padding: 7px 5px; font-size: .72rem; } .workspace-scroll { padding-top: 6px; } .section-intro { gap: 4px; margin-top: 24px; } .analysis-window { padding: 15px; } .analysis-facts { grid-template-columns: 1fr; }
   .metrics { grid-template-columns: 1fr 1fr; } .metric { min-height: 108px; padding: 14px; }
   .panel-head { display: block; } .timestamp { display: block; margin-top: 7px; }
@@ -703,9 +698,6 @@ DASHBOARD_CSS += r"""
  .protocol-share progress { grid-row:2; grid-column:1/-1 }
 }
 .traffic-boundary { margin: 0; padding: 9px 18px; border-top: 1px solid var(--line); color: var(--muted); background: rgba(3, 13, 19, .26); font-size: .66rem; line-height: 1.4; }
-.hud-start { display: grid; grid-template-columns: 1fr; align-content: start; margin: 0; padding: 16px; border-color: var(--line); border-radius: var(--radius); background: linear-gradient(145deg, rgba(15, 38, 50, .9), rgba(7, 22, 31, .9)); }
-.hud-start h2, .hud-start h3 { margin: 0; font-size: 1rem; }
-.hud-start p { margin: 7px 0; color: var(--muted); font-size: .78rem; line-height: 1.5; }
 .setup-status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 8px; }
 .setup-status-grid div { padding: 10px; border: 1px solid var(--line); border-radius: 11px; background: rgba(3, 13, 19, .42); }
 .setup-status-grid span { display: block; color: var(--muted); font-size: .62rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
@@ -731,30 +723,15 @@ DASHBOARD_CSS += r"""
 .next-actions a:hover, .next-actions button:hover { border-color: rgba(81, 230, 207, .38); background: rgba(81, 230, 207, .08); }
 .next-actions strong { font-size: .8rem; }
 .next-actions span { color: var(--muted); font-size: .7rem; line-height: 1.35; }
-.report-studio { margin: 0 0 12px; }
-.report-studio:not([open]) { display: none; }
-.report-studio > summary, .triage-tools > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 58px; padding: 12px 16px; cursor: pointer; list-style: none; }
-.report-studio > summary::-webkit-details-marker, .triage-tools > summary::-webkit-details-marker { display: none; }
-.report-studio > summary span:first-child, .triage-tools > summary span:first-child { display: grid; gap: 3px; }
-.report-studio > summary strong, .triage-tools > summary strong { font-size: .82rem; }
-.report-studio > summary small, .triage-tools > summary small { color: var(--muted); font-size: .7rem; line-height: 1.35; }
+.triage-tools > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 58px; padding: 12px 16px; cursor: pointer; list-style: none; }
+.triage-tools > summary::-webkit-details-marker { display: none; }
+.triage-tools > summary span:first-child { display: grid; gap: 3px; }
+.triage-tools > summary strong { font-size: .82rem; }
+.triage-tools > summary small { color: var(--muted); font-size: .7rem; line-height: 1.35; }
 .summary-action { color: var(--aqua); font-size: .7rem; font-weight: 800; white-space: nowrap; }
-.report-studio[open] > summary { border-bottom: 1px solid var(--line); }
-.report-layout { display: grid; grid-template-columns: minmax(280px, .72fr) minmax(0, 1.28fr); }
-.report-controls { display: grid; gap: 12px; align-content: start; padding: 18px 22px 22px; border-right: 1px solid var(--line); }
-.report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.report-feedback { margin: 0; color: var(--muted); font-size: .72rem; line-height: 1.45; }
-.report-preview { min-height: 230px; padding: 20px 22px; background: rgba(3, 13, 19, .3); }
-.report-preview h3 { margin: 0; font-size: 1.1rem; }
-.report-preview p, .report-preview li { color: var(--muted); font-size: .78rem; line-height: 1.55; }
-.report-preview dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.report-preview dl div { padding: 9px; border: 1px solid var(--line); border-radius: 9px; }
-.report-preview dt { color: var(--muted); font-size: .62rem; font-weight: 800; text-transform: uppercase; }
-.report-preview dd { margin: 4px 0 0; font-size: .8rem; font-weight: 800; overflow-wrap: anywhere; }
 @media (max-width: 880px) {
-  .command-overview, .traffic-layout, .report-layout, .hud-start { grid-template-columns: 1fr; }
+  .command-overview, .traffic-layout { grid-template-columns: 1fr; }
   .traffic-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
-  .report-controls { padding-left: 18px; border-right: 0; border-bottom: 1px solid var(--line); }
 }
 @media (max-width: 560px) {
   .hero { margin-bottom: 14px; }
@@ -765,22 +742,18 @@ DASHBOARD_CSS += r"""
   .traffic-chart { height: 96px; }
   .traffic-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .protocol-mix, .traffic-boundary { padding-right: 14px; padding-left: 14px; }
-  .setup-status-grid, .report-preview dl { grid-template-columns: 1fr; }
+  .setup-status-grid { grid-template-columns: 1fr; }
   .next-actions { grid-template-columns: 1fr; }
   .next-actions a, .next-actions button { min-height: 60px; }
   .metric { min-height: 72px; padding: 10px 11px; }
   .tool-status-row { grid-template-columns: 1fr; }
   .tool-status-badges { justify-content: flex-start; }
-  .report-controls, .report-preview { padding: 16px 14px; }
 }
 @media print {
   body { height: auto; overflow: visible; background: white; color: black; }
-  body::before, .topbar, .section-nav, .hero, .traffic-panel, .hud-start, .section-intro, .trust-strip, .metrics, .triage-panel, .next-actions, .report-studio > summary,
-  #workspace-analysis, #workspace-interfaces, .report-studio .panel-head, .report-controls { display: none !important; }
-  .shell, .workspace-scroll, .workspace-view, .report-studio { display: block !important; width: 100%; height: auto; overflow: visible; margin: 0; padding: 0; border: 0; box-shadow: none; }
-  .report-layout { display: block; }
-  .report-preview { color: black; background: white; }
-  .report-preview p, .report-preview li, .report-preview dt { color: #333; }
+  body::before, .topbar, .section-nav, .hero, .traffic-panel, .section-intro, .trust-strip, .metrics, .triage-panel, .next-actions,
+  #workspace-analysis, #workspace-interfaces { display: none !important; }
+  .shell, .workspace-scroll, .workspace-view { display: block !important; width: 100%; height: auto; overflow: visible; margin: 0; padding: 0; border: 0; box-shadow: none; }
 }
 """
 
@@ -2367,7 +2340,6 @@ from .dashboard_defense_matrix import MATRIX_CSS, MATRIX_JS, matrix_html
 from .dashboard_security_lab import SECURITY_LAB_CSS, SECURITY_LAB_JS
 
 DASHBOARD_CSS += HOST_TELEMETRY_CSS + INVENTORY_CSS + CLAMAV_CSS + OSQUERY_CSS + REFERENCE_CONTRACT_CSS + ROOM_CSS + GLOBE_CSS + APP_VIEWER_CSS + AI_CSS + HEARTBEAT_CSS + ACTION_CSS + SUPPORT_APPS_CSS + SUPPORT_CONFIG_CSS + LIVE_GLOBE_CSS + WORKFLOWS_CSS + OPERATIONS_CSS + NETWORK_CSS + STORAGE_CSS + REPORTS_CSS
-INDEX_HTML = INDEX_HTML.replace("<!-- HUD_SETUP -->", SETUP_HTML)
 INDEX_HTML = local_support_help(compose_control_room(INDEX_HTML))
 INDEX_HTML = INDEX_HTML.replace('<!-- HUD_SUPPORT_APPS -->', SUPPORT_APPS_HTML)
 INDEX_HTML = INDEX_HTML.replace('<!-- HUD_SUPPORT_CONFIG -->', SUPPORT_CONFIG_HTML)

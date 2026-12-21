@@ -20,7 +20,7 @@ adds the five detections a defender most often expects from a network sensor:
 | `IOC_MATCH` | the source or destination matches an operator-supplied **local watchlist** indicator (an address, or with `dns_names` a looked-up domain) | HIGH (configurable) | matched address, or the querying host | T1071 |
 | `DGA_DOMAIN` | *(opt-in `dns_names`)* a looked-up domain has two or more machine-generated spelling signals | MEDIUM | querying host | T1568.002 |
 | `DNS_TUNNEL_CHURN` | *(opt-in `dns_names`)* one host queries 30 distinct subdomains of one domain within 60 s, each with at least 8 new characters | HIGH | querying host | T1071.004, T1048.003 |
-| `DNS_TUNNEL_VOLUME` | *(opt-in `dns_names`)* one host's new subdomains of one domain could carry 16 KiB above 2 bits/s, at any pace (CUSUM of name entropy) | HIGH | querying host | T1071.004, T1048.003 |
+| `DNS_TUNNEL_VOLUME` | *(opt-in `dns_names`)* one host's new subdomains of one domain could carry 16 KiB above 2 bits/s, at any pace (CUSUM of each name's entropy or Lempel-Ziv cost after its siblings, whichever is shorter) | HIGH | querying host | T1071.004, T1048.003 |
 | `LOOKALIKE_DOMAIN` | *(opt-in `dns_names` or `tls_fingerprints`, and `lookalike_domains`)* a looked-up or TLS server name imitates a domain you listed: look-alike characters, a one- or two-letter typo, an added word, another suffix, or the domain spelled in front of another one | MEDIUM | querying host | T1071.001 |
 | `DIRECT_IP_CONNECT` | *(opt-in `dns_names`)* after an hour of learning, an internal host that sends visible DNS queries opens TCP to a public address no DNS answer seen here named | LOW | the unnamed address | T1071 |
 | `TLS_WITHOUT_SNI` | *(opt-in `tls_fingerprints`)* an internal host opens TLS directly to a public address without a server name | LOW | the bare server | T1573, T1071.001 |
@@ -241,9 +241,18 @@ When enabled:
   empty chunks is now left to `DNS_TUNNEL_VOLUME`, which also carries little data.
 * **`DNS_TUNNEL_VOLUME`** catches a tunnel paced below the churn window. A
   tunnel moves data in subdomain names, so for each *new* subdomain of a
-  registrable domain it estimates what the name could carry: its characters
-  times their Shannon entropy in bits per character (Shannon, 1948). A
-  52-character base32 label is about 234 bits; a repeated name adds nothing. A
+  registrable domain it estimates what the name could carry. That is the
+  shorter of two descriptions, plus one bit to say which: the name's
+  characters times their Shannon entropy in bits per character (Shannon,
+  1948), or a greedy Lempel-Ziv code (Ziv and Lempel, 1977) of the name after
+  the 16 most recent sibling names, where a reused run costs a flag, a
+  position and a length instead of its characters. A 52-character base32
+  label is about 234 bits either way, because random encodings share only two
+  or three characters with their siblings. A templated name such as
+  `telemetry-session-000417.region-us-east-1` costs about 57 bits instead of
+  about 158, so one every 4 seconds no longer reaches the threshold within
+  80 minutes. A tunnel that wraps its data in a template is still charged for
+  the new characters. A repeated name adds nothing. A
   CUSUM sum per (host, domain) drains `dns_volume_allowance_bits` (2) a second
   and reports when the excess reaches `dns_volume_threshold_kib` (16 KiB,
   131,072 bits), then starts again. One such name every 10 seconds (about 23
@@ -253,7 +262,8 @@ When enabled:
   512 subdomains per pair are remembered. The figure is an estimate of
   capacity from spelling, not decoded content: compressed or encrypted data
   looks the same as random-looking labels from telemetry and anti-malware
-  lookups.
+  lookups. Telemetry that puts a fresh random token in every name is still
+  charged in full, since a random token is new information.
 * **`OAST_CALLBACK`** matches names under the public default Interactsh
   servers ([ProjectDiscovery Interactsh](https://github.com/projectdiscovery/interactsh)).
   Scanners and attack payloads make a target resolve a unique name there to

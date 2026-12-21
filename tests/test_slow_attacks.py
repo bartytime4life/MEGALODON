@@ -313,6 +313,33 @@ def test_repeated_and_ordinary_names_carry_nothing_new():
     assert named(run(detector, ordinary), "DNS_TUNNEL_VOLUME") == []
 
 
+def templated_names(count):
+    import random
+    draw = random.Random(7)
+    return [f"telemetry-session-{draw.randrange(10 ** 6):06d}.region-us-east-1.telemetry-example.net"
+            for _ in range(count)]
+
+
+def test_templated_names_are_charged_only_for_what_differs():
+    # One templated name every 4 seconds for 80 minutes. Spelled at their own entropy these names would
+    # add about 158 bits each and cross 16 KiB after about an hour; their LZ code against the previous
+    # names is about 57 bits, which stays under the threshold.
+    from megalodon import domain_signals
+    names = templated_names(1200)
+    spelled = sum(len(n.split(".telemetry")[0].replace(".", "")) * domain_signals.entropy(
+        n.split(".telemetry")[0].replace(".", "")) for n in names) / len(names)
+    assert spelled > 150
+    assert named(run(dns_detector(), [lookup(4 * n, name) for n, name in enumerate(names)]), "DNS_TUNNEL_VOLUME") == []
+
+
+def test_a_tunnel_that_wraps_its_data_in_a_template_still_adds_up():
+    # Each name copies the previous one's template but carries 40 new base32 characters (about 200 bits).
+    payloads = [name.split(".")[0][:40] for name in tunnel_names(800)]
+    names = [f"telemetry-session-{data}.region-us-east-1.exfil-example.com" for data in payloads]
+    found = named(run(dns_detector(), [lookup(10 * n, name) for n, name in enumerate(names)]), "DNS_TUNNEL_VOLUME")
+    assert found and found[0].evidence["carried_kib"] == 16
+
+
 def test_exempt_names_and_the_bare_domain_are_not_counted():
     detector = dns_detector(dns_volume_threshold_kib=1)
     names = [name.replace(".exfil-example.com", ".cloudfront.net") for name in tunnel_names(200)]

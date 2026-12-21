@@ -3,19 +3,10 @@
 from .dashboard_heartbeat import HEARTBEAT_JS
 
 SETUP_HTML = """
-  <section class="hud-start" aria-labelledby="setup-title">
-    <header class="setup-heading">
-      <div><p class="eyebrow">Set up with confidence</p><h2 id="setup-title" tabindex="-1">Data and tools</h2>
-      <p>Check this computer, then prepare the tools you need. Core telemetry runs locally.</p>
-      <p><a href="#apps-connections-title">Install or configure an app →</a> · <a href="#support-config-title">Capture and collector settings →</a></p></div>
-      <a class="setup-help-link" href="#room-help-title">How this works <span aria-hidden="true">↗</span></a>
-    </header>
-    <div class="setup-main">
       <section class="setup-health" aria-labelledby="setup-check-title">
-        <p class="setup-step">01 / CHECK YOUR COMPUTER</p>
         <h3 id="setup-check-title">System Health Center</h3>
         <p id="setup-check-guide">Python and SQLite run the HUD. Check their versions and whether the selected data store can be read.</p>
-        <div class="setup-check-actions"><button id="setup-check" class="setup-primary" type="button">Check this computer <span aria-hidden="true">→</span></button>
+        <div class="setup-check-actions"><button id="setup-check" class="setup-primary" type="button">Check now</button>
           <button id="setup-download-report" class="setup-report-button" type="button" disabled>Save check report</button></div>
         <p id="setup-check-status" class="setup-check-status" role="status" aria-live="polite">Ready when you are. Checks run only when you click.</p>
         <a id="setup-check-next" hidden></a>
@@ -40,10 +31,10 @@ SETUP_HTML = """
       </section>
       <section class="setup-software" aria-labelledby="setup-software-title">
         <p class="setup-step">02 / CHOOSE YOUR WORKFLOW</p>
-        <h3 id="setup-software-title" tabindex="-1">Software, without the guesswork</h3>
+        <h3 id="setup-software-title" tabindex="-1">Software reference</h3>
         <p>Python runs the HUD. Everything else supports a specific workflow; you do not need to download every tool.</p>
         <details class="tool-status-details" id="tool-management-controls">
-          <summary>Authorize Install, Start and Open</summary>
+          <summary>Installation session and terminal options</summary>
           <p id="tool-management-status" role="status">Observation mode. To use Install, Start and Open, restart the HUD with --enable-tool-management as your ordinary Linux user.</p>
           <div class="tool-management-launch">
             <p>Copy the restart command for Install/Start/Open from this exact HUD launcher. Copying prepares the command only. Stop the current HUD before running it; a different port does not release its managed evidence store. See Reopen or stop MEGALODON below for the background-service command.</p>
@@ -61,10 +52,7 @@ SETUP_HTML = """
         </div>
         <p id="setup-software-count" class="setup-software-count" role="status"></p>
         <div id="setup-software-list" class="setup-software-list"></div>
-        <p class="setup-download-note">After authorization, Install runs a fixed Ubuntu or Python package or downloads the example Qwen model; system packages and service starts use your computer's password prompt. Packages can start services. <a href="#apps-connections-title">Open app installation controls →</a></p>
       </section>
-    </div>
-    <div class="setup-bottom">
       <section class="setup-account" aria-labelledby="setup-account-title">
         <h3 id="setup-account-title" tabindex="-1">Local sign-in</h3>
         <p>The HUD opens without sign-in by default. You can set a reusable password for the installed desktop HUD. Source launches use a random password shown in their terminal. These buttons prepare commands; they do not change a running HUD or create an online account.</p>
@@ -109,8 +97,6 @@ SETUP_HTML = """
           <p id="setup-feedback" role="status">Run the prepared command in your MEGALODON terminal.</p>
         </div>
       </details>
-    </div>
-  </section>
 """
 
 SETUP_JS = r"""

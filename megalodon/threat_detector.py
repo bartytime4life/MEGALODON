@@ -41,6 +41,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import ipaddress
+from itertools import islice
 import math
 from typing import Any, ClassVar
 
@@ -1751,12 +1752,13 @@ class ThreatDetector:
         seen = journal.get_or_create(self.carried, key, OrderedDict)
         if child in seen:
             return None     # a repeated name carries nothing new
+        # Recent sibling names, newest last: a templated name that repeats them carries little that is new.
+        siblings = [sibling.replace(".", "") for sibling in islice(reversed(seen), domain_signals.LZ_CONTEXT_NAMES)][::-1]
         journal.snapshot_ordered(seen)
         seen[child] = None
         while len(seen) > MAX_CARRIED_NAMES:
             seen.popitem(last=False)
-        letters = child.replace(".", "")
-        bits = int(len(letters) * domain_signals.entropy(letters))
+        bits = domain_signals.carried_bits(child.replace(".", ""), siblings)
         state = self.carried_bits.get(key)
         if state is None:
             excess, started, names = 0, now, 0

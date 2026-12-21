@@ -19,6 +19,7 @@ from collections import OrderedDict
 import base64
 import binascii
 from datetime import datetime, timezone
+from functools import cached_property
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer as _ThreadingHTTPServer
 from ipaddress import AddressValueError, IPv4Address
 import hmac
@@ -529,6 +530,17 @@ def _admit_dashboard_request(handler: DashboardHandler) -> bool:
     return True
 
 
+class _GenericScript:
+    """Bare handlers share this fallback. serve() overrides it with per-launch bytes."""
+
+    @cached_property
+    def data(self) -> bytes:
+        return DASHBOARD_JS.encode()
+
+    def __get__(self, instance, owner) -> bytes:
+        return self.data
+
+
 class DashboardHandler(BaseHTTPRequestHandler):
     http_read_password: str | None = None
     http_password_verifier: PasswordVerifier | None = None
@@ -554,7 +566,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
     macos_sample_since: datetime | None = None
     sign_in_page: bytes = SIGNIN_HTML.encode()
     stylesheet: bytes = DASHBOARD_CSS.encode()
-    javascript: bytes = DASHBOARD_JS.encode()
+    javascript = _GenericScript()
     ai_settings: AISettings = AISettings()
     ai_receipt_path: Path | None = None
     ai_operator_token: str | None = None

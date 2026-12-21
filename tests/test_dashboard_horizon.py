@@ -92,7 +92,8 @@ def test_tab_charts_keep_selection_identity_and_remove_unavailable_data():
 class N{
  constructor(){this.children=[];this.dataset={};this.style={setProperty(k,v){this[k]=v}};this.attrs={}}
  append(...items){this.children.push(...items)}
- replaceChildren(...items){this.children=items}
+ get firstChild(){return this.children[0]??null}
+ replaceChildren(...items){this.writes=(this.writes||0)+1;this.children=items}
  setAttribute(name,value){this.attrs[name]=value}
  contains(){return false}
  querySelector(){return null}
@@ -128,6 +129,14 @@ assert.equal(detail()[1].textContent,'Count unknown');detail()[3].onclick();
 assert.deepEqual(chosen,['second','tool','daily','n']);
 deskLenses.retention(null);deskLenses.sensors([],pick);deskLenses.reports([],null,pick);
 for(const root of Object.values(roots))assert.equal(root.hidden,true);
+const writes=()=>Object.values(roots).map(root=>root.writes);
+const before=writes();
+deskLenses.findings([],null,false,pick);deskLenses.retention(null);
+deskLenses.sensors([],pick);deskLenses.reports([],null,pick);
+assert.deepEqual(writes(),before,'repeated empty updates should not rewrite the panels');
+deskLenses.findings(items,'first',false,pick);
+assert.equal(roots['desk-findings'].hidden,false);
+assert.equal(content('findings').children[1].children[0].dataset.ml,'first');
 ''')
 
 
