@@ -16,17 +16,17 @@ ASSETS = ROOT / 'assets/docs'
 FONTS = Path('/usr/share/fonts/truetype/dejavu')
 FUNCTIONS = ('Govern', 'Identify', 'Protect', 'Detect', 'Respond', 'Recover')
 INK = '#F0F8FF'
-SECONDARY = '#B0CCDF'
+SECONDARY = '#C6DFEA'
 
 
 # Source revision assessed by the documentation, independent of the rendering host.
 REVIEW = '17 DEC 2026  /  4f368b5e'
-PAPER = '#061425'
-RULE = '#34506A'
+PAPER = '#031321'
+RULE = '#39607a'
 STATUS_STYLE = {
-    'Has': ('Implemented', '✓', '#113F40', '#73F7DB'),
-    'Partial / held': ('Partial / held', '◐', '#4A3426', '#FFD18C'),
-    'Should have': ('Proposed', '○', '#24395A', '#B5CEFF'),
+    'Has': ('Implemented', '✓', '#0b4647', '#73F7DB'),
+    'Partial / held': ('Partial / held', '◐', '#473423', '#FFD18C'),
+    'Should have': ('Proposed', '○', '#163a59', '#a7d9ff'),
 }
 
 
@@ -38,10 +38,10 @@ def font(size, *, bold=False):
 def canvas(title, subtitle, *, height, basis=REVIEW):
     image = Image.new('RGB', (1200, height), PAPER)
     draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, 1199, 10), fill='#4FF3CF')
-    draw.text((44, 32), 'MEGALODON', font=font(21, bold=True), fill='#4FF3CF')
+    draw.rectangle((0, 0, 1199, 10), fill='#5BF5DC')
+    draw.text((44, 32), 'MEGALODON', font=font(21, bold=True), fill='#5BF5DC')
     draw.text((1154, 32), basis, font=font(20), fill=SECONDARY, anchor='ra')
-    stamp = ('Rendered 17 DEC 2026  /  Assessment dated above' if basis == REVIEW
+    stamp = ('Rendered 21 DEC 2026  /  Assessment dated above' if basis == REVIEW
              else 'Source illustration  /  No live telemetry')
     draw.text((1154, 59), stamp,
               font=font(14), fill=SECONDARY, anchor='ra')
@@ -55,8 +55,8 @@ def coverage(rows):
     groups = [[row for row in rows if row['function'] == name] for name in FUNCTIONS]
     columns = 6
     height = 362 + 63 * sum((len(group) + columns - 1) // columns for group in groups)
-    image, draw = canvas('Cybersecurity coverage',
-                         f'{len(rows)} product outcomes assessed across {len(FUNCTIONS)} functions',
+    image, draw = canvas('Coverage by function',
+                         f'{len(rows)} outcomes reviewed across {len(FUNCTIONS)} functions',
                          height=height)
     for index, (status, style) in enumerate(STATUS_STYLE.items()):
         label, symbol, tint, ink = style
@@ -87,10 +87,10 @@ def coverage(rows):
 def compact_coverage(rows):
     image = Image.new('RGB', (600, 680), PAPER)
     draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, 599, 7), fill='#4FF3CF')
-    draw.text((24, 25), 'MEGALODON', font=font(18, bold=True), fill='#4FF3CF')
+    draw.rectangle((0, 0, 599, 7), fill='#5BF5DC')
+    draw.text((24, 25), 'MEGALODON', font=font(18, bold=True), fill='#5BF5DC')
     draw.text((576, 25), REVIEW, font=font(16), fill=SECONDARY, anchor='ra')
-    draw.text((24, 65), 'Cybersecurity coverage', font=font(37, bold=True), fill=INK)
+    draw.text((24, 65), 'Coverage by function', font=font(37, bold=True), fill=INK)
     draw.text((24, 122), f'{len(rows)} outcomes across {len(FUNCTIONS)} functions',
               font=font(23), fill=SECONDARY)
     columns = (216, 368, 518)
@@ -108,7 +108,7 @@ def compact_coverage(rows):
             draw.rounded_rectangle((x - 61, y - 20, x + 61, y + 20), radius=5, fill=tint)
             draw.text((x, y), str(counts[status]), font=font(25, bold=True), fill=ink, anchor='mm')
     draw.text((24, 618), 'Each outcome counts once.', font=font(20), fill=SECONDARY)
-    draw.text((24, 654), 'Rendered and assessed 17 DEC 2026', font=font(15), fill=SECONDARY)
+    draw.text((24, 654), '17 DEC assessment   /   Drawn 21 DEC 2026', font=font(15), fill=SECONDARY)
     return image
 
 
@@ -120,10 +120,10 @@ def panel(draw, left, top, right, bottom, title, lines, *, tint, ink):
 
 
 def flow():
-    image, draw = canvas('Follow a saved packet',
+    image, draw = canvas('From packet to finding',
                          'Traffic and Findings can reopen the same recorded evidence.', height=665,
-                         basis='SOURCE 4f368b5e / 17 DEC 2026')
-    panel(draw, 44, 210, 573, 406, 'Live network', (
+                         basis='SOURCE c430a545 / 21 DEC 2026')
+    panel(draw, 44, 210, 573, 406, 'Traffic view', (
         'Choose Inspect packets.',
         'Select a row. Read Evidence quality',
         'and the recording’s receipt counters.',
@@ -132,7 +132,7 @@ def flow():
         'Inspect the linked packet and',
         'direction of the recorded exchange.',
         'Read gaps alongside the timeline.',
-    ), tint='#182D4C', ink='#B5CEFF')
+    ), tint='#182D4C', ink='#a7d9ff')
     draw.text((44, 435), '→  Open exact finding', font=font(26, bold=True), fill=INK)
     draw.text((465, 435), 'Available for a fresh, qualified match.', font=font(25), fill=SECONDARY)
     draw.text((44, 482), '←  Return to saved packet', font=font(26, bold=True), fill=INK)

@@ -20,10 +20,10 @@ FONTS = Path('/usr/share/fonts/truetype/dejavu')
 # Source revision counted by the ledger, independent of the rendering host.
 REVIEW = '17 DEC 2026  /  4f368b5e'
 FIRST, LAST = date(2026, 9, 6), date(2026, 12, 17)
-PAPER, RULE = '#061425', '#34506A'
-INK, SECONDARY = '#F0F8FF', '#B0CCDF'
-BRAND, BAR, PARTIAL = '#4FF3CF', '#50E4C5', '#FFC272'
-MARKER_TINT, MARKER_INK = '#24395A', '#B5CEFF'
+PAPER, RULE = '#031321', '#39607a'
+INK, SECONDARY = '#F0F8FF', '#C6DFEA'
+BRAND, BAR, PARTIAL = '#5BF5DC', '#49cdd5', '#FFCB80'
+MARKER_TINT, MARKER_INK = '#163a59', '#a7d9ff'
 
 
 def font(size, *, bold=False):
@@ -74,7 +74,7 @@ def evolution(data):
     days = (LAST - FIRST).days + 1
     image = Image.new('RGB', (1200, 1010), PAPER)
     draw = ImageDraw.Draw(image)
-    header(draw, 1200, 'Project evolution',
+    header(draw, 1200, 'Development history',
            f'{total:,} commits on main in {days} days, {short(FIRST)} to {short(LAST)} 2026')
 
     # Three headline tiles share one neutral treatment; none is a status.
@@ -83,7 +83,7 @@ def evolution(data):
              (f"{sizes[0]['value']} → {sizes[-1]['value']}", f"documents, {short(sizes[0]['date'])} to {short(sizes[-1]['date'])}"))
     for index, (value, label) in enumerate(tiles):
         x = 44 + index * 377
-        draw.rounded_rectangle((x, 211, x + 359, 301), radius=9, fill='#102942')
+        draw.rounded_rectangle((x, 211, x + 359, 301), radius=9, fill='#0c2a3d')
         draw.text((x + 16, 219), value, font=font(30, bold=True), fill=INK)
         draw.text((x + 16, 262), label, font=font(21), fill=SECONDARY)
 
@@ -148,9 +148,9 @@ def compact(data):
     draw.rectangle((0, 0, 599, 7), fill=BRAND)
     draw.text((24, 25), 'MEGALODON', font=font(18, bold=True), fill=BRAND)
     draw.text((576, 25), REVIEW, font=font(16), fill=SECONDARY, anchor='ra')
-    draw.text((24, 65), 'Project evolution', font=font(37, bold=True), fill=INK)
+    draw.text((24, 65), 'Development history', font=font(37, bold=True), fill=INK)
     draw.text((24, 122), f'{total:,} commits, {short(FIRST)} to {short(LAST)} 2026', font=font(23), fill=SECONDARY)
-    draw.text((24, 178), 'Commits per month', font=font(21, bold=True), fill=INK)
+    draw.text((24, 178), 'Commits by month', font=font(21, bold=True), fill=INK)
     ceiling = max(row['value'] for row in months)
     for index, row in enumerate(months):
         y = 218 + index * 50
