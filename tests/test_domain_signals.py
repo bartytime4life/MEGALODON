@@ -215,3 +215,26 @@ def test_the_model_comes_from_the_pinned_snapshot_and_fails_soft(monkeypatch):
         assert 'unlikely_letter_pairs' not in {s['id'] for s in assess('xkqzjvbwmtrplhgn.com')['signals']}
     finally:
         domain_signals._bigram_table.cache_clear()
+
+
+def test_lz_bits_charge_reused_runs_less_than_new_characters():
+    fresh = 'q7m2k9x4w1z8v3n6'
+    assert domain_signals.lz_bits(fresh) == pytest.approx(len(fresh) * (1 + domain_signals.LZ_SYMBOL_BITS))
+    template = 'telemetry-session-000417-region-us-east-1'
+    alone = domain_signals.lz_bits(template)
+    after = domain_signals.lz_bits(template.replace('000417', '000418'), template)
+    assert after < alone / 4
+    assert domain_signals.lz_bits('') == 0
+
+
+def test_carried_bits_take_the_shorter_description():
+    import base64
+    import hashlib
+    encoded = base64.b32encode(hashlib.sha256(b'x').digest()).decode().lower().rstrip('=')
+    previous = [base64.b32encode(hashlib.sha256(bytes([n])).digest()).decode().lower() for n in range(16)]
+    # Random encodings repeat only two or three characters of their siblings: the entropy spelling wins.
+    assert domain_signals.carried_bits(encoded, previous) == int(len(encoded) * entropy(encoded))
+    template = 'cdn-static-assets-image-0417'
+    assert domain_signals.carried_bits(template, ['cdn-static-assets-image-0416']) < len(template) * entropy(template) / 3
+    # A long context is cut to its newest characters, so one name costs a bounded amount of work.
+    assert domain_signals.carried_bits(template, ['x' * 100_000 + 'cdn-static-assets-image-0416']) < 40
