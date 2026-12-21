@@ -41,9 +41,14 @@ const deskLenses=(()=>{
   const keys=new WeakMap();
   function surface(id,items,draw){
     const root=el('desk-'+id);if(!root)return;
+    if(!items){
+      keys.delete(root);
+      if(!root.hidden)root.hidden=true;
+      if(root.firstChild)root.replaceChildren();
+      return;
+    }
     const key=JSON.stringify(items);
     if(keys.get(root)===key)return;
-    if(!items){root.hidden=true;root.replaceChildren();keys.delete(root);return;}
     const active=document.activeElement;
     const before=active&&root.contains(active)?active.dataset?.ml:null;
     const group=make('div','ml-'+id);draw(group);

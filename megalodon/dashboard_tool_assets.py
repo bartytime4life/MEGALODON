@@ -495,7 +495,4 @@ CONTROLS_CSS = r""".companion-controls { margin: 1rem 0; min-width: 0; font-size
 .companion-command code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; background: #06121c; color: #d6f5ff; padding: .75rem; border-radius: .5rem; font-size: .875rem; }
 .companion-command button { justify-self: start; }
 .companion-feedback { color: #9fe9f5; min-height: 1.4rem; }
-.hud-tool-search { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; margin: 1rem 0; }
-.hud-tool-search label { display: grid; gap: .4rem; flex: 1 1 200px; font-size: .875rem; }
-.hud-tool-search input, .hud-tool-search select { padding: .75rem; min-height: 44px; font: inherit; color: #def1f8; background: #102535; border: 1px solid #38627a; border-radius: .5rem; }
 """

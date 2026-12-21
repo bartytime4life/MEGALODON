@@ -414,6 +414,7 @@ def test_dashboard_ui_has_accessible_read_only_states():
         ".report-studio", ".report-layout", ".report-controls", ".report-preview",
         ".report-actions", ".report-feedback", ".room-report-flow", ".room-report-steps",
         ".room-report-actions", ".room-report-preview", ".ops-metrics", ".ops-resource-strip",
+        ".trust-facts", ".hud-tool-search",
     ):
         assert retired not in DASHBOARD_CSS
     assert ".integration-card > summary" in DASHBOARD_CSS
