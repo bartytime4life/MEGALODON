@@ -225,5 +225,38 @@ def test_saved_report_aligns_four_channels_without_touching_the_summary(sample):
     assert 'At least one</dt><dd>36<small>' in document
     assert 'Two or more</dt><dd>20<small>' in document
     assert 'No rows</dt><dd>12<small>' in document
+    assert 'The second half starts at Dec 12, 12:00 UTC' in document
+    assert '36/48 · longest gap 12 · First 24/24 · Second 12/24' in document
+    assert '20/48 · longest gap 28 · First 20/24 · Second 0/24' in document
+    assert 'This gap reaches the end of the report' in document
     assert 'Longest gap · 12 intervals · Dec 12, 18:00 UTC → Dec 13, 00:00 UTC' in document
     assert not any(tag in {'script', 'iframe', 'form'} for tag, _ in Inventory(document).tags)
+
+
+def test_incomplete_report_withholds_comparison_and_end_gap_advice(sample):
+    from megalodon.report_history import ReportHistory
+
+    history = ReportHistory()
+    history.observe(0, 'flows', 'zeek-conn', {})
+    sample['report_history'] = dict(history.finish([], 0, 86400, None), daily=True)
+    sample['coverage']['aggregation_complete'] = False
+    document = render_html(sample)
+    assert 'Incomplete totals prevent a comparison' in document
+    assert 'First 1/24' not in document
+    assert 'Check collection and retention for that period' not in document
+    assert '1/48 · longest gap 47' in document
+
+
+def test_half_counts_use_presence_and_escape_boundaries():
+    from megalodon.report_history import ReportHistory, _sensors
+
+    history = ReportHistory()
+    for i in (23, 23, 24, 25, 46):
+        history.observe(i, 'flows', 'suricata-eve', {})
+    html = _sensors({'channels': history.channels}, lambda i: f'<T{i}>')
+    assert 'First 1/24 · Second 3/24' in html
+    assert 'second half starts at &lt;T24&gt;' in html
+    assert 'No channel returned rows from &lt;T47&gt;' in html
+    assert '<T' not in html
+    history.observe(47, 'flows', 'zeek-conn', {})
+    assert 'Check collection and retention for that period' not in _sensors({'channels': history.channels}, str)
