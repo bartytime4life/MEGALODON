@@ -141,7 +141,7 @@ warninglists = ["public-dns-v4", "rfc1918", "rfc5735", "tranco10k"]
 warninglist_action = "drop"      # or "label": keep it, labelled feed:<name> warninglist:<list>
 ```
 
-* Lists are fetched only by `--update`, from one fixed address per list name,
+* The first download requires `--update`. Downloads use one fixed address per list name,
   through the knowledge library's download worker (no redirect, no proxy,
   4 MiB per list). Only a closed set of 20 list names is accepted. A list that
   fails to download keeps its last good copy. `feeds refresh` renews a kept

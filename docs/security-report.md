@@ -162,7 +162,17 @@ When a complete run no longer sees earlier findings, the check's line says
 how many are "gone after a complete re-read". `accept`, a new `baseline` or
 `learn` for that check also ends what was kept open, since those findings are
 what you just accepted. At most 200 earlier findings are listed per check; the
-rest are still counted. A check that names no gaps at all is treated as having
+rest are still counted by severity.
+
+**Why the disappearance count can be smaller than expected.** Suppose two
+earlier medium findings have counts but no saved identities. On a complete
+re-read, one distinct medium finding has no match among the named records.
+It could be one of those two, so only one disappearance is certain. A finding
+already matched by identity cannot account for another one. This is the
+[minimum-count rule from #1633](https://github.com/bartytime4life/MEGALODON/pull/1633).
+Disappearance alone cannot identify what changed or prove a repair.
+
+A check that names no gaps at all is treated as having
 read everything, so this rule is only as good as each check's own gap
 reporting. A check that found nothing but named a gap says "Nothing found in
 what it could read".

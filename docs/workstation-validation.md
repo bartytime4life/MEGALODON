@@ -1,5 +1,18 @@
 # Validate your installed MEGALODON
 
+## Locate the first failing check
+
+On a recent Linux desktop, open [Setup → Overview → System Health Center](gui-quick-start.md#2-check-this-computer). Use **Check now** and record the UTC check time and the active release. Results can be reused for five seconds.
+
+| Observation | Next decision |
+| --- | --- |
+| Local service responds but the store needs attention | Check which store is selected. A missing selection differs from a failed read. Preserve the existing database. |
+| Optional tool missing from the search locations | [Review the installed directory](background-tools.md#tools-installed-in-another-directory) before reinstalling. Check actual observations separately. |
+| Refresh fails | Treat earlier cards as stale. Retry successfully before saving a new check report. |
+| Ollama is present but analysis is paused | [Check the saved selection](ollama-response-test.md). Record the catalog read and diagnostic result separately. |
+
+Keep the release identity and audit checks below even when all four cards look healthy.
+
 ### When the package passes but the desktop does not
 
 | Result | What to do next |
