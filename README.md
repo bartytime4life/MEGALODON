@@ -5,9 +5,17 @@
 # MEGALODON
 
 <p align="center">
-  <strong>LOCAL NETWORK DEFENSE</strong> · Linux desktop &nbsp; / &nbsp; macOS + Windows core evaluation<br>
+  <strong>LOCAL-FIRST CYBER DEFENSE</strong> · Linux desktop &nbsp; / &nbsp; macOS + Windows core evaluation<br>
   <a href="docs/wiki/visual-tour.md">Visual tour</a> · <a href="docs/wiki/investigation-journeys.md">Walk through a finding</a> · <a href="docs/wiki/engineering-case-studies.md">Benchmarks</a> · <a href="docs/updating.md">Update an existing copy</a>
 </p>
+
+**Malware Elimination Gateway And Layered Operations Defense Online Network**
+
+We’re building and testing a local-first, AI-assisted cyber defense platform. MEGALODON brings network telemetry, intrusion detection and threat intelligence into one investigation. You can follow a finding back to its source, compare it with supplier notices and record what still needs checking.
+
+**Available without a model** · Local review, fixed rules and saved reports. **Under evaluation** · AI explanations must stay within the supplied evidence. General model analysis remains **UNBOUND**.
+
+[December 20 changes](docs/current-state.md#december-20-defense-platform) · [ARTEX, MISP, CVE and libsignal](docs/current-state.md#research-and-integration-boundaries) · [Local AI limits](docs/qwen-runtime-unbound.md)
 
 **Why did this connection get flagged?** Start with a saved finding. Follow its linked event to the recording, check what the recorder missed, then decide what the evidence supports. The read-only dashboard keeps this review local.
 
@@ -25,7 +33,7 @@ Start from any folder with Git and Python. Each command block checks its pinned 
 
 **Installation pin** · The setup blocks select `93441c30`, the December 17 `main` merge of [#1603](https://github.com/bartytime4life/MEGALODON/pull/1603). CI, the native Linux installer lifecycle and the Windows and Mac synthetic runs passed on its tree. The [0.2.0 release notes](docs/release-notes-v0.2.0.md) list the 35 changes since the December 15 pin `753ec1ab`, including the workspace revamp, operator-started Zeek sessions and slow-attack detectors. The pin is not a signed release.
 
-**Using a newer checkout?** [Check the December 17 evidence](docs/current-state.md#december-17-source-and-mac-evaluation). The pinned source contains `Setup-MEGALODON-Mac.command` for the [local Mac app](docs/source-evaluation-setup.md#set-up-the-local-mac-app). The pinned Mac command below starts the core setup.
+**Using a newer checkout?** [Review the December 20 changes](docs/current-state.md#december-20-defense-platform) or [check the December 17 evidence](docs/current-state.md#december-17-source-and-mac-evaluation). The pinned source contains `Setup-MEGALODON-Mac.command` for the [local Mac app](docs/source-evaluation-setup.md#set-up-the-local-mac-app). The pinned Mac command below starts the core setup.
 
 [December 16 source checks](docs/current-state.md#december-16-status-and-evidence) · [Explore the HUD](docs/wiki/visual-tour.md) · [Compare 12 app cards](docs/software-downloads.md#choose-a-setup-route) · [See the project timeline](#how-megalodon-got-here)
 

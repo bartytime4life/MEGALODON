@@ -73,7 +73,7 @@ the fence holds, and nothing more:
 1. **Refresh installed models** sends one bodyless `GET /v1/models`.
 2. **Save model** re-reads that list and saves the chosen name with its
    fingerprint. No model is loaded and no prompt is sent.
-3. **Test response** runs the [fixed READY check](ollama-response-test.md):
+3. **Test selected model** runs the [fixed READY check](ollama-response-test.md):
    one `POST /v1/chat/completions` carrying the fixed prompt, with the list
    re-read before and after. It accepts no caller text and sends no telemetry.
    The prompt and the 300-second limit are compiled in. The reply must name

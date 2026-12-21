@@ -1,5 +1,9 @@
 # Technical Deep Dive
 
+## What a green indicator establishes
+
+A successful [store read](https://github.com/bartytime4life/MEGALODON/blob/main/docs/gui-quick-start.md#2-check-this-computer) establishes readability for that check. A [tool heartbeat](https://github.com/bartytime4life/MEGALODON/blob/main/docs/background-tools.md) records a process observation. A [model response](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ollama-response-test.md) covers one fixed exchange. To show that a particular sensor contributed evidence, follow a stored observation back to its source and time window. Keep a gap visible when that link is missing.
+
 **Read the denominators** · [Synthetic receipts](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-data.md) count scenarios. [Layered evaluation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/layered-evaluation.md) counts review workload. The [Findings pilot](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#offline-guide-pilot-for-issue-1419) evaluates human decisions. These units cannot be pooled into an accuracy score.
 
 **Read the SBOM in two places** · The root dependency list describes mandatory Python requirements. The [component list](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) also includes file subjects and bundled data. A zero in the first list cannot establish the size of the second.

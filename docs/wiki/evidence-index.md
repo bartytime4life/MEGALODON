@@ -1,5 +1,17 @@
 # Evidence Index
 
+## December 20 source comparison
+
+[December 17 evening through #1654](https://github.com/bartytime4life/MEGALODON/compare/4f368b5e55eac02da049a1a2930e9e554f62beb7...8f2b9f4b91ba22616a934f0ab57c4b5c03b95818) covers 37 commits. [Read the investigation example](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-20-defense-platform) or inspect the pinned implementation.
+
+| Question | Source | Regression checks |
+| --- | --- | --- |
+| How does a peer change differ from a volume change? | [Baseline comparisons](https://github.com/bartytime4life/MEGALODON/blob/8f2b9f4b91ba22616a934f0ab57c4b5c03b95818/megalodon/security_patterns.py) | [Pattern comparisons](https://github.com/bartytime4life/MEGALODON/blob/8f2b9f4b91ba22616a934f0ab57c4b5c03b95818/tests/test_pattern_comparison_math.py) |
+| What can a model say about safety? | [Claim checks](https://github.com/bartytime4life/MEGALODON/blob/8f2b9f4b91ba22616a934f0ab57c4b5c03b95818/megalodon/negation_claims.py) | [Unsupported statements](https://github.com/bartytime4life/MEGALODON/blob/8f2b9f4b91ba22616a934f0ab57c4b5c03b95818/tests/test_negation_claims.py) |
+| How are invalid result times handled? | [Report logic](https://github.com/bartytime4life/MEGALODON/blob/8f2b9f4b91ba22616a934f0ab57c4b5c03b95818/megalodon/security_report.py) | [Freshness tests](https://github.com/bartytime4life/MEGALODON/blob/8f2b9f4b91ba22616a934f0ab57c4b5c03b95818/tests/test_security_report.py) |
+
+These links identify source and tests. Native results require a receipt for the actual machine.
+
 ## December 17 build comparison
 
 | Question | Primary record | Scope |

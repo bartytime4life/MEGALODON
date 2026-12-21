@@ -1,5 +1,16 @@
 # Roadmap and Current Limits
 
+## What would change the decision?
+
+**Stage 0 · UNBOUND · HOLD** · [December 20 review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-20-defense-platform)
+
+- **Detection quality** requires measured misses and false alarms on held-out examples. Keep synthetic results separate from native observations.
+- **AI assistance** needs cited answers, correct abstentions and a comparison with unaided review. A successful diagnostic answers only whether the diagnostic worked.
+- **Platform readiness** needs one reproducible Linux candidate and separate Mac and Windows evidence. A software checklist cannot establish sensor coverage.
+- **Private handoff** remains a research question. Keep files local until a separate review establishes what may leave, who may receive it and how the operator consents.
+
+## Historical checkpoints
+
 **December 15 decisions** · [14 issues across six open milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md#milestones-and-open-work), unchanged since December 14. The Linux release candidate still needs a complete packet for one revision. The AI and lab decisions remain separate. Follow [#1253](https://github.com/bartytime4life/MEGALODON/issues/1253) for the packet and [#1254](https://github.com/bartytime4life/MEGALODON/issues/1254) for native desktop evaluation.
 
 **Offline review** · [Compare two local release inventories](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#offline-release-comparison) and open the JSON under **Reports → Release inventory**. A missing declaration count stays unknown. Installed software requires separate evidence.

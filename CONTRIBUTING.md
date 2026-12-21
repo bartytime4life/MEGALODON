@@ -1,5 +1,9 @@
 # Contributing to MEGALODON
 
+## What should a reviewer be able to reproduce?
+
+Show one observation, the rule or comparison that used it, and a case where the conclusion must remain unknown. For example, pair a supplier notice with missing local inventory. For an AI explanation, include the cited evidence and an unsupported assertion the checker must refuse. Use synthetic examples. Follow the [shared review rules](AGENTS.md) and identify the exact build before updating a capability claim.
+
 > Start with the [field guide](docs/README.md), [current evidence boundaries](docs/current-state.md), and [complete documentation catalog](docs/documentation-map.md). Edit Wiki source in `docs/wiki/`; preserve dated evidence and distinguish technical checks from human approval.
 
 ### Keep setup and Wiki claims aligned
