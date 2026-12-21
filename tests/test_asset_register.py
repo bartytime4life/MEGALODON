@@ -113,7 +113,8 @@ def test_read_register_refuses_links_and_large_files(tmp_path):
 
 
 def test_a_draft_starts_from_what_is_observed_with_owners_empty():
-    document = ar.draft(ROWS, SEEN)
+    document, left_out = ar.draft(ROWS, SEEN)
+    assert left_out == 0
     assert [a["name"] for a in document["assets"]][:2] == ["lab-7", "web-1"]
     assert all(a["owner"] == "" for a in document["assets"])
     devices = [a["addresses"][0] for a in document["assets"] if not a["sensor"]]
@@ -153,3 +154,55 @@ def test_the_command_reads_the_collector_and_the_traffic_store(tmp_path, monkeyp
     with pytest.raises(SystemExit) as exit_:
         cli.main(["fleet", "assets", "--data", str(data)])
     assert exit_.value.code == 2 and "--draft" in capsys.readouterr().err
+
+
+def test_an_observed_mapped_address_is_the_registered_one():
+    observed = {"::ffff:192.168.1.50": 3, "192.168.1.50": 2, "::ffff:192.168.1.77": 1}
+    report = ar.reconcile(register({"name": "printer", "owner": "Desk", "addresses": ["::ffff:192.168.1.50"]}), None,
+                          observed)
+    assert rules(report) == [("ADDRESS_UNREGISTERED", "192.168.1.77")]
+    assert report["completeness"]["internal_addresses_seen"] == 2 and report["completeness"]["registered_share"] == 0.5
+    document, _ = ar.draft(None, observed)
+    assert [a["addresses"] for a in document["assets"]] == [["192.168.1.50"], ["192.168.1.77"]]
+
+
+def test_a_machine_name_as_long_as_the_fleet_accepts_can_be_claimed_and_drafted(tmp_path):
+    long, twin = "m" * 253, "m" * 252
+    for name in (long, twin):
+        fleet.enroll(name, "a" * 64, data=tmp_path)
+    rows = [dict(machine=long, state="ok"), dict(machine=twin, state="ok")]
+    document, left_out = ar.draft(rows, None)
+    parsed = ar.parse_register(json.dumps(document).encode())
+    assert left_out == 0 and {a["machine"] for a in parsed["assets"]} == {long, twin}
+    assert not [r for r in rules(ar.reconcile(parsed, rows, None)) if r[0] != "ASSET_NO_OWNER"]
+    with pytest.raises(ar.RegisterError, match="fleet machine name"):
+        register({"name": "a", "sensor": True, "machine": "m" * 254})
+
+
+def test_a_draft_of_a_full_fleet_is_usable_and_says_what_it_left_out():
+    rows = [dict(machine=f"m{n}", state="ok") for n in range(fleet.MAX_MACHINES)]
+    observed = {f"10.0.{n // 250}.{n % 250 + 1}": 1 for n in range(1000)}
+    document, left_out = ar.draft(rows, observed)
+    raw = json.dumps(document, indent=2, sort_keys=True).encode()
+    assert len(ar.parse_register(raw)["assets"]) == ar.MAX_ASSETS and len(raw) < ar.MAX_BYTES
+    assert left_out == fleet.MAX_MACHINES + 1000 - ar.MAX_ASSETS
+    more, left_out = ar.draft([dict(machine=f"m{n}", state="ok") for n in range(ar.MAX_ASSETS + 1)], None)
+    assert len(ar.parse_register(json.dumps(more).encode())["assets"]) == ar.MAX_ASSETS and left_out == 1
+
+
+def test_a_damaged_stored_address_is_never_read_whole_and_is_said(tmp_path):
+    import sqlite3
+    path = tmp_path / "private" / "audit.db"
+    at = datetime.now(timezone.utc)
+    with Store(path) as writer:
+        run = writer.start_ingestion_run("scapy", started_at=at)
+        for src in ("192.168.1.10", "192.168.1.11"):
+            writer.record_event_bundle(PacketEvent(at, src, "8.8.4.7", "TCP", src_port=40000, dst_port=443), [], [],
+                                       run_id=run)
+        writer.finish_ingestion_run(run, "source_exhausted", finished_at=at)
+    with sqlite3.connect(path) as raw:
+        raw.execute("UPDATE events SET src_ip = ? WHERE src_ip = '192.168.1.11'", ("9" * 1_000_000,))
+    raw.close()
+    with TrafficDashboardStore(path) as reader:
+        counts, incomplete = reader.address_counts((at - timedelta(minutes=1)).isoformat())
+    assert counts == {"192.168.1.10": 1, "8.8.4.7": 2} and incomplete

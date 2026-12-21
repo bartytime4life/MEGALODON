@@ -3788,7 +3788,12 @@ def _fleet_assets(args: argparse.Namespace, data: Path) -> int:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     if args.draft:
-        print(json.dumps(asset_register.draft(seen[0], seen[1]), indent=2, sort_keys=True))
+        document, left_out = asset_register.draft(seen[0], seen[1])
+        print(json.dumps(document, indent=2, sort_keys=True))
+        if left_out or seen[2]:
+            print(f"megalodon: this draft is incomplete: {left_out} more machines or addresses did not fit a register "
+                  f"of {asset_register.MAX_ASSETS}" + ("; some stored addresses were not read" if seen[2] else ""),
+                  file=sys.stderr)
         return 0
     report = _reconciled(args, register, seen)
     print(json.dumps(report, indent=2, sort_keys=True))

@@ -34,12 +34,13 @@ from typing import Any
 
 SCHEMA = "megalodon-asset-register-v1"
 REPORT_SCHEMA = "megalodon-asset-reconciliation-v1"
-MAX_BYTES = 1 << 20
-MAX_ASSETS = 2000
+MAX_BYTES = 4 << 20
+MAX_ASSETS = 5000         # every machine a collector can enroll (fleet.MAX_MACHINES), and room for other devices
 MAX_ADDRESSES = 16
 MAX_FINDINGS = 500
 MAX_LISTED = 200
-NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+MACHINE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,252}")     # the names `fleet enroll` accepts
 ASSET_FIELDS = frozenset({"name", "owner", "addresses", "sensor", "machine", "role"})
 SEVERITIES = ("HIGH", "MEDIUM", "LOW", "INFO")
 DEFAULT_REGISTER = "~/.config/megalodon/assets.json"     # what `megalodon assets check` reads
@@ -116,7 +117,7 @@ def parse_register(raw: bytes) -> dict[str, Any]:
             raise RegisterError(f"{where} must be an object with a name, and only "
                                 f"{', '.join(sorted(ASSET_FIELDS))}")
         name = item["name"]
-        if type(name) is not str or not NAME.match(name):
+        if type(name) is not str or not NAME.fullmatch(name):
             raise RegisterError(f"{where}: name must be 1-64 letters, digits, '.', '_' or '-'")
         if name in names:
             raise RegisterError(f"{where}: the name {name} is used twice")
@@ -131,7 +132,7 @@ def parse_register(raw: bytes) -> dict[str, Any]:
         if type(sensor) is not bool:
             raise RegisterError(f"{name}: sensor must be true or false")
         machine = item.get("machine", name)
-        if type(machine) is not str or not NAME.match(machine):
+        if type(machine) is not str or not MACHINE.fullmatch(machine):
             raise RegisterError(f"{name}: machine must be a fleet machine name")
         if "machine" in item and not sensor:
             raise RegisterError(f"{name}: machine names the sensor's fleet machine; set sensor to true as well")
@@ -150,9 +151,7 @@ def parse_register(raw: bytes) -> dict[str, Any]:
                 address = None
             if address is None:
                 raise RegisterError(f"{name}: {value!r} is not an IP address")
-            if address.version == 6 and address.ipv4_mapped is not None:
-                address = address.ipv4_mapped
-            text = str(address)
+            text = _canonical(str(address))
             if text in owners_of:
                 raise RegisterError(f"{name}: the address {text} also belongs to {owners_of[text]}")
             owners_of[text] = name
@@ -160,6 +159,26 @@ def parse_register(raw: bytes) -> dict[str, Any]:
         assets.append(dict(name=name, owner=owner.strip(), role=role.strip(), sensor=sensor,
                            machine=machine if sensor else None, addresses=canonical))
     return dict(schema=SCHEMA, assets=assets)
+
+
+def _canonical(address: str) -> str:
+    """One spelling per address: an IPv4 address mapped into IPv6 is that IPv4 address."""
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if parsed.version == 6 and parsed.ipv4_mapped is not None:
+        parsed = parsed.ipv4_mapped
+    return str(parsed)
+
+
+def _canonical_counts(observed: dict[str, int]) -> dict[str, int]:
+    """`observed` under the register's spelling, the counts of one address's spellings added up."""
+    counts: dict[str, int] = {}
+    for address, count in observed.items():
+        text = _canonical(address)
+        counts[text] = counts.get(text, 0) + count
+    return counts
 
 
 def internal(address: str) -> bool:
@@ -225,6 +244,7 @@ def reconcile(register: dict[str, Any], fleet_rows: list[dict[str, Any]] | None,
     if observed is None:
         gaps.append("the traffic store was not read: devices missing from the register are unknown, not absent")
     else:
+        observed = _canonical_counts(observed)
         seen_internal = {a: n for a, n in observed.items() if internal(a)}
         unregistered = sorted((a for a in seen_internal if a not in owner_of), key=lambda a: (-seen_internal[a], a))
         for address in unregistered[:MAX_LISTED]:
@@ -239,8 +259,8 @@ def reconcile(register: dict[str, Any], fleet_rows: list[dict[str, Any]] | None,
                         f"none of {asset['name']}'s addresses appears in stored traffic"
                         + (f" in the last {window_hours} hours" if window_hours else ""))
         if observed_truncated:
-            gaps.append("the traffic store held more distinct addresses than were read: some devices were not "
-                        "compared")
+            gaps.append("the traffic store held more distinct addresses than were read, or unreadable ones: "
+                        "some devices were not compared")
         if not observed:
             gaps.append("the traffic store holds no events for the window: nothing was compared")
     unaddressed = sum(1 for a in assets if not a["addresses"])
@@ -277,19 +297,28 @@ def standing(report: dict[str, Any]) -> dict[str, Any]:
     return kept
 
 
-def draft(fleet_rows: list[dict[str, Any]] | None, observed: dict[str, int] | None) -> dict[str, Any]:
-    """A starting register from what is observed: one asset per enrolled machine and per internal address, each
-    with an empty owner, for the owner to correct. Nothing here is a claim about who owns what."""
+def draft(fleet_rows: list[dict[str, Any]] | None, observed: dict[str, int] | None) -> tuple[dict[str, Any], int]:
+    """(register, left out): a starting register from what is observed, one asset per enrolled machine and per
+    internal address, each with an empty owner, for the owner to correct. Nothing here is a claim about who owns
+    what. A register holds MAX_ASSETS; how many more there were is the second value."""
     assets: list[dict[str, Any]] = []
-    for row in sorted(fleet_rows or [], key=lambda r: r["machine"]):
-        if NAME.match(row["machine"]):
-            assets.append(dict(name=row["machine"], owner="", sensor=True, addresses=[]))
-    names = {a["name"] for a in assets}
-    for address in sorted((a for a in (observed or {}) if internal(a)), key=lambda a: (-(observed or {})[a], a)):
-        if len(assets) >= MAX_ASSETS:
-            break
-        name = "device-" + re.sub(r"[^0-9A-Za-z]", "-", address).strip("-")[:56]
-        if name not in names:
-            names.add(name)
-            assets.append(dict(name=name, owner="", sensor=False, addresses=[address]))
-    return dict(schema=SCHEMA, assets=assets)
+    names: set[str] = set()
+
+    def unused(wanted: str) -> str:
+        name, number = wanted[:64], 2
+        while name in names:
+            name, number = f"{wanted[:57]}-{number}", number + 1
+        names.add(name)
+        return name
+
+    machines = sorted(row["machine"] for row in fleet_rows or [])
+    seen = _canonical_counts(observed or {})
+    addresses = sorted((a for a in seen if internal(a)), key=lambda a: (-seen[a], a))
+    for machine in machines[:MAX_ASSETS]:
+        name = unused(machine)
+        assets.append(dict(name=name, owner="", sensor=True, addresses=[],
+                           **({} if name == machine else dict(machine=machine))))
+    for address in addresses[:MAX_ASSETS - len(assets)]:
+        name = unused("device-" + re.sub(r"[^0-9A-Za-z]", "-", address).strip("-"))
+        assets.append(dict(name=name, owner="", sensor=False, addresses=[address]))
+    return dict(schema=SCHEMA, assets=assets), len(machines) + len(addresses) - len(assets)

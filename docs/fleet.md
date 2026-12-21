@@ -293,7 +293,8 @@ are on nobody's list. An asset register is that list, written by you:
 * `name`: up to 64 letters, digits, `.`, `_` or `-`, unique.
 * `owner`: who is asked when the asset raises an alert.
 * `sensor`: true when a MEGALODON machine runs on it. `machine` is its
-  fleet name when that differs from `name`.
+  fleet name when that differs from `name`, up to 253 characters as
+  `fleet enroll` accepts.
 * `addresses`: up to 16. An address belongs to one asset only.
 * `role`: an optional note.
 
@@ -327,7 +328,8 @@ observed: devices on other network segments need a sensor that can see them.
 
 To start a register, `megalodon fleet assets --draft` prints one built from
 the enrolled machines and the internal addresses in stored traffic. Every
-owner in it is empty, and the names are placeholders, for you to correct.
+owner in it is empty, and the names are placeholders, for you to correct. A
+register holds 5,000 assets; a draft that had to leave some out says so.
 Nothing is changed or sent anywhere.
 
 ### Check it every hour
