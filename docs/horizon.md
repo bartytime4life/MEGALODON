@@ -66,9 +66,10 @@ is from [NASA Earth Observatory, Earth at Night](https://science.nasa.gov/earth/
 Credit: NASA Earth Observatory. No affiliation or endorsement is implied.
 The source raster is 3600 × 1800 (sampled at 1800 × 900 in memory); SHA-256:
 `d87de751a264e4f8ff69c68de5dab9606daee87a6f15ae743c93200743bd7ec1`.
-Its bytes are bundled in the dashboard script to avoid tile requests or a
-change to the dashboard's content policy. When JPEG decoding is unavailable,
-the existing Natural Earth land mask provides a fallback.
+On first globe draw, browsers with JPEG bitmap support request the packaged
+image once from the same local dashboard. The server checks its digest before
+serving it. The Natural Earth land mask remains available while loading or if
+the image cannot be read or decoded. No external tiles are requested.
 
 ## Regression checks
 

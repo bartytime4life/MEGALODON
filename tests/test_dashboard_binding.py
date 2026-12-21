@@ -500,6 +500,7 @@ def test_password_only_landing_page_and_session_guard_private_data():
         assert b'twelve-chars' not in body
         assert request("GET", "/api/summary")[0] == 401
         assert request("GET", "/assets/dashboard.js")[0] == 401
+        assert request("GET", "/assets/black-marble-2016.jpg")[0] == 401
         assert not store.summary.called
         login_headers = {"Origin": f"http://{host}", "Content-Type": "application/json",
                          "X-Megalodon-Sign-In": "1"}

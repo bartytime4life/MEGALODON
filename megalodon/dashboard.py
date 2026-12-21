@@ -651,6 +651,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
             except ValueError:
                 self._send_json({'error':'unknown map asset'}, status=404)
             return
+        if exact == "/assets/black-marble-2016.jpg":
+            from .dashboard_horizon import night_map
+            data = night_map()
+            if data:
+                self._send(200, "image/jpeg", data)
+            else:
+                self._send_json({"error": "map unavailable"}, status=404)
+            return
         if route.path == "/assets/dashboard.css":
             self._send(200, "text/css; charset=utf-8", self.stylesheet)
             return

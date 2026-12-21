@@ -34,11 +34,18 @@ process.stdin.on('end',async()=>{
    requestAnimationFrame(fn){const id=++seq;frames.set(id,fn);return id},cancelAnimationFrame:id=>frames.delete(id),
    megalodonSupportConfiguration:{refresh(){},open(){get('configured').textContent='open'}}};
  class Clock extends Date{static now(){return now}}
+ const maps=[];
  const context={...window,window,localHudLaunch:{},Date:Clock,performance:{now:()=>now},
    TextEncoder,TextDecoder,Uint8Array,AbortController,
    document:{hidden:false,getElementById:get,createElement:element,createElementNS:element,
      addEventListener(){},querySelector:()=>null,querySelectorAll:()=>[]},
-   fetch:async(path,options)=>{requests.push({path,options});return {ok:!failure,
+   globeMask:()=>null,createImageBitmap:()=>{throw Error('unexpected decode')},
+   fetch:async(path,options)=>{
+     if(path==='/assets/black-marble-2016.jpg'){
+       maps.push({...options});
+       return {ok:false};
+     }
+     requests.push({path,options});return {ok:!failure,
      headers:{get:()=>oversized?'262145':null},text:async()=>JSON.stringify(payload)}}};
  const settle=()=>new Promise(resolve=>setImmediate(resolve)),click=id=>get(id).events.click();
  const flush=()=>{dots.length=0;curves.length=0;const queue=[...frames.values()];frames.clear();for(const fn of queue)fn(now)};
@@ -46,7 +53,8 @@ process.stdin.on('end',async()=>{
    assert.equal(list.length,1,'one live poll');const [id,v]=list[0];timers.delete(id);await v.fn();await settle();flush()};
  const count=()=>get('[data-hv="count"]').textContent;
  const particles=()=>dots.filter(d=>d.r===2.45);
- vm.runInNewContext(overview+'\nconst horizonDesk=createHorizon(document.getElementById("horizon"),null,null);\n'+code,context);
+ vm.runInNewContext(overview+'\n'+code,context);
+ assert.equal(maps.length,0,'no map request before first frame');
  await settle();flush();assert.match(get('live-coverage').textContent,/could not be loaded/);
  assert.match(get('live-background-status').textContent,/Monitoring status unavailable/);
  assert.match(get('live-geography-status').textContent,/unavailable/);
@@ -156,5 +164,6 @@ process.stdin.on('end',async()=>{
  assert.ok(scenes.every(s=>[s.latitude,s.longitude,s.zoom].every(Number.isFinite)));
  assert.equal(math.scenes(dateLine,now+9000).length,0);
  dateLine.connections[0].state='closed';assert.equal(math.scenes(dateLine,now).length,0);
+ assert.deepEqual(maps,[{mode:'same-origin',redirect:'error'}],'a missing map must not trigger retries during redraw');
  assert.ok(requests.every(r=>r.options.method==='GET'&&r.path==='/api/live-connections'));
 }).on('error',e=>{console.error(e);process.exitCode=1});
