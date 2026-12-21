@@ -73,6 +73,12 @@ The proposed lab still requires separate isolation evidence and authorization.
 
 ## Proposed isolated VM topology
 
+The versioned [VM review packet](lab-vm-review-plan.md) brings the proposed
+component inventory, two-link topology, limits and missing decisions together.
+It records changed local QEMU bytes and the retained image/corpus pins, with
+support and provenance gaps explicit. It is an incomplete paper proposal;
+no execution or predecessor acceptance follows from its presence.
+
 Use three disposable guests: a traffic-source VM, a gateway/sensor VM, and a
 traffic-destination VM. Put source↔gateway and gateway↔destination on separate
 isolated virtual switches. Give the gateway exactly those two experiment

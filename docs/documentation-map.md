@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **301 distinct Markdown paths**, 252 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **308 distinct Markdown paths**, 258 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -102,6 +102,7 @@ At [`753ec1ab`](https://github.com/bartytime4life/MEGALODON/tree/753ec1ab267e236
 | [Local model pre-run execution specification v1](../contracts/local-model-execution-spec/v1/README.md) | `contracts/local-model-execution-spec/v1/README.md` |
 | [Estimated completeness and vision — December 2, 2026](completeness-vision.md) | `docs/completeness-vision.md` |
 | [M06 lab gateway and bounded response](lab-gateway-response.md) | `docs/lab-gateway-response.md` |
+| [M06 isolated VM review packet](lab-vm-review-plan.md) | `docs/lab-vm-review-plan.md` |
 | [M06 finite response experiment](../contracts/lab-response/v1/README.md) | `contracts/lab-response/v1/README.md` |
 | [M06 finite offline traffic corpus](../contracts/lab-traffic/v1/README.md) | `contracts/lab-traffic/v1/README.md` |
 | [M06 component withdrawal paper exercise](../contracts/lab-component-review/v1/README.md) | `contracts/lab-component-review/v1/README.md` |
