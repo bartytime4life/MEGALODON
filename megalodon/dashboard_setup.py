@@ -5,7 +5,7 @@ from .dashboard_heartbeat import HEARTBEAT_JS
 SETUP_HTML = """
       <section class="setup-health" aria-labelledby="setup-check-title">
         <h3 id="setup-check-title">System Health Center</h3>
-        <p id="setup-check-guide">Python and SQLite run the HUD. Check their versions and whether the selected data store can be read.</p>
+        <p id="setup-check-guide">Start with Check now to verify data access and review Python, SQLite and optional tools. This check does not install software or start capture.</p>
         <div class="setup-check-actions"><button id="setup-check" class="setup-primary" type="button">Check now</button>
           <button id="setup-download-report" class="setup-report-button" type="button" disabled>Save check report</button></div>
         <p id="setup-check-status" class="setup-check-status" role="status" aria-live="polite">Ready when you are. Checks run only when you click.</p>
@@ -180,11 +180,11 @@ async function loadSetup() {
     setupState.sourceStatus = value.source_status;
     setupState.loadFailed = false;
     byId('setup-source').textContent = value.source_status === 'connected'
-      ? 'A local data source was selected at startup. Use Check this computer to verify current access; capture status and traffic counts are checked separately.'
+      ? 'A local data source was selected at startup. Use Check now to verify current access; capture status and traffic counts are checked separately.'
       : 'No local data file was available at startup. Tool checks still work. After importing into the configured location, refresh the HUD to check again. A different data source needs a new session.';
     byId('setup-readiness').textContent = report
-      ? `Startup observations from ${formatRefreshTime(new Date(report.checked_at))}. Use Check this computer to update them.`
-      : 'Choose Check this computer to read current local observations.';
+      ? `Startup observations from ${formatRefreshTime(new Date(report.checked_at))}. Use Check now to update them.`
+      : 'Choose Check now to read current local observations.';
     renderToolStatus();
     // loadIntegrationMap()'s own finally block already calls
     // renderIntegrationMap() once whether it succeeds or fails, so a failed
@@ -200,7 +200,7 @@ async function loadSetup() {
     // appsPresenceFreshnessNote() must not report this as "not checked".
     setupState.loadFailed = true;
     byId('setup-source').textContent = 'Setup information unavailable. Existing telemetry controls remain independent.';
-    byId('setup-readiness').textContent = 'Startup observations are unavailable. Choose Check this computer to try a fresh read.';
+    byId('setup-readiness').textContent = 'Startup observations are unavailable. Choose Check now to try a fresh read.';
     renderToolStatus();
     // Matches the success path above, including a failed (snapshot-less)
     // Apps load: if Apps already rendered before this request failed, its
@@ -378,10 +378,25 @@ function renderSoftwareShelf() {
   });
   byId('setup-software-list').replaceChildren(...(rows.length ? rows : [textNode('p', 'No software matches. Try a product name such as Python, Zeek, or Ollama.', 'setup-check-empty')]));
 }
-function renderHealthCards(report) {
+const storeActions = {
+  available: ['The data store was readable. Review saved evidence. Check capture separately for current activity.', 'Review evidence', '#workspace-analysis'],
+  not_configured: ['No data file was available. Open import help to get started. You can still review tools in Setup.', 'Open import help', '#room-help-title'],
+  unavailable: ['Data access could not be verified. Review launch settings and file permissions, then check again.', 'Review launch settings', '#setup-category-advanced']
+};
+function optionalToolGuide(optional) {
+  const missing = optional.eligible.filter(tool => tool.status === 'not_found').map(tool => setupToolNames[tool.id]);
+  if (missing.length) {
+    const more = missing.length > 2 ? ' and ' + (missing.length - 2) + ' more' : '';
+    return 'Optional tools not found in checked locations: ' + missing.slice(0, 2).join(', ') + more +
+      '. Expand Optional tools for details. These tools do not block the HUD.';
+  }
+  return optional.state === 'neutral'
+    ? 'Some optional tools were not checked. Expand Optional tools before deciding what to install.'
+    : 'Executable presence alone does not confirm operation. Expand Optional tools for details.';
+}
+function renderHealthCards(report, optional) {
   const stale = localCheckState.failed;
   const grid = byId('setup-check-results');
-  const optional = optionalToolSummary(report.readiness);
   const store = {
     available: ['Ready', 'Readable', 'The selected store passed a bounded read. Open Evidence to review the records.', 'ready'],
     not_configured: ['Attention', 'No data file yet', 'You can use setup without data. After importing into the configured location, refresh the HUD. A different data source needs a new session.', 'attention'],
@@ -424,17 +439,14 @@ function renderLocalCheckResults() {
     if (localCheckState.failed) byId('setup-readiness').textContent = 'Current checks are unavailable. Any startup observations shown below are stale.';
     return;
   }
+  const optional = optionalToolSummary(report.readiness);
   if (!localCheckState.failed) {
-    const [label, target] = {
-      available: ['Review evidence', '#workspace-analysis'],
-      not_configured: ['Open import help', '#room-help-title'],
-      unavailable: ['Review launch settings', '#setup-category-advanced']
-    }[report.source.status];
-    byId('setup-check-guide').textContent = 'Expand a check for its evidence and next step. Results describe this observation only.';
+    const [, label, target] = storeActions[report.source.status];
+    byId('setup-check-guide').textContent = optionalToolGuide(optional);
     nextStep.textContent = label + ' →';
     nextStep.setAttribute('href', target);
   }
-  renderHealthCards(report);
+  renderHealthCards(report, optional);
   byId('setup-source').hidden = true;
   byId('setup-readiness').textContent = `${localCheckState.failed ? 'Previous observations — stale' : 'Observed'} ${formatRefreshTime(new Date(report.checked_at))}. Check again after changing tools. Results may be reused for five seconds.`;
   renderToolStatus();
@@ -470,7 +482,7 @@ async function runLocalChecks(focusTool = null) {
     const report = await requestLocalCheck();
     localCheckState.snapshot = report; localCheckState.failed = false; localCheckState.retryAt = 0;
     const item = softwareCatalog.find(entry => entry.id === focusTool);
-    byId('setup-check-status').textContent = item ? `${item.name}: ${softwarePresence(item)}. All local checks updated.` : `Check complete. Review the four checks below.`;
+    byId('setup-check-status').textContent = item ? `${item.name}: ${softwarePresence(item)}. All local checks updated.` : `Check complete. ${storeActions[report.source.status][0]}`;
     return {ok: true, message: byId('setup-check-status').textContent};
   } catch (error) {
     localCheckState.failed = true;
