@@ -203,6 +203,81 @@ def test_all_clear_only_when_everything_ran_and_is_set_up(home, monkeypatch):
     assert build()["verdict"] == "gaps"
 
 
+@pytest.fixture
+def complete_report(home, monkeypatch):
+    for name in results.NAMES:
+        keep(name, [])
+    monkeypatch.setattr(sr, "_setup", lambda system: [])
+    monkeypatch.setattr(sr, "_live_states", lambda *args: {})
+    monkeypatch.setattr(sr, "_incidents", lambda *args: ([], None))
+    monkeypatch.setattr(sr, "_root_schedule", lambda system: None)
+    monkeypatch.setattr(sr, "_typed_program", lambda system: "megalodon")
+
+
+@pytest.mark.parametrize("at", [
+    "2026-11-26T08:00:01Z", "2099-01-01T00:00:00Z", "not a time", "2026-02-30T08:00:00Z",
+    "", None, 123, [], {},
+])
+def test_an_uncertain_result_time_prevents_all_clear_without_changing_saved_evidence(complete_report, at):
+    path = keep("hardening", [])
+    record = json.loads(path.read_text())
+    record["at"] = at
+    path.write_text(json.dumps(record))
+    saved = path.read_bytes()
+    report = build()
+    check = view(report, "hardening")
+    assert report["verdict"] == "gaps"
+    assert check["last_run"] == at and not check.get("stale")
+    assert any("freshness is unknown" in gap for gap in check["gaps"])
+    assert "freshness is unknown" in check["status_text"]
+    assert any("freshness is unknown" in step["text"] and step["command"] == "megalodon hardening check"
+               for step in report["next_steps"])
+    assert "freshness is unknown" in sr.text(report)
+    assert "freshness is unknown" in sr.page(report)
+    assert path.read_bytes() == saved
+
+
+def test_a_missing_result_time_is_a_gap(complete_report):
+    path = keep("hardening", [])
+    record = json.loads(path.read_text())
+    del record["at"]
+    path.write_text(json.dumps(record))
+    report = build()
+    assert report["verdict"] == "gaps"
+    assert "freshness is unknown" in view(report, "hardening")["status_text"]
+
+
+@pytest.mark.parametrize("at", [AT, "2026-11-26T07:59:59Z"])
+def test_a_result_at_or_before_the_report_time_can_still_be_clear(complete_report, at):
+    keep("hardening", [], at=at)
+    report = build()
+    assert report["verdict"] == "clear"
+    assert not view(report, "hardening")["gaps"]
+
+
+@pytest.mark.parametrize("at", ["2026-11-26T08:00:01Z", "not a time"])
+def test_uncertain_time_does_not_hide_serious_findings_or_read_gaps(complete_report, at):
+    keep("hardening", [dict(rule_id="X", severity="HIGH", subject="s")], at=at,
+         gaps=["could not read one configuration file"])
+    report = build()
+    check = view(report, "hardening")
+    assert report["verdict"] == "act" and report["counts"]["HIGH"] == 1
+    assert check["findings"][0]["rule_id"] == "X"
+    assert "could not read one configuration file" in check["gaps"]
+    assert any("freshness is unknown" in gap for gap in check["gaps"])
+
+
+@pytest.mark.parametrize("at, unknown", [("2026-11-26T08:00:01Z", True), ("2026-11-01T08:00:00Z", False)])
+def test_watch_observation_time_is_checked_without_treating_old_observations_as_stopped(complete_report, at, unknown):
+    (results._folder() / "listeners.json").unlink()
+    results.add_seen("listeners", dict(rule_id="NEW_LISTENER", severity="HIGH", port=5193), now=at)
+    report = build()
+    check = view(report, "listeners")
+    assert report["verdict"] == "act" and check["finding_count"] == 1
+    assert not check.get("stale")
+    assert any("freshness is unknown" in gap for gap in check["gaps"]) is unknown
+
+
 def test_live_watches_say_whether_their_service_runs(home, monkeypatch, tmp_path):
     from megalodon import schedule
     units = tmp_path / "units"

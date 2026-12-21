@@ -417,7 +417,8 @@ def _age(at, now):
         moment = datetime.strptime(at, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
     except (TypeError, ValueError):
         return None
-    return max(0.0, (now - moment).total_seconds())
+    # Keep a future time distinguishable from a result recorded just now.
+    return (now - moment).total_seconds()
 
 
 def _interval(check):
@@ -503,6 +504,14 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
     result = record.get('result') if isinstance(record.get('result'), dict) else {}
     gaps = result.get('gaps') if isinstance(result.get('gaps'), list) else []
     view['gaps'] = [readable(g) for g in gaps[:10]]
+    time_gap = None
+    if age is None:
+        time_gap = 'the saved result has no readable timestamp; freshness is unknown'
+    elif age < 0:
+        time_gap = 'the saved result is dated after this report; freshness is unknown'
+    if time_gap:
+        # Retain the recorded time and findings, but never call this coverage all clear.
+        view['gaps'].insert(0, time_gap)
     findings = [f for f in result.get('findings', []) if isinstance(f, dict)]
     listed = len(findings)
     if check == 'persistence':
@@ -599,6 +608,8 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
     if stale:
         view.update(stale=True, stale_for=_ago(age),
                     status_text=view['status_text'] + f' — but its last run was {_ago(age)} ago')
+    if time_gap:
+        view['status_text'] += f' — {time_gap}'
     if view.get('problem'):
         view['status_text'] += f' — {view["problem"][0].lower()}{view["problem"][1:]}'
     # Counted before only the first are kept for the page: the totals count every finding read, and for a result
