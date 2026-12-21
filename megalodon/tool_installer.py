@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import os
 import signal
+import shlex
+from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -28,13 +30,14 @@ from .capabilities import runtime_platform
 MAX_OUTPUT_LINES = 40
 MAX_LINE_BYTES = 240
 INSTALL_TIMEOUT_SECONDS = 30 * 60
+ZEEK_TIMEOUT_SECONDS = 4 * 60 * 60
 JOB_STATES = frozenset({"idle", "running", "succeeded", "failed"})
 ACTIONS = frozenset({"install", "start"})
 
 
 @dataclass(frozen=True)
 class Recipe:
-    kind: str  # "apt", "pip", "ollama" or "guided"
+    kind: str  # apt, pip, ollama, source or guided
     summary: str
     packages: tuple[str, ...] = ()
     preseed: tuple[str, ...] = ()
@@ -48,7 +51,7 @@ RECIPES: dict[str, Recipe] = {
     "core": Recipe("guided", "MEGALODON is already installed; it is serving this HUD."),
     "tshark": Recipe("apt", "Installs the Ubuntu tshark package. Live-capture permission stays disabled.",
                      ("tshark",), ("wireshark-common wireshark-common/install-setuid boolean false",)),
-    "zeek": Recipe("guided", "Zeek has no Ubuntu archive package; follow the private-prefix build guide."),
+    "zeek": Recipe("source", "Verify and build Zeek 8.0.12 in ~/.local/zeek-8.0.12 with up to four jobs. Allow 12 GiB and keep the HUD running. Ubuntu may request approval for missing build packages. No service or capture starts."),
     "suricata": Recipe("apt", "Installs the Ubuntu suricata package. Its service may start after installation.",
                        ("suricata",)),
     "scapy": Recipe("pip", "Installs Scapy into the Python environment that runs this HUD.", ("scapy>=2.5,<3",)),
@@ -98,6 +101,13 @@ def install_command(tool_id: str, *, which: Callable[[str], str | None] = shutil
                     is_root: bool | None = None) -> list[str] | None:
     """Return the fixed argv for one tool, or None when it cannot run here."""
     recipe = _recipe(tool_id)
+    if recipe.kind == "source":
+        if runtime_platform() != "linux" or which("apt-get") is None or which("dpkg-query") is None:
+            return None
+        root = os.geteuid() == 0 if is_root is None else is_root
+        if root:
+            return None
+        return [sys.executable, "-I", "-u", str(Path(__file__).with_name("zeek_install.py"))]
     if recipe.kind == "inspector":
         if runtime_platform() != 'linux':
             return None
@@ -158,8 +168,10 @@ def terminal_command(tool_id: str, action: str = "install") -> str | None:
     """Copyable equivalent for hosts without a graphical password prompt."""
     recipe = _recipe(tool_id)
     if recipe.kind == "inspector":
-        import shlex
         return shlex.join([sys.executable, '-I', '-m', 'megalodon.file_inspection_runtime']) if action == 'install' else None
+    if recipe.kind == "source":
+        command = install_command(tool_id)
+        return shlex.join(command) if action == "install" and command else None
     if action == "uninstall":
         if tool_id == "core":
             return "~/.local/bin/megalodon-manage maintenance uninstall"
@@ -323,7 +335,8 @@ class Installer:
                                             "from the HUD; it is still running.")
                     return
                 timed_out.set()
-            deadline = Timer(self._timeout, expire)
+            timeout = ZEEK_TIMEOUT_SECONDS if job.tool == "zeek" and self._timeout == INSTALL_TIMEOUT_SECONDS else self._timeout
+            deadline = Timer(timeout, expire)
             deadline.daemon = True
             deadline.start()
             try:

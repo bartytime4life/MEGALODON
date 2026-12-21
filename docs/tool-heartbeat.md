@@ -157,11 +157,12 @@ if you need its graphical viewer. **Download Qwen model** targets the example
 tag. It does not install Ollama or authorize general AI analysis.
 
 After the enabled installation session is ready, tools with a fixed
-package offer an **Install** button:
+recipe offer an **Install** button:
 
 | Tool | What the button runs |
 |------|----------------------|
 | Wireshark / TShark | Ubuntu `tshark` (capture permission preseeded to **No**) |
+| Zeek | Verified 8.0.12 source build under `~/.local/zeek-8.0.12` |
 | Suricata, nftables, ClamAV, Nmap | Ubuntu packages of the same name |
 | Lynis | Ubuntu `lynis` with its daily timer. An audit may start. |
 | AIDE | Ubuntu `aide` without recommended services. Creating a baseline requires a separate decision. |
@@ -169,9 +170,9 @@ package offer an **Install** button:
 | Qwen | `ollama pull qwen2.5:7b` (after Ollama itself is installed) |
 
 System packages run through `pkexec`, so Ubuntu shows its own password dialog.
-The HUD never sees or stores the password. Some packages, such as Suricata,
-ClamAV, can start a service after installation. Zeek and
-osquery need a private build or vendor repository, so they keep their guide links instead.
+The HUD never sees or stores the password. Some packages, such as Suricata and
+ClamAV, can start a service after installation. [Zeek](zeek-hud.md) builds in a
+private directory without starting a service. Use the vendor guide for osquery.
 
 If a computer has no graphical password agent (for example over SSH), the HUD
 shows the equivalent terminal command instead of the button.
