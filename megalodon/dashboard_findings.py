@@ -1039,6 +1039,29 @@ FINDINGS_JS = r'''
  el('fw-target').addEventListener('change',()=>{invalidate();targets();controls();});el('fw-analyze').addEventListener('click',()=>{if(!el('fw-analyze').disabled)act(body('analyze'));});el('fw-cancel').addEventListener('click',()=>{if(!el('fw-cancel').disabled)act({action:'cancel'});});for(const b of el('fw-feedback').querySelectorAll('button'))b.addEventListener('click',()=>{if(!b.disabled)act(body('feedback',{choice:b.dataset.choice}));});el('fw-preview').addEventListener('click',()=>{if(!el('fw-preview').disabled){invalidate();act(body('plan_containment',{target_ip:selectedTarget().ip}));}});
  el('fw-apply').addEventListener('click',async()=>{if(!planValid()||!window.MegalodonCaution)return;const p=S.plan,t=selectedTarget(),key=identity();const confirmed=await window.MegalodonCaution.open({owner:'findings',ip:p.ip,planId:p.id,expiresAt:p.expires_at,effect:p.effect,services:[...t.observed_ports,...t.observed_services].map(factValue),unknowns:S.detail.impact.unknowns,validate:()=>S.plan===p&&identity()===key&&planValid()});if(confirmed&&S.plan===p&&identity()===key&&planValid())act({action:'apply_containment',plan_id:p.id,acknowledge_disruption:true});});
  if(typeof window.matchMedia==='function'){const compact=window.matchMedia('(max-width:760px)'),reflow=()=>{const feed=el('fw-feed');if(!feed.contains(document.activeElement))feed.open=!compact.matches;};compact.addEventListener?.('change',reflow);reflow();}
- S.scope=newScope();new MutationObserver(()=>{if(visible())read();else{invalidate();controls();}}).observe(workspace,{attributes:true,attributeFilter:['hidden']});document.addEventListener('visibilitychange',()=>{if(visible())read();else{invalidate();controls();}});async function poll(){await read();if(S.plan&&!planValid())invalidate();controls();S.timer=setTimeout(poll,3000);}poll();
+ let polling=false, generation=0;
+ async function poll(epoch){
+   if(epoch!==generation||!visible())return;
+   S.timer=null;
+   await read();
+   // A read from a previous visit must never start a second timer.
+   if(epoch!==generation||!visible())return;
+   if(S.plan&&!planValid())invalidate();
+   controls();
+   S.timer=setTimeout(()=>poll(epoch),3000);
+ }
+ function syncPolling(){
+   const active=visible();
+   if(active===polling)return;
+   polling=active;
+   generation++;
+   if(active){poll(generation);return;}
+   clearTimeout(S.timer);S.timer=null;
+   invalidate();controls();
+ }
+ S.scope=newScope();
+ new MutationObserver(syncPolling).observe(workspace,{attributes:true,attributeFilter:['hidden']});
+ document.addEventListener('visibilitychange',syncPolling);
+ syncPolling();
 })();
 '''

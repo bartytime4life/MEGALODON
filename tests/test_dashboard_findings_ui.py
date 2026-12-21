@@ -184,3 +184,8 @@ def test_rule_trust_line_follows_the_returned_posterior():
     fixture['selected']['rule_trust'] = dict(reviewed=1, expected=0, investigate=0, incorrect=1,
                                              incorrect_share=0.6667, credible_interval=[0.2236, 0.9747])
     run_harness('findings_browser.cjs', code=FINDINGS_JS, html=FINDINGS_HTML, fixture=fixture, ruleTrust=True)
+
+
+def test_findings_suspends_polling_and_resumes_once_after_visibility_changes():
+    run_harness('findings_browser.cjs', code=FINDINGS_JS, html=FINDINGS_HTML,
+                fixture=findings_fixture(), pollVisibility=True)

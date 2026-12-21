@@ -1,18 +1,36 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 (async()=>{
- const {code,html,fixture,caseFile=false,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false,reviewHistory=false,aiBlocked=false,pageEvidence=false,priorityBrief=false,evidenceAssistant=false,ruleTrust=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
+ const {code,html,fixture,caseFile=false,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false,reviewHistory=false,aiBlocked=false,pageEvidence=false,priorityBrief=false,evidenceAssistant=false,ruleTrust=false,pollVisibility=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
  class E{constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.style={setProperty(k,v){this[k]=v;}};this.attrs={};this.events={};this.textContent='';this.value='';this.disabled=false;this.hidden=false;this.isConnected=true;}setAttribute(k,v){this.attrs[k]=String(v);}getAttribute(k){return this.attrs[k]??null;}append(...x){this.children.push(...x);}replaceChildren(...x){if(this.children.includes(document.activeElement))document.activeElement=null;this.children=x;this.textContent='';}addEventListener(k,f){this.events[k]=f;}querySelectorAll(s){return this.children.flatMap(x=>[...(x.tagName===s.toUpperCase()?[x]:[]),...x.querySelectorAll(s)]);}focus(){document.activeElement=this;}contains(n){return n===this||[...nodes.values()].includes(n);}set innerHTML(v){throw Error('Unsafe HTML sink');}}
  const get=id=>{if(!nodes.has(id)){const e=new E();e.id=id;nodes.set(id,e);}return nodes.get(id);};for(const id of html.matchAll(/\bid="([^"]+)"/g))get(id[1]);get('findings-workbench').setAttribute('data-findings-owned','true');get('fw-range').value='24';get('fw-source').value=get('fw-severity').value=get('fw-review-filter').value='all';for(const choice of ['expected','investigate','incorrect']){const b=new E('button');b.dataset.choice=choice;get('fw-feedback').append(b);}
- const document={hidden:false,activeElement:null,getElementById:get,createElement:t=>new E(t),addEventListener(){}};
+ let visibilityChanged;
+ const document={hidden:false,activeElement:null,getElementById:get,createElement:t=>new E(t),addEventListener(type,fn){if(type==="visibilitychange")visibilityChanged=fn;}};
  class Clock extends Date{static now(){return current;}}
  const window={MegalodonCaution:{invalidate(){if(caution)caution.cancelled=true;},async open(o){caution=o;return confirm;}}};
  const context={document,window,navigateWorkspace:name=>{assert.equal(name,'findings');get('workspace-findings').hidden=false;},textNode:(tag,value)=>Object.assign(new E(tag),{textContent:String(value??'')}),
    referenceExactKeys:(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k)),URL,URLSearchParams,AbortController,Date:Clock,MutationObserver:class{constructor(fn){mutations.push(fn);}observe(){}},setTimeout(fn,ms){const id=++serial;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),fetch:async(path,opts)=>{requests.push({path,opts});if(fail)throw Error('Synthetic connection lost');if(opts.method==='POST'){const p=JSON.parse(opts.body);if(p.action==='plan_containment'){const plan={id:'e'.repeat(32),ip:p.target_ip,duration_seconds:300,expires_at:new Date(current+60000).toISOString(),effect:'Drop traffic on this PC.',impact:'All apps may lose connectivity.'};feed.defense.plans=[plan];feed.defense.job={state:'finished',action:p.action,request_id:'e'.repeat(32),result:plan,message:'Preview ready.'};}if(p.action==='feedback')feed.selected.finding.review_state=p.choice;if(p.action==='analyze'){feed.job.state='running';feed.selected.analysis.state='running';}if(p.action==='release_containment'){feed.defense.active=[];feed.defense.job={state:'finished',action:p.action,request_id:'9'.repeat(32),message:'Managed absence verified.',result:{ip:p.ip,present:false,verified:true}};}if(p.action==='apply_containment'&&postFail){feed.defense.active=[{ip:'1.1.1.1',state:'needs_review',verified:false,expires_at:new Date(current+300000).toISOString()}];throw Error('Synthetic response lost');}if(p.action==='cancel'){feed.job.state='cancelled';feed.selected.analysis.state='cancelled';}return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify({schema:'megalodon-findings-action-v1',job:feed.job,defense:feed.defense})};}const v=structuredClone(feed),q=new URL('http://fixture'+path).searchParams;if(q.get('selected')){const row=v.items.find(r=>r.id===q.get('selected'));if(row){v.selected.finding=row;if(row.kind==='pattern')v.selected.impact.targets[0]={...v.selected.impact.targets[0],ip:row.subject,eligible:false,reason:'Historical-only private target.'};}else v.selected=null;}else v.selected=null;for(const k of ['start','end','source','severity'])v.scope[k]=q.get(k);return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify(v)};}};
  let getGate=null,activeGets=0,maxGets=0;const baseFetch=context.fetch;context.fetch=async(path,options)=>{if(options.method==='POST')return baseFetch(path,options);activeGets++;maxGets=Math.max(maxGets,activeGets);try{if(getGate)await getGate;return await baseFetch(path,options);}finally{activeGets--;}};
  const settle=async()=>{for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r));},click=async id=>{get(id).focus();await get(id).events.click();await settle();},poll=async()=>{const t=[...timers].find(([,x])=>x.ms===3000);assert.ok(t,'poll scheduled');timers.delete(t[0]);await t[1].fn();await settle();},posts=()=>requests.filter(r=>r.opts.method==='POST'),body=()=>JSON.parse(posts().at(-1).opts.body),text=n=>n.textContent+' '+n.children.map(text).join(' ');
- if(initialHandoff)get('workspace-findings').hidden=true;
+ if(initialHandoff||pollVisibility)get('workspace-findings').hidden=true;
  if(pageEvidence)fail=true;
  vm.runInNewContext(code,context);await settle();
+ if(pollVisibility){
+  const scheduled=()=>[...timers.values()].filter(t=>t.ms===3000).length;
+  const setHidden=hidden=>{get('workspace-findings').hidden=hidden;mutations[0]();};
+  assert.equal(scheduled(),0);assert.equal(requests.length,0);
+  setHidden(false);await settle();
+  assert.equal(requests.length,2,'initial list and selected detail');assert.equal(scheduled(),1);
+  document.hidden=true;visibilityChanged();assert.equal(scheduled(),0);
+  document.hidden=false;visibilityChanged();visibilityChanged();await settle();
+  assert.equal(requests.length,3);assert.equal(scheduled(),1);
+  let release;getGate=new Promise(resolve=>release=resolve);
+  const pending=poll();await settle();assert.equal(activeGets,1);
+  setHidden(true);setHidden(false);await settle();
+  release();await pending;await settle();
+  assert.equal(maxGets,1);assert.equal(scheduled(),1);
+  setHidden(true);assert.equal(scheduled(),0);assert.equal(posts().length,0);
+  return;
+ }
  if(ruleTrust){
   const line=get('fw-rule-trust'),rule=feed.selected.facts.rule;
   assert.equal(line.hidden,false);assert.match(line.textContent,new RegExp(`Your reviews of ${rule} in this range: 1 of 1 marked incorrect.*67%.*90% credible`));
@@ -68,7 +86,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   await poll();assert.equal(panel.hidden,true);assert.equal(headline.textContent,'');
   feed.generated_at=new Date(current).toISOString();await poll();assert.equal(panel.hidden,false);
   get('workspace-findings').hidden=true;mutations[0]();assert.equal(panel.hidden,true);
-  get('workspace-findings').hidden=false;await poll();assert.equal(panel.hidden,false);
+  get('workspace-findings').hidden=false;mutations[0]();await settle();assert.equal(panel.hidden,false);
   fail=true;await poll();assert.equal(panel.hidden,true);assert.equal(text(key).trim(),'');
   fail=false;await poll();assert.equal(panel.hidden,false);
   feed.state='unavailable';await poll();assert.equal(panel.hidden,true);
