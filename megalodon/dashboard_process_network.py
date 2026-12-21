@@ -31,10 +31,7 @@ PROCESS_NETWORK_JS = r'''
 function processPending(p){return !!p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).sort().join()==='action_authority,schema,state'
   &&p.schema===__SCHEMA__&&p.state==='pending'&&p.action_authority==='none';}
 function validProcessNetwork(p) {
-  const text=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&!/[\x00-\x1f\x7f]/.test(s);
-  const stamp=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s)&&Number.isFinite(Date.parse(s));
-  const count=n=>Number.isSafeInteger(n)&&n>=0;
-  const keys=(o,names)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join()===[...names].sort().join();
+  const text=hudReviewText, stamp=hudReviewStamp, count=hudReviewCount, keys=hudReviewKeys;
   const endpoint=s=>typeof s==='string'&&s.length<=64&&/^((\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:.]+\]):\d{1,5}$/.test(s);
   const rules=__RULES__;
   const program=r=>keys(r,['program','executable','parent','processes','established','listening','other','remotes','remotes_total','flags','sha256','hash_status'])

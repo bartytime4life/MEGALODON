@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from megalodon.dashboard_refresh import TEXT_NODE_JS
+from megalodon.dashboard_refresh import REVIEW_HELPERS_JS
 from megalodon import process_network
 from megalodon.dashboard_process_network import PROCESS_NETWORK_JS
 from megalodon.dashboard_support_config import SUPPORT_CONFIG_HTML, SUPPORT_CONFIG_JS
@@ -27,7 +27,7 @@ def test_process_network_panel_renders_real_reviews_and_rejects_forged_payloads(
     wide = process_network.review(wide_root, uid=UID, now=now)
     pending = dict(schema=process_network.SCHEMA, state='pending', action_authority='none')
     completed = subprocess.run([shutil.which('node'), str(Path(__file__).with_name('process_network_browser.cjs'))],
-                               input=json.dumps(dict(code=TEXT_NODE_JS + PROCESS_NETWORK_JS, result=result, empty=empty, pending=pending, wide=wide)),
+                               input=json.dumps(dict(code=REVIEW_HELPERS_JS + PROCESS_NETWORK_JS, result=result, empty=empty, pending=pending, wide=wide)),
                                text=True, capture_output=True, timeout=10)
     assert completed.returncode == 0, completed.stderr
 

@@ -45,9 +45,7 @@ function hostChecksPending(p) {
 function validHostChecks(p) {
   const text=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&!/[\x00-\x1f\x7f\u2028\u2029]/.test(s);
   const maybe=(s,max)=>s===null||text(s,max);
-  const stamp=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s)&&Number.isFinite(Date.parse(s));
-  const count=n=>Number.isSafeInteger(n)&&n>=0;
-  const keys=(o,names)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join()===[...names].sort().join();
+  const stamp=hudReviewStamp, count=hudReviewCount, keys=hudReviewKeys;
   const rank=__RANK__,statuses=__STATUSES__,verdicts=__VERDICTS__;
   const levels=o=>keys(o,rank)&&rank.every(k=>count(o[k]));
   const finding=f=>keys(f,['rule_id','severity','where','detail','meaning','command','repeats'])
