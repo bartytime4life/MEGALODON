@@ -1390,6 +1390,11 @@ def test_dashboard_config_assets_and_query_validation(tmp_path):
             with urlopen(f"{base}/assets/dashboard.js", timeout=2) as response:
                 assert response.headers["Content-Type"] == "text/javascript; charset=utf-8"
                 assert response.read().decode() == DASHBOARD_JS
+            with urlopen(f"{base}/assets/black-marble-2016.jpg", timeout=2) as response:
+                from megalodon.dashboard_horizon import night_map
+                assert response.headers["Content-Type"] == "image/jpeg"
+                assert response.read() == night_map()
+
 
             for query in ("limit=0", "limit=201", "limit=abc", "limit=1&limit=2", "other=1"):
                 with pytest.raises(HTTPError) as raised:

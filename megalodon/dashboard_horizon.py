@@ -1,18 +1,21 @@
 """Opening workspace over existing, validated HUD snapshots; no additional readers."""
-from base64 import b64encode
+from hashlib import sha256
 from importlib.resources import files
 import json
 
 from .live_connections import SERVICE_LABELS
 
 
-def _texture():
+def night_map() -> bytes:
     """NASA Earth Observatory Black Marble 2016, 0.1° global raster. See docs/horizon.md."""
     try:
-        data = files('megalodon.assets').joinpath('black-marble-2016.jpg').read_bytes()
+        with files('megalodon.assets').joinpath('black-marble-2016.jpg').open('rb') as source:
+            data = source.read(779_638 + 1)
     except OSError:
-        return ''
-    return b64encode(data).decode('ascii') if len(data) <= 900_000 else ''
+        return b''
+    if sha256(data).hexdigest() != 'd87de751a264e4f8ff69c68de5dab9606daee87a6f15ae743c93200743bd7ec1':
+        return b''
+    return data
 
 
 HORIZON_HTML = r'''
@@ -451,7 +454,7 @@ function horizonPlaces(p, directions){
     origin:anchor?{lat:anchor.latitude,lon:anchor.longitude,name:anchor.label.split(',')[0]||'Exit',label:anchor.label,key:'home'}:null};
 }
 
-function createHorizon(root,texture,land){
+function createHorizon(root,loadTexture,land){
   if(!root||typeof root.querySelector!=='function'||!root.querySelector('.hz-stage'))return null;
   const $=s=>root.querySelector(s),all=s=>[...root.querySelectorAll(s)],control=s=>$('[data-hz="'+s+'"]');
   const write=(k,t)=>{const el=$('[data-hv="'+k+'"]');if(el.textContent!==t)el.textContent=t;};
@@ -528,6 +531,11 @@ function createHorizon(root,texture,land){
   }
   // Inverse orthographic projection. Cache the expensive raster; a poll only redraws pins.
   function sphere(){
+    if(loadTexture && typeof createImageBitmap==='function'){
+      const load=loadTexture;
+      loadTexture=null;
+      applyTexture(load).catch(()=>{}); // Keep the land mask on failure.
+    }
     const spinning=moving&&camera.value==='world';
     const n=Math.ceil(Math.min((drag?.active||spinning)?320:880,r*2*dpr));
     const key=[lat,lon,n,!!raster].join(':');
@@ -1103,18 +1111,17 @@ function createHorizon(root,texture,land){
   document.addEventListener('visibilitychange',refresh);
   reduced.addEventListener?.('change',preference);
   toggle();assistant();updateRows();drawChart();renderMap();
-  // Use a bundled map only. No requests for tiles, identifiers or location lookups.
-  if(texture&&typeof createImageBitmap==='function'){
-    const bytes=Uint8Array.from(atob(texture),a=>a.charCodeAt(0));
-    createImageBitmap(new Blob([bytes],{type:'image/jpeg'})).then(bitmap=>{
-      try{
-        if(disposed||bitmap.width!==3600||bitmap.height!==1800)return;
-        const raw=document.createElement('canvas');raw.width=1800;raw.height=900;
-        const c=raw.getContext('2d');c.drawImage(bitmap,0,0,1800,900);
-        raster=c.getImageData(0,0,1800,900).data;
-        raw.width=0;renderMap();
-      }finally{bitmap.close();}
-    }).catch(()=>{}); // The Natural Earth mask is drawn without a JPEG decoder.
+  async function applyTexture(load){
+    const blob=await load();
+    if(disposed||!blob)return;
+    const bitmap=await createImageBitmap(blob);
+    try{
+      if(disposed||bitmap.width!==3600||bitmap.height!==1800)return;
+      const raw=document.createElement('canvas');raw.width=1800;raw.height=900;
+      const c=raw.getContext('2d');c.drawImage(bitmap,0,0,1800,900);
+      raster=c.getImageData(0,0,1800,900).data;
+      raw.width=0;renderMap();
+    }finally{bitmap.close();}
   }
   return {guide,showMap,clearMap,setAway(x){away=x;refresh();},dispose(){
     disposed=true;cancelAnimationFrame(paintJob);stopMotion();observer?.disconnect();visibility?.disconnect();
@@ -1125,6 +1132,11 @@ function createHorizon(root,texture,land){
 '''.replace('__SERVICE_LABELS__', json.dumps(SERVICE_LABELS))
 
 HORIZON_JS = HORIZON_FACTORY + """
+async function loadNightMap(){
+  const response=await fetch('/assets/black-marble-2016.jpg',{mode:'same-origin',redirect:'error'});
+  if(!response.ok||response.headers.get('Content-Type')!=='image/jpeg')return null;
+  return response.blob();
+}
 const horizonDesk = typeof localHudLaunch!=='undefined' && document.getElementById('horizon')
-  ? createHorizon(document.getElementById('horizon'), '__NIGHT_MAP__', globeMask()) : null;
-""".replace('__NIGHT_MAP__', _texture())
+  ? createHorizon(document.getElementById('horizon'), loadNightMap, globeMask()) : null;
+"""

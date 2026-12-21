@@ -1,5 +1,5 @@
 """Use synthetic page DTOs, no service, data store, or model."""
-from base64 import b64decode
+from base64 import b64encode
 from hashlib import sha256
 import shutil
 import subprocess
@@ -7,7 +7,7 @@ import subprocess
 import pytest
 
 from megalodon.dashboard_assets import DASHBOARD_JS, INDEX_HTML
-from megalodon.dashboard_horizon import HORIZON_FACTORY, _texture
+from megalodon.dashboard_horizon import HORIZON_FACTORY, night_map
 from megalodon.dashboard_lenses import LENSES_JS
 
 
@@ -34,9 +34,18 @@ def test_single_overview_uses_existing_readers_and_bundled_map():
     assert INDEX_HTML.count('class="hz-services"') == 1
     assert 'overview.showMap(p,current()' in DASHBOARD_JS
     assert 'horizonDesk.guide(' in DASHBOARD_JS
-    assert sha256(b64decode(_texture(), validate=True)).hexdigest() == (
+    data = night_map()
+    assert b64encode(data).decode() not in DASHBOARD_JS
+    assert sha256(data).hexdigest() == (
         'd87de751a264e4f8ff69c68de5dab9606daee87a6f15ae743c93200743bd7ec1'
     )
+
+
+def test_night_map_rejects_missing_and_modified_assets(tmp_path, monkeypatch):
+    monkeypatch.setattr('megalodon.dashboard_horizon.files', lambda package: tmp_path)
+    assert night_map() == b''
+    (tmp_path / 'black-marble-2016.jpg').write_bytes(b'changed')
+    assert night_map() == b''
 
 
 def test_mapped_totals_are_relative_to_local_end_and_unknowns_are_not_invented():

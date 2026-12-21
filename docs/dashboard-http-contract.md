@@ -297,6 +297,7 @@ launches retain the standard view and route behavior.
 | `/assets/sign-in.css`, `/assets/sign-in.js` | None | Opt-in same-origin sign-in presentation |
 | `/assets/dashboard.css` | No application query contract | Composed local stylesheet |
 | `/assets/dashboard.js` | No application query contract | Composed local script, one final bootstrap |
+| `/assets/black-marble-2016.jpg` | None | Digest-checked local globe background on first draw |
 | `/api/config` | None | Read-only flag, refresh interval, event limit, offline-selection availability |
 | `/api/setup` | None | Startup source state plus optional executable-presence and process-name snapshots |
 | `/api/local-checks` | None; requires `X-Megalodon-Check: 1` | Explicit HUD-only read of runtime versions, selected-store readability, executable presence and process names |

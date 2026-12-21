@@ -11,7 +11,7 @@ import pytest
 from megalodon.dashboard_assets import INDEX_HTML, DASHBOARD_CSS, DASHBOARD_JS
 from megalodon.dashboard_live_globe import LIVE_GLOBE_HTML, LIVE_GLOBE_CSS, LIVE_GLOBE_JS
 from megalodon.dashboard_globe import GLOBE_HTML
-from megalodon.dashboard_horizon import HORIZON_FACTORY
+from megalodon.dashboard_horizon import HORIZON_JS
 
 
 def live_fixture():
@@ -35,7 +35,7 @@ def test_live_globe_behavior_and_geometry(protocol):
         pytest.skip('Node unavailable')
     fixture = live_fixture()
     fixture['connections'][0]['protocol'] = protocol
-    result = subprocess.run([node, str(Path(__file__).with_name('live_globe_browser.cjs'))], input=json.dumps(dict(code=LIVE_GLOBE_JS, overview=HORIZON_FACTORY, fixture=fixture)), capture_output=True, text=True, timeout=10, check=False)
+    result = subprocess.run([node, str(Path(__file__).with_name('live_globe_browser.cjs'))], input=json.dumps(dict(code=LIVE_GLOBE_JS, overview=HORIZON_JS, fixture=fixture)), capture_output=True, text=True, timeout=10, check=False)
     assert result.returncode == 0, result.stderr
 
 
