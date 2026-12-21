@@ -1,5 +1,7 @@
 # Native Windows core acceptance v1
 
+**Manual review and native acceptance are separate.** On builds with the [Setup → Apps checklist](gui-quick-start.md#2-check-this-computer), the first answer enables a private receipt. A partial review is valid as a record of what you answered. Keep installation status unknown and use the acceptance criteria below for a native result.
+
 Status: **EVALUATION CONTRACT AND SYNTHETIC NEGATIVE CONTROLS; NATIVE SUPPORT
 UNPROVED.** This document implements the bounded planning/test-fixture slice in
 [issue #27](https://github.com/bartytime4life/MEGALODON/issues/27). It follows the

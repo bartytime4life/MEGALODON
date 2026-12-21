@@ -5,6 +5,25 @@ for environment setup and [SPECIFICATION.md](SPECIFICATION.md) and
 [SECURITY_REVIEW.md](SECURITY_REVIEW.md) for the intended behavior.
 Keep the user's scope and approval boundaries in force.
 
+## Describe the platform from evidence
+
+MEGALODON means Malware Elimination Gateway And Layered Operations Defense Online Network.
+The project is building and testing a Linux-first, local-first cyber defense
+platform with AI assistance under evaluation. Keep the telemetry MVP contract
+in force. Use the [capability record](docs/current-state.md#december-20-defense-platform) for context.
+
+- Trace a claim to the producing code, its test and a revision. Distinguish a
+  synthetic example, a saved observation and a native result. Mark missing
+  coverage unknown. Never turn silence into a clean bill of health.
+- For intelligence, name the source, date and exact identifier. A supplier
+  statement needs independent local inventory evidence before it can describe
+  this host. Separate file import, local export and external transmission.
+- For AI, distinguish manual search, a runtime diagnostic and an evaluated
+  answer. A model cannot establish a fact, permit sharing or authorize action.
+- Keep Stage 0 offline, general AI UNBOUND and release HOLD. Preserve operator
+  control, bounded metadata and loopback review. Never include packet contents
+  or payload-derived hashes in examples, receipts or model inputs.
+
 ## Start with a reproducible claim
 
 - Record the repository, PR base and head commits, working tree changes, OS,

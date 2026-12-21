@@ -1,5 +1,9 @@
 # MEGALODON field guide
 
+**From a connection to a decision** · [Review the December 20 source](current-state.md#december-20-defense-platform) · [Check research status](current-state.md#research-and-integration-boundaries)
+
+Start with the question you need to answer. [Did traffic change?](layered-activity-review.md) Compare similar hours. [Does a notice apply?](cve-records.md) Check the exact product and version. [Can I trust the summary?](security-report.md) Inspect collection gaps and result times.
+
 | **Set up** | **Investigate** | **Maintain** |
 | --- | --- | --- |
 | [Choose a platform](../INSTALL.md) | [Follow a saved packet](wiki/visual-tour.md#follow-a-saved-packet) | [Identify the active copy](updating.md) |

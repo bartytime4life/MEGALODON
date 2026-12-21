@@ -1,5 +1,15 @@
 # Three investigation journeys
 
+## Read the evidence before closing a case
+
+| What you see | What to check next |
+| --- | --- |
+| **GitHub 3/7** on the map | Three connections requested a recognized GitHub name. Check the [service hints](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md#read-a-service-hint) for coverage. The label cannot identify a person or local application. |
+| A familiar address disappears from a feed | Check freshness, decay and the [warninglist settings](https://github.com/bartytime4life/MEGALODON/blob/main/docs/threat-feeds.md). With a configured list, `drop` removes a matching feed entry and `label` retains it with context. The operator’s base list is separate. |
+| A prior finding disappears from the latest results | Check for an incomplete read. Earlier findings remain open across gaps. The [security report](https://github.com/bartytime4life/MEGALODON/blob/main/docs/security-report.md) counts only the minimum proven disappearances when identities were omitted. |
+
+A service hint, a feed match and a local finding answer different questions. Record which source changed and when.
+
 **[Check the cost of interrupting a case](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#what-the-simulator-counts)** · Four cases that should continue raised alerts in this synthetic exercise.
 
 ![Four cases that should continue raised alerts in this synthetic exercise.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/46304992f90b6b11211261dc19258ba4b8608048/assets/docs/2026-12-16/simulator.svg)

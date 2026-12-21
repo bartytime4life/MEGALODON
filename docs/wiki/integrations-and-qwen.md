@@ -1,5 +1,15 @@
 # Integrations and Local AI
 
+## What crosses the local boundary?
+
+[ARTEX findings](https://github.com/bartytime4life/MEGALODON/blob/main/docs/artex-findings-triage.md) enter review as a saved file. [MISP export](https://github.com/bartytime4life/MEGALODON/blob/main/docs/misp-export.md) creates a local event file. A passing sharing check still leaves the disclosure decision with the operator. [CVE details](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cve-records.md) can use saved records. A separate fetch action is refused in Stage 0. **libsignal remains research only.**
+
+[Compare all four projects](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#research-and-integration-boundaries)
+
+## How to check an AI explanation
+
+Ask which record supports each sentence. If a packet covers ten minutes, it can describe those ten minutes. It cannot establish that the computer is safe. [The advisory change](https://github.com/bartytime4life/MEGALODON/pull/1644) addresses unsupported assurances. General AI remains **UNBOUND**.
+
 **[Trace a manual search](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#where-the-answer-came-from)** · The local index returned two guides without contacting a model.
 
 ![The local index returned two guides without contacting a model.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/46304992f90b6b11211261dc19258ba4b8608048/assets/docs/2026-12-16/manual.svg)

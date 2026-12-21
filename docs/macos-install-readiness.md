@@ -1,5 +1,7 @@
 # MEGALODON on macOS: prepare, check, evaluate
 
+**Choose the check you need.** The Finder app checks supporting software and can separately prepare ClamAV and AIDE. In the HUD, **Setup → Apps → Check Mac software** produces a [local receipt](gui-quick-start.md#2-check-this-computer) after success. Save it before another check or reload. A new check clears the previous result even if it fails. A receipt cannot establish that signatures are current or that a baseline is trusted.
+
 **HOLD — core evaluation, not a supported native desktop release.** Apple
 Silicon and Intel are separate targets. See [installation](../INSTALL.md),
 [macOS acceptance](macos-core-acceptance.md), [update](updating.md#macos-core-evaluation)

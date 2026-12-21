@@ -1,5 +1,15 @@
 # Quick Start
 
+## When setup looks different
+
+| Symptom | Check first |
+| --- | --- |
+| Mac asks for a folder | Use the top-level [MEGALODON.command in the prepared checkout](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#which-mac-icon-should-i-open). A detached copy can prompt. Mode selection and sign-in still apply. |
+| Ubuntu update button appears idle | Look for the [maintenance terminal](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md#ubuntu-update-center) before trying again. Enter any OS password only in the native prompt. Verify the active release after restart. |
+| Zeek appears missing after a build | Check the [installed tool directory](https://github.com/bartytime4life/MEGALODON/blob/main/docs/background-tools.md#tools-installed-in-another-directory) and the latest sample time in Sensors. A build dependency check cannot establish capture. |
+| Local AI says connected but analysis is paused | Save the selected model and use [Test selected model](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ollama-response-test.md) for the fixed diagnostic. General analysis remains on hold. |
+| A Mac or Windows receipt will not download | Before reloading, use [Preview or copy JSON](https://github.com/bartytime4life/MEGALODON/blob/main/docs/gui-quick-start.md) and save privately. A partial Windows checklist records self-reported answers. |
+
 | I have… | My next step | What should open |
 | --- | --- | --- |
 | A Linux desktop | [Install](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md) or [identify an existing copy](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) | The managed local HUD |
