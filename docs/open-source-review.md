@@ -150,6 +150,12 @@ A fictional publisher stops supporting a library after a candidate packet was as
 
 **Success** means every claim points to a subject and evidence date, unsupported platform claims remain unknown and no participant treats the exercise as authorization. The exercise is inspired by the [CISA tabletop resource](https://www.cisa.gov/sites/default/files/2024-04/Open-Source-CTEP-Situation-Manual-042024-508.docx). It is an original scenario.
 
+The [M06 component exercise](../contracts/lab-component-review/v1/README.md)
+provides a reproducible fictional withdrawal, changed bytes under the same name
+and an unchanged record with unknown support. Its bounded reviewer flags affected
+mock records without following references or creating authority. This metadata
+exercise does not verify a platform or substitute for the written human decisions.
+
 ## Sources and interpretation
 
 | Source | Use in this plan |

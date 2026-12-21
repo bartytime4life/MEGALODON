@@ -1,0 +1,107 @@
+{
+  "schema": "megalodon-lab-component-exercise-v1",
+  "evidence": "synthetic_only",
+  "before": {
+    "plan_id": "fictional-plan-v1",
+    "source_commit": "1111111111111111111111111111111111111111",
+    "source_tree": "2222222222222222222222222222222222222222",
+    "components": [
+      {
+        "component_id": "demo-sensor",
+        "version": "1.0.0",
+        "artifact_name": "demo-sensor.bin",
+        "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "configuration_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "origin_reference": "https://publisher.example.invalid/demo-sensor/v1",
+        "support_state": "documented",
+        "support_observed_on": "2026-01-01",
+        "support_reference": "https://publisher.example.invalid/demo-sensor/support",
+        "fallback": "defer"
+      },
+      {
+        "component_id": "demo-decoder",
+        "version": "1.0.0",
+        "artifact_name": "demo-decoder.bin",
+        "artifact_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "configuration_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "origin_reference": "https://publisher.example.invalid/demo-decoder/v1",
+        "support_state": "documented",
+        "support_observed_on": "2026-01-01",
+        "support_reference": "https://publisher.example.invalid/demo-decoder/support",
+        "fallback": "defer"
+      },
+      {
+        "component_id": "demo-observer",
+        "version": "1.0.0",
+        "artifact_name": "demo-observer.bin",
+        "artifact_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "configuration_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "origin_reference": "https://publisher.example.invalid/demo-observer/v1",
+        "support_state": "unknown",
+        "support_observed_on": null,
+        "support_reference": "https://unreviewed.example.invalid/stale-provider-record",
+        "fallback": "defer"
+      }
+    ]
+  },
+  "after": {
+    "plan_id": "fictional-plan-v1",
+    "source_commit": "1111111111111111111111111111111111111111",
+    "source_tree": "2222222222222222222222222222222222222222",
+    "components": [
+      {
+        "component_id": "demo-sensor",
+        "version": "1.0.0",
+        "artifact_name": "demo-sensor.bin",
+        "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "configuration_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "origin_reference": "https://publisher.example.invalid/demo-sensor/v1",
+        "support_state": "withdrawn",
+        "support_observed_on": "2026-01-02",
+        "support_reference": "https://publisher.example.invalid/demo-sensor/support",
+        "fallback": "review_alternative"
+      },
+      {
+        "component_id": "demo-decoder",
+        "version": "1.0.0",
+        "artifact_name": "demo-decoder.bin",
+        "artifact_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "configuration_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "origin_reference": "https://publisher.example.invalid/demo-decoder/v1",
+        "support_state": "documented",
+        "support_observed_on": "2026-01-01",
+        "support_reference": "https://publisher.example.invalid/demo-decoder/support",
+        "fallback": "defer"
+      },
+      {
+        "component_id": "demo-observer",
+        "version": "1.0.0",
+        "artifact_name": "demo-observer.bin",
+        "artifact_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "configuration_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "origin_reference": "https://publisher.example.invalid/demo-observer/v1",
+        "support_state": "unknown",
+        "support_observed_on": null,
+        "support_reference": "https://unreviewed.example.invalid/stale-provider-record",
+        "fallback": "defer"
+      }
+    ]
+  },
+  "mock_records": [
+    {
+      "record_id": "demo-sensor-mock",
+      "component_id": "demo-sensor",
+      "component_fingerprint": "c909ba668e930243d86edc8be6b832098ee2abd76ff63fae1ffcd11605ff94f3"
+    },
+    {
+      "record_id": "demo-decoder-mock",
+      "component_id": "demo-decoder",
+      "component_fingerprint": "47fddb90f5c74edaabcdf54309c7b389632eae955255a7f30234822e05aa0160"
+    },
+    {
+      "record_id": "demo-observer-mock",
+      "component_id": "demo-observer",
+      "component_fingerprint": "bf00b67dadc4bb74d9671c9bab2f9972200aeb9718bdca9a84c28a8036697b11"
+    }
+  ]
+}

@@ -104,6 +104,7 @@ At [`753ec1ab`](https://github.com/bartytime4life/MEGALODON/tree/753ec1ab267e236
 | [M06 lab gateway and bounded response](lab-gateway-response.md) | `docs/lab-gateway-response.md` |
 | [M06 finite response experiment](../contracts/lab-response/v1/README.md) | `contracts/lab-response/v1/README.md` |
 | [M06 finite offline traffic corpus](../contracts/lab-traffic/v1/README.md) | `contracts/lab-traffic/v1/README.md` |
+| [M06 component withdrawal paper exercise](../contracts/lab-component-review/v1/README.md) | `contracts/lab-component-review/v1/README.md` |
 | [Suspension recovery evidence and acceptance](enforcement-recovery-acceptance.md) | `docs/enforcement-recovery-acceptance.md` |
 | [Agent harness for reviewing local monitoring evidence](agent-harness-playbook.md) | `docs/agent-harness-playbook.md` |
 | [Security science in Help](security-science-lab.md) | `docs/security-science-lab.md` |
