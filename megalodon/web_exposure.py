@@ -108,8 +108,11 @@ class _Hints(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {k.lower(): (v or "") for k, v in attrs}
-        if tag == "base" and self.base is None and values.get("href", "").strip():
-            self.base = values["href"].strip()      # the first <base href> sets where relative links lead
+        if tag == "base" and self.base is None and values.get("href", "").strip() and \
+                not any(open_tag == "template" for open_tag, _ in self.stack):
+            # The first <base href> sets where relative links lead; one inside a template belongs to that inert
+            # fragment, not to the page.
+            self.base = values["href"].strip()
         hidden = self._hidden() or tag == "template" or "hidden" in values or \
             bool(HIDDEN_STYLE.search(values.get("style", "")))
         name = LINK_ATTRIBUTES.get(tag)
@@ -173,12 +176,21 @@ def _decoy_leads(records: list[tuple[str, str, str, int, list[tuple[str, str]], 
     """hidden_route and decoy_tell leads, per host, from (host, method, path, status, headers, hints) records."""
     for host in sorted({r[0] for r in records}):
         mine = [r for r in records if r[0] == host]
-        # A route is shown when a shown page links to it where a browser shows it, or a redirect leads to it. The
-        # pages shown to begin with are those visited that no page names at all (typed or bookmarked) and redirect
-        # targets. What a page that is not shown links to is not shown either, its links to itself included: a
-        # route found only in the answer of a hidden route is just as hidden.
-        named = {hint for r in mine for hint, _visible in r[5]}
-        shown: set[str] = {r[2] for r in mine if r[2] not in named}
+        # Hidden routes start from those named where a browser shows nothing, and take in everything named inside
+        # their answers. A route leaves that set when a redirect leads to it, or when a page outside the set links
+        # to it where a browser shows the link; a page's links to itself never count. Ordinary pages that link to
+        # each other are never in the set, and hidden pages that link to each other never leave it.
+        answers: dict[str, list[tuple[str, bool]]] = {}
+        for _h, _m, path, _s, _headers, hints in mine:
+            answers.setdefault(path, []).extend(hints)
+        hidden = {hint for hints in answers.values() for hint, visible in hints if not visible}
+        queue = list(hidden)
+        while queue:
+            for hint, _visible in answers.get(queue.pop(), ()):
+                if hint not in hidden:
+                    hidden.add(hint)
+                    queue.append(hint)
+        released: set[str] = set()
         for _h, _m, path, _s, headers, _hints in mine:
             for name, value in headers:
                 if name in ("location", "content-location"):
@@ -187,17 +199,17 @@ def _decoy_leads(records: list[tuple[str, str, str, int, list[tuple[str, str]], 
                     except ValueError:
                         continue
                     if (target.hostname or "").lower() == host:
-                        shown.add(target.path or "/")
-        links: dict[str, set[str]] = {}
-        for _h, _m, path, _s, _headers, hints in mine:
-            links.setdefault(path, set()).update(hint for hint, visible in hints if visible and hint != path)
-        queue = list(shown)
+                        released.add(target.path or "/")
+        for path, hints in answers.items():
+            if path not in hidden:
+                released.update(hint for hint, visible in hints if visible and hint != path)
+        queue = [path for path in released if path in hidden]
+        hidden -= released
         while queue:
-            for hint in links.get(queue.pop(), ()):
-                if hint not in shown:
-                    shown.add(hint)
+            for hint, visible in answers.get(queue.pop(), ()):
+                if visible and hint in hidden:
+                    hidden.discard(hint)
                     queue.append(hint)
-        hidden = named - shown
         baseline = [r for r in mine if 200 <= r[3] < 400 and r[2] not in hidden]
         fingerprint: list[str] = []
         usual: dict[str, str] = {}

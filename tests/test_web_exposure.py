@@ -341,3 +341,15 @@ def test_closing_tags_in_commented_markup_are_not_routes():
                  body="<!-- <a href='/retired'>Retired</a><div>note</div><br/> -->")
     found = {t for k, t, _n in _decoys(wx.review(_site(page), [SITE]))}
     assert "/retired" in found and "/a" not in found and "/div" not in found
+
+
+def test_ordinary_pages_linking_to_each_other_are_not_hidden():
+    home = entry(f"https://{SITE}/", resp=BACKEND, body="<a href='/'>Home</a><a href='/about'>About</a>")
+    about = entry(f"https://{SITE}/about", resp=BACKEND, body="<a href='/'>Home</a>")
+    assert _decoys(wx.review(har(home, about), [SITE])) == []
+
+
+def test_a_base_inside_a_template_does_not_move_the_pages_links():
+    page = entry(f"https://{SITE}/v", resp=BACKEND,
+                 body="<template><base href='https://cdn.example.test/'></template><a hidden href='/staff'>S</a>")
+    assert ("hidden_route", "/staff", "") in _decoys(wx.review(_site(page), [SITE]))

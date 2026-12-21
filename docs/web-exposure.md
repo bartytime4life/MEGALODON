@@ -79,10 +79,12 @@ That cuts two ways for you:
 
 Only answers in the recording are compared, and only HTML bodies are read for
 links, after any `<base href>`; a route named in a script or JSON is not
-judged. A page you typed or bookmarked (one no page names) and a redirect target
-count as shown, and so does whatever a shown page links to where a browser
-shows it. A hidden page's own links, to itself included, never make a route
-shown. A `Server` or `X-Powered-By` value is compared only when most ordinary
+judged. Hidden routes start from those named where a browser shows nothing and
+take in whatever their answers name. A route leaves that set when a redirect
+leads to it or a page outside the set links to it where a browser shows the
+link, so ordinary pages that link to each other are never hidden, and hidden
+pages that link to each other, or to themselves, stay hidden. A `<base href>`
+inside a `<template>` is ignored, as browsers do. A `Server` or `X-Powered-By` value is compared only when most ordinary
 answers share it.
 
 ## Limits
