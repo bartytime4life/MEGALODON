@@ -1,5 +1,39 @@
 # Current state and evidence boundaries
 
+## December 20 defense platform
+
+**Malware Elimination Gateway And Layered Operations Defense Online Network** is a local-first cyber defense platform under development. Its core connects bounded observations to rule findings and an SQLite audit history. Threat intelligence adds context. AI assistance is being tested against evidence that a person can inspect.
+
+[37 commits since the December 17 evening review](https://github.com/bartytime4life/MEGALODON/compare/4f368b5e55eac02da049a1a2930e9e554f62beb7...8f2b9f4b91ba22616a934f0ab57c4b5c03b95818) · [Source at #1654](https://github.com/bartytime4life/MEGALODON/tree/8f2b9f4b91ba22616a934f0ab57c4b5c03b95818) · **Stage 0 · UNBOUND · HOLD**
+
+This is a source comparison. The [setup pin](#which-build-am-i-reading), a running desktop and a tested release each need their own evidence.
+
+### Follow one investigation
+
+**Illustrative case** · A workstation contacts a different group of destinations after an application update. A supplier notice also appeared today. How much can you conclude?
+
+1. **Check the recording.** Compare the same time window, sensor coverage and units. A larger share of records can coincide with fewer bytes. [HUD comparisons](wiki/visual-tour.md) and [report breakdowns](https://github.com/bartytime4life/MEGALODON/pull/1635) make those distinctions visible.
+2. **Test an alternative explanation.** [Layered review](layered-activity-review.md) separates a shift in hourly counts (`VOLUME_SHIFT`) from a change in peers (`DESTINATION_DRIFT`). Check whether the updater explains the timing. Missing baseline history limits the comparison. [#1629](https://github.com/bartytime4life/MEGALODON/pull/1629) and [#1646](https://github.com/bartytime4life/MEGALODON/pull/1646) cover finding review and baseline changes.
+3. **Check applicability independently.** Match the exact CVE across Ubuntu notices and supplier records. Compare the affected release with independently verified package evidence. Timing alone cannot connect the advisory to this traffic. [#1641](https://github.com/bartytime4life/MEGALODON/pull/1641) · [#1642](https://github.com/bartytime4life/MEGALODON/pull/1642) · [#1643](https://github.com/bartytime4life/MEGALODON/pull/1643)
+4. **Write a defensible handoff.** Record the observed change, the alternative explanation and the missing version check. [#1644](https://github.com/bartytime4life/MEGALODON/pull/1644) rejects unsupported claims of safety in model notes. [#1654](https://github.com/bartytime4life/MEGALODON/pull/1654) preserves findings while reporting unknown freshness for invalid or future result times in the [security report](security-report.md).
+
+### Research and integration boundaries
+
+| Project | What the reviewed source supports | What still requires evidence or approval |
+| --- | --- | --- |
+| [ARTEX](https://github.com/BaaRai/ARTEX) | [Offline triage](artex-findings-triage.md) reads a saved findings export and checks a defensive plan. | A saved finding cannot establish present exposure or successful remediation. |
+| [MISP](https://github.com/MISP/MISP) | [#1631](https://github.com/bartytime4life/MEGALODON/pull/1631) added feed import and local event export. [#1650](https://github.com/bartytime4life/MEGALODON/pull/1650) added [share-check](misp-export.md) for event files. | Review the recipient, fields and sharing authority separately. Checking a file sends nothing. |
+| [CVE Project](https://github.com/CVEProject) | [INTEL](cve-records.md) connects exact IDs with dated notices, supplier statements and published versions. Stage 0 refuses remote fetches. | Package presence, applicability and patch status require local verification. |
+| [libsignal](https://github.com/signalapp/libsignal) | Research question only. Could a future handoff protect sensitive material while keeping the operator in control? | No integration claimed. Any proposal needs a data-flow review covering recipients, consent, metadata and retention before implementation. |
+
+### What changed on the desktop
+
+| Task | Source change | Evidence limit |
+| --- | --- | --- |
+| Open or maintain a copy | [Finder launcher](https://github.com/bartytime4life/MEGALODON/pull/1623), [leaner packaging](https://github.com/bartytime4life/MEGALODON/pull/1648) and [app-only maintenance](https://github.com/bartytime4life/MEGALODON/pull/1645) | Verify the selected checkout and running build after an update. |
+| Review readiness | [System Health Center](https://github.com/bartytime4life/MEGALODON/pull/1651) explains results and [optional tool checks](https://github.com/bartytime4life/MEGALODON/pull/1652). [Local receipts](https://github.com/bartytime4life/MEGALODON/pull/1653) distinguish Mac checks from manual Windows answers. | [Setup evidence](gui-quick-start.md) cannot establish active sensing or native parity. Linux remains the reference desktop. |
+| Summarize activity | [Daily briefing and histories](https://github.com/bartytime4life/MEGALODON/pull/1637) show stored evidence across apps, storage, sensors and AI. | A history can have gaps. A model selection or READY response cannot establish [general AI acceptance](qwen-runtime-unbound.md). |
+
 ## Which build am I reading?
 
 | Checkpoint | What it identifies | Where to look |

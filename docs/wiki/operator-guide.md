@@ -1,5 +1,17 @@
 # Operator Guide
 
+## Start with the machine in front of you
+
+| Platform | What to inspect | What to record |
+| --- | --- | --- |
+| Linux reference desktop | Setup → Overview → System Health Center → Check now | The result, affected tool and suggested next step. Check sensor activity separately. |
+| macOS evaluation | Complete the software check before saving a local receipt. | Keep the receipt with the revision checked. A later check clears the previous result. |
+| Windows evaluation | Compare Setup → Apps with Installed apps. | Record which answers you supplied manually. Installation status remains unknown even for answered items. |
+
+[Read the receipt limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/gui-quick-start.md) · [Compare builds](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#which-build-am-i-reading)
+
+## Troubleshoot a missing result
+
 **If the screen looks wrong**, first [identify the running copy](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md). For a missing finding, [check the recording](investigation-journeys.md). For an empty dashboard, [verify the audit read](https://github.com/bartytime4life/MEGALODON/blob/main/docs/workstation-validation.md). For a Mac sample, [check the launch mode](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#which-mac-icon-should-i-open) before interpreting any counts.
 
 **Reading a quiet interval** · [Traffic](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) covers twelve five-second intervals. A gap indicates missing data and the latest interval can be partial. Check the connection table and collection status before interpreting an empty map.

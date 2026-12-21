@@ -1,6 +1,8 @@
 # MEGALODON architecture security review
 
-> **Current evidence · December 16, 2026.** Read the [status and evidence](docs/current-state.md#december-16-status-and-evidence), [coverage ledger](docs/cybersecurity-coverage.md) and [December 15 results](docs/documentation-refresh-2026-12-15.md). Dated dispositions below retain their original scope.
+> **December 20 source review** · [Platform capabilities and limits](docs/current-state.md#december-20-defense-platform). Review local evidence, supplier assertions and model advice separately. Export checks grant no permission to transmit data. Existing security dispositions retain their original scope.
+
+> **December 16, 2026 checkpoint.** Read the [status and evidence](docs/current-state.md#december-16-status-and-evidence), [coverage ledger](docs/cybersecurity-coverage.md) and [December 15 results](docs/documentation-refresh-2026-12-15.md). Dated dispositions below retain their original scope.
 
 **Open-source review · December 14, 2026.** The [fixture comparison](docs/open-source-review.md#a-comparison-you-can-reproduce) verifies a scoped inventory difference. Packet consistency, publisher identity, maintainer support and the state of an installed computer require separate evidence. The [Reports preview](docs/open-source-review.md#review-in-the-hud) treats selected JSON as untrusted. It has no upload, persistence, installation or approval action.
 
