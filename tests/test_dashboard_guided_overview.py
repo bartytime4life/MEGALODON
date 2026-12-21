@@ -40,6 +40,10 @@ class Composition(HTMLParser):
 def test_guidance_precedes_tools_and_uses_existing_read_only_routes():
     page = Composition()
     page.feed(INDEX_HTML)
+    assert page.nodes['capture-settings'][0] == 'a'
+    assert page.nodes['capture-settings'][1]['href'] == '#support-capture-title'
+    assert 'support-capture-title' in page.nodes
+    assert 'aria-live' not in page.nodes['capture-status'][1]
     assert list(page.nodes).index('ops-guide') < list(page.nodes).index('support-apps-title')
     assert list(page.nodes).index('ops-guide') < list(page.nodes).index('ops-download')
     for key in ('ops-guide', 'ops-guide-next', 'ops-guide-refresh'):

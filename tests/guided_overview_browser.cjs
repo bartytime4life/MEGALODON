@@ -55,6 +55,7 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   assert.equal(get('guide-key').hidden,false);
   expect('observed', 'Explore observed connections', '#ops-lens-title');
   assert.equal(get('defense-entry-network').textContent, 'Packet capture running');
+  assert.equal(get('capture-status').textContent, 'Packet capture running');
   assert.match(get('ops-guide-message').textContent, /No sensor alert labels returned/);
   assert.equal(get('ops-assistant-notices').hidden, false);
   assert.match(get('ops-assistant-status').textContent, /1 area merits review/);
@@ -122,10 +123,12 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   assert.match(get('dm-observation').textContent,/2026-09-30 23:00:00 UTC/);
   const expiry=[...timers].find(([,timer])=>timer.ms===10000);
   assert.ok(expiry);
+  assert.equal(get('capture-status').textContent,'Sensor summary view');
   const beforeExpiry=requests.length;
   timers.delete(expiry[0]);expiry[1].callback();
   matrix('Unknown','Unknown');
   assert.match(get('dm-observation').textContent,/expired/);
+  assert.equal(get('capture-status').textContent,'Capture health unknown');
   assert.equal(requests.length,beforeExpiry);
   assert.match(get('ops-assistant-coverage').textContent, /recent import was recorded/i);
   assert.match(get('ops-assistant-status').textContent, /No additional review flags/);
@@ -188,10 +191,12 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   for (const state of ['stopped', 'idle', 'unconfigured', 'failed']) {
     payload = {...fixture, capture: {state}}; await poll();
     expect('capture', 'Choose what to observe', '#support-capture-title');
+    assert.equal(get('capture-status').textContent, get('defense-entry-network').textContent);
   }
   payload = {...fixture, capture: {state: 'failed', failure_reason: 'permission_required'}}; await poll();
   expect('capture', 'Review capture access', '#support-capture-title');
   assert.equal(get('defense-entry-network').textContent, 'Capture needs permission');
+  assert.equal(get('capture-status').textContent, 'Capture needs permission');
   payload = {...fixture, endpoints: [], timeline: [], protocols: [], summary: Object.fromEntries(Object.keys(fixture.summary).map(key => [key, 0]))};
   await poll(); expect('waiting', 'Waiting for observations', '#support-capture-title');
   assert.match(get('ops-guide-message').textContent, /no observed metadata/);
@@ -211,6 +216,7 @@ process.stdin.on('data', value => input += value).on('end', async () => {
     payload = {...structuredClone(fixture), recording_mode: 'connection_summaries', capture: {state}};
     await poll(); expect('observed', 'Your network view may be incomplete', '#ops-sensor-coverage');
     assert.equal(get('defense-entry-network').textContent, 'Sensor summary view');
+    assert.equal(get('capture-status').textContent, 'Sensor summary view');
     assert.doesNotMatch(get('ops-guide-message').textContent, /capture settings/);
     payload.endpoints[1].findings = [{...shared, source: 'Synthetic sensor context', signature: 'Observe'}];
     await poll(); expect('sensor', 'Review sensor observations', '#ops-lens-title');
@@ -235,6 +241,7 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   assert.deepEqual(trail(),[]);
   assert.equal(get('guide-key').hidden,true);
   assert.equal(get('defense-entry-network').textContent, 'View paused');
+  assert.equal(get('capture-status').textContent, 'View paused');
   const paused = requests.length; await click('ops-guide-refresh');
   assert.equal(requests.length, paused + 1, 'resume changes display refresh only');
   expect('observed', 'Explore observed connections', '#ops-lens-title');
@@ -258,6 +265,7 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   assert.equal(badge('suricata_flows').dataset.age,'unknown');
   assert.match(coverage('reason'),/No current intake evidence/);
   assert.equal(get('defense-entry-network').textContent, 'Current status unavailable');
+  assert.equal(get('capture-status').textContent, 'Status unavailable');
   assert.match(get('ops-guide-message').textContent, /could not be checked/);
   noExecutive();
   assert.match(get('ops-assistant-status').textContent,/unavailable/);
