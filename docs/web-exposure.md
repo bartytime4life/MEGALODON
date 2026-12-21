@@ -78,8 +78,14 @@ That cuts two ways for you:
   it, but the same advice holds for anything you build around it.
 
 Only answers in the recording are compared, and only HTML bodies are read for
-links; a route named in a script or JSON is not judged. Chains of hidden routes
-are followed 32 steps deep, and the report says when it stopped there.
+links, after any `<base href>`; a route named in a script or JSON is not
+judged. Hidden routes start from those named where a browser shows nothing and
+take in whatever their answers name. A route leaves that set when a redirect
+leads to it or a page outside the set links to it where a browser shows the
+link, so ordinary pages that link to each other are never hidden, and hidden
+pages that link to each other, or to themselves, stay hidden. A `<base href>`
+inside a `<template>` is ignored, as browsers do. A `Server` or `X-Powered-By` value is compared only when most ordinary
+answers share it.
 
 ## Limits
 
