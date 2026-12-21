@@ -60,7 +60,7 @@ INDEX_HTML = """<!doctype html>
       <div class="mark" aria-hidden="true">M</div>
       <div><p class="brand-name">MEGALODON</p><p class="brand-subtitle">Local defense telemetry</p></div>
     </div>
-    <div class="connection-state"><div class="connection" id="connection">Dashboard API · connecting</div><span>Capture health unknown</span></div>
+    <div class="connection-state"><div class="connection" id="connection">Dashboard API · connecting</div><span class="capture-summary"><span id="capture-status">Capture health unknown</span><a href="#support-capture-title" id="capture-settings">Capture settings</a></span></div>
     <p class="sr-only" id="refresh-announcement" aria-live="polite"></p>
   </header>
 
@@ -404,6 +404,9 @@ body::before {
 .connection.ok::before { background: var(--aqua); box-shadow: 0 0 0 5px rgba(81, 230, 207, .1); }
 .connection.error::before { background: var(--rose); box-shadow: 0 0 0 5px rgba(255, 117, 143, .1); }
 .connection-state { display: grid; justify-items: end; gap: 3px; }
+.connection-state .capture-summary { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:0 8px; }
+#capture-status, #capture-settings { font-size:.75rem; letter-spacing:normal; text-transform:none; }
+#capture-settings { display:inline-flex; align-items:center; min-height:24px; color:#83e9df; text-decoration:underline; text-underline-offset:3px; }
 .connection-state > span { color: var(--muted); font-size: .62rem; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
 @media (max-width: 380px) {
   .topbar { flex-wrap: wrap; gap: 10px; }

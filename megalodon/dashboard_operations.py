@@ -1113,9 +1113,16 @@ OPERATIONS_JS = r'''
   function matrixObservation(checks,networkStatus,coverageStatus){
     const note=el('dm-observation');
     if(!note)return;
-    if(workspace.hidden&&!document.hidden)return;
+    if(workspace.hidden&&!document.hidden){
+      briefSet('capture-status','');
+      return;
+    }
     clearTimeout(matrixExpiry);
     const show=(message,recording='Unknown',intake='Unknown')=>{
+      // A fresh recording state is independent of API reachability and sensor coverage.
+      const capture=recording!=='Unknown'?recording:
+        view.paused?'View paused':view.failed?'Status unavailable':'Capture health unknown';
+      briefSet('capture-status',workspace.hidden?'':capture);
       briefSet('dm-recording',recording);
       briefSet('dm-intake',intake);
       briefSet('dm-observation',message);
