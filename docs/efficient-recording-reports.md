@@ -189,6 +189,29 @@ System-call tracing reported packet `fdatasync` calls falling from 10,266 to 54 
 
 Reproduce current measurements with `tools/benchmark_recording.py`, using `--records 10000` and `--kind packets` or `--kind summaries`. For a before/after comparison, `--baseline-dir` accepts an explicitly preserved pre-change source directory containing `storage.py` and `evidence_storage.py`; the report records their SHA-256 hashes. Run comparisons sequentially. Trace `fsync`, `fdatasync`, `pwrite64`, and `write` separately when system-call counts are needed. Keep owner and private-path checks enabled.
 
+## Compare sensor histories
+
+In **Reports**, select a saved report and find **Sensor coverage gaps** in the executive briefing. Read down a column to compare the same interval across Suricata flows, Suricata alerts, Zeek connections and Zeek samples. Each bar counts channels with at least one retained row, from zero to four. Expand it for all 48 values. Expand an individual channel for row counts.
+
+| Measure | How to read it |
+| --- | --- |
+| At least one | Intervals with any of the four channels present. |
+| Two or more | The subset with multiple channels present. Two Suricata channels may come from one installation. |
+| No rows | Intervals with no rows in these four channels. This count plus **At least one** equals 48. |
+| Longest gap | First longest consecutive stretch with no rows in any channel. The second timestamp is the boundary after the last empty interval. |
+
+**Worked example.** A day has 48 half-hour intervals. If 36 have rows and 20 of those have multiple channels, 16 have exactly one channel and 12 have none. Only the sequence can tell you whether those 12 intervals formed one six-hour stretch. Never infer an outage or confirm an intrusion from overlap alone. Check retention, filtering and collection times before drawing conclusions.
+
+### Read the rest of the briefing
+
+| Panel | Measurement | Limit |
+| --- | --- | --- |
+| Application resource trends | Per-interval mean CPU and resident memory from eligible readings | Each row scales to its own peak. Compare labels before comparing heights. |
+| Storage history | Retained rows and adjusted growth, including reclaimed bytes | Rows can summarize multiple events. A growth interval needs two readings with no gap over two minutes. |
+| AI tool history | Timed, retained Qwen outcomes on a shared scale | Initial attempts and defense receipts are separate. A recorded state cannot establish that an action took effect. |
+
+An incomplete report describes only returned rows. Earlier reports without interval history omit this briefing. These comparisons use the saved report alone. The shareable summary JSON does not include the channel timeline.
+
 ## Report evidence and limits
 
 Reports read retained source segments at fixed row watermarks in bounded pages. They do not use the dashboard's newest 500-record slice. Packet observations and each sensor's flow summaries remain separate. Cumulative flow counters can describe connection lifetimes beginning before the selected interval; their labels disclose this. Interface-speed readings include local-network traffic.
