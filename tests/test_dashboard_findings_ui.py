@@ -38,6 +38,10 @@ def conversation_fixture(anchor):
 def run_harness(name,**values):
     node=shutil.which('node')
     if not node:pytest.skip('Node unavailable')
+    if name == 'findings_browser.cjs':
+        catalog = ROOM_JS[ROOM_JS.index('const roomCatalog ='):ROOM_JS.index('const roomRules =')]
+        if catalog not in values['code']:
+            values['code'] = catalog + values['code']
     result=subprocess.run([node,str(Path(__file__).with_name(name))],input=json.dumps(values),capture_output=True,text=True,timeout=15)
     assert result.returncode==0,result.stderr
     return result.stdout
@@ -180,3 +184,8 @@ def test_rule_trust_line_follows_the_returned_posterior():
     fixture['selected']['rule_trust'] = dict(reviewed=1, expected=0, investigate=0, incorrect=1,
                                              incorrect_share=0.6667, credible_interval=[0.2236, 0.9747])
     run_harness('findings_browser.cjs', code=FINDINGS_JS, html=FINDINGS_HTML, fixture=fixture, ruleTrust=True)
+
+
+def test_findings_suspends_polling_and_resumes_once_after_visibility_changes():
+    run_harness('findings_browser.cjs', code=FINDINGS_JS, html=FINDINGS_HTML,
+                fixture=findings_fixture(), pollVisibility=True)
