@@ -101,6 +101,7 @@ INTEL_HTML = '''
     <label><input type="checkbox" autocomplete="off"> Pinned only</label>
     <button type="button">Reset filters</button>
    </div>
+   <p class="ki-topic-scale">Share of sources matching search and pin filters. Select a topic to narrow the list.</p>
    <div id="ki-categories" role="group" aria-label="Filter sources by topic"></div>
    <p role="status"></p>
    <ul>''' + _source_directory() + '''</ul>
@@ -180,6 +181,7 @@ KNOWLEDGE_CSS = NEWS_CSS + '''
 #ki-categories{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.45rem;margin-top:.7rem}
 #ki-categories button{display:grid;align-content:space-between;text-align:left;gap:.35rem;padding:.7rem;background:#102936;border:1px solid #385a6d;color:#c8dfe8;min-width:0;white-space:normal}
 #ki-categories button[aria-pressed=true]{border-color:var(--topic);color:white;background:#1a3c4c}
+#ki-categories .ki-topic-share,.ki-topic-scale{font-size:.8rem;color:#c8dfe8;font-variant-numeric:tabular-nums}
 #ki-categories strong{font:600 1.25rem/1.2 system-ui;color:var(--topic)}
 #ki-categories progress{display:block;width:100%;height:.5rem;accent-color:var(--topic)}
 #ki-directory .topic-0{--topic:#87e5ce}
@@ -246,10 +248,11 @@ KNOWLEDGE_JS = r'''
    const groups=topics.map((name,i)=>{
      const button=node('button',undefined,'topic-'+i),value=node('strong'),bar=node('progress');
      button.type='button';bar.max=cards.length;bar.setAttribute('aria-hidden','true');
-     button.append(node('span',name),value,bar);
+     const share=node('span','','ki-topic-share');
+     button.append(node('span',name),value,share,bar);
      button.addEventListener('click',()=>{selectedTopic=selectedTopic===i?0:i;filterSources();});
      el('ki-categories').append(button);
-     return {button,value,bar};
+     return {button,value,share,bar};
    });
    for(const card of cards)card.classList.add('topic-'+topics.indexOf(card.querySelector('small').textContent));
    function filterSources(){
@@ -266,9 +269,12 @@ KNOWLEDGE_JS = r'''
        if(!card.hidden)visible++;
        if(checked)pinned++;
      }
-     groups.forEach(({button,value,bar},i)=>{
+     const percent=new Intl.NumberFormat(undefined,{style:'percent',maximumFractionDigits:1});
+     groups.forEach(({button,value,share,bar},i)=>{
        button.setAttribute('aria-pressed',String(i===selectedTopic));
-       value.textContent=String(counts[i]);bar.value=counts[i];
+       value.textContent=String(counts[i]);
+       share.textContent=counts[0]?percent.format(counts[i]/counts[0]):'No matches';
+       bar.max=counts[0]||1;bar.value=counts[i];
      });
      status.textContent='Showing '+visible+' of '+cards.length+' sources · '+pinned+' pinned.'+
        (visible?'':' Reset filters to see all sources.');
