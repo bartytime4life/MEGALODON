@@ -118,6 +118,13 @@ The report reads saved results and local setup status. It runs no watch checks o
   check that could not look everywhere (an unmounted partition, processes it
   could not read) keep the verdict from "all clear", and each is among the
   next steps. Any finding at all, LOW and INFO included, is "review".
+* **Unknown result freshness is a gap.** A saved result whose timestamp is
+  missing, unreadable or later than the report time cannot support "all clear".
+  JSON, text and HTML retain its original time and findings, say that freshness
+  is unknown and suggest running the check again. A future time is compared
+  with this report's local clock; the report does not establish which clock
+  was correct or change either time. Old watch observations still describe
+  when something was seen, rather than proving that its watch stopped.
 
 Each check is shown as:
 
