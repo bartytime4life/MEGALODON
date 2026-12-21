@@ -216,7 +216,7 @@ def check(document: object, rules: Mapping[str, Any] | None = None, *, allow_exe
             if level not in rules['allowed_tlp']:
                 refuse('TLP_NOT_ALLOWED', f'the attribute is tlp:{level}', where)
         for name in own:
-            if not name.startswith('tlp:') and _blocked(name, rules['blocked_tags']):
+            if _blocked(name, rules['blocked_tags']):
                 refuse('BLOCKED_TAG', f'the attribute carries the blocked tag {name}', where)
         level = str(attribute.get('distribution', ''))
         if level in rules['blocked_distribution_levels']:
