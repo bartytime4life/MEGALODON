@@ -32,6 +32,14 @@ ENCODED_LABEL_CHARS = 10
 BIGRAM_MIN_LETTERS = 8
 BIGRAM_BITS = -5.0
 ATTACK = ('T1568.002', 'T1071.004')
+# Carried bits: a name's information is bounded by its shortest description. One description spells
+# every character at the label's own Shannon entropy; the other is a Lempel-Ziv (1977) parse against
+# recent sibling names, where a reused run costs a flag, a position and a length instead of its
+# characters. Templated names (session-000417.region-...) cost a third as much; random encodings, whose
+# repeats are two or three characters long, keep their entropy cost.
+LZ_SYMBOL_BITS = math.log2(38)      # a-z, 0-9, hyphen and underscore, plus room for the dot
+LZ_CONTEXT_NAMES = 16
+LZ_MAX_CONTEXT_CHARS = 4096
 # A name may start with a service label (`_dmarc`, `_443._tcp`), as the label pattern below allows.
 _NAME = re.compile(r'[a-z0-9_][a-z0-9._-]{0,252}')
 # One DNS label: 1-63 characters, no hyphen at either end (underscore allowed for service labels).
@@ -54,6 +62,39 @@ def entropy(label):
     """Shannon entropy in bits per character."""
     total = len(label)
     return -sum(n/total*math.log2(n/total) for n in Counter(label).values()) if total else 0.0
+
+
+def lz_bits(text, context=''):
+    """Bits of a greedy Lempel-Ziv (1977) code for text, with context as already-shared history.
+
+    Each step either spells one character (a flag bit plus LZ_SYMBOL_BITS) or copies the longest run
+    found in context and the text so far (a flag bit, the position in that window and the run length),
+    whichever is cheaper. It is an upper bound on what text adds to context, not an estimate of meaning.
+    """
+    context = context[-LZ_MAX_CONTEXT_CHARS:]
+    literal = 1 + LZ_SYMBOL_BITS
+    length_bits = math.log2(len(text) + 1)
+    bits, start = 0.0, 0
+    while start < len(text):
+        window = context + text[:start]
+        run = 0
+        while start + run < len(text) and text[start:start + run + 1] in window:
+            run += 1
+        copy = 1 + math.log2(len(window) + 1) + length_bits
+        if run >= 2 and copy < run * literal:
+            bits += copy
+            start += run
+        else:
+            bits += literal
+            start += 1
+    return bits
+
+
+def carried_bits(text, siblings=()):
+    """Whole bits text could carry: the shorter of its entropy spelling and its LZ code after siblings."""
+    spelled = len(text) * entropy(text)
+    context = ''.join(siblings)
+    return int(min(spelled, lz_bits(text, context) + 1))     # one more bit says which description was used
 
 
 @lru_cache(maxsize=1)
