@@ -51,6 +51,10 @@ _ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 _FLOW_LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,63}")
 MAX_FLOW_LABELS = 16
 MAX_ADDRESS_MAP = 64
+# Rules a cut capture can feed: its rows carry addresses, ports, flags, sizes and DNS query lengths, but no DNS
+# names or answers, so the DNS-name rules (which also need threat_profile dns_names) cannot be labelled here.
+PACKET_RULES = tuple(rule for rule in LABELLED_RULES
+                     if rule not in {"DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME", "DIRECT_IP_CONNECT"})
 FORMATS = {b"\xd4\xc3\xb2\xa1": ("<", 1_000_000), b"\xa1\xb2\xc3\xd4": (">", 1_000_000),
            b"\x4d\x3c\xb2\xa1": ("<", 1_000_000_000), b"\xa1\xb2\x3c\x4d": (">", 1_000_000_000)}
 
@@ -85,10 +89,10 @@ def _no_duplicates(pairs):
     return result
 
 
-def load_plan(data: bytes, rules: tuple[str, ...] = LABELLED_RULES) -> dict:
+def load_plan(data: bytes, rules: tuple[str, ...] = PACKET_RULES) -> dict:
     """Validate a label plan; refused plans name the first problem found.
 
-    `rules` are the rules a window may label: every rule a corpus can label for packets, fewer for flow logs."""
+    `rules` are the rules a window may label: those a cut capture's rows can feed, fewer for flow logs."""
     if len(data) > MAX_PLAN_BYTES:
         _fail("PLAN_TOO_LARGE")
     try:

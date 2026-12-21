@@ -146,9 +146,11 @@ def test_pcap_plans_can_now_label_threat_rules_with_a_threat_profile():
     _rows, windows = _grid()
     plan = public_pcap_case.load_plan(_plan(windows[:1], threat_profile={"lateral_learning_hours": 1}))
     assert plan["threat_profile"] == {"lateral_learning_hours": 1}
-    with pytest.raises(public_pcap_case.PublicCaseError, match="INVALID_LABELS"):
-        bad = [{**windows[0], "labels": {"NOT_A_RULE": "positive"}}]
-        public_pcap_case.load_plan(_plan(bad))
+    for rule in ("NOT_A_RULE", "DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME", "DIRECT_IP_CONNECT"):
+        # A cut capture keeps no DNS names or answers, so the DNS-name rules could never see their traffic.
+        with pytest.raises(public_pcap_case.PublicCaseError, match="INVALID_LABELS"):
+            public_pcap_case.load_plan(_plan([{**windows[0], "labels": {rule: "positive"}}]))
+    assert public_pcap_case.load_plan(_plan([{**windows[0], "labels": {"SLOW_SCAN": "positive"}}]))
 
 
 def test_threat_profile_in_the_plan_reaches_the_receipt(tmp_path):

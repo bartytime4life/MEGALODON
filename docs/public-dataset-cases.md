@@ -59,11 +59,13 @@ where its labels come from and the SHA-256 of the exact capture that was read.
 * A key written twice anywhere in the plan, such as the same rule twice in one window's
   `labels`, is refused with `DUPLICATE_FIELD` instead of keeping the last value.
 * `detector_profile` is optional and defaults to the lab scenario profile.
-* A window may label any rule a corpus can label: the three core rules, the threat rules
-  the receipt scores (BEACONING, SLOW_SCAN, LATERAL_NEW_EDGE and the others listed in
-  [accuracy receipts](detector-accuracy-receipts.md)) and BEACON_COMB.
+* A window may label the three core rules, BEACON_COMB and the threat rules the receipt
+  scores (BEACONING, SLOW_SCAN, LATERAL_NEW_EDGE and the others listed in
+  [accuracy receipts](detector-accuracy-receipts.md)), except the DNS-name rules
+  (DNS_TUNNEL_CHURN, DNS_TUNNEL_VOLUME, DIRECT_IP_CONNECT): a cut capture keeps DNS query
+  lengths but no names or answers, so those are refused with `INVALID_LABELS`.
 * `threat_profile` is optional: threat-rule numbers and switches, as in a corpus manifest,
-  for example `{"dns_names": true}` for the DNS name rules. It is copied into the corpus.
+  for example `{"lateral_learning_hours": 1}`. It is copied into the corpus.
 
 ## What the receipt can and cannot say
 
