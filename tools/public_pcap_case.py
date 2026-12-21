@@ -39,7 +39,8 @@ import lab_capture_case  # noqa: E402
 import lab_scenarios  # noqa: E402
 
 from megalodon.accuracy_receipt import (  # noqa: E402
-    CORPUS_SCHEMA, LABELS, MAX_CASE_BYTES, MAX_CASE_ROWS, MAX_CASES, MAX_MANIFEST_BYTES, RULES, parse_manifest,
+    CORPUS_SCHEMA, LABELLED_RULES, LABELS, MAX_CASE_BYTES, MAX_CASE_ROWS, MAX_CASES, MAX_MANIFEST_BYTES,
+    parse_manifest,
 )
 
 PLAN_SCHEMA = "megalodon-public-label-plan-v1"
@@ -81,8 +82,10 @@ def _no_duplicates(pairs):
     return result
 
 
-def load_plan(data: bytes) -> dict:
-    """Validate a label plan; refused plans name the first problem found."""
+def load_plan(data: bytes, rules: tuple[str, ...] = LABELLED_RULES) -> dict:
+    """Validate a label plan; refused plans name the first problem found.
+
+    `rules` are the rules a window may label: every rule a corpus can label for packets, fewer for flow logs."""
     if len(data) > MAX_PLAN_BYTES:
         _fail("PLAN_TOO_LARGE")
     try:
@@ -92,7 +95,7 @@ def load_plan(data: bytes) -> dict:
     except ValueError:
         _fail("INVALID_PLAN")
     keys = {"schema", "corpus_id", "source", "population", "labelling_rules", "labeller", "windows"}
-    if type(raw) is not dict or not keys <= raw.keys() or not raw.keys() <= keys | {"limitations", "detector_profile"}:
+    if type(raw) is not dict or not keys <= raw.keys() or not raw.keys() <= keys | {"limitations", "detector_profile", "threat_profile"}:
         _fail("INVALID_PLAN")
     if raw["schema"] != PLAN_SCHEMA:
         _fail("UNSUPPORTED_PLAN_SCHEMA")
@@ -115,7 +118,7 @@ def load_plan(data: bytes) -> dict:
         if not start < end:
             _fail("INVALID_WINDOW_RANGE")
         labels = item["labels"]
-        if type(labels) is not dict or not labels or not labels.keys() <= set(RULES) \
+        if type(labels) is not dict or not labels or not labels.keys() <= set(rules) \
                 or any(v not in LABELS for v in labels.values()):
             _fail("INVALID_LABELS")
         hosts = item.get("hosts", [])
@@ -203,7 +206,8 @@ def cut(plan: dict, handle) -> tuple[dict, list[dict]]:
     return {"sha256": digest.hexdigest(), **counts}, cases
 
 
-def build_corpus(plan: dict, capture: dict, cases: list[dict], plan_sha256: str) -> tuple[dict, dict[str, bytes]]:
+def build_corpus(plan: dict, capture: dict, cases: list[dict], plan_sha256: str,
+                 unit: str = "packets") -> tuple[dict, dict[str, bytes]]:
     files, entries = {}, []
     for case in cases:
         w = case["window"]
@@ -216,13 +220,18 @@ def build_corpus(plan: dict, capture: dict, cases: list[dict], plan_sha256: str)
         files[name] = body
         hosts = f" hosts {', '.join(w['hosts'])};" if w["hosts"] else ""
         note = (f"{w['note']} Window {lab_capture_case._ts(w['start'])} to {lab_capture_case._ts(w['end'])};{hosts} "
-                f"{len(case['rows'])} packets; {case['clamped']} timestamps clamped forward.").strip()
+                f"{len(case['rows'])} {unit}; "
+                + (f"{case['clamped']} timestamps clamped forward." if unit == "packets" else "sorted by ts.")).strip()
         entries.append({"id": w["id"], "file": name, "sha256": hashlib.sha256(body).hexdigest(),
                         "records": len(case["rows"]), "labels": w["labels"], "note": note[:2000]})
     last_end = max(w["end"] for w in plan["windows"])
-    limitations = list(plan.get("limitations", [])) + [
+    source_line = (
         f"Cut from one capture (sha256 {capture['sha256']}) by label plan sha256 {plan_sha256}; "
-        f"{capture['not_ipv4']} of {capture['packets']} packets were not IPv4 and were skipped.",
+        f"{capture['not_ipv4']} of {capture['packets']} packets were not IPv4 and were skipped."
+        if unit == "packets" else
+        f"Cut from one Zeek conn.log (sha256 {capture['sha256']}) by label plan sha256 {plan_sha256}.")
+    limitations = list(plan.get("limitations", [])) + [
+        source_line,
         "Labels are the dataset authors', applied by time window and host; they inherit that dataset's errors.",
     ]
     manifest = {
@@ -231,6 +240,8 @@ def build_corpus(plan: dict, capture: dict, cases: list[dict], plan_sha256: str)
         "population": plan["population"], "labelling_rules": plan["labelling_rules"], "labeller": plan["labeller"],
         "limitations": limitations,
         "detector_profile": plan.get("detector_profile", lab_scenarios.DETECTOR_PROFILE),
+        # Threat-rule settings (numbers and switches only); checked by parse_manifest below.
+        **({"threat_profile": plan["threat_profile"]} if "threat_profile" in plan else {}),
         "detector_clock": lab_capture_case._ts(last_end + timedelta(days=1)),
         "capture_loss": {"status": "not_recorded"},
         "cases": entries,

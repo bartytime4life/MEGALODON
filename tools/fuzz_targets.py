@@ -30,6 +30,8 @@ from megalodon import block_codecs, rsa_weakness, web_review  # noqa: E402
 from megalodon import dex_strings, misp_feed, misp_share_guard, squashfs_reader, threat_feeds  # noqa: E402
 
 from parser_fuzz import Target  # noqa: E402
+import public_pcap_case  # noqa: E402
+import public_zeek_case  # noqa: E402
 import squashfs_fixture  # noqa: E402
 
 _SCRATCH = tempfile.mkdtemp(prefix='megalodon-fuzz-')
@@ -497,6 +499,28 @@ def _crashes(data):
     web_crash_review.review(data.splitlines(keepends=True), source='fuzz')
 
 
+_ZEEK_PLAN = public_pcap_case.load_plan(json.dumps({
+    'schema': 'megalodon-public-label-plan-v1', 'corpus_id': 'fuzz', 'source': {}, 'population': 'fuzz',
+    'labelling_rules': ['fuzz'], 'labeller': 'fuzz',
+    'windows': [{'id': 'all', 'start': '1970-01-01T00:00:00+00:00', 'end': '9999-01-01T00:00:00+00:00',
+                 'labels': {'BEACONING': 'positive'}}],
+}).encode(), public_zeek_case.FLOW_RULES)
+
+
+def _zeek_seeds():
+    tsv = (b'#separator \\x09\n#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\n'
+           b'1782864000.000000\tC1\t10.0.0.20\t40000\t8.8.0.7\t443\ttcp\n'
+           b'1782863990.5\tC2\t10.0.0.20\t40001\t2001:db8::7\t53\tudp\n'
+           b'1782864001.0\tC3\t10.0.0.20\t8\t8.8.0.7\t0\ticmp\n')
+    line = json.dumps({'ts': '2026-07-01T00:00:00.5Z', 'id.orig_h': '10.0.0.20', 'id.orig_p': 1,
+                       'id.resp_h': '8.8.0.7', 'id.resp_p': 443, 'proto': 'tcp'}).encode() + b'\n'
+    return [tsv, gzip.compress(tsv), line]
+
+
+def _zeek(data):
+    public_zeek_case.cut(_ZEEK_PLAN, io.BytesIO(data))
+
+
 TARGETS = {t.name: t for t in (
     Target('tpm-event-log', _tpm, (), _tpm_seeds, 'parse() keeps what it read and names the error itself.'),
     Target('apk-manifest', apk_review.parse_manifest, (apk_review.ApkError,), _manifest_seeds),
@@ -523,6 +547,8 @@ TARGETS = {t.name: t for t in (
            'A downloaded recent-victims list.'),
     Target('eurepoc-csv', incident_atlas.parse_eurepoc, (ValueError,), _eurepoc_seeds, 'A downloaded incident CSV.'),
     Target('web-crash-log', _crashes, (), _crash_seeds, 'What `megalodon web-crashes` reads.'),
+    Target('zeek-conn-case', _zeek, (public_pcap_case.PublicCaseError,), _zeek_seeds,
+           'A public dataset\'s Zeek conn.log that tools/public_zeek_case.py cuts into labelled cases.'),
     Target('har', _har, (web_exposure.ExposureError,), _har_seeds, 'What `megalodon web-exposure` catches.'),
     Target('warninglist', _warninglist, (warninglists.WarninglistError,), _warninglist_seeds,
            'A downloaded MISP warninglist and the matcher built from it.'),
