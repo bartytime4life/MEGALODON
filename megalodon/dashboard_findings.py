@@ -269,8 +269,11 @@ body:has(#workspace-findings:not([hidden])) .room-chrome{display:none}
 #fw-brief #fw-open-priority{font-size:.8rem;min-height:44px;color:#baf1e6;background:#163543;border:1px solid #4c7a83;padding:8px 12px}
 #fw-severity-bar{display:flex;gap:3px;overflow:hidden;border-radius:4px;height:10px;margin:8px 0}
 #fw-severity-bar span{flex:var(--count) 1 0;background:var(--level)}
-#fw-severity-key{list-style:none;display:flex;gap:4px 14px;flex-wrap:wrap;padding:0}
-#fw-severity-key li{display:flex;gap:6px;align-items:center;font-variant-numeric:tabular-nums}
+#fw-severity-key{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:10px;padding:0}
+#fw-severity-key li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#fw-severity-key progress{grid-column:1/-1;min-width:0;height:5px}
+#fw-severity-key progress::-webkit-progress-value{background:var(--level)}
+#fw-severity-key progress::-moz-progress-bar{background:var(--level)}
 #fw-severity-key b{color:var(--level);font-size:.84rem}
 #findings-workbench .fw-timeline button.fw-bin{min-height:100px;margin-bottom:26px}
 #findings-workbench .fw-bin .fw-share{position:absolute;display:block;inset-inline:0;top:100%;padding-top:6px;text-align:center;color:#bce4e2;font-size:.75rem;font-variant-numeric:tabular-nums}
@@ -786,7 +789,8 @@ FINDINGS_JS = r'''
        marked?marked+' marked for investigation':missing?missing+(missing===1?' finding':' findings')+' without an assessment on this page':'Assessments returned for all shown findings';
      reason=lead?severityLabels[lead.severity]+' severity · '+assessmentLabel(lead.review_state):
        'Severity is a source label, not proof of harm.';
-     label='Recorded severity · '+rows.length+' of '+items.length+' on this page'+(partial?' · Partial coverage':'');
+     label='Recorded severity · '+rows.length+' of '+items.length+' on this page · '+
+       missing+' unreviewed · '+marked+' marked for investigation'+(partial?' · Partial coverage':'');
    }
    for(const [name,value] of [['fw-priority',headline],['fw-priority-reason',reason],['fw-breakdown-label',label]]){
      const field=el(name);if(field.textContent!==value)field.textContent=value;
@@ -795,7 +799,9 @@ FINDINGS_JS = r'''
    for(const [level,count] of counts){
      if(!count)continue;
      const segment=node('span'),item=node('li',severityLabels[level]+' '+count);
-     item.append(node('b',shareFormat.format(count/rows.length)));
+     const meter=node('progress');
+     meter.max=rows.length;meter.value=count;meter.setAttribute('aria-hidden','true');
+     item.append(node('b',shareFormat.format(count/rows.length)),meter);
      segment.dataset.level=item.dataset.level=level;
      segment.style.setProperty('--count',String(count));
      bar.append(segment);legend.append(item);

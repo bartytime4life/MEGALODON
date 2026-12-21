@@ -203,7 +203,7 @@ const assert=require('node:assert/strict');
 const nodes=new Map();function textNode(tag,text='',cls=''){return {tag,textContent:text,children:[],append(...v){this.children.push(...v)},replaceChildren(...v){this.children=v},setAttribute(){}}}
 function byId(id){if(!nodes.has(id))nodes.set(id,textNode('div'));return nodes.get(id)}
 function roomStamp(v){return Number.isFinite(Date.parse(v))}
-function roomBars(panel,rows,unit){panel.append({rows,unit})}
+function roomBars(panel,rows,unit,empty,total){panel.append({rows,unit,total})}
 function roomVisual(parent,title){const p=textNode('article',title);parent.append(p);return p}
 function roomCounts(values){return values.map(x=>[x,1])}function renderRoomControls(){}
 const roomEvidenceState={key:'selected',signature:'prior-page',context:'latest',buttons:new Map()};
@@ -214,9 +214,20 @@ const roomState={managedHistory:validateManagedHistory(page,{start,end}),history
 byId('room-findings-table').append(textNode('p','stale old finding'));renderManagedHistory();
 assert.equal(roomEvidenceState.key,null);assert.match(evidenceMessage,/Retained history/);
 assert.equal(roomEvidenceState.signature,null);assert.equal(roomEvidenceState.buttons.size,0);
+const totals=byId('room-traffic-grid').children.map(p=>p.children.find(c=>c.rows).total);
+assert.deepEqual(totals,[1,1,2,null]);
 assert.equal(byId('hud-records').textContent,'1');assert.equal(byId('hud-bytes').textContent,'90');
 assert.equal(byId('room-findings-table').children[0].tag,'table');
 assert.equal(byId('room-activity-table').children[0].children[1].tag,'thead');
+page.records=Array.from({length:13},(_,i)=>({...page.records[0],data:{
+  ...page.records[0].data,src_ip:'192.0.2.'+(i+1),dst_ip:'198.51.100.1'}}));
+renderManagedHistory();
+const endpoints=byId('room-traffic-grid').children[2];
+const bars=endpoints.children.find(c=>c.rows);
+assert.equal(bars.rows.length,12);
+assert.equal(bars.total,26);
+assert.equal(bars.rows[0][1],13);
+assert.match(endpoints.children[0].textContent,/largest 12 of 14/);
 assert.throws(()=>validateManagedHistory({...page,next_cursor:'../escape'},{start,end}));
 '''
     result=subprocess.run([node,'-e',source],capture_output=True,text=True,timeout=10)

@@ -686,15 +686,20 @@ DASHBOARD_CSS += r"""
 .traffic-facts dt { color: var(--muted); font-size: .65rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .traffic-facts dd { margin: 5px 0 0; overflow-wrap: anywhere; font-size: .88rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .protocol-mix { display: grid; gap: 10px; padding: 0 18px 12px; font-variant-numeric: tabular-nums; }
-.protocol-share { display: grid; grid-template-columns: 5rem minmax(0, 1fr) 4rem 12rem; align-items: center; gap: 10px; font-size: .8rem; }
-.protocol-share strong { overflow-wrap: anywhere; }
-.protocol-share progress { min-width: 0; appearance: none; }
-.protocol-share b { text-align: right; color: var(--aqua); }
-.protocol-share span { text-align: right; color: var(--muted); overflow-wrap: anywhere; }
-@media (max-width: 900px) {
-  .protocol-share { grid-template-columns: auto minmax(0, 1fr) auto; gap: 5px 8px; }
-  .protocol-share progress { grid-area: 2 / 1 / 3 / -1; }
-  .protocol-share span { grid-area: 1 / 2; }
+.protocol-share { display:grid; grid-template-columns:minmax(6rem,1fr) minmax(0,3fr); align-items:center;
+ gap:6px 16px; padding:10px 0; border-top:1px solid var(--data-line); overflow-wrap:anywhere; }
+.protocol-share strong { grid-row:span 2; }
+.protocol-share .mix-reading { display:grid; grid-template-columns:7rem minmax(0,1fr) 5rem; align-items:center; gap:8px; font-size:.8rem }
+.protocol-share b { text-align:right; color:var(--aqua) }
+.protocol-share .mix-bytes b { color:#bfcaff }
+.protocol-share .mix-bytes progress::-webkit-progress-value { background:linear-gradient(90deg,#898bfa,#b8ceff) }
+.protocol-share .mix-bytes progress::-moz-progress-bar { background:#acbeff }
+.protocol-share progress { min-width:0; appearance:none }
+@media(max-width:900px){
+ .protocol-share { grid-template-columns:minmax(0,1fr) }
+ .protocol-share strong { grid-row:auto }
+ .protocol-share .mix-reading { grid-template-columns:minmax(0,1fr) auto }
+ .protocol-share progress { grid-row:2; grid-column:1/-1 }
 }
 .traffic-boundary { margin: 0; padding: 9px 18px; border-top: 1px solid var(--line); color: var(--muted); background: rgba(3, 13, 19, .26); font-size: .66rem; line-height: 1.4; }
 .setup-status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 8px; }
@@ -1611,24 +1616,31 @@ function renderTraffic(traffic) {
     byId('traffic-last').replaceChildren(observed);
   }
   const percent = new Intl.NumberFormat(undefined, {style: 'percent', maximumFractionDigits: 1});
+  const reading = (label, part, total, cls) => {
+    const line = textNode('div', '', 'mix-reading ' + cls);
+    line.append(textNode('span', label));
+    if (total > 0n) {
+      const ratio = Number(part) / Number(total);
+      const bar = document.createElement('progress');
+      bar.max = Number(total); bar.value = Number(part);
+      bar.setAttribute('aria-hidden', 'true');
+      const share = part > 0n && ratio < .001 ? '<0.1%' :
+        part < total && ratio > .999 ? '>99.9%' : percent.format(ratio);
+      line.append(bar, textNode('b', share));
+    } else line.append(textNode('b', 'No share'));
+    return line;
+  };
   const shares = traffic.protocols.map(item => {
-    const row = document.createElement('div');
-    row.className = 'protocol-share';
-    const bar = document.createElement('progress');
-    bar.max = traffic.sampled_events;
-    bar.value = item.events;
-    bar.setAttribute('aria-hidden', 'true');
+    const row = textNode('div', '', 'protocol-share');
     const count = formatNumber(item.events);
-    row.append(
-      textNode('strong', item.protocol), bar,
-      textNode('b', percent.format(item.events / traffic.sampled_events)),
-      textNode('span', `${count} ${item.events === 1 ? 'record' : 'records'} · ${formatBytes(item.bytes)}`)
-    );
+    row.append(textNode('strong', item.protocol),
+      reading(count + (item.events === 1 ? ' record' : ' records'), BigInt(item.events), BigInt(traffic.sampled_events), 'mix-records'),
+      reading(formatBytes(item.bytes), BigInt(item.bytes), BigInt(traffic.total_bytes), 'mix-bytes'));
     return row;
   });
   const mix = byId('protocol-mix');
   mix.replaceChildren();
-  if (shares.length) mix.append(textNode('h3', 'Protocol mix · Share of records', 'eyebrow'), ...shares);
+  if (shares.length) mix.append(textNode('h3', 'Protocol mix · Share of records and bytes', 'eyebrow'), ...shares);
   byId('traffic-status').textContent = traffic.sampled_events
     ? `Showing the newest ${formatNumber(traffic.sampled_events)} stored metadata record${traffic.sampled_events === 1 ? '' : 's'} across 24 time windows.`
     : 'The audit store is connected, but no event metadata is recorded yet.';

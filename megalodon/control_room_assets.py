@@ -199,7 +199,10 @@ ROOM_CSS = r"""
 .room-bars { list-style:none; padding:0; margin:.7rem 0; }
 .room-bars li { display:grid; grid-template-columns:minmax(0,1fr) 5rem; gap:.2rem .5rem; margin:.6rem 0; font-size:.85rem; overflow-wrap:anywhere; }
 .room-bars meter { grid-column:1/-1; width:100%; height:12px; }
-.room-bars strong { text-align:right; }
+.room-bars strong { text-align:right; overflow-wrap:anywhere }
+.room-bars li:has(.room-share) { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto }
+.room-bars .room-share { grid-column:3; grid-row:1; color:#96eadc; font-variant-numeric:tabular-nums }
+.room-bars li:has(.room-share) meter { grid-row:2 }
 .room-empty-plot { position:relative; min-height:142px; display:grid; place-items:center; margin:.85rem 0 .55rem; border-left:1px solid #496575; border-bottom:1px solid #496575; border-radius:0 0 0 5px; overflow:hidden; background:repeating-linear-gradient(to top,transparent 0,transparent 34px,rgba(114,151,169,.13) 35px),repeating-linear-gradient(to right,transparent 0,transparent 12.4%,rgba(114,151,169,.1) 12.5%); }
 .room-empty-plot-message { position:relative; z-index:1; max-width:18rem; padding:.65rem .8rem; border:1px solid #426173; border-radius:8px; background:#0b1d27; text-align:center; }
 .room-empty-plot-message strong,.room-empty-plot-message span { display:block; }
@@ -457,10 +460,23 @@ function roomEmptyPlot(parent,label='No qualified values returned') {
   const message=textNode('div','','room-empty-plot-message');message.append(textNode('strong',label),textNode('span','No series is drawn. Missing data is not measured zero.'));plot.append(message);parent.append(plot);
   parent.append(textNode('p','This chart has no qualified values for the selected range. Other charts may still contain qualified values.','room-empty'));
 }
-function roomBars(parent,rows,unit='events',emptyLabel='No qualified values returned') {
+function roomBars(parent,rows,unit='events',emptyLabel='No qualified values returned',total=null) {
   if(!rows.length) {roomEmptyPlot(parent,emptyLabel);return;}
-  const list=textNode('ul','','room-bars'),max=Math.max(...rows.map(r=>r[1]));
-  rows.forEach(([label,count])=>{const item=textNode('li'),meter=document.createElement('meter');meter.min=0;meter.max=max;meter.value=count;meter.setAttribute('aria-label',`${label}: ${count} ${unit}`);item.append(textNode('span',label),textNode('strong',`${count}`),meter);list.append(item);});parent.append(list);
+  const list=textNode('ul','','room-bars'),max=total||Math.max(...rows.map(r=>r[1]));
+  const percent=total&&new Intl.NumberFormat(undefined,{style:'percent',maximumFractionDigits:1});
+  rows.forEach(([label,count])=>{
+    const item=textNode('li'),meter=document.createElement('meter');
+    meter.min=0;meter.max=max;meter.value=count;
+    meter.setAttribute('aria-label',label+': '+count+' '+unit);
+    item.append(textNode('span',label),textNode('strong',String(count)),meter);
+    if(total){
+      const ratio=count/total;
+      const share=count>0&&ratio<.001?'<0.1%':count<total&&ratio>.999?'>99.9%':percent.format(ratio);
+      item.append(textNode('small',share,'room-share'));
+    }
+    list.append(item);
+  });
+  parent.append(list);
 }
 function roomTimeline(parent,selection,rows,stamp) {
   if(!rows.length){roomEmptyPlot(parent,'No returned points');return;}
@@ -515,7 +531,7 @@ function renderRoom() {
   let panel=roomVisual(grid,'Traffic volume over time',selected,has?`${selected.events.length} returned records`:'No returned data',has?'data':'unavailable');roomTimeline(panel,selected,selected.events,'observed_at');
   if(has) panel.append(textNode('p',`${selected.events.reduce((sum,e)=>sum+BigInt(e.byte_count),0n)} reported bytes in this returned set. No packets-per-second or link-speed claim.`,'room-meta'));
   const protocolCount=new Set(selected.events.map(e=>e.protocol)).size;
-  panel=roomVisual(grid,'Protocol mix',selected,has?`${protocolCount} recorded label${protocolCount===1?'':'s'}`:'No returned data',has?'data':'unavailable');roomBars(panel,roomCounts(selected.events.map(e=>e.protocol)),'events','No protocol labels returned');panel.append(textNode('p','Recorded labels only. A port number does not prove DNS, HTTP or TLS.','room-meta'));
+  panel=roomVisual(grid,'Protocol mix',selected,has?`${protocolCount} recorded label${protocolCount===1?'':'s'}`:'No returned data',has?'data':'unavailable');roomBars(panel,roomCounts(selected.events.map(e=>e.protocol)),'events','No protocol labels returned',selected.events.length);panel.append(textNode('p','Shares use all returned records. Recorded labels only. A port number does not prove DNS, HTTP or TLS.','room-meta'));
   panel=roomVisual(grid,'Inbound, outbound and internal',selected,'Not computable','unavailable');roomDirectionUnknown(panel);
   panel=roomVisual(grid,'Top observed endpoints',selected,has?'Ranked appearances':'No returned data',has?'data':'unavailable');roomBars(panel,roomCounts(selected.events.flatMap(e=>[e.src_ip,e.dst_ip])),'endpoint appearances','No endpoint appearances returned');panel.append(textNode('p','Which endpoints are local is unknown. Each event contributes both endpoint appearances.','room-meta'));
   panel=roomVisual(grid,'Top conversations',selected,has?'Ranked paths':'No returned data',has?'data':'unavailable');roomBars(panel,roomCounts(selected.events.map(e=>`${roomEndpoint(e.src_ip,e.src_port)} → ${roomEndpoint(e.dst_ip,e.dst_port)} · ${e.protocol}`)),'events','No conversations returned');
