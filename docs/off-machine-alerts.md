@@ -139,6 +139,10 @@ settings you are testing; for root's, `sudo megalodon alerts test` while that us
   (`max_per_minute`, with a burst of the same size). A delivery gets three
   attempts, 0, 2 and 8 seconds apart, each with a 5-second timeout. Findings
   beyond the limits are counted, not queued forever.
+* **Webhook acceptance uses the status.** A 2xx HTTP response counts as
+  accepted, and the response is closed without waiting for its unused body.
+  A delayed body cannot turn that acceptance into a timeout and unnecessary
+  retries. Error statuses and redirects still count as failures.
 * **Short runs still deliver.** When `megalodon run` exits, it waits up to
   10 seconds for queued alerts.
 * **HTTPS only.** Webhooks must use `https://`. Plain `http://` is accepted only

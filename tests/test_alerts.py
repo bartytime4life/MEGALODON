@@ -239,6 +239,44 @@ def test_webhook_delivery_to_a_real_endpoint(tmp_path, receiver):
     assert dispatcher.snapshot()["json"]["sent"] == 2
 
 
+@pytest.mark.parametrize("status, accepted", [
+    (200, True), (202, True), (204, True), (299, True),
+    (199, False), (300, False), (400, False), (500, False),
+])
+def test_webhook_status_decides_delivery_without_waiting_for_unused_body(tmp_path, monkeypatch, status, accepted):
+    requests, reads, closed = [], [], []
+
+    class Response:
+        def __init__(self):
+            self.status = status
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            closed.append(self)
+
+        def read(self, size):
+            reads.append(size)
+            raise TimeoutError("the unused response body has not arrived")
+
+    class Opener:
+        def open(self, request, timeout):
+            requests.append(request)
+            assert timeout == alerts.TIMEOUT_SECONDS
+            return Response()
+
+    monkeypatch.setattr(alerts.urllib.request, "build_opener", lambda *handlers: Opener())
+    channel = Channel(webhook(tmp_path, "https://example.test/ack"), AlertSettings(), sleep=lambda _s: None)
+    assert channel.deliver(finding()) is accepted
+    attempts = 1 if accepted else len(alerts.RETRY_DELAYS)
+    assert len(requests) == len(closed) == attempts
+    assert not reads
+    assert all(request.get_method() == "POST" for request in requests)
+    assert channel.stats["sent"] == int(accepted) and channel.stats["failed"] == int(not accepted)
+    assert channel.stats["last_error"] == (None if accepted else "OSError")
+
+
 def test_redirects_and_errors_are_failures_without_echoing_the_url(tmp_path, caplog):
     for status in (302, 500):
         target = Receiver(status)

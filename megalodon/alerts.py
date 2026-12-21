@@ -362,10 +362,10 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def post(url, body, headers, timeout=TIMEOUT_SECONDS):
+    """Use the HTTP status, then close without waiting for the unused response body."""
     request = urllib.request.Request(url, data=body, headers=headers, method='POST')
     opener = urllib.request.build_opener(_NoRedirect())
     with opener.open(request, timeout=timeout) as response:
-        response.read(65536)
         if not 200 <= response.status < 300:
             raise OSError(f'HTTP {response.status}')
 
