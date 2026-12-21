@@ -107,15 +107,12 @@ def compose_settings(html: str) -> str:
     content, advanced = _take(content, "ops-advanced-setup")
     content, network = _take_match(content, r'<section class="network-setup"[^>]*>')
     content, geography = _take_match(content, r'<section class="ops-location-setup"[^>]*>')
-    content, start = _take_match(content, r'<section class="hud-start"[^>]*>')
-    content, _ = _take_match(content, r'<section class="ops-setup-shortcuts"[^>]*>')
-
-    start, health = _take_match(start, r'<section class="setup-health"[^>]*>')
-    start, software = _take_match(start, r'<section class="setup-software"[^>]*>')
+    content, health = _take_match(content, r'<section class="setup-health"[^>]*>')
+    content, software = _take_match(content, r'<section class="setup-software"[^>]*>')
     software, management = _take(software, "tool-management-controls")
-    start, account = _take_match(start, r'<section class="setup-account"[^>]*>')
-    start, launch = _take_match(start, r'<details class="setup-launch-help"[^>]*>')
-    start, data = _take_match(start, r'<details class="setup-actions-card"[^>]*>')
+    content, account = _take_match(content, r'<section class="setup-account"[^>]*>')
+    content, launch = _take_match(content, r'<details class="setup-launch-help"[^>]*>')
+    content, data = _take_match(content, r'<details class="setup-actions-card"[^>]*>')
 
     support, startup = _take(support, "startup-settings")
     support, feedback = _take_match(support, r'<div class="support-config-feedback"[^>]*>')
@@ -136,13 +133,7 @@ def compose_settings(html: str) -> str:
 
     # The ordinary workflow has one app directory. Rare software references and
     # terminal recipes remain reachable without competing with its live actions.
-    software = software.replace('Software, without the guesswork', 'Software reference')
-    software = re.sub(r'<p class="setup-download-note">.*?</p>', '', software, flags=re.S)
     apps = apps.replace('Apps &amp; connections', 'Installed apps')
-    management = management.replace('Authorize Install, Start and Open', 'Installation session and terminal options')
-    health = health.replace('<p class="setup-step">01 / CHECK YOUR COMPUTER</p>', '').replace(
-        'Check this computer <span aria-hidden="true">→</span>', 'Check now'
-    )
     # Observation definitions are important, but do not belong in the default
     # decision path. The live status and check controls remain visible.
     health = re.sub(r'(<p id="setup-source".*?)(<button id="tool-check-now".*?</p>)',
@@ -484,5 +475,7 @@ SETTINGS_JS = ROUTER_COMPATIBILITY_JS + r'''
 '''
 
 
-SETTINGS_CSS += MACOS_CSS
-SETTINGS_JS += MACOS_JS + WINDOWS_JS
+# Both evaluation panels use the same catalog and receipt styles.
+if sys.platform in ("darwin", "win32"):
+    SETTINGS_CSS += MACOS_CSS
+    SETTINGS_JS += MACOS_JS if sys.platform == "darwin" else WINDOWS_JS

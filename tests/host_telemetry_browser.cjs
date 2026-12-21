@@ -7,9 +7,16 @@ process.stdin.on('end',async()=>{
     setAttribute(k,v){this.attributes[k]=v;},append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;},
     addEventListener(name,fn){this.events[name]=fn;}};}
   const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
+  const details=element('details');
+  details.open=false;
+  get('pc-cpu-chart').closest=selector=>selector==='details.ops-resource-detail'?details:null;
   const document={hidden:false,getElementById:get,createElement:element,createElementNS:(_ns,tag)=>element(tag),addEventListener:(name,fn)=>listeners[name]=fn};
   const current=new Date('2026-09-30T18:04:19.460Z').getTime();
-  class Clock extends Date {static now(){return current;}}
+  let parses=0;
+  class Clock extends Date {
+    static now(){return current;}
+    static parse(value){parses++;return super.parse(value);}
+  }
   const context={localHudLaunch:{},document,Date:Clock,TextEncoder,TextDecoder,AbortController,
     setTimeout(fn,ms){const id=++seq;timers.set(id,{fn,ms});return id;},clearTimeout(id){timers.delete(id);},
     fetch:async(path,opts)=>{requests.push({path,opts});if(hold)await hold;if(failure)throw Error('offline');return {ok:true,headers:{get:()=>oversized?'3000000':null},text:async()=>JSON.stringify(payload)};}};
@@ -17,6 +24,8 @@ process.stdin.on('end',async()=>{
   const poll=async()=>{const next=[...timers.entries()].find(([,v])=>v.ms===2000);assert.ok(next,'poll scheduled');timers.delete(next[0]);await next[1].fn();await settled();};
   const status=()=>get('pc-status').textContent;
   vm.runInNewContext(code,context);await settled();
+  assert.equal(get('pc-cpu-chart').children.length,0,'no hidden CPU plot at startup');
+  assert.equal(parses,fixture.history.length+1,'parse each timestamp once');
   assert.equal(status(),'Live');assert.equal(requests[0].path,'/api/host-telemetry');assert.equal(get('ops-download').textContent,'10.13 Mbps');assert.equal(get('ops-upload').textContent,'0.46 Mbps');assert.match(get('ops-interface-label').textContent,/enp11s0.*includes LAN/);get('ops-speed-unit').value='bytes';get('ops-speed-unit').events.change();assert.equal(get('ops-download').textContent,'1.2 MiB/s');assert.equal(requests.length,1,'unit changes reuse the same measured sample');get('ops-speed-unit').value='mbps';get('ops-speed-unit').events.change();assert.equal(requests[0].opts.headers['X-Megalodon-Check'],'1');
   assert.match(get('pc-network-detail').textContent,/since the previous observation:/);
   assert.doesNotMatch(get('pc-network-detail').textContent,/cumulative/);
@@ -28,9 +37,25 @@ process.stdin.on('end',async()=>{
   // A second measured interval yields distinct receive/send paths and a unit-bearing accessible label.
   payload=JSON.parse(JSON.stringify(fixture));payload.history[0].interfaces=payload.history[1].interfaces;await poll();
   const chart=get('pc-network-chart').children.find(n=>n.tag==='svg');assert.equal(chart.tag,'svg');assert.match(chart.attributes['aria-label'],/bytes per second/);assert.equal(chart.children.filter(n=>n.tag==='path').length,2);
+  assert.equal(get('pc-cpu-chart').children.length,0,'closed panel still defers CPU work');
+  const beforeToggle=requests.length;
+  details.open=true;details.events.toggle();
+  assert.equal(requests.length,beforeToggle,'opening the panel uses retained history');
+  const cpu=get('pc-cpu-chart').children.find(n=>n.tag==='svg');
+  assert.deepEqual(cpu.children.filter(n=>n.tag==='path').map(n=>n.attributes.d),
+    ['M5.00 80.10 L355.00 80.10 ','M5.00 85.00 L355.00 85.00 ']);
+  assert.deepEqual(chart.children.filter(n=>n.tag==='path').map(n=>n.attributes.d),
+    ['M5.00 20.00 L595.00 20.00 ','M5.00 80.00 L595.00 80.00 ']);
+  get('ops-speed-unit').value='bytes';get('ops-speed-unit').events.change();
+  assert.equal(get('pc-network-chart').children[1],chart,'speed unit does not redraw fixed byte scale');
+  assert.equal(get('pc-cpu-chart').children[1],cpu);
   assert.match(get('pc-cpu-chart').children.find(n=>n.tag==='svg').attributes['aria-label'],/100 percent/);
   assert.equal(get('pc-cpu-chart').children.find(n=>n.tag==='svg').children.filter(n=>n.tag==='path').length,2);
+  details.open=false;details.events.toggle();
   payload.history[0].observed_at='2026-09-30T18:03:49.460Z';await poll();
+  assert.equal(get('pc-cpu-chart').children[1],cpu,'closed chart is not rebuilt');
+  details.open=true;details.events.toggle();
+  assert.notEqual(get('pc-cpu-chart').children[1],cpu,'open shows latest accepted history');
   for(const id of ['pc-network-chart','pc-cpu-chart']) {
     const sparse=get(id).children.find(n=>n.tag==='svg');
     assert.equal(sparse.children.filter(n=>n.tag==='circle').length,4,'isolated readings remain visible');
@@ -45,12 +70,30 @@ process.stdin.on('end',async()=>{
   document.hidden=false;listeners.visibilitychange();await settled();assert.equal(status(),'Live');
   failure=true;await poll();assert.equal(status(),'Unavailable');assert.equal(get('pc-suite-cpu').textContent,'—');assert.equal(get('ops-download').textContent,'—');assert.equal(get('ops-upload').textContent,'—');assert.equal(get('pc-cpu-arc').attributes['stroke-dasharray'],'0 100');
   get('pc-interface').value='enp11s0';get('pc-interface').events.change();assert.equal(status(),'Unavailable','changing interface cannot revive failed readings');assert.equal(get('pc-rx').textContent,'—');
+  get('ops-speed-unit').value='mbps';get('ops-speed-unit').events.change();
+  assert.equal(get('ops-download').textContent,'—','unit change cannot revive failed readings');
   failure=false;oversized=true;await poll();assert.equal(status(),'Unavailable');oversized=false;
   payload={...payload,status:'partial',coverage:{processes:'partial'}};await poll();assert.equal(status(),'Partial readings');assert.match(get('pc-process-coverage').textContent,/Partial process visibility/);
   payload={...payload,status:'warming',suite:{...payload.suite,cpu_percent:null},network:{...payload.network,interfaces:payload.network.interfaces.map(i=>({...i,rx_bps:null,tx_bps:null}))}};await poll();assert.equal(status(),'Warming up');assert.equal(get('pc-suite-cpu').textContent,'—');assert.equal(get('pc-rx').textContent,'—');
   payload={...payload,status:'ready',observed_at:'2026-09-30T18:03:19.460Z',history:[]};await poll();assert.equal(status(),'Stale');assert.equal(get('pc-suite-memory').textContent,'—');
   payload={...payload,status:'unavailable',observed_at:null};await poll();assert.equal(status(),'Unavailable');
   payload={...fixture,system:{...fixture.system,cpu_percent:'oops'}};await poll();assert.equal(status(),'Unavailable','invalid value rejected');
+  for(const invalid of ['badZ',fixture.history[1].observed_at,'2026-09-30T18:04:21.460Z']){
+    payload={...fixture,history:[{...fixture.history[0],observed_at:invalid},fixture.history[1]]};
+    await poll();assert.equal(status(),'Unavailable','reject invalid or unordered times');
+  }
+  const end=Date.parse(fixture.observed_at);
+  const full=Array.from({length:300},(_,i)=>({...fixture.history[1],observed_at:new Date(end-2000*(299-i)).toISOString()}));
+  payload={...fixture,history:full};
+  parses=0;await poll();
+  assert.equal(status(),'Live');
+  assert.equal(parses,301,'both charts reuse the same validated timeline');
+  const prior=get('pc-network-chart').children[1];
+  get('ops-speed-unit').value='bytes';get('ops-speed-unit').events.change();
+  assert.equal(parses,301);
+  assert.equal(get('pc-network-chart').children[1],prior);
+  payload={...fixture,history:[...full,full.at(-1)]};
+  await poll();assert.equal(status(),'Unavailable','overlong histories are rejected');
   // A pending response cannot overwrite pause or hidden-tab status.
   payload=fixture;let release;hold=new Promise(resolve=>release=resolve);const next=[...timers.entries()].find(([,v])=>v.ms===2000);timers.delete(next[0]);const pending=next[1].fn();get('pc-pause').events.click();release();await pending;await settled();assert.equal(status(),'Paused');
   console.log('host telemetry UI behavior passed');

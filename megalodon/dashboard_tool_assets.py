@@ -495,18 +495,7 @@ CONTROLS_CSS = r""".companion-controls { margin: 1rem 0; min-width: 0; font-size
 .companion-command code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; background: #06121c; color: #d6f5ff; padding: .75rem; border-radius: .5rem; font-size: .875rem; }
 .companion-command button { justify-self: start; }
 .companion-feedback { color: #9fe9f5; min-height: 1.4rem; }
-.hud-start { display: grid; grid-template-columns: 1.25fr 1fr; gap: 1.2rem; padding: 1.5rem; margin: 1rem 0; border: 1px solid #31566b; border-radius: 1rem; background: linear-gradient(120deg, #102d3c, #0b1928); }
-.hud-start h2 { font-size: 1.4rem; margin: 0 0 .5rem; }
-.hud-start p { font-size: 1rem; line-height: 1.65; color: #bfd1dc; }
-.hud-start .start-actions { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
-.hud-start a { color: #91e4f5; }
-.hud-start code { display: block; padding: 1rem; border-radius: .5rem; background: #05121b; color: #d5faff; overflow-wrap: anywhere; font-size: 1rem; }
-.hud-start button, .hud-start .start-link { min-height: 44px; padding: .75rem 1rem; font-size: .95rem; border-radius: .5rem; border: 1px solid #38627a; background: #173849; color: #d9faff; cursor: pointer; text-decoration: none; }
-.hud-start .start-link { background: #85e3f2; color: #092532; font-weight: 750; }
-.hud-start details { margin-top: .7rem; color: #adc1d0; }
-.hud-start summary { cursor: pointer; min-height: 44px; padding: .5rem 0; }
 .hud-tool-search { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; margin: 1rem 0; }
 .hud-tool-search label { display: grid; gap: .4rem; flex: 1 1 200px; font-size: .875rem; }
 .hud-tool-search input, .hud-tool-search select { padding: .75rem; min-height: 44px; font: inherit; color: #def1f8; background: #102535; border: 1px solid #38627a; border-radius: .5rem; }
-@media (max-width: 760px) { .hud-start { grid-template-columns: 1fr; padding: 1rem; } }
 """

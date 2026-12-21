@@ -7,14 +7,14 @@ import runpy
 import sys
 import shutil
 import subprocess
-from types import SimpleNamespace
 from zipfile import ZipFile
 
 import pytest
 
+import megalodon
 from megalodon import dashboard_settings, dashboard_assets
-from megalodon.dashboard_installers import FORMULAE, WINDOWS, WINDOWS_JS, mac_archive, mac_script
-from megalodon.dashboard_macos import macos_setup
+from megalodon.dashboard_installers import FORMULAE, RECEIPT_JS, WINDOWS, WINDOWS_JS, mac_archive, mac_script
+from megalodon.dashboard_macos import MACOS_CSS, MACOS_JS, macos_setup
 
 
 @pytest.mark.parametrize("key", FORMULAE)
@@ -44,10 +44,18 @@ def test_reject_non_catalog(key):
 
 @pytest.mark.parametrize("platform", ["win32", "darwin", "linux"])
 def test_platform_view(platform, monkeypatch):
-    monkeypatch.setattr(dashboard_settings, "sys", SimpleNamespace(platform=platform))
-    # Recompose the actual page without replacing the cached dashboard.
+    # Rebuild both import-time bundles and restore the cached package afterwards.
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.delattr(megalodon, "dashboard_settings")
+    monkeypatch.delitem(sys.modules, dashboard_settings.__name__)
     monkeypatch.delitem(sys.modules, dashboard_assets.__name__)
-    html = runpy.run_module(dashboard_assets.__name__)["INDEX_HTML"]
+    bundle = runpy.run_module(dashboard_assets.__name__)
+    html = bundle["INDEX_HTML"]
+    js = bundle["DASHBOARD_JS"]
+    assert (MACOS_JS in js) == (platform == "darwin")
+    assert (WINDOWS_JS in js) == (platform == "win32")
+    assert js.count(RECEIPT_JS) == int(platform in ("darwin", "win32"))
+    assert (MACOS_CSS in bundle["DASHBOARD_CSS"]) == (platform in ("darwin", "win32"))
     assert html.count("data:application/zip;base64,") == (6 if platform == "darwin" else 0)
     assert ('id="windows-software-title"' in html) == (platform == "win32")
     assert html.count('id="platform-save"') == int(platform in ("win32", "darwin"))
