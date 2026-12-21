@@ -16,7 +16,7 @@ import json
 import uuid
 
 from .validation import ValidationError, parse_ja3
-from .watchlist import parse_domain, parse_indicator
+from .watchlist import parse_domain, parse_flow, parse_indicator
 
 MAX_EVENTS = 100                      # newest events read from one manifest
 MAX_MANIFEST_EVENTS = 100_000
@@ -114,7 +114,30 @@ def _values(kind, value):
         return [parse_domain(name), parse_indicator(address)]
     if kind == 'ja3-fingerprint-md5':
         return [('ja3', parse_ja3(value))]
+    if kind == 'flow':
+        return [parse_flow(value)]
     return []
+
+
+def _object_attributes(item):
+    """An object's attributes. An ip-port object naming one destination address, one port and tcp or udp keeps
+    them together as one `flow` attribute, as the object means: the address alone on any port is a wider claim."""
+    members = [a for a in item['Attribute'] if type(a) is dict]
+    if item.get('name') != 'ip-port':
+        return members
+    by_relation = {}
+    for attribute in members:
+        if not _deleted(attribute):
+            by_relation.setdefault(attribute.get('object_relation'), []).append(attribute)
+    addresses, ports, protocols = (by_relation.get(r, []) for r in ('ip-dst', 'dst-port', 'protocol'))
+    if len(addresses) != 1 or len(ports) != 1 or len(protocols) != 1:
+        return members
+    address, port, protocol = addresses[0], ports[0], protocols[0]
+    if not all(isinstance(a.get('value'), str) for a in (address, port, protocol)) or \
+            protocol['value'].strip().lower() not in ('tcp', 'udp'):
+        return members
+    flow = dict(address, type='flow', value=','.join(a['value'].strip() for a in (address, port, protocol)))
+    return [flow] + [a for a in members if a is not address]
 
 
 def parse_event(body, key, when=None):
@@ -131,7 +154,7 @@ def parse_event(body, key, when=None):
         if type(event.get('Attribute')) is list else []
     for item in event.get('Object') or [] if type(event.get('Object')) is list else []:
         if type(item) is dict and type(item.get('Attribute')) is list and not _deleted(item):
-            attributes += [a for a in item['Attribute'] if type(a) is dict]
+            attributes += _object_attributes(item)
     found, dates = [], {}
     event_time = _stamp(event.get('timestamp')) or when
     for attribute in attributes[:MAX_ATTRIBUTES]:

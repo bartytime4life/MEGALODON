@@ -745,6 +745,24 @@ host where its operator chose, so it is not unwrapped. The same NAT64
 address is also suppressed as allowlisted when its IPv4 host is in
 `[blocking] allowlist`.
 
+A `flow:` line names one service rather than one address:
+
+```text
+flow:198.51.100.27,8443,tcp   # FLOW01 from a partner's ip-port object
+```
+
+It matches only a contact with that destination address, on that port, over
+that protocol (`tcp`, or `udp`, which DNS rides). The same address on another
+port, another address on that port, or the same port over UDP is a near miss
+and raises nothing, which is what a MISP `ip-port` object means. A bare
+address line would flag all three. A match raises `IOC_MATCH` with
+`matched_port` and `matched_protocol` in its evidence. One address only, not
+a network; IPv4-mapped IPv6 is folded to IPv4. A MISP feed's `ip-port`
+object with exactly one `ip-dst`, one `dst-port` and a `protocol` of `tcp` or
+`udp` becomes a `flow:` line, and warninglists judge it by its address.
+`tests/test_nacre_exercise.py` replays MISP's NACRE-02 exercise to show the
+difference: R03 alerts, and the R04 to R06 near misses stay quiet.
+
 ```bash
 megalodon watchlist check --path ~/.config/megalodon/watchlist.txt
 ```

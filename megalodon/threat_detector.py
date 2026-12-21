@@ -764,6 +764,9 @@ class ThreatDetector:
     def _ioc(self, event, src, dst, now, journal, touched):
         if self.watchlist is None or not len(self.watchlist):
             return None
+        flow = self._flow_ioc(event, dst, now, journal, touched) if self.watchlist.has_flows else None
+        if flow is not None:
+            return flow
         for direction, address in (("source", src), ("destination", dst)):
             hit = self.watchlist.match(address)
             if hit is None:
@@ -788,6 +791,28 @@ class ThreatDetector:
                 evidence, severity=self.watchlist.severity,
             )
         return None
+
+    def _flow_ioc(self, event, dst, now, journal, touched):
+        """A flow: indicator: this destination address, port and protocol together, as a MISP ip-port object."""
+        hit = self.watchlist.match_flow(dst, event.dst_port, event.protocol)
+        if hit is None:
+            return None
+        indicator, label = hit
+        key = ("IOC_MATCH", ("flow", indicator))
+        touched.append(key)
+        if not self._can_emit(key, now, journal):
+            return None
+        evidence: dict[str, Any] = {
+            "matches": 1, "matched_address": dst, "matched_direction": "destination",
+            "matched_port": event.dst_port, "matched_protocol": event.protocol, "indicator": indicator,
+        }
+        if label:
+            evidence["indicator_label"] = label
+        return self._result(
+            event, "IOC_MATCH", dst,
+            f"Destination {dst} port {event.dst_port}/{event.protocol} matched watchlist indicator {indicator}",
+            evidence, severity=self.watchlist.severity,
+        )
 
     def _brute_force(self, event, src, dst, now, journal, touched):
         port = event.dst_port

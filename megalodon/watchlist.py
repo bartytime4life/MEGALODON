@@ -8,6 +8,12 @@ Format (UTF-8 text, one indicator per line)::
     2001:db8:dead::/48
     evil.example            # domain: also matches every subdomain
     ja3:72a589da586844d7f0818ce684948eea   # TLS client fingerprint (JA3 or ja4:...)
+    flow:198.51.100.27,8443,tcp            # one service: address, port and protocol together
+
+A ``flow:`` indicator matches only a contact with that exact address on that
+port over that protocol (``tcp`` or ``udp``), as a MISP ``ip-port`` object
+means it: the same address on another port, or the same port over another
+protocol, is a near miss and is not reported.
 
 The file must be an owner-private regular file (no symlink, not group- or
 world-writable) because a watchlist decides which addresses are flagged.
@@ -72,9 +78,30 @@ def parse_domain(text: str) -> str:
     return name
 
 
+def parse_flow(text: str) -> tuple[str, str]:
+    """`ADDRESS,PORT,PROTOCOL` (after `flow:`) as ("flow", canonical text); one address, not a network."""
+    parts = text.split(",")
+    if len(parts) != 3:
+        raise ValidationError("flow indicator must be flow:ADDRESS,PORT,tcp|udp")
+    address, port, protocol = (part.strip() for part in parts)
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        raise ValidationError("flow indicator needs one IP address") from None
+    if parsed.version == 6 and parsed.ipv4_mapped is not None:
+        parsed = parsed.ipv4_mapped
+    if not port.isascii() or not port.isdigit() or not 1 <= int(port) <= 65535:
+        raise ValidationError("flow indicator port must be 1 to 65535")
+    if protocol.lower() not in {"tcp", "udp"}:
+        raise ValidationError("flow indicator protocol must be tcp or udp")
+    return ("flow", f"{parsed},{int(port)},{protocol.lower()}")
+
+
 def parse_any(text: str):
-    """An IP/CIDR network, a ja3:/ja4: TLS fingerprint, or a domain name."""
+    """An IP/CIDR network, a ja3:/ja4: TLS fingerprint, a flow: address-port-protocol tuple, or a domain name."""
     lowered = text.lower()
+    if lowered.startswith("flow:"):
+        return parse_flow(text[5:])
     for kind, parse in (("ja3", parse_ja3), ("ja4", parse_ja4)):
         if lowered.startswith(kind + ":"):
             try:
@@ -122,8 +149,18 @@ class Watchlist:
         self._tables: dict[tuple[int, int], dict[int, tuple[str, str]]] = {}
         self._domains: dict[str, str] = {}
         self._fingerprints: dict[tuple[str, str], str] = {}
+        self._flows: dict[tuple[str, int, str], str] = {}
         count = 0
         for network, label in entries:
+            if isinstance(network, tuple) and network[0] == "flow":
+                address, port, protocol = network[1].split(",")
+                key = (address, int(port), protocol)
+                if key not in self._flows:
+                    count += 1
+                    if count > MAX_INDICATORS:
+                        raise ValidationError(f"watchlist exceeds {MAX_INDICATORS} indicators")
+                self._flows[key] = label
+                continue
             if isinstance(network, tuple):
                 if network not in self._fingerprints:
                     count += 1
@@ -175,6 +212,23 @@ class Watchlist:
         return None
 
     @property
+    def has_flows(self) -> bool:
+        return bool(self._flows)
+
+    def match_flow(self, address: str, port: int | None, protocol: str | None) -> tuple[str, str] | None:
+        """The flow: indicator for exactly this address, port and protocol (DNS rides UDP), if one is listed."""
+        if not self._flows or port is None or protocol is None:
+            return None
+        kind = {"TCP": "tcp", "UDP": "udp", "DNS": "udp"}.get(protocol.upper())
+        if kind is None:
+            return None
+        parsed = ipaddress.ip_address(address)
+        if parsed.version == 6 and parsed.ipv4_mapped is not None:
+            parsed = parsed.ipv4_mapped
+        label = self._flows.get((str(parsed), int(port), kind))
+        return None if label is None else (f"flow:{parsed},{int(port)},{kind}", label)
+
+    @property
     def has_domains(self) -> bool:
         return bool(self._domains)
 
@@ -211,6 +265,7 @@ class Watchlist:
             "ipv6": by_version[6],
             "domains": len(self._domains),
             "tls_fingerprints": len(self._fingerprints),
+            "flows": len(self._flows),
             "prefix_lengths": len(self._tables),
             "severity": self.severity,
             "network_access_performed": False,
