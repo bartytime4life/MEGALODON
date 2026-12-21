@@ -182,7 +182,11 @@ lifetime_days = 120      # optional decay, per indicator (below)
 * Only attributes MISP marks for detection (`to_ids`) are kept, of the types
   a watchlist holds: `ip-src`, `ip-dst`, `ip-src|port`, `ip-dst|port` (the
   address), `domain`, `hostname`, `domain|ip` (both) and
-  `ja3-fingerprint-md5`. Attributes inside objects count too. Deleted
+  `ja3-fingerprint-md5`. Attributes inside objects count too. An `ip-port`
+  object with exactly one `ip-dst`, one `dst-port` and a `protocol` of `tcp`
+  or `udp` becomes one `flow:ADDRESS,PORT,PROTOCOL` line, which matches only
+  that service, not the whole address (see
+  [the watchlist](threat-detection.md#local-ioc-watchlist)). Deleted
   attributes and objects, and events tagged `exercise:*` (in the manifest or
   the event), are left out. The refresh report counts events, attributes,
   those used, those not for detection and those that could not be read.

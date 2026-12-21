@@ -121,3 +121,10 @@ def test_our_own_export_is_checked_end_to_end(tmp_path, capsys):
     path3.write_text('{"Event": {}, "Event": {}}')
     assert _run(str(path3)) == 2
     assert 'repeats the key' in capsys.readouterr().err
+
+
+def test_a_blocked_tlp_tag_on_an_attribute_is_refused_like_one_on_the_event():
+    rules = dict(blocked_tags=['tlp:amber'])
+    event = _event(attributes=[_attr(Tag=[dict(name='tlp:amber')])])
+    assert guard.check(event, rules)['refusals'] == {'BLOCKED_TAG': 1}
+    assert guard.check(_event(tags=('tlp:amber',)), rules)['refusals'] == {'BLOCKED_TAG': 1}
