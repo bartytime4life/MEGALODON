@@ -103,12 +103,13 @@ Missing measurements are not reconstructed from current settings.
 
 A packet detector finding opens with **In plain words**: what happened in
 everyday words and the first thing to do, for an owner who does not know the
-rule names. For BRUTE_FORCE: "Someone tried to sign in to one service many
-times in a row. First step: Make sure that service uses a strong password or
+rule names. For BRUTE_FORCE: "One computer connected to a sign-in service
+many times in a row, as password guessing does. First step: Make sure that service uses a strong password or
 a key, and that you know the sender." The Defense Matrix card shows the same
 two lines. Like the rule-out checks below, they describe what was seen and
-never give a verdict; a test refuses rule names, jargon and words such as
-"attack" or "safe" in them. The texts live in `megalodon/rule_catalog.py`
+never give a verdict, and they claim no more than the rule measured (the
+brute-force rules count connections, not sign-ins); a test refuses rule
+names, jargon and words such as "attack" or "safe" in them. The texts live in `megalodon/rule_catalog.py`
 (`PLAIN_WORDS`), one pair per rule. The idea comes from ARTEX's simple mode,
 which retitles findings for non-specialists (behaviour only, no code).
 

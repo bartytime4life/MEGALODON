@@ -269,6 +269,9 @@ class Matcher:
 
     def match(self, indicator):
         """The first list name that covers this feed indicator, or None."""
+        if isinstance(indicator, tuple) and indicator[0] == 'flow':
+            # A flow: indicator is covered when its address is: the port does not make a resolver less common.
+            return self.match(ipaddress.ip_network(indicator[1].split(',', 1)[0]))
         if isinstance(indicator, tuple):
             return None                                   # JA3 fingerprints: no list covers them
         if isinstance(indicator, str):

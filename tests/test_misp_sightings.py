@@ -30,12 +30,12 @@ def test_feed_matches_become_sightings_and_the_rest_stays_out():
             _row(rule='PORT_SCAN'), dict(rule_id='IOC_MATCH', detected_at='x', evidence_json='{}'),
             _row(minutes=3)]                                                       # the same sighting again
     document, summary = ms.build_sightings(rows)
-    assert document['Sighting'] == [
-        dict(value='8.8.4.7', type='0', date_sighting=str(int((NOW - timedelta(minutes=3)).timestamp())),
+    assert document['requests'] == [
+        dict(value='8.8.4.7', type='0', timestamp=str(int((NOW - timedelta(minutes=3)).timestamp())),
              source='MEGALODON'),
-        dict(value='8.8.8.0/24', type='0', date_sighting=str(int((NOW - timedelta(minutes=2)).timestamp())),
+        dict(value='8.8.8.0/24', type='0', timestamp=str(int((NOW - timedelta(minutes=2)).timestamp())),
              source='MEGALODON'),
-        dict(value='bad.example', type='0', date_sighting=str(int((NOW - timedelta(minutes=1)).timestamp())),
+        dict(value='bad.example', type='0', timestamp=str(int((NOW - timedelta(minutes=1)).timestamp())),
              source='MEGALODON')]
     assert summary['watchlist_left_out'] == 2 and summary['non_public_left_out'] == 1
     assert summary['sample_left_out'] == 1 and summary['skipped_invalid'] == 2 and summary['sightings'] == 3
@@ -46,7 +46,7 @@ def test_feed_matches_become_sightings_and_the_rest_stays_out():
 
 def test_watchlist_matches_on_request_and_source_names():
     document, summary = ms.build_sightings([_row(label='office scanner')], include_watchlist=True, source='lab-1')
-    assert document['Sighting'][0]['source'] == 'lab-1' and summary['feeds'] == {'watchlist': 1}
+    assert document['requests'][0]['source'] == 'lab-1' and summary['feeds'] == {'watchlist': 1}
     for bad in ('', 'x' * 65, 'a;b', '-lead'):
         with pytest.raises(ms.MispSightingsError):
             ms.build_sightings([], source=bad)
@@ -86,4 +86,4 @@ def test_the_command_reads_only_ioc_matches_from_the_store(tmp_path, monkeypatch
     assert exit_.value.code == 0
     summary = json.loads(capsys.readouterr().out)
     assert summary['sightings'] == 1 and summary['findings_read'] == 1
-    assert json.loads(out.read_text())['Sighting'][0]['value'] == '8.8.4.7'
+    assert json.loads(out.read_text())['requests'][0]['value'] == '8.8.4.7'

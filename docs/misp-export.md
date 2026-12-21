@@ -44,10 +44,22 @@ When traffic matches an indicator that came from a threat feed (an
 `IOC_MATCH` finding labelled `feed:<name>`), the feed's owner only learns the
 indicator is still live if someone reports a sighting back.
 `megalodon misp sightings FILE` writes the newest of those matches as one
-new local file in the shape MISP's `/sightings/add` API takes:
+new local file. Each entry under `requests` is one body that MISP's
+`/sightings/add` API takes as it is. That API reads one request per call,
+and `timestamp` keeps the time of the match; without it, MISP would record
+the sighting as seen now:
 
 ```json
-{"Sighting": [{"value": "203.0.113.66", "type": "0", "date_sighting": "1797710400", "source": "MEGALODON"}]}
+{"requests": [{"value": "203.0.113.66", "timestamp": "1797710400", "type": "0", "source": "MEGALODON"}]}
+```
+
+After reading the file, post each entry to your own MISP:
+
+```bash
+jq -c '.requests[]' feed-sightings.json | while read -r body; do
+  curl -sS -H "Authorization: $MISP_KEY" -H 'Accept: application/json' -H 'Content-Type: application/json' \
+       -d "$body" https://misp.example.internal/sightings/add
+done
 ```
 
 ```bash
@@ -56,13 +68,33 @@ megalodon misp sightings lab.json --include-watchlist --source lab-1
 ```
 
 Each sighting carries the indicator as the feed wrote it (an address, a
-network or a domain), so MISP attaches it to the attribute that holds that
-value, with the time of the match and type 0 ("seen"). Matches on your own
+network or a domain; for a `flow:` indicator, its address), so MISP attaches
+it to the attribute that holds that value, with the time of the match and type 0 ("seen"). Matches on your own
 watchlist stay out unless `--include-watchlist`. Sample-source findings,
 non-public indicators and everything else about the match (your addresses,
 the direction, messages) stay out too. Nothing is sent: post the entries to
 your own MISP with PyMISP or `curl`, after reading them. The summary counts
 sightings per feed and what was left out. Module: `megalodon/misp_sightings.py`.
+
+## Practise with a synthetic exercise
+
+MISP's [Synthetic Exercise World](https://github.com/MISP/Synthetic-Exercise-World-Format)
+(CC BY 4.0) describes the fictional planet Nacre, with countries, companies
+and threat actors that do not exist, so teams can practise without naming
+real victims. Its NACRE-02 exercise shares a flow indicator and a replay of
+observations, including near misses that differ only by port, address or
+protocol. A copy of the event and the replay is in
+`tests/fixtures/nacre-02/`, with its attribution, and
+`tests/test_nacre_exercise.py` runs MEGALODON through the exercise:
+
+- as shared, the event offers nothing for detection (`to_ids` is false);
+- once a partner stages FLOW01 for detection, the feed reader turns the
+  `ip-port` object into one `flow:` indicator, and only R03 alerts, which is
+  the facilitator's expected result. A bare address would also have alerted
+  on R04 and R06;
+- after the correction retires FLOW01, R07 no longer alerts;
+- `misp share-check` holds the event back (no TLP, documentation addresses),
+  and a sighting of a documentation address is left out as non-public.
 
 ## Check an event before you share it
 
