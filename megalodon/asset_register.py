@@ -42,6 +42,19 @@ MAX_LISTED = 200
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 ASSET_FIELDS = frozenset({"name", "owner", "addresses", "sensor", "machine", "role"})
 SEVERITIES = ("HIGH", "MEDIUM", "LOW", "INFO")
+DEFAULT_REGISTER = "~/.config/megalodon/assets.json"     # what `megalodon assets check` reads
+UNADDRESSED = "assets list no address, so traffic cannot be matched to them"
+RULES = {
+    "ASSET_SENSOR_SILENT": "A machine on your list that should be watched has stopped sending heartbeats. It may be "
+                           "off, cut off from the collector, or its watches were stopped.",
+    "ASSET_NO_OWNER": "Nobody is named for this machine, so nobody is asked when it raises an alert.",
+    "ASSET_SENSOR_NOT_ENROLLED": "Your list says this machine is watched, but the collector does not know it: "
+                                 "nothing from it is checked.",
+    "MACHINE_UNREGISTERED": "A machine sends heartbeats to the collector, but your list does not name it.",
+    "ADDRESS_UNREGISTERED": "A device on your own network talks in the stored traffic, but your list does not name "
+                            "it. Find out what it is, then add it.",
+    "ASSET_NOT_OBSERVED": "Nothing from this machine is in the stored traffic for the window.",
+}
 
 
 class RegisterError(ValueError):
@@ -185,7 +198,9 @@ def reconcile(register: dict[str, Any], fleet_rows: list[dict[str, Any]] | None,
     states = None if fleet_rows is None else {row["machine"]: row.get("state", "") for row in fleet_rows}
     live = 0
     expected = [a for a in assets if a["sensor"]]
-    if states is None:
+    if states is None and not expected:
+        pass                    # no collector here, and none of these assets needs one
+    elif states is None:
         gaps.append("the fleet collector's folder was not read: whether expected sensors report is unknown")
     else:
         for asset in expected:
@@ -230,7 +245,7 @@ def reconcile(register: dict[str, Any], fleet_rows: list[dict[str, Any]] | None,
             gaps.append("the traffic store holds no events for the window: nothing was compared")
     unaddressed = sum(1 for a in assets if not a["addresses"])
     if unaddressed:
-        gaps.append(f"{unaddressed} assets list no address, so traffic cannot be matched to them")
+        gaps.append(f"{unaddressed} {UNADDRESSED}")
 
     findings.sort(key=lambda f: (SEVERITIES.index(f["severity"]), f["rule_id"], f["subject"]))
     covered = sum(1 for a in seen_internal if a in owner_of)
@@ -248,6 +263,18 @@ def reconcile(register: dict[str, Any], fleet_rows: list[dict[str, Any]] | None,
                 findings=findings[:MAX_FINDINGS], findings_truncated=len(findings) > MAX_FINDINGS, gaps=gaps,
                 note="A difference is a question for the asset's owner, not proof of an intruder. A device absent "
                      "from stored traffic may be off, quiet or outside what this machine sees.")
+
+
+def standing(report: dict[str, Any]) -> dict[str, Any]:
+    """`reconcile`'s report as the scheduled check keeps it. A machine that was only quiet is listed under
+    ``not_observed``, not as a finding, and assets with no address under ``notes``, not as a gap: neither is a
+    question to answer again every hour. Nothing that could not be read is moved."""
+    quiet = [f["subject"] for f in report["findings"] if f["rule_id"] == "ASSET_NOT_OBSERVED"]
+    notes = [g for g in report["gaps"] if g.endswith(UNADDRESSED)]
+    kept = dict(report, findings=[f for f in report["findings"] if f["rule_id"] != "ASSET_NOT_OBSERVED"],
+                gaps=[g for g in report["gaps"] if g not in notes], notes=notes, not_observed=quiet)
+    kept["severity_counts"] = dict(report["severity_counts"], INFO=0)
+    return kept
 
 
 def draft(fleet_rows: list[dict[str, Any]] | None, observed: dict[str, int] | None) -> dict[str, Any]:

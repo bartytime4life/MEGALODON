@@ -147,6 +147,23 @@ test timed an isolated full-snapshot restore, not a rebuilt host with its
 services running and their data checked, so whole-host recovery (coverage
 RC-06) still needs an owner exercise that times those steps too.
 
+To be told when a backup grows too old, save the targets and schedule the check:
+
+```bash
+megalodon recovery set --rpo-hours 24 --rto-minutes 240
+megalodon recovery check
+megalodon schedule install --yes --only recovery
+```
+
+`recovery set` writes `~/.config/megalodon/recovery-targets.json` (mode 600).
+`recovery check` makes the same comparison and keeps its result for
+`megalodon report` and the HUD's Host checks panel. The hourly job adds
+`--alert`, which sends each new finding once. Receipts are accepted for seven
+days at most, so without a new backup and restore test the check changes to
+`RECOVERY_OBJECTIVES_UNVERIFIED`. The job is optional: until targets are saved,
+`schedule plan` lists it as skipped and the report does not mention it. Run it
+as the account that holds the receipts, since each account reads its own.
+
 ## Verification and rollback
 
 Run the synthetic validator and panel tests, Setup integration tests, existing

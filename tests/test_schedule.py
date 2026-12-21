@@ -38,8 +38,9 @@ def test_the_plan_lists_jobs_missing_baselines_and_cron_lines(home, tmp_path):
     result = sc.plan(system=False, directory=tmp_path / "units", launcher=["/usr/bin/megalodon"])
     jobs = {row["job"]: row for row in result["jobs"]}
     assert "ancestry" not in jobs and {s["job"] for s in result["skipped"]} == {"ancestry", "ebpf", "containers", "enforce", "commands",
-                                                                        "container-escapes", "tpm"}, \
-        "the live ancestry and container escape watches, the eBPF, container and TPM checks and enforcement need root"
+                                                                        "container-escapes", "tpm", "assets", "recovery"}, \
+        "the live ancestry and container escape watches, the eBPF, container and TPM checks and enforcement need root; "\
+        "the asset and recovery checks wait for the files that opt in to them"
     assert jobs["persistence"]["baseline"] is None
     assert jobs["listeners"]["baseline"] == "/usr/bin/megalodon listeners baseline"
     assert jobs["rootkit"]["command"] == "/usr/bin/megalodon rootkit check --skip-ports --alert"

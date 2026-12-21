@@ -330,6 +330,29 @@ the enrolled machines and the internal addresses in stored traffic. Every
 owner in it is empty, and the names are placeholders, for you to correct.
 Nothing is changed or sent anywhere.
 
+### Check it every hour
+
+Save the register as `~/.config/megalodon/assets.json`, on the machine that
+runs the collector, then add the job:
+
+```bash
+megalodon assets check
+megalodon schedule install --yes --only assets
+```
+
+`assets check` makes the same comparison and keeps its result for
+`megalodon report` and the HUD's Host checks panel. The job adds `--alert`,
+which sends each new high or medium finding once to your
+[alert destinations](off-machine-alerts.md): a silent sensor is sent when it
+goes silent, not every hour after. Low findings are listed, not sent. Two
+things are left out of the findings so they do not repeat every hour:
+machines that were only quiet (`not_observed`) and assets with no address
+(`notes`).
+
+The job is optional. Until the file exists, `schedule plan` lists it as
+skipped and the report does not mention it. With `sudo`, the register,
+collector folder and settings are root's, under `/root`.
+
 ## Limits
 
 * **Collectors are not replicated.** With one collector, if it is down,

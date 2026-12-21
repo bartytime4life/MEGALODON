@@ -65,6 +65,9 @@ def test_what_was_not_read_is_a_gap_never_clean():
     assert report["completeness"]["internal_addresses_seen"] is None
     assert report["completeness"]["registered_share"] is None
     assert any("fleet collector" in g for g in report["gaps"]) and any("unknown, not absent" in g for g in report["gaps"])
+    sensorless = ar.reconcile(register({"name": "printer", "owner": "Desk", "addresses": ["192.168.1.50"]}), None,
+                              {"192.168.1.50": 3})
+    assert sensorless["gaps"] == [] and sensorless["findings"] == [], "no sensor expected: no collector is missed"
     empty = ar.reconcile(REGISTER, ROWS, {})
     assert any("holds no events" in g for g in empty["gaps"])
     truncated = ar.reconcile(REGISTER, ROWS, SEEN, observed_truncated=True)

@@ -1022,6 +1022,32 @@ def build_parser() -> argparse.ArgumentParser:
                          help="most hours of recent work you accept losing (recovery point objective)")
     command.add_argument("--rto-minutes", type=float, required=True,
                          help="most minutes a restore may take (recovery time objective)")
+    command = recovery_sub.add_parser("set", help="save your two targets for the scheduled check")
+    command.add_argument("--rpo-hours", type=float, required=True,
+                         help="most hours of recent work you accept losing (recovery point objective)")
+    command.add_argument("--rto-minutes", type=float, required=True,
+                         help="most minutes a restore may take (recovery time objective)")
+    command = recovery_sub.add_parser(
+        "check", help="the same comparison with your saved targets, kept for `megalodon report` (exit 1 on findings)")
+    command.add_argument("--alert", action="store_true",
+                         help="also send findings the previous kept check did not have to the [alerts] destinations")
+    command.add_argument("--config", help="explicit TOML settings file (for --alert)")
+
+    assets = sub.add_parser(
+        "assets", help="check the asset register at ~/.config/megalodon/assets.json against enrolled machines and "
+                       "stored traffic (see `fleet assets` to try or draft one)")
+    assets_sub = assets.add_subparsers(dest="assets_command", required=True)
+    command = assets_sub.add_parser(
+        "check", help="compare the register with what is observed, kept for `megalodon report` (exit 1 on medium or "
+                      "high findings)")
+    command.add_argument("--hours", type=_bounded_cli_integer("hours", 1, MAX_HOURS), default=168,
+                         help="stored traffic from this many hours (default 168)")
+    command.add_argument("--data", type=Path, help="collector folder (default ~/.local/share/megalodon/fleet)")
+    command.add_argument("--alert", action="store_true",
+                         help="also send medium and high findings the previous kept check did not have to the "
+                              "[alerts] destinations")
+    command.add_argument("--config", type=Path, help="settings file naming the traffic store (and, for --alert, the "
+                                                     "destinations)")
 
     schedule = sub.add_parser(
         "schedule", help="run every host watch on a schedule with alerts (systemd timers; plan first)")
@@ -3677,58 +3703,118 @@ def _enforce(args: argparse.Namespace) -> int:
 def _recovery(args: argparse.Namespace) -> int:
     from . import backup_evidence, recovery_objectives
 
-    evidence, started = backup_evidence.snapshot_with_restore_start(Path.home())
+    saved = Path(recovery_objectives.DEFAULT_TARGETS).expanduser()
+    checking = args.recovery_command == "check"
     try:
-        report = recovery_objectives.evaluate(evidence, started, rpo_hours=args.rpo_hours,
-                                              rto_minutes=args.rto_minutes)
-    except ValueError as exc:
+        if args.recovery_command == "set":
+            print(json.dumps(recovery_objectives.save_targets(saved, rpo_hours=args.rpo_hours,
+                                                              rto_minutes=args.rto_minutes), sort_keys=True))
+            return 0
+        targets = (recovery_objectives.read_targets(saved) if checking
+                   else dict(rpo_hours=args.rpo_hours, rto_minutes=args.rto_minutes))
+        evidence, started = backup_evidence.snapshot_with_restore_start(Path.home())
+        report = recovery_objectives.evaluate(evidence, started, rpo_hours=targets["rpo_hours"],
+                                              rto_minutes=targets["rto_minutes"])
+    except (ValueError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, indent=2, sort_keys=True))
+    if checking:
+        return _keep_and_alert(args, report, report["findings"], "recovery target finding",
+                               "The last verified backup or restore test no longer meets the targets you set.",
+                               found=bool(report["findings"]))
     return 0 if report["met"] else 1
 
 
-def _fleet_assets(args: argparse.Namespace, data: Path) -> int:
+def _keep_and_alert(args, report, worth_sending, title, why, *, found):
+    """Keep a scheduled check's report and send the findings its previous kept run did not have; its exit code."""
+    from . import results
+    try:
+        record = results.latest().get(args.command) or {}
+    except (results.ResultError, OSError):
+        record = {}
+    # A run whose alert could not be sent (exit 2) did not tell anyone: its findings are still new.
+    previous = record.get("result") if record.get("exit_code") in (0, 1) else None
+    previous = previous if isinstance(previous, dict) else {}
+    known = {(f.get("rule_id"), f.get("subject")) for f in previous.get("findings", []) if isinstance(f, dict)}
+    fresh = [dict(f, techniques=[]) for f in worth_sending if (f["rule_id"], f["subject"]) not in known]
+    _keep(args, report)
+    if args.alert and fresh and _host_alert(args, fresh, title, why) is _ALERTS_UNAVAILABLE:
+        return 2
+    return 1 if found else 0
+
+
+def _observed_assets(args: argparse.Namespace, data: Path, *, read_store: bool = True):
+    """What the register is compared with: (fleet rows or None, addresses or None, cut short, why no addresses)."""
     from datetime import datetime, timedelta, timezone
 
-    from . import asset_register, fleet
+    from . import fleet
     from .storage import StorageSchemaError
+
+    rows = fleet.status(data=data)["machines"] if (data / "machines.json").exists() else None
+    if not read_store:
+        return rows, None, False, None
+    since = (datetime.now(timezone.utc) - timedelta(hours=args.hours)).isoformat()
+    try:
+        with _dashboard_reader(_load(args.config).db_path, allow_missing=True) as reader:
+            if hasattr(reader, "address_counts"):
+                return (rows, *reader.address_counts(since), None)
+            return rows, None, False, "no traffic store has been created yet"
+    except (StorageSchemaError, OSError, ValueError) as exc:
+        return rows, None, False, f"the traffic store could not be read ({exc})"
+
+
+def _reconciled(args, register, seen):
+    from . import asset_register
+
+    rows, observed, truncated, problem = seen
+    report = asset_register.reconcile(register, rows, observed, observed_truncated=truncated,
+                                      window_hours=None if observed is None else args.hours)
+    if problem:
+        report["gaps"].insert(0, problem)
+    return report
+
+
+def _fleet_assets(args: argparse.Namespace, data: Path) -> int:
+    from . import asset_register, fleet
 
     if not args.draft and args.register is None:
         print("megalodon: name the asset register, or use --draft to start one", file=sys.stderr)
         return 2
     try:
         register = None if args.draft else asset_register.read_register(args.register)
-    except asset_register.RegisterError as exc:
+        seen = _observed_assets(args, data, read_store=not args.no_store)
+    except (asset_register.RegisterError, fleet.FleetError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
-    rows = None
-    if (data / "machines.json").exists():
-        try:
-            rows = fleet.status(data=data)["machines"]
-        except fleet.FleetError as exc:
-            print(f"megalodon: {exc}", file=sys.stderr)
-            return 2
-    observed, truncated, store_problem = None, False, None
-    if not args.no_store:
-        since = (datetime.now(timezone.utc) - timedelta(hours=args.hours)).isoformat()
-        try:
-            with _dashboard_reader(_load(args.config).db_path, allow_missing=True) as reader:
-                if hasattr(reader, "address_counts"):
-                    observed, truncated = reader.address_counts(since)
-                else:
-                    store_problem = "no traffic store has been created yet"
-        except (StorageSchemaError, OSError, ValueError) as exc:
-            store_problem = f"the traffic store could not be read ({exc})"
     if args.draft:
-        print(json.dumps(asset_register.draft(rows, observed), indent=2, sort_keys=True))
+        print(json.dumps(asset_register.draft(seen[0], seen[1]), indent=2, sort_keys=True))
         return 0
-    report = asset_register.reconcile(register, rows, observed, observed_truncated=truncated,
-                                      window_hours=None if observed is None else args.hours)
-    if store_problem:
-        report["gaps"].insert(0, store_problem)
+    report = _reconciled(args, register, seen)
     print(json.dumps(report, indent=2, sort_keys=True))
     return 1 if report["severity_counts"]["HIGH"] or report["severity_counts"]["MEDIUM"] else 0
+
+
+def _assets(args: argparse.Namespace) -> int:
+    from . import asset_register, fleet
+
+    path = Path(asset_register.DEFAULT_REGISTER).expanduser()
+    if not os.path.lexists(path):
+        print(f"megalodon: no asset register at {path}; start one with megalodon fleet assets --draft",
+              file=sys.stderr)
+        return 2
+    try:
+        register = asset_register.read_register(path)
+        seen = _observed_assets(args, (args.data or Path(fleet.DEFAULT_DATA)).expanduser())
+    except (asset_register.RegisterError, fleet.FleetError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    report = asset_register.standing(_reconciled(args, register, seen))
+    print(json.dumps(report, indent=2, sort_keys=True))
+    # The report lists low findings; only what needs an answer is sent.
+    serious = [f for f in report["findings"] if f["severity"] in ("HIGH", "MEDIUM")]
+    return _keep_and_alert(args, report, serious, "asset register finding",
+                           "What is observed no longer matches your list of machines.", found=bool(serious))
 
 
 def _fleet(args: argparse.Namespace) -> int:
@@ -5237,6 +5323,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _fleet(args)
     elif args.command == "recovery":
         code = _recovery(args)
+    elif args.command == "assets":
+        code = _assets(args)
     elif args.command == "enforce":
         code = _enforce(args)
     elif args.command == "vulns":
