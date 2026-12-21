@@ -245,6 +245,58 @@ async def review_local_inventory(page) -> None:
     passed("keyboard release review discards stale preview on invalid selection")
 
 
+async def review_platform_receipts(browser) -> None:
+    """Render both platform views with synthetic data and no live host requests."""
+    from playwright.async_api import expect
+    from megalodon.dashboard_installers import WINDOWS_JS, windows_setup
+    from megalodon.dashboard_macos import MACOS_CSS, MACOS_JS, macos_setup
+    from megalodon.macos_readiness import SCHEMA, TOOL_IDS
+
+    report = {"schema": SCHEMA, "macos_version": "15.1", "process_arch": "arm64",
+              "python_version": "3.12.0", "sqlite_version": "3.45.0",
+              "tools": [{"id": key, "presence": "unknown"} for key in TOOL_IDS]}
+    for name, html, js in (("windows-manual-review", windows_setup(), WINDOWS_JS),
+                           ("macos-readiness", macos_setup("darwin"), MACOS_JS)):
+        context = await browser.new_context(viewport={"width": 375, "height": 850},
+                                            accept_downloads=True, service_workers="block")
+        try:
+            page = await context.new_page()
+            await context.set_offline(True)
+            await page.set_content(f'<main id="workspace-setup">{html}</main>')
+            await page.add_style_tag(content=MACOS_CSS)
+            await page.evaluate("(r) => { window.fetch = async () => ({ok:true,json:async () => r}); }", report)
+            await page.add_script_tag(content=js)
+            link = page.locator("#platform-save")
+            await expect(link).to_be_hidden()
+            if name.startswith("windows"):
+                await page.locator("#windows-review-1").select_option("seen")
+            else:
+                await page.locator("#macos-check").click()
+            await expect(link).to_be_visible()
+            await page.locator("#platform-receipt summary").click()
+            preview = await page.locator("#platform-json").input_value()
+            async with page.expect_download() as event:
+                await link.press("Enter")
+            download = await event.value
+            path = await download.path()
+            passed(name + " download matches local preview",
+                   download.suggested_filename == f"megalodon-{name}.json" and
+                   path is not None and path.read_text(encoding="utf-8") == preview)
+            if name.startswith("windows"):
+                saved = json.loads(preview)
+                passed("Windows manual scope", saved["source"] == "self_report" and
+                       saved["tools"][1]["answer"] == "seen" and saved["installation_status"] == "unknown")
+                await page.locator("#windows-review-1").select_option("unreviewed")
+            else:
+                passed("Mac fixed-location receipt", json.loads(preview) == report)
+                await page.evaluate("() => { window.fetch = async () => ({ok:false,status:403}); }")
+                await page.locator("#macos-check").click()
+            await expect(link).to_be_hidden()
+            await expect(page.locator("#platform-json")).to_have_value("")
+        finally:
+            await context.close()
+
+
 async def review_health_cards(page) -> None:
     """Exercise the rendered Setup controls without probing the runner."""
     from playwright.async_api import expect
@@ -1069,6 +1121,7 @@ async def run() -> None:
                                        request(port, "/api/summary", hosts, password=password)[0] == 400)
                             await exercise(browser, port, password, nonempty)
                             if nonempty:
+                                await review_platform_receipts(browser)
                                 await exercise_endpoint_facts(browser,port,password)
                                 from browser_startup_ux import exercise_startup_ux
                                 await exercise_startup_ux(browser,port,password,passed)

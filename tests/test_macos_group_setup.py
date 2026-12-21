@@ -30,7 +30,7 @@ def test_mac_group_command_uses_only_eligible_fixed_keys_and_resets_on_refresh()
 const assert = require('node:assert/strict');
 const {js, html, schema, tools} = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
 const nodes = new Map(Array.from(html.matchAll(/ id="([^"]+)"/g), ([,id]) =>
-  [id, {textContent:'', addEventListener(event, fn) { this[event] = fn; }}]));
+  [id, {textContent:'', removeAttribute(k){delete this[k];}, addEventListener(event, fn) { this[event] = fn; }}]));
 const get = id => nodes.get(id);
 const check = get('macos-check'), copy = get('macos-group-copy');
 const preview = get('macos-batch-command'), feedback = get('macos-batch-feedback');

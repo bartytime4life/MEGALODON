@@ -136,9 +136,20 @@ During a refresh, previous cards are hidden. If the request fails, prior results
 are marked stale and **Save check report** is disabled until a successful retry.
 A readable store or an executable on disk cannot establish sensor coverage.
 
-On macOS use **Setup → Apps → Check Mac software**. The Windows evaluation
-offers publisher links and leaves installation status unknown. Neither view
-runs the Linux checks from Overview.
+On macOS use **Setup → Apps → Check Mac software**. A successful check
+makes **Save local receipt** available below the results. It records runtime
+versions, process architecture and fixed-location observations. A new check
+clears the previous receipt, including when the new check fails.
+
+On Windows use **Setup → Apps** to compare the list with **Settings → Apps →
+Installed apps**. Select an answer beside each tool you review. The receipt
+appears below the list after the first answer. You can save a partial review.
+Answers are self-reported and installation status stays unknown.
+
+On either platform, save before reloading. If the download is blocked, open
+**Preview or copy JSON** and copy the text into a local file. Keep the file
+private. Neither receipt verifies sensor operation or satisfies native
+acceptance requirements.
 
 On Linux, expand **Observation details** for the selected source and tool observations. The
 **Apps** rail and **Setup → Apps** also show tool heartbeat status:

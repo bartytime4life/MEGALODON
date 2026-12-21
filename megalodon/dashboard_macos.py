@@ -1,7 +1,7 @@
 """Mac-specific readiness view; separate from Linux tool management."""
 import json
 
-from .dashboard_installers import FORMULAE, mac_download
+from .dashboard_installers import FORMULAE, RECEIPT_JS, mac_download, receipt_panel
 from .macos_readiness import TOOL_IDS
 
 # Fixed publisher links. The dashboard never executes installation instructions.
@@ -157,6 +157,7 @@ def macos_setup(platform: str) -> str:
       </div>
       <button id="macos-check" class="setup-primary" type="button">Check Mac software</button>
       <p id="macos-check-status" role="status" aria-live="polite">Check fixed locations after signing in. No software runs or installs.</p>
+      ''' + receipt_panel("megalodon-macos-readiness.json") + '''
       <section id="macos-batch" aria-labelledby="macos-batch-title" hidden>
         <h4 id="macos-batch-title">Optional Homebrew tools</h4>
         <p id="macos-batch-note"></p>
@@ -191,6 +192,12 @@ def macos_setup(platform: str) -> str:
 MACOS_CSS = r'''
 #workspace-setup .macos-evaluation { margin:12px 0 24px; padding:18px; border:1px solid var(--settings-line); border-radius:8px; background:var(--settings-surface); }
 #workspace-setup .macos-evaluation p { color:var(--settings-muted); line-height:1.5; font-size:.88rem; }
+#platform-receipt[hidden] { display:none; }
+#platform-receipt { margin:12px 0; min-width:0; }
+#platform-save { display:inline-block; padding:12px 16px; border-radius:8px; background:#80e5db; color:#052029; font-weight:700; }
+#platform-receipt summary { padding:12px 0; cursor:pointer; }
+#platform-json { width:100%; box-sizing:border-box; font:14px/1.5 monospace; }
+.macos-catalog select { max-width:100%; min-height:44px; }
 #macos-batch { margin:14px 0; padding:14px; border:1px solid var(--settings-line); border-radius:8px; }
 #macos-batch h4 { margin:0; }
 #macos-batch-options { border:0; padding:0; margin:0; min-width:0; }
@@ -232,6 +239,7 @@ MACOS_JS = r'''
 (() => {
   const button = document.getElementById('macos-check');
   if (!button) return;
+''' + RECEIPT_JS + r'''
   const ids = ''' + _MAC_IDS + r''';
   const status = document.getElementById('macos-check-status');
   const recipes = ''' + json.dumps(BREW_COMMANDS) + r''';
@@ -345,6 +353,7 @@ MACOS_JS = r'''
   const version = v => typeof v === 'string' && (v === 'unknown' || /^[0-9]{1,3}(?:\.[0-9]{1,4}){1,3}$/.test(v));
   const labels = {found:'Location found',not_seen:'Not seen',unknown:'Unknown'};
   function clear() {
+    showReceipt(null);
     updateSteps([]);
     for (const id of ids) document.getElementById('macos-presence-'+id).textContent='Not checked';
     for (const id of ['macos-version','macos-arch','macos-runtime']) document.getElementById(id).textContent='Not checked';
@@ -373,6 +382,7 @@ MACOS_JS = r'''
       document.getElementById('macos-runtime').textContent=r.python_version+' / '+r.sqlite_version;
       for (const t of r.tools) document.getElementById('macos-presence-'+t.id).textContent=labels[t.presence];
       updateSteps(r.tools);
+      showReceipt(r);
       const total=key=>r.tools.filter(t=>t.presence===key).length;
       status.textContent=`Fixed locations · ${total('found')} found · ${total('not_seen')} not seen · ${total('unknown')} unknown. Installation and integration are unverified.`;
     } catch (_) {clear();status.textContent='No current result. Check unavailable or timed out.';}
