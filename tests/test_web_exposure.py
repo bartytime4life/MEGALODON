@@ -227,3 +227,88 @@ def test_partial_body_coverage_is_disclosed():
         "were checked"]
     encoded = entry(f"https://{SITE}/big2.js", mime="application/javascript", body="y" * (wx.MAX_BODY + 10), b64=True)
     assert any("longer than" in g for g in wx.review(har(encoded), [SITE])["gaps"])
+
+
+# Hidden routes and decoy tells, after ARTEX #1859's reading of recorded traffic.
+BACKEND = [("Server", "nginx/1.25.3"), ("Set-Cookie", "sid=v; Path=/; Secure; HttpOnly; SameSite=Lax"),
+           ("X-Request-Id", "r1"), ("Content-Security-Policy", "default-src 'self'")]
+HOME = ("<html><body><a href='/about'>About</a> <a href='https://other.test/x'>x</a>"
+        "<!-- old console: /backstage/console and /static/old.css -->"
+        "<div style='display: none'><a href='/staff-login'>staff</a></div>"
+        "<template><a href='/drafts/2024/7781'>draft</a></template>"
+        "<link rel='prefetch' href='/next-page'><link rel='stylesheet' href='/site.css'>"
+        "<a href='/next-page' hidden>n</a></body></html>")
+
+
+def _site(*extra, baseline=5):
+    pages = [entry(f"https://{SITE}/", resp=BACKEND, body=HOME)]
+    pages += [entry(f"https://{SITE}/page{i}", resp=BACKEND, body="<p>ok</p>") for i in range(baseline - 1)]
+    return har(*pages, *extra)
+
+
+def _decoys(report):
+    return sorted((x["kind"], x["template"], x["name"]) for x in report["leads"]
+                  if x["kind"] in ("hidden_route", "decoy_tell"))
+
+
+def test_routes_named_only_in_hidden_markup_are_hidden_routes():
+    report = wx.review(_site(entry(f"https://{SITE}/about", body="<p>about</p>")), [SITE])
+    assert _decoys(report) == [
+        ("hidden_route", "/backstage/console", ""),
+        ("hidden_route", "/drafts/{id}/{id}", ""),
+        ("hidden_route", "/next-page", ""),
+        ("hidden_route", "/staff-login", ""),
+    ]
+    assert all(x["severity"] == "info" for x in report["leads"] if x["kind"] == "hidden_route")
+
+
+def test_a_hidden_route_answering_without_the_sites_headers_is_a_decoy_tell():
+    report = wx.review(_site(
+        entry(f"https://{SITE}/backstage/console", body="<p>console</p>"),        # a stand-in: no backend headers
+        entry(f"https://{SITE}/staff-login", resp=BACKEND, body="<p>login</p>"),  # served like every other page
+    ), [SITE])
+    tells = [x for x in report["leads"] if x["kind"] == "decoy_tell"]
+    assert [(x["template"], x["severity"]) for x in tells] == [("/backstage/console", "low")]
+    assert tells[0]["name"] == "server, set-cookie, x-request-id, content-security-policy"
+
+
+def test_another_server_banner_counts_as_missing():
+    report = wx.review(_site(entry(f"https://{SITE}/backstage/console", body="<p>c</p>",
+                                   resp=[("Server", "SimpleHTTP/0.6"), ("Set-Cookie", "a=b"),
+                                         ("X-Request-Id", "z")])), [SITE])
+    tells = [x for x in report["leads"] if x["kind"] == "decoy_tell"]
+    assert [x["name"] for x in tells] == ["server, content-security-policy"]
+
+
+def test_no_tell_without_enough_ordinary_answers_to_compare():
+    report = wx.review(_site(entry(f"https://{SITE}/backstage/console", body="<p>c</p>"), baseline=3), [SITE])
+    assert not [x for x in report["leads"] if x["kind"] == "decoy_tell"]
+    assert ("hidden_route", "/backstage/console", "") in _decoys(report)
+
+
+def test_a_route_also_linked_visibly_is_not_hidden_and_hiddenness_spreads():
+    visible = entry(f"https://{SITE}/page0", resp=BACKEND, body="<a href='/staff-login'>Staff</a>")
+    console = entry(f"https://{SITE}/backstage/console", body="<a href='/backstage/export'>export</a>")
+    report = wx.review(_site(visible, console), [SITE])
+    found = _decoys(report)
+    assert ("hidden_route", "/staff-login", "") not in found
+    assert ("hidden_route", "/backstage/export", "") in found          # found only inside a hidden route's answer
+    redirect = entry(f"https://{SITE}/go", status=302, resp=BACKEND + [("Location", "/next-page")], body="")
+    assert ("hidden_route", "/next-page", "") not in _decoys(wx.review(_site(redirect), [SITE]))
+
+
+def test_hidden_routes_keep_no_identifier_and_ignore_unclosed_markup():
+    page = entry(f"https://{SITE}/x", resp=BACKEND,
+                 body="<div hidden><a href='/reset/AbC123tokenValue?code=s3cr3t-session-value'>r</a><div><p>")
+    report = wx.review(_site(page), [SITE])
+    assert ("hidden_route", "/reset/{id}", "") in _decoys(report)
+    assert "AbC123tokenValue" not in json.dumps(report) and "s3cr3t" not in json.dumps(report)
+
+
+def test_a_very_deep_chain_of_hidden_routes_is_reported_as_a_gap(monkeypatch):
+    monkeypatch.setattr(wx, "MAX_HIDDEN_DEPTH", 2)
+    chain = [entry(f"https://{SITE}/hop{i}", body=f"<a href='/hop{i + 1}'>n</a>") for i in range(6)]
+    start = entry(f"https://{SITE}/x", resp=BACKEND, body="<!-- /hop0 -->")
+    report = wx.review(_site(start, *chain), [SITE])
+    assert any("followed 2 steps deep only" in gap for gap in report["gaps"])
+    assert not any("steps deep" in gap for gap in wx.review(_site(start, *chain[:1]), [SITE])["gaps"])
