@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from megalodon.dashboard_refresh import TEXT_NODE_JS
+from megalodon.dashboard_refresh import REVIEW_HELPERS_JS
 from megalodon.dashboard_gateway import GATEWAY_JS
 from megalodon.dashboard_support_config import SUPPORT_CONFIG_HTML, SUPPORT_CONFIG_JS
 from megalodon import gateway_review
@@ -41,7 +41,7 @@ def test_gateway_panel_renders_real_reviews_and_rejects_forged_payloads(tmp_path
     first, changed, baseline, offline = reviews(tmp_path)
     assert [f['rule'] for f in changed['findings']] == ['GATEWAY_MAC_CHANGED', 'GATEWAY_MAC_SHARED']
     result = subprocess.run([shutil.which('node'), str(Path(__file__).with_name('gateway_browser.cjs'))],
-                            input=json.dumps(dict(code=TEXT_NODE_JS + GATEWAY_JS, first=first, changed=changed, baseline=baseline, offline=offline)),
+                            input=json.dumps(dict(code=REVIEW_HELPERS_JS + GATEWAY_JS, first=first, changed=changed, baseline=baseline, offline=offline)),
                             text=True, capture_output=True, timeout=10)
     assert result.returncode == 0, result.stderr
 

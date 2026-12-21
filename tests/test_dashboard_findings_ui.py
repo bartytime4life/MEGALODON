@@ -38,6 +38,10 @@ def conversation_fixture(anchor):
 def run_harness(name,**values):
     node=shutil.which('node')
     if not node:pytest.skip('Node unavailable')
+    if name == 'findings_browser.cjs':
+        catalog = ROOM_JS[ROOM_JS.index('const roomCatalog ='):ROOM_JS.index('const roomRules =')]
+        if catalog not in values['code']:
+            values['code'] = catalog + values['code']
     result=subprocess.run([node,str(Path(__file__).with_name(name))],input=json.dumps(values),capture_output=True,text=True,timeout=15)
     assert result.returncode==0,result.stderr
     return result.stdout

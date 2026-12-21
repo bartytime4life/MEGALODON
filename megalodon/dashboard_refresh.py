@@ -8,7 +8,14 @@ function hudTextNode(tag, text) {
 }
 '''
 
-REFRESH_JS = TEXT_NODE_JS + r'''
+REVIEW_HELPERS_JS = TEXT_NODE_JS + r'''
+function hudReviewText(s,max) { return typeof s==='string'&&s.length>0&&s.length<=max&&!/[\x00-\x1f\x7f]/.test(s); }
+function hudReviewStamp(s) { return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s)&&Number.isFinite(Date.parse(s)); }
+function hudReviewCount(n) { return Number.isSafeInteger(n)&&n>=0; }
+function hudReviewKeys(o,names) { return !!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join()===[...names].sort().join(); }
+'''
+
+REFRESH_JS = REVIEW_HELPERS_JS + r'''
 function stableReview(render) {
   return function(panel, ...args) {
     if (!panel || !panel.ownerDocument || typeof panel.insertBefore !== 'function') return render(panel, ...args);
