@@ -305,10 +305,51 @@ def test_hidden_routes_keep_no_identifier_and_ignore_unclosed_markup():
     assert "AbC123tokenValue" not in json.dumps(report) and "s3cr3t" not in json.dumps(report)
 
 
-def test_a_very_deep_chain_of_hidden_routes_is_reported_as_a_gap(monkeypatch):
-    monkeypatch.setattr(wx, "MAX_HIDDEN_DEPTH", 2)
-    chain = [entry(f"https://{SITE}/hop{i}", body=f"<a href='/hop{i + 1}'>n</a>") for i in range(6)]
-    start = entry(f"https://{SITE}/x", resp=BACKEND, body="<!-- /hop0 -->")
+def test_a_long_chain_of_hidden_routes_is_followed_to_its_end():
+    names = ["hop-" + "a" * (i + 1) for i in range(24)]               # letters only, so routes are not collapsed
+    chain = [entry(f"https://{SITE}/{a}", body=f"<a href='/{b}'>n</a>") for a, b in zip(names, names[1:], strict=False)]
+    start = entry(f"https://{SITE}/x", resp=BACKEND, body=f"<!-- /{names[0]} -->")
     report = wx.review(_site(start, *chain), [SITE])
-    assert any("followed 2 steps deep only" in gap for gap in report["gaps"])
-    assert not any("steps deep" in gap for gap in wx.review(_site(start, *chain[:1]), [SITE])["gaps"])
+    assert ("hidden_route", f"/{names[-1]}", "") in _decoys(report) and not report["gaps"]
+
+
+def test_a_hidden_page_linking_to_itself_or_back_stays_hidden():
+    page = entry(f"https://{SITE}/staff-login", resp=BACKEND,
+                 body="<form action='/staff-login'></form><a href='/staff-help'>help</a>")
+    helper = entry(f"https://{SITE}/staff-help", body="<a href='/staff-login'>back</a>")
+    found = _decoys(wx.review(_site(page, helper), [SITE]))
+    assert ("hidden_route", "/staff-login", "") in found and ("hidden_route", "/staff-help", "") in found
+
+
+def test_links_follow_the_documents_base_url():
+    other = entry(f"https://{SITE}/y", resp=BACKEND,
+                  body="<base href='https://other.test/'><a hidden href='/external'>x</a>")
+    sub = entry(f"https://{SITE}/z", resp=BACKEND, body="<base href='/app/'><a hidden href='panel'>p</a>")
+    found = _decoys(wx.review(_site(other, sub), [SITE]))
+    assert ("hidden_route", "/external", "") not in found and ("hidden_route", "/app/panel", "") in found
+
+
+def test_a_banner_without_a_majority_is_not_compared():
+    pages = [entry(f"https://{SITE}/p{i}", resp=[("Server", f"srv-{i % 3}")], body="<p>x</p>") for i in range(6)]
+    home = entry(f"https://{SITE}/", resp=[("Server", "srv-0")], body="<!-- /trap -->")
+    trap = entry(f"https://{SITE}/trap", resp=[("Server", "srv-2")], body="<p>t</p>")
+    assert not [x for x in wx.review(har(home, *pages, trap), [SITE])["leads"] if x["kind"] == "decoy_tell"]
+
+
+def test_closing_tags_in_commented_markup_are_not_routes():
+    page = entry(f"https://{SITE}/w", resp=BACKEND,
+                 body="<!-- <a href='/retired'>Retired</a><div>note</div><br/> -->")
+    found = {t for k, t, _n in _decoys(wx.review(_site(page), [SITE]))}
+    assert "/retired" in found and "/a" not in found and "/div" not in found
+
+
+def test_ordinary_pages_linking_to_each_other_are_not_hidden():
+    home = entry(f"https://{SITE}/", resp=BACKEND, body="<a href='/'>Home</a><a href='/about'>About</a>")
+    about = entry(f"https://{SITE}/about", resp=BACKEND, body="<a href='/'>Home</a>")
+    assert _decoys(wx.review(har(home, about), [SITE])) == []
+
+
+def test_a_base_inside_a_template_does_not_move_the_pages_links():
+    page = entry(f"https://{SITE}/v", resp=BACKEND,
+                 body="<template><base href='https://cdn.example.test/'></template><a hidden href='/staff'>S</a>")
+    assert ("hidden_route", "/staff", "") in _decoys(wx.review(_site(page), [SITE]))

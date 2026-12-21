@@ -78,7 +78,8 @@ VERSION = re.compile(r"\d+\.\d+")
 # would ever show it. A link a person can see or follow is rendered; one only in a comment, a hidden element, a
 # template or a link a browser fetches but never shows is not.
 HIDDEN_STYLE = re.compile(r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\s*(?:!important\s*)?(?:;|$)", re.I)
-PATH_TOKEN = re.compile(r"(?:^|[\s\"'`(<={,:])(/[A-Za-z0-9._-][A-Za-z0-9._~/-]{0,199})")
+# No `<` before the slash: in commented-out markup `</a>` and `</div>` close tags, they name no route.
+PATH_TOKEN = re.compile(r"(?:^|[\s\"'`(={,:])(/[A-Za-z0-9._-][A-Za-z0-9._~/-]{0,199})")
 STATIC_EXTENSIONS = frozenset({".css", ".js", ".mjs", ".map", ".json", ".png", ".jpg", ".jpeg", ".gif", ".svg",
                                ".ico", ".webp", ".avif", ".woff", ".woff2", ".ttf", ".eot", ".otf", ".mp4", ".webm",
                                ".mp3", ".wav", ".pdf"})
@@ -91,7 +92,6 @@ VOID = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "l
 BACKEND_HEADERS = ("server", "set-cookie", "x-powered-by", "x-request-id", "x-correlation-id", "x-trace-id",
                    "content-security-policy")
 MIN_BASELINE = 5
-MAX_HIDDEN_DEPTH = 32       # hidden routes found inside hidden routes' answers, followed this many steps deep
 
 
 class _Hints(HTMLParser):
@@ -101,12 +101,18 @@ class _Hints(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.found: list[tuple[str, bool]] = []
         self.stack: list[tuple[str, bool]] = []
+        self.base: str | None = None
 
     def _hidden(self) -> bool:
         return bool(self.stack) and self.stack[-1][1]
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {k.lower(): (v or "") for k, v in attrs}
+        if tag == "base" and self.base is None and values.get("href", "").strip() and \
+                not any(open_tag == "template" for open_tag, _ in self.stack):
+            # The first <base href> sets where relative links lead; one inside a template belongs to that inert
+            # fragment, not to the page.
+            self.base = values["href"].strip()
         hidden = self._hidden() or tag == "template" or "hidden" in values or \
             bool(HIDDEN_STYLE.search(values.get("style", "")))
         name = LINK_ATTRIBUTES.get(tag)
@@ -145,6 +151,11 @@ def _route_hints(body: bytes, base: str, host: str) -> list[tuple[str, bool]]:
         parser.close()
     except (AssertionError, ValueError):            # markup the parser gives up on: keep what it found
         pass
+    if parser.base is not None:
+        try:
+            base = urljoin(base, parser.base)
+        except ValueError:
+            pass
     hints = []
     for raw, shown in parser.found:
         try:
@@ -161,13 +172,25 @@ def _route_hints(body: bytes, base: str, host: str) -> list[tuple[str, bool]]:
 
 
 def _decoy_leads(records: list[tuple[str, str, str, int, list[tuple[str, str]], list[tuple[str, bool]]]],
-                 lead: Any) -> bool:
-    """hidden_route and decoy_tell leads, per host, from (host, method, path, status, headers, hints) records.
-    False when a chain of hidden routes was deeper than MAX_HIDDEN_DEPTH and was not followed to its end."""
-    complete = True
+                 lead: Any) -> None:
+    """hidden_route and decoy_tell leads, per host, from (host, method, path, status, headers, hints) records."""
     for host in sorted({r[0] for r in records}):
         mine = [r for r in records if r[0] == host]
-        located: set[str] = set()
+        # Hidden routes start from those named where a browser shows nothing, and take in everything named inside
+        # their answers. A route leaves that set when a redirect leads to it, or when a page outside the set links
+        # to it where a browser shows the link; a page's links to itself never count. Ordinary pages that link to
+        # each other are never in the set, and hidden pages that link to each other never leave it.
+        answers: dict[str, list[tuple[str, bool]]] = {}
+        for _h, _m, path, _s, _headers, hints in mine:
+            answers.setdefault(path, []).extend(hints)
+        hidden = {hint for hints in answers.values() for hint, visible in hints if not visible}
+        queue = list(hidden)
+        while queue:
+            for hint, _visible in answers.get(queue.pop(), ()):
+                if hint not in hidden:
+                    hidden.add(hint)
+                    queue.append(hint)
+        released: set[str] = set()
         for _h, _m, path, _s, headers, _hints in mine:
             for name, value in headers:
                 if name in ("location", "content-location"):
@@ -176,23 +199,17 @@ def _decoy_leads(records: list[tuple[str, str, str, int, list[tuple[str, str]], 
                     except ValueError:
                         continue
                     if (target.hostname or "").lower() == host:
-                        located.add(target.path or "/")
-        # A route found only in the answer of a hidden route is just as hidden: what such an answer shows does not
-        # count as shown. Repeat until nothing changes.
-        hidden: set[str] = set()
-        for _step in range(MAX_HIDDEN_DEPTH + 1):
-            shown = set(located)
-            for _h, _m, path, _s, _headers, hints in mine:
-                if path not in hidden:
-                    shown.update(hint for hint, visible in hints if visible)
-            unshown = {hint for _h, _m, path, _s, _headers, hints in mine for hint, visible in hints
-                       if not visible or path in hidden}
-            again = unshown - shown                 # only grows as `hidden` grows, so this ends
-            if again == hidden:
-                break
-            hidden = again
-        else:
-            complete = False
+                        released.add(target.path or "/")
+        for path, hints in answers.items():
+            if path not in hidden:
+                released.update(hint for hint, visible in hints if visible and hint != path)
+        queue = [path for path in released if path in hidden]
+        hidden -= released
+        while queue:
+            for hint, visible in answers.get(queue.pop(), ()):
+                if visible and hint in hidden:
+                    hidden.discard(hint)
+                    queue.append(hint)
         baseline = [r for r in mine if 200 <= r[3] < 400 and r[2] not in hidden]
         fingerprint: list[str] = []
         usual: dict[str, str] = {}
@@ -203,7 +220,10 @@ def _decoy_leads(records: list[tuple[str, str, str, int, list[tuple[str, str]], 
                 if len(values) >= need:
                     fingerprint.append(name)
                     if name in ("server", "x-powered-by"):
-                        usual[name] = max(sorted(set(values)), key=values.count).strip().lower()
+                        banners = [v.strip().lower() for v in values]
+                        top = max(sorted(set(banners)), key=banners.count)
+                        if banners.count(top) >= need:      # a banner most answers share, or none is compared
+                            usual[name] = top
         for template in sorted({_template(path) for path in hidden}):
             lead("hidden_route", "info", host, "GET", template, "",
                  "named only in markup a browser never shows (a comment, hidden element, template or prefetch "
@@ -219,7 +239,6 @@ def _decoy_leads(records: list[tuple[str, str, str, int, list[tuple[str, str]], 
                 lead("decoy_tell", "low", host, method, template, ", ".join(missing),
                      f"answers 200 without headers {len(baseline)} other answers carry: a scanner that reads "
                      "hidden routes takes it for a trap and skips it")
-    return complete
 
 
 class ExposureError(ValueError):
@@ -454,7 +473,7 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...]) -> dict[str,
                  "an unsigned (alg=none) token was sent and answered; unverified: the route may be public "
                  "or the answer a redirect")
 
-    followed = _decoy_leads(routes, lead)
+    _decoy_leads(routes, lead)
 
     ordered = sorted(leads.values(), key=lambda x: (SEVERITIES.index(x["severity"]), x["kind"], x["host"],
                                                      x["template"], x["name"]))
@@ -470,9 +489,6 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...]) -> dict[str,
     elif in_scope > with_body:
         gaps.append(f"{in_scope - with_body} of {in_scope} responses have no body in the recording: those were "
                     "checked for headers and cookies only")
-    if not followed:
-        gaps.append(f"hidden routes named inside other hidden routes' answers were followed {MAX_HIDDEN_DEPTH} "
-                    "steps deep only")
     if cut:
         gaps.append(f"{cut} response bodies were longer than {MAX_BODY >> 10} KiB: only their first "
                     f"{MAX_BODY >> 10} KiB were checked")
