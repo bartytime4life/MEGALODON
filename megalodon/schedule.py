@@ -43,6 +43,7 @@ class Job:
     interval: int | None = None           # seconds between runs, for the tamper check's overdue test
     setup: str | None = None              # what to run when there is no baseline command
     writable: tuple = ()                  # folders the job changes, writable inside ProtectSystem=full
+    opt_in: bool = False                  # left out until its manifest is written: not every machine has a use for it
     ebpf: str | None = None               # 'optional': goes on without it; 'required': left out where it cannot run
 
 
@@ -56,6 +57,8 @@ ENFORCE_WRITABLE = ('/etc', '-/usr/local/lib/systemd/system', '-/usr/local/lib/s
                     '-/usr/local/lib/systemd/user.conf.d', '-/usr/local/lib/environment.d',
                     '-/usr/local/lib/modules-load.d', '-/usr/local/lib/modprobe.d',
                     '-/usr/local/lib/udev/rules.d')
+
+ASSETS_SETUP = 'megalodon fleet assets --draft'
 
 JOBS = (
     Job('respond', 'MEGALODON response engine, shadow pass', ('respond', 'run'), '*:0/5',
@@ -149,6 +152,14 @@ JOBS = (
     # 24 hours. The logs are usually readable by root and the adm group only: as another account it reports the gap.
     Job('web-crashes', 'MEGALODON web server crash check', ('web-crashes', 'check', '--alert'), 'hourly',
         cron='37 * * * *', interval=3600),
+    # The owner's own files start these two: a list of the machines that should be here, and how much work and time a
+    # recovery may cost. Neither has a default, so each is left out until its file is written.
+    Job('assets', 'MEGALODON asset register check', ('assets', 'check', '--alert'), 'hourly',
+        manifest='~/.config/megalodon/assets.json', setup=ASSETS_SETUP, cron='7 * * * *', interval=3600, opt_in=True),
+    Job('recovery', 'MEGALODON recovery objectives check', ('recovery', 'check', '--alert'), 'hourly',
+        manifest='~/.config/megalodon/recovery-targets.json',
+        setup='megalodon recovery set --rpo-hours 24 --rto-minutes 240', cron='19 * * * *', interval=3600,
+        opt_in=True),
     # The port test briefly binds every free port; scheduled runs leave it out.
     # One plain-language page of every check's latest result, the incidents and the setup, each finding with your
     # choices (`megalodon report`): it runs no check itself, so it costs nothing.
@@ -548,8 +559,14 @@ def units(job, launcher, system):
             f'{PREFIX}{job.name}.timer': '\n'.join(timer) + '\n'}
 
 
+def not_opted_in(job):
+    """Whether ``job`` waits for a file its owner has not written, and so is no part of the schedule yet."""
+    return job.opt_in and not Path(job.manifest).expanduser().exists()
+
+
 def _selected(only, system):
-    jobs = [j for j in JOBS if (not only or j.name in only) and (system or not j.root_only) and not _cannot_run(j)]
+    jobs = [j for j in JOBS if (j.name in only if only else not not_opted_in(j))
+            and (system or not j.root_only) and not _cannot_run(j)]
     unknown = set(only or ()) - {j.name for j in JOBS}
     if unknown:
         raise ScheduleError(f'unknown jobs: {", ".join(sorted(unknown))}; choose from '
@@ -581,6 +598,9 @@ def plan(*, system=None, only=None, directory=None, launcher=None):
             skipped.append(dict(job=job.name, reason=f'needs root: run `sudo {program} schedule plan`'))
         elif _cannot_run(job):
             skipped.append(dict(job=job.name, reason=f'needs eBPF: {_cannot_run(job)}'))
+        elif not only and not_opted_in(job):
+            skipped.append(dict(job=job.name, reason=f'optional: starts once {job.manifest} exists; '
+                                                     f'see `{_setup(job, launcher)}`'))
     for job in _selected(only, system):
         ready = job.manifest is None or Path(job.manifest).expanduser().exists()
         rows.append(dict(job=job.name, description=job.description, command=_exec(job, launcher),

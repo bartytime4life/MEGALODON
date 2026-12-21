@@ -43,6 +43,10 @@ sudo megalodon schedule remove --yes
 * **`remove --yes`** disables and deletes MEGALODON's units, and only those:
   each unit it writes carries a marker line.
 
+Two jobs are optional: `assets` ([your asset register](fleet.md#check-it-every-hour)) and `recovery`
+([recovery objectives](host-backup-evidence.md#recovery-objectives)). Each starts from a file you write. Until it
+exists, `plan` lists the job under `skipped`, and `install` leaves it out unless you name it with `--only`.
+
 As root, units go to `/etc/systemd/system` and run as root, which sees every
 process, socket and file. Otherwise they are user units in
 `~/.config/systemd/user`, and the jobs that need root are left out. Choose with `--system` or `--user`, and limit the jobs with `--only`

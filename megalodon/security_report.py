@@ -177,6 +177,12 @@ CHECKS = {
     'doors': dict(title='Open doors: services with no password', group='Weak spots',
                   why='Notebook servers, container APIs, debuggers, databases and remote desktops that let anyone '
                       'in without a login.'),
+    'assets': dict(title='Machines missing from your list', group='Weak spots', opt_in=True,
+                   why='Your asset register compared with what is seen: sensors gone silent, machines nobody '
+                       'answers for, and devices on nobody\'s list.'),
+    'recovery': dict(title='Backup too old or restore too slow', group='Weak spots', opt_in=True,
+                     why='The last verified backup and restore test compared with the targets you set: how much '
+                         'work you accept losing, and how long a restore may take.'),
 }
 GROUPS = ('Break-ins and backdoors', 'Tampering and integrity', 'Weak spots')
 STATUS_WORDS = dict(clean='clear', findings='to review', error='broken', never_run='not run', watching='watching')
@@ -239,7 +245,7 @@ _MODULES = dict(devices='device_watch', webroot='webroot_watch', ebpf='ebpf_watc
                 vulns='vuln_check', doors='open_doors', boot='boot_integrity', rootkit='rootkit_check', logins='login_watch',
                 egress='egress_watch', credentials='credential_watch', tamper='tamper', ancestry='process_ancestry',
                 clock='clock_quality', tpm='measured_boot', rhythm='rhythm_check',
-                trust='trust_store', **{'web-crashes': 'web_crash_review'})
+                trust='trust_store', assets='asset_register', recovery='recovery_objectives', **{'web-crashes': 'web_crash_review'})
 
 
 def readable(value, limit=300):
@@ -446,6 +452,15 @@ def _live_states(system, runner=None):
         return {check: 'installed' for check in installed}
     states = tamper.unit_states(list(installed.values()), system, runner=runner)
     return {check: states.get(unit, {}).get('active') or 'unknown' for check, unit in installed.items()}
+
+
+def _applies(check, record):
+    """An opt-in check is part of the report once its owner has written its file or it has a result; before that,
+    not having it is a choice, not a gap."""
+    from . import schedule
+    if record is not None or not CHECKS[check].get('opt_in'):
+        return True
+    return not schedule.not_opted_in(next(j for j in schedule.JOBS if j.name == check))
 
 
 def _run_as(system, check, *words):
@@ -657,7 +672,8 @@ def _setup(system):
     units = schedule.unit_dir(system)
     installed = [j.name for j in schedule.JOBS
                  if any((units / name).exists() for name in schedule.units(j, ['m'], system))]
-    wanted = [j.name for j in schedule.JOBS if system or not j.root_only]
+    wanted = [j.name for j in schedule.JOBS if (system or not j.root_only)
+              and (j.name in installed or not schedule.not_opted_in(j))]
     if installed:
         rows.append(dict(item='schedule', ok=True, text=f'{len(installed)} of {len(wanted)} jobs are installed',
                          fix=None))
@@ -1034,7 +1050,7 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
     except (OSError, ValueError):
         live = {}
     checks = [_check_view(name, kept.get(name), now, live.get(name), system, None if every else SHOWN_PER_CHECK)
-              for name in CHECKS]
+              for name in CHECKS if _applies(name, kept.get(name))]
     incidents, incident_gap = _incidents(hours, now)
     setup = _setup(system)
     # A check whose job waits for its baseline or setup is run by that first: `logins check` with no baseline only
