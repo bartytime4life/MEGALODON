@@ -4,6 +4,12 @@
 | --- | --- | --- |
 | [Saved packet](#follow-a-saved-packet) → [Timeline](#the-recorded-investigation-timeline) | [Coverage](#coverage-by-function) → [Storage tradeoff](engineering-case-studies.md) | [Architecture](technical-deep-dive.md#the-evidence-path) → [Authority](security-boundaries.md) |
 
+## Where did the sensor records stop?
+
+In **Reports → Executive briefing → Sensor coverage gaps**, scan the bars from left to right. A column with three channels could contain one row from each or thousands. Expand the channel rows to see which ones contributed and how much they recorded.
+
+**Start with the longest gap.** Compare its boundaries with collection and retention records. If a Zeek sampler appears quiet while Suricata flows continue, inspect its sample schedule before treating the difference as a fault. [How the 48 intervals work](https://github.com/bartytime4life/MEGALODON/blob/main/docs/efficient-recording-reports.md#compare-sensor-histories) · [Check background tools](https://github.com/bartytime4life/MEGALODON/blob/main/docs/background-tools.md)
+
 **Reading the pictures** · Interface captures show the controls available on the recorded build. Synthetic data illustrates a workflow. A diagram explains relationships. For the source and date behind an image, use the [visual inventory](visual-assets.md).
 
 **[Inside Intrusion Detection](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection)** · The illustration uses the station artwork from the application. Lines connect views. They do not trace a network path.
