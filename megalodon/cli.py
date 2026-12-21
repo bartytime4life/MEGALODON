@@ -998,8 +998,30 @@ def build_parser() -> argparse.ArgumentParser:
                          help="the command log key from `commands init`, to check the copy of the log with")
     command.add_argument("--from-sequence", type=_bounded_cli_integer("from-sequence", 1, 2**62), default=1,
                          help="check the log from this line: only for lines you let go of on purpose (default 1)")
+    command = fleet_sub.add_parser("assets", help="compare your asset register (owners, addresses, expected "
+                                                  "sensors) with enrolled machines and stored traffic (exit 1 on "
+                                                  "medium or high findings)")
+    command.add_argument("register", type=Path, nargs="?",
+                         help="asset register JSON (megalodon-asset-register-v1); see docs/fleet.md")
+    command.add_argument("--hours", type=_bounded_cli_integer("hours", 1, MAX_HOURS), default=168,
+                         help="stored traffic from this many hours (default 168)")
+    command.add_argument("--no-store", action="store_true", help="do not read this machine's traffic store")
+    command.add_argument("--draft", action="store_true",
+                         help="print a starting register built from what is observed, owners left empty, instead")
+    command.add_argument("--config", type=Path, help="settings file naming the traffic store")
     for command in fleet_sub.choices.values():
         command.add_argument("--data", type=Path, help="collector folder (default ~/.local/share/megalodon/fleet)")
+
+    recovery = sub.add_parser(
+        "recovery", help="check recovery point and time objectives against verified backup evidence (read-only)")
+    recovery_sub = recovery.add_subparsers(dest="recovery_command", required=True)
+    command = recovery_sub.add_parser(
+        "objectives", help="compare the verified backup's age and restore-test time with your targets (exit 1 "
+                           "when one is missed or cannot be shown)")
+    command.add_argument("--rpo-hours", type=float, required=True,
+                         help="most hours of recent work you accept losing (recovery point objective)")
+    command.add_argument("--rto-minutes", type=float, required=True,
+                         help="most minutes a restore may take (recovery time objective)")
 
     schedule = sub.add_parser(
         "schedule", help="run every host watch on a schedule with alerts (systemd timers; plan first)")
@@ -3652,6 +3674,63 @@ def _enforce(args: argparse.Namespace) -> int:
     return 1 if args.enforce_command == "run" and failed else 0
 
 
+def _recovery(args: argparse.Namespace) -> int:
+    from . import backup_evidence, recovery_objectives
+
+    evidence, started = backup_evidence.snapshot_with_restore_start(Path.home())
+    try:
+        report = recovery_objectives.evaluate(evidence, started, rpo_hours=args.rpo_hours,
+                                              rto_minutes=args.rto_minutes)
+    except ValueError as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0 if report["met"] else 1
+
+
+def _fleet_assets(args: argparse.Namespace, data: Path) -> int:
+    from datetime import datetime, timedelta, timezone
+
+    from . import asset_register, fleet
+    from .storage import StorageSchemaError
+
+    if not args.draft and args.register is None:
+        print("megalodon: name the asset register, or use --draft to start one", file=sys.stderr)
+        return 2
+    try:
+        register = None if args.draft else asset_register.read_register(args.register)
+    except asset_register.RegisterError as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    rows = None
+    if (data / "machines.json").exists():
+        try:
+            rows = fleet.status(data=data)["machines"]
+        except fleet.FleetError as exc:
+            print(f"megalodon: {exc}", file=sys.stderr)
+            return 2
+    observed, truncated, store_problem = None, False, None
+    if not args.no_store:
+        since = (datetime.now(timezone.utc) - timedelta(hours=args.hours)).isoformat()
+        try:
+            with _dashboard_reader(_load(args.config).db_path, allow_missing=True) as reader:
+                if hasattr(reader, "address_counts"):
+                    observed, truncated = reader.address_counts(since)
+                else:
+                    store_problem = "no traffic store has been created yet"
+        except (StorageSchemaError, OSError, ValueError) as exc:
+            store_problem = f"the traffic store could not be read ({exc})"
+    if args.draft:
+        print(json.dumps(asset_register.draft(rows, observed), indent=2, sort_keys=True))
+        return 0
+    report = asset_register.reconcile(register, rows, observed, observed_truncated=truncated,
+                                      window_hours=None if observed is None else args.hours)
+    if store_problem:
+        report["gaps"].insert(0, store_problem)
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 1 if report["severity_counts"]["HIGH"] or report["severity_counts"]["MEDIUM"] else 0
+
+
 def _fleet(args: argparse.Namespace) -> int:
     from . import fleet
     from .alerts import AlertConfigError, read_secret
@@ -3685,6 +3764,8 @@ def _fleet(args: argparse.Namespace) -> int:
             except KeyboardInterrupt:
                 pass
             return 0
+        elif args.fleet_command == "assets":
+            return _fleet_assets(args, data)
         elif args.fleet_command == "evidence":
             from . import evidence_shipping as shipping
             names = [args.machine] if args.machine else sorted(fleet.machines(data))
@@ -5154,6 +5235,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _memory(args)
     elif args.command == "fleet":
         code = _fleet(args)
+    elif args.command == "recovery":
+        code = _recovery(args)
     elif args.command == "enforce":
         code = _enforce(args)
     elif args.command == "vulns":

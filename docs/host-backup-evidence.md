@@ -116,6 +116,37 @@ legitimate package updates and user edits; the earlier snapshot must not be
 recommended for restoration on that basis. Audit-database recovery and reference
 library rollback remain separate and cannot supply host-backup evidence here.
 
+## Recovery objectives
+
+Set two targets and check them against the evidence above:
+
+```bash
+megalodon recovery objectives --rpo-hours 24 --rto-minutes 240
+```
+
+* **Recovery point objective (RPO):** the most hours of recent work you
+  accept losing. It is compared with the age of the newest verified backup,
+  measured from its `created_at`.
+* **Recovery time objective (RTO):** the most minutes a restore may take. It
+  is compared with the verified isolated restore test, from its `started_at`
+  to its `completed_at`.
+
+| Finding | Severity | Meaning |
+| --- | --- | --- |
+| `RECOVERY_POINT_MISSED` | high | The newest verified backup is older than the RPO allows |
+| `RECOVERY_TIME_MISSED` | high | The verified restore test took longer than the RTO allows |
+| `RECOVERY_OBJECTIVES_UNVERIFIED` | medium | No verified evidence, with the reason (`missing`, `expired`, `untrusted` and so on): neither target can be shown to be met |
+
+It exits 0 when both targets are met, 1 when one is missed or cannot be shown,
+and 2 for a target out of range. It reads the same three fixed private files
+as the HUD, from the bytes the review accepted, and changes and sends nothing.
+The HUD's evidence panel is unchanged.
+
+Met targets say only that the last verified receipts fit them. The restore
+test timed an isolated full-snapshot restore, not a rebuilt host with its
+services running and their data checked, so whole-host recovery (coverage
+RC-06) still needs an owner exercise that times those steps too.
+
 ## Verification and rollback
 
 Run the synthetic validator and panel tests, Setup integration tests, existing

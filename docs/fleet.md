@@ -272,6 +272,64 @@ megalodon fleet timeline --entity address:203.0.113.9
 
   Like the rest of the view, these are on the loopback listener only.
 
+## Your asset register
+
+The collector knows which machines send heartbeats. It does not know which
+machines *should*, who answers for each one, or which devices on your network
+are on nobody's list. An asset register is that list, written by you:
+
+```json
+{
+  "schema": "megalodon-asset-register-v1",
+  "assets": [
+    {"name": "web-1", "owner": "Ops team", "sensor": true, "addresses": ["192.168.1.10"]},
+    {"name": "db-1", "owner": "Data team", "sensor": true, "machine": "database-1",
+     "addresses": ["192.168.1.11"]},
+    {"name": "printer", "owner": "Front desk", "role": "printer", "addresses": ["192.168.1.50"]}
+  ]
+}
+```
+
+* `name`: up to 64 letters, digits, `.`, `_` or `-`, unique.
+* `owner`: who is asked when the asset raises an alert.
+* `sensor`: true when a MEGALODON machine runs on it. `machine` is its
+  fleet name when that differs from `name`.
+* `addresses`: up to 16. An address belongs to one asset only.
+* `role`: an optional note.
+
+Check it against what is observed:
+
+```bash
+megalodon fleet assets assets.json
+```
+
+It reads the collector's folder and this machine's traffic store for the last
+168 hours (`--hours`), and reports:
+
+| Finding | Severity | Meaning |
+| --- | --- | --- |
+| `ASSET_SENSOR_SILENT` | high | The asset's sensor is enrolled but silent |
+| `ASSET_NO_OWNER` | medium | Nobody is named for the asset |
+| `ASSET_SENSOR_NOT_ENROLLED` | medium | A sensor is expected, but no machine of that name is enrolled, so nothing from it is checked |
+| `MACHINE_UNREGISTERED` | medium | A machine sends heartbeats, but no asset claims it |
+| `ADDRESS_UNREGISTERED` | low | An internal address (private, 100.64/10, ULA or link-local) is in stored traffic but on no asset; the 200 busiest are listed |
+| `ASSET_NOT_OBSERVED` | info | None of the asset's addresses is in stored traffic for the window |
+
+It also gives completeness figures: assets with an owner, expected sensors
+that are live, and the share of internal addresses seen that belong to a
+registered asset. It exits 1 on a high or medium finding.
+
+What was not read is listed under `gaps` and never counted as clean. Without
+the collector's folder, whether sensors report is unknown. Without the traffic
+store (`--no-store`, or none yet), devices missing from the register are
+unknown, not absent. An address seen here is one this machine's sensor
+observed: devices on other network segments need a sensor that can see them.
+
+To start a register, `megalodon fleet assets --draft` prints one built from
+the enrolled machines and the internal addresses in stored traffic. Every
+owner in it is empty, and the names are placeholders, for you to correct.
+Nothing is changed or sent anywhere.
+
 ## Limits
 
 * **Collectors are not replicated.** With one collector, if it is down,

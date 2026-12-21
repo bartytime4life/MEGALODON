@@ -223,6 +223,27 @@ class TrafficDashboardStore(DashboardStore):
             finally:
                 cursor.close()
 
+    def address_counts(self, since: str, limit: int = 5000) -> tuple[dict[str, int], bool]:
+        """{address: events} for every source and destination address stored at or after `since` (ISO time),
+        for `megalodon fleet assets`; True when more distinct addresses exist than `limit`."""
+        safe_limit = max(1, min(int(limit), 20000))
+        counts: dict[str, int] = {}
+        truncated = False
+        with self._bounded_read():
+            for column in ("src_ip", "dst_ip"):
+                cursor = self._connection.execute(
+                    f"SELECT {column}, COUNT(*) FROM events WHERE observed_at >= ? GROUP BY {column} "
+                    f"ORDER BY COUNT(*) DESC, {column} LIMIT ?", (str(since), safe_limit + 1))
+                try:
+                    rows = cursor.fetchall()
+                finally:
+                    cursor.close()
+                truncated = truncated or len(rows) > safe_limit
+                for address, count in rows[:safe_limit]:
+                    if isinstance(address, str) and isinstance(count, int):
+                        counts[address] = counts.get(address, 0) + count
+        return counts, truncated
+
     def rhythm_page(self, query: str, parameters: dict) -> list:
         """One bounded page of contact-start candidates for `megalodon rhythm check` (rhythm_check.STORE_QUERY)."""
         from .rhythm_check import STORE_QUERY
