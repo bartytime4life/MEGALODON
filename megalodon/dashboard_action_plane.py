@@ -82,7 +82,7 @@ const fixedActionCommands = Object.freeze({
 });
 const actionStatus = message => { byId('action-plane-status').textContent = message; };
 byId('action-check-pc').addEventListener('click', () => {
-  byId('setup-check').click(); actionStatus('Local check requested. Detailed results are on Home.');
+  byId('setup-check').click(); actionStatus('Local check requested. See results in Setup → Overview.');
 });
 byId('action-refresh-evidence').addEventListener('click', () => {
   byId('room-refresh').click(); actionStatus('Metadata refresh requested. Evidence results remain separate from tool checks.');
