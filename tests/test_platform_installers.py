@@ -118,7 +118,15 @@ function get(id) {
   });
   return nodes.get(id);
 }
-require('node:vm').runInNewContext(js,{document:{getElementById:get}});
+const start = () => require('node:vm').runInNewContext(js,{document:{getElementById:get}});
+const options = ['unreviewed','seen','not_seen','skipped'].map(value=>({value}));
+names.forEach((_,i)=>{ get('windows-review-'+i).options = options; });
+const last = get('windows-review-'+(names.length-1));
+last.options = options.slice(1);
+start();
+assert.equal(get('windows-review-0').change,undefined);
+last.options = options;
+start();
 const first=get('windows-review-0'), second=get('windows-review-1');
 const link=get('platform-save'), panel=get('platform-receipt'), preview=get('platform-json');
 assert.equal(panel.hidden,true);

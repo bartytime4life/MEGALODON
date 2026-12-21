@@ -131,6 +131,8 @@ WINDOWS_JS = r"""
   const names = """ + json.dumps([name for name, _, _ in WINDOWS]) + r""";
   const fields = names.map((_, i) => document.getElementById('windows-review-' + i));
   const choices = ['unreviewed', 'seen', 'not_seen', 'skipped'];
+  if (fields.some(field => field?.options?.length !== choices.length ||
+      choices.some((choice, i) => field.options[i].value !== choice))) return;
   function renderReview() {
     const tools = fields.map((field, i) => ({
       name: names[i], answer: choices.includes(field.value) ? field.value : 'unreviewed'
