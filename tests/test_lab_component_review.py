@@ -216,7 +216,7 @@ def test_invalid_component_values_refuse_in_schema_and_runtime(field, value):
     document["after"]["components"][0][field] = value
     source, _receipt = validators()
     assert not source.is_valid(document)
-    with pytest.raises(lab.ReviewError, match="^LAB_COMPONENT_REVIEW_INVALID$"):
+    with pytest.raises(lab.ReviewError, match=r"^LAB_COMPONENT_REVIEW_INVALID$"):
         lab.review(document)
 
 
@@ -231,14 +231,14 @@ def test_invalid_component_values_refuse_in_schema_and_runtime(field, value):
 def test_closed_fields_duplicate_ids_and_cardinality_refuse_atomically(mutation):
     document = unchanged()
     mutation(document)
-    with pytest.raises(lab.ReviewError, match="^LAB_COMPONENT_REVIEW_INVALID$"):
+    with pytest.raises(lab.ReviewError, match=r"^LAB_COMPONENT_REVIEW_INVALID$"):
         lab.review(document)
 
 
 @pytest.mark.parametrize("data", [b'{"schema":1,"schema":2}', b'{"before":{"a":1,"a":2}}',
     b'{"x":NaN}', b'{"x":Infinity}', b'\xff', b'[' * 2000])
 def test_invalid_or_ambiguous_json_never_yields_a_partial_receipt(data):
-    with pytest.raises(lab.ReviewError, match="^LAB_COMPONENT_REVIEW_JSON_INVALID$"):
+    with pytest.raises(lab.ReviewError, match=r"^LAB_COMPONENT_REVIEW_JSON_INVALID$"):
         lab.run(data)
 
 
@@ -246,7 +246,7 @@ def test_input_byte_bound_includes_whitespace():
     data = json.dumps(unchanged()).encode()
     padded = data + b' ' * (65536 - len(data))
     assert lab.run(padded)["milestone_status"] == "HOLD"
-    with pytest.raises(lab.ReviewError, match="^LAB_COMPONENT_REVIEW_TOO_LARGE$"):
+    with pytest.raises(lab.ReviewError, match=r"^LAB_COMPONENT_REVIEW_TOO_LARGE$"):
         lab.run(padded + b' ')
 
 
