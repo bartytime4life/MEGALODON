@@ -72,6 +72,18 @@ class InstallPaths:
     desktop_entry: Path
     icon: Path
 
+    @property
+    def command_launcher(self) -> Path:
+        """The terminal `megalodon` command, beside the other managed launchers."""
+        return self.hud_launcher.parent / "megalodon"
+
+
+# The terminal command is managed only where the installer created it: an
+# existing `megalodon` in the launcher folder (a user alias script, a pip
+# --user install) stays the user's, and manifests from before it existed load.
+CORE_ARTIFACTS = ("hud_launcher", "manager_launcher", "desktop_entry", "icon")
+COMMAND_ARTIFACT = "command_launcher"
+
 
 def _clean_absolute(value: str, name: str) -> Path:
     if not value or len(value) > 4096 or any(ord(char) < 32 for char in value):
@@ -207,6 +219,7 @@ def _artifact_paths(paths: InstallPaths) -> dict[str, Path]:
         "manager_launcher": paths.manager_launcher,
         "desktop_entry": paths.desktop_entry,
         "icon": paths.icon,
+        COMMAND_ARTIFACT: paths.command_launcher,
     }
 
 
@@ -216,7 +229,14 @@ def _artifact_modes() -> dict[str, int]:
         "manager_launcher": 0o755,
         "desktop_entry": 0o644,
         "icon": 0o644,
+        COMMAND_ARTIFACT: 0o755,
     }
+
+
+def _managed_paths(paths: InstallPaths, manifest: dict[str, object]) -> dict[str, Path]:
+    """The artifacts this manifest records: the core four, plus the command when it was created here."""
+    recorded = manifest["artifacts"]
+    return {name: path for name, path in _artifact_paths(paths).items() if name in recorded}
 
 
 def _load_manifest(paths: InstallPaths) -> dict[str, object] | None:
@@ -252,9 +272,12 @@ def _load_manifest(paths: InstallPaths) -> dict[str, object] | None:
         raise InstallError("installation manifest has an invalid source receipt")
     artifacts = value["artifacts"]
     expected_paths = _artifact_paths(paths)
-    if not isinstance(artifacts, dict) or set(artifacts) != set(expected_paths):
+    if not isinstance(artifacts, dict) or set(artifacts) not in (
+        set(CORE_ARTIFACTS), {*CORE_ARTIFACTS, COMMAND_ARTIFACT}
+    ):
         raise InstallError("installation manifest has an invalid artifact set")
-    for name, expected_path in expected_paths.items():
+    for name in artifacts:
+        expected_path = expected_paths[name]
         item = artifacts[name]
         if (
             not isinstance(item, dict)
@@ -585,6 +608,11 @@ def _artifact_contents(paths: InstallPaths) -> dict[str, bytes]:
         "#!/bin/sh\nset -eu\n"
         f"exec {shlex.quote(str(python))} -I -m megalodon.local_install \"$@\"\n"
     ).encode("utf-8")
+    # Follows the active-release selector, so updates and rollbacks need no change here.
+    command = (
+        "#!/bin/sh\nset -eu\n"
+        f"exec {shlex.quote(str(python))} -I -m megalodon \"$@\"\n"
+    ).encode("utf-8")
     desktop = (
         "[Desktop Entry]\n"
         "Type=Application\n"
@@ -612,6 +640,7 @@ def _artifact_contents(paths: InstallPaths) -> dict[str, bytes]:
         "manager_launcher": manager,
         "desktop_entry": desktop,
         "icon": icon,
+        COMMAND_ARTIFACT: command,
     }
 
 
@@ -758,8 +787,13 @@ def _install_selected(source: Path, pyproject: bytes, selected: InstallPaths, *,
             raise InstallError("Retained-release limit reached; old releases are in use or process access is uncertain. For protected process checks, see Start-MEGALODON.sh --help")
     previous_bytes: dict[str, bytes | None] = {}
     modes = _artifact_modes()
-    for name, path in _artifact_paths(selected).items():
-        expected = None if existing is None else str(existing["artifacts"][name]["sha256"])
+    targets = _artifact_paths(selected)
+    recorded = {} if existing is None else existing["artifacts"]
+    if COMMAND_ARTIFACT not in recorded and os.path.lexists(targets[COMMAND_ARTIFACT]):
+        # Someone else's `megalodon` already lives here; leave it and manage the rest.
+        del targets[COMMAND_ARTIFACT]
+    for name, path in targets.items():
+        expected = str(recorded[name]["sha256"]) if name in recorded else None
         previous_bytes[name] = _guard_artifact(path, expected, modes[name])
     _ensure_settings(selected)
     was_running = service_running(selected) if existing else False
@@ -773,7 +807,7 @@ def _install_selected(source: Path, pyproject: bytes, selected: InstallPaths, *,
             _initialize_audit(selected)
         if was_running:
             service_action('stop')
-        for name, path in _artifact_paths(selected).items():
+        for name, path in targets.items():
             _atomic_write(path, contents[name], modes[name])
         old_target = _activate(selected, release_id, existing)
         activated = True
@@ -788,7 +822,7 @@ def _install_selected(source: Path, pyproject: bytes, selected: InstallPaths, *,
             "source": {"kind": "local_checkout", "pyproject_sha256": _digest(pyproject)},
             "artifacts": {
                 name: {"path": str(path), "sha256": _digest(contents[name])}
-                for name, path in _artifact_paths(selected).items()
+                for name, path in targets.items()
             },
             "releases": releases,
         }
@@ -809,7 +843,7 @@ def _install_selected(source: Path, pyproject: bytes, selected: InstallPaths, *,
             service_action('stop')
         if activated:
             _restore_active(selected, old_target)
-        for name, path in _artifact_paths(selected).items():
+        for name, path in targets.items():
             prior = previous_bytes[name]
             if prior is None:
                 try:
@@ -839,7 +873,7 @@ def _install_selected(source: Path, pyproject: bytes, selected: InstallPaths, *,
 def _artifact_health(paths: InstallPaths, manifest: dict[str, object]) -> dict[str, str]:
     result: dict[str, str] = {}
     modes = _artifact_modes()
-    for name, path in _artifact_paths(paths).items():
+    for name, path in _managed_paths(paths, manifest).items():
         if not os.path.lexists(path):
             result[name] = "missing"
             continue
@@ -914,11 +948,12 @@ def _repair_selected(selected: InstallPaths) -> dict[str, object]:
     if any(value in {"modified", "unsafe"} for value in health.values()):
         raise InstallError("an installed artifact was modified; preserve and review it before repair")
     contents = _artifact_contents(selected)
-    for name in _artifact_paths(selected):
+    managed = _managed_paths(selected, manifest)
+    for name in managed:
         if _digest(contents[name]) != manifest["artifacts"][name]["sha256"]:
             raise InstallError("this manager version cannot safely rewrite the installed artifacts")
     _ensure_settings(selected)
-    for name, path in _artifact_paths(selected).items():
+    for name, path in managed.items():
         if health[name] == "missing":
             _atomic_write(path, contents[name], _artifact_modes()[name])
     if current is None:
@@ -965,7 +1000,7 @@ def _uninstall_selected(selected: InstallPaths) -> dict[str, object]:
     from . import hud_autostart
     hud_autostart.disable(selected)
     try:
-        for name, path in _artifact_paths(selected).items():
+        for name, path in _managed_paths(selected, manifest).items():
             if health[name] == "ready":
                 path.unlink()
         if os.path.lexists(selected.current):
@@ -1017,6 +1052,10 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _on_path(folder: Path) -> bool:
+    return any(entry and Path(entry) == folder for entry in os.environ.get("PATH", "").split(os.pathsep))
+
+
 def main(argv: list[str] | None = None) -> int:
     try:
         execution_boundary.require_effects_allowed()
@@ -1033,6 +1072,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"MEGALODON {result['version']} is installed for this user.")
             print("Open MEGALODON from your application menu, or run megalodon-hud.")
             print("Use ~/.local/bin/megalodon-manage status to check the installation.")
+            paths = install_paths()
+            managed = result.get("artifacts")
+            if not isinstance(managed, dict):
+                pass
+            elif COMMAND_ARTIFACT not in managed:
+                print(f"An existing {paths.command_launcher} was left unchanged; MEGALODON did not add its own megalodon command.")
+            elif not _on_path(paths.command_launcher.parent):
+                print(f"Terminal commands: {paths.command_launcher.parent} is not on PATH in this shell. "
+                      f"Sign out and back in, or run {paths.command_launcher} directly.")
             return 0
         if args.command == "status":
             code, result = status()

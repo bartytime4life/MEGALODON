@@ -102,7 +102,7 @@ def audit(paths: InstallPaths | None = None, *, home: Path | None = None) -> dic
     home = Path.home() if home is None else Path(home)
     artifacts = {name: _entry(getattr(selected, name)) for name in (
         'app', 'manifest', 'data', 'config', 'settings', 'hud_password',
-        'hud_launcher', 'manager_launcher', 'desktop_entry', 'icon',
+        'hud_launcher', 'manager_launcher', 'desktop_entry', 'icon', 'command_launcher',
     )}
     artifacts['hud_user_service'] = _entry(unit_path(selected))
     # `systemctl --user edit` overrides can replace ExecStart; never treat them as managed.

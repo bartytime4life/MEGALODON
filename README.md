@@ -170,8 +170,8 @@ per-user desktop app. To update an existing managed app, use the
 )
 ```
 
-Open **MEGALODON** from the application menu. To type `megalodon` commands from
-the guides, [add the command to your terminal](INSTALL.md#run-megalodon-commands-in-a-terminal).
+Open **MEGALODON** from the application menu. The install also adds a `megalodon`
+terminal command for the guides; [if your terminal can't find it](INSTALL.md#run-megalodon-commands-in-a-terminal).
 
 #### macOS Terminal
 
