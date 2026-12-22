@@ -25,13 +25,19 @@ The [December 22 manifest](visual-provenance-20261222.json) covers 32 PNG and GI
 
 These are browser captures of the HUD at source `82c7c3579faecbb430df25a0cf163880384da08a`. [capture_workspace.py](../../tools/capture_workspace.py) writes one day of synthetic metadata through the real detector and store, then opens the dashboard on loopback. It refuses writes and outside requests. Two replies are supplied because a real one would need a packet capture: the connection map, and the capture, background, timeline and summary fields of the operations status. **Packet capture running**, the traffic chart, the city names and the exit location are therefore invented. The captures show the interface. They do not show a working sensor, a real network or an installed desktop.
 
-Run the two commands below as an ordinary user, with the HUD running in a second terminal between them.
+Start in the checkout root as an ordinary user. The commands move into a new, empty home folder, because the default database path is relative and a checkout can hold a real store. The tool refuses to seed anywhere else.
 
 ```bash
-mkdir -m 700 /tmp/demo
-HOME=/tmp/demo python tools/capture_workspace.py seed
-HOME=/tmp/demo python -m megalodon hud --port 18797 --no-auto-companions  # second terminal
-HOME=/tmp/demo python tools/capture_workspace.py shoot /tmp/demo/out
+(
+  export PYTHONPATH="$PWD" HOME="$(mktemp -d)"
+  cd "$HOME" || exit
+  python "$PYTHONPATH/tools/capture_workspace.py" seed || exit
+  python -m megalodon hud --port 18797 --no-auto-companions & hud=$!
+  sleep 5
+  python "$PYTHONPATH/tools/capture_workspace.py" shoot "$HOME/out"
+  kill "$hud"
+  echo "Captures: $HOME/out"
+)
 ```
 
 Times and some values change with each run, so new captures have new digests. The committed files were recompressed without loss.

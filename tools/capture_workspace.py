@@ -1,10 +1,13 @@
 """Capture the current workspace pages for the public guides from synthetic records.
 
-Two steps, both run as an ordinary Linux user with a disposable HOME:
+Run every step as an ordinary Linux user, from inside a new, empty HOME. The
+default database path is relative to the working directory, so running from a
+checkout could open a real store. ``seed`` refuses to start anywhere else:
 
-    HOME=/tmp/demo python tools/capture_workspace.py seed
-    HOME=/tmp/demo python -m megalodon hud --port 18797 --no-auto-companions
-    HOME=/tmp/demo python tools/capture_workspace.py shoot OUTPUT
+    export PYTHONPATH=$PWD HOME=$(mktemp -d) && cd "$HOME"
+    python "$PYTHONPATH/tools/capture_workspace.py" seed
+    python -m megalodon hud --port 18797 --no-auto-companions
+    python "$PYTHONPATH/tools/capture_workspace.py" shoot OUTPUT
 
 ``seed`` writes one day of synthetic metadata through the real detector and
 managed store, then builds a report with the real report service. ``shoot``
@@ -21,6 +24,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import pwd
 import random
 import sys
 from urllib.parse import urlsplit
@@ -55,6 +59,11 @@ def private_home():
     home = Path(os.environ.get("HOME", ""))
     if os.geteuid() == 0 or not home.is_absolute():
         raise SystemExit("Run as an ordinary user with a disposable HOME.")
+    home = home.resolve()
+    if home == Path(pwd.getpwuid(os.geteuid()).pw_dir).resolve():
+        raise SystemExit("HOME is this account's real home. Use a new, disposable one.")
+    if Path.cwd().resolve() != home:
+        raise SystemExit("Change into the disposable HOME first: the default database path is relative.")
     return home
 
 
@@ -66,12 +75,12 @@ def seed():
     from megalodon.service import MegalodonService
 
     home = private_home()
-    if (home / ".local/share/megalodon").exists():
-        raise SystemExit("This HOME already holds a MEGALODON store. Use a new, disposable one.")
+    if any(home.iterdir()):
+        raise SystemExit("This HOME is not empty. Use a new, disposable one.")
     chance = random.Random(SEED)
     now = datetime.now(timezone.utc)
     start = now - timedelta(hours=23, minutes=30)
-    settings = Settings()
+    settings = Settings(db_path=home / "data/megalodon.db")
     evidence = EvidenceStorage(settings, home=home)
     evidence.apply(evidence.preview(dict(profile="home", retention_days=14, cap_bytes=20 * GIB))["preview_id"])
 
