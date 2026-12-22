@@ -290,8 +290,14 @@ select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009", "RUF021",
 "tests/test_release_inspection.py" = ["F401", "F811"]
 "tests/test_retained_history.py" = ["F401", "F811"]
 
+[tool.setuptools]
+# Wheel data is declared explicitly below. The sdist manifest also contains
+# source-only files and must not drive package discovery on Windows.
+include-package-data = false
+
 [tool.setuptools.packages.find]
 include = ["megalodon*"]
+namespaces = false
 
 [tool.setuptools.dynamic]
 version = {attr = "megalodon.__version__"}

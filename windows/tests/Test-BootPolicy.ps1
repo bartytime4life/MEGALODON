@@ -55,4 +55,18 @@ Assert-Containment '192.168.1.11' '8.8.4.4' 443 $true
 foreach ($port in 1..5) { Assert-Containment '192.168.1.10' '8.8.4.4' $port $true }
 Assert-Containment '192.168.1.10' '8.8.4.4' 9443 $false
 if ($script:rules.Count -ne 8) { throw 'Containment rule limit was not applied' }
+
+# Clock rollback must retire rules whose recorded expiry is more than a full
+# containment interval ahead. Mock commands keep the host firewall untouched.
+$epoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+$expired = [pscustomobject]@{Name="MEGALODON-Temporary-$($epoch-30)-$([guid]::NewGuid().ToString('N'))"}
+$valid = [pscustomobject]@{Name="MEGALODON-Temporary-$($epoch+300)-$([guid]::NewGuid().ToString('N'))"}
+$future = [pscustomobject]@{Name="MEGALODON-Temporary-$($epoch+3600)-$([guid]::NewGuid().ToString('N'))"}
+$script:rules = @($expired,$valid,$future)
+$script:removed = @()
+function Remove-NetFirewallRule { param($PolicyStore,$Name) $script:removed += $Name }
+Remove-ExpiredRules
+if ($script:removed.Count -ne 2 -or $script:removed -notcontains $expired.Name -or $script:removed -notcontains $future.Name) {
+    throw 'Clock rollback expiry did not retire exactly the expired and future-dated rules.'
+}
 Write-Host 'All synthetic eligibility and exclusion checks passed.'
