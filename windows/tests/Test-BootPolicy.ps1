@@ -31,4 +31,28 @@ Assert-Result $synthetic $fixture $homes @() $false
 foreach ($address in @('127.0.0.1','192.168.1.1','10.0.0.1','169.254.1.1','100.64.0.1','192.0.2.1','198.51.100.1','203.0.113.1','224.0.0.1','::1','8.8.8','8.8.8.8/32')) {
     if (Test-PublicIPv4 $address) { throw 'Nonpublic or nonliteral address accepted' }
 }
+# Replace the firewall commands so containment coverage is checked without real rules.
+$script:rules = @()
+function Get-ManagedRules { $script:rules }
+function Get-NetFirewallAddressFilter { process { $_.Addresses } }
+function Get-NetFirewallPortFilter { process { $_.Ports } }
+function New-NetFirewallRule {
+    param($Name, $LocalAddress, $RemoteAddress, $RemotePort, [Parameter(ValueFromRemainingArguments=$true)]$Rest)
+    $script:rules += [pscustomobject]@{ Name=$Name; Action='Block'; Enabled='True'; Direction='Outbound'
+        Addresses=[pscustomobject]@{ LocalAddress=$LocalAddress; RemoteAddress=$RemoteAddress }
+        Ports=[pscustomobject]@{ RemotePort=[string]$RemotePort } }
+}
+function Get-NetFirewallRule { param($PolicyStore, $Name) $script:rules | Where-Object Name -EQ $Name }
+function Remove-NetFirewallRule { throw 'Unexpected rule removal' }
+function Assert-Containment([string]$Local,[string]$Remote,[int]$Port,[bool]$expected) {
+    $added = $null -ne (Add-TemporaryContainment ([pscustomobject]@{ Local=$Local; Remote=$Remote; Port=$Port }))
+    if ($added -ne $expected) { throw "Unexpected containment decision for port $Port" }
+}
+Assert-Containment '192.168.1.10' '8.8.4.4' 443 $true
+Assert-Containment '192.168.1.10' '8.8.4.4' 443 $false
+Assert-Containment '192.168.1.10' '8.8.4.4' 8443 $true
+Assert-Containment '192.168.1.11' '8.8.4.4' 443 $true
+foreach ($port in 1..5) { Assert-Containment '192.168.1.10' '8.8.4.4' $port $true }
+Assert-Containment '192.168.1.10' '8.8.4.4' 9443 $false
+if ($script:rules.Count -ne 8) { throw 'Containment rule limit was not applied' }
 Write-Host 'All synthetic eligibility and exclusion checks passed.'

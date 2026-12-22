@@ -240,6 +240,7 @@ class Events:
 class Inspector:
     def __init__(self):
         self.process = self.job = self.folder = self.key = None
+        self.hosts = frozenset()
         self.events = Events()
         self.status = "Inspection off"
 
@@ -261,6 +262,7 @@ class Inspector:
                                             creationflags=subprocess.CREATE_NO_WINDOW)
             self.job = bind_job(self.process)
             self.key = key
+            self.hosts = frozenset(hosts)
             self.started = time.monotonic()
             self.status = "Starting inspection • approve Npcap if prompted"
         except Exception:
@@ -275,6 +277,16 @@ class Inspector:
             return
         if self.process.poll() is not None:
             self.stop("Engine exited • check Npcap access and rules")
+            return
+        try:
+            _, hosts = adapter_info(key)
+        except (OSError, ValueError):
+            self.stop("Adapter addresses unavailable • restart inspection")
+            return
+        # HOME_NET is fixed at start. An address that only goes away leaves the
+        # remaining ones covered, but a new one would be missed by the rules.
+        if not self.hosts.issuperset(hosts):
+            self.stop("Adapter addresses changed • restart inspection")
             return
         try:
             self.events.consume(self.folder / "sensor.json")

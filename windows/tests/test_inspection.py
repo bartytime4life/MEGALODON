@@ -8,8 +8,10 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from megalodon_windows import inspection
 from megalodon_windows.inspection import ENGINE, ROOT, Events, command, digest, inspection_rules, BOOT_ROOT
 from megalodon_windows.protection import Protection
 
@@ -54,6 +56,36 @@ class InspectionTests(unittest.TestCase):
         p.result(dict(mode=1, ready=False, readable=False, blocked=[]))
         self.assertIn("check prerequisites", p.status)
         self.assertEqual(p.rows[1][1], "Unknown")
+
+    def poll_with_addresses(self, result):
+        # A running sensor started with one address. No engine or adapter is used.
+        with tempfile.TemporaryDirectory(prefix="megalodon-fixture-") as temp:
+            sensor = inspection.Inspector()
+            process = sensor.process = mock.Mock()
+            process.poll.return_value = None
+            sensor.folder = Path(temp) / "session"
+            sensor.folder.mkdir()
+            sensor.key, sensor.started = 7, time.monotonic()
+            sensor.hosts = frozenset(["192.0.2.10", "2001:db8::1"])
+            with mock.patch.object(inspection, "adapter_info", side_effect=[result]):
+                sensor.poll(7)
+            return sensor, process
+
+    def test_new_adapter_address_stops_inspection(self):
+        for hosts in (["198.51.100.7"], ["192.0.2.10", "2001:db8::1", "2001:db8::2"]):
+            sensor, process = self.poll_with_addresses(("device", hosts))
+            self.assertIsNone(sensor.process)
+            process.terminate.assert_called_once()
+            self.assertIn("addresses changed", sensor.status)
+        sensor, _ = self.poll_with_addresses(OSError("Fixture"))
+        self.assertIsNone(sensor.process)
+        self.assertIn("addresses unavailable", sensor.status)
+
+    def test_known_adapter_addresses_keep_inspection_running(self):
+        for hosts in (["2001:db8::1", "192.0.2.10"], ["192.0.2.10"], []):
+            sensor, process = self.poll_with_addresses(("device", hosts))
+            self.assertIs(sensor.process, process)
+            process.terminate.assert_not_called()
 
     @unittest.skipUnless(INSTALLED, "requires validated installed rules")
     def test_rule_snapshot(self):

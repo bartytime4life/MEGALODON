@@ -58,8 +58,12 @@ function Add-TemporaryContainment($Candidate) {
     $active = @(Get-ManagedRules)
     if ($active.Count -ge 8) { return $null }
     foreach ($rule in $active) {
-        $filter = $rule | Get-NetFirewallAddressFilter
-        if ($filter.RemoteAddress -contains $Candidate.Remote) { return $null }
+        # Each rule covers one local address, remote address and remote port.
+        $addresses = $rule | Get-NetFirewallAddressFilter
+        $ports = $rule | Get-NetFirewallPortFilter
+        if ($addresses.RemoteAddress -contains $Candidate.Remote -and
+            $addresses.LocalAddress -contains $Candidate.Local -and
+            $ports.RemotePort -contains [string]$Candidate.Port) { return $null }
     }
     $expiry = [DateTimeOffset]::UtcNow.AddMinutes(10).ToUnixTimeSeconds()
     $name = "$prefix$expiry-$([guid]::NewGuid().ToString('N'))"

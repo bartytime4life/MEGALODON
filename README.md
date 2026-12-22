@@ -183,11 +183,7 @@ Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
 The separate [Windows monitoring candidate](windows/WINDOWS-MONITOR.md#one-installation-command)
 offers a single PowerShell setup command for the native desktop, explicit
 packet inspection, bounded containment, daily rule updates and boot monitoring.
-From a reviewed checkout containing that candidate, run in the repository root:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\Install-MEGALODON.ps1 -EnableProtection
-```
+Follow the linked guide from a reviewed checkout containing that candidate.
 
 The candidate is under review and the release gates remain open. The pinned command below
 starts the existing synthetic Windows core evaluation.
