@@ -1,0 +1,525 @@
+"""Native desktop view. All sampling runs on a single cancellable Tk timer."""
+import ctypes
+from datetime import datetime
+import math
+from pathlib import Path
+import sqlite3
+import sys
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+from .engine import Demo, INTERVAL, Live, Totals
+from .inspection import Inspector
+from .protection import Protection
+
+BG, PANEL, ROW, LINE = "#09131e", "#10202e", "#142837", "#264052"
+TEXT, SOFT, DIM = "#eff7fa", "#adc3d2", "#86a3b6"
+SEA, BLUE, GOLD, RED = "#57e6bd", "#71b9ff", "#ffca78", "#ff9288"
+TCP = (("Application", 167), ("PID", 63), ("Type", 67), ("Local endpoint", 181),
+       ("Remote endpoint", 200), ("State", 111), ("Scope", 124))
+COLUMNS = {
+    "Connections": TCP, "Listeners": TCP, "UDP": TCP,
+    "Protection": (("Time", 80), ("Action", 92), ("Source", 109), ("Policy or signature", 345),
+                   ("Source IP", 138), ("Destination IP", 140)),
+    "Review": (("Time", 90), ("Priority", 80), ("Observation", 227),
+               ("Application", 190), ("Endpoint", 265)),
+    "History": (("Local time", 220), ("Established TCP", 180), ("Listening TCP", 180), ("Bound UDP", 180)),
+    "Findings": (("Offset", 96), ("Priority", 95), ("MEGALODON rule", 240),
+                 ("Source", 220), ("Destination", 220)),
+    "Events": (("Offset", 92), ("Type", 76), ("Source", 220), ("Destination", 220),
+               ("Bytes", 110), ("Flags", 90)),
+}
+HINTS = {
+    "Protection": "Boot monitor and firewall status  /  Local alerts  /  Defender blocks in the last 24 hours.",
+    "Connections": "All adapters  /  TCP sockets, including local and closing connections. A snapshot cannot establish direction.",
+    "Listeners": "Local TCP binds  /  A listening socket does not establish that another device can reach it.",
+    "UDP": "Local UDP bindings  /  Windows lists the local endpoint and owner here. Remote peers are unknown.",
+    "Review": "This session  /  TCP listener changes and first observed apps after the baseline. Review signals are not proof of compromise.",
+    "History": "Optional local history  /  Counts every 30 seconds. Older than 24 hours is trimmed when saving. No app names or addresses.",
+    "Findings": "Synthetic findings only  /  These examples do not describe this PC. Choose Live to start reading Windows.",
+    "Events": "MEGALODON sample  /  Synthetic packet metadata in time order. No live network data is collected.",
+}
+
+
+def units(value):
+    if value is None:
+        return "—"
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if value < 1000 or unit == "TB":
+            return f"{value:,.0f} {unit}" if unit == "B" or value >= 100 else f"{value:.1f} {unit}"
+        value /= 1000
+
+
+def button(parent, title, command, color=PANEL):
+    return tk.Button(parent, text=title, command=command, bg=color, fg=TEXT,
+                     activebackground=LINE, activeforeground=TEXT, font=("Segoe UI", 10, "bold"),
+                     padx=15, pady=6, relief="flat", borderwidth=0, highlightthickness=0, cursor="hand2")
+
+
+def label(parent, title="", size=10, fg=TEXT, weight="normal", **kwargs):
+    return tk.Label(parent, text=title, font=("Segoe UI", size, weight),
+                    bg=parent["bg"], fg=fg, anchor="w", **kwargs)
+
+
+class Monitor:
+    def __init__(self, window, folder, *, live=False, factory=Live):
+        self.win, self.folder, self.factory = window, folder, factory
+        self.sensor, self.defender = Inspector(), Protection()
+        self.model = self.timer = self.db = None
+        self.paused = self.live = False
+        self.tab, self.sort, self.series = "", None, []
+        self.scale = max(1.0, window.winfo_fpixels("1i") / 96)
+        window.title("MEGALODON   /   Windows network monitor")
+        window.configure(bg=BG)
+        width = min(self.px(1160), window.winfo_screenwidth() - 50)
+        height = min(self.px(780), window.winfo_screenheight() - self.px(86))
+        window.geometry(f"{width}x{height}")
+        window.minsize(min(width, self.px(880)), min(height, self.px(580)))
+        window.protocol("WM_DELETE_WINDOW", self.close)
+        window.report_callback_exception = self.handle_error
+        self.style()
+        self.build()
+        self.switch(live)
+
+    def px(self, n):
+        return round(self.scale * n)
+
+    def style(self):
+        s = ttk.Style(self.win)
+        s.theme_use("clam")
+        s.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=TEXT,
+                    font=("Segoe UI", 10), rowheight=self.px(33), borderwidth=0, relief="flat")
+        s.map("Treeview", background=[("selected", "#245270")], foreground=[("selected", TEXT)])
+        s.configure("Treeview.Heading", font=("Segoe UI", 9, "bold"), padding=(7, 8),
+                    foreground=SOFT, background=LINE, borderwidth=0, relief="flat")
+        s.map("Treeview.Heading", background=[("active", "#365269")])
+        s.configure("TScrollbar", troughcolor=PANEL, background=LINE, arrowcolor=TEXT,
+                    bordercolor=BG, lightcolor=LINE, darkcolor=LINE, arrowsize=13)
+        s.configure("TCombobox", arrowcolor=SEA, bordercolor=LINE, padding=4)
+        s.map("TCombobox", fieldbackground=[("readonly", ROW)], foreground=[("readonly", TEXT)],
+              selectbackground=[("readonly", ROW)], selectforeground=[("readonly", TEXT)],
+              background=[("readonly", ROW)])
+
+    def build(self):
+        page = tk.Frame(self.win, bg=BG, padx=self.px(24), pady=self.px(16))
+        page.pack(fill="both", expand=True)
+        header = tk.Frame(page, bg=BG)
+        header.pack(fill="x")
+        logo = tk.Canvas(header, bg=BG, width=48, height=40, highlightthickness=0)
+        logo.pack(side="left", padx=(0, 8))
+        logo.create_polygon(3, 29, 13, 22, 20, 13, 22, 4, 30, 10, 37, 25, 43, 29,
+                            31, 27, 20, 30, 13, 27, fill=SEA)
+        logo.create_line(3, 35, 12, 32, 21, 35, 31, 32, 43, 35, fill=BLUE, width=2)
+        label(header, "MEGALODON", 17, TEXT, "bold").pack(side="left")
+        label(header, "  /  Windows monitor", 11, SOFT).pack(side="left")
+        self.live_btn = button(header, "Live", lambda: self.switch(True))
+        self.demo_btn = button(header, "Demo", lambda: self.switch(False))
+        self.live_btn.pack(side="right")
+        self.demo_btn.pack(side="right", padx=(0, 2))
+        self.pause_btn = button(header, "Pause", self.pause, ROW)
+        self.status = label(page, "", 10, GOLD, "bold")
+        self.status.pack(fill="x", pady=(9, 8))
+        self.stats = []
+        metrics = tk.Frame(page, bg=BG)
+        metrics.pack(fill="x")
+        for i in range(4):
+            metrics.columnconfigure(i, weight=1, uniform="card")
+            card = tk.Frame(metrics, bg=PANEL, padx=14, pady=7)
+            card.grid(row=0, column=i, sticky="nsew", padx=(0 if not i else 7, 0))
+            name = label(card, size=9, fg=SOFT, weight="bold")
+            value = label(card, size=18, weight="bold")
+            name.pack(fill="x")
+            value.pack(fill="x")
+            self.stats.append((name, value))
+        graph = tk.Frame(page, bg=PANEL, padx=12, pady=7)
+        graph.pack(fill="x", pady=(8, 10))
+        top = tk.Frame(graph, bg=PANEL)
+        top.pack(fill="x")
+        self.graph_title = label(top, size=10, weight="bold")
+        self.graph_title.pack(side="left")
+        self.adapter = ttk.Combobox(top, state="readonly", width=22, font=("Segoe UI", 9))
+        self.adapter.bind("<<ComboboxSelected>>", self.select_adapter)
+        self.legend = label(top, size=9, fg=SOFT)
+        self.legend.pack(side="right", padx=12)
+        self.chart = tk.Canvas(graph, bg=PANEL, height=self.px(98), highlightthickness=0)
+        self.chart.pack(fill="x", pady=(3, 0))
+        self.chart.bind("<Configure>", lambda _: self.draw())
+        self.security = tk.Frame(page, bg=BG)
+        self.packet_btn = button(self.security, "Inspect packets", self.toggle_inspection, LINE)
+        self.packet_btn.pack(side="left")
+        self.packet_status = label(self.security, size=9, fg=SOFT)
+        self.packet_status.pack(side="left", padx=9)
+        self.policy = label(self.security, size=9, weight="bold")
+        self.policy.pack(side="right")
+        self.toolbar = tk.Frame(page, bg=BG)
+        self.toolbar.pack(fill="x")
+        self.tabs = tk.Frame(self.toolbar, bg=BG)
+        self.tabs.pack(side="left")
+        self.query = tk.StringVar()
+        self.search = tk.Entry(self.toolbar, textvariable=self.query, bg=ROW, fg=TEXT, relief="flat",
+                               font=("Segoe UI", 10), width=18, insertbackground=SEA)
+        self.search.pack(side="right", ipady=5)
+        label(self.toolbar, "Filter ", 9, SOFT).pack(side="right")
+        self.query.trace_add("write", lambda *_: self.render_rows())
+        self.search.bind("<Escape>", lambda _: self.query.set(""))
+        self.win.bind("<Control-f>", lambda _: self.search.focus_set())
+        self.hint = label(page, size=9, fg=SOFT)
+        self.hint.pack(fill="x", pady=(6, 6))
+        footer = tk.Frame(page, bg=BG)
+        footer.pack(side="bottom", fill="x", pady=(8, 0))
+        self.total = label(footer, size=9, fg=DIM)
+        self.total.pack(side="left")
+        self.save = tk.BooleanVar(value=False)
+        self.keep = tk.Checkbutton(footer, variable=self.save, command=self.toggle_save, text="Save counts locally",
+                                   bg=BG, fg=SOFT, activebackground=BG, activeforeground=TEXT, selectcolor=PANEL,
+                                   cursor="hand2", font=("Segoe UI", 9))
+        self.mode_note = label(footer, size=9, fg=SOFT)
+        self.mode_note.pack(side="right")
+        panel = tk.Frame(page, bg=PANEL)
+        panel.pack(fill="both", expand=True)
+        panel.rowconfigure(0, weight=1)
+        panel.columnconfigure(0, weight=1)
+        self.table = ttk.Treeview(panel, show="headings", selectmode="browse")
+        sy = ttk.Scrollbar(panel, orient="vertical", command=self.table.yview)
+        sx = ttk.Scrollbar(panel, orient="horizontal", command=self.table.xview)
+        self.table.configure(yscrollcommand=sy.set, xscrollcommand=sx.set)
+        self.table.grid(row=0, column=0, sticky="nsew")
+        sy.grid(row=0, column=1, sticky="ns")
+        sx.grid(row=1, column=0, sticky="ew")
+        self.table.tag_configure("odd", background=ROW)
+        self.table.tag_configure("alert", foreground=GOLD)
+        self.table.tag_configure("high", foreground=RED)
+        self.table.bind("<Double-1>", self.inspect)
+        self.table.bind("<Return>", self.inspect)
+        self.buttons = {}
+
+    def cancel(self):
+        if self.timer is not None:
+            self.win.after_cancel(self.timer)
+            self.timer = None
+
+    def close(self):
+        self.cancel()
+        self.sensor.stop()
+        self.defender.close()
+        if self.db:
+            self.db.close()
+        self.win.destroy()
+
+    def handle_error(self, typ, value, tb):
+        self.cancel()
+        self.sensor.stop()
+        self.defender.close()
+        self.paused = True
+        self.pause_btn.config(text="Retry")
+        self.status.config(text=f"Stopped  /  {typ.__name__}  /  Last data may be stale. Retry or switch modes.", fg=RED)
+
+    def switch(self, live):
+        if self.model is not None and self.live == live and not self.paused:
+            return
+        self.cancel()
+        self.sensor.stop()
+        self.defender.close()
+        self.sensor, self.defender = Inspector(), Protection()
+        self.security.pack_forget()
+        self.adapter.config(state="readonly")
+        if self.db:
+            self.db.close()
+        self.db, self.model, self.tab = None, None, ""
+        self.save.set(False)
+        self.series = []
+        self.live, self.paused = live, False
+        self.query.set("")
+        self.table.delete(*self.table.get_children())
+        self.total.config(text="")
+        self.adapter.set("")
+        self.adapter.config(values=())
+        self.adapter.pack_forget()
+        self.keep.pack_forget()
+        self.pause_btn.pack_forget()
+        self.draw()
+        for title, value in self.stats:
+            title.config(text="")
+            value.config(text="—")
+        for widget in self.tabs.winfo_children():
+            widget.destroy()
+        self.buttons.clear()
+        self.live_btn.config(bg=SEA if live else ROW, fg=BG if live else SOFT)
+        self.demo_btn.config(bg=ROW if live else GOLD, fg=SOFT if live else BG)
+        self.win.title(f"MEGALODON   /   {'Live' if live else 'Demo'}   /   Windows monitor")
+        tabs = ("Connections", "Listeners", "UDP", "Review", "Protection", "History") if live else ("Findings", "Events")
+        for tab in tabs:
+            b = button(self.tabs, tab, lambda t=tab: self.show_tab(t))
+            b.configure(padx=7, pady=5)
+            b.pack(side="left", padx=(0, 2))
+            self.buttons[tab] = b
+        if live:
+            self.pause_btn.config(text="Pause")
+            self.pause_btn.pack(side="right", padx=12)
+            self.mode_note.config(text="  •  No packet recording")
+            self.security.pack(fill="x", before=self.toolbar, pady=(0, 5))
+            self.keep.pack(side="right")
+            self.graph_title.config(text="Adapter activity")
+            self.legend.config(text="2 s interval   /   Last 2 minutes")
+            self.adapter.pack(side="right")
+            self.status.config(text="Reading Windows counters…", fg=SEA)
+            self.model = self.factory()
+            self.show_tab(tabs[0])
+            self.tick()
+        else:
+            self.mode_note.config(text="Sample data only")
+            self.graph_title.config(text="Sample traffic by second")
+            self.legend.config(text="Synthetic timeline   /   Bytes per second")
+            self.status.config(text="DEMO    /    Synthetic data only. PC-wide Defender settings stay in effect.", fg=GOLD)
+            self.model = Demo()
+            self.series = self.model.series
+            self.cards([("SAMPLE EVENTS", len(self.model.events), TEXT),
+                        ("FINDINGS", len(self.model.findings), GOLD),
+                        ("HIGH OR CRITICAL", sum(r[1] in ("HIGH", "CRITICAL") for r in self.model.findings), RED),
+                        ("SAMPLE SIZE", units(sum(r[0] for r in self.series)), BLUE)])
+            self.draw()
+            self.show_tab(tabs[0])
+
+    def cards(self, values):
+        for (name, value), (title, data, color) in zip(self.stats, values):
+            name.config(text=title)
+            value.config(text=str(data) if data is not None else "—", fg=color)
+
+    def pause(self):
+        if self.paused:
+            if self.model is None:
+                self.switch(True)
+                return
+            self.model.last = None
+            self.paused = False
+            self.pause_btn.config(text="Pause")
+            self.tick()
+        else:
+            self.paused = True
+            self.cancel()
+            self.sensor.stop("Inspection off")
+            self.defender.close()
+            self.security_state()
+            self.pause_btn.config(text="Resume")
+            self.status.config(text="PAUSED    /    Inspection stopped. Resume, then restart inspection if needed.", fg=GOLD)
+
+    def security_state(self):
+        active = bool(self.sensor.process)
+        self.adapter.config(state="disabled" if active else "readonly")
+        self.packet_btn.config(text="Stop inspection" if active else "Inspect packets",
+                               state="disabled" if self.paused or self.model.chosen is None else "normal")
+        self.packet_status.config(text=self.sensor.status, fg=SEA if active else SOFT)
+        self.policy.config(text=self.defender.status, fg=SEA if self.defender.status == "Defender • Block" else GOLD)
+
+    def toggle_inspection(self):
+        if not self.live or self.paused or self.model is None:
+            return
+        if self.sensor.process:
+            self.sensor.stop()
+        elif self.model.chosen is not None:
+            try:
+                self.sensor.start(self.model.chosen)
+            except (OSError, ValueError, KeyError, IndexError, RuntimeError):
+                self.sensor.stop("Unavailable • check Npcap, Suricata and rules")
+        self.security_state()
+        self.show_tab("Protection")
+
+    def tick(self):
+        self.timer = None
+        if not self.live or self.paused:
+            return
+        m = self.model
+        snap = m.sample()
+        self.sensor.poll(m.chosen)
+        self.defender.poll()
+        self.security_state()
+        self.adapter.config(values=[a.name for a in snap.adapters])
+        self.adapter.set(m.previous[m.chosen].name if m.chosen is not None else "No active adapter")
+        notes = []
+        if snap.gaps:
+            notes.append("Unavailable " + ", ".join(snap.gaps))
+        if not snap.adapters:
+            notes.append("No adapter counters")
+        stamp = datetime.fromtimestamp(m.timestamp).strftime("%H:%M:%S")
+        self.status.config(text=f"{'PARTIAL' if notes else 'LIVE'}    /    {stamp}    /    " +
+                           (" · ".join(notes) if notes else "Windows endpoint snapshots. Brief connections can be missed."),
+                           fg=GOLD if notes else SEA)
+        if self.save.get() and self.db:
+            try:
+                self.db.record(m.timestamp, m.counts)
+            except sqlite3.Error:
+                self.storage_error()
+        self.buttons["Review"].config(text=f"Review ({len(m.review.items)})")
+        self.update_rates()
+        self.render_rows()
+        self.timer = self.win.after(1000 * INTERVAL, self.tick)
+
+    def select_adapter(self, _event):
+        idx = self.adapter.current()
+        if idx >= 0 and self.live:
+            self.model.chosen = self.model.snap.adapters[idx].key
+            self.update_rates()
+
+    def update_rates(self):
+        self.series = list(self.model.history.get(self.model.chosen, ()))
+        rx, tx = self.series[-1] if self.series else (None, None)
+        self.cards([("RECEIVE  /  SECOND", units(rx), SEA), ("SEND  /  SECOND", units(tx), BLUE),
+                    ("ESTABLISHED TCP", self.model.counts[0], TEXT), ("BOUND UDP", self.model.counts[2], TEXT)])
+        self.draw()
+
+    def draw(self):
+        c = self.chart
+        c.delete("all")
+        w, h = c.winfo_width(), c.winfo_height()
+        if w < 100:
+            return
+        left, bottom = self.px(78), h - self.px(10)
+        maximum = max([1] + [v for row in self.series for v in row if v is not None])
+        for y in (10, (bottom + 10) / 2, bottom):
+            c.create_line(left, y, w, y, fill=LINE)
+        c.create_text(1, 10, text=units(maximum) if self.series else "—", fill=DIM, anchor="w")
+        c.create_text(1, bottom, text="0 B", fill=DIM, anchor="w")
+        if self.live and not any(v is not None for pair in self.series for v in pair):
+            c.create_text((left+w)/2, h/2, text="Waiting for consecutive adapter readings", fill=SOFT)
+            return
+        if not self.live:
+            pitch = (w - left) / max(1, len(self.series))
+            for i, (v, _) in enumerate(self.series):
+                if v:
+                    x = left + i * pitch
+                    y = bottom - max(3, (bottom-10)*math.log1p(v)/math.log1p(maximum))
+                    c.create_rectangle(x, y, x + pitch * .78, bottom, fill=GOLD, outline="")
+            self.legend.config(text="Synthetic timeline   /   Bytes per second   /   Log scale")
+            return
+        for index, color in enumerate((SEA, BLUE)):
+            prev = None
+            for i, pair in enumerate(self.series):
+                val = pair[index]
+                if val is None:
+                    prev = None
+                    continue
+                x = w - 5 - (len(self.series)-1-i)*(w-left-5)/59
+                y = bottom - (bottom-10)*val/maximum
+                if prev:
+                    c.create_line(*prev, x, y, width=2, fill=color)
+                if i == len(self.series)-1:
+                    c.create_oval(x-3, y-3, x+3, y+3, fill=color, outline="")
+                prev = (x, y)
+
+    def toggle_save(self):
+        if self.save.get():
+            try:
+                self.db = Totals(self.folder / "counts.sqlite3")
+                if not self.paused:
+                    self.db.record(self.model.timestamp, self.model.counts)
+            except (OSError, ValueError, sqlite3.Error):
+                self.storage_error()
+        elif self.db:
+            self.db.close()
+            self.db = None
+        self.render_rows()
+
+    def storage_error(self):
+        if self.db:
+            self.db.close()
+        self.db = None
+        self.save.set(False)
+        messagebox.showerror("Counts", "Cannot use the local counts database. Saving is off.", parent=self.win)
+
+    def show_tab(self, tab):
+        self.tab, self.sort = tab, None
+        self.hint.config(text=HINTS[tab])
+        for name, btn in self.buttons.items():
+            btn.config(bg=LINE if tab == name else BG, fg=(SEA if self.live else GOLD) if tab == name else SOFT)
+        self.table.config(columns=[str(i) for i in range(len(COLUMNS[tab]))])
+        for i, (title, width) in enumerate(COLUMNS[tab]):
+            self.table.heading(str(i), text=title, anchor="w", command=lambda j=i: self.order(j))
+            self.table.column(str(i), width=self.px(width), minwidth=self.px(width * .8), anchor="w")
+        self.query.set("")
+        self.table.yview_moveto(0)
+        self.table.xview_moveto(0)
+
+    def order(self, index):
+        reverse = bool(self.sort and self.sort[0] == index and not self.sort[1])
+        self.sort = (index, reverse)
+        for i, (title, _) in enumerate(COLUMNS[self.tab]):
+            self.table.heading(str(i), text=title + ((" ▼" if reverse else " ▲") if index == i else ""))
+        self.render_rows()
+
+    def render_rows(self):
+        if not self.tab or self.model is None:
+            return
+        if not self.live:
+            rows = self.model.events if self.tab == "Events" else self.model.findings
+        elif not self.model.snap:
+            rows = []
+        elif self.tab == "Protection":
+            rows = self.defender.boot_rows + self.defender.rows[:1] + list(self.sensor.events.rows) + self.defender.rows[1:]
+        elif self.tab == "History":
+            rows = []
+            if self.db:
+                try:
+                    rows = [(datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M:%S"),
+                             *(n if n is not None else "—" for n in counts)) for t, *counts in self.db.rows()]
+                except (sqlite3.Error, ValueError, OSError, OverflowError, TypeError):
+                    self.storage_error()
+        else:
+            rows = self.model.rows(self.tab)
+        q = self.query.get().strip().casefold()
+        if q:
+            rows = [r for r in rows if q in " ".join(map(str, r)).casefold()]
+        if self.sort:
+            idx, reverse = self.sort
+            def key(row):
+                value = str(row[idx]).replace(",", "").removeprefix("+").removesuffix(" s")
+                try:
+                    return (0, float(value))
+                except ValueError:
+                    return (1, value.casefold())
+            rows = sorted(rows, key=key, reverse=reverse)
+        text = f"{min(len(rows),1000):,} of {len(rows):,} rows   /   Double-click for details"
+        if self.tab == "History" and not self.db:
+            text = "Enable Save counts locally to start or view history."
+        if self.tab == "Review" and not rows and not q:
+            text = "No review items observed yet."
+        self.total.config(text=text)
+        old = self.table.get_children()
+        selection = self.table.selection()
+        for i, row in enumerate(rows[:1000]):
+            tags = ["odd"] if i % 2 else []
+            if row[1] in ("CRITICAL", "HIGH"):
+                tags.append("high")
+            elif row[1] == "MEDIUM":
+                tags.append("alert")
+            if i < len(old):
+                if old[i] in selection and tuple(map(str, row)) != tuple(self.table.set(old[i]).values()):
+                    self.table.selection_remove(old[i])
+                self.table.item(old[i], values=row, tags=tags)
+            else:
+                self.table.insert("", "end", values=row, tags=tags)
+        self.table.delete(*old[len(rows):])
+
+    def inspect(self, _event):
+        selected = self.table.selection()
+        if selected:
+            detail = "\n".join(f"{name}    {self.table.set(selected[0], str(i))}"
+                               for i, (name, _) in enumerate(COLUMNS[self.tab]))
+            messagebox.showinfo(self.tab, detail, parent=self.win)
+
+
+def run(live, inspect=False):
+    ctypes.windll.user32.SetProcessDPIAware()
+    if ctypes.windll.shell32.IsUserAnAdmin():
+        raise RuntimeError("Start MEGALODON as a regular user")
+    root = tk.Tk()
+    folder = Path(sys.prefix).resolve().parent.parent / "windows"
+    if not folder.is_dir() or folder.is_junction() or folder.is_symlink():
+        raise RuntimeError("Windows monitor installation incomplete")
+    try:
+        root.iconbitmap(str(folder / "MEGALODON.ico"))
+    except tk.TclError:
+        pass
+    app = Monitor(root, folder, live=live)
+    if inspect:
+        root.after_idle(app.toggle_inspection)
+    root.mainloop()

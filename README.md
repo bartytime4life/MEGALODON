@@ -111,7 +111,7 @@ flowchart TD
 | Choose your platform | Start here |
 | --- | --- |
 | **Ubuntu / Linux desktop** | [Install the private desktop app](INSTALL.md#linux-reference-desktop) · [Open the HUD](docs/gui-quick-start.md) |
-| **Windows 11 x64** | [Guided core evaluation](docs/source-evaluation-setup.md) · [PowerShell instructions](INSTALL.md#windows-core-evaluation) |
+| **Windows 11 x64** | [Windows monitoring candidate and one-command setup](windows/WINDOWS-MONITOR.md) · [Guided core evaluation](docs/source-evaluation-setup.md) |
 | **macOS Intel or Apple Silicon** | [Local Finder app](docs/source-evaluation-setup.md#set-up-the-local-mac-app) · [Update the Mac app and tools](docs/updating.md#macos-core-evaluation) · [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) · [Mac apps by feature](docs/macos-install-readiness.md#which-apps-do-i-need) · [Prepare and check your Mac](docs/macos-install-readiness.md) |
 
 ### Install directly from GitHub
@@ -179,6 +179,18 @@ Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
 ```
 
 #### Windows PowerShell
+
+The separate [Windows monitoring candidate](windows/WINDOWS-MONITOR.md#one-installation-command)
+offers a single PowerShell setup command for the native desktop, explicit
+packet inspection, bounded containment, daily rule updates and boot monitoring.
+From a reviewed checkout containing that candidate, run in the repository root:
+
+```powershell
+powershell.exe -NoProfile -File .\windows\Install-MEGALODON.ps1 -EnableProtection
+```
+
+The candidate is under review and the release gates remain open. The pinned command below
+starts the existing synthetic Windows core evaluation.
 
 Use Windows 11 x64 with Git for Windows and `py -3.13`. Check the
 [Windows folder permissions](docs/platform-baseline.md#5-w1-windows-installation-and-evaluation)

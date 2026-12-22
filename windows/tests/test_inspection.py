@@ -1,0 +1,142 @@
+"""Installed MEGALODON inspection tests. Real adapter access requires --live."""
+import json
+from pathlib import Path
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from megalodon_windows.inspection import ENGINE, ROOT, Events, command, digest, inspection_rules, BOOT_ROOT
+from megalodon_windows.protection import Protection
+
+LIVE = "--live" in sys.argv
+INSTALLED = "--installed" in sys.argv or LIVE
+if LIVE:
+    sys.argv.remove("--live")
+if "--installed" in sys.argv:
+    sys.argv.remove("--installed")
+
+
+def packet(text):
+    """Ordinary UDP datagram in a disposable Ethernet PCAP. Never transmitted."""
+    udp = struct.pack("!HHHH", 51003, 32101, 8+len(text), 0) + text
+    header = struct.pack("!BBHHHBBH4s4s", 69, 0, len(udp)+20, 1, 0, 64, 17, 0,
+                         socket.inet_aton("192.0.2.10"), socket.inet_aton("198.51.100.3"))
+    val = sum(struct.unpack("!10H", header))
+    while val > 65535:
+        val = (val & 65535) + (val >> 16)
+    header = header[:10] + struct.pack("!H", val ^ 65535) + header[12:]
+    return bytes.fromhex("0200000000010200000000020800") + header + udp
+
+
+class InspectionTests(unittest.TestCase):
+    def test_alert_projection(self):
+        e = Events()
+        e.accept(dict(event_type="alert", timestamp="2026-12-22T01:22:30.000000+0000",
+                      src_ip="192.0.2.10", dest_ip="198.51.100.3", payload="OMITTED",
+                      alert=dict(signature="Fixture", signature_id=7)))
+        self.assertEqual(e.rows[0][1], "Alert")
+        self.assertNotIn("OMITTED", str(e.rows))
+        self.assertNotIn("Blocked", str(e.rows))
+
+    def test_policy_is_not_a_block_event(self):
+        p = Protection()
+        p.result(dict(mode=1, ready=True, readable=True, blocked=[]))
+        self.assertEqual(len(p.rows), 1)
+        self.assertEqual(p.rows[0][1], "Policy")
+        p.result(dict(mode=2, ready=True, readable=True, blocked=[1000]))
+        self.assertIn("Audit", p.status)
+        self.assertEqual(p.rows[1][1], "Blocked")
+        p.result(dict(mode=1, ready=False, readable=False, blocked=[]))
+        self.assertIn("check prerequisites", p.status)
+        self.assertEqual(p.rows[1][1], "Unknown")
+
+    @unittest.skipUnless(INSTALLED, "requires validated installed rules")
+    def test_rule_snapshot(self):
+        active = inspection_rules()
+        if active.is_relative_to(BOOT_ROOT):
+            meta = json.loads((BOOT_ROOT / "current.json").read_text())
+            self.assertEqual(meta["rulesHash"].lower(), digest(active))
+            expected = meta["ruleCount"]
+        else:
+            meta = json.loads((ROOT / "rules.json").read_text())
+            self.assertEqual(meta["sha256"], digest(active))
+            expected = meta["rules"]
+        with active.open("rb") as rules:
+            count = 0
+            for rule in rules:
+                self.assertTrue(rule.startswith(b"alert "))
+                count += 1
+        self.assertEqual(count, expected)
+
+    @unittest.skipUnless(INSTALLED, "requires installed Suricata")
+    def test_payload_marker_and_negative_control(self):
+        with tempfile.TemporaryDirectory(prefix="megalodon-fixture-") as temp:
+            folder = Path(temp)
+            capture = folder / "test.pcap"
+            with capture.open("wb") as fp:
+                fp.write(struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
+                for i, text in enumerate((b"control", b"MEGALODON-local-inspection-fixture")):
+                    frame = packet(text)
+                    fp.write(struct.pack("<IIII", 1760000000+i, 0, len(frame), len(frame)) + frame)
+            rules = folder / "test.rules"
+            rules.write_text('alert udp any any -> any 32101 (msg:"Local inspection check"; '
+                             'content:"MEGALODON-local-inspection-fixture"; sid:9000001; rev:1;)\n')
+            args = command(folder, rules, ["192.0.2.10"]) + ["-r", str(capture)]
+            result = subprocess.run(args, cwd=ENGINE.parent, capture_output=True, timeout=45,
+                                    creationflags=subprocess.CREATE_NO_WINDOW)
+            self.assertEqual(result.returncode, 0, result.stderr[:350])
+            out = folder / "sensor.json"
+            e = Events()
+            e.consume(out)
+            e.consume(out)
+            self.assertEqual(e.packets, 2)
+            self.assertEqual(e.alerts, 1)
+            self.assertEqual(e.rows[0][2], "SID 9000001")
+            self.assertNotIn(b"MEGALODON-local-inspection-fixture", out.read_bytes())
+            for line in out.read_bytes().splitlines():
+                rec = json.loads(line)
+                self.assertIn(rec["event_type"], ("alert", "stats"))
+                self.assertFalse(set(rec) & {"payload", "payload_printable", "packet", "http", "dns", "tls"})
+
+    @unittest.skipUnless(LIVE, "requires local Npcap approval")
+    def test_live_and_cleanup(self):
+        from megalodon_windows.ui import Monitor, tk
+        win = tk.Tk()
+        win.withdraw()
+        app = Monitor(win, ROOT.parent / "windows", live=True)
+        errors = []
+        win.report_callback_exception = lambda typ, val, tb: errors.append(typ.__name__)
+        try:
+            app.toggle_inspection()
+            sensor = app.sensor
+            proc, session = sensor.process, sensor.folder
+            self.assertIsNotNone(proc)
+            self.assertEqual(app.tab, "Protection")
+            deadline = time.monotonic()+70
+            while time.monotonic()<deadline and sensor.process and not errors:
+                win.update()
+                if sensor.events.packets and app.defender.rows:
+                    break
+                time.sleep(0.1)
+            self.assertFalse(errors)
+            print("Sensor:",sensor.status, "Defender mode:",app.defender.status,
+                  "Defender block events (24h, capped at 50):",sum(r[1]=="Blocked" for r in app.defender.rows))
+            self.assertTrue(sensor.events.packets)
+            self.assertTrue(app.defender.status.endswith("Block"))
+            self.assertGreaterEqual(len(app.table.get_children()),1)
+            app.switch(False)
+            self.assertIsNotNone(proc.poll())
+            self.assertFalse(session.exists())
+            self.assertIsNone(app.timer)
+            self.assertIsNone(app.sensor.process)
+        finally:
+            app.close()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

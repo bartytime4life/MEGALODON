@@ -1,0 +1,204 @@
+"""Run with MEGALODON's Python and -I -B. Native and GUI tests are opt-in."""
+from pathlib import Path
+import os
+import socket
+import struct
+import sys
+import tempfile
+import unittest
+
+if "--installed" in sys.argv:
+    sys.argv.remove("--installed")
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+NATIVE = "--native" in sys.argv
+GUI = "--gui" in sys.argv
+sys.argv[:] = [arg for arg in sys.argv if arg not in ("--gui", "--native")]
+from megalodon_windows.native import Adapter, Endpoint, Snapshot, WindowsSource, parse_table, TABLES
+from megalodon_windows.engine import Live, Demo, Review, Totals, scope
+
+
+def fixture(count=0, gaps=()):
+    rows = [Endpoint("TCPv4", "192.0.2.10", 49400, "198.51.100.5", 443, "Established", 50),
+            Endpoint("UDPv6", "::", 1234, "", 0, "Bound", 51)]
+    if count:
+        rows.append(Endpoint("TCPv4", "127.0.0.1", 5005, "", 0, "Listening", 50))
+    return Snapshot(rows, {50: "sample.exe"}, [
+        Adapter(1, "Ethernet", 500 + count * 300, 80 + 10 * count, True),
+        Adapter(2, "Test tunnel", 30000, 125, False)], gaps)
+
+
+class Simulated:
+    def __init__(self):
+        self.calls = 0
+
+    def sample(self):
+        snap = fixture(self.calls)
+        self.calls += 1
+        return snap
+
+
+class EngineTests(unittest.TestCase):
+    def test_decode_tables(self):
+        v4, v6 = socket.inet_aton("192.0.2.4"), socket.inet_pton(socket.AF_INET6, "fe80::1")
+        port, zone = b"\x01\xbb", b"\x00\x00\x00\x03"
+        cases = [("TCPv4", (5, v4, port, v4, port, 123)), ("TCPv6", (v6, zone, port, v6, zone, port, 5, 123)),
+                 ("UDPv4", (v4, port, 123)), ("UDPv6", (v6, zone, port, 123))]
+        for kind, fields in cases:
+            buf = struct.pack("<I", 1) + TABLES[kind][2].pack(*fields)
+            item, = parse_table(kind, buf)
+            self.assertEqual((item.pid, item.port), (123, 443))
+            self.assertEqual(item.host, "fe80::1%3" if kind.endswith("6") else "192.0.2.4")
+            self.assertEqual(item.peer_port, 443 if kind.startswith("TCP") else 0)
+            with self.assertRaises(ValueError):
+                parse_table(kind, buf[:-1])
+        self.assertEqual(scope("::ffff:127.0.0.1"), "Loopback")
+
+    def test_demo_uses_project(self):
+        d = Demo()
+        self.assertEqual((len(d.events), len(d.findings)), (149, 6))
+        self.assertIn("BEACONING", {f[2] for f in d.findings})
+
+    def test_rates_and_gaps(self):
+        source = Simulated()
+        m = Live(source)
+        for now, value in [(10, (None, None)), (12, (150, 5)), (40, (None, None))]:
+            m.sample(lambda: now)
+            self.assertEqual(m.history[1][-1], value)
+            self.assertEqual(m.chosen, 1)
+        self.assertEqual(m.counts, (1, 1, 1))
+        self.assertEqual(len(m.rows("Review")), 1)
+        source.calls = 0
+        m.sample(lambda: 42)
+        self.assertEqual(m.history[1][-1], (None, None))
+        source.sample = lambda: fixture(0, ("TCPv4","UDPv6"))
+        m.sample(lambda: 44)
+        self.assertEqual(m.counts, (None, None, None))
+        self.assertIsNone(m.review.previous)
+
+    def test_listener_rules(self):
+        r = Review()
+        r.update(fixture(), "a")
+        r.update(fixture(1), "b")
+        wide = fixture(1)
+        wide.endpoints[-1] = Endpoint("TCPv6", "::", 5005, "", 0, "Listening", 50)
+        r.update(wide, "c")
+        self.assertEqual([i[2] for i in r.items], ["Wider bind", "New TCP listener"])
+        wide.programs[50] = "other.exe"
+        r.update(wide, "d")
+        self.assertIn("Listener app changed", [i[2] for i in r.items])
+        r.update(fixture(0, ("TCPv6",)), "e")
+        n = len(r.items)
+        r.update(fixture(1), "f")
+        self.assertEqual(len(r.items), n)
+
+    def test_totals_only_and_expiry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = Totals(Path(directory) / "counts.sqlite3")
+            try:
+                db.record(0, (1, 2, 3))
+                db.record(1, (4, 5, 6))
+                self.assertEqual(db.rows(), [(0, 1, 2, 3)])
+                db.record(86401, (None, None, 5))
+                self.assertEqual(db.rows(), [(86401, None, None, 5)])
+            finally:
+                db.close()
+
+    @unittest.skipUnless(NATIVE, "native host observation disabled")
+    def test_native(self):
+        # A controlled, local-only pair validates both ports and ownership.
+        source = WindowsSource()
+        with socket.socket() as listener, socket.socket(type=socket.SOCK_DGRAM) as udp:
+            udp.bind(("127.0.0.1", 0))
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(1)
+            with socket.create_connection(listener.getsockname(), timeout=2) as client:
+                conn, _ = listener.accept()
+                with conn:
+                    snap = source.sample()
+                    self.assertFalse(snap.gaps)
+                    own = {(e.port, e.state, e.peer_port) for e in snap.endpoints if e.pid == os.getpid()}
+                    port = listener.getsockname()[1]
+                    self.assertTrue((port, "Listening", 0) in own)
+                    self.assertTrue((client.getsockname()[1], "Established", port) in own)
+                    self.assertTrue((udp.getsockname()[1], "Bound", 0) in own)
+                    self.assertTrue(snap.programs.get(os.getpid()))
+                    self.assertTrue(len(snap.adapters) > 0)
+                    print("Windows native loopback checks passed. Adapter count", len(snap.adapters))
+
+    @unittest.skipUnless(GUI, "UI checks disabled")
+    def test_ui(self):
+        from megalodon_windows.ui import Monitor, tk
+        with tempfile.TemporaryDirectory() as directory:
+            win = tk.Tk()
+            win.withdraw()
+            errors = []
+            source = Simulated()
+            app = Monitor(win, Path(directory), factory=lambda: Live(source))
+            win.report_callback_exception = lambda typ, val, tb: errors.append(typ.__name__)
+            try:
+                self.assertEqual(source.calls, 0)
+                self.assertEqual(len(app.table.get_children()), 6)
+                app.live_btn.invoke()
+                self.assertEqual(source.calls, 1)
+                self.assertTrue(app.timer)
+                app.pause_btn.invoke()
+                self.assertIsNone(app.timer)
+                app.tick()
+                self.assertEqual(source.calls, 1)
+                app.pause_btn.invoke()
+                self.assertEqual(source.calls, 2)
+                app.adapter.current(1)
+                app.select_adapter(None)
+                self.assertEqual(app.model.chosen, 2)
+                app.keep.invoke()
+                for tab in app.buttons:
+                    app.show_tab(tab)
+                    app.order(0)
+                    app.query.set("absent")
+                    self.assertFalse(app.table.get_children())
+                    app.query.set("")
+                self.assertEqual(len(app.table.get_children()), 1)
+                app.demo_btn.invoke()
+                self.assertIsNone(app.timer)
+                self.assertIsNone(app.db)
+                self.assertEqual(len(app.table.get_children()), 6)
+                self.assertEqual(source.calls, 2)
+                self.assertFalse(errors, errors)
+            finally:
+                app.close()
+
+    @unittest.skipUnless(GUI and NATIVE, "desktop and host observation disabled")
+    def test_live_switch(self):
+        from megalodon_windows.ui import Monitor, tk
+        with tempfile.TemporaryDirectory() as directory:
+            win = tk.Tk()
+            win.withdraw()
+            app = Monitor(win, Path(directory))
+            errors = []
+            win.report_callback_exception = lambda typ, val, tb: errors.append(typ.__name__)
+            try:
+                app.live_btn.invoke()
+                win.after(2600, win.quit)
+                win.mainloop()
+                self.assertFalse(errors)
+                self.assertTrue(isinstance(app.model, Live))
+                self.assertFalse(app.model.snap.gaps)
+                self.assertTrue(len(app.series) >= 2 and all(x is not None for x in app.series[-1]))
+                self.assertTrue(app.model.snap.programs)
+                for tab in ("Connections", "UDP", "Listeners", "Review"):
+                    app.show_tab(tab)
+                    self.assertEqual(len(app.table.get_children()), min(len(app.model.rows(tab)), 1000))
+                app.demo_btn.invoke()
+                self.assertIsNone(app.timer)
+                self.assertIsInstance(app.model, Demo)
+                self.assertEqual(app.adapter.get(), "")
+                self.assertEqual(len(app.table.get_children()), 6)
+                self.assertFalse(errors)
+                self.assertEqual(list(Path(directory).iterdir()), [])
+            finally:
+                app.close()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
