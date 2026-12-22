@@ -117,7 +117,7 @@ if ($EnableProtection) {
     Write-Host 'Approve Windows administrator consent. Review Npcap license and installation options if shown.'
     $ps = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $adminScript = Join-Path $PSScriptRoot 'Install-Protection.ps1'
-    $args = '-NoProfile -File "{0}" -OperatorSid "{1}" -Downloads "{2}"' -f $adminScript,$identity.User.Value,$downloads
+    $args = '-NoProfile -ExecutionPolicy RemoteSigned -File "{0}" -OperatorSid "{1}" -Downloads "{2}"' -f $adminScript,$identity.User.Value,$downloads
     $admin = Start-Process -FilePath $ps -Verb RunAs -ArgumentList $args -Wait -PassThru
     if ($admin.ExitCode -ne 0) { throw 'Protection setup did not complete. Review the administrator setup message.' }
 }

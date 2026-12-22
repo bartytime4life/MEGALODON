@@ -186,7 +186,7 @@ packet inspection, bounded containment, daily rule updates and boot monitoring.
 From a reviewed checkout containing that candidate, run in the repository root:
 
 ```powershell
-powershell.exe -NoProfile -File .\windows\Install-MEGALODON.ps1 -EnableProtection
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\Install-MEGALODON.ps1 -EnableProtection
 ```
 
 The candidate is under review and the release gates remain open. The pinned command below

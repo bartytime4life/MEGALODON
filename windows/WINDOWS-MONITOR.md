@@ -12,7 +12,7 @@ From a complete reviewed checkout or extracted GitHub source archive, open
 ordinary 64-bit Windows PowerShell in the repository root and run:
 
 ```powershell
-powershell.exe -NoProfile -File .\windows\Install-MEGALODON.ps1 -EnableProtection
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\Install-MEGALODON.ps1 -EnableProtection
 ```
 
 The installer uses the signed, hash-pinned standalone CPython 3.14.11 x64
@@ -21,6 +21,8 @@ runtime without requiring WinGet or changing the existing Python 3.13 core
 evaluation. It creates a private environment, installs the current checked-out MEGALODON core,
 checks the dependencies and sample monitor, and creates Start menu shortcuts.
 No Git installation is needed when using an extracted source archive.
+RemoteSigned applies to the reviewed local installer processes only. Windows
+policy and signature requirements still govern scripts obtained from the Internet.
 
 **EnableProtection** explicitly requests the signed, hash-pinned Suricata 8.0.9
 and Npcap 1.90 installers, a boot monitoring task, daily ET Open updates,
@@ -95,7 +97,7 @@ stale. Inspection and independent Defender protection remain available.
 From administrator PowerShell in the repository root:
 
 ```powershell
-powershell.exe -NoProfile -File .\windows\Stop-Protection.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\Stop-Protection.ps1
 ```
 
 This disables only the three MEGALODON tasks and removes the product's own
@@ -106,13 +108,13 @@ environments and data while preparing a fresh candidate installation.
 
 ## Validation and limitations
 
-The source tests are designed to run with CPython 3.13 on Windows using the
+The native monitor source tests are designed to run with CPython 3.14 on Windows using the
 project's installed test environment:
 
 ```powershell
 python -I -B .\windows\tests\test_monitor.py
 python -I -B .\windows\tests\test_inspection.py
-powershell.exe -NoProfile -File .\windows\tests\Test-BootPolicy.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\tests\Test-BootPolicy.ps1
 ```
 
 The default tests use synthetic observations. The inspection suite's
