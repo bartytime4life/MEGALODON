@@ -61,7 +61,10 @@ update status.
 
 In **Live → Protection**, a row marked **×N** groups the same signature ID
 among the latest 20 boot alerts. The time is the newest retained match.
-Double-click or press Enter to open a snapshot of the group. Read the chart
+Double-click or press Enter to open a snapshot of the group.
+The log takes keyboard focus. Use Page Up and Page Down to scroll,
+Home or End to jump to the newest or oldest entry, and Escape to
+return to the alert table. Read the chart
 from oldest to newest. Each bar counts matches in one tenth of the displayed
 span. Matches within one recorded second share one bar. Scroll for individual
 local times, UTC offsets and severities. A full window can omit earlier matches.

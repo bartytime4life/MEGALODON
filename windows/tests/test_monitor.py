@@ -123,16 +123,28 @@ class BootAlertTests(unittest.TestCase):
         from megalodon_windows import ui
         from megalodon_windows.protection import Protection
 
-        root = ui.tk.Tk()
-        self.addCleanup(root.destroy)
-        root.geometry("1x1+0+0")
+        for dpi in (96, 144):
+            with self.subTest(dpi=dpi):
+                root = ui.tk.Tk()
+                try:
+                    self.check_alert_scale(root, ui, Protection, dpi)
+                finally:
+                    root.destroy()
+
+    def check_alert_scale(self, root, ui, Protection, dpi):
+        root.tk.call("tk", "scaling", dpi / 72)
+        root.geometry("260x100+0+0")
         errors = []
         root.report_callback_exception = lambda typ, val, tb: errors.append(typ.__name__)
         monitor = ui.Monitor.__new__(ui.Monitor)
-        monitor.win, monitor.px, monitor.tab = root, int, "Protection"
+        monitor.win, monitor.scale, monitor.tab = root, dpi / 96, "Protection"
         monitor.model = mock.Mock(snap=fixture())
         monitor.defender = Protection()
         monitor.table = ui.ttk.Treeview(root, columns=[str(i) for i in range(6)])
+        monitor.table.pack()
+        root.update()
+        monitor.table.focus_set()
+        root.update()
         events = tuple((1800000000 + 160 * i, 2) for i in range(20))
         row = ("10:00:00", "×20", "Boot Suricata", "SID 2001219 · Potential SSH scan · sev 2", "—", "—")
         monitor.defender.alert_details[row] = (2001219, events)
@@ -150,9 +162,21 @@ class BootAlertTests(unittest.TestCase):
         self.assertEqual(str(log["state"]), "disabled")
         self.assertEqual(log.get("1.0", "end").count("Severity 2"), 20)
         self.assertLess(log.yview()[1], 1.0)
-        log.yview_moveto(1.0)
+        self.assertEqual(window.focus_lastfor(), log)
+        self.assertGreaterEqual(chart.winfo_width(), monitor.px(500))
+        for widget in widgets:
+            if isinstance(widget, ui.tk.Label):
+                self.assertLessEqual(widget.winfo_reqwidth(), widget.winfo_width())
+        self.assertEqual(log.xview(), (0.0, 1.0))
+        log.focus_force()
         root.update()
-        self.assertGreater(log.yview()[0], 0.0)
+        for key in ("Next", "Prior", "End", "Home"):
+            log.event_generate(f"<KeyPress-{key}>")
+            root.update()
+            if key in ("Next", "End"):
+                self.assertGreater(log.yview()[0], 0.0)
+            else:
+                self.assertEqual(log.yview()[0], 0.0)
 
         def check_chart():
             self.assertFalse(errors)
@@ -166,6 +190,17 @@ class BootAlertTests(unittest.TestCase):
         root.update()
         self.assertGreater(chart.winfo_width(), before)
         check_chart()
+        for item in chart.find_all():
+            if chart.type(item) == "text":
+                left, top, right, bottom = chart.bbox(item)
+                self.assertGreaterEqual(min(left, top), 0)
+                self.assertLessEqual(right, chart.winfo_width())
+                self.assertLessEqual(bottom, chart.winfo_height())
+        log.event_generate("<KeyPress-Escape>")
+        root.update()
+        self.assertFalse(window.winfo_exists())
+        self.assertEqual(root.focus_lastfor(), monitor.table)
+        self.assertFalse(errors)
 
 
 class EngineTests(unittest.TestCase):
