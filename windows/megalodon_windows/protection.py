@@ -119,6 +119,49 @@ class RuleUpdate:
             self.succeeded = True
 
 
+def recent_groups(items, updated):
+    """Group only bounded boot receipts. Keep no network identifiers."""
+    if not isinstance(items, list) or len(items) > 20:
+        raise ValueError("Invalid recent alert window")
+    groups = {}
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError("Invalid alert")
+        sid, stamp, level = (item.get(key) for key in ("sid", "time", "severity"))
+        if (type(sid) is not int or not 1 <= sid <= 4294967295
+                or type(stamp) is not int or not 0 < stamp <= updated
+                or type(level) is not int or not 0 <= level <= 255):
+            raise ValueError("Invalid alert fields")
+        groups.setdefault(sid, []).append((stamp, level))
+    return {sid: tuple(sorted(events)) for sid, events in groups.items()}
+
+
+def alert_title(sid):
+    return f"SID {sid}" + (" · Potential SSH scan" if sid == 2001219 else "")
+
+
+def listener_context(snapshot):
+    if snapshot is None:
+        return "TCP 22 · snapshot unavailable"
+    if any(row.state == "Listening" and row.port == 22 and row.proto in ("TCPv4", "TCPv6")
+           for row in snapshot.endpoints):
+        return "TCP 22 · listener observed"
+    if any(gap.startswith("TCP") for gap in snapshot.gaps):
+        return "TCP 22 · incomplete snapshot"
+    return "TCP 22 · no listener observed"
+
+
+def recurrence(events):
+    """Ten equal time bins across the retained group, oldest first."""
+    first, last = events[0][0], events[-1][0]
+    if first == last:
+        return (len(events),)
+    counts = [0] * 10
+    for stamp, _ in events:
+        counts[min(9, (stamp - first) * 10 // (last - first))] += 1
+    return tuple(counts)
+
+
 class Protection:
     def __init__(self):
         self.process = None
@@ -126,9 +169,11 @@ class Protection:
         self.status = "Defender • checking"
         self.rows = []
         self.boot_rows = []
+        self.alert_details = {}
 
     def read_boot(self):
         self.boot_rows = []
+        self.alert_details = {}
         try:
             update = read_update()
             if update:
@@ -145,6 +190,8 @@ class Protection:
             if BOOT_STATUS.stat().st_size > 65536:
                 return
             state = json.loads(BOOT_STATUS.read_text(encoding="utf-8"))
+            if not isinstance(state, dict):
+                return
             updated = int(state["timestamp"])
             stamp = datetime.fromtimestamp(updated).strftime("%H:%M:%S")
             age = time.time() - updated
@@ -160,10 +207,20 @@ class Protection:
                 self.boot_rows.append((when, "Rule applied", "Windows Firewall",
                     f"Temporary outbound rule · SID {int(item['sid'])}",
                     "—", f"{item['address']}:{int(item['port'])}"))
-            for item in state.get("recent_alerts", [])[:20]:
-                when = datetime.fromtimestamp(int(item["time"])).strftime("%H:%M:%S")
-                self.boot_rows.append((when, "Alert", "Boot Suricata",
-                    f"SID {int(item['sid'])} · severity {int(item['severity'])}", "—", "—"))
+            try:
+                groups = recent_groups(state.get("recent_alerts", []), updated)
+            except ValueError:
+                self.boot_rows.append((stamp, "Unknown", "Boot Suricata",
+                                       "Recent alert data invalid", "—", "—"))
+                return
+            for sid, events in sorted(groups.items(), key=lambda pair: pair[1][-1][0], reverse=True):
+                when = datetime.fromtimestamp(events[-1][0]).strftime("%H:%M:%S")
+                levels = {level for _, level in events}
+                level = str(events[-1][1]) if len(levels) == 1 else "mixed"
+                row = (when, f"×{len(events)}", "Boot Suricata",
+                       f"{alert_title(sid)} · sev {level}", "—", "—")
+                self.boot_rows.append(row)
+                self.alert_details[row] = (sid, events)
         except (OSError, ValueError, TypeError, KeyError, OverflowError):
             pass
 
