@@ -2662,11 +2662,11 @@ def test_repeated_invalid_analyzer_rows_refuse_without_mutation(monkeypatch):
     original = deepcopy((flow, alert))
     with no_effects(monkeypatch) as attempts:
         for _ in range(2):
-            with pytest.raises(tshark.OfflineError, match="^AMBIGUOUS_FIELD_ROW$"):
+            with pytest.raises(tshark.OfflineError, match=r"^AMBIGUOUS_FIELD_ROW$"):
                 tshark.parse_fields(packet)
-            with pytest.raises(zeek.OfflineError, match="^ZEEK_SCHEMA_MISMATCH$"):
+            with pytest.raises(zeek.OfflineError, match=r"^ZEEK_SCHEMA_MISMATCH$"):
                 zeek.parse_flow(flow)
-            with pytest.raises(suricata_eve.RawEveError, match="^SURICATA_RAW_EVE_V1:MIXED_EVENT_TYPE$"):
+            with pytest.raises(suricata_eve.RawEveError, match=r"^SURICATA_RAW_EVE_V1:MIXED_EVENT_TYPE$"):
                 suricata_eve._normalize_raw(alert, source_identity={}, source_record_index=1)
     assert not attempts
     assert (flow, alert) == original
