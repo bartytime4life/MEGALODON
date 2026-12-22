@@ -585,7 +585,7 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
         # Each finding once: one the check also found reads the same without the watch's own stamps.
         known = {results.identity(f): f for f in findings}
         kept = [f for f in seen.get('findings', []) if isinstance(f, dict)]
-        for f, at in zip(kept, seen.get('times') or [None] * len(kept)):
+        for f, at in zip(kept, seen.get('times') or [None] * len(kept), strict=True):
             same = known.get(results.identity(f))
             if same is None:
                 findings.append(f)
