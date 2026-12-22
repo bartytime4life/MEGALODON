@@ -163,6 +163,17 @@ def count_tests(report: Path) -> dict:
     return {**counts, **({"failing": sorted(set(failing))[:50]} if failing else {})}
 
 
+def failure_details(report: Path) -> list[str]:
+    """Each failing test with the end of its failure text. It can hold paths, so it is only for a hosted rehearsal's
+    log and never goes in a receipt."""
+    try:
+        cases = list(ElementTree.parse(report).iter("testcase"))
+    except (OSError, ElementTree.ParseError):
+        return ["the test run left no readable report"]
+    return [f"{case.get('name', '')}\n{(child.text or '')[-3000:]}"
+            for case in cases for child in case if child.tag in ("failure", "error")]
+
+
 def selected_tests(matrix: dict) -> dict[str, list[str]]:
     if matrix.get("schema") != "windows-core-acceptance-v1":
         raise ValueError("the acceptance contract is not the version this tool reads")
@@ -370,7 +381,7 @@ def sample_checks(python: str, work: Path, source: Path) -> list[dict]:
     return results
 
 
-def selected_test_checks(python: str, source: Path, workspace: Path, matrix: dict) -> list[dict]:
+def selected_test_checks(python: str, source: Path, workspace: Path, matrix: dict, explain=None) -> list[dict]:
     results = []
     for feature, tests in selected_tests(matrix).items():
         report = workspace / f"{feature}.xml"
@@ -382,12 +393,15 @@ def selected_test_checks(python: str, source: Path, workspace: Path, matrix: dic
         except (OSError, ElementTree.ParseError):
             counts = {}
         passed = completed is not None and completed.returncode == 0 and counts.get("passed", 0) > 0
+        if explain and not passed:
+            for detail in failure_details(report):
+                explain(detail)
         results.append({"case": f"tests-{feature}", **counts,
                         "status": "timeout" if completed is None else "passed" if passed else "failed"})
     return results
 
 
-def run_checks(source: Path, workspace: Path, matrix: dict, say=lambda text: None) -> list[dict]:
+def run_checks(source: Path, workspace: Path, matrix: dict, say=lambda text: None, explain=None) -> list[dict]:
     environment = workspace / "venv"
     python = str(environment / "Scripts" / "python.exe")
     pip = [python, "-I", "-m", "pip"]
@@ -415,7 +429,7 @@ def run_checks(source: Path, workspace: Path, matrix: dict, say=lambda text: Non
         results += dashboard_checks(python, work, workspace)
     results += refusal_checks(matrix, _json(_run([python, "-I", "-c", REFUSALS], work, 120)))
     say("running the selected tests; this is the longest part")
-    return results + selected_test_checks(python, source, workspace, matrix)
+    return results + selected_test_checks(python, source, workspace, matrix, explain)
 
 
 def _git(*args: str) -> str:
@@ -494,7 +508,8 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("the temporary folder is not on a local NTFS drive")
             source = export_commit(workspace, commit)
             matrix = json.loads((source / MATRIX).read_text(encoding="utf-8"))
-            results = run_checks(source, workspace, matrix, lambda text: print(f">> {text}", file=sys.stderr))
+            results = run_checks(source, workspace, matrix, lambda text: print(f">> {text}", file=sys.stderr),
+                                 (lambda text: print(text, file=sys.stderr)) if args.hosted_rehearsal else None)
         receipt = {
             "schema": SCHEMA, "commit": commit, "tree": _git("rev-parse", "--verify", "HEAD^{tree}"),
             "kind": "hosted rehearsal, not an owned PC" if args.hosted_rehearsal else "owned PC",

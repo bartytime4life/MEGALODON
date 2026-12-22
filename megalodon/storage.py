@@ -1941,7 +1941,13 @@ class Store:
             return
         try:
             if self._directory_descriptor is None:
-                self.path.unlink()
+                # Windows refuses to delete a file this process still holds open, so close it first and delete
+                # only what still has its identity.
+                created = os.fstat(self._database_descriptor)
+                os.close(self._database_descriptor)
+                self._database_descriptor = None
+                if os.path.samestat(self.path.stat(follow_symlinks=False), created):
+                    self.path.unlink()
             else:
                 os.unlink(self.path.name, dir_fd=self._directory_descriptor)
         except OSError:

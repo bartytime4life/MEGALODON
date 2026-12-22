@@ -1,5 +1,6 @@
 """Portable parts of the owned-Windows receipt tool; the native run is in windows-synthetic-core.yml."""
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -47,6 +48,21 @@ def test_counts_name_failing_tests_but_not_their_text(tmp_path):
         encoding="utf-8")
     found = receipt.count_tests(report)
     assert found == {"passed": 1, "failed": 1, "skipped": 1, "failing": ["tests.test_a::bad"]}
+
+
+def test_failure_text_is_shown_only_when_asked_and_never_in_the_results(tmp_path, monkeypatch):
+    def failing(command, *_args):
+        name = next(part for part in command if part.startswith("--junitxml=")).partition("=")[2]
+        Path(name).write_text('<testsuite><testcase classname="t" name="bad"><failure>C:\\Users\\ann broke</failure>'
+                              "</testcase></testsuite>", encoding="utf-8")
+        return subprocess.CompletedProcess(command, 1)
+
+    monkeypatch.setattr(receipt, "_run", failing)
+    shown = []
+    quiet = receipt.selected_test_checks("python", tmp_path, tmp_path, MATRIX)
+    assert receipt.selected_test_checks("python", tmp_path, tmp_path, MATRIX, shown.append) == quiet
+    assert len(shown) == len(quiet) and all("ann broke" in text for text in shown)
+    assert "ann" not in str(quiet) and {row["status"] for row in quiet} == {"failed"}
 
 
 def test_every_test_and_refusal_in_the_contract_is_run():
