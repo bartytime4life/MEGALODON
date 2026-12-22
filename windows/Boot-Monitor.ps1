@@ -48,7 +48,8 @@ function Remove-ExpiredRules {
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     foreach ($rule in Get-ManagedRules) {
         $expiry = [long]($rule.Name.Split('-')[2])
-        if ($expiry -le $now) {
+        # A clock rollback must not extend a ten-minute rule indefinitely.
+        if ($expiry -le $now -or $expiry -gt ($now + 600)) {
             Remove-NetFirewallRule -PolicyStore PersistentStore -Name $rule.Name -ErrorAction Stop
         }
     }
@@ -81,7 +82,7 @@ function Add-TemporaryContainment($Candidate) {
     }
 }
 
-function Get-ValidatedSnapshot([string]$Base, [switch]$Previous) {
+function Read-VerifiedSnapshot([string]$Base, [switch]$Previous) {
     $manifestPath = Join-Path $Base 'current.json'
     if ($Previous) { $manifestPath += '.previous' }
     if (!(Test-Path -LiteralPath $manifestPath)) { return $null }
@@ -96,7 +97,7 @@ function Get-ValidatedSnapshot([string]$Base, [switch]$Previous) {
         (Get-FileHash -LiteralPath $indicatorFile).Hash -cne $manifest.indicatorHash) { throw 'Snapshot verification failed' }
     $checked = [DateTimeOffset]::Parse([string]$manifest.checkedUtc)
     $published = [DateTimeOffset]::Parse([string]$manifest.publishedUtc)
-    if ($checked -gt [DateTimeOffset]::UtcNow.AddMinutes(5) -or $published -gt $checked.AddMinutes(5)) {
+    if ($published -gt $checked.AddMinutes(5)) {
         throw 'Unexpected snapshot dates'
     }
     $map = @{}
@@ -108,11 +109,36 @@ function Get-ValidatedSnapshot([string]$Base, [switch]$Previous) {
     }
     if ($map.Count -gt 128 -or $map.Count -ne $manifest.indicatorCount) { throw 'Invalid indicator count' }
     [pscustomobject]@{ RuleFile=$ruleFile; Indicators=$map; Checked=$checked; Published=$published;
-        Generation=$manifest.generation; RuleCount=$manifest.ruleCount }
+        Generation=$manifest.generation; RuleCount=$manifest.ruleCount;
+        RulesHash=$manifest.rulesHash; IndicatorHash=$manifest.indicatorHash }
+}
+
+function Test-SnapshotDates($Snapshot, [DateTimeOffset]$Now) {
+    return ($Snapshot.Checked -le $Now.AddMinutes(5) -and $Snapshot.Published -le $Now.AddMinutes(5) -and
+        $Snapshot.Published -le $Snapshot.Checked.AddMinutes(5))
+}
+
+function Get-ValidatedSnapshot([string]$Base, [switch]$Previous) {
+    $verified = Read-VerifiedSnapshot $Base -Previous:$Previous
+    if ($verified -and !(Test-SnapshotDates $verified ([DateTimeOffset]::UtcNow))) { throw 'Unexpected snapshot dates' }
+    return $verified
+}
+
+function Test-SnapshotFresh($Snapshot, [DateTimeOffset]$Now) {
+    return ((Test-SnapshotDates $Snapshot $Now) -and
+        $Now -le $Snapshot.Checked.AddDays(7) -and $Now -le $Snapshot.Published.AddDays(7))
+}
+
+function Test-SnapshotReplacement($Current, $Next, [DateTimeOffset]$Now) {
+    # Only a future check time can relax the check-time ordering. The
+    # publication watermark and strict candidate date checks still apply.
+    return ($null -ne $Next -and (Test-SnapshotDates $Next $Now) -and $Next.Published -ge $Current.Published -and
+        ($Next.Checked -ge $Current.Checked -or $Current.Checked -gt $Now.AddMinutes(5)))
 }
 
 function Get-IndicatorPolicy($Snapshot, [DateTimeOffset]$Now) {
-    if ($Now -gt $Snapshot.Checked.AddDays(7) -or $Now -gt $Snapshot.Published.AddDays(7)) {
+    if (!(Test-SnapshotDates $Snapshot $Now)) { return 'Indicator snapshot time invalid; review only' }
+    if (!(Test-SnapshotFresh $Snapshot $Now)) {
         return 'Indicator snapshot expired; review only'
     }
     if ($Snapshot.Indicators.Count -eq 0) { return 'No eligible destination signatures; review only' }
@@ -149,7 +175,7 @@ function Refresh-LoadedSnapshot {
         $fingerprint = (Get-FileHash -LiteralPath $path).Hash
         if ($fingerprint -eq $script:loadedManifest) { return }
         $next = Get-ValidatedSnapshot $base
-        if ($next -and $next.Checked -ge $script:snapshot.Checked -and $next.Published -ge $script:snapshot.Published) {
+        if (Test-SnapshotReplacement $script:snapshot $next ([DateTimeOffset]::UtcNow)) {
             $script:snapshot = $next
             $status.generation = $next.Generation
             $status.ruleCount = $next.RuleCount
@@ -228,19 +254,20 @@ while ($true) {
         $arguments = ('-c "{0}" -S "{1}" -l "{2}" --init-errors-fatal --runmode single -i "{3}"' -f $config,$snapshot.RuleFile,$base,$device)
         $proc = Start-Process -FilePath $engine -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $engine) -WindowStyle Hidden -PassThru
         $job = [MegalodonJob]::Attach($proc.Handle)
-        $started = [DateTimeOffset]::UtcNow
-        $heartbeat = $started
-        $nextMaintenance = $started
+        $elapsedTime = [Diagnostics.Stopwatch]::StartNew()
+        $heartbeat = 0.0
+        $nextMaintenance = 0.0
         while (!$proc.HasExited) {
             $now = [DateTimeOffset]::UtcNow
-            if (($now - $heartbeat).TotalSeconds -gt 40 -or ($now - $started).TotalHours -gt 6) { break }
-            if ($now -ge $nextMaintenance) {
+            $elapsed = $elapsedTime.Elapsed.TotalSeconds
+            if ($elapsed - $heartbeat -gt 40 -or $elapsed -gt 21600) { break }
+            if ($elapsed -ge $nextMaintenance) {
                 Remove-ExpiredRules
                 Refresh-LoadedSnapshot
                 if ($runningGeneration -ne $snapshot.Generation) { break }
                 $status.policy = Get-IndicatorPolicy $snapshot $now
                 Publish-Status
-                $nextMaintenance = $now.AddSeconds(10)
+                $nextMaintenance = $elapsed + 10
                 $current = @(Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
                     Where-Object AddressState -eq 'Preferred' | Select-Object -ExpandProperty IPAddress)
                 if (Compare-Object $local $current -ErrorAction SilentlyContinue) { break }
@@ -263,7 +290,7 @@ while ($true) {
                     if ($byte -ne 10) { throw 'Oversized sensor record' }
                     $event = [Text.Encoding]::UTF8.GetString($bytes.ToArray()) | ConvertFrom-Json
                     if ($event.event_type -eq 'stats') {
-                        $heartbeat=$now
+                        $heartbeat=$elapsedTime.Elapsed.TotalSeconds
                         $status.state='Monitoring'
                         $status.packets=[long]$event.stats.decoder.pkts
                         $status.dropped=$event.stats.capture.kernel_drops
@@ -272,7 +299,7 @@ while ($true) {
                         $status.recent_alerts = @(@{time=$now.ToUnixTimeSeconds(); sid=[int]$event.alert.signature_id;
                             severity=[int]$event.alert.severity}) + @($status.recent_alerts | Select-Object -First 19)
                         $candidate = $null
-                        if ($now -le $snapshot.Checked.AddDays(7) -and $now -le $snapshot.Published.AddDays(7)) {
+                        if (Test-SnapshotFresh $snapshot $now) {
                             $candidate = Get-EligibleDestination $event $snapshot.Indicators $local $protected $now
                         }
                         # Confirm the exact local/remote socket. No inference from SYNs, ports or IPs alone.

@@ -92,6 +92,14 @@ generations after validation and retains the last good snapshot on failure.
 The 7-day freshness guard pauses new automatic containment when the feed is
 stale. Inspection and independent Defender protection remain available.
 
+If the Windows clock moves backwards beyond the timestamp tolerance, the
+monitor pauses containment from a future-dated snapshot. The next refresh
+fetches and validates the publisher's rules again, even on the same calendar
+day, and preserves the last published timestamp as a minimum. If the publisher
+timestamp itself is ahead of the clock, the refresh waits for a correct clock.
+Monitoring maintenance uses elapsed time, and temporary rules dated more than
+ten minutes into the future are cleared.
+
 ## Stopping background protection
 
 From administrator PowerShell in the repository root:

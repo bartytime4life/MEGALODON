@@ -27,7 +27,7 @@ function Receive-RuleArchive([string]$Destination) {
         if (![DateTimeOffset]::TryParse($response.Headers['Last-Modified'], [ref]$published) -or
             $published -gt [DateTimeOffset]::UtcNow.AddMinutes(5) -or
             $published -lt [DateTimeOffset]::UtcNow.AddDays(-7)) { throw 'Publisher timestamp is missing, invalid or stale' }
-        $deadline = [DateTimeOffset]::UtcNow.AddMinutes(2)
+        $downloadTime = [Diagnostics.Stopwatch]::StartNew()
         $inputStream = $response.GetResponseStream()
         $outputStream = [IO.File]::Open($Destination,'CreateNew','Write','None')
         try {
@@ -35,7 +35,7 @@ function Receive-RuleArchive([string]$Destination) {
             $size = 0L
             while (($read = $inputStream.Read($buffer,0,$buffer.Length)) -gt 0) {
                 $size += $read
-                if ($size -gt 16MB -or [DateTimeOffset]::UtcNow -gt $deadline) { throw 'Feed download limit exceeded' }
+                if ($size -gt 16MB -or $downloadTime.Elapsed.TotalSeconds -gt 120) { throw 'Feed download limit exceeded' }
                 $outputStream.Write($buffer,0,$read)
             }
             if ($size -lt 1024 -or ($response.ContentLength -ge 0 -and $size -ne $response.ContentLength)) { throw 'Incomplete rule archive' }
@@ -120,87 +120,103 @@ function Remove-UpdateDirectory([string]$Directory,[string]$Root) {
     Remove-Item -LiteralPath $item.FullName
 }
 
-if ($Library) { return }
+function Assert-ReviewedEngine([string]$Engine) {
+    if ((Get-FileHash -LiteralPath $Engine).Hash -ne '0743BFBE436CB60EE183897C7649928DAA62E355AE718754A5D21A4A8ACAE47D') { throw 'Unexpected Suricata engine' }
+}
 
-$base = $PSScriptRoot
-. (Join-Path $base 'Boot-Monitor.ps1') -Library
-$engine = Join-Path $env:ProgramFiles 'Suricata\suricata.exe'
-$root = Join-Path $base 'snapshots'
-$statusPath = Join-Path $base 'update.json'
-$pointerPath = Join-Path $base 'current.json'
-$now = [DateTimeOffset]::UtcNow
-$status = [ordered]@{attemptUtc=$now.ToString('o'); result='Checking publisher'; error=''; checkedUtc=$null;
-    publishedUtc=$null; rules=0; indicators=0}
-$directory = $null
-$publishedGeneration = $false
+function Assert-RuleValidation([string]$Base,[string]$Engine,[string]$Directory) {
+    $config = Join-Path $Base 'sensor-template.yaml'
+    $args = ('-c "{0}" -S "{1}\active.rules" -l "{1}" --init-errors-fatal --runmode single -T' -f $config,$Directory)
+    $validation = Start-Process -FilePath $Engine -ArgumentList $args -WorkingDirectory (Split-Path -Parent $Engine) -WindowStyle Hidden -PassThru
+    if (!$validation.WaitForExit(180000)) { $validation.Kill(); $validation.WaitForExit(); throw 'Suricata rule validation timed out' }
+    if ($validation.ExitCode -ne 0) { throw 'Suricata rejected candidate rules' }
+}
 
-try {
-    if ((Get-FileHash -LiteralPath $engine).Hash -ne '0743BFBE436CB60EE183897C7649928DAA62E355AE718754A5D21A4A8ACAE47D') { throw 'Unexpected Suricata engine' }
-    if (!(Test-Path -LiteralPath $root)) { New-Item -ItemType Directory -Path $root | Out-Null }
-    $rootItem = Get-Item -LiteralPath $root -Force
-    if (!$rootItem.PSIsContainer -or ($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid snapshot directory' }
-    $old = $null
-    if (Test-Path -LiteralPath $pointerPath) {
-        $old = Get-Content -LiteralPath $pointerPath -Raw | ConvertFrom-Json
-        $verifiedOld = Get-ValidatedSnapshot $base
-        $status.checkedUtc = $old.checkedUtc
-        $status.publishedUtc = $old.publishedUtc
-        $status.rules = $old.ruleCount
-        $status.indicators = $old.indicatorCount
-        # Startup trigger catches missed runs without repeatedly updating
-        # during multiple boots on the same day.
-        if ($now.ToLocalTime().Date -eq $verifiedOld.Checked.ToLocalTime().Date -and
-            $now -lt $verifiedOld.Published.AddDays(7)) { return }
-    }
-    Write-AtomicJson $statusPath $status
-    $id = [guid]::NewGuid().ToString('N')
-    $directory = Join-Path $root $id
-    New-Item -ItemType Directory -Path $directory | Out-Null
-    $zipPath = Join-Path $directory 'feed.zip'
-    $published = Receive-RuleArchive $zipPath
-    if ($old -and $published -lt [DateTimeOffset]::Parse([string]$old.publishedUtc)) { throw 'Publisher attempted to return an older snapshot' }
-    $counts = Convert-RuleArchive $zipPath $directory
-    $ruleHash = (Get-FileHash -LiteralPath "$directory\active.rules").Hash
-    $indicatorHash = (Get-FileHash -LiteralPath "$directory\indicators.json").Hash
-    $archiveHash = (Get-FileHash -LiteralPath $zipPath).Hash
-    if ($old -and $old.rulesHash -ceq $ruleHash -and $old.indicatorHash -ceq $indicatorHash) {
-        # Existing generation was already verified, so only refresh metadata.
-        $generation = $old.generation
-    } else {
-        $config = Join-Path $base 'sensor-template.yaml'
-        $args = ('-c "{0}" -S "{1}\active.rules" -l "{1}" --init-errors-fatal --runmode single -T' -f $config,$directory)
-        $validation = Start-Process -FilePath $engine -ArgumentList $args -WorkingDirectory (Split-Path -Parent $engine) -WindowStyle Hidden -PassThru
-        if (!$validation.WaitForExit(180000)) { $validation.Kill(); $validation.WaitForExit(); throw 'Suricata rule validation timed out' }
-        if ($validation.ExitCode -ne 0) { throw 'Suricata rejected candidate rules' }
-        $generation = $id
-    }
-    $checked = [DateTimeOffset]::UtcNow
-    $manifest = [ordered]@{generation=$generation; rulesHash=$ruleHash; indicatorHash=$indicatorHash; archiveHash=$archiveHash;
-        checkedUtc=$checked.ToString('o'); publishedUtc=$published.ToString('o'); source=$feedUrl;
-        ruleCount=$counts.RuleCount; indicatorCount=$counts.IndicatorCount}
-    Write-AtomicJson $pointerPath $manifest
-    $publishedGeneration = $generation -eq $id
-    $status.result='Validated'
-    $status.checkedUtc=$manifest.checkedUtc
-    $status.publishedUtc=$manifest.publishedUtc
-    $status.rules=$manifest.ruleCount
-    $status.indicators=$manifest.indicatorCount
-    Write-AtomicJson $statusPath $status
-    # Retain the active and previous generation and a two-day grace period.
-    $keep = @($manifest.generation)
-    if ($old) { $keep += $old.generation }
-    foreach ($folder in @(Get-ChildItem -LiteralPath $root -Directory)) {
-        if ($folder.Name -notin $keep -and $folder.CreationTimeUtc -lt [DateTime]::UtcNow.AddDays(-2)) {
-            try { Remove-UpdateDirectory $folder.FullName $root } catch { }
+function Invoke-RuleRefresh([string]$Base, [string]$Engine) {
+    $root = Join-Path $Base 'snapshots'
+    $statusPath = Join-Path $Base 'update.json'
+    $pointerPath = Join-Path $Base 'current.json'
+    $now = [DateTimeOffset]::UtcNow
+    $status = [ordered]@{attemptUtc=$now.ToString('o'); result='Checking publisher'; error=''; checkedUtc=$null;
+        publishedUtc=$null; rules=0; indicators=0}
+    $directory = $null
+    $publishedGeneration = $false
+    $clockRollback = $false
+
+    try {
+        Assert-ReviewedEngine $Engine
+        if (!(Test-Path -LiteralPath $root)) { New-Item -ItemType Directory -Path $root | Out-Null }
+        $rootItem = Get-Item -LiteralPath $root -Force
+        if (!$rootItem.PSIsContainer -or ($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid snapshot directory' }
+        # Read verified content to retain the publication watermark even if the
+        # previous local check time is now in the future. Only the updater can
+        # use this content as a baseline; monitoring still requires valid dates.
+        $old = Read-VerifiedSnapshot $Base
+        if ($old) {
+            $status.checkedUtc = $old.Checked.ToString('o')
+            $status.publishedUtc = $old.Published.ToString('o')
+            $status.rules = $old.RuleCount
+            $status.indicators = $old.Indicators.Count
+            if ($old.Published -gt $now.AddMinutes(5)) { throw 'Snapshot publication time is ahead of the system clock' }
+            $clockRollback = $old.Checked -gt $now.AddMinutes(5)
+            # A rollback must force a fresh publisher fetch and engine validation,
+            # even on the same local day and when both manifests have future dates.
+            if (!$clockRollback -and $now.ToLocalTime().Date -eq $old.Checked.ToLocalTime().Date -and
+                (Test-SnapshotFresh $old $now)) { return }
+            if ($clockRollback) { $status.result = 'Checking publisher after clock rollback' }
+        }
+        Write-AtomicJson $statusPath $status
+        $id = [guid]::NewGuid().ToString('N')
+        $directory = Join-Path $root $id
+        New-Item -ItemType Directory -Path $directory | Out-Null
+        $zipPath = Join-Path $directory 'feed.zip'
+        $published = Receive-RuleArchive $zipPath
+        if ($old -and $published -lt $old.Published) { throw 'Publisher attempted to return an older snapshot' }
+        $counts = Convert-RuleArchive $zipPath $directory
+        $ruleHash = (Get-FileHash -LiteralPath "$directory\active.rules").Hash
+        $indicatorHash = (Get-FileHash -LiteralPath "$directory\indicators.json").Hash
+        $archiveHash = (Get-FileHash -LiteralPath $zipPath).Hash
+        if ($old -and !$clockRollback -and $old.RulesHash -ceq $ruleHash -and $old.IndicatorHash -ceq $indicatorHash) {
+            # Existing generation was already verified, so only refresh metadata.
+            $generation = $old.Generation
+        } else {
+            Assert-RuleValidation $Base $Engine $directory
+            $generation = $id
+        }
+        $checked = [DateTimeOffset]::UtcNow
+        # The system clock may also change during download or validation.
+        if (!(Test-SnapshotFresh @{Checked=$checked; Published=$published} $checked)) { throw 'Publisher timestamp is invalid or stale at commit time' }
+        $manifest = [ordered]@{generation=$generation; rulesHash=$ruleHash; indicatorHash=$indicatorHash; archiveHash=$archiveHash;
+            checkedUtc=$checked.ToString('o'); publishedUtc=$published.ToString('o'); source=$feedUrl;
+            ruleCount=$counts.RuleCount; indicatorCount=$counts.IndicatorCount}
+        Write-AtomicJson $pointerPath $manifest
+        $publishedGeneration = $generation -eq $id
+        $status.result='Validated'
+        $status.checkedUtc=$manifest.checkedUtc
+        $status.publishedUtc=$manifest.publishedUtc
+        $status.rules=$manifest.ruleCount
+        $status.indicators=$manifest.indicatorCount
+        Write-AtomicJson $statusPath $status
+        # Retain the active and previous generation and a two-day grace period.
+        $keep = @($manifest.generation)
+        if ($old) { $keep += $old.Generation }
+        foreach ($folder in @(Get-ChildItem -LiteralPath $root -Directory)) {
+            if ($folder.Name -notin $keep -and $folder.CreationTimeUtc -lt [DateTime]::UtcNow.AddDays(-2)) {
+                try { Remove-UpdateDirectory $folder.FullName $root } catch { }
+            }
+        }
+    } catch {
+        $status.result='Refresh failed; previous snapshot retained'
+        $status.error=$_.Exception.GetType().Name + ' at line ' + $_.InvocationInfo.ScriptLineNumber
+        Write-AtomicJson $statusPath $status
+        throw
+    } finally {
+        if ($directory -and !$publishedGeneration) {
+            try { Remove-UpdateDirectory $directory $root } catch { }
         }
     }
-} catch {
-    $status.result='Refresh failed; previous snapshot retained'
-    $status.error=$_.Exception.GetType().Name + ' at line ' + $_.InvocationInfo.ScriptLineNumber
-    Write-AtomicJson $statusPath $status
-    throw
-} finally {
-    if ($directory -and !$publishedGeneration) {
-        try { Remove-UpdateDirectory $directory $root } catch { }
-    }
 }
+
+if ($Library) { return }
+. (Join-Path $PSScriptRoot 'Boot-Monitor.ps1') -Library
+Invoke-RuleRefresh $PSScriptRoot (Join-Path $env:ProgramFiles 'Suricata\suricata.exe')
