@@ -3038,8 +3038,11 @@ def _rhythm(args: argparse.Namespace) -> int:
     from .storage import StorageSchemaError
 
     try:
+        config = _load(args.config)
+        # The owner's own networks outside private space come from the same [threat_detection] table the live
+        # rules read, so the scheduled check and the interval rule agree on which hosts are inside.
         settings = rc.Settings(max_jitter=args.max_jitter, min_teeth=args.min_teeth,
-                               silent_teeth=args.silent_teeth)
+                               silent_teeth=args.silent_teeth, internal_networks=config.threat.internal_networks)
         if args.expected:
             expected = rc.read_expected(args.expected)
         else:
@@ -3060,7 +3063,7 @@ def _rhythm(args: argparse.Namespace) -> int:
             if not 0 < args.hours <= 24 * 90:
                 raise rc.RhythmError("--hours must be between 0 and 2160")
             now = datetime.now(timezone.utc).timestamp()
-            with _dashboard_reader(_load(args.config).db_path) as reader:
+            with _dashboard_reader(config.db_path) as reader:
                 records, truncated = rc.read_store(reader, args.hours, now=now)
             skipped, source = 0, "store-truncated" if truncated else "store"
             as_of = now if as_of is None else as_of
@@ -3068,7 +3071,7 @@ def _rhythm(args: argparse.Namespace) -> int:
                           source=source)
         if args.html:
             args.html.write_text(rc.render_html(result, settings), encoding="utf-8")
-    except (rc.RhythmError, StorageSchemaError, OSError, UnicodeError) as exc:
+    except (rc.RhythmError, StorageSchemaError, OSError, UnicodeError, ValueError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))

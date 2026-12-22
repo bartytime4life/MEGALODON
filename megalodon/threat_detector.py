@@ -93,6 +93,7 @@ LATERAL_SURPRISE_MASS = 0.05
 MAX_DHCP_SERVERS = 16
 MAX_IPV6_ROUTERS = 16
 MAX_DNS_RESOLVERS = 16
+MAX_INTERNAL_NETWORKS = 64
 # Plain DNS, DNS over TLS/QUIC, and DNS over HTTPS to a known public resolver.
 _DNS_BYPASS_PORTS = frozenset({53, 853, 443})
 # The replies a client acts on: DHCP OFFER and ACK, DHCPv6 ADVERTISE and REPLY.
@@ -117,20 +118,46 @@ def _canonical(address: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
     return parsed
 
 
-def is_internal(address: str) -> bool:
-    """Private, link-local, unique-local or carrier-grade NAT unicast space."""
+def is_internal(address: str, extra: tuple = ()) -> bool:
+    """Private, link-local, unique-local or carrier-grade NAT unicast space, or one of the owner's `extra` networks
+    (threat_detection.internal_networks)."""
     parsed = _canonical(address)
     if parsed.is_multicast or parsed.is_unspecified or parsed.is_loopback:
         return False
     if parsed == _LIMITED_BROADCAST:
         return False
-    return any(parsed in network for network in _INTERNAL_NETWORKS
+    return any(parsed in network for network in (*_INTERNAL_NETWORKS, *extra)
                if network.version == parsed.version)
 
 
-def is_public(address: str) -> bool:
+def is_public(address: str, extra: tuple = ()) -> bool:
+    """Global unicast space, except the owner's own `extra` networks, which are internal however they are numbered."""
     parsed = _canonical(address)
+    if any(parsed in network for network in extra if network.version == parsed.version):
+        return False
     return parsed.is_global and not parsed.is_multicast
+
+
+def internal_networks(values) -> tuple:
+    """Parse threat_detection.internal_networks: the owner's own networks numbered outside private space."""
+    if (not isinstance(values, (tuple, list)) or len(values) > MAX_INTERNAL_NETWORKS
+            or not all(isinstance(v, str) for v in values)):
+        raise ValueError(f"threat_detection.internal_networks must be up to {MAX_INTERNAL_NETWORKS} networks")
+    networks = []
+    for value in values:
+        try:
+            network = ipaddress.ip_network(value, strict=True)
+        except ValueError:
+            raise ValueError("threat_detection.internal_networks contains an invalid network "
+                             "(write it as ADDRESS/PREFIX with no host bits, such as 172.40.0.0/24)") from None
+        if network.is_loopback or network.is_multicast or network.is_unspecified or network.prefixlen == 0:
+            raise ValueError("threat_detection.internal_networks must be unicast networks, not the whole space")
+        if network.prefixlen < (16 if network.version == 6 else 8):
+            raise ValueError("threat_detection.internal_networks must be no wider than /8 (IPv4) or /16 (IPv6)")
+        networks.append(network)
+    if len(set(networks)) != len(networks):
+        raise ValueError("threat_detection.internal_networks must be distinct")
+    return tuple(networks)
 
 
 def registrable_domain(name: str) -> str | None:
@@ -322,6 +349,11 @@ class ThreatDetectionSettings:
     # fine and only public ones are flagged. Listed resolvers may forward
     # upstream without being flagged themselves.
     dns_resolvers: tuple[str, ...] = ()
+    # The owner's own networks that are numbered outside private space (10/8, 172.16/12, 192.168/16, 100.64/10,
+    # link-local, fc00::/7), such as a lab on 172.40.0.0/24 or a site on public addresses it owns. Hosts there
+    # count as internal and never as public: the beacon, upload, lateral-movement and direct-address rules
+    # otherwise skip them, or treat them as outside destinations.
+    internal_networks: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         self._validate_decoys()
@@ -367,6 +399,8 @@ class ThreatDetectionSettings:
         if len(set(canonical_resolvers)) != len(canonical_resolvers):
             raise ValueError("threat_detection.dns_resolvers must be distinct")
         object.__setattr__(self, "dns_resolvers", canonical_resolvers)
+        object.__setattr__(self, "internal_networks",
+                           tuple(str(n) for n in internal_networks(self.internal_networks)))
         if self.watchlist_severity not in {"LOW", "MEDIUM", "HIGH", "CRITICAL"}:
             raise ValueError(
                 "threat_detection.watchlist_severity must be LOW, MEDIUM, HIGH or CRITICAL"
@@ -611,6 +645,7 @@ class ThreatDetector:
         self.routers: OrderedDict[str, int] = OrderedDict()
         self._ipv6_routers = frozenset(self.settings.ipv6_routers)
         self._dns_resolvers = frozenset(self.settings.dns_resolvers)
+        self._internal_networks = internal_networks(self.settings.internal_networks)
         self.last_emitted: dict[tuple[str, Any], int] = {}
         self.lru: OrderedDict[tuple[str, Any], None] = OrderedDict()
         # (token, journal) while a preparation is unresolved.
@@ -624,7 +659,7 @@ class ThreatDetector:
         clone = ThreatDetector.__new__(ThreatDetector)
         for name, value in self.__dict__.items():
             if name in {"settings", "allowlist", "watchlist", "_decoy_ports", "_decoy_addresses", "_lateral_ports",
-                        "_dhcp_servers", "_ipv6_routers", "_dns_resolvers"}:
+                        "_dhcp_servers", "_ipv6_routers", "_dns_resolvers", "_internal_networks"}:
                 setattr(clone, name, value)
             else:
                 setattr(clone, name, deepcopy(value, memo))
@@ -650,7 +685,7 @@ class ThreatDetector:
                 when = _microseconds(last)
             except (TypeError, ValueError, AttributeError):
                 continue
-            if (port not in self._lateral_ports or src == dst or not is_internal(src) or not is_internal(dst)
+            if (port not in self._lateral_ports or src == dst or not is_internal(src, self._internal_networks) or not is_internal(dst, self._internal_networks)
                     or dst in self._decoy_addresses or port in self._decoy_ports):
                 continue
             if type(starts) is not int or starts < 1:
@@ -907,7 +942,7 @@ class ThreatDetector:
         )
 
     def _host_sweep(self, event, src, dst, now, journal, touched):
-        if not is_internal(dst) or src == dst:
+        if not is_internal(dst, self._internal_networks) or src == dst:
             return None
         if event.protocol == "UDP":
             if event.dst_port in _SWEEP_EXEMPT_UDP_PORTS:
@@ -987,7 +1022,7 @@ class ThreatDetector:
         )
 
     def _exfiltration(self, event, src, dst, now, journal, touched):
-        if event.byte_count <= 0 or not is_internal(src) or not is_public(dst):
+        if event.byte_count <= 0 or not is_internal(src, self._internal_networks) or not is_public(dst, self._internal_networks):
             return None
         settings = self.settings
         key = (src, dst)
@@ -1031,7 +1066,7 @@ class ThreatDetector:
 
     def _slow_exfiltration(self, event, src, dst, now, journal, touched):
         """Page's CUSUM on bytes sent: S = max(0, S - allowance * elapsed) + bytes, reported at S >= threshold."""
-        if event.byte_count <= 0 or not is_internal(src) or not is_public(dst):
+        if event.byte_count <= 0 or not is_internal(src, self._internal_networks) or not is_public(dst, self._internal_networks):
             return None
         settings = self.settings
         key = (src, dst)
@@ -1102,7 +1137,7 @@ class ThreatDetector:
             return self._walk_step(event, dst, outcome, now, journal, touched)
         if "SYN" not in flags or "ACK" in flags or event.dst_port is None or src == dst:
             return None
-        if is_internal(src) and is_public(dst):
+        if is_internal(src, self._internal_networks) and is_public(dst, self._internal_networks):
             return None     # outbound connections fail for many ordinary reasons (peers, captive portals)
         touched.append(("walk", src))
         contacts = journal.get_or_create(self.walk, src, OrderedDict)
@@ -1181,7 +1216,7 @@ class ThreatDetector:
         """A first-ever internal-to-internal connection start on a remote-administration port, after learning."""
         port = event.dst_port
         if (port not in self._lateral_ports or src == dst or not _connection_start(event)
-                or not is_internal(src) or not is_internal(dst)):
+                or not is_internal(src, self._internal_networks) or not is_internal(dst, self._internal_networks)):
             return None
         if dst in self._decoy_addresses or port in self._decoy_ports:
             return None     # DECOY_TOUCH reports a tripwire
@@ -1252,7 +1287,7 @@ class ThreatDetector:
             journal.set_item(self.queriers, src, max(now, self.queriers.get(src, now)))
             return None
         if (event.dst_port is None or not _connection_start(event) or not event.tcp_flags
-                or not is_internal(src) or not is_public(dst)):
+                or not is_internal(src, self._internal_networks) or not is_public(dst, self._internal_networks)):
             return None     # a flow record carries no start to judge, and the rule needs one
         since, last = self.answer_clock.get("since"), self.answer_clock.get("last")
         queried = self.queriers.get(src)
@@ -1284,7 +1319,7 @@ class ThreatDetector:
     def _beaconing(self, event, src, dst, now, journal, touched):
         if event.dst_port is None or not _connection_start(event):
             return None
-        if not is_internal(src) or not is_public(dst):
+        if not is_internal(src, self._internal_networks) or not is_public(dst, self._internal_networks):
             return None
         settings = self.settings
         key = (src, dst, event.dst_port)
@@ -1488,7 +1523,7 @@ class ThreatDetector:
         return None
 
     def _tls_without_sni(self, event, src, dst, now, journal, touched):
-        if event.tls_sni is not None or not is_internal(src) or not is_public(dst):
+        if event.tls_sni is not None or not is_internal(src, self._internal_networks) or not is_public(dst, self._internal_networks):
             return None
         key = ("TLS_WITHOUT_SNI", (src, dst))
         touched.append(key)
@@ -1514,7 +1549,7 @@ class ThreatDetector:
         """Name resolution from an internal host that skips this network's resolvers."""
         resolvers = self._dns_resolvers
         target = _canonical(dst)
-        if (not is_internal(src) or src in resolvers or dst in resolvers
+        if (not is_internal(src, self._internal_networks) or src in resolvers or dst in resolvers
                 or target.is_multicast or target.is_loopback or target.is_unspecified):
             return None  # A listed resolver forwarding upstream, or not a lookup leaving a host.
         port = event.dst_port
@@ -1529,7 +1564,7 @@ class ThreatDetector:
                 return None  # Ordinary HTTPS.
             method = "doh"
         else:
-            if not resolvers and not is_public(dst):
+            if not resolvers and not is_public(dst, self._internal_networks):
                 return None  # No resolvers listed: any internal resolver is fine.
             method = "dns" if port == 53 else ("dot" if event.protocol == "TCP" else "doq")
             provider = public_resolvers.provider_for_address(dst)

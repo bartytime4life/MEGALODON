@@ -147,7 +147,7 @@ What it shows:
   window has hundreds of such pairs.
 * **Internal means RFC 1918 and similar.** Testbed C's lab network is 172.40.0.0/24. That
   is public space, so without the stand-in no rule treats its hosts as internal. An owner
-  whose LAN uses such space would get the same silence; MEGALODON has no setting to name
-  internal networks yet.
+  whose LAN uses such space gets the same silence unless it is named in
+  `threat_detection.internal_networks` ([threat detection](threat-detection.md#your-own-networks-outside-private-space)).
 
 These are counts over 72 cases from one lab, not a rate for any other network.
