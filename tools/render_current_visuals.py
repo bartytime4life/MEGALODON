@@ -15,7 +15,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "c430a545d643f5200def2ae86b3c301e20ebe116"
-MANIFEST = "assets/docs/visual-provenance-20261221.json"
+MANIFEST = "assets/docs/visual-provenance-20261222.json"
 RENDERERS = (
     "tools/render_security_coverage.py", "tools/render_documentation_motion.py",
     "tools/render_field_guide.py", "tools/render_signal_path.py",
@@ -23,10 +23,15 @@ RENDERERS = (
 )
 INPUTS = (
     "docs/cybersecurity-coverage.tsv", "docs/benchmarks/efficient-recording-comparison.json",
-    "tools/render_current_visuals.py", "docs/project-evolution.tsv", *RENDERERS,
+    "tools/render_current_visuals.py", "tools/capture_workspace.py", "docs/project-evolution.tsv", *RENDERERS,
 )
-REFRESHED = {
-    "field-guide-cover", "project-evolution", "project-evolution-mobile",
+# Interface captures from tools/capture_workspace.py, with their own source and date.
+CAPTURE_SOURCE = "82c7c3579faecbb430df25a0cf163880384da08a"
+CAPTURES = {"workspace-hud-desktop", "workspace-hud-mobile", "workspace-findings",
+            "workspace-reports", "workspace-intel"}
+REFRESHED = {"project-evolution", "project-evolution-mobile", *CAPTURES}
+# Redrawn on December 21. The same renderers still reproduce these exact bytes.
+DIAGRAMS = {
     "cybersecurity-coverage", "cybersecurity-coverage-mobile", "packet-review-workflow",
     "evidence-flow", "model-authority", "recovery-evidence", "signal-path",
     "evidence-architecture", "recording-result", "maintenance-lifecycle", "maintenance-lifecycle-mobile",
@@ -109,7 +114,9 @@ def classify(path):
         return "editorial-identity"
     if path.stem == "recording-result":
         return "historical-benchmark-refresh"
-    if path.stem in REFRESHED:
+    if path.stem in CAPTURES:
+        return "synthetic-interface-capture"
+    if path.stem in DIAGRAMS:
         return "source-animation" if path.suffix == ".gif" else "source-diagram"
     if path.stem.startswith(("finding-inspector", "investigation-timeline")):
         return "historical-synthetic-capture"
@@ -175,12 +182,14 @@ def build_manifest():
             assets[str(path.relative_to(ROOT))] = {
                 "kind": classify(path), "disposition": "refreshed" if path.stem in REFRESHED else "retained",
                 "bytes": path.stat().st_size, "sha256": digest(path), **image_metadata(path)}
-    return {"schema": "megalodon-public-visuals-v1", "source_basis": SOURCE, "rendered_on": "2026-12-21",
+    return {"schema": "megalodon-public-visuals-v1", "source_basis": SOURCE, "rendered_on": "2026-12-22",
+            "interface_captured_on": "2026-12-22", "interface_source": CAPTURE_SOURCE,
             "coverage_assessed_on": "2026-12-17", "coverage_assessed_source": "4f368b5e55eac02da049a1a2930e9e554f62beb7",
             "coverage_counts": dict(Counter(row["status"] for row in outcomes)),
             "benchmark_observed_on": "2026-10-01", "benchmark_rerun": False,
             "inputs": {name: digest(ROOT / name) for name in INPUTS}, "assets": assets,
-            "limits": ["Source diagrams are not application screenshots or live telemetry.",
+            "limits": ["Interface captures show synthetic records and a supplied connection map, not live telemetry.",
+                       "Source diagrams are not application screenshots or live telemetry.",
                        "Historical captures retain their original revisions and exact bytes.",
                        "Rendering does not rerun tests, benchmarks, model evaluation or installed acceptance.",
                        "Wiki publication remains the reviewed main-branch projection."]}

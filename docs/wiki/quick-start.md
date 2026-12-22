@@ -15,6 +15,7 @@
 | A Linux desktop | [Install](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md) or [identify an existing copy](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) | The managed local HUD |
 | A Mac with setup complete | [Choose Finder or the shortcut](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#macos-details) | A synthetic evaluation |
 | A Windows checkout | [Follow guided setup](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md) | A core evaluation |
+| Windows 11 x64, to try live monitoring | [Read the candidate guide](https://github.com/bartytime4life/MEGALODON/blob/main/windows/WINDOWS-MONITOR.md) and [what is untested](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-21-source) | A native desktop monitor. Not a release. |
 
 **Missing a button?** [Check the build](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#which-build-am-i-reading). The 0.1.0 setup pin predates the 0.2.0 Mac shortcut and Finder update changes.
 

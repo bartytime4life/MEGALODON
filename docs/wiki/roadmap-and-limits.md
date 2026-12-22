@@ -2,7 +2,7 @@
 
 ## What would change the decision?
 
-**Stage 0 · UNBOUND · HOLD** · [December 20 review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-20-defense-platform)
+**Stage 0 · UNBOUND · HOLD** · [December 21 review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-21-source)
 
 - **Detection quality** requires measured misses and false alarms on held-out examples. Keep synthetic results separate from native observations.
 - **AI assistance** needs cited answers, correct abstentions and a comparison with unaided review. A successful diagnostic answers only whether the diagnostic worked.
