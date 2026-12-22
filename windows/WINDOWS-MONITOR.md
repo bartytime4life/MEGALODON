@@ -144,6 +144,19 @@ python -I -B .\windows\tests\test_inspection.py
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\tests\Test-BootPolicy.ps1
 ```
 
+The desktop-only staging test creates two temporary Python environments.
+It opens the Demo entry point with a substitute window, checks 149 synthetic
+events and six findings, then tries a second environment missing the monitor
+package. The first copy must still open in Demo mode with identical counts.
+This simulates an incomplete copy. It does not run the PowerShell installer,
+switch a Start menu shortcut or establish automatic rollback.
+
+For a separate Windows 11 x64 acceptance run, record the reviewed revision,
+OS build, runtime and shortcut target on a disposable standard account.
+Use desktop-only setup without `-EnableProtection`. Verify Demo on relaunch
+and compare tasks and protection settings before and after. Keep interrupted
+upgrade, rollback and uninstall results separate from synthetic test results.
+
 The default tests use synthetic observations. The inspection suite's
 installed-engine fixture checks are separately selected with --installed.
 Native and live flags require a separately authorized prepared host.
