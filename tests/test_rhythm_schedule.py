@@ -36,7 +36,8 @@ def store_run(tmp_path, monkeypatch):
     def reader(_path):
         yield object()
 
-    monkeypatch.setattr(cli, '_load', lambda _config: SimpleNamespace(db_path=tmp_path / 'audit.db'))
+    monkeypatch.setattr(cli, '_load', lambda _config: SimpleNamespace(
+        db_path=tmp_path / 'audit.db', threat=SimpleNamespace(internal_networks=())))
     monkeypatch.setattr(cli, '_dashboard_reader', reader)
     monkeypatch.setattr(rc, 'read_store', lambda _reader, _hours, now=None: (list(starts), False))
 

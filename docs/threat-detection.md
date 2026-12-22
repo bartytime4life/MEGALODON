@@ -63,7 +63,9 @@ Findings view shows next to the finding:
 * **Internal** means RFC 1918, carrier-grade NAT (100.64.0.0/10), IPv4/IPv6
   link-local and IPv6 unique-local (fc00::/7) unicast. Documentation ranges
   (RFC 5737/3849), loopback, multicast and broadcast are *not* internal.
-  **Public** means globally routable unicast.
+  **Public** means globally routable unicast. Networks listed in
+  `internal_networks` are internal too, and never public: see
+  [your own networks](#your-own-networks-outside-private-space).
 * `HOST_SWEEP` counts TCP connection attempts, ICMP/ICMPv6 and UDP. UDP to
   service-discovery ports (DNS, DHCP and DHCPv6, NTP, NetBIOS, SSDP, mDNS, LLMNR) is exempt.
 * `SLOW_SCAN` counts what `PORT_SCAN` counts (TCP to a port without `ACK` or
@@ -726,6 +728,27 @@ watchlist_severity = "HIGH"
 ```
 
 Every value is bounded and validated; out-of-range values refuse to load.
+
+### Your own networks outside private space
+
+The beacon, upload, lateral-movement, direct-address and DNS-bypass rules, and
+the scheduled `megalodon rhythm check`, judge each end of a connection as
+internal or public by the ranges above. A network numbered any other way, such
+as a lab on 172.40.0.0/24 (outside 172.16.0.0/12) or a site on public addresses
+it owns, is then invisible to them: its hosts are not internal sources, and
+traffic to them looks like traffic to the internet. Name such networks:
+
+```toml
+[threat_detection]
+internal_networks = ["172.40.0.0/24"]   # up to 64; no wider than /8 (IPv4) or /16 (IPv6)
+```
+
+Hosts in a listed network count as internal and never as public. Write each as
+`ADDRESS/PREFIX` with no host bits; loopback, multicast, the whole address space
+and duplicates are refused. The setting changes which traffic the rules judge,
+not their thresholds. On the TQH-C2 lab data, whose testbed C uses 172.40.0.0/24,
+no beacon rule saw any of its 12 cells without it ([public dataset
+cases](public-dataset-cases.md#tqh-c2-results-21-dec-2026)).
 
 ## Local IOC watchlist
 

@@ -136,7 +136,8 @@ def test_the_command_reads_the_collector_and_the_traffic_store(tmp_path, monkeyp
     with TrafficDashboardStore(path) as reader:
         counts, truncated = reader.address_counts((at - timedelta(minutes=1)).isoformat())
     assert counts == {"192.168.1.10": 2, "192.168.1.77": 1, "8.8.4.7": 3} and not truncated
-    monkeypatch.setattr(cli, "_load", lambda config: type("S", (), {"db_path": path})())
+    threat = type("T", (), {"internal_networks": ()})()
+    monkeypatch.setattr(cli, "_load", lambda config: type("S", (), {"db_path": path, "threat": threat})())
     file = tmp_path / "assets.json"
     file.write_text(json.dumps({"schema": ar.SCHEMA, "assets": [
         {"name": "web-1", "owner": "Ops", "sensor": True, "addresses": ["192.168.1.10"]}]}))
@@ -164,6 +165,18 @@ def test_an_observed_mapped_address_is_the_registered_one():
     assert report["completeness"]["internal_addresses_seen"] == 2 and report["completeness"]["registered_share"] == 0.5
     document, _ = ar.draft(None, observed)
     assert [a["addresses"] for a in document["assets"]] == [["192.168.1.50"], ["192.168.1.77"]]
+
+
+def test_the_owner_s_own_networks_outside_private_space_count_as_devices_here():
+    from megalodon.threat_detector import internal_networks
+
+    observed = {"172.40.0.50": 4, "192.168.1.77": 1, "8.8.4.7": 9}
+    assert rules(ar.reconcile(register(), None, observed)) == [("ADDRESS_UNREGISTERED", "192.168.1.77")]
+    networks = internal_networks(("172.40.0.0/24",))   # threat_detection.internal_networks
+    assert rules(ar.reconcile(register(), None, observed, internal_networks=networks)) == [
+        ("ADDRESS_UNREGISTERED", "172.40.0.50"), ("ADDRESS_UNREGISTERED", "192.168.1.77")]
+    document, _ = ar.draft(None, observed, networks)
+    assert [a["addresses"] for a in document["assets"]] == [["172.40.0.50"], ["192.168.1.77"]]
 
 
 def test_a_machine_name_as_long_as_the_fleet_accepts_can_be_claimed_and_drafted(tmp_path):

@@ -181,8 +181,9 @@ def _canonical_counts(observed: dict[str, int]) -> dict[str, int]:
     return counts
 
 
-def internal(address: str) -> bool:
-    """An address of a device on the owner's own networks: private, shared (100.64/10), ULA or link-local."""
+def internal(address: str, extra: tuple = ()) -> bool:
+    """An address of a device on the owner's own networks: private, shared (100.64/10), ULA or link-local, or one of
+    the owner's `extra` networks numbered outside that space (threat_detection.internal_networks, parsed)."""
     try:
         parsed = ipaddress.ip_address(address)
     except ValueError:
@@ -193,12 +194,14 @@ def internal(address: str) -> bool:
         return False
     if parsed == ipaddress.IPv4Address("255.255.255.255"):
         return False
+    if any(parsed in network for network in extra if network.version == parsed.version):
+        return True
     return parsed.is_private or parsed in ipaddress.ip_network("100.64.0.0/10")
 
 
 def reconcile(register: dict[str, Any], fleet_rows: list[dict[str, Any]] | None,
               observed: dict[str, int] | None, *, observed_truncated: bool = False,
-              window_hours: int | None = None) -> dict[str, Any]:
+              window_hours: int | None = None, internal_networks: tuple = ()) -> dict[str, Any]:
     """Differences between `register` and what was observed.
 
     `fleet_rows` are `fleet.status()` machine rows (None: the collector was not read). `observed` maps each address
@@ -245,7 +248,7 @@ def reconcile(register: dict[str, Any], fleet_rows: list[dict[str, Any]] | None,
         gaps.append("the traffic store was not read: devices missing from the register are unknown, not absent")
     else:
         observed = _canonical_counts(observed)
-        seen_internal = {a: n for a, n in observed.items() if internal(a)}
+        seen_internal = {a: n for a, n in observed.items() if internal(a, internal_networks)}
         unregistered = sorted((a for a in seen_internal if a not in owner_of), key=lambda a: (-seen_internal[a], a))
         for address in unregistered[:MAX_LISTED]:
             finding("ADDRESS_UNREGISTERED", "LOW", address,
@@ -297,7 +300,8 @@ def standing(report: dict[str, Any]) -> dict[str, Any]:
     return kept
 
 
-def draft(fleet_rows: list[dict[str, Any]] | None, observed: dict[str, int] | None) -> tuple[dict[str, Any], int]:
+def draft(fleet_rows: list[dict[str, Any]] | None, observed: dict[str, int] | None,
+          internal_networks: tuple = ()) -> tuple[dict[str, Any], int]:
     """(register, left out): a starting register from what is observed, one asset per enrolled machine and per
     internal address, each with an empty owner, for the owner to correct. Nothing here is a claim about who owns
     what. A register holds MAX_ASSETS; how many more there were is the second value."""
@@ -313,7 +317,7 @@ def draft(fleet_rows: list[dict[str, Any]] | None, observed: dict[str, int] | No
 
     machines = sorted(row["machine"] for row in fleet_rows or [])
     seen = _canonical_counts(observed or {})
-    addresses = sorted((a for a in seen if internal(a)), key=lambda a: (-seen[a], a))
+    addresses = sorted((a for a in seen if internal(a, internal_networks)), key=lambda a: (-seen[a], a))
     for machine in machines[:MAX_ASSETS]:
         name = unused(machine)
         assets.append(dict(name=name, owner="", sensor=True, addresses=[],

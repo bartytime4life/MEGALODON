@@ -39,6 +39,7 @@ together. Nothing is sent, blocked or changed. The HTML view is a static file wi
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from functools import cached_property
 from datetime import datetime, timezone
 import html
 import ipaddress
@@ -47,7 +48,7 @@ import math
 from pathlib import Path
 import statistics
 
-from .threat_detector import is_internal, is_public
+from .threat_detector import internal_networks as _parse_internal, is_internal, is_public
 
 SCHEMA = 'megalodon-rhythm-v1'
 MAX_RECORDS = 2_000_000
@@ -85,6 +86,8 @@ class Settings:
     inlier_share: float = 0.8
     single_share: float = 0.75
     silent_teeth: int = 3
+    # The owner's own networks outside private space (threat_detection.internal_networks).
+    internal_networks: tuple = ()
 
     def __post_init__(self):
         checks = ((self.min_teeth, 3, 10_000), (self.max_jitter, 0.0, 0.9), (self.min_period_seconds, 1, 86_400),
@@ -96,6 +99,16 @@ class Settings:
                 raise RhythmError(f'setting out of range: {value!r}')
         if self.min_period_seconds > self.max_period_seconds:
             raise RhythmError('min_period_seconds must not exceed max_period_seconds')
+        try:
+            networks = _parse_internal(tuple(str(n) for n in self.internal_networks))
+        except (TypeError, ValueError) as exc:
+            raise RhythmError(str(exc)) from None
+        object.__setattr__(self, 'internal_networks', tuple(str(n) for n in networks))
+
+    @cached_property
+    def networks(self) -> tuple:
+        """internal_networks parsed, for is_internal and is_public."""
+        return _parse_internal(self.internal_networks)
 
     @property
     def half_width(self) -> float:
@@ -283,7 +296,7 @@ def starts_by_pair(records, settings: Settings) -> tuple[dict, dict, int]:
     tcp: dict[tuple, list[float]] = {}
     dropped = 0
     for time, src, dst, port, protocol in sorted(records, key=lambda r: r[0]):
-        if not is_internal(src) or src == dst:
+        if not is_internal(src, settings.networks) or src == dst:
             continue
         key = (src, dst, port)
         starts = pairs.get(key)
@@ -443,7 +456,7 @@ def check(records, *, expected=(), as_of: float | None = None, settings: Setting
         if comb is None:
             continue
         label = _expected_label(expected, dst, port)
-        public = is_public(dst)
+        public = is_public(dst, settings.networks)
         missing = silent_teeth(times[-1], as_of, comb['period_seconds'], settings) if as_of is not None else 0
         sees = interval_rule_sees(tcp.get((src, dst, port), []))
         rhythm = dict(src=src, dst=dst, port=port, expected=label, public=public,
