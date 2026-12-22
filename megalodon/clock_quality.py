@@ -11,13 +11,14 @@ caused it, and an attacker who sets the clock back can make new activity look ol
   set, against the previous check of the same boot: a difference larger than the kernel can slew in that time is a
   step, reported in both directions with its size;
 * appends the interval since the previous check to a quality log, labelled ``synchronized``, ``unsynchronized``,
-  ``stepped`` or ``unknown``. `megalodon timeline` reads that log and labels each event recorded in an uncertain
-  interval.
+  ``stepped`` or ``unknown``. `megalodon timeline` and `megalodon report` read that log and label each event and
+  finding recorded in an uncertain interval.
 
 A source that cannot be read is a gap, never a pass. Read-only: nothing here sets the clock or changes a daemon.
 """
 from __future__ import annotations
 
+from bisect import bisect_right
 from datetime import datetime, timezone
 import json
 import os
@@ -323,13 +324,42 @@ def read_intervals(path=DEFAULT_LOG):
     return found if any_file else None
 
 
+def worst(labels):
+    """The worst of some quality labels; None when there are none."""
+    labels = set(labels)
+    return next((q for q in WORST if q in labels), None)
+
+
+def labeller(intervals):
+    """A function giving the clock quality at a moment (seconds since the epoch, as the wall clock recorded it): the
+    worst label of every interval that covers it, or 'unknown' when no interval does.
+
+    A time kept in whole seconds stands for that whole second: a check and a clock check often start on the same
+    timer tick, and one recorded just after a reading must not take the label of the interval that ended there."""
+    spans = {}
+    for quality in WORST:
+        merged = []
+        for start, end in sorted((i['from'], i['to']) for i in intervals if i['quality'] == quality):
+            if merged and start <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], end)
+            else:
+                merged.append([start, end])
+        spans[quality] = [m[0] for m in merged], [m[1] for m in merged]
+
+    def label(moment):
+        until = moment + 1 if moment == int(moment) else moment
+        for quality, (starts, ends) in spans.items():
+            # Spans of one label are apart and in order: only the last to start by then can cover the moment.
+            index = bisect_right(starts, until) - 1
+            if index >= 0 and ends[index] >= moment:
+                return quality
+        return 'unknown'
+    return label
+
+
 def quality_at(moment, intervals):
-    """The clock quality at `moment` (seconds since the epoch, as the wall clock recorded it): the worst label of
-    every interval that covers it, or 'unknown' when no interval does. None when no log was kept."""
-    if intervals is None:
-        return None
-    labels = {i['quality'] for i in intervals if i['from'] <= moment <= i['to']}
-    return next((q for q in WORST if q in labels), 'unknown')
+    """The clock quality at one `moment`, as `labeller` gives it. None when no log was kept."""
+    return None if intervals is None else labeller(intervals)(moment)
 
 
 # ------------------------------------------------------------------ the check
@@ -409,4 +439,4 @@ def check(state=DEFAULT_STATE, log=DEFAULT_LOG, *, root='/', reading=None, sync=
                 log=str(Path(log).expanduser()), synchronization=sync_info, boot_id=current_boot,
                 interval=shown_interval, findings=findings, gaps=gaps,
                 note='Times recorded while the clock was unsynchronized or around a step are labelled in '
-                     '`megalodon timeline`. Nothing here changes the clock.')
+                     '`megalodon timeline` and `megalodon report`. Nothing here changes the clock.')

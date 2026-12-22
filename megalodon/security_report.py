@@ -10,8 +10,8 @@
   watches run, alerts, the response and enforcement policies, the heartbeat,
   and the baselines still missing.
 
-Each finding comes with what it means, how serious it is, and the choices you
-have, each as the exact command: look closer, keep evidence, say it is
+Each finding comes with what it means, how serious it is, when it was recorded
+where the clock could not be trusted then, and the choices you have, each as the exact command: look closer, keep evidence, say it is
 expected (accept or allow), contain it, or undo what was done. Nothing is
 carried out by the report.
 
@@ -470,7 +470,51 @@ def _run_as(system, check, *words):
     return command(*(['sudo'] if root_only and not system else []), 'megalodon', check, *words)
 
 
-def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PER_CHECK):
+def _clock_reader():
+    """A function giving the clock quality at a recorded time, from the log `megalodon clock check` keeps, or None
+    when there is no log that can be trusted. A time that cannot be read is 'unknown', never synchronized."""
+    from . import clock_quality, timeline
+    try:
+        intervals = clock_quality.read_intervals()
+    except (clock_quality.ClockError, OSError):
+        intervals = None
+    if intervals is None:
+        return None
+    label = clock_quality.labeller(intervals)
+
+    def read(at):
+        moment = timeline._parse(at) if isinstance(at, str) else None
+        return label(moment.timestamp()) if moment else 'unknown'
+    return read
+
+
+def _recorded(times, clock):
+    """{recorded_at, clock_quality} of a finding recorded at `times`: the time with the worst clock quality, so a
+    finding seen both in a trusted and an uncertain period still says so. No quality when no log was kept."""
+    if clock is None:
+        return dict(recorded_at=_when(times[0]))
+    from .clock_quality import WORST
+    quality, at = min(((clock(t), t) for t in times), key=lambda pair: WORST.index(pair[0]))
+    return dict(recorded_at=_when(at), clock_quality=quality)
+
+
+def _when(at):
+    return clean(at, 40) if isinstance(at, str) else None
+
+
+def _clock_note(item):
+    """The timeline's note on something whose recorded time is uncertain, or nothing."""
+    from .timeline import _clock
+    return _clock(item)
+
+
+def _recorded_note(finding):
+    """When a finding was recorded and why that time is uncertain; nothing where the clock was synchronized."""
+    note = _clock_note(finding)
+    return f'  recorded {finding.get("recorded_at") or "at an unreadable time"}{note}' if note else ''
+
+
+def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PER_CHECK, clock=None):
     info = CHECKS[check]
     view = dict(check=check, title=info['title'], group=info['group'], why=info['why'],
                 live=bool(info.get('live')), findings=[], gaps=[])
@@ -514,6 +558,8 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
         view.update(status='error', status_text=f'Its last result cannot be trusted: {clean(record["error"])}')
         return view
     view['last_run'] = record.get('at')
+    if clock is not None:
+        view['clock_quality'] = clock(record.get('at'))
     age = _age(record.get('at'), now)
     interval = _interval(check)
     result = record.get('result') if isinstance(record.get('result'), dict) else {}
@@ -532,12 +578,20 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
     if check == 'persistence':
         # Entries already present at the baseline that carry an intruder's signs: the check exits 1 for them too.
         findings += [dict(f, change='suspicious') for f in result.get('suspicious', []) if isinstance(f, dict)]
+    # When each finding was recorded, where that is not this run: by its watch, or by an earlier run.
+    times = {}
     seen_extra, seen_unkept = 0, {}
     if seen is not None:
         # Each finding once: one the check also found reads the same without the watch's own stamps.
-        known = {results.identity(f) for f in findings}
+        known = {results.identity(f): f for f in findings}
         kept = [f for f in seen.get('findings', []) if isinstance(f, dict)]
-        findings += [f for f in kept if results.identity(f) not in known]
+        for f, at in zip(kept, seen.get('times') or [None] * len(kept)):
+            same = known.get(results.identity(f))
+            if same is None:
+                findings.append(f)
+                times[id(f)] = [at]
+            else:
+                times.setdefault(id(same), [record.get('at')]).append(at)
         seen_extra = max(0, seen.get('total', len(kept)) - len(kept))
         listed_seen = {}
         for f in kept:
@@ -566,6 +620,7 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
     for entry in carried_listed:
         if results.identity(entry['finding']) not in known:
             findings.append(dict(entry['finding'], _still_open=entry.get('last_seen') or 'an earlier run'))
+            times[id(findings[-1])] = [entry.get('last_seen')]
     if record.get('exit_code') == 1 and record.get('ran') and not fresh:
         # The check said it found something (exit 1) that this report does not know how to list: never "nothing".
         findings = [dict(rule_id='CHECK_REPORTED_SOMETHING', severity='HIGH',
@@ -595,7 +650,13 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
         view['findings'].append(dict(
             rule_id=clean(rule, 80), severity=_severity(finding.get('severity')),
             where=clean(where) if where else None, detail=readable(detail) if detail else None,
-            meaning=_meaning(check, rule), choices=_choices(check, finding, rule, where)))
+            meaning=_meaning(check, rule), choices=_choices(check, finding, rule, where),
+            **_recorded(times.get(id(finding)) or [record.get('at')], clock)))
+    if clock is not None:
+        view['clock_counts'] = {}
+        for finding in view['findings']:
+            quality = finding['clock_quality']
+            view['clock_counts'][quality] = view['clock_counts'].get(quality, 0) + 1
     view['findings'].sort(key=lambda f: RANK.index(f['severity']))
     # Every finding the check kept (a cut result keeps fewer than it found), and those added above.
     view['finding_count'] = (max(record.get('findings', listed), listed) + len(findings) - listed + seen_extra
@@ -890,10 +951,10 @@ def _incident_meaning(rules):
     return meaning + (LOGIN_IN_CAMPAIGN if any(r in LOGIN_RULES for r in rules) else '')
 
 
-def _incidents(hours, now):
+def _incidents(hours, now, clock=None):
     from . import timeline
     try:
-        found = timeline.incidents(hours=hours, now=now)['incidents']
+        found = timeline.incidents(hours=hours, now=now, clock=clock)['incidents']
     except Exception as exc:        # noqa: BLE001
         return [], f'Incidents could not be read: {clean(exc)}'
     rows = []
@@ -914,6 +975,8 @@ def _incidents(hours, now):
                                   if item.get('actions_applied') else
                                   _choice('contain', 'See what the response engine would do', 'megalodon', 'enforce',
                                           'run', '--dry-run')]))
+        if clock is not None:
+            rows[-1]['clock_quality'] = item['clock_quality']
     return rows, None
 
 
@@ -1023,13 +1086,18 @@ def _retype_command(text, program):
 def _grouped(findings):
     """Findings alike in all a reader is shown (severity, rule, where) as one, with how often it was found: a watch
     that saw a port opened seven times lists it once, and the findings after it are not pushed off the list. The
-    first one's detail is kept; the check's own output has each."""
+    first one's detail is kept; the check's own output has each. Of their recorded times, the one with the worst clock
+    quality is shown, so grouping never hides an uncertain one."""
+    from .clock_quality import WORST
     out, seen = [], {}
     for finding in findings:
         key = (finding['severity'], finding['rule_id'], finding['where'])
         if finding['where'] and key in seen:
             first = out[seen[key]]
             first['repeats'] = first.get('repeats', 1) + 1
+            if 'clock_quality' in finding and (WORST.index(finding['clock_quality'])
+                                               < WORST.index(first['clock_quality'])):
+                first.update(clock_quality=finding['clock_quality'], recorded_at=finding['recorded_at'])
         else:
             seen[key] = len(out)
             out.append(finding)
@@ -1049,9 +1117,10 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
         live = _live_states(system, runner)
     except (OSError, ValueError):
         live = {}
-    checks = [_check_view(name, kept.get(name), now, live.get(name), system, None if every else SHOWN_PER_CHECK)
+    clock = _clock_reader()
+    checks = [_check_view(name, kept.get(name), now, live.get(name), system, None if every else SHOWN_PER_CHECK, clock)
               for name in CHECKS if _applies(name, kept.get(name))]
-    incidents, incident_gap = _incidents(hours, now)
+    incidents, incident_gap = _incidents(hours, now, clock)
     setup = _setup(system)
     # A check whose job waits for its baseline or setup is run by that first: `logins check` with no baseline only
     # says to run `logins learn`.
@@ -1062,6 +1131,10 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
         if check['status'] == 'never_run' and check['check'] in waiting and job and (job.baseline or job.setup):
             check['next'] = _run_as(system, *job.baseline) if job.baseline else job.setup
     counts = {level: sum(c.get('severities', {}).get(level, 0) for c in checks) for level in RANK}
+    clock_counts = {}
+    for check in checks:
+        for quality, number in check.pop('clock_counts', {}).items():
+            clock_counts[quality] = clock_counts.get(quality, 0) + number
     broken = [c for c in checks if c['status'] in ('error', 'never_run') or c.get('stale') or c.get('problem')]
     # A check that ran but could not look somewhere (an unmounted partition, processes it could not read) did not
     # see everything: that is not all clear.
@@ -1146,11 +1219,30 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
                               never_run=sum(1 for c in checks if c['status'] == 'never_run'),
                               errors=sum(1 for c in checks if c['status'] == 'error' or c.get('problem')),
                               stale=sum(1 for c in checks if c.get('stale'))),
-                 all_findings=ALL_FINDINGS)
+                 all_findings=ALL_FINDINGS, clock_quality=CLOCK_NOT_RECORDED if clock is None else clock_counts)
     if program != 'megalodon':
         built = _retype(built, program)
         built['all_findings'] = _retype_command(ALL_FINDINGS, program)
     return built
+
+
+CLOCK_NOT_RECORDED = 'not recorded: run `megalodon clock check` on a schedule to label recorded times'
+
+
+def _clock_line(report):
+    """How many of the findings listed or kept were recorded when the clock could not be trusted, or that this was
+    not recorded; None when every time is good or there is no finding to say it about."""
+    quality = report.get('clock_quality')
+    found = sum(report['counts'].values())
+    if isinstance(quality, str):
+        return f'Clock quality {quality}.' if found or report['incidents'] else None
+    uncertain = {level: n for level, n in (quality or {}).items() if level != 'synchronized' and n}
+    if not uncertain:
+        return None
+    number = sum(uncertain.values())
+    return (f'{count(number, "finding")} recorded at an uncertain time, marked below ('
+            + ', '.join(f'{n} clock {level}' for level, n in uncertain.items())
+            + '): the recorded time may be wrong; the finding still counts.')
 
 
 # ------------------------------------------------------------------ text
@@ -1200,6 +1292,8 @@ def text(report):
     out.append(f'Findings: {counts}. Checks: {cov["ran"]} of {cov["checks"]} are running or have results'
                + (f', {cov["errors"]} could not run' if cov['errors'] else '')
                + (f', {cov["stale"]} out of date' if cov['stale'] else '') + '.')
+    if _clock_line(report):
+        out.append(_clock_line(report))
     if report['next_steps']:
         out += ['', 'What to do next:']
         for i, step in enumerate(report['next_steps'], 1):
@@ -1212,7 +1306,8 @@ def text(report):
             out.append(f'  [{marks.get(check["status"], "??")}] {check["title"]}: {check["status_text"]}')
             for finding in check['findings']:
                 where = f' — {finding["where"]}' if finding['where'] else ''
-                out.append(f'       {finding["severity"]:<8} {finding["rule_id"]}{where}{_times(finding)}')
+                out.append(f'       {finding["severity"]:<8} {finding["rule_id"]}{where}{_times(finding)}'
+                           + _recorded_note(finding))
                 if finding['meaning']:
                     out.append(f'                {finding["meaning"]}')
                 for choice in finding['choices']:
@@ -1230,7 +1325,7 @@ def text(report):
         for item in report['incidents']:
             done = f', {count(item["actions_applied"], "action")} carried out' if item['actions_applied'] else ''
             out.append(f'  {item["severity"]:<8} {item["incident"]}: {", ".join(item["rules"])} '
-                       f'(seen by {", ".join(item["checks"])}){done}')
+                       f'(seen by {", ".join(item["checks"])}){done}{_clock_note(item)}')
             if item.get('meaning'):
                 out.append(f'           {item["meaning"]}')
             for choice in item['choices']:
@@ -1287,12 +1382,13 @@ def page(report):
                   + ''.join(f'<p>{_e(line)}</p>' for line in _scope_lines(report)) + '</section>')
     if report.get('root_schedule'):
         # As in the text: this account's older results and root's setup would read as how things are now.
-        report = dict(report, checks=[], incidents=[], incident_gap=None, setup=[],
+        report = dict(report, checks=[], incidents=[], incident_gap=None, setup=[], clock_quality=None,
                       counts={level: 0 for level in report['counts']})
     counts = ''.join(f'<span class="pill {level}">{n} {level.lower()}</span>'
                      for level, n in report['counts'].items() if n) or '<span class="pill">no findings</span>'
     if report.get('root_schedule'):
         counts = ''
+    clock = f'<p class="soft">{_e(_clock_line(report))}</p>' if _clock_line(report) else ''
     steps = ''.join(f'<li>{_e(step["text"])}<br><code>{_e(step["command"])}</code></li>'
                     for step in report['next_steps'])
     groups = []
@@ -1301,7 +1397,7 @@ def page(report):
         for check in (c for c in report['checks'] if c['group'] == group):
             findings = []
             for f in check['findings']:
-                where = (f' — <code>{_e(f["where"])}</code>' if f['where'] else '') + _e(_times(f))
+                where = (f' — <code>{_e(f["where"])}</code>' if f['where'] else '') + _e(_times(f) + _recorded_note(f))
                 meaning = f'<p>{_e(f["meaning"])}</p>' if f['meaning'] else ''
                 detail = f'<p class="soft">{_e(f["detail"])}</p>' if f['detail'] else ''
                 findings.append(f'<div class="finding"><span class="sev {f["severity"]}">{f["severity"]}</span> '
@@ -1312,7 +1408,7 @@ def page(report):
             if check.get('not_kept'):
                 findings.append(f'<p class="soft">…and {check["not_kept"]} more that were counted but not kept</p>')
             extra = (f'<p class="soft">Could not see: {_e("; ".join(check["gaps"]))}</p>' if check['gaps'] else '')
-            run = f'<p class="soft">Last run {_e(check["last_run"])} UTC</p>' if check.get('last_run') else ''
+            run = f'<p class="soft">Last run {_e(check["last_run"])} UTC{_e(_clock_note(check))}</p>' if check.get('last_run') else ''
             nxt = f'<p>Run it: <code>{_e(check["next"])}</code></p>' if check.get('next') else ''
             open_ = ' open' if check['status'] in ('findings', 'error') else ''
             cards.append(f'<div class="card"><details{open_}><summary><span class="status s-{check["status"]}">'
@@ -1328,7 +1424,7 @@ def page(report):
             f'<div class="card"><div class="body" style="padding-top:12px"><span class="sev {i["severity"]}">'
             f'{i["severity"]}</span> <strong>{_e(", ".join(i["rules"]))}</strong> '
             f'<span class="soft">— seen by {_e(", ".join(i["checks"]))}, {_e(i["first"])} to {_e(i["last"])}'
-            + (f', {count(i["actions_applied"], "action")} carried out' if i['actions_applied'] else '') + '</span>'
+            + (f', {count(i["actions_applied"], "action")} carried out' if i['actions_applied'] else '') + _e(_clock_note(i)) + '</span>'
             + (f'<p>{_e(i["meaning"])}</p>' if i.get('meaning') else '')
             + ''.join(_choice_html(c) for c in i['choices']) + '</div></div>' for i in report['incidents'])
         gap = f'<p class="soft">{_e(report["incident_gap"])}</p>' if report['incident_gap'] else ''
@@ -1347,7 +1443,7 @@ def page(report):
             + (f'{cov["ran"]} of {cov["checks"]} checks running or with results' if report['setup'] else
                "root's checks") + '</p>'
             f'<div class="verdict {report["verdict"]}"><strong>{_e(report["headline"])}</strong>'
-            f'<div class="counts">{counts}</div></div>'
+            f'<div class="counts">{counts}</div>{clock}</div>'
             + scope_html
             + (f'<h2>What to do next</h2><ol>{steps}</ol>' if steps else '')
             + (f'<p class="soft">…and {report["more_steps"]} more: each check below says what it needs.</p>'
