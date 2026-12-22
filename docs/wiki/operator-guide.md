@@ -112,7 +112,7 @@ The complete [dashboard operations runbook](../dashboard-operations.md) remains 
 megalodon malware check ~/Downloads
 ```
 
-This runs ClamAV and your own YARA rules, then names each file that matched. It changes no file. Exit 0 means both scanners finished and nothing matched. Exit 1 means at least one match. Exit 2 means nothing matched but something was not looked at, so read `gaps`. No match does not show that a file is harmless. [Malware check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/malware-check.md) · [Add the `megalodon` command](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md#run-megalodon-commands-in-a-terminal)
+This runs ClamAV and your own YARA rules, then names each file that matched. It changes no file. Exit 0 means both scanners finished and nothing matched. Exit 1 means at least one match. Exit 2 means nothing matched but something was not looked at, so read `gaps`. No match does not show that a file is harmless. [Malware check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/malware-check.md) · [Using the `megalodon` command](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md#run-megalodon-commands-in-a-terminal)
 
 ## Answer a guardian request
 

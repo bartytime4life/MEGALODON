@@ -171,6 +171,9 @@ def plan(*, packages: tuple[str, ...] = (), include_saved_data: bool = False,
         if name in {'settings', 'hud_password'}:
             continue
         requested = include_saved_data if name in saved_names else manifest is not None and name != 'app'
+        if name == 'command_launcher' and name not in inventory['installed_hud'].get('artifacts', {}):
+            # A `megalodon` the installer did not create (an older install, a pip --user copy) is the user's.
+            requested = False
         item = _file_item(name, entry, requested)
         health = inventory['installed_hud'].get('artifacts', {}).get(name)
         if health is not None:

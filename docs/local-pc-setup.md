@@ -220,7 +220,7 @@ installing.
 | --- | --- |
 | Private application releases and data | `~/.local/share/megalodon/` |
 | Settings | `~/.config/megalodon/settings.toml` |
-| Stable launchers | `~/.local/bin/megalodon-hud` and `megalodon-manage` |
+| Stable launchers | `~/.local/bin/megalodon-hud`, `megalodon-manage` and the `megalodon` terminal command |
 | Application-menu entry | `~/.local/share/applications/megalodon.desktop` |
 
 Absolute `XDG_DATA_HOME` and `XDG_CONFIG_HOME` values are honored. Relative
