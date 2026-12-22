@@ -143,6 +143,11 @@ second.value='untrusted'; second.change();
 assert.equal(panel.hidden,false);
 assert.match(get('windows-progress').textContent,/1 of 8/);
 assert.equal(decodeURIComponent(link.href.split(',')[1]),preview.value);
+const fallback=get('platform-fallback');
+assert.ok(!fallback.open);
+link.onclick?.(); // Simulate activation with no browser download.
+assert.equal(fallback.open,true);
+assert.equal(decodeURIComponent(link.href.split(',')[1]),preview.value);
 assert.deepEqual(JSON.parse(preview.value), {
   schema:'windows-manual-review-v1', source:'self_report', installation_status:'unknown',
   tools:names.map((name,i)=>({name,answer:i===0?'not_seen':'unreviewed'}))
@@ -150,6 +155,8 @@ assert.deepEqual(JSON.parse(preview.value), {
 first.value='unreviewed'; first.change();
 assert.equal(panel.hidden,true);
 assert.equal(link.href,undefined);
+assert.equal(fallback.open,false);
+assert.equal(link.onclick,null);
 assert.equal(preview.value,'');
 """
     inputs = dict(js=WINDOWS_JS, names=[name for name, _, _ in WINDOWS])
