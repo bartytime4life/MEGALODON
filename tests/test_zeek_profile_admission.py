@@ -144,6 +144,21 @@ class ZeekProfileAdmissionTests(unittest.TestCase):
                 with self.assertRaisesRegex(OfflineError, '^ZEEK_PROFILE_DIGEST$'):
                     self.read(shortened, {**admission, 'expected_records': 3})
 
+    def test_replacing_completed_file_cannot_reuse_prior_admission(self):
+        for admission in ADMISSIONS:
+            with self.subTest(format=admission['format']):
+                original = self.data(admission)
+                changed = original.replace(b'SyntheticTCP', b'SyntheticALT')
+                self.assertNotEqual(original, changed)
+                batch, receipt = self.read(original, admission)
+                for _ in range(2):
+                    with self.assertRaisesRegex(OfflineError, r'^ZEEK_PROFILE_DIGEST$'):
+                        self.read(changed, admission)
+                recovered, new_receipt = self.read(original, admission)
+                self.assertEqual(recovered.records, batch.records)
+                self.assertEqual(new_receipt, receipt)
+                self.assertEqual(new_receipt['native_qualification'], 'not_run')
+
     def test_same_records_different_bytes_refuse_the_expected_digest(self):
         for admission in ADMISSIONS:
             data = self.data(admission).replace(b'SyntheticTCP', b'SyntheticALT')
