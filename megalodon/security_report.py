@@ -183,6 +183,9 @@ CHECKS = {
     'recovery': dict(title='Backup too old or restore too slow', group='Weak spots', opt_in=True,
                      why='The last verified backup and restore test compared with the targets you set: how much '
                          'work you accept losing, and how long a restore may take.'),
+    'malware': dict(title='Malware in the folders you chose', group='Break-ins and backdoors', opt_in=True,
+                    why='The folders you saved, scanned with ClamAV and your own YARA rules. No match does not '
+                        'show that a file is harmless.'),
 }
 GROUPS = ('Break-ins and backdoors', 'Tampering and integrity', 'Weak spots')
 STATUS_WORDS = dict(clean='clear', findings='to review', error='broken', never_run='not run', watching='watching')
@@ -245,7 +248,8 @@ _MODULES = dict(devices='device_watch', webroot='webroot_watch', ebpf='ebpf_watc
                 vulns='vuln_check', doors='open_doors', boot='boot_integrity', rootkit='rootkit_check', logins='login_watch',
                 egress='egress_watch', credentials='credential_watch', tamper='tamper', ancestry='process_ancestry',
                 clock='clock_quality', tpm='measured_boot', rhythm='rhythm_check',
-                trust='trust_store', assets='asset_register', recovery='recovery_objectives', **{'web-crashes': 'web_crash_review'})
+                trust='trust_store', assets='asset_register', recovery='recovery_objectives',
+                malware='malware_check', **{'web-crashes': 'web_crash_review'})
 
 
 def readable(value, limit=300):

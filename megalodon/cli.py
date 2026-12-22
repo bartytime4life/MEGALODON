@@ -980,8 +980,13 @@ def build_parser() -> argparse.ArgumentParser:
     malware = sub.add_parser(
         "malware", help="check folders with ClamAV and your YARA rules, and name each confirmed match")
     malware_sub = malware.add_subparsers(dest="malware_command", required=True)
+    command = malware_sub.add_parser(
+        "set", help="save the folders `malware check` scans when none is named, which starts the optional daily job")
+    command.add_argument("paths", nargs="+", help="up to 8 folders or files, replacing the saved ones")
     command = malware_sub.add_parser("check", help="scan the named folders or files; changes none")
-    command.add_argument("paths", nargs="+", help="up to 8 folders or files")
+    command.add_argument("paths", nargs="*", help="up to 8 folders or files; without any, the ones `malware set` saved")
+    command.add_argument("--alert", action="store_true",
+                         help="send each new match in the saved folders to the [alerts] channels")
     command.add_argument("--respond", action="store_true",
                          help="also hand the findings to the response engine, which decides under your policy; "
                               "enforcement acts only when it is on")
@@ -3782,8 +3787,15 @@ def _guardian(args: argparse.Namespace) -> int:
 def _malware(args: argparse.Namespace) -> int:
     from . import malware_check
 
+    saved = Path(malware_check.DEFAULT_FOLDERS).expanduser()
+    checking_saved = args.malware_command == "check" and not args.paths
     try:
-        result = malware_check.check(args.paths)
+        if args.malware_command == "set":
+            print(json.dumps(malware_check.save_folders(saved, args.paths), sort_keys=True))
+            return 0
+        if args.alert and args.paths:
+            raise malware_check.MalwareCheckError("--alert is for the saved folders; name none with it")
+        result = malware_check.check_saved(saved) if checking_saved else malware_check.check(args.paths)
     except (malware_check.MalwareCheckError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
@@ -3794,6 +3806,13 @@ def _malware(args: argparse.Namespace) -> int:
         result["response"] = [responder.answer(signal.rule_id, [signal])
                               for signal in response_engine.malware_signals(result)]
     print(json.dumps(result, indent=2, sort_keys=True))
+    if checking_saved:
+        # The time of each scan stays out of what is kept, so the same match in two runs is one finding.
+        kept = dict(result, findings=[{k: v for k, v in f.items() if k != "observed_at"} for f in result["findings"]])
+        code = _keep_and_alert(args, kept, kept["findings"], "malware match",
+                               "A file in a folder you watch matched a malware signature or one of your YARA rules.",
+                               found=bool(kept["findings"]))
+        return code or (0 if malware_check.finished(result) else 2)
     # Exit 2 when something was not looked at: an unfinished check is not a clean one.
     return 1 if result["findings"] else 2 if result["gaps"] else 0
 
@@ -3834,8 +3853,11 @@ def _keep_and_alert(args, report, worth_sending, title, why, *, found):
     # A run whose alert could not be sent (exit 2) did not tell anyone: its findings are still new.
     previous = record.get("result") if record.get("exit_code") in (0, 1) else None
     previous = previous if isinstance(previous, dict) else {}
-    known = {(f.get("rule_id"), f.get("subject")) for f in previous.get("findings", []) if isinstance(f, dict)}
-    fresh = [dict(f, techniques=[]) for f in worth_sending if (f["rule_id"], f["subject"]) not in known]
+    # `key` tells a malware match's file from another one put at the same path; other checks have none.
+    known = {(f.get("rule_id"), f.get("subject"), f.get("key"))
+             for f in previous.get("findings", []) if isinstance(f, dict)}
+    fresh = [dict(f, techniques=[]) for f in worth_sending
+             if (f["rule_id"], f["subject"], f.get("key")) not in known]
     _keep(args, report)
     if args.alert and fresh and _host_alert(args, fresh, title, why) is _ALERTS_UNAVAILABLE:
         return 2
@@ -5092,6 +5114,8 @@ def _kept(args):
         return None                     # a clock check with its own state or log is not this machine's record
     if args.command == "rhythm" and (args.input or args.as_of):
         return None                     # files, or a judgement at another time, are not this machine's state now
+    if args.command == "malware" and args.paths:
+        return None                     # folders named for one look are not the ones the owner saved
     return args.command
 
 

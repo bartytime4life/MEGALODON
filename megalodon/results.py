@@ -34,7 +34,8 @@ MAX_FINDINGS = 500
 MAX_CARRIED = 200                     # earlier findings kept open across incomplete runs; the rest are counted
 NAMES = ('persistence', 'listeners', 'logwatch', 'devices', 'webroot', 'binaries', 'ebpf', 'containers',
          'hardening', 'packages', 'secrets', 'vulns', 'doors', 'boot', 'rootkit', 'logins', 'egress', 'credentials',
-         'ancestry', 'tamper', 'clock', 'tpm', 'rhythm', 'web-crashes', 'trust', 'assets', 'recovery')
+         'ancestry', 'tamper', 'clock', 'tpm', 'rhythm', 'web-crashes', 'trust', 'assets', 'recovery',
+         'malware')
 # Checks that judge the owner's own file whole on every run: a finding gone from a run that ended is settled there,
 # whatever that run could not read elsewhere. The run's gaps say what stays unknown.
 JUDGED_WHOLE = ('assets',)
@@ -76,7 +77,7 @@ def keep(check, result, exit_code, *, folder=None, now=None, reason=None):
     if check in JUDGED_WHOLE and result is not None and exit_code in (0, 1):
         carried = cleared = None
     else:
-        carried, cleared = _carry(_previous(target / f'{check}.json'), result, exit_code, findings)
+        carried, cleared = _carry(_previous(target / f'{check}.json'), result, exit_code, findings, _settled(check))
     if carried:
         record['carried'] = carried
     if cleared:
@@ -165,7 +166,16 @@ def _open(record):
     return found, unlisted
 
 
-def _carry(previous, result, exit_code, findings):
+def _settled(check):
+    """How to tell that an earlier finding is over though this run read less than everything, or None. A malware
+    match names one file: once that file is moved, deleted or replaced, no scan is needed to say so."""
+    if check != 'malware':
+        return None
+    from .malware_check import gone
+    return gone
+
+
+def _carry(previous, result, exit_code, findings, settled=None):
     """(carried, cleared). A finding the last run had and this one does not is gone only when this run read
     everything: after an incomplete run (a gap, a cut result, a run that could not finish) it stays open, with
     when it was last seen. After a complete run, how many went is counted, and none are carried. Those counted but
@@ -179,7 +189,8 @@ def _carry(previous, result, exit_code, findings):
         if key in now or key in known:
             continue
         known.add(key)
-        missing.append(dict(finding=finding, last_seen=last_seen))
+        if settled is None or complete(result, exit_code) or not settled(finding):
+            missing.append(dict(finding=finding, last_seen=last_seen))
     if complete(result, exit_code):
         # A count past either cap has no identity. Each distinct current finding
         # not already matched can account for one of those at its severity.
