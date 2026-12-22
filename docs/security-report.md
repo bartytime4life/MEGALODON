@@ -125,6 +125,10 @@ The report reads saved results and local setup status. It runs no watch checks o
   with this report's local clock; the report does not establish which clock
   was correct or change either time. Old watch observations still describe
   when something was seen, rather than proving that its watch stopped.
+* **Findings from an unreliable clock are marked.** A finding recorded while
+  the clock was unsynchronized, around a step, or in a period no clock check
+  covered shows its recorded time and a label such as `[clock stepped]`. It
+  still counts in full. See [clock quality](clock-quality.md#labels-in-the-report).
 
 Each check is shown as:
 

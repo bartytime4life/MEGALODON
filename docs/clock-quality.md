@@ -7,6 +7,7 @@ Every finding, log line and evidence bundle is stamped with the wall clock.
 ```bash
 megalodon clock check            # exit 1 when it finds a step or lost synchronization
 megalodon timeline show INCIDENT # events recorded in an uncertain interval are labelled
+megalodon report                 # findings recorded in an uncertain interval are labelled
 ```
 
 ## What it reads
@@ -41,11 +42,34 @@ Each check appends the interval since the previous one to
 4 MiB), labelled `synchronized`, `unsynchronized`, `stepped` or `unknown`.
 `megalodon timeline show` adds `clock_quality` to every event and marks
 uncertain ones in text and HTML, for example `[clock stepped]`. A time no
-interval covers is `unknown`. Recorded times are never changed. Without a log,
-the timeline says the clock quality was not recorded.
+interval covers is `unknown`. A time kept in whole seconds stands for that
+whole second and takes the worst label in it. Recorded times are never changed.
+Without a log, the timeline says the clock quality was not recorded.
 
 The scheduler runs the check every 15 minutes. `megalodon report` shows its
 latest result under "Whether the clock can be trusted".
+
+## Labels in the report
+
+`megalodon report` and `megalodon review` mark each finding recorded in an
+uncertain interval with its recorded time and the same label, for example
+`recorded 2026-11-26T07:15:00Z  [clock stepped]`. The label belongs to the
+time the finding was recorded, so it stays after the clock is synchronized
+again.
+
+* A finding from a check is labelled by when that run was kept, one a watch
+  saw by when it saw it, and one still open from an earlier run by when it was
+  last seen. Repeats listed once show the time with the worst label.
+* An incident carries the worst label among its events' times.
+* The HTML page also labels each check's last run, so a clean result from an
+  uncertain interval is visible.
+* In JSON, findings, checks and incidents have `clock_quality`, findings have
+  `recorded_at`, and the report's own `clock_quality` counts the kept findings
+  by label. Without a log it says the quality was not recorded, and nothing
+  is labelled.
+
+A label never hides a finding or changes its severity or the verdict. The
+dashboard's host checks panel does not show the labels.
 
 ## Limits
 
@@ -57,7 +81,11 @@ latest result under "Whether the clock can be trusted".
   holds it is labelled `stepped`.
 * **timesyncd's current server is not in any file.** Only its configured
   servers are shown.
-* Evidence covered: the 10 fixture tests in `tests/test_clock_quality.py`
+* **What was recorded since the last clock check is `unknown`** until the next
+  one covers it, up to 15 minutes later on the schedule.
+* Evidence covered: the fixture tests in `tests/test_clock_quality.py`
   (synchronized, unsynchronized, stepped back, stepped forward, unknown,
-  restart, slewing bound, chronyc parsing, timeline labels). No real clock was
+  restart, slewing bound, chronyc parsing, timeline labels) and
+  `tests/test_report_clock_quality.py` (report labels for stepped,
+  unsynchronized and unknown periods). No real clock was
   stepped and no native acceptance is claimed.
