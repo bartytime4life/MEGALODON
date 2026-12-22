@@ -6,7 +6,7 @@ nothing in this panel runs, accepts or changes anything.
 """
 import json
 
-from .host_checks_view import MAX_CHECKS, MAX_FINDINGS, RANK, SCHEMA, STATUSES, VERDICTS
+from .host_checks_view import CLOCK_QUALITIES, MAX_CHECKS, MAX_FINDINGS, RANK, SCHEMA, STATUSES, VERDICTS
 
 HOST_CHECKS_HTML = r'''
 <section id="fw-host-checks" class="fw-host-checks" aria-labelledby="fw-host-checks-title">
@@ -34,6 +34,7 @@ HOST_CHECKS_CSS = r'''
 #fw-host-checks li { margin:.6rem 0; line-height:1.6; }
 #fw-host-checks li strong { display:block; }
 #fw-host-checks code { display:inline-block; white-space:normal; overflow-wrap:anywhere; font-size:.82rem; padding:.1rem .35rem; border:1px solid #3d5965; border-radius:4px; }
+#fw-host-checks .fw-host-checks-clock { color:#f2ce8b; }
 #fw-host-checks .fw-host-checks-quiet > summary { color:#b0c5cf; font-weight:400; }
 '''
 
@@ -46,21 +47,24 @@ function validHostChecks(p) {
   const text=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&!/[\x00-\x1f\x7f\u2028\u2029]/.test(s);
   const maybe=(s,max)=>s===null||text(s,max);
   const stamp=hudReviewStamp, count=hudReviewCount, keys=hudReviewKeys;
-  const rank=__RANK__,statuses=__STATUSES__,verdicts=__VERDICTS__;
+  const rank=__RANK__,statuses=__STATUSES__,verdicts=__VERDICTS__,clocks=__CLOCKS__;
+  const clock=q=>q===null||clocks.includes(q);
   const levels=o=>keys(o,rank)&&rank.every(k=>count(o[k]));
-  const finding=f=>keys(f,['rule_id','severity','where','detail','meaning','command','repeats'])
+  const finding=f=>keys(f,['rule_id','severity','where','detail','meaning','command','repeats','recorded_at','clock_quality'])
     &&typeof f.rule_id==='string'&&/^[A-Za-z0-9_.:-]{1,80}$/.test(f.rule_id)&&rank.includes(f.severity)
-    &&maybe(f.where,256)&&maybe(f.detail,400)&&maybe(f.meaning,300)&&maybe(f.command,300)&&count(f.repeats)&&f.repeats>=1;
-  const check=c=>keys(c,['check','title','group','status','status_text','last_run','stale','live','finding_count','severities','findings','next'])
+    &&maybe(f.where,256)&&maybe(f.detail,400)&&maybe(f.meaning,300)&&maybe(f.command,300)&&count(f.repeats)&&f.repeats>=1
+    &&(f.recorded_at===null||stamp(f.recorded_at))&&clock(f.clock_quality);
+  const check=c=>keys(c,['check','title','group','status','status_text','last_run','stale','live','clock_quality','finding_count','severities','findings','next'])
     &&typeof c.check==='string'&&/^[a-z][a-z0-9-]{0,31}$/.test(c.check)&&text(c.title,80)&&text(c.group,80)
     &&statuses.includes(c.status)&&text(c.status_text,400)&&(c.last_run===null||stamp(c.last_run))
-    &&typeof c.stale==='boolean'&&typeof c.live==='boolean'&&count(c.finding_count)&&levels(c.severities)
+    &&typeof c.stale==='boolean'&&typeof c.live==='boolean'&&clock(c.clock_quality)&&count(c.finding_count)&&levels(c.severities)
     &&Array.isArray(c.findings)&&c.findings.length<=__MAX_FINDINGS__&&c.findings.every(finding)
     &&(c.status==='findings')===(c.findings.length>0)&&c.finding_count>=c.findings.length&&maybe(c.next,300);
   const coverage=o=>keys(o,['checks','ran','never_run','errors','stale'])&&Object.values(o).every(count);
-  return keys(p,['schema','state','action_authority','generated_at','verdict','headline','counts','coverage','checks','more_checks','full_report','root_report'])
+  return keys(p,['schema','state','action_authority','generated_at','verdict','headline','counts','coverage','clock_quality','checks','more_checks','full_report','root_report'])
     &&p.schema===__SCHEMA__&&p.state==='ready'&&p.action_authority==='none'&&stamp(p.generated_at)
     &&verdicts.includes(p.verdict)&&text(p.headline,300)&&levels(p.counts)&&coverage(p.coverage)
+    &&(p.clock_quality===null||(keys(p.clock_quality,clocks)&&clocks.every(k=>count(p.clock_quality[k]))))
     &&Array.isArray(p.checks)&&p.checks.length<=__MAX_CHECKS__&&p.checks.every(check)
     &&new Set(p.checks.map(c=>c.check)).size===p.checks.length&&count(p.more_checks)&&p.full_report==='megalodon report'
     &&(p.root_report===null?p.verdict!=='elsewhere':(p.verdict==='elsewhere'&&p.checks.length===0&&text(p.root_report,400)&&/^(sudo )?\S*megalodon report$/.test(p.root_report)));
@@ -69,6 +73,9 @@ function renderHostChecks(panel, state, payload) {
   if(!panel)return;
   const node=hudTextNode;
   const when=s=>s.replace('T',' ').replace('Z',' UTC');
+  // Only an uncertain time is marked, as `megalodon report` does; the label changes no severity, count or verdict.
+  const unsure=q=>q!==null&&q!=='synchronized';
+  const marked=t=>{const n=node('span',t);n.className='fw-host-checks-clock';return n;};
   const chip=(label,verdict)=>{if(state){state.textContent=label;state.dataset.verdict=verdict;}};
   if(hostChecksPending(payload)&&payload.state==='pending'){chip('Reading','pending');panel.replaceChildren(node('p','Reading the latest host check results…'));return;}
   if(payload&&payload.local_only===true){chip('Local HUD only','gaps');panel.replaceChildren(node('p','Host check results are shown in the local HUD on this PC. Run megalodon report in a terminal.'));return;}
@@ -81,6 +88,11 @@ function renderHostChecks(panel, state, payload) {
   }
   const c=payload.coverage,children=[node('p',payload.headline)];
   children.push(node('p',`${c.ran} of ${c.checks} checks ran · ${c.never_run} never ran · ${c.errors} with problems · ${c.stale} out of date · read ${when(payload.generated_at)}.`));
+  const doubts=payload.clock_quality===null?[]:Object.entries(payload.clock_quality).filter(([q,n])=>unsure(q)&&n>0);
+  if(doubts.length){
+    const total=doubts.reduce((sum,[,n])=>sum+n,0),p=document.createElement('p');
+    p.append(marked(`${total} ${total===1?'finding was':'findings were'} recorded when the clock could not be trusted (${doubts.map(([q,n])=>`${n} clock ${q}`).join(', ')}). Treat ${total===1?'its time':'their times'} as uncertain.`));children.push(p);
+  }
   const never=payload.checks.filter(item=>item.status==='never_run');
   for(const item of payload.checks){
     if(never.includes(item))continue;
@@ -89,12 +101,15 @@ function renderHostChecks(panel, state, payload) {
     if(item.status==='clean'||item.status==='watching')card.className='fw-host-checks-quiet';
     card.open=item.status==='findings'&&(worst==='CRITICAL'||worst==='HIGH');
     card.append(node('summary',`${item.title} · ${item.status_text}${item.stale?' (out of date)':''}`));
-    card.append(node('p',`${item.group}${item.live?' · watches all the time':''} · ${item.last_run?'last run '+when(item.last_run):'no run recorded'}.`));
+    const run=node('p',`${item.group}${item.live?' · watches all the time':''} · ${item.last_run?'last run '+when(item.last_run):'no run recorded'}.`);
+    if(unsure(item.clock_quality))run.append(marked(` [clock ${item.clock_quality}]`));
+    card.append(run);
     if(item.findings.length){
       const list=document.createElement('ul');
       for(const f of item.findings){
         const row=document.createElement('li');
         row.append(node('strong',`${f.severity} · ${f.rule_id}${f.where?' · '+f.where:''}${f.repeats>1?' ('+f.repeats+' times)':''}`));
+        if(unsure(f.clock_quality))row.append(marked(`Recorded ${f.recorded_at?when(f.recorded_at):'at an unreadable time'} [clock ${f.clock_quality}] `));
         if(f.detail)row.append(node('span',f.detail));
         if(f.meaning)row.append(node('p',f.meaning));
         if(f.command){const p=node('p','To look: ');p.append(node('code',f.command));row.append(p);}
@@ -149,5 +164,5 @@ function renderHostChecks(panel, state, payload) {
 '''
 for _name, _value in (('__SCHEMA__', SCHEMA), ('__RANK__', list(RANK)), ('__STATUSES__', list(STATUSES)),
                       ('__VERDICTS__', list(VERDICTS)), ('__MAX_FINDINGS__', MAX_FINDINGS),
-                      ('__MAX_CHECKS__', MAX_CHECKS)):
+                      ('__MAX_CHECKS__', MAX_CHECKS), ('__CLOCKS__', list(CLOCK_QUALITIES))):
     HOST_CHECKS_JS = HOST_CHECKS_JS.replace(_name, json.dumps(_value))

@@ -15,7 +15,7 @@ from threading import Event, Thread
 import pytest
 
 from megalodon.dashboard_refresh import REVIEW_HELPERS_JS
-from megalodon import host_checks_view, results, security_report
+from megalodon import clock_quality, host_checks_view, results, security_report
 from megalodon.dashboard import DashboardHandler
 from megalodon.dashboard_assets import DASHBOARD_CSS, DASHBOARD_JS, INDEX_HTML
 from megalodon.dashboard_host_checks import HOST_CHECKS_JS
@@ -38,6 +38,7 @@ def _report(tmp_path, monkeypatch, kept):
 
 @pytest.fixture
 def views(tmp_path, monkeypatch):
+    monkeypatch.setattr(clock_quality, "read_intervals", lambda *args: None)     # never this machine's own clock log
     beacon = _report(tmp_path / "a", monkeypatch, {
         "rhythm": (dict(findings=[BEACON], gaps=[]), 1),
         "clock": (dict(findings=[], gaps=[]), 0),
@@ -45,7 +46,12 @@ def views(tmp_path, monkeypatch):
     clean = _report(tmp_path / "b", monkeypatch, {"rhythm": (dict(findings=[], gaps=[]), 0)})
     rooted = dict(beacon, root_schedule=dict(jobs=["rhythm"], command="sudo megalodon report"),
                   verdict="elsewhere", headline="Root runs this machine's checks (1 jobs).")
-    return dict(beacon=host_checks_view.project(beacon), clean=host_checks_view.project(clean),
+    from datetime import datetime
+    moment = datetime.fromisoformat(NOW).timestamp()
+    monkeypatch.setattr(clock_quality, "read_intervals",
+                        lambda *args: [{"from": moment - 60, "to": moment + 60, "quality": "stepped"}])
+    uncertain = _report(tmp_path / "c", monkeypatch, {"rhythm": (dict(findings=[BEACON], gaps=[]), 1)})
+    return dict(uncertain=host_checks_view.project(uncertain), beacon=host_checks_view.project(beacon), clean=host_checks_view.project(clean),
                 rooted=host_checks_view.project(rooted))
 
 
@@ -62,6 +68,29 @@ def test_projection_lists_the_rhythm_finding_first_and_stays_bounded(views):
     assert view["verdict"] == "review" and view["counts"]["MEDIUM"] == 1
     assert all(len(c["findings"]) <= host_checks_view.MAX_FINDINGS for c in view["checks"])
     assert len(json.dumps(view)) < 262_144
+
+
+def test_projection_carries_the_clock_labels_of_the_report(views):
+    view = views["uncertain"]
+    rhythm = view["checks"][0]
+    assert rhythm["check"] == "rhythm" and rhythm["clock_quality"] == "stepped"
+    assert rhythm["findings"][0]["clock_quality"] == "stepped" and rhythm["findings"][0]["recorded_at"] == NOW
+    assert view["clock_quality"] == dict(stepped=1, unsynchronized=0, unknown=0, synchronized=0)
+    assert next(c for c in view["checks"] if c["check"] == "persistence")["clock_quality"] is None     # never ran
+    # A label changes nothing else, and without a clock log nothing is labelled.
+    plain = views["beacon"]
+    assert view["counts"] == plain["counts"] and view["verdict"] == plain["verdict"]
+    assert plain["clock_quality"] is None and plain["checks"][0]["findings"][0]["clock_quality"] is None
+    assert views["rooted"]["clock_quality"] is None
+
+
+def test_an_unrecognised_clock_label_is_unknown_never_trusted():
+    finding = dict(rule_id="X", severity="HIGH", clock_quality="perfect", recorded_at="yesterday")
+    view = host_checks_view.project(dict(checks=[dict(check="rhythm", status="findings", findings=[finding],
+                                                      clock_quality=["synchronized"])], clock_quality={"stepped": -1}))
+    shown = view["checks"][0]
+    assert shown["clock_quality"] == "unknown" and shown["findings"][0]["clock_quality"] == "unknown"
+    assert shown["findings"][0]["recorded_at"] is None and set(view["clock_quality"].values()) == {0}
 
 
 def test_a_root_schedule_hides_this_accounts_older_results(views):

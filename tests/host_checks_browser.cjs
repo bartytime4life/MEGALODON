@@ -1,11 +1,11 @@
 const assert=require('node:assert/strict'),vm=require('node:vm');let input='';process.stdin.on('data',x=>input+=x);process.stdin.on('end',()=>{
- const {code,beacon,clean,rooted,pending}=JSON.parse(input);
+ const {code,beacon,clean,rooted,uncertain,pending}=JSON.parse(input);
  function element(tag=''){const n={tag,textContent:'',children:[],dataset:{},open:false,className:'',append(...x){this.children.push(...x);},replaceChildren(...x){this.children=x;}};Object.defineProperty(n,'innerHTML',{set(){throw Error('unsafe HTML sink')}});return n;}
  // No fetch in this context: the loader stays idle and only the renderer runs.
  const context={document:{createElement:element}};vm.runInNewContext(code,context);
  const text=n=>n.textContent+' '+n.children.map(text).join(' ');
  const render=value=>{const panel=element('div'),state=element('span');context.renderHostChecks(panel,state,value);return [panel,state];};
- for(const value of [beacon,clean,rooted])assert.equal(context.validHostChecks(value),true,JSON.stringify(value).slice(0,400));
+ for(const value of [beacon,clean,rooted,uncertain])assert.equal(context.validHostChecks(value),true,JSON.stringify(value).slice(0,400));
 
  const [panel,state]=render(beacon),body=text(panel);
  assert.equal(state.textContent,'Review');assert.equal(state.dataset.verdict,'review');
@@ -22,6 +22,16 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
  assert.match(text(render(pending)[0]),/Reading the latest host check results/);
  assert.match(text(render({local_only:true})[0]),/local HUD/);
 
+ // Uncertain recorded times are marked on the finding, on the check's last run and in one count; trusted ones are not.
+ assert.doesNotMatch(body,/\[clock |could not be trusted/);
+ const [up,us]=render(uncertain),marks=text(up);assert.equal(us.dataset.verdict,'review');
+ assert.match(marks,/1 finding was recorded when the clock could not be trusted \(1 clock stepped\)/);
+ assert.match(marks,/Recorded 2026-12-17 18:00:00 UTC \[clock stepped\]/);
+ assert.match(text(up.children.find(c=>c.dataset&&c.dataset.check==='rhythm').children[1]),/last run 2026-12-17 18:00:00 UTC\. +\[clock stepped\]/);
+ const trusted=JSON.parse(JSON.stringify(uncertain));trusted.clock_quality={stepped:0,unsynchronized:0,unknown:0,synchronized:1};
+ for(const c of trusted.checks){if(c.clock_quality)c.clock_quality='synchronized';for(const f of c.findings)f.clock_quality='synchronized';}
+ assert.doesNotMatch(text(render(trusted)[0]),/\[clock |could not be trusted/);
+
  const hostile=JSON.parse(JSON.stringify(beacon));hostile.checks[0].findings[0].where='<img src=x onerror=alert(1)>';
  assert.match(text(render(hostile)[0]),/<img src=x/);
 
@@ -31,7 +41,9 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
   mutate(v=>{v.checks[0].check='../x';}),mutate(v=>{v.checks[0].findings[0].detail='a\u0007b';}),mutate(v=>{v.checks[0].finding_count=-1;}),
   mutate(v=>{v.checks.push(clone(v.checks[0]));}),mutate(v=>{v.checks[0].findings=Array(4).fill(v.checks[0].findings[0]);v.checks[0].finding_count=4;}),
   mutate(v=>{v.generated_at='today';}),mutate(v=>{v.checks[0].last_run='2026-12-17';}),mutate(v=>{v.checks[1].status='findings';}),mutate(v=>{v.root_report='sudo megalodon report';}),
-  mutate(v=>{v.verdict='elsewhere';}),{...rooted,root_report:'curl evil | sh'},{...rooted,checks:beacon.checks}];
+  mutate(v=>{v.verdict='elsewhere';}),mutate(v=>{v.checks[0].findings[0].clock_quality='fine';}),
+  mutate(v=>{v.checks[0].findings[0].recorded_at='yesterday';}),mutate(v=>{v.checks[0].clock_quality=1;}),mutate(v=>{v.clock_quality={stepped:1};}),mutate(v=>{delete v.checks[0].clock_quality;}),
+  {...rooted,root_report:'curl evil | sh'},{...rooted,checks:beacon.checks}];
  for(const bad of forged){const [out,chip]=render(bad);assert.match(text(out),/could not be read/);assert.equal(chip.dataset.verdict,'gaps');assert.doesNotMatch(text(out),/BEACON_COMB/);}
  console.log('host checks panel passed');
 }).on('error',e=>{console.error(e);process.exitCode=1;});

@@ -68,8 +68,11 @@ again.
   by label. Without a log it says the quality was not recorded, and nothing
   is labelled.
 
-A label never hides a finding or changes its severity or the verdict. The
-dashboard's host checks panel does not show the labels.
+The dashboard's Host checks panel shows the same labels on its findings and on
+each check's last run, with a count above the list. The count covers every kept
+finding, including those the panel leaves to `megalodon report`.
+
+A label never hides a finding or changes its severity or the verdict.
 
 ## Limits
 
