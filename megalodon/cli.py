@@ -961,7 +961,9 @@ def build_parser() -> argparse.ArgumentParser:
             ("status", "whether it is on, and the requests waiting for you"),
             ("rehearse", "check the rules with a scripted stand-in in a throwaway folder; no model, no real files"),
             ("incidents", "for the assistant: open incidents as fixed fields"),
-            ("request", "for the assistant: ask for one action, as one JSON object on standard input")):
+            ("request", "for the assistant: ask for one action, as one JSON object on standard input"),
+            ("intake", "for an assistant on another machine: answer one of the four assistant calls, read as one "
+                       "JSON object from standard input, and nothing else")):
         guardian_sub.add_parser(name, help=text)
     command = guardian_sub.add_parser("case", help="for the assistant: one incident as fixed fields and numbered "
                                                    "targets")
@@ -3744,6 +3746,10 @@ def _guardian(args: argparse.Namespace) -> int:
     if choice == "playbook":
         sys.stdout.write(guardian.PLAYBOOK_TOML)
         return 0
+    if choice == "intake":
+        reply = guardian.intake(guardian.Guardian(), sys.stdin.fileno())
+        print(json.dumps(reply, sort_keys=True))
+        return 1 if reply["status"] == "refused" else 0
     assistant = choice in ("incidents", "case", "request", "outcome")
     try:
         if choice in ("enable", "approve") and not (sys.stdin.isatty() and sys.stdout.isatty()):

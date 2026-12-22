@@ -22,6 +22,11 @@ The target VM is also the sensor. Every scenario sends to a target or the
 resolver, so a capture on that VM sees the whole run without mirroring
 ports on a virtual switch.
 
+To try an AI agent with [guardian requests](guardian-connection.md), add a
+fourth VM, `lab-guardian` at 10.77.0.30, that runs only the agent and its
+local model. It needs far more memory than the others, and a graphics card for
+most models.
+
 These addresses match
 [`lab-config.example.json`](../contracts/lab-scenarios/v1/lab-config.example.json).
 Cases with more sources than you have VMs (for example

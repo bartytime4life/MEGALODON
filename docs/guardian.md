@@ -37,6 +37,9 @@ finding's own text. Attackers can write into those, and a model that reads
 them can be steered. What each number stands for stays on your machine and is
 shown only to you.
 
+An agent on another machine makes the same four calls through
+`megalodon guardian intake`. See [connecting an agent](guardian-connection.md).
+
 A request has exactly these fields:
 
 ```json
@@ -143,9 +146,9 @@ journal and the [incident timeline](incident-timeline.md).
   design. It has not been installed, connected or tested with MEGALODON.
 * **It is not a sandbox.** The terminal check stops a script from approving by
   accident. A program already running as your account could imitate a terminal
-  or edit your files. Run an agent on another machine, or as another account,
-  and let it reach only the four assistant commands. No such connection is
-  built yet.
+  or edit your files. Run an agent on another machine and let it reach only
+  the four assistant calls, as [connecting an agent](guardian-connection.md)
+  describes.
 * **Identifiers are hidden, patterns are not.** A case still tells the
   assistant which rules fired, how severe they are and when.
 * **You have to be there.** With the default limits a request and its evidence
