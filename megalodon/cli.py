@@ -3767,12 +3767,20 @@ def _observed_assets(args: argparse.Namespace, data: Path, *, read_store: bool =
         return rows, None, False, f"the traffic store could not be read ({exc})"
 
 
-def _reconciled(args, register, seen):
+def _owner_networks(args) -> tuple:
+    """threat_detection.internal_networks, parsed: the owner's networks numbered outside private space."""
+    from .threat_detector import internal_networks
+
+    return internal_networks(_load(args.config).threat.internal_networks)
+
+
+def _reconciled(args, register, seen, networks=()):
     from . import asset_register
 
     rows, observed, truncated, problem = seen
     report = asset_register.reconcile(register, rows, observed, observed_truncated=truncated,
-                                      window_hours=None if observed is None else args.hours)
+                                      window_hours=None if observed is None else args.hours,
+                                      internal_networks=networks)
     if problem:
         report["gaps"].insert(0, problem)
     return report
@@ -3787,18 +3795,19 @@ def _fleet_assets(args: argparse.Namespace, data: Path) -> int:
     try:
         register = None if args.draft else asset_register.read_register(args.register)
         seen = _observed_assets(args, data, read_store=not args.no_store)
-    except (asset_register.RegisterError, fleet.FleetError) as exc:
+        networks = _owner_networks(args)
+    except (asset_register.RegisterError, fleet.FleetError, ValueError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     if args.draft:
-        document, left_out = asset_register.draft(seen[0], seen[1])
+        document, left_out = asset_register.draft(seen[0], seen[1], networks)
         print(json.dumps(document, indent=2, sort_keys=True))
         if left_out or seen[2]:
             print(f"megalodon: this draft is incomplete: {left_out} more machines or addresses did not fit a register "
                   f"of {asset_register.MAX_ASSETS}" + ("; some stored addresses were not read" if seen[2] else ""),
                   file=sys.stderr)
         return 0
-    report = _reconciled(args, register, seen)
+    report = _reconciled(args, register, seen, networks)
     print(json.dumps(report, indent=2, sort_keys=True))
     return 1 if report["severity_counts"]["HIGH"] or report["severity_counts"]["MEDIUM"] else 0
 
@@ -3814,10 +3823,11 @@ def _assets(args: argparse.Namespace) -> int:
     try:
         register = asset_register.read_register(path)
         seen = _observed_assets(args, (args.data or Path(fleet.DEFAULT_DATA)).expanduser())
-    except (asset_register.RegisterError, fleet.FleetError) as exc:
+        networks = _owner_networks(args)
+    except (asset_register.RegisterError, fleet.FleetError, ValueError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
-    report = asset_register.standing(_reconciled(args, register, seen))
+    report = asset_register.standing(_reconciled(args, register, seen, networks))
     print(json.dumps(report, indent=2, sort_keys=True))
     # The report lists low findings; only what needs an answer is sent.
     serious = [f for f in report["findings"] if f["severity"] in ("HIGH", "MEDIUM")]

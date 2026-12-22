@@ -42,7 +42,8 @@ def host(tmp_path, monkeypatch):
         return state.alert
 
     monkeypatch.setattr(cli, "_dashboard_reader", reader)
-    monkeypatch.setattr(cli, "_load", lambda _config: SimpleNamespace(db_path=tmp_path / "audit.db"))
+    monkeypatch.setattr(cli, "_load", lambda _config: SimpleNamespace(
+        db_path=tmp_path / "audit.db", threat=SimpleNamespace(internal_networks=())))
     monkeypatch.setattr(cli, "_host_alert", alert)
     monkeypatch.setattr(fleet, "status", lambda **_kw: dict(machines=state.rows))
     monkeypatch.setattr(backup_evidence, "snapshot_with_restore_start", lambda _home: (

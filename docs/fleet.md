@@ -313,7 +313,7 @@ It reads the collector's folder and this machine's traffic store for the last
 | `ASSET_NO_OWNER` | medium | Nobody is named for the asset |
 | `ASSET_SENSOR_NOT_ENROLLED` | medium | A sensor is expected, but no machine of that name is enrolled, so nothing from it is checked |
 | `MACHINE_UNREGISTERED` | medium | A machine sends heartbeats, but no asset claims it |
-| `ADDRESS_UNREGISTERED` | low | An internal address (private, 100.64/10, ULA or link-local) is in stored traffic but on no asset; the 200 busiest are listed |
+| `ADDRESS_UNREGISTERED` | low | An internal address (private, 100.64/10, ULA, link-local, or in [`threat_detection.internal_networks`](threat-detection.md#your-own-networks-outside-private-space)) is in stored traffic but on no asset; the 200 busiest are listed |
 | `ASSET_NOT_OBSERVED` | info | None of the asset's addresses is in stored traffic for the window |
 
 It also gives completeness figures: assets with an owner, expected sensors
