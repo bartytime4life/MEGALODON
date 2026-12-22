@@ -1,5 +1,21 @@
 # Current state and evidence boundaries
 
+## December 21 source
+
+**Review basis** · [Main at 82c7c357](https://github.com/bartytime4life/MEGALODON/tree/82c7c3579faecbb430df25a0cf163880384da08a), with CI green on that commit · Stage 0 · UNBOUND / HOLD.
+
+`main` gained 24 first-parent commits after the December 20 review ended at `8f2b9f4b`. The [December 22 change log](documentation-refresh-2026-12-22.md) lists them with new pictures of the workspace.
+
+| Added | Evidence so far | Still needed |
+| --- | --- | --- |
+| [Windows monitoring candidate](../windows/WINDOWS-MONITOR.md) ([#1685](https://github.com/bartytime4life/MEGALODON/pull/1685)) | Hosted Windows checks passed. The pull request reports an upgrade on one existing PC. | A clean Windows 11 installation, consent and driver setup, restart, stop and repair. Independent review. |
+| [Your own networks outside private space](threat-detection.md#your-own-networks-outside-private-space) ([#1684](https://github.com/bartytime4life/MEGALODON/pull/1684), [#1686](https://github.com/bartytime4life/MEGALODON/pull/1686)) | Synthetic tests show detection treats them as internal and blocking refuses to target them. | A check on a machine whose network uses such addresses. No firewall was changed in testing. |
+| [Asset register](fleet.md#your-asset-register) and [recovery objectives](host-backup-evidence.md#recovery-objectives) ([#1683](https://github.com/bartytime4life/MEGALODON/pull/1683)) | Synthetic tests of the commands and their hourly jobs. | Your own list and targets. Both jobs stay off until you create the files. |
+| [Beacon rules on public lab data](public-dataset-cases.md#tqh-c2-results-21-dec-2026) ([#1676](https://github.com/bartytime4life/MEGALODON/pull/1676)) | `BEACON_COMB` fired in 25 of 36 beacon windows and 6 of 36 benign windows. | Representative local data. One lab's counts are not an accuracy rate for your network. |
+| HUD capture status, setup guidance and finding timeline ([#1678](https://github.com/bartytime4life/MEGALODON/pull/1678), [#1679](https://github.com/bartytime4life/MEGALODON/pull/1679), [#1681](https://github.com/bartytime4life/MEGALODON/pull/1681), [#1682](https://github.com/bartytime4life/MEGALODON/pull/1682)) | Browser checks with synthetic data. | A check on the owner's desktop. |
+
+The [coverage ledger](cybersecurity-coverage.md) was assessed at `4f368b5e` and credits none of these.
+
 ## December 20 defense platform
 
 **Malware Elimination Gateway And Layered Operations Defense Online Network** is a local-first cyber defense platform under development. Its core connects bounded observations to rule findings and an SQLite audit history. Threat intelligence adds context. AI assistance is being tested against evidence that a person can inspect.
@@ -50,6 +66,7 @@ This is a source comparison. The [setup pin](#which-build-am-i-reading), a runni
 | [93441c30](https://github.com/bartytime4life/MEGALODON/commit/93441c30d456b3d01cc0b6ff88146e1c5201b3fa) | README setup target, version **0.1.0**. The 35-change comparison ends here. | [Setup evidence](release-notes-v0.2.0.md#evidence-behind-the-new-setup-pin) |
 | [7d805a38](https://github.com/bartytime4life/MEGALODON/commit/7d805a3827a27857938b75ee1845cede063ffa74) | **0.2.0** in [package source](../megalodon/__init__.py) following #1611. Includes the Mac shortcut and Finder update workflow. | [Mac launch options](source-evaluation-setup.md#macos-details) and [update choices](updating.md#macos-core-evaluation) |
 | [4f368b5e](https://github.com/bartytime4life/MEGALODON/commit/4f368b5e55eac02da049a1a2930e9e554f62beb7) | Latest `main` at the evening review (#1615). The December 17 visual edition and coverage reassessment use this commit. | [Evening change log](documentation-refresh-2026-12-17-evening.md) |
+| [82c7c357](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a) | `main` through December 21 (#1685). The workspace captures and project timeline use this commit. | [December 22 change log](documentation-refresh-2026-12-22.md) |
 
 A checkout, a selected installation and a running process can all differ. Record the revision, selected release and full package digest before comparing results. Verify [release provenance](release-provenance.md) independently. Keep Stage 0, UNBOUND and HOLD separate from package versioning.
 
@@ -71,13 +88,13 @@ Seven first-parent commits reached `main` after `56a24439`. The [evening change 
 
 Every detector result comes from [synthetic receipts](detector-accuracy-receipts.md). None of them measures accuracy on a real network.
 
-[PR #1617](https://github.com/bartytime4life/MEGALODON/pull/1617) combines the two open proposals. It is under review and is not on `main` yet.
+[PR #1617](https://github.com/bartytime4life/MEGALODON/pull/1617) combined the two proposals open that evening. It merged later on December 17 as [`33046295`](https://github.com/bartytime4life/MEGALODON/commit/33046295). The checks below were open at the merge.
 
 | Change | What to check before acceptance |
 | --- | --- |
 | [Feed warninglists](threat-feeds.md), [CVE records](cve-records.md) in INTEL and the [trusted certificate watch](trust-store.md), from [#1616](https://github.com/bartytime4life/MEGALODON/pull/1616) | Refresh a warninglist and the CVE list once on a networked workstation, then compare a known CVE with its published record. Run `megalodon trust baseline` before relying on `trust check`. Downloads from the container were not tested. |
 | TShark reads DNS answers, so `DIRECT_IP_CONNECT` works in HUD capture and in saved-capture replay | Checked with TShark 4.2.2 and a synthetic capture only. Run one HUD capture with DNS names on and confirm the skipped-row count stays small. |
-| The rare-letter-pair signal for `DGA_DOMAIN` ([#1612](https://github.com/bartytime4life/MEGALODON/pull/1612)) | It was merged into the #1611 branch after #1611 had already landed, so it is not on `main`. Held-out public-suffix names gave 0.7% false positives in that PR's own measurement. |
+| The rare-letter-pair signal for `DGA_DOMAIN` ([#1612](https://github.com/bartytime4life/MEGALODON/pull/1612)) | It was merged into the #1611 branch after #1611 had already landed, and reached `main` through #1617. Held-out public-suffix names gave 0.7% false positives in that PR's own measurement. |
 
 ## December 17 source and Mac evaluation
 

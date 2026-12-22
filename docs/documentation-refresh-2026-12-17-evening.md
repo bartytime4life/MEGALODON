@@ -29,7 +29,7 @@
 
 ## After the cutoff: combined PR #1617
 
-[PR #1617](https://github.com/bartytime4life/MEGALODON/pull/1617) combines the two proposals that were open at the cutoff. It is under review and not on `main`.
+[PR #1617](https://github.com/bartytime4life/MEGALODON/pull/1617) combines the two proposals that were open at the cutoff. **Update:** it merged at 6:01 p.m. Central the same day as [`33046295`](https://github.com/bartytime4life/MEGALODON/commit/33046295). The table keeps the wording from before the merge.
 
 | Change | What it adds | Limit |
 | --- | --- | --- |

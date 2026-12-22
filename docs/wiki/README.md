@@ -4,13 +4,17 @@
 
 MEGALODON brings network telemetry, intrusion detection and threat intelligence together on your computer. Start with a recorded event. Follow the evidence to a decision you can explain, with or without a local model.
 
-**December 20** · [37 source changes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-20-defense-platform) · [Research and integrations](integrations-and-qwen.md) · [What still needs proof](roadmap-and-limits.md)
+**December 21** · [61 changes since December 17](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-22.md) · [What each one still needs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-21-source) · [Research and integrations](integrations-and-qwen.md) · [What still needs proof](roadmap-and-limits.md)
 
 | Your question | First check | Before drawing a conclusion |
 | --- | --- | --- |
 | Why did traffic change? | [Inspect the recording](investigation-journeys.md) | Compare the same hours and check for missing observations. |
 | Does this advisory apply here? | [Trace the CVE](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cve-records.md) | Verify the local product, release and package version. |
 | Can I rely on this explanation? | [Identify the source](integrations-and-qwen.md) | Check each claim against the original record. |
+
+![The HUD with synthetic records. A globe shows six connections beside a local briefing that warns the network view may be incomplete.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-hud-desktop.png)
+
+Captured December 22 from source [`82c7c357`](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a). Every record is synthetic and the map locations are invented. The setup commands install an older revision, so your screen can differ. [How these were made](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#december-22-workspace-captures) · [More views](visual-tour.md#the-workspace-today)
 
 **FIELD GUIDE  /  01 Start  ·  02 Investigate  ·  03 Verify**
 
@@ -69,9 +73,9 @@ The setup command links select `93441c30` from December 17. Check your source re
 
 **Explore** · [Evidence assistant for a selected finding](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#ask-for-another-perspective) · [Prepare and check your Mac](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md) · [Local AI help pilot](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-first-value.md) · [From the first commit to today](visual-tour.md#from-the-first-commit-to-today)
 
-## December 21 visual edition
+## December 22 visual edition
 
-The [visual inventory](visual-assets.md) covers 27 images. The December 21 edition updates 19 raster assets and four additional source figures. Eight historical captures and walkthrough files retain their original bytes. The coverage assessment and history ledger still end on December 17. The October 1 benchmark retains its original scope.
+The [visual inventory](visual-assets.md) covers 32 images. The December 22 edition adds five workspace captures and extends the project timeline through December 21. The diagrams keep their December 21 drawing. Eight historical captures and walkthrough files retain their original bytes. The coverage assessment still dates from December 17. The October 1 benchmark retains its original scope.
 
 ### From GitHub to the desktop
 
