@@ -99,7 +99,7 @@ def receipt_panel(filename: str) -> str:
     return (
         '<div id="platform-receipt" hidden>'
         f'<a id="platform-save" download="{escape(filename)}">Save local receipt (.json) ↓</a>'
-        '<details><summary>Preview or copy JSON</summary>'
+        '<details id="platform-fallback"><summary>Preview or copy JSON</summary>'
         '<p>If downloads are blocked, select all the text below and copy it into a local JSON file.</p>'
         '<textarea id="platform-json" aria-label="Receipt JSON" rows="7" readonly '
         'autocomplete="off" spellcheck="false"></textarea></details></div>'
@@ -111,6 +111,9 @@ RECEIPT_JS = r"""
     const panel = document.getElementById('platform-receipt');
     const link = document.getElementById('platform-save');
     const preview = document.getElementById('platform-json');
+    const fallback = document.getElementById('platform-fallback');
+    fallback.open = false;
+    link.onclick = null;
     panel.hidden = true;
     link.removeAttribute('href');
     preview.value = '';
@@ -118,6 +121,8 @@ RECEIPT_JS = r"""
     const text = JSON.stringify(report, null, 2) + '\n';
     link.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(text);
     preview.value = text;
+    // The browser does not report whether the download reached disk.
+    link.onclick = () => { fallback.open = true; };
     panel.hidden = false;
   }
 """
