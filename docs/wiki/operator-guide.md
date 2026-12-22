@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | Linux reference desktop | Setup → Overview → System Health Center → Check now | The result, affected tool and suggested next step. Check sensor activity separately. |
 | macOS evaluation | Complete the software check before saving a local receipt. | Keep the receipt with the revision checked. A later check clears the previous result. |
+| [Windows monitor](windows.md) | In Protection, compare the check and publication times. Press Enter on a repeated alert. | Record the retained count, time range and whether the window is full. Verify application updates separately. |
 | Windows evaluation | Compare Setup → Apps with Installed apps. | Record which answers you supplied manually. Installation status remains unknown even for answered items. |
 
 [Read the receipt limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/gui-quick-start.md) · [Compare builds](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#which-build-am-i-reading)

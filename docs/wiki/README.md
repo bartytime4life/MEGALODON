@@ -1,5 +1,7 @@
 # MEGALODON Documentation Wiki
 
+**Windows** · [Start in the right folder](windows.md#first-run) · [What Update Now checks](windows.md#what-changed-after-update-now) · [Six open milestones](roadmap-and-limits.md#december-22-open-work)
+
 **Malware Elimination Gateway And Layered Operations Defense Online Network**
 
 MEGALODON brings network telemetry, intrusion detection and threat intelligence together on your computer. Start with a recorded event. Follow the evidence to a decision you can explain, with or without a local model.

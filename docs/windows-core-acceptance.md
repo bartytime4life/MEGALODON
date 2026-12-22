@@ -1,5 +1,7 @@
 # Native Windows core acceptance v1
 
+[Windows desktop lifecycle work](windows-field-guide.md#path-to-a-supported-update) has its own checklist. A passing Demo, rule refresh or shortcut switch cannot fill the ACL, storage, process or browser fields in this contract.
+
 **Manual review and native acceptance are separate.** On builds with the [Setup → Apps checklist](gui-quick-start.md#2-check-this-computer), the first answer enables a private receipt. A partial review is valid as a record of what you answered. Keep installation status unknown and use the acceptance criteria below for a native result.
 
 Status: **EVALUATION CONTRACT AND SYNTHETIC NEGATIVE CONTROLS; NATIVE SUPPORT

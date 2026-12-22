@@ -171,6 +171,8 @@ for the tested scope and exclusions.
 
 ## Windows core evaluation
 
+**Looking for the desktop window?** [Compare Windows installation routes](docs/windows-field-guide.md). Desktop-only setup uses private Python 3.14.11. The core sample below uses 3.13. Optional protection has a separate consent step.
+
 The [Windows monitoring candidate](windows/WINDOWS-MONITOR.md) is a separate
 source evaluation workflow with a one-command installer and an explicit
 protection opt-in. Follow its recorded prerequisites and acceptance limits.

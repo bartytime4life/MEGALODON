@@ -91,6 +91,8 @@ upload are excluded.
 
 ## Update rules now
 
+**Scope of this button** · This source refreshes ET Open rules and indicators. For the application itself, [identify the installed copy and check both shortcuts](../docs/windows-field-guide.md#read-three-independent-results). [#1701](https://github.com/bartytime4life/MEGALODON/issues/1701) tracks integrating the local combined updater.
+
 In **Live → Protection**, select **Update Now** and approve the Windows
 administrator prompt. This requires an installation with **EnableProtection**.
 Each click checks Emerging Threats Open for Suricata rules and destination

@@ -1,5 +1,7 @@
 # MEGALODON 0.2.0 release notes
 
+**Windows scope** · [Compare the setup pin and reviewed source](field-review-2026-12-22.md#which-revision-am-i-using). Both contain the ET Open refresh. The [combined app and rules prototype](windows-field-guide.md#local-combined-updater) is separate from 0.2.0.
+
 **Status** · Proposed. The owner has not pushed the `v0.2.0` tag yet. Until then this
 is a source version, not a release, and [release provenance](release-provenance.md)
 has not run. Stage 0 stays offline, operational AI stays **UNBOUND** and release

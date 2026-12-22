@@ -1,5 +1,7 @@
 # Evidence Index
 
+[December 22 field review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/field-review-2026-12-22.md) separates the 0.2.0 setup pin, repository source at `d1ccd0d` and [local Windows evidence](windows.md#what-still-needs-proof). Use the revision when comparing reports from two installations.
+
 ## December 22 source
 
 [11 commits after #1685](https://github.com/bartytime4life/MEGALODON/compare/82c7c3579faecbb430df25a0cf163880384da08a...0a23b800bffc484f646acb30cefed652ba1e1716) end at `0a23b800`, which the README setup commands now install. [What each addition still needs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-22-source) · [Checks behind the setup version](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin). The Mac runs for that exact source were still queued on December 22.

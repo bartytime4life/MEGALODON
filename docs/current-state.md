@@ -1,5 +1,7 @@
 # Current state and evidence boundaries
 
+**December 22 field review** · [Source at d1ccd0d and 13 open issues](field-review-2026-12-22.md) · [Windows installation evidence](windows-field-guide.md#local-combined-updater). The setup pin below remains unchanged. The local combined updater is outside that pin and the reviewed repository.
+
 ## December 22 source
 
 **Review basis** · [Main at 0a23b800](https://github.com/bartytime4life/MEGALODON/tree/0a23b800bffc484f646acb30cefed652ba1e1716), with CI green on that commit · Stage 0 · UNBOUND / HOLD.
