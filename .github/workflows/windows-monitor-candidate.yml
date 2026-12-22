@@ -1,0 +1,46 @@
+name: Windows monitor candidate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-monitor-synthetic:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out exact PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Set up maintained CPython
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          architecture: "x64"
+      - name: Install core
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --no-deps .
+          if ($LASTEXITCODE) { throw 'Core installation failed' }
+          python -m pip check
+          if ($LASTEXITCODE) { throw 'Dependency check failed' }
+      - name: Synthetic desktop and inspection tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -I -B windows/tests/test_monitor.py
+          if ($LASTEXITCODE) { throw 'Monitor test failed' }
+          python -I -B windows/tests/test_inspection.py
+          if ($LASTEXITCODE) { throw 'Inspection projection failed' }
+      - name: Windows PowerShell 5.1 syntax and policy checks
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\windows\tests\Test-InstallerProbe.ps1 -Python (Get-Command python.exe).Source
+          & .\windows\tests\Test-BootPolicy.ps1
+          'Hosted synthetic checks only. No driver, capture, firewall or scheduled task changes were applied.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY

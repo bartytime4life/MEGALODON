@@ -1,0 +1,126 @@
+# Windows monitoring candidate
+
+This source candidate adds a native Windows 11 x64 desktop monitor and optional
+background protection. Linux remains the reference platform. The existing
+synthetic Windows core evaluation and release acceptance gates remain available.
+This candidate requires independent review and fresh workstation lifecycle
+acceptance before release.
+
+## One installation command
+
+From a complete reviewed checkout or extracted GitHub source archive, open
+ordinary 64-bit Windows PowerShell in the repository root and run:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\Install-MEGALODON.ps1 -EnableProtection
+```
+
+The installer uses the signed, hash-pinned standalone CPython 3.14.11 x64
+installer from Python.org for the native monitor. It installs a private
+runtime without requiring WinGet or changing the existing Python 3.13 core
+evaluation. It creates a private environment, installs the current checked-out MEGALODON core,
+checks the dependencies and sample monitor, and creates Start menu shortcuts.
+No Git installation is needed when using an extracted source archive.
+RemoteSigned applies to the reviewed local installer processes only. Windows
+policy and signature requirements still govern scripts obtained from the Internet.
+
+**EnableProtection** explicitly requests the signed, hash-pinned Suricata 8.0.9
+and Npcap 1.90 installers, a boot monitoring task, daily ET Open updates,
+limited outbound firewall containment and Microsoft's cloud reputation Network
+Protection in Block mode. Windows requests administrative consent. Npcap
+requires its own interactive license acceptance and administrator-only
+WinPcap-compatible setup. Leave raw Wi-Fi monitoring disabled. A compatible
+existing driver and engine are reused. A different engine hash, disabled
+firewall profile or unavailable Defender prerequisites stops protection setup.
+Different security products retain their existing configuration.
+
+The reviewed installer bytes, engine version and hashes are in the setup
+scripts. If upstream releases change, review and update these pins. The engine
+must pass its rule validation before background protection starts. Run the
+command without the EnableProtection switch for the desktop and synthetic
+evaluation alone.
+
+Publisher documentation includes the [Suricata download page](https://suricata.io/download/),
+the [Npcap installation and licensing guide](https://npcap.com/guide/npcap-users-guide.html)
+and the [Microsoft Network Protection prerequisites](https://learn.microsoft.com/en-us/defender-endpoint/enable-network-protection).
+
+## Using the monitor
+
+Start **MEGALODON** from the Start menu. Choose **Live** or **Demo** in the
+desktop window. Live shows Windows TCP/UDP endpoint snapshots, application
+names/PIDs, listening ports, per-adapter receive/send rates, and local listener
+review signals. Pause freezes window-local readings. Demo uses synthetic
+MEGALODON events and detectors. An optional locally saved history stores only
+aggregate endpoint counts.
+
+Choose **Protection** for the boot monitor heartbeat, packet count, alert
+summaries, recent applied firewall rules, Defender block events and daily rule
+update status. Choose **Inspect packets** to start a separate explicit,
+non-promiscuous inspection of the selected adapter. Inspection can examine
+visible packet and protocol data. TLS and other encrypted contents remain
+encrypted, short connections may be missed, and a snapshot does not establish
+connection initiation or Internet direction.
+
+The background monitor runs independently of the desktop window, including
+before sign-in. It selects an active physical adapter and uses administrator-
+only Npcap access. It writes bounded alert metadata and packet-count statistics
+in an administrator-owned Program Files directory. Packet bodies, raw PCAPs,
+DNS/HTTP logs, credential collection, file extraction, and remote telemetry
+upload are excluded.
+
+## Automatic containment and updates
+
+The boot monitor uses validated Emerging Threats Open alert rules. The
+firewall action is eligible only for an exact public IPv4 command-and-control
+destination from a single-address botcc signature, matching revision and a
+fresh alert, corroborated by a matching established local TCP socket. Local,
+private, reserved, gateway and DNS addresses are excluded. Other alerts remain
+review observations. The firewall rules scope outbound TCP by local address,
+remote address and remote port, with a maximum of eight active temporary
+rules. A separate task clears expired MEGALODON rules every minute, including
+at boot. Each rule lasts ten minutes. An applied rule is distinct from a
+recorded packet drop or a confirmed Defender block.
+
+The update task checks the fixed HTTPS ET Open endpoint at 3:00 a.m. local time
+and at startup if that calendar day has not been checked successfully. It
+retries three times, at 30-minute intervals, after failed attempts. The
+updater bounds archive and decompression size, reads only the configured
+alert categories, excludes unsupported or side-effectful rule keywords,
+validates changed generations with Suricata and publishes a protected
+hash-checked rules and indicator manifest. The monitor reloads changed
+generations after validation and retains the last good snapshot on failure.
+The 7-day freshness guard pauses new automatic containment when the feed is
+stale. Inspection and independent Defender protection remain available.
+
+## Stopping background protection
+
+From administrator PowerShell in the repository root:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\Stop-Protection.ps1
+```
+
+This disables only the three MEGALODON tasks and removes the product's own
+temporary firewall rules. Windows Defender policy and the Npcap driver are
+managed independently. Rerun the reviewed setup with EnableProtection to
+resume background monitoring. The installer preserves earlier core
+environments and data while preparing a fresh candidate installation.
+
+## Validation and limitations
+
+The native monitor source tests are designed to run with CPython 3.14 on Windows using the
+project's installed test environment:
+
+```powershell
+python -I -B .\windows\tests\test_monitor.py
+python -I -B .\windows\tests\test_inspection.py
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\tests\Test-BootPolicy.ps1
+```
+
+The default tests use synthetic observations. The inspection suite's
+installed-engine fixture checks are separately selected with --installed.
+Native and live flags require a separately authorized prepared host.
+Results on the earlier local Windows prototype do not qualify this
+repository candidate or its fresh-install lifecycle. The project remains
+on release hold pending independent review and native installation, update,
+rollback and uninstall evidence.

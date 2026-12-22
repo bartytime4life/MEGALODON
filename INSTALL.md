@@ -112,6 +112,10 @@ for the tested scope and exclusions.
 
 ## Windows core evaluation
 
+The [Windows monitoring candidate](windows/WINDOWS-MONITOR.md) is a separate
+source evaluation workflow with a one-command installer and an explicit
+protection opt-in. Follow its recorded prerequisites and acceptance limits.
+
 For guided setup, double-click `Start-MEGALODON-Evaluation.cmd` in your reviewed checkout after completing the Windows prerequisites. It asks before creating a new private environment. [Guided setup and prerequisite check](docs/source-evaluation-setup.md).
 
 For the manual route, use the [Windows baseline and ACL checks](docs/platform-baseline.md#5-w1-windows-installation-and-evaluation)
