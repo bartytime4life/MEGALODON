@@ -4,6 +4,6 @@
 # maxminddb-3.3.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
 # https://pypi.org/project/maxminddb/3.3.0/#files (verified 2026-11-24 UTC)
 maxminddb==3.3.0 --hash=sha256:467dbdc1057ef3654d67caf5786aefca06875601620d9b82b431863d95caf29b
-# pyyaml-6.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
-# https://pypi.org/project/PyYAML/6.0.4/#files (verified 2026-11-24 UTC)
-pyyaml==6.0.4 --hash=sha256:93bfb2459195406a518e2f487a9bbf01df240175f31e06f5a252ac6734c7bbf0
+# pyyaml-6.0.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+# https://pypi.org/project/PyYAML/6.0.5/#files (verified 2026-12-22 UTC)
+pyyaml==6.0.5 --hash=sha256:16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426
