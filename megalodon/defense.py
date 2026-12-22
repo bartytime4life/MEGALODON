@@ -18,6 +18,7 @@ from .defense_guard import ROOT_PROGRAM
 from .managed_capture import now
 from .operations import PROTECTED_SERVICE_PORTS
 from .qwen_advisory import bounded_advisory_text
+from .threat_detector import internal_networks
 from .host_protection import validate_policy, preview_policy
 
 ACTIONS = {'analyze':{'ip'},'refresh_inventory':set(),'scan_files':set(),
@@ -172,12 +173,18 @@ class Defense:
             self._thread.start()
         return self.snapshot()
 
+    def _own_networks(self):
+        # The owner's own networks outside private space ([threat_detection] internal_networks) are local too.
+        threat=getattr(self.configuration.settings,'threat',None)
+        return internal_networks(getattr(threat,'internal_networks',()))
+
     def _target(self,value):
         row=self.operations.endpoint(value)
         address=ip_address(row['ip'])
         if (row['local'] or not address.is_global or address.is_multicast
                 or (address.version==6 and (address.ipv4_mapped or any(address in network for network in NAT64)))
                 or any(address in network for network in self.configuration.settings.blocking.allowlist)
+                or any(address in network for network in self._own_networks())
                 or any(p['port'] in PROTECTED_SERVICE_PORTS for p in row['ports'])):
             raise ValueError('This address is protected: local/reserved, allowlisted, DNS or remote-access service.')
         return row

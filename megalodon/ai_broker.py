@@ -399,8 +399,9 @@ def _qualified(reader: AIReader, window_minutes: int, limit: int) -> dict[str, o
 
 class Broker:
     def __init__(self, reader: AIReader, receipts: ReceiptStore, ai: AISettings,
-                 blocking: BlockingSettings, *, knowledge=None, intelligence=None):
+                 blocking: BlockingSettings, *, knowledge=None, intelligence=None, internal_networks=()):
         self.reader, self.receipts, self.ai, self.blocking = reader, receipts, ai, blocking
+        self.internal_networks = internal_networks   # the owner's own networks: never a block target
         self.knowledge,self.intelligence=knowledge,intelligence
 
     def dispatch(self, request: object, *, authorization_source: str = "model_request") -> dict[str, object]:
@@ -500,7 +501,8 @@ class Broker:
         if tool != "megalodon.firewall.block.plan":
             raise BrokerError("UNKNOWN_TOOL")
         firewall = NftablesFirewall(allowlist=self.blocking.allowlist,
-                                    public_only=True, timeout_seconds=args["duration_seconds"])
+                                    public_only=True, timeout_seconds=args["duration_seconds"],
+                                    internal_networks=self.internal_networks)
         try:
             operation = firewall.plan_block(args["target"], reason)
         except FirewallError:

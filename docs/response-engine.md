@@ -321,7 +321,13 @@ Every action is designed to be reversible.
 Guards apply whatever the playbooks say:
 
 * **Addresses.** Only public addresses are blocked. Attackers on the local
-  network need switch-level controls. This machine's gateways, DNS servers
+  network need switch-level controls. Your own networks numbered outside
+  private space, listed as `[threat_detection] internal_networks` in
+  `~/.config/megalodon/settings.toml`, count as local too ([your own
+  networks](threat-detection.md#your-own-networks-outside-private-space)).
+  Both the engine and `megalodon enforce` read that list on every pass; when
+  the file is there but cannot be read or validated, every block is refused
+  until it can. This machine's gateways, DNS servers
   and own addresses, and anything in `never_touch_addresses`, are refused.
   The DNS servers are every `nameserver` in `/etc/resolv.conf` that glibc
   reads, as it reads them: a line it skips, such as a host name, does not hide

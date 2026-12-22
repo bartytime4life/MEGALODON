@@ -911,7 +911,8 @@ class _Lock:
 
 
 def run(*, policy_path=DEFAULT_POLICY, response_policy=engine.DEFAULT_POLICY, ledger=engine.DEFAULT_LEDGER,
-        journal=DEFAULT_JOURNAL, state_path=DEFAULT_STATE, now=None, executor=None, dry_run=False, protected=None):
+        journal=DEFAULT_JOURNAL, state_path=DEFAULT_STATE, now=None, executor=None, dry_run=False, protected=None,
+        internal=None):
     """Resume pauses whose time is up, then carry out the allowed decisions recorded since the last run."""
     expired = []
 
@@ -942,7 +943,7 @@ def run(*, policy_path=DEFAULT_POLICY, response_policy=engine.DEFAULT_POLICY, le
             return stopped('New enforcement refused: the response policy could not be validated.', str(exc)[:500])
         return dict(_run(policy=policy, response_policy=response_policy, ledger=ledger, journal=journal,
                          state_path=state_path, now=moment, executor=executor, dry_run=dry_run,
-                         protected=protected, rules=rules), expired=expired)
+                         protected=protected, rules=rules, internal=internal), expired=expired)
 
     policy, error, note = read_policy()
     if dry_run:
@@ -1076,7 +1077,8 @@ def _support_refusal(decision, plan, rules, now, max_age):
                                  min(max_age, timedelta(minutes=rules.max_observation_age_minutes)))
 
 
-def _run(*, policy, response_policy, ledger, journal, state_path, now, executor, dry_run, protected, rules=None):
+def _run(*, policy, response_policy, ledger, journal, state_path, now, executor, dry_run, protected, rules=None,
+         internal=None):
     if rules is None:
         rules = engine.load_policy(response_policy)
     state = _state(state_path)
@@ -1085,7 +1087,10 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
     executor = executor or Executor(quarantine=policy['quarantine'])
     # The guards look a persistence target up where the executor finds files; an executor without its own
     # machine folder acts on this machine.
-    guards = engine.Guards(rules, {}, now, root=getattr(executor, 'files_root', '/'), protected=protected)
+    # The owner's own networks are read afresh, as the response engine reads them: a block decided before they were
+    # listed is refused now.
+    guards = engine.Guards(rules, {}, now, root=getattr(executor, 'files_root', '/'), protected=protected,
+                           internal=engine.owner_networks() if internal is None else internal)
     applied_keys = set(state.get('applied', []))
     history = entries(journal)
     # The journal, unlike the cursor, is written before a suspension can take effect. A restart after the

@@ -12,6 +12,7 @@ import ipaddress
 import shutil
 
 from .capabilities import runtime_platform
+from .threat_detector import internal_networks as internal_networks_parse
 from .validation import is_global_unicast, parse_ip, safe_text
 
 
@@ -74,9 +75,13 @@ class NftablesFirewall:
         public_only: bool = True,
         timeout_seconds: int = 900,
         dry_run: bool = True,
+        internal_networks: tuple[str, ...] = (),
     ):
         self.allowlist = allowlist
         self.public_only = public_only
+        # The owner's own networks outside private space ([threat_detection] internal_networks): local, as
+        # private addresses are, so public_only refuses them too.
+        self.internal_networks = internal_networks_parse(internal_networks)
         self.timeout_seconds = timeout_seconds
         self.dry_run = dry_run
 
@@ -96,6 +101,9 @@ class NftablesFirewall:
             raise FirewallError(f"refusing to block allowlisted address {target}")
         if self.public_only and not is_global_unicast(target):
             raise FirewallError(f"refusing to block non-global address {target} under public_only policy")
+        if self.public_only and any(address in network for network in self.internal_networks):
+            raise FirewallError(f"refusing to block {target}: it is in one of your own networks (internal_networks) "
+                                "under public_only policy")
         return target
 
     def install(self, *, apply: bool = False, confirm: str | None = None) -> FirewallOperation:
