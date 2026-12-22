@@ -495,7 +495,7 @@ class Guardian:
                     note='An assistant may now ask. Nothing is carried out until you approve each request and '
                          f'enforce.toml lists the action and "{PLAYBOOK}".')
 
-    def disable(self):
+    def disable(self, *, via='terminal'):
         """Stop at once. Works with a missing or invalid policy, and starts over from an unreadable state."""
         now = self.clock()
         with _Lock(self.state):
@@ -505,7 +505,7 @@ class Guardian:
                 state = _empty()
             state.update(enabled=False, epoch=secrets.token_hex(8))
             _write(self.state, state)
-            self._log('disabled', now)
+            self._log('disabled', now, via=via)
         return dict(action='disable', enabled=False,
                     note='Requests are off, and approved ones not yet carried out are withdrawn. What was already '
                          'carried out stays until `megalodon enforce undo ID`.')
@@ -534,19 +534,58 @@ class Guardian:
         record = self._own(state, identifier)
         rules, playbook = self._rules()
         guards = self._guards(rules, engine._read_state(self.response_state), now)
-        signal, plan, stops = self._plan(rules, playbook, guards, self._open(now).get(record['incident'], []),
-                                         record['action'], record['value'], now)
+        finding, stops = self._evidence(rules, playbook, guards, self._open(now).get(record['incident'], []), record, now)
         waiting = self._waiting(record, state, now, timedelta(minutes=rules.max_observation_age_minutes))
         view = dict(self._view(identifier, record), status=self.outcome(identifier)['status'],
                     effect=engine.ACTIONS[record['action']]['effect'], undo='megalodon enforce undo ID',
-                    finding=signal and dict(rule_id=signal.rule_id, severity=signal.severity, source=signal.source,
-                                            summary=signal.summary, last_seen=signal.observed_at))
-        if waiting and not stops and rules.digest == record['policy_sha256'] \
-                and plan.get('minutes') == record.get('minutes'):
+                    finding=finding)
+        if waiting and not stops:
             view['approve'] = f'megalodon guardian approve {identifier} --code {record["code"]}'
         elif waiting:
-            view['cannot_approve'] = stops or 'POLICY_CHANGED'
+            view['cannot_approve'] = stops
         return view
+
+    def _evidence(self, rules, playbook, guards, signals, record, now):
+        """The finding behind a request as it is now, and the code of what stops its approval, if anything."""
+        signal, plan, stops = self._plan(rules, playbook, guards, signals, record['action'], record['value'], now)
+        if not stops and (rules.digest != record['policy_sha256'] or plan.get('minutes') != record.get('minutes')):
+            stops = 'POLICY_CHANGED'
+        return signal and dict(rule_id=signal.rule_id, severity=signal.severity, source=signal.source,
+                               summary=signal.summary, last_seen=signal.observed_at), stops
+
+    def board(self, recent=8):
+        """Everything the owner's screen shows, from one read: requests waiting, and what became of the last few.
+
+        `code` is there only while the request can be approved. Text in it may have been written by an attacker.
+        """
+        from . import enforcement
+        now = self.clock()
+        state = _read(self.state)
+        if not state['enabled']:
+            return dict(enabled=False, waiting=[], recent=[])
+        rules, playbook = self._rules()
+        max_age = timedelta(minutes=rules.max_observation_age_minutes)
+        guards = self._guards(rules, engine._read_state(self.response_state), now)
+        requests = sorted(state['requests'].items(), key=lambda item: item[1]['created_at'], reverse=True)
+        open_now, waiting, past = None, [], []
+        for identifier, record in requests:
+            if self._waiting(record, state, now, max_age):
+                open_now = self._open(now) if open_now is None else open_now
+                finding, stops = self._evidence(rules, playbook, guards, open_now.get(record['incident'], []), record,
+                                                now)
+                waiting.append(dict(self._view(identifier, record), finding=finding, stops=stops,
+                                    code=None if stops else record['code'],
+                                    expires_at=_iso(support.moment(record['created_at']) + max_age)))
+            elif len(past) < recent and now - support.moment(record['created_at']) <= timedelta(hours=OPEN_HOURS):
+                past.append((identifier, record))
+        done = {e['signal_key']: e.get('id') for e in enforcement.entries(self.journal)
+                if type(e) is dict and type(e.get('signal_key')) is str and 'undo_of' not in e} if past else {}
+        rows = []
+        for identifier, record in past:
+            status = self.outcome(identifier)['status']
+            rows.append(dict(self._view(identifier, record), status=status,
+                             undo=done.get(f'guardian:{identifier}') if status == 'applied' else None))
+        return dict(enabled=True, waiting=waiting, recent=rows, policy_sha256=rules.digest)
 
     @staticmethod
     def _own(state, identifier):
@@ -555,7 +594,7 @@ class Guardian:
             raise GuardianError(f'no guardian request {identifier!r}; `megalodon guardian status` lists those waiting')
         return record
 
-    def deny(self, identifier):
+    def deny(self, identifier, *, via='terminal'):
         now = self.clock()
         with _Lock(self.state):
             state = _read(self.state)
@@ -565,10 +604,10 @@ class Guardian:
                                     '`megalodon guardian disable` withdraws approved requests')
             record['status'] = 'denied'
             _write(self.state, state)
-            self._log('denied', now, request=identifier)
+            self._log('denied', now, request=identifier, via=via)
         return dict(action='deny', request=identifier, note='The same request is refused for a day.')
 
-    def approve(self, identifier, code):
+    def approve(self, identifier, code, *, via='terminal'):
         """Approve one exact request: check it against the evidence as it is now, and hand it to enforcement."""
         # The response engine's lock first, then this one's: a pass deciding at the same moment keeps its counts.
         with engine._StateLock(self.response_state), _Lock(self.state):
@@ -604,7 +643,7 @@ class Guardian:
             # Saved as approved before it is handed over: a crash in between loses the action, never repeats it.
             record.update(status='approved', approved_at=_iso(now))
             _write(self.state, state)
-            self._log('approved', now, request=identifier, action=record['action'])
+            self._log('approved', now, request=identifier, action=record['action'], via=via)
             engine._finish_unwritten(response_state, self.ledger)
             guards.count(record['action'], record['value'])
             engine._atomic_write(self.response_state, json.dumps(response_state, sort_keys=True).encode())

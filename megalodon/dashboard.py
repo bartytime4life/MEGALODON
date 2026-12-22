@@ -65,6 +65,7 @@ from .offline_locations import OfflineLocations, validate_lookup_ips, unconfigur
 from .companion_automation import CompanionAutomation, CompanionConfig
 from .support_startup import SupportApps, SupportBusy
 from .support_config import SupportConfiguration, ConfigBusy
+from .guardian_view import GuardianScreen
 from .host_checks_view import HostChecks
 from .host_telemetry import HostTelemetry
 
@@ -576,6 +577,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
     companion_automation: CompanionAutomation | None = None
     host_telemetry: HostTelemetry | None = None
     host_checks: HostChecks | None = None
+    guardian_screen: GuardianScreen | None = None
     support_startup: SupportApps | None = None
     support_config: SupportConfiguration | None = None
     file_inspection = None
@@ -826,6 +828,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": "host check results require local HUD mode"}, status=403)
             else:
                 self._send_json(self.host_checks.snapshot())
+            return
+        if route.path == "/api/guardian":
+            from .guardian_http import read
+            read(self, route.query)
             return
         if route.path == "/api/companions":
             if self.companion_automation is None:
@@ -1248,9 +1254,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         # Validate the support action before choosing its lock policy. Cancellation
         # must be reachable while a synchronous compatibility AI request owns it.
+        # A guardian answer has its own file locks, and turning requests off must
+        # not wait for whatever else this HUD is doing.
         # Sign-in changes only login state, which its own login lock serializes,
         # so a long local operation must not turn a correct password into a 409.
-        if (self.path in {'/api/support-config', '/api/ai/cancel', '/api/file-inspection/run', '/api/file-inspection/cancel'}
+        if (self.path in {'/api/support-config', '/api/ai/cancel', '/api/file-inspection/run', '/api/file-inspection/cancel',
+                          '/api/guardian'}
                 or (self.path == '/sign-in' and self._sign_in_enabled())):
             self._dispatch_POST()
             return
@@ -1300,6 +1309,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         if self.path == '/api/findings':
             self._findings_action()
+            return
+        if self.path == '/api/guardian':
+            from .guardian_http import action
+            action(self)
             return
         if self.path == "/api/ai/ask":
             self._ai_ask()
@@ -2355,6 +2368,7 @@ def serve(
     companion_automation = CompanionAutomation(companion_config, ai_settings or AISettings()) if companion_config else None
     host_telemetry = HostTelemetry() if inspect_tools else None
     host_checks = HostChecks() if inspect_tools else None
+    guardian_screen = GuardianScreen() if inspect_tools and _tool_management_user() else None
     support_startup = (SupportApps(companion_automation, installer=installer,
                                on_finish=heartbeat.invalidate)
                     if heartbeat is not None and _tool_management_user() else None)
@@ -2392,6 +2406,7 @@ def serve(
             "companion_automation": companion_automation,
             "host_telemetry": host_telemetry,
             "host_checks": host_checks,
+            "guardian_screen": guardian_screen,
             "support_startup": support_startup,
         },
     )
