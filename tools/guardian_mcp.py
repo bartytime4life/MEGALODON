@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import json
 import re
+import selectors
 import subprocess
 import sys
+import time
 
 CALL_SCHEMA = 'megalodon-guardian-call-v1'
 REPLY_SCHEMAS = ('megalodon-guardian-reply-v1', 'megalodon-guardian-case-v1')
@@ -77,12 +79,36 @@ def _call(name, arguments):
     return dict(schema=CALL_SCHEMA, call='request', request=dict(arguments, schema=REQUEST_SCHEMA))
 
 
+def _run(command, data, seconds):
+    """What the command prints, or None once it passes MAX_REPLY or the time limit. It never outlives this call."""
+    ends, output = time.monotonic() + seconds, b''
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          bufsize=0) as child, selectors.DefaultSelector() as ready:
+        try:
+            try:
+                child.stdin.write(data)  # one short line, which fits in the pipe
+            except BrokenPipeError:
+                pass
+            child.stdin.close()
+            ready.register(child.stdout, selectors.EVENT_READ)
+            while ready.select(max(0, ends - time.monotonic())):
+                part = child.stdout.read(MAX_REPLY + 1 - len(output))
+                if not part:
+                    child.wait(max(0, ends - time.monotonic()))
+                    return output
+                output += part
+                if len(output) > MAX_REPLY:
+                    break
+            return None
+        finally:
+            child.kill()
+
+
 def forward(command, call, *, seconds=SECONDS):
     """Send one call and return the reply, or a fixed code. What the command prints as errors is not passed on."""
     try:
-        done = subprocess.run(command, input=json.dumps(call).encode() + b'\n', stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL, timeout=seconds)
-        reply = json.loads(done.stdout) if len(done.stdout) <= MAX_REPLY else None
+        output = _run(command, json.dumps(call).encode() + b'\n', seconds)
+        reply = None if output is None else json.loads(output)
     except (OSError, subprocess.TimeoutExpired, ValueError, RecursionError):
         reply = None
     if type(reply) is not dict or reply.get('schema') not in REPLY_SCHEMAS or type(reply.get('status')) is not str:

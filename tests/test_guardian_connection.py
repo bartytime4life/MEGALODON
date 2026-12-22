@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import sys
 import time
+import tracemalloc
 
 import pytest
 
@@ -185,3 +186,35 @@ def test_a_slow_far_end_and_an_endless_line_are_cut_off():
     assert mcp.forward([sys.executable, "-c", "import time;time.sleep(30)"], {}, seconds=0.3)["code"] == "NOT_REACHED"
     assert talk(b"x" * (mcp.MAX_LINE + 5)) == (2, [])
     assert mcp.main(["ssh", "host"]) == 2
+
+
+@pytest.mark.parametrize("script", [
+    # Endless output, and a wrapper whose own child keeps the output open after the wrapper is gone.
+    "import os\nwhile True: os.write(1, b'x' * 65536)",
+    "import subprocess,sys;subprocess.Popen([sys.executable,'-c','import time;time.sleep(5)'])",
+])
+def test_reply_limits_hold_while_the_far_end_is_still_running(script, monkeypatch):
+    children, start = [], mcp.subprocess.Popen
+
+    def spawn(*args, **options):
+        children.append(start(*args, **options))
+        return children[-1]
+
+    monkeypatch.setattr(mcp.subprocess, "Popen", spawn)
+    began = time.monotonic()
+    tracemalloc.start()
+    try:
+        reply = mcp.forward([sys.executable, "-c", script], {}, seconds=2)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert reply == dict(status="refused", code="NOT_REACHED")
+    assert peak < 4 * mcp.MAX_REPLY and time.monotonic() - began < 4
+    assert children[0].returncode is not None
+
+
+def test_a_reply_at_the_limit_is_read_and_one_byte_more_is_not():
+    reply = '{"schema":"megalodon-guardian-reply-v1","status":"ok"}'
+    for extra, status in ((0, "ok"), (1, "refused")):
+        script = f"print({reply!r}.ljust({mcp.MAX_REPLY + extra}), end='')"
+        assert mcp.forward([sys.executable, "-c", script], {})["status"] == status
