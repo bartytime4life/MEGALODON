@@ -2,11 +2,12 @@
 
 ## What would change the decision?
 
-**Stage 0 · UNBOUND · HOLD** · [December 21 review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-21-source)
+**Stage 0 · UNBOUND · HOLD** · [December 22 review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-22-source)
 
 - **Detection quality** requires measured misses and false alarms on held-out examples. Keep synthetic results separate from native observations.
 - **AI assistance** needs cited answers, correct abstentions and a comparison with unaided review. A successful diagnostic answers only whether the diagnostic worked.
 - **Platform readiness** needs one reproducible Linux candidate and separate Mac and Windows evidence. A software checklist cannot establish sensor coverage.
+- **Guardian requests** need a real agent on a second computer in the lab, then a real incident with an owner present. So far there is a scripted rehearsal and a standard test client on one machine. NVIDIA NOCA has not been connected or tested with MEGALODON.
 - **Private handoff** remains a research question. Keep files local until a separate review establishes what may leave, who may receive it and how the operator consents.
 
 ## Historical checkpoints

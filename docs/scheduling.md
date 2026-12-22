@@ -6,6 +6,9 @@ engine's shadow pass and, as root, the live
 [process ancestry watch](process-ancestry.md) and
 [container escape watch](container-watch.md#escapes-as-they-start-containers-watch).
 
+**`sudo: megalodon: command not found`?** The desktop install does not add this
+command. [Prepare a root-owned copy](../INSTALL.md#commands-that-start-with-sudo) first.
+
 ```bash
 sudo megalodon schedule plan
 ```

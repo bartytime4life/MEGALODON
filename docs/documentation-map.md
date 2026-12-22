@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **311 distinct Markdown paths**, 259 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **315 distinct Markdown paths**, 263 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -29,6 +29,7 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 
 | Document | Repository path |
 | --- | --- |
+| [December 22 change log, part 2](documentation-refresh-2026-12-22-part-2.md) | `docs/documentation-refresh-2026-12-22-part-2.md` |
 | [December 22 change log](documentation-refresh-2026-12-22.md) | `docs/documentation-refresh-2026-12-22.md` |
 | [Windows monitoring candidate](../windows/WINDOWS-MONITOR.md) | `windows/WINDOWS-MONITOR.md` |
 | [NACRE-02 exercise fixture](../tests/fixtures/nacre-02/README.md) | `tests/fixtures/nacre-02/README.md` |

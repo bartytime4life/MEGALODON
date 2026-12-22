@@ -6,6 +6,12 @@
 
 [Compare all four projects](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#research-and-integration-boundaries)
 
+## Can an AI agent take action?
+
+An agent can only ask. [Guardian requests](https://github.com/bartytime4life/MEGALODON/blob/main/docs/guardian.md) accept one listed action on a numbered target, and nothing happens until you approve that exact request. The [connection guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/guardian-connection.md) covers an agent on another machine. It was tried with a standard test client on one machine only.
+
+**NVIDIA NOCA** was the reason for this design. It has not been installed, connected or tested with MEGALODON. [See the four steps](security-boundaries.md#who-decides-a-guardian-request).
+
 ## How to check an AI explanation
 
 Ask which record supports each sentence. If a packet covers ten minutes, it can describe those ten minutes. It cannot establish that the computer is safe. [The advisory change](https://github.com/bartytime4life/MEGALODON/pull/1644) addresses unsupported assurances. General AI remains **UNBOUND**.

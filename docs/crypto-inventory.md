@@ -15,7 +15,7 @@ megalodon crypto inventory --cert /path/to/certificate.pem
 * SSH host public keys (`/etc/ssh/ssh_host_*_key.pub`): type and size.
 * Effective sshd `KexAlgorithms`, `Ciphers`, `MACs`, `HostKeyAlgorithms` and
   `PubkeyAcceptedAlgorithms`, read by the same sshd_config reader as
-  [hardening review](hardening-review.md). An unset keyword is OpenSSH's
+  [hardening review](hardening-drift.md). An unset keyword is OpenSSH's
   built-in default, which depends on its version and is not read. A list
   starting with `+`, `-` or `^` changes that default and is marked so.
 * The system crypto policy (`/etc/crypto-policies/config` and

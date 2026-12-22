@@ -8,7 +8,7 @@
 
 **Rollback scope** · An older application folder cannot reverse package manager changes. Record companion versions separately. [Compare package numbers and source revisions](current-state.md#which-build-am-i-reading).
 
-**Comparing a new guide with an older HUD?** The [source checks](current-state.md#december-16-status-and-evidence) cover `6ea337f4`. The quick install commands select `93441c30` (December 17). Record the active release before and after maintenance, then [check the installed desktop](workstation-validation.md).
+**Comparing a new guide with an older HUD?** The [source checks](current-state.md#december-16-status-and-evidence) cover `6ea337f4`. The quick install commands select `0a23b800` (0.2.0, December 22). They do not change a copy you already have. Record the active release before and after maintenance, then [check the installed desktop](workstation-validation.md).
 
 **Choose the target first** · [Linux desktop](#linux-application-only) · [Windows core](#windows-core-evaluation) · [Mac core](#macos-core-evaluation) · [Companion software](software-downloads.md#choose-a-setup-route)
 

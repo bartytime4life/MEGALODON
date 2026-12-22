@@ -4,7 +4,7 @@
 
 MEGALODON brings network telemetry, intrusion detection and threat intelligence together on your computer. Start with a recorded event. Follow the evidence to a decision you can explain, with or without a local model.
 
-**December 21** · [61 changes since December 17](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-22.md) · [What each one still needs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-21-source) · [Research and integrations](integrations-and-qwen.md) · [What still needs proof](roadmap-and-limits.md)
+**December 22** · [11 changes today](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-22-part-2.md) · [61 changes from December 17 to 21](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-22.md) · [What each one still needs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-22-source) · [Research and integrations](integrations-and-qwen.md) · [What still needs proof](roadmap-and-limits.md)
 
 | Your question | First check | Before drawing a conclusion |
 | --- | --- | --- |
@@ -12,9 +12,11 @@ MEGALODON brings network telemetry, intrusion detection and threat intelligence 
 | Does this advisory apply here? | [Trace the CVE](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cve-records.md) | Verify the local product, release and package version. |
 | Can I rely on this explanation? | [Identify the source](integrations-and-qwen.md) | Check each claim against the original record. |
 
+**New** · An outside assistant may now [ask for a response](security-boundaries.md#who-decides-a-guardian-request), and only you can approve it. You can also [scan a folder with ClamAV and your own YARA rules](operator-guide.md#scan-a-folder-for-malware).
+
 ![The HUD with synthetic records. A globe shows six connections beside a local briefing that warns the network view may be incomplete.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-hud-desktop.png)
 
-Captured December 22 from source [`82c7c357`](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a). Every record is synthetic and the map locations are invented. The setup commands install an older revision, so your screen can differ. [How these were made](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#december-22-workspace-captures) · [More views](visual-tour.md#the-workspace-today)
+Captured December 22 from source [`82c7c357`](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a). Every record is synthetic and the map locations are invented. A second run at `0a23b800`, the source the setup commands install, matched apart from times and synthetic counts. [How these were made](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#december-22-workspace-captures) · [More views](visual-tour.md#the-workspace-today)
 
 **FIELD GUIDE  /  01 Start  ·  02 Investigate  ·  03 Verify**
 
@@ -63,7 +65,7 @@ A match is a reason to investigate. No branch here applies a firewall rule. [Rev
 
 [What ships with MEGALODON?](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md) · [Compare the two wheel fixtures](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) · [Review proposed milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#milestone-plan)
 
-The setup command links select `93441c30` from December 17. Check your source revision before looking for controls added later.
+The setup commands in the README install `0a23b800` (**0.2.0**) from December 22. An older copy can lack controls these pages mention, so check your version first.
 
 ![MEGALODON local defense field guide. Follow a finding back to its source.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/field-guide-cover.png)
 
@@ -75,7 +77,7 @@ The setup command links select `93441c30` from December 17. Check your source re
 
 ## December 22 visual edition
 
-The [visual inventory](visual-assets.md) covers 32 images. The December 22 edition adds five workspace captures and extends the project timeline through December 21. The diagrams keep their December 21 drawing. Eight historical captures and walkthrough files retain their original bytes. The coverage assessment still dates from December 17. The October 1 benchmark retains its original scope.
+The [visual inventory](visual-assets.md) covers 34 images. Part 2 of the December 22 edition adds the guardian diagram and extends the project timeline through December 22. The five workspace captures come from earlier the same day. The other diagrams keep their December 21 drawing. Eight historical captures and walkthrough files retain their original bytes. The coverage assessment still dates from December 17. The October 1 benchmark retains its original scope.
 
 ### From GitHub to the desktop
 
@@ -172,6 +174,8 @@ visible. [Architecture and exact thresholds](technical-deep-dive.md).
 | Local AI | Installed-model selection, offline artifact comparison and the fixed Setup response test | Canonical Qwen acceptance remains UNBOUND; the HUD says general AI analysis is paused |
 | Recovery evidence | Read-only readiness plus pinned backup/isolated-test receipts | No host restore, backup probing or malware causality |
 | Explicit defense | Separate protected Linux workflows and temporary containment | No automatic or permanent blocking; legacy CLI apply still refuses |
+| Guardian requests | An outside assistant can ask for one listed action on a numbered target | Off by default. Only your approval of that exact request authorizes it. No agent or model is accepted |
+| Malware check | ClamAV and your YARA rules on folders you name | Runs on demand. No match does not show that a file is harmless |
 | Reference Library | Manual IANA protocol, port and service lookup under Evidence | Context does not classify traffic or change stored records |
 | PC Snapshot Console | Address-free snapshot viewer in tab memory | No live PC connection |
 

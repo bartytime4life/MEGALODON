@@ -1,8 +1,8 @@
 # December 22 change log
 
-[Previous log](documentation-refresh-2026-12-17-evening.md) · [All 61 changes](https://github.com/bartytime4life/MEGALODON/compare/4f368b5e55eac02da049a1a2930e9e554f62beb7...82c7c3579faecbb430df25a0cf163880384da08a) · [Source at the cutoff](https://github.com/bartytime4life/MEGALODON/tree/82c7c3579faecbb430df25a0cf163880384da08a) · [Identify your installed copy](updating.md)
+[Next: part 2](documentation-refresh-2026-12-22-part-2.md) · [Previous log](documentation-refresh-2026-12-17-evening.md) · [All 61 changes](https://github.com/bartytime4life/MEGALODON/compare/4f368b5e55eac02da049a1a2930e9e554f62beb7...82c7c3579faecbb430df25a0cf163880384da08a) · [Source at the cutoff](https://github.com/bartytime4life/MEGALODON/tree/82c7c3579faecbb430df25a0cf163880384da08a) · [Identify your installed copy](updating.md)
 
-**What this covers.** `main` gained 61 first-parent commits between `4f368b5e`, the end of the [December 17 evening log](documentation-refresh-2026-12-17-evening.md), and `82c7c357`, merged December 21 at 9:45 p.m. Central. The first 37 end at `8f2b9f4b` and have their own [December 20 section](current-state.md#december-20-defense-platform). This log summarizes those and lists the 24 that followed. Open proposals and changes installed only on a workstation are not counted. The README setup blocks still select `93441c30`, so a copy installed from them has none of these changes.
+**What this covers.** `main` gained 61 first-parent commits between `4f368b5e`, the end of the [December 17 evening log](documentation-refresh-2026-12-17-evening.md), and `82c7c357`, merged December 21 at 9:45 p.m. Central. The first 37 end at `8f2b9f4b` and have their own [December 20 section](current-state.md#december-20-defense-platform). This log summarizes those and lists the 24 that followed. Open proposals and changes installed only on a workstation are not counted. When this log was written, the README setup blocks still selected `93441c30`. [Part 2](documentation-refresh-2026-12-22-part-2.md) moved them to a commit that includes these changes.
 
 ## See the workspace
 

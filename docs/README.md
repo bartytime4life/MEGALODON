@@ -1,6 +1,6 @@
 # MEGALODON field guide
 
-**From a connection to a decision** · [Review the December 21 source](current-state.md#december-21-source) · [Check research status](current-state.md#research-and-integration-boundaries)
+**From a connection to a decision** · [Review the December 22 source](current-state.md#december-22-source) · [Check research status](current-state.md#research-and-integration-boundaries)
 
 Start with the question you need to answer. [Did traffic change?](layered-activity-review.md) Compare similar hours. [Does a notice apply?](cve-records.md) Check the exact product and version. [Can I trust the summary?](security-report.md) Inspect collection gaps and result times.
 
@@ -20,7 +20,7 @@ Start with the question you need to answer. [Did traffic change?](layered-activi
 
 Start from any folder with Git and Python. Each command block checks its pinned revision before launch. Review the source pin and [prerequisites](../INSTALL.md#before-you-start) before running them.
 
-The linked setup blocks select `93441c30` from December 17. The [0.2.0 release notes](release-notes-v0.2.0.md) list the 35 changes since the December 15 pin `753ec1ab`.
+The linked setup blocks select `0a23b800` from December 22, version **0.2.0**. The [release notes](release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin) list the checks behind it.
 
 MEGALODON brings bounded network metadata, local evidence, visual investigation,
 and separately scoped Linux workflows into one workspace. Start with the task
@@ -34,8 +34,11 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | Launch a sample from the Mac Dock | [Build the local Finder app](source-evaluation-setup.md#set-up-the-local-mac-app) | [Check supporting apps](macos-install-readiness.md#check-supporting-apps-in-the-finder-app) · [Prepare one install command](macos-install-readiness.md#set-up-several-optional-apps-together) |
 | Monitor a Windows 11 PC | [Windows monitoring candidate](../windows/WINDOWS-MONITOR.md) | [What has not been tested yet](current-state.md#december-21-source) |
 | Try the core on Windows or macOS | [Guided source evaluation](source-evaluation-setup.md) · [Mac software and OS readiness](macos-install-readiness.md) | [What the unsigned packaging checks cover](native-installer-kits.md) |
+| Type `megalodon` commands in a terminal | [Add the command](../INSTALL.md#run-megalodon-commands-in-a-terminal) | [Prepare a root-owned copy for sudo](../INSTALL.md#commands-that-start-with-sudo) |
+| Scan a folder for malware | [Malware check](malware-check.md) | [What happens to a match](response-engine.md) |
+| Let an assistant ask for a response | [Guardian requests](guardian.md) | [Connect an agent in a lab](guardian-connection.md) |
 | Check what ships in the wheel | [Open-source inventory](open-source-review.md) | [Offline release comparison](open-source-review.md#offline-release-comparison) |
-| Trace a source change | [61 commits through December 21](documentation-refresh-2026-12-22.md), [34 commits after the December 15 pin](documentation-refresh-2026-12-17.md) and [seven more through `4f368b5e`](documentation-refresh-2026-12-17-evening.md) | [December 15 change log](documentation-refresh-2026-12-15.md) · [December 14 baseline](documentation-refresh-2026-12-14.md) |
+| Trace a source change | [11 commits on December 22](documentation-refresh-2026-12-22-part-2.md), [61 through December 21](documentation-refresh-2026-12-22.md), [34 commits after the December 15 pin](documentation-refresh-2026-12-17.md) and [seven more through `4f368b5e`](documentation-refresh-2026-12-17-evening.md) | [December 15 change log](documentation-refresh-2026-12-15.md) · [December 14 baseline](documentation-refresh-2026-12-14.md) |
 | Check Linux storage recovery options | [Rehearse an archive restore](archive-rehearsal.md) | [Preview a missing packet summary](rollup-preview.md) |
 | Review outstanding decisions | [December 15 milestone snapshot](documentation-refresh-2026-12-15.md#milestones-and-open-work) | [Live milestones](https://github.com/bartytime4life/MEGALODON/milestones) |
 | Interpret the HUD | [Connection overview and Traffic](horizon.md) | [Assess a finding](findings-review.md) |
