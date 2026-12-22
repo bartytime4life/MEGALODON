@@ -559,7 +559,13 @@ class Monitor:
         win = tk.Toplevel(self.win, bg=BG)
         win.title(alert_title(sid))
         win.transient(self.win)
-        win.bind("<Escape>", lambda _: win.destroy())
+
+        def close_details(_event=None):
+            win.destroy()
+            self.table.focus_set()
+
+        win.bind("<Escape>", close_details)
+        win.protocol("WM_DELETE_WINDOW", close_details)
         body = tk.Frame(win, bg=BG, padx=self.px(20), pady=self.px(16))
         body.pack(fill="both", expand=True)
         label(body, "BOOT SURICATA    /    RETAINED ALERTS", 9, SEA, "bold").pack(fill="x")
@@ -593,8 +599,12 @@ class Monitor:
                   10, SOFT).pack(fill="x")
         label(body, "A shared signature cannot identify a sender, login or block decision.",
               10, SOFT).pack(fill="x", pady=6)
-        log = tk.Text(body, height=min(6, len(events)), width=54, bg=PANEL, fg=TEXT,
-                      font=("Consolas", 10), relief="flat", wrap="none")
+        # Keep the explanatory lines within the chart width at high DPI.
+        for child in body.winfo_children():
+            if isinstance(child, tk.Label):
+                child.configure(wraplength=self.px(500), justify="left")
+        log = tk.Text(body, height=min(5, len(events)), width=48, bg=PANEL, fg=TEXT,
+                      font=("Consolas", 10), relief="flat", wrap="word", takefocus=True)
         for stamp, level in reversed(events):
             when = datetime.fromtimestamp(stamp).astimezone().strftime("%Y-%m-%d %H:%M:%S %z")
             log.insert("end", f"{when}    Severity {level}\n")
@@ -603,6 +613,18 @@ class Monitor:
         log.config(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         log.pack(fill="both", expand=True)
+
+        def navigate(event):
+            if event.keysym in ("Home", "End"):
+                log.yview_moveto(0 if event.keysym == "Home" else 1)
+            else:
+                log.yview_scroll(-1 if event.keysym == "Prior" else 1, "pages")
+            return "break"
+
+        for key in ("Home", "End", "Prior", "Next"):
+            log.bind(f"<{key}>", navigate)
+        win.minsize(self.px(550), self.px(350))
+        log.focus_set()
 
 
 def run(live, inspect=False):
