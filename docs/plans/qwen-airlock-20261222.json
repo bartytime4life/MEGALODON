@@ -1,0 +1,51 @@
+{
+  "schema": "megalodon-qwen-airlock-review-v1",
+  "basis_commit": "6089f5cfa5ccd6d13f577bc514bb9796a8e2612e",
+  "basis_tree": "78050e46445f9172bea82c8774d146a37a5d5b76",
+  "state": "HOLD",
+  "decision": "DENY",
+  "binding": "UNBOUND",
+  "reason": "OWNER_MODEL_BINDING_NOT_RECORDED",
+  "scope": "synthetic_fixture",
+  "candidate": {
+    "binding_sha256": "6ebb5b746edb09845fc9d63fd5688409f049d8471744732fb55510e21ed29287",
+    "comparison_boundary_sha256": "251618a3f22c5aca28ee1887175dad37bcaaad6c5103f53cfeeac78e93a85dc6",
+    "profile_sha256": "a6bcaa6ef532a4615cd19c11be2372d11ee4ab208854de217ad7d7fcb9be21a4"
+  },
+  "corpus_id": "qwen-airlock-offline-components-v1",
+  "corpus_sha256": "4af64f65c8622a1d50a616d7c5d4cc2265f058f2c0df0d8a35a3b42b1ff5f6ab",
+  "manifest_sha256": "9bff68d648be5ee7354d35449acdd8d184306971fcdb46338fb48c24b75e24fd",
+  "case_count": 28,
+  "expected_only": {
+    "ANSWER": 2,
+    "ABSTAIN": 1,
+    "DENY": 13,
+    "ERROR": 12
+  },
+  "evidence": {
+    "owner_freeze_and_signing": null,
+    "authenticated_model_provenance": null,
+    "loaded_runtime_bytes": null,
+    "model_execution_evidence": null,
+    "provider_containment": null,
+    "independent_security_review": null,
+    "owner_acceptance": null
+  },
+  "native_lanes": {
+    "qwen": "NOT_RUN",
+    "tshark": "NOT_RUN",
+    "zeek": "NOT_RUN",
+    "suricata": "NOT_RUN"
+  },
+  "authority": {
+    "egress": false,
+    "background_model": false,
+    "model_execution": false,
+    "host_control": false,
+    "installation": false,
+    "release": false,
+    "deployment": false,
+    "detector": false,
+    "response": false
+  }
+}

@@ -6,6 +6,36 @@ repository candidate for a future owner decision. The canonical
 [`qwen.unbound.json`](../config/model-bindings/qwen.unbound.json) stays unchanged.
 No model or host was inspected or operated for this packet.
 
+## December 22, 2026 — Stage 0 review supplement
+
+The [versioned qualification snapshot](plans/qwen-airlock-20261222.json)
+records a **DENY** decision for model use at source `6089f5c`. It is a
+review document, not a binding, a permission file or an execution receipt.
+The September sections below are historical. The [synthetic manifest](../contracts/local-model-evaluation/v1/fixtures/offline-v1/manifest.json)
+now pins 28 distinct component cases across seven categories. The expected
+counts (2 ANSWER, 1 ABSTAIN, 13 DENY, 12 ERROR) are test labels, **not**
+measured model performance. The candidate hashes identify fixture inputs,
+including the canonical UNBOUND record, not authenticated provider bytes.
+
+The [snapshot checks](../tests/test_airlock_review_snapshot.py) compare raw
+manifest and corpus bytes, canonical binding identity, denominators and holds.
+The [component tests](../tests/test_qwen_offline_corpus.py) separately check
+per-case digests and replay. Neither check contacts a provider. A mismatch
+requires review; never regenerate the pins just to clear a failure.
+
+| Missing evidence (null) | What a future, separate review needs |
+| --- | --- |
+| Owner freeze and signing | Independent labels, holdouts, scoring rules, signed exact manifest and external verification receipt |
+| Authenticated provenance | Immutable alias resolution, provider build, artifact components, rights and registry identity |
+| Loaded runtime bytes | Loaded identity, effective configuration and exact host/backend profile |
+| Provider containment | Reviewed no-egress and resource limits; no implicit discovery or background model |
+| Model execution evidence | Separately authorized evaluation receipt; no execution under this packet |
+| Independent security review | Reviewer disposition naming the exact candidate and scope |
+| Owner acceptance | Distinct owner decision and operator scope; no implicit release, deployment or host authority |
+
+Remain offline and UNBOUND. A merge, local installation or READY indication
+cannot fill these fields. Preserve this snapshot when proposing a successor.
+
 ## Candidate and evidence limits
 
 The [September observation](ai-host-observation-2026-09-21.md) failed the
