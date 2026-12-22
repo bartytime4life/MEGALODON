@@ -1,11 +1,15 @@
 """Run with MEGALODON's Python and -I -B. Native and GUI tests are opt-in."""
 from pathlib import Path
 import os
+import shutil
 import socket
 import struct
+import subprocess
 import sys
+import sysconfig
 import tempfile
 import unittest
+import venv
 from unittest import mock
 
 if "--installed" in sys.argv:
@@ -59,6 +63,62 @@ class EngineTests(unittest.TestCase):
         d = Demo()
         self.assertEqual((len(d.events), len(d.findings)), (149, 6))
         self.assertIn("BEACONING", {f[2] for f in d.findings})
+
+    def test_desktop_only_interrupted_staging(self):
+        """Rehearse a partial package copy without running setup or opening a window."""
+        import megalodon
+        import megalodon_windows
+
+        # Use independent site-packages so a broken candidate cannot fall back
+        # to the checkout or to the first environment via PYTHONPATH.
+        def stage(folder, complete):
+            venv.EnvBuilder(with_pip=False).create(folder)
+            paths = sysconfig.get_paths(scheme="venv", vars={"base": str(folder), "platbase": str(folder)})
+            python = Path(paths["scripts"]) / ("python.exe" if os.name == "nt" else "python")
+            packages = Path(paths["purelib"])
+            self.assertTrue(packages.is_relative_to(folder))
+            for module in (megalodon, megalodon_windows):
+                if module is megalodon_windows and not complete:
+                    break
+                shutil.copytree(Path(module.__file__).parent, packages / module.__name__,
+                                ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            return python
+
+        # Exercise the real default entry point with a window substitute.
+        # Do not start Live, inspection, protection or any external tools.
+        probe = """
+import sys
+from types import ModuleType
+from megalodon_windows.engine import Demo
+from megalodon_windows.__main__ import main
+
+calls = []
+ui = ModuleType("megalodon_windows.ui")
+ui.run = lambda live, inspect: calls.append((live, inspect))
+sys.modules[ui.__name__] = ui
+demo = Demo()
+if main() != 0 or calls != [(False, False)]:
+    raise RuntimeError("Unexpected desktop launch mode")
+print(len(demo.events), len(demo.findings))
+"""
+
+        def launch(python):
+            return subprocess.run([str(python), "-I", "-B", "-c", probe],
+                                  cwd=directory, capture_output=True, text=True, timeout=30)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            previous = stage(root / "previous copy", True)
+            first = launch(previous)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertEqual(first.stdout.strip(), "149 6")
+            candidate = stage(root / "partial copy", False)
+            failed = launch(candidate)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("No module named 'megalodon_windows'", failed.stderr)
+            reopened = launch(previous)
+            self.assertEqual(reopened.returncode, 0, reopened.stderr)
+            self.assertEqual(reopened.stdout, first.stdout)
 
     def test_rates_and_gaps(self):
         source = Simulated()
