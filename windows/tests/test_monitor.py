@@ -6,6 +6,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 if "--installed" in sys.argv:
     sys.argv.remove("--installed")
@@ -125,6 +126,58 @@ class EngineTests(unittest.TestCase):
                     self.assertTrue(snap.programs.get(os.getpid()))
                     self.assertTrue(len(snap.adapters) > 0)
                     print("Windows native loopback checks passed. Adapter count", len(snap.adapters))
+
+    @unittest.skipUnless(GUI, "UI checks disabled")
+    def test_update_button(self):
+        from megalodon_windows import protection
+        from megalodon_windows.ui import Monitor, tk
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(protection.Protection, "poll"), \
+                mock.patch.object(protection.Protection, "read_boot") as refresh_rows, \
+                mock.patch.object(protection, "REFRESH_SCRIPT", Path(__file__)), \
+                mock.patch.object(protection, "read_update") as status, \
+                mock.patch.object(protection.subprocess, "Popen") as launch:
+            win = tk.Tk()
+            win.withdraw()
+            app = Monitor(win, Path(directory), factory=lambda: Live(Simulated()))
+            errors = []
+            win.report_callback_exception = lambda typ, val, tb: errors.append(typ.__name__)
+            try:
+                self.assertFalse(app.update_btn.winfo_manager())
+                app.update_btn.invoke()
+                app.live_btn.invoke()
+                self.assertFalse(app.update_btn.winfo_manager())
+                app.update_btn.invoke()
+                launch.assert_not_called()
+                app.buttons["Protection"].invoke()
+                self.assertEqual(app.update_btn.winfo_manager(), "pack")
+                self.assertEqual(app.update_btn["text"], "Update Now")
+                launch.return_value.poll.side_effect = [None, 0, 1223]
+                status.side_effect = [{}, dict(result="Validated", checkedUtc="2026-12-22T11:00:00Z",
+                                               rules=12345, indicators=3, changed=False), {}]
+                app.update_btn.invoke()
+                self.assertEqual(app.update_btn["state"], "disabled")
+                self.assertTrue(app.update_timer)
+                app.update_btn.invoke()
+                launch.assert_called_once()
+                app.buttons["Connections"].invoke()
+                self.assertFalse(app.update_btn.winfo_manager())
+                app.pause_btn.invoke()
+                win.after(750, win.quit)
+                win.mainloop()
+                self.assertIsNone(app.update_timer)
+                refresh_rows.assert_called_once()
+                app.buttons["Protection"].invoke()
+                self.assertEqual(app.update_btn["state"], "normal")
+                self.assertIn("already current", app.hint["text"])
+                app.update_btn.invoke()
+                self.assertIn("canceled", app.hint["text"])
+                self.assertEqual(app.update_btn["state"], "normal")
+                app.demo_btn.invoke()
+                self.assertFalse(app.update_btn.winfo_manager())
+                self.assertFalse(errors)
+            finally:
+                app.close()
 
     @unittest.skipUnless(GUI, "UI checks disabled")
     def test_ui(self):

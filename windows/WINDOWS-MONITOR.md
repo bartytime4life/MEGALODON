@@ -54,7 +54,7 @@ MEGALODON events and detectors. An optional locally saved history stores only
 aggregate endpoint counts.
 
 Choose **Protection** for the boot monitor heartbeat, packet count, alert
-summaries, recent applied firewall rules, Defender block events and daily rule
+summaries, recent applied firewall rules, Defender block events and rule
 update status. Choose **Inspect packets** to start a separate explicit,
 non-promiscuous inspection of the selected adapter. Inspection can examine
 visible packet and protocol data. TLS and other encrypted contents remain
@@ -67,6 +67,25 @@ only Npcap access. It writes bounded alert metadata and packet-count statistics
 in an administrator-owned Program Files directory. Packet bodies, raw PCAPs,
 DNS/HTTP logs, credential collection, file extraction, and remote telemetry
 upload are excluded.
+
+## Update rules now
+
+In **Live → Protection**, select **Update Now** and approve the Windows
+administrator prompt. This requires an installation with **EnableProtection**.
+Each click checks Emerging Threats Open for Suricata rules and destination
+indicators, even after a successful check earlier that day. The daily task
+stays enabled. Only one refresh can run at a time.
+
+The button shows **Updating…** during the check. On success, the window shows
+the local check time and counts. **Already current** means the downloaded
+rules and indicators matched the installed set and passed validation again.
+The **Feed** row shows when the publisher released the archive. A failed
+download or validation leaves the previous snapshot in place. You can retry
+immediately.
+
+The boot monitor picks up validated changes automatically. If a separate
+**Inspect packets** session is running, stop and restart that session to
+load changed rules.
 
 ## Automatic containment and updates
 
