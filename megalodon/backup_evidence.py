@@ -155,6 +155,34 @@ def _read(path):
             os.close(descriptor)
 
 
+def _paths(home):
+    root = Path(home)
+    evidence = root / '.local/share/megalodon/support/recovery-evidence'
+    return root / '.config/megalodon/recovery-trust.json', evidence / 'backup.json', evidence / 'restore-test.json'
+
+
+def snapshot_with_restore_start(home, *, now=None):
+    """`snapshot`, and the verified restore test's own started_at, read from the same bytes the review accepted
+    (None unless the evidence is verified). For `megalodon recovery objectives`; the HUD's snapshot is unchanged."""
+    if os.name != 'posix' or not all(hasattr(os, flag) for flag in ('O_DIRECTORY', 'O_NOFOLLOW', 'O_NONBLOCK')):
+        return unavailable('unreadable'), None
+    trust_path, backup_path, test_path = _paths(home)
+    try:
+        trust = _read(trust_path)
+        backup = _read(backup_path)
+        test = _read(test_path)
+        if _read(trust_path) != trust:
+            return unavailable('untrusted'), None
+        result = review(backup, test, trust, now=now)
+        if result['state'] != 'verified_external_evidence':
+            return result, None
+        return result, json.loads(test)['started_at']
+    except FileNotFoundError:
+        return unavailable(), None
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        return unavailable('unreadable'), None
+
+
 def snapshot(home, *, now=None):
     """Read only three fixed private files; never create directories or trust.
 
@@ -163,13 +191,11 @@ def snapshot(home, *, now=None):
     """
     if os.name != 'posix' or not all(hasattr(os, flag) for flag in ('O_DIRECTORY', 'O_NOFOLLOW', 'O_NONBLOCK')):
         return unavailable('unreadable')
-    root = Path(home)
-    trust_path = root / '.config/megalodon/recovery-trust.json'
-    evidence = root / '.local/share/megalodon/support/recovery-evidence'
+    trust_path, backup_path, test_path = _paths(home)
     try:
         trust = _read(trust_path)
-        backup = _read(evidence / 'backup.json')
-        test = _read(evidence / 'restore-test.json')
+        backup = _read(backup_path)
+        test = _read(test_path)
         if _read(trust_path) != trust:
             return unavailable('untrusted')
         return review(backup, test, trust, now=now)

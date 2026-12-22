@@ -34,7 +34,10 @@ MAX_FINDINGS = 500
 MAX_CARRIED = 200                     # earlier findings kept open across incomplete runs; the rest are counted
 NAMES = ('persistence', 'listeners', 'logwatch', 'devices', 'webroot', 'binaries', 'ebpf', 'containers',
          'hardening', 'packages', 'secrets', 'vulns', 'doors', 'boot', 'rootkit', 'logins', 'egress', 'credentials',
-         'ancestry', 'tamper', 'clock', 'tpm', 'rhythm', 'web-crashes', 'trust')
+         'ancestry', 'tamper', 'clock', 'tpm', 'rhythm', 'web-crashes', 'trust', 'assets', 'recovery')
+# Checks that judge the owner's own file whole on every run: a finding gone from a run that ended is settled there,
+# whatever that run could not read elsewhere. The run's gaps say what stays unknown.
+JUDGED_WHOLE = ('assets',)
 
 
 class ResultError(OSError):
@@ -70,7 +73,10 @@ def keep(check, result, exit_code, *, folder=None, now=None, reason=None):
     if reason:
         record['reason'] = str(reason)[:500]
     target = _folder(folder)
-    carried, cleared = _carry(_previous(target / f'{check}.json'), result, exit_code, findings)
+    if check in JUDGED_WHOLE and result is not None and exit_code in (0, 1):
+        carried = cleared = None
+    else:
+        carried, cleared = _carry(_previous(target / f'{check}.json'), result, exit_code, findings)
     if carried:
         record['carried'] = carried
     if cleared:
