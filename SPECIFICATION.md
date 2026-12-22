@@ -263,11 +263,18 @@ capture-buffer sizing or loss-free operation under production load.
     monotonic deadline, active cancellation, bounded HTTP protocol framing and body,
     fixed inference options, and token/text limits. Model output cannot become
     a detection, evidence item, command, target, query, or response action.
+    A guardian request (invariant 17) selects from targets MEGALODON already
+    recorded; it is a request, and never evidence or a target of its own.
     This statement describes the original run-count advisory API; the separate
     control plane has its own closed broker and authority classes.
 17. **Model requests cannot grant authority.** The opt-in broker validates
     structured tool requests against fixed schemas and writes distinct intent
     and outcome receipts. Level 2 proposals cannot be applied in this release.
+    The separate, default-off [guardian interface](docs/guardian.md) lets an
+    outside assistant request one listed, reversible action on one numbered
+    target of a recorded incident. Only the owner's approval of that exact
+    request can authorize it, and the response engine's guards and the
+    owner-pinned enforcement policy still decide whether it is carried out.
 
 ## 3. Data contracts
 

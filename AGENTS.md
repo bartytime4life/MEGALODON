@@ -20,6 +20,8 @@ in force. Use the [capability record](docs/current-state.md#december-20-defense-
   this host. Separate file import, local export and external transmission.
 - For AI, distinguish manual search, a runtime diagnostic and an evaluated
   answer. A model cannot establish a fact, permit sharing or authorize action.
+  It may request a listed response through [guardian requests](docs/guardian.md);
+  only the owner's approval of that exact request authorizes it.
 - Keep Stage 0 offline, general AI UNBOUND and release HOLD. Preserve operator
   control, bounded metadata and loopback review. Never include packet contents
   or payload-derived hashes in examples, receipts or model inputs.

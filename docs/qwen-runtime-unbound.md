@@ -24,6 +24,9 @@ or editing a binding JSON file cannot lift this release's hold. Future runtime
 admission requires a reviewed implementation and the outstanding acceptance
 evidence. The setting alone must not resume model operation after an upgrade.
 
+The [guardian interface](guardian.md) accepts requests from an outside
+assistant. It calls no model, starts none and does not change this fence.
+
 The [offline acceptance workbench](local-model-acceptance-workbench.md) prepares
 the next evidence review from explicitly supplied files. Its plan stays
 `PREPARATION_ONLY / UNBOUND / HOLD`; a validated observation or a hypothetical
