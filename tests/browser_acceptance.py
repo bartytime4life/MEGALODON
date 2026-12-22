@@ -273,7 +273,9 @@ async def review_platform_receipts(browser) -> None:
             else:
                 await page.locator("#macos-check").click()
             await expect(link).to_be_visible()
-            await page.locator("#platform-receipt summary").click()
+            await link.evaluate("el => el.addEventListener('click', e => e.preventDefault(), {once:true})")
+            await link.click()
+            await expect(page.locator("#platform-json")).to_be_visible()
             preview = await page.locator("#platform-json").input_value()
             async with page.expect_download() as event:
                 await link.press("Enter")
