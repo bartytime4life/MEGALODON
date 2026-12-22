@@ -2654,6 +2654,24 @@ def test_direct_provider_collector_and_report_entries_refuse(monkeypatch):
             assert_denied(entry)
 
 
+def test_repeated_invalid_analyzer_rows_refuse_without_mutation(monkeypatch):
+    boundary.select_stage0()
+    packet = field_row() + "\textra"
+    flow = conn(unexpected=True)
+    alert = _minimal(event_type="flow")
+    original = deepcopy((flow, alert))
+    with no_effects(monkeypatch) as attempts:
+        for _ in range(2):
+            with pytest.raises(tshark.OfflineError, match=r"^AMBIGUOUS_FIELD_ROW$"):
+                tshark.parse_fields(packet)
+            with pytest.raises(zeek.OfflineError, match=r"^ZEEK_SCHEMA_MISMATCH$"):
+                zeek.parse_flow(flow)
+            with pytest.raises(suricata_eve.RawEveError, match=r"^SURICATA_RAW_EVE_V1:MIXED_EVENT_TYPE$"):
+                suricata_eve._normalize_raw(alert, source_identity={}, source_record_index=1)
+    assert not attempts
+    assert (flow, alert) == original
+
+
 def test_pure_packet_and_flow_normalizers_remain_available(monkeypatch, record_property):
     packet_row, flow_row, alert_row = field_row(), conn(), _minimal()
     source = {"sensor_id": "sensor-a", "run_id": "run-a", "ruleset_id": "ruleset-a",
