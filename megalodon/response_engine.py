@@ -106,7 +106,9 @@ NAMESPACE_ADDRESS = re.compile(r'([0-9A-Fa-f:.]{2,45})@(net:\[[0-9]{1,20}\])')
 PROCESS_ID = re.compile(r'([0-9]{1,10})@([0-9]{1,20}):(/.{0,4095})', re.S)
 SOURCES = ('network', 'process_review', 'ancestry', 'rootkit', 'listeners', 'persistence', 'binaries', 'logwatch',
            'devices', 'webroot', 'tamper', 'egress', 'credentials', 'logins', 'boot', 'ebpf', 'containers', 'hardening',
-           'packages', 'secrets', 'memory', 'canary', 'ingest', 'campaign', 'auth', 'web')
+           'packages', 'secrets', 'memory', 'canary', 'ingest', 'campaign', 'auth', 'web', 'malware')
+# The playbook for requests the owner approves one by one (`megalodon guardian`). No finding ever matches it.
+GUARDIAN_PLAYBOOK = 'guardian-request'
 # Sources made from other findings, not sensors of their own: they never count as a second, independent source.
 DERIVED_SOURCES = frozenset({'campaign'})
 # Never acted on whatever a policy says: losing these cuts the machine off or breaks it.
@@ -294,6 +296,20 @@ name = "web-shell-file"
 rules = ["SCRIPT_IN_UPLOAD_FOLDER", "CODE_IN_NON_SCRIPT_FILE", "WEB_SHELL_PATTERN"]
 min_severity = "HIGH"
 actions = ["collect_evidence", "quarantine_file", "notify"]
+
+[[response.playbook]]
+name = "infected-file"
+rules = ["CLAMAV_SIGNATURE"]
+min_severity = "HIGH"
+# ClamAV recognized this file's contents (`megalodon malware check --respond`). It is moved aside, not deleted.
+actions = ["quarantine_file", "notify"]
+
+[[response.playbook]]
+name = "yara-rule-match"
+rules = ["YARA_RULE_MATCH"]
+min_severity = "MEDIUM"
+# One of your own YARA rules matched. A rule can describe harmless files too: only tell the owner.
+actions = ["notify"]
 
 [[response.playbook]]
 name = "code-loaded-into-memory"
@@ -1453,6 +1469,12 @@ def secret_signals(report):
             for f in report.get('findings', [])]
 
 
+def malware_signals(report):
+    """Files `megalodon malware check` confirmed: each names the one file whose contents matched."""
+    return [Signal(f"malware:{f['rule_id']}:{f['key']}", 'malware', f['rule_id'], f['severity'], f['observed_at'],
+                   f"{f['rule_id']}: {f['match']}", _entities(file=[f['path']])) for f in report['findings']]
+
+
 def ingest_signals(lines, now):
     """Findings piped in as JSON lines, such as `megalodon ransomware watch` output."""
     signals, refused = [], 0
@@ -2022,7 +2044,8 @@ def decide(policy, state, signals, now, *, guards=None, observations=None, incom
         seen[signal.key] = _iso(now)
         incident = assigned[signal.key]
         playbook = next((p for p in policy.playbooks
-                         if signal.rule_id in p.rules and RANK[signal.severity] >= RANK[p.min_severity]
+                         if p.name != GUARDIAN_PLAYBOOK
+                         and signal.rule_id in p.rules and RANK[signal.severity] >= RANK[p.min_severity]
                          and (not p.sources or signal.source in p.sources)
                          and (not p.categories or signal.category in p.categories)), None)
         if playbook is None:

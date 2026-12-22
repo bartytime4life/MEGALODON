@@ -1077,6 +1077,12 @@ def _support_refusal(decision, plan, rules, now, max_age):
                                  min(max_age, timedelta(minutes=rules.max_observation_age_minutes)))
 
 
+def _guardian_refusal(decision, plan, journal):
+    """A guardian request is carried out only while the owner's approval of that exact request is in force."""
+    from . import guardian
+    return guardian.refusal(decision, plan, Path(journal).expanduser().with_name(guardian.STATE_NAME))
+
+
 def _run(*, policy, response_policy, ledger, journal, state_path, now, executor, dry_run, protected, rules=None,
          internal=None):
     if rules is None:
@@ -1134,6 +1140,9 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
                     min(policy['max_age'], timedelta(minutes=rules.max_observation_age_minutes)))):
                 reason = why
             elif why := _support_refusal(decision, plan, rules, now, policy['max_age']):
+                reason = why
+            elif decision['playbook'] == engine.GUARDIAN_PLAYBOOK and (why := _guardian_refusal(
+                    decision, plan, journal)):
                 reason = why
             elif plan['action'] == 'disable_persistence' and decision['signal'].get('rule_id') != 'PERSISTENCE_ADDED':
                 reason = NOT_ADDED

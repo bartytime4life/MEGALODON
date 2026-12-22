@@ -251,6 +251,15 @@ observation recorded for that draft found Ollama on `0.0.0.0:11434`, which the
 adapter refused. This is historical host evidence; the documentation refresh
 did not recheck listener posture or authorize a change.
 
+The default-off [guardian interface](docs/guardian.md) is a separate request
+path for an outside assistant. The assistant is treated as hostile: it gets
+fixed fields and numbered targets, and may ask for one of three reversible
+actions with no free text. The owner approves each exact request at a
+terminal, and enforcement rereads that approval before acting. The terminal
+check is a guard against accidents, not isolation from a program that already
+runs as the owner. Agent isolation, a remote intake path and independent
+review remain open; no agent is accepted by this interface.
+
 The offline reference and synthetic evaluation commands are documented in
 [docs/reference-data.md](docs/reference-data.md). They do not start ingestion
 or the dashboard, populate the audit store, or invoke response policy. The

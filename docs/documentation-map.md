@@ -310,6 +310,8 @@ or source basis.
 | [Process memory: fileless code, found and saved](memory-capture.md) | `docs/memory-capture.md` |
 | [Fleet view: every machine's heartbeats and alerts in one place](fleet.md) | `docs/fleet.md` |
 | [Enforcement: carrying out allowed decisions, with undo](enforcement.md) | `docs/enforcement.md` |
+| [Guardian requests: an assistant asks, you approve, enforcement acts](guardian.md) | `docs/guardian.md` |
+| [Malware check: ClamAV and YARA matches, confirmed and named](malware-check.md) | `docs/malware-check.md` |
 | [Known-vulnerable software: fixes waiting, exposed services first](known-vulnerable-software.md) | `docs/known-vulnerable-software.md` |
 | [EPSS: how likely a CVE is to be exploited](epss.md) | `docs/epss.md` |
 | [CVE records: CISA's exploitation decision points beside KEV and EPSS](cve-records.md) | `docs/cve-records.md` |

@@ -11,7 +11,7 @@ MAX_VALUES = 16
 HOST_SOURCES = frozenset({'process_review', 'ancestry', 'rootkit', 'listeners', 'persistence', 'binaries',
                          'logwatch', 'devices', 'webroot', 'tamper', 'egress', 'credentials', 'logins',
                          'boot', 'ebpf', 'containers', 'hardening', 'packages', 'secrets', 'memory',
-                         'canary', 'auth', 'web'})
+                         'canary', 'auth', 'web', 'malware'})
 ENTITY = {'block_address': 'address', 'suspend_process': 'process', 'quarantine_file': 'file',
           'lock_account': 'account', 'disable_persistence': 'persistence', 'block_device': 'device'}
 NAMESPACE = re.compile(r'(.+)@net:\[([0-9]{1,20})\]')
