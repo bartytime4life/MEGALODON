@@ -1,5 +1,7 @@
 # Three investigation journeys
 
+**Using the [Windows monitor](windows.md)?** A grouped alert is a starting point. Record the signature, newest retained time and group size. Check the timeline for gaps before comparing it with a current socket. A listener observed now cannot establish what was open earlier.
+
 ## Read the evidence before closing a case
 
 | What you see | What to check next |

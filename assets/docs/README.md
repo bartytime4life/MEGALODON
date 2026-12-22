@@ -1,5 +1,14 @@
 # Documentation visual sources
 
+## December 22 Windows and milestone diagrams
+
+These hand-authored SVGs include accessible titles and descriptions. They are explanatory diagrams. No workstation screenshot or host data is embedded. Digests refer to Git blob contents with LF line endings.
+
+| Image | Basis | SHA-256 |
+| --- | --- | --- |
+| [Windows updates](2026-12-22/windows-updates.svg) | [Source and local prototype boundaries](../../docs/windows-field-guide.md) at d1ccd0d | `893cb75ab8b33d25dc09e961002ef1d483f0184f47066cce6de816020995b653` |
+| [Open work](2026-12-22/open-work.svg) | [13 issue rows](../../docs/field-review-2026-12-22.tsv) after #1701. One square per open issue. | `f3442e267db9d1bfe2e64f0bf0b9da2d2da0fdf1da147835bee4b37a2a46b502` |
+
 ## December 16 observations, redrawn December 21
 
 [Evidence and reproduction commands](../../docs/current-state.md#december-16-status-and-evidence) · Source `6ea337f4f4d2863d61a165a760adf15a78f0bca6` · Linux, Python 3.14.4. These static SVGs are separate from the dated PNG and GIF sets. No browser capture or benchmark was refreshed.

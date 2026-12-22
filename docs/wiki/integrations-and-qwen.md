@@ -1,5 +1,7 @@
 # Integrations and Local AI
 
+**[Windows integrations](windows.md)** · Live endpoint snapshots use Windows networking information. Optional protection adds Npcap and Suricata, ET Open updates and separate Defender and firewall observations. A validated feed tells you when the rules were checked. It cannot tell you whether an adapter observed a particular event.
+
 ## What crosses the local boundary?
 
 [ARTEX findings](https://github.com/bartytime4life/MEGALODON/blob/main/docs/artex-findings-triage.md) enter review as a saved file. [MISP export](https://github.com/bartytime4life/MEGALODON/blob/main/docs/misp-export.md) creates a local event file. A passing sharing check still leaves the disclosure decision with the operator. [CVE details](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cve-records.md) can use saved records. A separate fetch action is refused in Stage 0. **libsignal remains research only.**

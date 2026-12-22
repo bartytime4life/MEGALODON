@@ -4,8 +4,10 @@
 
 # MEGALODON
 
+**Windows 11** · [Choose core evaluation, desktop Demo or protection](docs/windows-field-guide.md) · [Check which copy updated](docs/windows-field-guide.md#read-three-independent-results) · [13 open issues across six milestones](docs/field-review-2026-12-22.md#six-milestones)
+
 <p align="center">
-  <strong>LOCAL-FIRST CYBER DEFENSE</strong> · Linux desktop &nbsp; / &nbsp; macOS + Windows core evaluation<br>
+  <strong>LOCAL-FIRST CYBER DEFENSE</strong> · Linux desktop &nbsp; / &nbsp; Windows monitor candidate &nbsp; / &nbsp; macOS + Windows core evaluation<br>
   <a href="docs/wiki/visual-tour.md">Visual tour</a> · <a href="docs/wiki/investigation-journeys.md">Walk through a finding</a> · <a href="docs/wiki/engineering-case-studies.md">Benchmarks</a> · <a href="docs/updating.md">Update an existing copy</a>
 </p>
 

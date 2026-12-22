@@ -1,5 +1,7 @@
 # Visual assets and provenance
 
+**December 22 diagrams** · [Windows update targets](windows.md) and [open work](roadmap-and-limits.md#december-22-open-work) are original SVGs. The [asset inventory](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#december-22-windows-and-milestone-diagrams) records their sources and digests.
+
 **December 22 edition** · The [HUD guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) explains the globe, Links and the separate history view. [Four source figures](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md) show the December 16 observations with refreshed labels and contrast.
 
 **Looking for the current Setup workflow?** The [app decision diagram](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls) is maintained as Mermaid in the guide. The dated captures below retain their original scope.

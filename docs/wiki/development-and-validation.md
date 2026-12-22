@@ -1,5 +1,7 @@
 # Development and Validation
 
+**Windows test plan** · Record Demo, simulated button behavior, real feed validation and application replacement as four separate results. [#1701](https://github.com/bartytime4life/MEGALODON/issues/1701) includes interruption and restart checks. Record the running and replacement revisions and redact shortcut paths.
+
 **Before publishing a result** · Match the [source revision](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#which-build-am-i-reading), tree and package digest to the claim. Link the run, identify the OS and distinguish fixtures from a native desktop. Keep cancellations, skips and missing operator approval visible in the [evidence index](evidence-index.md).
 
 **Before handing off a change**, check which branch actually contains it. [#1410](https://github.com/bartytime4life/MEGALODON/pull/1410) landed on a secondary branch. [#1485](https://github.com/bartytime4life/MEGALODON/pull/1485) recovered the controls on main. Use the [recorded source checks](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md#verification-at-the-source-cutoff) only for the revision they tested.

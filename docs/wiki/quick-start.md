@@ -4,6 +4,8 @@
 
 | Symptom | Check first |
 | --- | --- |
+| Python looks for `System32\tools` | [Open the source folder](windows.md#first-run) in Explorer and type `cmd` in its address bar. |
+| Windows shows “Already current” | [Read the target name](windows.md#what-changed-after-update-now). ET Open refers to detection rules. |
 | Mac asks for a folder | Use the top-level [MEGALODON.command in the prepared checkout](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#which-mac-icon-should-i-open). A detached copy can prompt. Mode selection and sign-in still apply. |
 | Ubuntu update button appears idle | Look for the [maintenance terminal](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md#ubuntu-update-center) before trying again. Enter any OS password only in the native prompt. Verify the active release after restart. |
 | Zeek appears missing after a build | Check the [installed tool directory](https://github.com/bartytime4life/MEGALODON/blob/main/docs/background-tools.md#tools-installed-in-another-directory) and the latest sample time in Sensors. A build dependency check cannot establish capture. |

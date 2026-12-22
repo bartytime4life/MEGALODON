@@ -1,5 +1,7 @@
 # Visual Tour
 
+[Windows update map](windows.md) · [Open issues by milestone](roadmap-and-limits.md#december-22-open-work). The browser images below illustrate the HUD. Use the Windows map for the native monitor.
+
 | **Follow a case** | **Read a chart** | **Understand the design** |
 | --- | --- | --- |
 | [Saved packet](#follow-a-saved-packet) → [Timeline](#the-recorded-investigation-timeline) | [Coverage](#coverage-by-function) → [Storage tradeoff](engineering-case-studies.md) | [Architecture](technical-deep-dive.md#the-evidence-path) → [Authority](security-boundaries.md) |

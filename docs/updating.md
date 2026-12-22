@@ -1,9 +1,12 @@
 # Updating MEGALODON: which copy you have
 
+**Windows Start menu users** · [Identify the desktop and its update path](windows-field-guide.md). The Linux commands farther down use a different manager. In the repository monitor, **Update Now** checks ET Open. The [local combined prototype](windows-field-guide.md#local-combined-updater) also checks the application.
+
 | Target | Review before proceeding | Verify afterwards |
 | --- | --- | --- |
 | [Linux desktop](#linux-application-only) | Offered commit and checks. Older managers can ask for an exact SHA. | [Match the running HUD to the installed release](workstation-validation.md). |
 | [Mac Finder app](#macos-core-evaluation) | **App only** leaves Homebrew alone. **Check all** can refresh Homebrew itself. | Open the new sample before changing the Dock shortcut. Keep the previous folder. |
+| [Windows desktop candidate](windows-field-guide.md) | Record both Start menu targets, launch modes and source revision. | Reopen from Start. Verify the app and rule result independently. |
 | [Windows evaluation](#windows-core-evaluation) | Identify the source folder and its environment. | Run the sample from the intended copy. |
 
 **Rollback scope** · An older application folder cannot reverse package manager changes. Record companion versions separately. [Compare package numbers and source revisions](current-state.md#which-build-am-i-reading).

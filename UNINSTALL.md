@@ -2,6 +2,7 @@
 
 | What you want to stop | First action |
 | --- | --- |
+| Windows desktop or protection | [Review the three tasks and separate driver settings](docs/windows-field-guide.md#recovery-and-removal). Closing the desktop leaves background monitoring active. |
 | A Mac shortcut sample | Use Control-C in its Terminal. Closing the browser leaves the session running. [Mac session guide](docs/source-evaluation-setup.md#macos-details) |
 | An older app after an update | Verify the replacement opens and matches the intended revision before retiring the fallback. [Update guide](docs/updating.md) |
 | A failed Linux desktop check | [Read the check result](docs/workstation-validation.md). A trust refusal alone does not establish that reinstalling will help. |
