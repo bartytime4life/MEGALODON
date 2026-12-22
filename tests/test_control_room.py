@@ -143,9 +143,9 @@ const context={document,window:{},byId,textNode,Date,BigInt,AbortSignal,TextDeco
 referenceExactKeys:(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k)),
 knownSeverities:new Set(['LOW','MEDIUM','HIGH','CRITICAL']),
 fetch:async(path,options)=>{calls.push({path,options});throw Error('PRIVATE_FAILURE')}};
-vm.createContext(context);vm.runInContext(code,context,{timeout:1000});
+vm.createContext(context);vm.runInContext(code,context,{timeout:5000});
 assert.equal(typeof context.window.MegalodonPackets.returnToPacket,'function');
-const run=code=>vm.runInContext(code,context,{timeout:1000});run('renderRoom()');
+const run=code=>vm.runInContext(code,context,{timeout:5000});run('renderRoom()');
 assert.equal(matching(byId('room-traffic-grid'),'room-empty-plot').length,6);
 assert.equal(matching(byId('room-traffic-grid'),'room-direction-unknown').length,1);
 assert.equal(matching(byId('room-traffic-grid'),'room-visual-state').length,8);

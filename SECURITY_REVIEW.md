@@ -257,8 +257,11 @@ fixed fields and numbered targets, and may ask for one of three reversible
 actions with no free text. The owner approves each exact request at a
 terminal, and enforcement rereads that approval before acting. The terminal
 check is a guard against accidents, not isolation from a program that already
-runs as the owner. Agent isolation, a remote intake path and independent
-review remain open; no agent is accepted by this interface.
+runs as the owner. An agent on another machine reaches it through
+`megalodon guardian intake`, which has only the four assistant calls, behind an
+[SSH login limited to that command](docs/guardian-connection.md). Agent
+isolation and independent review remain open; no agent is accepted by this
+interface.
 
 The offline reference and synthetic evaluation commands are documented in
 [docs/reference-data.md](docs/reference-data.md). They do not start ingestion

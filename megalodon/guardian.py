@@ -30,13 +30,16 @@ import os
 from pathlib import Path
 import re
 import secrets
+import select
 import stat
+import time
 
 from . import response_engine as engine
 from . import response_support as support
 
 PLAYBOOK = engine.GUARDIAN_PLAYBOOK
 RULE = 'GUARDIAN_REQUEST'
+CALL_SCHEMA = 'megalodon-guardian-call-v1'
 CASE_SCHEMA = 'megalodon-guardian-case-v1'
 REQUEST_SCHEMA = 'megalodon-guardian-request-v1'
 REPLY_SCHEMA = 'megalodon-guardian-reply-v1'
@@ -50,6 +53,8 @@ KINDS = {'suspend_process': 'process', 'block_address': 'address', 'quarantine_f
 REASONS = ('ACTIVE_INTRUSION', 'MALWARE_SUSPECTED', 'RANSOMWARE_SUSPECTED', 'DATA_LEAVING', 'CREDENTIAL_THEFT',
            'OWNER_ASKED')
 MAX_REQUEST_BYTES = 2048
+MAX_CALL_BYTES = 4096
+CALL_SECONDS = 10
 MAX_CASES = 64
 MAX_REQUESTS = 256
 MAX_WAITING = 16
@@ -607,6 +612,59 @@ class Guardian:
         return dict(action='approve', request=identifier,
                     note='Handed to enforcement: the next `megalodon enforce run` (every minute when scheduled) carries '
                          'it out if enforce.toml allows it. `megalodon enforce list` then shows the undo ID.')
+
+
+def _read_call(fd, seconds):
+    """One line, or everything up to the end of input. A caller that stalls or sends too much gets nothing."""
+    data, deadline = b'', time.monotonic() + seconds
+    while b'\n' not in data:
+        left = deadline - time.monotonic()
+        if left <= 0 or not select.select([fd], [], [], left)[0]:
+            raise Refused('TOO_SLOW')
+        chunk = os.read(fd, MAX_CALL_BYTES + 1 - len(data))
+        data += chunk
+        if len(data) > MAX_CALL_BYTES:
+            raise Refused('REQUEST_TOO_LARGE')
+        if not chunk:
+            break
+    line, _newline, rest = data.partition(b'\n')
+    if rest.strip():
+        raise Refused('NOT_A_REQUEST')
+    return line
+
+
+def intake(desk, fd, *, seconds=CALL_SECONDS):
+    """Answer one call from an assistant on another machine: the only entry point such a connection needs.
+
+    The call is one JSON object on `fd`. Four calls exist and none of them is the owner's. Every answer is a fixed
+    shape: no error text, path or address of this machine is in it.
+    """
+    try:
+        try:
+            item = json.loads(_read_call(fd, seconds).decode('utf-8'), object_pairs_hook=_pairs)
+        except Refused:
+            raise
+        except (ValueError, RecursionError):
+            raise Refused('NOT_A_REQUEST') from None
+        if type(item) is not dict or item.get('schema') != CALL_SCHEMA or type(item.get('call')) is not str:
+            raise Refused('NOT_A_REQUEST')
+        call = item['call']
+        fields = dict(incidents=set(), case={'incident'}, request={'request'}, outcome={'request'}).get(call)
+        if fields is None or set(item) != {'schema', 'call'} | fields:
+            raise Refused('NOT_A_REQUEST')
+        if call == 'incidents':
+            return desk.incidents()
+        if call == 'case':
+            return desk.case(item['incident'])
+        if call == 'outcome':
+            return desk.outcome(item['request'])
+        return desk.request(json.dumps(item['request']))
+    except Refused as exc:
+        return dict(schema=REPLY_SCHEMA, status='refused', code=exc.code)
+    except RecursionError:
+        return dict(schema=REPLY_SCHEMA, status='refused', code='NOT_A_REQUEST')
+    except (ValueError, OSError):       # what went wrong can name local files: the owner sees it in `status`
+        return dict(schema=REPLY_SCHEMA, status='refused', code='UNAVAILABLE')
 
 
 def refusal(decision, plan, path):
