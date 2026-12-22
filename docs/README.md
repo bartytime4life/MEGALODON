@@ -1,6 +1,6 @@
 # MEGALODON field guide
 
-**From a connection to a decision** · [Review the December 20 source](current-state.md#december-20-defense-platform) · [Check research status](current-state.md#research-and-integration-boundaries)
+**From a connection to a decision** · [Review the December 21 source](current-state.md#december-21-source) · [Check research status](current-state.md#research-and-integration-boundaries)
 
 Start with the question you need to answer. [Did traffic change?](layered-activity-review.md) Compare similar hours. [Does a notice apply?](cve-records.md) Check the exact product and version. [Can I trust the summary?](security-report.md) Inspect collection gaps and result times.
 
@@ -10,7 +10,7 @@ Start with the question you need to answer. [Did traffic change?](layered-activi
 | [Check requirements](megalodon-tester.md#before-installation) | [Read the evidence path](wiki/technical-deep-dive.md#the-evidence-path) | [Interpret a blocked check](workstation-validation.md) |
 | [Try a sample](source-evaluation-setup.md) | [Review the benchmark](wiki/engineering-case-studies.md) | [Plan removal](../UNINSTALL.md) |
 
-**Version guide** · [Compare the two December 17 snapshots and the 0.2.0 source](current-state.md#which-build-am-i-reading).
+**Version guide** · [Compare the December snapshots and the 0.2.0 source](current-state.md#which-build-am-i-reading).
 
 **[December 17 field guide](current-state.md#december-17-source-and-mac-evaluation)** · [Inspect a finding](findings-review.md#intrusion-detection) · [Check the installed desktop](workstation-validation.md) · [Trace a guide answer](current-state.md#where-the-answer-came-from) · [Compare process modes](current-state.md#check-the-process-mode)
 
@@ -32,9 +32,10 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | Check which features are in my copy | [December 17 source and Mac evaluation](current-state.md#december-17-source-and-mac-evaluation) | [December 16 checks](current-state.md#december-16-status-and-evidence) · [Coverage ledger](cybersecurity-coverage.md) |
 | Install, update or remove the desktop app | [Install](../INSTALL.md#linux-reference-desktop) · [Update](updating.md#linux-application-only) · [Uninstall](../UNINSTALL.md#linux-desktop--standard-removal) | [Identify which copy is running](updating.md#first-identify-your-linux-installation-no-changes) |
 | Launch a sample from the Mac Dock | [Build the local Finder app](source-evaluation-setup.md#set-up-the-local-mac-app) | [Check supporting apps](macos-install-readiness.md#check-supporting-apps-in-the-finder-app) · [Prepare one install command](macos-install-readiness.md#set-up-several-optional-apps-together) |
+| Monitor a Windows 11 PC | [Windows monitoring candidate](../windows/WINDOWS-MONITOR.md) | [What has not been tested yet](current-state.md#december-21-source) |
 | Try the core on Windows or macOS | [Guided source evaluation](source-evaluation-setup.md) · [Mac software and OS readiness](macos-install-readiness.md) | [What the unsigned packaging checks cover](native-installer-kits.md) |
 | Check what ships in the wheel | [Open-source inventory](open-source-review.md) | [Offline release comparison](open-source-review.md#offline-release-comparison) |
-| Trace a source change | [34 commits after the December 15 pin](documentation-refresh-2026-12-17.md) and [seven more through `4f368b5e`](documentation-refresh-2026-12-17-evening.md) | [December 15 change log](documentation-refresh-2026-12-15.md) · [December 14 baseline](documentation-refresh-2026-12-14.md) |
+| Trace a source change | [61 commits through December 21](documentation-refresh-2026-12-22.md), [34 commits after the December 15 pin](documentation-refresh-2026-12-17.md) and [seven more through `4f368b5e`](documentation-refresh-2026-12-17-evening.md) | [December 15 change log](documentation-refresh-2026-12-15.md) · [December 14 baseline](documentation-refresh-2026-12-14.md) |
 | Check Linux storage recovery options | [Rehearse an archive restore](archive-rehearsal.md) | [Preview a missing packet summary](rollup-preview.md) |
 | Review outstanding decisions | [December 15 milestone snapshot](documentation-refresh-2026-12-15.md#milestones-and-open-work) | [Live milestones](https://github.com/bartytime4life/MEGALODON/milestones) |
 | Interpret the HUD | [Connection overview and Traffic](horizon.md) | [Assess a finding](findings-review.md) |

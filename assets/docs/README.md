@@ -11,9 +11,40 @@
 | [Protection simulator](2026-12-16/simulator.svg) | Bundled shadow-impact case counts | `02908be684d891b1b2e5a9870f85e8a0d6538d3d2026a89606b944cc02be0234` |
 | [Inspection stations](2026-12-16/stations.svg) | Inline SVG from [dashboard_intrusion.py](../../megalodon/dashboard_intrusion.py), scaled and captioned without dynamic values | `00aec9fb6be0da96c4560292ec3a787f5d4ab4243cf4ad2394212d4bacfc2f50` |
 
+## December 22 workspace captures
+
+The [December 22 manifest](visual-provenance-20261222.json) covers 32 PNG and GIF files: seven refreshed (these five captures and the two timeline charts) and 25 unchanged.
+
+| Asset | View | SHA-256 |
+| --- | --- | --- |
+| [workspace-hud-desktop.png](workspace-hud-desktop.png) | HUD at a 1440 × 960 viewport, 1800 × 1200 | `838a6054e2419d262764516922db39d295f1161f0a00339aa8c383c067c3b2e6` |
+| [workspace-hud-mobile.png](workspace-hud-mobile.png) | HUD at a 390 × 844 viewport, 780 × 1688 | `c6698bb3d738d028d622e9808c22147354cae533a6199623dc3090efdb2a40bb` |
+| [workspace-findings.png](workspace-findings.png) | Findings, port scan selected, 1800 × 1200 | `e0af2b8b468d9330d03e98a8c86e272c33ec2fd04066043e77635465532263b9` |
+| [workspace-reports.png](workspace-reports.png) | Reports, last 24 hours, 1800 × 1200 | `f239a6bd48ebab3d5797bc67dc51ac4910cc1bf90538e5752981b0293cae4f30` |
+| [workspace-intel.png](workspace-intel.png) | INTEL, Stories, 1800 × 1200 | `7184cb8f752eb523f1f191392eb0c89850a9903a787abfab47ab8fa86b23980b` |
+
+These are browser captures of the HUD at source `82c7c3579faecbb430df25a0cf163880384da08a`. [capture_workspace.py](../../tools/capture_workspace.py) writes one day of synthetic metadata through the real detector and store, then opens the dashboard on loopback. It refuses writes and outside requests. Two replies are supplied because a real one would need a packet capture: the connection map, and the capture, background, timeline and summary fields of the operations status. **Packet capture running**, the traffic chart, the city names and the exit location are therefore invented. The captures show the interface. They do not show a working sensor, a real network or an installed desktop.
+
+Start in the checkout root as an ordinary user. The commands move into a new, empty home folder, because the default database path is relative and a checkout can hold a real store. The tool refuses to seed anywhere else.
+
+```bash
+(
+  export PYTHONPATH="$PWD" HOME="$(mktemp -d)"
+  cd "$HOME" || exit
+  python "$PYTHONPATH/tools/capture_workspace.py" seed || exit
+  python -m megalodon hud --port 18797 --no-auto-companions & hud=$!
+  sleep 5
+  python "$PYTHONPATH/tools/capture_workspace.py" shoot "$HOME/out"
+  kill "$hud"
+  echo "Captures: $HOME/out"
+)
+```
+
+Times and some values change with each run, so new captures have new digests. The committed files were recompressed without loss.
+
 ## December 21, 2026 edition
 
-The [visual inventory](../../docs/wiki/visual-assets.md) covers 27 PNG and GIF files. The [December 21 manifest](visual-provenance-20261221.json) records the cover, 18 rendered technical assets and eight unchanged historical captures and walkthroughs. [December 17](visual-provenance-20261217.json) remains the previous edition. The four SVGs above carry their own source dates and checksums.
+The December 21 edition covered 27 PNG and GIF files. The [December 21 manifest](visual-provenance-20261221.json) records the cover, 18 rendered technical assets and eight unchanged historical captures and walkthroughs. [December 17](visual-provenance-20261217.json) is the edition before it. The diagrams still use the December 21 bytes. The four SVGs above carry their own source dates and checksums.
 
 | Evidence date | Meaning |
 | --- | --- |
@@ -24,16 +55,16 @@ The [visual inventory](../../docs/wiki/visual-assets.md) covers 27 PNG and GIF f
 
 The coverage TSV remains the authoritative source for all counts and percentages. Rendering never promotes an outcome or changes the denominator, and it does not establish operational readiness, accuracy or compliance. The model diagram shows the rules-based Evidence assistant separately from the held general model analysis. The lifecycle diagram explains the controls without running an update, a removal or a service operation.
 
-## December 17 project evolution
+## December 21 project evolution
 
-[project-evolution.png](project-evolution.png) and [project-evolution-mobile.png](project-evolution-mobile.png) plot first-parent commits on `main` from September 6 through `4f368b5e` on December 17, 2026: 1,241 commits over 103 days. Both charts are in the manifest. The [evolution ledger](../../docs/project-evolution.tsv) supplies every count, date and marker. The twelfth marker, December 17, is for the slow-attack rules, the rhythm check and the host checks.
+[project-evolution.png](project-evolution.png) and [project-evolution-mobile.png](project-evolution-mobile.png) plot first-parent commits on `main` from September 6 through `82c7c357` on December 21, 2026: 1,302 commits over 107 days. Both charts are in the manifest. The [evolution ledger](../../docs/project-evolution.tsv) supplies every count, date and marker. The thirteenth marker, December 21, is for the Windows monitoring candidate.
 
 | Asset | Basis | SHA-256 |
 | --- | --- | --- |
-| [project-evolution.png](project-evolution.png) | 16 weekly bars, three totals and twelve dated markers, 1200 × 1010 | `8e3747e66b334c926f52ab8756239013ba7b4f0d31337b0d101b69516aac51f2` |
-| [project-evolution-mobile.png](project-evolution-mobile.png) | Four monthly bars and the same twelve markers as a list, 600 × 962 | `425ca8ed75a4332e8f93ba1cb040277e7e915320b830aa5ee719c245ea521ac7` |
+| [project-evolution.png](project-evolution.png) | 17 weekly bars, three totals and thirteen dated markers, 1200 × 1040 | `f282ff3ae95c7e5e7cb4ff581e743f9807867c5b68b7350379aa5dc24ee15aea` |
+| [project-evolution-mobile.png](project-evolution-mobile.png) | Four monthly bars and the same thirteen markers as a list, 600 × 995 | `506054eece82c0e85533653184f7f6c83a1fa5e8147ef8fad71e8d4c04aaa4a2` |
 
-Weeks start on Monday and use author dates in Central time. A marker is the day a guide for that area first reached `main`. Regenerate with `python tools/render_project_evolution.py` and verify with `--check`. With a full clone, `--verify-git` recounts all 1,241 first-parent commits against the ledger. This revision used Pillow 12.1.1 and local DejaVu Sans. Another Pillow or font build can produce different bytes for the same picture. The chart counts activity. It does not measure quality or readiness.
+Weeks start on Monday and use author dates in Central time. A marker is the day a guide for that area first reached `main`. Regenerate with `python tools/render_project_evolution.py` and verify with `--check`. With a full clone, `--verify-git` recounts all 1,302 first-parent commits against the ledger. This revision used Pillow 12.1.1 and local DejaVu Sans. Another Pillow or font build can produce different bytes for the same picture. The chart counts activity. It does not measure quality or readiness.
 
 ## Build and verify
 
@@ -63,4 +94,4 @@ The editorial cover and original project identity remain identity artwork. The O
 
 Repository image paths follow their branch. Wiki image URLs for refreshed assets pin their immutable asset commit; retained captures keep an immutable historical carrier. Wiki pages are generated from reviewed `docs/wiki` through the normal post-merge publisher, with ownership-manifest protection for manually edited obsolete pages. The prior [December 15 asset record](https://github.com/bartytime4life/MEGALODON/blob/4f368b5e55eac02da049a1a2930e9e554f62beb7/assets/docs/README.md) and [December 12 asset record](https://github.com/bartytime4life/MEGALODON/blob/753ec1ab267e236783987399d96d53c2272b3d91/assets/docs/README.md) preserve the earlier hashes and rendering instructions, and the [December 6 asset record](https://github.com/bartytime4life/MEGALODON/blob/7ed6bfb1be996897e5a1474f01176310ec13f34c/assets/docs/README.md) the ones before it.
 
-The Wiki pins [the December 21 artwork](https://github.com/bartytime4life/MEGALODON/commit/874e9bcef6e25c2b66dd48f7910e379b44516657). Source diagrams use [the reviewed checkout](https://github.com/bartytime4life/MEGALODON/commit/c430a545d643f5200def2ae86b3c301e20ebe116).
+The Wiki pins [the December 22 captures and timeline](https://github.com/bartytime4life/MEGALODON/commit/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3) and [the December 21 artwork](https://github.com/bartytime4life/MEGALODON/commit/874e9bcef6e25c2b66dd48f7910e379b44516657). Source diagrams use [the reviewed checkout](https://github.com/bartytime4life/MEGALODON/commit/c430a545d643f5200def2ae86b3c301e20ebe116).
