@@ -25,10 +25,16 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          python -m pip install --no-deps .
+          $buildLog = Join-Path $env:RUNNER_TEMP 'windows-core-build.log'
+          python -m pip install --no-deps --log $buildLog .
           if ($LASTEXITCODE) { throw 'Core installation failed' }
+          if (Select-String -LiteralPath $buildLog -SimpleMatch 'BuildBackendWarning: Package') {
+            throw 'Package discovery emitted an ambiguous package-data warning'
+          }
           python -m pip check
           if ($LASTEXITCODE) { throw 'Dependency check failed' }
+          python -I -c "from importlib.resources import files; from megalodon.reference import load_iana, load_corpus; assert files('megalodon.reference').joinpath('psl-v1', 'public_suffix_list.dat').is_file(); load_iana(); load_corpus()"
+          if ($LASTEXITCODE) { throw 'Installed reference package or data is missing' }
       - name: Synthetic desktop and inspection tests
         shell: pwsh
         run: |
@@ -43,4 +49,5 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & .\windows\tests\Test-InstallerProbe.ps1 -Python (Get-Command python.exe).Source
           & .\windows\tests\Test-BootPolicy.ps1
+          & .\windows\tests\Test-RuleRefresh.ps1
           'Hosted synthetic checks only. No driver, capture, firewall or scheduled task changes were applied.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
