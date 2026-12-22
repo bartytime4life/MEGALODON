@@ -1,6 +1,6 @@
-# Daily, bounded rule and destination-indicator refresh from Emerging Threats Open.
+# Scheduled and on-demand rule and indicator refresh from Emerging Threats Open.
 [CmdletBinding()]
-param([switch]$Library)
+param([switch]$Library, [switch]$Manual)
 $ErrorActionPreference = 'Stop'
 $feedUrl = 'https://rules.emergingthreats.net/open/suricata-8.0/emerging.rules.zip'
 $categories = @(
@@ -132,7 +132,7 @@ function Assert-RuleValidation([string]$Base,[string]$Engine,[string]$Directory)
     if ($validation.ExitCode -ne 0) { throw 'Suricata rejected candidate rules' }
 }
 
-function Invoke-RuleRefresh([string]$Base, [string]$Engine) {
+function Invoke-RuleRefresh([string]$Base, [string]$Engine, [switch]$Manual) {
     $root = Join-Path $Base 'snapshots'
     $statusPath = Join-Path $Base 'update.json'
     $pointerPath = Join-Path $Base 'current.json'
@@ -143,6 +143,16 @@ function Invoke-RuleRefresh([string]$Base, [string]$Engine) {
     $publishedGeneration = $false
     $clockRollback = $false
 
+    # Share one writer across the SYSTEM task and all desktop sessions. A busy
+    # caller must leave the running update's status and staging files alone.
+    try {
+        $lock = [IO.File]::Open((Join-Path $Base 'update.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+    } catch [IO.IOException] {
+        if (($_.Exception.GetBaseException().HResult -band 0xffff) -in @(32,33)) {
+            throw 'Rule update already running'
+        }
+        throw
+    }
     try {
         Assert-ReviewedEngine $Engine
         if (!(Test-Path -LiteralPath $root)) { New-Item -ItemType Directory -Path $root | Out-Null }
@@ -161,7 +171,7 @@ function Invoke-RuleRefresh([string]$Base, [string]$Engine) {
             $clockRollback = $old.Checked -gt $now.AddMinutes(5)
             # A rollback must force a fresh publisher fetch and engine validation,
             # even on the same local day and when both manifests have future dates.
-            if (!$clockRollback -and $now.ToLocalTime().Date -eq $old.Checked.ToLocalTime().Date -and
+            if (!$Manual -and !$clockRollback -and $now.ToLocalTime().Date -eq $old.Checked.ToLocalTime().Date -and
                 (Test-SnapshotFresh $old $now)) { return }
             if ($clockRollback) { $status.result = 'Checking publisher after clock rollback' }
         }
@@ -176,13 +186,11 @@ function Invoke-RuleRefresh([string]$Base, [string]$Engine) {
         $ruleHash = (Get-FileHash -LiteralPath "$directory\active.rules").Hash
         $indicatorHash = (Get-FileHash -LiteralPath "$directory\indicators.json").Hash
         $archiveHash = (Get-FileHash -LiteralPath $zipPath).Hash
-        if ($old -and !$clockRollback -and $old.RulesHash -ceq $ruleHash -and $old.IndicatorHash -ceq $indicatorHash) {
-            # Existing generation was already verified, so only refresh metadata.
-            $generation = $old.Generation
-        } else {
-            Assert-RuleValidation $Base $Engine $directory
-            $generation = $id
-        }
+        $reuse = $old -and !$clockRollback -and $old.RulesHash -ceq $ruleHash -and $old.IndicatorHash -ceq $indicatorHash
+        # A manual check revalidates even identical content, but avoids an
+        # unnecessary sensor restart if the installed generation still matches.
+        if ($Manual -or !$reuse) { Assert-RuleValidation $Base $Engine $directory }
+        $generation = if ($reuse) { $old.Generation } else { $id }
         $checked = [DateTimeOffset]::UtcNow
         # The system clock may also change during download or validation.
         if (!(Test-SnapshotFresh @{Checked=$checked; Published=$published} $checked)) { throw 'Publisher timestamp is invalid or stale at commit time' }
@@ -192,6 +200,7 @@ function Invoke-RuleRefresh([string]$Base, [string]$Engine) {
         Write-AtomicJson $pointerPath $manifest
         $publishedGeneration = $generation -eq $id
         $status.result='Validated'
+        $status.changed = !$reuse
         $status.checkedUtc=$manifest.checkedUtc
         $status.publishedUtc=$manifest.publishedUtc
         $status.rules=$manifest.ruleCount
@@ -214,9 +223,15 @@ function Invoke-RuleRefresh([string]$Base, [string]$Engine) {
         if ($directory -and !$publishedGeneration) {
             try { Remove-UpdateDirectory $directory $root } catch { }
         }
+        $lock.Dispose()
     }
 }
 
 if ($Library) { return }
 . (Join-Path $PSScriptRoot 'Boot-Monitor.ps1') -Library
-Invoke-RuleRefresh $PSScriptRoot (Join-Path $env:ProgramFiles 'Suricata\suricata.exe')
+try {
+    Invoke-RuleRefresh $PSScriptRoot (Join-Path $env:ProgramFiles 'Suricata\suricata.exe') -Manual:$Manual
+} catch {
+    if ($Manual -and $_.Exception.Message -eq 'Rule update already running') { exit 2 }
+    throw
+}

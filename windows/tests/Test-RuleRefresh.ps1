@@ -1,4 +1,4 @@
-# Offline regression for clock rollback. No publisher requests, driver, engine
+# Offline regression for scheduled and manual updates. No publisher requests, driver, engine
 # execution, administrator privileges or firewall operations are performed.
 $ErrorActionPreference = 'Stop'
 $windows = Split-Path -Parent $PSScriptRoot
@@ -108,9 +108,9 @@ try {
 
     # Same-day checks still skip, and ordinary check-time or publication rollback
     # remains forbidden once the clock has a valid snapshot.
-    $downloads = $script:downloads
+    $downloadsBefore = $script:downloads
     Invoke-RuleRefresh $base $script:engine
-    if ($script:downloads -ne $downloads) { throw 'A normal same-day refresh was repeated.' }
+    if ($script:downloads -ne $downloadsBefore) { throw 'A normal same-day refresh was repeated.' }
     $older = @{Checked=$recovered.Checked.AddMinutes(-1); Published=$recovered.Published}
     $olderPublisher = @{Checked=$recovered.Checked; Published=$recovered.Published.AddMinutes(-1)}
     if ((Test-SnapshotReplacement $recovered $older ([DateTimeOffset]::UtcNow)) -or
@@ -123,11 +123,11 @@ try {
     New-Fixture $futureBase ($now.AddHours(6)) ($now.AddHours(2)) | Out-Null
     $futureHash = (Get-FileHash -LiteralPath (Join-Path $futureBase 'current.json')).Hash
     Assert-FailedRefresh $futureBase 'Snapshot publication time is ahead of the system clock' $futureHash
-    if ($script:downloads -ne $downloads) { throw 'A future publisher watermark was bypassed.' }
+    if ($script:downloads -ne $downloadsBefore) { throw 'A future publisher watermark was bypassed.' }
     [IO.File]::AppendAllText($recovered.RuleFile,'Unexpected change')
     $recoveredHash = (Get-FileHash -LiteralPath $pointer).Hash
     Assert-FailedRefresh $base 'Snapshot verification failed' $recoveredHash
-    if ($script:downloads -ne $downloads) { throw 'A modified snapshot was accepted for refresh.' }
+    if ($script:downloads -ne $downloadsBefore) { throw 'A modified snapshot was accepted for refresh.' }
 
     # A clean first installation has no prior manifest and follows the same
     # publisher and validation transaction.
@@ -135,7 +135,52 @@ try {
     New-Item -ItemType Directory -Path $clean | Out-Null
     Invoke-RuleRefresh $clean $script:engine
     if (!(Get-ValidatedSnapshot $clean) -or $script:validations -ne 4) { throw 'Initial snapshot refresh failed.' }
-    Write-Host 'Clock rollback, failed refresh retention, reload, expiry and initial refresh checks passed.'
+    # An on-demand check must fetch and validate again even if today's content
+    # is identical. A concurrent caller must not overwrite the running status.
+    $first = Get-ValidatedSnapshot $clean
+    $downloadsBefore = $script:downloads
+    $statusPath = Join-Path $clean 'update.json'
+    $before = (Get-FileHash -LiteralPath $statusPath).Hash
+    $lock = [IO.File]::Open((Join-Path $clean 'update.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+    try {
+        Assert-Throws { Invoke-RuleRefresh $clean $script:engine -Manual } 'Rule update already running'
+        Assert-Throws { Invoke-RuleRefresh $clean $script:engine } 'Rule update already running'
+    } finally { $lock.Dispose() }
+    if ($script:downloads -ne $downloadsBefore -or (Get-FileHash -LiteralPath $statusPath).Hash -cne $before) {
+        throw 'Concurrent refresh interfered with an active update.'
+    }
+    # Allow the coarse Windows system clock to advance between the two checks.
+    Start-Sleep -Milliseconds 50
+    Invoke-RuleRefresh $clean $script:engine -Manual
+    $second = Get-ValidatedSnapshot $clean
+    if ($script:downloads -ne ($downloadsBefore + 1) -or $script:validations -ne 5) {
+        throw 'Manual refresh did not recheck identical content on the same day.'
+    }
+    if ($second.Generation -ne $first.Generation -or $second.Checked -le $first.Checked -or
+        (Get-Content -LiteralPath $statusPath -Raw | ConvertFrom-Json).changed -ne $false) {
+        throw 'Rechecking identical content must only advance the check time.'
+    }
+    $script:published = $priorPublished.AddMinutes(-1)
+    Assert-Throws { Invoke-RuleRefresh $clean $script:engine -Manual } 'Publisher attempted to return an older snapshot'
+    $script:published = $priorPublished
+    $script:fixtureRules = 'Updated synthetic rules'
+    $script:validationExit = 1
+    Assert-Throws { Invoke-RuleRefresh $clean $script:engine -Manual } 'Suricata rejected candidate rules'
+    if ((Get-ValidatedSnapshot $clean).Checked -ne $second.Checked -or
+        (Get-Content -LiteralPath $statusPath -Raw | ConvertFrom-Json).result -notlike 'Refresh failed*') {
+        throw 'Manual refresh failure did not retain the last good snapshot.'
+    }
+    $script:validationExit = 0
+    Invoke-RuleRefresh $clean $script:engine -Manual
+    $third = Get-ValidatedSnapshot $clean
+    Invoke-RuleRefresh $clean $script:engine
+    $status = Get-Content -LiteralPath $statusPath -Raw | ConvertFrom-Json
+    if ($third.Generation -eq $first.Generation -or $third.RulesHash -eq $first.RulesHash -or
+        $script:downloads -ne ($downloadsBefore + 4) -or $script:validations -ne 7 -or
+        $status.result -ne 'Validated' -or $status.changed -ne $true) {
+        throw 'Manual retry or scheduled same-day skip failed.'
+    }
+    Write-Host 'Clock rollback, retention, reload, expiry, initial, concurrent and same-day manual refresh checks passed.'
 } finally {
     $resolved = [IO.Path]::GetFullPath($fixtureRoot)
     if ([IO.Path]::GetDirectoryName($resolved) -ceq $temp.TrimEnd('\','/') -and

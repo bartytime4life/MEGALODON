@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from megalodon_windows import inspection
+from megalodon_windows import inspection, protection
 from megalodon_windows.inspection import ENGINE, ROOT, Events, command, digest, inspection_rules, BOOT_ROOT
 from megalodon_windows.protection import Protection
 
@@ -36,6 +36,60 @@ def packet(text):
 
 
 class InspectionTests(unittest.TestCase):
+    def test_update_requires_new_validation(self):
+        with tempfile.TemporaryDirectory() as temp, \
+                mock.patch.object(protection, "REFRESH_SCRIPT", Path(temp) / "updater.ps1"), \
+                mock.patch.object(protection, "UPDATE_STATUS", Path(temp) / "update.json"), \
+                mock.patch.object(subprocess, "Popen") as launch:
+            update = protection.RuleUpdate()
+            update.start()
+            launch.assert_not_called()
+            self.assertIn("protection enabled", update.message)
+            protection.REFRESH_SCRIPT.touch()
+            record = dict(result="Validated", checkedUtc="2026-12-22T03:00:00Z", rules=12345, indicators=3)
+            protection.UPDATE_STATUS.write_text(json.dumps(record))
+            launch.return_value.poll.side_effect = [None, 0, 0, 0, 0]
+            update.start()
+            update.poll()
+            update.start()
+            launch.assert_called_once()
+            command = launch.call_args.args[0][-1]
+            self.assertIn("-Verb RunAs", command)
+            self.assertIn("Refresh-BootRules.ps1", command)
+            self.assertIn("-Manual", command)
+            update.poll()
+            self.assertFalse(update.succeeded, "The previous successful result must not count")
+            update.start()
+            protection.UPDATE_STATUS.write_bytes(b" " * 65537)
+            update.poll()
+            self.assertFalse(update.succeeded)
+            for changed, hour in [(True, "04"), (False, "05")]:
+                update.start()
+                record.update(checkedUtc=f"2026-12-22T{hour}:00:00Z", changed=changed)
+                protection.UPDATE_STATUS.write_text(json.dumps(record))
+                update.poll()
+                self.assertTrue(update.succeeded)
+                self.assertIn("validated" if changed else "already current", update.message)
+                self.assertIn("12,345 rules", update.message)
+                self.assertIn("3 indicators", update.message)
+
+    def test_update_errors_allow_retry(self):
+        with mock.patch.object(protection, "REFRESH_SCRIPT", Path(__file__)), \
+                mock.patch.object(protection, "read_update", return_value={}), \
+                mock.patch.object(subprocess, "Popen") as launch:
+            update = protection.RuleUpdate()
+            for code, message in ((1223, "canceled"), (2, "running"), (1, "failed")):
+                launch.return_value.poll.return_value = code
+                update.start()
+                update.poll()
+                self.assertFalse(update.succeeded)
+                self.assertIn(message, update.message)
+                self.assertIsNone(update.process)
+            launch.side_effect = OSError
+            update.start()
+            self.assertIn("Could not start", update.message)
+            self.assertIsNone(update.process)
+
     def test_alert_projection(self):
         e = Events()
         e.accept(dict(event_type="alert", timestamp="2026-12-22T01:22:30.000000+0000",

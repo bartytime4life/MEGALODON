@@ -10,7 +10,7 @@ from tkinter import messagebox, ttk
 
 from .engine import Demo, INTERVAL, Live, Totals
 from .inspection import Inspector
-from .protection import Protection
+from .protection import Protection, RuleUpdate
 
 BG, PANEL, ROW, LINE = "#09131e", "#10202e", "#142837", "#264052"
 TEXT, SOFT, DIM = "#eff7fa", "#adc3d2", "#86a3b6"
@@ -30,7 +30,7 @@ COLUMNS = {
                ("Bytes", 110), ("Flags", 90)),
 }
 HINTS = {
-    "Protection": "Boot monitor and firewall status  /  Local alerts  /  Defender blocks in the last 24 hours.",
+    "Protection": "ET Open rules and threat intelligence  /  Local alerts  /  Defender blocks in the last 24 hours",
     "Connections": "All adapters  /  TCP sockets, including local and closing connections. A snapshot cannot establish direction.",
     "Listeners": "Local TCP binds  /  A listening socket does not establish that another device can reach it.",
     "UDP": "Local UDP bindings  /  Windows lists the local endpoint and owner here. Remote peers are unknown.",
@@ -65,6 +65,8 @@ class Monitor:
     def __init__(self, window, folder, *, live=False, factory=Live):
         self.win, self.folder, self.factory = window, folder, factory
         self.sensor, self.defender = Inspector(), Protection()
+        self.rule_update = RuleUpdate()
+        self.update_timer = None
         self.model = self.timer = self.db = None
         self.paused = self.live = False
         self.tab, self.sort, self.series = "", None, []
@@ -163,8 +165,12 @@ class Monitor:
         self.query.trace_add("write", lambda *_: self.render_rows())
         self.search.bind("<Escape>", lambda _: self.query.set(""))
         self.win.bind("<Control-f>", lambda _: self.search.focus_set())
-        self.hint = label(page, size=9, fg=SOFT)
-        self.hint.pack(fill="x", pady=(6, 6))
+        actions = tk.Frame(page, bg=BG)
+        actions.pack(fill="x", pady=6)
+        self.update_btn = button(actions, "Update Now", self.update_now, SEA)
+        self.update_btn.config(fg=BG, disabledforeground=SOFT, pady=4)
+        self.hint = label(actions, size=9, fg=SOFT)
+        self.hint.pack(side="left", fill="x", expand=True)
         footer = tk.Frame(page, bg=BG)
         footer.pack(side="bottom", fill="x", pady=(8, 0))
         self.total = label(footer, size=9, fg=DIM)
@@ -200,6 +206,8 @@ class Monitor:
 
     def close(self):
         self.cancel()
+        if self.update_timer is not None:
+            self.win.after_cancel(self.update_timer)
         self.sensor.stop()
         self.defender.close()
         if self.db:
@@ -426,9 +434,42 @@ class Monitor:
         self.save.set(False)
         messagebox.showerror("Counts", "Cannot use the local counts database. Saving is off.", parent=self.win)
 
+    def update_now(self):
+        if not self.live or self.tab != "Protection" or self.rule_update.process is not None:
+            return
+        self.rule_update.start()
+        self.poll_rule_update()
+
+    def poll_rule_update(self):
+        # Pausing sampling or changing tabs must not cancel a requested update.
+        self.update_timer = None
+        self.rule_update.poll()
+        if self.rule_update.process is not None:
+            self.update_timer = self.win.after(500, self.poll_rule_update)
+        elif self.live:
+            self.defender.read_boot()
+            if self.tab == "Protection":
+                self.render_rows()
+        self.show_update_state()
+
+    def show_update_state(self):
+        if self.tab != "Protection":
+            return
+        running = self.rule_update.process is not None
+        self.update_btn.config(text="Updating…" if running else "Update Now",
+                               state="disabled" if running else "normal", bg=LINE if running else SEA)
+        message = self.rule_update.message
+        color = SEA if self.rule_update.succeeded else GOLD
+        self.hint.config(text=message or HINTS[self.tab], fg=color if message else SOFT)
+
     def show_tab(self, tab):
         self.tab, self.sort = tab, None
-        self.hint.config(text=HINTS[tab])
+        if tab == "Protection":
+            self.update_btn.pack(side="right", before=self.hint, padx=(8, 0))
+            self.show_update_state()
+        else:
+            self.update_btn.pack_forget()
+            self.hint.config(text=HINTS[tab], fg=SOFT)
         for name, btn in self.buttons.items():
             btn.config(bg=LINE if tab == name else BG, fg=(SEA if self.live else GOLD) if tab == name else SOFT)
         self.table.config(columns=[str(i) for i in range(len(COLUMNS[tab]))])

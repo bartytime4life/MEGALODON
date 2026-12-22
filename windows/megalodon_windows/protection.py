@@ -1,4 +1,4 @@
-"""Read Defender policy and verified network block events without handling URLs."""
+"""Windows protection status and operator-initiated ET Open updates."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -13,6 +13,22 @@ from megalodon.execution_boundary import require_effects_allowed
 POWERSHELL = Path(os.environ.get("WINDIR", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
 BOOT_STATUS = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "MEGALODON Boot Monitor" / "status.json"
 UPDATE_STATUS = BOOT_STATUS.with_name("update.json")
+REFRESH_SCRIPT = BOOT_STATUS.with_name("Refresh-BootRules.ps1")
+# Only the fixed, administrator-installed updater runs elevated. No window
+# inputs, arbitrary paths, or downloaded commands cross the UAC boundary.
+RUN_UPDATE = r"""
+$ErrorActionPreference = 'Stop'
+try {
+  $base = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'MEGALODON Boot Monitor'
+  $scriptPath = Join-Path $base 'Refresh-BootRules.ps1'
+  $arguments = '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ' + [char]34 + $scriptPath + [char]34 + ' -Manual'
+  $job = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $arguments -WorkingDirectory $base -Verb RunAs -WindowStyle Hidden -PassThru -Wait
+  exit $job.ExitCode
+} catch {
+  if ($_.Exception.GetBaseException().NativeErrorCode -eq 1223) { exit 1223 }
+  exit 1
+}
+"""
 READ_DEFENDER = r"""
 $ErrorActionPreference = 'Stop'
 $prefs = Get-MpPreference
@@ -35,6 +51,74 @@ try {
 """
 
 
+def read_update():
+    try:
+        with UPDATE_STATUS.open("rb") as stream:
+            data = stream.read(65537)
+        if len(data) <= 65536:
+            record = json.loads(data)
+            if isinstance(record, dict):
+                return record
+    except (OSError, ValueError, RecursionError):
+        pass
+    return {}
+
+
+class RuleUpdate:
+    """Keep an approved refresh independent of window sampling and tab changes."""
+
+    def __init__(self):
+        self.process = None
+        self.message = ""
+        self.succeeded = False
+
+    def start(self):
+        require_effects_allowed()
+        if self.process is not None:
+            return
+        self.succeeded = False
+        if not REFRESH_SCRIPT.is_file():
+            self.message = "Install MEGALODON with protection enabled to update ET Open."
+            return
+        self.previous = read_update().get("checkedUtc")
+        try:
+            self.process = subprocess.Popen(
+                [str(POWERSHELL), "-NoProfile", "-NonInteractive", "-Command", RUN_UPDATE],
+                cwd=POWERSHELL.parent, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+        except OSError:
+            self.message = "Could not start the updater. Check the Windows protection installation."
+            return
+        self.message = "Updating ET Open rules and indicators… Approve the Windows prompt if shown."
+
+    def poll(self):
+        if self.process is None:
+            return
+        code = self.process.poll()
+        if code is None:
+            return
+        self.process = None
+        if code == 1223:
+            self.message = "Update canceled. Administrator approval is required."
+        elif code == 2:
+            self.message = "Another rule update is running. Check the Update row for its result."
+        elif code:
+            self.message = "Update failed. Check the Update row and try again."
+        else:
+            record = read_update()
+            self.message = "Could not verify a new ET Open check. Try again."
+            if record.get("result") != "Validated" or record.get("checkedUtc") == self.previous:
+                return
+            try:
+                stamp = datetime.fromisoformat(record["checkedUtc"]).astimezone().strftime("%H:%M:%S")
+                rules, indicators = int(record["rules"]), int(record["indicators"])
+            except (KeyError, ValueError, TypeError, OverflowError, OSError):
+                return
+            result = "already current" if record.get("changed") is False else "validated"
+            self.message = f"ET Open {result} at {stamp}  ·  {rules:,} rules  ·  {indicators} indicators"
+            self.succeeded = True
+
+
 class Protection:
     def __init__(self):
         self.process = None
@@ -46,8 +130,8 @@ class Protection:
     def read_boot(self):
         self.boot_rows = []
         try:
-            if UPDATE_STATUS.stat().st_size <= 65536:
-                update = json.loads(UPDATE_STATUS.read_text(encoding="utf-8"))
+            update = read_update()
+            if update:
                 stamp = datetime.fromisoformat(update["attemptUtc"]).astimezone().strftime("%m-%d %H:%M")
                 result = str(update["result"])
                 summary = f"{result} · {int(update['rules']):,} rules · {int(update['indicators'])} destination indicators"
