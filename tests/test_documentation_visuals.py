@@ -40,7 +40,7 @@ class DocumentationDistributionBoundary(unittest.TestCase):
 class DocumentationVisuals(unittest.TestCase):
     def test_full_manifest_matches_actual_inputs_and_images(self):
         data = visuals.validate()
-        self.assertEqual(sum(r["disposition"] == "refreshed" for r in data["assets"].values()), 7)
+        self.assertEqual(sum(r["disposition"] == "refreshed" for r in data["assets"].values()), 4)
 
     def test_manifest_and_evolution_catalog_cover_every_public_image(self):
         data = visuals.validate()
@@ -62,6 +62,7 @@ class DocumentationVisuals(unittest.TestCase):
         self.assertEqual(data["rendered_on"], "2026-12-22")
         self.assertEqual(data["interface_captured_on"], "2026-12-22")
         self.assertEqual(data["interface_source"], "82c7c3579faecbb430df25a0cf163880384da08a")
+        self.assertEqual(data["update_source"], "0a23b800bffc484f646acb30cefed652ba1e1716")
         self.assertEqual(data["source_basis"], "c430a545d643f5200def2ae86b3c301e20ebe116")
         self.assertFalse(data["benchmark_rerun"])
         self.assertEqual(data["benchmark_observed_on"], "2026-10-01")

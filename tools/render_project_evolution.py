@@ -18,8 +18,8 @@ ASSETS = ROOT / 'assets/docs'
 FONTS = Path('/usr/share/fonts/truetype/dejavu')
 
 # Source revision counted by the ledger, independent of the rendering host.
-REVIEW = '21 DEC 2026  /  82c7c357'
-FIRST, LAST = date(2026, 9, 6), date(2026, 12, 21)
+REVIEW = '22 DEC 2026  /  0a23b800'
+FIRST, LAST = date(2026, 9, 6), date(2026, 12, 22)
 PAPER, RULE = '#031321', '#39607a'
 INK, SECONDARY = '#F0F8FF', '#C6DFEA'
 BRAND, BAR, PARTIAL = '#5BF5DC', '#49cdd5', '#FFCB80'
@@ -130,7 +130,7 @@ def evolution(data):
     for number, row in enumerate(milestones, 1):
         column, line = divmod(number - 1, half)
         # Rows tighten once a column holds six, so the list stays above the footnote.
-        x, y = 44 + column * 516, 806 + line * (33 if half <= 5 else 30)
+        x, y = 44 + column * 562, 806 + line * (33 if half <= 5 else 30)
         draw.ellipse((x, y - 13, x + 26, y + 13), fill=MARKER_TINT)
         draw.text((x + 13, y), str(number), font=font(15, bold=True), fill=MARKER_INK, anchor='mm')
         draw.text((x + 38, y), short(row['date']), font=font(19, bold=True), fill=INK, anchor='lm')
@@ -181,7 +181,7 @@ def verify_git(data):
     """Recount first-parent commits by author date in Central time."""
     stamps = subprocess.run(
         ('git', '-C', str(ROOT), 'log', '--first-parent', '--format=%ad', '--date=format-local:%Y-%m-%d',
-         '82c7c3579faecbb430df25a0cf163880384da08a'),
+         '0a23b800bffc484f646acb30cefed652ba1e1716'),
         check=True, capture_output=True, text=True, env={**os.environ, 'TZ': 'America/Chicago'}).stdout.split()
     days = [date.fromisoformat(stamp) for stamp in stamps]
     weeks = Counter(day - timedelta(days=day.weekday()) for day in days)

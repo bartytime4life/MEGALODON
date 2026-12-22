@@ -11,9 +11,20 @@
 | [Protection simulator](2026-12-16/simulator.svg) | Bundled shadow-impact case counts | `02908be684d891b1b2e5a9870f85e8a0d6538d3d2026a89606b944cc02be0234` |
 | [Inspection stations](2026-12-16/stations.svg) | Inline SVG from [dashboard_intrusion.py](../../megalodon/dashboard_intrusion.py), scaled and captioned without dynamic values | `00aec9fb6be0da96c4560292ec3a787f5d4ab4243cf4ad2394212d4bacfc2f50` |
 
+## December 22 guardian diagram
+
+The [December 22 part 2 manifest](visual-provenance-20261222-part-2.json) is the current edition. It covers 34 PNG and GIF files: four refreshed (the two guardian images here and the two timeline charts) and 30 unchanged.
+
+| Asset | View | SHA-256 |
+| --- | --- | --- |
+| [guardian-request.png](guardian-request.png) | Ask, check, approve and act, 1200 × 620 | `57aa608dd3758cb39c68bf01be2a6ce296bd1600eb4ae0f4659e7520ba5c8bc1` |
+| [guardian-request-mobile.png](guardian-request-mobile.png) | The same four steps stacked, 600 × 1230 | `5a924f80e5eba8828abc1f4a4a33647a15343c3c9b1dcdcc4753260e1dd314e0` |
+
+[render_guardian_request.py](../../tools/render_guardian_request.py) draws both from fixed labels that summarize [guardian requests](../../docs/guardian.md) at source `0a23b800bffc484f646acb30cefed652ba1e1716`. They explain who may do what. They show no live request, and no agent or model has been accepted for this use.
+
 ## December 22 workspace captures
 
-The [December 22 manifest](visual-provenance-20261222.json) covers 32 PNG and GIF files: seven refreshed (these five captures and the two timeline charts) and 25 unchanged.
+The first [December 22 manifest](visual-provenance-20261222.json) covers 32 PNG and GIF files: seven refreshed (these five captures and the two timeline charts) and 25 unchanged.
 
 | Asset | View | SHA-256 |
 | --- | --- | --- |
@@ -40,7 +51,7 @@ Start in the checkout root as an ordinary user. The commands move into a new, em
 )
 ```
 
-Times and some values change with each run, so new captures have new digests. The committed files were recompressed without loss.
+Times and some values change with each run, so new captures have new digests. The committed files were recompressed without loss. A second run at `0a23b800` was compared side by side with these five: the layout matched, and only times and synthetic counts differed, so the files were kept.
 
 ## December 21, 2026 edition
 
@@ -55,20 +66,20 @@ The December 21 edition covered 27 PNG and GIF files. The [December 21 manifest]
 
 The coverage TSV remains the authoritative source for all counts and percentages. Rendering never promotes an outcome or changes the denominator, and it does not establish operational readiness, accuracy or compliance. The model diagram shows the rules-based Evidence assistant separately from the held general model analysis. The lifecycle diagram explains the controls without running an update, a removal or a service operation.
 
-## December 21 project evolution
+## December 22 project evolution
 
-[project-evolution.png](project-evolution.png) and [project-evolution-mobile.png](project-evolution-mobile.png) plot first-parent commits on `main` from September 6 through `82c7c357` on December 21, 2026: 1,302 commits over 107 days. Both charts are in the manifest. The [evolution ledger](../../docs/project-evolution.tsv) supplies every count, date and marker. The thirteenth marker, December 21, is for the Windows monitoring candidate.
+[project-evolution.png](project-evolution.png) and [project-evolution-mobile.png](project-evolution-mobile.png) plot first-parent commits on `main` from September 6 through `0a23b800` on December 22, 2026: 1,313 commits over 108 days. Both charts are in the manifest. The [evolution ledger](../../docs/project-evolution.tsv) supplies every count, date and marker. The fourteenth marker, December 22, is for guardian requests and the malware check.
 
 | Asset | Basis | SHA-256 |
 | --- | --- | --- |
-| [project-evolution.png](project-evolution.png) | 17 weekly bars, three totals and thirteen dated markers, 1200 × 1040 | `f282ff3ae95c7e5e7cb4ff581e743f9807867c5b68b7350379aa5dc24ee15aea` |
-| [project-evolution-mobile.png](project-evolution-mobile.png) | Four monthly bars and the same thirteen markers as a list, 600 × 995 | `506054eece82c0e85533653184f7f6c83a1fa5e8147ef8fad71e8d4c04aaa4a2` |
+| [project-evolution.png](project-evolution.png) | 17 weekly bars, three totals and fourteen dated markers, 1200 × 1040 | `ab39e822f61adb57e7539443556451ba7943886a26505879501999a3b57b887a` |
+| [project-evolution-mobile.png](project-evolution-mobile.png) | Four monthly bars and the same fourteen markers as a list, 600 × 1028 | `de8603df242a0d3de3a479ae0546c8d4da81f91ca5a07e506d8253030cd73f0f` |
 
-Weeks start on Monday and use author dates in Central time. A marker is the day a guide for that area first reached `main`. Regenerate with `python tools/render_project_evolution.py` and verify with `--check`. With a full clone, `--verify-git` recounts all 1,302 first-parent commits against the ledger. This revision used Pillow 12.1.1 and local DejaVu Sans. Another Pillow or font build can produce different bytes for the same picture. The chart counts activity. It does not measure quality or readiness.
+Weeks start on Monday and use author dates in Central time. A marker is the day a guide for that area first reached `main`. Regenerate with `python tools/render_project_evolution.py` and verify with `--check`. With a full clone, `--verify-git` recounts all 1,313 first-parent commits against the ledger. This revision used Pillow 13.0.0 and local DejaVu Sans. Another Pillow or font build can produce different bytes for the same picture. The chart counts activity. It does not measure quality or readiness.
 
 ## Build and verify
 
-The December 21 edition used Python 3.14.4, Pillow 12.1.1 and DejaVu Sans. These are documentation tools only. The standard-library integrity checks run without Pillow.
+The December 21 edition used Python 3.14.4, Pillow 12.1.1 and DejaVu Sans. The December 22 part 2 edition used Python 3.13.18 and Pillow 13.0.0, and every unchanged diagram came out with the same bytes. These are documentation tools only. The standard-library integrity checks run without Pillow.
 
 ```bash
 python tools/render_current_visuals.py
@@ -76,7 +87,7 @@ python tools/render_current_visuals.py --check
 python -m unittest discover -s tests -p test_documentation_visuals.py
 ```
 
-This invokes the coverage, motion, signal-path, evolution and Wiki renderers, adds the desktop/mobile lifecycle views, and writes the unified provenance manifest. No runtime module, host telemetry, model, private data or external image/font source is used. Source diagrams use fixed labels and finite emphasis; every GIF has a PNG alternative and completes within five seconds. Reduced-motion preferences and narrow viewports have still-image sources where shown, but client rendering still requires its own browser check.
+This invokes the coverage, motion, signal-path, evolution, guardian and Wiki renderers, adds the desktop/mobile lifecycle views, and writes the unified provenance manifest. No runtime module, host telemetry, model, private data or external image/font source is used. Source diagrams use fixed labels and finite emphasis; every GIF has a PNG alternative and completes within five seconds. Reduced-motion preferences and narrow viewports have still-image sources where shown, but client rendering still requires its own browser check.
 
 The [field guide cover](field-guide-cover.png) is AI-generated editorial artwork based on the [earlier shark illustration](../megalodon-github-hero-compact.png). The renderer inventories the supplied cover. It does not redraw it.
 
@@ -94,4 +105,4 @@ The editorial cover and original project identity remain identity artwork. The O
 
 Repository image paths follow their branch. Wiki image URLs for refreshed assets pin their immutable asset commit; retained captures keep an immutable historical carrier. Wiki pages are generated from reviewed `docs/wiki` through the normal post-merge publisher, with ownership-manifest protection for manually edited obsolete pages. The prior [December 15 asset record](https://github.com/bartytime4life/MEGALODON/blob/4f368b5e55eac02da049a1a2930e9e554f62beb7/assets/docs/README.md) and [December 12 asset record](https://github.com/bartytime4life/MEGALODON/blob/753ec1ab267e236783987399d96d53c2272b3d91/assets/docs/README.md) preserve the earlier hashes and rendering instructions, and the [December 6 asset record](https://github.com/bartytime4life/MEGALODON/blob/7ed6bfb1be996897e5a1474f01176310ec13f34c/assets/docs/README.md) the ones before it.
 
-The Wiki pins [the December 22 captures and timeline](https://github.com/bartytime4life/MEGALODON/commit/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3) and [the December 21 artwork](https://github.com/bartytime4life/MEGALODON/commit/874e9bcef6e25c2b66dd48f7910e379b44516657). Source diagrams use [the reviewed checkout](https://github.com/bartytime4life/MEGALODON/commit/c430a545d643f5200def2ae86b3c301e20ebe116).
+The Wiki pins the guardian diagram and timeline to the commit named in [the Wiki inventory](../../docs/wiki/visual-assets.md), and [the December 22 captures](https://github.com/bartytime4life/MEGALODON/commit/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3) and [the December 21 artwork](https://github.com/bartytime4life/MEGALODON/commit/874e9bcef6e25c2b66dd48f7910e379b44516657). Source diagrams use [the reviewed checkout](https://github.com/bartytime4life/MEGALODON/commit/c430a545d643f5200def2ae86b3c301e20ebe116).
