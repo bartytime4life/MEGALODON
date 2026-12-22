@@ -42,27 +42,36 @@ foreach ($folder in @($monitor,$inspection)) {
     Assert-PrivateFolder $folder
 }
 
-function Find-Python313 {
-    $candidates = @(
-        (Join-Path $local 'Programs\Python\Launcher\py.exe'),
-        (Join-Path $env:WINDIR 'py.exe')
-    )
-    $command = Get-Command py.exe -ErrorAction SilentlyContinue
-    if ($command) { $candidates += $command.Source }
-    foreach ($launcher in ($candidates | Select-Object -Unique)) {
-        if (!(Test-Path -LiteralPath $launcher -PathType Leaf)) { continue }
-        $actual = & $launcher -3.13 -I -c 'import sys,sqlite3,tkinter,venv; assert sys.version_info[:2]==(3,13) and sys.maxsize>2**32; print(sys.executable)' 2>$null
-        if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath ([string]$actual))) { return [string]$actual }
+function Test-MonitorPython([string]$Executable) {
+    if (!(Test-Path -LiteralPath $Executable -PathType Leaf)) { return $false }
+    $ErrorActionPreference = 'Continue'
+    $probe = 'import sys,platform,sqlite3,tkinter,venv,sysconfig; assert sys.version_info[:2]==(3,14) and sys.version_info.micro>=11 and platform.machine() in (''AMD64'',''x86_64'') and sys.maxsize>2**32 and not sysconfig.get_config_var(''Py_GIL_DISABLED'')'
+    & $Executable -I -c $probe 2>$null | Out-Null
+    return $LASTEXITCODE -eq 0
+}
+# Windows Sandbox and other clean Windows images can lack App Installer / WinGet.
+# Use the publisher's reviewed standalone installer for the maintained 3.14 line.
+$runtimeFolder = Join-Path $root 'Python31411'
+$python = Join-Path $runtimeFolder 'python.exe'
+if (!(Test-MonitorPython $python)) {
+    if (Test-Path -LiteralPath $runtimeFolder) {
+        Assert-PrivateFolder $runtimeFolder
+        if (Get-ChildItem -LiteralPath $runtimeFolder -Force) { throw 'Review the partial or incompatible private Python installation before retrying.' }
     }
+    $pythonInstaller = Join-Path $inspection ('python-3.14.11-' + [guid]::NewGuid().ToString('N') + '.exe')
+    try {
+        Invoke-WebRequest -Uri 'https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe' -MaximumRedirection 0 -TimeoutSec 120 -UseBasicParsing -OutFile $pythonInstaller
+        if ((Get-FileHash -LiteralPath $pythonInstaller).Hash -ne '6151191BC5710E215E92EDD214056313415330105E563C8028B78054539DABAE' -or
+            (Get-AuthenticodeSignature -LiteralPath $pythonInstaller).Status -ne 'Valid') { throw 'Python installer signature or hash verification failed.' }
+        $arguments = '/quiet InstallAllUsers=0 Include_launcher=0 Include_pip=1 Include_tcltk=1 Include_test=0 AssociateFiles=0 PrependPath=0 Shortcuts=0 TargetDir="{0}"' -f $runtimeFolder
+        $process = Start-Process -FilePath $pythonInstaller -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+        if ($process.ExitCode -ne 0) { throw "Python installer returned $($process.ExitCode)." }
+    } finally {
+        if (Test-Path -LiteralPath $pythonInstaller) { Remove-Item -LiteralPath $pythonInstaller }
+    }
+    if (!(Test-MonitorPython $python)) { throw 'Verified Python installation did not become available.' }
 }
-$python = Find-Python313
-if (!$python) {
-    $winget = Get-Command winget.exe -ErrorAction Stop
-    & $winget.Source install --id Python.Python.3.13 --exact --source winget --scope user --architecture x64 --override '/quiet InstallAllUsers=0 InstallLauncherAllUsers=0 Include_launcher=1 Include_pip=1 Include_tcltk=1 Include_test=0 AssociateFiles=0 PrependPath=0'
-    if ($LASTEXITCODE) { throw 'Python installation failed.' }
-    $python = Find-Python313
-    if (!$python) { throw 'Python 3.13 launcher did not become available.' }
-}
+Assert-PrivateFolder $runtimeFolder
 
 # A fresh environment is prepared before changing shortcuts. Previous
 # installations and databases remain available if setup fails.

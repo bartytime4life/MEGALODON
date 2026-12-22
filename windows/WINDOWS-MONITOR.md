@@ -15,8 +15,10 @@ ordinary 64-bit Windows PowerShell in the repository root and run:
 powershell.exe -NoProfile -File .\windows\Install-MEGALODON.ps1 -EnableProtection
 ```
 
-The installer uses WinGet to install standard CPython 3.13 when required. It
-creates a private environment, installs the current checked-out MEGALODON core,
+The installer uses the signed, hash-pinned standalone CPython 3.14.11 x64
+installer from Python.org for the native monitor. It installs a private
+runtime without requiring WinGet or changing the existing Python 3.13 core
+evaluation. It creates a private environment, installs the current checked-out MEGALODON core,
 checks the dependencies and sample monitor, and creates Start menu shortcuts.
 No Git installation is needed when using an extracted source archive.
 
