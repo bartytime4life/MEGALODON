@@ -104,26 +104,45 @@ To inspect the installed manager from any directory without opening the workspac
 "$HOME/.local/bin/megalodon-manage" --help
 ```
 
-A ready status identifies this user's managed desktop app even if typing `megalodon` in a shell returns “not found”. Recent managers also show the selected release ID. After installation, right-click **MEGALODON** in the application menu for **Update** or **Uninstall** on revisions that include these actions. Each opens its own confirmation prompt. If `maintenance` is not listed in the installed manager's help, use the [one-time reviewed-source bootstrap](docs/updating.md#older-manager-one-time-reviewed-source-bootstrap). [Update guide](docs/updating.md#linux-application-only) · [Removal guide](UNINSTALL.md#linux-desktop--standard-removal).
+A ready status identifies this user's managed desktop app. If typing `megalodon` in a shell returns “not found”, see [Run megalodon commands in a terminal](#run-megalodon-commands-in-a-terminal). Recent managers also show the selected release ID. After installation, right-click **MEGALODON** in the application menu for **Update** or **Uninstall** on revisions that include these actions. Each opens its own confirmation prompt. If `maintenance` is not listed in the installed manager's help, use the [one-time reviewed-source bootstrap](docs/updating.md#older-manager-one-time-reviewed-source-bootstrap). [Update guide](docs/updating.md#linux-application-only) · [Removal guide](UNINSTALL.md#linux-desktop--standard-removal).
 
 ### Run megalodon commands in a terminal
 
-Many guides show commands such as `megalodon report`. The desktop installer adds
-`megalodon-hud` and `megalodon-manage`, but no `megalodon` command. Add one for
-your own account:
-
-```bash
-echo 'alias megalodon="$HOME/.local/share/megalodon/current/venv/bin/megalodon"' >> ~/.bashrc
-```
-
-Open a new terminal and check it. The version should match your installed copy:
+Many guides show commands such as `megalodon report`. Desktop installs from
+revisions that include this section add `~/.local/bin/megalodon` beside
+`megalodon-hud` and `megalodon-manage`. It runs the selected release, so it
+follows updates and rollbacks. Check it in a new terminal. The version should
+match your installed copy:
 
 ```bash
 megalodon --version
 ```
 
-The alias follows desktop updates. If you set `XDG_DATA_HOME`, use that folder in
-place of `~/.local/share`.
+**`megalodon: command not found` right after a first install?** Ubuntu adds
+`~/.local/bin` to `PATH` at sign-in only if the folder already existed. Sign out
+and back in, or run `~/.local/bin/megalodon --version` directly. The installer
+says so when it notices.
+
+**Installed before this command existed?** Run
+`./scripts/install-local.sh install` from a newer reviewed checkout. The
+application-menu **Update** also works, but the first one runs your older
+manager, which installs the new release without the command; run **Update**
+once more to add it. `repair` restores only what the installed copy already
+manages, so it does not add the command. Until `~/.local/bin/megalodon` exists,
+including on an install from an older pinned revision, use an alias for your
+own account:
+
+```bash
+echo 'alias megalodon="$HOME/.local/share/megalodon/current/venv/bin/megalodon"' >> ~/.bashrc
+```
+
+If you set `XDG_DATA_HOME`, use that folder in place of `~/.local/share`. The
+alias runs the same program as the managed command, so you can delete the line
+once `~/.local/bin/megalodon --version` works.
+
+**Already have your own `megalodon` in `~/.local/bin`?** The installer leaves it
+unchanged, does not manage or remove it, and prints a note. Delete or rename it
+and install again if you want the managed command.
 
 **Commands that read your saved traffic need your settings file.** Without it they
 look for a database in the current folder and can stop with

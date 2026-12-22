@@ -943,3 +943,68 @@ def test_reinstall_preserves_existing_database_and_refuses_link(layout):
     with pytest.raises(local_install.InstallError, match="audit"):
         local_install._initialize_audit(layout)
     assert (saved.stat().st_ino, saved.read_bytes()) == before
+
+
+def test_install_adds_a_megalodon_terminal_command_that_follows_the_selected_release(layout, source, monkeypatch):
+    ids = iter(["1.0-20260920T120000Z-a1b2c3d4"])
+    monkeypatch.setattr(local_install, "_create_release", release_factory(layout, ids))
+    manifest = local_install.install(source, layout)
+    command = layout.command_launcher
+    assert command == layout.hud_launcher.parent / "megalodon"
+    assert stat.S_IMODE(command.stat().st_mode) == 0o755
+    text = command.read_text()
+    assert str(layout.current / "venv" / "bin" / "python") in text
+    assert text.rstrip().endswith(' -I -m megalodon "$@"')
+    assert "command_launcher" in manifest["artifacts"]
+    code, receipt = local_install.status(layout)
+    assert code == 0 and receipt["artifacts"]["command_launcher"] == "ready"
+    command.unlink()
+    assert local_install.status(layout)[0] == 2
+    assert local_install.repair(layout)["status"] == "ready"
+    assert command.read_text() == text
+    local_install.uninstall(layout)
+    assert not os.path.lexists(command)
+
+
+def test_an_existing_megalodon_command_is_left_to_the_user(layout, source, monkeypatch):
+    local_install._owned_directory(layout.hud_launcher.parent, private=False)
+    layout.command_launcher.write_text("#!/bin/sh\nexec my-own-megalodon \"$@\"\n")
+    ids = iter(["1.0-20260920T120000Z-a1b2c3d4", "1.0-20260920T120100Z-e5f6a7b8"])
+    monkeypatch.setattr(local_install, "_create_release", release_factory(layout, ids))
+    manifest = local_install.install(source, layout)
+    assert "command_launcher" not in manifest["artifacts"]
+    assert local_install.install(source, layout)["artifacts"].keys() == manifest["artifacts"].keys()
+    code, receipt = local_install.status(layout)
+    assert code == 0 and "command_launcher" not in receipt["artifacts"]
+    local_install.uninstall(layout)
+    assert layout.command_launcher.read_text() == "#!/bin/sh\nexec my-own-megalodon \"$@\"\n"
+
+
+def test_a_manifest_from_before_the_command_loads_repairs_and_upgrades(layout, source, monkeypatch):
+    ids = iter(["1.0-20260920T120000Z-a1b2c3d4", "1.0-20260920T120100Z-e5f6a7b8"])
+    monkeypatch.setattr(local_install, "_create_release", release_factory(layout, ids))
+    local_install.install(source, layout)
+    # Recreate what an older installer left: four artifacts and no terminal command.
+    legacy = json.loads(layout.manifest.read_text())
+    del legacy["artifacts"]["command_launcher"]
+    layout.manifest.write_text(json.dumps(legacy))
+    layout.command_launcher.unlink()
+    assert local_install.status(layout)[0] == 0
+    assert local_install.repair(layout)["status"] == "ready"
+    assert not os.path.lexists(layout.command_launcher)
+    upgraded = local_install.install(source, layout)
+    assert "command_launcher" in upgraded["artifacts"]
+    assert layout.command_launcher.is_file()
+    assert local_install.status(layout)[0] == 0
+
+
+def test_install_explains_when_the_launcher_folder_is_not_on_path(layout, source, monkeypatch, capsys):
+    monkeypatch.setattr(local_install, "_create_release",
+                        release_factory(layout, iter(["1.0-20260920T120000Z-a1b2c3d4"])))
+    monkeypatch.setattr(local_install, "install_paths", lambda: layout)
+    real_install = local_install.install
+    monkeypatch.setattr(local_install, "install", lambda source_dir, **kw: real_install(source, layout))
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    assert local_install.main(["install", "--source", str(source)]) == 0
+    out = capsys.readouterr().out
+    assert f"{layout.command_launcher.parent} is not on PATH" in out

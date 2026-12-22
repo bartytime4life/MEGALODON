@@ -34,7 +34,7 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | Launch a sample from the Mac Dock | [Build the local Finder app](source-evaluation-setup.md#set-up-the-local-mac-app) | [Check supporting apps](macos-install-readiness.md#check-supporting-apps-in-the-finder-app) · [Prepare one install command](macos-install-readiness.md#set-up-several-optional-apps-together) |
 | Monitor a Windows 11 PC | [Windows monitoring candidate](../windows/WINDOWS-MONITOR.md) | [What has not been tested yet](current-state.md#december-21-source) |
 | Try the core on Windows or macOS | [Guided source evaluation](source-evaluation-setup.md) · [Mac software and OS readiness](macos-install-readiness.md) | [What the unsigned packaging checks cover](native-installer-kits.md) |
-| Type `megalodon` commands in a terminal | [Add the command](../INSTALL.md#run-megalodon-commands-in-a-terminal) | [Prepare a root-owned copy for sudo](../INSTALL.md#commands-that-start-with-sudo) |
+| Type `megalodon` commands in a terminal | [Use the command](../INSTALL.md#run-megalodon-commands-in-a-terminal) | [Prepare a root-owned copy for sudo](../INSTALL.md#commands-that-start-with-sudo) |
 | Scan a folder for malware | [Malware check](malware-check.md) | [What happens to a match](response-engine.md) |
 | Let an assistant ask for a response | [Guardian requests](guardian.md) | [Connect an agent in a lab](guardian-connection.md) |
 | Check what ships in the wheel | [Open-source inventory](open-source-review.md) | [Offline release comparison](open-source-review.md#offline-release-comparison) |
