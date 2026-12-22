@@ -50,6 +50,7 @@ class MegalodonService:
             public_only=settings.blocking.public_only,
             timeout_seconds=settings.blocking.timeout_seconds,
             dry_run=settings.blocking.dry_run,
+            internal_networks=settings.threat.internal_networks,
         )
         self.logger = logging.getLogger("megalodon.service")
         self._process_lock = RLock()

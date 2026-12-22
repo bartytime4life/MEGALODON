@@ -4657,6 +4657,7 @@ def _dashboard(args: argparse.Namespace) -> int:
                     ai_settings=getattr(settings, "ai", AISettings()),
                     ai_receipt_path=_ai_receipt_path(settings.db_path),
                     ai_blocking=getattr(settings, "blocking", BlockingSettings()),
+                    ai_internal_networks=settings.threat.internal_networks if hasattr(settings, "threat") else (),
                     offline_locations=locations,
                     http_password_verifier=http_password_verifier,
                     require_sign_in=getattr(args, "require_sign_in", False),
@@ -4787,7 +4788,8 @@ def _ai(args: argparse.Namespace) -> int:
         if args.operation != "tool":
             _require_enabled(settings.ai)
         with ReceiptStore(receipt_path) as receipts, _dashboard_reader(settings.db_path, allow_missing=True) as reader:
-            broker = Broker(reader, receipts, settings.ai, settings.blocking)
+            broker = Broker(reader, receipts, settings.ai, settings.blocking,
+                            internal_networks=settings.threat.internal_networks)
             if args.operation == "tool":
                 if args.request is None or len(args.request.encode()) > 2048:
                     raise BrokerError("INVALID_REQUEST")
@@ -4940,6 +4942,7 @@ def _firewall(args: argparse.Namespace, mode: str) -> int:
             public_only=settings.blocking.public_only,
             timeout_seconds=settings.blocking.timeout_seconds,
             dry_run=True,
+            internal_networks=settings.threat.internal_networks,
         )
         if mode == "plan":
             operation = firewall.plan_block(args.ip, args.reason)

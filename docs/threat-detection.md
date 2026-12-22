@@ -750,6 +750,13 @@ not their thresholds. On the TQH-C2 lab data, whose testbed C uses 172.40.0.0/24
 no beacon rule saw any of its 12 cells without it ([public dataset
 cases](public-dataset-cases.md#tqh-c2-results-21-dec-2026)).
 
+Blocking treats listed networks as it treats private space. Under
+`[blocking] public_only` (the default), `megalodon firewall-plan` and `block`
+refuse an address in them, and so do the AI broker's block plan, the HUD's
+containment target and the [response engine](response-engine.md#guards)
+guards that `megalodon enforce` also applies. A host on your own network
+needs switch-level controls, not a block on this machine.
+
 ## Local IOC watchlist
 
 The watchlist is a plain text file you control. Detection never fetches anything. To keep it current

@@ -109,7 +109,8 @@ dns_bypass = false
 dns_resolvers = []
 # Your own networks numbered outside private space (10/8, 172.16/12,
 # 192.168/16, 100.64/10), such as a lab on 172.40.0.0/24. Hosts there count as
-# internal, never as public, for the beacon, upload and lateral-movement rules.
+# internal, never as public, for the beacon, upload and lateral-movement rules,
+# and block plans, containment and response guards refuse them as local.
 internal_networks = []
 
 # Threat-feed refresh (docs/threat-feeds.md): `megalodon feeds refresh` writes
