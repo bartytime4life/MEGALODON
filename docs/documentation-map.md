@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **308 distinct Markdown paths**, 258 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **311 distinct Markdown paths**, 259 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -24,6 +24,14 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 | Reviewing evidence | [Dated results](current-state.md) | [Versioned contracts](#versioned-contract-documentation) |
 
 [Task guides](#task-guides-and-technical-references) · [Planning and acceptance](#planning-and-acceptance-material) · [Historical records](#preserved-historical-records) · [Wiki](#wiki-source) · [Visual assets](#visual-assets)
+
+## December 21 and 22 additions
+
+| Document | Repository path |
+| --- | --- |
+| [December 22 change log](documentation-refresh-2026-12-22.md) | `docs/documentation-refresh-2026-12-22.md` |
+| [Windows monitoring candidate](../windows/WINDOWS-MONITOR.md) | `windows/WINDOWS-MONITOR.md` |
+| [NACRE-02 exercise fixture](../tests/fixtures/nacre-02/README.md) | `tests/fixtures/nacre-02/README.md` |
 
 ## December 17 additions and reconciled guides
 

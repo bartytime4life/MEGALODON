@@ -4,6 +4,20 @@
 | --- | --- | --- |
 | [Saved packet](#follow-a-saved-packet) → [Timeline](#the-recorded-investigation-timeline) | [Coverage](#coverage-by-function) → [Storage tradeoff](engineering-case-studies.md) | [Architecture](technical-deep-dive.md#the-evidence-path) → [Authority](security-boundaries.md) |
 
+## The workspace today
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-hud-mobile.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-hud-desktop.png" alt="The HUD with synthetic records. A globe shows six connections beside a local briefing that warns the network view may be incomplete." width="1200">
+</picture>
+
+| [Findings](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md) | [Reports](https://github.com/bartytime4life/MEGALODON/blob/main/docs/efficient-recording-reports.md) | [INTEL](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cve-records.md) |
+| :--- | :--- | :--- |
+| <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-findings.png" alt="Findings with a synthetic port scan selected, its investigation timeline and the rules-based Evidence assistant. Model analysis is paused." width="380"> | <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-reports.png" alt="A 24-hour local report with 1,630 synthetic packet records, three findings and activity bars." width="380"> | <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-intel.png" alt="INTEL Stories replaying a week of synthetic flow rows, with empty days marked by dashes." width="380"> |
+| What was seen, when, and what is still missing. | A day of records, with coverage marked as limited. | A week of local evidence. A dash means no rows came back. |
+
+Captured December 22 from source [`82c7c357`](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a). Every record is synthetic and the map locations are invented. The setup commands install an older revision, so your screen can differ. [How these were made](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#december-22-workspace-captures) · [Desktop](https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-hud-desktop.png) · [Phone](https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-hud-mobile.png)
+
 ## Where did the sensor records stop?
 
 In **Reports → Executive briefing → Sensor coverage gaps**, scan the bars from left to right. A column with three channels could contain one row from each or thousands. Expand the channel rows to see which ones contributed and how much they recorded.
@@ -20,9 +34,9 @@ In **Reports → Executive briefing → Sensor coverage gaps**, scan the bars fr
 
 **Explore Setup** · Open **Apps**, search for `Ubuntu package`, then expand a card to read its purpose and latest observation. [Follow the decision diagram](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls) or [compare all setup routes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route).
 
-## December 21 visual edition
+## December 22 visual edition
 
-The [visual inventory](visual-assets.md) covers 27 images. The December 21 edition updates 19 raster assets and four additional source figures. Eight historical captures and walkthrough files retain their original bytes. The coverage assessment and history ledger still end on December 17. The October 1 benchmark retains its original scope.
+The [visual inventory](visual-assets.md) covers 32 images. The December 22 edition adds five workspace captures and extends the project timeline through December 21. The diagrams keep their December 21 drawing. Eight historical captures and walkthrough files retain their original bytes. The coverage assessment still dates from December 17. The October 1 benchmark retains its original scope.
 
 ### From GitHub to the desktop
 
@@ -79,8 +93,8 @@ Look up a cell by ID in the [evidence ledger](https://github.com/bartytime4life/
 ## From the first commit to today
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/project-evolution-mobile.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 17 December 2026, 1,241 in total, with twelve dated markers for when the corresponding guides first reached main." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/project-evolution-mobile.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 21 December 2026, 1,302 in total, with thirteen dated markers for when the corresponding guides first reached main." width="1200">
 </picture>
 
 Each bar is one week of commits on `main`. The numbered markers show when a guide for each area first arrived. The first and last bars are partial weeks. [December 8 snapshot](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](https://github.com/bartytime4life/MEGALODON/blob/main/docs/project-evolution.tsv).

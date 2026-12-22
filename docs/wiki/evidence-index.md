@@ -1,5 +1,9 @@
 # Evidence Index
 
+## December 21 source
+
+[24 commits after #1654](https://github.com/bartytime4life/MEGALODON/compare/8f2b9f4b91ba22616a934f0ab57c4b5c03b95818...82c7c3579faecbb430df25a0cf163880384da08a) end at `82c7c357`. [What each addition still needs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-21-source).
+
 ## December 20 source comparison
 
 [December 17 evening through #1654](https://github.com/bartytime4life/MEGALODON/compare/4f368b5e55eac02da049a1a2930e9e554f62beb7...8f2b9f4b91ba22616a934f0ab57c4b5c03b95818) covers 37 commits. [Read the investigation example](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-20-defense-platform) or inspect the pinned implementation.
