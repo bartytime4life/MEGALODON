@@ -205,7 +205,7 @@ def test_mixed_case_project_url_moves_to_the_new_release(tmp_path):
                  "installer-linux-cp312.txt"):
         text = (root / "constraints" / name).read_text()
         assert "https://pypi.org/project/PyYAML/9.0.0/#files" in text
-        assert "6.0.4" not in text
+        assert "6.0.5" not in text
     cp311 = (root / "constraints/test-linux-cp311.txt").read_text()
     assert f"pyyaml==9.0.0 --hash=sha256:{digest(pyyaml_wheels(11)[0])}\n" in cp311
     assert inventory.main(["--check"], root=root) == 0
