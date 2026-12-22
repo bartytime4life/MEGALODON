@@ -116,6 +116,57 @@ class BootAlertTests(unittest.TestCase):
             self.assertIn("50m 25s", str(widgets.Label.call_args_list))
             self.assertIn("no listener observed", str(widgets.Label.call_args_list))
 
+    @unittest.skipUnless(GUI or (sys.platform == "win32" and os.getenv("GITHUB_ACTIONS") == "true"),
+                         "real Tk requires --gui or hosted Windows")
+    def test_retained_alerts_real_widgets(self):
+        """Render only synthetic alert details. Never start the monitor or its timers."""
+        from megalodon_windows import ui
+        from megalodon_windows.protection import Protection
+
+        root = ui.tk.Tk()
+        self.addCleanup(root.destroy)
+        root.geometry("1x1+0+0")
+        errors = []
+        root.report_callback_exception = lambda typ, val, tb: errors.append(typ.__name__)
+        monitor = ui.Monitor.__new__(ui.Monitor)
+        monitor.win, monitor.px, monitor.tab = root, int, "Protection"
+        monitor.model = mock.Mock(snap=fixture())
+        monitor.defender = Protection()
+        monitor.table = ui.ttk.Treeview(root, columns=[str(i) for i in range(6)])
+        events = tuple((1800000000 + 160 * i, 2) for i in range(20))
+        row = ("10:00:00", "×20", "Boot Suricata", "SID 2001219 · Potential SSH scan · sev 2", "—", "—")
+        monitor.defender.alert_details[row] = (2001219, events)
+        monitor.table.selection_set(monitor.table.insert("", "end", values=row))
+        with mock.patch.object(ui.messagebox, "showinfo") as fallback:
+            monitor.inspect(None)
+            fallback.assert_not_called()
+        root.update()
+        window, = [child for child in root.winfo_children() if isinstance(child, ui.tk.Toplevel)]
+        self.assertIn("2001219", window.title())
+        body, = window.winfo_children()
+        widgets = body.winfo_children()
+        chart, = [w for w in widgets if isinstance(w, ui.tk.Canvas)]
+        log, = [w for w in widgets if isinstance(w, ui.tk.Text)]
+        self.assertEqual(str(log["state"]), "disabled")
+        self.assertEqual(log.get("1.0", "end").count("Severity 2"), 20)
+        self.assertLess(log.yview()[1], 1.0)
+        log.yview_moveto(1.0)
+        root.update()
+        self.assertGreater(log.yview()[0], 0.0)
+
+        def check_chart():
+            self.assertFalse(errors)
+            self.assertEqual(sum(chart.type(i) == "rectangle" for i in chart.find_all()), 10)
+            self.assertEqual([chart.itemcget(i, "text") for i in chart.find_all()
+                              if chart.type(i) == "text"], ["2"] * 10)
+
+        check_chart()
+        before = chart.winfo_width()
+        window.geometry(f"{window.winfo_width() + 60}x{window.winfo_height()}")
+        root.update()
+        self.assertGreater(chart.winfo_width(), before)
+        check_chart()
+
 
 class EngineTests(unittest.TestCase):
     def test_decode_tables(self):
