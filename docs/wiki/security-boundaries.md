@@ -33,6 +33,23 @@ evidence does not require packet capture. AI stays optional. The
 and [asynchronous-view tests](https://github.com/bartytime4life/MEGALODON/blob/418fa54474f3f77d0758e94aab5735a516d8c43b/tests/test_dashboard_intelligence_ui.py)
 cover these UI boundaries; they do not establish installed-host acceptance.
 
+## Who decides a guardian request
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/7d7f20106b80f3e044031e072caee8b8f5b8b67d/assets/docs/guardian-request-mobile.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/7d7f20106b80f3e044031e072caee8b8f5b8b67d/assets/docs/guardian-request.png" alt="Four steps. An assistant asks for one listed action on a numbered target. MEGALODON checks it. You approve or deny it. Enforcement checks again, acts and keeps a way to undo." width="1200">
+</picture>
+
+[Guardian requests](https://github.com/bartytime4life/MEGALODON/blob/main/docs/guardian.md) let an outside assistant ask for a response. **A model may request. It cannot authorize.** The feature is off until you turn it on at a terminal.
+
+- The assistant sees numbered targets, never their addresses, paths or log lines.
+- It may name one of three reversible actions: suspend a process, block an address or quarantine a file. It cannot add text or a command.
+- Your approval code covers one request. If the action, target, duration or policy changes, the code stops working.
+- By default a case and its evidence last about ten minutes. Approval does not make old evidence newer.
+- `megalodon guardian disable` stops requests at once. It also withdraws approved requests that were not yet carried out.
+
+This is not a sandbox. A program already running as your account could imitate you at the terminal, so an agent belongs on [another machine with a restricted login](https://github.com/bartytime4life/MEGALODON/blob/main/docs/guardian-connection.md). No agent or model has been accepted.
+
 ## Defaults and enabled workflows
 
 A fresh configuration does not mutate the firewall. The installed launcher can start/reuse the local user HUD service; login autostart is separate. HUD companion jobs and report scheduling have documented local defaults. Saved monitoring choices can resume capture. Explicit support configuration may install fixed packages, start configured services, or invoke OS authorization. These effects must not be described as a universally read-only application.

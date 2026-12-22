@@ -13,13 +13,38 @@ December 17 combine ([#1603](https://github.com/bartytime4life/MEGALODON/pull/16
 so that `megalodon --version`, `status --json` and wheel file names can tell a new
 copy from an old one.
 
-The README setup blocks now select
+At that point the README setup blocks moved to
 [`93441c30`](https://github.com/bartytime4life/MEGALODON/commit/93441c30d456b3d01cc0b6ff88146e1c5201b3fa),
 the merge of #1603, instead of December 15 source `753ec1ab`. That commit still
 reports `0.1.0`. The version bump lands in the change that adds these notes, and the
 tag goes on that merge.
 
-## Evidence behind the new setup pin
+**December 22 update.** The setup blocks now select
+[`0a23b800`](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716),
+which reports `0.2.0`. It is 78 changes after `93441c30`. The tag is still the owner's
+step, so this remains a source version.
+
+## Evidence behind the December 22 setup pin
+
+The tree of `0a23b800` (`0169081c`) is identical to the final head of
+[#1698](https://github.com/bartytime4life/MEGALODON/pull/1698) (`9f2005f0`), so the pull request runs on that head apply to it.
+
+| Check | Result on tree `0169081c` |
+| --- | --- |
+| [CI on main](https://github.com/bartytime4life/MEGALODON/actions/runs/51133874070) | Passed |
+| [Native Linux installer lifecycle](https://github.com/bartytime4life/MEGALODON/actions/runs/51128073602) and [installed wheel recovery](https://github.com/bartytime4life/MEGALODON/actions/runs/51128073443) | Passed |
+| [Ubuntu release subjects](https://github.com/bartytime4life/MEGALODON/actions/runs/51128073227) and [recovery rehearsal](https://github.com/bartytime4life/MEGALODON/actions/runs/51128073402) | Passed |
+| [Linux browser acceptance](https://github.com/bartytime4life/MEGALODON/actions/runs/51133874016) | Passed |
+| [Windows synthetic core](https://github.com/bartytime4life/MEGALODON/actions/runs/51128073356) and [Windows monitoring candidate](https://github.com/bartytime4life/MEGALODON/actions/runs/51128073231) | Passed |
+| [macOS readiness](https://github.com/bartytime4life/MEGALODON/actions/runs/51128073174) and [macOS M1 sample](https://github.com/bartytime4life/MEGALODON/actions/runs/51128073318) | **Not finished.** Still queued on December 22, so this exact tree has no Mac result here. |
+
+The last complete Mac pass is [all 20 M1 jobs](https://github.com/bartytime4life/MEGALODON/actions/runs/50982755229) on the final head of
+[#1691](https://github.com/bartytime4life/MEGALODON/pull/1691). That tree matches `main` at `6089f5cf`, seven changes before the new pin.
+The Mac setup launcher itself has not changed since the earlier pin.
+
+These are hosted synthetic runs, with the same limits as the earlier pin below.
+
+## Evidence behind the December 17 setup pin
 
 The tree of `93441c30` (`854e4bc4`) is identical to the final head of #1603
 (`1e273190`), so the pull request runs on that head apply to it.

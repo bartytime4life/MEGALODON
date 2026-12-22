@@ -15,7 +15,7 @@ We’re building and testing a local-first, AI-assisted cyber defense platform. 
 
 **Available without a model** · Local review, fixed rules and saved reports. **Under evaluation** · AI explanations must stay within the supplied evidence. General model analysis remains **UNBOUND**.
 
-[Latest changes](docs/documentation-refresh-2026-12-22.md) · [ARTEX, MISP, CVE and libsignal](docs/current-state.md#research-and-integration-boundaries) · [Local AI limits](docs/qwen-runtime-unbound.md)
+[Latest changes](docs/documentation-refresh-2026-12-22-part-2.md) · [ARTEX, MISP, CVE and libsignal](docs/current-state.md#research-and-integration-boundaries) · [Local AI limits](docs/qwen-runtime-unbound.md)
 
 ## See the workspace
 
@@ -29,7 +29,7 @@ We’re building and testing a local-first, AI-assisted cyber defense platform. 
 | <img src="assets/docs/workspace-findings.png" alt="Findings with a synthetic port scan selected, its investigation timeline and the rules-based Evidence assistant. Model analysis is paused." width="380"> | <img src="assets/docs/workspace-reports.png" alt="A 24-hour local report with 1,630 synthetic packet records, three findings and activity bars." width="380"> | <img src="assets/docs/workspace-intel.png" alt="INTEL Stories replaying a week of synthetic flow rows, with empty days marked by dashes." width="380"> |
 | What was seen, when, and what is still missing. | A day of records, with coverage marked as limited. | A week of local evidence. A dash means no rows came back. |
 
-Captured December 22 from source [`82c7c357`](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a). Every record is synthetic, the addresses are reserved for documentation or private use and the map locations are invented. The setup commands below install an older revision, so your screen can differ. [How these were made](assets/docs/README.md#december-22-workspace-captures) · [Desktop](assets/docs/workspace-hud-desktop.png) · [Phone](assets/docs/workspace-hud-mobile.png)
+Captured December 22 from source [`82c7c357`](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a). Every record is synthetic, the addresses are reserved for documentation or private use and the map locations are invented. A second run at `0a23b800`, the source the setup commands install, matched apart from times and synthetic counts. [How these were made](assets/docs/README.md#december-22-workspace-captures) · [Desktop](assets/docs/workspace-hud-desktop.png) · [Phone](assets/docs/workspace-hud-mobile.png)
 
 **Why did this connection get flagged?** Start with a saved finding. Follow its linked event to the recording, check what the recorder missed, then decide what the evidence supports. The read-only dashboard keeps this review local.
 
@@ -39,15 +39,15 @@ Captured December 22 from source [`82c7c357`](https://github.com/bartytime4life/
 | Check the source and time window. | Match the event and recording before drawing conclusions. | Include gaps and uncertainty in the handoff. |
 
 > [!IMPORTANT]
-> **Which version will I get?** The commands below use `93441c30` (**0.1.0**). [PR #1611](https://github.com/bartytime4life/MEGALODON/pull/1611) brought **0.2.0** into source along with newer Mac controls. The package number alone cannot identify a running copy or verify a release. [Compare the builds](docs/current-state.md#which-build-am-i-reading).
+> **Which version will I get?** The commands below install `0a23b800` (**0.2.0**), `main` on December 22. An installed copy keeps its version until you [update it](docs/updating.md). The package number alone cannot identify a running copy or verify a release. [Compare the builds](docs/current-state.md#which-build-am-i-reading).
 
 **GitHub setup commands** · [Linux desktop](#linux-bash) · [Mac evaluation](#macos-terminal) · [Windows evaluation](#windows-powershell)
 
 Start from any folder with Git and Python. Each command block checks its pinned revision before launch. Review the source pin and [prerequisites](INSTALL.md#before-you-start) before running them.
 
-**Installation pin** · The setup blocks select `93441c30`, the December 17 `main` merge of [#1603](https://github.com/bartytime4life/MEGALODON/pull/1603). CI, the native Linux installer lifecycle and the Windows and Mac synthetic runs passed on its tree. The [0.2.0 release notes](docs/release-notes-v0.2.0.md) list the 35 changes since the December 15 pin `753ec1ab`, including the workspace revamp, operator-started Zeek sessions and slow-attack detectors. The pin is not a signed release.
+**Installation pin** · The setup blocks select `0a23b800`, the December 22 `main` merge of [#1698](https://github.com/bartytime4life/MEGALODON/pull/1698), 78 changes after the earlier pin `93441c30`. CI, the native Linux installer lifecycle and the Windows synthetic runs passed on its tree. The Mac runs for this exact tree were still queued on December 22; the last complete Mac pass was seven changes earlier. [Evidence and gaps](docs/release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin). The pin is not a signed release.
 
-**Using a newer checkout?** [Review the changes through December 21](docs/current-state.md#december-21-source) or [check the December 17 evidence](docs/current-state.md#december-17-source-and-mac-evaluation). The pinned source contains `Setup-MEGALODON-Mac.command` for the [local Mac app](docs/source-evaluation-setup.md#set-up-the-local-mac-app). The pinned Mac command below starts the core setup.
+**What is new since December 17?** [Changes through December 22](docs/current-state.md#december-22-source) · [Changes through December 21](docs/current-state.md#december-21-source). The pinned source contains `Setup-MEGALODON-Mac.command` for the [local Mac app](docs/source-evaluation-setup.md#set-up-the-local-mac-app) and the [Windows monitoring candidate](windows/WINDOWS-MONITOR.md). The Mac and Windows commands below start the core evaluation only.
 
 [December 16 source checks](docs/current-state.md#december-16-status-and-evidence) · [Explore the HUD](docs/wiki/visual-tour.md) · [Compare 12 app cards](docs/software-downloads.md#choose-a-setup-route) · [See the project timeline](#how-megalodon-got-here)
 
@@ -134,7 +134,7 @@ flowchart TD
 
 Open a terminal **in any folder** and copy one complete block. No ZIP or
 Downloads path is needed. First check [prerequisites](INSTALL.md#before-you-start)
-and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/93441c30d456b3d01cc0b6ff88146e1c5201b3fa).
+and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716).
 These commands require Git and Python. Run as an ordinary user with a private,
 local home directory. Each run creates a new `MEGALODON.*` source folder,
 prints its location and checks the commit before starting setup. Keep the
@@ -155,7 +155,7 @@ per-user desktop app. To update an existing managed app, use the
 (
   set -eu
   umask 077
-  rev=93441c30d456b3d01cc0b6ff88146e1c5201b3fa
+  rev=0a23b800bffc484f646acb30cefed652ba1e1716
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -168,7 +168,8 @@ per-user desktop app. To update an existing managed app, use the
 )
 ```
 
-Open **MEGALODON** from the application menu.
+Open **MEGALODON** from the application menu. To type `megalodon` commands from
+the guides, [add the command to your terminal](INSTALL.md#run-megalodon-commands-in-a-terminal).
 
 #### macOS Terminal
 
@@ -179,7 +180,7 @@ Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
 (
   set -eu
   umask 077
-  rev=93441c30d456b3d01cc0b6ff88146e1c5201b3fa
+  rev=0a23b800bffc484f646acb30cefed652ba1e1716
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -197,12 +198,13 @@ Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
 The separate [Windows monitoring candidate](windows/WINDOWS-MONITOR.md#one-installation-command)
 offers a single PowerShell setup command for the native desktop, explicit
 packet inspection, bounded containment, daily rule updates and boot monitoring.
-Follow the linked guide from a reviewed checkout containing that candidate.
+The source folder created below contains it, so you can follow that guide from there.
 
 The candidate merged to `main` in [#1685](https://github.com/bartytime4life/MEGALODON/pull/1685) for evaluation.
 It is not a release. A clean Windows 11 installation has no recorded result, and
-independent review is still needed. The pinned command below predates it and
-starts the existing synthetic Windows core evaluation.
+independent review is still needed. Its **Protection** page now has **Update Now**
+and grouped boot alerts. The command below starts only the synthetic Windows
+core evaluation.
 
 Use Windows 11 x64 with Git for Windows and `py -3.13`. Check the
 [Windows folder permissions](docs/platform-baseline.md#5-w1-windows-installation-and-evaluation)
@@ -211,7 +213,7 @@ before continuing.
 ```powershell
 & {
   $ErrorActionPreference = 'Stop'
-  $rev = '93441c30d456b3d01cc0b6ff88146e1c5201b3fa'
+  $rev = '0a23b800bffc484f646acb30cefed652ba1e1716'
   $folder = Join-Path $HOME ("MEGALODON." + [guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $folder | Out-Null
   Write-Host "Source folder: $folder"
@@ -290,7 +292,7 @@ This December 6 synthetic capture shows why the recording receipt matters. Two p
 | Local resources, source status, connection atlas and retained history | Linked findings, event metadata, run receipts and recorded times | Source-specific reports, local advice and separately authorized fixed workflows |
 | [Monitoring guide](docs/live-connection-globe.md) | [Finding inspector](docs/control-room-contract.md#qualified-finding-evidence-inspector) | [Operator guide](docs/wiki/operator-guide.md) |
 
-The [December 22 visual edition](docs/wiki/visual-assets.md) takes its workspace captures and project timeline from [`82c7c357`](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a). The diagrams keep their December 21 drawing from [`c430a545`](https://github.com/bartytime4life/MEGALODON/commit/c430a545d643f5200def2ae86b3c301e20ebe116). Coverage assessment dates, benchmark dates and original screenshot revisions remain separate from the rendering date.
+The [December 22 visual edition](docs/wiki/visual-assets.md) takes its workspace captures from [`82c7c357`](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a) and its guardian diagram and project timeline from [`0a23b800`](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716). The other diagrams keep their December 21 drawing from [`c430a545`](https://github.com/bartytime4life/MEGALODON/commit/c430a545d643f5200def2ae86b3c301e20ebe116). Coverage assessment dates, benchmark dates and original screenshot revisions remain separate from the rendering date.
 
 **What changed in the package?** The [open-source component review](docs/open-source-review.md) compares two synthetic inventories. One image accounts for the difference between 89 and 88 bundled files. The guide includes a [local comparison command](docs/open-source-review.md#offline-release-comparison) and the evidence needed before a release decision.
 
@@ -302,7 +304,7 @@ The [December 22 visual edition](docs/wiki/visual-assets.md) takes its workspace
 
 [Read the four stations](docs/findings-review.md#intrusion-detection) · [Why four ordinary activities matched](docs/current-state.md#what-the-simulator-counts) · [How guide search works without a model](docs/current-state.md#where-the-answer-came-from)
 
-[December 22 change log](docs/documentation-refresh-2026-12-22.md) · [December 17 change log](docs/documentation-refresh-2026-12-17.md) · [December 17 evening log](docs/documentation-refresh-2026-12-17-evening.md) · [December 15 issue snapshot](docs/documentation-refresh-2026-12-15.md#milestones-and-open-work) · [December 16 test evidence](docs/current-state.md#december-16-status-and-evidence)
+[December 22 change log](docs/documentation-refresh-2026-12-22.md) and [part 2](docs/documentation-refresh-2026-12-22-part-2.md) · [December 17 change log](docs/documentation-refresh-2026-12-17.md) · [December 17 evening log](docs/documentation-refresh-2026-12-17-evening.md) · [December 15 issue snapshot](docs/documentation-refresh-2026-12-15.md#milestones-and-open-work) · [December 16 test evidence](docs/current-state.md#december-16-status-and-evidence)
 
 At [`b707c30e`](https://github.com/bartytime4life/MEGALODON/tree/b707c30efc4d72306d71cd410d7902a2492ab943), the [HUD overview](docs/horizon.md) shows a single live map. Switch to **Links** to compare the same groups or open **Monitoring** for connection details. In [Findings](docs/findings-review.md), an earlier judgment disappears from the current view when its source changes. The history remains available.
 
@@ -408,10 +410,10 @@ details** when you need the inventory. [Guided workflow](docs/dashboard-operatio
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/project-evolution-mobile.png">
-  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 21 December 2026, 1,302 in total, with thirteen dated markers for when the corresponding guides first reached main." width="1200">
+  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 22 December 2026, 1,313 in total, with fourteen dated markers for when the corresponding guides first reached main." width="1200">
 </picture>
 
-MEGALODON began on September 6, 2026. Through [the December 21 cutoff](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a), the first-parent history of `main` contains 1,302 commits over 107 days. That tree contained 310 Markdown files. The [December 15 change log](docs/documentation-refresh-2026-12-15.md) lists 24 commits up to that day's cutoff. The [December 17 change log](docs/documentation-refresh-2026-12-17.md) follows the next 34 first-parent commits through `56a24439`, and the [December 17 evening log](docs/documentation-refresh-2026-12-17-evening.md) the seven after that through `4f368b5e`. The [December 22 change log](docs/documentation-refresh-2026-12-22.md) covers the latest 61. See the [complete catalog](docs/documentation-map.md) for the updated file list. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance, Mac evaluation, labelled accuracy receipts, the ARTEX-informed web-probe and AI-exposure signals, slow-attack and lateral-movement rules, the rhythm check, the HUD host checks, supplier evidence in INTEL, the asset register and the Windows monitoring candidate. [December 8 snapshot](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
+MEGALODON began on September 6, 2026. Through [the December 22 cutoff](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716), the first-parent history of `main` contains 1,313 commits over 108 days. That tree contained 314 Markdown files. The [December 15 change log](docs/documentation-refresh-2026-12-15.md) lists 24 commits up to that day's cutoff. The [December 17 change log](docs/documentation-refresh-2026-12-17.md) follows the next 34 first-parent commits through `56a24439`, and the [December 17 evening log](docs/documentation-refresh-2026-12-17-evening.md) the seven after that through `4f368b5e`. The [December 22 change log](docs/documentation-refresh-2026-12-22.md) covers the next 61 and [part 2](docs/documentation-refresh-2026-12-22-part-2.md) the latest 11. See the [complete catalog](docs/documentation-map.md) for the updated file list. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance, Mac evaluation, labelled accuracy receipts, the ARTEX-informed web-probe and AI-exposure signals, slow-attack and lateral-movement rules, the rhythm check, the HUD host checks, supplier evidence in INTEL, the asset register, the Windows monitoring candidate, the malware check and guardian requests. [December 8 snapshot](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
 
 ## Open it on Linux
 
@@ -503,6 +505,15 @@ containment and evaluation gates.
 Operational generation remains [UNBOUND in this release](docs/qwen-runtime-unbound.md)
 for every model family. Discovery, file maintenance and the fixed response
 diagnostic are separate preparation workflows.
+
+### An assistant may ask. You approve.
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/guardian-request-mobile.png">
+  <img src="assets/docs/guardian-request.png" alt="Four steps. An assistant asks for one listed action on a numbered target. MEGALODON checks it. You approve or deny it. Enforcement checks again, acts and keeps a way to undo." width="1200">
+</picture>
+
+[Guardian requests](docs/guardian.md) are off until you turn them on. They let an outside assistant ask for one listed, reversible action, and nothing happens without your approval of that exact request. Try the refusals safely with `megalodon guardian rehearse`. No agent or model is included or accepted. NVIDIA NOCA, the reason for this design, has not been connected or tested with MEGALODON.
 
 ## Recovery evidence with honest limits
 

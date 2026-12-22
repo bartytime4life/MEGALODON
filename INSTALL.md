@@ -3,7 +3,7 @@
 > [!TIP]
 > **First install or update?** On Ubuntu, [check prerequisites](docs/megalodon-tester.md#before-installation) before installing. On macOS or Windows, begin with [core evaluation](docs/source-evaluation-setup.md). If a shortcut already opens a dashboard, identify that copy before installing another one.
 >
-> The README commands select **0.1.0**. The newer **0.2.0** source includes additional Mac controls. [Compare revisions](docs/current-state.md#which-build-am-i-reading) before troubleshooting a missing shortcut.
+> The README commands install **0.2.0** from December 22. An older copy may lack buttons these guides mention. [Compare revisions](docs/current-state.md#which-build-am-i-reading) before troubleshooting a missing one.
 
 Already using the Linux desktop? [Identify the installed copy](docs/updating.md) before starting another installation. Run the [workstation checks](docs/workstation-validation.md) against that copy to distinguish installation failures from source test results.
 
@@ -22,7 +22,7 @@ acceptance. Neither a source archive nor a CI artifact is an approved release.
 
 Already installed on Ubuntu? Choose **Setup → Overview → Update center → Update MEGALODON**. In the terminal, type **1** to check GitHub, then **Y** after reviewing the offered revision. If your build predates this button, use the [Linux terminal command](docs/updating.md#linux-application-only). [Update and removal flow](docs/updating.md#linux-desktop-maintenance-at-a-glance).
 
-**Check the source revision.** The [GitHub commands](README.md#install-directly-from-github) select `93441c30` from December 17. That revision includes the Mac Finder launcher, operator-started Zeek sessions, the Ubuntu update center and the workspace revamp; the [0.2.0 release notes](docs/release-notes-v0.2.0.md) list what changed since the December 15 pin `753ec1ab`. The core evaluation can run without those optional tools. Check the selected revision before troubleshooting an absent button.
+**Check the source revision.** The [GitHub commands](README.md#install-directly-from-github) select `0a23b800` from December 22, 78 changes after the earlier pin `93441c30`. The [change logs](docs/documentation-refresh-2026-12-22-part-2.md) list what is new and the [release notes](docs/release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin) show which checks passed. The core evaluation can run without optional tools. Check the selected revision before troubleshooting an absent button.
 
 **Check what you are installing.** The [inventory guide](docs/open-source-review.md) distinguishes built-in map and reference files from optional packages, external programs and model weights. A publisher link or a package listed in a guide cannot confirm what is on this computer.
 
@@ -105,6 +105,65 @@ To inspect the installed manager from any directory without opening the workspac
 ```
 
 A ready status identifies this user's managed desktop app even if typing `megalodon` in a shell returns “not found”. Recent managers also show the selected release ID. After installation, right-click **MEGALODON** in the application menu for **Update** or **Uninstall** on revisions that include these actions. Each opens its own confirmation prompt. If `maintenance` is not listed in the installed manager's help, use the [one-time reviewed-source bootstrap](docs/updating.md#older-manager-one-time-reviewed-source-bootstrap). [Update guide](docs/updating.md#linux-application-only) · [Removal guide](UNINSTALL.md#linux-desktop--standard-removal).
+
+### Run megalodon commands in a terminal
+
+Many guides show commands such as `megalodon report`. The desktop installer adds
+`megalodon-hud` and `megalodon-manage`, but no `megalodon` command. Add one for
+your own account:
+
+```bash
+echo 'alias megalodon="$HOME/.local/share/megalodon/current/venv/bin/megalodon"' >> ~/.bashrc
+```
+
+Open a new terminal and check it. The version should match your installed copy:
+
+```bash
+megalodon --version
+```
+
+The alias follows desktop updates. If you set `XDG_DATA_HOME`, use that folder in
+place of `~/.local/share`.
+
+**Commands that read your saved traffic need your settings file.** Without it they
+look for a database in the current folder and can stop with
+`DASHBOARD_STORE:NO_DIRECTORY`. Add `--config` to any command that lists it in
+its `--help`:
+
+```bash
+megalodon rhythm check --config ~/.config/megalodon/settings.toml
+```
+
+#### Commands that start with sudo
+
+Host watches, [scheduling](docs/scheduling.md) and the
+[agent connection](docs/guardian-connection.md) run as root. Do not run your desktop
+copy with `sudo`: any program running as you could change that copy and then
+run as root. Make a separate copy that only root can change. It needs Git
+and a system Python 3.11 or newer.
+
+```bash
+sudo git clone https://github.com/bartytime4life/MEGALODON.git /opt/megalodon
+```
+
+```bash
+sudo git -C /opt/megalodon checkout -q --detach 0a23b800bffc484f646acb30cefed652ba1e1716
+```
+
+```bash
+printf '%s\n' '#!/bin/sh' 'exec /usr/bin/env PYTHONPATH=/opt/megalodon /usr/bin/python3 -s -P -m megalodon "$@"' | sudo tee /usr/local/bin/megalodon >/dev/null
+```
+
+```bash
+sudo chmod 755 /usr/local/bin/megalodon
+```
+
+Check it with `sudo megalodon --version`. Then `sudo megalodon schedule plan`
+should show an empty `untrusted` list. Root keeps its own settings and
+baselines under `/root`. The desktop updater does not touch this copy. To update
+it, fetch and check out a newer reviewed commit in `/opt/megalodon`. To remove
+it, first run `sudo megalodon schedule remove --yes` if you scheduled anything,
+then delete `/opt/megalodon` and `/usr/local/bin/megalodon`.
 
 See [local PC setup](docs/local-pc-setup.md) for prerequisites, diagnostics and
 explicit optional integrations, and [installer lifecycle evidence](docs/installer-lifecycle-evidence.md)

@@ -105,6 +105,27 @@ Companion console navigation keeps the other application’s permissions and net
 
 The complete [dashboard operations runbook](../dashboard-operations.md) remains the detailed authority for endpoint behavior, storage admission and troubleshooting. The separate [PC Snapshot Console](https://github.com/bartytime4life/MEGALODON/blob/main/site/README.md) imports an address-free summary in tab memory and cannot operate this PC.
 
+## Scan a folder for malware
+
+```bash
+megalodon malware check ~/Downloads
+```
+
+This runs ClamAV and your own YARA rules, then names each file that matched. It changes no file. Exit 0 means both scanners finished and nothing matched. Exit 1 means at least one match. Exit 2 means nothing matched but something was not looked at, so read `gaps`. No match does not show that a file is harmless. [Malware check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/malware-check.md) · [Add the `megalodon` command](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md#run-megalodon-commands-in-a-terminal)
+
+## Answer a guardian request
+
+| You want to… | Run |
+| --- | --- |
+| Try it with synthetic findings | `megalodon guardian rehearse` |
+| See what is waiting | `megalodon guardian status` |
+| Read the real target and get the approval command | `megalodon guardian show REQUEST` |
+| Refuse it for a day | `megalodon guardian deny REQUEST` |
+| Undo an action | `megalodon enforce list`, then `megalodon enforce undo ID` |
+| Stop all requests | `megalodon guardian disable` |
+
+An assistant agreeing with a finding does not make the finding right. Read the target before you approve. [Set up guardian requests](https://github.com/bartytime4life/MEGALODON/blob/main/docs/guardian.md#what-you-do)
+
 ## Trace evidence before choosing a response
 
 Open a qualified finding to inspect its linked stored event and ingestion run.

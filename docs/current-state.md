@@ -1,5 +1,19 @@
 # Current state and evidence boundaries
 
+## December 22 source
+
+**Review basis** · [Main at 0a23b800](https://github.com/bartytime4life/MEGALODON/tree/0a23b800bffc484f646acb30cefed652ba1e1716), with CI green on that commit · Stage 0 · UNBOUND / HOLD.
+
+`main` gained 11 first-parent commits after `82c7c357`. The [December 22 change log, part 2](documentation-refresh-2026-12-22-part-2.md) lists them. The README setup blocks now select this commit.
+
+| Added | Evidence so far | Still needed |
+| --- | --- | --- |
+| [Guardian requests](guardian.md) ([#1695](https://github.com/bartytime4life/MEGALODON/pull/1695)) | Synthetic tests and a scripted rehearsal show that unlisted actions, made-up targets, stale cases and wrong codes are refused, and that one approved action can be undone. | A real incident on an owner's machine. No agent or model is included or accepted. |
+| [Agent connection](guardian-connection.md) ([#1698](https://github.com/bartytime4life/MEGALODON/pull/1698)) | A restricted SSH login and a standard test client on one machine. | A second computer and a real agent in the lab. NVIDIA NOCA has not been installed, connected or tested with MEGALODON. |
+| [Malware check](malware-check.md) ([#1695](https://github.com/bartytime4life/MEGALODON/pull/1695)) | Tests with a synthetic signature. | Current ClamAV signatures on your machine. Detection rates are unknown. No scheduled job starts it. |
+| Windows rule refresh, clock recovery and grouped alerts ([#1689](https://github.com/bartytime4life/MEGALODON/pull/1689), [#1691](https://github.com/bartytime4life/MEGALODON/pull/1691), [#1697](https://github.com/bartytime4life/MEGALODON/pull/1697)) | Offline and hosted Windows checks. #1691 reports one refresh on an installed copy. | A clean Windows 11 installation, plus display and keyboard review of the new timeline. |
+| Setup pin moved to 0.2.0 | Hosted Linux lifecycle and Windows synthetic runs passed on this tree. | The [Mac runs](release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin) were still queued on December 22. |
+
 ## December 21 source
 
 **Review basis** · [Main at 82c7c357](https://github.com/bartytime4life/MEGALODON/tree/82c7c3579faecbb430df25a0cf163880384da08a), with CI green on that commit · Stage 0 · UNBOUND / HOLD.
@@ -63,10 +77,11 @@ This is a source comparison. The [setup pin](#which-build-am-i-reading), a runni
 | Checkpoint | What it identifies | Where to look |
 | --- | --- | --- |
 | [56a24439](https://github.com/bartytime4life/MEGALODON/commit/56a244392e1e7a5230f5bb8d871adf6e7f2d933f) | The earlier 34-change review starting at December 15 source `753ec1ab` | [Dated change log](documentation-refresh-2026-12-17.md) |
-| [93441c30](https://github.com/bartytime4life/MEGALODON/commit/93441c30d456b3d01cc0b6ff88146e1c5201b3fa) | README setup target, version **0.1.0**. The 35-change comparison ends here. | [Setup evidence](release-notes-v0.2.0.md#evidence-behind-the-new-setup-pin) |
+| [93441c30](https://github.com/bartytime4life/MEGALODON/commit/93441c30d456b3d01cc0b6ff88146e1c5201b3fa) | The earlier README setup target, version **0.1.0**. The 35-change comparison ends here. | [Earlier setup evidence](release-notes-v0.2.0.md#evidence-behind-the-december-17-setup-pin) |
 | [7d805a38](https://github.com/bartytime4life/MEGALODON/commit/7d805a3827a27857938b75ee1845cede063ffa74) | **0.2.0** in [package source](../megalodon/__init__.py) following #1611. Includes the Mac shortcut and Finder update workflow. | [Mac launch options](source-evaluation-setup.md#macos-details) and [update choices](updating.md#macos-core-evaluation) |
 | [4f368b5e](https://github.com/bartytime4life/MEGALODON/commit/4f368b5e55eac02da049a1a2930e9e554f62beb7) | Latest `main` at the evening review (#1615). The December 17 visual edition and coverage reassessment use this commit. | [Evening change log](documentation-refresh-2026-12-17-evening.md) |
-| [82c7c357](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a) | `main` through December 21 (#1685). The workspace captures and project timeline use this commit. | [December 22 change log](documentation-refresh-2026-12-22.md) |
+| [82c7c357](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a) | `main` through December 21 (#1685). The workspace captures use this commit. | [December 22 change log](documentation-refresh-2026-12-22.md) |
+| [0a23b800](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716) | README setup target, version **0.2.0**: `main` through December 22 (#1698). The project timeline and guardian diagram use this commit. | [Setup evidence](release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin) and [part 2 change log](documentation-refresh-2026-12-22-part-2.md) |
 
 A checkout, a selected installation and a running process can all differ. Record the revision, selected release and full package digest before comparing results. Verify [release provenance](release-provenance.md) independently. Keep Stage 0, UNBOUND and HOLD separate from package versioning.
 
@@ -104,7 +119,7 @@ and [main at `56a24439`](https://github.com/bartytime4life/MEGALODON/tree/56a244
 If you followed the December 16 review below, the two later additions are
 the offline [three-review comparison](local-ai-first-value.md#compare-three-supplied-reviews-offline)
 and the [Ubuntu update center](updating.md#ubuntu-update-center).
-The setup blocks now select `93441c30`, the merge of #1603 ([0.2.0 release notes](release-notes-v0.2.0.md)). [Identify your copy](updating.md)
+At that review the setup blocks selected `93441c30`, the merge of #1603 ([0.2.0 release notes](release-notes-v0.2.0.md)). [Identify your copy](updating.md)
 before comparing it with a newer checkout.
 
 **Mac evaluation.** [PR #1603](https://github.com/bartytime4life/MEGALODON/pull/1603),

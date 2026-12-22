@@ -15,6 +15,8 @@ until you turn it on. Local AI in this release stays `UNBOUND`.
 megalodon guardian rehearse
 ```
 
+If your terminal says `megalodon: command not found`, [add the command first](../INSTALL.md#run-megalodon-commands-in-a-terminal).
+
 A scripted stand-in asks for things in a throwaway folder: a valid request, a
 made-up target, a path instead of a target number, an action that is not on
 the list, a command in an extra field, an old case, a repeat and a wrong

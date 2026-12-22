@@ -15,26 +15,30 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "c430a545d643f5200def2ae86b3c301e20ebe116"
-MANIFEST = "assets/docs/visual-provenance-20261222.json"
+MANIFEST = "assets/docs/visual-provenance-20261222-part-2.json"
 RENDERERS = (
     "tools/render_security_coverage.py", "tools/render_documentation_motion.py",
     "tools/render_field_guide.py", "tools/render_signal_path.py",
-    "tools/render_wiki_showcase.py", "tools/render_project_evolution.py",
+    "tools/render_wiki_showcase.py", "tools/render_project_evolution.py", "tools/render_guardian_request.py",
 )
 INPUTS = (
     "docs/cybersecurity-coverage.tsv", "docs/benchmarks/efficient-recording-comparison.json",
     "tools/render_current_visuals.py", "tools/capture_workspace.py", "docs/project-evolution.tsv", *RENDERERS,
 )
 # Interface captures from tools/capture_workspace.py, with their own source and date.
+# Retaken at UPDATE_SOURCE for comparison: the same layout, so these bytes stay.
 CAPTURE_SOURCE = "82c7c3579faecbb430df25a0cf163880384da08a"
 CAPTURES = {"workspace-hud-desktop", "workspace-hud-mobile", "workspace-findings",
             "workspace-reports", "workspace-intel"}
-REFRESHED = {"project-evolution", "project-evolution-mobile", *CAPTURES}
-# Redrawn on December 21. The same renderers still reproduce these exact bytes.
+# Added or redrawn in this edition, with their own source.
+UPDATE_SOURCE = "0a23b800bffc484f646acb30cefed652ba1e1716"
+REFRESHED = {"project-evolution", "project-evolution-mobile", "guardian-request", "guardian-request-mobile"}
+# Drawn on December 21, except the guardian pair. The same renderers still reproduce these exact bytes.
 DIAGRAMS = {
     "cybersecurity-coverage", "cybersecurity-coverage-mobile", "packet-review-workflow",
     "evidence-flow", "model-authority", "recovery-evidence", "signal-path",
     "evidence-architecture", "recording-result", "maintenance-lifecycle", "maintenance-lifecycle-mobile",
+    "guardian-request", "guardian-request-mobile",
 }
 
 
@@ -182,7 +186,7 @@ def build_manifest():
             assets[str(path.relative_to(ROOT))] = {
                 "kind": classify(path), "disposition": "refreshed" if path.stem in REFRESHED else "retained",
                 "bytes": path.stat().st_size, "sha256": digest(path), **image_metadata(path)}
-    return {"schema": "megalodon-public-visuals-v1", "source_basis": SOURCE, "rendered_on": "2026-12-22",
+    return {"schema": "megalodon-public-visuals-v1", "source_basis": SOURCE, "update_source": UPDATE_SOURCE, "rendered_on": "2026-12-22",
             "interface_captured_on": "2026-12-22", "interface_source": CAPTURE_SOURCE,
             "coverage_assessed_on": "2026-12-17", "coverage_assessed_source": "4f368b5e55eac02da049a1a2930e9e554f62beb7",
             "coverage_counts": dict(Counter(row["status"] for row in outcomes)),

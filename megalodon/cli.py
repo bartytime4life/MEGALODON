@@ -1394,7 +1394,7 @@ def build_parser() -> argparse.ArgumentParser:
         "database-reconciliation-status",
         help="list bounded run receipts that require operator reconciliation",
     )
-    reconciliation_status.add_argument("--config")
+    reconciliation_status.add_argument("--config", help="explicit TOML settings file; safe built-in defaults are used when omitted")
 
     reconcile = sub.add_parser(
         "database-reconcile",
@@ -1406,7 +1406,7 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         help="exact started_at value shown by database-reconciliation-status",
     )
-    reconcile.add_argument("--config")
+    reconcile.add_argument("--config", help="explicit TOML settings file; safe built-in defaults are used when omitted")
 
     dashboard = sub.add_parser("dashboard", aliases=["hud"], help="serve the local dashboard; hud also checks tool presence and supports first launch")
     dashboard.add_argument("--config", help="explicit TOML settings file; safe built-in defaults are used when omitted")
