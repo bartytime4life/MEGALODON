@@ -249,8 +249,9 @@ def summarize(identifier, items):
                 entities={kind: sorted(values)[:20] for kind, values in sorted(entities.items())})
 
 
-def incidents(*, hours=168, now=None, **paths):
-    """Incidents with activity in the last `hours`, worst and most recent first."""
+def incidents(*, hours=168, now=None, clock=None, **paths):
+    """Incidents with activity in the last `hours`, worst and most recent first. With `clock` (a function giving the
+    clock quality at a recorded time), each carries the worst quality among its events' times."""
     now = now or _now()
     cutoff = now - timedelta(hours=hours)
     grouped = {}
@@ -259,6 +260,10 @@ def incidents(*, hours=168, now=None, **paths):
             grouped.setdefault(event['incident'], []).append(event)
     rows = [summarize(i, items) for i, items in grouped.items()]
     rows = [r for r in rows if r['last'] and _parse(r['last']) >= cutoff]
+    if clock is not None:
+        from .clock_quality import worst
+        for row in rows:
+            row['clock_quality'] = worst(clock(e.get('at')) for e in grouped[row['incident']])
     rows.sort(key=lambda r: r['last'], reverse=True)
     rows.sort(key=lambda r: RANK.index(r['severity']))
     # With no observation log, ledger or pass state, the engine has never run here: no incidents is not the
@@ -326,10 +331,10 @@ def label_clock(result, log=None):
     if intervals is None:
         result['clock_quality'] = 'not recorded: run `megalodon clock check` on a schedule to label event times'
         return result
-    counts = {}
+    counts, label = {}, clock_quality.labeller(intervals)
     for event in result.get('events', ()):
         moment = _parse(event.get('at'))
-        quality = clock_quality.quality_at(moment.timestamp(), intervals) if moment else 'unknown'
+        quality = label(moment.timestamp()) if moment else 'unknown'
         event['clock_quality'] = quality
         counts[quality] = counts.get(quality, 0) + 1
     result['clock_quality'] = counts

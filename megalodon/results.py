@@ -356,7 +356,8 @@ def _read_seen(path):
 
 
 def seen(check, *, folder=None):
-    """What the watch saw since the last accept: the latest MAX_FINDINGS in full, every one counted; or None."""
+    """What the watch saw since the last accept: the latest MAX_FINDINGS in full, with when it saw each (`times`),
+    every one counted; or None."""
     log = _read_seen(seen_path(check, folder))
     if log is None:
         return None
@@ -372,7 +373,7 @@ def seen(check, *, folder=None):
     # In the order they were seen, not written: findings moved from an earlier version are older than what the
     # watch may have appended before the first check.
     entries.sort(key=lambda entry: str(entry.get('at') or ''))
-    findings, severities, total, last = [], {}, 0, None
+    findings, times, severities, total, last = [], [], {}, 0, None
     for entry in entries:
         finding = entry.get('finding')
         level = str((finding.get('severity') if isinstance(finding, dict) else entry.get('severity')) or '').upper()
@@ -381,9 +382,10 @@ def seen(check, *, folder=None):
         last = entry.get('at') or last
         if isinstance(finding, dict):
             findings.append(finding)
+            times.append(entry.get('at'))
     if not total:
         return None
-    return dict(findings=findings[-MAX_FINDINGS:], total=total, severities=severities, at=last,
+    return dict(findings=findings[-MAX_FINDINGS:], times=times[-MAX_FINDINGS:], total=total, severities=severities, at=last,
                 at_least=size >= MAX_SEEN_BYTES)
 
 

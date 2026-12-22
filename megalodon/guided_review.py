@@ -27,13 +27,14 @@ def items(report):
     found = []
     for check in report['checks']:
         for finding in check['findings']:
-            where = (f' — {finding["where"]}' if finding['where'] else '') + sr._times(finding)
+            where = (f' — {finding["where"]}' if finding['where'] else '') + sr._times(finding) + sr._recorded_note(finding)
             found.append(dict(severity=finding['severity'], heading=f'{check["title"]}: {finding["rule_id"]}{where}',
                               meaning=finding['meaning'], detail=finding['detail'], choices=finding['choices'],
                               record=dict(check=check['check'], rule_id=finding['rule_id'], where=finding['where'])))
     for incident in report['incidents']:
         found.append(dict(severity=incident['severity'],
-                          heading=f'Incident {incident["incident"]}: {", ".join(incident["rules"])}',
+                          heading=f'Incident {incident["incident"]}: {", ".join(incident["rules"])}'
+                                  + sr._clock_note(incident),
                           meaning=' '.join(filter(None, [
                               incident.get('meaning'),
                               f'Findings from {", ".join(incident["checks"])} that the response engine joined into one '
