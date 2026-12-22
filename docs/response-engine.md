@@ -402,16 +402,23 @@ Guards apply whatever the playbooks say:
 | new-backdoor-account | CRITICAL account changes in the persistence watch | Collect evidence, lock the account, notify |
 | new-persistence-entry | `PERSISTENCE_ADDED`: a service, timer, cron or at job, startup file, SSH key file, preload, sudoers, PAM, init or module file the baseline did not have | Collect evidence, disable the entry, notify |
 | trojaned-program-or-wiped-log | HIGH and CRITICAL program integrity (including an unpackaged program in a system folder, or a writable one), log and journal integrity, and canary findings | Collect evidence, notify |
+| infected-file | `CLAMAV_SIGNATURE`: [malware check](malware-check.md) with `--respond` confirmed that ClamAV recognizes the file | Quarantine the file, notify |
+| yara-rule-match | `YARA_RULE_MATCH`: one of your own YARA rules matched | Notify only: a rule can describe harmless files too |
 
 Findings no playbook matches, such as `DNS_BYPASS`, are not decided. Nor is `ACCOUNT_CREATED`, a new local account in the
 auth log: installing a package creates system accounts.
 
-## Where the local AI fits
+## Where an AI assistant fits
 
 The engine does not use the local model. Its inputs are shaped by
 attackers: domain names, file names, log lines and server names. A model
-reading them can be steered. When AI triage is added, it may only hold a
-decision or escalate it to you, never start an action.
+reading them can be steered.
+
+An outside assistant can ask for a response through
+[guardian requests](guardian.md). It sees fixed fields and numbered targets,
+never those values, and each request waits for your approval. Its playbook,
+`guardian-request`, is not in the default policy, and no finding ever matches
+it.
 
 ## Limits
 

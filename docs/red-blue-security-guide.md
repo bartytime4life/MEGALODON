@@ -100,7 +100,7 @@ only if a concrete AI component is proposed.
 | Supply-chain compromise | Pin and record model, provider, artifact, adapter, dataset, license, digest, provenance, and update policy. Review egress and secret handling before any dependency is added. |
 | Data/model poisoning or vector/embedding weaknesses | Define trusted sources, provenance, validation, quarantine, rollback, and re-evaluation after any training, fine-tuning, or retrieval change. MEGALODON has none of these pipelines today. |
 | Improper output handling or misinformation | Treat output as untrusted advisory text. Validate a closed schema, preserve uncertainty and citations, prevent raw HTML/code execution, and require human interpretation. Model output cannot create evidence. |
-| Excessive agency or tool misuse | Default to no tools and no write authority. Any future tool must be individually allowlisted, schema-bound, rate-limited, auditable, cancellable, and isolated. No model may apply a firewall change or initiate another active operation. |
+| Excessive agency or tool misuse | Default to no tools and no write authority. Any future tool must be individually allowlisted, schema-bound, rate-limited, auditable, cancellable, and isolated. No model may apply a firewall change or initiate another active operation. An assistant may [request](guardian.md) one listed, reversible response; the owner approves each exact request. |
 | System-prompt leakage | Store no secrets in prompts. Assume instructions can be disclosed and ensure disclosure cannot weaken authentication, authorization, privacy, or action gates. |
 | Unbounded consumption | Set input, token, output, time, concurrency, retry, storage, and cost limits; provide cancellation, degraded-state behavior, and load regressions. |
 

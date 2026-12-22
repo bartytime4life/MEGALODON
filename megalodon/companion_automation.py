@@ -152,14 +152,14 @@ _CLAMAV_STALE = ("ClamAV reported matches, but its report was rejected; the prio
 
 
 def _run_fixed(argv: list[str], limit: int, timeout: int,
-               cancel: Event | None = None) -> tuple[bytes, int]:
+               cancel: Event | None = None, stdin: int = subprocess.DEVNULL) -> tuple[bytes, int]:
     """Run a fixed argv without shell interpretation or unbounded output."""
     execution_boundary.require_effects_allowed()
     binary = shutil.which(argv[0])
     if binary is None:
         raise ValueError("companion tool unavailable")
     deadline = time.monotonic() + timeout
-    process = subprocess.Popen([binary, *argv[1:]], stdin=subprocess.DEVNULL,
+    process = subprocess.Popen([binary, *argv[1:]], stdin=stdin,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     output = bytearray()
     error_count = 0

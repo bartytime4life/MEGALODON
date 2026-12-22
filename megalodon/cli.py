@@ -950,6 +950,40 @@ def build_parser() -> argparse.ArgumentParser:
     for command in enforce_sub.choices.values():
         command.add_argument("--policy", type=Path, help="enforcement policy (default ~/.config/megalodon/enforce.toml)")
 
+    guardian = sub.add_parser(
+        "guardian", help="let an outside assistant ask for a response, one request at a time, each approved by you "
+                         "(off by default)")
+    guardian_sub = guardian.add_subparsers(dest="guardian_command", required=True)
+    for name, text in (
+            ("playbook", "print the response-policy playbook that requests need, to review and append"),
+            ("enable", "let an assistant ask; nothing is carried out without your approval (needs a terminal)"),
+            ("disable", "stop at once, and withdraw every request not yet carried out"),
+            ("status", "whether it is on, and the requests waiting for you"),
+            ("rehearse", "check the rules with a scripted stand-in in a throwaway folder; no model, no real files"),
+            ("incidents", "for the assistant: open incidents as fixed fields"),
+            ("request", "for the assistant: ask for one action, as one JSON object on standard input")):
+        guardian_sub.add_parser(name, help=text)
+    command = guardian_sub.add_parser("case", help="for the assistant: one incident as fixed fields and numbered "
+                                                   "targets")
+    command.add_argument("id", help="the incident, as `guardian incidents` names it")
+    for name, text in (("outcome", "for the assistant: what became of a request"),
+                       ("show", "the exact action and target of a request, and the command that approves it"),
+                       ("approve", "approve one exact request (needs a terminal)"),
+                       ("deny", "refuse a request; the same one is refused for a day")):
+        command = guardian_sub.add_parser(name, help=text)
+        command.add_argument("id", help="the request's ID (req-...)")
+        if name == "approve":
+            command.add_argument("--code", required=True, help="the code `guardian show` printed for this request")
+
+    malware = sub.add_parser(
+        "malware", help="check folders with ClamAV and your YARA rules, and name each confirmed match")
+    malware_sub = malware.add_subparsers(dest="malware_command", required=True)
+    command = malware_sub.add_parser("check", help="scan the named folders or files; changes none")
+    command.add_argument("paths", nargs="+", help="up to 8 folders or files")
+    command.add_argument("--respond", action="store_true",
+                         help="also hand the findings to the response engine, which decides under your policy; "
+                              "enforcement acts only when it is on")
+
     fleet = sub.add_parser(
         "fleet", help="collect every machine's heartbeats and alerts in one place, and show them together")
     fleet_sub = fleet.add_subparsers(dest="fleet_command", required=True)
@@ -3703,6 +3737,61 @@ def _enforce(args: argparse.Namespace) -> int:
     return 1 if args.enforce_command == "run" and failed else 0
 
 
+def _guardian(args: argparse.Namespace) -> int:
+    from . import enforcement, guardian, response_engine
+
+    choice = args.guardian_command
+    if choice == "playbook":
+        sys.stdout.write(guardian.PLAYBOOK_TOML)
+        return 0
+    assistant = choice in ("incidents", "case", "request", "outcome")
+    try:
+        if choice in ("enable", "approve") and not (sys.stdin.isatty() and sys.stdout.isatty()):
+            raise guardian.GuardianError(f"`guardian {choice}` is typed by the owner at a terminal, not by a script")
+        desk = guardian.Guardian()
+        if choice == "rehearse":
+            from .guardian_rehearsal import rehearse
+            result = rehearse()
+        elif choice == "request":
+            result = desk.request(sys.stdin.buffer.read(guardian.MAX_REQUEST_BYTES + 1))
+        elif choice == "approve":
+            result = desk.approve(args.id, args.code)
+        elif choice in ("case", "outcome", "show", "deny"):
+            result = getattr(desk, choice)(args.id)
+        else:
+            result = getattr(desk, choice)()
+    except guardian.Refused as exc:
+        result = dict(schema=guardian.REPLY_SCHEMA, status="refused", code=exc.code)
+    except (guardian.GuardianError, response_engine.ResponseError, enforcement.EnforcementError, OSError) as exc:
+        if assistant:            # the reason can name local files: the assistant gets a fixed code, the owner `status`
+            print(json.dumps(dict(schema=guardian.REPLY_SCHEMA, status="refused", code="UNAVAILABLE"), indent=2,
+                             sort_keys=True))
+            return 2
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 1 if result.get("status") == "refused" or result.get("passed") is False else 0
+
+
+def _malware(args: argparse.Namespace) -> int:
+    from . import malware_check
+
+    try:
+        result = malware_check.check(args.paths)
+    except (malware_check.MalwareCheckError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    if args.respond and result["findings"]:
+        from . import response_engine
+        from .respond_now import Responder
+        responder = Responder()
+        result["response"] = [responder.answer(signal.rule_id, [signal])
+                              for signal in response_engine.malware_signals(result)]
+    print(json.dumps(result, indent=2, sort_keys=True))
+    # Exit 2 when something was not looked at: an unfinished check is not a clean one.
+    return 1 if result["findings"] else 2 if result["gaps"] else 0
+
+
 def _recovery(args: argparse.Namespace) -> int:
     from . import backup_evidence, recovery_objectives
 
@@ -5218,7 +5307,7 @@ def _require_known_homes(args: argparse.Namespace) -> None:
 # refuse before running. The macOS and Windows core evaluations do not use them.
 LINUX_ONLY_COMMANDS = frozenset({
     "ancestry", "commands", "credentials", "ebpf", "egress", "enforce",
-    "exec-graph", "hardening", "listeners", "schedule",
+    "exec-graph", "guardian", "hardening", "listeners", "schedule",
 })
 
 
@@ -5348,6 +5437,10 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _assets(args)
     elif args.command == "enforce":
         code = _enforce(args)
+    elif args.command == "guardian":
+        code = _guardian(args)
+    elif args.command == "malware":
+        code = _malware(args)
     elif args.command == "vulns":
         code = _vulns(args)
     elif args.command == "doors":

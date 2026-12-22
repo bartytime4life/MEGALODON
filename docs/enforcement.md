@@ -82,6 +82,9 @@ A decision is carried out only when every check passes:
   addresses, system programs and folders, and `quarantine_roots`.
 * **Within the rate limit:** at most `max_actions_per_hour` actions an hour
   (5 by default). Evidence and notices do not count.
+* **Approved, for a guardian request:** a decision of the `guardian-request`
+  playbook also needs your approval of that exact
+  [request](guardian.md), still in force.
 * **Allowed in this process:** the process is not in Stage 0.
 
 Each action is carried out once, and recorded in
