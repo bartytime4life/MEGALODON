@@ -10,7 +10,7 @@ from tkinter import messagebox, ttk
 
 from .engine import Demo, INTERVAL, Live, Totals
 from .inspection import Inspector
-from .protection import Protection, RuleUpdate
+from .protection import Protection, RuleUpdate, alert_title, listener_context, recurrence
 
 BG, PANEL, ROW, LINE = "#09131e", "#10202e", "#142837", "#264052"
 TEXT, SOFT, DIM = "#eff7fa", "#adc3d2", "#86a3b6"
@@ -30,7 +30,7 @@ COLUMNS = {
                ("Bytes", 110), ("Flags", 90)),
 }
 HINTS = {
-    "Protection": "ET Open rules and threat intelligence  /  Local alerts  /  Defender blocks in the last 24 hours",
+    "Protection": "Boot alerts grouped by SID (last 20)  /  Double-click for timeline  /  Defender blocks in the last 24 hours",
     "Connections": "All adapters  /  TCP sockets, including local and closing connections. A snapshot cannot establish direction.",
     "Listeners": "Local TCP binds  /  A listening socket does not establish that another device can reach it.",
     "UDP": "Local UDP bindings  /  Windows lists the local endpoint and owner here. Remote peers are unknown.",
@@ -530,7 +530,7 @@ class Monitor:
             tags = ["odd"] if i % 2 else []
             if row[1] in ("CRITICAL", "HIGH"):
                 tags.append("high")
-            elif row[1] == "MEDIUM":
+            elif row[1] == "MEDIUM" or (self.tab == "Protection" and row[2] == "Boot Suricata"):
                 tags.append("alert")
             if i < len(old):
                 if old[i] in selection and tuple(map(str, row)) != tuple(self.table.set(old[i]).values()):
@@ -543,9 +543,66 @@ class Monitor:
     def inspect(self, _event):
         selected = self.table.selection()
         if selected:
+            if self.tab == "Protection":
+                row = tuple(self.table.set(selected[0], str(i)) for i in range(len(COLUMNS[self.tab])))
+                group = self.defender.alert_details.get(row)
+                if group:
+                    self.alert_window(*group)
+                    return
             detail = "\n".join(f"{name}    {self.table.set(selected[0], str(i))}"
                                for i, (name, _) in enumerate(COLUMNS[self.tab]))
             messagebox.showinfo(self.tab, detail, parent=self.win)
+
+    def alert_window(self, sid, events):
+        first, last = events[0][0], events[-1][0]
+        span = last - first
+        win = tk.Toplevel(self.win, bg=BG)
+        win.title(alert_title(sid))
+        win.transient(self.win)
+        win.bind("<Escape>", lambda _: win.destroy())
+        body = tk.Frame(win, bg=BG, padx=self.px(20), pady=self.px(16))
+        body.pack(fill="both", expand=True)
+        label(body, "BOOT SURICATA    /    RETAINED ALERTS", 9, SEA, "bold").pack(fill="x")
+        label(body, alert_title(sid), 16, TEXT, "bold").pack(fill="x")
+        summary = f"{len(events)} retained (20 max)   ·   Span {span // 60}m {span % 60}s"
+        if len(events) > 1:
+            summary += f"   ·   Mean gap {span / (len(events) - 1):.1f} s"
+        label(body, summary, 10, GOLD).pack(fill="x", pady=6)
+        counts = recurrence(events)
+        chart = tk.Canvas(body, bg=PANEL, width=self.px(510), height=self.px(110), highlightthickness=0)
+        chart.pack(fill="x")
+
+        def draw_counts(event):
+            chart.delete("all")
+            step = event.width / len(counts)
+            base = event.height - self.px(8)
+            for i, count in enumerate(counts):
+                x = (i + .5) * step
+                top = base - (base - self.px(24)) * count / max(counts)
+                width = min(step * .34, self.px(30))
+                chart.create_rectangle(x - width, top, x + width, base, fill=SEA, outline="")
+                chart.create_text(x, top - self.px(11), text=str(count), fill=TEXT)
+
+        chart.bind("<Configure>", draw_counts)
+        caption = "10 equal intervals, oldest to newest" if span else "One recorded second"
+        label(body, caption + "   ·   Counts reflect retained alerts only", 9, SOFT).pack(fill="x")
+        if sid == 2001219:
+            label(body, listener_context(self.model.snap) + " · latest sample", 11, BLUE,
+                  "bold").pack(fill="x", pady=(10, 0))
+            label(body, "Review Listeners for TCP 22. This sample cannot establish past exposure.",
+                  10, SOFT).pack(fill="x")
+        label(body, "A shared signature cannot identify a sender, login or block decision.",
+              10, SOFT).pack(fill="x", pady=6)
+        log = tk.Text(body, height=min(6, len(events)), width=54, bg=PANEL, fg=TEXT,
+                      font=("Consolas", 10), relief="flat", wrap="none")
+        for stamp, level in reversed(events):
+            when = datetime.fromtimestamp(stamp).astimezone().strftime("%Y-%m-%d %H:%M:%S %z")
+            log.insert("end", f"{when}    Severity {level}\n")
+        log.config(state="disabled")
+        scroll = ttk.Scrollbar(body, command=log.yview)
+        log.config(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        log.pack(fill="both", expand=True)
 
 
 def run(live, inspect=False):

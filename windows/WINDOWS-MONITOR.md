@@ -55,7 +55,28 @@ aggregate endpoint counts.
 
 Choose **Protection** for the boot monitor heartbeat, packet count, alert
 summaries, recent applied firewall rules, Defender block events and rule
-update status. Choose **Inspect packets** to start a separate explicit,
+update status.
+
+### Review recurring boot alerts
+
+In **Live → Protection**, a row marked **×N** groups the same signature ID
+among the latest 20 boot alerts. The time is the newest retained match.
+Double-click or press Enter to open a snapshot of the group. Read the chart
+from oldest to newest. Each bar counts matches in one tenth of the displayed
+span. Matches within one recorded second share one bar. Scroll for individual
+local times, UTC offsets and severities. A full window can omit earlier matches.
+The average gap measures time between alert records, not network attempts.
+
+For [SID 2001219](https://forum.suricata.io/t/question-about-ssh-scan-rule/2981),
+the detail view also shows whether the latest local TCP snapshot includes a
+port 22 listener. Missing TCP data leaves the result incomplete unless a listener
+was observed. The sample cannot establish who sent the traffic, earlier exposure,
+a successful login or why a firewall rule was applied. Compare the separate rule
+rows for recorded actions. Grouping adds no storage, probes or enforcement.
+
+### Optional inspection
+
+Choose **Inspect packets** to start a separate explicit,
 non-promiscuous inspection of the selected adapter. Inspection can examine
 visible packet and protocol data. TLS and other encrypted contents remain
 encrypted, short connections may be missed, and a snapshot does not establish

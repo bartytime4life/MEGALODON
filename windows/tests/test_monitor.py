@@ -1,5 +1,6 @@
 """Run with MEGALODON's Python and -I -B. Native and GUI tests are opt-in."""
 from pathlib import Path
+import json
 import os
 import shutil
 import socket
@@ -41,6 +42,79 @@ class Simulated:
         snap = fixture(self.calls)
         self.calls += 1
         return snap
+
+
+class BootAlertTests(unittest.TestCase):
+    def test_repeated_signature_and_stale_refresh(self):
+        from megalodon_windows import protection
+        monitor = protection.Protection()
+        now = 1800000000
+        alerts = [dict(sid=2001219, severity=2, time=now - i * 160) for i in range(20)]
+        state = dict(timestamp=now, state="Monitoring", packets=100, alerts=55,
+                     active=0, policy="Review", last=[], recent_alerts=alerts)
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(protection, "read_update", return_value=None), \
+                mock.patch.object(protection, "BOOT_STATUS", Path(folder) / "status.json"), \
+                mock.patch.object(protection.time, "time", return_value=now):
+            protection.BOOT_STATUS.write_text(json.dumps(state), encoding="utf-8")
+            monitor.read_boot()
+            self.assertEqual(len(monitor.alert_details), 1)
+            row, (sid, events) = next(iter(monitor.alert_details.items()))
+            self.assertIn(row, monitor.boot_rows)
+            self.assertIn("Potential SSH scan", row[3])
+            self.assertEqual(sid, 2001219)
+            self.assertEqual(events[-1][0] - events[0][0], 3040)
+            self.assertEqual(protection.recurrence(events), (2,) * 10)
+            self.assertIn("55 alerts", monitor.boot_rows[0][3])
+            state["timestamp"] -= 45
+            protection.BOOT_STATUS.write_text(json.dumps(state), encoding="utf-8")
+            monitor.read_boot()
+            self.assertFalse(monitor.alert_details)
+            self.assertNotIn(row, monitor.boot_rows)
+
+    def test_window_validation_and_unknown_signatures(self):
+        from megalodon_windows.protection import alert_title, recent_groups, recurrence
+        item = dict(sid=7, severity=3, time=100)
+        groups = recent_groups([item, dict(item, severity=1), dict(item, sid=8)], 100)
+        self.assertEqual(groups[7], ((100, 1), (100, 3)))
+        self.assertEqual(recurrence(groups[7]), (2,))
+        self.assertEqual(recurrence(groups[8]), (1,))
+        self.assertEqual(alert_title(7), "SID 7")
+        for bad in (None, {}, [None], [item] * 21, [dict(item, time=101)],
+                    [dict(item, sid=True)], [dict(item, severity=-1)], [dict(item, sid="7")]):
+            with self.assertRaises(ValueError):
+                recent_groups(bad, 100)
+
+    def test_current_listener_is_separate_from_alerts(self):
+        from megalodon_windows.protection import listener_context
+        self.assertIn("unavailable", listener_context(None))
+        self.assertIn("incomplete", listener_context(fixture(gaps=("TCPv6",))))
+        self.assertIn("no listener", listener_context(fixture(count=1)))
+        snapshot = fixture()
+        snapshot.endpoints.append(Endpoint("TCPv4", "127.0.0.1", 22, "", 0, "Listening", 50))
+        self.assertEqual(listener_context(snapshot), "TCP 22 · listener observed")
+
+    def test_alert_detail_window(self):
+        from megalodon_windows import ui
+        monitor = mock.Mock()
+        monitor.px = int
+        monitor.model.snap = fixture()
+        events = ((1800000000, 2), (1800003025, 3))
+        row = ("10:00:00", "×2", "Boot Suricata", "SID 2001219 · sev mixed", "—", "—")
+        monitor.tab = "Protection"
+        monitor.table.selection.return_value = ("chosen",)
+        monitor.table.set.side_effect = lambda item, column: row[int(column)]
+        monitor.defender.alert_details = {row: (2001219, events)}
+        ui.Monitor.inspect(monitor, None)
+        monitor.alert_window.assert_called_once_with(2001219, events)
+        with mock.patch.object(ui, "tk") as widgets, mock.patch.object(ui, "ttk"):
+            ui.Monitor.alert_window(monitor, 2001219, events)
+            chart = widgets.Canvas.return_value
+            chart.bind.call_args.args[1](mock.Mock(width=510, height=110))
+            self.assertEqual(chart.create_rectangle.call_count, 10)
+            self.assertEqual(widgets.Text.return_value.insert.call_count, 2)
+            self.assertIn("50m 25s", str(widgets.Label.call_args_list))
+            self.assertIn("no listener observed", str(widgets.Label.call_args_list))
 
 
 class EngineTests(unittest.TestCase):
