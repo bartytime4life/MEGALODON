@@ -571,6 +571,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
     ai_receipt_path: Path | None = None
     ai_operator_token: str | None = None
     ai_blocking: BlockingSettings = BlockingSettings()
+    ai_internal_networks: tuple[str, ...] = ()
     offline_locations: OfflineLocations | None = None
     companion_automation: CompanionAutomation | None = None
     host_telemetry: HostTelemetry | None = None
@@ -1726,7 +1727,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             with operator_request(request_id=self._ai_request_id()), (ManagedReceipts(self.evidence) if self.evidence is not None and self.evidence.enabled else ReceiptStore(self.ai_receipt_path)) as receipts:
                 answer = ask(body["question"], Broker(
                     self.store, receipts, self.support_config.settings.ai if self.support_config is not None else self.ai_settings, self.ai_blocking,
-                    knowledge=self.knowledge,intelligence=self.intelligence))
+                    knowledge=self.knowledge,intelligence=self.intelligence,
+                    internal_networks=self.ai_internal_networks))
             self._send_json(answer)
         except (ValueError, OSError, RuntimeError) as exc:
             self._send_json({"schema": "megalodon-ai-answer-v1", "state": "failed",
@@ -2298,6 +2300,7 @@ def serve(
     ai_settings: AISettings | None = None,
     ai_receipt_path: Path | None = None,
     ai_blocking: BlockingSettings | None = None,
+    ai_internal_networks: tuple[str, ...] = (),
     offline_locations: OfflineLocations | None = None,
     http_password_verifier: PasswordVerifier | None = None,
     require_sign_in: bool = False,
@@ -2384,6 +2387,7 @@ def serve(
             "ai_receipt_path": ai_receipt_path,
             "ai_operator_token": ai_operator_token,
             "ai_blocking": ai_blocking or BlockingSettings(),
+            "ai_internal_networks": tuple(ai_internal_networks),
             "offline_locations": offline_locations,
             "companion_automation": companion_automation,
             "host_telemetry": host_telemetry,

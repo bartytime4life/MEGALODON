@@ -1791,12 +1791,38 @@ def _protected_addresses(root='/'):
     return found
 
 
+OWNER_SETTINGS = '~/.config/megalodon/settings.toml'
+
+
+def owner_networks(path=OWNER_SETTINGS):
+    """The owner's own networks outside private space ([threat_detection] internal_networks).
+
+    () with no settings file; None when the file is there but cannot be read or validated: the guards then refuse
+    every block rather than guess which addresses are the owner's own.
+    """
+    path = Path(path).expanduser()
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return ()
+    except OSError:
+        return None
+    from .config import load_settings
+    from .threat_detector import internal_networks
+    try:
+        return internal_networks(load_settings(path).threat.internal_networks)
+    except (ValueError, OSError):
+        return None
+
+
 class Guards:
-    def __init__(self, policy, state, now, *, root='/', protected=None):
+    def __init__(self, policy, state, now, *, root='/', protected=None, internal=()):
         self.policy, self.state, self.now = policy, state, now
         self.root = root                # the machine's files: a persistence target is looked up there
         self.protected = set(protected if protected is not None else _protected_addresses(root))
         self.networks = [ipaddress.ip_network(n) for n in policy.never_touch_addresses]
+        # The owner's own networks numbered outside private space; None: they could not be read.
+        self.internal = None if internal is None else tuple(ipaddress.ip_network(n) for n in internal)
         self.me = {'root', _account_name()}
         day, ahead = now - timedelta(days=1), now + timedelta(days=1)
         # An action counted more than a day ahead was counted by a clock since set back: it would hold the limit
@@ -1817,6 +1843,10 @@ class Guards:
             target = str(address) if inside else target
             if not address.is_global:
                 return 'not a public address: local attackers need switch-level controls'
+            if self.internal is None:
+                return 'your own networks (internal_networks) could not be read from settings.toml'
+            if any(address in network for network in self.internal):
+                return 'one of your own networks (internal_networks): local attackers need switch-level controls'
             if target in self.protected:
                 return 'this machine\'s gateway, DNS server or own address'
             if any(address in network for network in self.networks):
@@ -2198,7 +2228,7 @@ def _summary(decisions, signals, gaps, policy, extra=None):
 
 
 def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT_STATE, now=None, root='/',
-        signals=None, protected=None):
+        signals=None, protected=None, internal=None):
     """One shadow pass over every source (or the given signals)."""
     fixed_time = now is not None
     now = now or _now()
@@ -2233,7 +2263,9 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
                 state.pop('logins_seen', None)
         observed = []
         decisions = decide(policy, state, signals, now,
-                           guards=Guards(policy, state, now, root=root, protected=protected), observations=observed,
+                           guards=Guards(policy, state, now, root=root, protected=protected,
+                                         internal=owner_networks() if internal is None else internal),
+                           observations=observed,
                            incomplete_sources=incomplete_sources)
         # A pass that wrote its lines is never taken back: enforcement may already have read and carried out a decision,
         # and it follows the ledger by its size. So the state, with what the pass decided, is saved first together
