@@ -18,8 +18,8 @@ ASSETS = ROOT / 'assets/docs'
 FONTS = Path('/usr/share/fonts/truetype/dejavu')
 
 # Source revision counted by the ledger, independent of the rendering host.
-REVIEW = '17 DEC 2026  /  4f368b5e'
-FIRST, LAST = date(2026, 9, 6), date(2026, 12, 17)
+REVIEW = '21 DEC 2026  /  82c7c357'
+FIRST, LAST = date(2026, 9, 6), date(2026, 12, 21)
 PAPER, RULE = '#031321', '#39607a'
 INK, SECONDARY = '#F0F8FF', '#C6DFEA'
 BRAND, BAR, PARTIAL = '#5BF5DC', '#49cdd5', '#FFCB80'
@@ -72,7 +72,7 @@ def evolution(data):
     weeks, milestones, sizes = data['week'], data['milestone'], data['size']
     total = sum(row['value'] for row in weeks)
     days = (LAST - FIRST).days + 1
-    image = Image.new('RGB', (1200, 1010), PAPER)
+    image = Image.new('RGB', (1200, 1040), PAPER)
     draw = ImageDraw.Draw(image)
     header(draw, 1200, 'Development history',
            f'{total:,} commits on main in {days} days, {short(FIRST)} to {short(LAST)} 2026')
@@ -135,7 +135,7 @@ def evolution(data):
         draw.text((x + 13, y), str(number), font=font(15, bold=True), fill=MARKER_INK, anchor='mm')
         draw.text((x + 38, y), short(row['date']), font=font(19, bold=True), fill=INK, anchor='lm')
         draw.text((x + 126, y), row['label'], font=font(18), fill=INK, anchor='lm')
-    draw.text((44, 980), 'A marker is the day a guide for that area first reached main. Counts are first-parent commits.',
+    draw.text((44, 1008), 'A marker is the day a guide for that area first reached main. Counts are first-parent commits.',
               font=font(19), fill=SECONDARY)
     return image
 
@@ -181,7 +181,7 @@ def verify_git(data):
     """Recount first-parent commits by author date in Central time."""
     stamps = subprocess.run(
         ('git', '-C', str(ROOT), 'log', '--first-parent', '--format=%ad', '--date=format-local:%Y-%m-%d',
-         '4f368b5e55eac02da049a1a2930e9e554f62beb7'),
+         '82c7c3579faecbb430df25a0cf163880384da08a'),
         check=True, capture_output=True, text=True, env={**os.environ, 'TZ': 'America/Chicago'}).stdout.split()
     days = [date.fromisoformat(stamp) for stamp in stamps]
     weeks = Counter(day - timedelta(days=day.weekday()) for day in days)
