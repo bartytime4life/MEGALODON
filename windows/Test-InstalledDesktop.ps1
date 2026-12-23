@@ -23,6 +23,10 @@ function Read-MonitorSummary($Path) {
         }
         if ($s.recent_alerts -isnot [array] -or $s.recent_alerts.Count -gt 20) { throw 'Invalid history' }
         $summary.retained = $s.recent_alerts.Count
+        if ($s.generation -isnot [string] -or $s.generation -cnotmatch '^[0-9a-f]{32}$') {
+            throw 'Invalid generation'
+        }
+        $summary.generation = $s.generation
         return [pscustomobject]$summary
     } catch [System.UnauthorizedAccessException] { return 'Denied' }
       catch [System.Management.Automation.ItemNotFoundException] { return 'Absent' }
@@ -30,16 +34,23 @@ function Read-MonitorSummary($Path) {
 }
 
 function Compare-MonitorSummary($First, $Second, $Now) {
-    $expect = 'Two increasing timestamps less than 45 seconds old'
+    $expect = 'Two increasing timestamps less than 45 seconds old in one generation'
     $state = 'Pass'
-    if ($First -is [string] -or $Second -is [string]) { $state='Blocked' }
-    elseif ($First.timestamp -le ($Now-45) -or $Second.timestamp -gt $Now -or
-            $Second.timestamp -le $First.timestamp) { $state='Review' }
-    New-CheckResult 'Monitor samples' $state $expect @($First,$Second)
+    $reason = 'Comparable'
+    if ($First -is [string] -or $Second -is [string]) { $state='Blocked'; $reason='Unavailable' }
+    elseif ($First.generation -cne $Second.generation) { $state='Review'; $reason='Generation changed' }
+    elseif ($First.timestamp -le ($Now-45) -or $Second.timestamp -gt $Now) { $state='Review'; $reason='Stale or future timestamp' }
+    elseif ($Second.timestamp -le $First.timestamp) { $state='Review'; $reason='Timestamp did not advance' }
+    $samples = foreach ($reading in $First,$Second) {
+        if ($reading -is [string]) { $reading }
+        else { $reading | Select-Object timestamp,packets,alerts,blocks,dropped,retained }
+    }
+    New-CheckResult 'Monitor samples' $state $expect @($samples)
     foreach ($key in 'packets','alerts','blocks','dropped') {
         $label = @{packets='Packets';alerts='Alerts';blocks='Rule additions';dropped='Kernel drops'}[$key]
         if ($state -ne 'Pass' -or $null -eq $First.$key -or $null -eq $Second.$key) {
-            New-CheckResult $label 'Blocked' 'Comparable counts' 'Unavailable, stale or unordered'
+            $why = if ($state -eq 'Pass') { 'Counter unavailable' } else { $reason }
+            New-CheckResult $label 'Blocked' 'Comparable counts' $why
         } elseif ($Second.$key -lt $First.$key) {
             New-CheckResult $label 'Review' 'Nondecreasing counter' 'Possible counter reset'
         } else {
@@ -121,7 +132,8 @@ $root = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'MEGALO
 $rows = @(Get-DesktopChecks $root ([Environment]::GetFolderPath('Programs')) $RunningRevision)
 $statusFile = Join-Path $env:ProgramFiles 'MEGALODON Boot Monitor\status.json'
 $first = Read-MonitorSummary $statusFile
-Start-Sleep -Seconds 5
+# Boot-Monitor normally publishes every ten seconds.
+Start-Sleep -Seconds 12
 $second = Read-MonitorSummary $statusFile
 $rows += Compare-MonitorSummary $first $second ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
 foreach ($item in 'UI actions','Recovery drill') {

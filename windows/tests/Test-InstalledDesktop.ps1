@@ -11,7 +11,7 @@ function Test-Denial {
     if ((Read-MonitorSummary $file) -ne 'Denied') { throw 'Denied' }
 }
 Test-Denial
-Set-Content -LiteralPath $file -Value '{"timestamp":100,"packets":100,"alerts":30,"blocks":0,"dropped":0,"recent_alerts":[{"private":"omit"}]}'
+Set-Content -LiteralPath $file -Value '{"timestamp":100,"packets":100,"alerts":30,"blocks":0,"dropped":0,"recent_alerts":[{"private":"omit"}],"generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
 $a = Read-MonitorSummary $file
 $b = Read-MonitorSummary $file
 $b.timestamp=105
@@ -22,6 +22,11 @@ $rows = @(Compare-MonitorSummary $a $b 106)
 if (($rows.status -join ',') -ne 'Pass,Review,Pass,Pass,Review' -or $rows[2].observed -ne 1) { throw 'Deltas' }
 if ((Compare-MonitorSummary $a $b 151)[0].status -ne 'Review') { throw 'Stale' }
 if ((Compare-MonitorSummary 'Denied' $b 106)[1].status -ne 'Blocked') { throw 'Unknown' }
+if ((Compare-MonitorSummary $a $a 106)[1].observed -ne 'Timestamp did not advance') { throw 'Repeated time' }
+$b.generation = 'b' * 32
+$changed = @(Compare-MonitorSummary $a $b 106)
+if (($changed.status -join ',') -ne 'Review,Blocked,Blocked,Blocked,Blocked') { throw 'Mixed generation' }
+if (($changed | ConvertTo-Json -Depth 6) -match 'aaaaaaaa|bbbbbbbb') { throw 'Generation leaked' }
 $rows += Get-DesktopChecks $folder $folder ''
 if ($rows[-1].status -ne 'Blocked') { throw 'Unobserved build' }
 $venv = Join-Path $folder ('windows-core.' + ('a' * 32) + '\.venv')
