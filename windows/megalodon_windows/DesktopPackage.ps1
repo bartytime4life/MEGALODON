@@ -14,7 +14,7 @@ function Install-DesktopPackage([string]$root, [string]$python, [string]$repo, [
     Copy-Item -LiteralPath (Join-Path $repo 'windows\megalodon_windows') -Destination $package -Recurse
     & $runtime -I -m pip check | Out-Host
     if ($LASTEXITCODE) { throw 'Dependency verification failed.' }
-    & $runtime -I -B -c 'from megalodon_windows.ui import Monitor; from megalodon_windows.engine import Demo; assert Demo().events and Demo().findings' | Out-Host
+    & $runtime -I -B -c 'from megalodon_windows.ui import Monitor; from megalodon_windows.engine import Demo; import megalodon_windows.window, megalodon_windows.server as web; assert web.page() and web.script() and web.styles() and Demo().events and Demo().findings' | Out-Host
     if ($LASTEXITCODE) { throw 'Synthetic monitor smoke check failed.' }
     $receipt = Join-Path $package 'desktop-revision.txt'
     if (Test-Path -LiteralPath $receipt) { throw 'Unexpected source receipt.' }

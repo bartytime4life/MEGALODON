@@ -329,9 +329,10 @@ from megalodon_windows.engine import Demo
 from megalodon_windows.__main__ import main
 
 calls = []
-ui = ModuleType("megalodon_windows.ui")
-ui.run = lambda live, inspect: calls.append((live, inspect))
-sys.modules[ui.__name__] = ui
+window = ModuleType("megalodon_windows.window")
+window.WindowUnavailable = RuntimeError
+window.run = lambda live, inspect: calls.append((live, inspect))
+sys.modules[window.__name__] = window
 demo = Demo()
 if main() != 0 or calls != [(False, False)]:
     raise RuntimeError("Unexpected desktop launch mode")

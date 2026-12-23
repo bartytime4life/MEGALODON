@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#060d18">
+  <title>MEGALODON</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#w-rooms">Skip to content</a>
+<main class="shell w-shell">
+  <header class="topbar">
+    <div class="brand" aria-label="MEGALODON"><div class="mark" aria-hidden="true">M</div>
+      <div><p class="brand-name">MEGALODON</p></div></div>
+    <button type="button" class="hz-apps" id="w-apps-toggle" aria-expanded="false" aria-controls="app-rail">Apps</button>
+    <nav class="app-rail" id="app-rail" aria-label="Apps on this PC"><ul class="app-rail-items" id="w-rail"></ul></nav>
+    <div class="connection-state">
+      <div class="connection" id="w-link" role="status">Connecting</div>
+      <span class="capture-summary"><span id="w-clock">Waiting for Windows</span></span>
+    </div>
+  </header>
+  <nav class="section-nav" role="tablist" aria-label="Workspace"></nav>
+  <div class="room-chrome w-strip">
+    <div class="w-modes" role="group" aria-label="Data shown">
+      <button type="button" data-act="live" aria-pressed="false">Live</button>
+      <button type="button" data-act="demo" aria-pressed="false">Demo</button>
+    </div>
+    <button type="button" class="w-btn" id="w-pause">Pause</button>
+    <p class="w-notice" id="w-notice" role="status"></p>
+    <span class="w-inspect"><span id="w-inspect-text">Inspection off</span>
+      <button type="button" class="w-btn" id="w-inspect">Inspect packets</button></span>
+  </div>
+  <div class="workspace-scroll" id="w-rooms" tabindex="-1">
+    <section class="workspace-view" id="room-hud" role="tabpanel" aria-labelledby="tab-hud">
+      <div class="task-band"><div><strong>What needs attention?</strong>
+        <details><summary>What this can’t tell you</summary><p>Windows is read every two seconds, so very short connections can be missed. Nothing listed here is proof of an attack, and an empty list is not proof that this PC is clean.</p></details></div>
+        <nav aria-label="What needs attention?" id="w-band"></nav></div>
+      <!--HORIZON-->
+      <section class="w-pulse" aria-labelledby="w-pulse-title">
+        <div class="w-pulse-side">
+          <h3 id="w-pulse-title">Network speed</h3>
+          <div class="w-rates"><div><span class="w-key w-rx">Receive</span><b id="w-rx">—</b></div>
+            <div><span class="w-key w-tx">Send</span><b id="w-tx">—</b></div></div>
+          <label for="w-adapter">Adapter<select id="w-adapter"></select></label>
+        </div>
+        <div class="w-pulse-chart"><canvas id="w-chart" role="img" aria-label="Receive and send speed"></canvas>
+          <p class="w-empty" id="w-chart-empty">Waiting for two readings in a row</p>
+          <div class="w-axis"><span id="w-axis-from">2 minutes ago</span><span id="w-axis-read"></span><span id="w-axis-to">Now</span></div></div>
+      </section>
+      <div class="w-tiles" id="w-tiles"></div>
+      <div class="w-two">
+        <section class="w-card" aria-labelledby="w-top-title"><header><h3 id="w-top-title">Apps online now</h3><a href="#evidence/connections">All connections</a></header><div id="w-top"></div></section>
+        <section class="w-card" aria-labelledby="w-latest-title"><header><h3 id="w-latest-title">Latest to review</h3><a href="#findings">All findings</a></header><div id="w-latest"></div></section>
+      </div>
+    </section>
+
+    <section class="workspace-view" id="room-findings" role="tabpanel" aria-labelledby="tab-findings" hidden>
+      <div class="w-find">
+        <section class="w-card w-feed" aria-labelledby="w-feed-title"><header><h2 id="w-feed-title">Observation feed</h2><span id="w-feed-count"></span></header>
+          <label for="w-find-search">Search<input id="w-find-search" type="search" autocomplete="off" spellcheck="false" placeholder="App, rule or address"></label>
+          <label for="w-find-filter">Show<select id="w-find-filter"><option value="all">Everything</option><option value="review">Worth a look</option><option value="alert">Alerts and blocks</option><option value="change">App and listener changes</option></select></label>
+          <div id="w-feed-list"></div></section>
+        <section class="w-card w-pick" id="w-pick" aria-live="polite"></section>
+        <aside class="w-card w-plain" id="w-plain" aria-label="In plain words"></aside>
+      </div>
+    </section>
+
+    <section class="workspace-view" id="room-sensors" role="tabpanel" aria-labelledby="tab-sensors" hidden>
+      <div class="w-head"><h2>What is watching this PC?</h2><p>Each source says what it last saw. Installed is not the same as working, so check the time.</p></div>
+      <div class="w-cards" id="w-sensors"></div>
+      <section class="w-card w-gap" aria-labelledby="w-log-title"><header><h3 id="w-log-title">Protection log</h3><span id="w-log-count"></span></header>
+        <div class="w-scroll" tabindex="0" role="region" aria-label="Protection log"><table class="w-table"><thead><tr><th>Time</th><th>Action</th><th>Source</th><th>Policy or signature</th><th>Source IP</th><th>Destination IP</th></tr></thead><tbody id="w-log"></tbody></table></div></section>
+    </section>
+
+    <section class="workspace-view" id="room-setup" role="tabpanel" aria-labelledby="tab-setup" hidden>
+      <div class="w-head"><h2>Set up this PC</h2><p>Everything here is optional. MEGALODON asks before it changes anything.</p></div>
+      <div class="w-cards" id="w-setup"></div>
+      <div class="w-head w-gap"><h3>Apps</h3><p id="w-apps-note"></p></div>
+      <div class="w-apps" id="w-apps"></div>
+      <div class="w-head w-gap"><h3>Windows tools</h3><p>One click to the parts of Windows that go with this window.</p></div>
+      <div class="w-apps" id="w-tools"></div>
+    </section>
+
+    <section class="workspace-view" id="room-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
+      <div class="w-head"><h2>What can I keep or share?</h2><p>A report is a copy of what this window shows at that moment. It stays in this window until you save or print it.</p>
+        <div class="w-actions"><button type="button" class="w-btn w-main" id="w-report-make">Make report now</button>
+          <button type="button" class="w-btn" id="w-report-print" disabled>Print or save PDF</button>
+          <button type="button" class="w-btn" id="w-report-json" disabled>Save data (JSON)</button></div></div>
+      <article class="w-card w-report" id="w-report"><p class="w-empty">No report yet.</p></article>
+    </section>
+
+    <section class="workspace-view" id="room-evidence" role="tabpanel" aria-labelledby="tab-evidence" hidden>
+      <div class="w-bar"><div class="w-modes" role="group" aria-label="Records" id="w-ev-tabs"></div>
+        <label class="w-grow" for="w-ev-search"><span class="sr-only">Filter</span><input id="w-ev-search" type="search" autocomplete="off" spellcheck="false" placeholder="Filter by app, address, port or state  (Ctrl+F)"></label>
+        <label class="w-check" id="w-save-box"><input type="checkbox" id="w-save">Save counts on this PC</label>
+        <button type="button" class="w-btn" id="w-csv">Save as CSV</button></div>
+      <p class="w-hint" id="w-ev-hint"></p>
+      <div class="w-card w-flush"><div class="w-scroll w-tall" tabindex="0" role="region" aria-label="Records"><table class="w-table"><thead><tr id="w-ev-head"></tr></thead><tbody id="w-ev-rows"></tbody></table></div></div>
+      <p class="w-hint" id="w-ev-count" role="status"></p>
+    </section>
+
+    <section class="workspace-view" id="room-intel" role="tabpanel" aria-labelledby="tab-intel" hidden>
+      <div class="w-head"><h2>Look up an address or port</h2><p>Answers come from this PC: the bundled IANA list and the connections open now. Nothing is sent out.</p>
+        <form id="w-look" class="w-actions" role="search"><label class="w-grow" for="w-look-q"><span class="sr-only">Address or port</span><input id="w-look-q" type="search" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Try 443, udp 53 or an address"></label><button class="w-btn w-main">Look up</button></form></div>
+      <section class="w-card" id="w-answer" hidden></section>
+      <section class="w-card w-gap" aria-labelledby="w-peers-title"><header><h3 id="w-peers-title">Who this PC talks to</h3><span id="w-peers-count"></span></header>
+        <div class="w-scroll" tabindex="0" role="region" aria-label="Remote addresses"><table class="w-table"><thead><tr><th>Address</th><th>Approximate place</th><th>Apps</th><th>Ports</th><th class="w-num">Open now</th></tr></thead><tbody id="w-peers"></tbody></table></div></section>
+    </section>
+
+    <section class="workspace-view" id="room-help" role="tabpanel" aria-labelledby="tab-help" hidden>
+      <div class="w-head"><h2>What would you like to do?</h2></div>
+      <div class="w-cards" id="w-help"></div>
+      <section class="w-card w-gap"><header><h3>What Linux has that Windows doesn’t</h3></header>
+        <table class="w-table w-wrap"><thead><tr><th>On Linux</th><th>Here</th></tr></thead><tbody>
+          <tr><th>Stored packet metadata and its findings workbench</th><td>Live connections, Suricata alerts and session changes. The Linux evidence store relies on Linux file protections.</td></tr>
+          <tr><th>Zeek, nftables, Lynis and AIDE</th><td>These are Linux tools. Suricata, Windows Firewall and Defender do the closest work.</td></tr>
+          <tr><th>Approving assistant requests (guardian)</th><td>Not available. It depends on Linux account checks.</td></tr>
+          <tr><th>Local AI answers</th><td>Not here. The Linux assistant is still being evaluated. Setup only shows whether Ollama is running.</td></tr>
+          <tr><th>Bytes per connection and server names</th><td>Not shown. Windows’ connection list has neither. Speed is measured per adapter.</td></tr>
+        </tbody></table></section>
+      <section class="w-card w-gap"><header><h3>Keys</h3></header><p><kbd>Ctrl</kbd>+<kbd>F</kbd> filter records &nbsp; <kbd>Esc</kbd> clear a filter or close details &nbsp; <kbd>←</kbd> <kbd>→</kbd> move between rooms when a room tab is selected</p>
+        <p class="w-hint" id="w-about"></p></section>
+    </section>
+  </div>
+</main>
+<dialog id="w-detail" aria-labelledby="w-detail-title"><header><h3 id="w-detail-title"></h3><button type="button" class="w-btn" id="w-detail-close">Close</button></header><div id="w-detail-body"></div></dialog>
+<p class="w-toast" id="w-toast" role="status" hidden></p>
+</body>
+</html>
