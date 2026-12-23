@@ -264,6 +264,10 @@ print("200", end="")
     listed = subprocess.run([git, "--git-dir", str(remote), "ls-tree", "--name-only", "HEAD"],
                             check=True, capture_output=True, text=True).stdout.splitlines()
     assert set(listed) == {"Home.md", "new.md", "_Sidebar.md", "_Footer.md", wiki.MANIFEST}
+    sidebar = subprocess.run([git, "--git-dir", str(remote), "show", "HEAD:_Sidebar.md"],
+                             check=True, capture_output=True, text=True).stdout
+    assert sidebar.count("](Home)") == sidebar.count("](new)") == 1
+    assert "](_Sidebar)" not in sidebar and "](_Footer)" not in sidebar
     before = subprocess.run([git, "--git-dir", str(remote), "rev-parse", "HEAD"],
                             check=True, capture_output=True, text=True).stdout
     assert "Wiki is already current." in publish()

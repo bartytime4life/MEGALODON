@@ -45,7 +45,7 @@ class DocumentationVisuals(unittest.TestCase):
     def test_manifest_and_evolution_catalog_cover_every_public_image(self):
         data = visuals.validate()
         evolution = {"assets/docs/project-evolution.png", "assets/docs/project-evolution-mobile.png"}
-        actual = {str(path.relative_to(ROOT))
+        actual = {path.relative_to(ROOT).as_posix()
                   for folder in ("assets/docs", "assets/wiki")
                   for path in (ROOT / folder).iterdir()
                   if path.suffix in {".png", ".gif"}}

@@ -15,6 +15,9 @@ if "--installed" in sys.argv:
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 NATIVE = "--native" in sys.argv
+OFFLINE_EDGE = "--offline-edge" in sys.argv
+if OFFLINE_EDGE:
+    sys.argv.remove("--offline-edge")
 if NATIVE:
     sys.argv.remove("--native")
 SHOTS = next((arg.partition("=")[2] for arg in sys.argv if arg.startswith("--shots=")), "")
@@ -182,9 +185,12 @@ class ServerTests(unittest.TestCase):
             opened.assert_called_once_with(service.START_LINK)
 
     def test_demo_and_live_stay_apart(self):
-        self.reading(lambda s: "rows" in s)
+        live = self.reading(lambda s: "rows" in s)
+        self.assertEqual(live["startup_revision"], "a" * 40)
+        self.assertEqual(live["build"], "a" * 8)
         self.press("demo")
         state = self.reading(lambda s: s["mode"] == "demo")
+        self.assertEqual(state["startup_revision"], live["startup_revision"])
         self.assertEqual((len(state["demo"]["events"]), len(state["demo"]["findings"])), (149, 6))
         for name in ("rows", "protection", "review", "history", "adapters"):
             self.assertNotIn(name, state)
@@ -276,6 +282,80 @@ class ServerTests(unittest.TestCase):
 
 
 class SharedLookTests(unittest.TestCase):
+    def test_reopen_requires_a_completed_app_update_independent_of_rules(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        app = desktop(folder, live=False)
+        job = app.updates = service.DesktopUpdates()
+        job.running = "a" * 40
+        job.rules = mock.Mock(process=None)
+        with mock.patch.object(service.os, "startfile", create=True) as launch:
+            for code, feed_ok, can_reopen in ((0, False, True), (17, True, False),
+                                              (12, True, False), (10, True, False)):
+                with self.subTest(code=code):
+                    launch.reset_mock()
+                    job.rules.succeeded = feed_ok
+                    job.rules.message = "ET Open validated" if feed_ok else "ET Open canceled"
+                    job.app = mock.Mock()
+                    job.app.poll.return_value = code
+                    self.assertFalse(app.state()["update"]["reopen"])
+                    job.poll()
+                    result = app.state()["update"]
+                    self.assertEqual(result["reopen"], can_reopen)
+                    self.assertEqual(result["ok"], code == 10)
+                    self.assertIn(job.rules.message, result["message"])
+                    if can_reopen:
+                        app.reopen()
+                        launch.assert_called_once_with(service.START_LINK)
+                    else:
+                        self.assertRaises(ValueError, app.reopen)
+                        launch.assert_not_called()
+                    self.assertEqual(app.state()["startup_revision"], "a" * 40)
+
+    @unittest.skipUnless(OFFLINE_EDGE, "opt-in offline Edge check")
+    def test_report_follows_its_source_mode(self):
+        from playwright.sync_api import sync_playwright
+
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        engine = self.enterContext(sync_playwright())
+        browser = engine.chromium.launch(channel="msedge")
+        self.addCleanup(browser.close)
+        for live in (False, True):
+            page = browser.new_page(viewport={"width": 880, "height": 580})
+            page.context.set_offline(True)
+            page.set_content(server.page().decode())
+            page.add_style_tag(content=server.styles().decode())
+            page.evaluate("""() => {
+                window.EventSource = class { constructor() { window.fixture = this; } };
+                window.fetch = async () => ({ok:false});
+            }""")
+            page.add_script_tag(content=server.script().decode())
+            send = "s => window.fixture.onmessage({data:JSON.stringify(s)})"
+            source = desktop(folder, live).state()
+            other = desktop(folder, not live).state()
+            page.evaluate(send, source)
+            page.keyboard.press("F1")
+            page.wait_for_selector("#room-help")
+            self.assertEqual(page.inner_text("#w-startup"), source["startup_revision"])
+            page.click("#tab-reports")
+            page.click("#w-report-make")
+            page.evaluate(send, other)
+            self.assertTrue(page.is_hidden("#w-report"))
+            for control in ("#w-report-json", "#w-report-print"):
+                self.assertTrue(page.is_disabled(control))
+            page.evaluate(send, source)
+            self.assertTrue(page.is_visible("#w-report"))
+            with page.expect_download() as saved:
+                page.click("#w-report-json")
+            path = Path(folder) / (source["mode"] + " report.json")
+            saved.value.save_as(path)
+            page.evaluate(send, other)
+            page.click("#w-report-make")
+            self.assertTrue(page.is_enabled("#w-report-json"))
+            page.close()
+            data = json.loads(path.read_bytes())
+            self.assertEqual((data["mode"], data["build"]), (source["mode"], source["build"]))
+            self.assertTrue(data["made"])
+
     def test_every_wording_change_still_fits_the_shared_globe(self):
         for old, _ in server.WORDS:
             self.assertEqual(server.HORIZON_FACTORY.count(old), 1, old)

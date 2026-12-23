@@ -101,7 +101,15 @@ def test_a_rerun_writes_a_new_private_receipt_and_never_replaces_one(tmp_path):
     second = write_receipt(_receipt(), tmp_path)
     assert first != second
     assert first.read_bytes() == before
-    assert stat.S_IMODE(os.stat(second).st_mode) == 0o600
+    if sys.platform == "win32":
+        # Windows mode bits do not describe access grants. Review the files
+        # themselves using the same policy as the Windows core evidence.
+        from tools.windows_owned_receipt import access_review
+
+        checks = access_review({"first": first, "second": second})
+        assert [check["status"] for check in checks] == ["passed", "passed"], checks
+    else:
+        assert stat.S_IMODE(os.stat(second).st_mode) == 0o600
     assert json.loads(second.read_text())["schema"] == "detector-accuracy-receipt-v1"
 
 

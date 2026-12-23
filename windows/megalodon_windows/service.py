@@ -289,7 +289,8 @@ class Desktop:
     def state(self):
         update = self.updates
         data = dict(
-            version=__version__, build=update.running[:8], mode="live" if self.live else "demo",
+            version=__version__, build=update.running[:8], startup_revision=update.running,
+            mode="live" if self.live else "demo",
             paused=self.paused, error=self.error, started=self.started, interval=INTERVAL,
             update=dict(running=update.process is not None, message=update.message, ok=update.succeeded,
                         reopen=self.updated()),

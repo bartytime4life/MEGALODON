@@ -2,3 +2,17 @@
 megalodon/reference/*-v1/** -text
 tests/fixtures/public_suffix_test_psl.txt -text
 LICENSES/CC0-1.0.txt -text
+# Keep the documented SVG digests and visual manifest inputs stable on Windows.
+assets/docs/**/*.svg text eol=lf
+docs/cybersecurity-coverage.tsv text eol=lf
+docs/benchmarks/efficient-recording-comparison.json text eol=lf
+docs/project-evolution.tsv text eol=lf
+tools/render_current_visuals.py text eol=lf
+tools/capture_workspace.py text eol=lf
+tools/render_security_coverage.py text eol=lf
+tools/render_documentation_motion.py text eol=lf
+tools/render_field_guide.py text eol=lf
+tools/render_signal_path.py text eol=lf
+tools/render_wiki_showcase.py text eol=lf
+tools/render_project_evolution.py text eol=lf
+tools/render_guardian_request.py text eol=lf

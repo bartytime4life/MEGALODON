@@ -32,8 +32,28 @@ may also label nine threat-detector rules: `SEQUENTIAL_SCAN`, `SLOW_SCAN`, `DATA
 `SLOW_EXFILTRATION`, `BEACONING`, `DNS_TUNNEL_CHURN`, `DNS_TUNNEL_VOLUME`, `LATERAL_NEW_EDGE` and
 `DIRECT_IP_CONNECT`. Each one is scored only
 when at least one case labels it, so a corpus written for the core rules gives the same receipt as
-before. Other threat rules depend on watchlists, decoys or LAN frames that a metadata corpus does
-not carry, and are refused as labels (`INVALID_LABELS`).
+before. The scorer also accepts the scheduled rhythm check `BEACON_COMB`.
+
+### Reading the coverage boundary
+
+The current catalog has 23 threat rules. Nine have a scoring path in this receipt.
+The other 14 are outside the accepted label set. The parser refuses them with
+`INVALID_LABELS`, even if a case writer supplies a negative label. Their counts
+and accuracy remain unknown. The three core rules and the rhythm check are
+separate from the 23 threat rules.
+
+| Input to review before expanding coverage | Unscored catalog entries |
+| --- | --- |
+| Connection activity and service context | `BRUTE_FORCE`, `SLOW_BRUTE_FORCE`, `HOST_SWEEP` |
+| Name resolution and TLS metadata | `DGA_DOMAIN`, `DNS_BYPASS`, `LOOKALIKE_DOMAIN`, `OAST_CALLBACK`, `TLS_WITHOUT_SNI` |
+| Configured indicators and decoys | `IOC_MATCH`, `DECOY_TOUCH` |
+| Local network observations | `ARP_SPOOFING`, `NDP_SPOOFING`, `ROGUE_DHCP`, `ROGUE_IPV6_ROUTER` |
+
+The [label refusal test](../tests/test_slow_accuracy_receipt.py) checks the
+catalog difference on each run. Adding a scoring path still requires a reviewed
+population and labels. A refusal supplies no evidence about detector quality.
+
+### Interpreting the counts
 
 For each scored rule:
 
