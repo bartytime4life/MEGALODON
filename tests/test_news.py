@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from megalodon import execution_boundary, news
-from megalodon.knowledge_sources import approved_url, license_identity
+from megalodon.knowledge_sources import HEADLINE_FEEDS, approved_url, license_identity
 
 LICENSE = b'fictional terms'
 POLICY = news.CATALOG['kev']
@@ -21,26 +21,44 @@ def row(n=1):
                 references='https://untrusted.invalid/')
 
 
+def rss(*items, host='www.ncsc.gov.uk'):
+    body = ''.join(
+        f'<item><title>{title}</title><link>https://{host}{path}</link>'
+        f'<pubDate>{stamp}</pubDate><description>{text}</description></item>'
+        for title, path, stamp, text in items)
+    return f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>t</title>{body}</channel></rss>'.encode()
+
+
+NCSC_ITEM = ('Active exploitation of a demo product', '/news/demo', 'Wed, 09 Dec 2026 12:00:00 +0000',
+             'Private summary naming CVE-2026-10001 and CVE-2026-10002, CVE-2026-10001 again.')
+CERT_ITEM = ('2026-027: Critical Vulnerabilities in Demo', '/publications/security-advisories/2026-027/',
+             'Tue, 15 Dec 2026 09:30:00 +0100', 'Summary &lt;br&gt; CVE-2026-20001')
+
+
 def bundle(*entries):
     return json.dumps(dict(catalogVersion='2026.12.15', count=len(entries), vulnerabilities=entries)).encode()
 
 
 @pytest.fixture
 def desk(tmp_path, installer_fixture_ancestry):
-    replies = {POLICY['terms']: LICENSE, POLICY['url']: bundle(row())}
+    replies = {POLICY['terms']: LICENSE, POLICY['url']: bundle(row()),
+               HEADLINE_FEEDS['ncsc']: rss(NCSC_ITEM),
+               HEADLINE_FEEDS['certeu']: rss(CERT_ITEM, host='cert.europa.eu')}
     calls = []
+    feed_calls = []
     now = [1800000000]
 
     def download(url, limit, tag, *, stop):
         assert tag is None and stop is library.stop and approved_url(url)
-        calls.append((url, limit))
+        # Headline feeds are counted apart, so KEV call counts keep their meaning.
+        (feed_calls if url in HEADLINE_FEEDS.values() else calls).append((url, limit))
         return replies[url], None
 
     library = SimpleNamespace(root=tmp_path / '.local/share/megalodon/knowledge', clock=lambda: now[0],
                               downloader=download, stop=Event(),
                               seed={'sources': {'kev': {'license_sha256': license_identity('kev', LICENSE)}}})
     service = news.NewsDesk(library)
-    yield SimpleNamespace(service=service, replies=replies, now=now, calls=calls, home=tmp_path)
+    yield SimpleNamespace(service=service, replies=replies, now=now, calls=calls, feed_calls=feed_calls, home=tmp_path)
     library.stop.set()
     if service.worker:
         service.worker.join(3)
@@ -135,7 +153,7 @@ def test_download_cap_and_day_order():
     page = news.parse_kev(bundle(*rows))
     assert page['total'] == 150 and len(page['rows']) == 100
     assert page['rows'][0]['id'] == rows[0]['cveID']
-    for key in ['usn', 'abb', 'cisco', 'microsoft', 'ncsc', 'certeu', 'cisa']:
+    for key in ['usn', 'abb', 'cisco', 'microsoft', 'cisa']:
         assert not approved_url(news.CATALOG[key]['url'])
 
 
@@ -199,7 +217,7 @@ def test_real_knowledge_service_dispatches_only_explicit_requests(tmp_path, inst
         assert not calls
         service.action({'action': 'news-check'})
         service.news.worker.join(5)
-        assert service.news.snapshot()['failed'] and calls == [POLICY['terms']]
+        assert service.news.snapshot()['failed'] and calls == [POLICY['terms'], *HEADLINE_FEEDS.values()]
         assert not service.snapshot()['error']
         assert service.snapshot()['state'] == 'ready'
     finally:
@@ -228,3 +246,73 @@ def test_single_flight_and_stop_prevent_publication(desk):
         desk.service.worker.join(3)
     with pytest.raises(ValueError):
         news.read_items(desk.home)
+
+
+def test_publisher_headlines_keep_titles_links_days_and_ids_only(desk):
+    status = refresh(desk)
+    assert [u for u, _ in desk.feed_calls] == list(HEADLINE_FEEDS.values())
+    assert all(limit == news.CATALOG[key]['cap'] for key, (_, limit) in zip(news.FEEDS, desk.feed_calls, strict=True))
+    feeds = status['headlines']
+    assert [r['publisher'] for r in feeds['rows']] == ['CERT-EU', 'NCSC UK']
+    cert, ncsc = feeds['rows']
+    assert ncsc['cves'] == ['CVE-2026-10001', 'CVE-2026-10002'] and ncsc['day'] == '2026-12-09'
+    assert cert['day'] == '2026-12-15' and cert['cves'] == ['CVE-2026-20001']
+    assert ncsc['url'] == 'https://www.ncsc.gov.uk/news/demo' and ncsc['id'].startswith('ncsc:')
+    assert 'Open Government Licence v3.0' in feeds['sources']['ncsc']['notice']
+    assert 'CC BY 4.0' in feeds['sources']['certeu']['notice']
+    saved = (desk.service.feeds_path).read_text()
+    assert desk.service.feeds_path.stat().st_mode & 0o777 == 0o600
+    assert 'Private summary' not in saved and 'Summary' not in saved
+    assert news.CATALOG['ncsc']['mode'] == news.CATALOG['certeu']['mode'] == 'worker'
+
+
+def test_one_publisher_failing_keeps_the_others_and_previous_rows(desk):
+    first = refresh(desk)['headlines']
+    desk.replies[HEADLINE_FEEDS['ncsc']] = b'<html>maintenance</html>'
+    desk.replies[POLICY['terms']] = b'changed terms'
+    desk.now[0] += news.MINIMUM
+    later = refresh(desk)
+    assert later['failed']
+    assert later['headlines']['sources']['ncsc']['failed'] and not later['headlines']['sources']['certeu']['failed']
+    assert later['headlines']['rows'] == first['rows']
+
+
+@pytest.mark.parametrize('raw', [
+    b'',
+    b'<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY x "y">]><rss version="2.0"><channel></channel></rss>',
+    b'<rss version="0.91"><channel></channel></rss>',
+    b'<rss version="2.0"><channel></channel><channel></channel></rss>',
+    b'<feed xmlns="http://www.w3.org/2005/Atom"></feed>',
+    b'<rss version="2.0"><channel>',
+    b'\xff\xfe<rss/>',
+    rss(('t', '/x', 'not a date', '')),
+])
+def test_refused_feed_documents(raw):
+    with pytest.raises(ValueError):
+        news.parse_feed('ncsc', raw)
+
+
+def test_items_with_foreign_links_or_future_dates_are_skipped_not_kept():
+    from datetime import datetime, timezone
+    page = news.parse_feed('ncsc', rss(
+        NCSC_ITEM,
+        ('Elsewhere', '/x', NCSC_ITEM[2], ''),
+        ('Future', '/future', 'Fri, 01 Jan 2027 12:00:00 +0000', ''),
+        ('Query', '/q?track=1', NCSC_ITEM[2], ''),
+    ).replace(b'https://www.ncsc.gov.uk/x', b'https://untrusted.invalid/x'),
+        now=datetime(2026, 12, 23, tzinfo=timezone.utc))
+    assert [r['title'] for r in page['rows']] == [NCSC_ITEM[0]] and page['skipped'] == 3
+    with pytest.raises(ValueError):
+        news.parse_feed('certeu', rss(NCSC_ITEM))
+    assert approved_url(HEADLINE_FEEDS['ncsc']) and approved_url(HEADLINE_FEEDS['certeu'])
+    assert not approved_url(HEADLINE_FEEDS['ncsc'] + '?x')
+
+
+def test_tampered_headline_cache_is_not_served(desk):
+    refresh(desk)
+    path = desk.service.feeds_path
+    saved = json.loads(path.read_bytes())
+    saved['sources']['ncsc']['rows'][0]['url'] = 'https://untrusted.invalid/news'
+    path.write_text(json.dumps(saved))
+    path.chmod(0o600)
+    assert desk.service.snapshot()['headlines'] is None
