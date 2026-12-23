@@ -100,7 +100,10 @@ def receipt_panel(filename: str) -> str:
         '<div id="platform-receipt" hidden>'
         f'<a id="platform-save" download="{escape(filename)}">Save local receipt (.json) ↓</a>'
         '<details id="platform-fallback"><summary>Preview or copy JSON</summary>'
-        '<p>If downloads are blocked, select all the text below and copy it into a local JSON file.</p>'
+        '<p>Check browser Downloads (Ctrl+J on Windows) for the actual filename and folder. '
+        'A duplicate may have a number. This page cannot confirm a save. If canceled, blocked '
+        'or missing, copy the JSON below to a new file in a writable folder. Keep previous files. '
+        'Reopen the new file and compare it with this preview before leaving.</p>'
         '<textarea id="platform-json" aria-label="Receipt JSON" rows="7" readonly '
         'autocomplete="off" spellcheck="false"></textarea></details></div>'
     )

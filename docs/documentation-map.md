@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **336 distinct Markdown paths**, 284 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **337 distinct Markdown paths**, 284 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -47,6 +47,7 @@ The matching Wiki pages are made from these guides by [`tools/render_client_wiki
 | [December 22 change log, part 2](documentation-refresh-2026-12-22-part-2.md) | `docs/documentation-refresh-2026-12-22-part-2.md` |
 | [December 22 change log](documentation-refresh-2026-12-22.md) | `docs/documentation-refresh-2026-12-22.md` |
 | [Windows monitoring candidate](../windows/WINDOWS-MONITOR.md) | `windows/WINDOWS-MONITOR.md` |
+| [Check the selected Windows desktop](../windows/InstalledDesktopCheck.md) | `windows/InstalledDesktopCheck.md` |
 | [NACRE-02 exercise fixture](../tests/fixtures/nacre-02/README.md) | `tests/fixtures/nacre-02/README.md` |
 
 ## December 17 additions and reconciled guides

@@ -41,6 +41,7 @@ You can also press **F1** or open **Help** in the Windows window, or open **Help
 | `sudo: megalodon: command not found` | [Make the root-owned copy](install.md#commands-that-start-with-sudo). Do not run the desktop copy with `sudo` |
 | The menu entry has gone | Run `~/.local/bin/megalodon-manage repair` |
 | Windows says a script is blocked or unsigned | Stop and check where the file came from. [Windows messages](https://github.com/bartytime4life/MEGALODON/blob/main/docs/windows-field-guide.md#start-from-the-right-folder) |
+| Windows still shows the old window after an update | Reopen it from Start, then open **Help** (F1) and read **App build**. [Compare the installed copy](https://github.com/bartytime4life/MEGALODON/blob/main/windows/InstalledDesktopCheck.md) |
 | `sh` is not recognized | That command is for Mac or Linux. Use the [Windows steps](https://github.com/bartytime4life/MEGALODON/blob/main/docs/windows-field-guide.md) |
 
 ### It opens, but something is missing

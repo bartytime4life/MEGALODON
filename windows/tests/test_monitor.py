@@ -53,6 +53,20 @@ class UpdateTests(unittest.TestCase):
         self.rules = self.job.rules = mock.Mock(process=None, succeeded=True, message="ET Open validated")
         self.launch = self.enterContext(mock.patch.object(updates.subprocess, "Popen"))
 
+    def test_build_dialog_uses_startup_receipt_without_starting_jobs(self):
+        from megalodon_windows import ui
+        monitor = mock.Mock(rule_update=self.job)
+        with mock.patch.object(ui.messagebox, "showinfo") as show:
+            ui.Monitor.show_build(monitor)
+            self.assertIn("a" * 40, show.call_args.args[1])
+            self.assertIn("cannot verify authenticity", show.call_args.args[1])
+            self.job.running = ""
+            ui.Monitor.show_build(monitor)
+            self.assertIn("unknown", show.call_args.args[1])
+            self.assertNotIn("a" * 40, show.call_args.args[1])
+        self.rules.start.assert_not_called()
+        self.launch.assert_not_called()
+
     def test_both_jobs_finish_independently(self):
         self.launch.return_value.poll.side_effect = [None, 0]
         self.job.start()
@@ -443,6 +457,9 @@ print(len(demo.events), len(demo.findings))
             win.report_callback_exception = lambda typ, val, tb: errors.append(typ.__name__)
             try:
                 self.assertFalse(app.update_btn.winfo_manager())
+                with mock.patch("megalodon_windows.ui.messagebox.showinfo") as show:
+                    app.build_btn.invoke()
+                    self.assertIn("unknown", show.call_args.args[1])
                 app.update_btn.invoke()
                 app.live_btn.invoke()
                 self.assertFalse(app.update_btn.winfo_manager())
