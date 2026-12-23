@@ -79,6 +79,109 @@ def test_what_is_still_being_sent_when_the_time_is_up_is_untold():
     made.close(1)
 
 
+class Outage:
+    """A destination that is down until told otherwise, and a clock the test moves."""
+
+    def __init__(self, **settings):
+        self.up, self.now, self.arrived, self.tries = False, 1000.0, [], 0
+        self.made = dispatcher([self.send], **settings)
+        self.channel = self.made.channels[0]
+        self.channel.clock = lambda: self.now
+        self.channel.refilled = self.now
+
+    def send(self, value):
+        self.tries += 1
+        if not self.up:
+            raise ConnectionRefusedError
+        self.arrived.append((value["rule_id"], value["suppressed_before"]))
+
+    def after(self, seconds):
+        with self.channel.condition:
+            self.now += seconds
+            self.channel.condition.notify_all()
+        return self.settle()
+
+    def settle(self):
+        self.made.untold(5)
+        return self.arrived
+
+    def submit(self, *rules):
+        self.made.submit([notice(rule) for rule in rules])
+        return self.settle()
+
+
+def test_a_running_watch_sends_a_missed_finding_again_once_the_destination_is_back():
+    watch = Outage()
+    assert watch.submit("NEW_LISTENER") == [] and watch.tries == 3
+    assert watch.after(59) == [] and watch.tries == 3
+    assert watch.after(1) == [] and watch.tries == 4
+    watch.up = True
+    assert watch.after(119) == [] and watch.tries == 4
+    assert watch.after(1) == [("NEW_LISTENER", 0)], "sent after all, so not reported as missed"
+    assert watch.after(3600) == [("NEW_LISTENER", 0)] and watch.made.untold(5) == []
+    watch.made.close(1)
+
+
+def test_an_accepted_finding_brings_the_held_ones_with_it():
+    watch = Outage()
+    watch.submit("A_ONE", "A_TWO")
+    watch.up = True
+    assert [rule for rule, _ in watch.submit("A_THREE")] == ["A_THREE", "A_ONE", "A_TWO"]
+    assert watch.made.snapshot()["d0"]["held"] == 0
+    watch.made.close(1)
+
+
+def test_a_finding_never_accepted_is_given_up_after_a_day_and_counted():
+    watch = Outage()
+    watch.submit("A_ONE")
+    for _ in range(400):
+        watch.after(300)
+    assert not watch.channel.held and watch.tries < 300
+    watch.up = True
+    assert watch.submit("A_TWO") == [("A_TWO", 1)]
+    watch.made.close(1)
+
+
+def test_one_finding_the_destination_always_refuses_does_not_hold_up_the_rest():
+    watch = Outage()
+    watch.submit("A_BAD", "A_GOOD")
+
+    def send(value):
+        if value["rule_id"] == "A_BAD":
+            raise ConnectionRefusedError
+        watch.arrived.append((value["rule_id"], 0))
+    watch.channel.transport = send
+    watch.after(60)
+    assert watch.after(120) == [("A_GOOD", 0)]
+    watch.made.close(1)
+
+
+def test_held_findings_are_bounded_and_leave_room_for_new_ones(monkeypatch):
+    monkeypatch.setattr(alerts, "MAX_QUEUE", 6)
+    watch = Outage(max_per_minute=10)
+    for n in range(8):
+        watch.submit(f"OLD_{n}")
+        watch.after(6)
+    assert [f.rule_id for f, _ in watch.channel.held] != [] and len(watch.channel.held) == 6
+    assert watch.channel.stats["dropped"] == 2
+    watch.channel.tokens = 7.0
+    watch.up = True
+    watch.submit("NEW_ONE")
+    assert watch.channel.tokens >= 4.5, "held findings stop at half the limit"
+    assert [r for r, _ in watch.submit("NEW_TWO", "NEW_THREE")][-2:] == ["NEW_TWO", "NEW_THREE"]
+    for _ in range(6):
+        watch.after(6)
+    assert not watch.channel.held and len(watch.arrived) == 9
+    watch.made.close(1)
+
+
+def test_closing_does_not_wait_for_held_findings():
+    watch = Outage()
+    watch.submit("A_ONE")
+    watch.made.close(5)
+    assert not watch.channel.thread.is_alive() and watch.tries == 3
+
+
 @pytest.fixture
 def machine(tmp_path, monkeypatch):
     """A home whose one webhook answers 503 until `machine.up` is set, and the rules that arrived."""
