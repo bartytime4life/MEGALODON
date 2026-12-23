@@ -164,3 +164,18 @@ def test_a_malware_alert_gets_through_once_the_receiver_is_back(machine, capsys,
     monkeypatch.setattr(malware_check, "read_folders", lambda _path: ["/synthetic"])
     monkeypatch.setattr(malware_check, "check_saved", lambda *_a: (dict(findings=[dict(finding)], gaps=[]), None))
     recovers(machine, capsys, ["malware", "check", "--alert"], "CLAMAV_MATCH", after=1)
+
+
+def test_a_login_accepted_after_the_wait_ends_gives_one_answer_for_the_cursor_and_the_exit_code(machine, monkeypatch):
+    """Accepted late, between two waits, it was exit 1 (told) with the cursor left behind: the next check sent it
+    again, though this run reported no failure."""
+    monkeypatch.setattr("megalodon.login_watch.check", lambda *_a, **_k: dict(findings=[dict(
+        rule_id="LOGIN_NEW_SOURCE", severity="MEDIUM", detail="synthetic", techniques=["T1078"], summary="synthetic")],
+        last="2026-01-01T00:00:00.000000Z", seen=None))
+    moved = []
+    monkeypatch.setattr("megalodon.login_watch.move_cursor", moved.append)
+    answers = [[notice()], []]          # untold at the first wait, accepted by a second one
+    monkeypatch.setattr(alerts, "untold", lambda *_a: answers.pop(0))
+    machine.up = True
+    code = machine.run("logins", "check", "--alert")
+    assert (code, len(moved)) == (2, 0)

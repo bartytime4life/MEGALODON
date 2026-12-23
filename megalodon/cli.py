@@ -2203,8 +2203,12 @@ def _alert_untold(args: argparse.Namespace) -> bool:
     Queued is not told: a check that took it for told would never send that finding again."""
     if not getattr(args, "alert", False) or getattr(args, f"{args.command.replace('-', '_')}_command", None) != "check":
         return False
-    from .alerts import untold
-    return bool(untold())
+    if not hasattr(args, "alert_untold"):
+        # Asked once a run: an alert accepted just after the wait must not count as told for the exit code when what
+        # the check remembers already took it for untold.
+        from .alerts import untold
+        args.alert_untold = bool(untold())
+    return args.alert_untold
 
 
 def _told_or_error(args: argparse.Namespace, code: int) -> int:
