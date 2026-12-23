@@ -94,7 +94,7 @@ upload are excluded.
 
 ## Update rules now
 
-**Scope of this button** · This source refreshes ET Open rules and indicators. For the application itself, [identify the installed copy and check both shortcuts](../docs/windows-field-guide.md#read-three-independent-results). [#1701](https://github.com/bartytime4life/MEGALODON/issues/1701) tracks integrating the local combined updater.
+**Two independent results** · [Eligible Git installations](../docs/windows-field-guide.md#packaged-desktop-updater) also check the desktop against GitHub main. Review the proposed commit before accepting. This stages a private desktop as your ordinary account. Reopen from Start after success. Archive installations retain manual desktop setup. Protection components and daily rule scheduling stay separate. [#1701](https://github.com/bartytime4life/MEGALODON/issues/1701) tracks remaining lifecycle checks.
 
 In **Live → Protection**, select **Update Now** and approve the Windows
 administrator prompt. This requires an installation with **EnableProtection**.

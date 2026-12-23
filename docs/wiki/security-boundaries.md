@@ -1,6 +1,6 @@
 # Security Boundaries
 
-**[Windows maintenance](windows.md)** · The installed ET Open refresher asks for administrator consent. The local app prototype stages the desktop as the ordinary user. Keep the two outcomes separate, especially if a prompt is canceled. Closing the window leaves boot protection running.
+**[Windows maintenance](windows.md)** · The installed ET Open refresher asks for administrator consent. Eligible desktop installations offer to build a specific GitHub revision under the ordinary account. Review the commit before accepting. Closing the window leaves boot protection running.
 
 **[Check the launch mode](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#check-the-process-mode)** · The filter state comes from the process that ran the status command.
 

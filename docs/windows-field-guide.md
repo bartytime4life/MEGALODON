@@ -4,6 +4,8 @@
 
 ## Choose what you want to run
 
+**Version check** · The diagram below describes the earlier `d1ccd0d` build. This candidate adds a [packaged desktop updater](#packaged-desktop-updater). Older installations need a new setup first.
+
 ![Four Windows paths. Core checks source, the desktop uses a private environment, Update Now checks rules, and a local prototype also checks the app.](../assets/docs/2026-12-22/windows-updates.svg)
 
 | Goal | Starting point | What changes |
@@ -49,9 +51,20 @@ Start **MEGALODON** from Start. Confirm Demo opens, close it and reopen it. Reco
 2. **Rules.** At [d1ccd0d](https://github.com/bartytime4life/MEGALODON/tree/d1ccd0d65f235342df1ac86b6b17872edcd2e5ed/windows), **Live → Protection → Update Now** requests an ET Open check through the installed privileged refresher. **Already current** means validation succeeded with unchanged contents. The publisher time can be older than today's check. A failed refresh leaves the previous snapshot in place. Check its age separately. The boot monitor picks up validated changes. Restart any separate inspection session to load new rules.
 3. **Observations.** Select a grouped alert and press Enter. The time belongs to the newest retained match. Ten bars divide the displayed span. If all 20 retained alerts are present, older matches may have fallen out. A current listener, an alert, an applied firewall rule and a confirmed block answer different questions.
 
+## Packaged desktop updater
+
+Open **Live → Protection** and read the first eight characters of the running revision. **Manual install** means the app needs a reviewed setup to change versions. For automatic checks the installer needs a clean local `main` checkout with the official GitHub HTTPS origin and Git for Windows at `%ProgramFiles%\Git\cmd\git.exe`. Archive and modified installations can still check ET Open with protection installed.
+
+1. Choose **Update Now**. The desktop contacts the public GitHub repository. The installed rule refresher requests its usual Windows consent separately. Declining either request leaves the other job running.
+2. Review the exact running and offered commits before approving the app. The offer follows `main`, which can contain unreleased work. A Git commit check establishes revision and ancestry only. This path has no signed release artifact or independent build attestation. Decline if you cannot review the change.
+3. The updater fetches a fresh copy under your local app folder, refuses a changed offer or unrelated history, then builds in a new environment using the private Python runtime and PyPI build dependencies. It checks dependencies and Demo before changing shortcuts. It leaves your source checkout, drivers, boot tasks and protected scripts alone.
+4. Wait for both results. Reopen from Start and compare the displayed revision with the offer. A successful app update does not restart the running window. Scheduled checks remain rules-only.
+
+The updater saves the previous links under `%LOCALAPPDATA%\MEGALODON\desktop-backup.<id>`. A failed shortcut switch attempts to restore the original files. After a crash or a recovery warning, compare both shortcut targets and arguments with the saved copies before reopening. Keep the prior environment. A power interruption between writes still needs a recovery drill.
+
 ## Local combined updater
 
-One Windows installation has a separate prototype. Its Protection hint explicitly mentions the app and ET Open. The two jobs can finish in either order. The app job checks GitHub as the ordinary user. Windows consent applies to the rule job. The scheduled check still refreshes rules only. The prototype depends on files outside this repository and its two existing Start menu shortcuts.
+An earlier local prototype used an external script and two existing shortcuts. The packaged candidate above ships its own update worker. The following examples apply to both versions.
 
 | App result | Rule result | Next action |
 | --- | --- | --- |

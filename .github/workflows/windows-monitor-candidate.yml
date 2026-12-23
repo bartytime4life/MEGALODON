@@ -50,4 +50,5 @@ jobs:
           & .\windows\tests\Test-InstallerProbe.ps1 -Python (Get-Command python.exe).Source
           & .\windows\tests\Test-BootPolicy.ps1
           & .\windows\tests\Test-RuleRefresh.ps1
+          & .\windows\tests\Test-DesktopUpdate.ps1
           'Hosted synthetic checks only. No driver, capture, firewall or scheduled task changes were applied.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY

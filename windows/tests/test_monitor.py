@@ -44,6 +44,72 @@ class Simulated:
         return snap
 
 
+class UpdateTests(unittest.TestCase):
+    def setUp(self):
+        from megalodon_windows import updates
+        self.read_revision = updates.revision
+        self.enterContext(mock.patch.object(updates, "revision", return_value="a" * 40))
+        self.job = updates.DesktopUpdates()
+        self.rules = self.job.rules = mock.Mock(process=None, succeeded=True, message="ET Open validated")
+        self.launch = self.enterContext(mock.patch.object(updates.subprocess, "Popen"))
+
+    def test_both_jobs_finish_independently(self):
+        self.launch.return_value.poll.side_effect = [None, 0]
+        self.job.start()
+        self.job.start()
+        self.rules.start.assert_called_once()
+        self.launch.assert_called_once()
+        args = self.launch.call_args.args[0]
+        self.assertEqual(Path(args[-1]).name, "Update-Desktop.ps1")
+        self.assertNotIn("RunAs", " ".join(args))
+        self.job.poll()
+        self.assertIsNotNone(self.job.process)
+        self.rules.process = mock.Mock()
+        self.job.poll()
+        self.assertIsNotNone(self.job.process)
+        self.rules.process = None
+        self.rules.succeeded = False
+        self.rules.message = "Update canceled"
+        self.job.poll()
+        self.assertIsNone(self.job.process)
+        self.assertIn("Reopen", self.job.message)
+        self.assertIn("canceled", self.job.message)
+        self.assertFalse(self.job.succeeded)
+
+    def test_app_results_do_not_hide_rules(self):
+        for code, expected in ((10, "already current"), (11, "already running"),
+                               (12, "declined"), (13, "Git"), (14, "shortcuts"),
+                               (15, "history"), (16, "download failed"),
+                               (17, "setup failed"), (18, "recovery"), (1, "failed")):
+            self.launch.return_value.poll.return_value = code
+            self.job.start()
+            self.job.poll()
+            self.assertIn(expected, self.job.message)
+            self.assertIn("ET Open validated", self.job.message)
+            self.assertEqual(self.job.succeeded, code == 10)
+
+    def test_manual_or_unavailable_app(self):
+        self.launch.side_effect = OSError()
+        self.job.start()
+        self.assertIn("unavailable", self.job.message)
+        self.job.running = ""
+        self.job.start()
+        self.assertIn("manual", self.job.message)
+        self.launch.assert_called_once()
+        self.assertEqual(self.rules.start.call_count, 2)
+
+    def test_missing_and_invalid_receipts_are_manual(self):
+        # Use the original reader, without the fake installed revision in setUp.
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "desktop-revision.txt"
+            self.assertEqual(self.read_revision(path), "")
+            for value in (b"main", b"a" * 41, b"g" * 40, b"\xff", b""):
+                path.write_bytes(value)
+                self.assertEqual(self.read_revision(path), "")
+            path.write_bytes(b"f" * 40 + b"\r\n")
+            self.assertEqual(self.read_revision(path), "f" * 40)
+
+
 class BootAlertTests(unittest.TestCase):
     def test_repeated_signature_and_stale_refresh(self):
         from megalodon_windows import protection
@@ -350,6 +416,8 @@ print(len(demo.events), len(demo.findings))
     @unittest.skipUnless(GUI, "UI checks disabled")
     def test_update_button(self):
         from megalodon_windows import protection
+        from megalodon_windows import updates
+        self.enterContext(mock.patch.object(updates, "revision", return_value=""))
         from megalodon_windows.ui import Monitor, tk
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.object(protection.Protection, "poll"), \
@@ -393,6 +461,21 @@ print(len(demo.events), len(demo.findings))
                 app.update_btn.invoke()
                 self.assertIn("canceled", app.hint["text"])
                 self.assertEqual(app.update_btn["state"], "normal")
+                # An installed Git build starts a distinct ordinary-user process.
+                app.rule_update.running = "b" * 40
+                status.side_effect = [{}, dict(result="Validated", checkedUtc="2026-12-22T12:00:00Z",
+                                               rules=12345, indicators=3, changed=False)]
+                rules, desktop = mock.Mock(), mock.Mock()
+                rules.poll.return_value = 0
+                desktop.poll.side_effect = [None, 0]
+                launch.side_effect = [rules, desktop]
+                app.update_btn.invoke()
+                self.assertEqual(app.update_btn["state"], "disabled")
+                win.after(750, win.quit)
+                win.mainloop()
+                self.assertEqual(app.update_btn["state"], "normal")
+                self.assertIn("Reopen from Start", app.hint["text"])
+                self.assertIn("ET Open already current", app.hint["text"])
                 app.demo_btn.invoke()
                 self.assertFalse(app.update_btn.winfo_manager())
                 self.assertFalse(errors)

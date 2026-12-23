@@ -4,6 +4,8 @@
 
 ![Windows update map showing the core check, desktop installer, ET Open refresh and local prototype.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/c991adcec27ae1529e0cdd1d34fa73a87832aa7c/assets/docs/2026-12-22/windows-updates.svg)
 
+The diagram describes the earlier rules-only build. The [packaged updater](https://github.com/bartytime4life/MEGALODON/blob/main/docs/windows-field-guide.md#packaged-desktop-updater) checks both targets on eligible Git installations.
+
 ## First run
 
 1. Open the reviewed source folder containing `pyproject.toml` and `tools`. Type `cmd` in Explorer's address bar. Check the folder with `cd`.
@@ -17,7 +19,8 @@
 | ET Open already current | The refresher validated the same rules and indicators. Check the latest successful time and feed publication time separately. |
 | More than one alert shares a signature | Press Enter on the group to view the retained records. The count spans at most the latest 20 boot alerts. |
 | Source changed, same app opens | Inspect the Start menu target. The monitor runs its own installed Python environment. |
-| A separate app status appears | A local prototype can check both targets. If it staged a build, close the app and reopen from Start. Rules can succeed even when app staging fails. |
+| A separate app status appears | Review the proposed GitHub revision. After staging, reopen from Start and verify the running revision. Rules can succeed even when app staging fails. |
+| App uses manual setup | The installer lacked an eligible Git revision. Keep using the rule check and review a new source installation separately. |
 | A Linux command begins with a tilde | Return to the [Windows guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/windows-field-guide.md). The Linux manager belongs to another installation. |
 
 ## What still needs proof

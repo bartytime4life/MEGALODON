@@ -6,7 +6,7 @@
 
 [All 13 next steps](https://github.com/bartytime4life/MEGALODON/blob/main/docs/field-review-2026-12-22.md#six-milestones) · [Issue data](https://github.com/bartytime4life/MEGALODON/blob/main/docs/field-review-2026-12-22.tsv) · [Live milestones](https://github.com/bartytime4life/MEGALODON/milestones)
 
-The [Windows update work](https://github.com/bartytime4life/MEGALODON/issues/1701) needs a packaged implementation, a demonstrated recovery path and clean-machine results. The [core receipts](https://github.com/bartytime4life/MEGALODON/issues/1254) need matching revisions across Apple Silicon, Intel and Windows. A successful rule refresh cannot settle either decision.
+The [Windows updater candidate](https://github.com/bartytime4life/MEGALODON/issues/1701) still needs clean-machine results, a real upgrade and recovery after interruption. The [core receipts](https://github.com/bartytime4life/MEGALODON/issues/1254) need matching revisions across Apple Silicon, Intel and Windows. A successful rule refresh cannot settle either decision.
 
 ## What would change the decision?
 
