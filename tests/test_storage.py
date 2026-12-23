@@ -50,9 +50,12 @@ def test_dashboard_store_requires_existing_private_compatible_database(tmp_path)
 
 
 def test_validate_connection_path_accepts_a_verified_anchor_match(tmp_path):
+    # Anchors are absolute; on Windows that includes a drive letter.
+    anchor = Path("/dev/fd/5").absolute()
+
     class _FakeRows:
         def fetchall(self):
-            return [(0, "main", "/dev/fd/5")]
+            return [(0, "main", str(anchor))]
 
     class _FakeConnection:
         def execute(self, _sql):
@@ -60,7 +63,7 @@ def test_validate_connection_path_accepts_a_verified_anchor_match(tmp_path):
 
     expected = tmp_path / "private" / "audit.db"
     storage._validate_connection_path(
-        _FakeConnection(), expected, "STORAGE_PATH", anchor=Path("/dev/fd/5")
+        _FakeConnection(), expected, "STORAGE_PATH", anchor=anchor
     )
 
 

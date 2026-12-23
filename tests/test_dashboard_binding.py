@@ -705,15 +705,16 @@ def _stop(server, thread):
 
 def _raw_request(server, request: bytes, *, expect_refusal: bool = False) -> bytes:
     with socket.create_connection(("127.0.0.1", server.server_port), timeout=2) as connection:
-        connection.sendall(request)
         chunks = []
         try:
+            connection.sendall(request)
             while chunk := connection.recv(65536):
                 chunks.append(chunk)
-        except ConnectionResetError:
-            # Darwin may reset a connection closed before the request is read.
+        except (ConnectionResetError, ConnectionAbortedError):
+            # Darwin and Windows may reset a connection closed before the request is read; Windows can also
+            # report that as aborted.
             # A partial response or any unexpected reset must still fail.
-            if sys.platform != "darwin" or not expect_refusal or chunks:
+            if sys.platform not in ("darwin", "win32") or not expect_refusal or chunks:
                 raise
     return b"".join(chunks)
 
@@ -1025,6 +1026,8 @@ def test_server_refuses_another_accounts_connection_before_reading(monkeypatch, 
         seen.append((client_address, server_address))
         return owner
 
+    account = os.geteuid() if hasattr(os, "geteuid") else 1000
+    monkeypatch.setattr(os, "geteuid", lambda: account, raising=False)     # Windows has none
     monkeypatch.setattr(dashboard, "loopback_peer_uid", peer_uid)
     handler = type("PeerHandler", (dashboard.DashboardHandler,), {"store": store})
     server = dashboard.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -1038,7 +1041,7 @@ def test_server_refuses_another_accounts_connection_before_reading(monkeypatch, 
                 return _mapped_raw_request(server, data)
             return _raw_request(server, data, expect_refusal=True)
 
-        owner = os.geteuid() + 1
+        owner = account + 1
         response = request(server, b"GET /api/summary HTTP/1.1\r\nHost: " + host.encode() + b"\r\n\r\n")
         assert response == b"", "another account's connection is closed without a response"
         assert not store.summary.called
@@ -1046,7 +1049,7 @@ def test_server_refuses_another_accounts_connection_before_reading(monkeypatch, 
         owner = None
         assert request(server, b"GET /api/summary HTTP/1.1\r\nHost: " + host.encode() + b"\r\n\r\n") == b""
         assert not store.summary.called
-        owner = os.geteuid()
+        owner = account
         assert _host_request(server, (host,))[:2] == (200, {"events": 1})
     finally:
         _stop(server, thread)
