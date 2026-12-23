@@ -1021,8 +1021,16 @@ def _principals(data):
         if not line:
             continue
         cut = line.rfind(' ') if ' ' in line else line.rfind('\t')
-        names.append((line[cut:].lstrip(' \t') if cut >= 0 else line)[:80])
+        names.append(_principal_identity(line[cut:].lstrip(' \t') if cut >= 0 else line))
     return names[:MAX_PRINCIPALS]
+
+
+def _principal_identity(name):
+    """NAME as recorded: in full up to 200 characters, else its first 80 and a digest of the whole, so two long names
+    that share a start stay apart when a check compares them."""
+    if len(name) <= 200:
+        return name
+    return f"{name[:80]}...sha256:{hashlib.sha256(name.encode('utf-8', 'surrogatepass')).hexdigest()[:16]}"
 
 
 def _past_options(line):

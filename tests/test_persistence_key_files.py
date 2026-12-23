@@ -407,6 +407,20 @@ def test_principals_are_read_as_sshd_reads_them(text, names):
     assert pw._principals(text.encode()) == names
 
 
+def test_long_principals_that_share_a_start_stay_apart(machine):
+    root, _home, options, manifest = machine
+    config(root, "AuthorizedPrincipalsFile /etc/ssh/principals/%u\n")
+    first, second = "p" * 250 + "-a", "p" * 250 + "-b"
+    put(root / "etc/ssh/principals/alice", first + "\n")
+    pw.baseline(manifest, **options)
+    put(root / "etc/ssh/principals/alice", first + "\n" + second + "\n")
+    report = pw.check(manifest, **options)
+    assert findings(report) == [("changed", "/etc/ssh/principals/alice", "CRITICAL")]
+    [added] = report["findings"][0]["detail"]["principals_added"]
+    assert added.startswith("p" * 80 + "...sha256:") and len(added) < 120
+    assert pw._principals(b"short\n") == ["short"] and pw._principals(("x" * 200).encode()) == ["x" * 200]
+
+
 def test_a_relative_principals_file_is_in_each_home_and_needs_root_for_others(machine):
     root, home, options, _manifest = machine
     config(root, "AuthorizedPrincipalsFile .ssh/principals\n")
