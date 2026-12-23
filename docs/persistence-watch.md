@@ -235,8 +235,17 @@ file is HIGH, with its keys.
   value used, such as `/etc/ssh/keys/shared` after `/etc/ssh/keys/%u`. So
   are the files already at a configured path when a baseline taken before
   this was read is checked.
-* **Not read.** Another settings file given to sshd with `-f`. Changing a
-  setting in `sshd_config` is always reported as a change to that file.
+* **Another settings file.** An sshd started with `-f FILE` reads FILE
+  instead of `sshd_config`. Such a file is found in three places. The first
+  is the command line of each sshd running as root, which its listener shows
+  as `sshd: /usr/sbin/sshd -f FILE [listener]`. A program of another
+  account's that is named sshd does not count. The second is
+  `SSHD_OPTS` in `/etc/default/ssh` or `OPTIONS` in `/etc/sysconfig/sshd`.
+  The third is the `ExecStart` lines of the ssh and sshd units. Each such
+  file is watched like `sshd_config`, and its settings are read the same
+  way. The files they name are added to the watch.
+* **Changing a setting** in a settings file is always reported as a change
+  to that file.
 * **Response.** `disable_persistence` moves an added key file at a
   configured path aside, as it does an added `authorized_keys`. It reads
   `sshd_config` again when it acts, and moves the file only if sshd reads
