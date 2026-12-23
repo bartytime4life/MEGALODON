@@ -82,6 +82,8 @@ def test_a_scan_that_did_not_happen_is_refused(tmp_path, monkeypatch, capsys):
     ("tcpdump: eth0: You don't have permission\n", "NO_TCPDUMP_COUNTS:ordinary-use"),
     ("5 packets captured\n5 packets received by filter\n", "NO_TCPDUMP_COUNTS:ordinary-use"),
     ("1 packet captured\n1 packet received by filter\n0 packets dropped by kernel\n", "COUNTS_DISAGREE:ordinary-use"),
+    ("999 packets captured\n999 packets received by filter\n0 packets dropped by kernel\n",
+     "COUNTS_DISAGREE:ordinary-use"),  # a longer recording's log must not lend this one its loss
 ])
 def test_unknown_or_mismatched_capture_loss_is_refused(tmp_path, monkeypatch, capsys, text, code):
     run = _run(tmp_path, monkeypatch)
@@ -123,3 +125,25 @@ def test_build_needs_the_owners_word_and_a_new_directory(tmp_path, monkeypatch, 
     capsys.readouterr()
     assert _build(run, tmp_path / "corpus") == 2
     assert _refused(capsys) == "CORPUS_DIR_EXISTS"
+
+
+def test_skipped_packets_still_match_tcpdumps_count(tmp_path, monkeypatch):
+    arp = b"\xff" * 6 + b"\x52\x54\x00\x00\x00\x01" + b"\x08\x06" + b"\x00" * 28
+    run = _run(tmp_path, monkeypatch, ordinary_use=[*_ordinary(), (T0 + timedelta(minutes=6), arp)])
+    manifest, _files = owner.build(run)
+    assert manifest["cases"][0]["records"] == 5  # six packets captured, one of them not IPv4
+
+
+def test_a_recording_without_its_packet_total_is_refused(tmp_path, monkeypatch, capsys):
+    run = _run(tmp_path, monkeypatch)
+    (run / "fast-scan.count").unlink()
+    assert _build(run, tmp_path / "corpus") == 2
+    assert _refused(capsys) == "FILE_UNREADABLE"
+
+
+def test_a_scan_that_negotiates_ecn_is_seen(tmp_path, monkeypatch):
+    def ecn(frame):
+        return frame[:47] + bytes([frame[47] | 0xC0]) + frame[48:]  # SYN with ECE and CWR
+    run = _run(tmp_path, monkeypatch, fast_scan=[(at, ecn(frame)) for at, frame in _scan(0.05)])
+    assert b'"tcp_flags":["CWR","ECE","SYN"]' in (run / "fast-scan.jsonl").read_bytes()
+    assert _build(run, tmp_path / "corpus") == 0

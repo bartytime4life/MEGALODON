@@ -68,8 +68,9 @@ Run these in one terminal, from a checkout of the revision under test.
 | --- | --- |
 | `CAPTURE_NOT_PCAP`, `NOTHING_RECORDED` | tcpdump did not start or saw nothing. Read the case's `.txt` file. |
 | `NO_TCPDUMP_COUNTS` | tcpdump did not close normally, so the capture loss is unknown. Record that case again. |
+| `COUNTS_DISAGREE` | tcpdump's count is not the number of packets recorded. Record that case again. |
 | `SCAN_NOT_SEEN` | Fewer than 36 of the 40 ports appear. Check the address and record that case again. |
-| `ALREADY_RECORDED` | A recording is never replaced. Remove that case's two files first. |
+| `ALREADY_RECORDED` | A recording is never replaced. Remove that case's three files first. |
 
 ## What it does not show
 

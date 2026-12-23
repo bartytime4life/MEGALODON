@@ -92,6 +92,8 @@ def record(case_id: str, run_dir: Path, stream) -> dict:
                 handle.write(line)
         if size == 0:
             _fail("NOTHING_RECORDED")  # wrong interface, or tcpdump did not start: see its text file
+        # Written last: it ties this recording to tcpdump's closing counts and says the recording finished.
+        (run_dir / f"{case_id}.count").write_text(f"{counts['packets']}\n", encoding="ascii")
     except BaseException:
         target.unlink(missing_ok=True)  # created above by this call; a partial recording must not be scored
         raise
@@ -119,7 +121,8 @@ def _scan_seconds(case_id: str, rows: list[dict]) -> float:
     """Seconds the owner's scan took; refuses a recording that does not show one."""
     pairs: dict[tuple, dict[int, datetime]] = {}
     for row in rows:
-        if row["protocol"] == "TCP" and row["dst_port"] in SCAN_PORTS and row["tcp_flags"] == ["SYN"]:
+        if row["protocol"] == "TCP" and row["dst_port"] in SCAN_PORTS and "SYN" in row["tcp_flags"] \
+                and not {"ACK", "RST"} & set(row["tcp_flags"]):  # ECN adds ECE and CWR to a first SYN
             pairs.setdefault((row["src_ip"], row["dst_ip"]), {}).setdefault(
                 row["dst_port"], datetime.fromisoformat(row["observed_at"].replace("Z", "+00:00")))
     ports = max(pairs.values(), key=len, default={})
@@ -135,7 +138,7 @@ def build(run_dir: Path) -> tuple[dict, dict[str, bytes]]:
             body = handle.read(MAX_CASE_BYTES + 1)
         rows = [json.loads(line) for line in body.splitlines()]
         captured, lost = _dropped(run_dir, case_id)
-        if captured < len(rows):
+        if captured != int((run_dir / f"{case_id}.count").read_text(encoding="ascii")):
             _fail(f"COUNTS_DISAGREE:{case_id}")  # the text file belongs to another recording
         dropped += lost
         first, last = (datetime.fromisoformat(rows[i]["observed_at"].replace("Z", "+00:00")) for i in (0, -1))
