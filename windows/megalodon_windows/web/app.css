@@ -57,6 +57,7 @@ a.w-tile:hover{border-color:#3f7f7b}
 .w-card p{margin:0 0 9px}.w-gap{margin-top:14px}.w-flush{padding:0;overflow:hidden}
 .w-empty{padding:18px 6px;color:var(--w-soft);text-align:center;font-size:14px}
 .w-hint{margin:9px 4px;font-size:13px;color:var(--w-soft)}
+#w-startup{overflow-wrap:anywhere;user-select:text;font-family:monospace}
 .w-row{display:grid;align-items:center;gap:12px;width:100%;min-height:42px;padding:6px 8px;border:0;border-radius:9px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .w-row:hover{background:#162839}
 .w-row span,.w-row b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

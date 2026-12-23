@@ -97,7 +97,8 @@ preferred_pages=(
 
   for page in "${content_dir}"/*.md; do
     slug="$(basename "${page}" .md)"
-    [[ "${slug}" == 'Home' ]] && continue
+    # Redirection creates _Sidebar.md before the glob expands.
+    [[ "${slug}" == 'Home' || "${slug}" == '_Sidebar' || "${slug}" == '_Footer' ]] && continue
     [[ -n "${listed[${slug}]+x}" ]] && continue
     title="$(sed -n 's/^# //p' "${page}" | head -n 1)"
     title="${title:-${slug//-/ }}"

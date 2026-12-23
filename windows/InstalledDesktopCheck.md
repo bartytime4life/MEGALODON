@@ -17,15 +17,17 @@ alone. Run only with permission for this workstation.
    private. A write error can leave a partial pair. Use a fresh run only
    with permission. Never overwrite earlier evidence.
 
-Open **App build** in the running desktop. If it shows a full startup
+Open **Help** (F1) and find **App build** in the running desktop. In the
+classic window, select **App build** directly. If it shows a full startup
 revision, supply it with `-RunningRevision`. This is a comparison of
 local receipts only. Never substitute the shortcut receipt. A single Demo
 shortcut can be intentional. Missing inspection coverage stays unresolved.
 Folder counts include possible older copies and backup directories. They
 cannot establish that a rollback will work.
 
-The two readings are five seconds apart. Identical timestamps cannot measure
-a change. A decrease may indicate a reset. Kernel drops cover only that
+The check waits 12 seconds between readings because the normal publication
+interval is 10 seconds. A repeated timestamp or changed rule generation
+blocks comparisons. A decrease may indicate a reset. Kernel drops cover only that
 counter. Retained entries are a limited window over alerts. Rule additions
 count actions separately. No count establishes login success or a blocking
 failure. UI actions, native recovery and installer acceptance remain separate.

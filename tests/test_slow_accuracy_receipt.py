@@ -96,9 +96,10 @@ def test_every_labelled_threat_rule_is_a_catalogued_threat_rule():
     assert set(THREAT_RULES) <= set(THREAT_RULE_IDS)
 
 
-def test_a_threat_rule_without_a_row_test_is_refused_as_a_label(tmp_path):
+@pytest.mark.parametrize("rule", sorted(set(THREAT_RULE_IDS) - set(THREAT_RULES)))
+def test_a_threat_rule_without_a_row_test_is_refused_as_a_label(tmp_path, rule):
     target = _copy(tmp_path)
-    _rewrite(target, lambda m: m["cases"][0]["labels"].update({"IOC_MATCH": "negative"}))
+    _rewrite(target, lambda m: m["cases"][0]["labels"].update({rule: "negative"}))
     with pytest.raises(AccuracyReceiptError, match=r"^INVALID_LABELS$"):
         _receipt(corpus=target)
 

@@ -129,13 +129,18 @@
 
   // ---- Rooms --------------------------------------------------------------
   const nav = document.querySelector('.section-nav');
-  nav.append(...ROOMS.map(([id, name]) => h('button', {type:'button', role:'tab', id:'tab-' + id, 'aria-controls':'room-' + id, on:() => { location.hash = id; }}, name)));
+  const tabs = new Map(ROOMS.map(([id, name]) => [id, h('button', {
+    type:'button', role:'tab', id:'tab-' + id, 'aria-controls':'room-' + id, on:() => { location.hash = id; }
+  }, name)]));
+  nav.append(...tabs.values());
   nav.addEventListener('keydown', event => {
     const step = {ArrowRight:1, ArrowLeft:-1}[event.key];
     if (!step) return;
     const next = (ROOMS.findIndex(r => r[0] === room) + step + ROOMS.length) % ROOMS.length;
-    location.hash = ROOMS[next][0]; el('tab-' + ROOMS[next][0]).focus();
+    location.hash = ROOMS[next][0]; tabs.get(ROOMS[next][0]).focus();
   });
+  tabs.get('help').setAttribute('aria-keyshortcuts', 'F1');
+  tabs.get('help').title = 'Help (F1)';
   // Links inside the shared globe panel use the Linux page's names.
   const ALIASES = {'live-connection-table':'evidence/connections', 'ops-lens-title':'evidence/connections', 'operations-title':'sensors', 'live-globe-title':'setup', 'room-reports-title':'reports'};
   function go() {
@@ -151,8 +156,8 @@
     if (room === 'evidence' && sub && evidence.tabs()[sub]) { evidence.tab = sub; evidence.sort = null; }
     for (const [id] of ROOMS) {
       el('room-' + id).hidden = id !== room;
-      el('tab-' + id).setAttribute('aria-selected', String(id === room));
-      el('tab-' + id).tabIndex = id === room ? 0 : -1;
+      tabs.get(id).setAttribute('aria-selected', String(id === room));
+      tabs.get(id).tabIndex = id === room ? 0 : -1;
     }
     el('w-rooms').scrollTop = 0;
     globe?.setAway(room !== 'hud');
@@ -534,6 +539,16 @@
 
   // ---- Reports ------------------------------------------------------------
   let report = null;
+  function syncReport() {
+    const mismatch = report && report.mode !== state.mode;
+    const source = report?.mode === 'live' ? 'Live' : 'Demo';
+    const status = !report ? '' : mismatch
+      ? 'The previous ' + source + ' report is hidden. Switch back to save it or make a new report to replace it.'
+      : source + ' report created ' + moment(new Date(report.made)) + '. Check Downloads after saving.';
+    if (el('w-report-status').textContent !== status) el('w-report-status').textContent = status;
+    el('w-report').hidden = Boolean(mismatch);
+    el('w-report-print').disabled = el('w-report-json').disabled = !report || mismatch;
+  }
   el('w-report-make').addEventListener('click', () => {
     const p = state.protection || {}, list = findings();
     report = {made:new Date().toISOString(), mode:state.mode, app_version:state.version, build:state.build || 'manual', watching_since:new Date(state.started * 1000).toISOString(), last_reading:state.at ? new Date(state.at * 1000).toISOString() : null,
@@ -549,7 +564,7 @@
       h('h3', {}, 'Findings'), r.findings.length ? table(['Time', 'Priority', 'What', 'Who', 'Source'], r.findings.slice(0, 200).map(f => [f.time, NAME[f.priority] || f.priority, f.title, f.subject, f.source])) : h('p', {}, 'Nothing was flagged in this session. That does not prove the PC is clean.'),
       h('h3', {}, 'Apps with open connections'), r.apps.length ? table(['App', 'Open connections'], r.apps.map(a => [a.app, a.open])) : h('p', {}, 'None.'),
       h('p', {class:'w-hint'}, 'Reports can show which apps you use and who they talk to. Check before sharing.'));
-    el('w-report-print').disabled = el('w-report-json').disabled = false;
+    syncReport();
   });
   el('w-report-print').addEventListener('click', () => print());
   el('w-report-json').addEventListener('click', () => save('megalodon-report-' + fileTime() + '.json', 'application/json', JSON.stringify(report, null, 2)));
@@ -570,11 +585,24 @@
   el('w-inspect').addEventListener('click', () => act(state?.inspect?.active ? 'stop-inspect' : 'inspect'));
   el('w-apps-toggle').addEventListener('click', event => event.target.setAttribute('aria-expanded', String(event.target.getAttribute('aria-expanded') !== 'true')));
   addEventListener('keydown', event => {
+    if (event.key === 'F1' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      event.preventDefault();
+      if (el('w-detail').open) el('w-detail').close();
+      location.hash = 'help';
+      tabs.get('help').focus();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') { event.preventDefault(); if (room !== 'evidence') location.hash = 'evidence'; setTimeout(() => el('w-ev-search').select(), 30); }
     if (event.key === 'Escape' && event.target.matches?.('input[type=search]') && event.target.value) { event.preventDefault(); event.target.value = ''; event.target.dispatchEvent(new Event('input')); }
   });
   function drawFrame() {
+    syncReport();
     const demo = !live(), i = state.inspect || {};
+    const guidance = demo ? 'Demo uses fictional observations.' :
+      'Live shows this PC. Check the reading time and any gaps. Retained alerts cannot establish login outcomes.';
+    if (el('w-help-mode').textContent !== guidance) el('w-help-mode').textContent = guidance;
+    const receipt = state.startup_revision || 'Unknown revision. Check the installation source.';
+    if (el('w-startup').textContent !== receipt) el('w-startup').textContent = receipt;
     document.title = 'MEGALODON · ' + (demo ? 'Demo' : state.paused ? 'Paused' : 'Live');
     document.querySelector('[data-act=live]').setAttribute('aria-pressed', String(!demo));
     document.querySelector('[data-act=demo]').setAttribute('aria-pressed', String(demo));

@@ -247,7 +247,7 @@ async def review_local_inventory(page) -> None:
 
 async def review_platform_receipts(browser) -> None:
     """Render both platform views with synthetic data and no live host requests."""
-    from playwright.async_api import expect
+    from playwright.async_api import Error, expect
     from megalodon.dashboard_installers import WINDOWS_JS, windows_setup
     from megalodon.dashboard_macos import MACOS_CSS, MACOS_JS, macos_setup
     from megalodon.macos_readiness import SCHEMA, TOOL_IDS
@@ -289,12 +289,34 @@ async def review_platform_receipts(browser) -> None:
             with tempfile.TemporaryDirectory(prefix="receipt check ") as folder:
                 prior = Path(folder) / download.suggested_filename
                 prior.write_bytes(b"previous")
+                # A regular file cannot be the parent of a download. Exercise a
+                # failed client write without depending on filesystem permissions.
+                try:
+                    await download.save_as(prior / "unavailable.json")
+                except (Error, OSError):
+                    await expect(page.locator("#platform-json")).to_have_value(preview)
+                else:
+                    raise AssertionError("unexpected download into a regular file")
                 destination = prior.with_name(prior.stem + " (1).json")
                 await download.save_as(destination)
                 await download.delete()
                 with destination.open("rb") as stream:
                     passed(name + " independent file matches preview",
                            stream.read() == preview.encode("utf-8") and prior.read_bytes() == b"previous")
+                if name.startswith("windows"):
+                    await page.locator("#windows-review-1").select_option("not_seen")
+                    await expect(page.locator("#platform-json")).to_be_hidden()
+                    async with page.expect_download() as retry:
+                        await link.click()
+                    new_copy = await retry.value
+                    other = prior.with_name(prior.stem + " (2).json")
+                    await new_copy.save_as(other)
+                    updated = await page.locator("#platform-json").input_value()
+                    passed("second Windows save preserves both versions",
+                           new_copy.suggested_filename == prior.name and
+                           json.loads(updated)["tools"][1]["answer"] == "not_seen" and
+                           other.read_bytes() == updated.encode("utf-8") and
+                           destination.read_bytes() == preview.encode("utf-8"))
             if name.startswith("windows"):
                 saved = json.loads(preview)
                 passed("Windows manual scope", saved["source"] == "self_report" and
