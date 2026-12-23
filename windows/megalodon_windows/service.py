@@ -2,6 +2,8 @@
 from concurrent.futures import Future
 import ipaddress
 import json
+import os
+from pathlib import Path
 import queue
 import sqlite3
 from threading import Condition, Thread
@@ -20,6 +22,7 @@ from .resources import Resources, firewall_profiles
 from .updates import DesktopUpdates
 
 MAX_ROWS = 4000
+START_LINK = Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs/MEGALODON.lnk"
 TABS = {"Listening": "listeners", "Bound": "udp"}
 
 
@@ -154,7 +157,7 @@ class Desktop:
         action = {"live": self.go_live, "demo": self.go_demo, "pause": self.pause, "resume": self.resume,
                   "adapter": self.choose, "inspect": self.inspect, "stop-inspect": self.stop_inspect,
                   "save": self.save, "update": self.update, "map-on": self.map_on, "map-off": self.map_off,
-                  "open": self.apps.open, "install": self.apps.install, "site": self.apps.site}.get(name)
+                  "reopen": self.reopen, "open": self.apps.open, "install": self.apps.install, "site": self.apps.site}.get(name)
         if action is None:
             raise ValueError("Unknown action.")
         return (action() if value is None else action(value)) or ""
@@ -257,6 +260,16 @@ class Desktop:
             return "An update is already running."
         self.updates.start()
 
+    def updated(self):
+        return self.updates.process is None and str(self.updates.result).startswith("App updated")
+
+    def reopen(self):
+        """Start the copy the updater just put in the Start menu. It closes this one."""
+        if not self.updated():
+            raise ValueError("There is no new version waiting.")
+        os.startfile(START_LINK)
+        return "Opening the new version."
+
     def map_on(self):
         self.maps.enable()
 
@@ -278,7 +291,8 @@ class Desktop:
         data = dict(
             version=__version__, build=update.running[:8], mode="live" if self.live else "demo",
             paused=self.paused, error=self.error, started=self.started, interval=INTERVAL,
-            update=dict(running=update.process is not None, message=update.message, ok=update.succeeded),
+            update=dict(running=update.process is not None, message=update.message, ok=update.succeeded,
+                        reopen=self.updated()),
             setup=REFRESH_SCRIPT.is_file(), firewall=self.firewall, usage=self.usage,
             apps=self.apps.rows, apps_checked=self.apps.checked, map=self.maps.snapshot(),
             tools=[dict(id=key, name=name, what=what) for key, (name, what, _) in WINDOWS_TOOLS.items()])

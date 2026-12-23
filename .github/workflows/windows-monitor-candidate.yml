@@ -73,3 +73,22 @@ jobs:
           & .\windows\tests\Test-RuleRefresh.ps1
           & .\windows\tests\Test-DesktopUpdate.ps1
           'Hosted checks only. No driver, capture, firewall or scheduled task changes were applied.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+  windows-desktop-update:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out exact PR head with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Update an installed copy of the base to this head
+        shell: powershell
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Desktop only, in a disposable standard account. No protection, driver or firewall changes.
+          & .\windows\tests\Rehearse-DesktopUpdate.ps1 -Base $env:BASE -Head $env:HEAD

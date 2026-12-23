@@ -238,6 +238,7 @@
     const p = state.protection || {}, list = worth(findings());
     const say = (title, message, action, target, proof, unknown) => ({title, message, action, target, answers:{why:message, proof, unknown}});
     if (!live()) return say('This is sample data', 'Look around safely. Switch to Live when you want to see this PC.', 'See sample findings', '#findings', plural(state.demo.events.length, 'made-up event') + ' and ' + plural(state.demo.findings.length, 'finding') + ' from the built-in sample.', 'Nothing here describes your PC.');
+    if (state.update.reopen) return say('A new version is ready', 'It is installed. Setup has a button that opens it and closes this one.', 'Open Setup', '#setup', 'The updater changed the Start menu shortcut.', 'Whether you want to finish something here first.');
     if (state.error) return say('Readings stopped', state.error, 'Check sensors', '#sensors', 'The last reading failed.', 'What happened since then.');
     if (state.paused) return say('Readings are paused', 'Press Resume to carry on. The background monitor keeps running on its own.', 'Check sensors', '#sensors', 'You paused this window.', 'Connections opened while paused.');
     if (!state.rows) return say('Reading this PC', 'The first reading takes a few seconds.', 'Check sensors', '#sensors', 'Nothing has arrived yet.', 'Everything, until the first reading.');
@@ -404,7 +405,7 @@
         : 'Open your MEGALODON folder and double-click Setup-MEGALODON-Windows. Choose 1. Windows asks for permission once, and Npcap shows its own license.', state.setup && link('Check sensors', '#sensors')),
       card('Updates', u.running ? 'Updating' : state.build ? 'Version ' + state.build : 'Manual', state.build ? 'good' : '', '', [], u.message || (state.build ? 'One button checks for a new app version and new traffic rules. You approve each one.'
         : 'This copy was not installed from an unchanged Git copy of main, so only the rules update here. To update the app, download the latest version and run the setup file again.'),
-        h('button', {type:'button', class:'w-btn w-main', disabled:u.running || !live(), 'data-key':'update', on:() => act('update')}, u.running ? 'Updating…' : 'Update now')),
+        h('button', {type:'button', class:'w-btn w-main', disabled:u.running || !live(), 'data-key':'update', on:() => act('update')}, u.running ? 'Updating…' : 'Update now'), u.reopen && button('Open new version', 'reopen', undefined, true)),
       card('Map locations', {off:'Off', working:'Working', ready:'On', failed:'Needs a retry'}[map.status] || 'Off', map.status === 'ready' ? 'good' : map.status === 'failed' ? 'warn' : '', '', map.month ? [['Location file', map.month], ['Your exit', map.anchor?.label || 'Not placed']] : [],
         map.message || (map.status === 'ready' ? 'Places come from DB-IP.com and are approximate. The file refreshes monthly while this is on.' : 'Puts connections on the globe. Downloads a free file from DB-IP (about 60 MB) and asks api64.ipify.org for your public address.'),
         map.status === 'ready' ? button('Turn off and delete', 'map-off') : h('button', {type:'button', class:'w-btn', disabled:map.status === 'working', 'data-key':'map-on', on:() => act('map-on')}, map.status === 'failed' ? 'Try again' : 'Turn on')),
@@ -598,6 +599,6 @@
   }
   const stream = new EventSource('/stream');
   stream.onmessage = event => { lost = false; state = JSON.parse(event.data); draw(); };
-  stream.onerror = () => { lost = true; if (state) drawFrame(); else el('w-link').textContent = 'Not connected'; };
+  stream.onerror = () => { lost = true; if (state?.update?.reopen) window.close(); if (state) drawFrame(); else el('w-link').textContent = 'Not connected'; };
   go();
 })();

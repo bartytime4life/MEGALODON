@@ -140,7 +140,7 @@ class Handler(BaseHTTPRequestHandler):
         elif route.path == "/favicon.ico" and self.server.icon.is_file():
             self.reply(200, "image/x-icon", self.server.icon.read_bytes())
         elif route.path == "/alive":
-            self.json(dict(build=self.server.build))
+            self.json(dict(build=self.server.build, windows=self.server.windows))
         elif route.path == "/lookup":
             try:
                 self.json(lookup(parse_qs(route.query).get("q", [""])[0][:64]))

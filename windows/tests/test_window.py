@@ -70,7 +70,7 @@ class Quiet:
 def desktop(folder, live=True):
     quiet_apps = mock.Mock(rows=[], checked=None)
     quiet_apps.open.return_value = "Opening."
-    updates = mock.Mock(process=None, message="", succeeded=False, running="a" * 40)
+    updates = mock.Mock(process=None, message="", succeeded=False, running="a" * 40, result="")
     return service.Desktop(Path(folder), live=live, factory=lambda: Live(Source()), sensor=Quiet,
                            defender=Quiet, apps=quiet_apps, updates=updates)
 
@@ -173,6 +173,13 @@ class ServerTests(unittest.TestCase):
         self.assertFalse(self.reading()["paused"])
         self.press("update")
         self.desktop.updates.start.assert_called_once()
+        with mock.patch.object(service.os, "startfile", create=True) as opened:
+            self.assertEqual(self.press("reopen")[0], 409)
+            opened.assert_not_called()
+            self.desktop.updates.result = "App updated. Reopen from Start"
+            self.assertTrue(self.reading(lambda s: s["update"]["reopen"]))
+            self.assertEqual(self.press("reopen")[0], 200)
+            opened.assert_called_once_with(service.START_LINK)
 
     def test_demo_and_live_stay_apart(self):
         self.reading(lambda s: "rows" in s)
