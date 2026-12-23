@@ -136,6 +136,8 @@
     const next = (ROOMS.findIndex(r => r[0] === room) + step + ROOMS.length) % ROOMS.length;
     location.hash = ROOMS[next][0]; el('tab-' + ROOMS[next][0]).focus();
   });
+  el('tab-help').setAttribute('aria-keyshortcuts', 'F1');
+  el('tab-help').title = 'Help (F1)';
   // Links inside the shared globe panel use the Linux page's names.
   const ALIASES = {'live-connection-table':'evidence/connections', 'ops-lens-title':'evidence/connections', 'operations-title':'sensors', 'live-globe-title':'setup', 'room-reports-title':'reports'};
   function go() {
@@ -570,11 +572,21 @@
   el('w-inspect').addEventListener('click', () => act(state?.inspect?.active ? 'stop-inspect' : 'inspect'));
   el('w-apps-toggle').addEventListener('click', event => event.target.setAttribute('aria-expanded', String(event.target.getAttribute('aria-expanded') !== 'true')));
   addEventListener('keydown', event => {
+    if (event.key === 'F1' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      event.preventDefault();
+      if (el('w-detail').open) el('w-detail').close();
+      location.hash = 'help';
+      el('tab-help').focus();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') { event.preventDefault(); if (room !== 'evidence') location.hash = 'evidence'; setTimeout(() => el('w-ev-search').select(), 30); }
     if (event.key === 'Escape' && event.target.matches?.('input[type=search]') && event.target.value) { event.preventDefault(); event.target.value = ''; event.target.dispatchEvent(new Event('input')); }
   });
   function drawFrame() {
     const demo = !live(), i = state.inspect || {};
+    const guidance = demo ? 'Demo uses fictional observations.' :
+      'Live shows this PC. Check the reading time and any gaps. Retained alerts cannot establish login outcomes.';
+    if (el('w-help-mode').textContent !== guidance) el('w-help-mode').textContent = guidance;
     document.title = 'MEGALODON · ' + (demo ? 'Demo' : state.paused ? 'Paused' : 'Live');
     document.querySelector('[data-act=live]').setAttribute('aria-pressed', String(!demo));
     document.querySelector('[data-act=demo]').setAttribute('aria-pressed', String(demo));
