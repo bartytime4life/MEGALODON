@@ -705,13 +705,14 @@ def _stop(server, thread):
 
 def _raw_request(server, request: bytes, *, expect_refusal: bool = False) -> bytes:
     with socket.create_connection(("127.0.0.1", server.server_port), timeout=2) as connection:
-        connection.sendall(request)
         chunks = []
         try:
+            connection.sendall(request)
             while chunk := connection.recv(65536):
                 chunks.append(chunk)
-        except ConnectionResetError:
-            # Darwin and Windows may reset a connection closed before the request is read.
+        except (ConnectionResetError, ConnectionAbortedError):
+            # Darwin and Windows may reset a connection closed before the request is read; Windows can also
+            # report that as aborted.
             # A partial response or any unexpected reset must still fail.
             if sys.platform not in ("darwin", "win32") or not expect_refusal or chunks:
                 raise
