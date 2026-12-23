@@ -48,7 +48,7 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex  # noqa: F401 - unused here since _shell_words; open changes call shlex.quote
+import shlex
 import stat
 import tempfile
 
@@ -1021,8 +1021,16 @@ def _principals(data):
         if not line:
             continue
         cut = line.rfind(' ') if ' ' in line else line.rfind('\t')
-        names.append((line[cut:].lstrip(' \t') if cut >= 0 else line)[:80])
+        names.append(_principal_identity(line[cut:].lstrip(' \t') if cut >= 0 else line))
     return names[:MAX_PRINCIPALS]
+
+
+def _principal_identity(name):
+    """NAME as recorded: in full up to 200 characters, else its first 80 and a digest of the whole, so two long names
+    that share a start stay apart when a check compares them."""
+    if len(name) <= 200:
+        return name
+    return f"{name[:80]}...sha256:{hashlib.sha256(name.encode('utf-8', 'surrogatepass')).hexdigest()[:16]}"
 
 
 def _past_options(line):
@@ -1084,7 +1092,7 @@ SSHD_SETTINGS = {
     'authorizedkeyscommand': ('AuthorizedKeysCommand', 'program'),
     'authorizedprincipalscommand': ('AuthorizedPrincipalsCommand', 'program'),
 }
-SETTING_NAMES = frozenset(name for name, _ in SSHD_SETTINGS.values())
+SETTING_NAMES = frozenset(name for name, _ in SSHD_SETTINGS.values()) | {'SshdConfigFile'}
 KEY_SETTINGS = frozenset((KEY_FILE_VALUE, 'TrustedUserCAKeys'))           # files read for keys
 
 
@@ -1135,9 +1143,21 @@ def _sshd_settings(root):
 
     Included files are read where their Include line is, in name order, as sshd reads them. A Match block ends at the
     next Match line or at the end of the file it is in. sshd applies the first value of the blocks that match a
-    connection over the one outside them, Match all's too: every block's value is watched."""
-    found = {name: dict(outside=None, inside=[]) for name, _ in SSHD_SETTINGS.values()}
+    connection over the one outside them, Match all's too: every block's value is watched.
+
+    Every settings file an sshd on this machine is started with (`_sshd_configs`) is read the same way, each as its
+    own sshd reads it, and their values are put together."""
+    merged = {name: [] for name, _ in SSHD_SETTINGS.values()}
     unreadable = []
+    for config in _sshd_configs(root):
+        for name, values in _sshd_config_settings(root, config, unreadable).items():
+            merged[name] += [value for value in values if value not in merged[name]]
+    return merged, unreadable
+
+
+def _sshd_config_settings(root, config, unreadable):
+    """SSHD_SETTINGS by name, as the sshd started with the settings file CONFIG reads them."""
+    found = {name: dict(outside=None, inside=[]) for name, _ in SSHD_SETTINGS.values()}
 
     def system_path(path):
         return '/' + os.path.relpath(path, root) if root != '/' else path
@@ -1186,10 +1206,102 @@ def _sshd_settings(root):
                 elif found[name]['outside'] is None:
                     found[name]['outside'] = words
 
-    read(SSHD_CONFIG, False, 0)
+    read(config, False, 0)
     found[KEY_FILE_VALUE]['outside'] = found[KEY_FILE_VALUE]['outside'] or list(SSHD_DEFAULT_KEY_FILES)
-    return {name: [*([item['outside']] if item['outside'] else []), *item['inside']]
-            for name, item in found.items()}, unreadable
+    return {name: [*([item['outside']] if item['outside'] else []), *item['inside']] for name, item in found.items()}
+
+
+# Where an sshd is told to read another settings file with -f: the command line of each sshd running as root (as its
+# listener shows it: `sshd: /usr/sbin/sshd -D -f FILE [listener] ...`), the options files Debian's and Red Hat's
+# units pass it, and the units' own ExecStart lines. With -f, that sshd reads FILE instead of SSHD_CONFIG.
+SSHD_PROCESS_UID = 0
+SSHD_OPTION_FILES = (('/etc/default/ssh', 'SSHD_OPTS'), ('/etc/sysconfig/sshd', 'OPTIONS'))
+SSHD_UNITS = ('/etc/systemd/system/ssh.service', '/etc/systemd/system/sshd.service',
+              '/etc/systemd/system/ssh.service.d/*.conf', '/etc/systemd/system/sshd.service.d/*.conf',
+              '/etc/systemd/system/ssh@.service', '/etc/systemd/system/sshd@.service',
+              '/usr/lib/systemd/system/ssh.service', '/usr/lib/systemd/system/sshd.service',
+              '/usr/lib/systemd/system/ssh@.service', '/usr/lib/systemd/system/sshd@.service',
+              '/lib/systemd/system/ssh.service', '/lib/systemd/system/sshd.service')
+MAX_PROCESSES = 100_000
+SSHD_CONFIG_SETTING = 'SshdConfigFile'           # in `watched` and key_files: a settings file given with -f
+
+
+def _config_option(words):
+    """The settings files `-f FILE` or `-fFILE` names in one sshd command line, as sshd's getopt reads it."""
+    found = []
+    for index, word in enumerate(words):
+        if word == '-f' and index + 1 < len(words):
+            found.append(words[index + 1])
+        elif word.startswith('-f') and len(word) > 2:
+            found.append(word[2:])
+    return found
+
+
+def _sshd_configs(root):
+    """Every settings file an sshd here reads: SSHD_CONFIG, then each other one given with -f, from / when not
+    starting with / (where sshd starts). A process counts only if it runs as SSHD_PROCESS_UID and is sshd, so no other
+    account can add a file the watch treats as sshd's."""
+    named = []
+    proc = _expand('/proc', root, '')
+    try:
+        pids = sorted(name for name in os.listdir(proc) if name.isdigit())[:MAX_PROCESSES]
+    except OSError:
+        pids = []
+    for pid in pids:
+        try:
+            if os.stat(os.path.join(proc, pid)).st_uid != SSHD_PROCESS_UID:
+                continue
+            raw = Path(proc, pid, 'cmdline').read_bytes()[:65536]
+        except OSError:
+            continue
+        try:
+            exe = os.readlink(os.path.join(proc, pid, 'exe'))
+        except OSError:
+            exe = None
+        if exe is not None and os.path.basename(exe.removesuffix(' (deleted)')) != 'sshd':
+            continue
+        text = raw.decode('utf-8', 'replace')
+        if text.startswith('sshd: '):            # the listener's title: the command line after `sshd: `
+            words = text[len('sshd: '):].split('\0', 1)[0].split(' [listener]', 1)[0].split()
+        else:
+            words = [word for word in text.split('\0') if word]
+        if words and os.path.basename(words[0]) == 'sshd':
+            named += _config_option(words[1:])
+    for path, variable in SSHD_OPTION_FILES:
+        try:
+            text = Path(_expand(path, root, '')).read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            continue
+        for line in text.splitlines()[:MAX_CONFIG_LINES]:
+            name, equals, value = line.strip().partition('=')
+            if equals and name.strip() == variable:
+                # The unit passes it unquoted ($SSHD_OPTS), so its value is split into words again.
+                named += _config_option([word for part in _shell_split(value) for word in part.split()])
+    for pattern in SSHD_UNITS:
+        for unit in sorted(glob.glob(_expand(pattern, root, '')))[:MAX_MATCHES]:
+            try:
+                text = Path(unit).read_text(encoding='utf-8', errors='replace')
+            except OSError:
+                continue
+            for _number, line in _unit_lines(text):
+                key, equals, value = line.partition('=')
+                words = _shell_split(value) if equals and key.strip() in ('ExecStart', 'ExecStartPre') else []
+                words = [word.lstrip('-@:+!') if index == 0 else word for index, word in enumerate(words)]
+                if words and os.path.basename(words[0]) == 'sshd':
+                    named += _config_option(words[1:])
+    configs = [SSHD_CONFIG]
+    for word in named:
+        path = '/' + os.path.normpath(word).lstrip('/') if word else ''
+        if path and path not in configs and len(configs) <= MAX_INCLUDE_DEPTH:
+            configs.append(path)
+    return configs
+
+
+def _shell_split(text):
+    try:
+        return shlex.split(text, comments=True)
+    except ValueError:
+        return text.split()
 
 
 def _key_file_templates(words, accounts, kind='files'):
@@ -1566,6 +1678,10 @@ def _key_files(root, home, accounts, homes, all_homes, gaps, watched):
         others.append((name, uid, accounts[name]['home'], folder, prefix))
     configured = ((setting, value, template) for setting, kind in SSHD_SETTINGS.values() for words in settings[setting]
                   for value, template in _key_file_templates(words, accounts, kind))
+    for config in _sshd_configs(root)[1:]:      # the settings files themselves, as sshd_config is in LOCATIONS
+        watched.add(f'{SSHD_CONFIG_SETTING}:{config}')
+        watched.add('ssh:' + re.sub(r'([*?[])', r'[\1]', config))
+        yield _expand(config, root, ''), config, f'{SSHD_CONFIG_SETTING}:{config}'
     for setting, value, template in configured:
         in_home = HOME in template or not (type(template[0]) is str and template[0].startswith('/'))
         for_each = in_home or NAME in template or UID in template
@@ -1759,7 +1875,11 @@ def _compare_entry(key, old, new, entries=None):
     if new.get('principals') is not None:
         # A name added lets a certificate holding it log in to that account, as a key added does.
         before = set(old.get('principals', []))
-        if added := [name for name in new['principals'] if name not in before]:
+        # A baseline from before names were kept whole holds a longer name as its first 80 characters: such a name is
+        # the same one, not an added one.
+        legacy = {name for name in before if len(name) == 80}
+        if added := [name for name in new['principals']
+                     if name not in before and not (len(name) > 80 and name[:80] in legacy)]:
             detail['principals_added'] = added[:20]
             severity = 'CRITICAL'
     if new.get('signs'):
