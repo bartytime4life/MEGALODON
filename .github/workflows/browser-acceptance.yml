@@ -14,6 +14,10 @@ env:
   PIP_CONSTRAINT: ${{ github.workspace }}/constraints/ci.txt
   PIP_BUILD_CONSTRAINT: ${{ github.workspace }}/constraints/ci.txt
 
+concurrency:
+  group: browser-acceptance-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   browser-acceptance:
     runs-on: ubuntu-24.04

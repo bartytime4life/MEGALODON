@@ -13,6 +13,10 @@ env:
   PIP_BUILD_CONSTRAINT: ${{ github.workspace }}/constraints/ci.txt
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
+concurrency:
+  group: stage0-package-parity-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   scoped-source-wheel-projections:
     runs-on: ubuntu-24.04
