@@ -153,6 +153,8 @@ class ThreadingHTTPServer(_ThreadingHTTPServer):
     # Linux exposes the client socket's owner; other platforms keep the documented
     # same-host boundary until they have an equivalent proof.
     require_same_account_peer = sys.platform.startswith("linux")
+    # On Windows, SO_REUSEADDR lets a second program bind a port another one is already serving.
+    allow_reuse_address = sys.platform != "win32"
 
     def verify_request(self, request, client_address) -> bool:
         """Serve only connections opened by this account; refuse before reading any bytes."""
@@ -165,6 +167,8 @@ class ThreadingHTTPServer(_ThreadingHTTPServer):
         super().__init__(server_address, handler)
 
     def server_bind(self) -> None:
+        if sys.platform == "win32":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         if sys.platform != "darwin":
             super().server_bind()
             return

@@ -17,6 +17,8 @@ import re
 from threading import Lock, Thread
 import time
 
+from .clock_quality import WORST as CLOCK_QUALITIES
+
 SCHEMA = 'megalodon-host-checks-v1'
 TTL_SECONDS = 120
 MAX_CHECKS = 48
@@ -48,6 +50,18 @@ def _stamp(value):
     return value if isinstance(value, str) and _STAMP.match(value) else None
 
 
+def _quality(item):
+    """How far the clock could be trusted at a recorded time, or None when no log was kept. A label this module does
+    not know is 'unknown', never synchronized."""
+    value = item.get('clock_quality')
+    return value if value is None or value in CLOCK_QUALITIES else 'unknown'
+
+
+def _clock_counts(value):
+    """Kept findings by clock label, or None when the report has no log to label them from."""
+    return {q: _count(value.get(q)) for q in CLOCK_QUALITIES} if isinstance(value, dict) else None
+
+
 def _finding(item):
     severity = item.get('severity') if item.get('severity') in RANK else 'INFO'
     rule = item.get('rule_id') if isinstance(item.get('rule_id'), str) and _RULE.match(item['rule_id']) else 'FINDING'
@@ -56,7 +70,8 @@ def _finding(item):
     repeats = _count(item.get('repeats'))
     return dict(rule_id=rule, severity=severity, where=_text(item.get('where'), 256),
                 detail=_text(item.get('detail'), 400), meaning=_text(item.get('meaning'), 300),
-                command=_text(first.get('command'), 300), repeats=repeats if repeats > 1 else 1)
+                command=_text(first.get('command'), 300), repeats=repeats if repeats > 1 else 1,
+                recorded_at=_stamp(item.get('recorded_at')), clock_quality=_quality(item))
 
 
 def _check(view):
@@ -71,7 +86,7 @@ def _check(view):
         group=_text(view.get('group'), 80) or 'Other checks',
         status=status, status_text=_text(view.get('status_text'), 400) or status.replace('_', ' '),
         last_run=_stamp(view.get('last_run')), stale=view.get('stale') is True, live=view.get('live') is True,
-        finding_count=_count(view.get('finding_count')),
+        clock_quality=_quality(view), finding_count=_count(view.get('finding_count')),
         severities={level: _count(severities.get(level)) for level in RANK},
         findings=[_finding(f) for f in findings[:MAX_FINDINGS]],
         next=_text(view.get('next'), 300),
@@ -104,6 +119,7 @@ def project(report: dict, *, generated_at: str | None = None) -> dict:
         verdict=verdict, headline=_text(report.get('headline'), 300) or 'Host check status.',
         counts={level: 0 if root else _count(counts.get(level)) for level in RANK},
         coverage={key: 0 if root else _count(coverage.get(key)) for key in ('checks', 'ran', 'never_run', 'errors', 'stale')},
+        clock_quality=None if root else _clock_counts(report.get('clock_quality')),
         checks=checks, more_checks=max(0, len(views) - len(checks)),
         full_report='megalodon report',
         root_report=(_text(root.get('command'), 400) or 'sudo megalodon report') if root else None,

@@ -14,7 +14,7 @@ env:
 jobs:
   windows-synthetic-core:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     defaults:
       run:
         shell: pwsh
@@ -112,3 +112,19 @@ jobs:
           }
           $result | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
           Write-Output $result
+      - name: Rehearse the owned-PC receipt tool
+        run: |
+          # Proves tools/windows_owned_receipt.py on real Windows. A hosted Server run is not a W1 receipt.
+          $ErrorActionPreference = 'Stop'
+          $output = Join-Path $env:RUNNER_TEMP 'windows-owned-receipt.json'
+          python -I -B tools/windows_owned_receipt.py --hosted-rehearsal --output $output
+          $code = $LASTEXITCODE
+          if (Test-Path -LiteralPath $output -PathType Leaf) {
+            $receipt = Get-Content -LiteralPath $output -Raw
+            Write-Output $receipt
+            $found = $receipt | ConvertFrom-Json
+            if ($found.kind -ne 'hosted rehearsal, not an owned PC') { throw 'WINDOWS_OWNED_RECEIPT:KIND' }
+            "Owned-PC receipt tool rehearsal: $($found.result), $(@($found.checks).Count) checks. This hosted run is not an owned-PC receipt." |
+              Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          }
+          exit $code
