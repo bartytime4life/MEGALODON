@@ -6,6 +6,8 @@ without fetching anything:
 
 * the security updates waiting to be installed (apt's lists through a
   simulated upgrade that changes nothing, or dnf's cached update notices);
+* on Ubuntu, once its security notices are kept here (`megalodon vulns notices`),
+  the exact CVEs the installed versions still carry, exploited ones first;
 * a newer kernel installed than the one running, or a reboot the system
   asked for, so a fix on disk is not in effect;
 * programs still running code from a library or program an update already
@@ -16,7 +18,8 @@ fix that matters most comes first: a service anyone can reach, running code
 with a known flaw (ATT&CK T1190, T1210).
 
 The lists are only as fresh as the last `apt update` or `dnf makecache`: the
-check says how old they are. Nothing is installed, restarted or fetched.
+check says how old they are, and when there are none it says that it cannot
+tell, which is not the same as nothing waiting. Nothing is installed, restarted or fetched.
 """
 from __future__ import annotations
 
@@ -32,6 +35,7 @@ import time
 SCHEMA = 'megalodon-vulns-report-v1'
 STALE_DAYS = 7
 MAX_PROCESSES = 65536
+NAMED = 12                 # packages or CVEs named in one finding's text
 MAX_LISTED = 64            # processes named in one finding's evidence
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 SYSTEM_DIRS = ('/usr/', '/lib/', '/lib64/', '/lib32/', '/bin/', '/sbin/')
@@ -41,6 +45,14 @@ _DNF = re.compile(r'^(\S+)\s+(\S+)/Sec\.\s+(\S+)\s*$')
 _DNF5 = re.compile(r'^(\S+)\s+security\s+(?:(\S+)\s+)?(\S+-\S+\.\S+)\s+\d{4}-\d\d-\d\d\s+\d\d:\d\d:\d\d\s*$')
 
 RULES = {
+    'EXPLOITED_CVE_PRESENT': ('CRITICAL', ['T1190', 'T1068'],
+                              'An installed package has a flaw that attackers are known to use, and the fixed '
+                              'version is published.'),
+    'KNOWN_CVES_PRESENT': ('HIGH', ['T1190', 'T1068'],
+                           'Installed packages are older than the version an Ubuntu security notice says has the '
+                           'fix. The CVEs are named, the most urgent first.'),
+    'NOTICES_STALE': ('MEDIUM', [], 'The kept Ubuntu security notices are a week or more old, so newer CVEs are not '
+                                    'known here.'),
     'VULNERABLE_EXPOSED_SERVICE': ('CRITICAL', ['T1190'],
                                    'A service that listens beyond this machine runs code with a security fix '
                                    'waiting: the most likely way in.'),
@@ -135,7 +147,11 @@ def pending(root='/', run=_run):
             age = (time.time() - max(p.stat().st_mtime for p in lists.iterdir() if p.name.endswith('Release'))) / 86400
         except (OSError, ValueError):
             age = None
-        return apt_updates(text), 'apt', age, ([f'apt-get could not simulate an upgrade: {error}'] if error else [])
+        gaps = [f'apt-get could not simulate an upgrade: {error}'] if error else []
+        if age is None:
+            gaps.append('no apt package lists are here, so waiting security updates cannot be told: run '
+                        '`sudo apt update`')
+        return apt_updates(text), 'apt', age, gaps
     if run is not _run or shutil.which('dnf'):
         text, error = run(['dnf', '-q', '--cacheonly', 'updateinfo', 'list', '--security', '--available'])
         cache = _dnf_cache(root)
@@ -143,7 +159,11 @@ def pending(root='/', run=_run):
             age = (time.time() - max(p.stat().st_mtime for p in cache.rglob('repomd.xml'))) / 86400
         except (OSError, ValueError):
             age = None
-        return dnf_updates(text), 'dnf', age, ([f'dnf could not read its cache: {error}'] if error else [])
+        gaps = [f'dnf could not read its cache: {error}'] if error else []
+        if age is None:
+            gaps.append('no dnf update notices are cached here, so waiting security updates cannot be told: run '
+                        '`sudo dnf makecache`')
+        return dnf_updates(text), 'dnf', age, gaps
     return {}, None, None, ['no supported package manager (apt or dnf) was found']
 
 
@@ -288,7 +308,62 @@ def _finding(rule, subject, detail, **extra):
                 summary=summary, **extra)
 
 
-def check(root='/', *, run=_run, release=None):
+def _marks(row):
+    """What is known here about one CVE, in brackets, or nothing."""
+    marks = [text for text, said in (('exploited', row['kev'] or row['exploitation'] == 'active'),
+                                     ('proof of concept', row['exploitation'] == 'poc'),
+                                     (f"EPSS {row['epss']:.0%}" if row['epss'] is not None else '',
+                                      row['epss'] is not None)) if said]
+    return f"{row['cve']} ({', '.join(marks)})" if marks else row['cve']
+
+
+def cve_findings(cves):
+    """Findings from ubuntu_notices.review()."""
+    from .ubuntu_notices import STALE_DAYS as NOTICES_STALE_DAYS, _rank, exploited
+    if cves['state'] != 'compared':
+        return []
+    findings = []
+    for entry in cves['behind']:
+        used = [row for row in entry['cves'] if exploited(row)]
+        if used:
+            findings.append(_finding('EXPLOITED_CVE_PRESENT', f"package:{entry['source']}",
+                                     f"{entry['source']} {entry['installed']} has "
+                                     + ', '.join(row['cve'] for row in used[:NAMED])
+                                     + (' and more' if len(used) > NAMED else '')
+                                     + f", known to be exploited; {entry['fixed']} has the fix "
+                                     f"({', '.join(entry['notices'][:4])})",
+                                     packages=entry['packages'], cves=[row['cve'] for row in used[:MAX_LISTED]]))
+    if cves['behind']:
+        rows = {row['cve']: row for entry in cves['behind'] for row in entry['cves']}
+        first = sorted(rows.values(), key=_rank)
+        notices = {n for entry in cves['behind'] for n in entry['notices']}
+        sources = [entry['source'] for entry in cves['behind']]
+        findings.append(_finding('KNOWN_CVES_PRESENT', 'packages:ubuntu-notices',
+                                 f"{len(rows)} CVE{'s' * (len(rows) != 1)} in {len(sources)} installed source "
+                                 f"package{'s' * (len(sources) != 1)} ({', '.join(sources[:NAMED])}"
+                                 + (' and more' if len(sources) > NAMED else '') + f'), from {len(notices)} Ubuntu '
+                                 f"notice{'s' * (len(notices) != 1)}"
+                                 + ('; first: ' + ', '.join(_marks(row) for row in first[:NAMED]) if first else ''),
+                                 packages=sorted({p for entry in cves['behind'] for p in entry['packages']})))
+    if cves['age_days'] >= NOTICES_STALE_DAYS:
+        findings.append(_finding('NOTICES_STALE', 'packages:ubuntu-notices',
+                                 f"the newest kept notice is {cves['age_days']} days old "
+                                 f"({cves['edition']['newest'][:10]})"))
+    return findings
+
+
+def _shown(cves):
+    """The review as the report carries it: each package's most urgent CVEs, and how many more there are."""
+    from .ubuntu_notices import MAX_LISTED_CVES
+    shown = {k: v for k, v in cves.items() if k not in ('gaps', 'affected')}
+    for name in ('behind', 'pro_only'):
+        if name in shown:
+            shown[name] = [dict(e, cves=e['cves'][:MAX_LISTED_CVES], cves_total=len(e['cves'])) for e in shown[name]]
+    return shown
+
+
+def check(root='/', *, run=_run, release=None, home=None):
+    from . import ubuntu_notices
     updates, manager, age, gaps = pending(root, run)
     security = {name: u for name, u in updates.items() if u['security']}
     findings = []
@@ -307,6 +382,12 @@ def check(root='/', *, run=_run, release=None):
                                                          else '')
                                  + ('; a reboot was asked for' + (f' by {", ".join(asking[:6])}' if asking else '')
                                     if asked else ''), running=running, installed=newest))
+    cves = ubuntu_notices.review(root, running=running, home=home)
+    gaps += cves['gaps']
+    findings += cve_findings(cves)
+    affected = {}
+    for package, arch in cves.get('affected', ()):
+        affected.setdefault(package, set()).add(arch)
     owner = owners_dpkg(root) if manager == 'apt' else {}
     procs, unreadable = processes(root)
     exposed = listeners(root)
@@ -316,7 +397,12 @@ def check(root='/', *, run=_run, release=None):
     restart = {}
     for pid, info in sorted(procs.items()):
         packages = {owner.get(p) or owner.get(_usr_merged(p)) for p in info['files'] | {info['program']}} - {None}
-        vulnerable = sorted({key for package in packages for key in _fixes(package, security)})
+        vulnerable = {key for package in packages for key in _fixes(package, security)}
+        for package in packages:
+            name, _, arch = package.partition(':')
+            if name in affected and (not arch or arch in affected[name]) and not _fixes(package, security):
+                vulnerable.add(name)               # apt has no list that offers it, but a notice names its fix
+        vulnerable = sorted(vulnerable)
         where = exposed.get(pid)
         evidence = dict(processes=[dict(pid=pid, program=info['program'])])
         if where and vulnerable:
@@ -349,6 +435,6 @@ def check(root='/', *, run=_run, release=None):
                 lists_age_days=round(age, 1) if age is not None else None, updates=len(updates),
                 security_updates=len(security), kernel=dict(running=running, newest_installed=newest,
                                                             reboot_requested=asked),
-                findings=findings, gaps=gaps,
+                cves=_shown(cves), findings=findings, gaps=gaps,
                 note='Install the updates (apt upgrade or dnf upgrade --security), restart the services named, and '
                      'reboot for a new kernel. Nothing was changed.')
