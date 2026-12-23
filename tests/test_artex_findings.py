@@ -281,3 +281,27 @@ def test_prompt_states_the_rules_the_checker_enforces():
     prompt = artex.model_prompt(artex.model_context(artex.triage(SAMPLE_JSON.read_bytes())))
     assert "Include every group whose bucket is now" in prompt
     assert "now, soon, plan, review, retest" in prompt
+
+
+def test_evidence_view_keeps_priority_separate_from_source_verification(capsys):
+    assert evaluate(["artex-triage", str(SAMPLE_JSON), "--view", "html"]) == 0
+    page = capsys.readouterr().out
+    assert 'class="now">Now</td><td>Critical</td><td>Unverified</td>' in page
+    assert 'class="now">Now</td><td>High</td><td>Verified</td>' in page
+    assert '<td>Unclassified</td>' in page and 'class="retest">Retest' in page
+    assert "Action: Not attempted" in page and "Local corroboration is unknown" in page
+    assert evaluate(["artex-triage", str(SAMPLE_CSV), "--view", "html"]) == 0
+    csv = capsys.readouterr().out
+    assert csv.count("<td>Not supplied</td>") == 6
+    assert "<td>Verified</td>" not in csv
+
+
+def test_evidence_view_excludes_raw_fields_and_handles_empty_results():
+    marker = "<script>private_marker</script>"
+    report = artex.triage(export(finding(name=marker, evidence=marker, summary=marker,
+                                         verification_status=marker)))
+    page = artex.evidence_html(report, {"state": "unavailable"})
+    assert "private_marker" not in page and "<script" not in page
+    assert "default-src 'none'" in page and "Read confinement: Unavailable" in page
+    assert "Missing or unknown" in page
+    assert "Coverage unknown" in artex.evidence_html(artex.triage(export()))
