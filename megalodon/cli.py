@@ -959,12 +959,15 @@ def build_parser() -> argparse.ArgumentParser:
             ("enable", "let an assistant ask; nothing is carried out without your approval (needs a terminal)"),
             ("disable", "stop at once, and withdraw every request not yet carried out"),
             ("status", "whether it is on, and the requests waiting for you"),
+            ("notify", "tell your alert destinations about requests they were not told of (a scheduled job)"),
             ("rehearse", "check the rules with a scripted stand-in in a throwaway folder; no model, no real files"),
             ("incidents", "for the assistant: open incidents as fixed fields"),
             ("request", "for the assistant: ask for one action, as one JSON object on standard input"),
             ("intake", "for an assistant on another machine: answer one of the four assistant calls, read as one "
                        "JSON object from standard input, and nothing else")):
-        guardian_sub.add_parser(name, help=text)
+        command = guardian_sub.add_parser(name, help=text)
+        if name == "notify":
+            command.add_argument("--config", type=Path, help="settings file with the alerts (default: the usual one)")
     command = guardian_sub.add_parser("case", help="for the assistant: one incident as fixed fields and numbered "
                                                    "targets")
     command.add_argument("id", help="the incident, as `guardian incidents` names it")
@@ -2198,6 +2201,28 @@ def _alert_dispatcher(args: argparse.Namespace):
         return _ALERTS_UNAVAILABLE
 
 
+def _alert_untold(args: argparse.Namespace) -> bool:
+    """Whether this `check --alert` sent something that no destination accepted, waiting for the attempts to end.
+    Queued is not told: a check that took it for told would never send that finding again."""
+    if not getattr(args, "alert", False) or getattr(args, f"{args.command.replace('-', '_')}_command", None) != "check":
+        return False
+    if not hasattr(args, "alert_untold"):
+        # Asked once a run: an alert accepted just after the wait must not count as told for the exit code when what
+        # the check remembers already took it for untold.
+        from .alerts import untold
+        args.alert_untold = bool(untold())
+    return args.alert_untold
+
+
+def _told_or_error(args: argparse.Namespace, code: int) -> int:
+    """The check's exit code, or 2 when nobody was told what it found: its findings are then still new to the next
+    run, which sends them again."""
+    if code == 1 and _alert_untold(args):
+        print("megalodon: alert not delivered: no destination accepted it", file=sys.stderr)
+        return 2
+    return code
+
+
 def _logwatch(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
@@ -3316,7 +3341,9 @@ def _logins(args: argparse.Namespace) -> int:
         if args.logins_command == "learn":
             result = logins.learn(manifest, logs=args.logs)
         else:
-            result = logins.check(manifest, logs=args.logs, every=args.all)
+            # With --alert the cursor waits until someone was told: a login is judged once, so one whose alert was
+            # lost would never be reported again.
+            result = logins.check(manifest, logs=args.logs, every=args.all, advance=not args.alert)
     except (logins.LoginError, ValidationError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
@@ -3331,6 +3358,12 @@ def _logins(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             dispatcher.submit([HostNotice(f["rule_id"], f["severity"], datetime.now(timezone.utc), f["detail"],
                                           tuple(f["techniques"]), f["summary"]) for f in findings[:10]])
+    if args.logins_command == "check" and args.alert and not _alert_untold(args):
+        try:
+            logins.move_cursor(result)
+        except OSError as exc:
+            print(f"megalodon: {exc}", file=sys.stderr)
+            return 2
     return 1 if findings else 0
 
 
@@ -3767,6 +3800,15 @@ def _guardian(args: argparse.Namespace) -> int:
         if choice == "rehearse":
             from .guardian_rehearsal import rehearse
             result = rehearse()
+        elif choice == "notify":
+            from .guardian_notify import run
+            dispatcher = _alert_dispatcher(args)
+            if dispatcher is _ALERTS_UNAVAILABLE:
+                return 2
+            result = run(desk, dispatcher)
+            if result["failed"]:             # exit 2, so the job shows as failed; the next run tries again
+                print(json.dumps(result, indent=2, sort_keys=True))
+                return 2
         elif choice == "request":
             result = desk.request(sys.stdin.buffer.read(guardian.MAX_REQUEST_BYTES + 1))
         elif choice == "approve":
@@ -3845,7 +3887,8 @@ def _malware_saved(args, paths) -> int:
             _host_alert(args, [dict(f, detail=f"{f['path']} {f['detail']}", techniques=[]) for f in fresh],
                         "malware match", "A file in a folder you chose matched ClamAV or one of your YARA rules. "
                                          "Nothing was moved or deleted.")
-            result["alerted"] += [malware_check.finding_id(f) for f in fresh]
+            if not _alert_untold(args):
+                result["alerted"] += [malware_check.finding_id(f) for f in fresh]
     shown = dict(result)
     if args.respond:
         _malware_respond(report, shown)
@@ -5226,7 +5269,7 @@ def _run_and_keep(args) -> int:
     """Run the command. A check whose result is kept is kept however it ends: with what it found, with why it
     could not run, or with the error it stopped on, so the report never shows an older result as current."""
     if _kept(args) is None:
-        code = _dispatch(args)
+        code = _told_or_error(args, _dispatch(args))
         if (code == 0 and args.command in WATCHES_KEPT and getattr(args, "manifest", None) is None
                 and getattr(args, f"{args.command}_command", None) in ("accept", "baseline")):
             from . import results
@@ -5246,7 +5289,7 @@ def _run_and_keep(args) -> int:
     said = _Said(sys.stderr)
     sys.stderr = said
     try:
-        code = _dispatch(args)
+        code = _told_or_error(args, _dispatch(args))
     except (Exception, KeyboardInterrupt) as exc:
         sys.stderr = said._stream
         _record(args, 2, reason=f"it stopped with an error: {type(exc).__name__}: {exc}"[:500])

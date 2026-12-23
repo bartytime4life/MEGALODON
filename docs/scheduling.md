@@ -46,9 +46,11 @@ sudo megalodon schedule remove --yes
 * **`remove --yes`** disables and deletes MEGALODON's units, and only those:
   each unit it writes carries a marker line.
 
-Three jobs are optional: `assets` ([your asset register](fleet.md#check-it-every-hour)), `recovery`
-([recovery objectives](host-backup-evidence.md#recovery-objectives)) and `malware`
-([the daily malware check](malware-check.md#run-it-every-day)). Each starts from a file you write. Until it
+Four jobs are optional: `assets` ([your asset register](fleet.md#check-it-every-hour)), `recovery`
+([recovery objectives](host-backup-evidence.md#recovery-objectives)), `malware`
+([the daily malware check](malware-check.md#run-it-every-day)) and `guardian-notify`
+([a notice when an assistant asks](guardian.md#hear-about-a-request)). Each starts from a file you write, or
+for the last one from `megalodon guardian enable`. Until it
 exists, `plan` lists the job under `skipped`, and `install` leaves it out unless you name it with `--only`.
 
 As root, units go to `/etc/systemd/system` and run as root, which sees every
@@ -150,6 +152,7 @@ reports any that point to a checkout owned by another account.
 | rootkit | hourly | `rootkit check --skip-ports --alert` |
 | vulns | daily at 06:41 | `vulns check --alert` ([known-vulnerable software](known-vulnerable-software.md)) |
 | doors | hourly | `doors check --alert` ([open doors](open-doors.md)) |
+| guardian-notify | every minute, once you turn guardian requests on | `guardian notify`: tells your alert destinations that an assistant's request waits for your answer. It answers nothing itself ([hear about a request](guardian.md#hear-about-a-request)) |
 | malware | daily at 05:07, once you save its folders | `malware check --alert`: ClamAV and your YARA rules over the folders you chose. It alerts only and acts on nothing ([malware check](malware-check.md#run-it-every-day)) |
 | binaries | daily at 03:17 | `binaries check --alert` |
 | ancestry | always running (root) | `ancestry watch --alert --respond --trace-execs`: each service starting a shell or tool is decided at once, and the process paused if the enforcement policy allows; a command gone before it is read is judged from the exec trace ([process ancestry](process-ancestry.md)) |
@@ -191,7 +194,8 @@ Checks run at low CPU and I/O priority, cannot gain privileges, and see
 something. That is reported through `--alert`, and systemd does not count it
 as a failure. Exit 2 is an error, and systemd counts it as one: a check that
 could not run, findings whose alert could not be sent (a `settings.toml`
-that does not parse, for example), a heartbeat that was not delivered, or an
+that does not parse, or [no destination accepting it](off-machine-alerts.md#how-delivery-works),
+for example), a heartbeat that was not delivered, or an
 unexpected exception, whose traceback goes to the journal. **Enforcement is different:** exit 1 means an action or a resume
 failed, so the generated `megalodon-enforce` service leaves it unsuccessful.
 Its JSON output names the failure, and a failed resume remains eligible for

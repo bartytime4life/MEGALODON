@@ -44,6 +44,7 @@ class Job:
     setup: str | None = None              # what to run when there is no baseline command
     writable: tuple = ()                  # folders the job changes, writable inside ProtectSystem=full
     opt_in: bool = False                  # left out until its manifest is written: not every machine has a use for it
+    prompt: bool = False                  # starts within seconds of its time, not spread over two minutes
     ebpf: str | None = None               # 'optional': goes on without it; 'required': left out where it cannot run
 
 
@@ -165,6 +166,11 @@ JOBS = (
     Job('malware', 'MEGALODON malware check', ('malware', 'check', '--alert'), '*-*-* 05:07:00',
         manifest='~/.config/megalodon/malware.json', setup='megalodon malware set ~/Downloads', cron='7 5 * * *',
         interval=86400, opt_in=True),
+    # A request waits about ten minutes for the owner, so this looks every minute, and on time. It reads who is waiting
+    # and tells the alert destinations; a destination that did not accept is tried again on the next run.
+    Job('guardian-notify', 'MEGALODON notice of assistant requests', ('guardian', 'notify'), '*:*:00',
+        manifest='~/.local/state/megalodon/guardian.json', setup='megalodon guardian enable', cron='* * * * *',
+        interval=60, opt_in=True, prompt=True),
     # The port test briefly binds every free port; scheduled runs leave it out.
     # One plain-language page of every check's latest result, the incidents and the setup, each finding with your
     # choices (`megalodon report`): it runs no check itself, so it costs nothing.
@@ -477,7 +483,8 @@ ALERT_SETTINGS = '~/.config/megalodon/settings.toml'     # what `--alert` reads,
 
 
 def _sends_alerts(job):
-    return '--alert' in job.command or '--alert' in (job.cron_command or ())
+    return ('--alert' in job.command or '--alert' in (job.cron_command or ())
+            or job.command == ('guardian', 'notify'))
 
 
 def alerts_missing(jobs):
@@ -558,7 +565,8 @@ def units(job, launcher, system):
     if job.name != 'enforce':
         service.append('SuccessExitStatus=1')
     timer = [MARKER, '[Unit]', f'Description={job.description} (schedule)', '', '[Timer]',
-             f'OnCalendar={job.calendar}', 'Persistent=true', 'RandomizedDelaySec=60', '', '[Install]',
+             f'OnCalendar={job.calendar}', 'Persistent=true',
+             *(['AccuracySec=5'] if job.prompt else ['RandomizedDelaySec=60']), '', '[Install]',
              'WantedBy=timers.target']
     return {f'{PREFIX}{job.name}.service': '\n'.join(service) + '\n',
             f'{PREFIX}{job.name}.timer': '\n'.join(timer) + '\n'}

@@ -406,3 +406,11 @@ def _read_roots_checkout_as_another_account(tmp_path):
                              code], capture_output=True, text=True, timeout=60, env={'HOME': '/tmp', 'PATH': '/usr/bin:/bin'})
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith('checkout ') and 'commit unknown' not in result.stdout, result.stdout
+
+
+def test_the_notice_of_assistant_requests_is_reviewed_as_an_alert_sender():
+    command = ['guardian', 'notify']
+    assert health.alert_settings_mode('guardian-notify', command) == 'required'
+    risks = health.plan_risk('guardian-notify', command, ('parsed', 'configured', 'unknown', 'unknown'), True, 'user')
+    assert risks == ['external alert transport configured']
+    assert health.alert_settings_mode('guardian', ['guardian', 'status']) is None
