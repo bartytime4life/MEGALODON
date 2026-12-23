@@ -20,6 +20,10 @@ env:
   # Include the real unprivileged TCP-holder journey in both full Linux suites.
   MEGALODON_TEST_NATIVE_HOLDER: "1"
 
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   sqlite-lock-acceptance:
     runs-on: ubuntu-24.04

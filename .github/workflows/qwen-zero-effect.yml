@@ -17,6 +17,10 @@ env:
   PYTHONDONTWRITEBYTECODE: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
+concurrency:
+  group: qwen-zero-effect-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   scoped-disabled-and-unbound:
     runs-on: ubuntu-24.04

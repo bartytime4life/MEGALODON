@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: macos-m1-synthetic-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   macos-m1-sample:
     # macOS 15 and 26, Apple Silicon and Intel, and each Python minor are separate M1
