@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 590" width="1200" height="590" role="img" aria-labelledby="network-rules-t network-rules-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="network-rules-t">26 network patterns, in plain words</title><desc id="network-rules-d">Looking around: Many doors, one device; The same, slowly; Many devices contacted; A string of dead ends; A decoy was touched. Getting in: Rapid sign-in attempts; Patient sign-in attempts; A first remote link inside; A flood of requests. Pretending: Two share one address; The same, on IPv6; Unknown address giver; An unknown router; A name copying yours. Calling out: A steady check-in; A known bad place; A random-looking name; A security-test callback; No name looked up first; A hidden site name; Name service skipped. Taking data: A large, fast upload; A long, steady upload; Data in one long name; Many odd names, fast; Too much in lookups.</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="1200" height="590" rx="26" fill="url(#bg)"/><circle cx="1080" cy="0" r="504" fill="url(#glow)" clip-path="inset(0)"/><rect width="1200" height="590" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="1198" height="588" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
+<text x="48" y="68" font-size="36" fill="#f0faf9" font-weight="750" text-anchor="start">26 network patterns, in plain words</text>
+<text x="48" y="110.48" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Each one is a reason to look, not proof of an attack. Backups, updaters and scanners can match too.</text>
+<rect x="48" y="144.32" width="212" height="411" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="80" cy="182.32" r="19" fill="#1fae97" fill-opacity=".18" stroke="#1fae97" stroke-width="1.5"/><path transform="translate(69.36 171.68) scale(0.887)" d="M10.5 4a6.5 6.5 0 1 0 .01 0M15.4 15.4L21 21" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="108" y="189.32" font-size="18.5" fill="#f0faf9" font-weight="700" text-anchor="start">Looking around</text>
+<rect x="58" y="218.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="58" y="218.32" width="5" height="40" rx="2.5" fill="#1fae97"/>
+<text x="72" y="243.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">Many doors, one device</text>
+<rect x="58" y="265.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="58" y="265.32" width="5" height="40" rx="2.5" fill="#1fae97"/>
+<text x="72" y="290.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">The same, slowly</text>
+<rect x="58" y="312.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="58" y="312.32" width="5" height="40" rx="2.5" fill="#1fae97"/>
+<text x="72" y="337.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">Many devices contacted</text>
+<rect x="58" y="359.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="58" y="359.32" width="5" height="40" rx="2.5" fill="#1fae97"/>
+<text x="72" y="384.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">A string of dead ends</text>
+<rect x="58" y="406.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="58" y="406.32" width="5" height="40" rx="2.5" fill="#1fae97"/>
+<text x="72" y="431.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">A decoy was touched</text>
+<rect x="273" y="144.32" width="212" height="411" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="305" cy="182.32" r="19" fill="#c98500" fill-opacity=".18" stroke="#c98500" stroke-width="1.5"/><path transform="translate(294.36 171.68) scale(0.887)" d="M8 11a4 4 0 1 0 .01 0M11 13L20 4M16 8l3 3" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="333" y="189.32" font-size="18.5" fill="#f0faf9" font-weight="700" text-anchor="start">Getting in</text>
+<rect x="283" y="218.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="283" y="218.32" width="5" height="40" rx="2.5" fill="#c98500"/>
+<text x="297" y="243.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">Rapid sign-in attempts</text>
+<rect x="283" y="265.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="283" y="265.32" width="5" height="40" rx="2.5" fill="#c98500"/>
+<text x="297" y="290.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">Patient sign-in attempts</text>
+<rect x="283" y="312.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="283" y="312.32" width="5" height="40" rx="2.5" fill="#c98500"/>
+<text x="297" y="337.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">A first remote link inside</text>
+<rect x="283" y="359.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="283" y="359.32" width="5" height="40" rx="2.5" fill="#c98500"/>
+<text x="297" y="384.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">A flood of requests</text>
+<rect x="498" y="144.32" width="212" height="411" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="530" cy="182.32" r="19" fill="#8f7bea" fill-opacity=".18" stroke="#8f7bea" stroke-width="1.5"/><path transform="translate(519.36 171.68) scale(0.887)" d="M12 4a4 4 0 1 0 .01 0M4 21c0-9 16-9 16 0" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="558" y="189.32" font-size="18.5" fill="#f0faf9" font-weight="700" text-anchor="start">Pretending</text>
+<rect x="508" y="218.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="508" y="218.32" width="5" height="40" rx="2.5" fill="#8f7bea"/>
+<text x="522" y="243.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">Two share one address</text>
+<rect x="508" y="265.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="508" y="265.32" width="5" height="40" rx="2.5" fill="#8f7bea"/>
+<text x="522" y="290.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">The same, on IPv6</text>
+<rect x="508" y="312.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="508" y="312.32" width="5" height="40" rx="2.5" fill="#8f7bea"/>
+<text x="522" y="337.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">Unknown address giver</text>
+<rect x="508" y="359.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="508" y="359.32" width="5" height="40" rx="2.5" fill="#8f7bea"/>
+<text x="522" y="384.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">An unknown router</text>
+<rect x="508" y="406.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="508" y="406.32" width="5" height="40" rx="2.5" fill="#8f7bea"/>
+<text x="522" y="431.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">A name copying yours</text>
+<rect x="723" y="144.32" width="212" height="411" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="755" cy="182.32" r="19" fill="#e0654f" fill-opacity=".18" stroke="#e0654f" stroke-width="1.5"/><path transform="translate(744.36 171.68) scale(0.887)" d="M6 17V10a6 6 0 0 1 12 0v7l2 2H4zM10 21h4" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="783" y="189.32" font-size="18.5" fill="#f0faf9" font-weight="700" text-anchor="start">Calling out</text>
+<rect x="733" y="218.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="733" y="218.32" width="5" height="40" rx="2.5" fill="#e0654f"/>
+<text x="747" y="243.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">A steady check-in</text>
+<rect x="733" y="265.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="733" y="265.32" width="5" height="40" rx="2.5" fill="#e0654f"/>
+<text x="747" y="290.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">A known bad place</text>
+<rect x="733" y="312.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="733" y="312.32" width="5" height="40" rx="2.5" fill="#e0654f"/>
+<text x="747" y="337.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">A random-looking name</text>
+<rect x="733" y="359.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="733" y="359.32" width="5" height="40" rx="2.5" fill="#e0654f"/>
+<text x="747" y="384.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">A security-test callback</text>
+<rect x="733" y="406.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="733" y="406.32" width="5" height="40" rx="2.5" fill="#e0654f"/>
+<text x="747" y="431.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">No name looked up first</text>
+<rect x="733" y="453.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="733" y="453.32" width="5" height="40" rx="2.5" fill="#e0654f"/>
+<text x="747" y="478.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">A hidden site name</text>
+<rect x="733" y="500.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="733" y="500.32" width="5" height="40" rx="2.5" fill="#e0654f"/>
+<text x="747" y="525.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">Name service skipped</text>
+<rect x="948" y="144.32" width="212" height="411" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="980" cy="182.32" r="19" fill="#3f8fe0" fill-opacity=".18" stroke="#3f8fe0" stroke-width="1.5"/><path transform="translate(969.36 171.68) scale(0.887)" d="M12 16V4M7 9l5-5 5 5M4 20h16" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1008" y="189.32" font-size="18.5" fill="#f0faf9" font-weight="700" text-anchor="start">Taking data</text>
+<rect x="958" y="218.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="958" y="218.32" width="5" height="40" rx="2.5" fill="#3f8fe0"/>
+<text x="972" y="243.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">A large, fast upload</text>
+<rect x="958" y="265.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="958" y="265.32" width="5" height="40" rx="2.5" fill="#3f8fe0"/>
+<text x="972" y="290.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">A long, steady upload</text>
+<rect x="958" y="312.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="958" y="312.32" width="5" height="40" rx="2.5" fill="#3f8fe0"/>
+<text x="972" y="337.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">Data in one long name</text>
+<rect x="958" y="359.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="958" y="359.32" width="5" height="40" rx="2.5" fill="#3f8fe0"/>
+<text x="972" y="384.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">Many odd names, fast</text>
+<rect x="958" y="406.32" width="192" height="40" rx="10" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="958" y="406.32" width="5" height="40" rx="2.5" fill="#3f8fe0"/>
+<text x="972" y="431.32" font-size="15" fill="#f0faf9" font-weight="400" text-anchor="start">Too much in lookups</text></svg>

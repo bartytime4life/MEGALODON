@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1928" width="600" height="1928" role="img" aria-labelledby="app-suite-n-t app-suite-n-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="app-suite-n-t">One workspace, the tools you already trust</title><desc id="app-suite-n-d">Companion programs grouped by job. Read the network: Zeek, who talked to whom (Guided); Suricata, known attack signatures (In Setup); TShark, live packet fields (In Setup); Wireshark, open a capture by hand (Optional); Scapy, a python packet reader (In Setup). Check this PC: ClamAV, scan files for malware (In Setup); Lynis, a hardening audit (In Setup); AIDE, spot changed files (In Setup); osquery, ask the system questions (Guided); Nmap, scan what you own (In Setup). Act, with approval: nftables, time-limited address blocks (In Setup). Explain, on hold: Ollama + Qwen, local model tests only (Optional). Look things up: MITRE ATT&amp;CK, names for techniques (Reference); CISA KEV, flaws attacked in the wild (Reference); CVE and EPSS, flaw records and odds (Reference). Pass it on: Alerts, slack, discord, ntfy, syslog (Opt-in); MISP, export for sharing (Export).</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="600" height="1928" rx="26" fill="url(#bg)"/><circle cx="540" cy="0" r="252" fill="url(#glow)" clip-path="inset(0)"/><rect width="600" height="1928" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="598" height="1926" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
+<text x="28" y="58" font-size="32" fill="#f0faf9" font-weight="750" text-anchor="start">One workspace, the tools you</text>
+<text x="28" y="95.76" font-size="32" fill="#f0faf9" font-weight="750" text-anchor="start">already trust</text>
+<text x="28" y="135.52" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">MEGALODON works on its own. Each app below is</text>
+<text x="28" y="164.08" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">optional, separately licensed and yours to add</text>
+<text x="28" y="192.64" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">or remove.</text>
+<rect x="24" y="229.2" width="552" height="414" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="60" cy="266.2" r="21" fill="#1fae97" fill-opacity=".18" stroke="#1fae97" stroke-width="1.5"/><path transform="translate(48.24 254.44) scale(0.980)" d="M12 4v5M12 9L5 15M12 9l7 6M9.8 3h4.4v4H9.8zM2.8 15h4.4v4H2.8zM16.8 15h4.4v4h-4.4z" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="92" y="274.2" font-size="25" fill="#f0faf9" font-weight="700" text-anchor="start">Read the network</text>
+<rect x="36" y="299.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="299.2" width="5" height="60" rx="2.5" fill="#1fae97"/>
+<text x="54" y="325.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">Zeek</text>
+<text x="54" y="349.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Who talked to whom</text>
+<text x="552" y="325.2" font-size="18" fill="#7fa0ad" font-weight="600" text-anchor="end">Guided</text>
+<rect x="36" y="367.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="367.2" width="5" height="60" rx="2.5" fill="#1fae97"/>
+<text x="54" y="393.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">Suricata</text>
+<text x="54" y="417.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Known attack signatures</text>
+<text x="552" y="393.2" font-size="18" fill="#79efdc" font-weight="600" text-anchor="end">In Setup</text>
+<rect x="36" y="435.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="435.2" width="5" height="60" rx="2.5" fill="#1fae97"/>
+<text x="54" y="461.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">TShark</text>
+<text x="54" y="485.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Live packet fields</text>
+<text x="552" y="461.2" font-size="18" fill="#79efdc" font-weight="600" text-anchor="end">In Setup</text>
+<rect x="36" y="503.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="503.2" width="5" height="60" rx="2.5" fill="#1fae97"/>
+<text x="54" y="529.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">Wireshark</text>
+<text x="54" y="553.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Open a capture by hand</text>
+<text x="552" y="529.2" font-size="18" fill="#7fa0ad" font-weight="600" text-anchor="end">Optional</text>
+<rect x="36" y="571.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="571.2" width="5" height="60" rx="2.5" fill="#1fae97"/>
+<text x="54" y="597.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">Scapy</text>
+<text x="54" y="621.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">A Python packet reader</text>
+<text x="552" y="597.2" font-size="18" fill="#79efdc" font-weight="600" text-anchor="end">In Setup</text>
+<rect x="24" y="657.2" width="552" height="414" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="60" cy="694.2" r="21" fill="#3f8fe0" fill-opacity=".18" stroke="#3f8fe0" stroke-width="1.5"/><path transform="translate(48.24 682.44) scale(0.980)" d="M3 4h18v12H3zM8 20h8M12 16v4" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="92" y="702.2" font-size="25" fill="#f0faf9" font-weight="700" text-anchor="start">Check this PC</text>
+<rect x="36" y="727.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="727.2" width="5" height="60" rx="2.5" fill="#3f8fe0"/>
+<text x="54" y="753.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">ClamAV</text>
+<text x="54" y="777.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Scan files for malware</text>
+<text x="552" y="753.2" font-size="18" fill="#79efdc" font-weight="600" text-anchor="end">In Setup</text>
+<rect x="36" y="795.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="795.2" width="5" height="60" rx="2.5" fill="#3f8fe0"/>
+<text x="54" y="821.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">Lynis</text>
+<text x="54" y="845.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">A hardening audit</text>
+<text x="552" y="821.2" font-size="18" fill="#79efdc" font-weight="600" text-anchor="end">In Setup</text>
+<rect x="36" y="863.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="863.2" width="5" height="60" rx="2.5" fill="#3f8fe0"/>
+<text x="54" y="889.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">AIDE</text>
+<text x="54" y="913.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Spot changed files</text>
+<text x="552" y="889.2" font-size="18" fill="#79efdc" font-weight="600" text-anchor="end">In Setup</text>
+<rect x="36" y="931.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="931.2" width="5" height="60" rx="2.5" fill="#3f8fe0"/>
+<text x="54" y="957.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">osquery</text>
+<text x="54" y="981.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Ask the system questions</text>
+<text x="552" y="957.2" font-size="18" fill="#7fa0ad" font-weight="600" text-anchor="end">Guided</text>
+<rect x="36" y="999.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="999.2" width="5" height="60" rx="2.5" fill="#3f8fe0"/>
+<text x="54" y="1025.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">Nmap</text>
+<text x="54" y="1049.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Scan what you own</text>
+<text x="552" y="1025.2" font-size="18" fill="#79efdc" font-weight="600" text-anchor="end">In Setup</text>
+<rect x="24" y="1085.2" width="552" height="142" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="60" cy="1122.2" r="21" fill="#e0654f" fill-opacity=".18" stroke="#e0654f" stroke-width="1.5"/><path transform="translate(48.24 1110.44) scale(0.980)" d="M12 4a4 4 0 1 0 .01 0M4 21c0-9 16-9 16 0" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="92" y="1130.2" font-size="25" fill="#f0faf9" font-weight="700" text-anchor="start">Act, with approval</text>
+<rect x="36" y="1155.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="1155.2" width="5" height="60" rx="2.5" fill="#e0654f"/>
+<text x="54" y="1181.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">nftables</text>
+<text x="54" y="1205.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Time-limited address blocks</text>
+<text x="552" y="1181.2" font-size="18" fill="#79efdc" font-weight="600" text-anchor="end">In Setup</text>
+<rect x="24" y="1241.2" width="552" height="142" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="60" cy="1278.2" r="21" fill="#8f7bea" fill-opacity=".18" stroke="#8f7bea" stroke-width="1.5"/><path transform="translate(48.24 1266.44) scale(0.980)" d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="92" y="1286.2" font-size="25" fill="#f0faf9" font-weight="700" text-anchor="start">Explain, on hold</text>
+<rect x="36" y="1311.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="1311.2" width="5" height="60" rx="2.5" fill="#8f7bea"/>
+<text x="54" y="1337.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">Ollama + Qwen</text>
+<text x="54" y="1361.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Local model tests only</text>
+<text x="552" y="1337.2" font-size="18" fill="#7fa0ad" font-weight="600" text-anchor="end">Optional</text>
+<rect x="24" y="1397.2" width="552" height="278" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="60" cy="1434.2" r="21" fill="#c98500" fill-opacity=".18" stroke="#c98500" stroke-width="1.5"/><path transform="translate(48.24 1422.44) scale(0.980)" d="M4 4h7l1 2 1-2h7v15h-7l-1 2-1-2H4zM12 6v15" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="92" y="1442.2" font-size="25" fill="#f0faf9" font-weight="700" text-anchor="start">Look things up</text>
+<rect x="36" y="1467.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="1467.2" width="5" height="60" rx="2.5" fill="#c98500"/>
+<text x="54" y="1493.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">MITRE ATT&amp;CK</text>
+<text x="54" y="1517.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Names for techniques</text>
+<text x="552" y="1493.2" font-size="18" fill="#7fa0ad" font-weight="600" text-anchor="end">Reference</text>
+<rect x="36" y="1535.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="1535.2" width="5" height="60" rx="2.5" fill="#c98500"/>
+<text x="54" y="1561.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">CISA KEV</text>
+<text x="54" y="1585.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Flaws attacked in the wild</text>
+<text x="552" y="1561.2" font-size="18" fill="#7fa0ad" font-weight="600" text-anchor="end">Reference</text>
+<rect x="36" y="1603.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="1603.2" width="5" height="60" rx="2.5" fill="#c98500"/>
+<text x="54" y="1629.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">CVE and EPSS</text>
+<text x="54" y="1653.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Flaw records and odds</text>
+<text x="552" y="1629.2" font-size="18" fill="#7fa0ad" font-weight="600" text-anchor="end">Reference</text>
+<rect x="24" y="1689.2" width="552" height="210" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="60" cy="1726.2" r="21" fill="#1fae97" fill-opacity=".18" stroke="#1fae97" stroke-width="1.5"/><path transform="translate(48.24 1714.44) scale(0.980)" d="M6 17V10a6 6 0 0 1 12 0v7l2 2H4zM10 21h4" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="92" y="1734.2" font-size="25" fill="#f0faf9" font-weight="700" text-anchor="start">Pass it on</text>
+<rect x="36" y="1759.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="1759.2" width="5" height="60" rx="2.5" fill="#1fae97"/>
+<text x="54" y="1785.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">Alerts</text>
+<text x="54" y="1809.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Slack, Discord, ntfy, syslog</text>
+<text x="552" y="1785.2" font-size="18" fill="#7fa0ad" font-weight="600" text-anchor="end">Opt-in</text>
+<rect x="36" y="1827.2" width="528" height="60" rx="11" fill="#0f3240" stroke="none" stroke-width="1.5"/>
+<rect x="36" y="1827.2" width="5" height="60" rx="2.5" fill="#1fae97"/>
+<text x="54" y="1853.2" font-size="21" fill="#f0faf9" font-weight="650" text-anchor="start">MISP</text>
+<text x="54" y="1877.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Export for sharing</text>
+<text x="552" y="1853.2" font-size="18" fill="#7fa0ad" font-weight="600" text-anchor="end">Export</text></svg>
