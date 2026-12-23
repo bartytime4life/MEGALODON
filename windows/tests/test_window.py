@@ -182,9 +182,12 @@ class ServerTests(unittest.TestCase):
             opened.assert_called_once_with(service.START_LINK)
 
     def test_demo_and_live_stay_apart(self):
-        self.reading(lambda s: "rows" in s)
+        live = self.reading(lambda s: "rows" in s)
+        self.assertEqual(live["startup_revision"], "a" * 40)
+        self.assertEqual(live["build"], "a" * 8)
         self.press("demo")
         state = self.reading(lambda s: s["mode"] == "demo")
+        self.assertEqual(state["startup_revision"], live["startup_revision"])
         self.assertEqual((len(state["demo"]["events"]), len(state["demo"]["findings"])), (149, 6))
         for name in ("rows", "protection", "review", "history", "adapters"):
             self.assertNotIn(name, state)

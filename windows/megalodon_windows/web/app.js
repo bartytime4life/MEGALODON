@@ -129,15 +129,18 @@
 
   // ---- Rooms --------------------------------------------------------------
   const nav = document.querySelector('.section-nav');
-  nav.append(...ROOMS.map(([id, name]) => h('button', {type:'button', role:'tab', id:'tab-' + id, 'aria-controls':'room-' + id, on:() => { location.hash = id; }}, name)));
+  const tabs = new Map(ROOMS.map(([id, name]) => [id, h('button', {
+    type:'button', role:'tab', id:'tab-' + id, 'aria-controls':'room-' + id, on:() => { location.hash = id; }
+  }, name)]));
+  nav.append(...tabs.values());
   nav.addEventListener('keydown', event => {
     const step = {ArrowRight:1, ArrowLeft:-1}[event.key];
     if (!step) return;
     const next = (ROOMS.findIndex(r => r[0] === room) + step + ROOMS.length) % ROOMS.length;
-    location.hash = ROOMS[next][0]; el('tab-' + ROOMS[next][0]).focus();
+    location.hash = ROOMS[next][0]; tabs.get(ROOMS[next][0]).focus();
   });
-  el('tab-help').setAttribute('aria-keyshortcuts', 'F1');
-  el('tab-help').title = 'Help (F1)';
+  tabs.get('help').setAttribute('aria-keyshortcuts', 'F1');
+  tabs.get('help').title = 'Help (F1)';
   // Links inside the shared globe panel use the Linux page's names.
   const ALIASES = {'live-connection-table':'evidence/connections', 'ops-lens-title':'evidence/connections', 'operations-title':'sensors', 'live-globe-title':'setup', 'room-reports-title':'reports'};
   function go() {
@@ -153,8 +156,8 @@
     if (room === 'evidence' && sub && evidence.tabs()[sub]) { evidence.tab = sub; evidence.sort = null; }
     for (const [id] of ROOMS) {
       el('room-' + id).hidden = id !== room;
-      el('tab-' + id).setAttribute('aria-selected', String(id === room));
-      el('tab-' + id).tabIndex = id === room ? 0 : -1;
+      tabs.get(id).setAttribute('aria-selected', String(id === room));
+      tabs.get(id).tabIndex = id === room ? 0 : -1;
     }
     el('w-rooms').scrollTop = 0;
     globe?.setAway(room !== 'hud');
@@ -576,7 +579,7 @@
       event.preventDefault();
       if (el('w-detail').open) el('w-detail').close();
       location.hash = 'help';
-      el('tab-help').focus();
+      tabs.get('help').focus();
       return;
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') { event.preventDefault(); if (room !== 'evidence') location.hash = 'evidence'; setTimeout(() => el('w-ev-search').select(), 30); }
@@ -587,6 +590,8 @@
     const guidance = demo ? 'Demo uses fictional observations.' :
       'Live shows this PC. Check the reading time and any gaps. Retained alerts cannot establish login outcomes.';
     if (el('w-help-mode').textContent !== guidance) el('w-help-mode').textContent = guidance;
+    const receipt = state.startup_revision || 'Unknown revision. Check the installation source.';
+    if (el('w-startup').textContent !== receipt) el('w-startup').textContent = receipt;
     document.title = 'MEGALODON · ' + (demo ? 'Demo' : state.paused ? 'Paused' : 'Live');
     document.querySelector('[data-act=live]').setAttribute('aria-pressed', String(!demo));
     document.querySelector('[data-act=demo]').setAttribute('aria-pressed', String(demo));
