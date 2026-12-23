@@ -269,7 +269,7 @@ explicitly enabled HUD `/api/install`, fixed local HUD `/api/support-apps` and
 `/api/support-start`, fixed local `/api/support-config`, bounded read-only `/api/offline-locations`,
 and inert `/api/automation-preview` routes. The latter two do not execute host
 actions; their fixed request headers, schemas and size limits remain required.
-Storage, network discovery, defense and report actions are also supported as listed below.
+Storage, network discovery, defense, report and guardian actions are also supported as listed below.
 Other POST requests return 405 and `Allow: GET`. HEAD and other unsupported
 methods remain unsupported; they, malformed request lines (including header-less
 HTTP/0.9 requests, answered as HTTP/1.0) or oversized headers, receive the fixed JSON body `{"error":"request refused"}` (no body for
@@ -321,6 +321,7 @@ launches retain the standard view and route behavior.
 | `/api/heartbeat` | None; requires `X-Megalodon-Check: 1`, HUD mode | Cached per-tool installed/running/uptime light; see [tool heartbeat](tool-heartbeat.md) |
 | `/api/host-telemetry` | None; requires `X-Megalodon-Check: 1`, HUD mode | Automatic two-second CPU, RAM, per-interface rates and socket observations; see [live PC telemetry](live-pc-telemetry.md). Bounded in-memory history; no captures or writes. |
 | `/api/host-checks` | None; requires `X-Megalodon-Check: 1`, HUD mode | `megalodon-host-checks-v1`: the latest kept result of each scheduled host check (beacon rhythms, web server crashes, persistence, logins, clock, TPM and the rest), projected from `megalodon report` with at most 3 findings per check. Findings and each check's last run carry `clock_quality` (`stepped`, `unsynchronized`, `unknown`, `synchronized`, or null without a clock log), and the top-level `clock_quality` counts kept findings by label. Built by one background thread at most every 2 minutes. Read-only; commands are text. |
+| `/api/guardian` | None; requires `X-Megalodon-Check: 1`, non-root Linux HUD | `megalodon-guardian-board-v1`: at most 16 [guardian requests](guardian.md#approve-on-screen) waiting for the owner, each with its exact target, finding, time left and approval code, the last 8 answered or expired, and a separate same-origin action nonce. Reading changes nothing. |
 | `/api/install` | None; requires `X-Megalodon-Check: 1`, HUD mode | Fixed install-recipe catalog and the current job status |
 | `/api/install/token` | None; exactly one `X-Megalodon-Check: 1`, non-root local HUD with Setup; Origin absent or exact bound-host origin | `megalodon-tool-session-v1` with enabled state and this launch's action nonce, or `token: null` when management is disabled; no process starts |
 | `/api/support-apps` | None; requires `X-Megalodon-Check: 1`, HUD mode | Availability of the fixed Linux desktop-app list and the `desktop_update` and `ubuntu_update` terminal actions |
@@ -405,6 +406,14 @@ A launch request starts no scan, capture, sensor or service. The response
 Data routes with no query contract reject nonempty queries. UI/static asset URLs
 are not parameterized application APIs. A bare empty query is equivalent to no
 parameters. Never encode an action or secret in a query string.
+
+`POST /api/guardian` accepts exactly `{"action":"approve","request":ID,"code":CODE}`,
+`{"action":"deny","request":ID}` or `{"action":"disable"}`, at most 256 bytes, with
+exact same-origin headers and `X-Megalodon-Guardian-Token`. It runs the same
+checks as the terminal commands and returns the board as it then is, with
+`accepted` and a one-line `said`; a refused answer is 409. It does not take the
+POST maintenance lock, so turning requests off never waits. Nothing here can
+turn requests on, name a target or carry an action out.
 
 `POST /api/support-start` accepts only `{"action":"start"}` with exact same-origin
 `Origin`, a single `X-Megalodon-Support-Token` from its GET, JSON content type and
