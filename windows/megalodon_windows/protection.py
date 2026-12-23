@@ -170,10 +170,12 @@ class Protection:
         self.rows = []
         self.boot_rows = []
         self.alert_details = {}
+        self.boot = self.update = self.defender = None
 
     def read_boot(self):
         self.boot_rows = []
         self.alert_details = {}
+        self.boot = self.update = None
         try:
             update = read_update()
             if update:
@@ -184,6 +186,9 @@ class Protection:
                 if update.get("publishedUtc"):
                     published = datetime.fromisoformat(update["publishedUtc"]).astimezone().strftime("%Y-%m-%d %H:%M")
                     self.boot_rows.append((stamp, "Feed", "ET Open", f"Publisher timestamp {published}", "—", "—"))
+                self.update = dict(result=result[:80], attempt=update["attemptUtc"], checked=update.get("checkedUtc"),
+                                   published=update.get("publishedUtc"), rules=int(update["rules"]),
+                                   indicators=int(update["indicators"]))
         except (OSError, ValueError, TypeError, KeyError, OverflowError):
             pass
         try:
@@ -197,11 +202,14 @@ class Protection:
             age = time.time() - updated
             if not 0 <= age < 45:
                 self.boot_rows.insert(0, (stamp, "Unknown", "Boot monitor", "Status is stale", "—", "—"))
+                self.boot = dict(fresh=False, at=updated)
                 return
             summary = (f"{state['state']} · {int(state['packets']):,} packets · "
                        f"{int(state['alerts']):,} alerts · {int(state['active'])} active firewall rules")
             self.boot_rows[:0] = [(stamp, "Status", "Boot monitor", summary, "—", "—"),
                                  (stamp, "Policy", "Windows Firewall", str(state["policy"])[:150], "—", "—")]
+            self.boot = dict(fresh=True, at=updated, state=str(state["state"])[:80], packets=int(state["packets"]),
+                             alerts=int(state["alerts"]), active=int(state["active"]), policy=str(state["policy"])[:150])
             for item in state["last"][:20]:
                 when = datetime.fromtimestamp(int(item["time"])).strftime("%H:%M:%S")
                 self.boot_rows.append((when, "Rule applied", "Windows Firewall",
@@ -236,6 +244,7 @@ class Protection:
         if mode == "Block" and state["ready"] is not True:
             mode = "Block • check prerequisites"
         self.status = "Defender • " + mode
+        self.defender = dict(mode=mode, readable=state["readable"] is True, blocked=len(state["blocked"][:50]))
         stamp = datetime.now().strftime("%H:%M:%S")
         self.rows = [(stamp, "Policy", "Defender", "Network Protection • " + mode, "PC-wide", "All apps")]
         if not state["readable"]:
@@ -269,5 +278,6 @@ class Protection:
         except (OSError, ValueError, KeyError, TypeError, OverflowError):
             self.close()
             self.status = "Defender • unverified"
+            self.defender = None
             self.rows = []
             self.next = now + 60

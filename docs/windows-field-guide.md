@@ -13,7 +13,7 @@
 | Check prerequisites | Standard CPython 3.13, ordinary Command Prompt, reviewed source folder | The check below reads prerequisites. A passing check leaves native desktop acceptance open. |
 | Try the desktop with synthetic data | Ordinary 64-bit Windows PowerShell in the repository root | Desktop-only setup installs a private Python 3.14.11 environment and Start menu entry. Open **Demo**. |
 | Use optional protection | Review [requirements and consent](../windows/WINDOWS-MONITOR.md#one-installation-command) before choosing this route | Optional Suricata 8.0.9, Npcap 1.90, boot monitoring, daily ET Open checks, scoped containment and Defender configuration have separate effects. |
-| Review an existing installation | Start menu → MEGALODON → Live → Protection | Check the feed, validation result and alert history separately. Opening Live reads host information. Use Demo for synthetic practice. |
+| Review an existing installation | Start menu → MEGALODON → Live → Sensors | Check the feed, validation result and alert history separately. Opening Live reads host information. Use Demo for synthetic practice. |
 
 ## Start from the right folder
 
@@ -37,6 +37,8 @@ If the folder is elsewhere, use `cd /d "D:\Reviewed source\MEGALODON"` with your
 
 ## Desktop-only setup
 
+The simplest route is to double-click **Setup-MEGALODON-Windows.cmd** in the source folder and press **2**. It runs the command below.
+
 For a first desktop evaluation, review the installer and open ordinary Windows PowerShell in the same source folder. The command downloads dependencies and creates a per-user installation.
 
 ```powershell
@@ -53,9 +55,9 @@ Start **MEGALODON** from Start. Confirm Demo opens, close it and reopen it. Reco
 
 ## Packaged desktop updater
 
-Open **Live → Protection** and read the first eight characters of the running revision. **Manual install** means the app needs a reviewed setup to change versions. For automatic checks the installer needs a clean local `main` checkout with the official GitHub HTTPS origin and Git for Windows at `%ProgramFiles%\Git\cmd\git.exe`. Archive and modified installations can still check ET Open with protection installed.
+Open **Setup** and read the first eight characters of the running version under Updates (in the classic window, **Live → Protection**). **Manual** means the app needs a reviewed setup to change versions. For automatic checks the installer needs a clean local `main` checkout with the official GitHub HTTPS origin and Git for Windows at `%ProgramFiles%\Git\cmd\git.exe`. Archive and modified installations can still check ET Open with protection installed.
 
-1. Choose **Update Now**. The desktop contacts the public GitHub repository. The installed rule refresher requests its usual Windows consent separately. Declining either request leaves the other job running.
+1. Choose **Update now**. The desktop contacts the public GitHub repository. The installed rule refresher requests its usual Windows consent separately. Declining either request leaves the other job running.
 2. Review the exact running and offered commits before approving the app. The offer follows `main`, which can contain unreleased work. A Git commit check establishes revision and ancestry only. This path has no signed release artifact or independent build attestation. Decline if you cannot review the change.
 3. The updater fetches a fresh copy under your local app folder, refuses a changed offer or unrelated history, then builds in a new environment using the private Python runtime and PyPI build dependencies. It checks dependencies and Demo before changing shortcuts. It leaves your source checkout, drivers, boot tasks and protected scripts alone.
 4. Wait for both results. Reopen from Start and compare the displayed revision with the offer. A successful app update does not restart the running window. Scheduled checks remain rules-only.

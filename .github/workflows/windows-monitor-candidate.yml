@@ -13,7 +13,7 @@ concurrency:
 jobs:
   windows-monitor-synthetic:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out exact PR head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,6 +47,32 @@ jobs:
           if ($LASTEXITCODE) { throw 'Monitor test failed' }
           python -I -B windows/tests/test_inspection.py
           if ($LASTEXITCODE) { throw 'Inspection projection failed' }
+          python -I -B windows/tests/test_window.py
+          if ($LASTEXITCODE) { throw 'Desktop window test failed' }
+      - name: Open the desktop window on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Reads this disposable runner and opens Edge. No capture and no settings change. Pictures show Demo only.
+          python -I -B windows/tests/test_window.py --native "--shots=$env:RUNNER_TEMP/window" NativeTests
+          if ($LASTEXITCODE) { throw 'Native desktop window test failed' }
+      - name: Look up companion app names
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          foreach ($id in 'Git.Git','Ollama.Ollama','WiresharkFoundation.Wireshark','Insecure.Nmap','Cisco.ClamAV','osquery.osquery') {
+            $out = winget show --id $id --exact --source winget --accept-source-agreements --disable-interactivity 2>&1 | Out-String
+            "$id exit $LASTEXITCODE $(($out -split "`n" | Select-String 'Found|Version|Publisher:|No package') -join ' | ')"
+          }
+      - name: Keep the Demo pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-desktop-demo-pictures
+          path: ${{ runner.temp }}/window/*.png
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Windows PowerShell 5.1 syntax and policy checks
         shell: powershell
         run: |
@@ -55,4 +81,4 @@ jobs:
           & .\windows\tests\Test-BootPolicy.ps1
           & .\windows\tests\Test-RuleRefresh.ps1
           & .\windows\tests\Test-DesktopUpdate.ps1
-          'Hosted synthetic checks only. No driver, capture, firewall or scheduled task changes were applied.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          'Hosted checks only. No driver, capture, firewall or scheduled task changes were applied.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
