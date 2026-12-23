@@ -48,7 +48,7 @@ $ErrorActionPreference = 'Continue'
 & $git -C "$work\checkout" remote set-url origin https://github.com/bartytime4life/MEGALODON.git
 $ErrorActionPreference = 'Stop'
 
-# Python's own setup program does not finish in this kind of sign-in, so its files are put in
+# Python's own setup program stalled in this account on the first try, so its files are put in
 # place first. The installer checks them the same way it checks an earlier installation.
 $data = Join-Path $env:LOCALAPPDATA 'MEGALODON'
 New-Item -ItemType Directory -Path $data | Out-Null
@@ -78,12 +78,15 @@ function Redirect($App) {
 }
 Add-Type -Namespace Rehearsal -Name Dialog -MemberDefinition @'
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+[DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
 '@
 function Press-Yes {
     $window = [Rehearsal.Dialog]::FindWindow($null,'MEGALODON desktop update')
     if ($window -eq [IntPtr]::Zero) { return $false }
-    [Rehearsal.Dialog]::PostMessage($window,0x111,[IntPtr]6,[IntPtr]::Zero) | Out-Null
+    # Press the Yes button itself. Repeat until the question is gone.
+    $yes = [Rehearsal.Dialog]::GetDlgItem($window,6)
+    if ($yes -ne [IntPtr]::Zero) { [Rehearsal.Dialog]::PostMessage($yes,0xF5,[IntPtr]::Zero,[IntPtr]::Zero) | Out-Null }
     return $true
 }
 # The same object that the Update Now button uses.
@@ -99,10 +102,14 @@ print(job.result)
 '@)
 function Press-Update($App) {
     $run = Start-Process $App.Python -ArgumentList '-I','-B',"$work\press.py" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$work\press.txt"
-    $asked = $false; $limit = (Get-Date).AddMinutes(6)
+    $asked = $false; $limit = (Get-Date).AddMinutes(4)
     while (!$run.HasExited) {
-        if ((Get-Date) -gt $limit) { throw 'The updater did not finish.' }
-        if (!$asked) { $asked = Press-Yes }
+        if ((Get-Date) -gt $limit) {
+            Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'git|python|Update-Desktop' } |
+                Select-Object ProcessId,ParentProcessId,CommandLine | Format-List | Out-String -Width 400 | Write-Host
+            throw "The updater did not finish. Question seen: $asked"
+        }
+        if (Press-Yes) { $asked = $true }
         Start-Sleep -Milliseconds 400
     }
     [pscustomobject]@{ Asked=$asked; Result=(Get-Content "$work\press.txt" -Raw).Trim() }
@@ -157,7 +164,7 @@ Ask-App $window.Session '/act' @{ do='update' } | Out-Null
 $limit = (Get-Date).AddMinutes(6); $asked = $false
 do {
     if ((Get-Date) -gt $limit) { throw 'The new window did not finish its update.' }
-    if (!$asked) { $asked = Press-Yes }
+    if (Press-Yes) { $asked = $true }
     Start-Sleep -Milliseconds 500
 } until ((Installed).Revision -eq $next)
 $opened = $false
