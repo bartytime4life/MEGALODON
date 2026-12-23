@@ -981,10 +981,19 @@ def build_parser() -> argparse.ArgumentParser:
         "malware", help="check folders with ClamAV and your YARA rules, and name each confirmed match")
     malware_sub = malware.add_subparsers(dest="malware_command", required=True)
     command = malware_sub.add_parser("check", help="scan the named folders or files; changes none")
-    command.add_argument("paths", nargs="+", help="up to 8 folders or files")
-    command.add_argument("--respond", action="store_true",
-                         help="also hand the findings to the response engine, which decides under your policy; "
-                              "enforcement acts only when it is on")
+    command.add_argument("paths", nargs="*", help="up to 8 folders or files (default: the ones `malware set` saved, "
+                                                  "with the result kept for `megalodon report`)")
+    choice = command.add_mutually_exclusive_group()
+    choice.add_argument("--alert", action="store_true",
+                        help="send matches not sent before to the [alerts] destinations, and do nothing else with "
+                             "them (saved folders only)")
+    choice.add_argument("--respond", action="store_true",
+                        help="also hand the findings to the response engine, which decides under your policy; "
+                             "enforcement acts only when it is on")
+    command.add_argument("--config", type=Path, help="explicit TOML settings file (for --alert)")
+    command = malware_sub.add_parser(
+        "set", help="save the folders or files for the scheduled check, which stays off until you do")
+    command.add_argument("paths", nargs="+", help="up to 8 folders or files, replacing those saved before")
 
     fleet = sub.add_parser(
         "fleet", help="collect every machine's heartbeats and alerts in one place, and show them together")
@@ -3782,20 +3791,74 @@ def _guardian(args: argparse.Namespace) -> int:
 def _malware(args: argparse.Namespace) -> int:
     from . import malware_check
 
+    saved = Path(malware_check.DEFAULT_FOLDERS).expanduser()
     try:
+        if args.malware_command == "set":
+            print(json.dumps(malware_check.save_folders(saved, args.paths), indent=2, sort_keys=True))
+            return 0
+        if not args.paths:
+            return _malware_saved(args, malware_check.read_folders(saved))
+        if args.alert:
+            raise malware_check.MalwareCheckError("--alert is for the saved folders: name none here, and save them "
+                                                  "with megalodon malware set")
         result = malware_check.check(args.paths)
-    except (malware_check.MalwareCheckError, OSError) as exc:
+    except (ValueError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
-    if args.respond and result["findings"]:
-        from . import response_engine
-        from .respond_now import Responder
-        responder = Responder()
-        result["response"] = [responder.answer(signal.rule_id, [signal])
-                              for signal in response_engine.malware_signals(result)]
+    if args.respond:
+        _malware_respond(result, result)
     print(json.dumps(result, indent=2, sort_keys=True))
     # Exit 2 when something was not looked at: an unfinished check is not a clean one.
     return 1 if result["findings"] else 2 if result["gaps"] else 0
+
+
+def _malware_respond(report, shown):
+    """Hand what a check confirmed to the response engine, and show its answers."""
+    from . import response_engine
+    from .respond_now import Responder
+    if report and report["findings"]:
+        responder = Responder()
+        shown["response"] = [responder.answer(signal.rule_id, [signal])
+                             for signal in response_engine.malware_signals(report)]
+
+
+def _malware_saved(args, paths) -> int:
+    """Check the saved folders, as the scheduler does with --alert: keep the result, and send each match once."""
+    from . import malware_check, results
+    try:
+        record = results.latest().get("malware") or {}
+    except (results.ResultError, OSError):
+        record = {}
+    result, report = malware_check.check_saved(paths, record)
+    before = record.get("result") if isinstance(record.get("result"), dict) else {}
+    # Only what a run sent counts as sent: not what a run without --alert, or with alerts off, found.
+    listed = [malware_check.finding_id(f) for f in result["findings"]]
+    result["alerted"] = [item for item in before.get("alerted") or [] if item in listed]
+    _keep(args, result)
+    unsent = False
+    fresh = [f for f in result["findings"] if malware_check.finding_id(f) not in result["alerted"]]
+    if args.alert and fresh:
+        dispatcher = _alert_dispatcher(args)
+        unsent = dispatcher is _ALERTS_UNAVAILABLE
+        if dispatcher is not None and not unsent:
+            fresh.sort(key=lambda f: f["severity"] != "HIGH")        # the notice takes the first one's severity
+            _host_alert(args, [dict(f, detail=f"{f['path']} {f['detail']}", techniques=[]) for f in fresh],
+                        "malware match", "A file in a folder you chose matched ClamAV or one of your YARA rules. "
+                                         "Nothing was moved or deleted.")
+            result["alerted"] += [malware_check.finding_id(f) for f in fresh]
+    shown = dict(result)
+    if args.respond:
+        _malware_respond(report, shown)
+    print(json.dumps(shown, indent=2, sort_keys=True))
+    if unsent:
+        return 2
+    if result["findings"]:
+        return 1
+    if malware_check.nothing_scanned(result):
+        print("megalodon: ClamAV finished none of the saved folders: it is not installed, has no signatures, or could "
+              "not read something in each; see gaps", file=sys.stderr)
+        return 2
+    return 0
 
 
 def _recovery(args: argparse.Namespace) -> int:
@@ -5092,6 +5155,8 @@ def _kept(args):
         return None                     # a clock check with its own state or log is not this machine's record
     if args.command == "rhythm" and (args.input or args.as_of):
         return None                     # files, or a judgement at another time, are not this machine's state now
+    if args.command == "malware" and args.paths:
+        return None                     # folders named once are not the ones the scheduled check keeps watch over
     return args.command
 
 

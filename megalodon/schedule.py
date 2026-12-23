@@ -160,6 +160,11 @@ JOBS = (
         manifest='~/.config/megalodon/recovery-targets.json',
         setup='megalodon recovery set --rpo-hours 24 --rto-minutes 240', cron='19 * * * *', interval=3600,
         opt_in=True),
+    # ClamAV and the owner's YARA rules over the folders the owner saved. It reads whole files: daily, at low priority.
+    # It alerts and never answers: no --respond, so no finding reaches the response engine from here.
+    Job('malware', 'MEGALODON malware check', ('malware', 'check', '--alert'), '*-*-* 05:07:00',
+        manifest='~/.config/megalodon/malware.json', setup='megalodon malware set ~/Downloads', cron='7 5 * * *',
+        interval=86400, opt_in=True),
     # The port test briefly binds every free port; scheduled runs leave it out.
     # One plain-language page of every check's latest result, the incidents and the setup, each finding with your
     # choices (`megalodon report`): it runs no check itself, so it costs nothing.

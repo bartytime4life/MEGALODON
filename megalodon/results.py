@@ -34,10 +34,11 @@ MAX_FINDINGS = 500
 MAX_CARRIED = 200                     # earlier findings kept open across incomplete runs; the rest are counted
 NAMES = ('persistence', 'listeners', 'logwatch', 'devices', 'webroot', 'binaries', 'ebpf', 'containers',
          'hardening', 'packages', 'secrets', 'vulns', 'doors', 'boot', 'rootkit', 'logins', 'egress', 'credentials',
-         'ancestry', 'tamper', 'clock', 'tpm', 'rhythm', 'web-crashes', 'trust', 'assets', 'recovery')
+         'ancestry', 'tamper', 'clock', 'tpm', 'rhythm', 'web-crashes', 'trust', 'assets', 'recovery', 'malware')
 # Checks that judge the owner's own file whole on every run: a finding gone from a run that ended is settled there,
 # whatever that run could not read elsewhere. The run's gaps say what stays unknown.
-JUDGED_WHOLE = ('assets',)
+# The malware check looks at each earlier match itself: one stays listed while its file is there and was not read again.
+JUDGED_WHOLE = ('assets', 'malware')
 
 
 class ResultError(OSError):
