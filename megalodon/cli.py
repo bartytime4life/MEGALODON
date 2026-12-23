@@ -2198,6 +2198,24 @@ def _alert_dispatcher(args: argparse.Namespace):
         return _ALERTS_UNAVAILABLE
 
 
+def _alert_untold(args: argparse.Namespace) -> bool:
+    """Whether this `check --alert` sent something that no destination accepted, waiting for the attempts to end.
+    Queued is not told: a check that took it for told would never send that finding again."""
+    if not getattr(args, "alert", False) or getattr(args, f"{args.command.replace('-', '_')}_command", None) != "check":
+        return False
+    from .alerts import untold
+    return bool(untold())
+
+
+def _told_or_error(args: argparse.Namespace, code: int) -> int:
+    """The check's exit code, or 2 when nobody was told what it found: its findings are then still new to the next
+    run, which sends them again."""
+    if code == 1 and _alert_untold(args):
+        print("megalodon: alert not delivered: no destination accepted it", file=sys.stderr)
+        return 2
+    return code
+
+
 def _logwatch(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
@@ -3316,7 +3334,9 @@ def _logins(args: argparse.Namespace) -> int:
         if args.logins_command == "learn":
             result = logins.learn(manifest, logs=args.logs)
         else:
-            result = logins.check(manifest, logs=args.logs, every=args.all)
+            # With --alert the cursor waits until someone was told: a login is judged once, so one whose alert was
+            # lost would never be reported again.
+            result = logins.check(manifest, logs=args.logs, every=args.all, advance=not args.alert)
     except (logins.LoginError, ValidationError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
@@ -3331,6 +3351,12 @@ def _logins(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             dispatcher.submit([HostNotice(f["rule_id"], f["severity"], datetime.now(timezone.utc), f["detail"],
                                           tuple(f["techniques"]), f["summary"]) for f in findings[:10]])
+    if args.logins_command == "check" and args.alert and not _alert_untold(args):
+        try:
+            logins.move_cursor(result)
+        except OSError as exc:
+            print(f"megalodon: {exc}", file=sys.stderr)
+            return 2
     return 1 if findings else 0
 
 
@@ -3845,7 +3871,8 @@ def _malware_saved(args, paths) -> int:
             _host_alert(args, [dict(f, detail=f"{f['path']} {f['detail']}", techniques=[]) for f in fresh],
                         "malware match", "A file in a folder you chose matched ClamAV or one of your YARA rules. "
                                          "Nothing was moved or deleted.")
-            result["alerted"] += [malware_check.finding_id(f) for f in fresh]
+            if not _alert_untold(args):
+                result["alerted"] += [malware_check.finding_id(f) for f in fresh]
     shown = dict(result)
     if args.respond:
         _malware_respond(report, shown)
@@ -5226,7 +5253,7 @@ def _run_and_keep(args) -> int:
     """Run the command. A check whose result is kept is kept however it ends: with what it found, with why it
     could not run, or with the error it stopped on, so the report never shows an older result as current."""
     if _kept(args) is None:
-        code = _dispatch(args)
+        code = _told_or_error(args, _dispatch(args))
         if (code == 0 and args.command in WATCHES_KEPT and getattr(args, "manifest", None) is None
                 and getattr(args, f"{args.command}_command", None) in ("accept", "baseline")):
             from . import results
@@ -5246,7 +5273,7 @@ def _run_and_keep(args) -> int:
     said = _Said(sys.stderr)
     sys.stderr = said
     try:
-        code = _dispatch(args)
+        code = _told_or_error(args, _dispatch(args))
     except (Exception, KeyboardInterrupt) as exc:
         sys.stderr = said._stream
         _record(args, 2, reason=f"it stopped with an error: {type(exc).__name__}: {exc}"[:500])

@@ -30,7 +30,7 @@ import socket
 import stat
 import subprocess
 import sys
-from threading import Condition, Lock, Thread
+from threading import Condition, Lock, RLock, Thread
 import time
 import urllib.error
 import urllib.parse
@@ -53,6 +53,9 @@ MAX_QUEUE = 256
 MAX_SECRET_BYTES = 4096
 TIMEOUT_SECONDS = 5
 RETRY_DELAYS = (0, 2, 8)
+# How long a check waits to learn whether its alert was accepted: every attempt at one destination, each running
+# into its timeout, and a little over.
+SETTLE_SECONDS = sum(RETRY_DELAYS) + len(RETRY_DELAYS) * TIMEOUT_SECONDS + 5
 SYSLOG_PRIORITY = {'CRITICAL': 2, 'HIGH': 3, 'MEDIUM': 4, 'LOW': 5}
 NTFY_PRIORITY = {'CRITICAL': '5', 'HIGH': '4', 'MEDIUM': '3', 'LOW': '2'}
 # 32473 is the IANA example enterprise number (RFC 5612), used for structured data.
@@ -485,7 +488,13 @@ class Channel:
         self.transport = transport or self._send
         self.clock, self.sleep = clock, sleep
         self.queue = deque()
-        self.condition = Condition()
+        lock = RLock()
+        self.condition = Condition(lock)    # work for the sending thread
+        self.idle = Condition(lock)         # that work is done
+        self.sending = None
+        # The latest notices this destination took, and those it did not: a check that ends after its alert asks
+        # whether anyone was told. Bounded, as a watch runs for months.
+        self.accepted, self.refused = deque(maxlen=MAX_QUEUE), deque(maxlen=MAX_QUEUE)
         self.closed = False
         self.tokens, self.refilled = float(settings.max_per_minute), clock()
         self.suppressed = 0
@@ -569,11 +578,26 @@ class Channel:
                     self.condition.wait()
                 if not self.queue:
                     return
-                detection = self.queue.popleft()
-            if not self._allow():
-                self._count(rate_limited=1, suppressed=1)
-                continue
-            self.deliver(detection)
+                detection = self.sending = self.queue.popleft()
+            try:
+                if not self._allow():
+                    self._count(rate_limited=1, suppressed=1)
+                    continue
+                accepted = self.deliver(detection)
+                with self.condition:
+                    (self.accepted if accepted else self.refused).append(detection)
+            finally:
+                with self.condition:
+                    self.sending = None
+                    self.idle.notify_all()
+
+    def outcome(self, timeout):
+        """(accepted, not accepted) of the latest notices, once the queue is empty or the time is up. What is
+        still waiting then is not accepted. One the rate limit held back on purpose is in neither."""
+        with self.condition:
+            self.idle.wait_for(lambda: not self.queue and self.sending is None, timeout)
+            waiting = ([] if self.sending is None else [self.sending]) + list(self.queue)
+            return list(self.accepted), list(self.refused) + waiting
 
     def close(self, timeout):
         with self.condition:
@@ -606,6 +630,15 @@ class AlertDispatcher:
         return {c.destination.name: dict(kind=c.destination.kind, queued=len(c.queue), **c.stats)
                 for c in self.channels}
 
+    def untold(self, timeout=SETTLE_SECONDS):
+        """The latest notices that no destination accepted, after waiting for those still being sent. One that
+        any destination accepted has reached someone; the destination that missed it is logged and counted."""
+        deadline = time.monotonic() + timeout
+        outcomes = [c.outcome(max(0, deadline - time.monotonic())) for c in self.channels]
+        told = {id(notice) for accepted, _ in outcomes for notice in accepted}
+        missed = {id(notice): notice for _, refused in outcomes for notice in refused}
+        return [notice for key, notice in missed.items() if key not in told]
+
     def close(self, timeout=10):
         deadline = time.monotonic() + timeout
         for channel in self.channels:
@@ -625,6 +658,14 @@ def dispatcher_for(settings):
         if settings not in _shared:
             _shared[settings] = AlertDispatcher(settings)
         return _shared[settings]
+
+
+def untold(timeout=SETTLE_SECONDS):
+    """What this process sent that no destination accepted: for a command that sends and ends."""
+    with _shared_lock:
+        dispatchers = list(_shared.values())
+    deadline = time.monotonic() + timeout
+    return [notice for d in dispatchers for notice in d.untold(max(0, deadline - time.monotonic()))]
 
 
 @atexit.register

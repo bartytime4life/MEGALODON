@@ -143,6 +143,12 @@ settings you are testing; for root's, `sudo megalodon alerts test` while that us
   accepted, and the response is closed without waiting for its unused body.
   A delayed body cannot turn that acceptance into a timeout and unnecessary
   retries. Error statuses and redirects still count as failures.
+* **A scheduled check knows whether you were told.** `megalodon <name> check --alert`
+  waits up to 30 seconds for its alert. If no destination accepted it, the check
+  says so, exits 2 and leaves its findings new, so the next run sends them again:
+  a receiver that was down hears of them once it is back. One destination
+  accepting is enough. The one that missed the alert is named in the journal and
+  is not sent it again.
 * **Short runs still deliver.** When `megalodon run` exits, it waits up to
   10 seconds for queued alerts.
 * **HTTPS only.** Webhooks must use `https://`. Plain `http://` is accepted only
@@ -164,6 +170,11 @@ settings you are testing; for root's, `sudo megalodon alerts test` while that us
 * Delivery is best effort and in memory. Queued alerts are lost if the process
   is killed, and there is no delivery receipt or acknowledgement. The local
   store remains the record. Review findings in the HUD.
+* The commands that keep running (`megalodon run`, the HUD's capture and the
+  always-running watches) try each finding three times and do not send it again
+  later. The next alert that gets through says how many were missed. A clock
+  step or lost clock synchronization is also sent by one check only, as each
+  clock check measures from the one before.
 * This notifier is separate from the draft
   [alert lifecycle contract](alert-lifecycle-contract.md). It has no
   acknowledgement, assignment or durable outbox, and it changes nothing that
