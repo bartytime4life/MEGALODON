@@ -53,6 +53,10 @@ MAX_QUEUE = 256
 MAX_SECRET_BYTES = 4096
 TIMEOUT_SECONDS = 5
 RETRY_DELAYS = (0, 2, 8)
+# A finding a destination refused is held in memory and sent again while the process runs: first after a minute, then
+# at growing intervals up to five, and at once when that destination takes another. It is given up after a day.
+RESEND_SECONDS, MAX_RESEND_SECONDS = 60, 300
+MAX_HOLD_SECONDS = 86400
 # How long a check waits to learn whether its alert was accepted: every attempt at one destination, each running
 # into its timeout, and a little over.
 SETTLE_SECONDS = sum(RETRY_DELAYS) + len(RETRY_DELAYS) * TIMEOUT_SECONDS + 5
@@ -510,6 +514,8 @@ class Channel:
         self.condition = Condition(lock)    # work for the sending thread
         self.idle = Condition(lock)         # that work is done
         self.sending = None
+        self.held = deque()                 # (finding, when it was first refused), oldest first
+        self.resend_at, self.resend_delay = 0.0, RESEND_SECONDS
         # The latest notices this destination took, and those it did not: a check that ends after its alert asks
         # whether anyone was told. Bounded, as a watch runs for months.
         self.accepted, self.refused = deque(maxlen=MAX_QUEUE), deque(maxlen=MAX_QUEUE)
@@ -543,12 +549,13 @@ class Channel:
             self.queue.append(detection)
             self.condition.notify()
 
-    def _allow(self):
+    def _allow(self, spare=0):
+        """Take one send from the rate limit, if that leaves `spare` for others."""
         now = self.clock()
         rate = self.settings.max_per_minute / 60
         self.tokens = min(float(self.settings.max_per_minute), self.tokens + (now - self.refilled) * rate)
         self.refilled = now
-        if self.tokens >= 1:
+        if self.tokens >= 1 + spare:
             self.tokens -= 1
             return True
         return False
@@ -562,15 +569,16 @@ class Channel:
                 else:
                     self.stats[name] += amount
 
-    def deliver(self, detection, *, test=False):
+    def deliver(self, detection, *, test=False, delays=None, hold=False):
         """Send one finding now, with retries; True when the destination accepted it. test marks the probe of
-        `alerts test` only, never a finding: a desktop shows it as a test."""
+        `alerts test` only, never a finding: a desktop shows it as a test. hold: the caller keeps a refused finding
+        to send again, so it is not yet one the next alert reports as missed."""
         with self.condition:
             reported = self.suppressed
         value = record(detection, self.settings.detail, self.settings.sensor_name, reported)
         if test is True and self.destination.kind == 'desktop':
             value['test'] = True    # said so on the screen; the other kinds keep their payloads
-        for delay in RETRY_DELAYS:
+        for delay in RETRY_DELAYS if delays is None else delays:
             if delay:
                 self.sleep(delay)
             try:
@@ -584,36 +592,82 @@ class Channel:
             # Clear only what this alert reported; drops counted meanwhile stay for the next one.
             self._count(sent=1, suppressed=-reported)
             return True
-        self._count(failed=1, suppressed=1)
+        self._count(failed=1, suppressed=0 if hold else 1)
         log.warning('alert destination %s did not accept a finding (%s)', self.destination.name,
                     self.stats['last_error'])
         return False
 
+    def _due(self):
+        return bool(self.held) and not self.closed and self.clock() >= self.resend_at
+
     def _run(self):
         while True:
             with self.condition:
-                while not self.queue and not self.closed:
-                    self.condition.wait()
-                if not self.queue:
+                while not self.queue and not self.closed and not self._due():
+                    self.condition.wait(max(0, self.resend_at - self.clock()) if self.held else None)
+                if self.queue:                  # new findings first
+                    self.sending, since = self.queue.popleft(), None
+                elif self.closed:
+                    if self.held:
+                        log.warning('alert destination %s: %d findings it did not accept were not sent again before '
+                                    'the end', self.destination.name, len(self.held))
                     return
-                detection = self.sending = self.queue.popleft()
+                else:
+                    self.sending, since = self.held.popleft()
             try:
-                if not self._allow():
-                    self._count(rate_limited=1, suppressed=1)
-                    continue
-                accepted = self.deliver(detection)
-                with self.condition:
-                    (self.accepted if accepted else self.refused).append(detection)
+                self._send_new(self.sending) if since is None else self._send_held(self.sending, since)
             finally:
                 with self.condition:
                     self.sending = None
                     self.idle.notify_all()
 
+    def _send_new(self, detection):
+        if not self._allow():
+            self._count(rate_limited=1, suppressed=1)
+            return
+        # One attempt while others are held: the destination is likely still down, and this one is held too if so.
+        accepted = self.deliver(detection, delays=RETRY_DELAYS[:1] if self.held else None, hold=True)
+        with self.condition:
+            if accepted:
+                self.accepted.append(detection)
+                self.resend_at, self.resend_delay = self.clock(), RESEND_SECONDS
+                return
+            self.refused.append(detection)
+            if not self.held:
+                self.resend_at, self.resend_delay = self.clock() + RESEND_SECONDS, RESEND_SECONDS
+            self.held.append((detection, self.clock()))
+            if len(self.held) > MAX_QUEUE:
+                self.held.popleft()
+                self.stats['dropped'] += 1
+                self.suppressed += 1
+
+    def _send_held(self, detection, since):
+        """Send one held finding again. Half the rate limit stays free for new ones."""
+        if self.clock() - since >= MAX_HOLD_SECONDS:        # before anything else: never sent late, or kept on
+            self._count(dropped=1, suppressed=1)
+            return
+        limit = self.settings.max_per_minute
+        if not self._allow(spare=(limit - 1) / 2):
+            with self.condition:
+                self.held.appendleft((detection, since))
+                self.resend_at = self.clock() + 60 / limit
+            return
+        accepted = self.deliver(detection, delays=RETRY_DELAYS[:1], hold=True)
+        with self.condition:
+            if accepted:
+                self.accepted.append(detection)
+                self.resend_at, self.resend_delay = self.clock(), RESEND_SECONDS
+                return
+            # To the back: one finding a destination never accepts does not hold up the rest.
+            self.held.append((detection, since))
+            self.resend_delay = min(MAX_RESEND_SECONDS, self.resend_delay * 2)
+            self.resend_at = self.clock() + self.resend_delay
+
     def outcome(self, timeout):
         """(accepted, not accepted) of the latest notices, once the queue is empty or the time is up. What is
         still waiting then is not accepted. One the rate limit held back on purpose is in neither."""
         with self.condition:
-            self.idle.wait_for(lambda: not self.queue and self.sending is None, timeout)
+            self.idle.wait_for(lambda: not self.queue and self.sending is None and not self._due(), timeout)
             waiting = ([] if self.sending is None else [self.sending]) + list(self.queue)
             return list(self.accepted), list(self.refused) + waiting
 
@@ -645,7 +699,7 @@ class AlertDispatcher:
                 channel.offer(detection)
 
     def snapshot(self):
-        return {c.destination.name: dict(kind=c.destination.kind, queued=len(c.queue), **c.stats)
+        return {c.destination.name: dict(kind=c.destination.kind, queued=len(c.queue), held=len(c.held), **c.stats)
                 for c in self.channels}
 
     def untold(self, timeout=SETTLE_SECONDS):
