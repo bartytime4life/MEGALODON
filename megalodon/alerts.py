@@ -643,6 +643,9 @@ class Channel:
 
     def _send_held(self, detection, since):
         """Send one held finding again. Half the rate limit stays free for new ones."""
+        if self.clock() - since >= MAX_HOLD_SECONDS:        # before anything else: never sent late, or kept on
+            self._count(dropped=1, suppressed=1)
+            return
         limit = self.settings.max_per_minute
         if not self._allow(spare=(limit - 1) / 2):
             with self.condition:
@@ -655,12 +658,8 @@ class Channel:
                 self.accepted.append(detection)
                 self.resend_at, self.resend_delay = self.clock(), RESEND_SECONDS
                 return
-            if self.clock() - since >= MAX_HOLD_SECONDS:
-                self.stats['dropped'] += 1
-                self.suppressed += 1
-            else:
-                # To the back: one finding a destination never accepts does not hold up the rest.
-                self.held.append((detection, since))
+            # To the back: one finding a destination never accepts does not hold up the rest.
+            self.held.append((detection, since))
             self.resend_delay = min(MAX_RESEND_SECONDS, self.resend_delay * 2)
             self.resend_at = self.clock() + self.resend_delay
 

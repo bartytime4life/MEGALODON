@@ -142,6 +142,22 @@ def test_a_finding_never_accepted_is_given_up_after_a_day_and_counted():
     watch.made.close(1)
 
 
+@pytest.mark.parametrize("tokens", [10.0, 0.0])
+def test_a_finding_held_past_a_day_is_not_sent_late(tokens):
+    """Neither to a destination that is back, nor kept longer because the rate limit is used up."""
+    watch = Outage()
+    watch.submit("A_OLD", "A_OLDER")
+    watch.up = True
+    with watch.channel.condition:       # the clock and the rate limit move together
+        watch.now += 90000
+        watch.channel.tokens, watch.channel.refilled = tokens, watch.now
+        watch.channel.condition.notify_all()
+    assert watch.settle() == [] and not watch.channel.held and watch.channel.stats["dropped"] == 2
+    watch.after(60)
+    assert watch.submit("A_NEW") == [("A_NEW", 2)]
+    watch.made.close(1)
+
+
 def test_one_finding_the_destination_always_refuses_does_not_hold_up_the_rest():
     watch = Outage()
     watch.submit("A_BAD", "A_GOOD")
