@@ -43,6 +43,13 @@ EPSS_DAILY = re.compile(r'https://epss\.empiricalsecurity\.com/epss_scores-20[0-
 NOTICES_URL = 'https://security-metadata.canonical.com/osv/osv-all.tar.xz'
 NOTICES_LIMIT = 256*1024**2
 KEV_CVE_ID = re.compile(r'CVE-[0-9]{4}-[0-9]{4,8}')
+# Publisher headline feeds (megalodon/news.py), fetched only by an owner's news check or schedule.
+# NCSC UK: Open Government Licence v3.0 (ncsc.gov.uk/section/about-this-website/terms-and-conditions).
+# CERT-EU: CC BY 4.0 under Commission Decision 2011/833/EU (cert.europa.eu/legal-notice).
+HEADLINE_FEEDS = {
+    'ncsc': 'https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml',
+    'certeu': 'https://cert.europa.eu/publications/security-advisories-rss',
+}
 # MISP warninglists (megalodon/warninglists.py, CC0 1.0), fetched only by `megalodon feeds warninglists --update`
 # and refreshed by `feeds refresh` once a kept copy is a week old. A closed set of list names.
 WARNINGLIST_URL = RAW + 'MISP/misp-warninglists/main/lists/{}/list.json'
@@ -99,6 +106,7 @@ def approved_url(url):
             or re.fullmatch(re.escape(ATLAS)+r'ATLAS-20[0-9]{2}\.(?:0[1-9]|1[0-2])\.yaml', url) is not None
             or EPSS_DAILY.fullmatch(url) is not None
             or url in {WARNINGLIST_URL.format(n) for n in WARNINGLIST_NAMES} or url == CVE_DELTA_URL
+            or url in HEADLINE_FEEDS.values()
             or _cve_record_url(url))
 
 
