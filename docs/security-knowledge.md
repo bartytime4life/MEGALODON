@@ -216,8 +216,9 @@ Reloading discards the timeline.
 
 ## Find publisher updates in INTEL
 
-[News · CISA KEV changes](news-tracking.md) compares a separate, opt-in
-headline cache with exact Debian package names and the kept local EPSS edition.
+[News · CISA KEV, NCSC UK and CERT-EU](news-tracking.md) compares a separate,
+opt-in KEV cache with exact Debian package names and the kept local EPSS edition,
+and lists NCSC UK and CERT-EU headlines with the CVE IDs they name.
 Its network schedule starts off. Manual supplier selections remain in this tab.
 
 Choose a topic to narrow the directory. Topic counts include the current

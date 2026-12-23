@@ -51,6 +51,7 @@ async function settled() { await new Promise(resolve => setImmediate(resolve)); 
 (async () => {
   await settled();
   assert.match(element('inventory-automation').textContent, /aggregate rejected/);
+  assert.equal(element('inventory-status').textContent, 'Saved aggregate rejected.');
   assert.equal(element('inventory-status').attributes['data-state'], 'warning');
   assert.equal(element('clamav-status').attributes['data-state'], 'ready');
   assert.equal(element('clamav-advisory-wrap').hidden, false);
@@ -76,3 +77,32 @@ async function settled() { await new Promise(resolve => setImmediate(resolve)); 
     result = subprocess.run([node, "-e", harness], input=COMPANION_JS, text=True,
                             capture_output=True, timeout=5, check=False)
     assert result.returncode == 0, result.stderr
+
+
+def test_companion_feed_failure_replaces_the_initial_checking_text():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node unavailable")
+    harness = r'''
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const source = require('node:fs').readFileSync(0, 'utf8');
+const nodes = new Map();
+const element = id => {
+  if (!nodes.has(id)) nodes.set(id, {textContent: '', hidden: false, attributes: {}, setAttribute(k, v) { this.attributes[k] = v; }});
+  return nodes.get(id);
+};
+const document = {hidden: false, getElementById: element, addEventListener() {}};
+vm.runInNewContext(source, {localHudLaunch: {}, document, TextEncoder, setTimeout() {},
+  fetch: async () => ({ok: false, text: async () => ''}), globalThis: {}});
+setImmediate(() => {
+  for (const id of ['inventory', 'clamav', 'osquery']) {
+    assert.equal(element(id + '-status').textContent, 'Local collection status unavailable.');
+    assert.equal(element(id + '-status').attributes['data-state'], 'warning');
+  }
+});
+'''
+    result = subprocess.run([node, "-e", harness], input=COMPANION_JS, text=True,
+                            capture_output=True, timeout=5, check=False)
+    assert result.returncode == 0, result.stderr
+
