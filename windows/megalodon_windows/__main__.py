@@ -10,10 +10,19 @@ def main():
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--live", action="store_true", help="Start Windows endpoint monitoring immediately")
     parser.add_argument("--inspect", action="store_true", help="Open Live mode and inspect the default adapter with Suricata")
+    parser.add_argument("--classic", action="store_true", help="Use the simple built-in window instead of the full one")
     args = parser.parse_args()
     try:
-        from .ui import run
-        run(args.live or args.inspect, inspect=args.inspect)
+        classic = args.classic
+        if not classic:
+            from .window import WindowUnavailable, run
+            try:
+                run(args.live or args.inspect, inspect=args.inspect)
+            except WindowUnavailable:
+                classic = True
+        if classic:
+            from .ui import run as run_classic
+            run_classic(args.live or args.inspect, inspect=args.inspect)
     except Exception as exc:
         error = f"Monitor stopped ({type(exc).__name__}). Run Install-MEGALODON.ps1 to verify this installation."
         if sys.stderr is None:

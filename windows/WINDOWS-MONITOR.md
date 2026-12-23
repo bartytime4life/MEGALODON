@@ -6,6 +6,14 @@ synthetic Windows core evaluation and release acceptance gates remain available.
 This candidate requires independent review and fresh workstation lifecycle
 acceptance before release.
 
+## Double-click setup
+
+Open the MEGALODON folder and double-click **Setup-MEGALODON-Windows.cmd**. Press
+**1** for the app with protection or **2** for the app alone. It runs the same
+installer as the command below. If Windows says a script is not digitally
+signed, right-click the downloaded ZIP, choose Properties, tick Unblock and
+extract it again.
+
 ## One installation command
 
 From a complete reviewed checkout or extracted GitHub source archive, open
@@ -53,23 +61,41 @@ review signals. Pause freezes window-local readings. Demo uses synthetic
 MEGALODON events and detectors. An optional locally saved history stores only
 aggregate endpoint counts.
 
-The status strip shows the current mode or a warning. The underlined tab
-names the view below the traffic chart. Press **Ctrl+F** to filter its rows
-and **Esc** in the filter to clear it. In Live, match the receive and send
-lines to the colored labels above the chart.
+The window uses the Linux dashboard's styles and globe. It opens in Microsoft
+Edge without tabs or an address bar, with its own profile, and falls back to
+Chrome or the default browser. The app stops a few seconds after the last
+window closes. Background protection keeps running.
 
-Choose **Protection** for the boot monitor heartbeat, packet count, alert
-summaries, recent applied firewall rules, Defender block events and rule
-update status.
+| Room | What it shows |
+| --- | --- |
+| HUD | Connections by app or approximate place, adapter speed, counts, CPU, memory and firewall state |
+| Findings | Boot alert groups, inspection alerts, Defender blocks, firewall rules and session changes, each explained |
+| Sensors | When each source last reported, rule updates, packet inspection and the full protection log |
+| Setup | Protection and update state, companion apps, Windows tools, map locations and saved counts |
+| Reports | A copy of the current session to print or save |
+| Evidence | Connections, Listeners, UDP and History tables with filter, sort, details and CSV |
+| INTEL | Offline port, protocol and address lookup, and the remote addresses in use |
+| Help | Common tasks and what differs from Linux |
+
+Press **Ctrl+F** to filter Evidence and **Esc** to clear the filter.
+
+The page is served on 127.0.0.1 at a random port. Every request needs a key made
+for that launch, the exact host name and, for buttons, the page's own origin.
+Buttons can only name an item in a fixed list. They cannot pass a path or command.
+
+**Map locations** are off until you turn them on. That downloads the free DB-IP
+City Lite file from `download.db-ip.com` and asks `api64.ipify.org` for this
+PC's public address. Addresses your apps use are looked up locally and never
+sent. Turning it off deletes the file. Places are approximate.
+
+**Classic window.** Run the installed `pythonw.exe -I -B -m megalodon_windows --classic`
+for the earlier window. It also opens if no browser window appears.
 
 ### Review recurring boot alerts
 
-In **Live → Protection**, a row marked **×N** groups the same signature ID
+In **Live → Findings**, an item marked **×N** groups the same signature ID
 among the latest 20 boot alerts. The time is the newest retained match.
-Double-click or press Enter to open a snapshot of the group.
-The log takes keyboard focus. Use Page Up and Page Down to scroll,
-Home or End to jump to the newest or oldest entry, and Escape to
-return to the alert table. Read the chart
+Select it to see the group. Read the chart
 from oldest to newest. Each bar counts matches in one tenth of the displayed
 span. Matches within one recorded second share one bar. Scroll for individual
 local times, UTC offsets and severities. A full window can omit earlier matches.
@@ -101,7 +127,7 @@ upload are excluded.
 
 **Two independent results** · [Eligible Git installations](../docs/windows-field-guide.md#packaged-desktop-updater) also check the desktop against GitHub main. Review the proposed commit before accepting. This stages a private desktop as your ordinary account. Reopen from Start after success. Archive installations retain manual desktop setup. Protection components and daily rule scheduling stay separate. [#1701](https://github.com/bartytime4life/MEGALODON/issues/1701) tracks remaining lifecycle checks.
 
-In **Live → Protection**, select **Update Now** and approve the Windows
+In **Live → Sensors** or **Setup**, select **Update now** and approve the Windows
 administrator prompt. This requires an installation with **EnableProtection**.
 Each click checks Emerging Threats Open for Suricata rules and destination
 indicators, even after a successful check earlier that day. The daily task
@@ -110,7 +136,7 @@ stays enabled. Only one refresh can run at a time.
 The button shows **Updating…** during the check. On success, the window shows
 the local check time and counts. **Already current** means the downloaded
 rules and indicators matched the installed set and passed validation again.
-The **Feed** row shows when the publisher released the archive. A failed
+**Published** shows when the publisher released the archive. A failed
 download or validation leaves the previous snapshot in place. You can retry
 immediately.
 
@@ -172,6 +198,7 @@ project's installed test environment:
 ```powershell
 python -I -B .\windows\tests\test_monitor.py
 python -I -B .\windows\tests\test_inspection.py
+python -I -B .\windows\tests\test_window.py
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\tests\Test-BootPolicy.ps1
 ```
 
