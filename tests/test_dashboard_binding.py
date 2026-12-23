@@ -860,6 +860,31 @@ def test_concurrent_password_checks_share_one_slot_and_preserve_lockout(first_ro
         _stop(server, thread)
 
 
+def test_a_refused_sign_in_reads_its_password_before_it_answers():
+    """Closing a connection with bytes unread resets it: on Windows the browser then lost the "try again shortly"."""
+    handler = type("RefusedLoginHandler", (dashboard.DashboardHandler,), {
+        "store": Mock(), "http_read_password": None, "http_password_verifier": Mock(),
+        "http_session_token": "private-session-token",
+        "login_lock": dashboard.Lock(), "login_failures": 5, "login_blocked_until": float("inf"),
+    })
+    server, thread = _serve(handler)
+    body = b'{"password":"wrong guess"}'
+    try:
+        with socket.create_connection(("127.0.0.1", server.server_port), timeout=5) as client:
+            client.sendall((f"POST /sign-in HTTP/1.1\r\nHost: 127.0.0.1:{server.server_port}\r\n"
+                            f"Origin: http://127.0.0.1:{server.server_port}\r\nContent-Type: application/json\r\n"
+                            f"X-Megalodon-Sign-In: 1\r\nContent-Length: {len(body)}\r\n\r\n").encode())
+            client.settimeout(0.3)
+            with pytest.raises(TimeoutError):
+                client.recv(1)                     # no answer while the password is still on its way
+            client.settimeout(5)
+            client.sendall(body)
+            assert b" 429 " in client.recv(4096).split(b"\r\n")[0]
+        assert not handler.http_password_verifier.verify.called
+    finally:
+        _stop(server, thread)
+
+
 @pytest.mark.parametrize("refusal", ("busy", "blocked"))
 def test_sign_in_rechecks_admission_after_body_read(refusal):
     prechecked, entered, release = Event(), Event(), Event()

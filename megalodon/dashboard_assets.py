@@ -35,6 +35,7 @@ from .dashboard_settings import compose_settings, SETTINGS_CSS, SETTINGS_JS
 from .dashboard_visual_controls import VISUAL_CONTROLS_CSS, VISUAL_CONTROLS_JS
 from .dashboard_data_style import DATA_STYLE_CSS, DATA_STYLE_JS
 from .dashboard_findings import compose_findings, FINDINGS_CSS, FINDINGS_JS, CAUTION_JS
+from .dashboard_guardian import GUARDIAN_CSS, GUARDIAN_JS
 from .dashboard_host_checks import HOST_CHECKS_CSS, HOST_CHECKS_JS
 from .dashboard_tool_assets import LIFECYCLE_JS, READINESS_JS, CONTROLS_JS, CONTROLS_CSS
 from .dashboard_action_plane import ACTION_CSS, ACTION_JS
@@ -783,7 +784,7 @@ const workspaceTargets = {
   'workspace-traffic': 'analysis', 'workspace-findings': 'findings',
   'storage-history-title':'setup', 'network-setup-title':'setup', 'storage-evidence-title':'analysis', 'network-title':'live', 'support-model-title':'setup', 'setup-location-title':'setup', 'support-capture-title':'setup', 'support-config-interface':'setup', 'workspace-setup':'setup', 'settings':'setup', 'operations-title':'live', 'operations-history': 'analysis', 'workspace-reports': 'reports', 'workspace-intel': 'intel', 'workspace-help': 'help',
   '': 'live', 'page-title': 'live', 'live-review-title': 'live', 'detections-title': 'analysis',
-  'room-home-title': 'live', 'setup-title': 'setup', 'tool-management-controls': 'setup', 'room-traffic-title': 'analysis', 'room-findings-title': 'findings',
+  'room-home-title': 'live', 'setup-title': 'setup', 'tool-management-controls': 'setup', 'room-traffic-title': 'analysis', 'room-findings-title': 'findings', 'fw-guardian-title': 'findings',
   'apps-connections-title':'setup', 'macos-software-title':'setup', 'windows-software-title':'setup', 'apps-connections':'setup', 'room-reports-title': 'reports', 'room-help-title': 'help', 'setup-software-title': 'setup',
   'workspace-live': 'live', 'ops-lens-title':'live', 'deep-analysis-title': 'analysis', 'suricata-title': 'analysis', 'suricata-provenance': 'analysis', 'ingestion-runs-title': 'analysis', 'reference-title': 'analysis',
   'offline-title': 'analysis', 'workspace-analysis': 'analysis', 'integrations-title': 'interfaces',
@@ -2368,9 +2369,9 @@ INDEX_HTML = INDEX_HTML.replace(
     '<nav class="app-rail"',
     '<button type="button" class="hz-apps" id="hz-apps-toggle" aria-expanded="false" '
     'aria-controls="app-rail">Apps</button><nav class="app-rail"', 1)
-DASHBOARD_CSS += FILE_INSPECTION_CSS + SETTINGS_CSS + MAP_CSS + KNOWLEDGE_CSS + HOST_PROTECTION_CSS + SECURITY_LAB_CSS + MATRIX_CSS + POLISH_CSS + FINDINGS_CSS + HOST_CHECKS_CSS + HORIZON_CSS + LENSES_CSS + VISUAL_CONTROLS_CSS + DATA_STYLE_CSS
+DASHBOARD_CSS += FILE_INSPECTION_CSS + SETTINGS_CSS + MAP_CSS + KNOWLEDGE_CSS + HOST_PROTECTION_CSS + SECURITY_LAB_CSS + MATRIX_CSS + POLISH_CSS + FINDINGS_CSS + GUARDIAN_CSS + HOST_CHECKS_CSS + HORIZON_CSS + LENSES_CSS + VISUAL_CONTROLS_CSS + DATA_STYLE_CSS
 DASHBOARD_JS += HELP_JS
-DASHBOARD_JS += REFERENCE_CONTRACT_JS + LIFECYCLE_JS + READINESS_JS + CONTROLS_JS + SETUP_JS + INTEGRATIONS_JS + ROOM_JS + GLOBE_JS + APP_VIEWER_JS + AI_JS + ACTION_JS + TELEMETRY_CONNECTIONS_JS + INVENTORY_JS + CLAMAV_JS + OSQUERY_JS + COMPANION_JS + HOST_TELEMETRY_JS + SUPPORT_APPS_JS + SUPPORT_CONFIG_JS + LENSES_JS + HORIZON_JS + LIVE_GLOBE_JS + WORKFLOWS_JS + OPERATIONS_JS + NETWORK_JS + STORAGE_JS + APPS_SETUP_JS + REPORTS_JS + KNOWLEDGE_JS + INVESTIGATION_JS + MAP_JS + POLISH_JS + SETTINGS_JS + VISUAL_CONTROLS_JS + CAUTION_JS + FINDINGS_JS + HOST_CHECKS_JS + FILE_INSPECTION_JS + HOST_PROTECTION_JS + SECURITY_LAB_JS + MATRIX_JS + DATA_STYLE_JS + "\nbootstrap();\n"
+DASHBOARD_JS += REFERENCE_CONTRACT_JS + LIFECYCLE_JS + READINESS_JS + CONTROLS_JS + SETUP_JS + INTEGRATIONS_JS + ROOM_JS + GLOBE_JS + APP_VIEWER_JS + AI_JS + ACTION_JS + TELEMETRY_CONNECTIONS_JS + INVENTORY_JS + CLAMAV_JS + OSQUERY_JS + COMPANION_JS + HOST_TELEMETRY_JS + SUPPORT_APPS_JS + SUPPORT_CONFIG_JS + LENSES_JS + HORIZON_JS + LIVE_GLOBE_JS + WORKFLOWS_JS + OPERATIONS_JS + NETWORK_JS + STORAGE_JS + APPS_SETUP_JS + REPORTS_JS + KNOWLEDGE_JS + INVESTIGATION_JS + MAP_JS + POLISH_JS + SETTINGS_JS + VISUAL_CONTROLS_JS + CAUTION_JS + FINDINGS_JS + GUARDIAN_JS + HOST_CHECKS_JS + FILE_INSPECTION_JS + HOST_PROTECTION_JS + SECURITY_LAB_JS + MATRIX_JS + DATA_STYLE_JS + "\nbootstrap();\n"
 
 DASHBOARD_JS = local_support_script(local_workflow_script(DASHBOARD_JS))
 INDEX_HTML = INDEX_HTML.replace('<details class="ops-history" id="operations-history">', HOST_PROTECTION_HTML + '<details class="ops-history" id="operations-history">', 1)

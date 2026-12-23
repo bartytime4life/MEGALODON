@@ -4,6 +4,7 @@ Importing this module only composes local HTML/CSS/JavaScript. Evidence, model
 review and response authority remain with the separately guarded APIs.
 """
 
+from .dashboard_guardian import GUARDIAN_HTML, GUARDIAN_NOTICE_HTML
 from .dashboard_host_checks import HOST_CHECKS_HTML
 from .dashboard_intrusion import INTRUSION_CSS, INTRUSION_HTML, INTRUSION_JS
 from .dashboard_operations import _take
@@ -21,7 +22,7 @@ FINDINGS_HTML = r'''
 </form></details>
 <div class="fw-status-line"><div id="fw-status" class="fw-status" role="status" aria-live="polite">Reading retained findings…</div><details class="fw-scope-details"><summary>Range &amp; coverage</summary><p id="fw-window"></p><ul id="fw-coverage"></ul><p>Returned observations only. Unavailable sources and intervals remain unknown.</p></details></div>
 
-''' + HOST_CHECKS_HTML + INTRUSION_HTML + r'''
+''' + GUARDIAN_HTML + HOST_CHECKS_HTML + INTRUSION_HTML + r'''
 <section id="fw-desk" aria-labelledby="fw-desk-title">
  <header><h3 id="fw-desk-title">Incident investigation</h3><span id="fw-desk-state">Choose a finding</span></header>
  <nav aria-label="Investigation views">
@@ -127,7 +128,7 @@ def compose_findings(html: str) -> str:
     legacy = re.sub(r'<h2 id="room-findings-title"[^>]*>.*?</h2>', '', legacy, count=1, flags=re.S)
     legacy = legacy.replace('<p>Fixed detector results linked to the qualified event set. A finding is a reason to review, not proof of malware.</p>', '')
     html = html.replace('  <noscript>', FINDINGS_HTML.replace('__LEGACY_FINDINGS__', legacy) + '  <noscript>', 1)
-    html = html.replace('</body>', CAUTION_HTML + '</body>', 1)
+    html = html.replace('</body>', CAUTION_HTML + GUARDIAN_NOTICE_HTML + '</body>', 1)
     return html.replace('href="#pattern-reviews">Review activity', 'href="#room-findings-title">Review activity')
 
 
