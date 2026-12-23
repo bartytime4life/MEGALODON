@@ -29,7 +29,7 @@ async function request(url, body, key){
 }
 const context={document:{dispatchEvent:e=>events.push(e),addEventListener(){}},CustomEvent:class {constructor(type,init){Object.assign(this,init,{type});}},
   el,node,request,link:(text,url)=>{assert.ok([ 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve='+id,
-    headline.url,'https://licence.example/','https://terms.example/'].includes(url),url);return node('A',text);},
+    headline.url,'https://cert.europa.eu/publications/security-advisories/2026-030/','https://licence.example/','https://terms.example/'].includes(url),url);return node('A',text);},
   clearTimeout(){},setTimeout(){}};
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 async function toggle(open){panel.open=open;panel.handlers.toggle();await flush();}
@@ -55,8 +55,16 @@ async function toggle(open){panel.open=open;panel.handlers.toggle();await flush(
   assert.match(ui('feeds-scope').textContent,/Showing 1 of 1/);
   ui('filter').value='Demo';ui('filter').handlers.input();
   assert.match(ui('result').textContent,/Showing 1 of 1/);
+  ui('filter').value='';ui('filter').handlers.input();
+  // A KEV failure leaves the generation alone while a publisher feed updates: the list must still repaint.
+  const later={...headline,id:'certeu:'+'d'.repeat(16),source:'certeu',publisher:'CERT-EU',day:'2026-12-03',
+    title:'Newer advisory',url:'https://cert.europa.eu/publications/security-advisories/2026-030/',cves:[]};
+  get=async()=>({...state,failed:true,headlines:{rows:[later,headline],sources:{ncsc:source('NCSC UK',1),certeu:source('CERT-EU',1)}}});
   ui('check').handlers.click();await flush();
   assert.equal(calls.at(-2)[1].action,'news-check');
+  assert.match(ui('feeds').textContent,/Newer advisory/);
+  assert.match(ui('feeds-scope').textContent,/CERT-EU 1 saved/);
+  get=async()=>state;
   await toggle(false);
   let finish; get=()=>new Promise(resolve=>{finish=resolve;});
   await toggle(true);assert.equal(ui('check').disabled,true);await toggle(false);

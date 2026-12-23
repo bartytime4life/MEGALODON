@@ -214,7 +214,8 @@ NEWS_JS = r'''
        const result=validate(await request('/api/knowledge?view=news'));
        if(ticket!==revision)return;
        const changed=data?.generation!==result.generation;
-       repaint=changed||JSON.stringify(data?.fresh_ids)!==JSON.stringify(result.fresh_ids);
+       repaint=changed||JSON.stringify(data?.fresh_ids)!==JSON.stringify(result.fresh_ids)||
+         JSON.stringify(data?.headlines)!==JSON.stringify(result.headlines);
        if(changed)match=null;
        data=result;
        if(action==='schedule')dirty=false;
