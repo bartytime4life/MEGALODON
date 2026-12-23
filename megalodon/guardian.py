@@ -477,6 +477,38 @@ class Guardian:
 
     # -------------------------------------------------------------- the owner's side
 
+    def untold(self, destinations):
+        """For each alert destination by name, the waiting requests it has not accepted a notice of: {name: requests,
+        when the last was asked, and when the first expires}. What they target is left out: an attacker may have
+        written that."""
+        now = self.clock()
+        state = _read(self.state)
+        if not state['enabled']:
+            return {}
+        max_age = self._max_age()
+        waiting = [(i, r) for i, r in state['requests'].items() if self._waiting(r, state, now, max_age)]
+        found = {}
+        for name in destinations:
+            fresh = [(i, r) for i, r in waiting if name not in self._told(r)]
+            if fresh:
+                found[name] = dict(requests=[i for i, _ in fresh], asked_at=max(r['created_at'] for _, r in fresh),
+                                   until=_iso(min(support.moment(r['created_at']) for _, r in fresh) + max_age))
+        return found
+
+    def told(self, accepted):
+        """Record which destination accepted a notice of which requests: {name: [id]}."""
+        with _Lock(self.state):
+            state = _read(self.state)
+            for name, identifiers in accepted.items():
+                for record in (state['requests'][i] for i in identifiers if i in state['requests']):
+                    record['told'] = sorted({*self._told(record), name})
+            _write(self.state, state)
+
+    @staticmethod
+    def _told(record):
+        told = record.get('told')
+        return [name for name in told if type(name) is str] if type(told) is list else []
+
     def enable(self):
         now = self.clock()
         self._rules()
@@ -488,7 +520,8 @@ class Guardian:
                 self._log('enabled', now)
         return dict(action='enable', enabled=True,
                     note='An assistant may now ask. Nothing is carried out until you approve each request and '
-                         f'enforce.toml lists the action and "{PLAYBOOK}".')
+                         f'enforce.toml lists the action and "{PLAYBOOK}". For an alert when one asks, set up alerts '
+                         'and run `megalodon schedule install --yes --only guardian-notify`.')
 
     def disable(self, *, via='terminal'):
         """Stop at once. Works with a missing or invalid policy, and starts over from an unreadable state."""

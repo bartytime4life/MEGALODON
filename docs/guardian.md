@@ -142,6 +142,30 @@ given (`via`: `hud` or `terminal`).
 Run these commands as the account that runs the response engine. When the
 [scheduler](scheduling.md) runs enforcement as root, that is root.
 
+## Hear about a request
+
+A request waits about ten minutes, so it is worth an alert. Set up at least
+one [alert destination](off-machine-alerts.md): a desktop pop-up, a phone push
+or your own webhook. Then, as the account that runs the response engine:
+
+```bash
+megalodon schedule install --yes --only guardian-notify
+```
+
+Every minute, this job looks for waiting requests and sends one notice, such
+as "2 requests waiting for your answer, until 14:05 UTC". You cannot approve
+from the notice. Open the HUD or run `megalodon guardian status`.
+
+* **It never says what a request targets.** An attacker may have written that,
+  so read it beside its evidence. This holds with `detail = "full"` too.
+* **Each destination is told once per request.** One that did not accept the
+  notice is tried again every minute until the request expires. Then the job
+  shows as failed in `systemctl` and its journal.
+* **The minimum severity does not apply.** A request always counts.
+* The assistant is not told whether you were alerted.
+
+`megalodon guardian notify` does the same once, by hand.
+
 ## What is checked, and when
 
 | When | Checks |
