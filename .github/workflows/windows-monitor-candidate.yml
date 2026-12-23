@@ -83,6 +83,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
+      - name: Set up maintained CPython
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          architecture: "x64"
       - name: Update an installed copy of the base to this head
         shell: powershell
         env:
@@ -91,4 +96,4 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           # Desktop only, in a disposable standard account. No protection, driver or firewall changes.
-          & .\windows\tests\Rehearse-DesktopUpdate.ps1 -Base $env:BASE -Head $env:HEAD
+          & .\windows\tests\Rehearse-DesktopUpdate.ps1 -Base $env:BASE -Head $env:HEAD -Python (Get-Command python.exe).Source

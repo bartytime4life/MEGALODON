@@ -2,7 +2,7 @@
 # with the installed updater, and opens the result from the Start menu shortcut.
 # Two lines of the installed updater change: where main comes from, and the allowed protocol.
 [CmdletBinding()]
-param([string]$Base, [string]$Head, [switch]$AsUser)
+param([string]$Base, [string]$Head, [string]$Python, [switch]$AsUser)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -and !$AsUser) { throw 'This rehearsal creates an account. Use a disposable runner.' }
 $work = 'C:\megalodon-update-rehearsal'
@@ -22,11 +22,14 @@ if (!$AsUser) {
     Add-LocalGroupMember -Group 'Users' -Member 'mega-user' -ErrorAction SilentlyContinue
     icacls $work /grant 'mega-user:(OI)(CI)M' | Out-Null
     $login = [pscredential]::new("$env:COMPUTERNAME\mega-user", $secret)
-    $arguments = "-NoProfile -ExecutionPolicy RemoteSigned -File $work\rehearse.ps1 -AsUser -Base $Base -Head $Head"
+    $arguments = "-NoProfile -ExecutionPolicy RemoteSigned -File $work\rehearse.ps1 -AsUser -Base $Base -Head $Head -Python $(Split-Path $Python)"
     $run = Start-Process $ps -ArgumentList $arguments -Credential $login -LoadUserProfile -WorkingDirectory $work -PassThru `
         -RedirectStandardOutput "$work\out.txt" -RedirectStandardError "$work\err.txt"
     $null = $run.Handle
-    $done = $run.WaitForExit(780000)
+    $done = $run.WaitForExit(600000)
+    if (!$done) {
+        Get-CimInstance Win32_Process | Where-Object SessionId -ne 0 | Select-Object ProcessId,ParentProcessId,CommandLine | Format-List | Out-String -Width 300
+    }
     Get-Content "$work\out.txt","$work\err.txt"
     if (!$done) { throw 'The rehearsal took too long.' }
     if ($run.ExitCode -ne 0) { throw "The rehearsal failed ($($run.ExitCode))." }
@@ -45,11 +48,17 @@ $ErrorActionPreference = 'Continue'
 & $git -C "$work\checkout" remote set-url origin https://github.com/bartytime4life/MEGALODON.git
 $ErrorActionPreference = 'Stop'
 
+# Python's own setup program does not finish in this kind of sign-in, so its files are put in
+# place first. The installer checks them the same way it checks an earlier installation.
+$data = Join-Path $env:LOCALAPPDATA 'MEGALODON'
+New-Item -ItemType Directory -Path $data | Out-Null
+icacls $data /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+Copy-Item -LiteralPath $Python -Destination (Join-Path $data 'Python31411') -Recurse
+
 Step "Installing base $($Base.Substring(0,8)) with its own installer"
-& $ps -NoProfile -ExecutionPolicy RemoteSigned -File "$work\checkout\windows\Install-MEGALODON.ps1" | Select-Object -Last 2
+& $ps -NoProfile -ExecutionPolicy RemoteSigned -File "$work\checkout\windows\Install-MEGALODON.ps1"
 Native 'Base installer'
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'MEGALODON.lnk'
-$data = Join-Path $env:LOCALAPPDATA 'MEGALODON'
 function Installed {
     $target = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
     $scripts = Split-Path $target.TargetPath
