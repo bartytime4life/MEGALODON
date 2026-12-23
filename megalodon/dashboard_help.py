@@ -1,6 +1,10 @@
 """Local Help. All lookups are bounded, read-only and initiated by the operator."""
 
 HELP_CSS = r"""
+#workspace-help .help-reading { border-left:3px solid #79efdc; padding:12px 16px; background:#102934; }
+#workspace-help .help-reading summary { cursor:pointer; color:#9aefda; font-weight:700; }
+#workspace-help .help-reading summary:focus-visible { outline:2px solid #ffdc91; outline-offset:4px; }
+#workspace-help .help-reading p { max-width:68ch; line-height:1.55; overflow-wrap:anywhere; }
 #workspace-help .help-heading { max-width:none; margin:0 0 18px; }
 #workspace-help .help-lookup { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; max-width:56rem; }
 #workspace-help .help-lookup label { grid-column:1/-1; color:#b5cdda; font-size:.9rem; }

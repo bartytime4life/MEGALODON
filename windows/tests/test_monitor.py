@@ -160,6 +160,16 @@ class BootAlertTests(unittest.TestCase):
         snapshot.endpoints.append(Endpoint("TCPv4", "127.0.0.1", 22, "", 0, "Listening", 50))
         self.assertEqual(listener_context(snapshot), "TCP 22 · listener observed")
 
+    def test_field_help_follows_mode(self):
+        from megalodon_windows import ui
+        with mock.patch.object(ui.messagebox, "showinfo") as show:
+            for live, expected in ((False, "fictional"), (True, "temporary rule additions")):
+                monitor = mock.Mock(live=live)
+                ui.Monitor.show_help(monitor, None)
+                self.assertIn(expected, show.call_args.args[1])
+                self.assertIs(show.call_args.kwargs["parent"], monitor.win)
+                self.assertEqual(monitor.method_calls, [])
+
     def test_alert_detail_window(self):
         from megalodon_windows import ui
         monitor = mock.Mock()
