@@ -128,6 +128,9 @@ CHECKS = {
     'web-crashes': dict(title='Web server crashes', group='Break-ins and backdoors',
                         why='nginx and Apache workers that died on memory faults, one at a time or in bursts: what '
                             'failed exploit attempts against a memory bug leave in the error log.'),
+    'malware': dict(title='Files that match malware signatures', group='Break-ins and backdoors', opt_in=True,
+                    why='Files in the folders you chose that ClamAV or one of your YARA rules recognizes. The check '
+                        'only tells you: it moves and deletes nothing.'),
     'webroot': dict(title='Web server files', group='Break-ins and backdoors', live=True,
                     why='Scripts and code dropped into the folders a web server serves: web shells.',
                     accept=('webroot', 'accept')),
@@ -245,7 +248,8 @@ _MODULES = dict(devices='device_watch', webroot='webroot_watch', ebpf='ebpf_watc
                 vulns='vuln_check', doors='open_doors', boot='boot_integrity', rootkit='rootkit_check', logins='login_watch',
                 egress='egress_watch', credentials='credential_watch', tamper='tamper', ancestry='process_ancestry',
                 clock='clock_quality', tpm='measured_boot', rhythm='rhythm_check',
-                trust='trust_store', assets='asset_register', recovery='recovery_objectives', **{'web-crashes': 'web_crash_review'})
+                trust='trust_store', assets='asset_register', recovery='recovery_objectives',
+                malware='malware_check', **{'web-crashes': 'web_crash_review'})
 
 
 def readable(value, limit=300):
@@ -346,7 +350,12 @@ def _choices(check, finding, rule, where):
         out.append(_choice('expected', info.get('accept_label', 'It was you: record things as they are now'),
                            'megalodon', *info['accept'],
                            note='This records every current change of this check as expected, not only this one.'))
-    if serious and check not in ('vulns', 'doors', 'hardening', 'secrets'):
+    if check == 'malware' and rule == 'CLAMAV_SIGNATURE' and where:
+        out.append(_choice('contain', 'Check this file again and let your response policy decide', 'megalodon',
+                           'malware', 'check', where, '--respond',
+                           note='The scheduled check never does this. The file is moved to quarantine only if you '
+                                'turned enforcement on and listed that action and playbook.'))
+    elif serious and check not in ('vulns', 'doors', 'hardening', 'secrets'):
         out.append(_choice('contain', 'See what the response engine would do', 'megalodon', 'enforce', 'run',
                            '--dry-run',
                            note='Containment (pausing a process, blocking an address) is carried out only for the '

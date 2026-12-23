@@ -46,8 +46,9 @@ sudo megalodon schedule remove --yes
 * **`remove --yes`** disables and deletes MEGALODON's units, and only those:
   each unit it writes carries a marker line.
 
-Two jobs are optional: `assets` ([your asset register](fleet.md#check-it-every-hour)) and `recovery`
-([recovery objectives](host-backup-evidence.md#recovery-objectives)). Each starts from a file you write. Until it
+Three jobs are optional: `assets` ([your asset register](fleet.md#check-it-every-hour)), `recovery`
+([recovery objectives](host-backup-evidence.md#recovery-objectives)) and `malware`
+([the daily malware check](malware-check.md#run-it-every-day)). Each starts from a file you write. Until it
 exists, `plan` lists the job under `skipped`, and `install` leaves it out unless you name it with `--only`.
 
 As root, units go to `/etc/systemd/system` and run as root, which sees every
@@ -149,6 +150,7 @@ reports any that point to a checkout owned by another account.
 | rootkit | hourly | `rootkit check --skip-ports --alert` |
 | vulns | daily at 06:41 | `vulns check --alert` ([known-vulnerable software](known-vulnerable-software.md)) |
 | doors | hourly | `doors check --alert` ([open doors](open-doors.md)) |
+| malware | daily at 05:07, once you save its folders | `malware check --alert`: ClamAV and your YARA rules over the folders you chose. It alerts only and acts on nothing ([malware check](malware-check.md#run-it-every-day)) |
 | binaries | daily at 03:17 | `binaries check --alert` |
 | ancestry | always running (root) | `ancestry watch --alert --respond --trace-execs`: each service starting a shell or tool is decided at once, and the process paused if the enforcement policy allows; a command gone before it is read is judged from the exec trace ([process ancestry](process-ancestry.md)) |
 | commands | always running (root) | `commands record --trace-execs`, after `megalodon commands init --key-file ...`; a program gone at once keeps its arguments ([command log](command-log.md)) |
