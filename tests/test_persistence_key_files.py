@@ -407,6 +407,35 @@ def test_principals_are_read_as_sshd_reads_them(text, names):
     assert pw._principals(text.encode()) == names
 
 
+def test_long_principals_that_share_a_start_stay_apart(machine):
+    root, _home, options, manifest = machine
+    config(root, "AuthorizedPrincipalsFile /etc/ssh/principals/%u\n")
+    first, second = "p" * 250 + "-a", "p" * 250 + "-b"
+    put(root / "etc/ssh/principals/alice", first + "\n")
+    pw.baseline(manifest, **options)
+    put(root / "etc/ssh/principals/alice", first + "\n" + second + "\n")
+    report = pw.check(manifest, **options)
+    assert findings(report) == [("changed", "/etc/ssh/principals/alice", "CRITICAL")]
+    [added] = report["findings"][0]["detail"]["principals_added"]
+    assert added.startswith("p" * 80 + "...sha256:") and len(added) < 120
+    assert pw._principals(b"short\n") == ["short"] and pw._principals(("x" * 200).encode()) == ["x" * 200]
+
+
+def test_a_baseline_that_cut_long_principals_to_80_characters_does_not_report_them_as_added(machine):
+    root, _home, options, manifest = machine
+    config(root, "AuthorizedPrincipalsFile /etc/ssh/principals/%u\n")
+    name = "q" * 100
+    put(root / "etc/ssh/principals/alice", name + "\n")
+    pw.baseline(manifest, **options)
+    value = json.loads(manifest.read_text())     # as the version that cut names to 80 characters wrote it
+    value["entries"]["ssh:/etc/ssh/principals/alice"]["principals"] = [name[:80]]
+    manifest.write_text(json.dumps(value))
+    put(root / "etc/ssh/principals/alice", "# reviewed\n" + name + "\n")
+    report = pw.check(manifest, **options)
+    assert findings(report) == [("changed", "/etc/ssh/principals/alice", "HIGH")]
+    assert "principals_added" not in report["findings"][0]["detail"]
+
+
 def test_a_relative_principals_file_is_in_each_home_and_needs_root_for_others(machine):
     root, home, options, _manifest = machine
     config(root, "AuthorizedPrincipalsFile .ssh/principals\n")
@@ -486,3 +515,74 @@ def test_only_a_file_sshd_reads_now_for_certificates_can_be_moved_aside(p, tmp_p
     machine = keyed_machine(tmp_path, p, settings)
     put(machine.root / location[1:], key_line(9, "intruder"), 0o600)
     assert pw.why_not_disabled("ssh", location, root=str(machine.root), home=str(machine.home)) is not None
+
+
+# ------------------------------------------------------------------ sshd -f
+# An sshd told to read another settings file with -f reads it instead of /etc/ssh/sshd_config. OpenSSH 9.6's
+# listener shows its command line as its title: `sshd: /usr/sbin/sshd -f /etc/x [listener] 0 of 10-100 startups`.
+
+def sshd_process(root, pid, cmdline):
+    put(root / f"proc/{pid}/cmdline", cmdline)
+
+
+@pytest.fixture
+def running_as_sshd(monkeypatch):
+    monkeypatch.setattr(pw, "SSHD_PROCESS_UID", ME)    # the scratch /proc's files are the test runner's
+
+
+@pytest.mark.parametrize("cmdline", [
+    "sshd: /usr/sbin/sshd -D -f /etc/ssh/alt_config [listener] 0 of 10-100 startups\0",
+    "/usr/sbin/sshd\0-D\0-f/etc/ssh/alt_config\0",
+])
+def test_a_settings_file_a_running_sshd_was_given_is_read(machine, running_as_sshd, cmdline):
+    root, _home, options, manifest = machine
+    config(root, "AuthorizedKeysFile .ssh/authorized_keys\n")
+    config(root, "AuthorizedKeysFile /etc/ssh/alt_keys/%u\n", "alt_config")
+    sshd_process(root, 812, cmdline)
+    put(root / "etc/ssh/alt_keys/alice", key_line(1, "alice"), 0o600)
+    pw.baseline(manifest, **options)
+    watched = set(json.loads(manifest.read_text())["watched"])
+    assert {"SshdConfigFile:/etc/ssh/alt_config", "ssh:/etc/ssh/alt_config",
+            "AuthorizedKeysFile:/etc/ssh/alt_keys/%u"} <= watched
+    put(root / "etc/ssh/alt_keys/alice", key_line(1, "alice") + key_line(9, "intruder"), 0o600)
+    config(root, "AuthorizedKeysFile /etc/ssh/alt_keys/%u\nPermitRootLogin yes\n", "alt_config")
+    report = pw.check(manifest, **options)
+    assert findings(report) == [("changed", "/etc/ssh/alt_keys/alice", "CRITICAL"),
+                                ("changed", "/etc/ssh/alt_config", "HIGH")]
+
+
+@pytest.mark.parametrize(("where", "text"), [
+    ("etc/default/ssh", 'SSHD_OPTS="-o LogLevel=INFO -f /etc/ssh/alt_config"\n'),
+    ("etc/sysconfig/sshd", "OPTIONS=-f/etc/ssh/alt_config\n"),
+    ("etc/systemd/system/ssh.service.d/override.conf", "[Service]\nExecStart=\nExecStart=-/usr/sbin/sshd -D \\\n"
+                                                        "  -f /etc/ssh/alt_config\n"),
+])
+def test_a_settings_file_the_service_passes_sshd_is_read(machine, where, text):
+    root, _home, options, _manifest = machine
+    config(root, "TrustedUserCAKeys /etc/ssh/alt_ca.pub\n", "alt_config")
+    put(root / where, text)
+    put(root / "etc/ssh/alt_ca.pub", key_line(1, "alt-ca"))
+    entries = ssh_entries(options)
+    assert entries["ssh:/etc/ssh/alt_ca.pub"]["keys"] and "ssh:/etc/ssh/alt_config" in entries
+
+
+@pytest.mark.parametrize("cmdline", [
+    "/usr/bin/python3\0fake.py\0-f\0/etc/ssh/alt_config\0",     # not sshd
+    "sshd-helper -f /etc/ssh/alt_config\0",
+])
+def test_only_sshd_itself_names_a_settings_file(machine, running_as_sshd, cmdline):
+    root, _home, options, _manifest = machine
+    config(root, "TrustedUserCAKeys /etc/ssh/alt_ca.pub\n", "alt_config")
+    sshd_process(root, 900, cmdline)
+    put(root / "etc/ssh/alt_ca.pub", key_line(1, "alt-ca"))
+    assert "ssh:/etc/ssh/alt_ca.pub" not in ssh_entries(options)
+
+
+def test_an_sshd_another_account_runs_names_no_settings_file(machine, monkeypatch):
+    """Any account can start a program called sshd: only one running as root counts."""
+    root, _home, options, _manifest = machine
+    monkeypatch.setattr(pw, "SSHD_PROCESS_UID", ME + 1)
+    config(root, "TrustedUserCAKeys /etc/ssh/alt_ca.pub\n", "alt_config")
+    sshd_process(root, 901, "sshd: /usr/sbin/sshd -f /etc/ssh/alt_config [listener]\0")
+    put(root / "etc/ssh/alt_ca.pub", key_line(1, "alt-ca"))
+    assert "ssh:/etc/ssh/alt_ca.pub" not in ssh_entries(options)
