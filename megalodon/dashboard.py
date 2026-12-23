@@ -2085,17 +2085,19 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 or len(lengths[0]) > 3 or not 2 <= int(lengths[0]) <= 256):
             self._send_json({"error": "invalid sign-in request"}, status=400)
             return
-        if self._login_blocked():
-            self._send_json({"error": "try again shortly"}, status=429,
-                            extra_headers={"Retry-After": "30"})
-            return
+        blocked = self._login_blocked()
         try:
             from .ai_provider import _strict_pairs
             self.connection.settimeout(2)
-            body = json.loads(self.rfile.read(int(lengths[0])).decode("utf-8"),
-                              object_pairs_hook=_strict_pairs)
+            # Read even when refused: closing with bytes unread resets the connection, and the reply can be lost.
+            raw = self.rfile.read(int(lengths[0]))
+            body = None if blocked else json.loads(raw.decode("utf-8"), object_pairs_hook=_strict_pairs)
         except (ValueError, UnicodeError, OSError):
             self._send_json({"error": "invalid sign-in request"}, status=400)
+            return
+        if blocked:
+            self._send_json({"error": "try again shortly"}, status=429,
+                            extra_headers={"Retry-After": "30"})
             return
         supplied = body.get("password") if type(body) is dict and set(body) == {"password"} else None
 
