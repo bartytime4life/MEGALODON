@@ -40,7 +40,7 @@ class DocumentationDistributionBoundary(unittest.TestCase):
 class DocumentationVisuals(unittest.TestCase):
     def test_full_manifest_matches_actual_inputs_and_images(self):
         data = visuals.validate()
-        self.assertEqual(sum(r["disposition"] == "refreshed" for r in data["assets"].values()), 19)
+        self.assertEqual(sum(r["disposition"] == "refreshed" for r in data["assets"].values()), 4)
 
     def test_manifest_and_evolution_catalog_cover_every_public_image(self):
         data = visuals.validate()
@@ -55,8 +55,15 @@ class DocumentationVisuals(unittest.TestCase):
     def test_coverage_render_does_not_promote_historical_assessment(self):
         data = visuals.validate()
         self.assertEqual(data["coverage_counts"], {"Has": 15, "Partial / held": 15, "Should have": 6})
-        self.assertEqual(data["coverage_assessed_on"], "2026-12-06")
-        self.assertNotEqual(data["coverage_assessed_on"], data["rendered_on"])
+        # The 17 December edition reassessed the rows against its source commit:
+        # only limit wording changed, so the counts above stay as they were.
+        self.assertEqual(data["coverage_assessed_on"], "2026-12-17")
+        self.assertEqual(data["coverage_assessed_source"], "4f368b5e55eac02da049a1a2930e9e554f62beb7")
+        self.assertEqual(data["rendered_on"], "2026-12-22")
+        self.assertEqual(data["interface_captured_on"], "2026-12-22")
+        self.assertEqual(data["interface_source"], "82c7c3579faecbb430df25a0cf163880384da08a")
+        self.assertEqual(data["update_source"], "0a23b800bffc484f646acb30cefed652ba1e1716")
+        self.assertEqual(data["source_basis"], "c430a545d643f5200def2ae86b3c301e20ebe116")
         self.assertFalse(data["benchmark_rerun"])
         self.assertEqual(data["benchmark_observed_on"], "2026-10-01")
 
@@ -122,6 +129,50 @@ class DocumentationVisuals(unittest.TestCase):
         self.assertTrue(all(re.fullmatch(r"[0-9a-f]{40}", ref) for ref, _ in matches))
         self.assertEqual(len({ref for ref, _ in matches}), 1)
         self.assertTrue((ROOT / "docs/wiki/visual-assets.md").is_file())
+
+
+
+@unittest.skipIf(SDIST and (ROOT / "PKG-INFO").is_file(), "documentation assets excluded")
+class FieldGuideSources(unittest.TestCase):
+    def test_diagrams_track_catalog_and_default_examples(self):
+        from megalodon.config import DetectionSettings
+        from megalodon.rule_catalog import ALL_RULE_IDS
+
+        for renderer in ("render_documentation_motion.py", "render_signal_path.py"):
+            source = (ROOT / "tools" / renderer).read_text()
+            self.assertIn(f"{len(ALL_RULE_IDS)} catalog rule IDs", source)
+        source = (ROOT / "tools/render_signal_path.py").read_text()
+        settings = DetectionSettings()
+        self.assertIn(f"{settings.syn_flood_threshold} SYN events in {settings.syn_flood_window_seconds} s", source)
+        self.assertIn(f"{settings.port_scan_distinct_ports} distinct ports in {settings.port_scan_window_seconds} s", source)
+        self.assertIn(f"Query length ≥ {settings.dns_query_length}", source)
+
+    def test_operator_diagrams_have_labels_digests_and_pinned_wiki_references(self):
+        from xml.etree import ElementTree
+
+        guide = ROOT / "assets/docs"
+        inventory = (guide / "README.md").read_text()
+        wiki = "\n".join(page.read_text() for page in (ROOT / "docs/wiki").glob("*.md"))
+        for name in ("guide", "updates", "evidence"):
+            path = guide / "2026-12-23" / (name + ".svg")
+            asset = path.read_bytes()
+            self.assertIn(hashlib.sha256(asset).hexdigest(), inventory)
+            svg = ElementTree.fromstring(asset)
+            for tag in ("title", "desc"):
+                self.assertTrue(svg.findtext("{http://www.w3.org/2000/svg}" + tag))
+            self.assertRegex(wiki, r"/[0-9a-f]{40}/" + re.escape(path.relative_to(ROOT).as_posix()))
+
+    def test_svg_sources_have_labels_and_documented_digests(self):
+        from xml.etree import ElementTree
+
+        guide = ROOT / "assets/docs"
+        inventory = (guide / "README.md").read_text()
+        for name in ("manual", "modes", "simulator", "stations"):
+            asset = (guide / "2026-12-16" / (name + ".svg")).read_bytes()
+            self.assertIn(hashlib.sha256(asset).hexdigest(), inventory)
+            svg = ElementTree.fromstring(asset)
+            for tag in ("title", "desc"):
+                self.assertTrue(svg.findtext("{http://www.w3.org/2000/svg}" + tag))
 
 
 if __name__ == "__main__":

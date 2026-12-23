@@ -15,7 +15,8 @@ async def exercise_findings_workbench(browser, port, password, passed):
 
     origin = f'http://127.0.0.1:{port}'
     base = findings_fixture()
-    base['items'][1]['review_state'] = 'expected'
+    base['items'][1].update(review_state='expected', source='zeek-conn',
+                            evidence_refs=['b'*32+':'+str(i) for i in range(1, 6)])
     base['selected']['facts'].update(src_ip='192.0.2.10', dst_ip='1.1.1.1',
         protocol='TCP', recorded_evidence=dict(count=100, window_seconds=10))
     base['selected']['linked_packet'] = dict(id='23', observed_at=base['items'][0]['observed_at'],
@@ -84,6 +85,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
             selected = next((row for row in value['items'] if row['id'] == query['selected'][0]), None)
             value['selected']['finding'] = selected
             if selected and selected['kind']=='pattern':
+                value['selected']['evidence_refs'] = selected['evidence_refs']
                 value['selected'].pop('linked_packet', None)
                 value['selected'].pop('conversation', None)
                 value['selected'].pop('capture', None)
@@ -124,6 +126,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await page.locator('#guide-details > summary').click()
         await page.get_by_role('link', name='Inspect packets').press('Enter')
         await page.locator('#room-activity-table tbody button').first.press('Enter')
+        await expect(page.locator('#workspace-analysis')).to_be_visible()
         await expect(page.locator('#room-packet-details-title')).to_be_focused()
         direct = page.get_by_role('button', name='Open exact finding '+base['items'][0]['id'])
         await expect(direct).to_be_visible()
@@ -134,6 +137,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
         passed('native exact packet-to-finding handoff selects the matching case with keyboard focus')
         await page.get_by_role('button', name='Return to saved packet').press('Enter')
         await expect(page.locator('#room-packet-details')).to_be_visible()
+        await expect(page.locator('#workspace-analysis')).to_be_visible()
         await expect(page.locator('#room-packet-details-title')).to_be_focused()
         await expect(page.locator('#room-packet-selection-status')).to_contain_text('Returned to the exact saved packet')
         await direct.press('Enter')
@@ -185,11 +189,29 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await expect(evidence_context).to_contain_text('Synthetic defensive reference')
         await expect(evidence_context).to_contain_text('Relevance to this event is unverified')
         await expect(evidence_context).to_contain_text('Not established by this evidence')
+        await expect(page.locator('#fw-desk-title a.help-context')).to_have_attribute('href', '#help-review')
+        await expect(page.locator('#fw-case-title a')).to_have_count(0)
         await expect(evidence_context.locator('a')).to_have_count(1)
         await expect(evidence_context.locator('a')).to_have_attribute('href', '#knowledge-setup')
         passed('native evidence context separates recorded facts, local knowledge and unknown authority')
         investigation = page.locator('#fw-investigation')
         await expect(investigation).to_be_visible()
+        await page.locator('#fw-desk-evidence').press('Enter')
+        await expect(page.locator('#fw-evidence-context-title')).to_be_focused()
+        await page.locator('#fw-desk-time').press('Enter')
+        await expect(page.locator('#fw-investigation-title')).to_be_focused()
+        await page.locator('#fw-file > summary').press('Enter')
+        await page.locator('#fw-file-add').click()
+        await page.locator('#fw-file-choice').select_option('investigate')
+        async with page.expect_download() as pending_report:
+            await page.locator('#fw-file-report').click()
+        report = await pending_report.value
+        assert report.suggested_filename == 'MEGALODON-case.html'
+        markup = (await report.path()).read_text(encoding='utf-8')
+        assert base['items'][0]['id'] in markup and 'Investigate further' in markup
+        assert base['token'] not in markup and '192.0.2.10' not in markup and '<script' not in markup
+        await page.locator('#fw-file > summary').press('Enter')
+        passed('native case report contains the selected reference without packet addresses or tokens')
         milestones = investigation.locator('#fw-investigation-events > li')
         await expect(milestones).to_have_count(3)
         await expect(milestones.nth(0)).to_have_attribute('data-kind', 'finding')
@@ -299,6 +321,9 @@ async def exercise_findings_workbench(browser, port, password, passed):
             conversation_fits = await conversation.evaluate('''n =>
                 n.scrollWidth<=n.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1''')
             passed('native conversation sequence fits viewport '+str(width), conversation_fits)
+            desk = page.locator('#fw-desk')
+            passed('investigation shortcuts fit viewport '+str(width),
+                   await desk.evaluate('n => n.scrollWidth<=n.clientWidth+1'))
             timeline_fits = await investigation.evaluate('''n =>
                 n.scrollWidth<=n.clientWidth+1 && [...n.querySelectorAll('li,button')].every(d=>d.scrollWidth<=d.clientWidth+1)''')
             passed('native investigation timeline fits viewport '+str(width), timeline_fits)
@@ -381,7 +406,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await expect(page.locator('#fw-evidence-context-reference')).to_be_empty()
         await expect(page.locator('#fw-linked-packet-fields')).to_be_empty()
         await expect(page.locator('#fw-conversation-packets')).to_be_empty()
-        card = page.locator('#fw-cadence')
+        card = investigation.locator('#fw-cadence')
         await expect(card).to_contain_text('example-app')
         await expect(card).to_contain_text('4 of 5')
         await expect(card).to_contain_text('Program unknown for 1')

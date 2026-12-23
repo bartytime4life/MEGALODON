@@ -13,7 +13,9 @@ from .dashboard_reports import REPORTS_CSS, REPORTS_JS
 from .dashboard_integrations import APPS_SETUP_HTML, APPS_SETUP_JS
 from .dashboard_operations import OPERATIONS_CSS, OPERATIONS_JS, compose_operations
 from .dashboard_workflows import WORKFLOWS_CSS, WORKFLOWS_JS, compose_workflows, local_workflow_script
+from .dashboard_workspaces import compose_workspaces, WORKSPACE_CSS, WORKSPACE_JS
 from .dashboard_lenses import LENSES_CSS, LENSES_JS, compose_lenses
+from .dashboard_help import HELP_JS
 from .dashboard_horizon import HORIZON_CSS, HORIZON_HTML, HORIZON_JS
 from .dashboard_live_globe import LIVE_GLOBE_CSS, LIVE_GLOBE_JS, compose_live_globe
 from .dashboard_support_config import SUPPORT_CONFIG_HTML, SUPPORT_CONFIG_CSS, SUPPORT_CONFIG_JS, local_support_help, local_support_script
@@ -28,10 +30,13 @@ from .dashboard_integrations import INTEGRATIONS_HTML, INTEGRATIONS_CSS, INTEGRA
 from .dashboard_snapshot import TELEMETRY_CONNECTIONS_JS
 from .dashboard_globe import GLOBE_HTML, GLOBE_CSS, GLOBE_JS
 from .dashboard_reference_contract import REFERENCE_CONTRACT_JS, REFERENCE_CONTRACT_CSS
-from .dashboard_setup import SETUP_HTML, SETUP_JS
+from .dashboard_setup import SETUP_JS
 from .dashboard_settings import compose_settings, SETTINGS_CSS, SETTINGS_JS
 from .dashboard_visual_controls import VISUAL_CONTROLS_CSS, VISUAL_CONTROLS_JS
+from .dashboard_data_style import DATA_STYLE_CSS, DATA_STYLE_JS
 from .dashboard_findings import compose_findings, FINDINGS_CSS, FINDINGS_JS, CAUTION_JS
+from .dashboard_guardian import GUARDIAN_CSS, GUARDIAN_JS
+from .dashboard_host_checks import HOST_CHECKS_CSS, HOST_CHECKS_JS
 from .dashboard_tool_assets import LIFECYCLE_JS, READINESS_JS, CONTROLS_JS, CONTROLS_CSS
 from .dashboard_action_plane import ACTION_CSS, ACTION_JS
 from .status_glossary import GLOSSARY_ANCHOR_ID
@@ -56,7 +61,7 @@ INDEX_HTML = """<!doctype html>
       <div class="mark" aria-hidden="true">M</div>
       <div><p class="brand-name">MEGALODON</p><p class="brand-subtitle">Local defense telemetry</p></div>
     </div>
-    <div class="connection-state"><div class="connection" id="connection">Dashboard API · connecting</div><span>Capture health unknown</span></div>
+    <div class="connection-state"><div class="connection" id="connection">Dashboard API · connecting</div><span class="capture-summary"><span id="capture-status">Capture health unknown</span><a href="#support-capture-title" id="capture-settings">Capture settings</a></span></div>
     <p class="sr-only" id="refresh-announcement" aria-live="polite"></p>
   </header>
 
@@ -104,9 +109,18 @@ INDEX_HTML = """<!doctype html>
     </div>
     <div class="traffic-layout">
       <div class="traffic-plot-wrap">
-        <div class="traffic-chart" id="traffic-chart" role="img" aria-label="No stored traffic data loaded yet"></div>
+        <div class="traffic-readout">
+          <div><strong id="traffic-volume">—</strong><span id="traffic-count"></span></div>
+          <button type="button" id="traffic-peak" disabled>Jump to peak</button>
+        </div>
+        <p id="traffic-detail">Awaiting stored records</p>
+        <div class="traffic-plot" dir="ltr">
+          <div class="traffic-chart" id="traffic-chart" role="img" aria-label="No stored traffic data loaded yet"></div>
+          <input type="range" id="traffic-cursor" min="1" max="24" value="24" disabled
+                 aria-label="Inspect stored volume by time window" aria-describedby="traffic-guide">
+        </div>
         <div class="traffic-axis"><span>Earlier</span><span>Most recent</span></div>
-        <p class="traffic-explainer">Each bar groups records by time. Taller bars contain more stored metadata bytes.</p>
+        <p class="traffic-explainer" id="traffic-guide">Tap the chart or use arrow keys. Height shows stored bytes. Dots mark windows with records, including zero bytes.</p>
       </div>
       <dl class="traffic-facts">
         <div><dt>Records shown</dt><dd id="traffic-events">—</dd></div>
@@ -119,7 +133,6 @@ INDEX_HTML = """<!doctype html>
     <p class="traffic-boundary">Shows at most 500 source-qualified records tied to ingestion receipts. This is bounded saved metadata, not network speed or proof that capture is complete.</p>
   </section>
 
-  <!-- HUD_SETUP -->
   </div>
 
   <nav class="next-actions" aria-label="Common tasks">
@@ -212,8 +225,10 @@ INDEX_HTML = """<!doctype html>
     </div>
     <dl class="analysis-facts">
       <div><dt>Outcome</dt><dd id="analysis-outcome">Checking</dd></div>
-      <div><dt>Model</dt><dd id="analysis-model">Not supplied</dd></div>
-      <div><dt>Artifact SHA-256</dt><dd id="analysis-digest" class="receipt-digest">Not supplied</dd></div>
+      <div><dt>Model</dt><dd><details><summary>Show receipt identity</summary>
+        <span id="analysis-model">Not supplied</span>
+        <p>Artifact SHA-256</p><span id="analysis-digest" class="receipt-digest">Not supplied</span>
+      </details></dd></div>
       <div><dt>Policy</dt><dd id="analysis-policy">local-model-advisory-v1</dd></div>
     </dl>
   </section>
@@ -390,6 +405,9 @@ body::before {
 .connection.ok::before { background: var(--aqua); box-shadow: 0 0 0 5px rgba(81, 230, 207, .1); }
 .connection.error::before { background: var(--rose); box-shadow: 0 0 0 5px rgba(255, 117, 143, .1); }
 .connection-state { display: grid; justify-items: end; gap: 3px; }
+.connection-state .capture-summary { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:0 8px; }
+#capture-status, #capture-settings { font-size:.75rem; letter-spacing:normal; text-transform:none; }
+#capture-settings { display:inline-flex; align-items:center; min-height:24px; color:#83e9df; text-decoration:underline; text-underline-offset:3px; }
 .connection-state > span { color: var(--muted); font-size: .62rem; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
 @media (max-width: 380px) {
   .topbar { flex-wrap: wrap; gap: 10px; }
@@ -460,10 +478,6 @@ h1 { max-width: 760px; margin: 0; font-size: clamp(2rem, 5vw, 4.25rem); line-hei
 .trust-message { margin: 0; color: var(--text); font-size: .82rem; line-height: 1.55; }
 .snapshot-scope { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; margin: 0; }
 .snapshot-scope span { padding: 5px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: .66rem; font-weight: 750; }
-.trust-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 0; }
-.trust-facts div { padding: 10px 11px; border: 1px solid var(--line); border-radius: 11px; background: rgba(3, 13, 19, .42); }
-.trust-facts dt { color: var(--muted); font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-.trust-facts dd { margin: 5px 0 0; color: #d8ebee; font-size: .78rem; font-weight: 750; line-height: 1.35; }
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
 .metric, .panel {
   border: 1px solid var(--line); background: linear-gradient(145deg, rgba(18, 45, 59, .92), rgba(8, 24, 33, .9));
@@ -596,7 +610,7 @@ code { padding: 2px 5px; border: 1px solid var(--line); border-radius: 6px; back
 @media (max-width: 560px) {
   .shell { width: min(100% - 20px, 2200px); padding: 12px 0 10px; }
   .topbar { align-items: flex-start; } .brand-subtitle { display: none; } .connection { max-width: 145px; }
-  .trust-strip { padding: 14px; } .trust-facts { grid-template-columns: 1fr; }
+  .trust-strip { padding: 14px; }
   .section-nav { gap: 4px; padding: 4px; } .section-nav button { padding: 7px 5px; font-size: .72rem; } .workspace-scroll { padding-top: 6px; } .section-intro { gap: 4px; margin-top: 24px; } .analysis-window { padding: 15px; } .analysis-facts { grid-template-columns: 1fr; }
   .metrics { grid-template-columns: 1fr 1fr; } .metric { min-height: 108px; padding: 14px; }
   .panel-head { display: block; } .timestamp { display: block; margin-top: 7px; }
@@ -632,26 +646,62 @@ DASHBOARD_CSS += r"""
 .traffic-freshness.sample { border-color: rgba(255, 209, 102, .32); color: var(--amber); background: rgba(255, 209, 102, .07); }
 .traffic-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(250px, .58fr); gap: 12px; padding: 0 18px 12px; }
 .traffic-plot-wrap { min-width: 0; padding: 12px 14px 9px; border: 1px solid var(--line); border-radius: 12px; background: rgba(1, 12, 18, .48); }
-.traffic-chart { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); align-items: end; gap: clamp(2px, .55vw, 7px); width: 100%; height: 112px; overflow: hidden; }
-.traffic-bar { display: block; inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; min-height: 3px; justify-self: stretch; overflow: hidden; border-radius: 5px 5px 2px 2px; background: linear-gradient(to top, rgba(81, 230, 207, .35), var(--aqua)); box-shadow: 0 0 14px rgba(81, 230, 207, .12); }
-.traffic-bar.traffic-empty { width: 1px; min-width: 0; max-width: 1px; padding: 0; justify-self: center; opacity: .2; box-shadow: none; }
-.traffic-bar.level-0 { height: 2%; } .traffic-bar.level-1 { height: 10%; } .traffic-bar.level-2 { height: 20%; }
-.traffic-bar.level-3 { height: 30%; } .traffic-bar.level-4 { height: 40%; } .traffic-bar.level-5 { height: 50%; }
-.traffic-bar.level-6 { height: 60%; } .traffic-bar.level-7 { height: 70%; } .traffic-bar.level-8 { height: 80%; }
-.traffic-bar.level-9 { height: 90%; } .traffic-bar.level-10 { height: 100%; }
-.traffic-axis { display: flex; justify-content: space-between; margin-top: 8px; color: var(--muted); font-size: .64rem; text-transform: uppercase; letter-spacing: .08em; }
+.command-overview > .traffic-panel:only-child { grid-column: 1 / -1; }
+.traffic-plot-wrap { container-type: inline-size; }
+.traffic-readout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.traffic-readout strong { display: inline-block; margin-right: .55rem; font-size: 1.35rem; letter-spacing: -.035em; }
+.traffic-readout span, #traffic-detail { color: var(--muted); font-size: .78rem; }
+#traffic-detail { margin: 4px 0 12px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+#traffic-peak { min-height: 40px; padding: 6px 10px; font-size: .75rem; color: var(--cyan); border: 1px solid var(--line); border-radius: 10px; background: rgba(110,216,255,.07); }
+@container (max-width: 300px) {
+  .traffic-readout strong { display: block; margin: 0; font-size: 1.1rem; }
+}
+#traffic-peak:enabled:hover { border-color: currentColor; cursor: pointer; }
+.traffic-plot { position: relative; }
+.traffic-chart { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); height: 124px; background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 25%; }
+.traffic-bar { position: relative; min-width: 0; height: 100%; }
+.traffic-bar svg { position: absolute; bottom: 0; left: 12%; width: 76%; border-radius: 4px 4px 0 0; background: linear-gradient(to top, #167887, var(--aqua)); }
+.traffic-bar::after { content: ""; position: absolute; bottom: -9px; left: 50%; transform: translateX(-50%); width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
+.traffic-bar.traffic-empty::after { background: transparent; }
+.traffic-bar.traffic-high svg { background: linear-gradient(to top, #2776b5, var(--cyan)); }
+.traffic-bar[data-selected="true"] { outline: 1px solid var(--text); outline-offset: -1px; border-radius: 4px; background: rgba(200,255,247,.12); }
+.traffic-bar[data-selected="true"]:not(.traffic-empty)::after { width: 80%; max-width: 16px; border-radius: 2px; background: var(--text); }
+/* A single native slider covers the bars. Its thumb spans one column so
+   tapping the center of any window selects that window, including both ends. */
+#traffic-cursor { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: ew-resize; appearance: none; }
+#traffic-cursor::-webkit-slider-thumb { appearance: none; width: calc(100% / 24); height: 100%; }
+#traffic-cursor::-moz-range-thumb { width: calc(100% / 24); border: 0; }
+#traffic-cursor:disabled { cursor: default; }
+.traffic-plot:focus-within { outline: 3px solid var(--cyan); outline-offset: 3px; }
+@media (forced-colors: active) {
+  .traffic-bar svg { background: CanvasText; forced-color-adjust: none; }
+  .traffic-bar.traffic-high svg { background: Highlight; }
+  .traffic-bar[data-selected="true"] { outline-color: Highlight; }
+  .traffic-bar:not(.traffic-empty)::after { background: CanvasText; }
+}
+.traffic-axis { display: flex; justify-content: space-between; margin-top: 16px; color: var(--muted); font-size: .64rem; text-transform: uppercase; letter-spacing: .08em; }
 .traffic-explainer { margin: 8px 0 0; color: var(--muted); font-size: .68rem; line-height: 1.4; }
 .traffic-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .traffic-facts div { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(3, 13, 19, .38); }
 .traffic-facts dt { color: var(--muted); font-size: .65rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .traffic-facts dd { margin: 5px 0 0; overflow-wrap: anywhere; font-size: .88rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-.protocol-mix { display: flex; flex-wrap: wrap; gap: 7px; padding: 0 18px 12px; }
-.protocol-pill { display: inline-flex; gap: 7px; align-items: center; padding: 6px 9px; border: 1px solid var(--line); border-radius: 999px; background: rgba(110, 216, 255, .045); color: #d9f5f7; font-size: .7rem; }
-.protocol-pill b { color: var(--aqua); font-variant-numeric: tabular-nums; }
+.protocol-mix { display: grid; gap: 10px; padding: 0 18px 12px; font-variant-numeric: tabular-nums; }
+.protocol-share { display:grid; grid-template-columns:minmax(6rem,1fr) minmax(0,3fr); align-items:center;
+ gap:6px 16px; padding:10px 0; border-top:1px solid var(--data-line); overflow-wrap:anywhere; }
+.protocol-share strong { grid-row:span 2; }
+.protocol-share .mix-reading { display:grid; grid-template-columns:7rem minmax(0,1fr) 5rem; align-items:center; gap:8px; font-size:.8rem }
+.protocol-share b { text-align:right; color:var(--aqua) }
+.protocol-share .mix-bytes b { color:#bfcaff }
+.protocol-share .mix-bytes progress::-webkit-progress-value { background:linear-gradient(90deg,#898bfa,#b8ceff) }
+.protocol-share .mix-bytes progress::-moz-progress-bar { background:#acbeff }
+.protocol-share progress { min-width:0; appearance:none }
+@media(max-width:900px){
+ .protocol-share { grid-template-columns:minmax(0,1fr) }
+ .protocol-share strong { grid-row:auto }
+ .protocol-share .mix-reading { grid-template-columns:minmax(0,1fr) auto }
+ .protocol-share progress { grid-row:2; grid-column:1/-1 }
+}
 .traffic-boundary { margin: 0; padding: 9px 18px; border-top: 1px solid var(--line); color: var(--muted); background: rgba(3, 13, 19, .26); font-size: .66rem; line-height: 1.4; }
-.hud-start { display: grid; grid-template-columns: 1fr; align-content: start; margin: 0; padding: 16px; border-color: var(--line); border-radius: var(--radius); background: linear-gradient(145deg, rgba(15, 38, 50, .9), rgba(7, 22, 31, .9)); }
-.hud-start h2, .hud-start h3 { margin: 0; font-size: 1rem; }
-.hud-start p { margin: 7px 0; color: var(--muted); font-size: .78rem; line-height: 1.5; }
 .setup-status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 8px; }
 .setup-status-grid div { padding: 10px; border: 1px solid var(--line); border-radius: 11px; background: rgba(3, 13, 19, .42); }
 .setup-status-grid span { display: block; color: var(--muted); font-size: .62rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
@@ -677,30 +727,15 @@ DASHBOARD_CSS += r"""
 .next-actions a:hover, .next-actions button:hover { border-color: rgba(81, 230, 207, .38); background: rgba(81, 230, 207, .08); }
 .next-actions strong { font-size: .8rem; }
 .next-actions span { color: var(--muted); font-size: .7rem; line-height: 1.35; }
-.report-studio { margin: 0 0 12px; }
-.report-studio:not([open]) { display: none; }
-.report-studio > summary, .triage-tools > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 58px; padding: 12px 16px; cursor: pointer; list-style: none; }
-.report-studio > summary::-webkit-details-marker, .triage-tools > summary::-webkit-details-marker { display: none; }
-.report-studio > summary span:first-child, .triage-tools > summary span:first-child { display: grid; gap: 3px; }
-.report-studio > summary strong, .triage-tools > summary strong { font-size: .82rem; }
-.report-studio > summary small, .triage-tools > summary small { color: var(--muted); font-size: .7rem; line-height: 1.35; }
+.triage-tools > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 58px; padding: 12px 16px; cursor: pointer; list-style: none; }
+.triage-tools > summary::-webkit-details-marker { display: none; }
+.triage-tools > summary span:first-child { display: grid; gap: 3px; }
+.triage-tools > summary strong { font-size: .82rem; }
+.triage-tools > summary small { color: var(--muted); font-size: .7rem; line-height: 1.35; }
 .summary-action { color: var(--aqua); font-size: .7rem; font-weight: 800; white-space: nowrap; }
-.report-studio[open] > summary { border-bottom: 1px solid var(--line); }
-.report-layout { display: grid; grid-template-columns: minmax(280px, .72fr) minmax(0, 1.28fr); }
-.report-controls { display: grid; gap: 12px; align-content: start; padding: 18px 22px 22px; border-right: 1px solid var(--line); }
-.report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.report-feedback { margin: 0; color: var(--muted); font-size: .72rem; line-height: 1.45; }
-.report-preview { min-height: 230px; padding: 20px 22px; background: rgba(3, 13, 19, .3); }
-.report-preview h3 { margin: 0; font-size: 1.1rem; }
-.report-preview p, .report-preview li { color: var(--muted); font-size: .78rem; line-height: 1.55; }
-.report-preview dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.report-preview dl div { padding: 9px; border: 1px solid var(--line); border-radius: 9px; }
-.report-preview dt { color: var(--muted); font-size: .62rem; font-weight: 800; text-transform: uppercase; }
-.report-preview dd { margin: 4px 0 0; font-size: .8rem; font-weight: 800; overflow-wrap: anywhere; }
 @media (max-width: 880px) {
-  .command-overview, .traffic-layout, .report-layout, .hud-start { grid-template-columns: 1fr; }
+  .command-overview, .traffic-layout { grid-template-columns: 1fr; }
   .traffic-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
-  .report-controls { padding-left: 18px; border-right: 0; border-bottom: 1px solid var(--line); }
 }
 @media (max-width: 560px) {
   .hero { margin-bottom: 14px; }
@@ -711,22 +746,18 @@ DASHBOARD_CSS += r"""
   .traffic-chart { height: 96px; }
   .traffic-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .protocol-mix, .traffic-boundary { padding-right: 14px; padding-left: 14px; }
-  .setup-status-grid, .report-preview dl { grid-template-columns: 1fr; }
+  .setup-status-grid { grid-template-columns: 1fr; }
   .next-actions { grid-template-columns: 1fr; }
   .next-actions a, .next-actions button { min-height: 60px; }
   .metric { min-height: 72px; padding: 10px 11px; }
   .tool-status-row { grid-template-columns: 1fr; }
   .tool-status-badges { justify-content: flex-start; }
-  .report-controls, .report-preview { padding: 16px 14px; }
 }
 @media print {
   body { height: auto; overflow: visible; background: white; color: black; }
-  body::before, .topbar, .section-nav, .hero, .traffic-panel, .hud-start, .section-intro, .trust-strip, .metrics, .triage-panel, .next-actions, .report-studio > summary,
-  #workspace-analysis, #workspace-interfaces, .report-studio .panel-head, .report-controls { display: none !important; }
-  .shell, .workspace-scroll, .workspace-view, .report-studio { display: block !important; width: 100%; height: auto; overflow: visible; margin: 0; padding: 0; border: 0; box-shadow: none; }
-  .report-layout { display: block; }
-  .report-preview { color: black; background: white; }
-  .report-preview p, .report-preview li, .report-preview dt { color: #333; }
+  body::before, .topbar, .section-nav, .hero, .traffic-panel, .section-intro, .trust-strip, .metrics, .triage-panel, .next-actions,
+  #workspace-analysis, #workspace-interfaces { display: none !important; }
+  .shell, .workspace-scroll, .workspace-view { display: block !important; width: 100%; height: auto; overflow: visible; margin: 0; padding: 0; border: 0; box-shadow: none; }
 }
 """
 
@@ -744,16 +775,16 @@ const eventFields = ['detected_at', 'message', 'rule_id', 'severity', 'src_ip'];
 const knownSeverities = new Set(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']);
 const prioritySeverities = new Set(['CRITICAL', 'HIGH']);
 const maxTimelineBins = 12;
-const workspaceIds = ['live', 'findings', 'interfaces', 'setup', 'reports', 'analysis', 'help'];
+const workspaceIds = ['live', 'findings', 'interfaces', 'setup', 'reports', 'analysis', 'intel', 'help'];
 const workspaceNavigation = {active: 'live', scroll: Object.create(null), pageScroll: Object.create(null)};
 const workspaceTargets = {
   'knowledge-setup':'setup','knowledge-title':'setup','pattern-reviews':'findings','pattern-reviews-title':'findings',
-  'live-globe-title': 'live', 'live-globe-history': 'live', 'support-config-title': 'setup', 'support-apps-title': 'live', 'pc-live-title': 'live',
-  'activity-globe-title': 'live', 'hud-export-title': 'reports', 'inventory-title': 'live', 'clamav-title': 'live', 'file-inspection-title':'live', 'osquery-title': 'live', 'telemetry-coverage-title': 'live',
-  'workspace-traffic': 'live', 'workspace-findings': 'findings',
-  'storage-history-title':'setup', 'network-setup-title':'setup', 'storage-evidence-title':'analysis', 'network-title':'live', 'support-model-title':'setup', 'setup-location-title':'setup', 'support-capture-title':'setup', 'support-config-interface':'setup', 'workspace-setup':'setup', 'settings':'setup', 'operations-title':'live', 'operations-history':'live', 'workspace-reports': 'reports', 'workspace-help': 'help',
+  'live-globe-title': 'live', 'live-globe-history': 'analysis', 'support-config-title': 'setup', 'support-apps-title': 'interfaces', 'pc-live-title': 'live',
+  'activity-globe-title': 'analysis', 'hud-export-title': 'reports', 'inventory-title': 'analysis', 'clamav-title': 'analysis', 'file-inspection-title': 'analysis', 'osquery-title': 'analysis', 'telemetry-coverage-title': 'interfaces',
+  'workspace-traffic': 'analysis', 'workspace-findings': 'findings',
+  'storage-history-title':'setup', 'network-setup-title':'setup', 'storage-evidence-title':'analysis', 'network-title':'live', 'support-model-title':'setup', 'setup-location-title':'setup', 'support-capture-title':'setup', 'support-config-interface':'setup', 'workspace-setup':'setup', 'settings':'setup', 'operations-title':'live', 'operations-history': 'analysis', 'workspace-reports': 'reports', 'workspace-intel': 'intel', 'workspace-help': 'help',
   '': 'live', 'page-title': 'live', 'live-review-title': 'live', 'detections-title': 'analysis',
-  'room-home-title': 'live', 'setup-title': 'setup', 'tool-management-controls': 'setup', 'room-traffic-title': 'live', 'room-findings-title': 'findings',
+  'room-home-title': 'live', 'setup-title': 'setup', 'tool-management-controls': 'setup', 'room-traffic-title': 'analysis', 'room-findings-title': 'findings', 'fw-guardian-title': 'findings',
   'apps-connections-title':'setup', 'macos-software-title':'setup', 'windows-software-title':'setup', 'apps-connections':'setup', 'room-reports-title': 'reports', 'room-help-title': 'help', 'setup-software-title': 'setup',
   'workspace-live': 'live', 'ops-lens-title':'live', 'deep-analysis-title': 'analysis', 'suricata-title': 'analysis', 'suricata-provenance': 'analysis', 'ingestion-runs-title': 'analysis', 'reference-title': 'analysis',
   'offline-title': 'analysis', 'workspace-analysis': 'analysis', 'integrations-title': 'interfaces',
@@ -761,7 +792,7 @@ const workspaceTargets = {
   ...Object.fromEntries(['core','tshark','zeek','suricata','scapy','nftables','clamav','osquery','qwen','nmap','lynis','aide'].map(id=>['setup-app-'+id,'setup'])),
   'support-host-security':'setup', 'support-config-clamav-title':'setup',
   ...Object.fromEntries(['zeek','suricata-setup','clamav-save','osquery','qwen-setup','nmap-save'].map(id=>['support-config-'+id,'setup'])),
-  'help-language': 'help', 'status-glossary': 'help', 'packet-evidence-glossary': 'help', 'security-lab-title': 'help', 'defense-matrix': 'help', 'host-protection-title': 'live'
+  'help-language': 'help', 'status-glossary': 'help', 'packet-evidence-glossary': 'help', 'security-lab-title': 'analysis', 'defense-matrix': 'analysis', 'host-protection-title': 'live'
 };
 const state = {
   events: [],
@@ -1468,6 +1499,8 @@ function trafficBins(events, count = 24) {
   const oldest = Math.min(...times), newest = Math.max(...times), span = Math.max(1, newest - oldest + 1);
   events.forEach((item, index) => {
     const target = oldest === newest ? count - 1 : Math.min(count - 1, Math.floor(((times[index] - oldest) / span) * count));
+    const first = bins[target].first;
+    if (first === undefined || times[index] < first) bins[target].first = times[index];
     bins[target].events += 1; bins[target].bytes += BigInt(item.byte_count);
   });
   return bins;
@@ -1490,25 +1523,69 @@ function trafficWindowLabel(firstObserved, lastObserved) {
   const duration = [hours ? `${hours}h` : '', minutes ? `${minutes}m` : '', `${seconds}s`].filter(Boolean).join(' ');
   return `${duration} · ${exactRange}`;
 }
+function renderTrafficPlot(traffic) {
+  const chart = byId('traffic-chart'), cursor = byId('traffic-cursor'), peak = byId('traffic-peak');
+  if (!traffic?.events.length) {
+    chart.replaceChildren();
+    chart.setAttribute('aria-label', traffic ? 'No stored traffic metadata is available in the bounded sample.' : 'Stored traffic metadata is unavailable.');
+    cursor.disabled = peak.disabled = true;
+    cursor.oninput = peak.onclick = null;
+    cursor.value = cursor.max;
+    cursor.removeAttribute('data-manual');
+    cursor.removeAttribute('aria-valuetext');
+    byId('traffic-volume').textContent = '—';
+    byId('traffic-count').textContent = '';
+    byId('traffic-detail').textContent = traffic ? 'No stored records' : 'Volume unavailable';
+    return;
+  }
+  const bins = trafficBins(traffic.events);
+  // On ties start with the most recent populated window, even for zero bytes.
+  const highest = bins.reduce((best, item, index) =>
+    item.events && item.bytes >= bins[best].bytes ? index : best, 0);
+  const maximum = bins[highest].bytes;
+  const bars = bins.map(item => {
+    const bar = document.createElement('span');
+    const high = maximum > 0n && item.bytes === maximum;
+    bar.className = `traffic-bar${item.events ? '' : ' traffic-empty'}${high ? ' traffic-high' : ''}`;
+    // The SVG height is relative to the plot. Keep exact BigInt totals for
+    // peak comparisons and round only the displayed geometry.
+    if (item.bytes > 0n) {
+      const fill = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      fill.setAttribute('height', `${100 * Number(item.bytes) / Number(maximum)}%`);
+      bar.append(fill);
+    }
+    return bar;
+  });
+  chart.replaceChildren(...bars);
+  chart.setAttribute('aria-label', `${traffic.sampled_events} newest stored events across 24 chronological bins, totaling ${formatBytes(traffic.total_bytes)}. Peak volume: ${formatBytes(maximum)}.`);
+  function select(index) {
+    const item = bins[index];
+    const count = item.events === 1 ? '1 record' : `${item.events} records`;
+    const time = item.events ? `First record ${displayTime(new Date(item.first))}` : 'No records';
+    const peakLabel = maximum > 0n && item.bytes === maximum ? 'Peak · ' : '';
+    const label = `${peakLabel}Window ${index + 1} of ${bins.length} · ${time}`;
+    bars.forEach((bar, i) => bar.setAttribute('data-selected', String(i === index)));
+    byId('traffic-volume').textContent = item.events ? formatBytes(item.bytes) : '—';
+    byId('traffic-count').textContent = count;
+    byId('traffic-detail').textContent = label;
+    cursor.value = String(index + 1);
+    cursor.setAttribute('aria-valuetext', item.events ? `${label}, ${item.bytes.toLocaleString()} bytes, ${count}` : label);
+  }
+  // Keep a manually chosen relative window through automatic refreshes.
+  const retain = cursor.dataset?.manual === 'true';
+  cursor.disabled = false;
+  peak.disabled = maximum === 0n;
+  cursor.oninput = () => { cursor.setAttribute('data-manual', 'true'); select(Number(cursor.value) - 1); };
+  peak.onclick = () => { cursor.removeAttribute('data-manual'); select(highest); };
+  select(retain ? Number(cursor.value) - 1 : highest);
+}
 function renderTraffic(traffic) {
   if (traffic.status === 'unavailable') {
     renderTrafficUnavailable(false);
     return;
   }
   state.traffic = traffic;
-  const bins = trafficBins(traffic.events);
-  const maximum = bins.reduce((largest, item) => item.bytes > largest ? item.bytes : largest, 1n);
-  const bars = bins.map((item, index) => {
-    const bar = document.createElement('span');
-    const level = item.events ? Math.max(1, Number((item.bytes * 10n + maximum - 1n) / maximum)) : 0;
-    bar.className = `traffic-bar level-${level}${item.events ? '' : ' traffic-empty'}`;
-    bar.title = `Window ${index + 1}: ${item.events} event${item.events === 1 ? '' : 's'}, ${formatBytes(item.bytes)}`;
-    return bar;
-  });
-  const chart = byId('traffic-chart'); chart.replaceChildren(...bars);
-  chart.setAttribute('aria-label', traffic.sampled_events
-    ? `${traffic.sampled_events} newest stored events across 24 chronological bins, totaling ${formatBytes(traffic.total_bytes)}.`
-    : 'No stored traffic metadata is available in the bounded sample.');
+  renderTrafficPlot(traffic);
   byId('traffic-events').textContent = formatNumber(traffic.sampled_events);
   byId('traffic-bytes').textContent = formatBytes(traffic.total_bytes);
   byId('traffic-window').textContent = trafficWindowLabel(traffic.first_observed_at, traffic.last_observed_at);
@@ -1519,12 +1596,34 @@ function renderTraffic(traffic) {
     observed.textContent = formatRefreshTime(new Date(traffic.last_observed_at));
     byId('traffic-last').replaceChildren(observed);
   }
-  byId('protocol-mix').replaceChildren(...traffic.protocols.map(item => {
-    const pill = document.createElement('span'); pill.className = 'protocol-pill';
-    pill.append(textNode('span', item.protocol), textNode('b', `${formatNumber(item.events)} · ${formatBytes(item.bytes)}`)); return pill;
-  }));
+  const percent = new Intl.NumberFormat(undefined, {style: 'percent', maximumFractionDigits: 1});
+  const reading = (label, part, total, cls) => {
+    const line = textNode('div', '', 'mix-reading ' + cls);
+    line.append(textNode('span', label));
+    if (total > 0n) {
+      const ratio = Number(part) / Number(total);
+      const bar = document.createElement('progress');
+      bar.max = Number(total); bar.value = Number(part);
+      bar.setAttribute('aria-hidden', 'true');
+      const share = part > 0n && ratio < .001 ? '<0.1%' :
+        part < total && ratio > .999 ? '>99.9%' : percent.format(ratio);
+      line.append(bar, textNode('b', share));
+    } else line.append(textNode('b', 'No share'));
+    return line;
+  };
+  const shares = traffic.protocols.map(item => {
+    const row = textNode('div', '', 'protocol-share');
+    const count = formatNumber(item.events);
+    row.append(textNode('strong', item.protocol),
+      reading(count + (item.events === 1 ? ' record' : ' records'), BigInt(item.events), BigInt(traffic.sampled_events), 'mix-records'),
+      reading(formatBytes(item.bytes), BigInt(item.bytes), BigInt(traffic.total_bytes), 'mix-bytes'));
+    return row;
+  });
+  const mix = byId('protocol-mix');
+  mix.replaceChildren();
+  if (shares.length) mix.append(textNode('h3', 'Protocol mix · Share of records and bytes', 'eyebrow'), ...shares);
   byId('traffic-status').textContent = traffic.sampled_events
-    ? `Showing the newest ${formatNumber(traffic.sampled_events)} stored metadata records in chronological bins.`
+    ? `Showing the newest ${formatNumber(traffic.sampled_events)} stored metadata record${traffic.sampled_events === 1 ? '' : 's'} across 24 time windows.`
     : 'The audit store is connected, but no event metadata is recorded yet.';
   updateTrafficFreshness();
   byId('traffic-panel').setAttribute('aria-busy', 'false');
@@ -1552,8 +1651,7 @@ function renderTrafficUnavailable(preserve = false) {
   byId('traffic-freshness').className = 'traffic-freshness sample';
   if (!preserve) {
     state.traffic = null;
-    byId('traffic-chart').replaceChildren();
-    byId('traffic-chart').setAttribute('aria-label', 'Stored traffic metadata is unavailable.');
+    renderTrafficPlot(null);
     byId('traffic-events').textContent = '—'; byId('traffic-bytes').textContent = '—'; byId('traffic-window').textContent = '—'; byId('traffic-last').textContent = '—';
     byId('protocol-mix').replaceChildren();
   }
@@ -2246,7 +2344,6 @@ from .dashboard_defense_matrix import MATRIX_CSS, MATRIX_JS, matrix_html
 from .dashboard_security_lab import SECURITY_LAB_CSS, SECURITY_LAB_JS
 
 DASHBOARD_CSS += HOST_TELEMETRY_CSS + INVENTORY_CSS + CLAMAV_CSS + OSQUERY_CSS + REFERENCE_CONTRACT_CSS + ROOM_CSS + GLOBE_CSS + APP_VIEWER_CSS + AI_CSS + HEARTBEAT_CSS + ACTION_CSS + SUPPORT_APPS_CSS + SUPPORT_CONFIG_CSS + LIVE_GLOBE_CSS + WORKFLOWS_CSS + OPERATIONS_CSS + NETWORK_CSS + STORAGE_CSS + REPORTS_CSS
-INDEX_HTML = INDEX_HTML.replace("<!-- HUD_SETUP -->", SETUP_HTML)
 INDEX_HTML = local_support_help(compose_control_room(INDEX_HTML))
 INDEX_HTML = INDEX_HTML.replace('<!-- HUD_SUPPORT_APPS -->', SUPPORT_APPS_HTML)
 INDEX_HTML = INDEX_HTML.replace('<!-- HUD_SUPPORT_CONFIG -->', SUPPORT_CONFIG_HTML)
@@ -2260,6 +2357,8 @@ INDEX_HTML = INDEX_HTML.replace('  <section class="analysis-window"', AI_PANEL +
 INDEX_HTML = compose_polish(compose_intelligence(INDEX_HTML))
 INDEX_HTML = compose_findings(compose_settings(INDEX_HTML))
 INDEX_HTML = compose_lenses(INDEX_HTML)
+DASHBOARD_CSS += WORKSPACE_CSS
+DASHBOARD_JS += WORKSPACE_JS
 # Keep explicit single-file inspection beside the separate saved folder summary.
 INDEX_HTML = INDEX_HTML.replace(CLAMAV_HTML, CLAMAV_HTML + FILE_INSPECTION_HTML, 1)
 INDEX_HTML = INDEX_HTML.replace('<span id="ops-status"', '<a class="companion-local-link" href="#file-inspection-title">Inspect a file →</a><span id="ops-status"', 1)
@@ -2270,9 +2369,12 @@ INDEX_HTML = INDEX_HTML.replace(
     '<nav class="app-rail"',
     '<button type="button" class="hz-apps" id="hz-apps-toggle" aria-expanded="false" '
     'aria-controls="app-rail">Apps</button><nav class="app-rail"', 1)
-DASHBOARD_CSS += FILE_INSPECTION_CSS + SETTINGS_CSS + MAP_CSS + KNOWLEDGE_CSS + HOST_PROTECTION_CSS + SECURITY_LAB_CSS + MATRIX_CSS + POLISH_CSS + FINDINGS_CSS + HORIZON_CSS + LENSES_CSS + VISUAL_CONTROLS_CSS
-DASHBOARD_JS += REFERENCE_CONTRACT_JS + LIFECYCLE_JS + READINESS_JS + CONTROLS_JS + SETUP_JS + INTEGRATIONS_JS + ROOM_JS + GLOBE_JS + APP_VIEWER_JS + AI_JS + ACTION_JS + TELEMETRY_CONNECTIONS_JS + INVENTORY_JS + CLAMAV_JS + OSQUERY_JS + COMPANION_JS + HOST_TELEMETRY_JS + SUPPORT_APPS_JS + SUPPORT_CONFIG_JS + LENSES_JS + HORIZON_JS + LIVE_GLOBE_JS + WORKFLOWS_JS + OPERATIONS_JS + NETWORK_JS + STORAGE_JS + APPS_SETUP_JS + REPORTS_JS + KNOWLEDGE_JS + INVESTIGATION_JS + MAP_JS + POLISH_JS + SETTINGS_JS + VISUAL_CONTROLS_JS + CAUTION_JS + FINDINGS_JS + FILE_INSPECTION_JS + HOST_PROTECTION_JS + SECURITY_LAB_JS + MATRIX_JS + "\nbootstrap();\n"
+DASHBOARD_CSS += FILE_INSPECTION_CSS + SETTINGS_CSS + MAP_CSS + KNOWLEDGE_CSS + HOST_PROTECTION_CSS + SECURITY_LAB_CSS + MATRIX_CSS + POLISH_CSS + FINDINGS_CSS + GUARDIAN_CSS + HOST_CHECKS_CSS + HORIZON_CSS + LENSES_CSS + VISUAL_CONTROLS_CSS + DATA_STYLE_CSS
+DASHBOARD_JS += HELP_JS
+DASHBOARD_JS += REFERENCE_CONTRACT_JS + LIFECYCLE_JS + READINESS_JS + CONTROLS_JS + SETUP_JS + INTEGRATIONS_JS + ROOM_JS + GLOBE_JS + APP_VIEWER_JS + AI_JS + ACTION_JS + TELEMETRY_CONNECTIONS_JS + INVENTORY_JS + CLAMAV_JS + OSQUERY_JS + COMPANION_JS + HOST_TELEMETRY_JS + SUPPORT_APPS_JS + SUPPORT_CONFIG_JS + LENSES_JS + HORIZON_JS + LIVE_GLOBE_JS + WORKFLOWS_JS + OPERATIONS_JS + NETWORK_JS + STORAGE_JS + APPS_SETUP_JS + REPORTS_JS + KNOWLEDGE_JS + INVESTIGATION_JS + MAP_JS + POLISH_JS + SETTINGS_JS + VISUAL_CONTROLS_JS + CAUTION_JS + FINDINGS_JS + GUARDIAN_JS + HOST_CHECKS_JS + FILE_INSPECTION_JS + HOST_PROTECTION_JS + SECURITY_LAB_JS + MATRIX_JS + DATA_STYLE_JS + "\nbootstrap();\n"
 
 DASHBOARD_JS = local_support_script(local_workflow_script(DASHBOARD_JS))
 INDEX_HTML = INDEX_HTML.replace('<details class="ops-history" id="operations-history">', HOST_PROTECTION_HTML + '<details class="ops-history" id="operations-history">', 1)
 INDEX_HTML = INDEX_HTML.replace("__DEFENSE_MATRIX__", matrix_html(), 1)
+
+INDEX_HTML = compose_workspaces(INDEX_HTML)

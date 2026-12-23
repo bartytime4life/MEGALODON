@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 556" width="960" height="556" font-family="DejaVu Sans, sans-serif" role="img" aria-labelledby="title desc"><title id="title">Four views of one finding</title><desc id="desc">Findings   /   Intrusion Detection   ·   Source artwork   ·   6ea337f4</desc><rect width="960" height="556" rx="18" fill="url(#sea)"/>
+<defs><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#082435"/><stop offset="1" stop-color="#031321"/></linearGradient></defs>
+<path d="M16 3H944" stroke="#187389" stroke-width="5"/><path d="M16 3H239" stroke="#5bf5dc" stroke-width="5"/>
+<g fill="none" stroke="#16405a"><circle cx="857" cy="74" r="25"/><circle cx="857" cy="74" r="45"/><circle cx="857" cy="74" r="65"/></g>
+<path d="M857 74l34 -27" stroke="#4dd3cd" stroke-width="2"/><circle cx="891" cy="47" r="4" fill="#ffcb80"/><circle cx="857" cy="74" r="4" fill="#5bf5dc"/>
+
+<text x="40" y="43" fill="#5bf5dc" font-size="16" font-weight="700">MEGALODON   /   01     •     16 DEC 2026</text>
+<text x="40" y="94" fill="#f3f9ff" font-size="35" font-weight="700">Four views of one finding</text>
+<text x="40" y="133" fill="#c6dfea" font-size="20" font-weight="400">Findings   /   Intrusion Detection   ·   Source artwork   ·   6ea337f4</text>
+<g transform="translate(40 177) scale(1.1)" font-size="14">
+ <path d="M0 134L400 33L800 134L400 235Z" fill="#0d2637" stroke="#345866"/>
+ <path d="M0 158L400 57L800 158M0 184L400 83L800 184M0 210L400 109L800 210M100 108L500 210M200 83L600 184M300 58L700 159M700 108L300 210M600 83L200 184M500 58L100 159" fill="none" stroke="#1b4054"/>
+ <path class="ids-lines" d="M100 140L258 184L400 145M270 110L400 145M530 110L400 145M700 140L542 184L400 145" fill="none" stroke="#6bdce1" stroke-width="2"/>
+ <g transform="translate(65 82)">
+    <path fill="#0d2030" stroke="#64e6f1" d="M0 0l40 13v65L0 65Z"/>
+    <path fill="#142f42" stroke="#547183" d="M40 13L70 0v65L40 78Z"/>
+    <path fill="#315064" stroke="#64e6f1" d="M0 0l30 -13L70 0L40 13Z"/>
+    <path d="M4 9l32 10" stroke="#345569" stroke-width="5"/><path d="M6 9l5 1.5m3 1l2 .6" stroke="#64e6f1" stroke-width="2"/><path d="M4 17l32 10" stroke="#345569" stroke-width="5"/><path d="M6 17l5 1.5m3 1l2 .6" stroke="#64e6f1" stroke-width="2"/><path d="M4 25l32 10" stroke="#345569" stroke-width="5"/><path d="M6 25l5 1.5m3 1l2 .6" stroke="#64e6f1" stroke-width="2"/><path d="M4 33l32 10" stroke="#345569" stroke-width="5"/><path d="M6 33l5 1.5m3 1l2 .6" stroke="#64e6f1" stroke-width="2"/><path d="M4 41l32 10" stroke="#345569" stroke-width="5"/><path d="M6 41l5 1.5m3 1l2 .6" stroke="#64e6f1" stroke-width="2"/><path d="M4 49l32 10" stroke="#345569" stroke-width="5"/><path d="M6 49l5 1.5m3 1l2 .6" stroke="#64e6f1" stroke-width="2"/><path d="M4 57l32 10" stroke="#345569" stroke-width="5"/><path d="M6 57l5 1.5m3 1l2 .6" stroke="#64e6f1" stroke-width="2"/><text x="35" y="-26" text-anchor="middle" fill="#64e6f1">01 / TRAFFIC</text></g><g transform="translate(236 48)">
+    <path fill="#0d2030" stroke="#74edbb" d="M0 0l40 13v65L0 65Z"/>
+    <path fill="#142f42" stroke="#547183" d="M40 13L70 0v65L40 78Z"/>
+    <path fill="#315064" stroke="#74edbb" d="M0 0l30 -13L70 0L40 13Z"/>
+    <path d="M4 9l32 10" stroke="#345569" stroke-width="5"/><path d="M6 9l5 1.5m3 1l2 .6" stroke="#74edbb" stroke-width="2"/><path d="M4 17l32 10" stroke="#345569" stroke-width="5"/><path d="M6 17l5 1.5m3 1l2 .6" stroke="#74edbb" stroke-width="2"/><path d="M4 25l32 10" stroke="#345569" stroke-width="5"/><path d="M6 25l5 1.5m3 1l2 .6" stroke="#74edbb" stroke-width="2"/><path d="M4 33l32 10" stroke="#345569" stroke-width="5"/><path d="M6 33l5 1.5m3 1l2 .6" stroke="#74edbb" stroke-width="2"/><path d="M4 41l32 10" stroke="#345569" stroke-width="5"/><path d="M6 41l5 1.5m3 1l2 .6" stroke="#74edbb" stroke-width="2"/><path d="M4 49l32 10" stroke="#345569" stroke-width="5"/><path d="M6 49l5 1.5m3 1l2 .6" stroke="#74edbb" stroke-width="2"/><path d="M4 57l32 10" stroke="#345569" stroke-width="5"/><path d="M6 57l5 1.5m3 1l2 .6" stroke="#74edbb" stroke-width="2"/><text x="35" y="-26" text-anchor="middle" fill="#74edbb">02 / SENSORS</text></g><g transform="translate(494 48)">
+    <path fill="#0d2030" stroke="#c2afff" d="M0 0l40 13v65L0 65Z"/>
+    <path fill="#142f42" stroke="#547183" d="M40 13L70 0v65L40 78Z"/>
+    <path fill="#315064" stroke="#c2afff" d="M0 0l30 -13L70 0L40 13Z"/>
+    <path d="M4 9l32 10" stroke="#345569" stroke-width="5"/><path d="M6 9l5 1.5m3 1l2 .6" stroke="#c2afff" stroke-width="2"/><path d="M4 17l32 10" stroke="#345569" stroke-width="5"/><path d="M6 17l5 1.5m3 1l2 .6" stroke="#c2afff" stroke-width="2"/><path d="M4 25l32 10" stroke="#345569" stroke-width="5"/><path d="M6 25l5 1.5m3 1l2 .6" stroke="#c2afff" stroke-width="2"/><path d="M4 33l32 10" stroke="#345569" stroke-width="5"/><path d="M6 33l5 1.5m3 1l2 .6" stroke="#c2afff" stroke-width="2"/><path d="M4 41l32 10" stroke="#345569" stroke-width="5"/><path d="M6 41l5 1.5m3 1l2 .6" stroke="#c2afff" stroke-width="2"/><path d="M4 49l32 10" stroke="#345569" stroke-width="5"/><path d="M6 49l5 1.5m3 1l2 .6" stroke="#c2afff" stroke-width="2"/><path d="M4 57l32 10" stroke="#345569" stroke-width="5"/><path d="M6 57l5 1.5m3 1l2 .6" stroke="#c2afff" stroke-width="2"/><text x="35" y="-26" text-anchor="middle" fill="#c2afff">03 / LIBRARY</text></g><g transform="translate(665 82)">
+    <path fill="#0d2030" stroke="#ffbf79" d="M0 0l40 13v65L0 65Z"/>
+    <path fill="#142f42" stroke="#547183" d="M40 13L70 0v65L40 78Z"/>
+    <path fill="#315064" stroke="#ffbf79" d="M0 0l30 -13L70 0L40 13Z"/>
+    <path d="M4 9l32 10" stroke="#345569" stroke-width="5"/><path d="M6 9l5 1.5m3 1l2 .6" stroke="#ffbf79" stroke-width="2"/><path d="M4 17l32 10" stroke="#345569" stroke-width="5"/><path d="M6 17l5 1.5m3 1l2 .6" stroke="#ffbf79" stroke-width="2"/><path d="M4 25l32 10" stroke="#345569" stroke-width="5"/><path d="M6 25l5 1.5m3 1l2 .6" stroke="#ffbf79" stroke-width="2"/><path d="M4 33l32 10" stroke="#345569" stroke-width="5"/><path d="M6 33l5 1.5m3 1l2 .6" stroke="#ffbf79" stroke-width="2"/><path d="M4 41l32 10" stroke="#345569" stroke-width="5"/><path d="M6 41l5 1.5m3 1l2 .6" stroke="#ffbf79" stroke-width="2"/><path d="M4 49l32 10" stroke="#345569" stroke-width="5"/><path d="M6 49l5 1.5m3 1l2 .6" stroke="#ffbf79" stroke-width="2"/><path d="M4 57l32 10" stroke="#345569" stroke-width="5"/><path d="M6 57l5 1.5m3 1l2 .6" stroke="#ffbf79" stroke-width="2"/><text x="35" y="-26" text-anchor="middle" fill="#ffbf79">04 / RESPONSE</text></g>
+ <path d="M326 152l74 -28 74 28v16l-74 28 -74 -28Z" fill="#18394b" stroke="#7de2ef"/>
+ <ellipse cx="400" cy="151" rx="74" ry="26" fill="#081c2c" stroke="#76ecdc"/>
+ <ellipse cx="400" cy="151" rx="56" ry="19" fill="#11434b" stroke="#76ecdc"/>
+ <path d="M348 88h104v47H348Z" fill="#0b1c30" stroke="#70dede" stroke-width="2"/>
+ <text id="ids-level" x="400" y="117" text-anchor="middle" font-size="12" fill="#c6dfea">No selection</text>
+ </g><text x="40" y="463" fill="#f3f9ff" font-size="21" font-weight="400">The center shows severity after selection. The lines connect review stations.</text>
+<path d="M40 490H920" stroke="#38506a"/><text x="40" y="525" fill="#5bf5dc" font-size="18" font-weight="700">Static diagram   /   No selected event or live traffic</text>
+</svg>

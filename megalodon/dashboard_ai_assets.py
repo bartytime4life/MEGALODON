@@ -1,6 +1,7 @@
 """Explicit, bounded local AI controls for the Investigate workspace."""
 
 from .dashboard_activity_story import story_panel
+from .dashboard_ai_security import SECURITY_CSS, SECURITY_JS, SECURITY_PANEL
 from .local_model_runtime import binding_failure
 from .status_glossary import GLOSSARY_ANCHOR_ID
 
@@ -28,6 +29,7 @@ AI_PANEL = """
       </div>
       <p><strong>General AI analysis is paused.</strong> This release can test a reply, but it can’t let Qwen analyze your activity. The briefing uses local readings, not model output.</p>
     </div>
+    """ + SECURITY_PANEL + """
     <div class="ai-brief">
       <nav aria-label="Network briefing">
         <a href="#operations-title"><strong>Live network →</strong><span>Check what’s happening now</span></a>
@@ -121,7 +123,7 @@ AI_PANEL = (AI_PANEL.replace("__GLOSSARY_ANCHOR__", GLOSSARY_ANCHOR_ID)
             .replace("__INITIAL_TONE__", "warn" if GENERAL_AI_HELD else "idle")
             .replace("__INITIAL_STATE__", "Analysis paused" if GENERAL_AI_HELD else "Not checked"))
 
-AI_CSS = """
+AI_CSS = SECURITY_CSS + """
 .ai-brief{padding:1rem 1rem 0}
 .ai-brief nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}
 .ai-brief nav a{--cue:#7ee9da;display:grid;align-content:start;gap:.45rem;text-decoration:none;color:#bed2e1;
@@ -251,7 +253,7 @@ AI_CSS = """
 }
 """
 
-AI_JS = r"""
+AI_JS = SECURITY_JS + r"""
 const aiPanel = document.getElementById('ai-control');
 const aiBindingHeld = aiPanel.dataset?.bindingHeld === 'true';
 if (aiBindingHeld) {
@@ -602,7 +604,7 @@ aiCheck.addEventListener('click', async () => {
     // Model drift is the operator's next step, so lead with it instead of the generic safety-check line.
     const summary = drift ? `${drift.text} (${value.error_code}).`
       : `${AI_STATE_TEXT[value.state] || `Unrecognized status (${value.state}).`}${aiErrorReason(value.error_code)}`;
-    aiSetStatus(`${summary} Model ${value.model || 'unknown'}. Inference verified: ${value.inference_verified === true ? 'yes' : 'no'}.`,
+    aiSetStatus(`${summary} Inference verified: ${value.inference_verified === true ? 'yes' : 'no'}.`,
       drift ? 'warn' : AI_STATE_TONE[value.state] || 'error', drift ? drift.badge : AI_STATE_BADGE[value.state] || 'Not ready');
     aiShowSetupLink(value.state === 'unbound' ? AI_BINDING_CODE : value.error_code);
   } catch (err) {

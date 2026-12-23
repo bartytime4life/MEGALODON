@@ -59,8 +59,9 @@ def test_each_kind_of_touch_is_reported(planted):
     (bait / "wallet-recovery.txt").unlink()
     (bait / "vpn-client.ovpn").rename(bait / "renamed.ovpn")
     replaced = bait / "cloud-credentials.bak"
-    replaced.unlink()
-    replaced.write_text("attacker copy")
+    copy = bait / "copy.tmp"
+    copy.write_text("attacker copy")                 # made first, so it cannot reuse the original's inode
+    os.replace(copy, replaced)
     expected = [("cloud-credentials.bak", "CANARY_REMOVED"), ("ssh-key-backup.txt", "CANARY_MODIFIED"),
                 ("vpn-client.ovpn", "CANARY_REMOVED"), ("wallet-recovery.txt", "CANARY_REMOVED")]
     if result["read_detection"]:

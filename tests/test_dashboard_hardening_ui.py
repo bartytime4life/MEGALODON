@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 
+from megalodon.dashboard_refresh import REVIEW_HELPERS_JS
 from megalodon import hardening_review
 from megalodon.dashboard_assets import INDEX_HTML
 from megalodon.dashboard_hardening import HARDENING_JS
@@ -28,7 +29,7 @@ def test_hardening_panel_renders_real_review_and_rejects_forged_payloads(tmp_pat
     payload = synthetic_payload(tmp_path)
     assert {c['state'] for c in payload['checks']} >= {'fail', 'review', 'unknown', 'not_applicable'}
     result = subprocess.run([shutil.which('node'), str(Path(__file__).with_name('hardening_browser.cjs'))],
-                            input=json.dumps(dict(code=HARDENING_JS, payload=payload)), text=True, capture_output=True, timeout=10)
+                            input=json.dumps(dict(code=REVIEW_HELPERS_JS + HARDENING_JS, payload=payload)), text=True, capture_output=True, timeout=10)
     assert result.returncode == 0, result.stderr
 
 

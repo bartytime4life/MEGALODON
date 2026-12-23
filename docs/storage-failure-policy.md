@@ -74,8 +74,8 @@ and applies the schema migration and version marker in one transaction. A pre-mi
 failure removes only the backup path that still identifies the file it created;
 a migration-stage failure rolls back the source and retains the verified backup.
 POSIX creation uses mode 0600. Writer and reader startup require a stable
-descriptor-backed SQLite path through `/proc/self/fd` or `/dev/fd`; absence is a
-fixed refusal. That path does not pin what SQLite opens: SQLite reads the link
+descriptor path through `/proc/self/fd` or `/dev/fd` for POSIX admission.
+Absence is a fixed refusal. On Linux, SQLite reads the descriptor link
 and reopens the pathname it names, so an ancestor directory swapped in between
 could substitute another same-owner file under the expected name. On POSIX,
 every connection that can write (`Store`, the AI receipt store and managed-evidence
@@ -91,12 +91,18 @@ canonical admitted pathname after proving it names the admitted descriptor,
 as `Store` already did. Descriptor enumeration uses `/proc/self/fd` if
 `/dev/fd` is unavailable, refusing if neither can be listed. When SQLite reuses
 a descriptor, the verifier checks the admitted directory's generation as well
-as its ancestors, including for receipt and evidence writers. Read-only
-`DashboardStore` and evidence segment readers keep the unverified connect,
-because they open per request and cannot write; a substituted reader can show
-another file's rows. Path ancestors must be owned by root or the runtime user and must
-not be group/world-writable unless a trusted sticky directory prevents another
-user from renaming the next entry. Windows confidentiality and replacement
+as its ancestors, including for receipt and evidence writers.
+
+On macOS, SQLite also needs the canonical filename to coordinate WAL reads.
+`DashboardStore` and read-only evidence segment connections use the same
+verified open as writers and check the filename SQLite reports before reading.
+On Linux these readers use the descriptor path and check SQLite's reported
+path without the writer's additional inode verification. A substituted
+reader could show another file's rows.
+
+Root or the runtime user must own each ancestor directory. Group or world
+write permission is allowed only when a trusted sticky directory prevents
+another user from renaming the next entry. Windows confidentiality and replacement
 resistance remain part of the separately unverified private-directory/NTFS ACL
 control. Re-running against v3 is an idempotent no-op. Version-2 run receipts
 retain their original state with `receipt_version = 2` and a null reason; the
@@ -131,8 +137,14 @@ is looked up again, as an unlinked descriptor is. A non-`0600` mode is tightened
 no-follow `chmod` by name, refused as `UNSAFE_SIDECAR` unless the name still
 holds the inspected inode afterwards. Database descriptors there remain
 ordinary ones, so the hazard remains while two connections to one database
-share a process (for example a `Store` and a `DashboardStore`). The Darwin
-behavior is simulated on Linux in tests, not natively confirmed on macOS.
+share a process (for example a `Store` and a `DashboardStore`).
+
+The [sidecar tests](../tests/test_storage_schema.py) change a temporary file
+after the descriptor opens on Linux or between the two no-follow `stat`
+calls on macOS. They check removal, replacement and the retry limit.
+The separate [lock tests](../tests/test_sqlite_lock_preservation.py) read
+Linux `/proc/locks`. Native macOS lock preservation remains unconfirmed.
+
 On Linux with `O_PATH`, an absent or unusable
 `/proc/self/fd` alias uses `/dev/fd` only if it names the held inode. If neither
 alias is usable, identity inspection refuses with `ENOTSUP`, classified as
@@ -175,7 +187,7 @@ descriptor path receives `DASHBOARD_STORE:DESCRIPTOR_PATH_UNAVAILABLE`.
 When no sidecars are observed, startup uses a short-lived
 `mode=ro&immutable=1` connection only to validate the static schema without
 creating WAL/SHM. This is not a quiescence claim: a writer starting during the
-descriptor-path connect or changing entries after the stable generation sample
+immutable open or changing entries after the stable generation sample
 causes refusal; a writer accepted between those points is revalidated through
 the later normal connections. The immutable connection is never used for served
 data. An unserved normal connection next
@@ -395,8 +407,12 @@ URI encoding, query-only/authorizer enforcement, incompatible no-sidecar refusal
 exact-field indexed SQL, one-statement summary snapshots, coherent returned
 counts when a WAL commit overlaps execution, committed-versus-uncommitted WAL
 visibility, a writer starting during immutable preflight, transient public-path
-replacement, between-request
-sidecar ABA replacement, and fixed browser-facing read failure.
+replacement, between-request sidecar ABA replacement, and fixed browser-facing
+read failure. On macOS, the [path tests](../tests/test_dashboard_store.py)
+separate a missing filename from an open redirected to a temporary public
+directory. The first must fail without SQL. The second may run only
+`PRAGMA database_list` before refusing the connection. Neither case may leave
+a journal, WAL or shared-memory file in the public directory.
 The ingestion-run cases cover source exhaustion, event-limit, interruption, and
 failed terminal reasons; event/detection/action provenance; derived counters;
 malformed reached and deliberately unread suffixes; stage rollback; detector

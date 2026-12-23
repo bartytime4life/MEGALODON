@@ -1,5 +1,16 @@
 # Install and check optional companion tools
 
+## Readiness ladder
+
+Stop at the first unknown step. Record the component, selected environment and last successful check before reinstalling.
+
+1. **Present** — Does the intended environment see the package, executable or module? Check the HUD interpreter for Python modules.
+2. **Configured** — Is the expected path or local runtime selected? Keep private prefixes distinct from system tools.
+3. **Producing data** — Is the source active, readable and recent? A stale receipt can survive a stopped service.
+4. **Useful result** — Can you open the expected output and explain its limits? Keep skipped sources visible.
+
+[Choose a tool by task](software-downloads.md#pick-the-smallest-useful-setup) · [Check status lights](tool-heartbeat.md) · [Review the evidence](tool-readiness.md)
+
 **Start here:** opening MEGALODON needs Python 3.11+ with SQLite and the
 [local application](local-pc-setup.md), not every product in the catalog.
 Scapy is optional.

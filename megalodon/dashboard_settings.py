@@ -2,7 +2,7 @@
 import re
 import sys
 
-from .dashboard_installers import windows_setup
+from .dashboard_installers import WINDOWS_JS, windows_setup
 from .dashboard_operations import _take
 from .dashboard_macos import macos_setup, MACOS_CSS, MACOS_JS
 from .dashboard_router_compatibility import ROUTER_COMPATIBILITY_HTML, ROUTER_COMPATIBILITY_CSS, ROUTER_COMPATIBILITY_JS
@@ -49,13 +49,51 @@ def update_handoff(platform: str) -> str:
         '<div><h3 id="settings-update-title">Software maintenance</h3>'
         f'<p>{label} · Review the instructions for this installation. '
         'Uninstall starts with review, not deletion. '
-        f'Nothing is downloaded or run by the HUD.{desktop_note}</p></div>'
+        f'Nothing is downloaded or run by the HUD through these guide links.{desktop_note}</p></div>'
         '<nav class="settings-maintenance-actions" aria-label="MEGALODON maintenance guides">'
         f'<a id="update-megalodon" class="setup-primary" href="{update_url}" '
-        'target="_blank" rel="noopener noreferrer">Update MEGALODON ↗</a>'
+        'target="_blank" rel="noopener noreferrer">Update MEGALODON guide ↗</a>'
         f'<a id="uninstall-megalodon" href="{uninstall_url}" '
         'target="_blank" rel="noopener noreferrer">Uninstall MEGALODON ↗</a></nav></section>'
     )
+
+
+UBUNTU_UPDATE = """
+<section class="ubuntu-maintenance" aria-labelledby="ubuntu-update-title">
+  <div class="ubuntu-lead">
+    <div><small>UBUNTU &nbsp; / &nbsp; DESKTOP</small>
+      <h3 id="ubuntu-update-title">Update center</h3></div>
+    <button id="desktop-update-open" class="setup-primary" type="button" disabled
+      aria-describedby="desktop-update-note">Update MEGALODON</button>
+  </div>
+  <p id="desktop-update-note">App only · Opens GNOME Terminal. Your settings and saved evidence stay in place.
+    Save your work first. The HUD may restart.</p>
+  <ol aria-label="Desktop update steps">
+    <li><b>01</b>Check GitHub<span>Type 1 in the terminal</span></li>
+    <li><b>02</b>Review the revision<span>Check the commit and test links</span></li>
+    <li><b>03</b>Confirm installation<span>Y installs · Enter cancels</span></li>
+  </ol>
+  <p role="status" id="ubuntu-update-state">Checking desktop availability…</p>
+  <details><summary>Update from a terminal instead</summary>
+    <code>"$HOME/.local/bin/megalodon-manage" maintenance update</code>
+    <p>If GitHub is still checking, wait for the tests and package build to pass, then open the prompt again.</p>
+    <p>Verify the selected release after the update.</p>
+    <code>"$HOME/.local/bin/megalodon-manage" status</code>
+  </details>
+  <details><summary>Optional Ubuntu packages and tool checks</summary>
+    <p id="ubuntu-update-note">Opens a separate assistant. Enter your password only at the terminal’s sudo prompt.</p>
+    <button id="ubuntu-update-open" type="button" disabled aria-describedby="ubuntu-update-note">Open Ubuntu assistant</button>
+    <code>"$HOME/.local/bin/megalodon-manage" maintenance ubuntu</code>
+    <p>Choose A for the desktop alone. Y includes system updates that may restart services.
+    Stop if APT lists Docker or Open WebUI. Non-APT Ollama installations need separate review.</p>
+    <p>Ubuntu commands run in order. The assistant stops for an unsafe preview or an error.</p>
+    <code>sudo apt-get update --error-on=any<br>apt-get --simulate --no-remove upgrade<br>sudo apt-get --no-remove upgrade<br>sudo apt-get check<br>sudo -k</code>
+    <p>The last step expires cached sudo access before the desktop build.
+    Model downloads can change previous qualification results.
+    If your manager lacks this command, open the update guide below.</p>
+  </details>
+</section>
+"""
 
 
 def compose_settings(html: str) -> str:
@@ -69,15 +107,12 @@ def compose_settings(html: str) -> str:
     content, advanced = _take(content, "ops-advanced-setup")
     content, network = _take_match(content, r'<section class="network-setup"[^>]*>')
     content, geography = _take_match(content, r'<section class="ops-location-setup"[^>]*>')
-    content, start = _take_match(content, r'<section class="hud-start"[^>]*>')
-    content, _ = _take_match(content, r'<section class="ops-setup-shortcuts"[^>]*>')
-
-    start, health = _take_match(start, r'<section class="setup-health"[^>]*>')
-    start, software = _take_match(start, r'<section class="setup-software"[^>]*>')
+    content, health = _take_match(content, r'<section class="setup-health"[^>]*>')
+    content, software = _take_match(content, r'<section class="setup-software"[^>]*>')
     software, management = _take(software, "tool-management-controls")
-    start, account = _take_match(start, r'<section class="setup-account"[^>]*>')
-    start, launch = _take_match(start, r'<details class="setup-launch-help"[^>]*>')
-    start, data = _take_match(start, r'<details class="setup-actions-card"[^>]*>')
+    content, account = _take_match(content, r'<section class="setup-account"[^>]*>')
+    content, launch = _take_match(content, r'<details class="setup-launch-help"[^>]*>')
+    content, data = _take_match(content, r'<details class="setup-actions-card"[^>]*>')
 
     support, startup = _take(support, "startup-settings")
     support, feedback = _take_match(support, r'<div class="support-config-feedback"[^>]*>')
@@ -98,13 +133,7 @@ def compose_settings(html: str) -> str:
 
     # The ordinary workflow has one app directory. Rare software references and
     # terminal recipes remain reachable without competing with its live actions.
-    software = software.replace('Software, without the guesswork', 'Software reference')
-    software = re.sub(r'<p class="setup-download-note">.*?</p>', '', software, flags=re.S)
     apps = apps.replace('Apps &amp; connections', 'Installed apps')
-    management = management.replace('Authorize Install, Start and Open', 'Installation session and terminal options')
-    health = health.replace('<p class="setup-step">01 / CHECK YOUR COMPUTER</p>', '').replace(
-        'Know what is ready', 'This computer'
-    ).replace('Check this computer <span aria-hidden="true">→</span>', 'Check now')
     # Observation definitions are important, but do not belong in the default
     # decision path. The live status and check controls remain visible.
     health = re.sub(r'(<p id="setup-source".*?)(<button id="tool-check-now".*?</p>)',
@@ -118,22 +147,27 @@ def compose_settings(html: str) -> str:
       <a href="#reports-automation"><span>Daily briefing</span><strong>Report schedule</strong><small>Choose how often to prepare reports</small><b aria-hidden="true">↗</b></a>
       <a href="#setup-category-storage"><span>Evidence</span><strong>Storage limits</strong><small>Review space and retention</small><b aria-hidden="true">↗</b></a>
     </div>'''
-    traffic = ROUTER_COMPATIBILITY_HTML + capture + network_defense + _disclosure('Background sensors · Zeek and Suricata',
+    traffic = '<a href="#router-compatibility-title">Check router and switch placement →</a>' + ROUTER_COMPATIBILITY_HTML + capture + network_defense + _disclosure('Background sensors · Zeek and Suricata',
         _inside(services).split('<div class="support-tool-settings">', 1)[1].rsplit('</div>', 1)[0])
     traffic += _disclosure('Device discovery', network) + _disclosure('IP location data', geography)
     app_body = apps + management + collectors + _disclosure('Host security and threat context', security)
     if sys.platform == 'darwin':
         app_body = macos_setup(sys.platform) + '<div hidden>' + app_body + '</div>'
-        overview = ('<p>Mac evaluation: use Setup → Apps for fixed-location checks. Linux collection controls are not accepted on macOS.</p>'
+        overview = ('<h3>System Health Center</h3><p class="health-scope">macOS · Core evaluation</p>'
+                    '<p>Use Setup → Apps to check this Mac. Select Check Mac software for runtime versions and fixed-location checks. Choose Update MEGALODON in the Finder app for updates.</p>'
                     '<a href="#macos-software-title">Mac setup and readiness →</a>' + update_handoff(sys.platform)
                     + '<div hidden>' + cards + startup + health + '</div>')
     elif sys.platform == 'win32':
         app_body = windows_setup() + '<div hidden>' + app_body + '</div>'
-        overview = ('<p>Windows evaluation · Setup → Apps opens publisher pages for optional software.</p>'
+        overview = ('<h3>System Health Center</h3><p class="health-scope">Windows · Core evaluation</p>'
+                    '<p>Local software checks are unsupported in this view. Use Setup → Apps for a manual review and a local receipt. Installation status is unknown.</p>'
                     '<a href="#windows-software-title">Windows downloads →</a>' + update_handoff(sys.platform)
                     + '<div hidden>' + cards + startup + health + '</div>')
     else:
-        overview = health + cards + update_handoff(sys.platform) + startup
+        programs = ('<p><a href="#process-network-title">Review programs on the network →</a> '
+                    'See socket counts, remote peers and reasons to review each program.</p>'
+                    if sys.platform == 'linux' else '')
+        overview = health + programs + cards + (UBUNTU_UPDATE if sys.platform == "linux" else "") + update_handoff(sys.platform) + startup
     advanced_body = _disclosure('Local sign-in', account) + launch + data + directories + results
     advanced_body += _disclosure('Software reference and publisher guides', software) + advanced
     groups = [
@@ -183,6 +217,22 @@ SETTINGS_CSS = ROUTER_COMPATIBILITY_CSS + r'''
 #workspace-setup .settings-nav a[aria-selected="true"] { color:#baf4e6; background:#16352f; border-color:#315b50; }
 #workspace-setup .settings-nav a:hover { color:#e2fff5; background:#112b35; }
 #workspace-setup .settings-content { min-width:0; max-width:1100px; }
+#workspace-setup .ubuntu-maintenance { padding:clamp(14px,2vw,24px); border:1px solid #356361; border-radius:10px; background:linear-gradient(120deg,#0f2d35,#0a1b27); overflow-wrap:anywhere; }
+.ubuntu-maintenance .ubuntu-lead { display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between; }
+.ubuntu-maintenance small { font-size:.68rem; letter-spacing:.14em; color:#8feada; font-weight:700; }
+.ubuntu-maintenance h3 { font-size:1.35rem; margin:5px 0 0; }
+.ubuntu-maintenance ol { padding:0; list-style:none; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr)); gap:8px; margin:16px 0; }
+.ubuntu-maintenance li { padding:14px; background:#071923; border-radius:6px; border-top:2px solid #468985; font-weight:650; font-size:.9rem; }
+.ubuntu-maintenance li b { color:#8feada; display:block; font:600 .8rem monospace; margin-bottom:10px; }
+.ubuntu-maintenance li span { display:block; margin-top:5px; font-weight:400; font-size:.8rem; color:#bbd0da; }
+.ubuntu-maintenance p { font-size:.87rem; line-height:1.55; color:#c4d8e1; margin:12px 0 0; }
+.ubuntu-maintenance summary { cursor:pointer; padding:14px 0 4px; color:#94dfd4; font-size:.85rem; }
+.ubuntu-maintenance code { display:block; padding:10px; background:#06141c; white-space:pre-wrap; user-select:all; }
+#ubuntu-update-state { color:#a3ebdd; }
+#ubuntu-update-open { margin:12px 0; }
+#workspace-setup #desktop-update-open:enabled:hover { background:#aff5df; color:#09251f; }
+#workspace-setup #desktop-update-open:disabled { background:#18303d; color:#b4c6ce; border-color:#516974; opacity:1; }
+#desktop-update-open, #ubuntu-update-open { max-width:100%; white-space:normal; min-height:46px; padding:12px 18px; border-radius:6px; font-weight:700; }
 #workspace-setup .settings-update { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:16px; margin:16px 0; border:1px solid var(--settings-line); border-radius:6px; background:var(--settings-surface); }
 #workspace-setup .settings-update > div { min-width:0; flex:1 1 230px; }
 #workspace-setup .settings-update h3 { margin:0 0 6px; font-size:1rem; }
@@ -217,7 +267,26 @@ SETTINGS_CSS = ROUTER_COMPATIBILITY_CSS + r'''
 #workspace-setup .setup-health h3 { font-size:1rem; margin:0 0 5px; }
 #workspace-setup .setup-check-actions { margin:15px 0; display:flex; gap:10px; flex-wrap:wrap; }
 #workspace-setup .setup-check-status { min-height:1.5em; font-size:.8rem; }
-#workspace-setup .setup-check-results { margin:16px 0; }
+#workspace-setup .setup-check-results {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:.65rem;
+  align-items:start; margin:12px 0; border:0;
+}
+#workspace-setup :is(.health-scope,#setup-check-breakdown-title) { color:#a7cdec; font-size:.83rem; overflow-wrap:anywhere; }
+#workspace-setup .setup-check-row details { min-width:0; overflow-wrap:anywhere; }
+#workspace-setup .setup-check-row details>summary { padding:0; cursor:pointer; }
+#workspace-setup .health-dependencies { display:grid; gap:10px; margin-top:12px; font-size:.84rem; }
+#workspace-setup .health-dependencies>div { padding:10px 12px; border-left:3px solid #8ba3b5; background:#091722; }
+#workspace-setup .health-dependencies>.dependency-not_found { border-color:#ffc579; }
+#workspace-setup .health-dependencies>.dependency-executable_found { border-color:#8ce6cf; }
+#workspace-setup .health-dependencies span { display:block; margin-top:5px; }
+#workspace-setup .health-dependencies a { display:inline-flex; align-items:center; min-height:44px; color:#9cdcff; }
+#workspace-setup .setup-check-row summary strong { display:inline; }
+#workspace-setup .health-label { display:inline-block; margin-left:.55rem; font-weight:650; color:#c3d2de; }
+#workspace-setup .check-ready .health-label { color:#8ce6cf; }
+#workspace-setup .check-attention .health-label { color:#ffd28b; }
+#workspace-setup .check-failed .health-label,#workspace-setup .setup-check-indicator.is-failed { color:#ffacae; }
+#workspace-setup .setup-check-indicator.is-failed { border-color:#af5967; background:#42212c; }
+#workspace-setup .setup-check-row summary:focus-visible { outline:2px solid #9ce9e0; outline-offset:4px; }
 #workspace-setup .setup-check-row { padding:12px 14px; background:#0c1e29; border:0; margin:0 0 5px; border-radius:3px; }
 #workspace-setup .setup-check-row strong { font-size:.85rem; }
 #workspace-setup .setup-check-results :is(p,small) { font-size:.79rem; }
@@ -387,7 +456,7 @@ SETTINGS_JS = ROUTER_COMPATIBILITY_JS + r'''
    const states = {idle:'Not capturing', stopped:'Stopped', starting:'Starting', running:'Capturing', failed:'Needs attention'};
    traffic.textContent = states[value.capture?.state] || 'Unavailable';
    ai.textContent = modelSummary(value.model, value.analysisPaused);
-   document.getElementById('settings-model-name').textContent = value.model?.model || 'No saved model';
+   document.getElementById('settings-model-name').textContent = value.model?.selection_state==='invalid'?'Check saved profile':value.model?.selection_state==='none'||!value.model?.model?'No saved model':'Review saved model';
  });
  function apps() {
    const summary = document.getElementById('settings-apps-summary');
@@ -409,5 +478,7 @@ SETTINGS_JS = ROUTER_COMPATIBILITY_JS + r'''
 '''
 
 
-SETTINGS_CSS += MACOS_CSS
-SETTINGS_JS += MACOS_JS
+# Both evaluation panels use the same catalog and receipt styles.
+if sys.platform in ("darwin", "win32"):
+    SETTINGS_CSS += MACOS_CSS
+    SETTINGS_JS += MACOS_JS if sys.platform == "darwin" else WINDOWS_JS

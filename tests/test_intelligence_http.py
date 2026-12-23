@@ -101,6 +101,73 @@ def test_reads_require_explicit_local_header(local_api):
     assert local_api.request('GET','/api/knowledge/search?q=a&q=b')[0]==422
 
 
+def test_stories_read_has_no_caller_parameters(local_api, monkeypatch):
+    path = '/api/intelligence?view=stories'
+    monkeypatch.setattr('megalodon.intel_stories.snapshot', lambda p: local_api.calls.append(p) or {'gaps': []})
+    assert local_api.request('GET', path, omit=['X-Megalodon-Check'])[0] == 403
+    for query in ('view=stories&q=1', 'view=stories&view=stories', 'view=%73tories'):
+        assert local_api.request('GET', '/api/intelligence?'+query)[0] == 422
+    assert local_api.request('POST', path, {})[0] == 405
+    with local_api.handler.context_read_lock:
+        assert local_api.request('GET', path)[0] == 409
+    assert local_api.calls == []
+    code, raw = local_api.request('GET', path)
+    assert code == 200 and json.loads(raw) == {'gaps': []}
+    assert local_api.calls == [local_api.provider]
+
+
+def test_kev_view_is_an_explicit_fixed_local_read(local_api):
+    path = '/api/knowledge?view=kev'
+    index = dict(generation='sample', edition='2026.12.15', coverage='Supported published records',
+                 retrieved_at='2026-12-15T00:00:00Z', identifiers=['CVE-2026-0001'])
+    local_api.provider.kev_index = lambda: local_api.calls.append('index') or index
+    assert local_api.request('GET', path, omit=['X-Megalodon-Check'])[0] == 403
+    assert local_api.request('GET', path, extra=[('X-Megalodon-Check', '1')])[0] == 403
+    local_api.handler.http_read_password = 'test-only'
+    assert local_api.request('GET', path)[0] == 401
+    local_api.handler.http_read_password = None
+    for query in ('view=', 'view=other', 'view=%6bev', 'view=kev&view=kev',
+                  'view=kev&q=CVE-2026-0001', 'view=kev&notice=USN-1234-1'):
+        assert local_api.request('GET', '/api/knowledge?' + query)[0] == 422
+    assert local_api.request('GET', '/api/knowledge')[0] == 200
+    assert local_api.request('POST', path, {'action': 'update'})[0] == 405
+    assert not local_api.calls
+    status, raw = local_api.request('GET', path)
+    assert status == 200 and json.loads(raw) == index
+    assert local_api.calls == ['index']
+
+    def invalid_index():
+        raise ValueError('private diagnostic')
+
+    local_api.provider.kev_index = invalid_index
+    status, raw = local_api.request('GET', path)
+    assert status == 422 and b'KEV' in raw and b'private diagnostic' not in raw
+
+
+def test_epss_view_reads_only_a_closed_list_of_cve_ids(local_api):
+    asked = []
+    answer = dict(edition=dict(model_version='v1', score_date='2026-12-16', rows=2, attribution='FIRST'),
+                  scores=[dict(cve='CVE-2026-0001', epss=0.5, percentile=0.9)], gaps=[], note='n')
+    local_api.provider.epss_scores = lambda ids: asked.append(ids) or answer
+    good = '/api/knowledge?view=epss&ids=CVE-2026-0001,CVE-2026-12345678'
+    assert local_api.request('GET', good, omit=['X-Megalodon-Check'])[0] == 403
+    for query in ('view=epss', 'view=epss&ids=', 'view=epss&ids=cve-2026-0001', 'view=epss&ids=CVE-2026-0001,CVE-2026-0001',
+                  'view=epss&ids=CVE-2026-0001&ids=CVE-2026-0002', 'view=epss&ids=CVE-2026-0001&q=x',
+                  'view=kev&ids=CVE-2026-0001', 'view=epss&ids=CVE-2026-0001%2C..%2Fx',
+                  'view=epss&ids=' + ','.join(f'CVE-2026-{1000 + i}' for i in range(51))):
+        assert local_api.request('GET', '/api/knowledge?' + query)[0] == 422, query
+    assert asked == []
+    status, raw = local_api.request('GET', good)
+    assert status == 200 and json.loads(raw) == answer
+    assert asked == [['CVE-2026-0001', 'CVE-2026-12345678']]
+
+    def missing(ids):
+        raise ValueError('/home/someone/.local/share/megalodon/epss is private')
+    local_api.provider.epss_scores = missing
+    status, raw = local_api.request('GET', good)
+    assert status == 422 and b'No verified local EPSS edition' in raw and b'/home/' not in raw
+
+
 @pytest.mark.parametrize('query',['','?device=','?device=not-an-ip','?device=192.0.2.1&device=192.0.2.2',
     '?device=192.0.2.1&action=analyze','?device=fe80::1%25eth0','?device='+('a'*65)])
 def test_context_query_is_closed_before_projection(local_api,query):
@@ -167,3 +234,55 @@ def test_context_http_reads_real_evidence_without_inference_or_review(local_api,
         assert 'no_qualified_records' in json.loads(raw)['coverage']['missing']
     finally:
         service.close();evidence.close()
+
+
+def test_news_read_and_action_stay_inside_existing_authorization(local_api):
+    provider = local_api.provider
+    provider.news = SimpleNamespace(snapshot=lambda: local_api.calls.append('news') or {'rows': []})
+    path = '/api/knowledge?view=news'
+    assert local_api.request('GET', path, omit=['X-Megalodon-Check'])[0] == 403
+    assert local_api.request('GET', path+'&url=untrusted')[0] == 422
+    assert local_api.request('GET', path+'&view=news')[0] == 422
+    assert local_api.request('GET', '/api/knowledge?view=%6eews')[0] == 422
+    assert local_api.request('POST', '/api/knowledge', {'action':'news-check'}, omit=['Origin'])[0] == 403
+    assert local_api.request('POST', '/api/knowledge', {'action':'news-check'},
+                             omit=['X-Megalodon-Intelligence-Token'])[0] == 403
+    assert local_api.calls == []
+    status, raw = local_api.request('GET', path)
+    assert status == 200 and json.loads(raw) == {'rows': [], 'token': provider.token}
+    assert local_api.request('POST', '/api/knowledge', {'action':'news-check'})[0] == 200
+    assert local_api.calls == ['news', {'action':'news-check'}]
+
+
+def test_cve_view_reads_only_a_closed_list_of_cve_ids(local_api):
+    asked = []
+    answer = dict(records=[dict(cve='CVE-2026-0001', state='PUBLISHED')], missing=['CVE-2026-12345678'], busy=False)
+    local_api.provider.cve_records = lambda ids: asked.append(ids) or answer
+    good = '/api/knowledge?view=cve&ids=CVE-2026-0001,CVE-2026-12345678'
+    assert local_api.request('GET', good, omit=['X-Megalodon-Check'])[0] == 403
+    for query in ('view=cve', 'view=cve&ids=', 'view=cve&ids=cve-2026-0001', 'view=cve&ids=CVE-2026-0001,CVE-2026-0001',
+                  'view=cve&ids=CVE-2026-0001&q=x', 'view=cve&ids=CVE-2026-0001%2C..%2Fx',
+                  'view=cve&ids=' + ','.join(f'CVE-2026-{1000 + i}' for i in range(51))):
+        assert local_api.request('GET', '/api/knowledge?' + query)[0] == 422, query
+    assert asked == []
+    status, raw = local_api.request('GET', good)
+    assert status == 200 and json.loads(raw) == answer
+    assert asked == [['CVE-2026-0001', 'CVE-2026-12345678']]
+
+
+def test_relations_view_passes_one_key_to_the_library(local_api):
+    asked = []
+    answer = dict(center='PORT_SCAN', nodes=[], edges=[], more=0, note='n', context_only=True, generation='g')
+    local_api.provider.relations = lambda key: asked.append(key) or answer
+    good = '/api/knowledge?view=relations&key=PORT_SCAN'
+    assert local_api.request('GET', good, omit=['X-Megalodon-Check'])[0] == 403
+    for query in ('view=relations', 'view=relations&key=PORT_SCAN&key=SYN_FLOOD', 'view=relations&key=PORT_SCAN&q=x'):
+        assert local_api.request('GET', '/api/knowledge?' + query)[0] == 422, query
+    assert asked == []
+    status, raw = local_api.request('GET', good)
+    assert status == 200 and json.loads(raw) == answer and asked == ['PORT_SCAN']
+
+    def refuse(key):
+        raise ValueError('Unknown MEGALODON rule')
+    local_api.provider.relations = refuse
+    assert local_api.request('GET', '/api/knowledge?view=relations&key=NOPE')[0] == 422

@@ -1,12 +1,18 @@
 # Security Boundaries
 
+**[Windows maintenance](windows.md)** · The installed ET Open refresher asks for administrator consent. Eligible desktop installations offer to build a specific GitHub revision under the ordinary account. Review the commit before accepting. Closing the window leaves boot protection running.
+
+**[Check the launch mode](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#check-the-process-mode)** · The filter state comes from the process that ran the status command.
+
+![The filter state comes from the process that ran the status command.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/2026-12-16/modes.svg)
+
 **Two decisions remain separate.** [Repository merge requirements](https://github.com/bartytime4life/MEGALODON/blob/main/docs/exact-head-owner-lifecycle.md#the-owner-lifecycle-gate-retired) changed in December. [Runtime model acceptance](https://github.com/bartytime4life/MEGALODON/blob/main/docs/qwen-runtime-unbound.md) and the [release candidate packet](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ubuntu-release-evidence.md) still require their own evidence.
 
 **Trust is scoped to the evidence.** [A matching inventory](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#component-review) leaves publisher authentication, maintenance status, loaded model bytes and platform acceptance as separate questions.
 
 **Before authorizing a change**, distinguish a publisher link, a copied command and a package request. [What the controls do](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls) · [Per-launch authorization](https://github.com/bartytime4life/MEGALODON/blob/main/docs/tool-heartbeat.md#authorize-tool-management-for-one-launch)
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [Findings walkthrough](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection) · [December 16 evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-16-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > Historical November 11 source orientation: `main@418fa54474f3f77d0758e94aab5735a516d8c43b` (November 11, 2026, America/Chicago). Earlier pinned links retain their historical source scope. This documents existing interfaces; it authorizes no model, sensor, service or firewall operation.
 
@@ -28,6 +34,23 @@ evidence does not require packet capture. AI stays optional. The
 [source-bound guidance tests](https://github.com/bartytime4life/MEGALODON/blob/418fa54474f3f77d0758e94aab5735a516d8c43b/tests/test_dashboard_guided_overview.py)
 and [asynchronous-view tests](https://github.com/bartytime4life/MEGALODON/blob/418fa54474f3f77d0758e94aab5735a516d8c43b/tests/test_dashboard_intelligence_ui.py)
 cover these UI boundaries; they do not establish installed-host acceptance.
+
+## Who decides a guardian request
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/7d7f20106b80f3e044031e072caee8b8f5b8b67d/assets/docs/guardian-request-mobile.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/7d7f20106b80f3e044031e072caee8b8f5b8b67d/assets/docs/guardian-request.png" alt="Four steps. An assistant asks for one listed action on a numbered target. MEGALODON checks it. You approve or deny it. Enforcement checks again, acts and keeps a way to undo." width="1200">
+</picture>
+
+[Guardian requests](https://github.com/bartytime4life/MEGALODON/blob/main/docs/guardian.md) let an outside assistant ask for a response. **A model may request. It cannot authorize.** The feature is off until you turn it on at a terminal.
+
+- The assistant sees numbered targets, never their addresses, paths or log lines.
+- It may name one of three reversible actions: suspend a process, block an address or quarantine a file. It cannot add text or a command.
+- Your approval code covers one request. If the action, target, duration or policy changes, the code stops working.
+- By default a case and its evidence last about ten minutes. Approval does not make old evidence newer.
+- `megalodon guardian disable` stops requests at once. It also withdraws approved requests that were not yet carried out.
+
+This is not a sandbox. A program already running as your account could imitate you at the terminal, so an agent belongs on [another machine with a restricted login](https://github.com/bartytime4life/MEGALODON/blob/main/docs/guardian-connection.md). No agent or model has been accepted.
 
 ## Defaults and enabled workflows
 

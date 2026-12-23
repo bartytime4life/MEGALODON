@@ -75,6 +75,7 @@ preferred_pages=(
   engineering-case-studies
   evidence-index
   quick-start
+  windows
   security-boundaries
   operator-guide
   integrations-and-qwen

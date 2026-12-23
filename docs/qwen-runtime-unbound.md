@@ -1,9 +1,11 @@
 # Qwen runtime UNBOUND fence — issue #446
 
+**December 16 role check** · [Validate the three role records](current-state.md#where-the-answer-came-from). A valid file can describe three unbound roles. Inspect `statuses` and `grants_authority` alongside the validation result.
+
 At [`main@e2bafb3`](https://github.com/bartytime4life/MEGALODON/commit/e2bafb3f52d5d7f827557d83b43c81017f645a4b), the canonical record is still
 `UNBOUND` and the owner decision is `NOT_RECORDED`.
 [Issue #446](https://github.com/bartytime4life/MEGALODON/issues/446) was closed on November 2, 2026 Central time.
-The [current acceptance map](current-state.md#november-26-source-and-acceptance-map)
+The [November 26 acceptance map](current-state.md#november-26-source-and-acceptance-map)
 links the scoped zero-effect and parity results and records the outstanding
 model acceptance evidence. The record is unchanged at
 [`main@3c218ec1`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368), December 2; see the
@@ -21,6 +23,9 @@ There is deliberately no BOUND path, environment override or operator toggle.
 or editing a binding JSON file cannot lift this release's hold. Future runtime
 admission requires a reviewed implementation and the outstanding acceptance
 evidence. The setting alone must not resume model operation after an upgrade.
+
+The [guardian interface](guardian.md) accepts requests from an outside
+assistant. It calls no model, starts none and does not change this fence.
 
 The [offline acceptance workbench](local-model-acceptance-workbench.md) prepares
 the next evidence review from explicitly supplied files. Its plan stays
@@ -41,6 +46,7 @@ request, model diagnostic, runtime admission path or activation switch.
 | Original and anomaly Airlock invocation | Pure preflight denials retain precedence; admitted and explicitly enabled calls return `DENY / POLICY_DENIED` with the fixed binding failure before locks or transport. The supplied model identity is unaccepted preflight data. |
 | AI fixed questions | Refuse before broker dispatch or receipts. CLI does so after config loading but before receipt-store/reader construction. Authorized HUD requests return 503 before body reads or audit-store creation. Existing HTTP authentication still precedes the binding denial. |
 | Model telemetry | Return `needs_setup / unbound` without a refresh thread. Explicitly refreshed choices are cached separately and cannot imply runtime readiness. Queued runtime refresh also rechecks the hold. |
+| Role uses, role bindings and the role call | `megalodon ai use` and `megalodon/role_uses.py` return the written answer and the binding failure before a role is resolved. `megalodon/model_bindings.py` returns it before reading its (empty) list of bound roles. `megalodon/role_runtime.py` has no caller. See [stage 3](local-ai-integrations.md#stage-3-more-uses-written-but-held) and [stage 4](local-ai-integrations.md#stage-4-the-fence). |
 | Keep-ready lifecycle | No worker start, provider inspection, retry, cancellation or change callback. Snapshot reports the hold, with no retry countdown. |
 
 What an operator sees: while the hold stands, the HUD's "Ask local AI about this IP" status line,

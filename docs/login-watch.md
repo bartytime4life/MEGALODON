@@ -69,14 +69,39 @@ read and reported without the interface, as connections and blocks name it.
 | --- | --- | --- |
 | `LOGIN_SERVICE_ACCOUNT` | CRITICAL | A system account (UID below the system's `UID_MIN`, normally 1000, other than root) or an account with no login shell logged in |
 | `LOGIN_NEW_KEY` | HIGH | An account logged in with an SSH key fingerprint it never used: a key someone added, or a stolen one |
-| `LOGIN_NEW_SOURCE` | HIGH (MEDIUM inside the LAN) | An account logged in from a network it never logged in from |
+| `LOGIN_NEW_SOURCE` | HIGH (MEDIUM inside the LAN, or for an account that often roams) | An account logged in from a network it never logged in from |
 | `LOGIN_ROOT_REMOTE` | HIGH | root logged in over the network, which it never did before |
 | `LOGIN_NEW_ACCOUNT` | HIGH | An account that never logged in did |
 | `SUDO_FIRST_USE` | HIGH | An account that never used `sudo` ran a command as another user |
 | `LOGIN_NEW_METHOD` | MEDIUM | An account logged in a way it never has, such as by password when it always used a key |
-| `LOGIN_UNUSUAL_HOUR` | MEDIUM | An account with at least 20 recorded logins logged in at an hour it never logs in |
+| `LOGIN_UNUSUAL_HOUR` | MEDIUM | An account with at least 20 recorded logins logged in at an hour it never logs in, away from the edge of the hours it does (see below) |
 | `SUDO_NEW_TARGET` | MEDIUM | An account used `sudo` as a user it never did before |
 | `SU_NEW` | MEDIUM | An account switched to another user with `su` for the first time |
+
+The baseline keeps a count of logins for each clock hour. A login in an
+hour with no count is reported only when it is also clear of the hours
+around it. Hours sit on a clock face, so 23:50 is next to 00:10, and each
+counted hour is weighed against the login's own minute with a von Mises
+kernel, the circle's bell curve. One login an hour away counts a quarter,
+and two hours away it counts under 1/200. When the weight around the
+minute is less than one login, the login is reported. So an account that
+logs in from 09:00 is not reported at 08:57 or 08:40, as the old hour-bin
+rule did, but it still is at 07:30 or 03:05. An hour with any login in the
+baseline is never reported, so the rule reports a subset of what the
+hour-bin rule reported. The finding names the nearest hour the account
+does log in.
+
+`LOGIN_NEW_SOURCE` also asks how often the account reaches a new network.
+The baseline counts remote logins per network, which it has done since
+December 20, 2026. An account's chance that its next remote login comes from
+a network it never used is about `N1 / n`. This is the Good–Turing estimate:
+networks seen in exactly one login, over all counted remote logins. Once an
+account has 30 counted remote logins and that chance is at least 5%, it
+roams, like a laptop or a phone on mobile data. Its new network is then
+MEDIUM, and the detail says so. An account that stays on a few networks keeps
+HIGH. The evidence carries `remote_logins` and `new_network_chance`. A
+baseline learned before counts were kept gives no estimate until it is learned
+again.
 
 `UID_MIN` is read from `/etc/login.defs` as useradd reads it. The last
 `UID_MIN` line wins, and its value may be decimal, hex (`0x7D0`) or octal

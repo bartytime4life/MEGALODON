@@ -4,6 +4,7 @@ from __future__ import annotations
 from base64 import b64encode
 from html import escape
 from io import BytesIO
+import json
 from zipfile import ZipFile, ZipInfo
 
 # Only these source-controlled formula names may enter a script. No URLs,
@@ -94,12 +95,77 @@ WINDOWS = (
 )
 
 
+def receipt_panel(filename: str) -> str:
+    return (
+        '<div id="platform-receipt" hidden>'
+        f'<a id="platform-save" download="{escape(filename)}">Save local receipt (.json) ↓</a>'
+        '<details id="platform-fallback"><summary>Preview or copy JSON</summary>'
+        '<p>If downloads are blocked, select all the text below and copy it into a local JSON file.</p>'
+        '<textarea id="platform-json" aria-label="Receipt JSON" rows="7" readonly '
+        'autocomplete="off" spellcheck="false"></textarea></details></div>'
+    )
+
+
+RECEIPT_JS = r"""
+  function showReceipt(report) {
+    const panel = document.getElementById('platform-receipt');
+    const link = document.getElementById('platform-save');
+    const preview = document.getElementById('platform-json');
+    const fallback = document.getElementById('platform-fallback');
+    fallback.open = false;
+    link.onclick = null;
+    panel.hidden = true;
+    link.removeAttribute('href');
+    preview.value = '';
+    if (!report) return;
+    const text = JSON.stringify(report, null, 2) + '\n';
+    link.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(text);
+    preview.value = text;
+    // The browser does not report whether the download reached disk.
+    link.onclick = () => { fallback.open = true; };
+    panel.hidden = false;
+  }
+"""
+
+
+WINDOWS_JS = r"""
+(() => {
+  const progress = document.getElementById('windows-progress');
+  if (!progress) return;
+""" + RECEIPT_JS + r"""
+  const names = """ + json.dumps([name for name, _, _ in WINDOWS]) + r""";
+  const fields = names.map((_, i) => document.getElementById('windows-review-' + i));
+  const choices = ['unreviewed', 'seen', 'not_seen', 'skipped'];
+  if (fields.some(field => field?.options?.length !== choices.length ||
+      choices.some((choice, i) => field.options[i].value !== choice))) return;
+  function renderReview() {
+    const tools = fields.map((field, i) => ({
+      name: names[i], answer: choices.includes(field.value) ? field.value : 'unreviewed'
+    }));
+    const count = tools.filter(tool => tool.answer !== 'unreviewed').length;
+    progress.textContent = count + ' of ' + tools.length + ' answered · Self-reported only';
+    showReceipt(count ? {schema:'windows-manual-review-v1', source:'self_report',
+      installation_status:'unknown', tools} : null);
+  }
+  for (const field of fields) {
+    field.value = 'unreviewed';
+    field.addEventListener('change', renderReview);
+  }
+  renderReview();
+})();
+"""
+
+
 def windows_setup() -> str:
     rows = "".join(
-        f'<li><div><strong>{escape(name)}</strong><p>{escape(note)}</p></div>'
+        f'<li><div><strong>{escape(name)}</strong><p>{escape(note)}</p>'
+        f'<select id="windows-review-{index}" autocomplete="off" aria-label="Manual review of {escape(name)}">'
+        '<option value="unreviewed">Not reviewed</option><option value="seen">Seen in Installed apps</option>'
+        '<option value="not_seen">Not seen in Installed apps</option><option value="skipped">Skip</option>'
+        '</select></div>'
         f'<a class="platform-install" target="_blank" rel="noopener noreferrer" '
         f'href="{url}">Get {escape(name)} for Windows ↗</a></li>'
-        for name, url, note in WINDOWS
+        for index, (name, url, note) in enumerate(WINDOWS)
     )
     return (
         '<section class="macos-evaluation" aria-labelledby="windows-software-title">'
@@ -108,5 +174,9 @@ def windows_setup() -> str:
         '<p>If this dashboard is open, Python is already running. Other apps are optional. '
         'Each button opens a publisher page. Choose a compatible build and verify its publisher before running it.</p>'
         '<p>MEGALODON does not check Windows installations, start services or enable Linux features here.</p>'
-        f'<ul class="macos-catalog">{rows}</ul></section>'
+        '<p>Review Settings → Apps → Installed apps. If a tool is missing from the list, check for a portable '
+        'copy before downloading it. Save your answers before reloading this page.</p>'
+        '<p id="windows-progress" role="status">Choose an answer to prepare a manual receipt.</p>'
+        f'<ul class="macos-catalog">{rows}</ul>'
+        + receipt_panel("megalodon-windows-manual-review.json") + '</section>'
     )

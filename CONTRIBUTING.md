@@ -1,12 +1,30 @@
 # Contributing to MEGALODON
 
+## What should a reviewer be able to reproduce?
+
+Show one observation, the rule or comparison that used it, and a case where the conclusion must remain unknown. For example, pair a supplier notice with missing local inventory. For an AI explanation, include the cited evidence and an unsupported assertion the checker must refuse. Use synthetic examples. Follow the [shared review rules](AGENTS.md) and identify the exact build before updating a capability claim.
+
 > Start with the [field guide](docs/README.md), [current evidence boundaries](docs/current-state.md), and [complete documentation catalog](docs/documentation-map.md). Edit Wiki source in `docs/wiki/`; preserve dated evidence and distinguish technical checks from human approval.
+
+### Keep setup and Wiki claims aligned
+
+When a setup pin moves, compare the package version **at the pin** with the version on the proposed branch. Check the [README commands](README.md), [installation guide](INSTALL.md), [build comparison](docs/current-state.md#which-build-am-i-reading) and [Wiki quick start](docs/wiki/quick-start.md) together. Preserve dated results with their original tree and run links. Record native checks separately from synthetic examples.
 
 MEGALODON is a local metadata-analysis application, not a remote administration
 console. A contribution must improve useful evidence without silently increasing
 execution authority. Start with the [README](README.md), the
 [integration contract](docs/integration-hub.md), and the
 [dashboard HTTP contract](docs/dashboard-http-contract.md).
+
+### Test desktop update changes
+
+[Update MEGALODON](docs/updating.md#linux-application-only) changes the managed desktop. It leaves your development checkout alone. Test the HUD handoff from the checkout root with the project test environment active.
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_dashboard_settings.py tests/test_dashboard_update_handoff.py tests/test_ubuntu_update.py tests/test_support_startup.py tests/test_desktop_maintenance.py
+```
+
+Keep the app-only and Ubuntu assistant choices separate. Verify both fixed argument lists with the fake launcher. A launch request cannot establish installation. On a disposable managed Ubuntu desktop, open **Update MEGALODON**, confirm the **1** prompt and cancel with Enter. Check the selected release stayed unchanged.
 
 ## Documentation maintenance
 
@@ -29,6 +47,13 @@ Before reassessing the [coverage ledger](docs/cybersecurity-coverage.md), run
 the kind of evidence behind each status, and lists the rows whose cited files changed
 since the assessed commit, so a reassessment starts from what moved. It changes no
 classification.
+
+## Check what will be public
+
+Keep private AI links, local profile names, prompts and host details out of
+commits and pull requests. Review generated footers and hidden Markdown
+comments too. Use the [local draft check](docs/repository-hygiene.md#before-you-publish)
+on commit messages before pushing and on the final title and body before submission.
 
 ## Establish the exact baseline
 

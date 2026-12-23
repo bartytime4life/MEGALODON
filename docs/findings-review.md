@@ -1,6 +1,29 @@
 # Visual Findings review
 
+**Before interpreting a total**, check the source, clock and observation window. [Work through a retained alert example](operator-guide.md#why-can-there-be-alerts-and-zero-blocks). Windows boot counts, Linux saved findings and independent firewall events have different scopes. Keep them separate in a report.
+
 Start in **Findings** with a saved observation, or reach it from a matching packet in **Live network → Inspect packets**. The [December 6 browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47719344726) exercised the review interface on controlled records. [Change log and evidence](documentation-refresh-2026-12-06.md).
+
+## Intrusion Detection
+
+Open **Findings → Intrusion Detection** and choose **Observation on this page**. Check the timestamp and page status before interpreting the counts. A selection can remain open outside the returned page. If you see **No current page to display**, check the range and coverage first.
+
+![The four review stations surrounding the severity display, extracted from the HUD source.](../assets/docs/2026-12-16/stations.svg)
+
+The [station artwork](../megalodon/dashboard_intrusion.py) is shown without a selected event. In the HUD, the center shows the recorded severity. Each dot represents one page observation. The ring marks the selection. Lines connect inspection stations and do not measure traffic.
+
+| Station | What to check | Where the evidence stops |
+| --- | --- | --- |
+| **Traffic** | Compare the event and run IDs, endpoints, recorded source and flags. | Without a qualified link, you get the subject and references. Leave nearby traffic unattributed. |
+| **Sensors** | Read the rule or sensor, assessment, recorded measurements and any dropped or skipped counts. | A missing capture receipt leaves collection coverage unknown. |
+| **Known exploits** | Check the reference source, edition and identifier. | A catalog match cannot establish an affected version, an attempt or a compromise. |
+| **Protections & tests** | Compare audit readiness, response job state, recorded entries and evidence gaps. | Totals cover the returned system records. The linked test result is shown as unavailable. |
+
+When **Packet replay** appears, use **Earlier** and **Later** to inspect adjacent metadata. **Linked packet** returns to the reference record. Marks follow record order. Equal spacing does not mean equal elapsed time. A nearby row may belong to a different exchange.
+
+**Protection simulator** always uses the same [18 synthetic examples](current-state.md#what-the-simulator-counts). Changing the selected finding does not change the exercise. No firewall control is available in the preview.
+
+## Search and review the returned page
 
 The feed includes retained detector, sensor and pattern observations.
 Choose **Refine view** for the time range, source and recorded severity. The
@@ -78,19 +101,100 @@ and missing information remain available through the evidence disclosures.
 Compacted findings retain qualified original links when those links are present.
 Missing measurements are not reconstructed from current settings.
 
+### In plain words
+
+A packet detector finding opens with **In plain words**: what happened in
+everyday words and the first thing to do, for an owner who does not know the
+rule names. For BRUTE_FORCE: "One computer connected to a sign-in service
+many times in a row, as password guessing does. First step: Make sure that service uses a strong password or
+a key, and that you know the sender." The Defense Matrix card shows the same
+two lines. Like the rule-out checks below, they describe what was seen and
+never give a verdict, and they claim no more than the rule measured (the
+brute-force rules count connections, not sign-ins); a test refuses rule
+names, jargon and words such as "attack" or "safe" in them. The texts live in `megalodon/rule_catalog.py`
+(`PLAIN_WORDS`), one pair per rule. The idea comes from ARTEX's simple mode,
+which retitles findings for non-specialists (behaviour only, no code).
+
+### What would prove it wrong?
+
+Every detector rule names its usual innocent explanation and the check that
+would show that explanation is the right one. For a packet detector finding,
+**Evidence and limitations** adds **What would prove it wrong?**: for
+PORT_SCAN, for example, "The source is a scanner or inventory tool you run, and
+its schedule matches the finding's time." If the check shows the innocent
+explanation, mark the finding **Expected activity**. A check that comes back
+negative removes only that one explanation; it does not prove an attack. The
+evidence inspector and the Defense Matrix card show the same line, and the
+threat-signal registry carries it as `ruled_out_by`. The texts live in
+`megalodon/rule_catalog.py` (`RULED_OUT_BY`), one per rule, and a test refuses a
+rule without one. The idea comes from ARTEX's falsification debrief (behaviour
+only; no ARTEX code is used).
+
+### Incident investigation
+
+Use **Evidence review** and **Timeline** to jump to the current finding.
+The ID indicator shows whether that reference is already in the case.
+A matching ID does not verify the contents of an imported file. The two
+shortcuts are unavailable without a current selection. **Sensor coverage**
+opens Live network and **Simulator** opens the synthetic comparison.
+Neither supplies evidence for the selected finding.
+
+### Incident case file
+
+Open **Findings → Incident case file** and use **Add selected finding** for
+each observation you want to compare. The list keeps up to 12 distinct
+references in UTC order across page changes. Each snapshot contains the
+finding ID, observation time, severity and assessment shown when you added it.
+It excludes addresses, raw titles, payloads, model text and response details.
+Removing a reference affects only the draft. Adding or removing a reference
+resets the operator conclusion to **Unresolved**.
+
+Choose a conclusion and select **Download case JSON**. Check the browser
+download before leaving. Keep the file private because its IDs and times
+may identify retained activity. Drafts live only in page memory. To resume,
+open **Reopen a downloaded case** in an empty draft, paste the original JSON
+and select **Reopen locally**. The importer accepts only the fixed export
+format. It does not authenticate authorship or verify saved references against
+current records. Grouping is an operator decision. It cannot authorize actions,
+update a finding or establish that the observations share a cause.
+
+For a paper copy, select **Download printable report**, open
+`MEGALODON-case.html` locally and use the browser print dialog. Review the
+print preview and disable browser headers and footers if they show a private
+file path. The report includes only the operator conclusion and the saved
+references in UTC order. It labels all snapshots unverified. It omits packet
+details, nearby events, coverage, simulation results and model output.
+Keep the JSON file to reopen the case. The HTML report cannot be imported.
+
+### Investigation timeline
+
 **Investigation timeline** gives a compact overview of the current selected
 finding's saved timestamps. It includes the finding, the exact linked packet
 when available, and the earliest/latest returned packet when distinct from the
-linked packet. At most four milestones are displayed; the existing conversation
+linked packet. By default it shows up to four milestones. The existing conversation
 inspector holds the detailed bounded sequence. Equal timestamps do not establish
 order or causation, and spacing shows sequence rather than elapsed time.
 Receipt completion updates the coverage explanation (including unknown counts,
 reported drops and skipped metadata rows) without inventing a completion time.
 The timeline explicitly shows when a packet or conversation is unavailable.
-Its two buttons open the existing exact packet and conversation disclosures
+The packet and conversation buttons open the existing disclosures
 and move keyboard focus to their summaries; they request no additional data or
 response action. A stale or changed selection clears the old milestones. No new
 capture, source records, model use or backend routes are introduced.
+
+With a conversation available, turn on **Nearby alerts & responses** to
+interleave up to eight additional records, earliest first. The view compares
+the sensor subject from the returned page or the address on a recent
+containment receipt with either packet address. It requires an exact text
+match and a timestamp inside the returned window, including its endpoints.
+Plan, apply and release states describe individual ledger entries. One request
+can have multiple entries. Other actions and malformed receipts are omitted.
+
+Nearby records may be unrelated, especially on shared addresses. The HUD
+cannot infer an incident link, current enforcement or a complete response
+history. A zero count covers only the records available here. Capture losses
+stay in the coverage note because their event times are unavailable. Changing
+the selection or losing fresh detail turns this local comparison off.
 
 **Evidence context** separates the selected finding's recorded source and
 severity, one bounded local-library reference, and unknown authorization or
@@ -210,6 +314,21 @@ relevance and binding, not factual correctness or proof of malicious intent.
 **Expected activity**, **Investigate** and **Incorrect match** save an assessment
 with the finding. They do not disable a detector, approve a restriction or declare
 a fix. AI output cannot apply or approve an action.
+
+Below the buttons, Findings adds up your reviews of the selected finding's rule
+across the current time range and source, whatever the severity and review
+filters show. Since December 20, 2026 it reads "Your reviews of PORT_SCAN in
+this range: 3 of 10 marked incorrect", followed by the estimated share of
+incorrect findings and a 90 % credible interval. The estimate is the Beta
+posterior of a uniform prior: `k` incorrect among `n` reviewed gives
+`Beta(1 + k, 1 + n − k)`, mean `(k + 1) / (n + 2)` (Laplace's rule of
+succession). The interval comes from the regularized incomplete beta function.
+Expected activity and Investigate both count as not incorrect. Unreviewed
+findings do not count, so the estimate describes your own reviews on this host,
+not the rule's accuracy elsewhere. The page response carries the same numbers
+as `rule_trust` (rule to `reviewed`, `expected`, `investigate`, `incorrect`,
+`incorrect_share` and `credible_interval`, at most 64 rules), and the selected
+finding as `selected.rule_trust`. Nothing changes a detector.
 
 **Prior context** marks a saved operator assessment or model summary.
 Neither provides an independent observation. Findings shows a saved

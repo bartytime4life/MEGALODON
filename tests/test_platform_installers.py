@@ -1,19 +1,20 @@
 """Exercise the HUD handoff without invoking a package manager."""
 import base64
 from io import BytesIO
+import json
 from pathlib import Path
 import runpy
 import sys
 import shutil
 import subprocess
-from types import SimpleNamespace
 from zipfile import ZipFile
 
 import pytest
 
+import megalodon
 from megalodon import dashboard_settings, dashboard_assets
-from megalodon.dashboard_installers import FORMULAE, WINDOWS, mac_archive, mac_script
-from megalodon.dashboard_macos import macos_setup
+from megalodon.dashboard_installers import FORMULAE, RECEIPT_JS, WINDOWS, WINDOWS_JS, mac_archive, mac_script
+from megalodon.dashboard_macos import MACOS_CSS, MACOS_JS, macos_setup
 
 
 @pytest.mark.parametrize("key", FORMULAE)
@@ -43,13 +44,23 @@ def test_reject_non_catalog(key):
 
 @pytest.mark.parametrize("platform", ["win32", "darwin", "linux"])
 def test_platform_view(platform, monkeypatch):
-    monkeypatch.setattr(dashboard_settings, "sys", SimpleNamespace(platform=platform))
-    # Recompose the actual page without replacing the cached dashboard.
+    # Rebuild both import-time bundles and restore the cached package afterwards.
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.delattr(megalodon, "dashboard_settings")
+    monkeypatch.delitem(sys.modules, dashboard_settings.__name__)
     monkeypatch.delitem(sys.modules, dashboard_assets.__name__)
-    html = runpy.run_module(dashboard_assets.__name__)["INDEX_HTML"]
+    bundle = runpy.run_module(dashboard_assets.__name__)
+    html = bundle["INDEX_HTML"]
+    js = bundle["DASHBOARD_JS"]
+    assert (MACOS_JS in js) == (platform == "darwin")
+    assert (WINDOWS_JS in js) == (platform == "win32")
+    assert js.count(RECEIPT_JS) == int(platform in ("darwin", "win32"))
+    assert (MACOS_CSS in bundle["DASHBOARD_CSS"]) == (platform in ("darwin", "win32"))
     assert html.count("data:application/zip;base64,") == (6 if platform == "darwin" else 0)
     assert ('id="windows-software-title"' in html) == (platform == "win32")
+    assert html.count('id="platform-save"') == int(platform in ("win32", "darwin"))
     if platform == "win32":
+        assert html.count('id="windows-review-') == len(WINDOWS)
         overview = html.split('id="setup-category-overview"', 1)[1].split('<div hidden>', 1)[0]
         assert 'href="#windows-software-title"' in overview
         assert 'id="update-megalodon"' in overview and 'id="uninstall-megalodon"' in overview
@@ -99,3 +110,54 @@ esac
     assert result.returncode == code
     log = tmp_path / "calls"
     assert (log.read_text().splitlines() if log.exists() else []) == calls
+
+
+def test_windows_receipt_only_records_manual_answers():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node needed for Windows manual review")
+    script = r"""
+const assert = require('node:assert/strict');
+const {js, names} = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+const nodes = new Map();
+function get(id) {
+  if (!nodes.has(id)) nodes.set(id, {
+    removeAttribute(k){delete this[k];}, addEventListener(k,fn){this[k]=fn;}
+  });
+  return nodes.get(id);
+}
+const start = () => require('node:vm').runInNewContext(js,{document:{getElementById:get}});
+const options = ['unreviewed','seen','not_seen','skipped'].map(value=>({value}));
+names.forEach((_,i)=>{ get('windows-review-'+i).options = options; });
+const last = get('windows-review-'+(names.length-1));
+last.options = options.slice(1);
+start();
+assert.equal(get('windows-review-0').change,undefined);
+last.options = options;
+start();
+const first=get('windows-review-0'), second=get('windows-review-1');
+const link=get('platform-save'), panel=get('platform-receipt'), preview=get('platform-json');
+assert.equal(panel.hidden,true);
+first.value='not_seen'; first.change();
+second.value='untrusted'; second.change();
+assert.equal(panel.hidden,false);
+assert.match(get('windows-progress').textContent,/1 of 8/);
+assert.equal(decodeURIComponent(link.href.split(',')[1]),preview.value);
+const fallback=get('platform-fallback');
+assert.ok(!fallback.open);
+link.onclick?.(); // Simulate activation with no browser download.
+assert.equal(fallback.open,true);
+assert.equal(decodeURIComponent(link.href.split(',')[1]),preview.value);
+assert.deepEqual(JSON.parse(preview.value), {
+  schema:'windows-manual-review-v1', source:'self_report', installation_status:'unknown',
+  tools:names.map((name,i)=>({name,answer:i===0?'not_seen':'unreviewed'}))
+});
+first.value='unreviewed'; first.change();
+assert.equal(panel.hidden,true);
+assert.equal(link.href,undefined);
+assert.equal(fallback.open,false);
+assert.equal(link.onclick,null);
+assert.equal(preview.value,'');
+"""
+    inputs = dict(js=WINDOWS_JS, names=[name for name, _, _ in WINDOWS])
+    subprocess.run([node, "-e", script], input=json.dumps(inputs), check=True, text=True, timeout=10)

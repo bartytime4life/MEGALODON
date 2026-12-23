@@ -639,6 +639,21 @@ def test_feedback_is_not_resolution_or_detector_configuration(service):
     assert ManagedDashboardReader(service.evidence).summary()['detections'] == 1
 
 
+def test_reviews_add_up_to_a_rule_trust_posterior(service):
+    packet(service)
+    detail = selected(service)
+    assert service.snapshot()['rule_trust'] == {} and detail['rule_trust'] is None
+    service.action(dict(action='feedback', finding_id=detail['finding']['id'], context_sha256=detail['context_sha256'],
+                        choice='incorrect'))
+    rule = detail['facts']['rule']
+    trust = service.snapshot()['rule_trust'][rule]
+    assert trust['reviewed'] == 1 and trust['incorrect'] == 1 and trust['incorrect_share'] == pytest.approx(2 / 3, abs=1e-4)
+    assert selected(service)['rule_trust'] == trust
+    # The severity and review filters choose rows to show; the posterior covers the whole scope.
+    assert service.snapshot(review='unreviewed')['rule_trust'] == {rule: trust}
+    assert service.defense.calls == [] and service.model_calls == []
+
+
 def test_review_scope_restores_an_existing_assessment_without_replaying_work(service):
     packet(service)
     detail = selected(service)

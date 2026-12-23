@@ -200,6 +200,26 @@ def _clean_user(value: str) -> str:
     return (text or "(empty)")[:MAX_USER_CHARS]
 
 
+def _pam_fields(text: str) -> dict[str, str]:
+    """pam_unix's `logname= uid= euid= tty= ruser= rhost=  user=` fields. `user` is written last and is the name the
+    person typed, spaces and all: `x rhost=203.0.113.9` typed at a login screen must not make a local failure look
+    remote, nor `x rhost=` a remote one local. So `user` is everything after the first ` user=`. `rhost` follows
+    `ruser`, which another program can fill with text of its choosing, so it is the last `rhost=` before `user`; the
+    other fields are the first written."""
+    head, marker, user = text.partition(" user=")
+    if not marker and text.startswith("user="):
+        head, user, marker = "", text[5:], "user="
+    fields: dict[str, str] = {}
+    for match in _PAM_FIELD.finditer(head):
+        if match["name"] == "rhost":
+            fields["rhost"] = match["value"]
+        elif match["name"] != "user":
+            fields.setdefault(match["name"], match["value"])
+    if marker:
+        fields["user"] = user.strip()
+    return fields
+
+
 def _sudo_account(fields: dict[str, str]) -> str:
     """Whose wrong sudo password a PAM refusal is: the user who ran sudo, PAM's requesting user (`ruser`), which classic
     sudo and sudo-rs both set to them. PAM's own `user` is the account whose password was checked: the target account
@@ -608,7 +628,7 @@ class AuthReviewer:
         more = None if found else _PAM_MORE.match(message)
         if not (found or more):
             return
-        fields = {m["name"]: m["value"] for m in _PAM_FIELD.finditer((found or more)["fields"])}
+        fields = _pam_fields((found or more)["fields"])
         remote = bool(fields.get("rhost"))  # from another machine: not this machine's own screen or console
         user = _clean_user(fields.get("user") or "(unknown)")
         tty = _clean_user(fields.get("tty") or "(none)")

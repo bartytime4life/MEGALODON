@@ -18,15 +18,18 @@ FAMILIES = {
     'SYN_FLOOD': 'traffic_volume',
     'DNS_TUNNELING': 'dns', 'PORT_53_BURST': 'dns',
     'REGULAR_INTERVAL': 'cadence', 'BEACONING': 'cadence',
-    'BRUTE_FORCE': 'credential_access', 'HOST_SWEEP': 'discovery',
+    'BRUTE_FORCE': 'credential_access', 'SLOW_BRUTE_FORCE': 'credential_access', 'HOST_SWEEP': 'discovery',
     'DATA_EXFILTRATION': 'traffic_volume', 'IOC_MATCH': 'threat_intelligence',
     'DECOY_TOUCH': 'discovery', 'DGA_DOMAIN': 'dns', 'DNS_TUNNEL_CHURN': 'dns',
     'TLS_WITHOUT_SNI': 'command_and_control',
     'ARP_SPOOFING': 'credential_access', 'ROGUE_DHCP': 'credential_access',
     'NDP_SPOOFING': 'credential_access', 'ROGUE_IPV6_ROUTER': 'credential_access',
-    'DNS_BYPASS': 'dns', 'SLOW_SCAN': 'discovery',
+    'DNS_BYPASS': 'dns', 'SLOW_SCAN': 'discovery', 'OAST_CALLBACK': 'dns', 'LOOKALIKE_DOMAIN': 'dns',
+    'SEQUENTIAL_SCAN': 'discovery', 'SLOW_EXFILTRATION': 'traffic_volume', 'DNS_TUNNEL_VOLUME': 'dns',
+    'LATERAL_NEW_EDGE': 'lateral_movement', 'DIRECT_IP_CONNECT': 'command_and_control',
     'NEW_DESTINATION_PORT': 'baseline_change',
     'PROTOCOL_SHIFT': 'baseline_change', 'SERVICE_SHIFT': 'baseline_change',
+    'VOLUME_SPIKE': 'baseline_change', 'VOLUME_DROP': 'baseline_change', 'VOLUME_SHIFT': 'baseline_change', 'DESTINATION_DRIFT': 'baseline_change',
 }
 IDENTIFIER = re.compile(r'[a-f0-9]{32}')
 REFERENCE = re.compile(r'[a-f0-9]{32}:[1-9][0-9]{0,18}')

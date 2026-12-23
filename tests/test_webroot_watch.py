@@ -196,3 +196,60 @@ def test_a_script_replaced_by_a_link_and_new_links_are_reported(site, tmp_path):
     assert ww.check(manifest)["findings"] == []
     (elsewhere / "shell.php").write_text(OBFUSCATED)                 # the link's target changes
     assert rules(ww.check(manifest)) == [("WEB_LINK_CHANGED", "index.php"), ("WEB_SHELL_PATTERN", "index.php")]
+
+
+def test_code_past_the_searched_part_is_a_gap_not_a_clean_file(site, tmp_path):
+    # ARTEX #1605: a part that was not read must not read like a clean one.
+    padded = site / "html/padded.php"
+    padded.write_text("<?php /*" + "a" * ww.MAX_PATTERN_READ + "*/ " + SHELL_CALL[6:])
+    entry = ww.examine(str(padded))
+    assert entry["indicators"] == [] and entry["indicators_unread_bytes"] > 0
+    assert "indicators_unread_bytes" not in ww.examine(str(site / "html/index.php"))
+    gaps = ww.snapshot([str(site)])["gaps"]
+    assert "1 file was checked for code patterns only in its first 2 MiB; the rest was hashed but not searched" in gaps
+
+
+# Inert Python and Node.js shapes: request input reaching a command or eval, and decoded text run as code.
+PY_CALL = 'from flask import request\nimport os\n\n@app.route("/x")\ndef x():\n    return os.popen(request.args["c"]).read()\n'
+PY_DECODED = 'import base64, zlib\nexec(zlib.decompress(base64.b64decode("AAAA")))\n'
+NODE_CALL = "const cp = require('child_process');\napp.get('/x', (req, res) => res.send(cp.execSync(req.query.c)));\n"
+NODE_EVAL = "module.exports = (req, res) => res.send(String(eval(req.body.code)));\n"
+NODE_DECODED = "eval(Buffer.from('AAAA', 'base64').toString());\nconst vm = require('vm');\n"
+
+
+def test_python_and_node_web_shell_shapes(site, tmp_path):
+    manifest = tmp_path / "webroot.json"
+    ww.baseline(manifest, web_roots=[str(site)])
+    html = site / "html"
+    (html / "app").mkdir()
+    (html / "app/views.py").write_text(PY_CALL)
+    (html / "app/boot.py").write_text(PY_DECODED)
+    (html / "app/route.js").write_text(NODE_CALL)
+    (html / "wp-content/uploads/2026/x.js").write_text(NODE_EVAL)         # Node server code dropped in uploads
+    (html / "app/loader.mjs").write_text(NODE_DECODED)
+    report = ww.check(manifest)
+    assert rules(report) == [
+        ("SCRIPT_IN_UPLOAD_FOLDER", "x.js"),
+        ("WEB_SCRIPT_ADDED", "boot.py"), ("WEB_SCRIPT_ADDED", "loader.mjs"), ("WEB_SCRIPT_ADDED", "route.js"),
+        ("WEB_SCRIPT_ADDED", "views.py"),
+        ("WEB_SHELL_PATTERN", "boot.py"), ("WEB_SHELL_PATTERN", "loader.mjs"), ("WEB_SHELL_PATTERN", "route.js"),
+        ("WEB_SHELL_PATTERN", "views.py"), ("WEB_SHELL_PATTERN", "x.js")]
+    details = {Path(f["path"]).name: f["detail"] for f in report["findings"] if f["rule_id"] == "WEB_SHELL_PATTERN"}
+    assert "Python command" in details["views.py"] and "Python exec of decoded" in details["boot.py"]
+    assert "Node.js command" in details["route.js"] and "Node.js command" in details["x.js"]
+    assert "Node.js eval of decoded" in details["loader.mjs"]
+
+
+@pytest.mark.parametrize("name, text", [
+    # Browser JavaScript is served, not run: not recorded at all.
+    ("menu.js", "document.querySelector('nav').addEventListener('click', () => eval('1'));\n"),
+    ("search.js", "const m = /q=(\\w+)/.exec(location.search);\n"),
+    # Server code that reads the request but runs nothing from it.
+    ("api.js", "app.get('/q', (req, res) => res.json({ q: req.query.q }));\n"),
+    ("db.py", "cursor.execute('SELECT 1 WHERE a = %s', [request.args['q']])\nmodel.eval(request.json)\n"),
+    ("fmt.py", "name = request.args.get('n')\npattern = re.compile(name)\nreturn render(name)\n"),
+])
+def test_ordinary_python_and_javascript_stay_quiet(site, tmp_path, name, text):
+    (site / "html" / name).write_text(text)
+    report = ww.baseline(tmp_path / "webroot.json", web_roots=[str(site)])
+    assert report["findings"] == []

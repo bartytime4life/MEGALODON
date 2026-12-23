@@ -1,9 +1,8 @@
 # Persistence watch
 
-After getting in, an attacker makes sure they can get back in, through a
-service, a scheduled job, a startup script, an SSH key or a hidden setuid
-program. `megalodon persistence` records those places once, then reports
-everything that changes.
+A new service or scheduled job can come from a legitimate update. Start with the changed entry, its owner and the maintenance history. If the change is unexplained, retain the previous baseline while you investigate.
+
+`megalodon persistence` compares supported startup locations and other recorded entries against a saved baseline. A quiet comparison covers only the entries the check could inspect. Choose one command below. Running `accept` replaces the comparison point.
 
 ```bash
 megalodon persistence baseline
@@ -236,15 +235,60 @@ file is HIGH, with its keys.
   value used, such as `/etc/ssh/keys/shared` after `/etc/ssh/keys/%u`. So
   are the files already at a configured path when a baseline taken before
   this was read is checked.
-* **Not read.** Another settings file given to sshd with `-f`,
-  `AuthorizedKeysCommand` and `AuthorizedPrincipalsFile`. Changing any of
-  them in `sshd_config` is reported as a change to that file.
+* **Another settings file.** An sshd started with `-f FILE` reads FILE
+  instead of `sshd_config`. Such a file is found in three places. The first
+  is the command line of each sshd running as root, which its listener shows
+  as `sshd: /usr/sbin/sshd -f FILE [listener]`. A program of another
+  account's that is named sshd does not count. The second is
+  `SSHD_OPTS` in `/etc/default/ssh` or `OPTIONS` in `/etc/sysconfig/sshd`.
+  The third is the `ExecStart` lines of the ssh and sshd units. Each such
+  file is watched like `sshd_config`, and its settings are read the same
+  way. The files they name are added to the watch.
+* **Changing a setting** in a settings file is always reported as a change
+  to that file.
 * **Response.** `disable_persistence` moves an added key file at a
   configured path aside, as it does an added `authorized_keys`. It reads
   `sshd_config` again when it acts, and moves the file only if sshd reads
   keys from it for some account then. A file `AuthorizedKeysFile` no longer
   names, or another file in the same folder, such as
   `/etc/ssh/keys/alice.bak`, is refused with the reason recorded.
+
+## Certificates and key commands
+
+sshd has three more ways to let someone log in by key, and the watch reads
+each from `sshd_config` by the same rules as `AuthorizedKeysFile`: the first
+value outside a `Match` block wins, an `Include` counts where it stands,
+every `Match` block's value is watched too, and `none` names nothing. Each
+was checked with `sshd -T` and real certificate logins (OpenSSH 9.6).
+
+* **`TrustedUserCAKeys`.** A certificate signed by a CA key in this file can
+  log in to every account its principals name, so one key added here is a
+  backdoor for all of them at once. The file is read for keys like
+  `authorized_keys`: a CA key added to it is CRITICAL with `keys_added`, and
+  a new file at the configured path is HIGH with its keys. The value takes
+  no `%` tokens. `~` is root's home, and a path not starting with `/` is
+  from `/`, where sshd starts.
+* **`AuthorizedPrincipalsFile`.** With `TrustedUserCAKeys` set, a
+  certificate logs in to an account whose principals file lists one of its
+  names. It takes the same tokens and per-account rules as
+  `AuthorizedKeysFile`, without root only your own file is read, and each
+  name is recorded: a name added is CRITICAL with `principals_added`, as a
+  key added is. A name is read as sshd reads it: `#` ends a line, and on a
+  line with options, such as `from="10.0.0.0/8" ops`, the name is the last
+  word.
+* **`AuthorizedKeysCommand` and `AuthorizedPrincipalsCommand`.** sshd runs
+  this program at each login for the keys or names to accept. Their output
+  cannot be read in advance, so the program file itself is watched: a new
+  file, or a change to its content, mode or owner, is HIGH. Only the
+  program is: tokens in its arguments are replaced at login, and sshd
+  refuses to start on one not starting with `/`.
+
+A baseline taken before a setting was set, or by a version that did not read
+these, lists the files already there under `newly_watched_entries`, with their
+keys' fingerprints, until `accept`. `disable_persistence` moves an added CA
+file, principals file or command program aside, under the same rule as a key
+file: only if `sshd_config` names it when the action is decided and carried
+out.
 
 ## Signs of an intruder's entry
 
@@ -278,7 +322,12 @@ own arguments. A program run through a launcher (`sudo`, `env`, `nohup`,
 `exec`, `time`), named or by its full path, counts as run. The launcher's own
 options and operands are read as it reads them: `nice -n 10`, `timeout -k 1 5`
 and a `flock` lock file are not taken for the program, and the command line
-given to `env -S` or `flock -c` is read for what it runs. A file a command writes to or reads from
+given to `env -S` or `flock -c` is read for what it runs. `xargs` runs the
+command after its own options (`-a FILE`, `-d`, `-I`, `-n`, `-P`...; `-i{}`
+and `--replace` take theirs attached), and `find` runs the command of each
+`-exec`, `-execdir`, `-ok` or `-okdir` up to `;` or `+`. The folders `find`
+searches and the file `xargs -a` reads are not programs. ARTEX's command guard
+gained the same reading of wrappers on 2026-12-16 (BaaRai/ARTEX #1609). A file a command writes to or reads from
 (`> /tmp/log`, `< /tmp/input`) is not a program it runs.
 
 | Sign | Severity | What it means |
@@ -408,7 +457,12 @@ and shared files are refused. Nothing on the system is changed or removed.
   not followed.
 * **Updates change things.** Package updates change units, PAM files and
   setuid programs too. Review the report, then run `accept`.
-* **Folder coverage.** Files are hashed up to 4 MiB. The setuid scan stops
+* **Folder coverage.** Each file's first 4 MiB is read for signs and keys,
+  and the file is hashed up to 256 MiB, so a line added past 4 MiB is still a
+  change; past 256 MiB the size is compared too. A file longer than 4 MiB is
+  listed under `gaps` with how many bytes were not read for signs: padding a
+  crontab past the limit hides a line from the signs, not from the check
+  (the same lesson as ARTEX #1605, 2026-12-16). The setuid scan stops
   after 400,000 files and says so. In one location, such as `/etc/cron.d/*`,
   only the first 2,000 entries by name are read; a location with more is
   listed under `gaps` with how many it held, since an entry added after the

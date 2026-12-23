@@ -106,7 +106,9 @@ NAMESPACE_ADDRESS = re.compile(r'([0-9A-Fa-f:.]{2,45})@(net:\[[0-9]{1,20}\])')
 PROCESS_ID = re.compile(r'([0-9]{1,10})@([0-9]{1,20}):(/.{0,4095})', re.S)
 SOURCES = ('network', 'process_review', 'ancestry', 'rootkit', 'listeners', 'persistence', 'binaries', 'logwatch',
            'devices', 'webroot', 'tamper', 'egress', 'credentials', 'logins', 'boot', 'ebpf', 'containers', 'hardening',
-           'packages', 'secrets', 'memory', 'canary', 'ingest', 'campaign', 'auth', 'web')
+           'packages', 'secrets', 'memory', 'canary', 'ingest', 'campaign', 'auth', 'web', 'malware')
+# The playbook for requests the owner approves one by one (`megalodon guardian`). No finding ever matches it.
+GUARDIAN_PLAYBOOK = 'guardian-request'
 # Sources made from other findings, not sensors of their own: they never count as a second, independent source.
 DERIVED_SOURCES = frozenset({'campaign'})
 # Never acted on whatever a policy says: losing these cuts the machine off or breaks it.
@@ -221,7 +223,10 @@ auth_log = ""
 web_log = ""
 # WEB_PATH_SCAN: one address answered "not found" for 40 different pages within ten minutes, as a scanner working
 # through a list of paths is. It counts toward automated campaigns too. Turn it off where the server logs a
-# proxy's address for every visitor: their missing pages would all count as that one address's.
+# proxy's address for every visitor: their missing pages would all count as that one address's. It also turns on
+# WEB_PARAM_SCAN (40 different query parameter names asked of one page) and WEB_ID_WALK (40 object numbers in order
+# under one path), probing of pages that exist, and AI_SURFACE_PROBE (a request for a local AI server's API path
+# this site does not serve).
 web_scan = true
 
 [response.source_minutes]
@@ -291,6 +296,20 @@ name = "web-shell-file"
 rules = ["SCRIPT_IN_UPLOAD_FOLDER", "CODE_IN_NON_SCRIPT_FILE", "WEB_SHELL_PATTERN"]
 min_severity = "HIGH"
 actions = ["collect_evidence", "quarantine_file", "notify"]
+
+[[response.playbook]]
+name = "infected-file"
+rules = ["CLAMAV_SIGNATURE"]
+min_severity = "HIGH"
+# ClamAV recognized this file's contents (`megalodon malware check --respond`). It is moved aside, not deleted.
+actions = ["quarantine_file", "notify"]
+
+[[response.playbook]]
+name = "yara-rule-match"
+rules = ["YARA_RULE_MATCH"]
+min_severity = "MEDIUM"
+# One of your own YARA rules matched. A rule can describe harmless files too: only tell the owner.
+actions = ["notify"]
 
 [[response.playbook]]
 name = "code-loaded-into-memory"
@@ -491,15 +510,17 @@ actions = ["notify"]
 
 [[response.playbook]]
 name = "attacker-at-the-door"
-rules = ["BRUTE_FORCE", "HOST_SWEEP", "DECOY_TOUCH", "SYN_FLOOD", "PORT_SCAN", "SLOW_SCAN", "AUTH_FAILURE_BURST",
-         "PASSWORD_SPRAY", "WEB_PATH_SCAN"]
+rules = ["BRUTE_FORCE", "SLOW_BRUTE_FORCE", "HOST_SWEEP", "LATERAL_NEW_EDGE", "DECOY_TOUCH", "SYN_FLOOD", "PORT_SCAN", "SLOW_SCAN", "SEQUENTIAL_SCAN", "AUTH_FAILURE_BURST",
+         "PASSWORD_SPRAY", "WEB_PATH_SCAN", "WEB_PARAM_SCAN", "WEB_ID_WALK", "AI_SURFACE_PROBE", "WEB_RACE_BURST",
+         "WEB_UPSTREAM_FAILING"]
 min_severity = "HIGH"
 actions = ["block_address", "notify"]
 block_minutes = 30
 
 [[response.playbook]]
 name = "command-and-control-or-exfiltration"
-rules = ["BEACONING", "DATA_EXFILTRATION", "IOC_MATCH", "DGA_DOMAIN", "DNS_TUNNELING", "DNS_TUNNEL_CHURN"]
+rules = ["BEACONING", "DATA_EXFILTRATION", "IOC_MATCH", "DGA_DOMAIN", "DNS_TUNNELING", "DNS_TUNNEL_CHURN",
+         "OAST_CALLBACK", "SLOW_EXFILTRATION", "DNS_TUNNEL_VOLUME", "DIRECT_IP_CONNECT", "LOOKALIKE_DOMAIN"]
 min_severity = "HIGH"
 # Act only when a second, independent source agrees, such as a host finding about the same address.
 require_corroboration = true
@@ -1279,9 +1300,40 @@ def web_signals(report, cursor=None, lures=None):
     """Requests for a lure's page and path scans, from `megalodon web-review` over a web access log, newer than
     `cursor`, and the new cursor. The address that asked is linked, and so is a lure's file: its read and the
     request are one incident."""
-    from .web_review import COOLDOWN_SECONDS, SCAN_RULE
+    from .web_review import AI_PATHS, AI_RULE, COOLDOWN_SECONDS, FAIL_RULE, ID_RULE, PARAM_RULE, RACE_RULE, SCAN_RULE
 
     def describe(rule, f, evidence, at):
+        if rule == AI_RULE:
+            # Only a path from the review's own fixed list is named: anything else is the prober's words.
+            page = evidence.get('page') if evidence.get('page') in AI_PATHS else 'an AI API path'
+            return (f"{evidence.get('source')} asked this site for {page}: looking for a local AI service to use."[:300],
+                    _entities(address=[evidence.get('source')]))
+        if rule in (PARAM_RULE, ID_RULE):
+            # From the review's own counts alone, as for a path scan: names and paths are the prober's words.
+            count = evidence.get('distinct_params' if rule == PARAM_RULE else 'distinct_ids')
+            span = evidence.get('span_seconds')
+            what = ('different query parameters of one page: guessing parameter names from a list' if rule == PARAM_RULE
+                    else 'object numbers in order under one path: walking objects to find ones it should not see')
+            counted = type(count) is int and type(span) is int
+            return ((f"{evidence.get('source')} asked this site for {count} {what}, within {span} s." if counted
+                     else f"{evidence.get('source')} probed many pages of this site.")[:300],
+                    _entities(address=[evidence.get('source')]))
+        if rule == RACE_RULE:
+            # From the review's own counts and fixed method list alone: the page is the sender's words.
+            count, method = evidence.get('requests'), evidence.get('method')
+            method = method if method in ('POST', 'PUT', 'PATCH', 'DELETE') else 'state-changing'
+            return ((f"{evidence.get('source')} sent {count} {method} requests to one page of this site within one "
+                     "second: trying to win a race in what the page changes." if type(count) is int
+                     else f"{evidence.get('source')} sent a burst of state-changing requests to this site.")[:300],
+                    _entities(address=[evidence.get('source')]))
+        if rule == FAIL_RULE:
+            count, pages = evidence.get('failures'), evidence.get('pages')
+            counted = type(count) is int and type(pages) is int
+            tail = (' Other addresses failed in the same minute: more likely a backend outage.'
+                    if evidence.get('outage') is True else ' Check the backend and the web-crashes review.')
+            return ((f"{evidence.get('source')} got {count} failed-backend answers in a row on {pages} pages of this "
+                     "site." if counted else f"{evidence.get('source')} kept getting failed-backend answers.")
+                    + tail)[:300], _entities(address=[evidence.get('source')])
         if rule == SCAN_RULE:
             # From the review's own counts alone: the pages asked for are the scanner's words, and stay in the review.
             count, span = evidence.get('distinct_paths'), evidence.get('span_seconds')
@@ -1415,6 +1467,12 @@ def secret_signals(report):
                    _severity(f.get('severity')), report.get('checked_at', ''), f.get('detail', ''),
                    _entities(file=[f['path']] if str(f.get('path', '')).startswith('/') else ()))
             for f in report.get('findings', [])]
+
+
+def malware_signals(report):
+    """Files `megalodon malware check` confirmed: each names the one file whose contents matched."""
+    return [Signal(f"malware:{f['rule_id']}:{f['key']}", 'malware', f['rule_id'], f['severity'], f['observed_at'],
+                   f"{f['rule_id']}: {f['match']}", _entities(file=[f['path']])) for f in report['findings']]
 
 
 def ingest_signals(lines, now):
@@ -1755,12 +1813,38 @@ def _protected_addresses(root='/'):
     return found
 
 
+OWNER_SETTINGS = '~/.config/megalodon/settings.toml'
+
+
+def owner_networks(path=OWNER_SETTINGS):
+    """The owner's own networks outside private space ([threat_detection] internal_networks).
+
+    () with no settings file; None when the file is there but cannot be read or validated: the guards then refuse
+    every block rather than guess which addresses are the owner's own.
+    """
+    path = Path(path).expanduser()
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return ()
+    except OSError:
+        return None
+    from .config import load_settings
+    from .threat_detector import internal_networks
+    try:
+        return internal_networks(load_settings(path).threat.internal_networks)
+    except (ValueError, OSError):
+        return None
+
+
 class Guards:
-    def __init__(self, policy, state, now, *, root='/', protected=None):
+    def __init__(self, policy, state, now, *, root='/', protected=None, internal=()):
         self.policy, self.state, self.now = policy, state, now
         self.root = root                # the machine's files: a persistence target is looked up there
         self.protected = set(protected if protected is not None else _protected_addresses(root))
         self.networks = [ipaddress.ip_network(n) for n in policy.never_touch_addresses]
+        # The owner's own networks numbered outside private space; None: they could not be read.
+        self.internal = None if internal is None else tuple(ipaddress.ip_network(n) for n in internal)
         self.me = {'root', _account_name()}
         day, ahead = now - timedelta(days=1), now + timedelta(days=1)
         # An action counted more than a day ahead was counted by a clock since set back: it would hold the limit
@@ -1781,6 +1865,10 @@ class Guards:
             target = str(address) if inside else target
             if not address.is_global:
                 return 'not a public address: local attackers need switch-level controls'
+            if self.internal is None:
+                return 'your own networks (internal_networks) could not be read from settings.toml'
+            if any(address in network for network in self.internal):
+                return 'one of your own networks (internal_networks): local attackers need switch-level controls'
             if target in self.protected:
                 return 'this machine\'s gateway, DNS server or own address'
             if any(address in network for network in self.networks):
@@ -1956,7 +2044,8 @@ def decide(policy, state, signals, now, *, guards=None, observations=None, incom
         seen[signal.key] = _iso(now)
         incident = assigned[signal.key]
         playbook = next((p for p in policy.playbooks
-                         if signal.rule_id in p.rules and RANK[signal.severity] >= RANK[p.min_severity]
+                         if p.name != GUARDIAN_PLAYBOOK
+                         and signal.rule_id in p.rules and RANK[signal.severity] >= RANK[p.min_severity]
                          and (not p.sources or signal.source in p.sources)
                          and (not p.categories or signal.category in p.categories)), None)
         if playbook is None:
@@ -2162,7 +2251,7 @@ def _summary(decisions, signals, gaps, policy, extra=None):
 
 
 def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT_STATE, now=None, root='/',
-        signals=None, protected=None):
+        signals=None, protected=None, internal=None):
     """One shadow pass over every source (or the given signals)."""
     fixed_time = now is not None
     now = now or _now()
@@ -2197,7 +2286,9 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
                 state.pop('logins_seen', None)
         observed = []
         decisions = decide(policy, state, signals, now,
-                           guards=Guards(policy, state, now, root=root, protected=protected), observations=observed,
+                           guards=Guards(policy, state, now, root=root, protected=protected,
+                                         internal=owner_networks() if internal is None else internal),
+                           observations=observed,
                            incomplete_sources=incomplete_sources)
         # A pass that wrote its lines is never taken back: enforcement may already have read and carried out a decision,
         # and it follows the ledger by its size. So the state, with what the pass decided, is saved first together

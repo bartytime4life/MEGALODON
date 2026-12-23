@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import ipaddress
 import json
+import math
 import os
 from pathlib import Path
 import pwd
@@ -34,10 +35,25 @@ DEFAULT_MANIFEST = '~/.config/megalodon/logins.json'
 DEFAULT_CURSOR = '~/.local/state/megalodon/logins-cursor.json'
 LOGS = ('/var/log/auth.log', '/var/log/secure')
 WTMP = '/var/log/wtmp'
+WTMP_UNREAD = 'older ones were not'
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 MAX_USERS = 4096
 MAX_PER_USER = 512
 MIN_LOGINS_FOR_HOURS = 20
+# Hours are on a clock face, so 23:50 sits next to 00:10. The baseline keeps a count per clock hour; a login is
+# weighed against them with a von Mises kernel (the circle's normal curve) spread over each hour it counts, so a login
+# at 07:58 by an account that logs in from 08:00 is not reported because it fell on the wrong side of a bin edge.
+# HOUR_KAPPA sets the kernel's width: one login an hour away still counts a quarter (exp(kappa*(cos(2pi/24)-1)) = 1/4).
+# A login is unusual when the kernel finds less than HOUR_SUPPORT logins' worth of weight around it.
+HOUR_KAPPA = math.log(4) / (1 - math.cos(2 * math.pi / 24))
+HOUR_SUPPORT = 1.0
+# LOGIN_NEW_SOURCE and Good-Turing: an account's chance that its next remote login comes from a network it never used
+# is about N1 / n, its networks seen in exactly one login over all its counted remote logins. An account that has
+# logged in remotely this many times and still reaches a new network more often than ROAMING_MASS roams (a laptop, a
+# phone on mobile data), so its new network is MEDIUM; one that stays on a few networks keeps HIGH.
+ROAMING_MIN_LOGINS = 30
+ROAMING_MASS = 0.05
+_HOUR_STEPS = 12  # each counted hour is spread over twelve five-minute points
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 # The programs that refuse a login, wherever the system keeps them: /usr/sbin/nologin on Debian, /sbin/nologin on
 # Fedora and Alpine, /usr/bin/nologin on Arch (its nobody, UID 65534, has it), a store path on NixOS.
@@ -184,7 +200,7 @@ def _sudo_use(rest):
 UTMP_FORMAT = '<h2xi32s4s32s256shhiii16s20x'
 
 
-def events_from_wtmp(path=WTMP, *, reference=None):
+def events_from_wtmp(path=WTMP, *, reference=None, gaps=None):
     """Logins recorded in wtmp (any login, without method or key).
 
     A record dated more than a day after `reference` (now) is left out, as a log line is: written while the clock
@@ -195,12 +211,17 @@ def events_from_wtmp(path=WTMP, *, reference=None):
     try:
         with open(path, 'rb') as stream:
             if stream.seekable():
-                stream.seek(max(0, stream.seek(0, os.SEEK_END) - keep))
+                end = stream.seek(0, os.SEEK_END)
+                stream.seek(max(0, end - keep))
                 data = stream.read(keep)
+                skipped = max(0, end - keep) // size
             else:
-                data = stream.read()[-keep:]
+                whole = stream.read()
+                data, skipped = whole[-keep:], max(0, len(whole) - keep) // size
     except OSError as exc:
         raise LoginError(f'{path} cannot be read: {exc.strerror}') from None
+    if skipped and gaps is not None:
+        gaps.append(f'{path}: only its last 200,000 records were read; {skipped} {WTMP_UNREAD}')
     out = []
     for offset in range(len(data) % size, len(data) - size + 1, size):
         kind, _pid, line, _, user, host, _, _, _, seconds, _, address = struct.unpack_from(UTMP_FORMAT, data, offset)
@@ -224,13 +245,33 @@ def events_from_wtmp(path=WTMP, *, reference=None):
     return out
 
 
-def read_events(logs=None):
-    """Events from the given logs ('-' is standard input), else the system auth log, else wtmp."""
+def _rotated_since(since):
+    """Gaps for rotated copies of the system auth log changed after `since`: the logins they hold past the last
+    check were rotated out before this one read the log."""
+    out = []
+    for log in LOGS:
+        if not os.path.exists(log):
+            continue
+        for rotated in (f'{log}.1', f'{log}.1.gz', f'{log}.0'):
+            try:
+                changed = datetime.fromtimestamp(os.stat(rotated).st_mtime, timezone.utc)
+            except OSError:
+                continue
+            if changed > since:
+                out.append(f'{rotated} changed after the last check ({_iso(since)}): logins it holds since then '
+                           'were not read; run megalodon logins check --log ' + rotated)
+        break
+    return out
+
+
+def read_events(logs=None, gaps=None):
+    """Events from the given logs ('-' is standard input), else the system auth log, else wtmp. What could not
+    be read is added to `gaps`."""
     if logs:
         out = []
         for log in logs:
             if os.path.basename(str(log)).startswith(('wtmp', 'btmp')):
-                out += events_from_wtmp(log)
+                out += events_from_wtmp(log, gaps=gaps)
             else:
                 out += events_from_lines(read_lines(str(log)))
         return sorted(out, key=lambda e: e['when'])
@@ -238,7 +279,7 @@ def read_events(logs=None):
         if os.path.exists(log):
             return sorted(events_from_lines(read_lines(log)), key=lambda e: e['when'])
     if os.path.exists(WTMP):
-        return sorted(events_from_wtmp(WTMP), key=lambda e: e['when'])
+        return sorted(events_from_wtmp(WTMP, gaps=gaps), key=lambda e: e['when'])
     raise LoginError('no auth log or wtmp found; pass --log, or pipe `journalctl -o short-iso` with --log -')
 
 
@@ -303,7 +344,14 @@ def _kept(entry):
     return (type(entry) is dict and all(_strings(entry.get(key)) for key in ('networks', 'methods', 'keys'))
             and type(entry.get('hours')) is list and len(entry['hours']) == 24
             and all(type(count) is int for count in entry['hours'])
-            and type(entry.get('logins')) is int and type(entry.get('remote', False)) is bool)
+            and type(entry.get('logins')) is int and type(entry.get('remote', False)) is bool
+            and _counts(entry.get('network_logins', {}))
+            and type(entry.get('network_counts_partial', False)) is bool)
+
+
+def _counts(value):
+    return (type(value) is dict and len(value) <= MAX_PER_USER
+            and all(type(k) is str and type(n) is int and n >= 1 for k, n in value.items()))
 
 
 def _empty():
@@ -324,7 +372,15 @@ def record(baseline, event):
         entry = users.setdefault(event['user'], dict(networks=[], methods=[], keys=[], hours=[0] * 24, logins=0,
                                                      remote=False))
         if event.get('source') and _scope(event['source']) != 'local':
-            _add(entry['networks'], _network(event['source']))
+            network = _network(event['source'])
+            if 'network_logins' not in entry and entry['networks']:
+                # Learned before counts were kept: the counts start now and miss the logins before, so they never
+                # stand for the whole history until the baseline is rebuilt.
+                entry['network_counts_partial'] = True
+            _add(entry['networks'], network)
+            counts = entry.setdefault('network_logins', {})
+            if network in counts or len(counts) < MAX_PER_USER:
+                counts[network] = counts.get(network, 0) + 1
             entry['remote'] = True
         _add(entry['methods'], event.get('method'))
         _add(entry['keys'], event.get('key'))
@@ -356,6 +412,12 @@ def _seen(events):
 
 def _cursor(events):
     return dict(schema=SCHEMA + '-cursor', last=_cursor_text(events[-1]['when']), seen=_seen(events))
+
+
+def move_cursor(report, cursor=DEFAULT_CURSOR):
+    """Take the logins of a `check(advance=False)` report as judged: the next check starts after them."""
+    if report['last'] is not None:
+        _write(cursor, dict(schema=SCHEMA + '-cursor', last=report['last'], seen=report['seen']))
 
 
 def _after(events, since, seen):
@@ -452,6 +514,51 @@ def _finding(rule, event, detail):
                           if v is not None})
 
 
+def _clock(moment):
+    """The time of day in hours, 0 <= h < 24, to the second."""
+    return moment.hour + moment.minute / 60 + moment.second / 3600
+
+
+def hour_support(hours, moment):
+    """How many logins' worth of the baseline lie around `moment`'s time of day, on the clock face.
+
+    Each count in `hours` is spread evenly over its hour, and each part is weighed by the von Mises kernel
+    exp(kappa * (cos(angle) - 1)): 1 at the same minute, a quarter an hour away, under 1/200 two hours away. An hour with
+    logins always gives its own minutes more than half a login's weight; an empty hour next to a busy one gives
+    its edge minutes most of the neighbour's.
+    """
+    at = _clock(moment)
+    total = 0.0
+    for hour, count in enumerate(hours):
+        if not count:
+            continue
+        weight = 0.0
+        for step in range(_HOUR_STEPS):
+            angle = 2 * math.pi * (hour + (step + 0.5) / _HOUR_STEPS - at) / 24
+            weight += math.exp(HOUR_KAPPA * (math.cos(angle) - 1))
+        total += count * weight / _HOUR_STEPS
+    return total
+
+
+def _nearest_hour(hours, moment):
+    """The counted clock hour nearest `moment` around the clock face, or None when none is counted."""
+    at = _clock(moment)
+    counted = [hour for hour, count in enumerate(hours) if count]
+    if not counted:
+        return None
+    return min(counted, key=lambda hour: (min((at - hour - 0.5) % 24, (hour + 0.5 - at) % 24), hour))
+
+
+def new_network_chance(entry):
+    """(Good-Turing chance of a never-used network, counted remote logins), or None while fewer than
+    ROAMING_MIN_LOGINS are counted or the counts miss logins learned before counts were kept."""
+    counts = entry.get('network_logins') or {}
+    logins = sum(counts.values())
+    if logins < ROAMING_MIN_LOGINS or entry.get('network_counts_partial') or any(network not in counts for network in entry['networks']):
+        return None
+    return sum(1 for n in counts.values() if n == 1) / logins, logins
+
+
 def judge(baseline, event):
     """Findings for one event against the baseline (the event is then learned, so it is reported once)."""
     found, user = [], event['user']
@@ -475,16 +582,28 @@ def judge(baseline, event):
         if remote and user == 'root' and not entry.get('remote'):
             found.append(_finding('LOGIN_ROOT_REMOTE', event, f'root logged in from {source}'))
         elif remote and _network(source) not in entry['networks']:
-            found.append(_finding('LOGIN_NEW_SOURCE', event, f'{user} logged in from {source}, a network it has '
-                                                             'never used'))
+            finding = _finding('LOGIN_NEW_SOURCE', event, f'{user} logged in from {source}, a network it has '
+                                                          'never used')
+            roaming = new_network_chance(entry)
+            if roaming is not None:
+                chance, logins = roaming
+                finding['evidence'].update(remote_logins=logins, new_network_chance=round(chance, 4))
+                if chance >= ROAMING_MASS and finding['severity'] == 'HIGH':
+                    finding['severity'] = 'MEDIUM'
+                    finding['detail'] += f'; it often logs in from new networks ({chance:.0%} of {logins} logins)'
+            found.append(finding)
         if event.get('key') and event['key'] not in entry['keys']:
             found.append(_finding('LOGIN_NEW_KEY', event, f'{user} logged in with a new SSH key {event["key"]}'))
         elif event.get('method') and entry['methods'] and event['method'] not in entry['methods']:
             found.append(_finding('LOGIN_NEW_METHOD', event, f'{user} logged in by {event["method"]}; it always used '
                                                              f'{", ".join(entry["methods"])}'))
-        if entry['logins'] >= MIN_LOGINS_FOR_HOURS and entry['hours'][event['when'].hour] == 0:
-            found.append(_finding('LOGIN_UNUSUAL_HOUR', event, f'{user} logged in at {event["when"]:%H}:00, an hour '
-                                                               'it never logs in'))
+        if (entry['logins'] >= MIN_LOGINS_FOR_HOURS and entry['hours'][event['when'].hour] == 0
+                and hour_support(entry['hours'], event['when']) < HOUR_SUPPORT):
+            nearest = _nearest_hour(entry['hours'], event['when'])
+            found.append(_finding('LOGIN_UNUSUAL_HOUR', event,
+                                  f'{user} logged in at {event["when"]:%H:%M}, an hour it never logs in'
+                                  + (f'; its nearest usual hour is {nearest:02d}:00-{nearest:02d}:59'
+                                     if nearest is not None else '')))
     elif event['kind'] == 'sudo':
         # A line whose folder or command holds a USER= field can be read as more than one user: each is weighed.
         targets = baseline['sudo'].get(user)
@@ -502,30 +621,39 @@ def judge(baseline, event):
     return found
 
 
-def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=False, after=None, seen=None):
+def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=False, after=None, seen=None,
+          advance=True):
     """Findings for events after the cursor (all with every=True); the cursor then moves to the last event.
 
     A caller that keeps its own cursor passes it as `after` and `seen` with no cursor file, and keeps the report's
-    `last` and `seen`.
+    `last` and `seen`. One that must first tell someone what was found passes advance=False, and moves the cursor with
+    `move_cursor` once it has.
     """
     baseline = _baseline(manifest, '; run megalodon logins learn')
-    events = read_events(logs)
+    gaps = []
+    events = read_events(logs, gaps)
     since = None
     if after is not None and not every:
         since, seen = _cursor_time(after), _marks(seen)
     elif cursor and not every and Path(cursor).expanduser().exists():
         kept = _read(cursor, SCHEMA + '-cursor', 'login cursor')
         since, seen = _cursor_time(kept.get('last')), _marks(kept.get('seen'))
+    if since is not None:
+        # Records past the last 200,000 of wtmp matter only when the oldest one read is newer than the last check.
+        if events and events[0]['when'] <= since:
+            gaps = [g for g in gaps if not g.endswith(WTMP_UNREAD)]
+        if not logs:
+            gaps += _rotated_since(since)
     fresh = _after(events, since, seen)
     findings = []
     for event in fresh:
         findings += judge(baseline, event)
         # Judged once: a second login from the same new network in this run is not reported again.
         record(baseline, event)
-    if events and cursor:
+    if events and cursor and advance:
         _write(cursor, _cursor(events))
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['when']))
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()), checked_at=_iso(_now()),
-                events=len(fresh), findings=findings, last=_cursor_text(events[-1]['when']) if events else after,
+                events=len(fresh), findings=findings, gaps=gaps, last=_cursor_text(events[-1]['when']) if events else after,
                 seen=_seen(events) if events else _marks(seen),
                 note='Logins you recognize can be added with `megalodon logins learn` over the same log.')

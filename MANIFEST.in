@@ -5,6 +5,8 @@ include NOTICE
 include Start-MEGALODON-Evaluation.cmd
 include Start-MEGALODON-Evaluation.command
 include Open-MEGALODON-Evaluation.command
+include Setup-MEGALODON-Mac.command
+include MEGALODON.command
 recursive-include LICENSES *.txt
 include Start-MEGALODON.sh
 include INSTALL.md
@@ -24,15 +26,21 @@ recursive-include .github/workflows *.yml
 recursive-include config *.toml *.json
 recursive-include contracts *
 recursive-include docs *.md
+include docs/plans/m06-isolated-vm-20261220.json
+include docs/plans/qwen-airlock-20261222.json
 recursive-include docs/benchmarks *.json
 recursive-include docs/audit *.json
 recursive-include docs/research *.json
 recursive-include examples *
 recursive-include megalodon/assets *.svg
 recursive-include megalodon/reference/psl-v1 *.dat *.json *.txt
+recursive-include megalodon/reference/artex-v1 *.json.gz
+recursive-include megalodon/reference/attack-v1 *.json *.json.bz2
 recursive-include megalodon/assets/address-map *.mjs *.css *.gz *.json *.txt
 recursive-include tests *.py *.cjs *.json *.tsv
 include tests/fixtures/public_suffix_test_psl.txt
+include tests/fixtures/nacre-02/nacre-02-replay.csv tests/fixtures/nacre-02/README.md
+recursive-include tests/fixtures/parser-fuzz *.bin
 recursive-include tools *.py
 include tools/run_python_compatibility.sh
 include scripts/install-local.sh

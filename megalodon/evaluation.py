@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 
 from .alert_workload import MAX_POPULATION, RATE_SCALE, UNITS, project_alert_workload
 from .detector_registry import registry_document
@@ -110,21 +111,63 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_argument("--source-tree", required=True, action=_Once)
     report.add_argument("--scenario", action=_Once)
 
+    shadow = groups.add_parser(
+        "shadow-impact", allow_abbrev=False,
+        help="Preview potential disruption on bundled synthetic cases only.",
+    )
+    shadow.add_argument("--source-commit", required=True, action=_Once)
+    shadow.add_argument("--source-tree", required=True, action=_Once)
+
     accuracy = groups.add_parser(
         "accuracy-receipt", allow_abbrev=False,
-        help="Labelled offline accuracy receipt per core rule; synthetic unless --corpus names one.",
+        help="Labelled offline accuracy receipt per rule; synthetic unless --corpus names one.",
     )
     accuracy.add_argument("--source-commit", required=True, action=_Once)
     accuracy.add_argument("--source-tree", required=True, action=_Once)
     accuracy.add_argument("--corpus", action=_Once,
                           help="A labelled corpus directory; the bundled synthetic corpus when omitted.")
+    accuracy.add_argument("--bundled", action=_Once, choices=("labelled-v1", "labelled-slow-v1"),
+                          help="Which bundled synthetic corpus to replay (default labelled-v1); not with --corpus.")
     accuracy.add_argument("--out", action=_Once,
                           help="Write the receipt into this existing directory under a new name.")
+
+    proposal = groups.add_parser(
+        "threshold-propose", allow_abbrev=False,
+        help="Propose one count rule's threshold from the tail of normal traffic; never changes a setting.",
+    )
+    proposal.add_argument("--rule", required=True, action=_Once,
+                          choices=("PORT_SCAN", "SLOW_SCAN", "DATA_EXFILTRATION"))
+    proposal.add_argument("--corpus", action=_Once, help="The labelled corpus to tune on (its negative cases).")
+    proposal.add_argument("--bundled", action=_Once, choices=("labelled-v1", "labelled-slow-v1"),
+                          help="A bundled synthetic corpus to tune on instead; not with --corpus.")
+    proposal.add_argument("--days-per-alert", type=lambda value: _bounded_decimal(value, 1, 3650), action=_Once,
+                          help="Target: at most one false alert per this many days of such traffic (default 30).")
+    proposal.add_argument("--held-out", action=_Once,
+                          help="A different labelled corpus: replay the current and proposed value on it.")
+    proposal.add_argument("--held-out-bundled", action=_Once, choices=("labelled-v1", "labelled-slow-v1"))
+    proposal.add_argument("--source-commit", action=_Once, help="Needed with a held-out corpus.")
+    proposal.add_argument("--source-tree", action=_Once, help="Needed with a held-out corpus.")
 
     groups.add_parser(
         "adversary-replay", allow_abbrev=False,
         help="Replay documented ARTEX scan and fuzz pacing through the default rules; synthetic, offline.",
     )
+
+    artex = groups.add_parser(
+        "artex-triage", allow_abbrev=False,
+        help="Map an ARTEX findings export (JSON or CSV) to cited defensive actions; offline, UNBOUND.",
+    )
+    artex.add_argument("export")
+    artex.add_argument("--view", choices=("report", "model-context", "prompt"),
+                       action=_Once)
+    artex_answer = groups.add_parser(
+        "artex-check-answer", allow_abbrev=False,
+        help=("Keep only the parts of a local model's answer whose citations exist for this export, and check "
+              "that it covers every urgent group, most urgent first. Exit 0 verified, 3 incomplete or "
+              "misordered, 1 rejected, 2 unreadable input."),
+    )
+    artex_answer.add_argument("export")
+    artex_answer.add_argument("answer")
 
     groups.add_parser("cadence-scope", allow_abbrev=False,
                       help="Compare synthetic execution and job evidence for five connection starts.")
@@ -172,14 +215,65 @@ def main(argv: list[str] | None = None) -> int:
             result = evaluate_layered(source_commit=args.source_commit, source_tree=args.source_tree,
                                       repeats=args.repeats if args.repeats is not None else 3,
                                       benchmark=args.benchmark)
+        elif args.group in {"artex-triage", "artex-check-answer"}:
+            from . import artex_findings as artex
+            try:
+                export = artex.read_export(args.export)
+                answer = artex.read_export(args.answer) if args.group == "artex-check-answer" else b""
+                # The export comes from tested targets. Once its bytes are in memory, a command-line run limits
+                # itself to reading its own installation, so a parser bug cannot open the user's files. A call
+                # from another program (argv given) is left alone: the limit could not be lifted afterwards.
+                confinement = None
+                if argv is None and os.environ.get("MEGALODON_READ_CONFINEMENT", "1") != "0":
+                    from .read_confinement import restrict
+                    confinement = restrict()
+                report = artex.triage(export)
+                if args.group == "artex-check-answer":
+                    if len(answer) > artex.MAX_ANSWER_BYTES:
+                        raise artex.ArtexInputError("ANSWER_TOO_LARGE")
+                    result = artex.check_answer(answer.decode("utf-8", "replace"),
+                                                artex.model_context(report))
+                    if confinement is not None:
+                        result = {**result, "process_confinement": confinement}
+                    print(json.dumps(result, sort_keys=True))
+                    return artex.ANSWER_EXIT_CODES[result["status"]]
+                elif args.view == "prompt":
+                    print(artex.model_prompt(artex.model_context(report)))
+                    return 0
+                else:
+                    result = artex.model_context(report) if args.view == "model-context" else report
+                    if confinement is not None:
+                        result = {**result, "process_confinement": confinement}
+            except artex.ArtexInputError as exc:
+                print(json.dumps(_failure(exc.code), sort_keys=True))
+                return 2
         elif args.group == "adversary-replay":
             from .adversary_replay import replay_all
             result = replay_all()
+        elif args.group == "shadow-impact":
+            from .accuracy_receipt import AccuracyReceiptError
+            from .shadow_impact import shadow_impact
+            try:
+                result = shadow_impact(source_commit=args.source_commit, source_tree=args.source_tree)
+            except AccuracyReceiptError as exc:
+                print(json.dumps(_failure(str(exc)), sort_keys=True))
+                return 2
+        elif args.group == "threshold-propose":
+            from .accuracy_receipt import AccuracyReceiptError
+            from .threshold_proposal import ThresholdProposalError, propose
+            try:
+                result = propose(args.rule, corpus=args.corpus, bundled=args.bundled,
+                                 days_per_alert=args.days_per_alert or 30, held_out=args.held_out,
+                                 held_out_bundled=args.held_out_bundled, source_commit=args.source_commit,
+                                 source_tree=args.source_tree)
+            except (AccuracyReceiptError, ThresholdProposalError) as exc:
+                print(json.dumps(_failure(str(exc)), sort_keys=True))
+                return 2
         elif args.group == "accuracy-receipt":
             from .accuracy_receipt import AccuracyReceiptError, build_receipt, write_receipt
             try:
                 result = build_receipt(source_commit=args.source_commit, source_tree=args.source_tree,
-                                       corpus=args.corpus)
+                                       corpus=args.corpus, bundled=args.bundled)
                 if args.out is not None:
                     result = {**result, "written_to": str(write_receipt(result, args.out))}
             except AccuracyReceiptError as exc:

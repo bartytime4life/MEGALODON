@@ -109,6 +109,87 @@ python tools/lab_capture_case.py runs/scan-1s run.pcap lab.json ~/lab-corpus \
   --labels-sha256 DIGEST_PRINTED_BY_PLAN --dropped 0 --drop-basis "tcpdump: 0 packets dropped by kernel"
 ```
 
+## Adopting a threshold
+
+**Status: proposals only; no tool adopts thresholds.** A sweep shows where
+a rule starts to fire. It must not also be the evidence that a new threshold
+is right, because a value tuned on a corpus always looks good on that corpus.
+The rules below follow the self-improvement contract in ARTEX's `RSI.md`
+(December 2026): live runs may propose, held-out runs adopt, and the owner
+decides.
+
+1. **Propose from one corpus, accept on another.** A proposed threshold names
+   the corpus it was tuned on and a separate held-out corpus with a different
+   archive digest. Its accuracy receipt comes from the held-out corpus only.
+2. **Live or lab traffic may propose, never adopt.** A real capture cannot be
+   replayed exactly. It can suggest a value; a frozen corpus decides.
+3. **The owner adopts.** Adoption is one recorded owner action that names the
+   rule, the old and new values, both corpus digests and the receipt. No tool
+   or model changes a detector setting on its own.
+4. **Some settings are never tuned this way.** These are the response engine's
+   `min_severity` and `require_corroboration` gates, the UNBOUND fence, the
+   documentation-range address check above and the cooldowns that stop
+   repeated actions.
+5. **Rollback is one step.** The previous value and its receipt are kept so
+   the change can be undone without a new sweep.
+
+### Proposing a value from normal traffic
+
+`megalodon-evaluate threshold-propose` is the "propose" step for three count
+rules: `PORT_SCAN`, `SLOW_SCAN` and `DATA_EXFILTRATION`. It reads the cases
+a corpus labels negative for the rule as normal traffic. It measures the
+rule's own count (distinct ports, or bytes sent) over the rule's own window,
+and takes the peak of each key in each window-long block as one sample.
+
+Above the 90th percentile of those samples, it fits a generalized Pareto
+tail by probability-weighted moments. This is the peaks-over-threshold method
+of extreme value theory. The proposal is the smallest setting whose expected
+false alerts stay under the target, one per 30 days of such traffic unless
+`--days-per-alert` says otherwise. When the target allows less than one alert
+in the whole corpus, the proposal never sits below the largest count the
+normal traffic reached. With fewer than 20 samples above the 90th percentile,
+nothing is proposed, and the report gives the largest count seen. That is the
+case for both bundled synthetic corpora, which hold a handful of edge cases,
+not weeks of normal traffic.
+
+```bash
+megalodon-evaluate threshold-propose --rule SLOW_SCAN --corpus ~/normal-traffic \
+  --held-out ~/held-out-corpus --source-commit COMMIT --source-tree TREE
+```
+
+Only rows the real detectors admit are sampled: future-dated and per-source
+reordered rows are refused there too, and a negative case with no admitted
+row is listed as excluded. One host is one key whatever its address
+spelling. A value above what the detector can count (for `PORT_SCAN`, the
+profile's `max_events_per_source_window`) is not proposed, and neither is
+anything when the target allows more alerts than the traffic has samples.
+
+With `--held-out`, the current and the proposed value are both replayed
+through the real detectors on the second corpus, with the tuning window.
+The report gives each value's matrix, receipt digest and coverage. Degraded
+cases and refused rows are listed, and the status becomes
+`replayed_with_exclusions`. If either replay lacks a matrix for the requested
+rule or has zero scored cases, `insufficient_evidence` takes precedence.
+`paired_comparison` then compares the two values case by case on the same
+held-out cases. It uses the exact McNemar test: a two-sided binomial test on
+the cases where exactly one value is wrong. It reports the counts, the
+p-value, the smallest p-value that many differing cases could ever give, and
+a plain reading. Fewer than 6 differing cases can never fall below 5%. Two
+separate error rates would ignore that both values saw the same cases.
+Inspect both arms for missing scores and exclusions. Replay status alone
+does not establish accuracy, dataset independence or adoption authority.
+Before replay the evaluator refuses a shared case digest, a shared declared
+source archive (even for different subsets), or a difference in the parsed
+detector or threat settings other than the two overridden fields. Each
+receipt must match the checked held-out manifest. Different dataset clocks
+are allowed. Missing archive information, rewritten records and correlated
+samples still require a separate provenance review.
+A held-out corpus whose manifest digest
+equals the tuning corpus's is refused (`HELD_OUT_IS_TUNING_CORPUS`). The
+report says `settings_changed: false`, and nothing writes a setting.
+For an optional offline review, use the [ABYSS ledger](abyss.md#evidence-ledger) with the
+`held_out.research_record` summary. Adoption stays rule 3 above: one recorded owner action.
+
 ## Limits and next steps
 
 * The corpus is synthetic metadata only; no capture loss or real background.

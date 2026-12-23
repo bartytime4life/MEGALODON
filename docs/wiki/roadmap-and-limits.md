@@ -1,6 +1,28 @@
 # Roadmap and Current Limits
 
-**December 14 decisions** · [14 issues across six open milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md#milestones-and-open-work). The Linux release candidate still needs a complete packet for one revision. The AI and lab decisions remain separate. Follow [#1253](https://github.com/bartytime4life/MEGALODON/issues/1253) for the packet and [#1254](https://github.com/bartytime4life/MEGALODON/issues/1254) for native desktop evaluation.
+**Operator guide priorities** · [Review current features and proposed changes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/operator-guide.md#what-you-can-use-today). The [training cases](field-exercises.md) identify gaps in retention, per-event explanations and rollback verification. Course completion cannot close those gates. The issue counts below are dated snapshots.
+
+## December 22 open work
+
+![Thirteen issues across M02 to M07. Four concern the isolated lab and two concern platform portability.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/c991adcec27ae1529e0cdd1d34fa73a87832aa7c/assets/docs/2026-12-22/open-work.svg)
+
+[All 13 next steps](https://github.com/bartytime4life/MEGALODON/blob/main/docs/field-review-2026-12-22.md#six-milestones) · [Issue data](https://github.com/bartytime4life/MEGALODON/blob/main/docs/field-review-2026-12-22.tsv) · [Live milestones](https://github.com/bartytime4life/MEGALODON/milestones)
+
+The [Windows updater candidate](https://github.com/bartytime4life/MEGALODON/issues/1701) still needs clean-machine results, a real upgrade and recovery after interruption. The [core receipts](https://github.com/bartytime4life/MEGALODON/issues/1254) need matching revisions across Apple Silicon, Intel and Windows. A successful rule refresh cannot settle either decision.
+
+## What would change the decision?
+
+**Stage 0 · UNBOUND · HOLD** · [December 22 review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-22-source)
+
+- **Detection quality** requires measured misses and false alarms on held-out examples. Keep synthetic results separate from native observations.
+- **AI assistance** needs cited answers, correct abstentions and a comparison with unaided review. A successful diagnostic answers only whether the diagnostic worked.
+- **Platform readiness** needs one reproducible Linux candidate and separate Mac and Windows evidence. A software checklist cannot establish sensor coverage.
+- **Guardian requests** need a real agent on a second computer in the lab, then a real incident with an owner present. So far there is a scripted rehearsal and a standard test client on one machine. NVIDIA NOCA has not been connected or tested with MEGALODON.
+- **Private handoff** remains a research question. Keep files local until a separate review establishes what may leave, who may receive it and how the operator consents.
+
+## Historical checkpoints
+
+**December 15 decisions** · [14 issues across six open milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md#milestones-and-open-work), unchanged since December 14. The Linux release candidate still needs a complete packet for one revision. The AI and lab decisions remain separate. Follow [#1253](https://github.com/bartytime4life/MEGALODON/issues/1253) for the packet and [#1254](https://github.com/bartytime4life/MEGALODON/issues/1254) for native desktop evaluation.
 
 **Offline review** · [Compare two local release inventories](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#offline-release-comparison) and open the JSON under **Reports → Release inventory**. A missing declaration count stays unknown. Installed software requires separate evidence.
 
@@ -10,7 +32,7 @@ The [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blo
 counts 36 named product outcomes and records the evidence needed for each.
 The December 2 weighted estimate below keeps its historical basis.
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [Findings walkthrough](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection) · [December 16 evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-16-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## Implemented source, separate acceptance
 

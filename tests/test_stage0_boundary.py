@@ -1660,7 +1660,7 @@ def test_support_snapshot_preserves_projection_and_refuses_queued_reviews(monkey
     monkeypatch.setattr(support_config, "load_directories", Mock(return_value={}))
     monkeypatch.setattr(support_config, "interfaces", Mock(return_value=[]))
     monkeypatch.setattr(support_config.recovery_readiness, "review", Mock(return_value={"state": "synthetic"}))
-    for name in ("capture", "background", "model_telemetry", "model_library", "startup_policy",
+    for name in ("capture", "zeek_session", "background", "model_telemetry", "model_library", "startup_policy",
                  "notifications", "suricata_rules", "host_security", "model_lifecycle", "model_test"):
         component = Mock()
         component.snapshot.return_value = {"state": "synthetic"}
@@ -1681,6 +1681,7 @@ def test_support_snapshot_preserves_projection_and_refuses_queued_reviews(monkey
         assert result["configured_collectors"] == ["nmap"]
         assert result["token"] == "synthetic-token"
         assert result["backup_evidence"] == {"state": "synthetic"}
+        assert result["zeek_session"] == {"state": "synthetic"}
         assert result["model"]["selection_state"] == "unbound"
         for name in ("persistence", "process_network", "host_tripwires"):
             assert result[name]["state"] == "pending"
@@ -2651,6 +2652,24 @@ def test_direct_provider_collector_and_report_entries_refuse(monkeypatch):
             lambda: offline_main([]),
         ):
             assert_denied(entry)
+
+
+def test_repeated_invalid_analyzer_rows_refuse_without_mutation(monkeypatch):
+    boundary.select_stage0()
+    packet = field_row() + "\textra"
+    flow = conn(unexpected=True)
+    alert = _minimal(event_type="flow")
+    original = deepcopy((flow, alert))
+    with no_effects(monkeypatch) as attempts:
+        for _ in range(2):
+            with pytest.raises(tshark.OfflineError, match=r"^AMBIGUOUS_FIELD_ROW$"):
+                tshark.parse_fields(packet)
+            with pytest.raises(zeek.OfflineError, match=r"^ZEEK_SCHEMA_MISMATCH$"):
+                zeek.parse_flow(flow)
+            with pytest.raises(suricata_eve.RawEveError, match=r"^SURICATA_RAW_EVE_V1:MIXED_EVENT_TYPE$"):
+                suricata_eve._normalize_raw(alert, source_identity={}, source_record_index=1)
+    assert not attempts
+    assert (flow, alert) == original
 
 
 def test_pure_packet_and_flow_normalizers_remain_available(monkeypatch, record_property):

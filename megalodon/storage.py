@@ -1941,7 +1941,13 @@ class Store:
             return
         try:
             if self._directory_descriptor is None:
-                self.path.unlink()
+                # Windows refuses to delete a file this process still holds open, so close it first and delete
+                # only what still has its identity.
+                created = os.fstat(self._database_descriptor)
+                os.close(self._database_descriptor)
+                self._database_descriptor = None
+                if os.path.samestat(self.path.stat(follow_symlinks=False), created):
+                    self.path.unlink()
             else:
                 os.unlink(self.path.name, dir_fd=self._directory_descriptor)
         except OSError:
@@ -2674,6 +2680,46 @@ class Store:
                 }
             )
         return result
+
+    # Newest start per (source, destination, port): a SYN without ACK, or a flagless flow record.
+    _LATERAL_HISTORY_QUERY = (
+        "SELECT src_ip, dst_ip, dst_port, MAX(observed_at) AS last_start, COUNT(*) AS starts FROM events "
+        "WHERE observed_at >= ? AND protocol = 'TCP' AND dst_port IN ({ports}) "
+        "AND ((tcp_flags LIKE '%SYN%' AND tcp_flags NOT LIKE '%ACK%') OR tcp_flags IN ('[]', '')) "
+        "GROUP BY src_ip, dst_ip, dst_port ORDER BY last_start DESC LIMIT ?"
+    )
+
+    def lateral_history(
+        self, ports: tuple[int, ...], since: datetime, limit: int
+    ) -> tuple[datetime | None, list[tuple[str, str, int, datetime, int]]]:
+        """The oldest event at or after `since`, and the newest admin-port start and start count per pair since then.
+
+        Read by the service at start, so LATERAL_NEW_EDGE keeps the pairs it learned across restarts."""
+        if not isinstance(since, datetime) or since.tzinfo is None:
+            raise ValueError("lateral history needs a timezone-aware start")
+        safe_ports = tuple(int(port) for port in ports if 1 <= int(port) <= 65535)
+        if not safe_ports or limit < 1:
+            return None, []
+        start = since.astimezone(timezone.utc).isoformat()
+        query = self._LATERAL_HISTORY_QUERY.format(ports=",".join("?" * len(safe_ports)))
+        with self._lock:
+            first = self.connection.execute(
+                "SELECT MIN(observed_at) FROM events WHERE observed_at >= ?", (start,)
+            ).fetchone()[0]
+            if first is None:
+                return None, []
+            rows = self.connection.execute(query, (start, *safe_ports, int(limit))).fetchall()
+        edges = []
+        for row in rows:
+            try:
+                edges.append((row[0], row[1], int(row[2]), datetime.fromisoformat(row[3]), int(row[4])))
+            except (TypeError, ValueError):
+                continue
+        try:
+            earliest = datetime.fromisoformat(first)
+        except (TypeError, ValueError):
+            return None, []
+        return earliest, edges
 
     @staticmethod
     def _retention_cutoff(before: datetime) -> str:

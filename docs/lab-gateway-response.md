@@ -73,6 +73,12 @@ The proposed lab still requires separate isolation evidence and authorization.
 
 ## Proposed isolated VM topology
 
+The versioned [VM review packet](lab-vm-review-plan.md) brings the proposed
+component inventory, two-link topology, limits and missing decisions together.
+It records changed local QEMU bytes and the retained image/corpus pins, with
+support and provenance gaps explicit. It is an incomplete paper proposal;
+no execution or predecessor acceptance follows from its presence.
+
 Use three disposable guests: a traffic-source VM, a gateway/sensor VM, and a
 traffic-destination VM. Put source↔gateway and gateway↔destination on separate
 isolated virtual switches. Give the gateway exactly those two experiment
@@ -93,6 +99,13 @@ IPv6, DNS and physical-uplink isolation. No host network commands are prescribed
 or executed by this change.
 
 ## Finite acceptance sequence
+
+The [component withdrawal paper exercise](../contracts/lab-component-review/v1/README.md)
+compares two bounded, fictional dependency plans and prior mock-record bindings.
+It makes same-name digest changes, withdrawn support and unknown evidence
+visible for discussion. It follows no reference and grants no action or record
+reuse authority. This prepares the written component review; it cannot satisfy
+predecessor, native isolation, authenticated operator or owner acceptance gates.
 
 The [finite offline traffic corpus](../contracts/lab-traffic/v1/README.md)
 prepares a header-only TCP control, controlled SYN fanout and known omission/

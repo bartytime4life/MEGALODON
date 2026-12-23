@@ -40,6 +40,10 @@ class Composition(HTMLParser):
 def test_guidance_precedes_tools_and_uses_existing_read_only_routes():
     page = Composition()
     page.feed(INDEX_HTML)
+    assert page.nodes['capture-settings'][0] == 'a'
+    assert page.nodes['capture-settings'][1]['href'] == '#support-capture-title'
+    assert 'support-capture-title' in page.nodes
+    assert 'aria-live' not in page.nodes['capture-status'][1]
     assert list(page.nodes).index('ops-guide') < list(page.nodes).index('support-apps-title')
     assert list(page.nodes).index('ops-guide') < list(page.nodes).index('ops-download')
     for key in ('ops-guide', 'ops-guide-next', 'ops-guide-refresh'):
@@ -53,7 +57,10 @@ def test_guidance_precedes_tools_and_uses_existing_read_only_routes():
     assert any(tag == 'details' and parent.get('id') == 'operations-history' for tag, parent in parents)
     assert 'Sensor observations' in INDEX_HTML
     assert page.nodes['ops-sensor-coverage'][0] == 'details'
-    for field in ('suricata_flows', 'suricata_alerts', 'zeek_flows', 'zeek_samples', 'status', 'limits', 'alerts', 'mode'):
+    for source in ('suricata_flows', 'suricata_alerts', 'zeek_flows', 'zeek_samples'):
+        assert page.nodes[f'ops-sensor-state-{source}'][0] == 'span'
+        assert page.nodes[f'ops-sensor-{source}'][0] == 'dd'
+    for field in ('status', 'limits', 'alerts', 'mode', 'reason'):
         assert f'ops-sensor-{field}' in page.nodes
     assert 'AI is optional.' in INDEX_HTML
     assert 'aria-live' not in page.nodes['ops-guide'][1], 'routine guidance polling must not announce repeatedly'
@@ -172,8 +179,8 @@ for (const id of workspaceIds) {
 const scrollport = mock('workspace-content');
 const details = mock('timeline-layout', byId('workspace-live'), 'DETAILS');
 mock('ops-pulse-title', byId('workspace-live')).parentElement = details;
-const history = mock('operations-history', byId('workspace-live'), 'DETAILS');
-mock('room-packet-title', byId('workspace-live'), 'H3').parentElement = history;
+const history = mock('operations-history', byId('workspace-analysis'), 'DETAILS');
+mock('room-packet-title', byId('workspace-analysis'), 'H3').parentElement = history;
 mock('ai-control-title', byId('workspace-analysis')).parentElement = mock('ai-control', byId('workspace-analysis'), 'DETAILS');
 function clickLink(hash) {
   const link = {getAttribute: () => hash, hasAttribute: () => false};
@@ -210,7 +217,8 @@ assert.equal(focused, 'room-packet-title');
 window.location.hash = '#room-packet-title';
 events.hashchange();
 assert.equal(scrolled, 'room-packet-title');
-assert.equal(refreshed, 2, 'opening saved packets keeps the current workspace active');
+assert.equal(workspaceNavigation.active, 'analysis');
+assert.equal(refreshed, 3, 'opening saved packets activates Evidence only once');
 assert.equal(workspaceFromHash('#unknown'), null);
 assert.equal(workspaceFromHash('#setup-app-zeek'), 'setup');
 '''

@@ -1,5 +1,7 @@
 # Install or run MEGALODON on a local Linux PC
 
+**Already have a launcher?** [Identify the copy](updating.md) before running setup. A terminal in a checkout can use a different Python from your desktop. Record the interpreter shown by the running HUD. If Help lists `install`, supply it to the manager as instructed. A bare `install` runs the system file utility.
+
 [First launch](gui-quick-start.md) · [Add one optional app](software-downloads.md#choose-a-setup-route) · [Identify the copy to update](updating.md#first-identify-your-linux-installation-no-changes) · [Keep your evidence on removal](../UNINSTALL.md)
 
 Use this guide with an existing, reviewed MEGALODON checkout. The core HUD needs
@@ -220,7 +222,7 @@ installing.
 | --- | --- |
 | Private application releases and data | `~/.local/share/megalodon/` |
 | Settings | `~/.config/megalodon/settings.toml` |
-| Stable launchers | `~/.local/bin/megalodon-hud` and `megalodon-manage` |
+| Stable launchers | `~/.local/bin/megalodon-hud`, `megalodon-manage` and the `megalodon` terminal command |
 | Application-menu entry | `~/.local/share/applications/megalodon.desktop` |
 
 Absolute `XDG_DATA_HOME` and `XDG_CONFIG_HOME` values are honored. Relative
@@ -230,13 +232,11 @@ untracked files occupying managed artifact names are refused.
 
 ### Check, repair, upgrade, or remove the installation
 
-On installed Linux revisions that include the desktop maintenance actions,
-right-click the **MEGALODON** application icon and choose **Update** or
-**Uninstall**. Desktop launchers that support application actions open a
-separate terminal running the existing private manager. The HUD itself does
-not execute maintenance commands or register a browser-to-command handler.
-If your desktop does not display those actions, use the equivalent command
-for the action you intend to take. **Update:**
+In the managed Ubuntu HUD, choose **Setup → Overview → Update center → Update MEGALODON**. GNOME Terminal opens the app-only prompt. Type **1** to check GitHub, review the displayed revision and type **Y** to install. If CI is pending, wait for it to pass and start the prompt again. [Open Ubuntu assistant](updating.md#ubuntu-update-center) offers separate package maintenance.
+
+The Linux application menu also offers **Update** and **Uninstall** when you right-click **MEGALODON**. If the button or menu is unavailable, use the matching terminal command.
+
+**Update the app**
 
 ```bash
 "$HOME/.local/bin/megalodon-manage" maintenance update

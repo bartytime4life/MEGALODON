@@ -31,6 +31,36 @@ SOURCES = {
                 license='CC0-1.0', limit=16*1024**2),
 }
 MAX_ENTRIES = 40000
+# Incident atlas lists (megalodon/incident_atlas.py). Same worker, same refusals.
+RANSOMWARE_URL = 'https://api.ransomware.live/v2/recentvictims'
+EUREPOC_URL = 'https://zenodo.org/records/14965395/files/eurepoc_global_dataset_1_3.csv?download=1'
+# FIRST's daily EPSS scores (megalodon/epss.py), fetched only by `megalodon epss update`.
+EPSS_URL = 'https://epss.empiricalsecurity.com/epss_scores-current.csv.gz'
+# FIRST serves the current file as a redirect to the dated daily file on the same host.
+EPSS_DAILY = re.compile(r'https://epss\.empiricalsecurity\.com/epss_scores-20[0-9]{2}-[01][0-9]-[0-3][0-9]\.csv\.gz')
+# Canonical's Ubuntu security data as OSV (megalodon/ubuntu_notices.py), fetched only by `megalodon vulns notices
+# update`. One archive of about 70 MB, so it has a size and a time limit of its own.
+NOTICES_URL = 'https://security-metadata.canonical.com/osv/osv-all.tar.xz'
+NOTICES_LIMIT = 256*1024**2
+KEV_CVE_ID = re.compile(r'CVE-[0-9]{4}-[0-9]{4,8}')
+# Publisher headline feeds (megalodon/news.py), fetched only by an owner's news check or schedule.
+# NCSC UK: Open Government Licence v3.0 (ncsc.gov.uk/section/about-this-website/terms-and-conditions).
+# CERT-EU: CC BY 4.0 under Commission Decision 2011/833/EU (cert.europa.eu/legal-notice).
+HEADLINE_FEEDS = {
+    'ncsc': 'https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml',
+    'certeu': 'https://cert.europa.eu/publications/security-advisories-rss',
+}
+# MISP warninglists (megalodon/warninglists.py, CC0 1.0), fetched only by `megalodon feeds warninglists --update`
+# and refreshed by `feeds refresh` once a kept copy is a week old. A closed set of list names.
+WARNINGLIST_URL = RAW + 'MISP/misp-warninglists/main/lists/{}/list.json'
+WARNINGLIST_NAMES = ('akamai', 'amazon-aws', 'cisco_top1000', 'cisco_top10k', 'cloudflare', 'fastly', 'google',
+                     'microsoft-azure', 'multicast', 'public-dns-hostname', 'public-dns-v4', 'public-dns-v6',
+                     'rfc1918', 'rfc3849', 'rfc5735', 'rfc6598', 'rfc6761', 'second-level-tlds', 'tranco10k',
+                     'url-shortener')
+# CVE Program records (megalodon/cve_records.py), one record per CVE ID, and the rolling 30-day change log.
+CVE_RECORD = re.compile(re.escape(RAW) + r'CVEProject/cvelistV5/main/cves/((?:199|20[0-9])[0-9])/([0-9]{1,5})xxx/'
+                        r'CVE-\1-([0-9]{4,8})\.json')
+CVE_DELTA_URL = RAW + 'CVEProject/cvelistV5/main/cves/deltaLog.json'
 LICENSE_URLS = {
     'attack': RAW+'mitre-attack/attack-stix-data/master/LICENSE.txt',
     'atlas': RAW+'mitre-atlas/atlas-data/main/LICENSE',
@@ -72,13 +102,38 @@ def text_value(value):
 
 def approved_url(url):
     fixed = {s['url'] for k, s in SOURCES.items() if k != 'owasp'}
-    return (url in fixed or url in LICENSE_URLS.values() or url in {OWASP + f + '.md' for f in OWASP_FILES}
-            or re.fullmatch(re.escape(ATLAS)+r'ATLAS-20[0-9]{2}\.(?:0[1-9]|1[0-2])\.yaml', url) is not None)
+    return (url in fixed or url in LICENSE_URLS.values() or url in (RANSOMWARE_URL, EUREPOC_URL, EPSS_URL, NOTICES_URL) or url in {OWASP + f + '.md' for f in OWASP_FILES}
+            or re.fullmatch(re.escape(ATLAS)+r'ATLAS-20[0-9]{2}\.(?:0[1-9]|1[0-2])\.yaml', url) is not None
+            or EPSS_DAILY.fullmatch(url) is not None
+            or url in {WARNINGLIST_URL.format(n) for n in WARNINGLIST_NAMES} or url == CVE_DELTA_URL
+            or url in HEADLINE_FEEDS.values()
+            or _cve_record_url(url))
+
+
+def _bounds(url):
+    """(most bytes, most seconds) for one download."""
+    return (NOTICES_LIMIT, 1200) if url == NOTICES_URL else (80*1024**2, 90)
+
+
+def _cve_record_url(url):
+    match = CVE_RECORD.fullmatch(url)
+    return match is not None and int(match.group(3)) // 1000 == int(match.group(2)) and \
+        match.group(2) == str(int(match.group(2)))
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
+
+
+class EpssRedirect(urllib.request.HTTPRedirectHandler):
+    """One hop, and only from FIRST's current-scores address to a dated daily file on the same host."""
+    max_redirections = 1
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if req.full_url != EPSS_URL or not EPSS_DAILY.fullmatch(newurl):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _fetch(url, limit, etag=None, *, stop=None):
@@ -88,7 +143,8 @@ def _fetch(url, limit, etag=None, *, stop=None):
     headers = {'User-Agent': 'MEGALODON-public-reference/1', 'Accept-Encoding': 'identity'}
     if isinstance(etag, str) and len(etag) <= 256 and etag.isprintable():
         headers['If-None-Match'] = etag
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
+                                         EpssRedirect() if url == EPSS_URL else NoRedirect())
     try:
         response = opener.open(urllib.request.Request(url, headers=headers), timeout=15)
     except urllib.error.HTTPError as exc:
@@ -103,7 +159,7 @@ def _fetch(url, limit, etag=None, *, stop=None):
             raise ValueError('Public source exceeds its size limit')
         chunks, count, started = [], 0, time.monotonic()
         while True:
-            if (stop and stop.is_set()) or time.monotonic()-started > 90:
+            if (stop and stop.is_set()) or time.monotonic()-started > _bounds(url)[1]:
                 raise ValueError('Knowledge download cancelled or timed out')
             block = response.read1(min(65536, limit-count+1))
             if not block:
@@ -118,7 +174,7 @@ def _fetch(url, limit, etag=None, *, stop=None):
 
 def fetch(url, limit, etag=None, *, stop=None):
     """A disposable fixed worker gives connect, headers and body a hard deadline."""
-    if not approved_url(url) or type(limit) is not int or not 1<=limit<=80*1024**2:
+    if not approved_url(url) or type(limit) is not int or not 1<=limit<=_bounds(url)[0]:
         raise ValueError('Unapproved knowledge request')
     if stop and stop.is_set():raise ValueError('Download cancelled')
     # Isolated mode: no working directory, user site or PYTHON* variables on the
@@ -126,7 +182,7 @@ def fetch(url, limit, etag=None, *, stop=None):
     # checkouts and installed environments both load the same reviewed code.
     process=subprocess.Popen([sys.executable,'-I','-c',WORKER,str(Path(__file__).resolve().parents[1]),url,str(limit),etag or ''],
                              cwd='/',stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,stdin=subprocess.DEVNULL)
-    deadline=time.monotonic()+90
+    deadline=time.monotonic()+_bounds(url)[1]
     try:
         while True:
             if (stop and stop.is_set()) or time.monotonic()>=deadline:
@@ -265,7 +321,7 @@ def parse(source, raw):
             edition = value['catalogVersion']
             result = []
             for r in rows:
-                if not re.fullmatch(r'CVE-[0-9]{4}-[0-9]{4,8}', r['cveID']):
+                if not KEV_CVE_ID.fullmatch(r['cveID']):
                     raise ValueError('Invalid CVE identity')
                 body = (f"{r['vendorProject']} / {r['product']}. {r['shortDescription']}\n"
                         f"Required action: {r['requiredAction']}\nAdded: {r['dateAdded']}. "

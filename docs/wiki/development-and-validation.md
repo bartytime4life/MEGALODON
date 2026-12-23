@@ -1,12 +1,20 @@
 # Development and Validation
 
+**Reproducing a report?** Start with [the workstation visit template](field-exercises.md#record-a-workstation-visit). Separate an installed module running a fixture, a human viewing a screen and an observed host event. Keep a failed attempt beside its retest.
+
+**Windows test plan** · Record Demo, simulated button behavior, real feed validation and application replacement as four separate results. [#1701](https://github.com/bartytime4life/MEGALODON/issues/1701) includes interruption and restart checks. Record the running and replacement revisions and redact shortcut paths.
+
+**Before publishing a result** · Match the [source revision](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#which-build-am-i-reading), tree and package digest to the claim. Link the run, identify the OS and distinguish fixtures from a native desktop. Keep cancellations, skips and missing operator approval visible in the [evidence index](evidence-index.md).
+
 **Before handing off a change**, check which branch actually contains it. [#1410](https://github.com/bartytime4life/MEGALODON/pull/1410) landed on a secondary branch. [#1485](https://github.com/bartytime4life/MEGALODON/pull/1485) recovered the controls on main. Use the [recorded source checks](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md#verification-at-the-source-cutoff) only for the revision they tested.
+
+**Testing a change with a coding assistant?** Codex and Claude Code share one [testing guide](https://github.com/bartytime4life/MEGALODON/blob/main/AGENTS.md): record the revision, write the expected result first, use offline fixtures, and stop at the review boundary.
 
 **Review an upstream change** · [Identify the component and its scope](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#component-review). Record the upstream revision, applicable notice, support evidence and the configuration tested. Preserve a prior record if the subject changes.
 
 **Changing Setup?** Compare the [app routes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route) with the [recipe registry](https://github.com/bartytime4life/MEGALODON/blob/main/megalodon/tool_installer.py). Exercise search, disabled controls and keyboard focus before testing any host operation.
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [Findings walkthrough](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection) · [December 16 evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-16-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > [Documentation field guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/README.md) · [Complete catalog](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-map.md). Preserve historical pins and counts; update maintained guides when behavior changes.
 

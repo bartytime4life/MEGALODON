@@ -1,0 +1,228 @@
+# Windows monitoring candidate
+
+**Before setup** · [Check the existing Start shortcuts](../docs/windows-field-guide.md#check-both-shortcuts). For an eligible installation use [the packaged updater](../docs/windows-field-guide.md#packaged-desktop-updater). Keep the application and feed outcomes separate. For a first sample without protected components choose [desktop Demo](../docs/windows-field-guide.md#desktop-only-setup).
+
+**Reading an alert?** [Interpret the counters](../docs/operator-guide.md#why-can-there-be-alerts-and-zero-blocks) before treating an observation as a login or a rule as proof of prevention.
+
+This source candidate adds a native Windows 11 x64 desktop monitor and optional
+background protection. Linux remains the reference platform. The existing
+synthetic Windows core evaluation and release acceptance gates remain available.
+This candidate requires independent review and fresh workstation lifecycle
+acceptance before release.
+
+## Double-click setup
+
+Open the MEGALODON folder and double-click **Setup-MEGALODON-Windows.cmd**. Press
+**1** for the app with protection or **2** for the app alone. It runs the same
+installer as the command below. If Windows says a script is not digitally
+signed, right-click the downloaded ZIP, choose Properties, tick Unblock and
+extract it again.
+
+## One installation command
+
+From a complete reviewed checkout or extracted GitHub source archive, open
+ordinary 64-bit Windows PowerShell in the repository root and run:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\Install-MEGALODON.ps1 -EnableProtection
+```
+
+The installer uses the signed, hash-pinned standalone CPython 3.14.11 x64
+installer from Python.org for the native monitor. It installs a private
+runtime without requiring WinGet or changing the existing Python 3.13 core
+evaluation. It creates a private environment, installs the current checked-out MEGALODON core,
+checks the dependencies and sample monitor, and creates Start menu shortcuts.
+No Git installation is needed when using an extracted source archive.
+RemoteSigned applies to the reviewed local installer processes only. Windows
+policy and signature requirements still govern scripts obtained from the Internet.
+
+**EnableProtection** explicitly requests the signed, hash-pinned Suricata 8.0.9
+and Npcap 1.90 installers, a boot monitoring task, daily ET Open updates,
+limited outbound firewall containment and Microsoft's cloud reputation Network
+Protection in Block mode. Windows requests administrative consent. Npcap
+requires its own interactive license acceptance and administrator-only
+WinPcap-compatible setup. Leave raw Wi-Fi monitoring disabled. A compatible
+existing driver and engine are reused. A different engine hash, disabled
+firewall profile or unavailable Defender prerequisites stops protection setup.
+Different security products retain their existing configuration.
+
+The reviewed installer bytes, engine version and hashes are in the setup
+scripts. If upstream releases change, review and update these pins. The engine
+must pass its rule validation before background protection starts. Run the
+command without the EnableProtection switch for the desktop and synthetic
+evaluation alone.
+
+Publisher documentation includes the [Suricata download page](https://suricata.io/download/),
+the [Npcap installation and licensing guide](https://npcap.com/guide/npcap-users-guide.html)
+and the [Microsoft Network Protection prerequisites](https://learn.microsoft.com/en-us/defender-endpoint/enable-network-protection).
+
+## Using the monitor
+
+Start **MEGALODON** from the Start menu. Choose **Live** or **Demo** in the
+desktop window. Live shows Windows TCP/UDP endpoint snapshots, application
+names/PIDs, listening ports, per-adapter receive/send rates, and local listener
+review signals. Pause freezes window-local readings. Demo uses synthetic
+MEGALODON events and detectors. An optional locally saved history stores only
+aggregate endpoint counts.
+
+The window uses the Linux dashboard's styles and globe. It opens in Microsoft
+Edge without tabs or an address bar, with its own profile, and falls back to
+Chrome or the default browser. The app stops a few seconds after the last
+window closes. Background protection keeps running.
+
+| Room | What it shows |
+| --- | --- |
+| HUD | Connections by app or approximate place, adapter speed, counts, CPU, memory and firewall state |
+| Findings | Boot alert groups, inspection alerts, Defender blocks, firewall rules and session changes, each explained |
+| Sensors | When each source last reported, rule updates, packet inspection and the full protection log |
+| Setup | Protection and update state, companion apps, Windows tools, map locations and saved counts |
+| Reports | A copy of the current session to print or save |
+| Evidence | Connections, Listeners, UDP and History tables with filter, sort, details and CSV |
+| INTEL | Offline port, protocol and address lookup, and the remote addresses in use |
+| Help | Common tasks and what differs from Linux |
+
+Press **Ctrl+F** to filter Evidence and **Esc** to clear the filter.
+
+The page is served on 127.0.0.1 at a random port. Every request needs a key made
+for that launch, the exact host name and, for buttons, the page's own origin.
+Buttons can only name an item in a fixed list. They cannot pass a path or command.
+
+**Map locations** are off until you turn them on. That downloads the free DB-IP
+City Lite file from `download.db-ip.com` and asks `api64.ipify.org` for this
+PC's public address. Addresses your apps use are looked up locally and never
+sent. Turning it off deletes the file. Places are approximate.
+
+**Classic window.** Run the installed `pythonw.exe -I -B -m megalodon_windows --classic`
+for the earlier window. It also opens if no browser window appears.
+
+### Review recurring boot alerts
+
+In **Live → Findings**, an item marked **×N** groups the same signature ID
+among the latest 20 boot alerts. The time is the newest retained match.
+Select it to see the group. Read the chart
+from oldest to newest. Each bar counts matches in one tenth of the displayed
+span. Matches within one recorded second share one bar. Scroll for individual
+local times, UTC offsets and severities. A full window can omit earlier matches.
+The average gap measures time between alert records, not network attempts.
+
+For [SID 2001219](https://forum.suricata.io/t/question-about-ssh-scan-rule/2981),
+the detail view also shows whether the latest local TCP snapshot includes a
+port 22 listener. Missing TCP data leaves the result incomplete unless a listener
+was observed. The sample cannot establish who sent the traffic, earlier exposure,
+a successful login or why a firewall rule was applied. Compare the separate rule
+rows for recorded actions. Grouping adds no storage, probes or enforcement.
+
+### Optional inspection
+
+Choose **Inspect packets** to start a separate explicit,
+non-promiscuous inspection of the selected adapter. Inspection can examine
+visible packet and protocol data. TLS and other encrypted contents remain
+encrypted, short connections may be missed, and a snapshot does not establish
+connection initiation or Internet direction.
+
+The background monitor runs independently of the desktop window, including
+before sign-in. It selects an active physical adapter and uses administrator-
+only Npcap access. It writes bounded alert metadata and packet-count statistics
+in an administrator-owned Program Files directory. Packet bodies, raw PCAPs,
+DNS/HTTP logs, credential collection, file extraction, and remote telemetry
+upload are excluded.
+
+## Update rules now
+
+**Two independent results** · [Eligible Git installations](../docs/windows-field-guide.md#packaged-desktop-updater) also check the desktop against GitHub main. Review the proposed commit before accepting. This stages a private desktop as your ordinary account. Reopen from Start after success. Archive installations retain manual desktop setup. Protection components and daily rule scheduling stay separate. [#1701](https://github.com/bartytime4life/MEGALODON/issues/1701) tracks remaining lifecycle checks.
+
+In **Live → Sensors** or **Setup**, select **Update now** and approve the Windows
+administrator prompt. This requires an installation with **EnableProtection**.
+Each click checks Emerging Threats Open for Suricata rules and destination
+indicators, even after a successful check earlier that day. The daily task
+stays enabled. Only one refresh can run at a time.
+
+The button shows **Updating…** during the check. On success, the window shows
+the local check time and counts. **Already current** means the downloaded
+rules and indicators matched the installed set and passed validation again.
+**Published** shows when the publisher released the archive. A failed
+download or validation leaves the previous snapshot in place. You can retry
+immediately.
+
+The boot monitor picks up validated changes automatically. If a separate
+**Inspect packets** session is running, stop and restart that session to
+load changed rules.
+
+## Automatic containment and updates
+
+The boot monitor uses validated Emerging Threats Open alert rules. The
+firewall action is eligible only for an exact public IPv4 command-and-control
+destination from a single-address botcc signature, matching revision and a
+fresh alert, corroborated by a matching established local TCP socket. Local,
+private, reserved, gateway and DNS addresses are excluded. Other alerts remain
+review observations. The firewall rules scope outbound TCP by local address,
+remote address and remote port, with a maximum of eight active temporary
+rules. A separate task clears expired MEGALODON rules every minute, including
+at boot. Each rule lasts ten minutes. An applied rule is distinct from a
+recorded packet drop or a confirmed Defender block.
+
+The update task checks the fixed HTTPS ET Open endpoint at 3:00 a.m. local time
+and at startup if that calendar day has not been checked successfully. It
+retries three times, at 30-minute intervals, after failed attempts. The
+updater bounds archive and decompression size, reads only the configured
+alert categories, excludes unsupported or side-effectful rule keywords,
+validates changed generations with Suricata and publishes a protected
+hash-checked rules and indicator manifest. The monitor reloads changed
+generations after validation and retains the last good snapshot on failure.
+The 7-day freshness guard pauses new automatic containment when the feed is
+stale. Inspection and independent Defender protection remain available.
+
+If the Windows clock moves backwards beyond the timestamp tolerance, the
+monitor pauses containment from a future-dated snapshot. The next refresh
+fetches and validates the publisher's rules again, even on the same calendar
+day, and preserves the last published timestamp as a minimum. If the publisher
+timestamp itself is ahead of the clock, the refresh waits for a correct clock.
+Monitoring maintenance uses elapsed time, and temporary rules dated more than
+ten minutes into the future are cleared.
+
+## Stopping background protection
+
+From administrator PowerShell in the repository root:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\Stop-Protection.ps1
+```
+
+This disables only the three MEGALODON tasks and removes the product's own
+temporary firewall rules. Windows Defender policy and the Npcap driver are
+managed independently. Rerun the reviewed setup with EnableProtection to
+resume background monitoring. The installer preserves earlier core
+environments and data while preparing a fresh candidate installation.
+
+## Validation and limitations
+
+The native monitor source tests are designed to run with CPython 3.14 on Windows using the
+project's installed test environment:
+
+```powershell
+python -I -B .\windows\tests\test_monitor.py
+python -I -B .\windows\tests\test_inspection.py
+python -I -B .\windows\tests\test_window.py
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\tests\Test-BootPolicy.ps1
+```
+
+The desktop-only staging test creates two temporary Python environments.
+It opens the Demo entry point with a substitute window, checks 149 synthetic
+events and six findings, then tries a second environment missing the monitor
+package. The first copy must still open in Demo mode with identical counts.
+This simulates an incomplete copy. It does not run the PowerShell installer,
+switch a Start menu shortcut or establish automatic rollback.
+
+For a separate Windows 11 x64 acceptance run, record the reviewed revision,
+OS build, runtime and shortcut target on a disposable standard account.
+Use desktop-only setup without `-EnableProtection`. Verify Demo on relaunch
+and compare tasks and protection settings before and after. Keep interrupted
+upgrade, rollback and uninstall results separate from synthetic test results.
+
+The default tests use synthetic observations. The inspection suite's
+installed-engine fixture checks are separately selected with --installed.
+Native and live flags require a separately authorized prepared host.
+Results on the earlier local Windows prototype do not qualify this
+repository candidate or its fresh-install lifecycle. The project remains
+on release hold pending independent review and native installation, update,
+rollback and uninstall evidence.

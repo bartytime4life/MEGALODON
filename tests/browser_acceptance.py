@@ -245,6 +245,168 @@ async def review_local_inventory(page) -> None:
     passed("keyboard release review discards stale preview on invalid selection")
 
 
+async def review_platform_receipts(browser) -> None:
+    """Render both platform views with synthetic data and no live host requests."""
+    from playwright.async_api import expect
+    from megalodon.dashboard_installers import WINDOWS_JS, windows_setup
+    from megalodon.dashboard_macos import MACOS_CSS, MACOS_JS, macos_setup
+    from megalodon.macos_readiness import SCHEMA, TOOL_IDS
+
+    report = {"schema": SCHEMA, "macos_version": "15.1", "process_arch": "arm64",
+              "python_version": "3.12.0", "sqlite_version": "3.45.0",
+              "tools": [{"id": key, "presence": "unknown"} for key in TOOL_IDS]}
+    for name, html, js in (("windows-manual-review", windows_setup(), WINDOWS_JS),
+                           ("macos-readiness", macos_setup("darwin"), MACOS_JS)):
+        context = await browser.new_context(viewport={"width": 375, "height": 850},
+                                            accept_downloads=True, service_workers="block")
+        try:
+            page = await context.new_page()
+            await context.set_offline(True)
+            await page.set_content(f'<main id="workspace-setup">{html}</main>')
+            await page.add_style_tag(content=MACOS_CSS)
+            await page.evaluate("(r) => { window.fetch = async () => ({ok:true,json:async () => r}); }", report)
+            await page.add_script_tag(content=js)
+            link = page.locator("#platform-save")
+            await expect(link).to_be_hidden()
+            if name.startswith("windows"):
+                await page.locator("#windows-review-1").select_option("seen")
+            else:
+                await page.locator("#macos-check").click()
+            await expect(link).to_be_visible()
+            await link.evaluate("el => el.addEventListener('click', e => e.preventDefault(), {once:true})")
+            await link.click()
+            await expect(page.locator("#platform-json")).to_be_visible()
+            preview = await page.locator("#platform-json").input_value()
+            async with page.expect_download() as event:
+                await link.press("Enter")
+            download = await event.value
+            path = await download.path()
+            passed(name + " download matches local preview",
+                   download.suggested_filename == f"megalodon-{name}.json" and
+                   path is not None and path.read_text(encoding="utf-8") == preview)
+            if name.startswith("windows"):
+                saved = json.loads(preview)
+                passed("Windows manual scope", saved["source"] == "self_report" and
+                       saved["tools"][1]["answer"] == "seen" and saved["installation_status"] == "unknown")
+                await page.locator("#windows-review-1").select_option("unreviewed")
+            else:
+                passed("Mac fixed-location receipt", json.loads(preview) == report)
+                await page.evaluate("() => { window.fetch = async () => ({ok:false,status:403}); }")
+                await page.locator("#macos-check").click()
+            await expect(link).to_be_hidden()
+            await expect(page.locator("#platform-json")).to_have_value("")
+        finally:
+            await context.close()
+
+
+async def review_health_cards(page) -> None:
+    """Exercise the rendered Setup controls without probing the runner."""
+    from playwright.async_api import expect
+    from megalodon import readiness, runtime_status
+
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+    def observation(module):
+        return {"schema": module.SCHEMA, "platform": "linux", "checked_at": stamp,
+                "probe_mode": module.PROBE_MODE, "boundaries": list(module.BOUNDARIES),
+                "tools": [{"id": key, "status": "not_checked"} for key in readiness.TOOL_IDS]}
+
+    report = {"schema": "dashboard-local-checks-v1", "checked_at": stamp,
+              "environment": {"platform": "linux", "python_version": "3.12.0", "sqlite_version": "3.45.0"},
+              "source": {"status": "unavailable"}, "readiness": observation(readiness),
+              "runtime": observation(runtime_status)}
+    for tool in report["readiness"]["tools"]:
+        if tool["id"] == "zeek":
+            tool["status"] = "not_found"
+        elif tool["id"] == "wireshark-tshark":
+            tool["status"] = "executable_found"
+    pattern = "**/api/local-checks"
+
+    async def respond(route):
+        await route.fulfill(json=report)
+
+    await page.route(pattern, respond)
+    try:
+        grid = page.locator("#setup-check-results")
+        await expect(grid).to_be_hidden()
+        await page.locator("#setup-check").click()
+        await expect(grid.locator(".health-label")).to_have_text(["Ready", "Ready", "Failed", "Unknown"])
+        store = grid.locator("details").nth(2)
+        await store.locator("summary").press("Enter")
+        await expect(store.locator("p")).to_be_visible()
+        optional = grid.locator("details").nth(3)
+        await optional.locator("summary").press("Enter")
+        await expect(optional.locator(".dependency-not_found span")).to_have_text("Zeek")
+        await expect(optional.locator(".dependency-executable_found span")).to_have_text("Wireshark / TShark")
+        await expect(optional.locator(".dependency-not_checked span")).to_contain_text("Suricata")
+        for width in (375, 1440):
+            await page.set_viewport_size({"width": width, "height": 1000})
+            passed(f"System Health Center expanded store at {width}px",
+                   await grid.evaluate("el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1"))
+        await store.locator("summary").press("Enter")
+        await optional.get_by_role("link", name="Review installed tool directories").press("Enter")
+        await expect(page.locator("#setup-category-advanced")).to_be_visible()
+        await expect(page.locator("#support-config-tool-id")).to_be_visible()
+        passed("Dependency guidance opens existing directory controls by keyboard")
+    finally:
+        await page.unroute(pattern, respond)
+
+
+async def review_notice_timeline(page, width: int) -> None:
+    """Use only in-memory supplier files. Never activate the separate record lookup."""
+    from playwright.async_api import expect
+
+    code = "CVE-2026-1234"
+
+    def notice(number, day, version, reference):
+        package = {"is_source": True, "name": "example", "version": version}
+        return {"type": "USN", "is_hidden": False, "id": f"USN-{number}-1",
+                "published": f"2026-12-{day}T00:00:00Z", "cves_ids": [reference],
+                "release_packages": {"noble": [package]}}
+
+    picker = page.locator("#ki-usn-file")
+    exact = page.locator("#ki-usn-exact")
+    timeline = page.locator("#ki-usn-events")
+    notices = [notice(2, 17, "2.0", code), notice(1, 12, "1.0-" + "a" * 90, code),
+               notice(3, 10, "3.0", code + "5")]
+    await picker.set_input_files({"name": "notices.json", "mimeType": "application/json",
+                                  "buffer": json.dumps({"notices": notices}).encode()})
+    await expect(exact).to_be_enabled()
+    await exact.select_option(code)
+    entries = timeline.locator(":scope > li")
+    await expect(entries).to_have_count(2)
+    await expect(entries.first).to_contain_text("USN-1-1")
+    await expect(entries.last).to_contain_text("USN-2-1")
+    await entries.first.locator("summary").press("Enter")
+    await expect(entries.first.locator("ul")).to_be_visible()
+    await expect(entries.first.locator("ul")).to_contain_text("noble · example · 1.0-")
+    passed(f"exact CVE timeline orders notices and fits expanded versions at {width}px",
+           await timeline.evaluate("el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1"))
+    await page.locator("#ki-patch-names").click()
+    names = page.locator("#story-packages")
+    await expect(names).to_be_focused()
+    await names.fill("example")
+    metrics = page.locator("#ki-patch-metrics")
+    await expect(metrics.locator("strong").first).to_have_text("3 / 3")
+    await page.locator("#ki-patch-summary").press("Enter")
+    queue = page.locator("#ki-patch-queue button")
+    await expect(queue).to_have_count(3)
+    passed(f"patch readiness includes filtered notices and fits at {width}px",
+           await page.locator("#ki-patch").evaluate(
+               "el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1"))
+    await page.get_by_role("button", name="Review USN-1-1", exact=True).press("Enter")
+    await expect(exact).to_have_value("")
+    await expect(page.locator("#ki-usn-list article").nth(1)).to_be_focused()
+    await page.locator("#story-clear").click()
+    await expect(metrics.locator("strong").first).to_have_text("Unknown")
+    await page.locator("#ki-usn-clear").click()
+    await expect(metrics).to_be_empty()
+    await expect(queue).to_have_count(0)
+    passed(f"patch readiness keyboard review and clearing at {width}px")
+    await expect(timeline).to_be_empty()
+    await expect(exact).to_be_disabled()
+
+
 async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
     from playwright.async_api import expect
     origin = f"http://127.0.0.1:{port}"
@@ -346,16 +508,16 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
         await page.locator("#workspace-tab-live").click()
         await expect(page.locator("#operations-title")).to_be_visible()
         await expect(page.locator("#ops-pulse-title")).to_be_visible()
-        await expect(page.locator("#workspace-live #room-traffic-grid")).to_be_hidden()
+        await expect(page.locator("#workspace-analysis #room-traffic-grid")).to_be_hidden()
         # The evidence links sit inside the collapsed recommendation details.
         await page.locator("#guide-details > summary").click()
         await page.get_by_role("link", name="Inspect packets").press("Enter")
         await expect(page.locator("#operations-history")).to_have_attribute("open", "")
         await expect(page.locator("#room-packet-title")).to_be_focused()
-        await expect(page.locator("#workspace-live #room-traffic-grid")).to_be_visible()
-        await expect(page.locator("#workspace-live #room-findings-visual .room-visual")).to_have_count(2)
+        await expect(page.locator("#workspace-analysis #room-traffic-grid")).to_be_visible()
+        await expect(page.locator("#workspace-analysis #room-findings-visual .room-visual")).to_have_count(2)
         await expect(page.locator("#workspace-tab-traffic")).to_have_count(0)
-        await expect(page.locator("#workspace-live #room-activity-table")).to_be_visible()
+        await expect(page.locator("#workspace-analysis #room-activity-table")).to_be_visible()
         search = page.locator("#room-packet-search")
         await expect(page.locator("#room-packet-title")).to_be_visible()
         if nonempty:
@@ -394,7 +556,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
                 passed("native packet evidence guide fits viewport " + str(width), fits)
             await page.set_viewport_size({"width": 1440, "height": 1000})
             await page.go_back()
-            await expect(page.locator("#workspace-live")).to_be_visible()
+            await expect(page.locator("#workspace-analysis")).to_be_visible()
             await expect(page.locator("#room-packet-title")).to_be_focused()
             await expect(quality).to_be_visible()
             passed("native packet evidence guide opens by keyboard and returns to the packet view")
@@ -418,7 +580,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
             await expect(search).to_be_disabled()
             await expect(page.locator("#room-packet-status")).to_contain_text("No saved packet metadata")
         passed("packet inspector respects saved traffic, filters, and keyboard focus " + str(nonempty))
-        traffic_views = page.locator("#workspace-live #room-traffic-grid .room-visual")
+        traffic_views = page.locator("#workspace-analysis #room-traffic-grid .room-visual")
         await expect(traffic_views).to_have_count(8)
         await expect(page.locator("#room-traffic-grid .room-visual-state")).to_have_count(8)
         await expect(page.locator("#room-traffic-grid .room-direction-unknown")).to_have_count(1)
@@ -570,6 +732,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
         passed("unavailable live Sensors state survives filtering without invented tool observations")
         await page.locator("#integrations-clear").click()
         await page.locator("#workspace-tab-setup").click()
+        await review_health_cards(page)
         await page.locator("#settings-tab-apps").click()
         search = page.locator("#apps-setup-query")
         await search.fill("packets")
@@ -761,7 +924,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
             REPORT["stage"] = "all-workspace-reflow"
             for width, height in ((1440, 1000), (375, 812)):
                 await page.set_viewport_size({"width": width, "height": height})
-                for workspace in ("live", "findings", "interfaces", "setup", "reports", "analysis", "help"):
+                for workspace in ("live", "findings", "interfaces", "setup", "reports", "analysis", "intel", "help"):
                     tab = page.locator(f"#workspace-tab-{workspace}")
                     await tab.focus()
                     await page.keyboard.press("Enter")
@@ -769,6 +932,38 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
                     await expect(page.locator(f"#workspace-{workspace}")).to_be_visible()
                     passed(f"{workspace} workspace fits {width}px and opens from the keyboard",
                            await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+                    if workspace == "intel":
+                        directory = page.locator("#ki-directory")
+                        cards = directory.locator("li:visible")
+                        search = directory.get_by_role("searchbox")
+                        pin = directory.get_by_label("Pin Ubuntu", exact=True)
+                        only = directory.get_by_label("Pinned only", exact=True)
+                        await expect(cards).to_have_count(19)
+                        topics = directory.locator("#ki-categories")
+                        patches = topics.get_by_role("button", name="Patch notices")
+                        await patches.click()
+                        await expect(cards).to_have_count(6)
+                        await expect(patches).to_have_attribute("aria-pressed", "true")
+                        await expect(patches.locator("progress")).to_have_attribute("max", "19")
+                        await search.fill("aPpLe")
+                        await expect(patches.locator("progress")).to_have_attribute("max", "2")
+                        await expect(patches.locator(".ki-topic-share")).to_have_text("50%")
+                        await expect(cards).to_have_count(1)
+                        await patches.click()
+                        await expect(cards).to_have_count(2)
+                        await search.fill("ubuntu")
+                        await pin.check()
+                        await only.check()
+                        await search.fill("incidents")
+                        await expect(cards).to_have_count(0)
+                        await directory.get_by_role("button", name="Reset filters").click()
+                        await expect(cards).to_have_count(19)
+                        await expect(pin).to_be_checked()
+                        await only.check()
+                        await expect(cards).to_have_count(1)
+                        await only.uncheck()
+                        await pin.uncheck()
+                        await review_notice_timeline(page, width)
                 # Focusing the final app must reveal it within the scroll rail;
                 # keyboard users must not lose it behind clipping or a mask.
                 apps_toggle = page.locator("#hz-apps-toggle")
@@ -826,6 +1021,8 @@ async def exercise_endpoint_facts(browser, port: int, password: str) -> None:
     page=await context.new_page();page.set_default_timeout(10000);page.on('pageerror',lambda _:errors.append('page error'))
     try:
         await page.goto(origin+'/');await page.locator('#password').fill(password);await page.locator('#submit').click()
+        await page.locator('details.task-fold:has(> .ops-investigation) > summary').press('Enter')
+        await expect(page.locator('#ops-lens-title')).to_be_visible()
         await expect(page.locator('#ops-endpoint-list .ops-endpoint')).to_have_count(2)
         await page.locator('#ops-endpoint-list .ops-endpoint').nth(1).click()
         await expect(page.locator('#ops-facts-read')).to_be_enabled()
@@ -929,6 +1126,7 @@ async def run() -> None:
                                        request(port, "/api/summary", hosts, password=password)[0] == 400)
                             await exercise(browser, port, password, nonempty)
                             if nonempty:
+                                await review_platform_receipts(browser)
                                 await exercise_endpoint_facts(browser,port,password)
                                 from browser_startup_ux import exercise_startup_ux
                                 await exercise_startup_ux(browser,port,password,passed)

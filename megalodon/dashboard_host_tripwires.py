@@ -31,11 +31,8 @@ function hostTripwiresPending(p) {
     &&p.schema===__SCHEMA__&&p.state==='pending'&&p.action_authority==='none';
 }
 function validHostTripwires(p) {
-  const text=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&!/[\x00-\x1f\x7f]/.test(s);
-  const stamp=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s)&&Number.isFinite(Date.parse(s));
+  const text=hudReviewText, stamp=hudReviewStamp, count=hudReviewCount, keys=hudReviewKeys;
   const iso=s=>typeof s==='string'&&s.length<=40&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(s)&&Number.isFinite(Date.parse(s));
-  const count=n=>Number.isSafeInteger(n)&&n>=0;
-  const keys=(o,names)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join()===[...names].sort().join();
   const canaryRules=__CANARY__, authRules=__AUTH__, attack=__ATTACK__, max=__MAX__;
   const list=(a,ok)=>Array.isArray(a)&&a.length<=max&&a.every(ok);
   const canaryFinding=f=>keys(f,['rule_id','severity','name','detail'])&&Object.hasOwn(canaryRules,f.rule_id)
@@ -72,7 +69,7 @@ function validHostTripwires(p) {
 }
 function renderHostTripwires(panel, payload) {
   if(!panel)return;
-  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
+  const node=hudTextNode;
   const time=s=>s.replace('T',' ').replace(/(\.\d+)?(Z|[+-]\d{2}:\d{2})$/,m=>m.endsWith('Z')?' UTC':' '+m.replace(/^\.\d+/,''));
   if(hostTripwiresPending(payload)){panel.replaceChildren(node('p','Reviewing tripwires and login records…'));return;}
   if(!payload||payload.schema!==__SCHEMA__||payload.action_authority!=='none'){

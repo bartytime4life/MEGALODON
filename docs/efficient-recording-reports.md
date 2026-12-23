@@ -1,5 +1,42 @@
 # Efficient recording and automatic visual reports
 
+## Choose what to share
+
+| In Reports | What the JSON contains | Time detail |
+| --- | --- | --- |
+| [Save report summary · JSON](#everyday-use) | Packet and finding counts, coverage flags and note count for the selected saved report | UTC boundary dates, with no exact times |
+| [Save totals · JSON](#weekly-intel-digest) | Seven days of review counts, learning and coverage state, a scope note and optional story totals | Exact UTC snapshot time and any story window boundaries |
+
+Check both files before sharing. Even totals can reveal activity patterns.
+Keep the full HTML, raw JSON and printouts private.
+
+## Weekly INTEL digest
+
+In **Reports**, expand **Weekly INTEL digest**. Read the seven UTC dates from
+left to right. Today ends at the snapshot time. Stripes and a dash mean no
+review was returned for that date. **Open Findings** goes to the Findings
+workbench. A review count does not imply a matching finding.
+
+The digest groups up to 64 saved reviews by the start of the earliest
+supporting observation. Reviews that began before this window count as
+**earlier**. **To consider** counts reviews without feedback and those marked
+**Investigate**. Several reviews can refer to the same event. Gaps count
+messages from the current reader, so zero messages cannot prove full coverage.
+Learning can be paused even when there are saved reviews.
+
+**Save totals · JSON** downloads `megalodon-intel-YYYY-MM-DD.json`. Each
+empty day has a null count. On builds with **INTEL → Stories**, open the
+latest view there to include a sample. It covers 168 hourly buckets including
+the current partial hour. Reports makes no extra request for these counts.
+Without Stories, during replay or after expiry, **No current story sample**
+means the file contains `storySample: null`. That does not mean zero activity.
+The review snapshot expires after five minutes or at UTC midnight, whichever
+comes first. The optional story sample expires five minutes after its own
+end time. A failed review read disables the weekly download. These limits
+do not expire the selected saved report or delete previously downloaded files.
+No address, record ID, model explanation or operator token enters this file.
+The separate report schedule and time selector do not affect the digest.
+
 ## Check whether the file scanner works
 
 In **Sensors**, find **Is my file scanner working?** Save the official 68-byte
@@ -60,7 +97,30 @@ forcing a successful scan. The scanner check itself performs no download.
 
 ## Everyday use
 
-Open **Reports** to read the latest saved report. **Make report now** covers the last 24 hours by default. Choose Today, Last 7 days, or custom dates when needed. **Save report** downloads a self-contained visual HTML file; **Print / save PDF** uses the browser's print dialog. Technical CSV and JSON are under **Advanced exports**.
+Open **Reports** and choose a saved report. **Make report now** covers the
+last 24 hours by default. Choose Today, Last 7 days or custom dates as needed.
+
+**For sharing**, review the dates and counts under **Summary for sharing**.
+Choose **Save report summary · JSON** to download `megalodon-report-summary.json`.
+The browser uses the selected report already on screen. Changing the time
+picker alone does not change that selection. No additional request is made.
+
+The file contains a format label, the UTC dates of the two interval boundaries,
+packet record and finding counts, a partial coverage flag, an aggregation
+completion flag and the number of coverage notes. Dates can represent partial
+days. A completed calculation does not establish continuous observation. The
+file omits report and model identifiers, addresses, exact times, source labels,
+note text and evidence references. Review the remaining dates and totals
+before sending them to anyone. They can still reveal activity patterns.
+
+If the report expires, a refresh fails or the selected document cannot load,
+the summary stays disabled. Reopen Reports to refresh. The summary never falls
+back to a full download.
+
+**Keep full files private.** **Save report** downloads a self-contained HTML
+file. **Print / save PDF** opens the browser's print dialog. **Advanced exports**
+offers full JSON and findings CSV. HTML and full JSON can include model names,
+model digests, addresses and evidence references. CSV can include addresses.
 
 The saved report opens on a populated view when possible. Tap a view name,
 or use Tab and the arrow keys. No model, extra download or new collection
@@ -86,7 +146,7 @@ is needed to change views.
   limits or review saved outcomes. The report cannot determine authorization
   or intent and does not perform actions.
 
-For a handout, check **Print visual summary only** before **Print / save PDF**.
+For a shorter private printout, check **Print visual summary only** before **Print / save PDF**.
 This excludes the detailed sections from printing, not from the saved HTML.
 The summary still contains local addresses and may include finding references.
 Leave it unchecked for the complete report. Page count varies by evidence and
@@ -129,6 +189,29 @@ System-call tracing reported packet `fdatasync` calls falling from 10,266 to 54 
 
 Reproduce current measurements with `tools/benchmark_recording.py`, using `--records 10000` and `--kind packets` or `--kind summaries`. For a before/after comparison, `--baseline-dir` accepts an explicitly preserved pre-change source directory containing `storage.py` and `evidence_storage.py`; the report records their SHA-256 hashes. Run comparisons sequentially. Trace `fsync`, `fdatasync`, `pwrite64`, and `write` separately when system-call counts are needed. Keep owner and private-path checks enabled.
 
+## Compare sensor histories
+
+In **Reports**, select a saved report and find **Sensor coverage gaps** in the executive briefing. Read down a column to compare the same interval across Suricata flows, Suricata alerts, Zeek connections and Zeek samples. Each bar counts channels with at least one retained row, from zero to four. Expand it for all 48 values. Expand an individual channel for row counts.
+
+| Measure | How to read it |
+| --- | --- |
+| At least one | Intervals with any of the four channels present. |
+| Two or more | The subset with multiple channels present. Two Suricata channels may come from one installation. |
+| No rows | Intervals with no rows in these four channels. This count plus **At least one** equals 48. |
+| Longest gap | First longest consecutive stretch with no rows in any channel. The second timestamp is the boundary after the last empty interval. |
+
+**Worked example.** A day has 48 half-hour intervals. If 36 have rows and 20 of those have multiple channels, 16 have exactly one channel and 12 have none. Only the sequence can tell you whether those 12 intervals formed one six-hour stretch. Never infer an outage or confirm an intrusion from overlap alone. Check retention, filtering and collection times before drawing conclusions.
+
+### Read the rest of the briefing
+
+| Panel | Measurement | Limit |
+| --- | --- | --- |
+| Application resource trends | Per-interval mean CPU and resident memory from eligible readings | Each row scales to its own peak. Compare labels before comparing heights. |
+| Storage history | Retained rows and adjusted growth, including reclaimed bytes | Rows can summarize multiple events. A growth interval needs two readings with no gap over two minutes. |
+| AI tool history | Timed, retained Qwen outcomes on a shared scale | Initial attempts and defense receipts are separate. A recorded state cannot establish that an action took effect. |
+
+An incomplete report describes only returned rows. Earlier reports without interval history omit this briefing. These comparisons use the saved report alone. The shareable summary JSON does not include the channel timeline.
+
 ## Report evidence and limits
 
 Reports read retained source segments at fixed row watermarks in bounded pages. They do not use the dashboard's newest 500-record slice. Packet observations and each sensor's flow summaries remain separate. Cumulative flow counters can describe connection lifetimes beginning before the selected interval; their labels disclose this. Interface-speed readings include local-network traffic.
@@ -154,7 +237,7 @@ The report's network map uses the latest retained observation in the interval. P
 
 Report jobs yield between pages and can be cancelled. Work, output, finding-detail, response-detail, grouping, and source-count limits are disclosed as partial coverage when reached. The response total still counts responses past the 5,000 retained details, which cannot be de-duplicated; dropping any detail marks the report incomplete. Values past the 4,096-key endpoint, protocol, source, or severity grouping limit are combined in 'Other / grouping limit', which also marks the report incomplete. Generated report records, schedule state, and reserved working space are included in the managed budget. Reports expire according to their source observations; making a new report does not extend source retention. Existing 7–30-day policies and capacity settings are preserved.
 
-HTML escapes source text and carries no executable report scripts or remote assets. Downloads use server-generated identifiers. Local report mutations use the existing Host, Origin, request-type, and per-launch token checks. CSV cells are protected against spreadsheet formula interpretation.
+HTML escapes source text and carries no executable report scripts or remote assets. Full report downloads use server-generated identifiers. The separate summary has a fixed filename. Local report mutations use the existing Host, Origin, request-type, and per-launch token checks. CSV cells are protected against spreadsheet formula interpretation.
 
 Automated checks cover batching and failed-write rollback, persistent-WAL recovery, concurrent-reader pressure, multi-segment report totals, source separation, scheduling and daylight-saving transitions, cancellation, expiry, and export/request safety. Later regression protection includes [report selection/retry](../tests/test_dashboard_reports_ui.py), [integer CPU tick aggregation](../tests/test_host_telemetry.py), and [weighted compaction without intermediate rounding](../tests/test_reporting.py), introduced by [#769](https://github.com/bartytime4life/MEGALODON/pull/769), [#772](https://github.com/bartytime4life/MEGALODON/pull/772) and [#773](https://github.com/bartytime4life/MEGALODON/pull/773).
 

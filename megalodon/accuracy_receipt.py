@@ -1,4 +1,10 @@
-"""Labelled offline accuracy receipts for the three fixed core rules (issue #1418).
+"""Labelled offline accuracy receipts per detector rule (issue #1418).
+
+The three fixed core rules are always scored. A corpus may also label the
+slow-attack and beacon rules of the threat detector (THREAT_RULES), and the
+scheduled rhythm check's BEACON_COMB (CHECK_RULES, fitted once per case over its
+contact starts); those are scored only when at least one case labels them, so a
+corpus written for the core rules gives the same receipt as before.
 
 A receipt counts, for each rule, how its findings line up with labels written
 before the run: true and false positives, false and true negatives, with every
@@ -6,6 +12,11 @@ ratio given as an explicit numerator and denominator. Cases labelled
 indeterminate and cases left unlabelled are counted beside the matrix, never
 inside it. Rows that admission or the detector refused, and any capture loss
 the corpus declares, are reported next to the counts and never folded into them.
+A case none of whose rows could be replayed is "degraded": it is counted beside
+the matrix for every rule, never as a miss or a quiet result. Every defined
+ratio carries a 95% Wilson score interval, because these corpora are small.
+Beside the false-positive rate, a second rate counts only negatives that hold
+at least one row the rule examines; the others could never have fired.
 
 The unit of evaluation is a *case*: one file of event metadata replayed through
 a fresh detector. A rule "fired" on a case when it returned at least one
@@ -20,10 +31,12 @@ the corpus's own stated population.
 
 from __future__ import annotations
 
+import bz2
 from collections import Counter
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
 from datetime import datetime, timezone
 import hashlib
+import math
 from importlib import resources
 import json
 import os
@@ -31,18 +44,34 @@ from pathlib import Path
 import re
 import secrets
 
+from . import rhythm_check
 from .capture import _jsonl_event
 from .config import DetectionSettings
 from .detector import EMITTING_RULES, Detector
 from .detector_registry import registry_sha256
+from .threat_detector import (
+    ThreatDetectionSettings, ThreatDetector, _connection_start, _port_probe, is_internal, is_public,
+)
 from .validation import ValidationError, parse_timestamp
 
 SCHEMA = "detector-accuracy-receipt-v1"
 CORPUS_SCHEMA = "megalodon-labelled-corpus-v1"
 BUNDLED_CORPUS = "labelled-v1"
-ORIGINS = ("synthetic", "owner_authorized_real")
+# Bundled synthetic corpora: the core-rule corpus, and slow attacks and beacons for the threat rules.
+BUNDLED_CORPORA = (BUNDLED_CORPUS, "labelled-slow-v1")
+ORIGINS = ("synthetic", "owner_authorized_real", "public_labelled")
+SOURCE_ORIGIN = "public_labelled"  # the only origin that names a third-party source
 LABELS = ("positive", "negative", "indeterminate")
 RULES = tuple(EMITTING_RULES)
+# Threat-detector rules a corpus may label. Each has a row test in _EXAMINES; other threat rules depend on
+# watchlists, decoys or LAN frames that a labelled metadata corpus does not carry, and are refused as labels.
+THREAT_RULES = (
+    "SEQUENTIAL_SCAN", "SLOW_SCAN", "DATA_EXFILTRATION", "SLOW_EXFILTRATION", "BEACONING",
+    "DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME", "LATERAL_NEW_EDGE", "DIRECT_IP_CONNECT",
+)
+# Scheduled checks that read stored contacts rather than one event at a time: fitted once per case.
+CHECK_RULES = ("BEACON_COMB",)
+LABELLED_RULES = RULES + THREAT_RULES + CHECK_RULES
 
 MAX_MANIFEST_BYTES = 262_144
 MAX_CASES = 1_000
@@ -54,9 +83,10 @@ MAX_RULE_LINES = 64
 MAX_LISTED_REFUSALS = 20
 
 _ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,95}")
-_FILE = re.compile(r"[a-z0-9][a-z0-9._-]{0,95}\.jsonl")
+_FILE = re.compile(r"[a-z0-9][a-z0-9._-]{0,95}\.jsonl(?:\.bz2)?")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _HEX40 = re.compile(r"[0-9a-f]{40}")
+_HTTPS = re.compile(r"https://[!-~]{1,2040}")
 
 
 class AccuracyReceiptError(ValueError):
@@ -110,6 +140,24 @@ def _profile(value) -> DetectionSettings:
     return DetectionSettings(**value)
 
 
+def _threat_profile(value) -> ThreatDetectionSettings:
+    """Overrides of the threat detector's numeric and on/off settings; every other field keeps its default."""
+    allowed = {item.name: type(item.default) for item in fields(ThreatDetectionSettings)
+               if type(item.default) in (bool, int)}
+    if type(value) is not dict or not value.keys() <= allowed.keys():
+        _fail("INVALID_THREAT_PROFILE")
+    for name, item in value.items():
+        if allowed[name] is bool:
+            if type(item) is not bool:
+                _fail("INVALID_THREAT_PROFILE")
+        else:
+            _count(item, "INVALID_THREAT_PROFILE", 10_000_000)
+    try:
+        return ThreatDetectionSettings(**value)
+    except ValueError:
+        _fail("INVALID_THREAT_PROFILE")
+
+
 def _capture_loss(value) -> dict[str, object]:
     if type(value) is not dict or value.get("status") not in ("not_recorded", "declared"):
         _fail("INVALID_CAPTURE_LOSS")
@@ -124,7 +172,32 @@ def _capture_loss(value) -> dict[str, object]:
     }
 
 
-def _case(value, seen_ids: set[str], seen_files: set[str]) -> dict[str, object]:
+def _source(value) -> dict[str, object]:
+    """A public dataset's identity: where it came from, under what terms, and which bytes."""
+    _exact_keys(value, {"name", "url", "license", "citation", "archive_sha256", "labels_basis"},
+                {"retrieved_at"}, "INVALID_SOURCE")
+    if type(value["url"]) is not str or not _HTTPS.fullmatch(value["url"]):
+        _fail("INVALID_SOURCE")
+    if type(value["archive_sha256"]) is not str or not _HEX64.fullmatch(value["archive_sha256"]):
+        _fail("INVALID_SOURCE")
+    source = {
+        "name": _text(value["name"], "INVALID_SOURCE", 200),
+        "url": value["url"],
+        "license": _text(value["license"], "INVALID_SOURCE", 500),
+        "citation": _text(value["citation"], "INVALID_SOURCE"),
+        "archive_sha256": value["archive_sha256"],
+        "labels_basis": _text(value["labels_basis"], "INVALID_SOURCE"),
+    }
+    if "retrieved_at" in value:
+        try:
+            parse_timestamp(value["retrieved_at"])
+        except ValidationError:
+            _fail("INVALID_SOURCE")
+        source["retrieved_at"] = value["retrieved_at"]
+    return source
+
+
+def _case(value, seen_ids: set[str], seen_files: set[str], seen_digests: set[str]) -> dict[str, object]:
     _exact_keys(value, {"id", "file", "sha256", "records", "labels"}, {"note"}, "INVALID_CASE")
     case_id, name = value["id"], value["file"]
     if type(case_id) is not str or not _ID.fullmatch(case_id) or case_id in seen_ids:
@@ -133,13 +206,17 @@ def _case(value, seen_ids: set[str], seen_files: set[str]) -> dict[str, object]:
         _fail("INVALID_CASE_FILE")
     if type(value["sha256"]) is not str or not _HEX64.fullmatch(value["sha256"]):
         _fail("INVALID_CASE_DIGEST")
+    if value["sha256"] in seen_digests:
+        # The same bytes under a second ID would be one observation counted twice.
+        _fail("DUPLICATE_CASE_CONTENT")
     labels = value["labels"]
-    if type(labels) is not dict or not labels.keys() <= set(RULES):
+    if type(labels) is not dict or not labels.keys() <= set(LABELLED_RULES):
         _fail("INVALID_LABELS")
     if any(label not in LABELS for label in labels.values()):
         _fail("INVALID_LABELS")
     seen_ids.add(case_id)
     seen_files.add(name)
+    seen_digests.add(value["sha256"])
     case = {
         "id": case_id,
         "file": name,
@@ -166,13 +243,17 @@ def parse_manifest(data: bytes) -> dict[str, object]:
     _exact_keys(raw, {
         "schema", "corpus_id", "origin", "population", "labelling_rules", "labeller",
         "detector_profile", "detector_clock", "capture_loss", "cases",
-    }, {"limitations"}, "INVALID_MANIFEST")
+    }, {"limitations", "source", "threat_profile"}, "INVALID_MANIFEST")
     if raw["schema"] != CORPUS_SCHEMA:
         _fail("UNSUPPORTED_CORPUS_SCHEMA")
     if type(raw["corpus_id"]) is not str or not _ID.fullmatch(raw["corpus_id"]):
         _fail("INVALID_CORPUS_ID")
     if raw["origin"] not in ORIGINS:
         _fail("INVALID_ORIGIN")
+    # Third-party labels must say whose they are; the owner's own data must not borrow a source.
+    if ("source" in raw) != (raw["origin"] == SOURCE_ORIGIN):
+        _fail("SOURCE_REQUIRED" if raw["origin"] == SOURCE_ORIGIN else "SOURCE_NOT_ALLOWED")
+    source = _source(raw["source"]) if "source" in raw else None
     rules = raw["labelling_rules"]
     if type(rules) is not list or not 1 <= len(rules) <= MAX_RULE_LINES:
         _fail("INVALID_LABELLING_RULES")
@@ -188,6 +269,7 @@ def parse_manifest(data: bytes) -> dict[str, object]:
         _fail("INVALID_CASES")
     seen_ids: set[str] = set()
     seen_files: set[str] = set()
+    seen_digests: set[str] = set()
     return {
         "corpus_id": raw["corpus_id"],
         "origin": raw["origin"],
@@ -198,7 +280,9 @@ def parse_manifest(data: bytes) -> dict[str, object]:
         "detector_profile": _profile(raw["detector_profile"]),
         "detector_clock": clock,
         "capture_loss": _capture_loss(raw["capture_loss"]),
-        "cases": [_case(item, seen_ids, seen_files) for item in cases],
+        "cases": [_case(item, seen_ids, seen_files, seen_digests) for item in cases],
+        **({"source": source} if source else {}),
+        **({"threat_profile": _threat_profile(raw["threat_profile"])} if "threat_profile" in raw else {}),
     }
 
 
@@ -213,16 +297,76 @@ def _read_limited(path, maximum: int, code: str) -> bytes:
     return data
 
 
-def _corpus_root(directory: str | os.PathLike | None):
+def _read_case(root, name: str) -> bytes:
+    """A case's JSONL bytes; a .jsonl.bz2 file is decompressed under the same size bound."""
+    if not name.endswith(".bz2"):
+        return _read_limited(root.joinpath(name), MAX_CASE_BYTES, "CASE_UNREADABLE")
+    packed = _read_limited(root.joinpath(name), MAX_CASE_BYTES, "CASE_UNREADABLE")
+    decompressor = bz2.BZ2Decompressor()
+    try:
+        data = decompressor.decompress(packed, max_length=MAX_CASE_BYTES + 1)
+    except (OSError, ValueError, EOFError):
+        _fail("CASE_UNREADABLE")
+    if len(data) > MAX_CASE_BYTES or not decompressor.eof or decompressor.unused_data:
+        _fail("CASE_UNREADABLE")
+    return data
+
+
+def _corpus_root(directory: str | os.PathLike | None, bundled: str | None = None):
+    if directory is not None and bundled is not None:
+        _fail("CORPUS_CONFLICT")
     if directory is None:
-        return resources.files("megalodon.reference").joinpath(BUNDLED_CORPUS), "bundled"
+        name = BUNDLED_CORPUS if bundled is None else bundled
+        if name not in BUNDLED_CORPORA:
+            _fail("CORPUS_NOT_FOUND")
+        return resources.files("megalodon.reference").joinpath(name), "bundled"
     path = Path(directory)
     if not path.is_dir():
         _fail("CORPUS_NOT_FOUND")
     return path, "operator_supplied"
 
 
-def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, clock: datetime):
+# Which admitted rows each core rule can examine, mirroring the input checks in
+# Detector.analyze. A negative case with none of these rows cannot produce a
+# false alarm, so it is also reported apart from the overall false-positive rate.
+_EXAMINES = {
+    "SYN_FLOOD": lambda event: event.protocol == "TCP" and "SYN" in event.tcp_flags
+    and "ACK" not in event.tcp_flags,
+    "PORT_SCAN": lambda event: event.protocol == "TCP" and event.dst_port is not None
+    and not event.tcp_flags.intersection({"ACK", "RST"}),
+    "DNS_TUNNELING": lambda event: event.protocol in {"DNS", "UDP"}
+    and event.dns_query_length is not None,
+    # Threat rules, mirroring each rule's own input check in ThreatDetector.
+    "SEQUENTIAL_SCAN": lambda event: event.protocol == "TCP" and bool(event.tcp_flags),
+    "SLOW_SCAN": lambda event: event.src_ip != event.dst_ip and _port_probe(event),
+    "DATA_EXFILTRATION": lambda event: _upload(event),
+    "SLOW_EXFILTRATION": lambda event: _upload(event),
+    "BEACONING": lambda event: event.dst_port is not None and _connection_start(event)
+    and is_internal(str(event.src_ip)) and is_public(str(event.dst_ip)),
+    "DNS_TUNNEL_CHURN": lambda event: bool(event.dns_query_name),
+    "DNS_TUNNEL_VOLUME": lambda event: bool(event.dns_query_name),
+    # A corpus cannot override the port list (a threat_profile holds numbers and switches only).
+    "LATERAL_NEW_EDGE": lambda event: event.dst_port in _LATERAL_PORTS and _connection_start(event)
+    and event.src_ip != event.dst_ip and is_internal(str(event.src_ip)) and is_internal(str(event.dst_ip)),
+    "DIRECT_IP_CONNECT": lambda event: event.dst_port is not None and bool(event.tcp_flags)
+    and _connection_start(event) and is_internal(str(event.src_ip)) and is_public(str(event.dst_ip)),
+    # The rhythm check groups contact starts from internal sources only, and reports a rhythm only to a public address.
+    "BEACON_COMB": lambda event: event.dst_port is not None and is_internal(str(event.src_ip))
+    and is_public(str(event.dst_ip))
+    and rhythm_check.is_contact_start(event.protocol, event.tcp_flags),
+}
+
+
+_LATERAL_PORTS = frozenset(ThreatDetectionSettings().lateral_ports)
+_DNS_NAME_RULES = frozenset({"DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME", "DIRECT_IP_CONNECT"})   # run only with dns_names
+
+
+def _upload(event) -> bool:
+    return event.byte_count > 0 and is_internal(str(event.src_ip)) and is_public(str(event.dst_ip))
+
+
+def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, clock: datetime,
+            scored: tuple[str, ...] = RULES, threat: ThreatDetectionSettings | None = None):
     if _sha256(data) != case["sha256"]:
         _fail("CASE_DIGEST_MISMATCH")
     lines = data.split(b"\n")
@@ -231,10 +375,19 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
     if len(lines) != case["records"]:
         _fail("CASE_RECORD_COUNT_MISMATCH")
     detector = Detector(profile, clock=lambda: clock)
+    # A fresh threat detector per case too; it reads time from each row, not from the clock.
+    # The core scan window and threshold, as the service passes them: SLOW_SCAN leaves what PORT_SCAN reports.
+    threats = (ThreatDetector(threat, fast_scan=(profile.port_scan_window_seconds, profile.port_scan_distinct_ports))
+               if threat is not None else None)
+    # A rule the threat settings switch off examines nothing, so its negatives cannot count as relevant traffic.
+    live = {rule for rule in scored if rule in RULES or rule in CHECK_RULES or (
+        threat is not None and threat.enabled and (rule not in _DNS_NAME_RULES or threat.dns_names))}
     fired: Counter[str] = Counter()
+    examined: Counter[str] = Counter()
     refused: list[dict[str, object]] = []
     refusal_counts: Counter[str] = Counter()
     admitted = 0
+    starts: list[tuple] = []
     for number, line in enumerate(lines, start=1):
         stage = "admission"
         try:
@@ -243,29 +396,58 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
             event = _jsonl_event(line.decode("utf-8"))
             stage = "detector"
             results = detector.analyze(event)
+            if threats is not None:
+                results = [*results, *threats.analyze(event)]
         except (KeyError, TypeError, OverflowError, ValidationError, UnicodeDecodeError, ValueError):
             refusal_counts[stage] += 1
             if len(refused) < MAX_LISTED_REFUSALS:
                 refused.append({"line": number, "stage": stage})
             continue
         admitted += 1
+        examined.update(rule for rule in live if _EXAMINES[rule](event))
         for result in results:
-            if result.rule_id in RULES and result.suppressed_reason is None:
+            if result.rule_id in scored and result.suppressed_reason is None:
                 fired[result.rule_id] += 1
+        if "BEACON_COMB" in scored and event.dst_port is not None:
+            try:
+                start = rhythm_check.record(event.observed_at.timestamp(), event.src_ip, event.dst_ip, event.dst_port,
+                                            event.protocol, event.tcp_flags)
+            except rhythm_check.RhythmError:
+                start = None
+            if start is not None:
+                starts.append(start)
+    if "BEACON_COMB" in scored and starts:
+        # As the scheduled check reads the store: in time order, judged at the newest start, no expected list.
+        starts.sort()
+        found = rhythm_check.check(starts)["findings"]
+        fired["BEACON_COMB"] += sum(1 for finding in found if finding["rule_id"] == "BEACON_COMB")
     return {
         "rows_read": len(lines),
         "rows_replayed": admitted,
         "rows_refused_by_admission": refusal_counts["admission"],
         "rows_refused_by_detector": refusal_counts["detector"],
         "first_refusals": refused,
-        "findings": {rule: fired[rule] for rule in RULES},
+        "findings": {rule: fired[rule] for rule in scored},
+        "rows_examined": {rule: examined[rule] for rule in scored},
     }
+
+
+def _wilson95(numerator: int, denominator: int) -> list[float]:
+    """95% Wilson score interval for a binomial proportion, rounded to 6 places."""
+    z = 1.959964
+    p = numerator / denominator
+    scale = 1 + z * z / denominator
+    centre = (p + z * z / (2 * denominator)) / scale
+    half = z * math.sqrt(p * (1 - p) / denominator + z * z / (4 * denominator * denominator)) / scale
+    return [round(max(0.0, centre - half), 6), round(min(1.0, centre + half), 6)]
 
 
 def _ratio(numerator: int, denominator: int) -> dict[str, object]:
     if denominator == 0:
-        return {"numerator": numerator, "denominator": 0, "value": "undefined"}
-    return {"numerator": numerator, "denominator": denominator, "value": round(numerator / denominator, 6)}
+        return {"numerator": numerator, "denominator": 0, "value": "undefined", "wilson95": None}
+    return {"numerator": numerator, "denominator": denominator,
+            "value": round(numerator / denominator, 6),
+            "wilson95": _wilson95(numerator, denominator)}
 
 
 def _matrix(rule: str, cases: list[dict[str, object]]) -> dict[str, object]:
@@ -273,6 +455,10 @@ def _matrix(rule: str, cases: list[dict[str, object]]) -> dict[str, object]:
     for case in cases:
         label = case["labels"].get(rule, "unlabelled")
         fired = case["findings"][rule] > 0
+        if case["rows_replayed"] == 0:
+            # Nothing reached the detector, so silence here is not evidence.
+            counts["degraded"] += 1
+            continue
         key = {
             ("positive", True): "true_positive", ("positive", False): "false_negative",
             ("negative", True): "false_positive", ("negative", False): "true_negative",
@@ -280,6 +466,12 @@ def _matrix(rule: str, cases: list[dict[str, object]]) -> dict[str, object]:
         counts[key] += 1
     tp, fp = counts["true_positive"], counts["false_positive"]
     fn, tn = counts["false_negative"], counts["true_negative"]
+    # Negatives with no row this rule examines could never have fired.
+    tn_examined = sum(
+        1 for case in cases
+        if case["rows_replayed"] and case["labels"].get(rule) == "negative"
+        and not case["findings"][rule] and case["rows_examined"][rule]
+    )
     return {
         "matrix": {"true_positive": tp, "false_positive": fp, "false_negative": fn, "true_negative": tn},
         "outside_matrix": {
@@ -287,15 +479,86 @@ def _matrix(rule: str, cases: list[dict[str, object]]) -> dict[str, object]:
             "indeterminate_quiet": counts["indeterminate_quiet"],
             "unlabelled_fired": counts["unlabelled_fired"],
             "unlabelled_quiet": counts["unlabelled_quiet"],
+            "degraded": counts["degraded"],
         },
         "precision": _ratio(tp, tp + fp),
         "recall": _ratio(tp, tp + fn),
         "false_positive_rate": _ratio(fp, fp + tn),
+        "false_positive_rate_examined": _ratio(fp, fp + tn_examined),
+        "negatives_not_examined": tn - tn_examined,
         "cases_misclassified": sorted(
             case["id"] for case in cases
             if (case["labels"].get(rule) == "positive") != (case["findings"][rule] > 0)
             and case["labels"].get(rule) in ("positive", "negative")
+            and case["rows_replayed"] > 0
         ),
+    }
+
+
+def _fisher_greater(tp: int, fp: int, fn: int, tn: int) -> float:
+    """One-sided Fisher exact p-value that firing and a positive label go together at least this strongly by
+    chance: the hypergeometric tail P(X >= tp) with the table's margins fixed."""
+    positives, fired, total = tp + fn, tp + fp, tp + fp + fn + tn
+    ways = math.comb(total, fired)
+    tail = sum(math.comb(positives, k) * math.comb(total - positives, fired - k)
+               for k in range(tp, min(positives, fired) + 1))
+    return round(min(1.0, tail / ways), 6)
+
+
+def _baseline(rule: str, scored: dict[str, object]) -> dict[str, object]:
+    """How a rule compares with detectors that use no evidence, on the same labelled cases. Always alerting has
+    precision equal to the share of positives and recall 1; never alerting has recall 0; alerting at random as
+    often as the rule did expects that same precision, and recall equal to its false-positive rate. A rule that
+    adds nothing over these has precision near the share of positives and recall - FPR (Youden's J) near 0."""
+    m = scored["matrix"]
+    tp, fp, fn, tn = m["true_positive"], m["false_positive"], m["false_negative"], m["true_negative"]
+    positives, total = tp + fn, tp + fp + fn + tn
+    if not positives or positives == total:
+        return {"verdict": "undefined: the cases need both positive and negative labels for this comparison",
+                "labelled_cases": total, "positives": positives}
+    share = positives / total
+    precision, recall = scored["precision"], scored["recall"]
+    fpr = scored["false_positive_rate"]
+    youden = round(recall["value"] - fpr["value"], 6)
+    p_value = _fisher_greater(tp, fp, fn, tn)
+    # The smallest p-value these margins allow: a rule that separated every case perfectly.
+    best = round(1 / math.comb(total, positives), 6)
+    lower = precision["wilson95"][0] if precision["wilson95"] else None
+    if p_value < 0.05 and youden > 0:
+        verdict = "better than chance on this corpus (one-sided Fisher exact p < 0.05)"
+    elif best >= 0.05:
+        verdict = "cannot be shown on this corpus: even a perfect rule would not reach p < 0.05 with these cases"
+    elif tp + fp == 0:
+        verdict = "not shown: the rule never fired, the same as never alerting"
+    elif tp + fp == total:
+        verdict = "not shown: the rule fired on every case, the same as always alerting"
+    else:
+        verdict = "not shown on this corpus: too few cases, or no better than alerting at random"
+    return {
+        "labelled_cases": total, "positives": positives,
+        "always_alert": {"precision": round(share, 6), "recall": 1.0, "false_positive_rate": 1.0},
+        "never_alert": {"precision": "undefined", "recall": 0.0, "false_positive_rate": 0.0},
+        "random_at_rule_rate": {"alert_rate": round((tp + fp) / total, 6), "precision": round(share, 6),
+                                "recall": round((tp + fp) / total, 6),
+                                "false_positive_rate": round((tp + fp) / total, 6)},
+        "rule": {"precision": precision["value"], "recall": recall["value"],
+                 "false_positive_rate": fpr["value"], "youden_j": youden},
+        "precision_lower_bound_above_share": None if lower is None else lower > share,
+        "fisher_one_sided_p": p_value,
+        "best_possible_p": best,
+        "verdict": verdict,
+    }
+
+
+def baselines(receipt: dict[str, object]) -> dict[str, object]:
+    """Each scored rule against detectors that use no evidence. Derived from the receipt's counts only, so it adds
+    no evidence and is kept outside `results` (and its digest)."""
+    rules = receipt["results"]["rules"]
+    return {
+        "basis": "Derived from each rule's matrix on the labelled cases (indeterminate, unlabelled and degraded "
+                 "cases stay outside). It says whether the rule beats evidence-free detectors on this corpus "
+                 "only; a small corpus can fail to show a real difference.",
+        "rules": {rule: _baseline(rule, scored) for rule, scored in rules.items()},
     }
 
 
@@ -311,21 +574,56 @@ def _source_identity(source_commit: str, source_tree: str) -> dict[str, object]:
     }
 
 
+def _override(profile: DetectionSettings, threat: ThreatDetectionSettings | None, overrides: dict[str, int]):
+    """The two profiles with named whole-number settings replaced; a name neither profile has is refused."""
+    core = {item.name for item in fields(DetectionSettings)}
+    numeric = {item.name for item in fields(ThreatDetectionSettings) if type(item.default) is int}
+    changes_core, changes_threat = {}, {}
+    for name, value in overrides.items():
+        if type(value) is not int or value < 0:
+            _fail("INVALID_SETTINGS_OVERRIDE")
+        if name in core:
+            changes_core[name] = value
+        elif name in numeric:
+            changes_threat[name] = value
+        else:
+            _fail("INVALID_SETTINGS_OVERRIDE")
+    try:
+        if changes_core:
+            profile = replace(profile, **changes_core)
+        if changes_threat:
+            threat = replace(threat or ThreatDetectionSettings(), **changes_threat)
+    except ValueError:
+        _fail("INVALID_SETTINGS_OVERRIDE")
+    return profile, threat
+
+
 def build_receipt(
     *, source_commit: str, source_tree: str, corpus: str | os.PathLike | None = None,
-    now: datetime | None = None,
+    now: datetime | None = None, bundled: str | None = None, settings_overrides: dict[str, int] | None = None,
 ) -> dict[str, object]:
-    """Replay a labelled corpus and return a receipt; nothing is written."""
+    """Replay a labelled corpus and return a receipt; nothing is written.
+
+    `settings_overrides` replaces named numeric settings of the corpus's detector or threat profile for this replay
+    only (a proposed threshold checked on a held-out corpus); the receipt names them.
+    """
     identity = _source_identity(source_commit, source_tree)
-    root, corpus_kind = _corpus_root(corpus)
+    root, corpus_kind = _corpus_root(corpus, bundled)
     manifest_bytes = _read_limited(root.joinpath("manifest.json"), MAX_MANIFEST_BYTES, "MANIFEST_UNREADABLE")
     manifest = parse_manifest(manifest_bytes)
+    labelled = {rule for case in manifest["cases"] for rule in case["labels"]}
+    scored = RULES + tuple(rule for rule in THREAT_RULES + CHECK_RULES if rule in labelled)
+    threat = manifest.get("threat_profile")
+    if threat is None and any(rule in THREAT_RULES for rule in scored):
+        threat = ThreatDetectionSettings()
+    if settings_overrides:
+        manifest["detector_profile"], threat = _override(manifest["detector_profile"], threat, settings_overrides)
     replayed = []
     for case in manifest["cases"]:
-        data = _read_limited(root.joinpath(case["file"]), MAX_CASE_BYTES, "CASE_UNREADABLE")
-        outcome = _replay(case, data, manifest["detector_profile"], manifest["detector_clock"])
+        data = _read_case(root, case["file"])
+        outcome = _replay(case, data, manifest["detector_profile"], manifest["detector_clock"], scored, threat)
         replayed.append({**case, **outcome})
-    rules = {rule: _matrix(rule, replayed) for rule in RULES}
+    rules = {rule: _matrix(rule, replayed) for rule in scored}
     loss = {
         "rows_read": sum(case["rows_read"] for case in replayed),
         "rows_replayed": sum(case["rows_replayed"] for case in replayed),
@@ -336,13 +634,16 @@ def build_receipt(
             if case["rows_refused_by_admission"] or case["rows_refused_by_detector"]
         ),
         "declared_capture_loss": manifest["capture_loss"],
+        "cases_degraded": sorted(case["id"] for case in replayed if case["rows_replayed"] == 0),
         "basis": "Refused rows and declared capture loss are reported beside the counts. "
                  "Cases are scored on the rows that were replayed; no refused row is "
-                 "counted as a miss or a quiet result.",
+                 "counted as a miss or a quiet result. A case with no replayed row is "
+                 "degraded and counted outside the matrix for every rule.",
     }
     results = {"rules": rules, "loss": loss, "cases": [
         {
             "id": case["id"], "labels": case["labels"], "findings": case["findings"],
+            "rows_examined": case["rows_examined"],
             "rows_read": case["rows_read"], "rows_replayed": case["rows_replayed"],
             "first_refusals": case["first_refusals"],
             **({"note": case["note"]} if "note" in case else {}),
@@ -365,15 +666,21 @@ def build_receipt(
             "labeller": manifest["labeller"],
             "limitations": manifest["limitations"],
             "cases": len(replayed),
+            **({"source": manifest["source"]} if "source" in manifest else {}),
         },
         "unit": "case: one file replayed through a fresh detector; a rule fired when it returned "
                 "at least one unsuppressed finding there",
         "effective_settings": asdict(manifest["detector_profile"]),
+        **({"effective_threat_settings": asdict(threat)} if threat is not None else {}),
+        **({"settings_overrides": dict(sorted(settings_overrides.items()))} if settings_overrides else {}),
         "detector_clock": manifest["detector_clock"].isoformat().replace("+00:00", "Z"),
         "results": results,
         "results_sha256": results_sha256,
+        "baselines": baselines({"results": results}),
         "scope": f"Counts describe only this corpus: {manifest['population']} "
-                 "They are not a population error rate, a prevalence, or evidence about other traffic.",
+                 "They are not a population error rate, a prevalence, or evidence about other traffic."
+                 + (" Labels come from the named public dataset, not from the owner's network, and "
+                    "carry that dataset's own labelling errors." if "source" in manifest else ""),
         "network_access_performed": False,
         "persistence_status": "not_attempted",
         "action_status": "not_attempted",

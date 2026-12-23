@@ -1,6 +1,8 @@
 # MEGALODON MVP specification and proposed platform extension
 
-> **Current evidence · December 14, 2026.** Read the [status and evidence](docs/current-state.md#december-14-status-and-evidence) and [coverage ledger](docs/cybersecurity-coverage.md). The dated contracts below govern their stated interfaces.
+> **December 20 source review** · [Platform capabilities and limits](docs/current-state.md#december-20-defense-platform). The telemetry MVP defines the core contract. Research and evaluated extensions do not expand runtime permissions.
+
+> **December 16, 2026 checkpoint.** Read the [status and evidence](docs/current-state.md#december-16-status-and-evidence) and [coverage ledger](docs/cybersecurity-coverage.md). The dated contracts below govern their stated interfaces.
 
 **Package evidence scope.** The [current release packet](docs/ubuntu-release-evidence.md#release-evidence-packet) describes the declared Python runtime set and bundled components separately. The [offline comparison command](docs/open-source-review.md#offline-release-comparison) compares verified v3 bundled inventories. Reports previews a selected comparison in memory. Previewing a file does not reverify its source packets. Existing packet schemas and release authority are unchanged.
 
@@ -226,6 +228,10 @@ capture-buffer sizing or loss-free operation under production load.
    route: an explicit non-root Linux HUD launch and its per-launch operator
    token authorize fixed installation/service-start recipes and opening a
    closed list of desktop support apps, not telemetry or firewall application.
+   On an installed Ubuntu desktop, the same launch gate can request a fixed
+   unprivileged update terminal. The request carries only the application ID.
+   Only an operator in that terminal can elect Ubuntu package maintenance,
+   approve a tested application revision or request a model refresh.
 9. **Loopback binds only.** The dashboard refuses non-loopback addresses and
    the legacy remote opt-in. It does not provide remote authentication.
 10. **Fail closed for live response.** Every CLI and direct-backend apply
@@ -257,11 +263,18 @@ capture-buffer sizing or loss-free operation under production load.
     monotonic deadline, active cancellation, bounded HTTP protocol framing and body,
     fixed inference options, and token/text limits. Model output cannot become
     a detection, evidence item, command, target, query, or response action.
+    A guardian request (invariant 17) selects from targets MEGALODON already
+    recorded; it is a request, and never evidence or a target of its own.
     This statement describes the original run-count advisory API; the separate
     control plane has its own closed broker and authority classes.
 17. **Model requests cannot grant authority.** The opt-in broker validates
     structured tool requests against fixed schemas and writes distinct intent
     and outcome receipts. Level 2 proposals cannot be applied in this release.
+    The separate, default-off [guardian interface](docs/guardian.md) lets an
+    outside assistant request one listed, reversible action on one numbered
+    target of a recorded incident. Only the owner's approval of that exact
+    request can authorize it, and the response engine's guards and the
+    owner-pinned enforcement policy still decide whether it is carried out.
 
 ## 3. Data contracts
 
@@ -631,7 +644,10 @@ world permission bits. Path ancestors must be root/runtime-user owned and
 non-writable by group/other unless they are trusted sticky directories. The
 writer creates new leaf directories and databases as mode `0700` and `0600`;
 explicit migration requires the same leaf boundary. Both reader and writer
-require a stable `/proc/self/fd` or `/dev/fd` SQLite path on POSIX.
+require a stable `/proc/self/fd` or `/dev/fd` path for POSIX admission.
+Linux passes the descriptor path to SQLite. On macOS, SQLite needs the
+canonical filename for WAL coordination and rollback journals. Both reader
+and writer verify that SQLite opened the admitted file before use.
 Native Windows ACL proof remains a separate #27 acceptance requirement.
 
 When no WAL/SHM files exist, startup first validates the static schema through

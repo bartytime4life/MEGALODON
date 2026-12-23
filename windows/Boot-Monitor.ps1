@@ -1,0 +1,330 @@
+[CmdletBinding()]
+param([switch]$Cleanup, [switch]$Library)
+$ErrorActionPreference = 'Stop'
+$group = 'MEGALODON Automatic Containment'
+$prefix = 'MEGALODON-Temporary-'
+
+function Test-PublicIPv4([string]$Address) {
+    $ip = $null
+    if (![Net.IPAddress]::TryParse($Address, [ref]$ip) -or
+        $ip.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork -or
+        $ip.ToString() -cne $Address) { return $false }
+    $b = $ip.GetAddressBytes()
+    return ($b[0] -notin @(0,10,127) -and $b[0] -lt 224 -and
+        !($b[0] -eq 100 -and $b[1] -ge 64 -and $b[1] -le 127) -and
+        !($b[0] -eq 169 -and $b[1] -eq 254) -and
+        !($b[0] -eq 172 -and $b[1] -ge 16 -and $b[1] -le 31) -and
+        !($b[0] -eq 192 -and ($b[1] -in @(0,168) -or ($b[1] -eq 88 -and $b[2] -eq 99))) -and
+        !($b[0] -eq 198 -and ($b[1] -in @(18,19) -or ($b[1] -eq 51 -and $b[2] -eq 100))) -and
+        !($b[0] -eq 203 -and $b[1] -eq 0 -and $b[2] -eq 113))
+}
+
+function Get-EligibleDestination($Event, $Indicators, $Local, $Protected, [DateTimeOffset]$Now) {
+    if ($Event.event_type -cne 'alert' -or $Event.proto -cne 'TCP' -or
+        $Event.alert.gid -ne 1 -or $Event.alert.action -cne 'allowed') { return }
+    $stamp = [DateTimeOffset]::MinValue
+    if (![DateTimeOffset]::TryParse([string]$Event.timestamp, [ref]$stamp)) { return }
+    $age = ($Now - $stamp).TotalSeconds
+    if ($age -lt -5 -or $age -gt 30) { return }
+    $indicator = $Indicators[[string]$Event.alert.signature_id]
+    $src = [string]$Event.src_ip
+    $dst = [string]$Event.dest_ip
+    if (!$indicator -or $indicator.rev -ne $Event.alert.rev -or
+        $Local -cnotcontains $src -or $Protected -contains $dst -or
+        !(Test-PublicIPv4 $dst) -or $indicator.address -cne $dst) { return }
+    if ($Event.src_port -isnot [int] -or $Event.dest_port -isnot [int] -or
+        $Event.src_port -lt 1 -or $Event.src_port -gt 65535 -or
+        $Event.dest_port -lt 1 -or $Event.dest_port -gt 65535) { return }
+    # Name/port inference is insufficient. Require a matching Windows socket.
+    [pscustomobject]@{ Local=$src; LocalPort=$Event.src_port; Remote=$dst; Port=$Event.dest_port; Sid=$Event.alert.signature_id }
+}
+
+function Get-ManagedRules {
+    @(Get-NetFirewallRule -PolicyStore PersistentStore -Group $group -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^MEGALODON-Temporary-\d{10}-[a-f0-9]{32}$' })
+}
+
+function Remove-ExpiredRules {
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    foreach ($rule in Get-ManagedRules) {
+        $expiry = [long]($rule.Name.Split('-')[2])
+        # A clock rollback must not extend a ten-minute rule indefinitely.
+        if ($expiry -le $now -or $expiry -gt ($now + 600)) {
+            Remove-NetFirewallRule -PolicyStore PersistentStore -Name $rule.Name -ErrorAction Stop
+        }
+    }
+}
+
+function Add-TemporaryContainment($Candidate) {
+    $active = @(Get-ManagedRules)
+    if ($active.Count -ge 8) { return $null }
+    foreach ($rule in $active) {
+        # Each rule covers one local address, remote address and remote port.
+        $addresses = $rule | Get-NetFirewallAddressFilter
+        $ports = $rule | Get-NetFirewallPortFilter
+        if ($addresses.RemoteAddress -contains $Candidate.Remote -and
+            $addresses.LocalAddress -contains $Candidate.Local -and
+            $ports.RemotePort -contains [string]$Candidate.Port) { return $null }
+    }
+    $expiry = [DateTimeOffset]::UtcNow.AddMinutes(10).ToUnixTimeSeconds()
+    $name = "$prefix$expiry-$([guid]::NewGuid().ToString('N'))"
+    try {
+        New-NetFirewallRule -Name $name -DisplayName 'MEGALODON temporary outbound containment' -Group $group `
+            -Description ('Expires UTC ' + [DateTimeOffset]::FromUnixTimeSeconds($expiry).ToString('o')) `
+            -PolicyStore PersistentStore -Direction Outbound -Action Block -Enabled True -Profile Any `
+            -Protocol TCP -RemoteAddress $Candidate.Remote -RemotePort $Candidate.Port -LocalAddress $Candidate.Local | Out-Null
+        $rule = Get-NetFirewallRule -PolicyStore ActiveStore -Name $name -ErrorAction Stop
+        if ($rule.Action -ne 'Block' -or $rule.Enabled -ne 'True' -or $rule.Direction -ne 'Outbound') { throw 'Rule not active' }
+        return $name
+    } catch {
+        Remove-NetFirewallRule -PolicyStore PersistentStore -Name $name -ErrorAction SilentlyContinue
+        throw
+    }
+}
+
+function Read-VerifiedSnapshot([string]$Base, [switch]$Previous) {
+    $manifestPath = Join-Path $Base 'current.json'
+    if ($Previous) { $manifestPath += '.previous' }
+    if (!(Test-Path -LiteralPath $manifestPath)) { return $null }
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    if ($manifest.generation -cnotmatch '^[a-f0-9]{32}$' -or
+        $manifest.rulesHash -cnotmatch '^[A-F0-9]{64}$' -or
+        $manifest.indicatorHash -cnotmatch '^[A-F0-9]{64}$') { throw 'Invalid snapshot manifest' }
+    $directory = Join-Path (Join-Path $Base 'snapshots') $manifest.generation
+    $ruleFile = Join-Path $directory 'active.rules'
+    $indicatorFile = Join-Path $directory 'indicators.json'
+    if ((Get-FileHash -LiteralPath $ruleFile).Hash -cne $manifest.rulesHash -or
+        (Get-FileHash -LiteralPath $indicatorFile).Hash -cne $manifest.indicatorHash) { throw 'Snapshot verification failed' }
+    $checked = [DateTimeOffset]::Parse([string]$manifest.checkedUtc)
+    $published = [DateTimeOffset]::Parse([string]$manifest.publishedUtc)
+    if ($published -gt $checked.AddMinutes(5)) {
+        throw 'Unexpected snapshot dates'
+    }
+    $map = @{}
+    $items = Get-Content -LiteralPath $indicatorFile -Raw | ConvertFrom-Json
+    foreach ($item in $items) {
+        if ($null -eq $item) { continue }
+        if (!(Test-PublicIPv4 $item.address) -or $map.ContainsKey([string]$item.sid)) { throw 'Invalid indicator list' }
+        $map[[string]$item.sid] = $item
+    }
+    if ($map.Count -gt 128 -or $map.Count -ne $manifest.indicatorCount) { throw 'Invalid indicator count' }
+    [pscustomobject]@{ RuleFile=$ruleFile; Indicators=$map; Checked=$checked; Published=$published;
+        Generation=$manifest.generation; RuleCount=$manifest.ruleCount;
+        RulesHash=$manifest.rulesHash; IndicatorHash=$manifest.indicatorHash }
+}
+
+function Test-SnapshotDates($Snapshot, [DateTimeOffset]$Now) {
+    return ($Snapshot.Checked -le $Now.AddMinutes(5) -and $Snapshot.Published -le $Now.AddMinutes(5) -and
+        $Snapshot.Published -le $Snapshot.Checked.AddMinutes(5))
+}
+
+function Get-ValidatedSnapshot([string]$Base, [switch]$Previous) {
+    $verified = Read-VerifiedSnapshot $Base -Previous:$Previous
+    if ($verified -and !(Test-SnapshotDates $verified ([DateTimeOffset]::UtcNow))) { throw 'Unexpected snapshot dates' }
+    return $verified
+}
+
+function Test-SnapshotFresh($Snapshot, [DateTimeOffset]$Now) {
+    return ((Test-SnapshotDates $Snapshot $Now) -and
+        $Now -le $Snapshot.Checked.AddDays(7) -and $Now -le $Snapshot.Published.AddDays(7))
+}
+
+function Test-SnapshotReplacement($Current, $Next, [DateTimeOffset]$Now) {
+    # Only a future check time can relax the check-time ordering. The
+    # publication watermark and strict candidate date checks still apply.
+    return ($null -ne $Next -and (Test-SnapshotDates $Next $Now) -and $Next.Published -ge $Current.Published -and
+        ($Next.Checked -ge $Current.Checked -or $Current.Checked -gt $Now.AddMinutes(5)))
+}
+
+function Get-IndicatorPolicy($Snapshot, [DateTimeOffset]$Now) {
+    if (!(Test-SnapshotDates $Snapshot $Now)) { return 'Indicator snapshot time invalid; review only' }
+    if (!(Test-SnapshotFresh $Snapshot $Now)) {
+        return 'Indicator snapshot expired; review only'
+    }
+    if ($Snapshot.Indicators.Count -eq 0) { return 'No eligible destination signatures; review only' }
+    return "$($Snapshot.Indicators.Count) verified destination signatures"
+}
+
+if ($Library) { return }
+trap {
+    [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'monitor-error.txt'),
+        ('{0} | line {1} | {2}' -f $_.Exception.GetType().Name, $_.InvocationInfo.ScriptLineNumber, $_.FullyQualifiedErrorId))
+    break
+}
+if ($Cleanup) { Remove-ExpiredRules; return }
+
+$base = $PSScriptRoot
+$engine = Join-Path $env:ProgramFiles 'Suricata\suricata.exe'
+$expectedEngine = '0743BFBE436CB60EE183897C7649928DAA62E355AE718754A5D21A4A8ACAE47D'
+if ((Get-FileHash -LiteralPath $engine).Hash -ne $expectedEngine) {
+    throw 'Inspection engine has changed'
+}
+try { $snapshot = Get-ValidatedSnapshot $base } catch { $snapshot = $null }
+if (!$snapshot) {
+    try { $snapshot = Get-ValidatedSnapshot $base -Previous } catch { $snapshot = $null }
+}
+if (!$snapshot) { throw 'No validated rule generation. Run the rules refresh.' }
+$status = [ordered]@{ timestamp=0; state='Starting'; packets=0; alerts=0; blocks=0; active=0; dropped=$null;
+    policy='Checking indicators'; generation=$snapshot.Generation; ruleCount=$snapshot.RuleCount;
+    feedChecked=$snapshot.Checked.ToString('o'); feedPublished=$snapshot.Published.ToString('o'); last=@(); recent_alerts=@() }
+$loadedManifest = ''
+function Refresh-LoadedSnapshot {
+    $path = Join-Path $base 'current.json'
+    if (!(Test-Path -LiteralPath $path)) { return }
+    try {
+        $fingerprint = (Get-FileHash -LiteralPath $path).Hash
+        if ($fingerprint -eq $script:loadedManifest) { return }
+        $next = Get-ValidatedSnapshot $base
+        if (Test-SnapshotReplacement $script:snapshot $next ([DateTimeOffset]::UtcNow)) {
+            $script:snapshot = $next
+            $status.generation = $next.Generation
+            $status.ruleCount = $next.RuleCount
+            $status.feedChecked = $next.Checked.ToString('o')
+            $status.feedPublished = $next.Published.ToString('o')
+        }
+        $script:loadedManifest = $fingerprint
+    } catch {
+        # Continue with the previously validated snapshot.
+    }
+}
+function Publish-Status {
+    $status.timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $status.active = @(Get-ManagedRules).Count
+    $target = Join-Path $base 'status.json'
+    $temporary = Join-Path $base 'status.tmp'
+    [IO.File]::WriteAllText($temporary, ($status | ConvertTo-Json -Depth 4 -Compress))
+    if ([IO.File]::Exists($target)) { Move-Item -LiteralPath $temporary -Destination $target -Force }
+    else { [IO.File]::Move($temporary,$target) }
+}
+
+# Terminate the child if Task Scheduler stops the parent unexpectedly.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MegalodonJob {
+ [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr CreateJobObject(IntPtr a, IntPtr b);
+ [DllImport("kernel32.dll", SetLastError=true)] static extern bool SetInformationJobObject(IntPtr job,int cls,byte[] data,uint size);
+ [DllImport("kernel32.dll", SetLastError=true)] static extern bool AssignProcessToJobObject(IntPtr job,IntPtr process);
+ [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr job);
+ public static IntPtr Attach(IntPtr process) {
+  IntPtr job=CreateJobObject(IntPtr.Zero,IntPtr.Zero);
+  if(job==IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
+  byte[] limits=new byte[144]; BitConverter.GetBytes(0x2000).CopyTo(limits,16);
+  if(!SetInformationJobObject(job,9,limits,(uint)limits.Length)||!AssignProcessToJobObject(job,process)) {
+   int error=Marshal.GetLastWin32Error(); CloseHandle(job); throw new System.ComponentModel.Win32Exception(error);
+  }
+  return job;
+ }
+}
+'@
+
+while ($true) {
+    Remove-ExpiredRules
+    Refresh-LoadedSnapshot
+    $status.policy = Get-IndicatorPolicy $snapshot ([DateTimeOffset]::UtcNow)
+    $status.state = 'Waiting for an active physical adapter'
+    Publish-Status
+    $adapter = Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | Sort-Object LinkSpeed -Descending | Select-Object -First 1
+    if (!$adapter) { Start-Sleep -Seconds 15; continue }
+    $local = @(Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object AddressState -eq 'Preferred' | Select-Object -ExpandProperty IPAddress)
+    if (!$local.Count) { Start-Sleep -Seconds 15; continue }
+    $allHomes = @(Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -ErrorAction SilentlyContinue |
+        Where-Object AddressState -eq 'Preferred' | ForEach-Object {
+            $parsed = $null
+            if ([Net.IPAddress]::TryParse($_.IPAddress, [ref]$parsed)) { $parsed.ToString().Split('%')[0] }
+        })
+    $protected = @((Get-NetIPAddress -AddressFamily IPv4).IPAddress)
+    $protected += @((Get-DnsClientServerAddress -AddressFamily IPv4).ServerAddresses)
+    $protected += @((Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue).NextHop)
+    $device = '\Device\NPF_' + ([guid]$adapter.InterfaceGuid).ToString('B').ToUpperInvariant()
+    $config = Join-Path $base 'sensor.yaml'
+    $log = Join-Path $base 'sensor.json'
+    $template = Get-Content -LiteralPath "$base\sensor-template.yaml" -Raw
+    [IO.File]::WriteAllText($config, $template.Replace('192.0.2.10', ($allHomes -join ',')))
+    if (Test-Path -LiteralPath $log) { Remove-Item -LiteralPath $log -ErrorAction Stop }
+    $proc = $null
+    $job = [IntPtr]::Zero
+    $reader = $null
+    try {
+        $status.state = 'Starting inspection'
+        $status.packets = 0
+        Publish-Status
+        $runningGeneration = $snapshot.Generation
+        $arguments = ('-c "{0}" -S "{1}" -l "{2}" --init-errors-fatal --runmode single -i "{3}"' -f $config,$snapshot.RuleFile,$base,$device)
+        $proc = Start-Process -FilePath $engine -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $engine) -WindowStyle Hidden -PassThru
+        $job = [MegalodonJob]::Attach($proc.Handle)
+        $elapsedTime = [Diagnostics.Stopwatch]::StartNew()
+        $heartbeat = 0.0
+        $nextMaintenance = 0.0
+        while (!$proc.HasExited) {
+            $now = [DateTimeOffset]::UtcNow
+            $elapsed = $elapsedTime.Elapsed.TotalSeconds
+            if ($elapsed - $heartbeat -gt 40 -or $elapsed -gt 21600) { break }
+            if ($elapsed -ge $nextMaintenance) {
+                Remove-ExpiredRules
+                Refresh-LoadedSnapshot
+                if ($runningGeneration -ne $snapshot.Generation) { break }
+                $status.policy = Get-IndicatorPolicy $snapshot $now
+                Publish-Status
+                $nextMaintenance = $elapsed + 10
+                $current = @(Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+                    Where-Object AddressState -eq 'Preferred' | Select-Object -ExpandProperty IPAddress)
+                if (Compare-Object $local $current -ErrorAction SilentlyContinue) { break }
+            }
+            if (!$reader -and (Test-Path -LiteralPath $log)) {
+                $reader = [IO.File]::Open($log, 'Open', 'Read', 'ReadWrite')
+            }
+            if ($reader) {
+                if ($reader.Length -gt 67108864) { break }
+                for ($i=0; $i -lt 256 -and $reader.Position -lt $reader.Length; $i++) {
+                    # Leave partial output for the next poll.
+                    $offset = $reader.Position
+                    $bytes = [Collections.Generic.List[byte]]::new()
+                    while ($bytes.Count -lt 262144) {
+                        $byte = $reader.ReadByte()
+                        if ($byte -eq -1 -or $byte -eq 10) { break }
+                        $bytes.Add([byte]$byte)
+                    }
+                    if ($byte -eq -1) { $reader.Position=$offset; break }
+                    if ($byte -ne 10) { throw 'Oversized sensor record' }
+                    $event = [Text.Encoding]::UTF8.GetString($bytes.ToArray()) | ConvertFrom-Json
+                    if ($event.event_type -eq 'stats') {
+                        $heartbeat=$elapsedTime.Elapsed.TotalSeconds
+                        $status.state='Monitoring'
+                        $status.packets=[long]$event.stats.decoder.pkts
+                        $status.dropped=$event.stats.capture.kernel_drops
+                    } elseif ($event.event_type -eq 'alert') {
+                        $status.alerts++
+                        $status.recent_alerts = @(@{time=$now.ToUnixTimeSeconds(); sid=[int]$event.alert.signature_id;
+                            severity=[int]$event.alert.severity}) + @($status.recent_alerts | Select-Object -First 19)
+                        $candidate = $null
+                        if (Test-SnapshotFresh $snapshot $now) {
+                            $candidate = Get-EligibleDestination $event $snapshot.Indicators $local $protected $now
+                        }
+                        # Confirm the exact local/remote socket. No inference from SYNs, ports or IPs alone.
+                        if ($candidate -and @(Get-NetTCPConnection -LocalAddress $candidate.Local -LocalPort $candidate.LocalPort `
+                            -RemoteAddress $candidate.Remote -RemotePort $candidate.Port -State Established -ErrorAction SilentlyContinue).Count) {
+                            if (Add-TemporaryContainment $candidate) {
+                                $status.blocks++
+                                $status.last = @(@{ time=$now.ToUnixTimeSeconds(); sid=$candidate.Sid; address=$candidate.Remote; port=$candidate.Port }) + @($status.last | Select-Object -First 19)
+                            }
+                        }
+                    }
+                }
+            }
+            Start-Sleep -Milliseconds 1000
+        }
+    } catch {
+        $status.state = 'Inspection interrupted; restarting'
+    } finally {
+        if ($reader) { $reader.Dispose() }
+        if ($job -ne [IntPtr]::Zero) { [MegalodonJob]::CloseHandle($job) | Out-Null }
+        if ($proc -and !$proc.HasExited) { $proc.Kill(); $proc.WaitForExit(5000) | Out-Null }
+        if ($proc) { $proc.Dispose() }
+        if (Test-Path -LiteralPath $log) { Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue }
+    }
+    $status.state='Restarting inspection'
+    Publish-Status
+    Start-Sleep -Seconds 10
+}

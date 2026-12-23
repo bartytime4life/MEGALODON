@@ -14,6 +14,25 @@ start capture, bind an AI model, run a tool or change any saved setting.
 | Evidence | Choose a category, then View records. | Usage vs. configured budget. Category bars compare to the largest category. Time bounds do not imply continuous coverage. |
 | Setup | Change the display for this tab, or follow a shortcut. | View-only choices last until reload. Startup, schedule, storage, traffic, apps and AI settings remain on their original pages with their original gates. Platform-specific setup remains in effect. |
 
+## Read a service hint
+
+In **Links** and **Globe**, the number beside the city counts all connections in
+that location. The second line shows the most common recognized service.
+For example, **GitHub 3/7** means three of seven connections requested a
+GitHub server name. Select the city to see every matching service and the
+unknown count. When no name matches, the second line shows a common peer port
+and transport when available, or **Mixed traffic**.
+
+Expand **Service hints** below the map to see coverage for the whole snapshot.
+Unplaced connections are part of that total. **View connections** opens the
+individual rows in Monitoring, including connections without map coordinates.
+
+Hints require [opt-in TLS metadata](threat-detection.md#tls-client-fingerprints-opt-in)
+in packet mode. The default is off. A missed or encrypted handshake can leave a
+connection unnamed. A requested name can be misleading and does not identify the
+local program, account, model or content. **Ollama** refers to traffic requesting
+an Ollama domain. Local inference and a port number alone cannot produce that label.
+
 ## Interpretation and lifecycle
 
 - One validated connection reader serves the live map and the monitoring details.
@@ -47,9 +66,10 @@ is from [NASA Earth Observatory, Earth at Night](https://science.nasa.gov/earth/
 Credit: NASA Earth Observatory. No affiliation or endorsement is implied.
 The source raster is 3600 × 1800 (sampled at 1800 × 900 in memory); SHA-256:
 `d87de751a264e4f8ff69c68de5dab9606daee87a6f15ae743c93200743bd7ec1`.
-Its bytes are bundled in the dashboard script to avoid tile requests or a
-change to the dashboard's content policy. When JPEG decoding is unavailable,
-the existing Natural Earth land mask provides a fallback.
+On first globe draw, browsers with JPEG bitmap support request the packaged
+image once from the same local dashboard. The server checks its digest before
+serving it. The Natural Earth land mask remains available while loading or if
+the image cannot be read or decoded. No external tiles are requested.
 
 ## Regression checks
 

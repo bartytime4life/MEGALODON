@@ -1,0 +1,360 @@
+{
+  "schema": "megalodon-public-visuals-v1",
+  "source_basis": "c430a545d643f5200def2ae86b3c301e20ebe116",
+  "update_source": "0a23b800bffc484f646acb30cefed652ba1e1716",
+  "rendered_on": "2026-12-22",
+  "interface_captured_on": "2026-12-22",
+  "interface_source": "82c7c3579faecbb430df25a0cf163880384da08a",
+  "coverage_assessed_on": "2026-12-17",
+  "coverage_assessed_source": "4f368b5e55eac02da049a1a2930e9e554f62beb7",
+  "coverage_counts": {
+    "Has": 15,
+    "Partial / held": 15,
+    "Should have": 6
+  },
+  "benchmark_observed_on": "2026-10-01",
+  "benchmark_rerun": false,
+  "inputs": {
+    "docs/cybersecurity-coverage.tsv": "25b75b17c20aab24f78e47bb3cd94608d41c2f7f8a6e6ea82bced64ab2280eaa",
+    "docs/benchmarks/efficient-recording-comparison.json": "c76c78a48f00ef759b8cc4807670699241e31912cccc60bd2ade9243832db398",
+    "tools/render_current_visuals.py": "fce2c87e8e5bb6391828010c5f47b3b92938dcce38da9c1c6d92f6ac184b962f",
+    "tools/capture_workspace.py": "36baa11409b29d840f165a1ca7c8b0ebbb528db1c482be71953d4018ae48dfb9",
+    "docs/project-evolution.tsv": "c52d715fe2dc5db086797ab1b37a45e9d84a617f97a5de71545276e5ee87b5dc",
+    "tools/render_security_coverage.py": "8be0361a2edfba6cf1ed3ebac3f33516fd4c2ac20ccbab2f2678a27aa3a07369",
+    "tools/render_documentation_motion.py": "e885e6226a41f7c20f5369e662fe6f21351a241b0e3a50eb3c6136daf192ade6",
+    "tools/render_field_guide.py": "d1f86a1ac1127de54496c181231c69ef8e21f2d71d0037ac455675eeb8957818",
+    "tools/render_signal_path.py": "580d140157b17c99b9f6f3fafba54af390995882aa0b3790e0b9422ada4e45f4",
+    "tools/render_wiki_showcase.py": "9f089ebefac977b0786459877227fe1f12e687b0cac4319ba8e5a860ee79754c",
+    "tools/render_project_evolution.py": "ab0b8acc6e6231ae62a5192916ea4ee18cac2f82392855932904901cf28cd998",
+    "tools/render_guardian_request.py": "6b0b0f4e5ef979e796874da1c04e08e6fb9a754a34e57b7020a068149f6fb824"
+  },
+  "assets": {
+    "assets/docs/cybersecurity-coverage-mobile.png": {
+      "kind": "source-diagram",
+      "disposition": "retained",
+      "bytes": 45114,
+      "sha256": "bfdd5213d709ef717f210141d882e2e8508c20d4305da1c9d4553aec11b5d535",
+      "width": 600,
+      "height": 680,
+      "frames": 1
+    },
+    "assets/docs/cybersecurity-coverage.png": {
+      "kind": "source-diagram",
+      "disposition": "retained",
+      "bytes": 104363,
+      "sha256": "1f2c8988042d13127499bbedd53abb5d6cbf646463ac31e6213ca8dd544a5eaa",
+      "width": 1200,
+      "height": 740,
+      "frames": 1
+    },
+    "assets/docs/evidence-flow.gif": {
+      "kind": "source-animation",
+      "disposition": "retained",
+      "bytes": 80791,
+      "sha256": "813c4e9567bbc3c8d5e9c0eee83626af521b875df0fe2a3ca179cba7f03354b4",
+      "width": 1200,
+      "height": 620,
+      "frames": 4,
+      "loop_extension": 1,
+      "total_play_ms": 4800
+    },
+    "assets/docs/evidence-flow.png": {
+      "kind": "source-diagram",
+      "disposition": "retained",
+      "bytes": 63950,
+      "sha256": "daaf9a0ce838fc832adf5fc60181db6857fb4affa15fc0e2bfa20f62893f8b59",
+      "width": 1200,
+      "height": 620,
+      "frames": 1
+    },
+    "assets/docs/field-guide-cover.png": {
+      "kind": "editorial-identity",
+      "disposition": "retained",
+      "bytes": 875848,
+      "sha256": "bbfb85d21ac80088c6e9db93e996a9e382f97dee9113a4691f24efa9eb9b1861",
+      "width": 2172,
+      "height": 724,
+      "frames": 1
+    },
+    "assets/docs/finding-inspector-desktop.png": {
+      "kind": "historical-synthetic-capture",
+      "disposition": "retained",
+      "bytes": 319142,
+      "sha256": "da6bd1a7ad79e5b3adee6852df0aaf925265aef12419690c32d9594caef665ce",
+      "width": 1440,
+      "height": 1000,
+      "frames": 1
+    },
+    "assets/docs/finding-inspector-mobile.png": {
+      "kind": "historical-synthetic-capture",
+      "disposition": "retained",
+      "bytes": 73700,
+      "sha256": "ae9cf8dae1a57c6fcdd94cf84cb59e3755de789f960278cfa07044b1eb960572",
+      "width": 390,
+      "height": 1000,
+      "frames": 1
+    },
+    "assets/docs/finding-walkthrough.gif": {
+      "kind": "historical-capture-annotation",
+      "disposition": "retained",
+      "bytes": 911674,
+      "sha256": "b8f9cdd527f7ba3efbddff57a81c00e0b84ba46ffabb724f0ddb789aad257969",
+      "width": 1200,
+      "height": 960,
+      "frames": 4,
+      "loop_extension": 1,
+      "total_play_ms": 4800
+    },
+    "assets/docs/finding-walkthrough.png": {
+      "kind": "historical-capture-annotation",
+      "disposition": "retained",
+      "bytes": 407765,
+      "sha256": "400c92c77dca6174dae8a89802819cbe17e799e0f8d31308986fc332811b8a50",
+      "width": 1200,
+      "height": 960,
+      "frames": 1
+    },
+    "assets/docs/guardian-request-mobile.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 78315,
+      "sha256": "5a924f80e5eba8828abc1f4a4a33647a15343c3c9b1dcdcc4753260e1dd314e0",
+      "width": 600,
+      "height": 1230,
+      "frames": 1
+    },
+    "assets/docs/guardian-request.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 67796,
+      "sha256": "57aa608dd3758cb39c68bf01be2a6ce296bd1600eb4ae0f4659e7520ba5c8bc1",
+      "width": 1200,
+      "height": 620,
+      "frames": 1
+    },
+    "assets/docs/investigation-timeline-1440.png": {
+      "kind": "historical-synthetic-capture",
+      "disposition": "retained",
+      "bytes": 53068,
+      "sha256": "cafa60e12d51bb2307acc3b6258432628779d141726c8e1dddbf29f7e48df8de",
+      "width": 573,
+      "height": 432,
+      "frames": 1
+    },
+    "assets/docs/investigation-timeline-390.png": {
+      "kind": "historical-synthetic-capture",
+      "disposition": "retained",
+      "bytes": 53892,
+      "sha256": "ed784172c4137006ecd63a534074dacc65c7f03cd37cecde57fcf139c7e1e2ba",
+      "width": 311,
+      "height": 600,
+      "frames": 1
+    },
+    "assets/docs/maintenance-lifecycle-mobile.png": {
+      "kind": "source-diagram",
+      "disposition": "retained",
+      "bytes": 76759,
+      "sha256": "ba7a40fc1561d6d1667bdbbcad051b5702ce7bdf6101b0b1109a13940aa7e9e0",
+      "width": 600,
+      "height": 1050,
+      "frames": 1
+    },
+    "assets/docs/maintenance-lifecycle.gif": {
+      "kind": "source-animation",
+      "disposition": "retained",
+      "bytes": 191875,
+      "sha256": "dc082c712c9c6de2717ac1e667a8b4c070f4ceb607368e91bbb3ccc77856baf8",
+      "width": 1200,
+      "height": 750,
+      "frames": 5,
+      "loop_extension": null,
+      "total_play_ms": 4800
+    },
+    "assets/docs/maintenance-lifecycle.png": {
+      "kind": "source-diagram",
+      "disposition": "retained",
+      "bytes": 80042,
+      "sha256": "05725fb75b0dcdaf31ac44a746043d2a0dd3e92b6328646c0e19ea7fa37e3aa2",
+      "width": 1200,
+      "height": 750,
+      "frames": 1
+    },
+    "assets/docs/model-authority.gif": {
+      "kind": "source-animation",
+      "disposition": "retained",
+      "bytes": 59294,
+      "sha256": "4e3d4edc7dffcdbda160adef81ffe23c336298bf37f2b9f9fd0d01fb3e4186be",
+      "width": 1200,
+      "height": 620,
+      "frames": 3,
+      "loop_extension": 1,
+      "total_play_ms": 4800
+    },
+    "assets/docs/model-authority.png": {
+      "kind": "source-diagram",
+      "disposition": "retained",
+      "bytes": 65859,
+      "sha256": "a75362a9e275c2267aa1f454e909ceff5050b8457228ac7426aedfc3200b9895",
+      "width": 1200,
+      "height": 620,
+      "frames": 1
+    },
+    "assets/docs/packet-review-workflow.png": {
+      "kind": "source-diagram",
+      "disposition": "retained",
+      "bytes": 84338,
+      "sha256": "a1e02220783ceb406ec7e53d4f04ef7bc1e85dae026b62db4acc9a12d86526d5",
+      "width": 1200,
+      "height": 665,
+      "frames": 1
+    },
+    "assets/docs/project-evolution-mobile.png": {
+      "kind": "repository-history",
+      "disposition": "refreshed",
+      "bytes": 95591,
+      "sha256": "de8603df242a0d3de3a479ae0546c8d4da81f91ca5a07e506d8253030cd73f0f",
+      "width": 600,
+      "height": 1028,
+      "frames": 1
+    },
+    "assets/docs/project-evolution.png": {
+      "kind": "repository-history",
+      "disposition": "refreshed",
+      "bytes": 124367,
+      "sha256": "ab39e822f61adb57e7539443556451ba7943886a26505879501999a3b57b887a",
+      "width": 1200,
+      "height": 1040,
+      "frames": 1
+    },
+    "assets/docs/recovery-evidence.gif": {
+      "kind": "source-animation",
+      "disposition": "retained",
+      "bytes": 89300,
+      "sha256": "34da5c6d6fe583bfdd9b5b52df66faa749d66aa2c700620250c2b31ff16f1387",
+      "width": 1200,
+      "height": 620,
+      "frames": 3,
+      "loop_extension": 1,
+      "total_play_ms": 4800
+    },
+    "assets/docs/recovery-evidence.png": {
+      "kind": "source-diagram",
+      "disposition": "retained",
+      "bytes": 69057,
+      "sha256": "e1708e5db2e80bb5baaa4a88020a1fb707da75343ef5509a461f8d8252e2d21a",
+      "width": 1200,
+      "height": 620,
+      "frames": 1
+    },
+    "assets/docs/signal-path.gif": {
+      "kind": "source-animation",
+      "disposition": "retained",
+      "bytes": 393395,
+      "sha256": "d1f978832b1d013221446b352770f07e862cbf8f47b929247a4c63a4e3ef9911",
+      "width": 1200,
+      "height": 700,
+      "frames": 61,
+      "loop_extension": null,
+      "total_play_ms": 4800
+    },
+    "assets/docs/signal-path.png": {
+      "kind": "source-diagram",
+      "disposition": "retained",
+      "bytes": 71884,
+      "sha256": "929954ac7eb5f66844d2c89aca812f131050c9cbd74beb531e1dcdde9e457e99",
+      "width": 1200,
+      "height": 700,
+      "frames": 1
+    },
+    "assets/docs/workspace-findings.png": {
+      "kind": "synthetic-interface-capture",
+      "disposition": "retained",
+      "bytes": 557547,
+      "sha256": "e0af2b8b468d9330d03e98a8c86e272c33ec2fd04066043e77635465532263b9",
+      "width": 1800,
+      "height": 1200,
+      "frames": 1
+    },
+    "assets/docs/workspace-hud-desktop.png": {
+      "kind": "synthetic-interface-capture",
+      "disposition": "retained",
+      "bytes": 927986,
+      "sha256": "838a6054e2419d262764516922db39d295f1161f0a00339aa8c383c067c3b2e6",
+      "width": 1800,
+      "height": 1200,
+      "frames": 1
+    },
+    "assets/docs/workspace-hud-mobile.png": {
+      "kind": "synthetic-interface-capture",
+      "disposition": "retained",
+      "bytes": 709924,
+      "sha256": "c6698bb3d738d028d622e9808c22147354cae533a6199623dc3090efdb2a40bb",
+      "width": 780,
+      "height": 1688,
+      "frames": 1
+    },
+    "assets/docs/workspace-intel.png": {
+      "kind": "synthetic-interface-capture",
+      "disposition": "retained",
+      "bytes": 444972,
+      "sha256": "7184cb8f752eb523f1f191392eb0c89850a9903a787abfab47ab8fa86b23980b",
+      "width": 1800,
+      "height": 1200,
+      "frames": 1
+    },
+    "assets/docs/workspace-reel.gif": {
+      "kind": "historical-capture-annotation",
+      "disposition": "retained",
+      "bytes": 1003281,
+      "sha256": "2e9d294f331b362bf1e54520f76f9f71981f0ee00c7323b01c65d8ccc2f3a34b",
+      "width": 1200,
+      "height": 900,
+      "frames": 61,
+      "loop_extension": null,
+      "total_play_ms": 4800
+    },
+    "assets/docs/workspace-reel.png": {
+      "kind": "historical-capture-annotation",
+      "disposition": "retained",
+      "bytes": 328449,
+      "sha256": "43532755455e73a23e2e26c414805ac2f5ccdd252efe29449a289179c2a0feeb",
+      "width": 1200,
+      "height": 900,
+      "frames": 1
+    },
+    "assets/docs/workspace-reports.png": {
+      "kind": "synthetic-interface-capture",
+      "disposition": "retained",
+      "bytes": 318637,
+      "sha256": "f239a6bd48ebab3d5797bc67dc51ac4910cc1bf90538e5752981b0293cae4f30",
+      "width": 1800,
+      "height": 1200,
+      "frames": 1
+    },
+    "assets/wiki/evidence-architecture.png": {
+      "kind": "source-diagram",
+      "disposition": "retained",
+      "bytes": 103380,
+      "sha256": "405a226357d92b0c9bca8f9f76da1f22255b74989defcc834689d59c358391a6",
+      "width": 1600,
+      "height": 1000,
+      "frames": 1
+    },
+    "assets/wiki/recording-result.png": {
+      "kind": "historical-benchmark-refresh",
+      "disposition": "retained",
+      "bytes": 97208,
+      "sha256": "167fa9a1ec721f60d4817ce8e16b67798b2a82eab1e1ce5d353f550619c6f371",
+      "width": 1600,
+      "height": 1000,
+      "frames": 1
+    }
+  },
+  "limits": [
+    "Interface captures show synthetic records and a supplied connection map, not live telemetry.",
+    "Source diagrams are not application screenshots or live telemetry.",
+    "Historical captures retain their original revisions and exact bytes.",
+    "Rendering does not rerun tests, benchmarks, model evaluation or installed acceptance.",
+    "Wiki publication remains the reviewed main-branch projection."
+  ]
+}

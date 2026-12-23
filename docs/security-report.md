@@ -118,6 +118,17 @@ The report reads saved results and local setup status. It runs no watch checks o
   check that could not look everywhere (an unmounted partition, processes it
   could not read) keep the verdict from "all clear", and each is among the
   next steps. Any finding at all, LOW and INFO included, is "review".
+* **Unknown result freshness is a gap.** A saved result whose timestamp is
+  missing, unreadable or later than the report time cannot support "all clear".
+  JSON, text and HTML retain its original time and findings, say that freshness
+  is unknown and suggest running the check again. A future time is compared
+  with this report's local clock; the report does not establish which clock
+  was correct or change either time. Old watch observations still describe
+  when something was seen, rather than proving that its watch stopped.
+* **Findings from an unreliable clock are marked.** A finding recorded while
+  the clock was unsynchronized, around a step, or in a period no clock check
+  covered shows its recorded time and a label such as `[clock stepped]`. It
+  still counts in full. See [clock quality](clock-quality.md#labels-in-the-report).
 
 Each check is shown as:
 
@@ -139,6 +150,47 @@ What a check found still counts when something else went wrong: a run that
 found something and then failed (an alert it could not send), or a live
 watch that has stopped, shows its findings and says what went wrong, and
 that problem is among the next steps.
+
+### A finding is fixed only after a complete re-read
+
+A finding the last run had is counted as gone only when the next run read
+everything it looks at: it finished (exit 0 or 1), named no gap and kept its
+whole result. After an incomplete run (a folder it could not read, a cut
+result, a run that could not finish) the earlier finding stays open. The
+report lists it with "Still open: not seen again since TIME, but the runs since
+did not read everything", it still counts toward the totals and the verdict,
+and the check's line says how many earlier findings are still open. Each one
+keeps the time it was last seen across further incomplete runs.
+
+When a complete run no longer sees earlier findings, the check's line says
+how many are "gone after a complete re-read". `accept`, a new `baseline` or
+`learn` for that check also ends what was kept open, since those findings are
+what you just accepted. At most 200 earlier findings are listed per check; the
+rest are still counted by severity.
+
+**Why the disappearance count can be smaller than expected.** Suppose two
+earlier medium findings have counts but no saved identities. On a complete
+re-read, one distinct medium finding has no match among the named records.
+It could be one of those two, so only one disappearance is certain. A finding
+already matched by identity cannot account for another one. This is the
+[minimum-count rule from #1633](https://github.com/bartytime4life/MEGALODON/pull/1633).
+Disappearance alone cannot identify what changed or prove a repair.
+
+A check that names no gaps at all is treated as having
+read everything, so this rule is only as good as each check's own gap
+reporting. A check that found nothing but named a gap says "Nothing found in
+what it could read".
+
+An audit on Dec 19 2026 looked at each kept check for a gaps list in its
+result. Every check but one returns one (for unreadable files, processes or
+partitions, and cut reads); how complete each list is was not re-verified
+check by check. `logins check` returned none; it now names two: a
+wtmp larger than the 200,000 records it reads, when the oldest record read is
+newer than the last check, and a rotated `auth.log.1` (or `.1.gz`, `.0`)
+changed after the last check, whose newer logins were rotated out unread. The
+sensor-tamper check names no gaps of its own on purpose: a file it cannot read
+records no digest, which shows as a change, so it is a finding rather than a
+silent skip.
 
 ## Your choices for each finding
 

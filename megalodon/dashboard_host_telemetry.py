@@ -78,15 +78,19 @@ HOST_TELEMETRY_JS = r'''
   const workspace=el('workspace-live');
   const visible=()=>!document.hidden&&!(workspace&&workspace.hidden);
   const strip=()=>{for(const [target,source]of [['ops-cpu','pc-suite-cpu'],['ops-memory','pc-suite-memory'],['ops-pc-cpu','pc-system-cpu'],['ops-pc-memory','pc-system-memory']])if(el(target)){const value=el(source).textContent;el(target).textContent=value;const meter=el(target+'-meter');if(meter){const numeric=parseFloat(value);meter.value=Number.isFinite(numeric)?Math.min(100,Math.max(0,numeric)):0;meter.setAttribute('aria-valuetext',value==='—'?'Unavailable':value);}}};
-  const state = {paused:false, pending:false, payload:null, selected:'', unit:'mbps', timer:null, controller:null, revision:0, failed:false};
+  const state = {paused:false, pending:false, payload:null, speedReading:null, selected:'', unit:'mbps', timer:null, controller:null, revision:0, failed:false};
   const number = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
   const metric = value => value === null || number(value);
   const text = value => typeof value === 'string' && value.length <= 512 && !/[\x00-\x1f\x7f]/.test(value);
-  const timestamp = value => typeof value === 'string' && value.length <= 40 && /Z$/.test(value) && Number.isFinite(Date.parse(value));
+  function timestamp(value) {
+    const at=typeof value==='string' && value.length<=40 && /Z$/.test(value) ? Date.parse(value) : NaN;
+    if(!Number.isFinite(at)) throw Error('Invalid observation time');
+    return at;
+  }
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
   function checked(value) {
     if (!object(value) || value.schema !== 'megalodon-host-telemetry-v1' || !['ready','warming','partial','unavailable'].includes(value.status)
-      || !(value.observed_at === null || timestamp(value.observed_at)) || value.interval_seconds !== 2 || value.history_seconds !== 600
+      || value.interval_seconds !== 2 || value.history_seconds !== 600
       || !object(value.system) || !object(value.suite) || !object(value.network) || !['ready','partial','unavailable'].includes(value.network.status)
       || !object(value.sockets) || !['ready','unavailable'].includes(value.sockets.status) || !object(value.coverage)
       || !Array.isArray(value.apps) || value.apps.length > 10 || !Array.isArray(value.network.interfaces) || value.network.interfaces.length > 64
@@ -103,10 +107,16 @@ HOST_TELEMETRY_JS = r'''
       || !value.apps.every(item=>object(item) && text(item.id) && text(item.name) && text(item.io_status) && fields(item,['process_count','cpu_percent','rss_bytes','read_bps','write_bps']) && percent(item.cpu_percent))
       || !fields(value.sockets,['tcp','udp','established','listening','time_wait'])
       || !value.sockets.remote_peers.every(item=>object(item) && text(item.address) && number(item.connections))
-      || !value.history.every(item=>object(item) && timestamp(item.observed_at) && fields(item,['system_cpu_percent','suite_cpu_percent','suite_rss_bytes']) && interfaces(item.interfaces))) throw Error('Invalid local detail');
-    let previous = -Infinity;
-    for (const item of value.history) { const time = Date.parse(item.observed_at); if (time <= previous || (value.observed_at && time > Date.parse(value.observed_at))) throw Error('Invalid observation order'); previous = time; }
-    return value;
+      || !value.history.every(item=>object(item) && fields(item,['system_cpu_percent','suite_cpu_percent','suite_rss_bytes']) && interfaces(item.interfaces))) throw Error('Invalid local detail');
+    const observed=value.observed_at===null ? null : timestamp(value.observed_at);
+    let previous=-Infinity;
+    const times=value.history.map(item=>{
+      const at=timestamp(item.observed_at);
+      if(at<=previous || (observed!==null && at>observed)) throw Error('Invalid observation order');
+      previous=at;
+      return at;
+    });
+    return {...value,observed,times};
   }
   const fmt = value => number(value) ? value.toLocaleString(undefined,{maximumFractionDigits:0}) : '—';
   const pct = value => number(value) ? value.toLocaleString(undefined,{maximumFractionDigits:1})+'%' : '—';
@@ -121,6 +131,7 @@ HOST_TELEMETRY_JS = r'''
   function status(label, kind) { el('pc-status').textContent=label; el('pc-status').setAttribute('data-state',kind); }
   function gauge(id, value) { el(id).setAttribute('stroke-dasharray',`${number(value)?Math.min(value,100):0} 100`); }
   function speeds(reading=null) {
+    state.speedReading=reading;
     const rate=value=>number(value)?state.unit==='bytes'?bytes(value,true):(value*8/1000000).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+' Mbps':'—';
     if(el('ops-download'))el('ops-download').textContent=rate(reading?.rx_bps);
     if(el('ops-upload'))el('ops-upload').textContent=rate(reading?.tx_bps);
@@ -136,50 +147,79 @@ HOST_TELEMETRY_JS = r'''
     el('pc-network-detail').textContent='Current interface readings unavailable.';strip();speeds();
   }
   function emptyChart(message) { el('pc-network-chart').replaceChildren(node('p',message,'pc-empty')); }
-  function plot(payload) {
-    const samples=payload.history.map(sample=>({at:Date.parse(sample.observed_at),reading:sample.interfaces.find(item=>item.name===state.selected)}));
-    const qualified=samples.filter(item=>number(item.reading?.rx_bps)||number(item.reading?.tx_bps));
-    if(qualified.length<2) { emptyChart('Collecting rate observations. The trend appears after two measured intervals.'); return; }
-    const start=samples[0].at, end=samples.at(-1).at, max=Math.max(1,...samples.flatMap(item=>[item.reading?.rx_bps,item.reading?.tx_bps]).filter(number));
-    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.setAttribute('viewBox','0 0 600 150'); svg.setAttribute('preserveAspectRatio','none'); svg.setAttribute('role','img');
-    svg.setAttribute('aria-label',`${state.selected} receive and send rates in bytes per second, ${time(start)} to ${time(end)}. Scale 0 to ${bytes(max,true)}. Gaps indicate unavailable measurements.`);
-    const shape=(tag,attrs)=>{ const item=document.createElementNS('http://www.w3.org/2000/svg',tag); for(const [key,value] of Object.entries(attrs))item.setAttribute(key,String(value)); svg.append(item); return item; };
-    for(const y of [20,80,140]) shape('line',{x1:5,y1:y,x2:595,y2:y,class:'pc-chart-grid'});
+  function trend(target,times,readings,series,width,height,grid,max,label,scale) {
+    const start=times[0], duration=Math.max(1,times.at(-1)-start);
+    const from=time(start), to=time(times.at(-1));
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
+    svg.setAttribute('preserveAspectRatio','none');
+    svg.setAttribute('role','img');
+    svg.setAttribute('aria-label',label(from,to));
+    function shape(tag,attrs) {
+      const item=document.createElementNS('http://www.w3.org/2000/svg',tag);
+      for(const [key,value] of Object.entries(attrs)) item.setAttribute(key,String(value));
+      svg.append(item);
+    }
+    for(const y of grid) shape('line',{x1:5,y1:y,x2:width-5,y2:y,class:'pc-chart-grid'});
     let isolated=0;
-    for(const [key,kind] of [['rx_bps','rx'],['tx_bps','tx']]) {
+    for(const [key,kind] of series) {
       let path='', previous=null;
-      for(const [index,sample] of samples.entries()) { const value=sample.reading?.[key]; if(!number(value)){previous=null;continue;}
-        const x=5+(sample.at-start)/Math.max(1,end-start)*590, y=140-value/max*120;
-        const connected=previous!==null && sample.at-previous<=6000,next=samples[index+1];
-        if(!connected && !(next && number(next.reading?.[key]) && next.at-sample.at<=6000)){shape('circle',{cx:x,cy:y,r:3,class:'pc-chart-'+kind});isolated++;}
-        path+=(connected?'L':'M')+x.toFixed(2)+' '+y.toFixed(2)+' '; previous=sample.at;
+      for(const [i,reading] of readings.entries()) {
+        const value=reading?.[key];
+        if(!number(value)){previous=null;continue;}
+        const at=times[i], x=5+(at-start)/duration*(width-10);
+        const y=grid[2]-Math.min(max,value)/max*(grid[2]-grid[0]);
+        const connected=previous!==null && at-previous<=6000;
+        if(!connected && !(number(readings[i+1]?.[key]) && times[i+1]-at<=6000)) {
+          shape('circle',{cx:x,cy:y,r:3,class:'pc-chart-'+kind});
+          isolated++;
+        }
+        path+=(connected?'L':'M')+x.toFixed(2)+' '+y.toFixed(2)+' ';
+        previous=at;
       }
       if(path)shape('path',{d:path,class:'pc-chart-'+kind});
     }
-    const axis=node('div','','pc-chart-axis'); axis.append(node('span',time(start)),node('span',time(end)));
-    el('pc-network-chart').replaceChildren(node('p',`Scale: 0–${bytes(max,true)}${isolated?' · Dots are isolated readings; gaps stay blank.':''}`,'pc-chart-scale'),svg,axis);
+    const axis=node('div','','pc-chart-axis');
+    axis.append(node('span',from),node('span',to));
+    const note=isolated?' · Dots are isolated readings; gaps stay blank.':'';
+    target.replaceChildren(node('p',scale+note,'pc-chart-scale'),svg,axis);
   }
+  function plot(payload) {
+    let count=0, max=1;
+    const readings=payload.history.map(sample=>{
+      const row=sample.interfaces.find(item=>item.name===state.selected);
+      if(number(row?.rx_bps)||number(row?.tx_bps)) {
+        count++;
+        max=Math.max(max,row.rx_bps??0,row.tx_bps??0);
+      }
+      return row;
+    });
+    if(count<2) return emptyChart('Collecting rate observations. The trend appears after two measured intervals.');
+    const limit=bytes(max,true);
+    trend(el('pc-network-chart'),payload.times,readings,[['rx_bps','rx'],['tx_bps','tx']],
+      600,150,[20,80,140],max,
+      (from,to)=>`${state.selected} receive and send rates in bytes per second, ${from} to ${to}. Scale 0 to ${limit}. Gaps indicate unavailable measurements.`,
+      'Scale: 0–'+limit);
+  }
+  const cpuTarget=el('pc-cpu-chart');
+  const details=cpuTarget.closest?.('details.ops-resource-detail');
   function cpuPlot(payload) {
-    const samples=payload.history, valid=samples.filter(sample=>number(sample.system_cpu_percent)||number(sample.suite_cpu_percent));
-    const target=el('pc-cpu-chart');
-    if(valid.length<2){target.replaceChildren(node('p','Collecting CPU observations. The trend appears after two measured intervals.','pc-empty'));return;}
-    const start=Date.parse(samples[0].observed_at),end=Date.parse(samples.at(-1).observed_at);
-    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 360 100');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('role','img');
-    svg.setAttribute('aria-label',`CPU use from ${time(start)} to ${time(end)}. Cyan: MEGALODON and companions. Dashed amber: whole PC. Scale 0 to 100 percent of whole-PC capacity. Gaps are unavailable.`);
-    const shape=(tag,attrs)=>{const item=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [key,value] of Object.entries(attrs))item.setAttribute(key,String(value));svg.append(item);return item;};
-    for(const y of [15,50,85])shape('line',{x1:5,y1:y,x2:355,y2:y,class:'pc-chart-grid'});
-    let isolated=0;
-    for(const [key,kind] of [['system_cpu_percent','tx'],['suite_cpu_percent','rx']]){
-      let path='',previous=null;
-      for(const [index,sample] of samples.entries()){const value=sample[key],at=Date.parse(sample.observed_at);if(!number(value)){previous=null;continue;}
-        const x=5+(at-start)/Math.max(1,end-start)*350,y=85-Math.min(100,value)/100*70;
-        const connected=previous!==null&&at-previous<=6000,next=samples[index+1];
-        if(!connected && !(next && number(next[key]) && Date.parse(next.observed_at)-at<=6000)){shape('circle',{cx:x,cy:y,r:3,class:'pc-chart-'+kind});isolated++;}
-        path+=(connected?'L':'M')+x.toFixed(2)+' '+y.toFixed(2)+' ';previous=at;}
-      if(path)shape('path',{d:path,class:'pc-chart-'+kind});
+    if(!payload || (details && !details.open))return;
+    let count=0;
+    for(const row of payload.history) {
+      if(number(row.system_cpu_percent)||number(row.suite_cpu_percent)) count++;
+      if(count===2)break;
     }
-    const axis=node('div','','pc-chart-axis');axis.append(node('span',time(start)),node('span',time(end)));target.replaceChildren(node('p','Scale: 0–100% of PC capacity'+(isolated?' · Dots are isolated readings; gaps stay blank.':''),'pc-chart-scale'),svg,axis);
+    if(count<2) {
+      cpuTarget.replaceChildren(node('p','Collecting CPU observations. The trend appears after two measured intervals.','pc-empty'));
+      return;
+    }
+    trend(cpuTarget,payload.times,payload.history,[['system_cpu_percent','tx'],['suite_cpu_percent','rx']],
+      360,100,[15,50,85],100,
+      (from,to)=>`CPU use from ${from} to ${to}. Cyan: MEGALODON and companions. Dashed amber: whole PC. Scale 0 to 100 percent of whole-PC capacity. Gaps are unavailable.`,
+      'Scale: 0–100% of PC capacity');
   }
+  details?.addEventListener('toggle',()=>cpuPlot(state.payload));
   function interfaces(payload) {
     const options=payload.network.interfaces;
     if(!options.some(item=>item.name===state.selected)) state.selected=(options.find(item=>item.name!=='lo')||options[0])?.name||'';
@@ -206,10 +246,10 @@ HOST_TELEMETRY_JS = r'''
     el('pc-notes').replaceChildren(...payload.notes.map(note=>node('li',note)));
     interfaces(payload);cpuPlot(payload);strip();
   }
-  function age(payload) { return payload.observed_at===null?Infinity:Date.now()-Date.parse(payload.observed_at); }
   function freshness(payload) {
     if(state.failed || payload.status==='unavailable') {status('Unavailable','unavailable');clearCurrent();el('pc-freshness').textContent='Local readings are unavailable. Any trend is retained history; retrying automatically.';return;}
-    if (age(payload)>10000 || age(payload)<-5000) { status('Stale','stale'); clearCurrent(); el('pc-freshness').textContent='Latest observation is outside the live window. Any trend is retained history.'; return; }
+    const age=payload.observed===null?Infinity:Date.now()-payload.observed;
+    if (age>10000 || age< -5000) { status('Stale','stale'); clearCurrent(); el('pc-freshness').textContent='Latest observation is outside the live window. Any trend is retained history.'; return; }
     const warming=payload.status==='warming';
     status(warming?'Warming up':payload.status==='ready'?'Live':'Partial readings',warming?'waiting':payload.status==='ready'?'live':'waiting');
     el('pc-freshness').textContent=`Observed ${time(payload.observed_at)} · refreshes every 2 seconds · trend holds up to 10 minutes${warming?' · rate measurements need another sample':''}.`;
@@ -245,7 +285,13 @@ HOST_TELEMETRY_JS = r'''
     else {status('Connecting','waiting');clearCurrent();refresh();}
   });
   el('pc-interface').addEventListener('change',()=>{state.selected=el('pc-interface').value;if(state.payload){interfaces(state.payload);if(!state.paused)freshness(state.payload);else if(state.failed)clearCurrent();}});
-  if(el('ops-speed-unit'))el('ops-speed-unit').addEventListener('change',()=>{state.unit=el('ops-speed-unit').value==='bytes'?'bytes':'mbps';if(state.payload){interfaces(state.payload);if(!state.paused)freshness(state.payload);else if(state.failed)clearCurrent();}});
+  el('ops-speed-unit')?.addEventListener('change',()=>{
+    state.unit=el('ops-speed-unit').value==='bytes'?'bytes':'mbps';
+    if(!state.speedReading)return;
+    speeds(state.speedReading);
+    if(!state.paused)freshness(state.payload);
+    else if(el('ops-interface-label'))el('ops-interface-label').textContent=state.selected+' · paused snapshot';
+  });
   const syncVisibility=()=>{
     state.revision++;clearTimeout(state.timer);state.controller?.abort();
     if(!visible()) {status(state.paused?'Paused':'Hidden tab','paused');el('pc-freshness').textContent='Refresh suspended while this tab is hidden. Displayed values are retained observations.';}

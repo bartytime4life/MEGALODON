@@ -73,6 +73,19 @@
       "encoding": "gzip",
       "compressed_bytes": 8217,
       "compressed_sha256": "e790e4ce9964161503fd5be106dd5f3bdbafdeb544fcc2dda34dd1809ad034d6"
+    },
+    "country-shapes.geojson": {
+      "source": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/ca96624a56bd078437bca8184e78163e5039ad19/geojson/ne_110m_admin_0_countries.geojson",
+      "source_git_blob": "1e6ab74c7042f97013be69ceec798be8e1aff27d",
+      "source_sha256": "6866c877d39cba9c357620878839b336d569f8c662d3cfab4cb1dbe2d39c977f",
+      "license": "Public domain",
+      "derivation": "Geometry unchanged; one property c = ISO_A2 (ISO_A2_EH when unassigned) or null",
+      "bytes": 249964,
+      "sha256": "b0ffe59c6b99313b091057e4080eee69b5e287a9ac21071a427661d7a11e16bc",
+      "storage": "country-shapes.geojson.gz",
+      "encoding": "gzip",
+      "compressed_bytes": 92041,
+      "compressed_sha256": "b1e5cd3cf2b5ef614c8dbb0255d7f0ef0fc9f0df1eb41d425246af47e3ce662d"
     }
   }
 }

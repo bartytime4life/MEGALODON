@@ -9,6 +9,8 @@ on:
       - 'megalodon/dashboard.py'
       - 'megalodon/dashboard_settings.py'
       - 'megalodon/dashboard_assets.py'
+      - 'packaging/macos/MEGALODON.command'
+      - 'tests/test_macos_command_shortcut.py'
       - 'tests/test_macos_readiness.py'
       - 'tests/test_source_evaluation_setup.py'
       - 'tests/test_linux_only_commands.py'
@@ -18,6 +20,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: macos-readiness-evaluation-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   macos-readiness:
@@ -149,7 +155,7 @@ jobs:
           python -m pip install -c constraints/ci.txt -e ".[test]"
           python -m pip check
           python -I -c 'from megalodon.dashboard_assets import INDEX_HTML; assert "Prepare your Mac" in INDEX_HTML'
-          python -m pytest -ra tests/test_macos_readiness.py tests/test_dashboard_update_handoff.py tests/test_source_evaluation_setup.py tests/test_linux_only_commands.py
+          python -m pytest -ra tests/test_macos_command_shortcut.py tests/test_macos_readiness.py tests/test_dashboard_update_handoff.py tests/test_source_evaluation_setup.py tests/test_linux_only_commands.py
           # Linux kernel host watches must refuse natively before touching anything.
           for family in ebpf listeners hardening; do
             set +e

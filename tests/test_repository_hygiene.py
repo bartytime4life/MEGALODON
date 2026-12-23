@@ -167,7 +167,7 @@ def test_ci_constraints_are_exact_and_the_drift_lane_stays_separate():
     }
     expected = {
         "attrs==26.1.0",
-        "build==1.6.0",
+        "build==1.6.1",
         "iniconfig==2.3.1",
         "jsonschema==4.26.0",
         "jsonschema-specifications==2025.9.1",
@@ -176,7 +176,7 @@ def test_ci_constraints_are_exact_and_the_drift_lane_stays_separate():
         "pygments==2.21.0",
         "pyproject-hooks==1.3.3",
         "pytest==9.2.0",
-        "pyyaml==6.0.4",
+        "pyyaml==6.0.5",
         "referencing==0.37.0",
         "rpds-py==2026.9.1",
         "setuptools==84.2.1",
@@ -231,9 +231,19 @@ updates:
     open-pull-requests-limit: 3
     rebase-strategy: "disabled"
     versioning-strategy: "increase-if-necessary"
+    cooldown:
+      default-days: 7
+    groups:
+      python-locks:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
+      python-security:
+        applies-to: "security-updates"
+        patterns:
+          - "*"
     commit-message:
       prefix: "deps"
-      include: "scope"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -245,18 +255,32 @@ updates:
       timezone: "Etc/UTC"
     open-pull-requests-limit: 3
     rebase-strategy: "disabled"
+    cooldown:
+      default-days: 7
     groups:
-      codeql-action:
+      github-actions:
+        applies-to: "version-updates"
         patterns:
-          - "github/codeql-action/*"
+          - "*"
+      github-actions-security:
+        applies-to: "security-updates"
+        patterns:
+          - "*"
     commit-message:
       prefix: "deps"
-      include: "scope"
 """
     assert "registries:" not in policy
     assert "insecure-external-code-execution:" not in policy
     assert "allow:" not in policy
     assert "ignore:" not in policy
+    # Grouped intake: one version-update and one security-update pull request
+    # per ecosystem, so a weekly Python bump is qualified (locks + inventory)
+    # once rather than failing separately for every package.
+    assert policy.count("cooldown:\n      default-days: 7\n") == 2
+    assert policy.count('applies-to: "security-updates"') == 2
+    for forbidden in ("auto-merge", "automerge", "reviewers:", "assignees:", "vendor:",
+                      'include: "scope"'):
+        assert forbidden not in policy
     manifest_entries = {
         line.strip()
         for line in (ROOT / "MANIFEST.in").read_text(encoding="utf-8").splitlines()

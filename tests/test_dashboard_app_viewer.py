@@ -23,11 +23,13 @@ setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this[k]},
 addEventListener(k,v){this.listeners[k]=v},focus(){},scrollIntoView(){}});
 const byId=id=>{if(!nodes.has(id))nodes.set(id,element(id));return nodes.get(id)};
 const context={URL,byId,document:{createElement:element},window:{location:{origin:'http://127.0.0.1:8787',protocol:'http:'}},
-localStorage:{getItem(){return null},setItem(){}},fetch(){throw Error('No backend probes permitted')}};
+get localStorage(){assert.fail('Console links must stay in this page')},fetch(){throw Error('No backend probes permitted')}};
 vm.createContext(context);vm.runInContext(controls+viewer,context);
 const run=code=>vm.runInContext(code,context),frame=()=>byId('app-viewer-frame').children[0];
 assert.equal(nodes.has('app-viewer-frame'),false);
 run("MegalodonControls.save('nmap','http://127.0.0.1:8080/')");assert.equal(nodes.has('app-viewer-frame'),false);
+assert.equal(run('MegalodonControls.links().nmap'),'http://127.0.0.1:8080/');
+assert.equal(vm.runInNewContext(controls+';MegalodonControls.links().nmap',{URL}),undefined);
 for(const id of run('MegalodonControls.ids')) {
 context.id=id;run('appConsole.view(id,id,null)');assert.equal(frame(),undefined);
 assert.match(byId('app-viewer-status').textContent,/No UI connection/);

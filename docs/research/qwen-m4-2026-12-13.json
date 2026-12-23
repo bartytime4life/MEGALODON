@@ -61,7 +61,7 @@
     }
   ],
   "runs": {
-    "barta-m4-quick-structured.jsonl": [
+    "quick-structured.jsonl": [
       {
         "case": 1,
         "correct": true,
@@ -105,7 +105,7 @@
         "answer": "{\n  \"value\": 39,\n  \"time\": \"10:02\",\n  \"id\": \"K-17\"\n}"
       }
     ],
-    "barta-m4-research-structured.jsonl": [
+    "research-structured.jsonl": [
       {
         "case": 1,
         "correct": true,

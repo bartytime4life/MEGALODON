@@ -175,17 +175,23 @@ OPERATIONS_HTML = r'''
   <details class="ops-sensor-coverage" id="ops-sensor-coverage">
     <summary>Sensor coverage <span id="ops-sensor-status">Waiting for a snapshot</span></summary>
     <p id="ops-sensor-mode">Recording mode unknown</p>
+    <p id="ops-sensor-reason">Waiting for intake evidence.</p>
     <h3>Last successful import this session</h3>
+    <div class="import-summary" role="group" aria-label="Four import channels by age">
+      <span>Within 2 min <b id="ops-sensor-total-recent">—</b></span>
+      <span>Over 2 min <b id="ops-sensor-total-older">—</b></span>
+      <span>No import <b id="ops-sensor-total-none">—</b></span>
+      <span>Unknown <b id="ops-sensor-total-unknown">—</b></span>
+    </div>
     <dl>
-      <div><dt>Suricata flows</dt><dd id="ops-sensor-suricata_flows">Unknown</dd></div>
-      <div><dt>Suricata alerts</dt><dd id="ops-sensor-suricata_alerts">Unknown</dd></div>
-      <div><dt>Zeek connection log</dt><dd id="ops-sensor-zeek_flows">Unknown</dd></div>
-      <div><dt>Zeek samples</dt><dd id="ops-sensor-zeek_samples">Unknown</dd></div>
+      <div><dt>Suricata flows <span class="import-state" id="ops-sensor-state-suricata_flows">Unknown</span></dt><dd id="ops-sensor-suricata_flows">Unknown</dd></div>
+      <div><dt>Suricata alerts <span class="import-state" id="ops-sensor-state-suricata_alerts">Unknown</span></dt><dd id="ops-sensor-suricata_alerts">Unknown</dd></div>
+      <div><dt>Zeek connection log <span class="import-state" id="ops-sensor-state-zeek_flows">Unknown</span></dt><dd id="ops-sensor-zeek_flows">Unknown</dd></div>
+      <div><dt>Zeek samples <span class="import-state" id="ops-sensor-state-zeek_samples">Unknown</span></dt><dd id="ops-sensor-zeek_samples">Unknown</dd></div>
     </dl>
     <p id="ops-sensor-alerts">Alert intake unknown</p>
     <p id="ops-sensor-limits">Session counters unknown</p>
-    <p>Times show when this computer saved records. Events may be older. A file check can succeed without new records.
-    Samples cover short intervals. These records cannot establish continuous coverage or rule out missed activity.</p>
+    <p>Times show when this computer saved records. Events may be older. Even a recent import cannot confirm sensor health or rule out missed activity.</p>
   </details>
   <div id="ops-capture-warning" class="ops-capture-warning" role="status" hidden><p>Packet capture needs permission. Complete the administrator prompt on this computer, then retry capture. Saved evidence remains available.</p><a href="#support-config-title">Configure capture access →</a></div>
   <!-- OPS_START -->
@@ -208,37 +214,14 @@ OPERATIONS_HTML = r'''
 </section>
 '''
 
-SETUP_SHORTCUTS_HTML = r'''
-<section class="ops-setup-shortcuts" aria-labelledby="setup-shortcuts-title">
-  <h3 id="setup-shortcuts-title">Start here</h3>
-  <p>Choose a task to open its controls. Review your choices before applying them. System permission prompts appear on this PC.</p>
-  <nav aria-label="Common setup tasks">
-    <a href="#support-capture-title"><strong>Network capture <span aria-hidden="true">→</span></strong><span>Choose an interface, allow capture, and start or stop recording.</span></a>
-    <a href="#support-model-title"><strong>Local AI <span aria-hidden="true">→</span></strong><span>Choose an installed model, set its response limit, and verify a reply.</span></a>
-    <a href="#support-config-clamav-title"><strong>Antivirus <span aria-hidden="true">→</span></strong><span>Choose a scan folder or update installed virus signatures.</span></a>
-    <a href="#network-setup-title"><strong>Device discovery <span aria-hidden="true">→</span></strong><span>Select the local networks you manage and save discovery settings.</span></a>
-    <a href="#storage-history-title"><strong>Storage &amp; history <span aria-hidden="true">→</span></strong><span>Preview how much evidence to keep and set a disk budget.</span></a>
-    <a href="#support-host-security"><strong>Host security <span aria-hidden="true">→</span></strong><span>Review configuration checks, file changes, and available audit actions.</span></a>
-  </nav>
-</section>
-'''
-
-
 def compose_operations(html: str) -> str:
     """Compose the local visual desk while preserving all established handler IDs."""
+    from .dashboard_setup import SETUP_HTML
     from .dashboard_network import NETWORK_HTML, NETWORK_SETUP_HTML
     from .dashboard_storage import STORAGE_SETUP_HTML, STORAGE_EVIDENCE_HTML
     html = re.sub(r'<section class="hero" aria-labelledby="page-title">.*?</section>', DEFENSE_OVERVIEW_HTML, html, count=1, flags=re.S)
     html, setup = _take(html, 'support-config')
     setup = setup.replace(' hidden>', '>', 1).replace('Close configuration', 'Return to HUD')
-    html, software = _take(html, 'setup') if 'id="setup"' in html else (html, '')
-    # SETUP_HTML has a section ID in current releases; retain its exact source otherwise.
-    if not software:
-        from .dashboard_setup import SETUP_HTML
-        if SETUP_HTML not in html:
-            raise AssertionError('setup shelf missing')
-        software = SETUP_HTML
-        html = html.replace(software, '', 1)
     html, start = _take(html, 'support-apps')
     start = start.replace('Configure apps</button>', 'Setup</button>').replace('<p class="eyebrow">BACKGROUND WORKSPACE</p>', '').replace('<h3 id="support-apps-title" tabindex="-1">Background tools</h3>', '<h3 id="support-apps-title" tabindex="-1">Background tools</h3>')
     html, resources = _take(html, 'pc-live')
@@ -267,8 +250,7 @@ def compose_operations(html: str) -> str:
     # End history immediately before the original home section ends.
     home_end = html.index('\n</section>', html.index('<div class="room-actions"', home_start))
     html = html[:home_end] + traffic + '</details>' + html[home_end:]
-    setup_tab = '<section class="workspace-view" id="workspace-setup" role="tabpanel" aria-labelledby="workspace-tab-setup" hidden><header class="ops-setup-head"><p class="eyebrow">CONFIGURE THIS PC</p><h2>Setup &amp; integrations</h2><p>Prepare tools here. Run and investigate from the HUD.</p></header>' + STORAGE_SETUP_HTML + NETWORK_SETUP_HTML + setup + '<section class="ops-location-setup" aria-labelledby="setup-location-title"><h3 id="setup-location-title" tabindex="-1">IP location data</h3>' + geography + '</section>' + software + advanced + '</section>'
-    setup_tab = setup_tab.replace('</header>', '</header>' + SETUP_SHORTCUTS_HTML, 1)
+    setup_tab = '<section class="workspace-view" id="workspace-setup" role="tabpanel" aria-labelledby="workspace-tab-setup" hidden>' + STORAGE_SETUP_HTML + NETWORK_SETUP_HTML + setup + '<section class="ops-location-setup" aria-labelledby="setup-location-title"><h3 id="setup-location-title" tabindex="-1">IP location data</h3>' + geography + '</section>' + SETUP_HTML + advanced + '</section>'
     html = html.replace('  <noscript>', setup_tab + '  <noscript>', 1)
     marker = re.search(r'<section[^>]*id="workspace-analysis"[^>]*>', html)
     if not marker:
@@ -304,7 +286,20 @@ OPERATIONS_CSS = STORY_CSS + r'''
 .ops-sensor-coverage[data-gaps="true"] summary span { color:var(--ops-amber); }
 .ops-sensor-coverage h3 { font-size:.96rem; margin:1rem 0 .5rem; }
 .ops-sensor-coverage dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.65rem; margin:.5rem 0 1rem; }
-.ops-sensor-coverage dl div { padding:.75rem; border-left:2px solid var(--ops-teal); background:#112c39; }
+.ops-sensor-coverage .import-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap:.5rem; }
+.ops-sensor-coverage .import-summary span { display:flex; align-items:center; justify-content:space-between; gap:.4rem; font-size:.82rem; color:#bed0db; background:#071b25; border-radius:8px; padding:.55rem .75rem; }
+.ops-sensor-coverage .import-summary b { font-size:1.2rem; font-variant-numeric:tabular-nums; }
+#ops-sensor-total-recent { color:#80efcf; }
+#ops-sensor-total-older { color:#ffcb89; }
+.ops-sensor-coverage dl div:has([data-age="recent"]) { border-color:#80efcf; background:linear-gradient(100deg,#103b3a,#112c39); }
+.ops-sensor-coverage dl div:has([data-age="older"]) { border-color:#ffcb89; background:linear-gradient(100deg,#38312a,#112c39); }
+.ops-sensor-coverage dl div { padding:.75rem; border-left:2px solid #688592; background:#112c39; }
+.ops-sensor-coverage dt { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem; }
+.ops-sensor-coverage .import-state { color:#ccdae2; background:#071b25; border-radius:5px; padding:.2rem .5rem; font-weight:650; }
+.ops-sensor-coverage .import-state::before { content:""; display:inline-block; width:.55rem; height:.55rem; margin-right:.4rem; border-radius:50%; border:1px solid currentColor; }
+.ops-sensor-coverage [data-age="recent"] { color:#80efcf; }
+.ops-sensor-coverage [data-age="older"],.ops-sensor-coverage[data-gaps="true"] #ops-sensor-reason { color:#ffcb89; }
+.ops-sensor-coverage [data-age="recent"]::before,.ops-sensor-coverage [data-age="older"]::before { background:currentColor; }
 .ops-sensor-coverage p,.ops-sensor-coverage dt { font-size:.85rem; color:#bed0db; line-height:1.5; }
 .ops-sensor-coverage dd { margin:.3rem 0 0; font-size:.91rem; font-variant-numeric:tabular-nums; }
 .ops-guide{--guide-accent:var(--ops-teal);margin:.5rem 0 .9rem;padding:1rem 1.2rem .4rem;border:1px solid var(--ops-line);border-radius:12px;background:#0a1d29;overflow-wrap:anywhere}
@@ -444,7 +439,6 @@ OPERATIONS_CSS = STORY_CSS + r'''
 @media(forced-colors:active){.ops-assistant-brief ul li{border-color:CanvasText}}
 
 
-.ops-setup-shortcuts{margin:0 0 1.5rem;padding:1rem;border:1px solid #426270;background:#0b202b;border-radius:4px}.ops-setup-shortcuts h3{margin:0 0 .5rem;font-size:1.15rem}.ops-setup-shortcuts p{max-width:80ch;line-height:1.6;color:#b7ccd8;font-size:.9rem}.ops-setup-shortcuts nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}.ops-setup-shortcuts a{display:grid;gap:.45rem;align-content:start;min-height:44px;padding:.9rem;border:1px solid #3e6877;border-radius:4px;background:#102b38;color:#e3f2f5;text-decoration:none;overflow-wrap:anywhere}.ops-setup-shortcuts a strong{display:flex;justify-content:space-between;gap:.5rem;color:#a6eee2}.ops-setup-shortcuts a>span{font-size:.875rem;line-height:1.5;color:#c6d8e2}.ops-setup-shortcuts a:hover{background:#183e4c;border-color:#87e8dc}.ops-setup-shortcuts a:focus-visible{outline:3px solid #edc883;outline-offset:3px}@media(max-width:900px){.ops-setup-shortcuts nav{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.ops-setup-shortcuts nav{grid-template-columns:1fr}}
 .ops-reference-coverage{border:1px solid var(--ops-line);border-left:3px solid var(--ops-amber);padding:.75rem;margin:.8rem 0;overflow-wrap:anywhere}.ops-reference-coverage .ops-reference-status{font-weight:700}.ops-reference-coverage p,.ops-reference-coverage li{line-height:1.6}
 .ops-name-review{border:1px solid var(--ops-line);border-left:3px solid var(--ops-teal);padding:.75rem;margin:.8rem 0;overflow-wrap:anywhere}.ops-name-signal[data-level=review]{border-left:3px solid var(--ops-amber);padding-left:.6rem}.ops-name-signal-title{font-weight:700}.ops-name-review p,.ops-name-review li{line-height:1.6}
 :is(.ops-retained-facts,.ops-address-investigation){margin:1rem;padding:1rem;border:1px solid var(--ops-line);background:#0d2630;border-radius:4px}:is(.ops-retained-facts,.ops-address-investigation) h4{margin:0 0 .4rem;font-size:1rem}:is(.ops-retained-facts,.ops-address-investigation) p,:is(.ops-retained-facts,.ops-address-investigation) li{font-size:.78rem;line-height:1.65;overflow-wrap:anywhere}:is(.ops-retained-facts,.ops-address-investigation) summary{padding:.5rem 0;cursor:pointer}:is(.ops-retained-facts,.ops-address-investigation) .ops-endpoint-facts{margin:.6rem 0}:is(.ops-retained-facts,.ops-address-investigation) h5{margin:.8rem 0 .4rem}
@@ -452,14 +446,14 @@ OPERATIONS_CSS = STORY_CSS + r'''
 .room-home.panel{padding:0;border:0;background:transparent;box-shadow:none}.ops-desk{font-family:system-ui,sans-serif;color:#eaf4f7}.ops-heading{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1.25rem 0 .6rem}.ops-heading h2{font-size:clamp(1.65rem,2.7vw,2.35rem);letter-spacing:-.055em;margin:.2rem 0}.ops-heading p{margin:.3rem 0;font-size:.9rem}.ops-desk .eyebrow{font-size:.7rem;letter-spacing:.13em;color:var(--ops-teal);font-weight:750}.ops-status{border:1px solid #54717d;padding:.45rem .7rem;font-size:.8rem;max-width:26rem}.ops-status[data-state="live"]{color:#a1eed7;border-color:#438778}.ops-status[data-state="attention"]{color:var(--ops-amber);border-color:#876f46}
 .ops-capture-warning{border-left:3px solid var(--ops-amber);padding:.75rem 1rem;margin:.5rem 0 1rem;background:#26302d}.ops-capture-warning p{margin:0 0 .5rem}.ops-capture-warning a{color:#b4ecdf}
 .ops-desk .support-apps{margin:.7rem 0;padding:.75rem 1rem;border-left:3px solid var(--ops-teal);background:#0b222c}.ops-desk .support-apps-copy{flex:1 1 12rem}.ops-desk .support-apps h3{font-size:1rem;margin:0}.ops-desk .support-apps-copy>p,.ops-desk .support-apps>.support-apps-note{display:none}.ops-desk .support-apps-feedback{margin:.35rem 0 0;font-size:.78rem}.ops-desk .support-apps details{margin:.1rem 0 0}.ops-desk .support-apps summary{min-height:32px;padding:.4rem 0}.ops-desk .support-apps-actions{gap:.5rem}.ops-desk .support-apps-actions button{font-size:.85rem;min-height:40px;padding:.5rem .7rem}.ops-desk #support-apps-copy{display:none}
-.ops-desk .pc-live{margin:.6rem 0;padding:.7rem 1rem;border:1px solid var(--ops-line);border-radius:3px;background:#091b25}.ops-desk .pc-live-head h3{font-size:.95rem;margin:0}.ops-desk .pc-live-head .eyebrow,.ops-desk .pc-live-head>div>p:last-child{display:none}.ops-desk .pc-live-controls{font-size:.75rem}.ops-desk .pc-live-controls button{min-height:32px;padding:.25rem .5rem;font-size:.75rem}.ops-desk .pc-status{font-size:.7rem;padding:.2rem .4rem}.ops-resource-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;padding:.65rem 0 .1rem}.ops-resource-strip>div{display:flex;align-items:baseline;gap:.65rem;flex-wrap:wrap}.ops-resource-strip span{color:var(--ops-muted);font-size:.72rem}.ops-resource-strip meter{flex-basis:100%;width:100%;height:6px}.ops-resource-strip strong{font-size:1.1rem;font-variant-numeric:tabular-nums}.ops-desk #pc-freshness{font-size:.72rem;margin:.4rem 0}.ops-resource-detail>summary{font-size:.78rem;padding:.45rem 0;min-height:34px}.ops-resource-detail .pc-gauge{max-width:125px}.ops-resource-detail .pc-main-grid{margin-top:1rem}
-.ops-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(9rem,1.25fr);padding:1rem 0;gap:1.2rem}.ops-metrics>div{border-left:1px solid var(--ops-line);padding-left:1rem}.ops-metrics>div:first-child{border:0;padding:0}.ops-metrics span,.ops-metrics strong{display:block}.ops-metrics span{font-size:.73rem;color:var(--ops-muted)}.ops-metrics strong{font-size:1.6rem;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-top:.2rem}.ops-metrics .ops-storage strong{font-size:.95rem;margin:.45rem 0}.ops-storage meter{width:100%;height:8px}
+.ops-desk .pc-live{margin:.6rem 0;padding:.7rem 1rem;border:1px solid var(--ops-line);border-radius:3px;background:#091b25}.ops-desk .pc-live-head h3{font-size:.95rem;margin:0}.ops-desk .pc-live-head .eyebrow,.ops-desk .pc-live-head>div>p:last-child{display:none}.ops-desk .pc-live-controls{font-size:.75rem}.ops-desk .pc-live-controls button{min-height:32px;padding:.25rem .5rem;font-size:.75rem}.ops-desk .pc-status{font-size:.7rem;padding:.2rem .4rem}.ops-desk #pc-freshness{font-size:.72rem;margin:.4rem 0}.ops-resource-detail>summary{font-size:.78rem;padding:.45rem 0;min-height:34px}.ops-resource-detail .pc-gauge{max-width:125px}.ops-resource-detail .pc-main-grid{margin-top:1rem}
+.ops-storage meter{width:100%;height:8px}
 .ops-visual-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(19rem,.85fr);border:1px solid var(--ops-line);background:var(--ops-canvas);border-radius:4px;overflow:hidden}.ops-atlas{min-width:0}.ops-desk .live-globe{padding:1rem;margin:0;border:0;border-radius:0;background:transparent}.ops-desk .live-globe h3{font-size:1.05rem;letter-spacing:-.02em;margin:.2rem 0}.ops-desk .live-globe-head .eyebrow,.ops-desk .live-globe-head>div>p:last-child{display:none}.ops-desk .live-globe-badge{font-size:.7rem;padding:.2rem .4rem}.ops-desk .live-monitor-controls{margin:.7rem 0 .1rem;gap:.4rem}.ops-desk .live-monitor-controls button{font-size:.75rem;min-height:34px;padding:.35rem .5rem}.ops-desk #live-background-start{display:none}.ops-desk #live-interface-name{font-size:.72rem}.ops-desk #live-background-status{font-size:.74rem;line-height:1.4}.ops-desk #live-coverage,.ops-desk #live-precision{font-size:.72rem;line-height:1.45;margin:.35rem 0}.ops-desk #live-anchor{display:inline;font-size:.75rem}.ops-desk .ops-setup-link{font-size:.75rem;margin-left:.7rem}.ops-desk #live-globe-updated{font-size:.68rem;margin:.35rem 0}.ops-desk .live-globe>details{font-size:.78rem;margin:.4rem 0 0}.ops-desk .live-globe>details>summary{font-size:.76rem;min-height:34px;padding:.4rem 0}
 .ops-pulse{border-left:1px solid var(--ops-line);padding:1.2rem;min-width:0}.ops-pulse>header,.ops-endpoints>header{display:flex;align-items:center;justify-content:space-between;gap:1rem}.ops-pulse h3,.ops-endpoints h3{font-size:1.15rem;margin:.2rem 0}.ops-pulse h4{font-size:.85rem;margin:1.3rem 0 .7rem}.ops-pulse h4 span{font-weight:400;color:var(--ops-muted);font-size:.72rem;margin-left:.5rem}.ops-direction-totals{display:flex;gap:2.5rem;margin:1.5rem 0 .75rem}.ops-direction-totals span{display:block;font-size:.78rem;color:var(--ops-teal)}.ops-direction-totals>div+div span{color:#c7b0fc}.ops-direction-totals strong{display:block;font-variant-numeric:tabular-nums;font-size:1.55rem;margin-top:.2rem}.ops-plot{height:145px;min-width:0;border-bottom:1px solid #49616c;background:repeating-linear-gradient(to top,transparent 0,transparent 35px,#1c344040 36px)}.ops-plot svg{height:100%;width:100%;overflow:visible}.ops-axis{display:flex;justify-content:space-between;font-size:.68rem;color:#a7bfca;margin-top:.4rem}.ops-protocol{display:grid;grid-template-columns:5rem minmax(0,1fr) 4rem;align-items:center;gap:.6rem;font-size:.78rem;margin:.7rem 0}.ops-protocol>strong{text-align:right;font-variant-numeric:tabular-nums}.ops-protocol>div{height:7px;background:#213b47}.ops-protocol i{display:block;height:100%;background:var(--ops-teal)}.ops-note,.ops-desk .ops-note{font-size:.75rem;color:var(--ops-muted);line-height:1.5}.ops-empty{padding:1.2rem .7rem;color:#aec3cf;font-size:.85rem;line-height:1.6}.ops-coverage{margin-top:1rem;border-top:1px solid var(--ops-line);font-size:.76rem}.ops-coverage summary{min-height:36px;padding:.5rem 0}.ops-coverage p,.ops-coverage li{font-size:.75rem;line-height:1.6}
 .ops-view-switcher{display:flex;justify-content:flex-end;gap:.25rem;margin:1rem 0 .6rem}.ops-view-switcher a{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:.35rem .8rem;border:1px solid var(--ops-line);color:var(--ops-muted);font-size:.78rem;text-decoration:none}.ops-view-switcher a:hover,.ops-view-switcher a:focus-visible{color:#efffff;border-color:#62cfc3;background:#10333d}.ops-investigation{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(20rem,.8fr);grid-template-areas:"lens inspector" "endpoints inspector";align-items:start;gap:1rem;margin:0 0 1rem}.ops-lens{grid-area:lens;min-width:0;border:1px solid var(--ops-line);background:radial-gradient(circle at 50% 46%,#12303a 0,#0a1d27 38%,#07151e 74%);border-radius:4px;overflow:hidden}.ops-lens>header{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;padding:1rem 1rem .4rem}.ops-lens h3{font-size:1.2rem;margin:.2rem 0}.ops-lens>header p:last-child{font-size:.78rem;color:var(--ops-muted);margin:.25rem 0}.ops-lens-controls{display:flex;gap:.35rem;flex-wrap:wrap;padding:.35rem 1rem .65rem}.ops-lens-controls button{min-height:34px;padding:.3rem .65rem;font-size:.72rem;background:#0a202a;border-color:#31515e}.ops-lens-controls button[aria-pressed="true"]{background:#16434b;border-color:var(--ops-teal);color:#ecfffb}.ops-search-toolbar{padding:.25rem 1rem .65rem}.ops-search-toolbar label{display:grid;gap:.35rem;font-size:.78rem;color:var(--ops-muted)}.ops-desk .ops-search-toolbar input{width:100%;max-width:100%;min-width:0;min-height:44px;box-sizing:border-box;font-size:1rem!important}.ops-search-toolbar .ops-note{margin:.45rem 0 0}.ops-inspector-heading>button{margin:.4rem 0}.ops-lens-stage{min-height:430px;display:grid;place-items:center;padding:.35rem}.ops-lens-stage svg{width:100%;height:auto;max-height:520px;overflow:visible}.ops-lens-ring{fill:none;stroke:#305361;stroke-width:1;stroke-dasharray:5 8}.ops-lens-label-link{fill:none;stroke:#5f8190;stroke-width:1;opacity:.5}.ops-lens-link{fill:none;stroke:#5f8190;stroke-width:1.5;opacity:.75}.ops-lens-link[data-state="observed"]{stroke:#65ded1}.ops-lens-link[data-state="review"]{stroke:#edb34f;stroke-width:2.5}.ops-lens-link[data-state="unknown"]{stroke:#8ca7b3;stroke-dasharray:4 5}.ops-lens-link[data-state="unavailable"]{stroke:#65747b;stroke-dasharray:2 7}.ops-lens-node{cursor:pointer}.ops-lens-node:focus-visible circle{stroke:var(--ops-amber);stroke-width:5}.ops-lens-node circle{fill:#0c2731;stroke:#65ded1;stroke-width:2}.ops-lens-node[data-state="review"] circle{fill:#382d16;stroke:#edb34f;stroke-width:3}.ops-lens-node[data-state="unknown"] circle{stroke:#9eb3bd}.ops-lens-node[data-state="unavailable"] circle{stroke:#66767e;stroke-dasharray:3 3}.ops-lens-node[aria-pressed="true"] circle{stroke:#efffff;stroke-width:4}.ops-lens-node text{fill:#e7f2f5;font-size:12px;font-family:ui-monospace,monospace;pointer-events:auto}.ops-lens-node .ops-lens-name{fill:var(--ops-muted);font-size:10.5px}.ops-lens-center circle{fill:#123944;stroke:#87e8dc;stroke-width:3}.ops-lens-center text{fill:#efffff;font-weight:700;font-size:13px}.ops-lens-stage svg[data-layout="compact"] .ops-lens-center text{font-size:10.5px}.ops-lens-legend{display:flex;flex-wrap:wrap;gap:.8rem 1.1rem;padding:.7rem 1rem;border-top:1px solid var(--ops-line);font-size:.72rem;color:var(--ops-muted)}.ops-lens-legend span{display:flex;align-items:center;gap:.35rem}.ops-lens-legend i{width:.7rem;height:.7rem;border:2px solid #65ded1;border-radius:50%}.ops-lens-legend i[data-state="unknown"]{border-color:#9eb3bd}.ops-lens-legend i[data-state="review"]{border-color:#edb34f;background:#5a4318}.ops-lens-legend i[data-state="unavailable"]{border-color:#66767e}.ops-lens>#ops-lens-summary{padding:0 1rem .8rem;margin:.2rem 0}.ops-endpoints{grid-area:endpoints}.ops-inspector{grid-area:inspector;position:sticky;top:.5rem;max-height:calc(100vh - 1rem);overflow:auto}.ops-endpoints,.ops-inspector{min-width:0;border:1px solid var(--ops-line);background:#0a1c26;border-radius:4px}.ops-endpoints>header{padding:1rem;flex-wrap:wrap}.ops-endpoints label{font-size:.72rem;display:grid;gap:.3rem;color:var(--ops-muted)}.ops-endpoints input{font-size:.8rem;width:19rem;max-width:100%}.ops-endpoints>.ops-note{padding:0 1rem}.ops-endpoint-list{max-height:24rem;overflow:auto;padding:0 .5rem .5rem}.ops-endpoint{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:.25rem .8rem;text-align:left;width:100%;padding:.8rem!important;border:0!important;border-bottom:1px solid var(--ops-line)!important;border-left:3px solid transparent!important;background:transparent!important;border-radius:0!important;color:#e7f2f5!important}.ops-endpoint:hover{background:#153340!important}.ops-endpoint[aria-pressed="true"]{border-left-color:var(--ops-teal)!important;background:#13323e!important}.ops-endpoint .ops-ip{font-family:ui-monospace,monospace;font-size:.85rem;overflow-wrap:anywhere}.ops-endpoint .ops-peer-meta{font-size:.73rem;color:var(--ops-muted);grid-column:1}.ops-endpoint .ops-peer-bytes{font-variant-numeric:tabular-nums;font-size:.85rem;grid-column:2;grid-row:1}.ops-endpoint .ops-peer-state{font-size:.7rem;color:#9de4d3;grid-column:2;grid-row:2;text-align:right}.ops-inspector-heading{padding:1rem 1rem .5rem}.ops-inspector h3{font-family:ui-monospace,monospace;font-size:1.2rem;margin:.3rem 0;overflow-wrap:anywhere}.ops-inspector-heading>p:last-child{font-size:.78rem}.ops-endpoint-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.9rem;margin:.5rem 1rem 1rem}.ops-endpoint-facts>div{min-width:0}.ops-endpoint-facts dt{font-size:.7rem;color:var(--ops-muted);margin-bottom:.25rem}.ops-endpoint-facts dd{margin:0;font-size:.8rem;overflow-wrap:anywhere}.ops-observations{margin:.75rem 1rem;font-size:.78rem}.ops-observations h4{font-size:.8rem;margin:.7rem 0 .35rem}.ops-observations ul{padding-left:1.1rem;margin:.3rem 0}.ops-observations li{margin:.4rem 0;line-height:1.6;overflow-wrap:anywhere}.ops-finding{border-left:2px solid #ed9d83;padding-left:.6rem}.ops-defense{margin:1rem;padding-top:1rem;border-top:1px solid #476371}.ops-defense h4{font-size:1.1rem;margin:.35rem 0}.ops-defense p,.ops-defense li{font-size:.78rem;line-height:1.65}.ops-defense-actions{display:flex;gap:.5rem;flex-wrap:wrap}.ops-defense-actions button{font-size:.75rem!important}.ops-defense summary{font-size:.78rem;min-height:38px;padding:.5rem 0}.ops-defense #ops-defense-status{color:var(--ops-amber)}.ops-plan-detail{border:1px solid #947744;padding:.7rem;background:#2b2517;margin:.8rem 0}.ops-plan-detail h5{margin:.2rem 0;font-size:.9rem}.ops-plan-detail p{margin:.45rem 0}.ops-defense #ops-apply{background:#dfc18a;color:#1d211f;border-color:#dfc18a}.ops-defense #ops-release{margin:.5rem 0}.ops-analysis-recommendation{color:#b0e4e1}
-.ops-desk button,.ops-desk input,.ops-location-setup button,.workspace-view .support-config button{font:inherit;min-height:40px;border:1px solid #597987;padding:.5rem .7rem;border-radius:3px;background:#142f3c;color:#eaf5f8}.ops-desk button{cursor:pointer}.ops-desk button:disabled{opacity:.5;cursor:default}.ops-desk :is(button,input,summary,a,[tabindex]):focus-visible{outline:3px solid var(--ops-amber);outline-offset:3px}.ops-desk [hidden]{display:none!important}.ops-history{border-top:1px solid #456171;margin:1.5rem 0}.ops-history>summary{font-size:1rem;padding:1rem 0;font-weight:650}.ops-history .hud-metrics{margin:1rem 0}.ops-history .room-globe-entry{display:none}.ops-range{font-size:.75rem;margin:.15rem 0}.ops-range>summary{min-height:30px;cursor:pointer;padding:.35rem 0}.ops-setup-head{padding:1rem 0}.ops-setup-head h2{font-size:1.8rem;margin:.3rem 0}.ops-location-setup{margin:1.5rem 0;padding:1rem;border:1px solid #426270}.ops-location-setup button{margin:.3rem .5rem .3rem 0}.ops-location-setup p{font-size:.85rem;max-width:85ch}.room-status{margin:.35rem 0}.room-status-headline{display:flex;max-width:none;align-items:center;gap:.7rem;padding:.35rem .6rem;border-radius:3px}.room-status-headline span,.room-status-headline strong{margin:0;font-size:.75rem}.room-status-details{margin:0}.room-status-details>summary{min-height:28px;padding:.25rem 0;font-size:.7rem}.room-notice{font-size:.72rem;margin:.2rem 0}.room-back{display:none}.ops-stored-events{margin:1rem 0}.ops-stored-events h2{font-size:1.2rem}
-@media(max-width:1050px){.ops-visual-grid{grid-template-columns:1fr 1fr}.ops-investigation{grid-template-columns:1fr 1fr}.ops-resource-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-direction-totals{gap:1rem}.ops-heading{align-items:start;flex-wrap:wrap}}
-@media(max-width:760px){.ops-visual-grid,.ops-investigation{grid-template-columns:1fr}.ops-investigation{grid-template-areas:"lens" "inspector" "endpoints"}.ops-inspector{position:static;max-height:none}.ops-lens-stage{min-height:330px}.ops-view-switcher{justify-content:stretch}.ops-view-switcher a{flex:1}.ops-pulse{border-left:0;border-top:1px solid var(--ops-line)}.ops-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:.9rem}.ops-metrics .ops-storage{grid-column:1/-1;border:0;padding:0}.ops-endpoint-list{max-height:24rem}.ops-heading{padding-top:.6rem}.ops-desk .support-apps-main{gap:.5rem}.ops-desk .support-apps-actions{width:100%}.ops-desk #support-apps-start{flex:1}.ops-endpoints label,.ops-endpoints input{width:100%}.ops-desk .pc-live-head{gap:.6rem}.ops-resource-strip{gap:.6rem}.ops-metrics strong{font-size:1.4rem}}
+.ops-desk button,.ops-desk input,.ops-location-setup button,.workspace-view .support-config button{font:inherit;min-height:40px;border:1px solid #597987;padding:.5rem .7rem;border-radius:3px;background:#142f3c;color:#eaf5f8}.ops-desk button{cursor:pointer}.ops-desk button:disabled{opacity:.5;cursor:default}.ops-desk :is(button,input,summary,a,[tabindex]):focus-visible{outline:3px solid var(--ops-amber);outline-offset:3px}.ops-desk [hidden]{display:none!important}.ops-history{border-top:1px solid #456171;margin:1.5rem 0}.ops-history>summary{font-size:1rem;padding:1rem 0;font-weight:650}.ops-history .hud-metrics{margin:1rem 0}.ops-history .room-globe-entry{display:none}.ops-range{font-size:.75rem;margin:.15rem 0}.ops-range>summary{min-height:30px;cursor:pointer;padding:.35rem 0}.ops-location-setup{margin:1.5rem 0;padding:1rem;border:1px solid #426270}.ops-location-setup button{margin:.3rem .5rem .3rem 0}.ops-location-setup p{font-size:.85rem;max-width:85ch}.room-status{margin:.35rem 0}.room-status-headline{display:flex;max-width:none;align-items:center;gap:.7rem;padding:.35rem .6rem;border-radius:3px}.room-status-headline span,.room-status-headline strong{margin:0;font-size:.75rem}.room-status-details{margin:0}.room-status-details>summary{min-height:28px;padding:.25rem 0;font-size:.7rem}.room-notice{font-size:.72rem;margin:.2rem 0}.room-back{display:none}.ops-stored-events{margin:1rem 0}.ops-stored-events h2{font-size:1.2rem}
+@media(max-width:1050px){.ops-visual-grid{grid-template-columns:1fr 1fr}.ops-investigation{grid-template-columns:1fr 1fr}.ops-direction-totals{gap:1rem}.ops-heading{align-items:start;flex-wrap:wrap}}
+@media(max-width:760px){.ops-visual-grid,.ops-investigation{grid-template-columns:1fr}.ops-investigation{grid-template-areas:"lens" "inspector" "endpoints"}.ops-inspector{position:static;max-height:none}.ops-lens-stage{min-height:330px}.ops-view-switcher{justify-content:stretch}.ops-view-switcher a{flex:1}.ops-pulse{border-left:0;border-top:1px solid var(--ops-line)}.ops-endpoint-list{max-height:24rem}.ops-heading{padding-top:.6rem}.ops-desk .support-apps-main{gap:.5rem}.ops-desk .support-apps-actions{width:100%}.ops-desk #support-apps-start{flex:1}.ops-endpoints label,.ops-endpoints input{width:100%}.ops-desk .pc-live-head{gap:.6rem}}
 @media(max-width:900px),(pointer:coarse){.ops-desk button,.ops-desk input,.ops-desk select,.ops-location-setup button,.ops-desk summary,.ops-range>summary,.room-status-details>summary,.ops-history>summary{min-height:44px!important;font-size:.875rem!important;line-height:1.45}.ops-desk #live-coverage,.ops-desk #live-precision,.ops-desk #live-globe-updated,.ops-desk #live-background-status,.ops-desk #live-interface-name,.ops-desk #pc-freshness,.ops-desk .pc-status,.ops-desk .live-globe-badge,.ops-desk .ops-note,.ops-desk .ops-coverage p,.ops-desk .ops-coverage li{font-size:.825rem;line-height:1.5}.ops-desk .ops-setup-link{display:inline-flex;align-items:center;min-height:44px;font-size:.875rem}.section-nav button{min-height:44px}.ops-defense-actions button{font-size:.875rem!important}}
 @media(prefers-reduced-motion:reduce){.ops-desk *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 @media(forced-colors:active){.ops-endpoint[aria-pressed="true"]{outline:2px solid Highlight}.ops-protocol i{background:Highlight}.ops-plot svg{forced-color-adjust:none}}
@@ -512,14 +506,24 @@ OPERATIONS_JS = r'''
       const at=Date.parse(value);
       return new Date(at).toISOString().slice(0,19)===value.slice(0,19)&&at<=Date.parse(p.observed_at)+5000?at:null;
     };
+    const now=Date.now();
+    const old=at=>now-at>120000;
+    const ages={recent:'Within 2 min',older:'Over 2 min',none:'No import',unknown:'Unknown'};
+    const totals={recent:0,older:0,none:0,unknown:0};
     let latest=null,invalid=false;
     for(const key of ['suricata_flows','suricata_alerts','zeek_flows','zeek_samples']){
       const value=times?.[key],at=instant(value);
       if(at!==null)latest=Math.max(latest??at,at);
       else if(value!==null)invalid=true;
+      const age=value===null?'none':at===null?'unknown':old(at)?'older':'recent';
+      totals[age]++;
+      const badge=el('ops-sensor-state-'+key);
+      if(badge.dataset.age!==age)badge.dataset.age=age;
+      put('state-'+key,ages[age]);
       put(key,value===null?'No import this session':at===null?'Unknown':
-        (Date.now()-at>120000?'Over 2 min ago · ':'')+date(value));
+        (old(at)?'Over 2 min ago · ':'')+date(value));
     }
+    for(const [age,total] of Object.entries(totals))put('total-'+age,String(total));
     const primary=s?.source==='suricata'&&s.source_detail==='file'?'suricata_flows':
       s?.source==='zeek'&&s.source_detail==='file'?'zeek_flows':
       s?.source==='zeek'&&s.source_detail==='sample'?'zeek_samples':null;
@@ -533,17 +537,37 @@ OPERATIONS_JS = r'''
     const intake=s?.suricata_intake;
     const alerts=label({checked:'checked',partial:'partial',stale:'stale',unavailable:'unavailable',not_checked:'not checked'},intake?.state);
     const checkedAt=instant(intake?.checked_at);
-    const check=alerts==='checked'&&(checkedAt===null||Date.now()-checkedAt>120000)?(checkedAt===null?'unknown':'stale'):alerts;
+    const check=alerts==='checked'&&(checkedAt===null||old(checkedAt))?(checkedAt===null?'unknown':'stale'):alerts;
     put('alerts','Suricata alert intake · '+check+(checkedAt===null?'':' · last check '+date(intake.checked_at)));
     const counters=[s?.gaps,s?.sampling_gaps,s?.rejected,s?.backlog_bytes];
     const known=counters.every(count);
     put('limits',known?`This session · ${number(s.gaps)} input gaps · ${number(s.sampling_gaps)} sampling gaps · ${number(s.rejected)} rejected records · ${bytes(s.backlog_bytes)} largest current backlog`:'Session counters unknown');
-    const gaps=Boolean(s&&(!known||counters.some(n=>n>0)||check!=='checked'||invalid||
-      (flow&&(primaryTime===null||Date.now()-primaryTime>120000||s.state!=='connected'||s.source_detail==='sample'))));
+    // Use the same reasons for the overview warning and its expanded explanation.
+    const reasons=[];
+    if(s){
+      if(flow){
+        if(!primary)reasons.push('Selected input unknown');
+        else if(primaryTime===null)reasons.push('No confirmed import time for '+names[primary]);
+        else if(old(primaryTime))reasons.push(names[primary]+' last imported over two minutes ago');
+        if(s.state!=='connected')reasons.push('Input state: '+label(states,s.state));
+        if(s.source_detail==='sample')reasons.push('Samples cover short intervals');
+      }
+      if(check!=='checked')reasons.push('Suricata alert check: '+check);
+      if(invalid)reasons.push('Missing or invalid import time');
+      if(!known)reasons.push('Session counters unknown');
+      else{
+        if(s.gaps||s.sampling_gaps)reasons.push('Session gaps recorded');
+        if(s.rejected)reasons.push('Records rejected');
+        if(s.backlog_bytes)reasons.push('Import backlog reported');
+      }
+    }
+    const gaps=reasons.length>0;
+    put('reason',gaps?reasons.join(' · '):s?'A successful check can return zero new records.':
+      'No current intake evidence. Sensor health is unknown.');
     panel.dataset.gaps=String(gaps);
     const status=view.paused||!visible()?'Paused':view.failed?'Refresh failed':!p?'Waiting for a snapshot':
       !active?'Stale snapshot':!s?'No intake report':gaps?'Review gaps':latest===null?'No imports this session':
-      Date.now()-latest>120000?'Last import over 2 min ago':'Recent import recorded';
+      old(latest)?'Last import over 2 min ago':'Recent import recorded';
     put('status',status);
     return status;
   }
@@ -1089,9 +1113,16 @@ OPERATIONS_JS = r'''
   function matrixObservation(checks,networkStatus,coverageStatus){
     const note=el('dm-observation');
     if(!note)return;
-    if(workspace.hidden&&!document.hidden)return;
+    if(workspace.hidden&&!document.hidden){
+      briefSet('capture-status','');
+      return;
+    }
     clearTimeout(matrixExpiry);
     const show=(message,recording='Unknown',intake='Unknown')=>{
+      // A fresh recording state is independent of API reachability and sensor coverage.
+      const capture=recording!=='Unknown'?recording:
+        view.paused?'View paused':view.failed?'Status unavailable':'Capture health unknown';
+      briefSet('capture-status',workspace.hidden?'':capture);
       briefSet('dm-recording',recording);
       briefSet('dm-intake',intake);
       briefSet('dm-observation',message);
@@ -1178,7 +1209,7 @@ OPERATIONS_JS = r'''
   function searchText(e){return [e.ip,e.scope,e.location?.label||'',e.location?.source||'',e.location_role==='local_exit_anchor'?'internet exit anchor':'',...(e.names||[]).flatMap(n=>[n.name,n.source]),...(e.services||[]).flatMap(s=>[s.name,s.role,s.peer,s.source]),...(e.protocols||[]),...(e.ports||[]).flatMap(p=>[p.protocol,String(p.port),p.hint||'']),...(e.findings||[]).flatMap(f=>[f.signature,String(f.severity),f.source])].join(' ').toLowerCase();}
   function filteredEndpoints(){if(!view.payload)return[];return view.payload.endpoints.filter(e=>searchText(e).includes(view.query)&&(view.filter==='all'||endpointState(e)===view.filter));}
   function setFilter(value){if(!['all','observed','review','unknown'].includes(value))return;view.filter=value;for(const key of ['all','observed','review','unknown'])el('ops-filter-'+key).setAttribute('aria-pressed',String(key===value));roster();lens();}
-  function selectEndpoint(ip){if(view.selected!==ip)view.selectionGeneration++;view.selected=ip;view.discovery=null;view.plan=null;roster();lens();inspector();el('ops-inspector-title').focus();}
+  function selectEndpoint(ip){if(view.selected!==ip)view.selectionGeneration++;view.selected=ip;view.discovery=null;view.plan=null;roster();lens();inspector();if(typeof revealTargetDisclosure==='function')revealTargetDisclosure(el('ops-inspector-title'));el('ops-inspector-title').focus();}
   function lens(){
     const target=el('ops-lens'),focused=document.activeElement?.dataset?.lensIp;if(!view.payload){target.replaceChildren(node('p','Connections appear when passive metadata is available.','ops-empty'));return;}
     const remote=view.payload.endpoints.filter(e=>!e.local),counts={observed:0,unknown:0,review:0,unavailable:0};for(const e of remote)counts[endpointState(e)]++;
@@ -1344,7 +1375,7 @@ OPERATIONS_JS = r'''
     if(object(metadata)&&metadata.ip===ip){const names=Array.isArray(metadata.names)?metadata.names.filter(n=>object(n)&&text(n.name,253)&&text(n.source,128)&&stamp(n.observed_at)).slice(0,32):[];
       if(text(metadata.name,253)&&metadata.name&&metadata.name!==ip&&!['This PC','Gateway'].includes(metadata.name)&&!names.length&&stamp(metadata.last_seen))names.push({name:metadata.name,source:text(metadata.source,128)?metadata.source:'Discovery',observed_at:metadata.last_seen});
       view.discovery={ip,scope:text(metadata.scope,40)?metadata.scope:'Local network',version:ip.includes(':')?6:4,local:metadata.local===true,location_role:metadata.local===true?'local_exit_anchor':'observed_network_endpoint',discovery_only:!metadata.observed,services:Array.isArray(metadata.services)?metadata.services.slice(0,8):[],source:text(metadata.source,128)?metadata.source:'Unavailable',interface:text(metadata.interface,128)?metadata.interface:null,mac:text(metadata.mac,64)?metadata.mac:null,connections:count(metadata.active_connections)?metadata.active_connections:null,active_connections:0,packets:count(metadata.packets)?metadata.packets:null,bytes:null,sent_bytes:count(metadata.sent_bytes)?metadata.sent_bytes:null,received_bytes:count(metadata.received_bytes)?metadata.received_bytes:null,first_seen:stamp(metadata.first_seen)?metadata.first_seen:null,last_seen:stamp(metadata.last_seen)?metadata.last_seen:null,ports:Array.isArray(metadata.ports)?metadata.ports.filter(p=>object(p)&&text(p.protocol,40)&&count(p.port)&&p.port<=65535).slice(0,64):[],names,flags:[],findings:[],location:null};}
-    roster();lens();inspector();el('ops-inspector-title').focus({preventScroll:true});if(el('ops-inspector-title').scrollIntoView)el('ops-inspector-title').scrollIntoView({block:'nearest',behavior:'auto'});
+    roster();lens();inspector();if(typeof revealTargetDisclosure==='function')revealTargetDisclosure(el('ops-inspector-title'));el('ops-inspector-title').focus({preventScroll:true});if(el('ops-inspector-title').scrollIntoView)el('ops-inspector-title').scrollIntoView({block:'nearest',behavior:'auto'});
   }});
   function sync(){clearTimeout(view.timer);clearTimeout(view.defenseTimer);if(visible()){refresh();readDefense();}else{brief.waiting=true;view.refreshGeneration++;clearFacts('Read retained facts again after returning to this view.');renderFacts();controls();}}
   document.addEventListener('visibilitychange',sync);if(typeof MutationObserver!=='undefined')new MutationObserver(sync).observe(workspace,{attributes:true,attributeFilter:['hidden']});sync();

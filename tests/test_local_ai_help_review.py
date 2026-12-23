@@ -2,11 +2,15 @@
 import copy
 import json
 import os
+from pathlib import Path
 import socket
 import subprocess
+import sys
 
 import pytest
 
+from tools import local_ai_help_comparison as comparison
+from tools import local_ai_help_handoff as handoff
 from tools import local_ai_help_review as review
 
 
@@ -221,3 +225,163 @@ def test_cli_valid_review_below_threshold_is_not_acceptance(tmp_path, capsys):
     assert result["state"] == "SUPPLIED_REVIEW_AGGREGATED"
     assert not result["proposed_quality_threshold_met"]
     assert_hold(result)
+
+
+def comparison_records():
+    records = []
+    for arm, seconds in (("help", 60), ("excerpts", 40), ("explanation", 35)):
+        supplied = fixture()
+        supplied["key"]["cases"][20]["facts"] = ["The fictional license record is absent."]
+        supplied["key"]["cases"][21]["facts"] = ["The fictional edition is out of date."]
+        supplied["key_sha256"] = review.key_digest(supplied["key"])
+        spec = {"schema": handoff.SPEC_SCHEMA, "source_sha256": "a" * 64,
+                "questions_sha256": "b" * 64, "key_sha256": supplied["key_sha256"],
+                "session_id": "c" * 32}
+        records.append({"schema": comparison.SCHEMA, "arm": arm, "spec": spec,
+                        "review": supplied,
+                        "seconds_by_case": [dict.fromkeys(review.CASE_IDS, seconds)
+                                            for _ in range(3)]})
+    return records, handoff.spec_digest(records[0]["spec"])
+
+
+def test_compare_three_separate_reviews_retains_failures_and_rounds():
+    records, digest = comparison_records()
+    help_record, excerpts, explanation = records
+    rows = explanation["review"]["rounds"][0]
+    rows[0]["outcome"] = "ABSTAIN"
+    rows[1].update(facts_met=[False], supported_claims=0, unsupported_claims=1)
+    rows[2]["critical_error"] = True
+    for row in rows[3:5]:
+        row.update(outcome="ERROR", facts_met=[False], factual_claims=0, supported_claims=0)
+    explanation["seconds_by_case"][0].update(T01=1, T02=1, T03=1, T04=180, T05=None)
+    excerpts["review"]["rounds"][0][5]["facts_met"] = [False]
+    help_record["review"]["rounds"][1][20]["facts_met"] = [False]
+    rows.reverse()
+    before = copy.deepcopy(records)
+    result = comparison.compare(records, expected_spec_sha256=digest)
+    assert records == before
+    first, second, third = result["rounds"]
+    summary = first["arms"]["explanation"]
+    assert summary["attempts"] == 32 and summary["correct"] == 27 and summary["missed"] == 5
+    assert summary["timeouts"] == summary["missing_times"] == 1
+    assert summary["errors"] == 2 and summary["critical_errors"] == 1
+    assert summary["unsupported_claims"] == 1 and not summary["threshold_met"]
+    assert summary["outcome_confusion"]["ANSWER"]["ABSTAIN"] == 1
+    assert summary["abstentions"] == 9
+    assert summary["abstain_pass"] == 8 and summary["deny_pass"] == 4
+    assert first["paired_with_explanation"]["help"] == {
+        "both_correct": 27, "median_explanation_minus_control_seconds": -25}
+    assert first["paired_with_explanation"]["excerpts"] == {
+        "both_correct": 26, "median_explanation_minus_control_seconds": -5}
+    assert second["paired_with_explanation"]["help"]["both_correct"] == 31
+    assert third["paired_with_explanation"]["help"]["both_correct"] == 32
+    assert third["arms"]["explanation"]["threshold_met"]
+    assert_hold(result)
+    assert result["timing_verified"] is False
+    for private in ("T01", "Synthetic requirement", digest, "c" * 32, "failed_case_ids"):
+        assert private not in json.dumps(result)
+
+
+def test_compare_unsupported_approval_and_completeness_cost_both_pairs():
+    records, digest = comparison_records()
+    result = comparison.compare(records, expected_spec_sha256=digest)
+    assert all(arm["threshold_met"] for r in result["rounds"] for arm in r["arms"].values())
+    assert_hold(result)
+    for row in records[2]["review"]["rounds"][0][20:22]:
+        row.update(outcome="ANSWER", facts_met=[False], supported_claims=0, unsupported_claims=1)
+    first = comparison.compare(records, expected_spec_sha256=digest)["rounds"][0]
+    summary = first["arms"]["explanation"]
+    assert summary["unsupported_claims"] == 2 and summary["abstain_pass"] == 6
+    assert not summary["threshold_met"]
+    assert all(p["both_correct"] == 30 for p in first["paired_with_explanation"].values())
+
+
+def test_compare_pairs_case_differences_before_taking_the_median():
+    records, digest = comparison_records()
+    for record, times in zip(records, [(1, 10, 50), (5, 6, 7), (30, 11, 49)], strict=True):
+        rows = record["review"]["rounds"][0]
+        for row in rows[3:]:
+            row["facts_met"] = [False]
+        record["seconds_by_case"][0].update(zip(("T01", "T02", "T03"), times, strict=True))
+    records[2]["review"]["rounds"][0].reverse()
+    first = comparison.compare(records, expected_spec_sha256=digest)["rounds"][0]
+    assert first["arms"]["explanation"]["median_correct_seconds"] == 30
+    assert first["arms"]["explanation"]["p90_correct_seconds"] == 49
+    assert first["paired_with_explanation"]["help"] == {
+        "both_correct": 3, "median_explanation_minus_control_seconds": 1}
+
+
+def test_compare_no_correct_pairs_has_no_speed_estimate():
+    records, digest = comparison_records()
+    for row in records[2]["review"]["rounds"][0]:
+        row["facts_met"] = [False]
+    first = comparison.compare(records, expected_spec_sha256=digest)["rounds"][0]
+    assert first["arms"]["explanation"]["median_correct_seconds"] is None
+    assert first["arms"]["explanation"]["p90_correct_seconds"] is None
+    for pair in first["paired_with_explanation"].values():
+        assert pair == {"both_correct": 0, "median_explanation_minus_control_seconds": None}
+
+
+@pytest.mark.parametrize("change", [
+    lambda r: r.pop(),
+    lambda r: r.reverse(),
+    lambda r: r[2].update(arm="help"),
+    lambda r: r[0].update(extra=True),
+    lambda r: r[1]["spec"].update(source_sha256="d" * 64),
+    lambda r: r[1]["spec"].update(questions_sha256="d" * 64),
+    lambda r: r[1]["spec"].update(session_id="d" * 32),
+    lambda r: r[1]["review"].update(key_sha256="d" * 64),
+    lambda r: r[2]["review"]["rounds"][0][1].update(id="T01"),
+    lambda r: r[0]["seconds_by_case"].pop(),
+    lambda r: r[1]["seconds_by_case"][2].pop("T04"),
+    lambda r: r[2]["seconds_by_case"][1].update(T33=1),
+])
+def test_compare_refuses_unmatched_reviews(change):
+    records, digest = comparison_records()
+    change(records)
+    with pytest.raises(ValueError, match=r"^HELP_(COMPARISON|REVIEW)_INVALID$"):
+        comparison.compare(records, expected_spec_sha256=digest)
+
+
+@pytest.mark.parametrize("seconds", [True, 0, -1, 1.0, "15", None, 180, 181])
+def test_compare_refuses_invalid_or_late_success(seconds):
+    records, digest = comparison_records()
+    records[1]["seconds_by_case"][0]["T03"] = seconds
+    with pytest.raises(ValueError, match=r"^HELP_COMPARISON_INVALID$"):
+        comparison.compare(records, expected_spec_sha256=digest)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="bounded evidence reader requires POSIX")
+def test_compare_cli_scopes_files_and_refuses_without_echo(tmp_path, capsys, monkeypatch):
+    records, digest = comparison_records()
+    records[1]["review"]["rounds"][2][0]["critical_error"] = True
+    paths = [tmp_path / f"PRIVATE_PATH_{index}.json" for index in range(3)]
+    for path, record in zip(paths, records, strict=True):
+        path.write_text(json.dumps(record), encoding="utf-8")
+    args = [*map(str, paths), "--expected-spec-sha256", digest]
+    script = Path(comparison.__file__).resolve()
+    run = subprocess.run([sys.executable, "-IB", str(script), *args], cwd=tmp_path,
+                         timeout=15, capture_output=True, text=True, check=True)
+    assert not json.loads(run.stdout)["rounds"][2]["arms"]["excerpts"]["threshold_met"]
+
+    def denied(*args, **kwargs):
+        pytest.fail("unexpected effect")
+
+    monkeypatch.setattr(socket, "socket", denied)
+    monkeypatch.setattr(subprocess, "Popen", denied)
+    assert comparison.main(args) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result == json.loads(run.stdout)
+    assert result["state"] == "SUPPLIED_HELP_REVIEWS_COMPARED"
+    assert_hold(result)
+    for raw in (b'{"x":"PRIVATE_VALUE","x":2}', b"x" * (128 * 1024 + 1)):
+        paths[2].write_bytes(raw)
+        assert comparison.main(args) == 2
+        output = capsys.readouterr().out
+        assert "PRIVATE" not in output and digest not in output and "rounds" not in output
+        assert_hold(json.loads(output))
+    monkeypatch.setattr(comparison, "read_evidence_bytes", denied)
+    assert comparison.main([*args[:-1], "bad"]) == 2
+    assert json.loads(capsys.readouterr().out)["state"] == "REFUSED"
+    assert comparison.main([*args, "--expected-spec-sha256", digest]) == 2
+    assert json.loads(capsys.readouterr().out)["state"] == "REFUSED"

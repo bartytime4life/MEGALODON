@@ -9,9 +9,26 @@
 `openai-local` on literal loopback. Setup stores separate choices for Explain,
 Long read and Search. No task uses those roles yet.
 
+## Keep names off a shared screen
+
+**Setup → Local AI** starts with numbered choices. The numbers refer to
+positions in the current list and may change after a refresh. Select **Show
+model names** to check the exact model before saving. Use **Hide model names**
+before sharing your screen. Leaving Local AI, hiding the browser tab, reloading
+the page or losing the settings connection hides the labels again.
+
+The button changes the displayed names, local version details and role labels.
+It keeps unsaved selections and never starts a refresh, download or test.
+The saved preference and the exact version checks still use the real values.
+
+This is a display preference. Local API responses, browser inspection, saved
+reports and explicitly expanded evidence may contain identifying details.
+Review those separately before sharing. Public download titles and publisher
+verification pins remain visible.
+
 ## Saving an Ollama preference
 
-Open **Setup → Local AI**, press **Refresh installed models**, choose an installed
+Open **Setup → Local AI**, press **Refresh installed models**, reveal the names, choose an installed
 model and CPU or Ollama automatic compute, then press **Save model**. MEGALODON
 re-reads the local list and saves the exact reported tag/digest, compute mode and
 response-limit preference. Other local model families are supported. A missing
@@ -35,9 +52,10 @@ Ollama. Status-read failure clears the visible connection and response-test
 result; retry is required before treating a prior result as current.
 Unsaved model, compute or response-limit edits replace an earlier test result
 with a save-and-retest instruction, including during polling. Completed test
-results name the tested model. **Use installed version** remains available for
-an explicitly refreshed changed digest while UNBOUND; it performs the same
-protected save action, never loading or accepting the model.
+results name the tested model only when names are visible. The UNBOUND
+status response leaves the drift and installed digest fields empty, so the
+**Use installed version** shortcut stays hidden. Refresh the list and
+explicitly save your intended selection.
 
 **Advanced: model files and downloads** keeps offline verification, publisher
 review, staging and cancellation available outside the ordinary selection/test
@@ -90,18 +108,22 @@ that an address is hostile or execute their generated commands.
 
 ## When Ollama's models change
 
-MEGALODON pins the exact digest of the selected model, so it notices when
-Ollama's copy changes underneath it (for example, `ollama pull` updated the
-tag) or when the model is removed. It never follows such a change on its own:
+MEGALODON pins the exact digest of the selected model. Saving a preference
+checks the installed copy again. A missing or changed choice is rejected.
+MEGALODON never follows a changed tag automatically.
 
-- **Changed copy.** Setup names the pinned and installed digests and shows
+The following automatic drift checks require a separately accepted runtime.
+They are inactive in the current UNBOUND build.
+
+- **Changed copy.** Reveal names to compare the pinned and installed digest
+  prefixes. When a changed copy is present in the list, Setup shows
   **Use installed version**. One press re-selects the same model name at the
   digest Ollama now reports, through the normal `model_select` action, and
   verifies one response. The AI panel shows **Model changed** and links here.
 - **Removed model.** Setup and the AI panel say the model is no longer
   installed; choose another installed model.
 
-`GET /api/support-config` reports this as `model.drift` (`digest_changed`,
+In that runtime, `GET /api/support-config` reports `model.drift` (`digest_changed`,
 `missing` or `null`) and `model.installed_digest`, read from the cached tag
 inventory without inference.
 

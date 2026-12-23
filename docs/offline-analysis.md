@@ -1,5 +1,9 @@
 # Offline metadata analysis v1
 
+[Compare two status calls](current-state.md#check-the-process-mode) before interpreting a Stage 0 result. The reported filter state belongs to the invocation that produced it.
+
+![Linux process mode and filter status with and without the explicit offline flag.](../assets/docs/2026-12-16/modes.svg)
+
 For December 4 source and test evidence, see the [refresh](documentation-refresh-2026-12-04.md).
 The [HUD packet inspector](hud-workflow.md) reads already-retained metadata.
 The [TShark 4.6.4 note](#tshark-464-on-ubuntu-26041) keeps the changed parser,

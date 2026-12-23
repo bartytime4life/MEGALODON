@@ -68,6 +68,9 @@ def unusable_settings(request, tmp_path):
     (["containers", "check"], "megalodon.container_watch", "check"),
     (["logins", "check"], "megalodon.login_watch", "check"),
     (["rootkit", "check"], "megalodon.rootkit_check", "check"),
+    (["clock", "check"], "megalodon.clock_quality", "check"),
+    (["tpm", "check"], "megalodon.measured_boot", "check"),
+    (["trust", "check"], "megalodon.trust_store", "check"),
 ])
 def test_findings_whose_alert_cannot_be_sent_are_an_error(argv, module, function, unusable_settings, monkeypatch,
                                                           capsys):

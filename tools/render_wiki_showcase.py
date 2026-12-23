@@ -5,7 +5,7 @@ from render_field_guide import plate
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets" / "wiki"
-INK, MUTED, CYAN, GOLD = "#f0f8ff", "#b0ccdf", "#4ff3cf", "#ffc272"
+INK, MUTED, CYAN, GOLD = "#f0f8ff", "#c6dfea", "#5bf5dc", "#ffcb80"
 FONT = Path("/usr/share/fonts/truetype/dejavu")
 
 
@@ -18,7 +18,7 @@ def canvas(kicker, title, subtitle):
     draw = ImageDraw.Draw(image)
     draw.rectangle((70, 68, 78, 200), fill=CYAN)
     draw.text((105, 64), kicker, font=font(20, True), fill=CYAN)
-    draw.text((1530, 64), "RENDERED 12 DEC 2026 / SOURCE 2f0529ef", font=font(18), fill=MUTED, anchor='ra')
+    draw.text((1530, 64), "RENDERED 21 DEC 2026 / SOURCE c430a545", font=font(18), fill=MUTED, anchor='ra')
     draw.text((105, 108), title, font=font(52, True), fill=INK)
     draw.text((105, 183), subtitle, font=font(24), fill=MUTED)
     return image, draw
@@ -26,7 +26,7 @@ def canvas(kicker, title, subtitle):
 
 def card(draw, box, number, title, lines, accent=CYAN):
     x, y, _right, _bottom = box
-    draw.rounded_rectangle(box, radius=18, fill="#102942", outline="#305576", width=2)
+    draw.rounded_rectangle(box, radius=18, fill="#0c2a3d", outline="#346076", width=2)
     draw.line((x+26, y+12, x+106, y+12), fill=accent, width=4)
     draw.text((x+26, y+22), number, font=font(20, True), fill=accent)
     draw.text((x+26, y+62), title, font=font(29, True), fill=INK)
@@ -40,25 +40,25 @@ def arrow(draw, x1, y1, x2, y2, color=CYAN):
 
 
 def architecture():
-    image, draw = canvas("MEGALODON / SYSTEM DESIGN", "Evidence before action.",
+    image, draw = canvas("MEGALODON / SYSTEM DESIGN", "How the local evidence store works",
                          "Follow a record from its source through the local evidence store.")
     card(draw, (70, 280, 510, 548), "01 / OBSERVE", "Bounded inputs",
          ["Packet metadata + offline logs", "Fixed collectors and source IDs", "Payloads stay outside core"])
     card(draw, (580, 280, 1020, 548), "02 / QUALIFY", "Deterministic core",
          ["Typed admission + fixed rules", "Private segmented SQLite", "Capacity + provenance limits"])
     card(draw, (1090, 280, 1530, 548), "03 / EXPLAIN", "Local visual HUD",
-         ["Atlas, history and findings", "Source-separated visual reports", "Missing evidence stays visible"])
+         ["Atlas, history and findings", "Reports grouped by source", "Missing evidence stays visible"])
     arrow(draw, 516, 407, 570, 407)
     arrow(draw, 1026, 407, 1080, 407)
-    card(draw, (70, 642, 765, 888), "AVAILABLE / RULES; MODEL HELD", "Evidence assistant",
+    card(draw, (70, 642, 765, 888), "RULES AVAILABLE  /  MODEL HELD", "Evidence assistant",
          ["Fixed questions explain returned evidence", "General model analysis: UNBOUND / HOLD"], GOLD)
-    card(draw, (835, 642, 1530, 888), "SEPARATE / AUTHORITY", "Operator-reviewed workflows",
+    card(draw, (835, 642, 1530, 888), "SEPARATE / AUTHORITY", "Operator approval",
          ["Fixed actions + protected scopes + receipts", "Containment: preview, OS approval, expiry"], GOLD)
     draw.line((800, 576, 800, 610), fill=GOLD, width=3)
     draw.line((417, 610, 1182, 610), fill=GOLD, width=3)
     draw.line((417, 610, 417, 632), fill=GOLD, width=3)
     draw.line((1182, 610, 1182, 632), fill=GOLD, width=3)
-    draw.text((70, 935), "Source illustration / Stage 0 is separate from authorized Linux workflows / no live telemetry", font=font(21), fill=MUTED)
+    draw.text((70, 935), "Stage 0 stays offline. Linux actions require a separate authorized workflow.", font=font(21), fill=MUTED)
     return image
 
 

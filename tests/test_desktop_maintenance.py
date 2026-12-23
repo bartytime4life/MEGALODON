@@ -81,7 +81,19 @@ def test_exact_confirmed_update_stages_in_app_directory_then_uses_installer(desk
     assert list(desktop[0].app.glob("maintenance-source-*")) == []
 
 
+def test_missing_ensurepip_stops_update_before_staging(desktop, monkeypatch):
+    def missing():
+        desktop[2].append("preflight")
+        raise local_install.InstallError("missing ensurepip")
+
+    monkeypatch.setattr(local_install, "_require_venv_support", missing)
+    _answers(monkeypatch, SHA, "UPDATE MEGALODON")
+    assert local_install.main(["maintenance", "update"]) == 2
+    assert desktop[2] == ["preflight"]
+
+
 def test_exact_confirmed_uninstall_uses_existing_managed_removal(desktop, monkeypatch):
+    monkeypatch.setattr(local_install, "_require_venv_support", lambda: pytest.fail("uninstall needs no venv"))
     _answers(monkeypatch, "UNINSTALL MEGALODON")
     assert local_install.main(["maintenance", "uninstall"]) == 0
     assert desktop[2] == ["lock", "uninstall", "unlock"]
@@ -289,3 +301,68 @@ def test_github_check_refuses_redirect_errors_and_bad_data(monkeypatch, status, 
     assert connection.request.call_args.args == ("GET", "/repos/bartytime4life/MEGALODON/git/ref/heads/main")
     assert set(connection.request.call_args.kwargs["headers"]) == {"User-Agent", "Accept"}
     connection.close.assert_called_once()
+
+
+@pytest.fixture
+def ubuntu(desktop, monkeypatch):
+    from megalodon import ubuntu_checks, ubuntu_update
+
+    calls = desktop[2]
+    monkeypatch.setattr(ubuntu_update, "is_ubuntu", lambda: True)
+    monkeypatch.setattr(ubuntu_update, "upgrade_packages", lambda: calls.append("apt"))
+    monkeypatch.setattr(ubuntu_checks, "verify_and_offer_models", lambda: calls.append("checks") or True)
+    monkeypatch.setattr(local_install, "status", lambda paths: (0, {"selected_release": "test"}))
+    monkeypatch.setattr(local_install, "_require_venv_support", lambda: None)
+    return calls
+
+
+@pytest.mark.parametrize("scope", ["y", "A"])
+def test_ubuntu_sequence_reuses_verified_desktop(ubuntu, github, monkeypatch, scope):
+    _answers(monkeypatch, scope, "Y")
+    assert local_install.main(["maintenance", "ubuntu"]) == 0
+    assert not github[2]
+    install = ["lock", "stage", "prepare", "install", "unlock"]
+    assert ubuntu == (["apt", *install, "checks"] if scope == "y" else install)
+
+
+@pytest.mark.parametrize("selection", [("",), (SHA,), ("y", "n")])
+def test_ubuntu_no_changes_on_cancel_or_custom_sha(ubuntu, github, monkeypatch, selection):
+    _answers(monkeypatch, *selection)
+    assert maintenance.run_interactive("ubuntu") == 0
+    assert not ubuntu
+    if len(selection) == 1:
+        assert len(github[2]) == 3
+
+
+def test_ubuntu_failed_ci_stops_before_apt(ubuntu, github, monkeypatch):
+    github[1][1]["conclusion"] = "failure"
+    _answers(monkeypatch, "y")
+    assert maintenance.run_interactive("ubuntu") == 2
+    assert not ubuntu
+
+
+def test_ubuntu_no_newer_build_can_still_verify(ubuntu, github, monkeypatch):
+    github[0]["created_at"] = "2026-11-01T00:00:00Z"
+    _answers(monkeypatch, "y")
+    assert maintenance.run_interactive("ubuntu") == 0
+    assert ubuntu == ["apt", "checks"]
+
+
+def test_ubuntu_changed_selection_stops_before_build(ubuntu, desktop, github, monkeypatch):
+    from megalodon import ubuntu_update
+
+    monkeypatch.setattr(ubuntu_update, "upgrade_packages", lambda: desktop[1].update(active_release="changed"))
+    _answers(monkeypatch, "y", "y")
+    assert maintenance.run_interactive("ubuntu") == 2
+    assert ubuntu == ["lock", "unlock"]
+
+
+def test_mac_uses_same_main_and_package_gate_without_install_date(github):
+    assert maintenance._tested_main() == SHA
+    assert not github[2]
+
+
+def test_mac_refuses_failed_wheel_without_install_date(github):
+    github[1][1]["conclusion"] = "failure"
+    with pytest.raises(local_install.InstallError, match="wheel-smoke"):
+        maintenance._tested_main()

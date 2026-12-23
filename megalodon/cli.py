@@ -109,10 +109,14 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("stage0-status", help="print the in-memory application boundary, not acceptance")
 
     ai = sub.add_parser("ai", help="bounded local AI doctor, question and tool broker")
-    ai.add_argument("operation", choices=("doctor", "ask", "tool"))
+    ai.add_argument("operation", choices=("doctor", "ask", "tool", "use"))
     ai.add_argument("--config", help="explicit TOML settings file")
     ai.add_argument("--question", choices=("seeing", "changed", "alerts", "integrations", "model", "safe", "plan", "report"))
     ai.add_argument("--request", help="one closed JSON tool request; no commands or paths")
+    ai.add_argument("--use", choices=("technique", "label", "manual", "report"),
+                    help="with `use`: answer from code alone; no model is asked in this release")
+    ai.add_argument("--subject", help="with `use`: a rule or technique ID, a status label, search words, "
+                                      "or one JSON object of report counts")
 
     capabilities = sub.add_parser("capabilities", help="print the static platform and free-software catalog")
     capabilities.add_argument(
@@ -238,7 +242,16 @@ def build_parser() -> argparse.ArgumentParser:
     feeds_refresh.add_argument("--if-older", type=_bounded_cli_integer("minutes", 1, 525600), metavar="MINUTES",
                                help="skip sources checked within this many minutes")
     feeds_status = feeds_sub.add_parser("status", help="show each source's indicator count and age (exit 1 if stale)")
-    for command in (feeds_refresh, feeds_status):
+    feeds_lists = feeds_sub.add_parser(
+        "warninglists", help="MISP warninglists that keep common values (public resolvers, private ranges, popular "
+                             "sites) out of the feeds watchlist: status, or --update to fetch them (exit 1 if any "
+                             "failed or is missing)")
+    feeds_lists.add_argument("--update", action="store_true",
+                             help="fetch every list in feeds.warninglists through the fixed download worker")
+    feeds_lifetimes = feeds_sub.add_parser(
+        "lifetimes", help="how long each feed keeps an indicator listed (Kaplan-Meier, from past refreshes) and a "
+                          "suggested lifetime_days for decay (exit 0; nothing is downloaded)")
+    for command in (feeds_refresh, feeds_status, feeds_lists, feeds_lifetimes):
         command.add_argument("--config", type=Path,
                              help="settings file (default ~/.config/megalodon/settings.toml)")
 
@@ -313,7 +326,7 @@ def build_parser() -> argparse.ArgumentParser:
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
     ancestry = sub.add_parser(
-        "ancestry", help="catch web servers, databases and mail servers starting shells or attack tools (Linux)")
+        "ancestry", help="catch web, database, mail and local AI servers starting shells or attack tools (Linux)")
     ancestry_sub = ancestry.add_subparsers(dest="ancestry_command", required=True)
     for name, text in (("check", "review the processes running now (exit 1 on findings)"),
                        ("watch", "report each program a service starts, as it starts, as JSON lines"),
@@ -472,6 +485,42 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    graph = sub.add_parser(
+        "exec-graph", help="learn which programs each program starts and report a new one where what it starts had "
+                           "settled (Good-Turing missing mass; Linux)")
+    graph_sub = graph.add_subparsers(dest="graph_command", required=True)
+    for name, text in (("check", "read the running processes, report new parent-child pairs whose parent's children "
+                                 "had settled, then learn them (exit 1 on findings)"),
+                       ("show", "list each learned parent with its counted starts, children and missing mass")):
+        command = graph_sub.add_parser(name, help=text)
+        command.add_argument("--model", type=Path,
+                             help="learned graph (default ~/.config/megalodon/exec-graph.json)")
+        if name == "check":
+            command.add_argument("--no-record", action="store_true", help="report only; do not learn this run")
+            command.add_argument("--from-log", nargs="?", type=Path, const=Path("~/.local/state/megalodon/commands.jsonl"),
+                                 metavar="LOG", help="read the starts the command log wrote since the last run "
+                                                     "instead of the running processes (default log "
+                                                     "~/.local/state/megalodon/commands.jsonl)")
+            command.add_argument("--root", type=Path, default=Path("/"), help=argparse.SUPPRESS)
+
+    trust = sub.add_parser(
+        "trust", help="baseline and check trusted root certificates, browser certificate databases and certificate "
+                      "overrides")
+    trust_sub = trust.add_subparsers(dest="trust_command", required=True)
+    for name, text in (("baseline", "record the trusted roots and certificate settings; report local roots and "
+                                    "checks already off"),
+                       ("check", "report roots added, programs pointed at other bundles and certificate checks "
+                                 "turned off (exit 1 on findings)"),
+                       ("accept", "after review, record the current state")):
+        command = trust_sub.add_parser(name, help=text)
+        command.add_argument("--manifest", type=Path, help="baseline file (default ~/.config/megalodon/trust.json)")
+        if name == "baseline":
+            command.add_argument("--replace", action="store_true", help="overwrite an existing baseline")
+        if name == "check":
+            command.add_argument("--alert", action="store_true",
+                                 help="also send findings to the [alerts] destinations in the settings file")
+            command.add_argument("--config", type=Path,
+                                 help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
     packages = sub.add_parser(
         "packages", help="baseline and check package sources, signing keys and package manager hooks")
     packages_sub = packages.add_subparsers(dest="packages_command", required=True)
@@ -614,6 +663,43 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    apk = sub.add_parser("apk", help="check Android app files offline for debug signing, backup, and open "
+                                      "components (nothing is installed or run)")
+    apk_sub = apk.add_subparsers(dest="apk_command", required=True)
+    command = apk_sub.add_parser("check", help="report risky settings in each APK (exit 1 on findings)")
+    command.add_argument("files", nargs="+", type=Path, metavar="FILE.apk")
+
+    firmware = sub.add_parser("firmware", help="look inside firmware images and update packages offline for "
+                                                "private keys, and keys shared between files (nothing is run)")
+    firmware_sub = firmware.add_subparsers(dest="firmware_command", required=True)
+    command = firmware_sub.add_parser("keys", help="report private, shared and weak keys (exit 1 on findings)")
+    command.add_argument("paths", nargs="+", type=Path, metavar="FILE_OR_FOLDER")
+
+    rhythm = sub.add_parser("rhythm", help="fit a Dirac comb to outbound contacts: beacons the interval rule "
+                                            "misses, and expected rhythms that went silent (read-only)")
+    rhythm_sub = rhythm.add_subparsers(dest="rhythm_command", required=True)
+    command = rhythm_sub.add_parser("check", help="report BEACON_COMB and RHYTHM_SILENT (exit 1 on findings)")
+    command.add_argument("--input", type=Path, action="append", metavar="FILE",
+                         help="JSON lines (time, src, dst, port, protocol, flags) or a Zeek conn.log; "
+                              "repeatable. Without it, the audit store's events are read")
+    command.add_argument("--hours", type=float, default=72.0,
+                         help="how far back to read the audit store (default 72; ignored with --input)")
+    command.add_argument("--expected", type=Path, metavar="FILE",
+                         help="expected rhythms, one per line: ADDRESS[/PREFIX][:PORT] [label]")
+    command.add_argument("--as-of", metavar="TIME",
+                         help="UTC time to judge overdue callbacks at (default: now for the store, the newest "
+                              "record for --input)")
+    command.add_argument("--max-jitter", type=float, default=0.5,
+                         help="widest sleep jitter a tooth tolerates, 0-0.9 (default 0.5)")
+    command.add_argument("--min-teeth", type=int, default=8, help="gaps that must sit on the comb (default 8)")
+    command.add_argument("--silent-teeth", type=int, default=3,
+                         help="overdue callbacks before a rhythm is reported silent (default 3)")
+    command.add_argument("--html", type=Path, metavar="FILE",
+                         help="also write the comb strip view, a static HTML file with no script")
+    command.add_argument("--alert", action="store_true",
+                         help="also send findings the previous kept check did not have to the [alerts] destinations")
+    command.add_argument("--config", help="explicit TOML settings file (for the audit store path and --alert)")
+
     boot = sub.add_parser(
         "boot", help="baseline and check the kernel, initramfs, bootloader and boot-time protections")
     boot_sub = boot.add_subparsers(dest="boot_command", required=True)
@@ -630,6 +716,50 @@ def build_parser() -> argparse.ArgumentParser:
                                  help="also send findings to the [alerts] destinations in the settings file")
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
+
+    clock = sub.add_parser(
+        "clock", help="report whether the clock is synchronized and whether it stepped, and label uncertain times")
+    clock_sub = clock.add_subparsers(dest="clock_command", required=True)
+    command = clock_sub.add_parser("check", help="read the synchronization state and source, measure any step since "
+                                                 "the previous check, and label the interval (exit 1 on findings)")
+    command.add_argument("--state", type=Path, help="previous reading (default ~/.local/state/megalodon/clock.json)")
+    command.add_argument("--log", type=Path,
+                         help="interval log (default ~/.local/state/megalodon/clock-quality.jsonl)")
+    command.add_argument("--alert", action="store_true",
+                         help="also send findings to the [alerts] destinations in the settings file")
+    command.add_argument("--config", type=Path,
+                         help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
+
+    tpm = sub.add_parser(
+        "tpm", help="replay the firmware's measured-boot event log against the TPM's PCRs (read-only)")
+    tpm_sub = tpm.add_subparsers(dest="tpm_command", required=True)
+    for name, text in (("baseline", "record the replayed PCR values"),
+                       ("check", "replay the event log, compare it with the PCRs and the baseline (exit 1 on "
+                                 "findings)"),
+                       ("accept", "after a reviewed firmware or bootloader update, record the current replay")):
+        command = tpm_sub.add_parser(name, help=text)
+        command.add_argument("--manifest", type=Path, help="baseline file (default ~/.config/megalodon/tpm.json)")
+        if name == "baseline":
+            command.add_argument("--replace", action="store_true", help="overwrite an existing baseline")
+        if name == "check":
+            command.add_argument("--alert", action="store_true",
+                                 help="also send findings to the [alerts] destinations in the settings file")
+            command.add_argument("--config", type=Path,
+                                 help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
+
+    crypto = sub.add_parser(
+        "crypto", help="inventory host cryptography and label each item's NIST IR 8547 transition era (read-only)")
+    crypto_sub = crypto.add_subparsers(dest="crypto_command", required=True)
+    command = crypto_sub.add_parser("inventory", help="list SSH host keys and algorithms, the crypto policy, package "
+                                                      "signing keys and service certificates")
+    command.add_argument("--cert", action="append", type=Path, default=[],
+                         help="also read this PEM or DER certificate (repeatable); its use is recorded as unknown")
+    command.add_argument("--root", type=Path, default=Path("/"), help=argparse.SUPPRESS)
+    command = crypto_sub.add_parser(
+        "keys", help="test RSA public keys, certificates and keyrings for shared primes, close primes, small factors "
+                     "and the ROCA fingerprint (read-only; no private key is opened)")
+    command.add_argument("paths", nargs="+", type=Path, metavar="PATH",
+                         help="public key, authorized_keys, known_hosts, certificate or keyring file, or a folder")
 
     logins = sub.add_parser(
         "logins", help="learn who logs in from where, how and when, and report successful logins that do not fit")
@@ -648,6 +778,71 @@ def build_parser() -> argparse.ArgumentParser:
                                  help="also send findings to the [alerts] destinations in the settings file")
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
+
+    epss = sub.add_parser(
+        "epss", help="keep FIRST's daily EPSS exploitation-likelihood scores locally and look CVEs up in them")
+    epss_sub = epss.add_subparsers(dest="epss_command", required=True)
+    command = epss_sub.add_parser("import", help="check a saved daily scores file (.csv or .csv.gz) and keep it")
+    command.add_argument("file", type=Path)
+    epss_sub.add_parser("update", help="fetch FIRST's current scores through the fixed download worker and keep "
+                                       "them (the only command here that connects anywhere)")
+    command = epss_sub.add_parser("lookup", help="each CVE's score and percentile in the kept edition, highest first")
+    command.add_argument("cves", nargs="*", metavar="CVE")
+    command.add_argument("--from", dest="source", type=Path,
+                         help="also look up every CVE ID named in this local text or JSON file")
+
+    cve = sub.add_parser(
+        "cve", help="keep CVE Program records (with CISA's SSVC exploitation decision points) for the CVEs you name")
+    cve_sub = cve.add_subparsers(dest="cve_command", required=True)
+    command = cve_sub.add_parser("lookup", help="each CVE's record summary: SSVC, CVSS, weakness and affected "
+                                                "versions; fetches records not kept yet unless --offline")
+    command.add_argument("cves", nargs="*", metavar="CVE")
+    command.add_argument("--from", dest="source", type=Path,
+                         help="also look up every CVE ID named in this local text or JSON file")
+    command.add_argument("--offline", action="store_true", help="read kept records only; connect nowhere")
+    cve_sub.add_parser("refresh", help="fetch again the kept records that the CVE list's 30-day change log shows "
+                                       "changed (exit 1 if any failed)")
+
+    attack = sub.add_parser("attack", help="look up MITRE ATT&CK technique IDs offline (names, tactics, status)")
+    attack_sub = attack.add_subparsers(dest="attack_command", required=True)
+    command = attack_sub.add_parser("lookup", help="name, tactics and status of each technique ID "
+                                                   "(exit 1 if any ID is unknown)")
+    command.add_argument("ids", nargs="+", metavar="ID", help="technique IDs such as T1190 or T1505.003")
+    misp = sub.add_parser("misp", help="export stored findings as one MISP event file for your own MISP")
+    misp_sub = misp.add_subparsers(dest="misp_command", required=True)
+    command = misp_sub.add_parser(
+        "export", help="write the newest stored findings' public addresses and domains as a MISP event JSON file "
+                       "(a new file; nothing is sent; to_ids is always false)")
+    command.add_argument("output", type=Path, help="new file to write; an existing file is never replaced")
+    command.add_argument("--limit", type=_bounded_cli_integer("--limit", 1, 2000), default=200,
+                         help="newest findings to read (1-2000, default 200)")
+    command.add_argument("--tlp", choices=("clear", "green", "amber", "amber+strict", "red"), default="amber",
+                         help="TLP tag for the event (default amber)")
+    command.add_argument("--exercise", action="store_true",
+                         help="tag the event exercise:generic (lab or replayed data); sample findings always are")
+    command.add_argument("--include-internal", action="store_true",
+                         help="also export private, loopback and other non-public addresses")
+    command.add_argument("--info", help="event title (default 'MEGALODON findings export')")
+    command.add_argument("--config", type=Path, help="explicit TOML settings file")
+    command = misp_sub.add_parser(
+        "sightings", help="write threat-feed indicator matches as a MISP sightings file for your own MISP "
+                          "(a new file; nothing is sent)")
+    command.add_argument("output", type=Path, help="new file to write; an existing file is never replaced")
+    command.add_argument("--limit", type=_bounded_cli_integer("--limit", 1, 2000), default=500,
+                         help="newest IOC_MATCH findings to read (1-2000, default 500)")
+    command.add_argument("--include-watchlist", action="store_true",
+                         help="also report matches on your own watchlist, not only on feed indicators")
+    command.add_argument("--source", default="MEGALODON", help="sighting source name (default MEGALODON)")
+    command.add_argument("--config", type=Path, help="explicit TOML settings file")
+    command = misp_sub.add_parser(
+        "share-check", help="check a MISP event file before sharing it with another organisation: TLP, exercise "
+                            "tags, non-public addresses and blocked tags or types (exit 1 if it should not go)")
+    command.add_argument("event", type=Path, help="MISP event JSON file, such as one `misp export` wrote")
+    command.add_argument("--rules", type=Path,
+                         help="JSON rules: allowed_tlp, blocked_tags, blocked_attribute_types, "
+                              "blocked_attribute_categories, blocked_distribution_levels")
+    command.add_argument("--allow-exercise", action="store_true",
+                         help="allow an event tagged exercise:* (sharing with exercise partners)")
 
     credentials = sub.add_parser(
         "credentials", help="report programs opening SSH keys, browser password stores, cloud tokens and wallets")
@@ -726,6 +921,18 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--config", type=Path,
                          help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    notices = vulns_sub.add_parser(
+        "notices", help="keep Ubuntu's security notices, so `vulns check` can name the exact CVEs installed here")
+    notices_sub = notices.add_subparsers(dest="notices_command", required=True)
+    notices_sub.add_parser("update", help="fetch Canonical's archive (about 70 MB) through the fixed download worker "
+                                          "and keep this release's notices")
+    command = notices_sub.add_parser("import", help="keep them from a saved osv-all.tar.xz, or from the osv/usn "
+                                                    "folder of Canonical's repository; connects nowhere")
+    command.add_argument("path", type=Path)
+    notices_sub.add_parser("evidence", help="fetch the CVE records of the CVEs found here (up to 200 a run), so "
+                                            "exploited ones and public proofs of concept come first")
+    notices_sub.add_parser("status", help="which notices are kept")
+
     doors = sub.add_parser(
         "doors", help="network services that let anyone in with no password: notebook servers, container APIs, "
                       "debuggers, databases, remote desktops")
@@ -754,6 +961,60 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("id", help="the ID that run or list printed")
     for command in enforce_sub.choices.values():
         command.add_argument("--policy", type=Path, help="enforcement policy (default ~/.config/megalodon/enforce.toml)")
+
+    guardian = sub.add_parser(
+        "guardian", help="let an outside assistant ask for a response, one request at a time, each approved by you "
+                         "(off by default)")
+    guardian_sub = guardian.add_subparsers(dest="guardian_command", required=True)
+    for name, text in (
+            ("playbook", "print the response-policy playbook that requests need, to review and append"),
+            ("enable", "let an assistant ask; nothing is carried out without your approval (needs a terminal)"),
+            ("disable", "stop at once, and withdraw every request not yet carried out"),
+            ("status", "whether it is on, and the requests waiting for you"),
+            ("notify", "tell your alert destinations about requests they were not told of (a scheduled job)"),
+            ("rehearse", "check the rules with a scripted stand-in in a throwaway folder; no model, no real files"),
+            ("incidents", "for the assistant: open incidents as fixed fields"),
+            ("request", "for the assistant: ask for one action, as one JSON object on standard input"),
+            ("intake", "for an assistant on another machine: answer one of the four assistant calls, read as one "
+                       "JSON object from standard input, and nothing else")):
+        command = guardian_sub.add_parser(name, help=text)
+        if name == "notify":
+            command.add_argument("--config", type=Path, help="settings file with the alerts (default: the usual one)")
+    command = guardian_sub.add_parser(
+        "screen", help="let one account's HUD show and answer the requests kept by root (needs root and a terminal)")
+    command.add_argument("screen_action", choices=("on", "off", "answer"),
+                         help="on: choose the account and an approval passphrase; off: close it again; answer: what "
+                              "systemd runs for each question")
+    command.add_argument("--user", help="the account you sign in with (default: the one that ran sudo)")
+    command = guardian_sub.add_parser("case", help="for the assistant: one incident as fixed fields and numbered "
+                                                   "targets")
+    command.add_argument("id", help="the incident, as `guardian incidents` names it")
+    for name, text in (("outcome", "for the assistant: what became of a request"),
+                       ("show", "the exact action and target of a request, and the command that approves it"),
+                       ("approve", "approve one exact request (needs a terminal)"),
+                       ("deny", "refuse a request; the same one is refused for a day")):
+        command = guardian_sub.add_parser(name, help=text)
+        command.add_argument("id", help="the request's ID (req-...)")
+        if name == "approve":
+            command.add_argument("--code", required=True, help="the code `guardian show` printed for this request")
+
+    malware = sub.add_parser(
+        "malware", help="check folders with ClamAV and your YARA rules, and name each confirmed match")
+    malware_sub = malware.add_subparsers(dest="malware_command", required=True)
+    command = malware_sub.add_parser("check", help="scan the named folders or files; changes none")
+    command.add_argument("paths", nargs="*", help="up to 8 folders or files (default: the ones `malware set` saved, "
+                                                  "with the result kept for `megalodon report`)")
+    choice = command.add_mutually_exclusive_group()
+    choice.add_argument("--alert", action="store_true",
+                        help="send matches not sent before to the [alerts] destinations, and do nothing else with "
+                             "them (saved folders only)")
+    choice.add_argument("--respond", action="store_true",
+                        help="also hand the findings to the response engine, which decides under your policy; "
+                             "enforcement acts only when it is on")
+    command.add_argument("--config", type=Path, help="explicit TOML settings file (for --alert)")
+    command = malware_sub.add_parser(
+        "set", help="save the folders or files for the scheduled check, which stays off until you do")
+    command.add_argument("paths", nargs="+", help="up to 8 folders or files, replacing those saved before")
 
     fleet = sub.add_parser(
         "fleet", help="collect every machine's heartbeats and alerts in one place, and show them together")
@@ -803,8 +1064,56 @@ def build_parser() -> argparse.ArgumentParser:
                          help="the command log key from `commands init`, to check the copy of the log with")
     command.add_argument("--from-sequence", type=_bounded_cli_integer("from-sequence", 1, 2**62), default=1,
                          help="check the log from this line: only for lines you let go of on purpose (default 1)")
+    command = fleet_sub.add_parser("assets", help="compare your asset register (owners, addresses, expected "
+                                                  "sensors) with enrolled machines and stored traffic (exit 1 on "
+                                                  "medium or high findings)")
+    command.add_argument("register", type=Path, nargs="?",
+                         help="asset register JSON (megalodon-asset-register-v1); see docs/fleet.md")
+    command.add_argument("--hours", type=_bounded_cli_integer("hours", 1, MAX_HOURS), default=168,
+                         help="stored traffic from this many hours (default 168)")
+    command.add_argument("--no-store", action="store_true", help="do not read this machine's traffic store")
+    command.add_argument("--draft", action="store_true",
+                         help="print a starting register built from what is observed, owners left empty, instead")
+    command.add_argument("--config", type=Path, help="settings file naming the traffic store")
     for command in fleet_sub.choices.values():
         command.add_argument("--data", type=Path, help="collector folder (default ~/.local/share/megalodon/fleet)")
+
+    recovery = sub.add_parser(
+        "recovery", help="check recovery point and time objectives against verified backup evidence (read-only)")
+    recovery_sub = recovery.add_subparsers(dest="recovery_command", required=True)
+    command = recovery_sub.add_parser(
+        "objectives", help="compare the verified backup's age and restore-test time with your targets (exit 1 "
+                           "when one is missed or cannot be shown)")
+    command.add_argument("--rpo-hours", type=float, required=True,
+                         help="most hours of recent work you accept losing (recovery point objective)")
+    command.add_argument("--rto-minutes", type=float, required=True,
+                         help="most minutes a restore may take (recovery time objective)")
+    command = recovery_sub.add_parser("set", help="save your two targets for the scheduled check")
+    command.add_argument("--rpo-hours", type=float, required=True,
+                         help="most hours of recent work you accept losing (recovery point objective)")
+    command.add_argument("--rto-minutes", type=float, required=True,
+                         help="most minutes a restore may take (recovery time objective)")
+    command = recovery_sub.add_parser(
+        "check", help="the same comparison with your saved targets, kept for `megalodon report` (exit 1 on findings)")
+    command.add_argument("--alert", action="store_true",
+                         help="also send findings the previous kept check did not have to the [alerts] destinations")
+    command.add_argument("--config", help="explicit TOML settings file (for --alert)")
+
+    assets = sub.add_parser(
+        "assets", help="check the asset register at ~/.config/megalodon/assets.json against enrolled machines and "
+                       "stored traffic (see `fleet assets` to try or draft one)")
+    assets_sub = assets.add_subparsers(dest="assets_command", required=True)
+    command = assets_sub.add_parser(
+        "check", help="compare the register with what is observed, kept for `megalodon report` (exit 1 on medium or "
+                      "high findings)")
+    command.add_argument("--hours", type=_bounded_cli_integer("hours", 1, MAX_HOURS), default=168,
+                         help="stored traffic from this many hours (default 168)")
+    command.add_argument("--data", type=Path, help="collector folder (default ~/.local/share/megalodon/fleet)")
+    command.add_argument("--alert", action="store_true",
+                         help="also send medium and high findings the previous kept check did not have to the "
+                              "[alerts] destinations")
+    command.add_argument("--config", type=Path, help="settings file naming the traffic store (and, for --alert, the "
+                                                     "destinations)")
 
     schedule = sub.add_parser(
         "schedule", help="run every host watch on a schedule with alerts (systemd timers; plan first)")
@@ -1003,6 +1312,35 @@ def build_parser() -> argparse.ArgumentParser:
                      help="canary manifest whose lures' pages are watched (LURE_FOLLOWED, LURE_USED); without it, "
                           "only path scans (WEB_PATH_SCAN) are reported")
 
+    crashes = sub.add_parser(
+        "web-crashes",
+        help="review a web server error log or kernel log for workers that crashed on fault signals, one at a time "
+             "(WEB_WORKER_CRASH) and in bursts (WEB_CRASH_REPEAT) (exit 1 on HIGH+)",
+    )
+    crashes.add_argument("--input",
+                         help="error or kernel log path (e.g. /var/log/nginx/error.log, /var/log/kern.log), "
+                              "or - for stdin")
+    crashes_sub = crashes.add_subparsers(dest="web_crashes_command")
+    command = crashes_sub.add_parser(
+        "check", help="this machine's web server error logs and kernel log, last 24 hours, kept for "
+                      "`megalodon report` (exit 1 on findings)")
+    command.add_argument("--log", action="append", metavar="PATH", dest="crash_logs",
+                         help="a log to read instead of the usual places (repeatable)")
+    command.add_argument("--hours", type=float, default=24.0,
+                         help="report crashes from the last this many hours (default 24)")
+    command.add_argument("--alert", action="store_true",
+                         help="also send findings the previous kept check did not have to the [alerts] destinations")
+    command.add_argument("--config", help="explicit TOML settings file (for --alert)")
+
+    exposure = sub.add_parser(
+        "web-exposure",
+        help="review a HAR file you recorded on your own site for what passive attack tools flag first, offline "
+             "(exit 1 on high)",
+    )
+    exposure.add_argument("har", type=Path, help="a HAR file exported from your browser's developer tools")
+    exposure.add_argument("--site", action="append", required=True,
+                          help="a host name of your own site; repeat for each (other hosts are not reviewed)")
+
     run = sub.add_parser("run", help="process metadata events")
     run.add_argument("--config", help="explicit TOML settings file; safe built-in defaults are used when omitted")
     run.add_argument("--source", choices=("sample", "jsonl", "scapy"), default=None)
@@ -1038,6 +1376,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="explicit TOML settings file; safe built-in defaults are used when omitted",
     )
 
+    intel = sub.add_parser("intel", help="build or read a private local metadata snapshot")
+    intel_commands = intel.add_subparsers(dest="intel_command", required=True)
+    index = intel_commands.add_parser("index", help="rebuild a seven-day snapshot from sealed evidence")
+    index.add_argument("--packages", type=Path, help="private JSON array of name/version objects")
+    index.add_argument("--locations", type=Path, help="private local MMDB for approximate country context")
+    for name in ("query", "export"):
+        page = intel_commands.add_parser(name, help="print a bounded page of sensitive local metadata as JSON")
+        page.add_argument("--cursor", help="next_cursor from the same snapshot")
+    for name in ("backup", "restore"):
+        copy = intel_commands.add_parser(name, help="copy metadata to a new private destination")
+        if name == "restore":
+            copy.add_argument("source", type=Path)
+            copy.add_argument("--artifact-sha256", required=True)
+        copy.add_argument("destination", type=Path)
+        copy.add_argument("--manifest", type=Path, required=True)
+        copy.add_argument("--operation-id", required=True)
+
     backup = sub.add_parser(
         "database-backup",
         help="back up the configured audit database to a new local artifact",
@@ -1069,7 +1424,7 @@ def build_parser() -> argparse.ArgumentParser:
         "database-reconciliation-status",
         help="list bounded run receipts that require operator reconciliation",
     )
-    reconciliation_status.add_argument("--config")
+    reconciliation_status.add_argument("--config", help="explicit TOML settings file; safe built-in defaults are used when omitted")
 
     reconcile = sub.add_parser(
         "database-reconcile",
@@ -1081,7 +1436,7 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         help="exact started_at value shown by database-reconciliation-status",
     )
-    reconcile.add_argument("--config")
+    reconcile.add_argument("--config", help="explicit TOML settings file; safe built-in defaults are used when omitted")
 
     dashboard = sub.add_parser("dashboard", aliases=["hud"], help="serve the local dashboard; hud also checks tool presence and supports first launch")
     dashboard.add_argument("--config", help="explicit TOML settings file; safe built-in defaults are used when omitted")
@@ -1819,12 +2174,27 @@ def _feeds(args: argparse.Namespace) -> int:
     path = args.config or Path.home() / ".config/megalodon/settings.toml"
     try:
         settings = load_settings(path).feeds
+        if args.feeds_command == "warninglists":
+            from . import warninglists
+            if args.update:
+                result = warninglists.update(settings.warninglists, settings.state_dir)
+                bad = any(item["status"] == "failed" for item in result["lists"].values())
+            else:
+                result = warninglists.status(settings.warninglists, settings.state_dir)
+                bad = any(item.get("kept") is False for item in result["lists"].values())
+            result.update(action=settings.warninglist_action, schema="megalodon-feed-warninglists-v1")
+            print(json.dumps(result, indent=2, sort_keys=True))
+            return 1 if bad else 0
+        if args.feeds_command == "lifetimes":
+            from . import feed_lifetimes
+            print(json.dumps(feed_lifetimes.report(settings), indent=2, sort_keys=True))
+            return 0
         if args.feeds_command == "status":
             result = threat_feeds.status(settings)
             print(json.dumps(result, indent=2, sort_keys=True))
             return 1 if any(item["stale"] for item in result["sources"].values()) else 0
         result = threat_feeds.refresh(settings, only_if_older_minutes=args.if_older)
-    except (ValidationError, threat_feeds.FeedError, OSError) as exc:
+    except (ValidationError, ValueError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
@@ -1847,6 +2217,28 @@ def _alert_dispatcher(args: argparse.Namespace):
     except (ValidationError, AlertConfigError, OSError) as exc:
         print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
         return _ALERTS_UNAVAILABLE
+
+
+def _alert_untold(args: argparse.Namespace) -> bool:
+    """Whether this `check --alert` sent something that no destination accepted, waiting for the attempts to end.
+    Queued is not told: a check that took it for told would never send that finding again."""
+    if not getattr(args, "alert", False) or getattr(args, f"{args.command.replace('-', '_')}_command", None) != "check":
+        return False
+    if not hasattr(args, "alert_untold"):
+        # Asked once a run: an alert accepted just after the wait must not count as told for the exit code when what
+        # the check remembers already took it for untold.
+        from .alerts import untold
+        args.alert_untold = bool(untold())
+    return args.alert_untold
+
+
+def _told_or_error(args: argparse.Namespace, code: int) -> int:
+    """The check's exit code, or 2 when nobody was told what it found: its findings are then still new to the next
+    run, which sends them again."""
+    if code == 1 and _alert_untold(args):
+        print("megalodon: alert not delivered: no destination accepted it", file=sys.stderr)
+        return 2
+    return code
 
 
 def _logwatch(args: argparse.Namespace) -> int:
@@ -2416,6 +2808,57 @@ def _hardening(args: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def _exec_graph(args: argparse.Namespace) -> int:
+    from . import exec_graph
+
+    model = args.model or Path(exec_graph.DEFAULT_MODEL).expanduser()
+    try:
+        if args.graph_command == "show":
+            result = exec_graph.show(model)
+        else:
+            result = exec_graph.check(model, root=str(args.root), record=not args.no_record,
+                                      log=args.from_log and args.from_log.expanduser())
+    except (exec_graph.GraphError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 1 if result.get("findings") else 0
+
+
+def _trust(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import trust_store
+
+    manifest = args.manifest or Path(trust_store.DEFAULT_MANIFEST).expanduser()
+    try:
+        if args.trust_command == "baseline":
+            result = trust_store.baseline(manifest, replace=args.replace)
+        elif args.trust_command == "accept":
+            result = trust_store.accept(manifest)
+        else:
+            result = trust_store.check(manifest)
+    except (trust_store.TrustStoreError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    _keep(args, result)
+    findings = result.get("findings", [])
+    if args.trust_command == "check" and args.alert and findings:
+        from .alerts import HostNotice
+        dispatcher = _alert_dispatcher(args)
+        if dispatcher is _ALERTS_UNAVAILABLE:
+            return 2
+        if dispatcher is not None:
+            listed = "; ".join(f["detail"] for f in findings[:5])
+            dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
+                                          f"{_count(len(findings), 'trusted certificate finding')}: {listed}",
+                                          tuple(sorted({t for f in findings for t in f["techniques"]})),
+                                          "A trusted root certificate was added, or a program was pointed at another "
+                                          "certificate bundle or told not to check certificates.")])
+    return 1 if findings else 0
+
+
 def _packages(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
@@ -2523,7 +2966,7 @@ def _timeline(args: argparse.Namespace) -> int:
         if args.timeline_command == "list":
             result = tl.incidents(hours=args.hours, **paths)
         else:
-            result = tl.show(args.incident, entity=args.entity, **paths)
+            result = tl.label_clock(tl.show(args.incident, entity=args.entity, **paths))
     except (tl.TimelineError, engine.ResponseError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
@@ -2695,6 +3138,108 @@ def _containers_watch(args, cw) -> int:
     return 0
 
 
+def _apk(args: argparse.Namespace) -> int:
+    from . import apk_review
+
+    results, failed = [], False
+    for path in args.files:
+        try:
+            results.append(apk_review.check(path))
+        except (apk_review.ApkError, OSError) as exc:
+            print(f"megalodon: {path}: {exc}", file=sys.stderr)
+            failed = True
+    print(json.dumps(results[0] if len(results) == 1 and len(args.files) == 1 else results, indent=2,
+                     sort_keys=True))
+    if failed:
+        return 2
+    return 1 if any(r["findings"] for r in results) else 0
+
+
+def _firmware(args: argparse.Namespace) -> int:
+    from . import firmware_keys
+
+    try:
+        report = firmware_keys.scan(args.paths)
+    except firmware_keys.FirmwareKeyError as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 1 if report["findings"] else 0
+
+
+def _rhythm(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import rhythm_check as rc
+    from .storage import StorageSchemaError
+
+    try:
+        config = _load(args.config)
+        # The owner's own networks outside private space come from the same [threat_detection] table the live
+        # rules read, so the scheduled check and the interval rule agree on which hosts are inside.
+        settings = rc.Settings(max_jitter=args.max_jitter, min_teeth=args.min_teeth,
+                               silent_teeth=args.silent_teeth, internal_networks=config.threat.internal_networks)
+        if args.expected:
+            expected = rc.read_expected(args.expected)
+        else:
+            default = Path(rc.DEFAULT_EXPECTED).expanduser()
+            expected = rc.read_expected(default) if default.is_file() else []
+        as_of = rc._epoch(args.as_of) if args.as_of else None
+        if args.input:
+            records, skipped, newest = [], 0, None
+            for path in args.input:
+                found, missed, reached = rc.read_file(path)
+                records.extend(found)
+                skipped += missed
+                if reached is not None:
+                    newest = reached if newest is None else max(newest, reached)
+            source = "file"
+            as_of = newest if as_of is None else as_of
+        else:
+            if not 0 < args.hours <= 24 * 90:
+                raise rc.RhythmError("--hours must be between 0 and 2160")
+            now = datetime.now(timezone.utc).timestamp()
+            with _dashboard_reader(config.db_path) as reader:
+                records, truncated = rc.read_store(reader, args.hours, now=now)
+            skipped, source = 0, "store-truncated" if truncated else "store"
+            as_of = now if as_of is None else as_of
+        result = rc.check(records, expected=expected, as_of=as_of, settings=settings, skipped=skipped,
+                          source=source)
+        if args.html:
+            args.html.write_text(rc.render_html(result, settings), encoding="utf-8")
+    except (rc.RhythmError, StorageSchemaError, OSError, UnicodeError, ValueError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    if _kept(args) is None:
+        fresh = result["findings"]
+    else:
+        fresh = _new_rhythm_findings(result["findings"])
+        _keep(args, result)
+    if args.alert and fresh and _host_alert(
+            args, [dict(f, detail=f["summary"]) for f in fresh], "rhythm finding",
+            "Outbound contacts keep a steady rhythm the interval rule misses, or an expected rhythm went silent."
+    ) is _ALERTS_UNAVAILABLE:
+        return 2
+    return 1 if result["findings"] else 0
+
+
+def _new_rhythm_findings(findings):
+    """Findings the previous kept rhythm check did not report: a beacon seen every hour is alerted once, while
+    `megalodon report` lists it every time."""
+    from . import results
+    try:
+        record = results.latest().get("rhythm") or {}
+    except (results.ResultError, OSError):
+        record = {}
+    # A run whose alert could not be sent (exit 2) did not tell anyone: its findings are still new.
+    previous = record.get("result") if record.get("exit_code") in (0, 1) else None
+    previous = previous if isinstance(previous, dict) else {}
+    known = {(f.get("rule_id"), f.get("src"), f.get("dst"), f.get("port"))
+             for f in previous.get("findings", []) if isinstance(f, dict)}
+    return [f for f in findings if (f["rule_id"], f["src"], f["dst"], f["port"]) not in known]
+
+
 def _boot(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
@@ -2728,6 +3273,81 @@ def _boot(args: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def _host_alert(args, findings, title, why):
+    """Send up to five findings as one host notice; _ALERTS_UNAVAILABLE when the settings cannot send."""
+    from datetime import datetime, timezone
+    from .alerts import HostNotice
+    dispatcher = _alert_dispatcher(args)
+    if dispatcher is _ALERTS_UNAVAILABLE:
+        return dispatcher
+    if dispatcher is not None:
+        listed = "; ".join(f["detail"] for f in findings[:5])
+        dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
+                                      f"{_count(len(findings), title)}: {listed}",
+                                      tuple(sorted({t for f in findings for t in f["techniques"]})), why)])
+    return None
+
+
+def _clock(args: argparse.Namespace) -> int:
+    from . import clock_quality as clock
+
+    try:
+        result = clock.check(args.state or Path(clock.DEFAULT_STATE).expanduser(),
+                             args.log or Path(clock.DEFAULT_LOG).expanduser())
+    except (clock.ClockError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    if args.state is None and args.log is None:
+        _keep(args, result)
+    findings = result.get("findings", [])
+    if args.alert and findings and _host_alert(args, findings, "clock finding",
+                                               "The clock stepped or lost synchronization: recorded times around "
+                                               "it are uncertain.") is _ALERTS_UNAVAILABLE:
+        return 2
+    return 1 if findings else 0
+
+
+def _tpm(args: argparse.Namespace) -> int:
+    from . import measured_boot as mb
+
+    manifest = args.manifest or Path(mb.DEFAULT_MANIFEST).expanduser()
+    try:
+        if args.tpm_command == "baseline":
+            result = mb.baseline(manifest, replace=args.replace)
+        elif args.tpm_command == "accept":
+            result = mb.accept(manifest)
+        else:
+            result = mb.check(manifest)
+    except (mb.MeasuredBootError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    _keep(args, result)
+    findings = result.get("findings", [])
+    if args.tpm_command == "check" and args.alert and findings and _host_alert(
+            args, findings, "measured boot finding",
+            "The firmware's event log no longer explains the TPM's PCRs, or what was measured at boot changed."
+    ) is _ALERTS_UNAVAILABLE:
+        return 2
+    return 1 if findings else 0
+
+
+def _crypto(args: argparse.Namespace) -> int:
+    from . import crypto_inventory as ci
+
+    try:
+        if args.crypto_command == "keys":
+            result = ci.key_scan(args.paths)
+        else:
+            result = ci.inventory(root=str(args.root), certificates=[str(p) for p in args.cert])
+    except (ci.InventoryError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 1 if result["findings"] else 0
+
+
 def _logins(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
@@ -2739,7 +3359,9 @@ def _logins(args: argparse.Namespace) -> int:
         if args.logins_command == "learn":
             result = logins.learn(manifest, logs=args.logs)
         else:
-            result = logins.check(manifest, logs=args.logs, every=args.all)
+            # With --alert the cursor waits until someone was told: a login is judged once, so one whose alert was
+            # lost would never be reported again.
+            result = logins.check(manifest, logs=args.logs, every=args.all, advance=not args.alert)
     except (logins.LoginError, ValidationError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
@@ -2754,7 +3376,110 @@ def _logins(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             dispatcher.submit([HostNotice(f["rule_id"], f["severity"], datetime.now(timezone.utc), f["detail"],
                                           tuple(f["techniques"]), f["summary"]) for f in findings[:10]])
+    if args.logins_command == "check" and args.alert and not _alert_untold(args):
+        try:
+            logins.move_cursor(result)
+        except OSError as exc:
+            print(f"megalodon: {exc}", file=sys.stderr)
+            return 2
     return 1 if findings else 0
+
+
+def _epss(args: argparse.Namespace) -> int:
+    from . import epss
+
+    try:
+        if args.epss_command == "import":
+            result = epss.import_file(args.file)
+        elif args.epss_command == "update":
+            result = epss.update()
+        else:
+            cves = list(args.cves) + (epss.cves_in(args.source) if args.source else [])
+            result = epss.lookup(cves)
+    except (epss.EpssError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
+def _cve(args: argparse.Namespace) -> int:
+    from . import cve_records
+
+    try:
+        if args.cve_command == "refresh":
+            result = cve_records.refresh()
+        else:
+            cves = list(args.cves) + (cve_records.cves_in(args.source) if args.source else [])
+            result = cve_records.lookup(cves, offline=args.offline)
+    except (cve_records.CveError, ValueError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 1 if result.get("failed") or result.get("missing") else 0
+
+
+def _misp(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import misp_export
+
+    if args.misp_command == "sightings":
+        from . import misp_sightings
+        from .siem_export import SiemExportError as _WriteError
+        from .storage import StorageSchemaError as _StoreError
+
+        try:
+            with _dashboard_reader(_load(args.config).db_path) as reader:
+                rows = reader.detections_for_export(args.limit, rule_id="IOC_MATCH")
+            document, summary = misp_sightings.build_sightings(
+                rows, source=args.source, include_watchlist=args.include_watchlist)
+            summary["output_bytes"] = misp_sightings.write_sightings(document, args.output)
+        except _WriteError as exc:
+            reason = {"SIEM_EXPORT_V1:DESTINATION_EXISTS": "already exists; choose a new file name",
+                      "SIEM_EXPORT_V1:DESTINATION_UNSAFE": "is not in a private directory you own"}.get(
+                str(exc), "could not be written")
+            print(f"megalodon: {args.output} {reason}", file=sys.stderr)
+            return 2
+        except (misp_sightings.MispSightingsError, _StoreError, OSError, ValueError) as exc:
+            print(f"megalodon: {exc}", file=sys.stderr)
+            return 2
+        summary["output"] = str(args.output)
+        print(json.dumps(summary, indent=2, sort_keys=True))
+        return 0
+    if args.misp_command == "share-check":
+        from . import misp_share_guard
+
+        try:
+            result = misp_share_guard.check_file(args.event, misp_share_guard.load_rules(args.rules),
+                                                 allow_exercise=args.allow_exercise)
+        except (misp_share_guard.ShareGuardError, OSError) as exc:
+            print(f"megalodon: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0 if result["share"] else 1
+    from .siem_export import SiemExportError
+    from .storage import StorageSchemaError
+
+    try:
+        with _dashboard_reader(_load(args.config).db_path) as reader:
+            rows = reader.detections_for_export(args.limit)
+        event, summary = misp_export.build_event(
+            rows, now=datetime.now(timezone.utc), info=args.info, tlp=args.tlp, exercise=args.exercise,
+            include_internal=args.include_internal)
+        summary["output_bytes"] = misp_export.write_event(event, args.output)
+    except SiemExportError as exc:
+        reason = {"SIEM_EXPORT_V1:DESTINATION_EXISTS": "already exists; choose a new file name",
+                  "SIEM_EXPORT_V1:DESTINATION_UNSAFE": "is not in a private directory you own"}.get(
+            str(exc), "could not be written")
+        print(f"megalodon: {args.output} {reason}", file=sys.stderr)
+        return 2
+    except (misp_export.MispExportError, StorageSchemaError, OSError, ValueError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    summary["output"] = str(args.output)
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
 
 
 def _credentials(args: argparse.Namespace) -> int:
@@ -2988,10 +3713,32 @@ def _heartbeat(args: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def _vuln_notices(args: argparse.Namespace) -> int:
+    from . import ubuntu_notices
+
+    try:
+        if args.notices_command == "update":
+            result = ubuntu_notices.update()
+        elif args.notices_command == "import":
+            result = ubuntu_notices.import_path(args.path)
+        elif args.notices_command == "evidence":
+            result = ubuntu_notices.fetch_evidence()
+        else:
+            result = ubuntu_notices.status()
+    except (ValueError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
 def _vulns(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
     from . import vuln_check
+
+    if args.vulns_command == "notices":
+        return _vuln_notices(args)
 
     try:
         result = vuln_check.check()
@@ -3074,6 +3821,295 @@ def _enforce(args: argparse.Namespace) -> int:
     return 1 if args.enforce_command == "run" and failed else 0
 
 
+def _guardian(args: argparse.Namespace) -> int:
+    from . import enforcement, guardian, response_engine
+
+    choice = args.guardian_command
+    if choice == "playbook":
+        sys.stdout.write(guardian.PLAYBOOK_TOML)
+        return 0
+    if choice == "screen":
+        return _guardian_screen(args)
+    if choice == "intake":
+        reply = guardian.intake(guardian.Guardian(), sys.stdin.fileno())
+        print(json.dumps(reply, sort_keys=True))
+        return 1 if reply["status"] == "refused" else 0
+    assistant = choice in ("incidents", "case", "request", "outcome")
+    try:
+        if choice in ("enable", "approve") and not (sys.stdin.isatty() and sys.stdout.isatty()):
+            raise guardian.GuardianError(f"`guardian {choice}` is typed by the owner at a terminal, not by a script")
+        desk = guardian.Guardian()
+        if choice == "rehearse":
+            from .guardian_rehearsal import rehearse
+            result = rehearse()
+        elif choice == "notify":
+            from .guardian_notify import run
+            dispatcher = _alert_dispatcher(args)
+            if dispatcher is _ALERTS_UNAVAILABLE:
+                return 2
+            result = run(desk, dispatcher)
+            if result["failed"]:             # exit 2, so the job shows as failed; the next run tries again
+                print(json.dumps(result, indent=2, sort_keys=True))
+                return 2
+        elif choice == "request":
+            result = desk.request(sys.stdin.buffer.read(guardian.MAX_REQUEST_BYTES + 1))
+        elif choice == "approve":
+            result = desk.approve(args.id, args.code)
+        elif choice in ("case", "outcome", "show", "deny"):
+            result = getattr(desk, choice)(args.id)
+        else:
+            result = getattr(desk, choice)()
+    except guardian.Refused as exc:
+        result = dict(schema=guardian.REPLY_SCHEMA, status="refused", code=exc.code)
+    except (guardian.GuardianError, response_engine.ResponseError, enforcement.EnforcementError, OSError) as exc:
+        if assistant:            # the reason can name local files: the assistant gets a fixed code, the owner `status`
+            print(json.dumps(dict(schema=guardian.REPLY_SCHEMA, status="refused", code="UNAVAILABLE"), indent=2,
+                             sort_keys=True))
+            return 2
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 1 if result.get("status") == "refused" or result.get("passed") is False else 0
+
+
+def _guardian_screen(args: argparse.Namespace) -> int:
+    import getpass
+
+    from . import guardian_root
+
+    try:
+        if os.geteuid() != 0:
+            raise guardian_root.ScreenError("this is for requests kept by root: run it with sudo")
+        if args.screen_action == "answer":
+            guardian_root.serve()
+            return 0
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            raise guardian_root.ScreenError(f"`guardian screen {args.screen_action}` is typed by the owner at a "
+                                            "terminal, not by a script")
+        if args.screen_action == "off":
+            result = guardian_root.off()
+        else:
+            user = args.user or os.environ.get("SUDO_USER")
+            print(f"Programs run by {user} will be able to read root's waiting requests, deny them and turn requests "
+                  "off.\nApproving one will also need the passphrase you choose now: 8 to 64 characters, and not your "
+                  "sign-in password.")
+            passphrase = getpass.getpass("Approval passphrase: ")
+            if getpass.getpass("The same again: ") != passphrase:
+                raise guardian_root.ScreenError("the two were not the same; nothing was changed")
+            result = guardian_root.on(user, passphrase)
+    except (ValueError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 1 if result.get("errors") else 0
+
+
+def _malware(args: argparse.Namespace) -> int:
+    from . import malware_check
+
+    saved = Path(malware_check.DEFAULT_FOLDERS).expanduser()
+    try:
+        if args.malware_command == "set":
+            print(json.dumps(malware_check.save_folders(saved, args.paths), indent=2, sort_keys=True))
+            return 0
+        if not args.paths:
+            return _malware_saved(args, malware_check.read_folders(saved))
+        if args.alert:
+            raise malware_check.MalwareCheckError("--alert is for the saved folders: name none here, and save them "
+                                                  "with megalodon malware set")
+        result = malware_check.check(args.paths)
+    except (ValueError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    if args.respond:
+        _malware_respond(result, result)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    # Exit 2 when something was not looked at: an unfinished check is not a clean one.
+    return 1 if result["findings"] else 2 if result["gaps"] else 0
+
+
+def _malware_respond(report, shown):
+    """Hand what a check confirmed to the response engine, and show its answers."""
+    from . import response_engine
+    from .respond_now import Responder
+    if report and report["findings"]:
+        responder = Responder()
+        shown["response"] = [responder.answer(signal.rule_id, [signal])
+                             for signal in response_engine.malware_signals(report)]
+
+
+def _malware_saved(args, paths) -> int:
+    """Check the saved folders, as the scheduler does with --alert: keep the result, and send each match once."""
+    from . import malware_check, results
+    try:
+        record = results.latest().get("malware") or {}
+    except (results.ResultError, OSError):
+        record = {}
+    result, report = malware_check.check_saved(paths, record)
+    before = record.get("result") if isinstance(record.get("result"), dict) else {}
+    # Only what a run sent counts as sent: not what a run without --alert, or with alerts off, found.
+    listed = [malware_check.finding_id(f) for f in result["findings"]]
+    result["alerted"] = [item for item in before.get("alerted") or [] if item in listed]
+    _keep(args, result)
+    unsent = False
+    fresh = [f for f in result["findings"] if malware_check.finding_id(f) not in result["alerted"]]
+    if args.alert and fresh:
+        dispatcher = _alert_dispatcher(args)
+        unsent = dispatcher is _ALERTS_UNAVAILABLE
+        if dispatcher is not None and not unsent:
+            fresh.sort(key=lambda f: f["severity"] != "HIGH")        # the notice takes the first one's severity
+            _host_alert(args, [dict(f, detail=f"{f['path']} {f['detail']}", techniques=[]) for f in fresh],
+                        "malware match", "A file in a folder you chose matched ClamAV or one of your YARA rules. "
+                                         "Nothing was moved or deleted.")
+            if not _alert_untold(args):
+                result["alerted"] += [malware_check.finding_id(f) for f in fresh]
+    shown = dict(result)
+    if args.respond:
+        _malware_respond(report, shown)
+    print(json.dumps(shown, indent=2, sort_keys=True))
+    if unsent:
+        return 2
+    if result["findings"]:
+        return 1
+    if malware_check.nothing_scanned(result):
+        print("megalodon: ClamAV finished none of the saved folders: it is not installed, has no signatures, or could "
+              "not read something in each; see gaps", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _recovery(args: argparse.Namespace) -> int:
+    from . import backup_evidence, recovery_objectives
+
+    saved = Path(recovery_objectives.DEFAULT_TARGETS).expanduser()
+    checking = args.recovery_command == "check"
+    try:
+        if args.recovery_command == "set":
+            print(json.dumps(recovery_objectives.save_targets(saved, rpo_hours=args.rpo_hours,
+                                                              rto_minutes=args.rto_minutes), sort_keys=True))
+            return 0
+        targets = (recovery_objectives.read_targets(saved) if checking
+                   else dict(rpo_hours=args.rpo_hours, rto_minutes=args.rto_minutes))
+        evidence, started = backup_evidence.snapshot_with_restore_start(Path.home())
+        report = recovery_objectives.evaluate(evidence, started, rpo_hours=targets["rpo_hours"],
+                                              rto_minutes=targets["rto_minutes"])
+    except (ValueError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2, sort_keys=True))
+    if checking:
+        return _keep_and_alert(args, report, report["findings"], "recovery target finding",
+                               "The last verified backup or restore test no longer meets the targets you set.",
+                               found=bool(report["findings"]))
+    return 0 if report["met"] else 1
+
+
+def _keep_and_alert(args, report, worth_sending, title, why, *, found):
+    """Keep a scheduled check's report and send the findings its previous kept run did not have; its exit code."""
+    from . import results
+    try:
+        record = results.latest().get(args.command) or {}
+    except (results.ResultError, OSError):
+        record = {}
+    # A run whose alert could not be sent (exit 2) did not tell anyone: its findings are still new.
+    previous = record.get("result") if record.get("exit_code") in (0, 1) else None
+    previous = previous if isinstance(previous, dict) else {}
+    known = {(f.get("rule_id"), f.get("subject")) for f in previous.get("findings", []) if isinstance(f, dict)}
+    fresh = [dict(f, techniques=[]) for f in worth_sending if (f["rule_id"], f["subject"]) not in known]
+    _keep(args, report)
+    if args.alert and fresh and _host_alert(args, fresh, title, why) is _ALERTS_UNAVAILABLE:
+        return 2
+    return 1 if found else 0
+
+
+def _observed_assets(args: argparse.Namespace, data: Path, *, read_store: bool = True):
+    """What the register is compared with: (fleet rows or None, addresses or None, cut short, why no addresses)."""
+    from datetime import datetime, timedelta, timezone
+
+    from . import fleet
+    from .storage import StorageSchemaError
+
+    rows = fleet.status(data=data)["machines"] if (data / "machines.json").exists() else None
+    if not read_store:
+        return rows, None, False, None
+    since = (datetime.now(timezone.utc) - timedelta(hours=args.hours)).isoformat()
+    try:
+        with _dashboard_reader(_load(args.config).db_path, allow_missing=True) as reader:
+            if hasattr(reader, "address_counts"):
+                return (rows, *reader.address_counts(since), None)
+            return rows, None, False, "no traffic store has been created yet"
+    except (StorageSchemaError, OSError, ValueError) as exc:
+        return rows, None, False, f"the traffic store could not be read ({exc})"
+
+
+def _owner_networks(args) -> tuple:
+    """threat_detection.internal_networks, parsed: the owner's networks numbered outside private space."""
+    from .threat_detector import internal_networks
+
+    return internal_networks(_load(args.config).threat.internal_networks)
+
+
+def _reconciled(args, register, seen, networks=()):
+    from . import asset_register
+
+    rows, observed, truncated, problem = seen
+    report = asset_register.reconcile(register, rows, observed, observed_truncated=truncated,
+                                      window_hours=None if observed is None else args.hours,
+                                      internal_networks=networks)
+    if problem:
+        report["gaps"].insert(0, problem)
+    return report
+
+
+def _fleet_assets(args: argparse.Namespace, data: Path) -> int:
+    from . import asset_register, fleet
+
+    if not args.draft and args.register is None:
+        print("megalodon: name the asset register, or use --draft to start one", file=sys.stderr)
+        return 2
+    try:
+        register = None if args.draft else asset_register.read_register(args.register)
+        seen = _observed_assets(args, data, read_store=not args.no_store)
+        networks = _owner_networks(args)
+    except (asset_register.RegisterError, fleet.FleetError, ValueError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    if args.draft:
+        document, left_out = asset_register.draft(seen[0], seen[1], networks)
+        print(json.dumps(document, indent=2, sort_keys=True))
+        if left_out or seen[2]:
+            print(f"megalodon: this draft is incomplete: {left_out} more machines or addresses did not fit a register "
+                  f"of {asset_register.MAX_ASSETS}" + ("; some stored addresses were not read" if seen[2] else ""),
+                  file=sys.stderr)
+        return 0
+    report = _reconciled(args, register, seen, networks)
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 1 if report["severity_counts"]["HIGH"] or report["severity_counts"]["MEDIUM"] else 0
+
+
+def _assets(args: argparse.Namespace) -> int:
+    from . import asset_register, fleet
+
+    path = Path(asset_register.DEFAULT_REGISTER).expanduser()
+    if not os.path.lexists(path):
+        print(f"megalodon: no asset register at {path}; start one with megalodon fleet assets --draft",
+              file=sys.stderr)
+        return 2
+    try:
+        register = asset_register.read_register(path)
+        seen = _observed_assets(args, (args.data or Path(fleet.DEFAULT_DATA)).expanduser())
+        networks = _owner_networks(args)
+    except (asset_register.RegisterError, fleet.FleetError, ValueError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    report = asset_register.standing(_reconciled(args, register, seen, networks))
+    print(json.dumps(report, indent=2, sort_keys=True))
+    # The report lists low findings; only what needs an answer is sent.
+    serious = [f for f in report["findings"] if f["severity"] in ("HIGH", "MEDIUM")]
+    return _keep_and_alert(args, report, serious, "asset register finding",
+                           "What is observed no longer matches your list of machines.", found=bool(serious))
+
+
 def _fleet(args: argparse.Namespace) -> int:
     from . import fleet
     from .alerts import AlertConfigError, read_secret
@@ -3107,6 +4143,8 @@ def _fleet(args: argparse.Namespace) -> int:
             except KeyboardInterrupt:
                 pass
             return 0
+        elif args.fleet_command == "assets":
+            return _fleet_assets(args, data)
         elif args.fleet_command == "evidence":
             from . import evidence_shipping as shipping
             names = [args.machine] if args.machine else sorted(fleet.machines(data))
@@ -3339,6 +4377,9 @@ def _evidence(args: argparse.Namespace) -> int:
         if args.evidence_command == "verify":
             result = evidence.verify(args.bundle, expected=args.expected)
             print(json.dumps(result, indent=2, sort_keys=True))
+            if result["intact"] and result["origin"] == "absent":
+                print("megalodon: the files match this bundle's own manifest; that it is the bundle collected "
+                      "is not checked without --expected and the digest you kept", file=sys.stderr)
             return 0 if result["intact"] else 1
         result = evidence.collect(output=args.output, hours=args.hours, command_lines=args.with_command_lines,
                                   verify_programs=not args.skip_program_verification,
@@ -3529,6 +4570,71 @@ def _web_review(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps(report, indent=2, sort_keys=True))
     return 1 if report["severity_counts"]["CRITICAL"] or report["severity_counts"]["HIGH"] else 0
+
+
+def _web_crashes(args: argparse.Namespace) -> int:
+    from .validation import ValidationError
+    from .web_crash_review import read_lines, review
+
+    if getattr(args, "web_crashes_command", None) == "check":
+        return _web_crashes_check(args)
+    if not args.input:
+        print("megalodon: give --input LOG, or run `megalodon web-crashes check` for this machine's logs",
+              file=sys.stderr)
+        return 2
+    try:
+        report = review(read_lines(args.input), source=args.input)
+    except (ValidationError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 1 if report["severity_counts"]["CRITICAL"] or report["severity_counts"]["HIGH"] else 0
+
+
+def _web_crashes_check(args: argparse.Namespace) -> int:
+    from . import web_crash_review as wcr
+
+    if not 0 < args.hours <= 24 * 90:
+        print("megalodon: --hours must be between 0 and 2160", file=sys.stderr)
+        return 2
+    paths = args.crash_logs or wcr.default_logs(args.hours)
+    result = wcr.check(paths, hours=args.hours, named=bool(args.crash_logs))
+    print(json.dumps(result, indent=2, sort_keys=True))
+    fresh = _new_crash_findings(result["findings"])
+    _keep(args, result)
+    if args.alert and fresh and _host_alert(
+            args, [dict(f, detail=f["summary"], techniques=f["attack"]) for f in fresh], "web server crash finding",
+            "Web server workers ended on fault signals, as failed exploit attempts against a memory bug do."
+    ) is _ALERTS_UNAVAILABLE:
+        return 2
+    return 1 if result["findings"] else 0
+
+
+def _new_crash_findings(findings):
+    """Findings the previous kept crash check did not report: an hourly check reads the same day of log again, and a
+    crash it already alerted on is listed by `megalodon report` but not sent again."""
+    from . import results
+    try:
+        record = results.latest().get("web-crashes") or {}
+    except (results.ResultError, OSError):
+        record = {}
+    previous = record.get("result") if record.get("exit_code") in (0, 1) else None
+    previous = previous if isinstance(previous, dict) else {}
+    known = {(f.get("rule_id"), f.get("server"), f.get("first_seen"))
+             for f in previous.get("findings", []) if isinstance(f, dict)}
+    return [f for f in findings if (f["rule_id"], f["server"], f["first_seen"]) not in known]
+
+
+def _web_exposure(args: argparse.Namespace) -> int:
+    from .web_exposure import ExposureError, read_har, review
+
+    try:
+        report = review(read_har(args.har), args.site)
+    except (ExposureError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 1 if report["severity_counts"]["high"] else 0
 
 
 def _detectors() -> int:
@@ -3826,11 +4932,13 @@ def _dashboard(args: argparse.Namespace) -> int:
                     ai_settings=getattr(settings, "ai", AISettings()),
                     ai_receipt_path=_ai_receipt_path(settings.db_path),
                     ai_blocking=getattr(settings, "blocking", BlockingSettings()),
+                    ai_internal_networks=settings.threat.internal_networks if hasattr(settings, "threat") else (),
                     offline_locations=locations,
                     http_password_verifier=http_password_verifier,
                     require_sign_in=getattr(args, "require_sign_in", False),
                     companion_config=companion_config,
                     runtime_settings=settings if first_launch else None,
+                    macos_sample_since=getattr(args, "macos_sample_since", None),
                 )
             finally:
                 if locations is not None:
@@ -3878,6 +4986,9 @@ def _dashboard_reader(path: Path, *, allow_missing: bool = False):
 
 
 def _ai(args: argparse.Namespace) -> int:
+    if args.operation == "use":
+        from . import role_uses
+        return role_uses.run(args.use, args.subject)
     from uuid import uuid4
     from .ai_broker import Broker, BrokerError, ReceiptStore
     from .ai_interface import ask
@@ -3952,7 +5063,8 @@ def _ai(args: argparse.Namespace) -> int:
         if args.operation != "tool":
             _require_enabled(settings.ai)
         with ReceiptStore(receipt_path) as receipts, _dashboard_reader(settings.db_path, allow_missing=True) as reader:
-            broker = Broker(reader, receipts, settings.ai, settings.blocking)
+            broker = Broker(reader, receipts, settings.ai, settings.blocking,
+                            internal_networks=settings.threat.internal_networks)
             if args.operation == "tool":
                 if args.request is None or len(args.request.encode()) > 2048:
                     raise BrokerError("INVALID_REQUEST")
@@ -4105,6 +5217,7 @@ def _firewall(args: argparse.Namespace, mode: str) -> int:
             public_only=settings.blocking.public_only,
             timeout_seconds=settings.blocking.timeout_seconds,
             dry_run=True,
+            internal_networks=settings.threat.internal_networks,
         )
         if mode == "plan":
             operation = firewall.plan_block(args.ip, args.reason)
@@ -4151,10 +5264,16 @@ def _kept(args):
     baseline, as the scheduler runs it (a check of another baseline, given with --manifest, is not this machine's
     state)."""
     from . import results
-    if args.command not in results.NAMES or getattr(args, f"{args.command}_command", None) != "check":
+    if args.command not in results.NAMES or getattr(args, f"{args.command.replace('-', '_')}_command", None) != "check":
         return None
     if getattr(args, "manifest", None) is not None:
         return None
+    if args.command == "clock" and (args.state is not None or args.log is not None):
+        return None                     # a clock check with its own state or log is not this machine's record
+    if args.command == "rhythm" and (args.input or args.as_of):
+        return None                     # files, or a judgement at another time, are not this machine's state now
+    if args.command == "malware" and args.paths:
+        return None                     # folders named once are not the ones the scheduled check keeps watch over
     return args.command
 
 
@@ -4213,11 +5332,18 @@ class _Said:
         return getattr(self._stream, name)
 
 
+def _carried_ends(args):
+    from . import results
+    if args.command not in results.NAMES or getattr(args, "manifest", None) is not None:
+        return False
+    return getattr(args, f"{args.command.replace('-', '_')}_command", None) in ("accept", "baseline", "learn")
+
+
 def _run_and_keep(args) -> int:
     """Run the command. A check whose result is kept is kept however it ends: with what it found, with why it
     could not run, or with the error it stopped on, so the report never shows an older result as current."""
     if _kept(args) is None:
-        code = _dispatch(args)
+        code = _told_or_error(args, _dispatch(args))
         if (code == 0 and args.command in WATCHES_KEPT and getattr(args, "manifest", None) is None
                 and getattr(args, f"{args.command}_command", None) in ("accept", "baseline")):
             from . import results
@@ -4225,11 +5351,19 @@ def _run_and_keep(args) -> int:
                 results.forget(args.command)
             except OSError as exc:
                 print(f"megalodon: what the watch saw before is still in `megalodon report`: {exc}", file=sys.stderr)
+        elif code in (0, 1) and _carried_ends(args):
+            # Earlier findings kept open across incomplete runs are what was just accepted or learnt. An accept
+            # that records the baseline and prints what it accepted exits 1, and has still accepted.
+            from . import results
+            try:
+                results.drop_carried(args.command)
+            except OSError as exc:
+                print(f"megalodon: earlier findings are still open in `megalodon report`: {exc}", file=sys.stderr)
         return code
     said = _Said(sys.stderr)
     sys.stderr = said
     try:
-        code = _dispatch(args)
+        code = _told_or_error(args, _dispatch(args))
     except (Exception, KeyboardInterrupt) as exc:
         sys.stderr = said._stream
         _record(args, 2, reason=f"it stopped with an error: {type(exc).__name__}: {exc}"[:500])
@@ -4288,7 +5422,7 @@ def entry(argv: list[str] | None = None) -> None:
         raise SystemExit(2) from None
 
 
-def main(argv: list[str] | None = None, *, confine: bool = False) -> None:
+def main(argv: list[str] | None = None, *, confine: bool = False, macos_sample_since: datetime | None = None) -> None:
     """``confine``: the `megalodon` process itself (``entry``), which confines itself in Stage 0 with a filter it
     cannot remove. Callers running ``main`` inside another process are fenced, never confined."""
     raw_argv = list(sys.argv[1:] if argv is None else argv)
@@ -4333,6 +5467,11 @@ def main(argv: list[str] | None = None, *, confine: bool = False) -> None:
             pass  # The fixed refusal below also covers a poisoned/late mode.
         print(execution_boundary.DENIAL, file=sys.stderr)
         raise SystemExit(2)
+    if macos_sample_since is not None:
+        # Internal launcher context, never a user-selectable CLI flag.
+        if args.command != "dashboard":
+            raise SystemExit(2)
+        args.macos_sample_since = macos_sample_since
     _require_known_homes(args)
     raise SystemExit(_run_and_keep(args))
 
@@ -4356,7 +5495,7 @@ def _require_known_homes(args: argparse.Namespace) -> None:
 # refuse before running. The macOS and Windows core evaluations do not use them.
 LINUX_ONLY_COMMANDS = frozenset({
     "ancestry", "commands", "credentials", "ebpf", "egress", "enforce",
-    "hardening", "listeners", "schedule",
+    "exec-graph", "guardian", "hardening", "listeners", "schedule",
 })
 
 
@@ -4390,6 +5529,10 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _auth_review(args)
     elif args.command == "web-review":
         code = _web_review(args)
+    elif args.command == "web-crashes":
+        code = _web_crashes(args)
+    elif args.command == "web-exposure":
+        code = _web_exposure(args)
     elif args.command == "yara":
         code = _yara(args)
     elif args.command == "alerts":
@@ -4410,6 +5553,12 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _ancestry(args)
     elif args.command == "rootkit":
         code = _rootkit(args)
+    elif args.command == "apk":
+        code = _apk(args)
+    elif args.command == "firmware":
+        code = _firmware(args)
+    elif args.command == "rhythm":
+        code = _rhythm(args)
     elif args.command == "devices":
         code = _devices(args)
     elif args.command == "webroot":
@@ -4424,8 +5573,26 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _credentials(args)
     elif args.command == "logins":
         code = _logins(args)
+    elif args.command == "epss":
+        code = _epss(args)
+    elif args.command == "cve":
+        code = _cve(args)
+    elif args.command == "attack":
+        from . import attack_table
+
+        result = attack_table.report(args.ids[:200])
+        print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
+        code = 1 if result["unknown"] else 0
+    elif args.command == "misp":
+        code = _misp(args)
     elif args.command == "boot":
         code = _boot(args)
+    elif args.command == "clock":
+        code = _clock(args)
+    elif args.command == "tpm":
+        code = _tpm(args)
+    elif args.command == "crypto":
+        code = _crypto(args)
     elif args.command == "ebpf":
         code = _ebpf(args)
     elif args.command == "containers":
@@ -4434,6 +5601,10 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _hardening(args)
     elif args.command == "packages":
         code = _packages(args)
+    elif args.command == "trust":
+        code = _trust(args)
+    elif args.command == "exec-graph":
+        code = _exec_graph(args)
     elif args.command == "secrets":
         code = _secrets(args)
     elif args.command == "report":
@@ -4448,8 +5619,16 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _memory(args)
     elif args.command == "fleet":
         code = _fleet(args)
+    elif args.command == "recovery":
+        code = _recovery(args)
+    elif args.command == "assets":
+        code = _assets(args)
     elif args.command == "enforce":
         code = _enforce(args)
+    elif args.command == "guardian":
+        code = _guardian(args)
+    elif args.command == "malware":
+        code = _malware(args)
     elif args.command == "vulns":
         code = _vulns(args)
     elif args.command == "doors":
@@ -4472,6 +5651,9 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _dashboard(args)
     elif args.command == "database-migrate":
         code = _database_migrate(args)
+    elif args.command == "intel":
+        from .intel_index import run_cli
+        code = run_cli(args)
     elif args.command == "database-backup":
         code = _database_backup(args)
     elif args.command == "database-restore":

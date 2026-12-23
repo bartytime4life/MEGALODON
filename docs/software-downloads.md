@@ -1,5 +1,21 @@
 # Software downloads
 
+## Pick the smallest useful setup
+
+Start with one task. The core sample needs no live capture, model or third-party sensor. Linux Setup cards, Mac evaluation helpers and Windows publisher links have different effects. [Check the platform](#platform-differences) before acting.
+
+| I need to… | Component to check | What to verify before relying on it |
+| --- | --- | --- |
+| Run a sample | Python and SQLite | Confirm the selected interpreter, store and sample. A separate virtual environment can give a different answer. |
+| Read packet metadata | TShark or Scapy on Linux | Verify the executable or import in the actual HUD environment. Capture permission and a current source require separate review. |
+| Compare connection logs | Zeek | Identify which build generated the log, its time range and the last complete record. |
+| Understand a sensor alert | Suricata and the selected feed | Check sensor heartbeat, active rule generation and timestamps. On Windows follow the [monitor guide](windows-field-guide.md). |
+| Review host reports | ClamAV, osquery, Lynis or AIDE | Read the report date, selected scope and skipped items. Installing a tool cannot supply historical coverage. |
+| Interpret a local policy | nftables on Linux or Windows Firewall on Windows | Review policy status separately from observed traffic outcomes. |
+| Evaluate an explanation | Ollama or an approved runtime | A listed model, a response test and approved operational analysis are three separate results. |
+
+If a card stays unavailable, [diagnose the missing step](companion-setup.md#readiness-ladder). The [12 Linux cards](#match-a-task-to-a-card) below list platform-specific choices.
+
 **On macOS** start with the [Mac feature and software guide](macos-install-readiness.md#which-apps-do-i-need).
 The core evaluation needs Python with SQLite and venv. Skip the Linux installer below.
 
@@ -28,7 +44,7 @@ the corresponding MEGALODON adapter supports it. Use the
 | [macOS](macos-install-readiness.md) | Six optional tools can offer a script ZIP or copyable command when Homebrew is found and the tool is unseen. | Inspect the extracted script and Homebrew path. The HUD saves the ZIP. Execution needs a separate decision. |
 | [Native Windows](windows-core-acceptance.md) | Eight publisher links | Confirm the publisher and architecture. These links cannot establish install status. |
 
-These platform controls describe [the December 14 source](documentation-refresh-2026-12-14.md). Older fixed checkouts may show fewer choices.
+These platform controls describe [the December 15 source](documentation-refresh-2026-12-15.md). Older fixed checkouts may show fewer choices.
 
 ## Essentials
 
@@ -57,13 +73,14 @@ observations determine which buttons are available.
 | Route | Cards | What changes if you proceed |
 | --- | ---: | --- |
 | Required runtime | 1 | Python and SQLite already serve this HUD. Inspect versions under Overview. |
-| Ubuntu package | 7 | A confirmed install requests a system package. Some packages start services or timers. |
+| Ubuntu package | 7 | Click Install and approve the system prompt if asked. Some packages start services or timers. |
 | Python package | 1 | Scapy goes into the Python environment running this HUD. |
 | Source build | 1 | [Install Zeek](zeek-hud.md) and prepare the sampler. |
 | Setup guide | 1 | Review osquery installation sources. |
 | Model download | 1 | Ollama must be available first. The example model can use several GB. |
 
 These counts cover the [12 standard recipes](../megalodon/tool_installer.py).
+Wireshark desktop and ClamTk have separate Install buttons under **Optional desktop apps**.
 The [on-demand file inspector](file-inspection.md) has a separate installer.
 A route count measures neither availability on your machine nor security coverage.
 

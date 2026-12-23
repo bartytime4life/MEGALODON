@@ -38,16 +38,22 @@ MODEL_ROLES_JS = r'''
     const select=el('model-role-model'),role=model?.roles?.roles.find(x=>x.role===el('model-role-name').value),installed=model?.options||[];
     const key=JSON.stringify([role?.role,role?.model,installed.map(row=>row.name)]);
     if(select.dataset.models===key)return;
-    const option=(value,label)=>{const item=document.createElement('option');item.value=value;item.textContent=label;return item;};
-    const rows=installed.map(row=>option(row.name,row.name));
-    if(role?.model&&!installed.some(row=>row.name===role.model))rows.unshift(option(role.model,role.model+' · saved choice (not in last installed list)'));
+    const option=(value,label,masked=label)=>{
+      const item=document.createElement('option');item.value=value;modelLabel(item,masked,label);return item;
+    };
+    const rows=installed.map((row,index)=>option(row.name,row.name,'Model '+(index+1)));
+    if(role?.model&&!installed.some(row=>row.name===role.model))rows.unshift(option(role.model,role.model+' · saved choice (not in last installed list)','Saved choice · not in last installed list'));
     select.replaceChildren(option('','Off · no model for this role'),...rows);select.value=role?.model||'';select.dataset.models=key;
   }
   function rolesRender(model){
     const v=model?.roles,rows=v?.roles||[];
     el('model-role-summary').textContent=!v?'Role choices unavailable · retry Setup status.':v.state==='invalid'?'Saved role choices could not be read · open to choose again.':v.held?'Optional · roles stay off in this build.':'Optional · one saved model per kind of help.';
     el('model-role-list').replaceChildren(...rows.map(x=>{const row=document.createElement('li');
-      row.textContent=x.label+' · '+(x.model?x.model+' · version '+x.model_digest.slice(0,12)+(model.options.some(o=>o.name===x.model&&o.digest===x.model_digest)?'':' · not confirmed in the last installed list'):'Off · no model saved')+(x.model&&v.held?' · held':'');return row;}));
+      if(!x.model){row.textContent=x.label+' · Off · no model saved';return row;}
+      const known=model.options.some(o=>o.name===x.model&&o.digest===x.model_digest);
+      const note=(known?'':' · not confirmed in the last installed list')+(v.held?' · held':'');
+      modelLabel(row,x.label+' · Saved model'+note,x.label+' · '+x.model+' · version '+x.model_digest.slice(0,12)+note);
+      return row;}));
     const names=el('model-role-name'),key=JSON.stringify(rows.map(x=>[x.role,x.label]));
     if(names.dataset.roles!==key){const chosen=names.value;names.replaceChildren(...rows.map(x=>{const item=document.createElement('option');item.value=x.role;item.textContent=x.label;return item;}));names.value=rows.some(x=>x.role===chosen)?chosen:(rows[0]?.role||'');names.dataset.roles=key;}
     rolesModels(model);

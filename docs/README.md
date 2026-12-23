@@ -1,12 +1,30 @@
 # MEGALODON field guide
 
-![MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation.](../assets/docs/field-guide-cover.png)
+**First visit** · [Operator handbook](operator-guide.md) · [Feature boundaries](operator-guide.md#what-you-can-use-today) · [15 lessons](wiki/learning-path.md) · [Offline practice](operator-guide.md#offline-practice)
 
-**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#windows-powershell)
+**Returning to an installed copy?** [Compare Windows shortcuts](windows-field-guide.md#check-both-shortcuts), [update the Linux desktop](updating.md#linux-application-only) or [identify the Mac launcher](source-evaluation-setup.md#which-mac-icon-should-i-open).
 
-Start from any folder with Git and Python. These links open a fixed copy of the commands. Review the source pin and [prerequisites](../INSTALL.md#before-you-start) before running them.
+**From a connection to a decision** · [Review the December 22 source](current-state.md#december-22-source) · [Check research status](current-state.md#research-and-integration-boundaries)
 
-The linked setup blocks select `2f0529ef`. The [December 14 source review](documentation-refresh-2026-12-14.md) includes later changes to the HUD, platform controls and AI preferences.
+Start with the question you need to answer. [Did traffic change?](layered-activity-review.md) Compare similar hours. [Does a notice apply?](cve-records.md) Check the exact product and version. [Can I trust the summary?](security-report.md) Inspect collection gaps and result times.
+
+| **Set up** | **Investigate** | **Maintain** |
+| --- | --- | --- |
+| [Choose a platform](../INSTALL.md) | [Follow a saved packet](wiki/visual-tour.md#follow-a-saved-packet) | [Identify the active copy](updating.md) |
+| [Check requirements](megalodon-tester.md#before-installation) | [Read the evidence path](wiki/technical-deep-dive.md#the-evidence-path) | [Interpret a blocked check](workstation-validation.md) |
+| [Try a sample](source-evaluation-setup.md) | [Review the benchmark](wiki/engineering-case-studies.md) | [Plan removal](../UNINSTALL.md) |
+
+**Version guide** · [Compare the December snapshots and the 0.2.0 source](current-state.md#which-build-am-i-reading).
+
+**[December 17 field guide](current-state.md#december-17-source-and-mac-evaluation)** · [Inspect a finding](findings-review.md#intrusion-detection) · [Check the installed desktop](workstation-validation.md) · [Trace a guide answer](current-state.md#where-the-answer-came-from) · [Compare process modes](current-state.md#check-the-process-mode)
+
+![MEGALODON local defense field guide. Follow a finding back to its source.](../assets/docs/field-guide-cover.png)
+
+**GitHub setup commands** · [Linux desktop](../README.md#linux-bash) · [Mac evaluation](../README.md#macos-terminal) · [Windows evaluation](../README.md#windows-powershell)
+
+Start from any folder with Git and Python. Each command block checks its pinned revision before launch. Review the source pin and [prerequisites](../INSTALL.md#before-you-start) before running them.
+
+The linked setup blocks select `0a23b800` from December 22, version **0.2.0**. The [release notes](release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin) list the checks behind it.
 
 MEGALODON brings bounded network metadata, local evidence, visual investigation,
 and separately scoped Linux workflows into one workspace. Start with the task
@@ -15,12 +33,18 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | I want to… | Start here | Then inspect |
 | --- | --- | --- |
 | Choose one companion app | [Compare the 12 Linux app cards](software-downloads.md#choose-a-setup-route) | [What each button does](hud-workflow.md#read-the-controls) |
-| See what works and what evidence is still needed | [December 14 status and evidence](current-state.md#december-14-status-and-evidence) | [Coverage chart and ledger](cybersecurity-coverage.md) |
+| Check which features are in my copy | [December 17 source and Mac evaluation](current-state.md#december-17-source-and-mac-evaluation) | [December 16 checks](current-state.md#december-16-status-and-evidence) · [Coverage ledger](cybersecurity-coverage.md) |
 | Install, update or remove the desktop app | [Install](../INSTALL.md#linux-reference-desktop) · [Update](updating.md#linux-application-only) · [Uninstall](../UNINSTALL.md#linux-desktop--standard-removal) | [Identify which copy is running](updating.md#first-identify-your-linux-installation-no-changes) |
+| Launch a sample from the Mac Dock | [Build the local Finder app](source-evaluation-setup.md#set-up-the-local-mac-app) | [Check supporting apps](macos-install-readiness.md#check-supporting-apps-in-the-finder-app) · [Prepare one install command](macos-install-readiness.md#set-up-several-optional-apps-together) |
+| Monitor a Windows 11 PC | [Windows monitoring candidate](../windows/WINDOWS-MONITOR.md) | [What has not been tested yet](current-state.md#december-21-source) |
 | Try the core on Windows or macOS | [Guided source evaluation](source-evaluation-setup.md) · [Mac software and OS readiness](macos-install-readiness.md) | [What the unsigned packaging checks cover](native-installer-kits.md) |
+| Type `megalodon` commands in a terminal | [Use the command](../INSTALL.md#run-megalodon-commands-in-a-terminal) | [Prepare a root-owned copy for sudo](../INSTALL.md#commands-that-start-with-sudo) |
+| Scan a folder for malware | [Malware check](malware-check.md) | [What happens to a match](response-engine.md) |
+| Let an assistant ask for a response | [Guardian requests](guardian.md) | [Connect an agent in a lab](guardian-connection.md) |
 | Check what ships in the wheel | [Open-source inventory](open-source-review.md) | [Offline release comparison](open-source-review.md#offline-release-comparison) |
-| Trace a source change | [75 commits and verification](documentation-refresh-2026-12-14.md) | [December 8 baseline](documentation-refresh-2026-12-08.md) |
-| Review outstanding decisions | [Milestones and open issues](documentation-refresh-2026-12-14.md#milestones-and-open-work) | [Live milestones](https://github.com/bartytime4life/MEGALODON/milestones) |
+| Trace a source change | [11 commits on December 22](documentation-refresh-2026-12-22-part-2.md), [61 through December 21](documentation-refresh-2026-12-22.md), [34 commits after the December 15 pin](documentation-refresh-2026-12-17.md) and [seven more through `4f368b5e`](documentation-refresh-2026-12-17-evening.md) | [December 15 change log](documentation-refresh-2026-12-15.md) · [December 14 baseline](documentation-refresh-2026-12-14.md) |
+| Check Linux storage recovery options | [Rehearse an archive restore](archive-rehearsal.md) | [Preview a missing packet summary](rollup-preview.md) |
+| Review outstanding decisions | [December 15 milestone snapshot](documentation-refresh-2026-12-15.md#milestones-and-open-work) | [Live milestones](https://github.com/bartytime4life/MEGALODON/milestones) |
 | Interpret the HUD | [Connection overview and Traffic](horizon.md) | [Assess a finding](findings-review.md) |
 | Choose an AI runtime | [Supported Setup choices](local-ai-integrations.md) | [Model selection](local-model-selection.md) |
 | See how the project grew from the first commit | [Project evolution chart](documentation-refresh-2026-12-08.md#the-project-so-far) | [Weekly counts and marker dates](project-evolution.tsv) |
@@ -30,7 +54,7 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | Open MEGALODON on Linux | [Visual quick start](gui-quick-start.md) | [Install, update, troubleshoot](local-pc-setup.md) |
 | Prepare Suricata offline configuration | [Installing Suricata and configuration script](installing-suricata.md) | [Pinned alert-only producer boundary](../contracts/suricata-eve/v1/producer/README.md) |
 | Prepare ARTEX defenses on Google Wifi | [Home-network defense and visibility](artex-home-network-defense.md) | [Local response limits](visual-operations-defense.md#temporary-containment) |
-| Prepare the optional M06 VM lab | [Lab gates, mock experiments and acceptance plan](lab-gateway-response.md) | [Synthetic contract](../contracts/lab-response/v1/README.md) |
+| Prepare the optional M06 VM lab | [Lab gates, mock experiments and acceptance plan](lab-gateway-response.md) | [Versioned VM review packet](lab-vm-review-plan.md) · [Synthetic contract](../contracts/lab-response/v1/README.md) |
 | Choose a router or switch capture path | [Router compatibility guide](router-compatibility.md), [switch compatibility](switch-compatibility.md) | Setup → Traffic → Router, switch and capture placement guide |
 | Explore security mathematics | [Interactive science in Help](security-science-lab.md) | [Exact CLI workload projection](alert-workload-lab.md), [research and timing mathematics](science-and-math.md) |
 | Protect incoming access on this PC | [Finite host protection](host-protection.md) | [Defense and audit boundaries](visual-operations-defense.md) |
@@ -81,7 +105,7 @@ compromise. See [security boundaries](wiki/security-boundaries.md).
 
 ## Know which document governs
 
-[Current state and acceptance](current-state.md#december-14-status-and-evidence)
+[Current state and acceptance](current-state.md#december-17-source-and-mac-evaluation)
 records what changed, what works and what does not, and maps each subsystem to
 its implementation, hosted checks and missing operational evidence. The
 [completeness estimate](completeness-vision.md) is a judgment built on it. [The documentation catalog](documentation-map.md) indexes every
@@ -102,8 +126,8 @@ an address-free summary in browser tab memory; it is not a live host connection.
 
 [Animated technical tour](wiki/visual-tour.md#animated-technical-explainers) includes still alternatives and public-source provenance.
 
-## December 12 visual provenance
+## December 15 visual provenance
 
-[Visual assets, graphs and Wiki publication](wiki/visual-assets.md) records the refreshed diagrams, historical captures, exact digests and reproduction checks.
+[Visual assets, graphs and Wiki publication](wiki/visual-assets.md) records the December 15 diagrams, historical captures, exact digests and reproduction checks.
 
 [December 8 visual refresh and performed checks](documentation-visual-refresh-2026-12-08.md).

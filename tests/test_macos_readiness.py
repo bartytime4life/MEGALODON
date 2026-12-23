@@ -38,7 +38,7 @@ def test_mac_check_distinguishes_presence_from_coverage_and_clears_previous_resu
 const assert=require('node:assert/strict'), vm=require('node:vm');
 const {code,ids}=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
 const nodes=new Map(), get=id=>{
-  if(!nodes.has(id)) nodes.set(id,{textContent:'',addEventListener(k,fn){this[k]=fn;}});
+  if(!nodes.has(id)) nodes.set(id,{textContent:'',removeAttribute(k){delete this[k];},addEventListener(k,fn){this[k]=fn;}});
   return nodes.get(id);
 };
 const button=get('macos-check'), status=get('macos-check-status');
@@ -73,6 +73,10 @@ vm.runInNewContext(code,{navigator,document:{getElementById:get},window:{setTime
   assert.equal(calls,0);
   await button.click();assert.equal(calls,1);
   assert.match(status.textContent,/1 found .* 16 not seen .* 1 unknown/);
+  const save=get('platform-save'), preview=get('platform-json'), panel=get('platform-receipt');
+  assert.equal(panel.hidden,false);
+  assert.deepEqual(JSON.parse(preview.value),report);
+  assert.equal(decodeURIComponent(save.href.split(',')[1]),preview.value);
   assert.equal(get('macos-arch').textContent,'arm64');
   assert.equal(get('macos-presence-suricata').textContent,'Unknown');
   assert.equal(get('macos-presence-zeek').textContent,'Location found');
@@ -90,6 +94,9 @@ vm.runInNewContext(code,{navigator,document:{getElementById:get},window:{setTime
   await get('macos-copy-yara').click();
   assert.match(get('macos-feedback-yara').textContent,/manually/);
   report.macos_version='26x7x3';await button.click();
+  assert.equal(panel.hidden,true);
+  assert.equal(preview.value,'');
+  assert.equal(save.href,undefined);
   assert.equal(get('macos-arch').textContent,'Not checked');
   assert.equal(get('macos-presence-zeek').textContent,'Not checked');
   assert.match(status.textContent,/No current result/);
@@ -236,7 +243,12 @@ def test_mac_catalog_groups_each_presence_once_and_keeps_optional_tools_out_of_c
             target = f'id="macos-presence-{key}"'
             assert html.count(target) == 1 and target in section
     assert "does not enable MEGALODON inference" in html
-    assert "offline adapter still requires Linux" in html
+    assert "Mac sample does not import its output" in html
+    assert set(mac.TOOL_IDS) == {
+        "homebrew", "python", "git", "developer-tools", "wireshark", "tshark", "ollama",
+        "zeek", "suricata", "clamav", "osquery", "nmap", "lynis", "aide", "yara",
+        "lulu", "knockknock", "blockblock",
+    }
 
 
 def test_mac_setup_uses_fixed_recipes_and_known_locations(monkeypatch):

@@ -92,6 +92,14 @@ def _dns_query(name: str) -> bytes:
     return struct.pack('!HHHHHH', 0x1234, 0x0100, 1, 0, 0, 0) + labels + b'\0' + struct.pack('!HH', 1, 1)
 
 
+def _dns_response(name: str) -> bytes:
+    """A response to ``_dns_query(name)`` with one A and one AAAA answer (compressed names)."""
+    question = _dns_query(name)[12:]
+    answers = (struct.pack('!HHHIH', 0xC00C, 1, 1, 300, 4) + _V4_B
+               + struct.pack('!HHHIH', 0xC00C, 28, 1, 300, 16) + _V6_B)
+    return struct.pack('!HHHHHH', 0x1234, 0x8180, 1, 2, 0, 0) + question + answers
+
+
 def _client_hello(name: str) -> bytes:
     def extension(kind: int, body: bytes) -> bytes:
         return struct.pack('!HH', kind, len(body)) + body
@@ -153,6 +161,8 @@ def probe_frames() -> tuple[bytes, ...]:
         _eth(0x86DD, _ipv6(58, _router_advertisement())),
         _eth(0x86DD, _ipv6(58, _neighbour_advertisement())),
         _eth(0x86DD, _ipv6(17, _dhcpv6_solicit())),
+        # A unicast answer: the A and AAAA fields must survive the restriction.
+        _eth(0x0800, _ipv4(17, _udp(53, 40000, _dns_response('probe.megalodon.test')))),
     )
 
 

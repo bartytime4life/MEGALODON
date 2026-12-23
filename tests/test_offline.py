@@ -228,6 +228,23 @@ def test_non_ip_and_fragment_are_explicitly_skipped():
     assert tshark.parse_fields(field_row(**{'tcp.srcport': '', 'tcp.dstport': '', 'tcp.flags': ''})) is None
 
 
+def test_saved_capture_replacement_rechecks_header_before_stub(tmp_path, fake_tshark):
+    path = capture(tmp_path)
+    original = path.read_bytes()
+    first = tshark.replay(str(tmp_path), path.name)
+    fake_tshark.clear()
+    # The magic still matches; only the last byte of the empty header is missing.
+    path.write_bytes(original[:-1])
+    for _ in range(2):
+        with pytest.raises(OfflineError, match=r'^UNSUPPORTED_CAPTURE_FORMAT$'):
+            tshark.replay(str(tmp_path), path.name)
+    assert not fake_tshark
+    assert path.read_bytes() == original[:-1]
+    path.write_bytes(original)
+    assert tshark.replay(str(tmp_path), path.name).records == first.records
+    assert path.read_bytes() == original
+
+
 def test_complete_tshark_boundary(tmp_path, fake_tshark):
     capture(tmp_path)
     result = tshark.replay(str(tmp_path), 'capture.pcap')

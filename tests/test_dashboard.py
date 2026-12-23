@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
@@ -11,6 +12,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import time
 from threading import Lock, Thread
 from urllib.error import HTTPError
@@ -405,7 +407,16 @@ def test_dashboard_ui_has_accessible_read_only_states():
     assert "prefers-reduced-motion" in DASHBOARD_CSS
     assert "forced-colors: active" in DASHBOARD_CSS
     assert ".traffic-bar.traffic-empty" in DASHBOARD_CSS
-    assert ".report-studio:not([open])" in DASHBOARD_CSS
+    assert ".reports-desk :focus-visible" in DASHBOARD_CSS
+    assert ".triage-tools > summary" in DASHBOARD_CSS
+    assert ".ops-primary-strip" in DASHBOARD_CSS
+    for retired in (
+        ".report-studio", ".report-layout", ".report-controls", ".report-preview",
+        ".report-actions", ".report-feedback", ".room-report-flow", ".room-report-steps",
+        ".room-report-actions", ".room-report-preview", ".ops-metrics", ".ops-resource-strip",
+        ".trust-facts", ".hud-tool-search",
+    ):
+        assert retired not in DASHBOARD_CSS
     assert ".integration-card > summary" in DASHBOARD_CSS
     assert "' traffic-empty'" in DASHBOARD_JS
     assert ".analysis-window" in DASHBOARD_CSS
@@ -427,12 +438,12 @@ def test_dashboard_ui_has_accessible_read_only_states():
     assert "timeCell.append(timeNode(event.detected_at));" in DASHBOARD_JS
     from megalodon.dashboard_findings import CAUTION_JS
     # The open confirmation checks its local expiry; data polling stays serial.
-    assert "setInterval" not in DASHBOARD_JS.replace(CAUTION_JS, "")
+    assert "setInterval" not in DASHBOARD_JS
     assert "fetch(" not in CAUTION_JS
     assert "innerHTML" not in DASHBOARD_JS
-    # Browser persistence is restricted to explicit companion-console bookmarks.
+    # Even operator-selected console links expire with the page.
     from megalodon.dashboard_tool_assets import CONTROLS_JS
-    assert "localStorage" not in DASHBOARD_JS.replace(CONTROLS_JS, "")
+    assert "localStorage" not in DASHBOARD_JS
     from megalodon.dashboard_setup import SETUP_JS
     from megalodon.dashboard_support_apps import SUPPORT_APPS_JS
     from megalodon.dashboard_macos import MACOS_JS
@@ -485,17 +496,39 @@ def test_dashboard_ui_has_accessible_read_only_states():
     assert "'X-Megalodon-Config-Token':state.token" in SUPPORT_CONFIG_JS
     assert 'method: "POST"' not in DASHBOARD_JS
     assert not re.search(r'tabindex="[1-9][0-9]*"', INDEX_HTML)
-    assert INDEX_HTML.count('type="file"') == 3
-    assert 'id="release-pick" type="file" accept=".json,application/json"' in INDEX_HTML
-    assert 'type="file" id="file-inspection-input"' in INDEX_HTML
+    # Preserve multiplicity so a duplicate or unnamed picker cannot pass.
+    pickers = []
+
+    class FileInputs(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            fields = dict(attrs)
+            if tag == "input" and (fields.get("type") or "").lower() == "file":
+                pickers.append((fields.get("id"), fields.get("accept"), "disabled" in fields))
+
+    parser = FileInputs()
+    parser.feed(INDEX_HTML)
+    parser.close()
+    assert sorted(pickers, key=lambda picker: picker[0] or "") == [
+        ("activity-globe-file", ".csv,text/csv", False),
+        ("ais-file", ".json,application/json", False),
+        ("file-inspection-input", None, True),
+        ("ki-abb-file", ".json,application/json", False),
+        ("ki-atlas-eurepoc-file", ".csv,text/csv", False),
+        ("ki-atlas-file", ".json,application/json", False),
+        ("ki-cisco-file", ".csv,text/csv", False),
+        ("ki-ms-file", ".json,application/json", False),
+        ("ki-usn-file", ".json,application/json", False),
+        ("release-pick", ".json,application/json", False),
+    ]
     for retired in ('osquery-file', 'clamav-file', 'inventory-file'):
         assert f'id="{retired}"' not in INDEX_HTML
-    assert 'id="activity-globe-file" type="file"' in INDEX_HTML
     assert "/api/run" not in INDEX_HTML + DASHBOARD_JS
     ids = re.findall(r'\bid="([^"]+)"', INDEX_HTML)
     referenced_ids = re.findall(r"byId\('([^']+)'\)", DASHBOARD_JS)
     assert len(ids) == len(set(ids))
-    assert set(referenced_ids) <= set(ids)
+    # The shared script guards the Linux-only update controls.
+    absent = set() if sys.platform == "linux" else {"ubuntu-update-open", "ubuntu-update-state", "desktop-update-open"}
+    assert set(referenced_ids) - set(ids) == absent
 
 
 def _reference_http(server, method, path):
@@ -1357,6 +1390,11 @@ def test_dashboard_config_assets_and_query_validation(tmp_path):
             with urlopen(f"{base}/assets/dashboard.js", timeout=2) as response:
                 assert response.headers["Content-Type"] == "text/javascript; charset=utf-8"
                 assert response.read().decode() == DASHBOARD_JS
+            with urlopen(f"{base}/assets/black-marble-2016.jpg", timeout=2) as response:
+                from megalodon.dashboard_horizon import night_map
+                assert response.headers["Content-Type"] == "image/jpeg"
+                assert response.read() == night_map()
+
 
             for query in ("limit=0", "limit=201", "limit=abc", "limit=1&limit=2", "other=1"):
                 with pytest.raises(HTTPError) as raised:
@@ -1963,3 +2001,22 @@ def test_protected_ai_cancel_remains_available_during_synchronous_work(managed_e
     assert h.request('POST', '/api/support-config', {'action': 'model_refresh'}, extra=headers)[0] == 202
     assert h.calls == [('support.start', {'action': 'model_refresh'})]
     assert not h.handler.maintenance_lock.locked()
+
+
+def test_protected_zeek_stop_remains_available_during_synchronous_work(managed_evidence_http):
+    h = managed_evidence_http
+    h.support.token = 'c' * 32
+    h.support.start = lambda body: h.calls.append(body) or {'accepted': True}
+    headers = [('X-Megalodon-Config-Token', h.support.token)]
+    path = '/api/support-config'
+    stop = {'action': 'zeek_stop', 'session': 'd'*32}
+    h.handler.maintenance_lock.acquire()
+    try:
+        assert h.request('POST', path, stop)[0] == 403
+        assert h.request('POST', path, stop, extra=headers, omit=('Origin',))[0] == 403
+        assert h.request('POST', path, stop, extra=headers+[('Host', 'other.test')])[0] == 400
+        assert h.request('POST', path, dict(stop, command='untrusted'), extra=headers)[0] == 400
+        assert h.request('POST', path, stop, extra=headers)[0] == 202
+        assert h.calls == [stop] and h.handler.maintenance_lock.locked()
+    finally:
+        h.handler.maintenance_lock.release()

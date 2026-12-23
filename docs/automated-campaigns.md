@@ -24,6 +24,15 @@ to CRITICAL during the cooldown without adding another distinct attack. Observat
 contribute sensor coverage. Labels describe reported coverage; different labels alone do not establish independent
 collection or authentic evidence, and a campaign remains a derived finding rather than independent corroboration.
 
+**Why pace and breadth, from the public record** (checked December 15, 2026). Anthropic reported on November 13,
+2025 that a state-sponsored group used an AI agent for 80 to 90 percent of an intrusion campaign against about thirty
+organizations, with people stepping in at only four to six decision points per campaign, and that the agent made
+"thousands of requests, often multiple per second"
+([Anthropic, November 13, 2025](https://www.anthropic.com/news/disrupting-AI-espionage)). Pace that no person keeps
+up, across many kinds of attempt, is what this rule counts. The same report notes the agent sometimes claimed
+credentials or secrets that were not real, which is why its claims are not taken as findings here: only what a
+sensor saw is counted.
+
 When a followed [agent lure](host-tripwires.md#agent-lures-catching-an-ai-agent-at-work) (`LURE_FOLLOWED`) from the same
 address is among the attempts, the campaign is CRITICAL and its summary ends "It followed an agent lure: an AI agent
 is driving it." That is evidence, not pace alone: the address read a note written for automated agents and acted on
@@ -114,6 +123,20 @@ min_addresses = 3         # 2 to 64: addresses of one network that must take par
 network_prefix_v4 = 24    # 8 to 32: the size of an IPv4 network
 network_prefix_v6 = 64    # 16 to 128: the size of an IPv6 network
 ```
+
+**A slow agent needs a longer window.** An LLM-driven agent on a local model thinks between steps: ARTEX's own
+measured runs on a 27B local model took 2 to 6 hours. `megalodon-evaluate adversary-replay` spreads 15 findings of 5
+kinds over such runs and shows which windows raise a campaign:
+
+| Run | Between findings | 600 s (default) | 3,600 s | 21,600 s |
+| --- | ---: | --- | --- | --- |
+| 15 minutes | 1 min | CRITICAL at 7 min | CRITICAL at 7 min | CRITICAL at 7 min |
+| 2 hours | 8 min | nothing | CRITICAL at 56 min | CRITICAL at 56 min |
+| 6 hours | 24 min | nothing | nothing | CRITICAL at 2 h 48 min |
+
+The spacing is an assumption, not a capture. Where the machine is not routinely scanned by strangers (a home network,
+a lab), `window_seconds = 21600` catches a run paced like this; on a server open to the internet, background scanning
+from shared addresses makes a long window raise more campaigns that are not one actor.
 
 An address is raised again within `cooldown_minutes` only if its campaign becomes CRITICAL, or first follows a lure.
 A policy without the

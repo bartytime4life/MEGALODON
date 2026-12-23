@@ -16,8 +16,7 @@ It exits 1 on findings and sends them to the
 
 ## What it reads
 
-Everything comes from the package manager's own local data; nothing is
-fetched or installed:
+Everything comes from local data; a check fetches and installs nothing:
 * **Waiting security updates.**
   - On apt systems, from a simulated upgrade (`apt-get -s dist-upgrade`).
     It takes no lock and changes nothing. Security updates are those offered
@@ -25,6 +24,13 @@ fetched or installed:
   - On dnf systems, from the cached update notices
     (`dnf --cacheonly updateinfo list --security`), with their severity.
     Both dnf 4 and dnf5 (`dnf` from Fedora 41 on) are read.
+  - When there are no lists at all, as on a new or trimmed-down machine, the
+    package manager prints nothing, exactly as it does when nothing waits. The
+    check reports that as a gap: it cannot tell. Earlier warnings stay open
+    until a check with lists shows they are gone.
+* **The exact CVEs, on Ubuntu.** Once [Ubuntu's security notices are kept
+  here](#name-the-exact-cves), each installed version is compared with the
+  version that has the fix.
 * **The kernel.** A newer kernel in `/boot` than the one running, or a
   reboot the system asked for (`/run/reboot-required`), together with the
   packages that asked. Versions are compared up to the flavour name, so
@@ -48,12 +54,15 @@ fetched or installed:
 
 | Rule | Severity | When |
 | --- | --- | --- |
-| `VULNERABLE_EXPOSED_SERVICE` | CRITICAL | A service that listens beyond this machine runs a program or library whose package has a security update waiting |
+| `VULNERABLE_EXPOSED_SERVICE` | CRITICAL | A service that listens beyond this machine runs a program or library whose package has a security update waiting, from apt's lists or an Ubuntu notice |
+| `EXPLOITED_CVE_PRESENT` | CRITICAL | An installed version has a CVE known to be exploited, and an Ubuntu notice gives the version with the fix |
+| `KNOWN_CVES_PRESENT` | HIGH | Installed versions are older than the fix in an Ubuntu notice; the CVEs are named, the most urgent first |
 | `FIX_NOT_RUNNING_EXPOSED` | HIGH | A service that listens beyond this machine still runs code an update replaced; restart it |
 | `KERNEL_FIX_NOT_RUNNING` | HIGH | A newer kernel is installed than the one running, or a reboot was asked for |
 | `SECURITY_UPDATES_PENDING` | HIGH | Security updates are waiting, listed by package |
 | `FIX_NOT_RUNNING` | MEDIUM | Another program still runs code an update replaced |
 | `PACKAGE_LISTS_STALE` | MEDIUM | The package lists are a week or more old, so newer fixes are not known here |
+| `NOTICES_STALE` | MEDIUM | The newest kept Ubuntu notice is a week or more old, so newer CVEs are not known here |
 
 A browser or desktop app runs as dozens of processes of one program. Those
 that listen on the same addresses are one finding, even when each maps
@@ -67,6 +76,68 @@ machine is never merged with its program's other processes.
 The report also gives the number of updates, the number of security
 updates, the age of the lists in days, and the running and newest kernels.
 
+## Name the exact CVEs
+
+apt says that a security update waits, not what it fixes. Canonical publishes
+every [Ubuntu Security Notice](https://ubuntu.com/security/notices) as
+[OSV data](https://documentation.ubuntu.com/security/security-updates/osv/):
+for each release, the source package, the version with the fix and the CVEs it
+covers. Keep them once, and `vulns check` compares them with dpkg's own list,
+offline:
+
+```bash
+sudo megalodon vulns notices update             # one archive, about 70 MB
+sudo megalodon vulns notices import osv-all.tar.xz   # or a copy you saved
+sudo megalodon vulns notices status
+sudo megalodon vulns check
+```
+
+Use the same account for all of them: each account keeps its own copy, in
+`~/.local/share/megalodon/ubuntu-notices/`. Only this machine's release is
+kept, well under 1 MB for 24.04. Canonical's archive can run a day or two
+behind its newest notices, so a very recent fix can appear late. `update` asks only for
+`https://security-metadata.canonical.com/osv/osv-all.tar.xz`, sends nothing
+about this machine, and runs only when you run it. `import` also reads the
+`osv/usn` folder of a checkout of
+[Canonical's repository](https://github.com/canonical/ubuntu-security-notices).
+An archive that is cut short, damaged or not in the documented shape is refused
+whole, and an older one never replaces a newer one.
+
+The report's `cves` section lists, for each source package that is behind:
+the installed version, the version with the fix, the notices, and each CVE.
+The order is:
+
+1. **Exploited:** in the CISA KEV catalogue, or marked `active` in CISA's SSVC
+   decision.
+2. **Public proof of concept:** SSVC `poc`.
+3. **Likelihood:** the [EPSS](epss.md) score, then Ubuntu's own priority.
+
+Those come from copies already kept here: the INTEL library for KEV,
+[CVE records](cve-records.md) for SSVC, and EPSS scores. `null` means it is not
+known here, never that the answer is no. The `evidence` field says what each
+rests on. To fill them in for the CVEs found:
+
+```bash
+sudo megalodon vulns notices evidence    # their CVE records, up to 200 a run
+sudo megalodon epss update               # today's scores
+```
+
+`evidence` asks GitHub for one public record per CVE, so that server can see
+which CVEs were asked about. `vulns check` never does this by itself.
+
+`pro_only` lists fixes that Canonical ships only through Ubuntu Pro. They are
+shown but raise no finding, because an ordinary upgrade cannot install them.
+`unmatched` lists installed source packages that no notice names. Those are
+unknown, not safe.
+
+Kernels are installed side by side. Ones older than the running kernel, and
+ones a newer installed kernel replaces, are not counted. A fixed kernel that is
+installed but not booted is `KERNEL_FIX_NOT_RUNNING`.
+
+When a security notice names CVE IDs, [`megalodon epss lookup --from`](epss.md)
+ranks them by FIRST's estimate of how likely each is to be exploited. That
+ranking does not say whether a flaw is present or reachable here.
+
 ## Limits
 
 * **The lists are only as new as the last refresh.** Run `apt update` or
@@ -78,6 +149,12 @@ updates, the age of the lists in days, and the running and newest kernels.
   container images separately.
 * **Exposure is per process,** matched to its own program and loaded
   libraries. A flaw in a helper the service starts later is not linked.
-* **No CVE numbers on apt systems.** The distribution's security suite
-  decides what counts as a security fix. On dnf systems the advisory ID and
-  severity are given.
+* **CVE numbers need Ubuntu and its kept notices.** Without them the `cves`
+  section says `unknown` and why. On Debian the security suite decides what
+  counts as a security fix; on dnf systems the advisory ID and severity are
+  given.
+* **A notice is about a version.** It does not say the flaw can be reached
+  here. It is also only as complete as Canonical's data: a flaw with no fix
+  yet has no notice, and FIPS, real-time and other special Ubuntu Pro streams
+  are not compared.
+* **Snaps are not matched.** Ubuntu's notices cover the `.deb` packages.

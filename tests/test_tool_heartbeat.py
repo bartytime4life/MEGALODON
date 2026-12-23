@@ -88,9 +88,15 @@ def test_recipes_are_closed_and_never_interpolate_requests(monkeypatch):
     command = install_command("tshark", which=which, is_root=False)
     assert command[:3] == ["/usr/bin/pkexec", "/bin/sh", "-c"]
     assert "install-setuid boolean false" in command[3]
-    assert command[3].endswith("apt-get install -y --no-install-recommends tshark")
+    assert command[3].endswith("apt-get install -y --no-remove --no-install-recommends tshark")
     assert install_command("tshark", which=which, is_root=True)[0] == "/bin/sh"
     assert install_command("tshark", which={}.get, is_root=False) is None
+    for app in ("wireshark", "clamtk"):
+        desktop = install_command(app, which=which, is_root=False)
+        assert desktop[:3] == command[:3]
+        assert desktop[3].endswith("apt-get install -y --no-remove --no-install-recommends " + app)
+        assert ("install-setuid boolean false" in desktop[3]) == (app == "wireshark")
+        assert install_command(app, which={}.get, is_root=False) is None
     # A pkexec found elsewhere on PATH is never used.
     shadowed = {"apt-get": "/usr/bin/apt-get", "pkexec": "/home/user/.local/bin/pkexec"}.get
     assert install_command("tshark", which=shadowed, is_root=False) is None

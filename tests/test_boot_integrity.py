@@ -333,3 +333,42 @@ def test_a_value_the_kernel_does_not_read_as_off_is_only_a_change(root, tmp_path
     bi.baseline(manifest, root=str(root))
     (root / "proc/cmdline").write_text(CMDLINE.strip() + f" {added}\n")
     assert rules(bi.check(manifest)) == [("CMDLINE_CHANGED", "kernel:cmdline")]
+
+
+def test_a_boot_file_that_cannot_be_read_now_is_a_gap_not_a_removal(root, tmp_path, monkeypatch):
+    """A baseline recorded as root and a check run without it: the kernel is still there, only unreadable."""
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    real = bi._sha256
+    monkeypatch.setattr(bi, "_sha256", lambda path: (None, None) if path.endswith("vmlinuz-6.1.0-9") else real(path))
+    report = bi.check(manifest)
+    assert report["findings"] == []
+    assert any(gap.startswith("/boot/vmlinuz-6.1.0-9 could not be read") for gap in report["gaps"])
+    os.remove(root / "boot/initrd.img-6.1.0-9")       # a real removal beside it is still reported
+    assert rules(bi.check(manifest)) == [("BOOT_FILE_REMOVED", "/boot/initrd.img-6.1.0-9")]
+
+
+def test_a_folder_that_cannot_be_listed_now_removes_nothing(root, tmp_path, monkeypatch):
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    real = os.walk
+
+    def walk(top, *args, onerror=None, **kwargs):
+        if top.endswith("/boot"):
+            if onerror is not None:
+                onerror(PermissionError(13, "Permission denied", top))
+            return iter(())
+        return real(top, *args, onerror=onerror, **kwargs)
+    monkeypatch.setattr(bi.os, "walk", walk)
+    report = bi.check(manifest)
+    assert not [f for f in report["findings"] if f["rule_id"] == "BOOT_FILE_REMOVED"]
+    assert any("could not be listed" in gap for gap in report["gaps"])
+
+
+def test_a_check_that_stopped_at_the_file_limit_claims_no_removal(root, tmp_path, monkeypatch):
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    monkeypatch.setattr(bi, "MAX_FILES", 2)
+    report = bi.check(manifest)
+    assert not [f for f in report["findings"] if f["rule_id"] == "BOOT_FILE_REMOVED"]
+    assert any("only the first 2 boot files" in gap for gap in report["gaps"])

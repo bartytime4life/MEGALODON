@@ -332,6 +332,8 @@ def test_consecutive_scheduled_reports_meet_across_dst(report_service,frequency,
         report_service.test_clock[0]=datetime(*day,9,5,tzinfo=zone).timestamp()
         report_service.tick();report_service.worker.join(20)
         assert report_service.job['state']=='ready', report_service.job
+        saved = report_service.report(report_service.job['report_id'])
+        assert saved['report_history']['daily'] is (frequency == 'daily')
         ranges.append((report_service.job['start'],report_service.job['end']))
     assert ranges[1][0]==ranges[0][1]
     assert datetime.fromisoformat(ranges[1][0].replace('Z','+00:00')).astimezone(zone).hour==9
@@ -516,6 +518,17 @@ def test_mobile_and_print_chart_labels_keep_intrinsic_size(report_service):
     assert 'tabindex="0" role="region" aria-label="Report chart' not in html  # Empty charts remain plain messages.
 
 
+def test_embedded_and_downloaded_briefings_share_one_stylesheet(report_service):
+    from megalodon.reporting import REPORT_CSS
+
+    document = report_service.download(make(report_service)['id'], 'html')[1].decode()
+    # The sandboxed dashboard replaces inline styles with /assets/report.css.
+    assert 'Daily executive briefing' in document
+    assert '.rh-track' in REPORT_CSS
+    assert document.count('<style>') == 1
+    assert f'<style>{REPORT_CSS}</style>' in document
+
+
 def test_operator_cancellation_skips_only_that_scheduled_occurrence(report_service,monkeypatch):
     def held(*args):
         while not report_service.cancel_event.wait(.01):pass
@@ -547,3 +560,111 @@ def test_pattern_report_escapes_text_and_expires_with_dependencies(report_servic
     assert report_service.manifests()[0]['state']=='expired'
     assert not report_service.evidence.history(category='cases')['records']
     with pytest.raises(ValueError,match='expired'):report_service.report(value['id'])
+
+
+def test_executive_history_is_source_bounded_and_legacy_reports_still_open(report_service):
+    from megalodon.reporting import render_html
+    from megalodon.managed_receipts import ManagedReceipts
+
+    end = report_service.clock()
+    for source, category in [('suricata-eve', 'flows'), ('suricata-eve', 'findings'),
+                             ('zeek-conn', 'flows'), ('zeek-sample', 'flows'),
+                             ('zeek-sample', 'findings'), ('unknown', 'flows')]:
+        add(report_service, category, dict(source_id='one', first_seen=utc(end-86400)),
+            source=source, age=86400)
+    add(report_service, 'findings', {}, source='suricata-eve', age=0)
+    for channel in ('qwen', 'defense'):
+        ledger = ManagedReceipts(report_service.evidence, channel)
+        ledger.append('example', dict(state='not_attempted'))
+        ledger.append('example', dict(state='failed'))
+    report_service.test_clock[0] += 1
+    value = make(report_service, start=end-86400, end=end+1)
+    history = value['report_history']
+    assert not history['daily']
+    assert sum(history['rows']) == value['coverage']['matched_records']
+    assert all(len(row) == 48 and row[0] == 1 for row in history['channels'].values())
+    assert history['channels']['Zeek samples'][-1] == 0
+    document = render_html(value)
+    assert 'Executive briefing' in document and 'Daily executive briefing' not in document
+    assert '1/48 · longest gap 47' in document
+    assert 'AI tool history' in document and '1 recorded' in document
+    assert 'Saved Qwen outcomes</dt><dd>1</dd>' in document
+    assert '<script' not in document
+    assert 'report_history' not in report_service.manifests()[0]
+    del value['report_history']
+    legacy = render_html(value)
+    assert 'Executive briefing' not in legacy and 'Traffic over time' in legacy
+
+
+def test_app_trends_count_known_readings_before_compaction(report_service):
+    def sample(cpu, rss, *, coverage='complete', key='core', processes=1):
+        app = dict(id=key, name='untrusted name', cpu_percent=cpu, rss_bytes=rss, process_count=processes)
+        add(report_service, 'resources', dict(apps=[app], coverage={'processes': coverage}),
+            source='local host counters')
+
+    for _ in range(33):
+        sample(0, None)
+    sample(34, 0)
+    sample(None, 2048)
+    sample(True, -1)
+    sample(100, 500, processes=0)
+    sample(100, 500, coverage='partial')
+    sample(100, 500, key='unknown')
+    value = make(report_service)
+    history = value['report_history']
+    assert history['daily'] and history['excluded_app_samples'] == 2
+    assert set(history['apps']) == {'core'}
+    assert history['apps']['core']['cpu_percent'] == [None]*47 + [1.0]
+    assert history['apps']['core']['rss_bytes'] == [None]*47 + [1024.0]
+    document = report_service.download(value['id'], 'html')[1].decode()
+    assert 'Daily executive briefing' in document and 'untrusted name' not in document
+    assert '1/48 · peak 1.0 KiB' in document and '1/48 · peak 1%' in document
+
+
+def test_storage_trends_do_not_bridge_missing_or_out_of_range_samples():
+    from megalodon.report_history import _growth
+
+    samples = [[0, 2], [60, 100], [120, 101], [1800, 120], [1860, 90],
+               [3600, 0], [3750, 3], [3810, 4], [5400, 7], [5460, 7],
+               [86399, 1], [86400, 80]]
+    trend = _growth(samples, 0, 86400, 60)
+    assert trend == [1, -30, None, 0] + [None]*44
+    assert _growth(samples, 0, 86400, None) == [None]*48
+    assert _growth(samples[::-1], 0, 86400, 0) == [None]*48
+    assert _growth([[0, True], [60, 1]], 0, 86400, 0) == [None]*48
+
+
+def test_sensor_overview_counts_channels_once_and_locates_first_tied_gap():
+    from megalodon.report_history import CHANNELS, _sensors
+
+    channels = {name: [0] * 48 for name in CHANNELS.values()}
+    channels['Suricata flows'] = [900] * 48
+    channels['Suricata flows'][3:5] = [0, 0]
+    channels['Suricata flows'][46:] = [0, 0]
+    channels['Zeek samples'][1] = 1
+    channels['Suricata alerts'][1] = 10
+    channels['Zeek connections'][1] = 2
+    document = _sensors({'channels': channels}, lambda i: f'<T{i}>')
+    assert 'At least one</dt><dd>44<small> / 48' in document
+    assert 'Two or more</dt><dd>1<small> / 48' in document
+    assert 'No rows</dt><dd>4<small> / 48' in document
+    assert 'Longest gap (first tie) · 2 intervals · &lt;T3&gt; → &lt;T5&gt;' in document
+    assert '<T3>' not in document
+    assert document.count('4 of 4 channels') == 1
+    assert document.count('1 of 4 channels') == 43
+    assert document.count('0 of 4 channels') == 4
+
+
+def test_sensor_overview_empty_full_and_terminal_gap():
+    from megalodon.report_history import CHANNELS, _overlap
+
+    channels = {name: [0] * 48 for name in CHANNELS.values()}
+    summary, _ = _overlap(channels, str)
+    assert 'Longest gap · 48 intervals · 0 → 48' in summary
+    channels['Zeek samples'] = [1] * 48
+    summary, track = _overlap(channels, str)
+    assert 'At least one channel returned rows in each interval.' in summary
+    assert 'Two or more</dt><dd>0<' in summary
+    assert 'Scale · 0 to 4' in track
+    channels['Zeek samples'][-1] = 0
+    assert 'Longest gap · 1 interval · 47 → 48' in _overlap(channels, str)[0]

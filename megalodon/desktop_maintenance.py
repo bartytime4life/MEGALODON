@@ -1,4 +1,4 @@
-"""Interactive Linux desktop maintenance; never called by the browser HUD.
+"""Interactive Linux desktop maintenance; authorized only in the local terminal.
 
 Only an ordinary user's terminal can authorize an operation. The existing
 installer owns activation, rollback, uninstall scope and the maintenance lock.
@@ -100,7 +100,11 @@ def _github(path: str) -> dict:
     raise local_install.InstallError("Unexpected GitHub response. No update selected.")
 
 
-def _tested_main(installed_at: object) -> str | None:
+# The checkout-bound Mac app compares Git identities, not installation dates.
+_NO_INSTALL_DATE = object()
+
+
+def _tested_main(installed_at: object = _NO_INSTALL_DATE) -> str | None:
     """Offer only the current main tip with a successful push run and both jobs."""
     execution_boundary.require_effects_allowed()
     commit = _github("git/ref/heads/main").get("object")
@@ -127,9 +131,12 @@ def _tested_main(installed_at: object) -> str | None:
     created = run.get("created_at")
     try:
         fmt = "%Y-%m-%dT%H:%M:%SZ"
-        if not isinstance(created, str) or not isinstance(installed_at, str):
+        if not isinstance(created, str):
             raise ValueError
-        if datetime.strptime(created, fmt) <= datetime.strptime(installed_at, fmt):
+        started = datetime.strptime(created, fmt)
+        if installed_at is not _NO_INSTALL_DATE and not isinstance(installed_at, str):
+            raise ValueError
+        if isinstance(installed_at, str) and started <= datetime.strptime(installed_at, fmt):
             print("No newer main CI run since installation. Use a reviewed SHA to select another revision.")
             return None
     except (TypeError, ValueError) as exc:
@@ -154,7 +161,7 @@ def _tested_main(installed_at: object) -> str | None:
 def _maintain(action: str) -> int:
     execution_boundary.require_effects_allowed()
     local_install._require_supported_user()
-    if action not in {"update", "uninstall"}:
+    if action not in {"update", "ubuntu", "uninstall"}:
         raise local_install.InstallError("unsupported desktop maintenance action")
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise local_install.InstallError("open this action in an interactive local terminal")
@@ -166,6 +173,8 @@ def _maintain(action: str) -> int:
     if manifest is None:
         raise local_install.InstallError("the desktop installation changed; reopen maintenance")
     print(f"MEGALODON desktop • {manifest['version']} • {manifest['active_release']}")
+    if action == "ubuntu":
+        return _ubuntu(paths, manifest)
     print("Only this user's managed desktop release is selected. Settings and saved evidence are retained.")
     print("Source checkouts, separately scheduled jobs, companion tools and models are not changed.")
     guided = False
@@ -198,7 +207,63 @@ def _maintain(action: str) -> int:
     if not confirmed:
         print("Cancelled. Nothing changed.")
         return 0
+    if action == "update":
+        local_install._require_venv_support()
 
+    return _apply(paths, manifest, action, commit if action == "update" else None)
+
+
+def _ubuntu(paths, manifest):
+    from . import ubuntu_checks, ubuntu_update
+    if not ubuntu_update.is_ubuntu():
+        raise local_install.InstallError("This update assistant requires Ubuntu.")
+    print("\nUPDATE MEGALODON    /    Ubuntu desktop")
+    print("Close active HUD work. The desktop may restart. Settings and evidence are retained.")
+    print("Y   Ubuntu packages and MEGALODON. APT may restart services. Review its final list.")
+    print("    Also check local tools and optionally refresh existing Qwen tags.")
+    print("A   MEGALODON only. Skip system packages and model changes.")
+    print("Both options check GitHub. Only sudo in this terminal may ask for your system password.")
+    choice = input("Continue [y/a, Enter cancels]? ").strip().lower()
+    if choice not in {"y", "a"}:
+        print("Cancelled. Nothing changed.")
+        return 0
+    print("\n[1/4]  Check GitHub revision and package tests", flush=True)
+    commit = _tested_main(manifest.get("installed_at"))
+    if commit:
+        local_install._require_venv_support()
+        print(f"Proposed desktop update: {commit} from {PROJECT_URL}")
+        print("The package build may download build requirements.")
+        if input(f"Install reviewed revision {commit[:12]}? [y/N] ").strip().lower() != "y":
+            print("Cancelled before any changes.")
+            return 0
+    print("\n[2/4]  Ubuntu and supporting packages", flush=True)
+    if choice == "y":
+        ubuntu_update.upgrade_packages()
+        print("APT checks passed. Package changes are independent of the desktop update.")
+    else:
+        print("Skipped by choice.")
+    print("\n[3/4]  MEGALODON desktop", flush=True)
+    if commit:
+        _apply(paths, manifest, "update", commit)
+    else:
+        print("No newer tested revision offered. Desktop unchanged.")
+    code, report = local_install.status(paths)
+    if code:
+        raise local_install.InstallError("Desktop needs attention. Review megalodon-manage status.")
+    print(f"Desktop ready · {report['selected_release']}")
+    print("\n[4/4]  Supporting software and local AI")
+    if choice == "a":
+        print("Skipped in app-only mode.")
+    elif not ubuntu_checks.verify_and_offer_models():
+        return 2
+    print("Desktop check complete. Reopen MEGALODON to use the selected release.")
+    return 0
+
+
+def _apply(paths, manifest, action, commit):
+    execution_boundary.require_effects_allowed()
+    if action not in {"update", "uninstall"}:
+        raise local_install.InstallError("unsupported desktop change")
     # Recheck the exact selected manifest under the existing lock after the
     # operator confirms. A second maintenance action cannot replace the target.
     if not os.path.lexists(paths.app):

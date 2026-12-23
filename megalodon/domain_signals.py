@@ -6,8 +6,11 @@ signal is a reason to look, never evidence of malware or a generated (DGA)
 domain on its own. Thresholds are code, never values from a reference update.
 """
 from collections import Counter
+from functools import lru_cache
 import math
 import re
+
+from . import public_suffix
 
 SCHEMA = 'megalodon-name-review-v1'
 MAX_NAMES = 5
@@ -23,8 +26,22 @@ DEEP_CHARS = 100
 HEX_LABEL_CHARS = 16
 ENCODED_LABELS = 3
 ENCODED_LABEL_CHARS = 10
+# Letter pairs: the mean log2 probability of a label's letter pairs (with start and end marks) under a
+# bigram model learned from the bundled public suffix list's own labels. Held out half of those labels,
+# -5.0 bits flagged 0.7% of real labels of 8+ letters and 93% of random ones (see docs/threat-detection.md).
+BIGRAM_MIN_LETTERS = 8
+BIGRAM_BITS = -5.0
 ATTACK = ('T1568.002', 'T1071.004')
-_NAME = re.compile(r'[a-z0-9][a-z0-9._-]{0,252}')
+# Carried bits: a name's information is bounded by its shortest description. One description spells
+# every character at the label's own Shannon entropy; the other is a Lempel-Ziv (1977) parse against
+# recent sibling names, where a reused run costs a flag, a position and a length instead of its
+# characters. Templated names (session-000417.region-...) cost a third as much; random encodings, whose
+# repeats are two or three characters long, keep their entropy cost.
+LZ_SYMBOL_BITS = math.log2(38)      # a-z, 0-9, hyphen and underscore, plus room for the dot
+LZ_CONTEXT_NAMES = 16
+LZ_MAX_CONTEXT_CHARS = 4096
+# A name may start with a service label (`_dmarc`, `_443._tcp`), as the label pattern below allows.
+_NAME = re.compile(r'[a-z0-9_][a-z0-9._-]{0,252}')
 # One DNS label: 1-63 characters, no hyphen at either end (underscore allowed for service labels).
 _LABEL = re.compile(r'[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?')
 _CONSONANTS = re.compile(r'[bcdfghjklmnpqrstvwxz]{%d,}' % CONSONANT_RUN)
@@ -45,6 +62,71 @@ def entropy(label):
     """Shannon entropy in bits per character."""
     total = len(label)
     return -sum(n/total*math.log2(n/total) for n in Counter(label).values()) if total else 0.0
+
+
+def lz_bits(text, context=''):
+    """Bits of a greedy Lempel-Ziv (1977) code for text, with context as already-shared history.
+
+    Each step either spells one character (a flag bit plus LZ_SYMBOL_BITS) or copies the longest run
+    found in context and the text so far (a flag bit, the position in that window and the run length),
+    whichever is cheaper. It is an upper bound on what text adds to context, not an estimate of meaning.
+    """
+    context = context[-LZ_MAX_CONTEXT_CHARS:]
+    literal = 1 + LZ_SYMBOL_BITS
+    length_bits = math.log2(len(text) + 1)
+    bits, start = 0.0, 0
+    while start < len(text):
+        window = context + text[:start]
+        run = 0
+        while start + run < len(text) and text[start:start + run + 1] in window:
+            run += 1
+        copy = 1 + math.log2(len(window) + 1) + length_bits
+        if run >= 2 and copy < run * literal:
+            bits += copy
+            start += run
+        else:
+            bits += literal
+            start += 1
+    return bits
+
+
+def carried_bits(text, siblings=()):
+    """Whole bits text could carry: the shorter of its entropy spelling and its LZ code after siblings."""
+    spelled = len(text) * entropy(text)
+    context = ''.join(siblings)
+    return int(min(spelled, lz_bits(text, context) + 1))     # one more bit says which description was used
+
+
+@lru_cache(maxsize=1)
+def _bigram_table():
+    """Letter-pair log2 probabilities from the pinned public suffix snapshot (add-one smoothing), or None."""
+    try:
+        snapshot = public_suffix.load()
+    except public_suffix.PublicSuffixError:
+        return None
+    words = set()
+    for rule in snapshot.exact | snapshot.wildcard | snapshot.exceptions:
+        for label in rule.split('.'):
+            if not label.startswith('xn--'):
+                words.update(part for part in re.split(r'[^a-z]+', label) if len(part) >= 4)
+    pairs, starts = Counter(), Counter()
+    for word in words:
+        marked = '^' + word + '$'
+        for first, second in zip(marked, marked[1:], strict=False):
+            pairs[first + second] += 1
+            starts[first] += 1
+    alphabet = 27      # 26 letters and the end mark can follow any letter
+    return {first + second: math.log2((pairs[first + second] + 1) / (starts[first] + alphabet))
+            for first in '^abcdefghijklmnopqrstuvwxyz' for second in 'abcdefghijklmnopqrstuvwxyz$'}
+
+
+def bigram_bits(word):
+    """Mean log2 probability of a lowercase letter-only word's letter pairs, or None without the model."""
+    table = _bigram_table()
+    if table is None or not word or not word.isascii() or not word.isalpha():
+        return None
+    marked = '^' + word + '$'
+    return sum(table[first + second] for first, second in zip(marked, marked[1:], strict=False)) / (len(marked) - 1)
 
 
 def canonical(name):
@@ -83,6 +165,11 @@ def assess(name):
             signals.setdefault('long_label', f'"{shown}" is {len(label)} characters long.')
         if len(label) >= 8 and letters and 0.3 <= digits/len(label) <= 0.9:
             signals.setdefault('digit_mix', f'"{shown}" mixes letters and digits throughout.')
+        letters_only = max(re.split(r'[^a-z]+', label), key=len)
+        if len(letters_only) >= BIGRAM_MIN_LETTERS:
+            bits = bigram_bits(letters_only)
+            if bits is not None and bits < BIGRAM_BITS:
+                signals.setdefault('unlikely_letter_pairs', f'"{shown}" uses letter pairs that real domain names rarely do ({bits:.1f} bits per pair).')
         if _CONSONANTS.search(label):
             signals.setdefault('consonant_run', f'"{shown}" has a run of {CONSONANT_RUN} or more consonants, which is rare in words.')
         if _HEX.fullmatch(label) and letters and digits:

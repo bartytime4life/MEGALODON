@@ -8,6 +8,39 @@ operator read authentication when enabled, a non-root local management user,
 and exactly one `X-Megalodon-Check: 1`. Search returns at most six references;
 pattern status returns at most 64 reviews and explicitly states truncation.
 
+`GET /api/knowledge?view=kev` requires the same read controls and accepts
+only that exact query. The response contains `generation`, `edition`,
+`coverage`, `retrieved_at` and up to 40,000 sorted, unique `identifiers`
+from one local KEV edition. It includes no management token or document
+text. **Compare with local KEV** requests this view on demand. The browser
+compares CVE IDs from the selected Ubuntu notices and discards results on
+file replacement, clearing, failed status refresh or an observed change
+to the library generation, state or KEV metadata.
+
+`GET /api/knowledge?view=epss&ids=CVE-…,CVE-…` requires the same read
+controls and accepts only `view` and `ids`, once each. `ids` must list 1 to
+50 distinct, upper-case CVE IDs separated by commas. The response holds the
+kept EPSS edition's `model_version`, `score_date`, `rows`, `attribution` and
+`sha256` (its content identity),
+plus one `{cve, epss, percentile}` row per ID (`null` when not scored), the
+staleness and coverage `gaps`, and a fixed note. It never includes the kept
+file's path or origin. With no verified edition it answers 422 with a fixed
+message. **Rank by local EPSS** asks in batches of 50 (500 distinct IDs at
+most) and refuses the ranking when the batches name different editions
+(by `sha256`) or an answer misses a row. A failed or repeated ranking first
+clears the earlier scores and order, and a replaced or cleared file discards
+a pending answer. The edition is checked
+against its recorded SHA-256 on every read; only the parse is cached.
+
+`GET /api/knowledge?view=news` accepts only that literal query under the same
+read controls. The local snapshot includes the knowledge action token, source
+edition, check state and up to 100 saved headlines with review status.
+It starts no external work. The protected `POST /api/knowledge` also accepts
+`news-check` alone, `news-schedule` with integer `hours` of 0, 6 or 24,
+and `news-seen` or `news-match` with the current nonempty `generation`.
+Only the check and its opt-in schedule use the fixed public worker.
+[News source decisions and data limits](news-tracking.md) cover all four actions.
+
 In the HUD, open **Setup → Local AI → Knowledge and automatic review** for this
 public-reference search. Each response and failure is bound to the submitted
 query and a monotonic search revision; editing the field invalidates the old
@@ -18,6 +51,39 @@ permissions. Disabled learning is labeled **Local learning paused**; saved
 baseline hours, saved reviews and an already-running explanation retain their
 separate meanings. The bundled IANA registration lookup remains under
 **Evidence → Reference Library** with its own three `/api/reference/*` routes.
+
+`GET /api/intelligence?view=stories` accepts exactly this query under the
+same read controls. It shares the one-at-a-time retained read lock (409
+when busy). The local snapshot has a 384 KiB ceiling. Its 168 UTC hour
+slots end at the current partial hour. Up to 32 recent flow segments and
+eight packet segments contribute up to 512 flow and 128 flagged DNS candidates before
+filtering. Only original, receipt-qualified packet findings supply names.
+Compaction, retention, skipped rows or sensor downtime can leave gaps.
+Up to 128 explicit Zeek session candidates from eight sensor log segments
+supply a separate TCP/UDP connection card. Only the pinned unqualified
+producer projection is accepted. Session rows never contribute to primary
+flow totals, cadence, learning, inventory joins or weekly report counts.
+
+**INTEL → Stories** replays that snapshot locally by observation time.
+Each connection contributes its latest returned update. Timing uses
+distinct first-seen times from those rows. Replay cannot reconstruct an
+earlier version of a connection or an earlier reference edition. Missing
+hours stay unknown. The heatmap follows one source group, selected by
+eligible hours across the full snapshot. Saved port and share comparisons
+require at least 24 eligible hours. Inventory additions use a previous
+snapshot. For the chosen group, a destination or current offline country
+label can also appear as a lead after 24 eligible hours whose saved counts
+match retained flow counts. These descriptive leads are never saved as
+reviews. ASN, TLS fingerprint and DNS novelty remain unavailable.
+A full-window view emits counts of TCP/UDP flows, name rows, saved changes
+and gap messages with its time bounds for five minutes at most. These
+counts contain no evidence identifiers. Replay or a failed read clears them.
+
+Source names pasted in the comparison stay in tab memory. Service labels
+and names are exact matches against structured notice rows. The view
+excludes partial publication days and follows atlas selections. News
+metadata is optional. No articles, reference updates, inference, capture,
+finding writes or actions are requested by this read.
 
 `GET /api/intelligence/context?device=<IP>` uses the same read controls and
 accepts exactly one unscoped IPv4/IPv6 address, with no other query fields.
@@ -67,6 +133,73 @@ presentation; [dashboard_integrations.py](../megalodon/dashboard_integrations.py
 owns the Integration Map markup, styles, and behavior. The public dashboard
 module continues to export `INDEX_HTML`, `DASHBOARD_CSS`, and `DASHBOARD_JS` for
 existing consumers and tests. No static CDN or additional server is introduced.
+
+### Local metadata in Evidence
+
+The **Read index** button uses `GET /api/intelligence?view=metadata`
+under the same local read checks. Only an optional `cursor` from that
+snapshot is accepted. The page includes at most 25 entities, their latest
+hour in UTC, a source reference, the first accepted rule or reference fact,
+the candidate window and gaps. Cursors expire on replacement. The HUD
+cannot submit SQL, open another database, build an index, change reviews
+or request a model. An unreadable or expired snapshot returns 422.
+
+From an ordinary Linux account, build the separate snapshot explicitly.
+
+```sh
+megalodon intel index
+megalodon intel query
+megalodon intel export
+```
+
+Query and export print sensitive JSON pages to standard output. Export
+allows 100 entities per page. Pass `--cursor` with the returned
+`next_cursor` until it is null. Keep any saved copies private.
+Index accepts an optional `--packages PATH` pointing to a 0600 JSON file
+in a private directory, up to 1 MiB and 4,096 unique lowercase package
+names, for example `[{"name":"example","version":"1.2"}]`. This is an
+owner-supplied inventory. The index never assumes that a package count
+identifies software. An optional `--locations PATH` uses the existing
+private offline DB-IP City Lite reader for approximate country context.
+
+The snapshot at `~/.local/share/megalodon/intel/metadata.db` uses a private
+directory, mode 0600, SQLite schema version 1, WAL and a 16 MiB main-file
+limit. Sidecars use additional space. The read window expires 24 hours
+after indexing. The next successful rebuild replaces derived rows in one
+transaction. Expiry does not erase files, backups or exports. The snapshot
+has its own budget and may outlive a rotating source record.
+
+* The candidate period spans the preceding seven days. At most 64 recent
+  closed managed segments contribute, with limits of 256 rows each and
+  2,048 total before filtering. Current, legacy and compacted segments
+  do not contribute. A missing record or hour is unknown. The stored
+  per-source counts describe observed hours only. They do not satisfy
+  the separate 24-hour learning rule by themselves.
+* A source reference identifies a segment and record, inventory position
+  or headline identifier. Packet metadata uses the existing receipt filter.
+  Domain and TLS values come only from selected retained detection fields.
+  Raw DNS names, ClientHello data, arbitrary user agents and packet bytes
+  are excluded. Some entity types are reserved with no eligible producer.
+  Zeek remains unqualified (#445). Session connections and known services
+  use separate source counts and relationship weights. They can overlap
+  primary flows. Repeated connection IDs within one session count once.
+* Local reference facts include PSL grouping, IANA registrations and the
+  project's ATT&CK and D3FEND rule mappings. If a compatible local news
+  snapshot exists, the index admits headline identifiers and checks the
+  active KEV edition and kept EPSS scores without downloading. Only exact
+  package-name matches become leads. Co-occurrence, a registration, a
+  population score or a match cannot establish exposure.
+* Model enrichment is waiting for owner binding. Model fields are reserved
+  for proposed rows with provenance. No model submission or review path is
+  active. Rebuild refuses to overwrite owner or model rows.
+
+`megalodon intel backup DEST --manifest FILE --operation-id ID` uses a
+distinct metadata manifest and receipt. To verify an inactive restore, use
+`megalodon intel restore SOURCE DEST --manifest FILE --artifact-sha256 DIGEST
+--operation-id ID` with the backup receipt digest. Use fresh private paths
+outside the active index directory. The existing audit recovery profile
+does not accept these artifacts.
+
 
 ## Authority and transport
 
@@ -136,7 +269,7 @@ explicitly enabled HUD `/api/install`, fixed local HUD `/api/support-apps` and
 `/api/support-start`, fixed local `/api/support-config`, bounded read-only `/api/offline-locations`,
 and inert `/api/automation-preview` routes. The latter two do not execute host
 actions; their fixed request headers, schemas and size limits remain required.
-Storage, network discovery, defense and report actions are also supported as listed below.
+Storage, network discovery, defense, report and guardian actions are also supported as listed below.
 Other POST requests return 405 and `Allow: GET`. HEAD and other unsupported
 methods remain unsupported; they, malformed request lines (including header-less
 HTTP/0.9 requests, answered as HTTP/1.0) or oversized headers, receive the fixed JSON body `{"error":"request refused"}` (no body for
@@ -148,6 +281,15 @@ production service.
 
 ## Route inventory
 
+The [private Mac sample launcher](source-evaluation-setup.md#read-the-mac-sample-dashboard)
+selects a dedicated document and assets at the existing signed-in routes.
+Only this launcher supplies the run start boundary. The sample page reads
+one completed sample receipt and the summary on the server. A second run,
+a stale receipt or mismatched counts leave the totals unavailable. The
+page requests Mac readiness only on an explicit click. Authenticated POST
+requests other than sign-in receive 403 in this mode. Direct `dashboard`
+launches retain the standard view and route behavior.
+
 | GET route | Query | Successful meaning |
 | --- | --- | --- |
 | `/` | No application query contract | Same-origin dashboard document |
@@ -155,6 +297,7 @@ production service.
 | `/assets/sign-in.css`, `/assets/sign-in.js` | None | Opt-in same-origin sign-in presentation |
 | `/assets/dashboard.css` | No application query contract | Composed local stylesheet |
 | `/assets/dashboard.js` | No application query contract | Composed local script, one final bootstrap |
+| `/assets/black-marble-2016.jpg` | None | Digest-checked local globe background on first draw |
 | `/api/config` | None | Read-only flag, refresh interval, event limit, offline-selection availability |
 | `/api/setup` | None | Startup source state plus optional executable-presence and process-name snapshots |
 | `/api/local-checks` | None; requires `X-Megalodon-Check: 1` | Explicit HUD-only read of runtime versions, selected-store readability, executable presence and process names |
@@ -177,9 +320,11 @@ production service.
 | `/api/ai/token` | None; requires `X-Megalodon-Check: 1`, non-root Linux HUD with Setup | This launch's AI operator token for the HUD's own Local AI control panel; refused (403) without the Setup workspace |
 | `/api/heartbeat` | None; requires `X-Megalodon-Check: 1`, HUD mode | Cached per-tool installed/running/uptime light; see [tool heartbeat](tool-heartbeat.md) |
 | `/api/host-telemetry` | None; requires `X-Megalodon-Check: 1`, HUD mode | Automatic two-second CPU, RAM, per-interface rates and socket observations; see [live PC telemetry](live-pc-telemetry.md). Bounded in-memory history; no captures or writes. |
+| `/api/host-checks` | None; requires `X-Megalodon-Check: 1`, HUD mode | `megalodon-host-checks-v1`: the latest kept result of each scheduled host check (beacon rhythms, web server crashes, persistence, logins, clock, TPM and the rest), projected from `megalodon report` with at most 3 findings per check. Findings and each check's last run carry `clock_quality` (`stepped`, `unsynchronized`, `unknown`, `synchronized`, or null without a clock log), and the top-level `clock_quality` counts kept findings by label. Built by one background thread at most every 2 minutes. Read-only; commands are text. |
+| `/api/guardian` | None; requires `X-Megalodon-Check: 1`, non-root Linux HUD | `megalodon-guardian-board-v1`: at most 16 [guardian requests](guardian.md#approve-on-screen) waiting for the owner, each with its exact target, finding, time left and approval code, the last 8 answered or expired, and a separate same-origin action nonce. Reading changes nothing. |
 | `/api/install` | None; requires `X-Megalodon-Check: 1`, HUD mode | Fixed install-recipe catalog and the current job status |
 | `/api/install/token` | None; exactly one `X-Megalodon-Check: 1`, non-root local HUD with Setup; Origin absent or exact bound-host origin | `megalodon-tool-session-v1` with enabled state and this launch's action nonce, or `token: null` when management is disabled; no process starts |
-| `/api/support-apps` | None; requires `X-Megalodon-Check: 1`, HUD mode | Availability of the fixed Linux desktop-app list in the current session |
+| `/api/support-apps` | None; requires `X-Megalodon-Check: 1`, HUD mode | Availability of the fixed Linux desktop-app list and the `desktop_update` and `ubuntu_update` terminal actions |
 | `/api/support-start` | None; requires `X-Megalodon-Check: 1`, non-root Linux HUD | Fixed support-start job, command and separate same-origin action nonce; GET never starts a process |
 | `/api/support-config` | None; requires `X-Megalodon-Check: 1`, non-root Linux HUD | Fixed tool settings, interface choices, setup/capture state, the cached read-only hardening review, the cached bounded persistence summary, the passive local gateway review, this account's programs holding network sockets, read-only recovery readiness from the same saved host-security snapshot, separately pinned external backup-evidence summary, packaged Wireshark presence and separate configuration nonce; see [support configuration](support-configuration.md) for its explicit POST actions |
 | `/api/support-workflows` | None; requires `X-Megalodon-Check: 1`, non-root Linux HUD | Passive, bounded status and aggregate metrics for twelve background tools; never starts services, scans or model inference. See [background tools](background-tools.md). |
@@ -248,16 +393,33 @@ registries in `megalodon/tool_installer.py`; privileged steps go through the OS
 
 `POST /api/support-apps` uses the same non-root HUD opt-in and per-launch token,
 exact same-site `Origin`, `Content-Type: application/json`, and bounded strict
-JSON checks, plus `X-Megalodon-Support-App: 1`. It accepts exactly one fixed app
-id (`wireshark`, `zenmap` or `clamtk`); the body cannot provide a path or
-arguments. The server starts the selected GUI as the current user in a detached
-session. It does not start a
-scan, capture, sensor or service, and reports only that the launch was requested,
-not that a window appeared.
+JSON checks, plus `X-Megalodon-Support-App: 1`. The body accepts one `app` ID.
+The three GUI choices are `wireshark`, `zenmap` and `clamtk`. On a managed
+Ubuntu desktop, `desktop_update` opens the installed manager’s `maintenance update`
+prompt and `ubuntu_update` opens its separate `maintenance ubuntu` assistant.
+Both use fixed GNOME Terminal arguments and share a launch cooldown. The browser
+cannot supply a path, arguments, revision, password or confirmation.
+The server starts the selected GUI as the current user in a detached session.
+A launch request starts no scan, capture, sensor or service. The response
+`launch_requested` with `window_verified: false` confirms only the request.
 
 Data routes with no query contract reject nonempty queries. UI/static asset URLs
 are not parameterized application APIs. A bare empty query is equivalent to no
 parameters. Never encode an action or secret in a query string.
+
+Where root keeps the requests and has
+[opened its screen](guardian.md#answer-roots-requests-on-screen) to this account,
+both guardian routes pass the question to root over a local socket, the board has
+`"passphrase": true`, and approving also needs a `passphrase` field of 8 to 64
+printable ASCII characters. It is never stored or logged by the HUD.
+
+`POST /api/guardian` accepts exactly `{"action":"approve","request":ID,"code":CODE}`,
+`{"action":"deny","request":ID}` or `{"action":"disable"}`, at most 512 bytes, with
+exact same-origin headers and `X-Megalodon-Guardian-Token`. It runs the same
+checks as the terminal commands and returns the board as it then is, with
+`accepted` and a one-line `said`; a refused answer is 409. It does not take the
+POST maintenance lock, so turning requests off never waits. Nothing here can
+turn requests on, name a target or carry an action out.
 
 `POST /api/support-start` accepts only `{"action":"start"}` with exact same-origin
 `Origin`, a single `X-Megalodon-Support-Token` from its GET, JSON content type and
@@ -807,6 +969,24 @@ first 8 KiB can be retained for fixed-message classification. It is never shown
 in the browser or included in the snapshot. Decoder EOF ends intake even if the
 helper's diagnostic descriptor is still open. Process cleanup and finite packet,
 time, metadata and storage bounds remain in force.
+
+### Explicit Zeek session
+
+The existing protected `/api/support-config` GET adds `zeek_session`.
+Readiness reports prerequisites only. GET never launches a helper. POST with
+the existing origin, token and non-root requirements accepts two closed actions.
+
+* `zeek_start` takes an existing local `interface`, integer `seconds` (60, 300
+  or 900) and integer `packets` (1 through 50,000).
+* `zeek_stop` takes the exact current 32-character lowercase hex `session`
+  and can signal cancellation while another maintenance action holds the lock.
+
+Both return 202 with the schema and session projection on acceptance.
+Poll until terminal state. The [closed line schema](../contracts/zeek-session/v1/metadata.schema.json)
+covers the fixed decoder projection. Unknown fields, invalid data, broken
+framing and output beyond 2,048 bytes per line, 50,000 rows or 16 MiB per
+session invalidate the stream before storage. This is separate from native
+producer qualification. See [Zeek controls](support-configuration.md#capture-with-zeek).
 
 ### Startup settings
 

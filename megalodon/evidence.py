@@ -551,7 +551,11 @@ def _seal(base):
 
 
 def verify(bundle, *, expected=None):
-    """Re-check every file of a bundle against its manifest (and the manifest against `expected`)."""
+    """Re-check every file of a bundle against its manifest (and the manifest against `expected`).
+
+    `intact` covers internal consistency. `origin` is `matched` or `differs` when `expected` was given and
+    `absent` when it was not: a consistent bundle alone does not show it is the one that was collected.
+    """
     base = Path(bundle).expanduser()
     manifest_path = base / 'manifest.json'
     try:
@@ -564,7 +568,12 @@ def verify(bundle, *, expected=None):
     if not isinstance(manifest, dict) or manifest.get('schema') != SCHEMA:
         raise EvidenceError('not a MEGALODON evidence bundle')
     problems = []
-    if expected and expected.lower() != digest:
+    # Matching files prove only that the bundle agrees with its own manifest: whoever can rewrite the folder
+    # can write a fresh manifest. Only the digest kept off the machine says these are the collected bytes,
+    # so without one the origin is `absent`, never `matched`.
+    kept = expected.strip().lower() if isinstance(expected, str) else ''
+    origin = 'absent' if not kept else 'matched' if kept == digest else 'differs'
+    if origin == 'differs':
         problems.append(dict(file='manifest.json', problem='differs from the expected digest'))
     files = manifest.get('files')
     listed = {item['file']: item for item in files if type(item) is dict and type(item.get('file')) is str
@@ -584,4 +593,5 @@ def verify(bundle, *, expected=None):
         elif _file_digest(base / name) != listed[name]['sha256']:
             problems.append(dict(file=name, problem='changed'))
     return dict(schema=SCHEMA, action='verify', bundle=str(base), manifest_sha256=digest,
-                collected_at=manifest.get('collected_at'), files=len(listed), intact=not problems, problems=problems)
+                collected_at=manifest.get('collected_at'), files=len(listed), intact=not problems, problems=problems,
+                origin=origin)

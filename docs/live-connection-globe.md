@@ -88,6 +88,26 @@ Sensor flow-summary baselines are also bounded at 512; the least recently
 updated baseline is dropped first, so a long-lived flow that keeps reporting
 retains its baseline and its later deltas still reach the timeline.
 
+## Service hints in the connection table
+
+The optional `service_hint` field in a live connection row is a fixed display
+label. The [HUD breakdown](horizon.md#read-a-service-hint) uses the same rows.
+Only an outbound TLS server name on a connection with exactly one local end
+can supply a hint. The existing `[threat_detection]` setting `tls_fingerprints`
+defaults to false. Review the [capture and privacy implications](threat-detection.md#tls-client-fingerprints-opt-in)
+before opting in. Neither opening the HUD nor switching views changes capture.
+
+Matching uses whole domains and their subdomains. For example, `api.github.com`
+can yield **GitHub**. A shared hosting suffix such as `github.io`, an address,
+a port or a DNS query cannot supply the label. ChatGPT and Claude have separate
+labels from the OpenAI and Anthropic API domains. Unknown or conflicting names
+suppress the hint for that tuple. An observed TCP SYN without ACK clears the previous hint.
+Sensor flow summaries have no such field.
+
+The live cache keeps the label without the raw server name. No extra lookup,
+database write or model request is involved. A label is a hint about a requested
+name and says nothing about who operated the endpoint or whether it is safe.
+
 ## Camera and workspace
 
 Choose **Globe** for approximate locations or **Links** for the same groups

@@ -13,6 +13,7 @@ import pytest
 from megalodon.dashboard_assets import INDEX_HTML, DASHBOARD_JS, DASHBOARD_CSS
 from megalodon.dashboard_heartbeat import HEARTBEAT_JS
 from megalodon.dashboard_settings import SETTINGS_CSS
+from megalodon.dashboard_integrations import INTEGRATIONS_JS
 
 
 class Elements(HTMLParser):
@@ -35,6 +36,7 @@ class Elements(HTMLParser):
 
 def before_settings():
     source = Path('megalodon/dashboard_assets.py').read_text()
+    source = source.replace('INDEX_HTML = compose_workspaces(INDEX_HTML)', '')
     namespace = {'__package__': 'megalodon'}
     original='INDEX_HTML = compose_findings(compose_settings(INDEX_HTML))'
     assert original in source
@@ -48,23 +50,45 @@ def test_readiness_starts_with_the_platform_check(monkeypatch):
     original = before_settings()
     monkeypatch.setattr(dashboard_settings, 'sys', SimpleNamespace(platform='linux'))
     linux = dashboard_settings.compose_settings(original)
+    assert '<h3 id="setup-check-title">System Health Center</h3>' in linux
+    assert '<div id="setup-check-breakdown" role="group" aria-labelledby="setup-check-breakdown-title" hidden>' in linux
     assert linux.index('id="setup-check"') < linux.index('id="settings-apps-summary"') < linux.index('Software maintenance')
     assert 'href="#setup-category-apps"><span>Optional apps' in linux
+    assert linux.count('href="#process-network-title"') == linux.count('id="process-network-title"') == 1
+    assert linux.count('id="ubuntu-update-open"') == linux.count('id="desktop-update-open"') == 1
+    assert linux.index('id="desktop-update-open"') < linux.index('id="ubuntu-update-open"')
+    assert '"$HOME/.local/bin/megalodon-manage" maintenance update' in linux
     monkeypatch.setattr(dashboard_settings, 'sys', SimpleNamespace(platform='darwin'))
     mac = dashboard_settings.compose_settings(original)
+    assert 'href="#process-network-title"' not in mac
+    assert 'ubuntu-update-open' not in mac and 'desktop-update-open' not in mac
     overview = mac.split('id="setup-category-overview"', 1)[1].split('id="setup-category-traffic"', 1)[0]
     visible, hidden = overview.split('<div hidden>', 1)
+    assert 'System Health Center' in visible and 'Check Mac software' in visible
     assert 'href="#macos-software-title"' in visible and 'id="macos-software-title"' in mac
     assert 'id="settings-apps-summary"' in hidden and 'id="setup-check"' in hidden
+
+    monkeypatch.setattr(dashboard_settings, 'sys', SimpleNamespace(platform='win32'))
+    windows = dashboard_settings.compose_settings(original)
+    assert 'href="#process-network-title"' not in windows
+    visible = windows.split('id="setup-category-overview"', 1)[1].split('<div hidden>', 1)[0]
+    assert 'System Health Center' in visible and 'Installation status is unknown' in visible
+    assert 'id="setup-check"' not in visible and 'href="#windows-software-title"' in visible
 
 
 def test_composition_retains_every_existing_control_without_runtime_reparenting():
     before, after = Elements(before_settings()), Elements(INDEX_HTML)
     expected = before.controls | {'router-guide-profile', 'switch-guide-profile', 'router-guide-mode'}
+    if sys.platform == 'linux':
+        expected.update({'desktop-update-open', 'ubuntu-update-open'})
+        assert '<summary>Ubuntu maintenance</summary>' not in INDEX_HTML
+        assert INDEX_HTML.index('id="desktop-update-open"') < INDEX_HTML.index('id="ubuntu-update-open"')
     if sys.platform == 'darwin':
         from megalodon.dashboard_macos import BREW_COMMANDS, GUIDANCE
 
         expected.update({'macos-check', 'macos-search', 'macos-task', 'macos-reset'})
+        expected.add('macos-group-copy')
+        expected.update('macos-pick-' + key for key in BREW_COMMANDS)
         expected.update('macos-copy-' + key for key in BREW_COMMANDS)
         expected.update('macos-recheck-' + key for key in GUIDANCE)
     assert after.controls == expected
@@ -79,8 +103,12 @@ def test_local_install_session_recovers_without_terminal_paste_or_ambiguous_repl
     node = shutil.which('node')
     if node is None:
         pytest.skip('Node unavailable')
+    start = INTEGRATIONS_JS.index('const supportAppNames')
+    end = INTEGRATIONS_JS.index('const integrationStatuses')
+    scripts = {'code': HEARTBEAT_JS, 'support': INTEGRATIONS_JS[start:end]}
+    assert 'href="#support-app-launch-title"' in INDEX_HTML
     result = subprocess.run([node, str(Path(__file__).with_name('heartbeat_session.cjs'))],
-                            input=json.dumps({'code': HEARTBEAT_JS}), capture_output=True,
+                            input=json.dumps(scripts), capture_output=True,
                             text=True, timeout=10, check=False)
     assert result.returncode == 0, result.stderr
 

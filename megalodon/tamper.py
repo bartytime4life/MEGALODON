@@ -198,7 +198,7 @@ def _configs(folder):
 
 
 def _units(unit_dir, system=False):
-    from .schedule import MARKER, PREFIX
+    from .schedule import MARKER, PREFIX, SCREEN_MARKER
     units = {}
     try:
         names = sorted(os.listdir(unit_dir))
@@ -212,7 +212,7 @@ def _units(unit_dir, system=False):
             text = Path(path).read_text(encoding='utf-8', errors='replace')
         except OSError:
             continue
-        if MARKER in text:
+        if MARKER in text or SCREEN_MARKER in text:
             units[name] = hashlib.sha256(text.encode()).hexdigest()
     # systemd runs a unit from the first folder of its search path that holds a file of its name, then applies every
     # `.conf` in its drop-in folders, wherever they are: a copy of the unit in an earlier folder, or a drop-in that

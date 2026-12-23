@@ -13,9 +13,9 @@ reports:
   and the same switches set for every source in the configuration;
 * signing keys added, and keys moved to where apt trusts them for every source;
 * sources added, and sources pointed at a different server or key;
-* package manager hooks (apt's Pre-Invoke and Post-Invoke commands, dnf's
-  post-transaction actions) added, and hooks that run from a temporary folder or
-  fetch from the network;
+* package manager hooks (apt's Pre-Invoke and Post-Invoke commands, dpkg's own
+  pre-invoke, post-invoke and status-logger, dnf's post-transaction actions)
+  added, and hooks that run from a temporary folder or fetch from the network;
 * source lists, keyrings and their folders that an ordinary account can change.
 
 Read-only: files are only read. Keys are read from the keyring files directly,
@@ -57,7 +57,7 @@ RPM_KEY_FOLDERS = ('etc/pki/rpm-gpg',)
 # Who can change these decides what gets installed.
 GUARDED = ('etc/apt', 'etc/apt/sources.list.d', 'etc/apt/apt.conf.d', 'etc/apt/preferences.d', 'etc/apt/trusted.gpg.d',
            'etc/apt/keyrings', 'usr/share/keyrings', 'etc/yum.repos.d', 'etc/yum/repos.d', 'etc/distro.repos.d',
-           'etc/dnf', 'etc/dnf/plugins', 'etc/pki/rpm-gpg')
+           'etc/dnf', 'etc/dnf/plugins', 'etc/pki/rpm-gpg', 'etc/dpkg', 'etc/dpkg/dpkg.cfg.d')
 # The folders dnf reads sources from when `[main]` sets no `reposdir` (libdnf's default; yum's is the first two).
 DNF_REPO_FOLDERS = ('/etc/yum.repos.d', '/etc/yum/repos.d', '/etc/distro.repos.d')
 
@@ -100,6 +100,14 @@ APT_HOOKS = ('dpkg::pre-invoke', 'dpkg::post-invoke', 'dpkg::post-invoke-success
 # Where apt reads its sources and keys from; set anywhere, they move what apt trusts out of sight.
 APT_LOCATIONS = frozenset({'dir', 'dir::etc', 'dir::etc::trusted', 'dir::etc::trustedparts', 'dir::etc::sourcelist',
                            'dir::etc::sourceparts', 'dir::etc::main', 'dir::etc::parts'})
+# dpkg's own settings, in the order dpkg reads them: each file in the folder whose name is letters, digits, `_` and
+# `-` only, then dpkg.cfg, then root's own file. apt runs dpkg, so a command set here runs as root on every update.
+DPKG_CONFIG_FOLDER = 'etc/dpkg/dpkg.cfg.d'
+DPKG_CONFIG_FILES = ('etc/dpkg/dpkg.cfg', 'root/.dpkg.cfg')
+DPKG_CONFIG_NAME = re.compile(r'[A-Za-z0-9_-]+')
+DPKG_HOOKS = ('pre-invoke', 'post-invoke', 'status-logger')
+DPKG_OPTION = re.compile(r'[A-Za-z0-9-]*')
+DPKG_SPACE = ' \t\n\v\f\r'
 DNF_ACTION_FOLDERS = ('etc/dnf/plugins/post-transaction-actions.d', 'etc/dnf/libdnf5-plugins/actions.d')
 FETCHERS = re.compile(r'(?:^|[\s;&|(`/])(?:curl|wget|nc|ncat|socat|telnet)(?=[\s;&|)`]|$)|/dev/(?:tcp|udp)/')
 
@@ -433,10 +441,6 @@ def apt_locations(settings):
         value = settings.get(name, default) or default
         out[name] = os.path.normpath(value if value.startswith('/') else os.path.join(etc, value))
     return out
-
-
-def _true(value):
-    return str(value).strip().lower() in ('1', 'yes', 'true', 'on', 'enable')
 
 
 def _false(value):
@@ -946,6 +950,29 @@ def _guarded_writable(root, extra):
     return found
 
 
+def dpkg_hooks(text):
+    """(option, command) for each command a dpkg settings file has dpkg run, read as dpkg 1.22 reads the file.
+
+    A line is an option name, then one character that ends the name (`=`, a space or a tab), an optional `=`, and
+    the value with its white space and one pair of quotes taken off. Names are case-sensitive and take no leading
+    white space or dashes; dpkg stops with an error on a line it cannot read, so such a line runs nothing."""
+    found = []
+    for raw_line in text.split('\n'):
+        line = raw_line.split('\0', 1)[0].rstrip(DPKG_SPACE)
+        if not line or line.startswith('#'):
+            continue
+        name = DPKG_OPTION.match(line).group()
+        value = line[len(name) + 1:]
+        if value.startswith('='):
+            value = value[1:]
+        value = value.strip(DPKG_SPACE)
+        if len(value) >= 2 and value[0] in '"\'' and value[-1] == value[0]:
+            value = value[1:-1]
+        if name in DPKG_HOOKS and value.strip(DPKG_SPACE):
+            found.append((name, value))
+    return found
+
+
 def _hook_id(path, option, command):
     return f'{path}|{option}|{hashlib.sha256(command.encode()).hexdigest()[:16]}'
 
@@ -1139,6 +1166,15 @@ def snapshot(*, root='/', runner=None):
             for fingerprint in trusts:
                 if sid not in keys[fingerprint]['used_by']:
                     keys[fingerprint]['used_by'].append(sid)
+    # dpkg: the commands its own settings have it run.
+    dpkg_files = [path for path in _listing(root, DPKG_CONFIG_FOLDER, gaps)
+                  if DPKG_CONFIG_NAME.fullmatch(os.path.basename(path))] + ['/' + path for path in DPKG_CONFIG_FILES]
+    for path in dpkg_files:
+        if os.path.isdir(_under(root, path)):
+            continue
+        raw = _read(root, path, gaps)
+        for option, command in dpkg_hooks((raw or b'').decode('utf-8', 'replace')):
+            hooks[_hook_id(path, option, command)] = dict(file=path, option=option, command=command[:4096])
     for folder in DNF_ACTION_FOLDERS:
         for path in _listing(root, folder, gaps, ('.action', '.actions')):
             raw = _read(root, path, gaps)
@@ -1175,7 +1211,7 @@ def snapshot(*, root='/', runner=None):
     repo_files = [p for folder, paths in main['listed'].items() if folder.lstrip('/') not in GUARDED
                   for p in [folder, *paths]] + main['also_guarded']
     writable = _guarded_writable(root, signed_files + (sorted(where.values()) if has_apt else []) + ecosystem_files
-                                 + repo_files)
+                                 + repo_files + ['/' + path for path in DPKG_CONFIG_FILES])
     for entry in keys.values():
         entry['files'].sort()
         entry['used_by'].sort()

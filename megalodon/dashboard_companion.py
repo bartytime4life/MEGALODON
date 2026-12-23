@@ -6,13 +6,16 @@ if (typeof localHudLaunch !== 'undefined' && typeof document !== 'undefined') {
   const prefix = {nmap: 'inventory', clamav: 'clamav', osquery: 'osquery'};
   const display = {nmap: 'Nmap', clamav: 'ClamAV', osquery: 'osquery'};
   const seen = {};
+  const CHECKING = 'Checking local collection…';
+  // A warning must not keep the initial "Checking" wording; a rendered result keeps its own text.
+  const settle = (state, text) => { if (state && state.textContent === CHECKING) state.textContent = text; };
   let inFlight = false;
-  const workspace=document.getElementById('workspace-live'),history=document.getElementById('operations-history');
+  const workspace=document.getElementById('workspace-analysis'),history=document.getElementById('operations-history');
   const visible=()=>!document.hidden&&!(workspace&&workspace.hidden)&&!(history&&history.open===false);
   for (const id of ids) {
     const state = document.getElementById(prefix[id] + '-status');
     if (state) {
-      state.textContent = 'Checking local collection…';
+      state.textContent = CHECKING;
       state.setAttribute('data-state', 'checking');
     }
   }
@@ -49,6 +52,7 @@ if (typeof localHudLaunch !== 'undefined' && typeof document !== 'undefined') {
               seen[id] = key;
             } catch (_) {
               label.textContent = 'Collector · aggregate rejected; previous result, if any, remains saved.';
+              settle(state, 'Saved aggregate rejected.');
               if (state) state.setAttribute('data-state', 'warning');
               continue;
             }
@@ -68,6 +72,7 @@ if (typeof localHudLaunch !== 'undefined' && typeof document !== 'undefined') {
         const label = document.getElementById(prefix[id] + '-automation');
         const state = document.getElementById(prefix[id] + '-status');
         if (label) label.textContent = 'Collector · local feed unavailable; any prior result remains saved.';
+        settle(state, 'Local collection status unavailable.');
         if (state) state.setAttribute('data-state', 'warning');
       }
     } finally {

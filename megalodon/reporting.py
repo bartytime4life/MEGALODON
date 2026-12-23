@@ -26,7 +26,8 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from .evidence_storage import epoch, utc
-from .report_lenses import LENS_CSS, overview
+from .report_lenses import LENS_CSS, PRIORITY_LABELS, overview
+from .report_history import HISTORY_CSS, ReportHistory, briefing
 from .flow_ingestion import producer_scope
 from .local_install import _atomic_write, _regular_owned_file
 
@@ -45,7 +46,40 @@ REPORT_CSS = """
 :root{color-scheme:dark;--ink:#e6f2f5;--muted:#aec5ce;--line:#31505e;--cyan:#81e5de;--gold:#f0c575}
 *{box-sizing:border-box}body{margin:0;background:#0a1922;color:var(--ink);font:15px/1.6 system-ui,sans-serif}
 main{max-width:1440px;margin:auto;padding:30px}h1{font-size:clamp(28px,4vw,42px);line-height:1.12;margin:12px 0}h2{font-size:21px;margin:28px 0 10px}h3{font-size:16px;margin:18px 0 8px}p{max-width:90ch}.eyebrow{color:var(--cyan);letter-spacing:.14em;font-size:12px;font-weight:700}.muted,small{color:var(--muted)}.hero{border-top:3px solid var(--cyan);border-bottom:1px solid var(--line);padding:18px 0}.stats{display:flex;gap:30px;flex-wrap:wrap;padding:15px 0}.stat strong{display:block;font-size:27px;color:var(--cyan)}.notice{border-left:3px solid var(--gold);padding:10px 16px;background:#142b35}.chart{width:100%;height:auto;display:block;margin:12px 0;background:#102832;border-bottom:1px solid var(--line)}.chart-scroll{overflow-x:auto}.chart-scroll:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}.chart-scroll .chart{min-width:640px}.chart-scroll .topology-chart{min-width:960px}.chart-hint{font-size:12px}.chart text{fill:var(--muted);font:12px system-ui}.category-chart{height:auto}.topology-chart{height:auto;min-height:240px}.bar{fill:#65cec7}.line{fill:none;stroke:var(--cyan);stroke-width:2}.send{stroke:var(--gold)}.chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}section{min-width:0}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}th{color:var(--cyan);font-weight:650}summary{cursor:pointer;padding:10px 0;font-weight:650}details{border-top:1px solid var(--line);margin-top:14px}a{color:var(--cyan)}li{margin:5px 0}.mono{font-family:ui-monospace,monospace;font-size:12px}footer{margin-top:32px;padding-top:16px;border-top:1px solid var(--line)}@media(max-width:1380px){.chart-grid{grid-template-columns:1fr}}@media(max-width:680px){main{padding:18px}.chart-grid{grid-template-columns:1fr}.stats{gap:18px}.chart,.category-chart,.topology-chart{height:auto}table{min-width:480px}}@media print{:root{color-scheme:light;--ink:#12252d;--muted:#425965;--line:#b9c9ce;--cyan:#006d68;--gold:#87601b}body{background:white;color:var(--ink);font-size:11px}main{padding:0;max-width:none}.hero{break-inside:avoid}h1{font-size:28px}h2,h3{break-after:avoid}.chart,.category-chart,.topology-chart{background:#edf7f7;height:auto;min-height:0;break-inside:avoid}.chart-scroll{overflow:visible}.chart-scroll .chart,.chart-scroll .topology-chart{min-width:0;height:auto}.chart-hint{display:none}.notice{background:#f4f5ed}details>*{display:block!important}details>summary{display:block}details::details-content{content-visibility:visible}.scroll{overflow:visible}table{font-size:10px;min-width:0}tr{break-inside:avoid}.chart-grid{display:block}.stat strong{font-size:22px}@page{margin:16mm}}
-""" + LENS_CSS
+
+.mix{--accent:var(--cyan);margin:12px 0;padding:16px 20px;border:1px solid var(--line);
+ border-radius:14px;background:#0e2430;font-variant-numeric:tabular-nums;container-type:inline-size}
+.mix.findings{--accent:#f0c575}.mix.connections{--accent:#a3caff}
+.mix.endpoints{--accent:#b6b7ff}.mix.outcomes{--accent:#e8b7ed}
+.mix figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;
+ align-items:baseline;font-size:13px;color:var(--muted);margin-bottom:8px}
+.mix figcaption strong{color:var(--ink);font-size:17px;overflow-wrap:anywhere}
+.mix dl{margin:0}.mix dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);
+ align-items:center;gap:5px 18px;padding:10px 0;border-top:1px solid var(--line);
+ line-height:1.35;font-size:14px;break-inside:avoid}
+.mix dt,.mix dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.mix dt{font-weight:550;unicode-bidi:isolate}
+.mix dd{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 7em 4.5em;
+ gap:6px 10px;text-align:right}
+.mix dd strong{color:var(--accent)}
+.mix dd span{overflow-wrap:anywhere}
+.mix svg{display:block;width:100%;height:9px;border-radius:4px;background:#243e4c;fill:var(--accent)}
+.mix small{display:block;border-top:1px solid var(--line);padding-top:9px;line-height:1.4}
+@container (max-width:600px){
+ .mix dl>div{display:block}.mix dd{margin-top:5px}
+}
+@container (max-width:300px){
+ .mix dd{grid-template-columns:minmax(0,1fr) auto}
+ .mix dd span{text-align:left}.mix svg{grid-column:1/-1;grid-row:2}
+}
+@media(max-width:680px){.mix{padding:12px}}
+@media print{
+ .mix{background:white;padding:6px 10px;break-inside:avoid}
+ .mix dl>div{font-size:11px;padding:4px 0}.mix figcaption strong{font-size:13px}
+ .mix dd strong{color:var(--ink)}.mix svg{fill:var(--cyan);height:6px}
+}
+@media(forced-colors:active){.mix svg{fill:CanvasText}}
+""" + LENS_CSS + HISTORY_CSS
 
 
 def local_zone():
@@ -267,6 +301,7 @@ class ReportService(RetainedEvidenceReader):
         begin = self.monotonic()
         flows = {}
         resource_bins = {}
+        history = ReportHistory()
         response_ids = set()
         response_total = 0
         response_overflow = False
@@ -308,11 +343,13 @@ class ReportService(RetainedEvidenceReader):
                         last = stamp if last is None else max(last, stamp)
                         matched += 1
                         data, source, category = row['data'], row['source'], row['category']
+                        bucket = min(47, int((stamp - start) / (end - start) * 48))
+                        history.observe(bucket, category, source, data)
                         grouping_overflow |= _counter(result['source_counts'], source)
                         if category == 'packets':
                             result['summary']['packet_records'] += 1
                             result['summary']['packet_bytes'] += int(_number(data.get('byte_count')) or 0)
-                            result['timeline'][min(47, int((stamp-start)/(end-start)*48))] += 1
+                            result['timeline'][bucket] += 1
                             grouping_overflow |= _counter(result['packet_protocols'], data.get('protocol', 'Unknown'))
                             for key in ('src_ip', 'dst_ip'):
                                 grouping_overflow |= _counter(result['endpoints'], data.get(key, 'Unknown'))
@@ -387,7 +424,6 @@ class ReportService(RetainedEvidenceReader):
                                 finding_overflow = True
                         elif category == 'resources':
                             result['summary']['resource_samples'] += 1
-                            bucket = min(47, int((stamp-start)/(end-start)*48))
                             resource_bins.setdefault(bucket, []).append(data)
                             # Keep at most one minute's sample array per bin; fold
                             # into weighted means to bound memory, preserving
@@ -515,6 +551,12 @@ class ReportService(RetainedEvidenceReader):
                                   response_details_truncated=response_overflow, grouping_limited=grouping_overflow,
                                   flow_totals_truncated=flow_overflow, compacted_packet_records=compacted_records,
                                   compacted_segments=len(compacted_segments))
+        # A bounded copy of existing accounting points, never a fresh sample per bin.
+        with self.evidence.lock:
+            points = self.evidence._catalog.get('growth_samples', [])
+            samples = points[-1441:] if isinstance(points, list) else []
+        result['report_history'] = history.finish(samples, start, end, first)
+        result['report_history']['daily'] = end - start == 86400
         status = self.evidence.snapshot()
         result['storage'] = {k: status.get(k) for k in ('policy', 'used_bytes', 'oldest_at', 'newest_at', 'estimated_days', 'warnings')}
         intelligence=getattr(self,'intelligence',None)
@@ -532,6 +574,9 @@ class ReportService(RetainedEvidenceReader):
             # before aggregation so output cannot bypass evidence capacity.
             with self.evidence.working_reservation(MAX_BODY):
                 result = self._aggregate(identifier, start, end)
+                # Local daily schedule boundaries can be 23 or 25 hours apart.
+                if scheduled:
+                    result['report_history']['daily'] = scheduled['slot'].startswith('daily:')
                 self._check()
                 raw = json.dumps(result, separators=(',', ':'), sort_keys=True, allow_nan=False).encode()
                 if len(raw) > MAX_BODY:
@@ -778,17 +823,57 @@ def _table(headers, rows, empty='No records were available for this section.'):
     return '<div class="scroll"><table><thead><tr>'+''.join('<th scope="col">'+esc(h)+'</th>' for h in headers)+'</tr></thead><tbody>'+''.join('<tr>'+''.join('<td>'+esc(v)+'</td>' for v in row)+'</tr>' for row in rows)+'</tbody></table></div>'
 
 
-def _categories(values, title, unit='records'):
-    pairs=sorted(values.items(),key=lambda x:x[1],reverse=True)
-    if not pairs or not any(v>0 for _,v in pairs):
-        return '<p class="notice">No '+html.escape(unit)+' were returned for '+html.escape(title.lower())+'. Missing collection coverage remains unknown.</p>'
-    maximum=max(v for _,v in pairs);total=sum(v for _,v in pairs)
-    height=55+len(pairs[:12])*36
-    items=['<text x="215" y="18">'+html.escape(unit)+' · count and share of returned values</text>']
-    for i,(name,value) in enumerate(pairs[:12]):
-        y=43+i*36
-        items += [f'<text x="5" y="{y+5}">'+html.escape(_label(name,28))+'</text>',f'<rect class="bar" x="215" y="{y-11}" width="{max(1,value/maximum*285):.2f}" height="22"/>',f'<text x="510" y="{y+5}">'+html.escape(f'{value:,} ({value/total:.0%})')+'</text>']
-    return '<svg class="chart category-chart" viewBox="0 0 640 '+str(height)+'" role="img" aria-label="'+html.escape(title,quote=True)+'">'+''.join(items)+'</svg>'+('<p class="muted">Chart shows the 12 leading categories; the table contains the returned breakdown.</p>' if len(pairs)>12 else '')
+def _categories(values, title, unit='records', *, tone='packets'):
+    """Show the leading groups as shares of all returned counts in this series."""
+    pairs = sorted(values.items(), key=lambda pair: pair[1], reverse=True)
+    total = sum(values.values())
+    if not pairs:
+        return ('<p class="notice">No ' + html.escape(unit) + ' were returned for '
+                + html.escape(title.lower()) + '. Missing collection coverage remains unknown.</p>')
+    if not total:
+        return ('<p class="notice">All returned counts for ' + html.escape(title.lower())
+                + ' were zero. Percentage shares are unavailable.</p>')
+    rows = []
+    for name, count in pairs[:12]:
+        share = count / total
+        percent = f'{share:.1%}'
+        if count and percent == '0.0%':
+            percent = '&lt;0.1%'
+        elif count < total and percent == '100.0%':
+            percent = '&gt;99.9%'
+        rows.append(
+            '<div><dt dir="auto">' + html.escape(_label(name, 512) or 'Unspecified') + '</dt>'
+            '<dd><svg aria-hidden="true" focusable="false">'
+            f'<rect width="{100 * share:.8f}%" height="100%"/></svg>'
+            f'<span>{count:,}</span><strong>{percent}</strong></dd></div>'
+        )
+    remainder = ''
+    if len(pairs) > 12:
+        rest = sum(count for _, count in pairs[12:])
+        remainder = (f'<small>Showing 12 of {len(pairs):,} categories. '
+                     f'The remaining categories account for {rest:,} of the total. '
+                     'See the table for the full breakdown.</small>')
+    if total == 1:
+        unit = 'saved outcome or note' if tone == 'outcomes' else unit.removesuffix('s')
+    return (
+        f'<figure class="mix {html.escape(tone)}" aria-label="{html.escape(title)}">'
+        f'<figcaption><strong>{total:,} {html.escape(unit)}</strong>'
+        '<span>Share of this total</span></figcaption>'
+        '<dl>' + ''.join(rows) + '</dl>' + remainder + '</figure>'
+    )
+
+
+def _response_chart(value):
+    # The uncapped response total can include records without saved detail.
+    rows = value['responses']
+    if not rows:
+        return ''
+    counts = Counter(_label(row['state']) or 'Unspecified' for row in rows)
+    limited = (value['coverage'].get('response_details_truncated')
+               or value['summary'].get('response_count', len(rows)) != len(rows))
+    note = ('<p class="notice">Some response details are missing. Shares cover only the saved rows below.</p>'
+            if limited else '')
+    return note + _categories(counts, 'Recorded states', 'saved outcomes and notes', tone='outcomes')
 
 
 def _traffic_chart(values,start,end,zone):
@@ -859,8 +944,9 @@ def render_html(value):
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         '<title>MEGALODON network report</title><style>' + REPORT_CSS + '</style></head><body><main>',
         overview(value, interval, lambda stamp: _friendly(stamp, zone), _size_label),
+        briefing(value, interval, _size_label, epoch, PRIORITY_LABELS),
         '<section><h2>Findings by source and severity</h2>',
-        _categories(severities, 'Findings by source and severity', 'findings'),
+        _categories(severities, 'Findings by source and severity', 'findings', tone='findings'),
         '<details><summary>Source and severity counts</summary>',
         _table(['Source / recorded severity', 'Findings'], severities.items(),
                empty='No finding severity labels were returned.'),
@@ -871,7 +957,7 @@ def render_html(value):
     parts.append('</details>')
     for group in value['flow_sources']:
         title=' / '.join((group['source'],group.get('sensor_name') or 'Sensor not recorded',group.get('interface') or 'Interface not recorded'))
-        parts+=['<h3>'+e(title)+' / connection protocols</h3>',_categories(group.get('protocols',{}),'Connection protocols','connections'),'<details><summary>Connection protocol table</summary>',_table(['Protocol','Source connections'],group.get('protocols',{}).items()),'</details>']
+        parts+=['<h3>'+e(title)+' / connection protocols</h3>',_categories(group.get('protocols',{}),'Connection protocols','connections',tone='connections'),'<details><summary>Connection protocol table</summary>',_table(['Protocol','Source connections'],group.get('protocols',{}).items()),'</details>']
     parts+=['</section><section><h2>Download, upload and PC resources</h2><p class="muted">Receive means data arriving on an interface; send means data leaving it. Both include local-network traffic. VPNs and bridges can count the same traffic, so interfaces stay separate.</p>']
     names=sorted({name for row in value['resources'] for name in row['interfaces']})
     if not names:parts+=['<p class="notice">No historical interface speeds were retained for this period.</p>']
@@ -879,7 +965,7 @@ def render_html(value):
         rows=[(r['bin'],r['interfaces'].get(name,{}).get('receive_bytes_per_second'),r['interfaces'].get(name,{}).get('send_bytes_per_second')) for r in value['resources']]
         rx=[r[1] for r in rows if r[1] is not None];tx=[r[2] for r in rows if r[2] is not None]
         parts+=['<h3>'+e(name)+'</h3><p><strong>Peak interval receive: '+e(_metric(max(rx)*8/1e6) if rx else 'Unavailable')+' Mbps</strong> · Peak interval send: '+e(_metric(max(tx)*8/1e6) if tx else 'Unavailable')+' Mbps</p>',_speed_chart(rows,start,end,zone),'<p class="muted">Teal: receive / download · Amber: send / upload. Points are interval averages; lines connect adjacent known intervals only.</p><details><summary>Speed chart table</summary>',_table(['Interval begins','Receive Mbps','Send Mbps'],[(interval(i),_metric(rx*8/1e6) if rx is not None else 'Unavailable',_metric(tx*8/1e6) if tx is not None else 'Unavailable') for i,rx,tx in rows]),'</details>']
-    parts+=['<h3>PC resource use</h3><p class="muted">Percent of total PC capacity, averaged over retained samples. Activity occurring together does not prove that traffic caused resource use.</p><details><summary>CPU and memory measurements</summary>',_table(['Interval begins','Whole PC CPU %','MEGALODON CPU %','MEGALODON RAM %'],[(interval(r['bin']),_metric(r['system_cpu_percent']),_metric(r['suite_cpu_percent']),_metric(r['suite_memory_percent'])) for r in value['resources']],empty='No historical CPU or memory measurements were retained.'),'</details></section><section><h2>Local network and leading endpoints</h2><p class="muted">These addresses appeared in recorded packets. A count is an appearance, not a risk score or proof of device ownership.</p>',_categories(value['endpoints'],'Leading endpoints','appearances'),'<details><summary>Endpoint ranking table</summary>',_table(['Address','Observed appearances'],value['endpoints'].items()),'</details>']
+    parts+=['<h3>PC resource use</h3><p class="muted">Percent of total PC capacity, averaged over retained samples. Activity occurring together does not prove that traffic caused resource use.</p><details><summary>CPU and memory measurements</summary>',_table(['Interval begins','Whole PC CPU %','MEGALODON CPU %','MEGALODON RAM %'],[(interval(r['bin']),_metric(r['system_cpu_percent']),_metric(r['suite_cpu_percent']),_metric(r['suite_memory_percent'])) for r in value['resources']],empty='No historical CPU or memory measurements were retained.'),'</details></section><section><h2>Local network and leading endpoints</h2><p class="muted">These addresses appeared in recorded packets. A count is an appearance, not a risk score or proof of device ownership.</p>',_categories(value['endpoints'],'Leading endpoints','returned appearances',tone='endpoints'),'<details><summary>Endpoint ranking table</summary>',_table(['Address','Observed appearances'],value['endpoints'].items()),'</details>']
     network=value.get('network')
     if network:
         data=network['data'];nodes=data.get('nodes',[])
@@ -887,7 +973,9 @@ def render_html(value):
         nodes=[n for n in nodes if type(n) is dict]
         parts+=['<h3>Latest retained network map</h3><p>'+e(_friendly(network['observed_at'],zone))+'</p>',_network_chart(data),'<details><summary>Device table and observation source</summary>',_table(['Device / address','Role','Source','Last seen'],[(n.get('name',n.get('ip',n.get('id'))),n.get('role'),n.get('source'),_friendly(n.get('last_seen'),zone)) for n in nodes[:100]]),'<p class="muted">The table includes up to 100 nodes; the map includes the first 16. Discovery does not reveal traffic between other devices.</p></details>']
     else:parts+=['<p class="notice">No retained local-network map was available for this period.</p>']
-    parts+=['</section><section><h2>Recorded response outcomes</h2><p class="muted">A proposed action has not run. Failed or unknown outcomes must not be treated as successful protection. Advisory notes are shown as notes, not performed actions.</p><details><summary>Outcome history</summary>',_table(['Time','Source','Recorded state','Action or note'],[(_friendly(r['observed_at'],zone),r['source'],r['state'],r['detail']) for r in value['responses']],empty='No response actions or advisory receipts were returned.'),'</details><details><summary>Finding details and evidence references</summary>',_table(['Time','Source','Finding','Severity','Source → destination','Evidence reference'],[(_friendly(r['observed_at'],zone),r['source'],r['title'],r['severity'],str(r.get('src_ip'))+' → '+str(r.get('dst_ip')),r['evidence_reference']) for r in value['findings']],empty='No finding details were retained.'),'</details></section>']
+    parts+=['</section><section><h2>Recorded response outcomes</h2><p class="muted">A proposed action has not run. Failed or unknown outcomes must not be treated as successful protection. Advisory notes are shown as notes, not performed actions.</p>',
+            _response_chart(value),
+            '<details><summary>Outcome history</summary>',_table(['Time','Source','Recorded state','Action or note'],[(_friendly(r['observed_at'],zone),r['source'],r['state'],r['detail']) for r in value['responses']],empty='No response actions or advisory receipts were returned.'),'</details><details><summary>Finding details and evidence references</summary>',_table(['Time','Source','Finding','Severity','Source → destination','Evidence reference'],[(_friendly(r['observed_at'],zone),r['source'],r['title'],r['severity'],str(r.get('src_ip'))+' → '+str(r.get('dst_ip')),r['evidence_reference']) for r in value['findings']],empty='No finding details were retained.'),'</details></section>']
     intelligence=value.get('intelligence',{})
     parts+=['<section><h2>Patterns and local AI reviews</h2><p>'+e(intelligence.get('coverage','No pattern reviews were included in this report.'))+'</p>']
     for review in intelligence.get('reviews',[]):
@@ -906,7 +994,11 @@ def render_html(value):
     storage=value.get('storage',{});policy=storage.get('policy') or {}
     modes={'packet_metadata':'detailed packet metadata','connection_summaries':'connection summaries'}
     policy_text=(str(policy['retention_days'])+' days · '+_size_label(policy.get('cap_bytes'))+' maximum · '+modes.get(policy.get('recording_mode'),'recording detail unavailable')) if policy.get('retention_days') else 'Storage policy unavailable'
-    parts+=['<section><h2>Storage and history</h2><p><strong>'+e(policy_text)+'</strong></p>',_table(['Measure','Value'],[('Managed space in use',_size_label(storage.get('used_bytes'))),('Oldest evidence processed',_friendly(coverage['oldest_at'],zone)),('Newest evidence processed',_friendly(coverage['newest_at'],zone)),('Source rows reviewed',f"{coverage['processed_records']:,}")]),'<p class="muted">The chosen history is a maximum. Space limits can remove older evidence sooner. This report follows the age of its source evidence while it remains managed by MEGALODON.</p></section><details><summary>Exact times, sources and methodology</summary>',_table(['Measure','Exact value'],[('Start, inclusive',start),('End, exclusive',end),('Generated',value['created_at']),('Reported packet bytes',summary['packet_bytes']),('Managed bytes',storage.get('used_bytes')),('Oldest processed evidence',coverage['oldest_at']),('Newest processed evidence',coverage['newest_at'])]),'<p>Retained segments intersecting the selected interval are read in bounded pages at fixed row watermarks. Later records are excluded. Missing evidence, expiry, collection gaps and work limits remain visible. Saved cases and previous reports are excluded from traffic totals. Unknown locations remain unknown.</p>',_table(['Source','Returned records'],value['source_counts'].items()),'</details><footer><p>Made '+e(_friendly(value['created_at'],zone))+' · Local only</p><p class="mono">Report '+e(value['id'])+'</p><p class="muted">This saved copy contains local network metadata. MEGALODON does not upload it. Personal exported copies are outside automatic cleanup.</p></footer></main></body></html>']
+    parts+=['<section><h2>Storage and history</h2><p><strong>'+e(policy_text)+'</strong></p>',_table(['Measure','Value'],[('Managed space in use',_size_label(storage.get('used_bytes'))),('Oldest evidence processed',_friendly(coverage['oldest_at'],zone)),('Newest evidence processed',_friendly(coverage['newest_at'],zone)),('Source rows reviewed',f"{coverage['processed_records']:,}")]),'<p class="muted">The chosen history is a maximum. Space limits can remove older evidence sooner. This report follows the age of its source evidence while it remains managed by MEGALODON.</p>',
+            '<h3>Evidence by source</h3>',
+            _categories(value['source_counts'], 'Evidence by source', 'source rows'),
+            '<p class="muted">A row can summarize many packets. Different sources may describe the same activity.</p>',
+            '</section><details><summary>Exact times, sources and methodology</summary>',_table(['Measure','Exact value'],[('Start, inclusive',start),('End, exclusive',end),('Generated',value['created_at']),('Reported packet bytes',summary['packet_bytes']),('Managed bytes',storage.get('used_bytes')),('Oldest processed evidence',coverage['oldest_at']),('Newest processed evidence',coverage['newest_at'])]),'<p>Retained segments intersecting the selected interval are read in bounded pages at fixed row watermarks. Later records are excluded. Missing evidence, expiry, collection gaps and work limits remain visible. Saved cases and previous reports are excluded from traffic totals. Unknown locations remain unknown.</p>',_table(['Source','Returned records'],value['source_counts'].items()),'</details><footer><p>Made '+e(_friendly(value['created_at'],zone))+' · Local only</p><p class="mono">Report '+e(value['id'])+'</p><p class="muted">This saved copy contains local network metadata. MEGALODON does not upload it. Personal exported copies are outside automatic cleanup.</p></footer></main></body></html>']
     document = ''.join(parts)
     document = re.sub(r'(<svg class="chart[^>]*>.*?</svg>)', lambda m:'<div class="chart-scroll" tabindex="0" role="region" aria-label="Report chart; scroll horizontally on a narrow screen">'+m.group(1)+'</div><p class="chart-hint muted">On a narrow screen, scroll the chart sideways or open its data table.</p>', document, flags=re.S)
     return document

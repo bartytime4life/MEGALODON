@@ -10,6 +10,7 @@ from megalodon.dashboard_assets import INDEX_HTML, DASHBOARD_CSS, DASHBOARD_JS
 from megalodon.dashboard_polish import APP_RAIL_TOOLS, POLISH_CSS, POLISH_JS
 from megalodon.tool_heartbeat import TOOL_IDS
 from megalodon.dashboard_visual_controls import VISUAL_CONTROLS_CSS
+from megalodon.dashboard_data_style import DATA_STYLE_CSS
 
 
 def test_status_dots_cover_every_heartbeat_tool_and_link_to_setup():
@@ -27,7 +28,7 @@ def test_status_dots_cover_every_heartbeat_tool_and_link_to_setup():
 
 
 def test_polish_layer_is_last_presentation_only_and_motion_safe():
-    assert POLISH_CSS in DASHBOARD_CSS and DASHBOARD_CSS.endswith(VISUAL_CONTROLS_CSS)
+    assert POLISH_CSS in DASHBOARD_CSS and DASHBOARD_CSS.endswith(VISUAL_CONTROLS_CSS + DATA_STYLE_CSS)
     assert POLISH_JS in DASHBOARD_JS and DASHBOARD_JS.index(POLISH_JS) < DASHBOARD_JS.rindex('bootstrap();')
     for forbidden in ('innerHTML', 'fetch(', 'localStorage', 'clipboard', 'XMLHttpRequest', 'eval('):
         assert forbidden not in POLISH_JS
@@ -220,17 +221,29 @@ def test_help_routes_common_tasks_to_existing_gui_controls_and_keeps_commands_ad
                 f"Help route must move keyboard focus to its destination: {href}")
     for item in help_elements:
         if item['tag'] in {'button', 'form'}:
+            if item["attrs"].get("id") == "help-search-go":
+                assert item["tag"] == "button" and item["attrs"].get("type") == "button"
+                assert "disabled" in item["attrs"], "Empty search must not start a lookup"
+                continue
             assert item['tag']=='button' and item['attrs'].get('type')=='button'
             assert 'data-lab-example' in item['attrs'], 'Help never starts a host workflow'
             assert any('security-lab' in a['attrs'].get('class','').split() for a in item['ancestors'])
     advanced = next(item for item in help_elements if item["tag"] == "details" and "help-advanced" in item["attrs"].get("class", "").split())
+    assert advanced["attrs"]["aria-labelledby"] == "help-terminal"
+    assert "Defense Matrix and practice" not in INDEX_HTML, "Reference links replace the legacy navigation disclosure"
     assert "open" not in advanced["attrs"], "advanced terminal instructions start collapsed"
     assert all(advanced in item["ancestors"] for item in help_elements if item["tag"] == "code")
     for hook in ("room-help-title", "help-here", "help-data", "help-language", "help-terminal",
                  "help-launch-intro", "help-reopen-command", "help-source-launch", "status-glossary"):
         assert len(by_id[hook]) == 1, f"existing Help hook remains unique: {hook}"
     assert "Refreshing alone cannot grant permission" in INDEX_HTML
-    assert "Setup also contains “Advanced actions, desktop apps and capability reference.”" in INDEX_HTML
+    assert '<a href="#action-plane-title">Advanced actions, desktop apps and capability reference</a>' in INDEX_HTML
+    assert {'#action-check-pc', '#setup-next-session'} <= hrefs
+    visible_references = {link["attrs"].get("href") for link in links if any(
+        ancestor["attrs"].get("class") == "help-reference-links" for ancestor in link["ancestors"])
+        and not any(ancestor["tag"] == "details" or "hidden" in ancestor["attrs"]
+                    for ancestor in link["ancestors"] if ancestor["attrs"].get("id") != "workspace-help")}
+    assert visible_references == {"#defense-matrix", "#security-lab-title"}
     assert "Live traffic shows its own recent capture window." in INDEX_HTML
     assert "Use “Stored evidence time range” for saved metadata and Findings" in INDEX_HTML
     assert "After the first import into a previously missing store, restart the HUD." not in INDEX_HTML

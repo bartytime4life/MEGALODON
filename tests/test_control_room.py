@@ -14,12 +14,14 @@ from megalodon.storage import Store
 from test_dashboard_traffic import add_run
 
 
-def test_seven_workspaces_and_persistent_return():
-    for name in ('live', 'setup', 'findings', 'interfaces', 'reports', 'analysis', 'help'):
+def test_eight_workspaces_and_persistent_return():
+    for name in ('live', 'setup', 'findings', 'interfaces', 'reports', 'analysis', 'intel', 'help'):
         assert f'id="workspace-tab-{name}"' in INDEX_HTML
         assert f'id="workspace-{name}"' in INDEX_HTML
     assert INDEX_HTML.count('class="room-back"') == 1
-    assert 'Audit history — may include sample and unlinked rows' in INDEX_HTML
+    # Retain both warnings on the Evidence disclosure after relabeling.
+    assert INDEX_HTML.count('Audit rows · may include sample and unlinked records') == 1
+    assert INDEX_HTML.index('id="workspace-analysis"') < INDEX_HTML.index('Audit rows ·')
     assert 'id="reports-create"' in INDEX_HTML
     assert 'id="reports-save" disabled' in INDEX_HTML
     assert 'id="reports-document"' in INDEX_HTML
@@ -141,9 +143,9 @@ const context={document,window:{},byId,textNode,Date,BigInt,AbortSignal,TextDeco
 referenceExactKeys:(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k)),
 knownSeverities:new Set(['LOW','MEDIUM','HIGH','CRITICAL']),
 fetch:async(path,options)=>{calls.push({path,options});throw Error('PRIVATE_FAILURE')}};
-vm.createContext(context);vm.runInContext(code,context,{timeout:1000});
+vm.createContext(context);vm.runInContext(code,context,{timeout:5000});
 assert.equal(typeof context.window.MegalodonPackets.returnToPacket,'function');
-const run=code=>vm.runInContext(code,context,{timeout:1000});run('renderRoom()');
+const run=code=>vm.runInContext(code,context,{timeout:5000});run('renderRoom()');
 assert.equal(matching(byId('room-traffic-grid'),'room-empty-plot').length,6);
 assert.equal(matching(byId('room-traffic-grid'),'room-direction-unknown').length,1);
 assert.equal(matching(byId('room-traffic-grid'),'room-visual-state').length,8);

@@ -1,16 +1,54 @@
-<p align="center">
-  <img src="assets/docs/field-guide-cover.png" alt="MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation." width="1200">
-</p>
+![MEGALODON operator field guide. Start with a sample and trace a finding.](assets/docs/2026-12-23/guide.svg)
 
 # MEGALODON
 
-**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#windows-powershell)
+**Malware Elimination Gateway And Layered Operations Defense Online Network**
 
-Start from any folder with Git and Python. These links open a fixed copy of the commands. Review the source pin and [prerequisites](INSTALL.md#before-you-start) before running them.
+MEGALODON helps you review network activity on your computer. Pick a finding, check which observations support it and record what remains unknown. You can do this without a model.
 
-**Source version** · The setup blocks select `2f0529ef`. The [December 14 source review](docs/documentation-refresh-2026-12-14.md) covers 50 later first-parent changes, including the new runtime choices and optional platform controls. Check the revision of your copy before looking for these features.
+| I want to… | Start here | What to expect |
+| --- | --- | --- |
+| **Install for the first time** | [Linux desktop](INSTALL.md#linux-reference-desktop) · [Windows 11](docs/windows-field-guide.md) · [Mac evaluation](docs/source-evaluation-setup.md) | Linux is the reference desktop. Windows and Mac offer core evaluation. Windows also has a separate native monitor candidate. |
+| **Update a working copy** | [Update MEGALODON](docs/updating.md) · [Check both Windows launchers](docs/windows-field-guide.md#check-both-shortcuts) | Identify the selected copy first. The desktop and detection rules have separate results. |
+| **Understand an alert** | [Read the counters](docs/operator-guide.md#why-can-there-be-alerts-and-zero-blocks) · [Visual tour](docs/wiki/visual-tour.md) | Follow an observation to its source before deciding whether to act. |
+| **Check a feature** | [Feature guide](docs/operator-guide.md#what-you-can-use-today) · [Supporting apps](docs/software-downloads.md) · [Troubleshooting](docs/operator-guide.md#when-something-looks-wrong) | Distinguish installation, current data and demonstrated behavior. |
+| **Practice or test** | [15 lessons](docs/wiki/learning-path.md) · [Offline worksheet](docs/operator-guide.md#offline-practice) · [Workstation checks](docs/workstation-validation.md) | Try a sample before live work. Record each platform separately. |
 
-[Explore the HUD](docs/wiki/visual-tour.md) · [Compare 12 app cards](docs/software-downloads.md#choose-a-setup-route) · [See the project timeline](#how-megalodon-got-here)
+**Scope** · Stage 0 offline · General AI **UNBOUND** · Release **HOLD**. Optional setup, updates and host operations have separate requirements. [Current evidence](docs/current-state.md) · [ARTEX, MISP, CVE and libsignal](docs/current-state.md#research-and-integration-boundaries) · [Benchmarks](docs/wiki/engineering-case-studies.md) · [December 22 changes](docs/documentation-refresh-2026-12-22-part-2.md)
+
+## See the workspace
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/workspace-hud-mobile.png">
+  <img src="assets/docs/workspace-hud-desktop.png" alt="The HUD with synthetic records. A globe shows six connections beside a local briefing that warns the network view may be incomplete." width="1200">
+</picture>
+
+| [Findings](docs/findings-review.md) | [Reports](docs/efficient-recording-reports.md) | [INTEL](docs/cve-records.md) |
+| :--- | :--- | :--- |
+| <img src="assets/docs/workspace-findings.png" alt="Findings with a synthetic port scan selected, its investigation timeline and the rules-based Evidence assistant. Model analysis is paused." width="380"> | <img src="assets/docs/workspace-reports.png" alt="A 24-hour local report with 1,630 synthetic packet records, three findings and activity bars." width="380"> | <img src="assets/docs/workspace-intel.png" alt="INTEL Stories replaying a week of synthetic flow rows, with empty days marked by dashes." width="380"> |
+| What was seen, when, and what is still missing. | A day of records, with coverage marked as limited. | A week of local evidence. A dash means no rows came back. |
+
+Captured December 22 from source [`82c7c357`](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a). Every record is synthetic, the addresses are reserved for documentation or private use and the map locations are invented. A second run at `0a23b800`, the source the setup commands install, matched apart from times and synthetic counts. [How these were made](assets/docs/README.md#december-22-workspace-captures) · [Desktop](assets/docs/workspace-hud-desktop.png) · [Phone](assets/docs/workspace-hud-mobile.png)
+
+**Why did this connection get flagged?** Start with a saved finding. Follow its linked event to the recording, check what the recorder missed, then decide what the evidence supports. The read-only dashboard keeps this review local.
+
+| **01  Record** | **02  Investigate** | **03  Explain** |
+| :--- | :--- | :--- |
+| [Bounded metadata](docs/wiki/technical-deep-dive.md#the-evidence-path) | [Finding inspector](docs/findings-review.md#intrusion-detection) | [History and reports](docs/wiki/operator-guide.md#reports-and-history) |
+| Check the source and time window. | Match the event and recording before drawing conclusions. | Include gaps and uncertainty in the handoff. |
+
+> [!IMPORTANT]
+> **Which version will I get?** The commands below install `0a23b800` (**0.2.0**), `main` on December 22. An installed copy keeps its version until you [update it](docs/updating.md). The package number alone cannot identify a running copy or verify a release. [Compare the builds](docs/current-state.md#which-build-am-i-reading).
+
+**GitHub setup commands** · [Linux desktop](#linux-bash) · [Mac evaluation](#macos-terminal) · [Windows evaluation](#windows-powershell)
+
+Start from any folder with Git and Python. Each command block checks its pinned revision before launch. Review the source pin and [prerequisites](INSTALL.md#before-you-start) before running them.
+
+**Installation pin** · The setup blocks select `0a23b800`, the December 22 `main` merge of [#1698](https://github.com/bartytime4life/MEGALODON/pull/1698), 78 changes after the earlier pin `93441c30`. CI, the native Linux installer lifecycle and the Windows synthetic runs passed on its tree. The Mac runs for this exact tree were still queued on December 22; the last complete Mac pass was seven changes earlier. [Evidence and gaps](docs/release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin). The pin is not a signed release.
+
+**What is new since December 17?** [Changes through December 22](docs/current-state.md#december-22-source) · [Changes through December 21](docs/current-state.md#december-21-source). The pinned source contains `Setup-MEGALODON-Mac.command` for the [local Mac app](docs/source-evaluation-setup.md#set-up-the-local-mac-app) and the [Windows monitoring candidate](windows/WINDOWS-MONITOR.md). The Mac and Windows commands below start the core evaluation only.
+
+[December 16 source checks](docs/current-state.md#december-16-status-and-evidence) · [Explore the HUD](docs/wiki/visual-tour.md) · [Compare 12 app cards](docs/software-downloads.md#choose-a-setup-route) · [See the project timeline](#how-megalodon-got-here)
 
 ### From a single finding to the evidence behind it
 
@@ -45,24 +83,49 @@ The program is never launched or unpacked; results give no safety verdict.
 
 ## Pick your first task
 
+<details>
+<summary><strong>Which copy should I open?</strong> Expand the platform map</summary>
+
+```mermaid
+flowchart TD
+    A["Choose your workspace"] --> B["Ubuntu / Linux"]
+    A --> C["macOS"]
+    A --> D["Windows"]
+    B --> E{"Already installed?"}
+    E -->|Yes| F["Verify the managed HUD"]
+    E -->|No| G["Check prerequisites"]
+    C --> H["Finder app or prepared shortcut"]
+    D --> I["Guided setup"]
+    H --> J["Synthetic core evaluation"]
+    I --> J
+    classDef desktop fill:#133c45,color:#eafffc,stroke:#49d9be
+    classDef sample fill:#202f54,color:#edf4ff,stroke:#87adff
+    class F,G desktop
+    class H,I,J sample
+```
+
+[Ubuntu preflight](docs/megalodon-tester.md#before-installation) · [Verify the desktop](docs/workstation-validation.md) · [Mac icons and folder prompts](docs/source-evaluation-setup.md#which-mac-icon-should-i-open) · [Windows evaluation](INSTALL.md#windows-core-evaluation)
+
+</details>
+
 | Your starting point | Open in the HUD | What to look for |
 | --- | --- | --- |
 | A saved finding | **Findings → Inspect linked packet** when available | The matching recording and row. Follow the conversation, then return to the saved packet. |
 | A new computer | **Setup → Overview → This computer** on Linux | Check Python, SQLite and the selected store before adding tools. |
 | An app you want to use | **Setup → Apps** | Search by task, expand one card and check the installation method before confirming anything. |
-| A report to share | **Reports → Make report now** | Check the time range and coverage before saving a copy. |
+| A report to share | **Reports → Saved reports → Save report summary · JSON** | Review UTC dates, counts and coverage. [Keep full reports private](docs/efficient-recording-reports.md#everyday-use). |
 
 **Linux setup at a glance** · 1 required runtime card · 11 optional cards · 0 companion installs needed to open the HUD.
 
-[Compare all 12 cards](docs/software-downloads.md#choose-a-setup-route) · [Understand the buttons](docs/hud-workflow.md#read-the-controls) · [Check the evidence](docs/current-state.md#december-14-status-and-evidence)
+[Compare all 12 cards](docs/software-downloads.md#choose-a-setup-route) · [Understand the buttons](docs/hud-workflow.md#read-the-controls) · [Check the evidence](docs/current-state.md#december-17-source-and-mac-evaluation)
 
 ## Get MEGALODON
 
 | Choose your platform | Start here |
 | --- | --- |
 | **Ubuntu / Linux desktop** | [Install the private desktop app](INSTALL.md#linux-reference-desktop) · [Open the HUD](docs/gui-quick-start.md) |
-| **Windows 11 x64** | [Guided core evaluation](docs/source-evaluation-setup.md) · [PowerShell instructions](INSTALL.md#windows-core-evaluation) |
-| **macOS Intel or Apple Silicon** | [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) · [Mac apps by feature](docs/macos-install-readiness.md#which-apps-do-i-need) · [Prepare and check your Mac](docs/macos-install-readiness.md) |
+| **Windows 11 x64** | [Windows monitoring candidate and one-command setup](windows/WINDOWS-MONITOR.md) · [Guided core evaluation](docs/source-evaluation-setup.md) |
+| **macOS Intel or Apple Silicon** | [Local Finder app](docs/source-evaluation-setup.md#set-up-the-local-mac-app) · [Update the Mac app and tools](docs/updating.md#macos-core-evaluation) · [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) · [Mac apps by feature](docs/macos-install-readiness.md#which-apps-do-i-need) · [Prepare and check your Mac](docs/macos-install-readiness.md) |
 
 ### Install directly from GitHub
 
@@ -70,7 +133,7 @@ The program is never launched or unpacked; results give no safety verdict.
 
 Open a terminal **in any folder** and copy one complete block. No ZIP or
 Downloads path is needed. First check [prerequisites](INSTALL.md#before-you-start)
-and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e).
+and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716).
 These commands require Git and Python. Run as an ordinary user with a private,
 local home directory. Each run creates a new `MEGALODON.*` source folder,
 prints its location and checks the commit before starting setup. Keep the
@@ -91,7 +154,7 @@ per-user desktop app. To update an existing managed app, use the
 (
   set -eu
   umask 077
-  rev=2f0529efc9a56440787649434f33bb0811acd00e
+  rev=0a23b800bffc484f646acb30cefed652ba1e1716
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -104,7 +167,9 @@ per-user desktop app. To update an existing managed app, use the
 )
 ```
 
-Open **MEGALODON** from the application menu.
+Open **MEGALODON** from the application menu. To type `megalodon` commands from
+the guides, [check or add the terminal command](INSTALL.md#run-megalodon-commands-in-a-terminal).
+The revision pinned above predates the managed command, so use the alias there.
 
 #### macOS Terminal
 
@@ -115,7 +180,7 @@ Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
 (
   set -eu
   umask 077
-  rev=2f0529efc9a56440787649434f33bb0811acd00e
+  rev=0a23b800bffc484f646acb30cefed652ba1e1716
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -130,6 +195,20 @@ Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
 
 #### Windows PowerShell
 
+> [!IMPORTANT]
+> **Already have a Start entry?** [Inspect both targets first](docs/windows-field-guide.md#check-both-shortcuts). Keep the previous copy. Use [the installed updater](docs/windows-field-guide.md#packaged-desktop-updater) when available. The pinned core example below predates that desktop updater. For a first native window, use [desktop Demo](docs/windows-field-guide.md#desktop-only-setup).
+
+The separate [Windows monitoring candidate](windows/WINDOWS-MONITOR.md#one-installation-command)
+offers a single PowerShell setup command for the native desktop, explicit
+packet inspection, bounded containment, daily rule updates and boot monitoring.
+The source folder created below contains it, so you can follow that guide from there.
+
+The candidate merged to `main` in [#1685](https://github.com/bartytime4life/MEGALODON/pull/1685) for evaluation.
+It is not a release. A clean Windows 11 installation has no recorded result, and
+independent review is still needed. Its **Protection** page now has **Update Now**
+and grouped boot alerts. The command below starts only the synthetic Windows
+core evaluation.
+
 Use Windows 11 x64 with Git for Windows and `py -3.13`. Check the
 [Windows folder permissions](docs/platform-baseline.md#5-w1-windows-installation-and-evaluation)
 before continuing.
@@ -137,7 +216,7 @@ before continuing.
 ```powershell
 & {
   $ErrorActionPreference = 'Stop'
-  $rev = '2f0529efc9a56440787649434f33bb0811acd00e'
+  $rev = '0a23b800bffc484f646acb30cefed652ba1e1716'
   $folder = Join-Path $HOME ("MEGALODON." + [guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $folder | Out-Null
   Write-Host "Source folder: $folder"
@@ -165,7 +244,9 @@ environment for synthetic evaluation. They do not install the Linux HUD.
 **Install or reinstall** using [GitHub from any folder](#linux-bash) or
 [an existing checkout](INSTALL.md#linux-reference-desktop).
 
-**Update** an installed desktop app. Right-click **MEGALODON → Update**, or start the same prompt from any directory. Choose **1** to check GitHub, review the proposed revision, then type **Y** to install. If the prompt only asks for a SHA, follow the [older prompt instructions](docs/updating.md#linux-application-only).
+**Update the app on Ubuntu** · Save your work, then choose [**Setup → Overview → Update center → Update MEGALODON**](docs/updating.md#linux-application-only). In GNOME Terminal, type **1** to check GitHub, review the commit and test links, then type **Y** to install. Enter alone cancels.
+
+**Missing or disabled button?** Right-click **MEGALODON → Update** in the Linux application menu or run this command from any folder. Older builds can open the Ubuntu assistant instead. If the prompt only asks for a SHA, follow the [older prompt instructions](docs/updating.md#linux-application-only).
 
 ```bash
 "$HOME/.local/bin/megalodon-manage" maintenance update
@@ -178,9 +259,11 @@ environment for synthetic evaluation. They do not install the Linux HUD.
 ```
 
 > [!TIP]
-> The desktop menu actions ask you to confirm in a terminal. In the browser HUD, **Setup → Overview → Software maintenance** opens the guides. Missing menu actions, a missing `pipx`, or two source checkouts? [Identify your installation](docs/updating.md#first-identify-your-linux-installation-no-changes). If the installed manager does not recognize `maintenance`, use the [one-time reviewed-source bootstrap](docs/updating.md#older-manager-one-time-reviewed-source-bootstrap), without overwriting your existing development work.
+> **GitHub still checking?** Wait for the [main CI run](https://github.com/bartytime4life/MEGALODON/actions/workflows/ci.yml?query=branch%3Amain) to pass, then reopen the prompt. [Open Ubuntu assistant](docs/updating.md#ubuntu-update-center) is a separate option for system packages and tool checks.
+>
+> The desktop menu actions ask you to confirm in a terminal. In the browser HUD, **Setup → Overview → Desktop updates → Software maintenance** opens the guides. Missing menu actions, a missing `pipx`, or two source checkouts? [Identify your installation](docs/updating.md#first-identify-your-linux-installation-no-changes). If the installed manager does not recognize `maintenance`, use the [one-time reviewed-source bootstrap](docs/updating.md#older-manager-one-time-reviewed-source-bootstrap), without overwriting your existing development work.
 
-[Installation guide](INSTALL.md) · [Update MEGALODON](docs/updating.md) · [Uninstall MEGALODON](UNINSTALL.md) · [Release downloads](https://github.com/bartytime4life/MEGALODON/releases). Windows and macOS currently offer core evaluation. The [unsigned CI kits](docs/native-installer-kits.md) are candidate packaging evidence.
+[Installation guide](INSTALL.md) · [Update MEGALODON](docs/updating.md) · [Uninstall MEGALODON](UNINSTALL.md) · [Release downloads](https://github.com/bartytime4life/MEGALODON/releases). macOS offers core evaluation. Windows offers core evaluation and an unreleased [monitoring candidate](windows/WINDOWS-MONITOR.md). The [unsigned CI kits](docs/native-installer-kits.md) are candidate packaging evidence.
 
 ### Lifecycle, at a glance
 
@@ -205,20 +288,26 @@ Choose **Live network → Inspect packets** and read **Evidence quality** alongs
   <img src="assets/docs/investigation-timeline-1440.png" alt="Findings timeline with a recorded finding, its linked packet and the latest returned packet. The recording reports drops and one skipped metadata row." width="573">
 </picture>
 
-This browser capture shows why the recording receipt matters. Two packets were returned, and the recording reports drops. The timeline still shows which packet was linked to the finding. [Desktop capture](assets/docs/investigation-timeline-1440.png) · [Mobile capture](assets/docs/investigation-timeline-390.png) · [Synthetic browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/job/146330286364).
+This December 6 synthetic capture shows why the recording receipt matters. Two packets were returned, and the recording reports drops. The timeline still shows which packet was linked to the finding. [Desktop capture](assets/docs/investigation-timeline-1440.png) · [Mobile capture](assets/docs/investigation-timeline-390.png) · [Synthetic browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/job/146330286364).
 
 | See the situation | Inspect the evidence | Choose the next step |
 | --- | --- | --- |
 | Local resources, source status, connection atlas and retained history | Linked findings, event metadata, run receipts and recorded times | Source-specific reports, local advice and separately authorized fixed workflows |
 | [Monitoring guide](docs/live-connection-globe.md) | [Finding inspector](docs/control-room-contract.md#qualified-finding-evidence-inspector) | [Operator guide](docs/wiki/operator-guide.md) |
 
-The [December 12 visual edition](docs/wiki/visual-assets.md) uses [`2f0529ef`](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e) for the diagrams and project timeline. Coverage assessment dates, benchmark dates and original screenshot revisions remain separate from the rendering date.
+The [December 22 visual edition](docs/wiki/visual-assets.md) takes its workspace captures from [`82c7c357`](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a) and its guardian diagram and project timeline from [`0a23b800`](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716). The other diagrams keep their December 21 drawing from [`c430a545`](https://github.com/bartytime4life/MEGALODON/commit/c430a545d643f5200def2ae86b3c301e20ebe116). Coverage assessment dates, benchmark dates and original screenshot revisions remain separate from the rendering date.
 
 **What changed in the package?** The [open-source component review](docs/open-source-review.md) compares two synthetic inventories. One image accounts for the difference between 89 and 88 bundled files. The guide includes a [local comparison command](docs/open-source-review.md#offline-release-comparison) and the evidence needed before a release decision.
 
 ## What works today
 
-[December 14 change log](docs/documentation-refresh-2026-12-14.md) · [14 open issues across six milestones](docs/documentation-refresh-2026-12-14.md#milestones-and-open-work) · [Test evidence](docs/current-state.md#december-14-status-and-evidence)
+**Follow one saved observation.** Open **Findings → Intrusion Detection** to compare recorded traffic, sensors, catalog references and response records. The center shows severity when you select an observation. The drawing below comes from the HUD source and contains no live data.
+
+![Four inspection stations around the severity display](assets/docs/2026-12-16/stations.svg)
+
+[Read the four stations](docs/findings-review.md#intrusion-detection) · [Why four ordinary activities matched](docs/current-state.md#what-the-simulator-counts) · [How guide search works without a model](docs/current-state.md#where-the-answer-came-from)
+
+[December 22 change log](docs/documentation-refresh-2026-12-22.md) and [part 2](docs/documentation-refresh-2026-12-22-part-2.md) · [December 17 change log](docs/documentation-refresh-2026-12-17.md) · [December 17 evening log](docs/documentation-refresh-2026-12-17-evening.md) · [December 15 issue snapshot](docs/documentation-refresh-2026-12-15.md#milestones-and-open-work) · [December 16 test evidence](docs/current-state.md#december-16-status-and-evidence)
 
 At [`b707c30e`](https://github.com/bartytime4life/MEGALODON/tree/b707c30efc4d72306d71cd410d7902a2492ab943), the [HUD overview](docs/horizon.md) shows a single live map. Switch to **Links** to compare the same groups or open **Monitoring** for connection details. In [Findings](docs/findings-review.md), an earlier judgment disappears from the current view when its source changes. The history remains available.
 
@@ -234,13 +323,18 @@ The [December 6 coverage ledger](docs/cybersecurity-coverage.md) was reviewed at
 | Capability | Implemented behavior | Meaningful boundary |
 | --- | --- | --- |
 | [Metadata analysis](docs/jsonl-admission.md) | Validates bounded network metadata, applies three fixed core heuristics and records linked decisions in private SQLite | The audit excludes packet payloads. Source coverage and observation windows limit conclusions |
-| [Threat-feed refresh](docs/threat-feeds.md) | `megalodon feeds refresh` updates a labeled private watchlist from operator-chosen IP/CIDR, domain, hosts-file and JA3 feeds. `feeds status` reports freshness | Conditional fetches and last-good cache preserve available indicators. A match is an investigation lead |
+| [Threat-feed refresh](docs/threat-feeds.md) | `megalodon feeds refresh` updates a labeled private watchlist from operator-chosen IP/CIDR, domain, hosts-file and JA3 feeds. `feeds status` reports freshness. `feeds lifetimes` estimates how long each feed keeps an indicator (Kaplan-Meier) and suggests a decay `lifetime_days`. `feeds warninglists --update` fetches MISP warninglists (CC0) so public resolvers, private ranges, popular sites and shorteners in a feed are dropped or labelled | Conditional fetches and last-good cache preserve available indicators. A warninglist hit means common, not safe. A match is an investigation lead |
+| [Slow-attack detection](docs/threat-detection.md) | `SEQUENTIAL_SCAN` (a random walk over first-contact outcomes), `SLOW_EXFILTRATION` (a CUSUM of upload bytes over an allowance), `DNS_TUNNEL_VOLUME` (with opt-in DNS names) add up evidence that window rules miss at slow paces. `LATERAL_NEW_EDGE` reports the first SSH, SMB, RDP or WinRM connection between two internal hosts after a day of learning, and `DIRECT_IP_CONNECT` (with DNS names) a connection to an address no visible DNS answer named. Hourly baselines add [`VOLUME_SPIKE`](docs/layered-activity-review.md). [Labelled synthetic receipts](docs/detector-accuracy-receipts.md#the-bundled-slow-attack-result) list each rule's misses and false alarms | Synthetic cases only; the receipts map where rules are blind, not operational accuracy. DNS-name rules stay off unless `dns_names` is enabled |
+| [Rhythm check](docs/rhythm-check.md) | `megalodon rhythm check` fits a comb to stored contact starts and reports jittered, gappy or slow beacons the interval rule misses (`BEACON_COMB`) and expected rhythms that went silent (`RHYTHM_SILENT`). The scheduler runs it hourly; `megalodon report` lists its findings and `--alert` sends each new one once | Read-only, last 72 hours of the audit store. A steady rhythm is not malicious by itself; list known services as expected rhythms |
+| [Web server crashes](docs/host-tripwires.md#web-worker-crashes-web-crashes) | `megalodon web-crashes check` reads the nginx and Apache error logs and the kernel log for workers that died on fault signals in the last 24 hours (`WEB_WORKER_CRASH`, bursts `WEB_CRASH_REPEAT`). The scheduler runs it hourly; `megalodon report` and the HUD list its findings and `--alert` sends each new one once | Read-only; the logs usually need root or the adm group, and an unreadable one is reported as a gap. No crash does not mean no attack |
 | [Log integrity](docs/log-integrity.md) | `megalodon logwatch baseline/check/accept` reviews system logs and journal files for deletion, truncation, replacement, changes to reviewed content or widened access | Reviewed content ranges and file metadata define coverage. Newly appended lines await review |
+| [Linux installation tester](docs/megalodon-tester.md) | Compare installed package bytes, replay synthetic scenarios and optionally verify the managed HUD, audit reader and saved Ollama response | Checks run locally. The explicit READY test leaves general AI analysis on hold |
 | [Self-test drill](docs/self-test-drill.md) | `megalodon drill --fixtures-only` exercises network metadata in memory and three temporary host fixtures. The standard drill adds SQLite audit verification and supported native watcher checks | The JSON report distinguishes passed, failed and skipped checks. Live sensor and alert-delivery acceptance require separate evidence |
 | [Persistence watch](docs/persistence-watch.md) | `megalodon persistence baseline/check/accept/scan` reviews startup hooks, scheduled jobs, keys, account and privilege changes. The check also reports selected suspicious signs already present at baseline | Evidence depends on readable paths and a trusted baseline. Findings carry metadata and sign labels for review |
 | [Listener watch](docs/listener-watch.md) | `megalodon listeners baseline/check/watch/accept` reports new ports, changed owners and wider binds. The live watch can observe short-lived listeners | Namespace and owner visibility depend on permissions and available observations. A close-only event lacks program attribution |
 | [Program integrity](docs/binary-integrity.md) | `megalodon binaries verify` compares installed programs and commonly backdoored libraries (PAM, loader, libc, libkeyutils, liblzma) with their dpkg checksums, no baseline needed; `baseline/check/accept` also catch unpackaged programs and edited package records | dpkg only for package checks; a kernel rootkit can lie to it |
-| [Process ancestry watch](docs/process-ancestry.md) | `megalodon ancestry watch/check` reports web servers, databases, mail servers and interpreter-run applications that listen on a port or Unix socket (gunicorn, `node server.js`, `java -jar`) when they start shells, interpreters or tools such as `curl`, `nc` and `id`, the way web shells and exploited services do, as each program starts | Read-only; root for every process and short-lived commands; `watch --trace-execs` (eBPF) for commands gone before the watch reads them |
+| [Process ancestry watch](docs/process-ancestry.md) | `megalodon ancestry watch/check` reports web servers, databases, mail servers, local AI servers (Ollama, llama.cpp `llama-server`, Qdrant) and interpreter-run applications that listen on a port or Unix socket (gunicorn, `node server.js`, `java -jar`) when they start shells, interpreters or tools such as `curl`, `nc` and `id`, the way web shells and exploited services do, as each program starts | Read-only; root for every process and short-lived commands; `watch --trace-execs` (eBPF) for commands gone before the watch reads them |
+| [Exec graph](docs/exec-graph.md) | `megalodon exec-graph check/show` learns which programs each program starts, from the running processes or the command log, and reports a new parent-child pair only where the parent's children had settled (Good-Turing missing mass) | Read-only; command lines are not kept; a snapshot sees only live processes, the command log sees every start; learns what it is shown |
 | [Rootkit cross-checks](docs/rootkit-check.md) | `megalodon rootkit check` compares two views of processes, kernel modules, ports, folders and preloaded libraries and reports what one hides from the other | No baseline; a rootkit that hooks every view is not seen |
 | [Device watch](docs/device-watch.md) | `megalodon devices baseline/check/watch/accept` reports new USB keyboards (keystroke injection), network adapters (implants), storage, removable disks and Thunderbolt devices; `watch` hears each device as it is plugged in, and with `--respond` (the scheduled `devices` job) a new USB keyboard or network adapter can be cut off at once and let back with `enforce undo` | Cut off moments after, not before; never the only keyboard; identifiers are what a device claims |
 | [Web-root watch](docs/webroot-watch.md) | `megalodon webroot baseline/check/watch/accept` reports scripts dropped into upload folders, code hidden in images and other served files, new and changed scripts, and known web-shell shapes; `watch` judges each file as it is written and reports a script dropped and soon deleted | Shapes, not proof; `watch` needs Linux inotify |
@@ -248,6 +342,7 @@ The [December 6 coverage ledger](docs/cybersecurity-coverage.md) was reviewed at
 | [eBPF watch](docs/ebpf-watch.md) | `megalodon ebpf baseline/check/accept` lists loaded eBPF programs through the kernel's bpf() interface and reports new, changed and hidden programs, programs held by dropped tools, new pins and unprivileged eBPF | Root; a rootkit hooking every view is not seen |
 | [Container watch](docs/container-watch.md) | `megalodon containers baseline/check/accept` reports processes that left their container, containers that become privileged or get the runtime socket, host folders, the host's process or network namespace or a dangerous capability, overwritten escape hooks, the runtime API on port 2375, open runtime sockets and new docker or lxd group members; `watch` (eBPF) reports each program started in the host's namespace from a container as it starts | Root; reads /proc, asks the Docker socket only for names; `check` can miss an escape over within a second, `watch` sees programs started |
 | [Hardening drift](docs/hardening-drift.md) | `megalodon hardening baseline/check/accept` reports hardening review checks that get weaker, file capabilities that lead to root (such as `cap_setuid` on a copy of Python), and folders or programs on root's search path that an ordinary account can write to | Reads settings and file attributes; walks local file systems for up to two minutes |
+| [Trusted certificates](docs/trust-store.md) | `megalodon trust baseline/check/accept` reports system roots added (traced to the distribution, a local addition or an edited bundle), roots added to browser NSS databases, programs pointed at their own certificate bundle (`SSL_CERT_FILE`, `WGETRC`, `NODE_EXTRA_CA_CERTS`, wgetrc, curlrc, pip, npm, git) and certificate checks turned off | Reads files and browser databases read-only; p11-kit stores, Java keystores and process environments are not read |
 | [Package sources](docs/package-sources.md) | `megalodon packages baseline/check/accept` reports apt, dnf, pip, npm, flatpak and snap sources whose signatures or certificates are not checked or checked less strictly, pip extra indexes (dependency confusion), including those in virtual environments, project `.npmrc` files, requirements files, `pyproject.toml` and `Pipfile`, lockfiles that download from a host no registry names, snaps installed with `--dangerous`, signing keys added or moved to where apt trusts them for every source, sources pointed at another server or key, package manager hooks added, and source lists or keyrings an ordinary account can change | Reads files; system, account, project and virtual-environment settings and lockfiles, not yarn's or pnpm's own settings; no key expiry or revocation |
 | [Exposed secrets](docs/exposed-secrets.md) | `megalodon secrets scan/baseline/check/accept` finds private keys and credential files other accounts can read, tokens in readable files and shell histories, passwords on command lines, and `.env` files, script copies, dumps and `.git` folders under web roots; it never shows a secret's value | Shapes, not proof; text up to 1 MiB; root to search every home folder |
 | [Security report](docs/security-report.md) | Read the current account’s saved check results, findings and suggested next steps in text, HTML or JSON. The report distinguishes account evidence from observed system schedule metadata. | Each result carries the scope and freshness of the check that produced it. |
@@ -257,9 +352,20 @@ The [December 6 coverage ledger](docs/cybersecurity-coverage.md) was reviewed at
 | [Process memory](docs/memory-capture.md) | `megalodon memory sweep/inspect/capture` finds code that lives only in memory (ELF images in anonymous memory, code run from memfd, temporary or deleted files) and saves a process's memory into a sealed evidence bundle that `evidence verify` checks | Root; reads /proc/PID/mem without stopping the process; captures can hold secrets |
 | [Fleet view](docs/fleet.md) | `megalodon fleet enroll/serve/status` collects every machine's signed heartbeats and token-authenticated alerts in one place (or in two or more, each independent) and shows each machine as ok, needing attention or silent; `fleet timeline` joins machines' incident timelines (sent by `timeline push`, signed with each heartbeat key) when they share an address, a watchlisted or generated-looking domain name, or a dropped tool's path in a temporary folder or memory, within a day | Machines can report to more than one collector, each with its own copy, but collectors do not merge; TLS required off loopback; the view is shown to the collector only |
 | [Enforcement](docs/enforcement.md) | `megalodon enforce init/run/list/undo` carries out the response engine's decisions: only the actions and playbooks its policy lists, under the pinned response policy, recent and still allowed by the guards. It pauses exact processes (for a set time, if a playbook says so), adds expiring nftables blocks, quarantines files, disables new services, jobs and startup entries, and locks accounts, each with an undo | Off by default; root; entries that existed before and were changed are never disabled |
-| [Known-vulnerable software](docs/known-vulnerable-software.md) | `megalodon vulns check` reads waiting security updates from apt or dnf's local data, a newer kernel than the one running, and programs still running code an update replaced, and puts first the services that listen beyond the machine with a fix waiting | Only as fresh as the last package-list refresh; packages only, not pip, npm or containers |
+| [Guardian requests](docs/guardian.md) | `megalodon guardian` lets an outside assistant ask for one listed, reversible action on a numbered target of an incident. You approve each exact request on the [HUD screen](docs/guardian.md#approve-on-screen) or with `guardian show` and `guardian approve`, and enforcement carries it out | Off by default. No agent or model is included or accepted, and an [agent connection](docs/guardian-connection.md) is documented for a lab. `guardian rehearse` uses synthetic findings |
+| [Malware check](docs/malware-check.md) | `megalodon malware check` scans named folders with ClamAV and your YARA rules, scans each match again on its own, and with `--respond` hands it to the response engine. An optional [daily check](docs/malware-check.md#run-it-every-day) alerts you to new matches and does nothing else | On demand until you save folders and install the timer. No match does not show that a file is harmless. ClamAV needs current signatures |
+| [Known-vulnerable software](docs/known-vulnerable-software.md) | `megalodon vulns check` reads waiting security updates from apt or dnf's local data, a newer kernel than the one running, and programs still running code an update replaced, and puts first the services that listen beyond the machine with a fix waiting. On Ubuntu it also [names the exact CVEs](docs/known-vulnerable-software.md#name-the-exact-cves) in the installed versions, exploited ones first | Only as fresh as the last package-list refresh; with no lists it says it cannot tell. CVE names need Ubuntu's notices, which you fetch with `megalodon vulns notices update`; packages only, not pip, npm or containers |
+| [CVE records](docs/cve-records.md) | `megalodon cve lookup/refresh` keeps checked summaries of CVE Program records for the CVEs you name: CISA's SSVC decision points (exploitation, automatable, technical impact), the KEV date, CVSS, CWE, affected versions and suppliers' own product status (Red Hat, Siemens); INTEL's **Show CVE details** shows them on Ubuntu notices | A record describes a flaw, not this machine; affected versions are shown, not compared; fetches only exact record addresses |
+| [MISP export](docs/misp-export.md) | `megalodon misp export FILE` writes the newest stored findings' public addresses and domains as one MISP event file for your own MISP, tagged `tlp:amber` and `exercise:generic` for sample or lab data; `misp sightings FILE` writes feed-indicator matches as MISP sightings; `misp share-check FILE` refuses an event with no or a too-strict TLP, an exercise tag, non-public addresses or blocked tags and types before you share it | A new local file only; nothing is sent; `to_ids` is always false because findings are unverified |
+| [EPSS scores](docs/epss.md) | `megalodon epss import/update/lookup` keeps one checked edition of FIRST's daily exploitation-likelihood scores and ranks CVE IDs, typed or read from a saved notice, by score and percentile | A population estimate: not presence, reachability or safety on this machine; `update` is the only step that connects |
 | [Open doors](docs/open-doors.md) | `megalodon doors check` recognises notebook servers, container APIs, debuggers, Open WebUI, Redis, VNC, Ollama and libvirt among the machine's listeners, and asks each one harmless question to see whether it lets anyone in with no login: open to the network, or open to any local account while it runs as root | This machine's network namespace only; only the services it knows |
+| [Rhythm check](docs/rhythm-check.md) | `megalodon rhythm check` fits a Dirac comb to each host's outbound contacts in the stored record or a Zeek conn.log, reports beacons the interval rule misses (jitter, missed callbacks, sleeps over an hour) and expected rhythms that went silent, and can draw them as a static comb strip page | Synthetic evaluation only; regular rhythms are not malicious by themselves, so list known services as expected |
+| [APK review](docs/apk-review.md) | `megalodon apk check` reads an Android app file offline and reports debug signing, debuggable builds, backup, cleartext traffic and services, receivers and providers open to every app | Signatures are not verified and resources are not resolved; a clean result is not a safety verdict |
+| [Firmware key check](docs/firmware-keys.md) | `megalodon firmware keys` opens firmware images, update bundles and archives offline and reports private keys inside them, keys shared between files, and RSA keys under 2048 bits | Reads squashfs root filesystems (gzip, xz, lzma, lzo, lz4; zstd on Python 3.14+); keys with no structure and unopened formats (UBI, JFFS2) are gaps; a clean result covers only what was read |
 | [Boot integrity](docs/boot-integrity.md) | `megalodon boot baseline/check/accept` checks kernels against their packages, matches initramfs and bootloader changes against package-manager activity, and reports weakened Secure Boot, lockdown, module signing and kernel command lines | Files, not what the firmware loaded |
+| [Measured boot](docs/measured-boot.md) | `megalodon tpm baseline/check/accept` replays the firmware's TPM event log per bank, compares it with the PCRs and the baseline, and binds each result to the log digest, format and parser version | Root; Linux 5.12+ for PCR values; PCRs 10-15 are not findings; nothing is attested |
+| [Clock quality](docs/clock-quality.md) | `megalodon clock check` reads whether the clock is synchronized and from where, measures steps against the boot clock in both directions, and labels uncertain intervals in `megalodon timeline` and `megalodon report` | Steps across a restart are not measured; an unreadable source stays unknown |
+| [Crypto inventory](docs/crypto-inventory.md) | `megalodon crypto inventory` lists SSH host keys and algorithms, the crypto policy, package signing keys and configured service certificates, each with its NIST IR 8547 era and expiry; `megalodon crypto keys` and the inventory test RSA public keys for shared primes (batch GCD), close primes (Fermat), small factors and ROCA | Configuration, not what services present; a label is not compliance; no factor is shown and a clean result does not prove a key sound |
 | [Login watch](docs/login-watch.md) | `megalodon logins learn/check` learns where, how and when each account logs in and reports successful logins that do not fit: new networks, new SSH keys, unusual hours, service accounts logging in, root over the network, first use of `sudo` | Reads auth.log, secure, journal or wtmp; the baseline is only as good as its logs |
 | [Credential access watch](docs/credential-watch.md) | `megalodon credentials watch/check/allow` reports programs other than the expected readers opening SSH keys, browser password and cookie stores, cloud and developer tokens, keyrings, wallets and `/etc/shadow`, and info-stealer sweeps across several kinds | Root fanotify supplies process IDs for delivered events; optional exec tracing can identify short-lived readers. Coverage and attribution can be incomplete. Credential contents are excluded |
 | [Tamper detection](docs/tamper-detection.md) | `megalodon tamper baseline/check/accept` reports changes to MEGALODON's code, its scheduled units and its configuration, and stopped, disabled or overdue watches; `megalodon heartbeat send/monitor` posts signed, numbered heartbeats off the machine and reports silence, forgery and replay | A root intruder can change the local baseline; the off-machine record of silence and state changes is what stays |
@@ -271,7 +377,7 @@ The [December 6 coverage ledger](docs/cybersecurity-coverage.md) was reviewed at
 | [Ransomware watch](docs/ransomware-watch.md) | `megalodon ransomware watch` raises a CRITICAL alarm while files in chosen folders turn from recognized formats into encrypted data, flags ransom notes, names the processes writing them by PID and start time, and forwards to off-machine alerts; with `--respond` (the scheduled `ransomware` job) each finding is decided and enforced at once, so the writers can be paused within seconds; `selftest` proves the chain | Linux inotify; files encrypted before the alarm are not restored; pauses only what the enforcement policy allows |
 | [Off-machine alerts](docs/off-machine-alerts.md) | Opt-in forwarding of saved findings to webhooks (JSON, Slack, Discord, ntfy phone push) and RFC 5424 syslog, with `megalodon alerts test` | Best effort: after saving, background-only, rate-limited, secrets in owner-private files; no receipts or lifecycle |
 | [Threat signals](docs/threat-detection.md) | Brute force, internal host sweep, port scans paced too slowly for the core rule, outbound exfiltration volume, C2-style beaconing, decoy port/address tripwires, opt-in DNS domain checks (generated names, tunnel-style churn, domain watchlist, offline public/private suffix boundaries), opt-in TLS JA3/JA4/SNI fingerprinting, opt-in ARP and IPv6 neighbour spoofing, rogue DHCP/DHCPv6 server and rogue IPv6 router detection, opt-in DNS bypass detection (plain DNS, DNS over TLS or HTTPS that skips the local resolvers) and a local IP/CIDR/domain watchlist (with STIX import) beside the core rules | Bounded, uncalibrated review signals; block planning names the remote party and stays plan-only |
-| [Host tripwires](docs/host-tripwires.md) | Canary bait files that report reading, change or deletion; agent lures, notes to AI agents naming an account no one has and a page no page links to, so a login tried as it or a request for the page (`LURE_FOLLOWED`) shows an AI agent at work; plain lures, which state an account and a page of their own as facts, for agents that refuse instructions found in files (`LURE_USED`); auth-log review for brute force, password spraying, success-after-failures, sudo abuse and new privileged accounts; web access-log review for one address asking for many pages that are not there (`WEB_PATH_SCAN`) | Explicit operator commands; logs and file access times have documented blind spots |
+| [Host tripwires](docs/host-tripwires.md) | Canary bait files that report reading, change or deletion; agent lures, notes to AI agents naming an account no one has and a page no page links to, so a login tried as it or a request for the page (`LURE_FOLLOWED`) shows an AI agent at work; plain lures, which state an account and a page of their own as facts, for agents that refuse instructions found in files (`LURE_USED`); auth-log review for brute force, password spraying, success-after-failures, sudo abuse and new privileged accounts; web access-log review for one address asking for many pages that are not there (`WEB_PATH_SCAN`), many parameter names of one page (`WEB_PARAM_SCAN`) object numbers in order (`WEB_ID_WALK`), the same state-changing request many times in one second (`WEB_RACE_BURST`) or a long run of failed-backend answers (`WEB_UPSTREAM_FAILING`) | Explicit operator commands; logs and file access times have documented blind spots |
 | Visual investigation | **Defense overview** with four cards (protect this PC, monitor network, review findings, Local AI), then the guided next step, direct evidence routes and optional app disclosure; Findings, Sensors, Setup, Reports, Evidence and Help | Sensor alert context is separate from saved Findings; source and time windows limit conclusions |
 | History and reporting | Segmented evidence, indexed baseline comparisons, selection-bound visual reports and fixed schedules | Missing intervals remain missing; packet and flow units stay separate; resource averages round at the final display step |
 | Optional sources | TShark, closed Zeek logs, strict Suricata admission and separate background observations | Importer, installed tool and qualified producer are distinct. The [TShark note](docs/offline-analysis.md#tshark-464-on-ubuntu-26041) separates the baseline version-line failure, PR #1024's correction and the remaining AppArmor read limit |
@@ -307,10 +413,10 @@ details** when you need the inventory. [Guided workflow](docs/dashboard-operatio
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/project-evolution-mobile.png">
-  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 12 December 2026, 1,126 in total, with ten dated markers for when the corresponding guides first reached main." width="1200">
+  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 22 December 2026, 1,313 in total, with fourteen dated markers for when the corresponding guides first reached main." width="1200">
 </picture>
 
-MEGALODON began on September 6, 2026. Through [the December 12 cutoff](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e), the first-parent history of `main` contains 1,126 commits. That tree contained 257 Markdown files. The [December 14 review](docs/documentation-refresh-2026-12-14.md) reaches 1,176 first-parent commits before this documentation change. See the [complete catalog](docs/documentation-map.md) for the updated file list. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance and Mac evaluation. [December 8 snapshot](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
+MEGALODON began on September 6, 2026. Through [the December 22 cutoff](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716), the first-parent history of `main` contains 1,313 commits over 108 days. That tree contained 314 Markdown files. The [December 15 change log](docs/documentation-refresh-2026-12-15.md) lists 24 commits up to that day's cutoff. The [December 17 change log](docs/documentation-refresh-2026-12-17.md) follows the next 34 first-parent commits through `56a24439`, and the [December 17 evening log](docs/documentation-refresh-2026-12-17-evening.md) the seven after that through `4f368b5e`. The [December 22 change log](docs/documentation-refresh-2026-12-22.md) covers the next 61 and [part 2](docs/documentation-refresh-2026-12-22-part-2.md) the latest 11. See the [complete catalog](docs/documentation-map.md) for the updated file list. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance, Mac evaluation, labelled accuracy receipts, the ARTEX-informed web-probe and AI-exposure signals, slow-attack and lateral-movement rules, the rhythm check, the HUD host checks, supplier evidence in INTEL, the asset register, the Windows monitoring candidate, the malware check and guardian requests. [December 8 snapshot](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
 
 ## Open it on Linux
 
@@ -341,7 +447,7 @@ login autostart and optional supporting tools remain separate choices.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/docs/signal-path.png">
-  <img src="assets/docs/signal-path.gif" alt="Animated schematic of typed metadata admission, three fixed heuristics, private SQLite evidence and local inspection. Invalid input is refused; a valid record does not authenticate its source." width="1200">
+  <img src="assets/docs/signal-path.gif" alt="Animated schematic of typed metadata admission, fixed rules with three example thresholds, private SQLite evidence and local inspection. Invalid input is refused; a valid record does not authenticate its source." width="1200">
 </picture>
 
 [Still image](assets/docs/signal-path.png). Synthetic direction-of-evidence motion
@@ -402,6 +508,15 @@ containment and evaluation gates.
 Operational generation remains [UNBOUND in this release](docs/qwen-runtime-unbound.md)
 for every model family. Discovery, file maintenance and the fixed response
 diagnostic are separate preparation workflows.
+
+### An assistant may ask. You approve.
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/guardian-request-mobile.png">
+  <img src="assets/docs/guardian-request.png" alt="Four steps. An assistant asks for one listed action on a numbered target. MEGALODON checks it. You approve or deny it. Enforcement checks again, acts and keeps a way to undo." width="1200">
+</picture>
+
+[Guardian requests](docs/guardian.md) are off until you turn them on. They let an outside assistant ask for one listed, reversible action, and nothing happens without your approval of that exact request. Try the refusals safely with `megalodon guardian rehearse`. No agent or model is included or accepted. NVIDIA NOCA, the reason for this design, has not been connected or tested with MEGALODON.
 
 ## Recovery evidence with honest limits
 
@@ -605,8 +720,9 @@ remain available. On Linux, deliberately launch `hud --enable-tool-management`
 as your ordinary user to enable fixed **Install**, **Start service** and
 **Open desktop app** actions. The enabled HUD obtains its per-launch session
 token through a guarded same-origin request; manual token entry is an advanced
-fallback. Each action needs confirmation; system package
-installs and service starts also use the computer's password prompt
+fallback. For Ubuntu packages, read the package notice and click **Install**.
+Enter your password only in the operating system dialog if prompted.
+Service starts and desktop launches retain a separate confirmation
 ([details](docs/tool-heartbeat.md)). **Setup → Overview → This computer** reports the
 running environment and selected data file. Use **Help** to find the next step.
 Keep the
@@ -620,7 +736,9 @@ installed. The same enabled session and confirmation apply there. Other
 app cards retain their setup guidance or explicit web-console navigation;
 opening a console does not start its service or connect its data.
 
-**Apps → Open desktop support apps** offers fixed Wireshark, Zenmap and ClamTk
+**Setup → Apps → Install or open Wireshark and ClamTk** links to the
+optional desktop apps in Advanced. Missing Wireshark and ClamTk viewers
+offer **Install** on supported Linux desktops. This section also offers fixed Wireshark, Zenmap and ClamTk
 launch buttons when those Linux GUI apps and a desktop session are available.
 The same enabled session and confirmation apply. These buttons open
 the GUI only; they do not start a scan, capture, sensor or service, and MEGALODON

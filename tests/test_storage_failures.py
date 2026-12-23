@@ -1,6 +1,8 @@
 """Synthetic transaction failures must not become later successful audit rows."""
 
 from datetime import datetime, timezone
+import os
+from pathlib import Path
 import sqlite3
 
 import pytest
@@ -161,6 +163,25 @@ def test_injected_connect_permission_denial_propagates_without_database(tmp_path
     with pytest.raises(PermissionError, match="synthetic permission denial"):
         Store(path)
     assert not path.exists()
+
+
+def test_a_created_database_is_closed_before_it_is_discarded(tmp_path, monkeypatch):
+    """Windows cannot delete a file its own process holds open; without a directory descriptor, as there, close first."""
+    path = tmp_path / "synthetic.db"
+    path.touch()
+    store = object.__new__(Store)
+    store.path, store._directory_descriptor = path, None
+    descriptor = store._database_descriptor = os.open(path, os.O_RDWR)
+    unlink = Path.unlink
+
+    def closed_first(target, *args, **kwargs):
+        with pytest.raises(OSError):
+            os.fstat(descriptor)
+        unlink(target, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", closed_first)
+    store._discard_created_database()
+    assert not path.exists() and store._database_descriptor is None
 
 
 def test_sqlite_interruption_rolls_back_the_active_write(tmp_path):

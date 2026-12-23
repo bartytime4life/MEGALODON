@@ -1,5 +1,11 @@
 # Start with the visual workspace
 
+**First five minutes** · Identify the selected source in Setup. Open a sample finding and its supporting record. Write down one conclusion it supports and one unanswered question. In **Help**, expand **How do I read an alert count?** for the counter example. Older builds can use the [same example in the handbook](operator-guide.md#why-can-there-be-alerts-and-zero-blocks).
+
+**Windows native window?** Press **F1** on builds with the new Help action, or read the [Windows field guide](windows-field-guide.md). The web HUD and native window have different menus.
+
+**First finding** · If an observation is available, open [Intrusion Detection](findings-review.md#intrusion-detection). If the page is empty, check the selected store and time range. The [synthetic simulator](current-state.md#what-the-simulator-counts) is a separate exercise.
+
 **Read the overview first.** Choose **Globe** or **Links** to view the same mapped groups. Open **Monitoring** to see the connection table, including unmapped records. A break in the Traffic chart means the interval is missing. See the [Horizon guide](horizon.md) for keyboard controls and coverage limits.
 
 **First session on Linux** · Open **Setup → Overview → This computer → Check now**.
@@ -10,7 +16,7 @@ and [check what the button does](hud-workflow.md#read-the-controls).
 
 **New to MEGALODON?** [Install the Linux desktop app](../INSTALL.md#linux-reference-desktop), then open **MEGALODON** from the application menu. To try the core on Windows or macOS, use [guided source evaluation](source-evaluation-setup.md).
 
-**Already installed?** Right-click the Linux application icon for **Update** or **Uninstall**. In the HUD, **Setup → Overview → Software maintenance** opens the platform instructions. [Check your installation](updating.md#first-identify-your-linux-installation-no-changes).
+**Already installed?** Use [Update MEGALODON](#update-or-uninstall-megalodon-itself) on Ubuntu. Alternatively, right-click the Linux application icon for **Update** or **Uninstall**. In the HUD, **Setup → Overview → Desktop updates → Software maintenance** opens the platform instructions. [Check your installation](updating.md#first-identify-your-linux-installation-no-changes).
 
 **Have a recording?** Choose **Live network → Inspect packets**, select a row, and read **Evidence quality** alongside the recording counters. With a qualified match, open the exact finding and use **Return to saved packet** to come back. [HUD workflow](hud-workflow.md) · [Source and test evidence](current-state.md#december-6-status-and-evidence).
 
@@ -70,7 +76,7 @@ If background services are unavailable, keep the foreground fallback terminal
 open; **Ctrl+C** there stops the HUD.
 
 For an existing desktop installation, check the installed manager's `status`
-and `--help` before updating. **Setup → Overview → Software maintenance** opens
+and `--help` before updating. **Setup → Overview → Desktop updates → Software maintenance** opens
 the [update guide](updating.md#linux-application-only) and [removal guide](../UNINSTALL.md#linux-desktop--standard-removal);
 the confirmed desktop menu actions are separate from the browser HUD. If
 `maintenance` is absent, use the [one-time reviewed-source bootstrap](updating.md#older-manager-one-time-reviewed-source-bootstrap).
@@ -94,8 +100,13 @@ interface becomes available after the local server starts.
 
 ### Update or uninstall MEGALODON itself
 
-Open **Setup → Overview → Software maintenance**. Choose
-**Update MEGALODON** to open the [update guide](updating.md), or
+On an installed Ubuntu desktop, choose [**Setup → Overview → Update center → Update MEGALODON**](updating.md#ubuntu-update-center).
+Type **1** in GNOME Terminal, review the proposed revision and test results, then type **Y** to install. Press Enter alone to cancel. If the button is unavailable, use the [terminal command](updating.md#linux-application-only). If an older build offers **A/Y**, choose **A** for the app alone.
+
+For system packages, expand **Optional Ubuntu packages and tool checks** and choose **Open Ubuntu assistant**. Enter your password only at a terminal sudo prompt.
+
+For instructions on any platform, open **Setup → Overview → Desktop updates → Software maintenance**. Choose
+**Update MEGALODON guide** to open the [update guide](updating.md), or
 **Uninstall MEGALODON** to open the [removal guide](../UNINSTALL.md).
 Both links open the instructions matching the server's operating system in a
 new tab. They start a documented review, not an automatic install or removal.
@@ -105,8 +116,46 @@ separate installations and complete removal require their own review.
 
 ## 2. Check this computer
 
-Open **Setup → Overview → This computer**, then select **Check now**. Expand
-**Observation details** for the selected source and tool observations. The
+On Linux, open **Setup → Overview → System Health Center** and select **Check now**.
+Expand any of the four cards for the evidence behind the result. The UTC time
+identifies the local check. Results can be reused for five seconds.
+
+| Check | What the result means |
+| --- | --- |
+| Local service | Ready means the HUD answered the request. |
+| Active runtime | Ready identifies the Python and SQLite versions in use. |
+| Selected data store | Ready means a bounded read succeeded. Attention means no file was configured. Failed means the check could not establish readability. |
+| Optional tools | Checked refers to executable discovery only. Attention indicates missing optional software. Unknown means discovery was incomplete or unavailable. |
+
+Expand **Optional tools** to see the Linux check grouped by name. **Not found**
+covers only the locations checked. **Not checked** means the check could not
+establish availability. Scapy appears separately because it is a Python package.
+If a missing executable supports a custom directory, **Review installed tool
+directories** opens the existing controls in Advanced. The link makes no changes.
+Select the appropriate tool there before reviewing its directory. Return to
+Overview and select **Check now** after any changes. Process observations
+remain under **Observation details**.
+
+During a refresh, previous cards are hidden. If the request fails, prior results
+are marked stale and **Save check report** is disabled until a successful retry.
+A readable store or an executable on disk cannot establish sensor coverage.
+
+On macOS use **Setup → Apps → Check Mac software**. A successful check
+makes **Save local receipt** available below the results. It records runtime
+versions, process architecture and fixed-location observations. A new check
+clears the previous receipt, including when the new check fails.
+
+On Windows use **Setup → Apps** to compare the list with **Settings → Apps →
+Installed apps**. Select an answer beside each tool you review. The receipt
+appears below the list after the first answer. You can save a partial review.
+Answers are self-reported and installation status stays unknown.
+
+On either platform, save before reloading. If the download is blocked, open
+**Preview or copy JSON** and copy the text into a local file. Keep the file
+private. Neither receipt verifies sensor operation or satisfies native
+acceptance requirements.
+
+On Linux, expand **Observation details** for the selected source and tool observations. The
 **Apps** rail and **Setup → Apps** also show tool heartbeat status:
 
 | Displayed state | Meaning | Next step |

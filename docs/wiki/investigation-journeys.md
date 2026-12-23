@@ -1,5 +1,23 @@
 # Three investigation journeys
 
+**Try the short case first.** [Twenty retained alerts](field-exercises.md) illustrate the gap between a rule match, a firewall action and an authentication outcome. Then use the walkthroughs below to identify a source and its limits.
+
+**Using the [Windows monitor](windows.md)?** A grouped alert is a starting point. Record the signature, newest retained time and group size. Check the timeline for gaps before comparing it with a current socket. A listener observed now cannot establish what was open earlier.
+
+## Read the evidence before closing a case
+
+| What you see | What to check next |
+| --- | --- |
+| **GitHub 3/7** on the map | Three connections requested a recognized GitHub name. Check the [service hints](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md#read-a-service-hint) for coverage. The label cannot identify a person or local application. |
+| A familiar address disappears from a feed | Check freshness, decay and the [warninglist settings](https://github.com/bartytime4life/MEGALODON/blob/main/docs/threat-feeds.md). With a configured list, `drop` removes a matching feed entry and `label` retains it with context. The operator’s base list is separate. |
+| A prior finding disappears from the latest results | Check for an incomplete read. Earlier findings remain open across gaps. The [security report](https://github.com/bartytime4life/MEGALODON/blob/main/docs/security-report.md) counts only the minimum proven disappearances when identities were omitted. |
+
+A service hint, a feed match and a local finding answer different questions. Record which source changed and when.
+
+**[Check the cost of interrupting a case](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#what-the-simulator-counts)** · Four cases that should continue raised alerts in this synthetic exercise.
+
+![Four cases that should continue raised alerts in this synthetic exercise.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/2026-12-16/simulator.svg)
+
 **When the evidence changes** · Reopen the linked record. A previous judgment supplies context only. On a changed source digest, the next successful read clears the prior assessment, summary and citations from the current view. See [Findings review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md).
 
 **No new observations?** Check the source and time range before adding software. A [green tool light](https://github.com/bartytime4life/MEGALODON/blob/main/docs/tool-heartbeat.md) alone cannot establish that a source produced an event.
@@ -8,7 +26,7 @@ For a saved packet, open **Live network → Inspect packets** or start from a
 qualified **Findings → Inspect linked packet** record. Read the [current
 workflow and evidence limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md).
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [Findings walkthrough](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection) · [December 16 evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-16-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 Start with a question, then follow the recorded evidence. These journeys use
 implemented interfaces, with navigation reviewed at [source `418fa54`](https://github.com/bartytime4life/MEGALODON/commit/418fa54474f3f77d0758e94aab5735a516d8c43b),

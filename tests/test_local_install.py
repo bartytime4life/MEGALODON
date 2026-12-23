@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 from pathlib import Path
 import os
@@ -406,6 +407,66 @@ def test_upgrade_rolls_back_selection_and_artifacts_if_manifest_write_fails(
     assert not (layout.releases / "1.0-20260920T120100Z-e5f6a7b8").exists()
 
 
+@pytest.mark.parametrize("destination", ["desktop_entry", "current", "manifest"])
+def test_upgrade_retries_after_transient_storage_exhaustion(layout, source, monkeypatch, destination):
+    """Fail one atomic replacement, leaving space available for rollback and retry."""
+    from megalodon.storage import Store
+
+    original, failed, retry = (
+        "1.0-20260920T120000Z-a1b2c3d4",
+        "1.0-20260920T120100Z-e5f6a7b8",
+        "1.0-20260920T120200Z-cafefeed",
+    )
+    monkeypatch.setattr(local_install, "_create_release",
+                        release_factory(layout, iter((original, failed, retry))))
+    local_install.install(source, layout)
+    database = layout.data / "megalodon.db"
+    with Store(database, create=False) as writer:
+        writer.finish_ingestion_run(writer.start_ingestion_run("sample"), "source_exhausted")
+    settings = layout.settings.read_bytes() + b"\n# operator preference\n"
+    layout.settings.write_bytes(settings)
+    history = database.read_bytes()
+    manifest = layout.manifest.read_bytes()
+    launcher = layout.hud_launcher.read_bytes()
+
+    # A changed launcher makes a partial update visible even before activation.
+    artifacts = local_install._artifact_contents(layout)
+    artifacts["hud_launcher"] += b"# synthetic update\n"
+    monkeypatch.setattr(local_install, "_artifact_contents", lambda paths: artifacts)
+    target = getattr(layout, destination)
+    replace = os.replace
+    interrupted = []
+
+    def exhaust_once(src, dst, **kwargs):
+        if dst == target and not interrupted:
+            assert layout.hud_launcher.read_bytes() == artifacts["hud_launcher"]
+            selected = failed if destination == "manifest" else original
+            assert layout.current.readlink() == layout.releases / selected
+            interrupted.append(Path(src))
+            raise OSError(errno.ENOSPC, "synthetic storage exhaustion")
+        return replace(src, dst, **kwargs)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(os, "replace", exhaust_once)
+        with pytest.raises(OSError) as error:
+            local_install.install(source, layout)
+    assert error.value.errno == errno.ENOSPC
+    assert len(interrupted) == 1 and not os.path.lexists(interrupted[0])
+    assert layout.current.readlink() == layout.releases / original
+    assert layout.manifest.read_bytes() == manifest
+    assert layout.hud_launcher.read_bytes() == launcher
+    assert not (layout.releases / failed).exists()
+    assert local_install.status(layout)[0] == 0
+    assert (layout.settings.read_bytes(), database.read_bytes()) == (settings, history)
+
+    updated = local_install.install(source, layout)
+    assert (updated["active_release"], updated["previous_release"]) == (retry, original)
+    assert layout.current.readlink() == layout.releases / retry
+    assert layout.hud_launcher.read_bytes() == artifacts["hud_launcher"]
+    assert local_install.status(layout)[0] == 0
+    assert (layout.settings.read_bytes(), database.read_bytes()) == (settings, history)
+
+
 def test_failed_restart_during_rollback_still_removes_the_new_release(layout, source, monkeypatch):
     ids = iter(["1.0-20260920T120000Z-a1b2c3d4", "1.0-20260920T120100Z-e5f6a7b8"])
     factory = release_factory(layout, ids)
@@ -689,10 +750,26 @@ def test_interrupted_uninstall_can_be_finished_and_reinstalled(layout, source, m
     assert local_install.install(source, layout)["active_release"] == "1.0-20260920T120200Z-c9d0e1f2"
 
 
+def test_missing_ensurepip_refuses_before_install_writes(layout, source, monkeypatch):
+    def missing(command, *, capture):
+        assert command[:3] == [local_install.sys.executable, "-IB", "-c"]
+        assert "ensurepip" in command[3] and capture
+        return subprocess.CompletedProcess(command, 1, "", "private traceback")
+
+    monkeypatch.setattr(local_install, "_run", missing)
+    with pytest.raises(local_install.InstallError, match="ensurepip") as error:
+        local_install.install(source, layout)
+    assert "python3-venv" in str(error.value) and "private traceback" not in str(error.value)
+    assert not layout.app.exists() and not layout.config.exists()
+    assert not layout.hud_launcher.exists()
+
+
 def test_interrupted_release_build_leaves_no_untracked_release(layout, source, monkeypatch):
     local_install._prepare_directories(layout)
 
     def run(command, *, capture=False):
+        if command[1:3] == ["-IB", "-c"]:
+            return subprocess.CompletedProcess(command, 0, "", "")
         if command[1:4] == ["-I", "-m", "venv"]:
             python = Path(command[-1]) / "bin" / "python"
             python.parent.mkdir(parents=True)
@@ -721,6 +798,9 @@ def test_root_install_is_refused(monkeypatch, source):
 
 def test_release_creation_uses_private_venv_and_installed_import(layout, source, monkeypatch):
     local_install._prepare_directories(layout)
+    (source / "MANIFEST.in").write_text("recursive-include docs *")
+    (source / "LICENSES").mkdir()
+    (source / "LICENSES/CC0-1.0.txt").write_bytes(b"fixture license")
     stale=source/'build/lib/megalodon/deleted_module.py'
     stale.parent.mkdir(parents=True);stale.write_text('obsolete build artifact')
     calls = []
@@ -739,6 +819,8 @@ def test_release_creation_uses_private_venv_and_installed_import(layout, source,
                     package_sha256=package_digest(source/'megalodon'))), ""
             )
         clean=Path(command[-1].removesuffix('[geo,knowledge]'))
+        assert not (clean / "MANIFEST.in").exists()
+        assert (clean / "LICENSES/CC0-1.0.txt").read_bytes() == b"fixture license"
         assert clean!=source and not (clean/'build').exists()
         assert (clean/'megalodon/__init__.py').read_bytes()==(source/'megalodon/__init__.py').read_bytes()
         return subprocess.CompletedProcess(command, 0, "", "")
@@ -786,3 +868,143 @@ def test_deeply_nested_manifest_is_refused_not_crashing(layout):
     layout.manifest.chmod(0o600)
     with pytest.raises(local_install.InstallError, match='invalid'):
         local_install.status(layout)
+
+
+def test_new_install_provisions_empty_audit_and_upgrade_preserves_history(layout, source, monkeypatch):
+    from megalodon.storage import DashboardStore, Store
+    ids = iter(["1.0-20260920T120000Z-a1b2c3d4", "1.0-20260920T120100Z-e5f6a7b8"])
+    monkeypatch.setattr(local_install, "_create_release", release_factory(layout, ids))
+    local_install.install(source, layout)
+    db = layout.data / "megalodon.db"
+    assert stat.S_IMODE(db.stat().st_mode) == 0o600 and db.stat().st_nlink == 1
+    with DashboardStore(db) as reader:
+        assert not any(reader.summary().values()) and not reader.ingestion_runs()
+    with Store(db, create=False) as writer:
+        writer.finish_ingestion_run(writer.start_ingestion_run("sample"), "source_exhausted")
+    before = db.stat().st_ino, db.read_bytes()
+    local_install.install(source, layout)
+    assert (db.stat().st_ino, db.read_bytes()) == before
+    assert not list(layout.data.glob(".audit-*"))
+
+
+@pytest.mark.parametrize("suffix", ["", "-wal", "-journal", "-shm"])
+def test_install_refuses_invalid_or_orphaned_audit_without_replacement(layout, source, monkeypatch, suffix):
+    local_install._prepare_directories(layout)
+    db = layout.data / ("megalodon.db" + suffix)
+    db.write_bytes(b"preserve")
+    db.chmod(0o600)
+    monkeypatch.setattr(local_install, "_create_release",
+                        release_factory(layout, iter(["1.0-20260920T120000Z-a1b2c3d4"])))
+    with pytest.raises(local_install.InstallError, match="audit"):
+        local_install.install(source, layout)
+    assert db.read_bytes() == b"preserve" and not layout.manifest.exists()
+    assert not os.path.lexists(layout.current) and not list(layout.releases.iterdir())
+    assert not list(layout.data.glob(".audit-*"))
+    if suffix:
+        assert not (layout.data / "megalodon.db").exists()
+
+
+def test_custom_database_stays_outside_installer(layout):
+    local_install._prepare_directories(layout)
+    other = layout.config / "custom.db"
+    layout.settings.write_text(f'[app]\ndb_path = "{other}"\n')
+    local_install._initialize_audit(layout)
+    assert not other.exists() and not (layout.data / "megalodon.db").exists()
+
+
+def test_install_keeps_concurrent_audit_creator(layout, monkeypatch):
+    local_install._prepare_directories(layout)
+    local_install._ensure_settings(layout)
+    real_link = os.link
+    db = layout.data / "megalodon.db"
+
+    def race(src, dst, **kwargs):
+        db.write_bytes(b"another writer")
+        return real_link(src, dst, **kwargs)
+
+    monkeypatch.setattr(os, "link", race)
+    with pytest.raises(local_install.InstallError, match="audit"):
+        local_install._initialize_audit(layout)
+    assert db.read_bytes() == b"another writer"
+
+
+def test_reinstall_preserves_existing_database_and_refuses_link(layout):
+    from megalodon.storage import Store
+    local_install._prepare_directories(layout)
+    local_install._ensure_settings(layout)
+    db = layout.data / "megalodon.db"
+    with Store(db) as writer:
+        writer.finish_ingestion_run(writer.start_ingestion_run("sample"), "source_exhausted")
+    before = db.stat().st_ino, db.read_bytes()
+    local_install._initialize_audit(layout)
+    assert (db.stat().st_ino, db.read_bytes()) == before
+    saved = db.rename(layout.data / "saved.db")
+    db.symlink_to(saved)
+    with pytest.raises(local_install.InstallError, match="audit"):
+        local_install._initialize_audit(layout)
+    assert (saved.stat().st_ino, saved.read_bytes()) == before
+
+
+def test_install_adds_a_megalodon_terminal_command_that_follows_the_selected_release(layout, source, monkeypatch):
+    ids = iter(["1.0-20260920T120000Z-a1b2c3d4"])
+    monkeypatch.setattr(local_install, "_create_release", release_factory(layout, ids))
+    manifest = local_install.install(source, layout)
+    command = layout.command_launcher
+    assert command == layout.hud_launcher.parent / "megalodon"
+    assert stat.S_IMODE(command.stat().st_mode) == 0o755
+    text = command.read_text()
+    assert str(layout.current / "venv" / "bin" / "python") in text
+    assert text.rstrip().endswith(' -I -m megalodon "$@"')
+    assert "command_launcher" in manifest["artifacts"]
+    code, receipt = local_install.status(layout)
+    assert code == 0 and receipt["artifacts"]["command_launcher"] == "ready"
+    command.unlink()
+    assert local_install.status(layout)[0] == 2
+    assert local_install.repair(layout)["status"] == "ready"
+    assert command.read_text() == text
+    local_install.uninstall(layout)
+    assert not os.path.lexists(command)
+
+
+def test_an_existing_megalodon_command_is_left_to_the_user(layout, source, monkeypatch):
+    local_install._owned_directory(layout.hud_launcher.parent, private=False)
+    layout.command_launcher.write_text("#!/bin/sh\nexec my-own-megalodon \"$@\"\n")
+    ids = iter(["1.0-20260920T120000Z-a1b2c3d4", "1.0-20260920T120100Z-e5f6a7b8"])
+    monkeypatch.setattr(local_install, "_create_release", release_factory(layout, ids))
+    manifest = local_install.install(source, layout)
+    assert "command_launcher" not in manifest["artifacts"]
+    assert local_install.install(source, layout)["artifacts"].keys() == manifest["artifacts"].keys()
+    code, receipt = local_install.status(layout)
+    assert code == 0 and "command_launcher" not in receipt["artifacts"]
+    local_install.uninstall(layout)
+    assert layout.command_launcher.read_text() == "#!/bin/sh\nexec my-own-megalodon \"$@\"\n"
+
+
+def test_a_manifest_from_before_the_command_loads_repairs_and_upgrades(layout, source, monkeypatch):
+    ids = iter(["1.0-20260920T120000Z-a1b2c3d4", "1.0-20260920T120100Z-e5f6a7b8"])
+    monkeypatch.setattr(local_install, "_create_release", release_factory(layout, ids))
+    local_install.install(source, layout)
+    # Recreate what an older installer left: four artifacts and no terminal command.
+    legacy = json.loads(layout.manifest.read_text())
+    del legacy["artifacts"]["command_launcher"]
+    layout.manifest.write_text(json.dumps(legacy))
+    layout.command_launcher.unlink()
+    assert local_install.status(layout)[0] == 0
+    assert local_install.repair(layout)["status"] == "ready"
+    assert not os.path.lexists(layout.command_launcher)
+    upgraded = local_install.install(source, layout)
+    assert "command_launcher" in upgraded["artifacts"]
+    assert layout.command_launcher.is_file()
+    assert local_install.status(layout)[0] == 0
+
+
+def test_install_explains_when_the_launcher_folder_is_not_on_path(layout, source, monkeypatch, capsys):
+    monkeypatch.setattr(local_install, "_create_release",
+                        release_factory(layout, iter(["1.0-20260920T120000Z-a1b2c3d4"])))
+    monkeypatch.setattr(local_install, "install_paths", lambda: layout)
+    real_install = local_install.install
+    monkeypatch.setattr(local_install, "install", lambda source_dir, **kw: real_install(source, layout))
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    assert local_install.main(["install", "--source", str(source)]) == 0
+    out = capsys.readouterr().out
+    assert f"{layout.command_launcher.parent} is not on PATH" in out

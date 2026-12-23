@@ -1,5 +1,9 @@
 # Technical Deep Dive
 
+## What a green indicator establishes
+
+A successful [store read](https://github.com/bartytime4life/MEGALODON/blob/main/docs/gui-quick-start.md#2-check-this-computer) establishes readability for that check. A [tool heartbeat](https://github.com/bartytime4life/MEGALODON/blob/main/docs/background-tools.md) records a process observation. A [model response](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ollama-response-test.md) covers one fixed exchange. To show that a particular sensor contributed evidence, follow a stored observation back to its source and time window. Keep a gap visible when that link is missing.
+
 **Read the denominators** · [Synthetic receipts](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-data.md) count scenarios. [Layered evaluation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/layered-evaluation.md) counts review workload. The [Findings pilot](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#offline-guide-pilot-for-issue-1419) evaluates human decisions. These units cannot be pooled into an accuracy score.
 
 **Read the SBOM in two places** · The root dependency list describes mandatory Python requirements. The [component list](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) also includes file subjects and bundled data. A zero in the first list cannot establish the size of the second.
@@ -10,7 +14,7 @@ The packet inspector binds a saved selection to its recording and row. Returning
 segment, run, interface and endpoint constraints for a linked packet's bounded
 conversation.
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [Findings walkthrough](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection) · [December 16 evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-16-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 **Historical November 11 source reading:** [`418fa54474f3f77d0758e94aab5735a516d8c43b`](https://github.com/bartytime4life/MEGALODON/commit/418fa54474f3f77d0758e94aab5735a516d8c43b), November 11, 2026 (America/Chicago).
 These are implemented source boundaries. Regression tests and hosted results
@@ -40,11 +44,11 @@ not recast older workflow results as post-merge runs.
 ## The evidence path
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/evidence-flow.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/evidence-flow.gif" alt="Bounded metadata is admitted, analyzed by fixed heuristics, retained in private SQLite and inspected locally with source and clock limits." width="1200">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/evidence-flow.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/evidence-flow.gif" alt="Bounded metadata is admitted, analyzed by fixed heuristics, retained in private SQLite and inspected locally with source and clock limits." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/evidence-flow.png). Brief motion repeats twice and stops; all labels remain visible.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/evidence-flow.png). Brief motion repeats twice and stops; all labels remain visible.
 
 | Stage | Contract / implementation | Why the boundary matters |
 | --- | --- | --- |
@@ -104,11 +108,11 @@ The older diagram and advisory boundaries below describe their recorded design
 and history, not an enabled operational model path in this release.
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/model-authority.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/model-authority.gif" alt="Rules-based Evidence assistant, general model analysis held at UNBOUND/HOLD, and separate operator authorization." width="1200">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/model-authority.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/model-authority.gif" alt="Rules-based Evidence assistant, general model analysis held at UNBOUND/HOLD, and separate operator authorization." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/model-authority.png). Brief motion repeats twice and stops; all labels remain visible.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/model-authority.png). Brief motion repeats twice and stops; all labels remain visible.
 
 The provider's fixed literal-loopback endpoint is separate from the process
 that operates Ollama. [PR #663](https://github.com/bartytime4life/MEGALODON/pull/663) makes model inventory use the
@@ -123,11 +127,11 @@ attempt. Closed proposal vocabulary cannot become arbitrary command execution.
 ## Recovery evidence without a restore engine
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/recovery-evidence.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/recovery-evidence.gif" alt="AIDE change evidence, pinned external records and held host restoration remain separate." width="1200">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/recovery-evidence.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/recovery-evidence.gif" alt="AIDE change evidence, pinned external records and held host restoration remain separate." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/recovery-evidence.png). Brief motion repeats twice and stops; all labels remain visible.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/recovery-evidence.png). Brief motion repeats twice and stops; all labels remain visible.
 
 The `megalodon-recovery-readiness-v1` projection validates the already-loaded
 host-security snapshot. It distinguishes initial baseline from comparison,
@@ -162,8 +166,7 @@ rollback remain separate tools. Neither is operating-system recovery.
 
 ## Qualification and reproducibility
 
-The proposed browser profile is `playwright-1.65.3-native-focus-v1`, pending
-exact-head hosted qualification. Its predecessor was qualified in merged PR #779. Its Linux closure has fifteen wheels and no pyee dependency. The helper checks an exact distributed driver module and modifies a temporary copy's one native-focus
+The browser profile is `playwright-1.66.0-native-focus-v1`. Verify Linux browser acceptance for each candidate commit. Its Linux closure has fifteen wheels and no pyee dependency. The helper checks an exact distributed driver module and modifies a temporary copy's one native-focus
 setting; it does not edit the installed driver. Lock hashes, isolated test
 profile and the browser assertion suite remain separate layers.
 [Current dependency policy](https://github.com/bartytime4life/MEGALODON/blob/main/docs/dependency-policy.md).

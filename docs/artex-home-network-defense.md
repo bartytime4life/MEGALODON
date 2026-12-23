@@ -69,6 +69,12 @@ its November 4 update describes restoration with new applications and
 reauthorization. Previously disabled applications should not be re-enabled;
 vendor remediation does not remove unauthorized access created inside a tenant.
 
+**Check your own site first.** Since December 16, ARTEX reads the traffic it
+has recorded for seven kinds of lead before it probes. These are unsigned
+tokens, loose CORS, cookie flags, source maps, secrets, error pages and
+reflected parameters. [`megalodon web-exposure`](web-exposure.md) finds the
+same classes in a HAR file you record on your own site, offline.
+
 ## What the ARTEX source shows
 
 Read from [BaaRai/ARTEX at `62841c2`](https://github.com/BaaRai/ARTEX/tree/62841c20955b1461e69fc60daa6ef7c24706d52d)
@@ -100,6 +106,14 @@ runs the default core rules, threat rules and web log review over them. It opens
 | The same, with `decoy_ports = [23]` configured | 18 s | `DECOY_TOUCH` 16.1 |
 | ffuf, 391 paths, aggressive | 21 s | `WEB_PATH_SCAN` 2.0 |
 | ffuf, 391 paths, quiet | 245 s | `WEB_PATH_SCAN` 24.0 |
+| ffuf parameter mode, 949 names on one page, aggressive | 50 s | `WEB_PARAM_SCAN` 2.0 |
+| ffuf parameter mode, 949 names on one page, quiet | 592 s | `WEB_PARAM_SCAN` 23.0 |
+| Object walk, 200 consecutive order numbers, balanced | 44 s | `WEB_ID_WALK` 8.0 |
+| Object walk, 200 consecutive order numbers, quiet | 126 s | `WEB_ID_WALK` 24.0 |
+
+The last four rows come from ARTEX read again at `2079da7` (its bundled parameter list and its new object-level
+authorization check, #1537). Before December 15, 2026 all four found nothing: the web log review counted only
+pages that are not there, and these pages exist.
 
 What this shows, within the model's limits:
 
@@ -112,9 +126,71 @@ What this shows, within the model's limits:
 * **A fast connect scan also raises `SYN_FLOOD`.** A scan's opening SYNs count towards the flood rule, so read
   `SYN_FLOOD` beside `PORT_SCAN` from the same source as one scan, not two attacks.
 * **Web content discovery is the most visible thing ARTEX does,** as long as the web server's access log is read.
+  That now includes guessing parameter names and walking object numbers on pages that exist.
+
+* **A whole run spread over hours is not one campaign at the default window.** The replay's `campaigns` part
+  spreads 15 findings over a 2-hour and a 6-hour run, as ARTEX measured on a local model, and none reaches
+  `AUTOMATED_CAMPAIGN` in the default 600-second window. A 21,600-second window catches both: see
+  [automated campaigns](automated-campaigns.md#settings).
 
 Timing is modelled from published settings. Real runs add network delay, retries and operator choices, and a
 sensor still has to see the traffic. A rule firing here says the rule can see this pacing, not that a deployment will.
+
+Each result carries a `verdict`. `found` means a rule fired; `missed_in_full_view` means every modelled event
+reached the rules and none fired, so the gap is in the rules, not in a sensor. A replay does not measure deployment
+coverage (`deployment_coverage: not_measured`). On a real network, "nothing found" is only a result when the sensor is
+shown to have seen that traffic (`not_found_with_coverage`); otherwise it is `not_observable`, and silence says
+nothing. ARTEX's field notes make the same rule for scanners: an empty sweep is a failure until its output proves
+otherwise.
+
+### Outside evidence for the same gaps
+
+Checked December 15, 2026. Each source backs a rule or setting above; none of it is ARTEX's.
+
+| Source | What it shows | Where MEGALODON uses it |
+| --- | --- | --- |
+| [GreyNoise, January 8, 2026](https://www.greynoise.io/blog/threat-actors-actively-targeting-llms) | 91,403 sessions against Ollama honeypots (October 2025 to January 2026); two addresses enumerated 73+ model endpoints in 80,469 sessions | `AI_SURFACE_PROBE`, in [web log review](host-tripwires.md#web-log-review-web-review) |
+| [Cisco Talos, September 1, 2025](https://blogs.cisco.com/security/detecting-exposed-llm-servers-shodan-case-study-on-ollama) | 1,139 internet-facing Ollama servers, 214 serving a model to anyone | `AI_SERVICE_EXPOSED`, in [listener watch](listener-watch.md) |
+| [Cloud Security Alliance, May 7, 2026](https://labs.cloudsecurityalliance.org/research/csa-research-note-exposed-ai-infrastructure-selfhosted-secur/) | 1,652 of 5,200+ Ollama servers answered unauthenticated prompts; bind to localhost or a private interface | `AI_SERVICE_EXPOSED` advice |
+| [OWASP API1:2023](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/) | Object-level authorization is broken "by manipulating the ID" | `WEB_ID_WALK` |
+| [ffuf wiki](https://github.com/ffuf/ffuf/wiki) | Parameter names fuzzed as `?FUZZ=value`; 401, 403 and 405 kept by default | `WEB_PARAM_SCAN`, `AI_SURFACE_PROBE` statuses |
+| [MCP security best practices](https://modelcontextprotocol.io/specification/latest/basic/security_best_practices) | Local servers should use `stdio`, or a token or Unix socket over HTTP; DNS rebinding reaches localhost servers | [listener watch](listener-watch.md) notes |
+| [Android Debug Bridge](https://developer.android.com/tools/adb), [Bitdefender, June 11, 2018](https://www.bitdefender.com/blog/hotforsecurity/tens-of-thousands-of-android-devices-are-leaving-their-debug-port-exposed) | `adb tcpip 5555`; about 40,000 addresses answered on 5555 as ADB.Miner spread | `ADB_EXPOSED`, decoy port 5555 |
+| [Qdrant security](https://qdrant.tech/documentation/security), [Milvus authentication](https://milvus.io/docs/v2.4.x/authenticate.md), [LM Studio](https://lmstudio.ai/docs/developer/core/server/serve-on-network) | Qdrant binds every interface with no key by default; Milvus ships with authorization off and a known `root` password; LM Studio warns about any non-localhost bind | `AI_SERVICE_EXPOSED` ports 6333, 6334, 19530, 1234 |
+| [OWASP OAT-014](https://owasp.github.io/www-project-automated-threats-to-web-applications/assets/oats/EN/OAT-014_Vulnerability_Scanning.html), [OAT-004](https://owasp.github.io/www-project-automated-threats-to-web-applications/assets/oats/EN/OAT-004_Fingerprinting.html) | Scanning paths, file names and parameters; profiling an application by request | `WEB_PATH_SCAN`, `WEB_PARAM_SCAN`, `AI_SURFACE_PROBE` |
+| [Anthropic, November 13, 2025](https://www.anthropic.com/news/disrupting-AI-espionage) | An AI agent ran 80 to 90 percent of a campaign at "thousands of requests, often multiple per second", and sometimes claimed credentials it did not have | [`AUTOMATED_CAMPAIGN`](automated-campaigns.md); counting only sensor findings |
+| [OWASP LLM09:2025](https://genai.owasp.org/llmrisk/llm09/) | Credible-looking hallucinations; cross-check against trusted sources | [`artex-check-answer`](artex-findings-triage.md) |
+| [Landlock userspace API](https://docs.kernel.org/userspace-api/landlock.html) | Check the ABI and enforce best effort; Linux 5.13 and later | [read limits](artex-findings-triage.md#reading-limits-while-it-parses) |
+
+### Third pass: callbacks, AI app tests and the agent's own commands
+
+Read at [`f30b1c2`](https://github.com/BaaRai/ARTEX/tree/f30b1c2) on December 16, 2026, again as material only.
+
+| ARTEX behaviour, with its source file | What a defender sees | MEGALODON evidence |
+| --- | --- | --- |
+| Blind bugs (SSRF, injection, indirect prompt injection) are proved with a unique name under an Interactsh-compatible callback domain; the AI testing guide calls a hit proof the payload ran (`server/dnslog.go`, `skills/ai-app-security/SKILL.md`). Its nuclei guide turns out-of-band checks off unless a private server is set. | The target itself looks up the callback name: your web server, or the host running your model. | `OAST_CALLBACK` (HIGH) in [threat detection](threat-detection.md#dns-domain-names-opt-in), for the six public Interactsh servers. A private callback server is not seen. |
+| The AI testing guide gets a model to answer with a Markdown image pointing at a callback name: a page that renders it leaks through the fetch. | A request from the browser showing model text. | The HUD sets text only, never HTML, and its policy has `img-src 'none'` and `connect-src 'self'`; `tests/test_model_text_exfiltration.py` pins both. |
+| Its AI surface inventory lists `/v1/messages`, `/v1/chat/completions`, `/api/chat` and MCP's `/mcp`, `initialize`, `tools/list` (`skills/ai-app-security/SKILL.md`). | Probes for those paths in a web log. | `/v1/messages` joins `AI_SURFACE_PROBE`'s paths. |
+| Before running its own agent's shell commands it scores them: a reverse shell (`/dev/tcp`, `nc -e`) or destructive command 60, reading `~/.ssh`, `.aws/credentials` or `/etc/shadow` 40, uploading with `curl -F`, `scp` or `nc` 40, running a scanner 30 (`intercept/risk.go`). | The same commands, if a local AI agent on your own host is steered into running them. | Under Ollama, `llama-server` or Qdrant: `SERVICE_SPAWNED_SHELL` or `SERVICE_SPAWNED_TOOL` (HIGH) in the [process ancestry watch](process-ancestry.md). Under an agent built to run commands: the checklist below. |
+| An optional egress guard sends all DNS to its own resolver and lets the container reach only in-scope names and ranges (`egress-guard/README.md`). | Nothing outside scope, if it holds. | `DNS_BYPASS` and [egress watch](egress-watch.md) check that it holds; see below. |
+
+**If you give a local model tools on your own host,** treat ARTEX's list as the commands to watch for in its child
+processes: reverse shells, reads of SSH, cloud and shadow credentials, uploads, and scanners. MEGALODON's
+[agent lures](host-tripwires.md#agent-lures-catching-an-ai-agent-at-work) and canary files already catch the reads
+of planted secrets, and the [process ancestry watch](process-ancestry.md) reports any shell or tool a model server
+starts. An agent whose job is running commands is not judged by rule: what it may run is its own setting. Local AI
+stays unbound.
+
+**Running ARTEX in the lab with its egress guard,** keep MEGALODON's DNS bypass check and egress watch on the ARTEX
+host. A `dig @8.8.8.8` that is not redirected shows as `DNS_BYPASS`, and a program reaching an address outside the
+guard's lists shows as new egress. The guard's own report (`egress-guard/report.sh`) and MEGALODON's findings
+should agree; where they do not, the guard is not holding.
+
+### Reading an ARTEX report you ran yourself
+
+When you run ARTEX against your own systems, `megalodon-evaluate artex-triage` maps its findings export to
+cited defensive actions and to closed facts a local model can rank. See
+[ARTEX findings triage](artex-findings-triage.md).
 
 ### Lessons for MEGALODON's own local AI
 

@@ -10,25 +10,43 @@ from megalodon.dashboard_assets import INDEX_HTML, DASHBOARD_JS, DASHBOARD_CSS
 from megalodon.dashboard_operations import OPERATIONS_JS, OPERATIONS_CSS
 
 
-def test_common_setup_shortcuts_use_existing_gui_controls():
-    from megalodon.dashboard_operations import SETUP_SHORTCUTS_HTML
+def test_setup_tabs_reach_existing_controls_without_retired_layout():
     class Parse(HTMLParser):
         def __init__(self):
-            super().__init__(); self.ids = {}; self.targets = []
+            super().__init__()
+            self.sections = []
+            self.ids = {}
+            self.owners = {}
+
         def handle_starttag(self, tag, attrs):
             attrs = dict(attrs)
-            if attrs.get('id'): self.ids[attrs['id']] = attrs
-            if tag == 'a' and 'href' in attrs: self.targets.append(attrs['href'])
-    page, shortcuts = Parse(), Parse()
-    page.feed(INDEX_HTML); shortcuts.feed(SETUP_SHORTCUTS_HTML)
-    assert len(shortcuts.targets) == 6
-    assert 'id="setup-category-traffic"' in INDEX_HTML
-    assert 'id="setup-category-ai"' in INDEX_HTML
-    assert 'id="setup-category-apps"' in INDEX_HTML, 'Setup categories replace the old duplicated shortcuts'
-    for target in shortcuts.targets:
-        assert target.startswith('#') and target[1:] in page.ids
+            if tag == 'section':
+                self.sections.append(attrs.get('data-setup-category'))
+            if attrs.get('id'):
+                self.ids[attrs['id']] = attrs
+                self.owners[attrs['id']] = next((x for x in reversed(self.sections) if x), None)
+
+        def handle_endtag(self, tag):
+            if tag == 'section':
+                self.sections.pop()
+
+    page = Parse()
+    page.feed(INDEX_HTML)
+    for target, category in {
+        'support-capture-title': 'traffic', 'network-setup-title': 'traffic',
+        'support-model-title': 'ai', 'storage-history-title': 'storage',
+        'support-config-clamav-title': 'apps', 'support-host-security': 'apps',
+    }.items():
+        assert page.owners[target] == category
+        tab = page.ids['settings-tab-' + category]
+        assert tab['aria-controls'] == 'setup-category-' + category
+        assert tab['href'] == '#' + tab['aria-controls']
     assert page.ids['support-model-title']['tabindex'] == '-1'
     assert page.ids['support-config-clamav-title']['tabindex'] == '-1'
+    for retired in ('hud-start', 'ops-setup-shortcuts', 'ops-setup-head', 'setup-journey',
+                    'setup-main', 'setup-bottom'):
+        assert retired not in INDEX_HTML
+        assert '.' + retired not in DASHBOARD_CSS
 
 
 def operations_fixture():
@@ -131,8 +149,10 @@ def test_operations_layout_ownership_and_closed_history():
     assert not any(a.get('class') == 'ops-atlas' for _, a in p.owners['network-panel'])
     for key in ('live-globe-camera', 'live-globe-zoom', 'network-page-size'):
         assert [a['id'] for _, a in p.owners[key] if a.get('role') == 'tabpanel'] == ['workspace-live']
-    for key in ('operations-title','ops-pulse-title','live-globe','ops-endpoints-title','ops-defense-title','support-apps-start'):
+    for key in ('operations-title','ops-pulse-title','live-globe','ops-endpoints-title','ops-defense-title'):
         assert [a['id'] for _,a in p.owners[key] if a.get('role')=='tabpanel']==['workspace-live']
+    for key in ('support-apps-start', 'telemetry-coverage-title', 'router-compatibility'):
+        assert [a['id'] for _,a in p.owners[key] if a.get('role')=='tabpanel']==['workspace-interfaces']
     for key in ('support-config','setup-title'):
         assert [a['id'] for _,a in p.owners[key] if a.get('role')=='tabpanel']==['workspace-setup']
     for key, category in [('live-geography-refresh','traffic'),('action-plane-title','advanced'),('app-viewer-title','advanced')]:
@@ -140,7 +160,7 @@ def test_operations_layout_ownership_and_closed_history():
     for key in ('room-traffic-grid','room-findings-visual','room-activity-table','inventory-title','clamav-title'):
         assert any(a.get('id')=='operations-history' and 'open' not in a for _,a in p.owners[key])
     assert 'id="workspace-tab-traffic"' not in INDEX_HTML
-    assert "'workspace-traffic': 'live'" in DASHBOARD_JS
+    assert "'workspace-traffic': 'analysis'" in DASHBOARD_JS
     assert OPERATIONS_CSS in DASHBOARD_CSS and OPERATIONS_JS in DASHBOARD_JS
     assert 'innerHTML' not in OPERATIONS_JS and 'localStorage' not in OPERATIONS_JS
     assert 'prefers-reduced-motion:reduce' in OPERATIONS_CSS

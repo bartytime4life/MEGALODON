@@ -1,5 +1,31 @@
 # Integrations and Local AI
 
+[Choose a companion by task](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#pick-the-smallest-useful-setup) · [Diagnose a missing result](https://github.com/bartytime4life/MEGALODON/blob/main/docs/companion-setup.md#readiness-ladder) · [Practice an abstention](field-exercises.md)
+
+A tool can be installed without producing a recent record. A model can answer a runtime check while operational analysis remains paused. Verify the selected environment, timestamp and authority separately.
+
+**[Windows integrations](windows.md)** · Live endpoint snapshots use Windows networking information. Optional protection adds Npcap and Suricata, ET Open updates and separate Defender and firewall observations. A validated feed tells you when the rules were checked. It cannot tell you whether an adapter observed a particular event.
+
+## What crosses the local boundary?
+
+[ARTEX findings](https://github.com/bartytime4life/MEGALODON/blob/main/docs/artex-findings-triage.md) enter review as a saved file. [MISP export](https://github.com/bartytime4life/MEGALODON/blob/main/docs/misp-export.md) creates a local event file. A passing sharing check still leaves the disclosure decision with the operator. [CVE details](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cve-records.md) can use saved records. A separate fetch action is refused in Stage 0. **libsignal remains research only.**
+
+[Compare all four projects](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#research-and-integration-boundaries)
+
+## Can an AI agent take action?
+
+An agent can only ask. [Guardian requests](https://github.com/bartytime4life/MEGALODON/blob/main/docs/guardian.md) accept one listed action on a numbered target, and nothing happens until you approve that exact request. The [connection guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/guardian-connection.md) covers an agent on another machine. It was tried with a standard test client on one machine only.
+
+**NVIDIA NOCA** was the reason for this design. It has not been installed, connected or tested with MEGALODON. [See the four steps](security-boundaries.md#who-decides-a-guardian-request).
+
+## How to check an AI explanation
+
+Ask which record supports each sentence. If a packet covers ten minutes, it can describe those ten minutes. It cannot establish that the computer is safe. [The advisory change](https://github.com/bartytime4life/MEGALODON/pull/1644) addresses unsupported assurances. General AI remains **UNBOUND**.
+
+**[Trace a manual search](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#where-the-answer-came-from)** · The local index returned two guides without contacting a model.
+
+![The local index returned two guides without contacting a model.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/2026-12-16/manual.svg)
+
 **Which result did you see?** A saved selection records your choice. A READY reply shows that the fixed diagnostic completed. Neither activates general analysis. [Setup supports three runtime adapters](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-integrations.md) and [six pinned catalog entries](https://github.com/bartytime4life/MEGALODON/blob/main/docs/model-library.md#pinned-catalog). Explain, Long read and Search preferences are saved for future use.
 
 **What remains unknown?** [The component review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#component-review) separates file identity from upstream support, training-data transparency and the runtime actually used. A model catalog entry alone answers none of the runtime acceptance questions.
@@ -11,7 +37,7 @@ The earlier temporary-file probe and home-directory AppArmor limit remain
 separate. The HUD session browses saved metadata. Wireshark desktop reads the
 saved capture. [Offline analysis](https://github.com/bartytime4life/MEGALODON/blob/main/docs/offline-analysis.md#tshark-464-on-ubuntu-26041).
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [Findings walkthrough](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection) · [December 16 evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-16-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > Historical November 11 source orientation: `main@418fa54474f3f77d0758e94aab5735a516d8c43b` (November 11, 2026, America/Chicago). Older immutable links below retain their historical source snapshots. Source presence, runtime observations and native producer/model acceptance remain separate; see the [November 11 reading](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#november-11-source-orientation).
 

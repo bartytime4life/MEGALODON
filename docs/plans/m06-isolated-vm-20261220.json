@@ -1,0 +1,470 @@
+{
+  "format": "megalodon.m06-vm-review-plan/v1",
+  "proposal_id": "m06-vm-20261220-b",
+  "status": "PROPOSED_HOLD",
+  "requested_action": "paper_review_only",
+  "possible_later_scope": "passive_and_alert_only_after_new_exact_plan_authorization",
+  "collector": "self_asserted",
+  "prepared_date_ct": "2026-12-20",
+  "source_basis": {
+    "commit": "0419317edf270f4ce96f491fa54128c9b088713e",
+    "tree": "698683cc8bed95848602a99279e59029f3e2e4a5"
+  },
+  "prior_plan": {
+    "proposal_id": "m06-vm-20261130-a",
+    "sha256": "302e95a25804f0a7bd430bdf399116176ec006734bbacbc274b63ceb68d4dee4",
+    "unchanged_byte_recheck": "2026-12-21T01:38:45.389623+00:00",
+    "approval_carried_forward": false,
+    "reference": "https://github.com/bartytime4life/MEGALODON/issues/974"
+  },
+  "local_observation_limit": "File bytes and installed-package database only; no QEMU, image parser, firmware, guest, sensor or replay execution. No independent package provenance or current maintenance-support decision.",
+  "components": [
+    {
+      "id": "application",
+      "version": "0.2.0",
+      "artifact": {
+        "basename": "megalodon_defense-0.2.0-py3-none-any.whl",
+        "bytes": 4446978,
+        "sha256": "dd5533b968ba1f2001fa278ed13ed152c01a4c1ab2a85030d91f323bfdea9486",
+        "stable_read": true,
+        "observed_at_utc": "2026-12-21T01:38:45.392236+00:00"
+      },
+      "origin": "project-built from f418ce618a17bbb47ea8f2b032633a084ff8f4ce; identical source tree integrated at source_basis.commit",
+      "source_build_commit": "f418ce618a17bbb47ea8f2b032633a084ff8f4ce",
+      "source_tree": "698683cc8bed95848602a99279e59029f3e2e4a5",
+      "local_component_tests_passed": 56,
+      "guest_installation": "NOT_RUN",
+      "guest_configuration_sha256": null,
+      "guest_compatibility": "NOT_RUN",
+      "maintenance_support": {
+        "state": "unknown",
+        "date": null,
+        "reference": null
+      },
+      "fallback": "defer guest use pending exact candidate/release and dependency review"
+    },
+    {
+      "id": "hypervisor",
+      "version": "10.2.1",
+      "installed_package": "qemu-system-x86 1:10.2.1+ds-1ubuntu3.4",
+      "artifact": {
+        "basename": "qemu-system-x86_64",
+        "bytes": 31328048,
+        "sha256": "0d87c85c1048193d224f8ae51b108fda7451ee7d702f3167e421eb357d8061ed",
+        "stable_read": true,
+        "observed_at_utc": "2026-12-21T01:38:45.028034+00:00"
+      },
+      "origin": "local installed package database; independent package provenance unreviewed",
+      "machine_candidate": "pc-q35-10.2",
+      "machine_availability": "historical November 30 listing only; not re-executed",
+      "accelerator_candidate": "kvm",
+      "loaded_identity": "NOT_OBSERVED",
+      "configuration_sha256": null,
+      "maintenance_support": {
+        "state": "unknown",
+        "date": null,
+        "reference": null
+      },
+      "fallback": "defer; return changed program/package/configuration for review"
+    },
+    {
+      "id": "firmware",
+      "version": "1.17.0",
+      "installed_package": "seabios 1.17.0-1ubuntu1",
+      "artifact": {
+        "basename": "bios-256k.bin",
+        "bytes": 262144,
+        "sha256": "e26615f9ad430328f49ca105e570b2dc4490a08a34ea73d27cae8b809a30ee06",
+        "stable_read": true,
+        "observed_at_utc": "2026-12-21T01:38:45.028511+00:00"
+      },
+      "origin": "local installed package database; independent package provenance unreviewed",
+      "selection": "proposed SeaBIOS candidate for later review",
+      "loaded_identity": "NOT_OBSERVED",
+      "guest_boot_compatibility": "NOT_RUN",
+      "maintenance_support": {
+        "state": "unknown",
+        "date": null,
+        "reference": null
+      },
+      "fallback": "defer; no automatic alternate firmware selection"
+    },
+    {
+      "id": "guest-image",
+      "version": "Ubuntu 24.04 LTS amd64; retained October 17, 2026 image",
+      "artifact": {
+        "basename": "noble-server-cloudimg-amd64.img",
+        "bytes": 621284352,
+        "sha256": "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94",
+        "stable_read": true,
+        "observed_at_utc": "2026-12-21T01:38:45.389311+00:00"
+      },
+      "origin": "https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img",
+      "origin_is_mutable": true,
+      "historical_publisher_verification": {
+        "recorded_date": "2026-12-01",
+        "status": "retained publisher verification only; not freshly reverified",
+        "checksum_manifest_sha256": "9b23b24fb44b7b6549ec732211614e6066faefd59cc28143e6692f51a1bb4187",
+        "signature_sha256": "d02eea6175e0db61c9aaa76201ef24ff92dba94250ae68d4409bb3c0fb1a3266",
+        "signer_fingerprint": "D2EB44626FDDC30B513D5BB71A5D6C4C7DB87C81"
+      },
+      "format_evidence": "December 1 bounded qcow2 v3 header observation only; complete format validation held",
+      "mounted_or_booted": false,
+      "package_inventory": {
+        "basename": "noble-server-cloudimg-amd64.manifest",
+        "bytes": 21275,
+        "sha256": "78d7da6ab1556daa6c0f685bf4e0e3da36395f170e8fad411d7ba032f14d08c2",
+        "stable_read": true,
+        "observed_at_utc": "2026-12-21T01:38:45.389575+00:00"
+      },
+      "publisher_inventory_rows": 664,
+      "rights_review": "HOLD",
+      "freshness_and_vulnerability_review": "HOLD",
+      "maintenance_support": {
+        "state": "unknown",
+        "date": null,
+        "reference": null
+      },
+      "fallback": "defer; changed image bytes or inventory require a new reviewed proposal, never silent refresh"
+    },
+    {
+      "id": "sensor",
+      "version": "Zeek 8.0.10 proposed",
+      "origin": "https://download.zeek.org/zeek-8.0.10.tar.gz",
+      "source_archive_sha256": "dbb1cb6c1eac27a8883ee4bd229a378b2f1253fa18e16cdeaaef8a00f124ddf1",
+      "provenance": "HOLD_LEGACY_SHA1",
+      "source_archive_freshly_rechecked": false,
+      "profile_candidate": "zeek-8.0.10-conn-json-tsv-v1",
+      "guest_binary_sha256": null,
+      "guest_dependency_bundle_sha256": null,
+      "configuration_sha256": null,
+      "archive_to_binary_provenance": "HOLD",
+      "qualification_issue": 445,
+      "maintenance_support": {
+        "state": "unknown",
+        "date": null,
+        "reference": null
+      },
+      "fallback": "defer; preserve signature hold and require separate provenance disposition"
+    },
+    {
+      "id": "traffic-corpus",
+      "version": "lab-traffic/v1",
+      "origin": "project-generated first-party header-only fixtures in contracts/lab-traffic/v1",
+      "manifest": {
+        "basename": "manifest.json",
+        "bytes": 15743,
+        "sha256": "7ced4036eaa4d3b2baab29850dcf4403c48be0f0e3745eae5beb53cbbeac4e93",
+        "stable_read": true,
+        "observed_at_utc": "2026-12-21T01:38:45.392306+00:00"
+      },
+      "files": [
+        "ordinary-tcp.pcap",
+        "syn-fanout.pcap",
+        "ordinary-source-only.pcap",
+        "ordinary-tail-loss.pcap",
+        "ordinary-truncated-record.pcap"
+      ],
+      "uniquely_constructed_packets": 23,
+      "complete_records_across_five_views": 39,
+      "partial_records_across_five_views": 1,
+      "derived_views_are_independent_trials": false,
+      "rights": "project-generated Apache-2.0 fixture declaration",
+      "native_traffic_or_replay_adapter": null,
+      "native_labels_and_thresholds": null,
+      "malformed_file_scope": "offline admission/refusal review only; never presume a partial PCAP is a replay input",
+      "maintenance_support": {
+        "state": "unknown",
+        "date": null,
+        "reference": null
+      },
+      "fallback": "retain fixed files for paper/offline review; defer any native traffic mechanism"
+    }
+  ],
+  "observed_changes_since_prior_plan": [
+    {
+      "component": "hypervisor",
+      "field": "installed_package",
+      "before": "qemu-system-x86 1:10.2.1+ds-1ubuntu3.3",
+      "after": "qemu-system-x86 1:10.2.1+ds-1ubuntu3.4",
+      "disposition": "REVIEW_REQUIRED"
+    },
+    {
+      "component": "hypervisor",
+      "field": "artifact_sha256",
+      "before": "fa552a45c337a88fe71e1e1af9ebace875f30e88685a6986d9406c92efaf44cb",
+      "after": "0d87c85c1048193d224f8ae51b108fda7451ee7d702f3167e421eb357d8061ed",
+      "disposition": "REVIEW_REQUIRED"
+    },
+    {
+      "component": "application",
+      "field": "artifact_sha256",
+      "before": "015c1ca21514d4de49c0c34d2389329c922eaee304c0275a1587d54c28edb6d5",
+      "after": "dd5533b968ba1f2001fa278ed13ed152c01a4c1ab2a85030d91f323bfdea9486",
+      "disposition": "REVIEW_REQUIRED"
+    }
+  ],
+  "predecessor_decisions": [
+    {
+      "milestone": 2,
+      "required": [
+        {
+          "issue": 445,
+          "state_observed": "open",
+          "issue_updated_at": "2026-12-15T03:33:31Z",
+          "decision": "UNRECORDED",
+          "reference": "https://github.com/bartytime4life/MEGALODON/issues/445"
+        }
+      ],
+      "applicability_unresolved": [
+        {
+          "issue": 1418,
+          "state_observed": "open",
+          "issue_updated_at": "2026-12-15T03:33:32Z",
+          "decision": "UNRECORDED",
+          "reference": "https://github.com/bartytime4life/MEGALODON/issues/1418"
+        }
+      ],
+      "gap": "Qualified exact producer required; synthetic packet controls cannot establish representative detector accuracy."
+    },
+    {
+      "milestone": 3,
+      "required": [
+        {
+          "issue": 1253,
+          "state_observed": "open",
+          "issue_updated_at": "2026-12-15T03:33:26Z",
+          "decision": "UNRECORDED",
+          "reference": "https://github.com/bartytime4life/MEGALODON/issues/1253"
+        }
+      ],
+      "gap": "One accepted exact release-candidate packet and installed recovery/independent/owner decisions remain required; a local wheel is not that packet."
+    },
+    {
+      "milestone": 4,
+      "required": [
+        {
+          "issue": 750,
+          "state_observed": "open",
+          "issue_updated_at": "2026-12-15T03:33:34Z",
+          "decision": "UNRECORDED",
+          "reference": "https://github.com/bartytime4life/MEGALODON/issues/750"
+        }
+      ],
+      "applicability_unresolved": [
+        {
+          "issue": 732,
+          "state_observed": "open",
+          "issue_updated_at": "2026-12-15T03:33:36Z",
+          "decision": "UNRECORDED",
+          "reference": "https://github.com/bartytime4life/MEGALODON/issues/732"
+        },
+        {
+          "issue": 1419,
+          "state_observed": "open",
+          "issue_updated_at": "2026-12-15T03:33:37Z",
+          "decision": "UNRECORDED",
+          "reference": "https://github.com/bartytime4life/MEGALODON/issues/1419"
+        }
+      ],
+      "gap": "No model operation is proposed. The owner must record the applicable predecessor scope; this proposal cannot waive isolation or prior-work cancellation."
+    },
+    {
+      "milestone": 5,
+      "required": [],
+      "applicability_unresolved": [
+        {
+          "issue": 1254,
+          "state_observed": "open",
+          "issue_updated_at": "2026-12-15T03:33:39Z",
+          "decision": "UNRECORDED",
+          "reference": "https://github.com/bartytime4life/MEGALODON/issues/1254"
+        }
+      ],
+      "gap": "Only Linux x86-64 guests are proposed. Cross-platform acceptance or a documented scoped predecessor decision remains separate."
+    },
+    {
+      "milestone": 6,
+      "required": [
+        {
+          "issue": 973,
+          "state_observed": "open",
+          "issue_updated_at": "2026-12-21T01:33:17Z",
+          "decision": "UNRECORDED",
+          "reference": "https://github.com/bartytime4life/MEGALODON/issues/973"
+        },
+        {
+          "issue": 974,
+          "state_observed": "open",
+          "issue_updated_at": "2026-12-21T01:33:18Z",
+          "decision": "UNRECORDED",
+          "reference": "https://github.com/bartytime4life/MEGALODON/issues/974"
+        }
+      ],
+      "gap": "Independent review, separate synthetic disposition and complete exact-plan owner decision are unrecorded."
+    }
+  ],
+  "topology_proposal": {
+    "backend_candidate": "two paired Unix-stream Layer 2 links; not a PCAP replay mechanism",
+    "native_isolation_evidence": "NOT_RUN",
+    "segments": [
+      {
+        "id": "left",
+        "endpoints": [
+          "source",
+          "gateway"
+        ],
+        "socket_binding": "relative left.sock inside a new private run root"
+      },
+      {
+        "id": "right",
+        "endpoints": [
+          "gateway",
+          "destination"
+        ],
+        "socket_binding": "relative right.sock inside the same run root"
+      }
+    ],
+    "guests": [
+      {
+        "id": "source",
+        "vcpus": 1,
+        "ram_mib": 1024,
+        "overlay_virtual_gib": 8,
+        "nics": [
+          {
+            "segment": "left",
+            "ipv4": "192.0.2.10/24",
+            "mac": "52:54:00:06:01:10"
+          }
+        ]
+      },
+      {
+        "id": "gateway",
+        "vcpus": 2,
+        "ram_mib": 2048,
+        "overlay_virtual_gib": 16,
+        "nics": [
+          {
+            "segment": "left",
+            "ipv4": "192.0.2.1/24",
+            "mac": "52:54:00:06:01:01"
+          },
+          {
+            "segment": "right",
+            "ipv4": "198.51.100.1/24",
+            "mac": "52:54:00:06:02:01"
+          }
+        ]
+      },
+      {
+        "id": "destination",
+        "vcpus": 1,
+        "ram_mib": 1024,
+        "overlay_virtual_gib": 8,
+        "nics": [
+          {
+            "segment": "right",
+            "ipv4": "198.51.100.10/24",
+            "mac": "52:54:00:06:02:10"
+          }
+        ]
+      }
+    ],
+    "guest_routing_configuration_sha256": null,
+    "guest_forwarding": "gateway guest only if a later exact authorization includes it; not enabled or tested",
+    "ipv6": "no proposed default route; link-local, multicast, neighbor/router advertisement and IPv6 isolation still need native evidence",
+    "dns_forwarders": [],
+    "host_tap_devices": [],
+    "host_bridges": [],
+    "host_nat_or_user_network_backends": [],
+    "physical_uplinks": [],
+    "port_forwards": [],
+    "shared_folders": [],
+    "clipboard": false,
+    "guest_agent": false,
+    "usb_or_pci_passthrough": [],
+    "owner_settings_evidence_models_or_credentials": [],
+    "management": "local serial consoles only; exact descriptors/configuration and confinement remain unreviewed",
+    "host_ip_stack_in_proposed_data_path": false,
+    "hypervisor_switches_are_os_containment": false
+  },
+  "proposed_limits": {
+    "enforcement": "NOT_IMPLEMENTED_OR_ACCEPTED",
+    "guests_max": 3,
+    "total_guest_vcpus": 4,
+    "total_guest_ram_mib": 4096,
+    "total_overlay_virtual_gib": 32,
+    "host_cpu_core_equivalents_max": 4,
+    "host_charged_memory_mib_max": 6144,
+    "process_and_thread_count_max": 128,
+    "workspace_physical_gib_max": 48,
+    "logs_mib_per_guest_max": 64,
+    "wall_seconds_total": 900,
+    "boot_seconds_total": 300,
+    "isolation_review_seconds": 120,
+    "passive_seconds": 120,
+    "alert_only_seconds": 120,
+    "cleanup_seconds": 120,
+    "packets_total_max": 30000,
+    "host_network_mutations_max": 0,
+    "host_firewall_mutations_max": 0,
+    "model_calls_max": 0,
+    "guest_prevention_actions_max": 0,
+    "native_supervisor_identity": null,
+    "independent_stop_path_identity": null,
+    "resource_control_configuration_sha256": null
+  },
+  "missing_before_owner_execution_decision": [
+    "Applicable M02-M05 dispositions and #973 independent/owner synthetic decision.",
+    "Accepted sensor provenance, guest binary, dependency bundle and configuration pins.",
+    "Independent QEMU/firmware package provenance, supported machine and loaded-identity plan.",
+    "Guest image complete format handling, freshness/security/package and rights review.",
+    "Exact guest network/bootstrap/routing configuration and data-transport mechanism.",
+    "Reviewed native traffic mechanism, labels, accounting, thresholds and independent observers.",
+    "OS process/filesystem/network confinement, enforced CPU/memory/task/storage/time bounds and independent teardown.",
+    "Complete proposal commit and plan digest plus named owner decision for exact passive/alert-only operations."
+  ],
+  "future_native_receipts_required": [
+    "Exact source/artifact/configuration and collector identities; actual UTC windows and admitted/refused/omitted/lost populations.",
+    "Guest-to-host, IPv4/IPv6, DNS, uplink and side-channel isolation with independent observations and positive/negative controls.",
+    "Passivity and absence of response during passive/alert-only scope; known-input observations with predeclared labels/thresholds.",
+    "Verified teardown/restoration of owned guest/run state; preservation of foreign state and owner application/service/configuration identities."
+  ],
+  "recovery_proposal": {
+    "clean_snapshot_identity": null,
+    "overlays": "one fresh disposable overlay per guest over the read-only pinned base; never attach owner data",
+    "preflight": "refuse an existing/non-private run root or missing identity/limit/confinement proof before any start",
+    "emergency": "independent finite supervisor stops only proven experiment-owned processes/resources, with no owner-service or host-network action",
+    "teardown": "stop experiment-owned guests, account for remaining processes/descriptors/storage and remove only proven run-owned files after evidence review",
+    "isolation_or_cleanup_failure": "stop later phases, preserve bounded private diagnostic metadata, retain HOLD and seek owner recovery decision",
+    "restore": "verify baseline guest snapshot and unchanged owner service/listener/package/settings identities; no automatic owner-runtime restore or promotion",
+    "implemented": false
+  },
+  "decisions": {
+    "independent_review": null,
+    "synthetic_owner_disposition": null,
+    "predecessor_dispositions": null,
+    "complete_plan_owner_authorization": null,
+    "passive_alert_only_acceptance": null,
+    "bounded_prevention_authorization": null
+  },
+  "authority": {
+    "vm_create": false,
+    "vm_start": false,
+    "image_download": false,
+    "package_install": false,
+    "sensor_execute": false,
+    "capture": false,
+    "replay": false,
+    "guest_forwarding": false,
+    "guest_prevention": false,
+    "host_network_change": false,
+    "host_firewall_change": false,
+    "host_mutation": false,
+    "owner_runtime_update": false,
+    "models": false,
+    "release": false,
+    "deployment": false
+  }
+}

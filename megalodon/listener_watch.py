@@ -13,6 +13,19 @@ port, with the addresses it is reachable on and the programs that own it.
   program, as when a service binary is swapped.
 * ``LISTENER_EXPOSED``: a known port became reachable more widely, for
   example from loopback only to every interface.
+* ``AI_SERVICE_EXPOSED``: a local AI model or vector store server listens on
+  every interface, whether or not it is new. Ollama, llama.cpp's server and
+  most vector stores ask no password, so anyone who can reach the port can use
+  the model, read the store or, in Ollama, pull and delete models. Agents that
+  look for these services exist (ARTEX inventories AI, LLM, RAG and MCP
+  endpoints since its #1538). Recognized by its program's name (MEDIUM) or,
+  as a hint only, by its usual port (LOW). A server bound to one chosen
+  address, as a lab network's, is taken as deliberate and not reported.
+* ``ADB_EXPOSED``: Android's debug bridge listens on every interface, as an
+  Android emulator, Waydroid or a device's ``adb tcpip`` does. Whoever reaches
+  it can run commands on that Android system. ARTEX drives ADB and Frida
+  against Android targets since its #1524. Recognized by ``adbd`` (HIGH) or,
+  as a hint, by port 5555 (LOW).
 * ``LISTENER_OPENED_AND_CLOSED`` (``watch``, as root): a port reachable from
   other machines that opened and closed between two checks, as a bind shell
   that takes one connection does. The kernel announces the socket as it
@@ -68,7 +81,25 @@ TECHNIQUES = {
     'LISTENER_PROGRAM_CHANGED': 'T1543',
     'LISTENER_EXPOSED': 'T1133',
     'LISTENER_OPENED_AND_CLOSED': 'T1571',
+    'AI_SERVICE_EXPOSED': 'T1133',
+    'ADB_EXPOSED': 'T1133',
 }
+# Local AI servers that ask no password by default, by the name their process runs under (as /proc/PID/comm shows it,
+# at most 15 characters), and by the port each listens on unless told otherwise. A port alone is only a hint: other
+# programs use it too. Names and ports are each project's own published defaults.
+AI_PROGRAMS = {'ollama': 'Ollama', 'llama-server': 'llama.cpp server', 'local-ai': 'LocalAI',
+               'koboldcpp': 'KoboldCpp', 'qdrant': 'Qdrant'}
+AI_PORTS = {11434: 'Ollama', 1234: 'LM Studio', 6333: 'Qdrant', 6334: 'Qdrant', 19530: 'Milvus'}
+ADB_PROGRAMS = {'adbd': 'Android debug bridge'}
+ADB_PORTS = {5555: 'Android debug bridge'}
+# Services that should never face every network, each with its rule, its programs and ports, and the severity when
+# recognized by program; a port alone is LOW.
+EXPOSURES = (('AI_SERVICE_EXPOSED', AI_PROGRAMS, AI_PORTS, 'MEDIUM',
+              'it listens on every interface and asks no password by default: bind it to 127.0.0.1, or to the one '
+              'address that must reach it'),
+             ('ADB_EXPOSED', ADB_PROGRAMS, ADB_PORTS, 'HIGH',
+              'it listens on every interface, and whoever reaches it can run commands on that Android system: '
+              'turn off ADB over the network, or bind the emulator to 127.0.0.1'))
 SHELL_TECHNIQUE = 'T1059'
 DEFAULT_EPHEMERAL = (32768, 60999)
 WATCH_INTERVAL = 10.0
@@ -481,8 +512,29 @@ def compare(old, new):
             findings.append(_finding('LISTENER_EXPOSED', key, after, 'HIGH' if strong else 'MEDIUM',
                                      dict(previous_scope=before['scope'], previous_addresses=before['addresses'],
                                           added_addresses=added, reasons=reasons)))
+    # Against every listener seen now: an exposure needs no baseline, so one the baseline cannot compare is still one.
+    findings += exposures(new['listeners'])
     findings.sort(key=lambda item: (-RANK[item['severity']], item['protocol'], item['port'], item['rule_id']))
     return findings, closed
+
+
+def exposures(listeners):
+    """AI_SERVICE_EXPOSED and ADB_EXPOSED for each such service listening on every interface, baseline or not: an
+    exposure that was there when the baseline was taken is still one."""
+    findings = []
+    for key, entry in sorted(listeners.items()):
+        if entry['protocol'] != 'tcp' or entry['scope'] != 'all':
+            continue
+        for rule, programs, ports, severity, advice in EXPOSURES:
+            named = sorted({programs[p['name']] for p in entry['programs'] if p.get('name') in programs})
+            hinted = ports.get(entry['port'])
+            if not named and not hinted:
+                continue
+            findings.append(_finding(rule, key, entry, severity if named else 'LOW', dict(
+                service=', '.join(named) if named else hinted, recognized_by='program' if named else 'port',
+                reasons=[advice] + ([] if named else
+                                    [f'port {entry["port"]} is {hinted}\'s default; another program may use it']))))
+    return findings
 
 
 def check(manifest=DEFAULT_MANIFEST, **options):

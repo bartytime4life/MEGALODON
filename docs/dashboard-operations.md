@@ -1,5 +1,7 @@
 # Local command center: operator and acceptance runbook
 
+**Review a saved case** · [Intrusion Detection](findings-review.md#intrusion-detection) uses the returned Findings page. Counts change with the page. The [protection simulator](current-state.md#what-the-simulator-counts) uses fixed examples throughout.
+
 Status: ● read-only dashboard behavior and a same-origin **static Integration
 Map**. This guide does not authorize a deployment, remote listener, service,
 capture, analyzer installation, or response action. See the
@@ -58,16 +60,17 @@ Use **Setup → Apps → Installed apps** to find a tool's installation and
 configuration controls. **Setup → Advanced → Software reference and publisher
 guides** contains the separate searchable publisher directory. App disclosures
 also expose copy-only verification/maintenance commands, or let you save an existing web-console
-address once. Saved console links open the companion app in another tab, where
+address for this page. Saved console links open the companion app in another tab, where
 that app retains its own authentication and controls. Desktop-only tools still
 use their normal application launcher or the displayed terminal commands.
 Viewing or saving a console does not install or start tools. The separate
 authorized tool controls retain their fixed actions. The local **View in HUD** control
 can open an explicitly selected console in a sandboxed frame; use the external
 fallback when the companion refuses embedding.
-Addresses persist only in this browser and origin; the hosted Site and local HUD
-have separate bookmarks. Remove a link from its editor. No credentials belong
-in a saved address. No background connection test is performed.
+The local HUD keeps addresses in memory until you reload or close the page.
+Remove a link sooner in its editor. Earlier browser bookmarks are neither read
+nor erased by the HUD. The hosted Site is separate. Never enter credentials
+in a console address. No background connection test is performed.
 
 When the HUD is in observation mode, expand **Installation session and terminal
 options** under **Setup → Apps** to copy the exact current launch command with
@@ -213,6 +216,13 @@ Zeek samples. Each time advances only when the store confirms the entire
 batch. A successful file check, a change of source or an empty poll leaves
 the times alone. The panel uses the existing operations read.
 
+Read the badge beside each source as the age of its last saved batch.
+Teal means within two minutes and amber means older. An outlined circle
+means no import this session or unknown evidence, as labeled. The explanation
+under **Review gaps** identifies the selected input, check or session counter
+that needs attention. A recent secondary import cannot clear a warning about
+the selected input. Session counters span sources.
+
 | What you see | How to interpret it |
 | --- | --- |
 | UTC time | This collector saved records then. The underlying events may be older. Times over two minutes old are labeled. |
@@ -274,10 +284,16 @@ segments and saves a fixed report. **Cancel** stops preparation; existing
 saved reports remain available. Creating a report and saving its automatic
 schedule are protected local actions, separate from opening a saved report.
 
-Choose a report under **Saved reports**. **Save report** requests a
+Choose a report under **Saved reports**. Review the preview under **Summary
+for sharing**. **Save report summary · JSON** downloads UTC dates, packet
+and finding counts, and coverage information without addresses, report IDs,
+model details or free text. These totals can still disclose activity.
+
+Keep full copies private. **Save report** requests a
 self-contained HTML download; **Print / save PDF** opens the browser's print
 dialog after the selected document loads. **Advanced exports** offers report
-data as JSON and finding details as CSV. A download request does not establish
+data as JSON and finding details as CSV. Full reports can include addresses
+and model identifiers. A download request does not establish
 that the browser saved a file. Downloaded copies are outside managed cleanup.
 
 **Finding details & evidence references** belongs to the selected report.

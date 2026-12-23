@@ -40,6 +40,14 @@ computer's ownership to make the installer proceed. The separate native
 lifecycle workflow and installed recovery rehearsal must continue using real
 filesystem metadata.
 
+For the workstation tester on the same restricted hosts, run
+`python -m pytest --synthetic-installer-ancestry tests/test_megalodon_tester.py`.
+The audit fixtures also check directory descriptors starting at `/`. For the
+duration of each marked fixture, the synthetic run reports root ownership
+only for foreign-owned ancestor directories matching the recorded device,
+inode and owner. It preserves permission bits and excludes the fixture
+directory and its contents. Repeat without the flag on a native Linux runner.
+
 ## Native rehearsal inputs and scope
 
 Build requirements are downloaded using the existing

@@ -46,7 +46,8 @@ def test_generated_and_encoded_names_need_two_signals_for_review(name):
 
 
 def test_one_signal_is_a_note_and_hyphenated_words_are_not_random():
-    assert assess('mxlqjrtwvb.ru')['level'] == 'note'
+    assert assess('angstschwein.de')['level'] == 'note'      # a consonant run in real words
+    assert assess('duckduckgo.com')['level'] == 'note'       # rare letter pairs alone
     result = assess('international-business-machines.example.com')
     assert [s['id'] for s in result['signals']] == ['long_label'] and result['level'] == 'note'
     assert assess('xn--pple-43d.com')['signals'][0]['id'] == 'punycode'
@@ -80,13 +81,16 @@ def test_review_is_bounded_deduplicated_and_ordered():
     names = [dict(name=n) for n in ('mxlqjrtwvb.ru', 'XKQZJVBWMTRPLHGN.com', 'xkqzjvbwmtrplhgn.com',
                                     'www.google.com', 'a8f3k2j9x7q1m4z6.net', 'qwrtpsdfgh.info', 'b9x7q1m4z6a8f3k2.org')]
     result = review(names)
-    assert [r['name'] for r in result] == ['a8f3k2j9x7q1m4z6.net', 'xkqzjvbwmtrplhgn.com', 'mxlqjrtwvb.ru', 'qwrtpsdfgh.info']
+    # Short random consonant strings now carry two signals (a consonant run and rare letter pairs).
+    assert [r['name'] for r in result] == ['a8f3k2j9x7q1m4z6.net', 'mxlqjrtwvb.ru', 'qwrtpsdfgh.info',
+                                           'xkqzjvbwmtrplhgn.com']
     assert len(names) > MAX_NAMES + 1 and 'b9x7q1m4z6a8f3k2.org' not in {r['name'] for r in result}  # read stops at MAX_NAMES distinct names
     assert review(None) == [] and review([None, 'x', dict(name=3)]) == []
 
 
 def test_thresholds_are_code_constants():
     assert (domain_signals.HIGH_ENTROPY_BITS, domain_signals.ENTROPY_MIN_CHARS, domain_signals.LONG_LABEL_CHARS) == (3.5, 12, 24)
+    assert (domain_signals.BIGRAM_BITS, domain_signals.BIGRAM_MIN_LETTERS) == (-5.0, 8)
     assert all(isinstance(s, str) and '.' in s for s in domain_signals.GENERATED_SUFFIXES)
 
 
@@ -147,10 +151,90 @@ def test_equivalent_spellings_count_once():
 
 
 def test_snapshot_cap_keeps_review_records_ahead_of_earlier_notes():
-    note = assess('mxlqjrtwvb.ru')
+    note = assess('angstschwein.de')
     flagged = assess('xkqzjvbwmtrplhgn.com')
     groups = [[note] * 5 for _ in range(13)] + [[note, flagged]]
     capped = domain_signals.cap(groups)
     assert sum(len(group) for group in capped) == domain_signals.MAX_SNAPSHOT_RECORDS
     assert flagged in capped[-1]
     assert capped[0] == [note] * 5 and domain_signals.cap([[note, flagged]]) == [[note, flagged]]
+
+
+@pytest.mark.parametrize('first', ['_dmarc', '_acme-challenge', '_443._tcp'])
+def test_a_name_that_starts_with_a_service_label_is_scored_like_any_other(first):
+    """`_dmarc.example.com` is an ordinary DNS name. A name whose first character was an underscore matched no
+    pattern at all, so a random label under it produced no signal while the same label under `a.` did."""
+    rest = 'kq3v9xz7w2m8rt5ypl4nhd6.example.com'
+    plain, service = assess('a.' + rest), assess(first + '.' + rest)
+    assert service is not None and service['name'] == first + '.' + rest
+    assert [s['id'] for s in service['signals']] == [s['id'] for s in plain['signals']]
+    assert service['level'] == plain['level']
+
+
+@pytest.mark.parametrize('value', ['_', '-a.example.com', '.example.com', '_a..example.com', 'a_.b-.example.com'])
+def test_names_that_are_not_hostnames_still_produce_no_signal(value):
+    assert assess(value) is None
+
+
+# ------------------------------------------------------------------ letter pairs
+
+ORDINARY = ('facebook', 'wikipedia', 'stackoverflow', 'bankofamerica', 'cloudflare', 'squarespace', 'homedepot',
+            'salesforce', 'microsoft', 'instagram', 'pinterest', 'wellsfargo', 'mastercard', 'yourbusinessname',
+            'weatherforecast', 'pizzahut', 'cheapflights', 'gardeningtips', 'schoolboard', 'neighborhood')
+
+
+@pytest.mark.parametrize('word', ORDINARY)
+def test_ordinary_names_have_likely_letter_pairs(word):
+    assert domain_signals.bigram_bits(word) > domain_signals.BIGRAM_BITS
+    result = assess(word + '.com')
+    assert result is None or 'unlikely_letter_pairs' not in {s['id'] for s in result['signals']}
+
+
+def test_random_letters_have_unlikely_pairs_and_reach_review_sooner():
+    import random
+    rng = random.Random(7)
+    names = [''.join(rng.choice('abcdefghijklmnopqrstuvwxyz') for _ in range(rng.randint(8, 11))) for _ in range(500)]
+    flagged = sum(domain_signals.bigram_bits(n) < domain_signals.BIGRAM_BITS for n in names)
+    reviewed = sum((r := assess(n + '.com')) is not None and r['level'] == 'review' for n in names)
+    # Measured on this seed: about 9 in 10 carry the signal, and over a third now reach review
+    # (without it, no 8-11 letter random name had two signals).
+    assert flagged > 400 and reviewed > 150
+
+
+def test_the_model_comes_from_the_pinned_snapshot_and_fails_soft(monkeypatch):
+    table = domain_signals._bigram_table()
+    assert len(table) == 27 * 27 and all(v < 0 for v in table.values())
+    assert domain_signals.bigram_bits('') is None and domain_signals.bigram_bits('ab1') is None
+    domain_signals._bigram_table.cache_clear()
+
+    def broken():
+        raise domain_signals.public_suffix.PublicSuffixError('missing')
+    monkeypatch.setattr(domain_signals.public_suffix, 'load', broken)
+    try:
+        assert domain_signals.bigram_bits('xkqzjvbwmtrplhgn') is None
+        assert 'unlikely_letter_pairs' not in {s['id'] for s in assess('xkqzjvbwmtrplhgn.com')['signals']}
+    finally:
+        domain_signals._bigram_table.cache_clear()
+
+
+def test_lz_bits_charge_reused_runs_less_than_new_characters():
+    fresh = 'q7m2k9x4w1z8v3n6'
+    assert domain_signals.lz_bits(fresh) == pytest.approx(len(fresh) * (1 + domain_signals.LZ_SYMBOL_BITS))
+    template = 'telemetry-session-000417-region-us-east-1'
+    alone = domain_signals.lz_bits(template)
+    after = domain_signals.lz_bits(template.replace('000417', '000418'), template)
+    assert after < alone / 4
+    assert domain_signals.lz_bits('') == 0
+
+
+def test_carried_bits_take_the_shorter_description():
+    import base64
+    import hashlib
+    encoded = base64.b32encode(hashlib.sha256(b'x').digest()).decode().lower().rstrip('=')
+    previous = [base64.b32encode(hashlib.sha256(bytes([n])).digest()).decode().lower() for n in range(16)]
+    # Random encodings repeat only two or three characters of their siblings: the entropy spelling wins.
+    assert domain_signals.carried_bits(encoded, previous) == int(len(encoded) * entropy(encoded))
+    template = 'cdn-static-assets-image-0417'
+    assert domain_signals.carried_bits(template, ['cdn-static-assets-image-0416']) < len(template) * entropy(template) / 3
+    # A long context is cut to its newest characters, so one name costs a bounded amount of work.
+    assert domain_signals.carried_bits(template, ['x' * 100_000 + 'cdn-static-assets-image-0416']) < 40

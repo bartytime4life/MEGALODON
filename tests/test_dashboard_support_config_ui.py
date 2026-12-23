@@ -47,7 +47,7 @@ def test_support_config_composition():
     assert 'id="support-config" class="support-config settings-console" aria-labelledby="setup-title">' in INDEX_HTML
     assert SUPPORT_CONFIG_CSS in DASHBOARD_CSS
     assert SUPPORT_CONFIG_JS in DASHBOARD_JS
-    assert INDEX_HTML.index('id="support-apps-configure"') < INDEX_HTML.index('id="pc-live-title"')
+    assert INDEX_HTML.index('id="support-apps-configure"') > INDEX_HTML.index('id="workspace-interfaces"')
     assert 'aria-expanded="false" aria-controls="support-config"' in INDEX_HTML
     assert 'id="workspace-setup"' in INDEX_HTML
     assert 'id="support-config-capture-stop"' in INDEX_HTML

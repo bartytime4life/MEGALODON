@@ -34,20 +34,24 @@ INTERVAL = {
     'evidence-push': 300, 'logins': 300, 'tamper': 900, 'persistence': 900,
     'logwatch': 900, 'ebpf': 900, 'containers': 900, 'hardening': 3600,
     'packages': 3600, 'boot': 3600, 'rootkit': 3600, 'doors': 3600, 'binaries': 86400,
-    'secrets': 86400, 'vulns': 86400, 'report': 86400,
+    'secrets': 86400, 'vulns': 86400, 'report': 86400, 'clock': 900, 'tpm': 86400, 'rhythm': 3600,
+    'web-crashes': 3600, 'trust': 3600, 'assets': 3600, 'recovery': 3600, 'malware': 86400,
+    'guardian-notify': 60,
 }
 BASELINE = {
     **{job: job + '.json' for job in (
         'binaries', 'boot', 'containers', 'devices', 'ebpf', 'egress', 'hardening',
         'listeners', 'logins', 'packages', 'persistence', 'ransomware', 'secrets',
-        'tamper', 'webroot',
+        'tamper', 'webroot', 'tpm', 'trust',
     )},
-    'logwatch': 'log-integrity.json', 'respond': 'response-policy.toml',
+    'logwatch': 'log-integrity.json', 'respond': 'response-policy.toml', 'recovery': 'recovery-targets.json',
+    'assets': 'assets.json', 'malware': 'malware.json',
 }
 EGRESS = {'heartbeat', 'timeline-push', 'evidence-push'}
 COMMAND_OVERRIDES = {
     'respond': ('respond', 'run'), 'enforce': ('enforce', 'run'),
-    'heartbeat': ('heartbeat', 'send'), 'timeline-push': ('timeline', 'push'),
+    'guardian-notify': ('guardian', 'notify'),
+    'guardian-screen@': ('guardian', 'screen', 'answer'), 'heartbeat': ('heartbeat', 'send'), 'timeline-push': ('timeline', 'push'),
     'evidence-push': ('evidence', 'push'), 'commands': ('commands', 'record'),
     'container-escapes': ('containers', 'watch'), 'report': ('report',), 'hud': ('hud',),
 }
@@ -735,7 +739,7 @@ def journal(scope, unit, hours):
 def alert_settings_mode(job, args):
     if args[:2] == ['ransomware', 'watch']:
         return 'optional' if option(args, '--config') is None else 'required'
-    if '--alert' in args or job == 'hud':
+    if '--alert' in args or job == 'hud' or args[:2] == ['guardian', 'notify']:
         return 'required'
     return None
 

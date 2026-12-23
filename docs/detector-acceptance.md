@@ -47,11 +47,28 @@ trusted source. Computing them from an untrusted report cannot authenticate it.
 
 ## Prepare a historical snapshot for review
 
-The initial archive records two matching runs on
-[`2e34cd50b10028fde5289fbca015e186636dd895`](https://github.com/bartytime4life/MEGALODON/commit/2e34cd50b10028fde5289fbca015e186636dd895).
-That revision predates the formatter. The original ledger bytes were preserved
-in `megalodon/matrix_archive.py`. Their SHA-256 is
+The initial archive recorded two matching runs on
+[`2e34cd50b10028fde5289fbca015e186636dd895`](https://github.com/bartytime4life/MEGALODON/commit/2e34cd50b10028fde5289fbca015e186636dd895),
+before the formatter, with ledger SHA-256
 `73b38fdf49e91c7276b2b536ddcd6f05b0cd9b0cbfd4417a729aef557c66396c`.
+
+The current archive was produced on December 20, 2026 when `SLOW_BRUTE_FORCE` was added: a run and a
+matching `--compare --archive` rerun on
+[`b2dae7fc0989551dcf59ed23350e96654f471109`](https://github.com/bartytime4life/MEGALODON/commit/b2dae7fc0989551dcf59ed23350e96654f471109),
+26 of 26 synthetic examples passed. Its bytes are in `megalodon/matrix_archive.py`; their SHA-256 is
+`ab195907b27f17286848d58ac8c54cb87340f21d2eaca02feeaae5306ef19587`. Earlier archives: 25 of 25 on
+[`a68ea548e1fb7cdebf28e1234548a0f3ae6fc3d4`](https://github.com/bartytime4life/MEGALODON/commit/a68ea548e1fb7cdebf28e1234548a0f3ae6fc3d4)
+when `LOOKALIKE_DOMAIN` was added (SHA-256
+`e42d3bc6078854e94f7d2dde329317bb00fd146fd40b00842da70b94b8b78cba`), 24 of 24 on
+[`ea6d4b63e215aadb6faa36257368bee152b2ed48`](https://github.com/bartytime4life/MEGALODON/commit/ea6d4b63e215aadb6faa36257368bee152b2ed48)
+when `DIRECT_IP_CONNECT` was added (SHA-256
+`3400436ee4b3e653d2bbbab59d9323a81ac2d5bc60629bfa5274ed1be26cde1b`), 23 of 23 on
+[`bff280e1bcb90bb999a4602d037da8f691ddf30c`](https://github.com/bartytime4life/MEGALODON/commit/bff280e1bcb90bb999a4602d037da8f691ddf30c)
+when `LATERAL_NEW_EDGE` was added, and from earlier on December 17, when `SEQUENTIAL_SCAN`, `SLOW_EXFILTRATION`
+and `DNS_TUNNEL_VOLUME` were added, 22 of 22 on
+[`53d94a55575e95e6f363e7d526eee4af87c2c5a7`](https://github.com/bartytime4life/MEGALODON/commit/53d94a55575e95e6f363e7d526eee4af87c2c5a7).
+The one from December 16, when `OAST_CALLBACK` was added, recorded 19 of 19 on
+[`0d6772881d06db4afc2c513f58e97fec44f013f0`](https://github.com/bartytime4life/MEGALODON/commit/0d6772881d06db4afc2c513f58e97fec44f013f0).
 
 For later snapshots, run the following from the same clean checkout and shell
 as the first run above. Keep the candidate outside the source tree.

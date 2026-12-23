@@ -22,10 +22,7 @@ GATEWAY_CSS = r'''
 
 GATEWAY_JS = r'''
 function validGateway(p) {
-  const text=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&!/[\x00-\x1f\x7f]/.test(s);
-  const stamp=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s)&&Number.isFinite(Date.parse(s));
-  const count=n=>Number.isSafeInteger(n)&&n>=0;
-  const keys=(o,names)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join()===[...names].sort().join();
+  const text=hudReviewText, stamp=hudReviewStamp, count=hudReviewCount, keys=hudReviewKeys;
   const ip=s=>typeof s==='string'&&/^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/.test(s);
   const mac=s=>typeof s==='string'&&/^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/.test(s);
   const iface=s=>typeof s==='string'&&/^[A-Za-z0-9_.:@-]{1,15}$/.test(s);
@@ -46,7 +43,7 @@ function validGateway(p) {
 }
 function renderGateway(panel, payload) {
   if(!panel)return;
-  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
+  const node=hudTextNode;
   const time=s=>s.replace('T',' ').replace('Z',' UTC');
   if(!payload||payload.schema!==__SCHEMA__||payload.action_authority!=='none'){
     panel.replaceChildren(node('p','Local gateway review is unavailable.'));return;

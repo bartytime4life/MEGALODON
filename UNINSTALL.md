@@ -1,5 +1,16 @@
 # Uninstall MEGALODON
 
+**Trying to update or reclaim space?** [Check which copy you have](docs/updating.md). An older Windows environment can still be the rollback target. [Compare both shortcuts](docs/windows-field-guide.md#check-both-shortcuts) and preserve all uncertain folders. Desktop removal, stopping background protection and deleting saved evidence are separate decisions.
+
+| What you want to stop | First action |
+| --- | --- |
+| Windows desktop or protection | [Review the three tasks and separate driver settings](docs/windows-field-guide.md#recovery-and-removal). Closing the desktop leaves background monitoring active. |
+| A Mac shortcut sample | Use Control-C in its Terminal. Closing the browser leaves the session running. [Mac session guide](docs/source-evaluation-setup.md#macos-details) |
+| An older app after an update | Verify the replacement opens and matches the intended revision before retiring the fallback. [Update guide](docs/updating.md) |
+| A failed Linux desktop check | [Read the check result](docs/workstation-validation.md). A trust refusal alone does not establish that reinstalling will help. |
+
+**Before removal**, identify the active copy and decide which records to retain. If the problem is a missing desktop launcher or an unexpected revision, [check the installation](docs/updating.md) first. Removing a checkout and removing the managed desktop are separate operations.
+
 **Removing one companion?** Identify its installation method first. In the Linux
 HUD, open **Setup → Apps**, expand its card and read **Publisher, terminal and
 maintenance options**. A copied command has not run. [Identify the package
@@ -7,7 +18,7 @@ route](docs/software-downloads.md#choose-a-setup-route) before changing a shared
 
 [Installation](INSTALL.md) · [Update](docs/updating.md) · [Full removal design](docs/full-uninstall-design.md)
 
-To begin from the HUD, open **Setup → Overview → Software maintenance →
+To begin from the HUD, open **Setup → Overview → Desktop updates → Software maintenance →
 Uninstall MEGALODON**. This opens the guide for the server's platform; it
 does not stop the HUD, execute removal, or delete anything. From the repository,
 choose **Uninstall MEGALODON** under **Get MEGALODON** in the README.
@@ -90,6 +101,16 @@ only that environment's package, not saved evidence, the checkout, or Python.
 A future native installer must also provide an ordinary Installed Apps removal.
 
 ## macOS core evaluation
+
+If you built the [local Finder app](docs/source-evaluation-setup.md#set-up-the-local-mac-app),
+choose **Quit MEGALODON** first. Remove its Dock shortcut and move only that
+checkout's `MEGALODON.app` to the Trash to remove the launcher. This leaves
+the Python environment and independently installed apps in place.
+If you used [private verification](docs/macos-install-readiness.md#prepare-clamav-and-aide),
+pip will also leave `.macos-support/` in that checkout. Keep it for any
+pending baseline review. When retiring that copy, use Finder's **Go to Folder**
+to locate the exact directory and move it to the Trash only if you no longer
+need its baseline and signatures. Other installations are independent.
 
 Close the evaluation, enter its exact reviewed checkout, and verify the
 private interpreter and installed package:

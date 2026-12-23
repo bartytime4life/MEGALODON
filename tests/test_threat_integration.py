@@ -14,7 +14,7 @@ from megalodon import ai_context, rule_catalog
 from megalodon.ai_broker import _recorded_measurement
 from megalodon.config import Settings, load_settings
 from megalodon.control_room_assets import ROOM_JS
-from megalodon.dashboard_finding_evidence import FINDING_EVIDENCE_JS
+from megalodon.dashboard_assets import DASHBOARD_JS
 from megalodon.dashboard_snapshot import SNAPSHOT_VALIDATOR_JS
 from megalodon.dashboard_traffic import TrafficDashboardStore
 from megalodon.hud_snapshot import snapshot_from_projection
@@ -154,8 +154,10 @@ def test_every_catalog_rule_has_consumer_context():
     for rule in rule_catalog.ALL_RULE_IDS:
         assert rule in CONTEXT and rule in REFERENCE_LINKS
     assert ai_context.RULES == frozenset(rule_catalog.ALL_RULE_IDS)
-    assert "__RULE_CATALOG__" not in ROOM_JS and "__RULE_CATALOG__" not in FINDING_EVIDENCE_JS
-    assert '"IOC_MATCH"' in ROOM_JS and '"IOC_MATCH"' in FINDING_EVIDENCE_JS
+    assert "__RULE_CATALOG__" not in DASHBOARD_JS
+    assert '"IOC_MATCH"' in ROOM_JS
+    assert DASHBOARD_JS.count(rule_catalog.browser_constants()) == 1
+    assert ROOM_JS.index("const roomCatalog =") < ROOM_JS.index("roomCatalog.summaries")
 
 
 def test_core_explanations_are_unchanged_by_the_catalog():
@@ -211,7 +213,7 @@ def test_legacy_snapshot_detector_counts_keep_their_original_labels():
     if not node:
         pytest.skip("Node unavailable")
     script = SNAPSHOT_VALIDATOR_JS + (
-        "\nconst out={};for(const n of [3,8,9,11,12,14,16,17,18])out[n]=snapshotDetectorLabels(n);"
+        "\nconst out={};for(const n of [3,8,9,11,12,14,16,17,18,19,21,22,23,24,25,26])out[n]=snapshotDetectorLabels(n);"
         "process.stdout.write(JSON.stringify(out));")
     labels = json.loads(subprocess.run([node, "-e", script], check=True, timeout=10, text=True,
                                        capture_output=True).stdout)
@@ -224,4 +226,11 @@ def test_legacy_snapshot_detector_counts_keep_their_original_labels():
     assert labels["14"] == list(rule_catalog.ALL_RULE_IDS[:14]) and labels["14"][-1] == "ROGUE_DHCP"
     assert labels["16"] == list(rule_catalog.ALL_RULE_IDS[:16]) and labels["16"][-1] == "ROGUE_IPV6_ROUTER"
     assert labels["17"] == list(rule_catalog.ALL_RULE_IDS[:17]) and labels["17"][-1] == "DNS_BYPASS"
-    assert labels["18"] == list(rule_catalog.ALL_RULE_IDS)
+    assert labels["18"] == list(rule_catalog.ALL_RULE_IDS[:18]) and labels["18"][-1] == "SLOW_SCAN"
+    assert labels["19"] == list(rule_catalog.ALL_RULE_IDS[:19]) and labels["19"][-1] == "OAST_CALLBACK"
+    assert labels["21"] == list(rule_catalog.ALL_RULE_IDS[:21]) and labels["21"][-1] == "SLOW_EXFILTRATION"
+    assert labels["22"] == list(rule_catalog.ALL_RULE_IDS[:22]) and labels["22"][-1] == "DNS_TUNNEL_VOLUME"
+    assert labels["23"] == list(rule_catalog.ALL_RULE_IDS[:23]) and labels["23"][-1] == "LATERAL_NEW_EDGE"
+    assert labels["24"] == list(rule_catalog.ALL_RULE_IDS[:24]) and labels["24"][-1] == "DIRECT_IP_CONNECT"
+    assert labels["25"] == list(rule_catalog.ALL_RULE_IDS[:25]) and labels["25"][-1] == "LOOKALIKE_DOMAIN"
+    assert labels["26"] == list(rule_catalog.ALL_RULE_IDS)

@@ -48,7 +48,9 @@ def test_catalog_core_rules_match_the_specification_registry():
     assert set(rule_catalog.THREAT_RULE_IDS) == {
         "BRUTE_FORCE", "HOST_SWEEP", "DATA_EXFILTRATION", "BEACONING", "DECOY_TOUCH", "IOC_MATCH",
         "DGA_DOMAIN", "DNS_TUNNEL_CHURN", "TLS_WITHOUT_SNI", "ARP_SPOOFING", "ROGUE_DHCP",
-        "NDP_SPOOFING", "ROGUE_IPV6_ROUTER", "DNS_BYPASS", "SLOW_SCAN"}
+        "NDP_SPOOFING", "ROGUE_IPV6_ROUTER", "DNS_BYPASS", "SLOW_SCAN", "OAST_CALLBACK",
+        "SEQUENTIAL_SCAN", "SLOW_EXFILTRATION", "DNS_TUNNEL_VOLUME", "LATERAL_NEW_EDGE", "DIRECT_IP_CONNECT",
+        "LOOKALIKE_DOMAIN", "SLOW_BRUTE_FORCE"}
     assert not set(rule_catalog.THREAT_RULE_IDS) & set(RULE_IDS)
     assert '"BEACONING"' in rule_catalog.browser_constants()
 
@@ -92,9 +94,13 @@ def test_brute_force_ignores_replies_other_ports_and_slow_attempts():
         assert detector.analyze(syn("198.51.100.9", LAN_A, 22, at, flags=("SYN", "ACK"))) == []
         assert detector.analyze(syn("198.51.100.9", LAN_A, 8080, at)) == []
     slow = ThreatDetector()
+    found = []
     for i in range(40):
         # One attempt every 5 s: at most 13 inside any inclusive 60 s window.
-        assert slow.analyze(syn("198.51.100.9", LAN_A, 3389, T0 + timedelta(seconds=5 * i))) == []
+        found += [item.rule_id for item in slow.analyze(syn("198.51.100.9", LAN_A, 3389,
+                                                              T0 + timedelta(seconds=5 * i)))]
+    # The window rule stays quiet; the sequential test catches the pace once a whole window has passed.
+    assert found == ["SLOW_BRUTE_FORCE"]
 
 
 def test_brute_force_window_is_inclusive_and_bounded_by_threshold():

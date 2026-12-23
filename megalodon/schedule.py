@@ -27,6 +27,8 @@ from . import execution_boundary
 
 MARKER = '# Managed by megalodon schedule. `megalodon schedule remove --yes` deletes it.'
 PREFIX = 'megalodon-'
+# Root's approval screen (`guardian_root`): not a scheduled job, and `remove` closes it too.
+SCREEN_MARKER = '# Managed by megalodon guardian screen. `megalodon guardian screen off` deletes it.'
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,8 @@ class Job:
     interval: int | None = None           # seconds between runs, for the tamper check's overdue test
     setup: str | None = None              # what to run when there is no baseline command
     writable: tuple = ()                  # folders the job changes, writable inside ProtectSystem=full
+    opt_in: bool = False                  # left out until its manifest is written: not every machine has a use for it
+    prompt: bool = False                  # starts within seconds of its time, not spread over two minutes
     ebpf: str | None = None               # 'optional': goes on without it; 'required': left out where it cannot run
 
 
@@ -56,6 +60,8 @@ ENFORCE_WRITABLE = ('/etc', '-/usr/local/lib/systemd/system', '-/usr/local/lib/s
                     '-/usr/local/lib/systemd/user.conf.d', '-/usr/local/lib/environment.d',
                     '-/usr/local/lib/modules-load.d', '-/usr/local/lib/modprobe.d',
                     '-/usr/local/lib/udev/rules.d')
+
+ASSETS_SETUP = 'megalodon fleet assets --draft'
 
 JOBS = (
     Job('respond', 'MEGALODON response engine, shadow pass', ('respond', 'run'), '*:0/5',
@@ -131,6 +137,42 @@ JOBS = (
         interval=3600),
     Job('boot', 'MEGALODON boot integrity check', ('boot', 'check', '--alert'), 'hourly',
         manifest='~/.config/megalodon/boot.json', baseline=('boot', 'baseline'), cron='23 * * * *', interval=3600),
+    # Trusted roots, browser certificate databases and certificate overrides: an interception root is added once.
+    Job('trust', 'MEGALODON trusted certificates check', ('trust', 'check', '--alert'), 'hourly',
+        manifest='~/.config/megalodon/trust.json', baseline=('trust', 'baseline'), cron='47 * * * *', interval=3600),
+    # Each check labels the interval since the previous one, so recorded times carry the clock's quality.
+    Job('clock', 'MEGALODON clock quality check', ('clock', 'check', '--alert'), '*:0/15', cron='*/15 * * * *',
+        interval=900),
+    # The event log is readable by root only.
+    Job('tpm', 'MEGALODON measured boot check', ('tpm', 'check', '--alert'), 'daily',
+        manifest='~/.config/megalodon/tpm.json', baseline=('tpm', 'baseline'), cron='37 5 * * *', interval=86400,
+        root_only=True),
+    # Reads the audit store's last 72 hours of contact starts: beacons the interval rule misses (jittered, gappy or
+    # slower than hourly) and expected rhythms that went silent. Alerts only on findings the previous run did not have.
+    Job('rhythm', 'MEGALODON beacon rhythm check', ('rhythm', 'check', '--alert'), 'hourly', cron='53 * * * *',
+        interval=3600),
+    # Reads the nginx and Apache error logs and the kernel log for workers that died on fault signals in the last
+    # 24 hours. The logs are usually readable by root and the adm group only: as another account it reports the gap.
+    Job('web-crashes', 'MEGALODON web server crash check', ('web-crashes', 'check', '--alert'), 'hourly',
+        cron='37 * * * *', interval=3600),
+    # The owner's own files start these two: a list of the machines that should be here, and how much work and time a
+    # recovery may cost. Neither has a default, so each is left out until its file is written.
+    Job('assets', 'MEGALODON asset register check', ('assets', 'check', '--alert'), 'hourly',
+        manifest='~/.config/megalodon/assets.json', setup=ASSETS_SETUP, cron='7 * * * *', interval=3600, opt_in=True),
+    Job('recovery', 'MEGALODON recovery objectives check', ('recovery', 'check', '--alert'), 'hourly',
+        manifest='~/.config/megalodon/recovery-targets.json',
+        setup='megalodon recovery set --rpo-hours 24 --rto-minutes 240', cron='19 * * * *', interval=3600,
+        opt_in=True),
+    # ClamAV and the owner's YARA rules over the folders the owner saved. It reads whole files: daily, at low priority.
+    # It alerts and never answers: no --respond, so no finding reaches the response engine from here.
+    Job('malware', 'MEGALODON malware check', ('malware', 'check', '--alert'), '*-*-* 05:07:00',
+        manifest='~/.config/megalodon/malware.json', setup='megalodon malware set ~/Downloads', cron='7 5 * * *',
+        interval=86400, opt_in=True),
+    # A request waits about ten minutes for the owner, so this looks every minute, and on time. It reads who is waiting
+    # and tells the alert destinations; a destination that did not accept is tried again on the next run.
+    Job('guardian-notify', 'MEGALODON notice of assistant requests', ('guardian', 'notify'), '*:*:00',
+        manifest='~/.local/state/megalodon/guardian.json', setup='megalodon guardian enable', cron='* * * * *',
+        interval=60, opt_in=True, prompt=True),
     # The port test briefly binds every free port; scheduled runs leave it out.
     # One plain-language page of every check's latest result, the incidents and the setup, each finding with your
     # choices (`megalodon report`): it runs no check itself, so it costs nothing.
@@ -443,7 +485,8 @@ ALERT_SETTINGS = '~/.config/megalodon/settings.toml'     # what `--alert` reads,
 
 
 def _sends_alerts(job):
-    return '--alert' in job.command or '--alert' in (job.cron_command or ())
+    return ('--alert' in job.command or '--alert' in (job.cron_command or ())
+            or job.command == ('guardian', 'notify'))
 
 
 def alerts_missing(jobs):
@@ -524,14 +567,21 @@ def units(job, launcher, system):
     if job.name != 'enforce':
         service.append('SuccessExitStatus=1')
     timer = [MARKER, '[Unit]', f'Description={job.description} (schedule)', '', '[Timer]',
-             f'OnCalendar={job.calendar}', 'Persistent=true', 'RandomizedDelaySec=60', '', '[Install]',
+             f'OnCalendar={job.calendar}', 'Persistent=true',
+             *(['AccuracySec=5'] if job.prompt else ['RandomizedDelaySec=60']), '', '[Install]',
              'WantedBy=timers.target']
     return {f'{PREFIX}{job.name}.service': '\n'.join(service) + '\n',
             f'{PREFIX}{job.name}.timer': '\n'.join(timer) + '\n'}
 
 
+def not_opted_in(job):
+    """Whether ``job`` waits for a file its owner has not written, and so is no part of the schedule yet."""
+    return job.opt_in and not Path(job.manifest).expanduser().exists()
+
+
 def _selected(only, system):
-    jobs = [j for j in JOBS if (not only or j.name in only) and (system or not j.root_only) and not _cannot_run(j)]
+    jobs = [j for j in JOBS if (j.name in only if only else not not_opted_in(j))
+            and (system or not j.root_only) and not _cannot_run(j)]
     unknown = set(only or ()) - {j.name for j in JOBS}
     if unknown:
         raise ScheduleError(f'unknown jobs: {", ".join(sorted(unknown))}; choose from '
@@ -563,6 +613,9 @@ def plan(*, system=None, only=None, directory=None, launcher=None):
             skipped.append(dict(job=job.name, reason=f'needs root: run `sudo {program} schedule plan`'))
         elif _cannot_run(job):
             skipped.append(dict(job=job.name, reason=f'needs eBPF: {_cannot_run(job)}'))
+        elif not only and not_opted_in(job):
+            skipped.append(dict(job=job.name, reason=f'optional: starts once {job.manifest} exists; '
+                                                     f'see `{_setup(job, launcher)}`'))
     for job in _selected(only, system):
         ready = job.manifest is None or Path(job.manifest).expanduser().exists()
         rows.append(dict(job=job.name, description=job.description, command=_exec(job, launcher),
@@ -719,11 +772,12 @@ def remove(*, system=None, directory=None, runner=None):
     ours = []
     for path in sorted(folder.glob(f'{PREFIX}*')) if folder.is_dir() else []:
         try:
-            if MARKER in path.read_text(encoding='utf-8', errors='replace'):
+            text = path.read_text(encoding='utf-8', errors='replace')
+            if MARKER in text or (system and SCREEN_MARKER in text):
                 ours.append(path)
         except OSError:
             continue
-    active = [p.name for p in ours if p.suffix == '.timer' or not (folder / (p.stem + '.timer')).exists()]
+    active = [p.name for p in ours if p.suffix == '.timer' or (not p.stem.endswith('@') and not (folder / (p.stem + '.timer')).exists())]
     results = [_run_admitted(runner, system, 'disable', '--now', *active)] if active else []
     for path in ours:
         execution_boundary.require_effects_allowed()

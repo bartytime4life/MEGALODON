@@ -3,26 +3,17 @@
 from .dashboard_heartbeat import HEARTBEAT_JS
 
 SETUP_HTML = """
-  <section class="hud-start" aria-labelledby="setup-title">
-    <header class="setup-heading">
-      <div><p class="eyebrow">Set up with confidence</p><h2 id="setup-title" tabindex="-1">Data and tools</h2>
-      <p>Check this computer, then prepare the tools you need. Core telemetry runs locally.</p>
-      <p><a href="#apps-connections-title">Install or configure an app →</a> · <a href="#support-config-title">Capture and collector settings →</a></p></div>
-      <a class="setup-help-link" href="#room-help-title">How this works <span aria-hidden="true">↗</span></a>
-    </header>
-    <div class="setup-main">
       <section class="setup-health" aria-labelledby="setup-check-title">
-        <p class="setup-step">01 / CHECK YOUR COMPUTER</p>
-        <h3 id="setup-check-title">Know what is ready</h3>
-        <p id="setup-check-guide">Python and SQLite run the HUD. Check their versions and whether the selected data store can be read.</p>
-        <div class="setup-check-actions"><button id="setup-check" class="setup-primary" type="button">Check this computer <span aria-hidden="true">→</span></button>
+        <h3 id="setup-check-title">System Health Center</h3>
+        <p id="setup-check-guide">Start with Check now to verify data access and review Python, SQLite and optional tools. This check does not install software or start capture.</p>
+        <div class="setup-check-actions"><button id="setup-check" class="setup-primary" type="button">Check now</button>
           <button id="setup-download-report" class="setup-report-button" type="button" disabled>Save check report</button></div>
         <p id="setup-check-status" class="setup-check-status" role="status" aria-live="polite">Ready when you are. Checks run only when you click.</p>
         <a id="setup-check-next" hidden></a>
-        <details id="setup-check-breakdown" hidden>
-          <summary id="setup-check-breakdown-title">Review all four checks</summary>
+        <div id="setup-check-breakdown" role="group" aria-labelledby="setup-check-breakdown-title" hidden>
+          <p id="setup-check-breakdown-title"></p>
           <div id="setup-check-results" class="setup-check-results" aria-busy="false"></div>
-        </details>
+        </div>
         <p id="setup-source" role="status">Reading the selected data source…</p>
         <div id="hb-summary" class="hb-summary" role="status" aria-live="polite">Reading tool heartbeat…</div>
         <div class="setup-status-grid" aria-label="Tool observations">
@@ -40,10 +31,10 @@ SETUP_HTML = """
       </section>
       <section class="setup-software" aria-labelledby="setup-software-title">
         <p class="setup-step">02 / CHOOSE YOUR WORKFLOW</p>
-        <h3 id="setup-software-title" tabindex="-1">Software, without the guesswork</h3>
+        <h3 id="setup-software-title" tabindex="-1">Software reference</h3>
         <p>Python runs the HUD. Everything else supports a specific workflow; you do not need to download every tool.</p>
         <details class="tool-status-details" id="tool-management-controls">
-          <summary>Authorize Install, Start and Open</summary>
+          <summary>Installation session and terminal options</summary>
           <p id="tool-management-status" role="status">Observation mode. To use Install, Start and Open, restart the HUD with --enable-tool-management as your ordinary Linux user.</p>
           <div class="tool-management-launch">
             <p>Copy the restart command for Install/Start/Open from this exact HUD launcher. Copying prepares the command only. Stop the current HUD before running it; a different port does not release its managed evidence store. See Reopen or stop MEGALODON below for the background-service command.</p>
@@ -61,10 +52,7 @@ SETUP_HTML = """
         </div>
         <p id="setup-software-count" class="setup-software-count" role="status"></p>
         <div id="setup-software-list" class="setup-software-list"></div>
-        <p class="setup-download-note">After authorization, Install runs a fixed Ubuntu or Python package or downloads the example Qwen model; system packages and service starts use your computer's password prompt. Packages can start services. <a href="#apps-connections-title">Open app installation controls →</a></p>
       </section>
-    </div>
-    <div class="setup-bottom">
       <section class="setup-account" aria-labelledby="setup-account-title">
         <h3 id="setup-account-title" tabindex="-1">Local sign-in</h3>
         <p>The HUD opens without sign-in by default. You can set a reusable password for the installed desktop HUD. Source launches use a random password shown in their terminal. These buttons prepare commands; they do not change a running HUD or create an online account.</p>
@@ -84,7 +72,7 @@ SETUP_HTML = """
         <p id="account-launch-feedback" role="status" aria-live="polite">A new session will require your saved password, or show a random password in its terminal.</p>
       </section>
       <details class="setup-launch-help">
-        <summary>Reopen or stop MEGALODON</summary>
+        <summary id="setup-reopen">Reopen or stop MEGALODON</summary>
         <p id="setup-launch-intro">Reading the launch method for this HUD…</p>
         <code id="setup-reopen-command">Launch command unavailable</code>
         <button id="setup-reopen-copy" type="button" disabled>Copy reopen command</button>
@@ -94,7 +82,7 @@ SETUP_HTML = """
         <p><a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-pc-setup.md" target="_blank" rel="noopener noreferrer">Open the local PC setup guide ↗</a> · <a href="#room-help-title">Get help in the HUD</a></p>
       </details>
       <details class="setup-actions-card">
-        <summary>Change data for the next launch</summary>
+        <summary id="setup-next-session">Change data for the next launch</summary>
         <div class="setup-form">
           <p>Prepare and copy a relaunch command for an existing data source. Empty fields keep this launcher's defaults. This form does not open or change files.</p>
           <label class="field">Settings file override<input id="setup-config" placeholder="/absolute/private/settings.toml" maxlength="512" aria-describedby="setup-config-note"></label>
@@ -109,8 +97,6 @@ SETUP_HTML = """
           <p id="setup-feedback" role="status">Run the prepared command in your MEGALODON terminal.</p>
         </div>
       </details>
-    </div>
-  </section>
 """
 
 SETUP_JS = r"""
@@ -153,15 +139,15 @@ function validatedRuntimeReport(value) {
   });
   return value;
 }
+const setupToolNames = {
+  'python-sqlite': 'MEGALODON core', 'wireshark-tshark': 'Wireshark / TShark', zeek: 'Zeek', suricata: 'Suricata',
+  scapy: 'Scapy', nftables: 'nftables', clamav: 'ClamAV', osquery: 'osquery', 'qwen-ollama': 'Local AI / Ollama',
+  nmap: 'Nmap', lynis:'Lynis', aide:'AIDE'
+};
 function renderToolStatus() {
   const evidence = latestToolEvidence();
   const readiness = evidence.readiness;
   const runtime = evidence.runtime;
-  const names = {
-    'python-sqlite': 'MEGALODON core', 'wireshark-tshark': 'Wireshark / TShark', zeek: 'Zeek', suricata: 'Suricata',
-    scapy: 'Scapy', nftables: 'nftables', clamav: 'ClamAV', osquery: 'osquery', 'qwen-ollama': 'Local AI / Ollama',
-    nmap: 'Nmap', lynis:'Lynis', aide:'AIDE'
-  };
   const installedCount = readiness ? readiness.tools.filter(tool => tool.status === 'executable_found').length : null;
   const runningCount = runtime ? runtime.tools.filter(tool => tool.status === 'running').length : null;
   byId('setup-installed-count').textContent = installedCount === null ? 'Not checked'
@@ -172,7 +158,7 @@ function renderToolStatus() {
   const runtimeLabels = {running: 'Process observed', not_running: 'Process not observed', not_applicable: 'Runtime not applicable', not_checked: 'Runtime not checked'};
   byId('setup-tool-status').replaceChildren(...startupToolIds.map((id, index) => {
     const row = document.createElement('div'); row.className = 'tool-status-row';
-    const name = document.createElement('strong'); name.textContent = names[id] || id;
+    const name = document.createElement('strong'); name.textContent = setupToolNames[id] || id;
     const badges = document.createElement('div'); badges.className = 'tool-status-badges';
     const presenceStatus = readiness ? readiness.tools[index].status : 'not_checked';
     const runtimeStatus = runtime ? runtime.tools[index].status : 'not_checked';
@@ -194,11 +180,11 @@ async function loadSetup() {
     setupState.sourceStatus = value.source_status;
     setupState.loadFailed = false;
     byId('setup-source').textContent = value.source_status === 'connected'
-      ? 'A local data source was selected at startup. Use Check this computer to verify current access; capture status and traffic counts are checked separately.'
+      ? 'A local data source was selected at startup. Use Check now to verify current access; capture status and traffic counts are checked separately.'
       : 'No local data file was available at startup. Tool checks still work. After importing into the configured location, refresh the HUD to check again. A different data source needs a new session.';
     byId('setup-readiness').textContent = report
-      ? `Startup observations from ${formatRefreshTime(new Date(report.checked_at))}. Use Check this computer to update them.`
-      : 'Choose Check this computer to read current local observations.';
+      ? `Startup observations from ${formatRefreshTime(new Date(report.checked_at))}. Use Check now to update them.`
+      : 'Choose Check now to read current local observations.';
     renderToolStatus();
     // loadIntegrationMap()'s own finally block already calls
     // renderIntegrationMap() once whether it succeeds or fails, so a failed
@@ -214,7 +200,7 @@ async function loadSetup() {
     // appsPresenceFreshnessNote() must not report this as "not checked".
     setupState.loadFailed = true;
     byId('setup-source').textContent = 'Setup information unavailable. Existing telemetry controls remain independent.';
-    byId('setup-readiness').textContent = 'Startup observations are unavailable. Choose Check this computer to try a fresh read.';
+    byId('setup-readiness').textContent = 'Startup observations are unavailable. Choose Check now to try a fresh read.';
     renderToolStatus();
     // Matches the success path above, including a failed (snapshot-less)
     // Apps load: if Apps already rendered before this request failed, its
@@ -300,13 +286,44 @@ function optionalToolSummary(readiness) {
   const unchecked = tools.filter(tool => tool.status === 'not_checked').length;
   const eligibleUnchecked = eligible.filter(tool => tool.status === 'not_checked').length;
   const counts = `${found} found · ${missing} not found · ${unchecked} not checked`;
-  if (eligibleUnchecked === eligible.length) return {
-    result: 'Unable to check', state: 'neutral',
-    detail: `${counts}. Executable discovery could not check any eligible tools. This check inspects Linux PATH, known locations and your selected directories; Scapy needs a separate Python-package check.`
+  const none = eligibleUnchecked === eligible.length;
+  return {
+    result: none ? 'Unable to check' : counts,
+    state: eligibleUnchecked ? 'neutral' : missing ? 'attention' : 'ready',
+    detail: none ? `${counts}. Executable discovery could not check any eligible tools.`
+      : eligibleUnchecked ? 'Partial observation: some eligible tools could not be checked.'
+      : 'Executable discovery completed. Missing optional software does not block the HUD.',
+    eligible
   };
-  return {result: counts, state: eligibleUnchecked ? 'neutral' : 'ready', detail: eligibleUnchecked
-    ? 'Partial observation: some eligible tools could not be checked. Missing optional software does not block the HUD.'
-    : 'Missing optional software does not block the HUD. Scapy is not included in executable discovery. Choose a workflow to see what you need.'};
+}
+function appendDependencyGuidance(body, eligible) {
+  const list = textNode('div', '', 'health-dependencies');
+  const labels = [
+    ['not_found', 'Not found in checked locations'],
+    ['not_checked', 'Not checked'],
+    ['executable_found', 'Executable found']
+  ];
+  const directoryTools = new Set(Array.from(byId('support-config-tool-id').options || [], option => option.value));
+  for (const [status, title] of labels) {
+    const tools = eligible.filter(tool => tool.status === status);
+    if (!tools.length) continue;
+    const group = textNode('div', '', 'dependency-' + status);
+    group.append(textNode('strong', title), textNode('span', tools.map(tool => setupToolNames[tool.id]).join(' · ')));
+    if (status === 'not_found') {
+      const configurable = tools.filter(tool => directoryTools.has(workflowToolIds[startupToolIds.indexOf(tool.id)]));
+      if (configurable.length) {
+        const link = textNode('a', 'Review installed tool directories →');
+        link.setAttribute('href', '#support-config-tool-id');
+        group.append(textNode('p', 'Already installed? Check the directory for ' +
+          configurable.map(tool => setupToolNames[tool.id]).join(', ') + ', then select Check now again.'), link);
+      }
+    } else if (status === 'not_checked') {
+      group.append(textNode('p', 'Availability is unknown. Retry Check now before deciding whether to install anything.'));
+    }
+    list.append(group);
+  }
+  list.append(textNode('p', 'Scapy is a Python package. It counts as not checked and needs separate verification.'));
+  body.append(list);
 }
 function softwarePresence(item) {
   const receipt = localCheckState.snapshot;
@@ -361,51 +378,75 @@ function renderSoftwareShelf() {
   });
   byId('setup-software-list').replaceChildren(...(rows.length ? rows : [textNode('p', 'No software matches. Try a product name such as Python, Zeek, or Ollama.', 'setup-check-empty')]));
 }
+const storeActions = {
+  available: ['The data store was readable. Review saved evidence. Check capture separately for current activity.', 'Review evidence', '#workspace-analysis'],
+  not_configured: ['No data file was available. Open import help to get started. You can still review tools in Setup.', 'Open import help', '#room-help-title'],
+  unavailable: ['Data access could not be verified. Review launch settings and file permissions, then check again.', 'Review launch settings', '#setup-category-advanced']
+};
+function optionalToolGuide(optional) {
+  const missing = optional.eligible.filter(tool => tool.status === 'not_found').map(tool => setupToolNames[tool.id]);
+  if (missing.length) {
+    const more = missing.length > 2 ? ' and ' + (missing.length - 2) + ' more' : '';
+    return 'Optional tools not found in checked locations: ' + missing.slice(0, 2).join(', ') + more +
+      '. Expand Optional tools for details. These tools do not block the HUD.';
+  }
+  return optional.state === 'neutral'
+    ? 'Some optional tools were not checked. Expand Optional tools before deciding what to install.'
+    : 'Executable presence alone does not confirm operation. Expand Optional tools for details.';
+}
+function renderHealthCards(report, optional) {
+  const stale = localCheckState.failed;
+  const grid = byId('setup-check-results');
+  const store = {
+    available: ['Ready', 'Readable', 'The selected store passed a bounded read. Open Evidence to review the records.', 'ready'],
+    not_configured: ['Attention', 'No data file yet', 'You can use setup without data. After importing into the configured location, refresh the HUD. A different data source needs a new session.', 'attention'],
+    unavailable: ['Failed', 'Read unavailable', 'The HUD could not confirm a readable store. Review launch settings and access before retrying.', 'failed']
+  }[report.source.status];
+  const checks = [
+    ['Local service', 'Ready', 'Responded', 'The local HUD answered this request. Check again after restarting the service.', 'ready'],
+    ['Active runtime', 'Ready', `Python ${report.environment.python_version} · SQLite ${report.environment.sqlite_version}`,
+      'Versions reported by the running service. Compare them with your installation requirements.', 'ready'],
+    ['Selected data store', ...store],
+    ['Optional tools', optional.state === 'neutral' ? 'Unknown' : optional.state === 'attention' ? 'Attention' : 'Checked',
+      optional.result, optional.detail + ' Presence alone cannot confirm operation.', optional.state, optional.eligible]
+  ];
+  byId('setup-check-breakdown-title').textContent = (stale ? 'Previous checks · stale' : 'Local check')
+    + ' · ' + report.environment.platform + ' · ' + report.checked_at;
+  const expanded = Array.from(grid.children, row => row.children[1].open);
+  grid.replaceChildren(...checks.map(([title, label, value, detail, observation, eligible], index) => {
+    const state = stale ? 'neutral' : observation;
+    const row = textNode('div', '', 'setup-check-row check-' + state);
+    const indicator = textNode('span', state === 'ready' ? '✓' : state === 'neutral' ? '—' : '!', 'setup-check-indicator is-' + state);
+    indicator.setAttribute('aria-hidden', 'true');
+    const body = textNode('details'), summary = textNode('summary');
+    body.open = !!expanded[index];
+    summary.append(textNode('strong', title), textNode('span', stale ? 'Stale' : label, 'health-label'),
+      textNode('b', (stale ? 'Previous: ' : '') + value));
+    body.append(summary, textNode('p', stale ? 'Last check failed. Retry before relying on this result.' : detail));
+    if (!stale && eligible && report.environment.platform === 'linux') appendDependencyGuidance(body, eligible);
+    row.append(indicator, body);
+    return row;
+  }));
+}
 function renderLocalCheckResults() {
   const report = localCheckState.snapshot;
   byId('setup-download-report').disabled = !report || localCheckState.busy || localCheckState.failed;
   const nextStep = byId('setup-check-next');
   nextStep.hidden = !report || localCheckState.failed;
   byId('setup-check-breakdown').hidden = !report;
-  byId('setup-check-breakdown-title').textContent = localCheckState.failed ? 'Previous checks · stale' : 'Review all four checks';
   if (localCheckState.failed) byId('setup-check-guide').textContent = 'Runtime and data store access could not be verified.';
   if (!report) {
     if (localCheckState.failed) byId('setup-readiness').textContent = 'Current checks are unavailable. Any startup observations shown below are stale.';
     return;
   }
-  const source = {
-    available: {
-      result: 'Readable', detail: 'The selected store passed a bounded read. Open Evidence to review the records.',
-      label: 'Review evidence', target: '#workspace-analysis'
-    },
-    not_configured: {
-      result: 'No data file yet', detail: 'You can use setup without data. After importing into the configured location, refresh the HUD. A different data source needs a new session.',
-      label: 'Open import help', target: '#room-help-title'
-    },
-    unavailable: {
-      result: 'Needs attention', detail: 'The selected store could not be read. Review your launch settings and the local PC setup guide.',
-      label: 'Review launch settings', target: '#setup-category-advanced'
-    }
-  }[report.source.status];
-  const runtime = `Python ${report.environment.python_version} · SQLite ${report.environment.sqlite_version}`;
-  if (!localCheckState.failed) {
-    byId('setup-check-guide').textContent = `Data store — ${source.result}. ${runtime}`;
-    nextStep.textContent = source.label + ' →';
-    nextStep.setAttribute('href', source.target);
-  }
   const optional = optionalToolSummary(report.readiness);
-  const checks = [
-    ['Local service', 'Responded', 'The HUD answered this check on this computer.', 'ready'],
-    ['Active runtime', runtime, `Reported by the running service · ${report.environment.platform}.`, 'ready'],
-    ['Selected data store', source.result, source.detail, report.source.status === 'available' ? 'ready' : 'attention'],
-    ['Optional tools', optional.result, optional.detail, optional.state]
-  ];
-  byId('setup-check-results').replaceChildren(...checks.map(([title, result, detail, observation]) => {
-    const state = localCheckState.failed ? 'neutral' : observation;
-    const row = textNode('div', '', `setup-check-row check-${state}`);
-    const indicator = textNode('span', state === 'ready' ? '✓' : state === 'attention' ? '!' : '—', `setup-check-indicator is-${state}`); indicator.setAttribute('aria-hidden', 'true');
-    const body = textNode('div'); body.append(textNode('strong', title), textNode('b', `${localCheckState.failed ? 'Previous: ' : ''}${result}`), textNode('p', detail)); row.append(indicator, body); return row;
-  }));
+  if (!localCheckState.failed) {
+    const [, label, target] = storeActions[report.source.status];
+    byId('setup-check-guide').textContent = optionalToolGuide(optional);
+    nextStep.textContent = label + ' →';
+    nextStep.setAttribute('href', target);
+  }
+  renderHealthCards(report, optional);
   byId('setup-source').hidden = true;
   byId('setup-readiness').textContent = `${localCheckState.failed ? 'Previous observations — stale' : 'Observed'} ${formatRefreshTime(new Date(report.checked_at))}. Check again after changing tools. Results may be reused for five seconds.`;
   renderToolStatus();
@@ -432,7 +473,7 @@ async function runLocalChecks(focusTool = null) {
   nextStep.hidden = true;
   nextStep.removeAttribute('href');
   byId('setup-check-guide').textContent = 'Checking the runtime and data store…';
-  byId('setup-check-breakdown-title').textContent = 'Previous checks · refreshing';
+  byId('setup-check-breakdown').hidden = true;
   byId('setup-check').disabled = true; byId('setup-check').textContent = 'Checking this computer…';
   byId('setup-check-results').setAttribute('aria-busy', 'true'); byId('setup-download-report').disabled = true;
   byId('setup-check-status').textContent = 'Reading local versions, the selected store, and tool observations…';
@@ -441,7 +482,7 @@ async function runLocalChecks(focusTool = null) {
     const report = await requestLocalCheck();
     localCheckState.snapshot = report; localCheckState.failed = false; localCheckState.retryAt = 0;
     const item = softwareCatalog.find(entry => entry.id === focusTool);
-    byId('setup-check-status').textContent = item ? `${item.name}: ${softwarePresence(item)}. All local checks updated.` : `Check complete at ${formatRefreshTime(new Date(report.checked_at))}. Review the four checks below.`;
+    byId('setup-check-status').textContent = item ? `${item.name}: ${softwarePresence(item)}. All local checks updated.` : `Check complete. ${storeActions[report.source.status][0]}`;
     return {ok: true, message: byId('setup-check-status').textContent};
   } catch (error) {
     localCheckState.failed = true;

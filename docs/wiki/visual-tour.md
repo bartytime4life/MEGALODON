@@ -1,32 +1,89 @@
 # Visual Tour
 
+**Read the diagram first** · [Two update results](windows.md) · [Twenty retained observations](field-exercises.md) · [How these illustrations were made](visual-assets.md)
+
+The new diagrams explain decisions. The dated screenshots below show earlier synthetic sessions. [Try the offline worksheet](https://github.com/bartytime4life/MEGALODON/blob/main/docs/operator-guide.md#offline-practice) to record your own comparison.
+
+[Windows update map](windows.md) · [Open issues by milestone](roadmap-and-limits.md#december-22-open-work). The browser images below illustrate the HUD. Use the Windows map for the native monitor.
+
+| **Follow a case** | **Read a chart** | **Understand the design** |
+| --- | --- | --- |
+| [Saved packet](#follow-a-saved-packet) → [Timeline](#the-recorded-investigation-timeline) | [Coverage](#coverage-by-function) → [Storage tradeoff](engineering-case-studies.md) | [Architecture](technical-deep-dive.md#the-evidence-path) → [Authority](security-boundaries.md) |
+
+## The workspace today
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-hud-mobile.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-hud-desktop.png" alt="The HUD with synthetic records. A globe shows six connections beside a local briefing that warns the network view may be incomplete." width="1200">
+</picture>
+
+| [Findings](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md) | [Reports](https://github.com/bartytime4life/MEGALODON/blob/main/docs/efficient-recording-reports.md) | [INTEL](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cve-records.md) |
+| :--- | :--- | :--- |
+| <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-findings.png" alt="Findings with a synthetic port scan selected, its investigation timeline and the rules-based Evidence assistant. Model analysis is paused." width="380"> | <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-reports.png" alt="A 24-hour local report with 1,630 synthetic packet records, three findings and activity bars." width="380"> | <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-intel.png" alt="INTEL Stories replaying a week of synthetic flow rows, with empty days marked by dashes." width="380"> |
+| What was seen, when, and what is still missing. | A day of records, with coverage marked as limited. | A week of local evidence. A dash means no rows came back. |
+
+Captured December 22 from source [`82c7c357`](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a). Every record is synthetic and the map locations are invented. A second run at `0a23b800`, the source the setup commands install, matched apart from times and synthetic counts. [How these were made](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#december-22-workspace-captures) · [Desktop](https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-hud-desktop.png) · [Phone](https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-hud-mobile.png)
+
+## Where did the sensor records stop?
+
+In **Reports → Executive briefing → Sensor coverage gaps**, scan the bars from left to right. A column with three channels could contain one row from each or thousands. Expand the channel rows to see which ones contributed and how much they recorded.
+
+**Start with the longest gap.** Compare its boundaries with collection and retention records. If a Zeek sampler appears quiet while Suricata flows continue, inspect its sample schedule before treating the difference as a fault. [How the 48 intervals work](https://github.com/bartytime4life/MEGALODON/blob/main/docs/efficient-recording-reports.md#compare-sensor-histories) · [Check background tools](https://github.com/bartytime4life/MEGALODON/blob/main/docs/background-tools.md)
+
+**Reading the pictures** · Interface captures show the controls available on the recorded build. Synthetic data illustrates a workflow. A diagram explains relationships. For the source and date behind an image, use the [visual inventory](visual-assets.md).
+
+**[Inside Intrusion Detection](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection)** · The illustration uses the station artwork from the application. Lines connect views. They do not trace a network path.
+
+![The illustration uses the station artwork from the application. Lines connect views. They do not trace a network path.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/2026-12-16/stations.svg)
+
 **Find the current map** · [The connection overview](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) contains **Globe** and **Links**. Choose **Monitoring** for session details and unmapped records. Stored history has a separate rolling hour. The dated illustrations below may show earlier navigation.
 
 **Explore Setup** · Open **Apps**, search for `Ubuntu package`, then expand a card to read its purpose and latest observation. [Follow the decision diagram](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls) or [compare all setup routes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route).
 
-## December 12 visual edition
+## December 22 visual edition
 
-The [visual inventory](visual-assets.md) covers 27 images. This edition updates 19 and preserves eight historical captures and walkthroughs. The December 6 assessment and October 1 benchmark retain their original scope.
+The [visual inventory](visual-assets.md) covers 34 images. Part 2 of the December 22 edition adds the guardian diagram and extends the project timeline through December 22. The five workspace captures come from earlier the same day. The other diagrams keep their December 21 drawing. Eight historical captures and walkthrough files retain their original bytes. The coverage assessment still dates from December 17. The October 1 benchmark retains its original scope.
 
 ### From GitHub to the desktop
 
-**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#windows-powershell)
+**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/1960575b1f9c63058963f4c1d04b04b551baf8a7/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/1960575b1f9c63058963f4c1d04b04b551baf8a7/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/1960575b1f9c63058963f4c1d04b04b551baf8a7/README.md#windows-powershell)
 
 Each link opens a fixed revision of the guide. Review the source pin and prerequisites before running a command.
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/maintenance-lifecycle-mobile.png">
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/maintenance-lifecycle.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/maintenance-lifecycle.gif" alt="Choose a shell, verify the revision, install or update the Linux desktop, and back up before removal." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/maintenance-lifecycle-mobile.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/maintenance-lifecycle.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/maintenance-lifecycle.gif" alt="Choose a shell, verify the revision, install or update the Linux desktop, and back up before removal." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/maintenance-lifecycle.png) and [narrow still](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/maintenance-lifecycle-mobile.png). One 4.8-second play, then a still. This is a source diagram, not a product capture or an executed update.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/maintenance-lifecycle.png) and [narrow still](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/maintenance-lifecycle-mobile.png). One 4.8-second play, then a still. This is a source diagram, not a product capture or an executed update.
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [Findings walkthrough](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection) · [December 16 evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-16-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+
+## Who decides a guardian request
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/7d7f20106b80f3e044031e072caee8b8f5b8b67d/assets/docs/guardian-request-mobile.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/7d7f20106b80f3e044031e072caee8b8f5b8b67d/assets/docs/guardian-request.png" alt="Four steps. An assistant asks for one listed action on a numbered target. MEGALODON checks it. You approve or deny it. Enforcement checks again, acts and keeps a way to undo." width="1200">
+</picture>
+
+An assistant may ask for one listed action. You approve or deny it. This diagram shows the rules, not a live request, and no agent or model has been accepted. [Guardian requests](https://github.com/bartytime4life/MEGALODON/blob/main/docs/guardian.md) · [Authority limits](security-boundaries.md#who-decides-a-guardian-request)
+
+## Compare the right totals
+
+| View | What fills the bar | How to interpret it |
+| --- | --- | --- |
+| Traffic | Protocol share of records and bytes in the newest stored sample | A protocol can dominate volume even with few records. With zero total bytes, byte share is unavailable. |
+| Intrusion Detection | Recorded severity in the filtered Findings page | Check the unreviewed and investigation counts alongside severity. A high label alone cannot establish an intrusion. |
+| Programs on the network | Each program’s share of the socket counts shown | A large share measures socket counts. It says nothing about bandwidth or risk. |
+| INTEL directory | Topic count divided by sources matching search and pin filters | Selecting a topic narrows the cards while retaining the comparison across topics. No matches leaves the percentage undefined. |
+| Retained history | Each group’s share of its own page total, including groups outside the displayed list | Endpoint appearances, flow updates and represented packets use separate totals. Check the partial-page label before comparing periods. |
+
+**Example** · In a synthetic page with 13 packets and two recorded endpoints per packet, one endpoint appears 13 times. Its share is 13 of 26 appearances (50%), even if only the 12 most frequent endpoints fit on screen.
 
 ## Follow a saved packet
 
-![Traffic and Findings share a qualified saved packet. Return rechecks its identity, and Wireshark desktop opens the capture file.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/packet-review-workflow.png)
+![Traffic and Findings share a qualified saved packet. Return rechecks its identity, and Wireshark desktop opens the capture file.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/packet-review-workflow.png)
 
 Choose **Open exact finding** in Traffic when a qualified match is available. In Findings, choose **Return to saved packet** to resume the same review. [Packet review guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md).
 
@@ -37,13 +94,13 @@ Choose **Open exact finding** in Traffic when a qualified match is available. In
   <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/investigation-timeline-1440.png" alt="Findings timeline with a recorded finding, its linked packet and the latest returned packet. The recording reports drops and one skipped metadata row." width="573">
 </picture>
 
-The selected finding, linked packet and latest returned packet each have a recorded time. Read the receipt below them for dropped packets and skipped metadata. The browser used synthetic records. The captured element is 573 × 432 pixels in the desktop viewport and 311 × 600 pixels in the narrow viewport. [Desktop capture](https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/investigation-timeline-1440.png) · [Mobile capture](https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/investigation-timeline-390.png) · [Original capture manifest and images](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/artifacts/16021015312).
+In this December 6 synthetic capture, the selected finding, linked packet and latest returned packet each have a recorded time. Read the receipt below them for dropped packets and skipped metadata. The browser used synthetic records. The captured element is 573 × 432 pixels in the desktop viewport and 311 × 600 pixels in the narrow viewport. [Desktop capture](https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/investigation-timeline-1440.png) · [Mobile capture](https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/investigation-timeline-390.png) · [Original capture manifest and images](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/artifacts/16021015312).
 
 ## Coverage by function
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/cybersecurity-coverage-mobile.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/cybersecurity-coverage.png" alt="Coverage by cybersecurity function. Of 36 equally weighted outcomes, 15 are implemented, 15 partial or held, and 6 proposed." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/cybersecurity-coverage-mobile.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/cybersecurity-coverage.png" alt="Coverage by cybersecurity function. Of 36 equally weighted outcomes, 15 are implemented, 15 partial or held, and 6 proposed." width="1200">
 </picture>
 
 Look up a cell by ID in the [evidence ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md), or read the [text table](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md#outcome-counts) for totals by function.
@@ -51,8 +108,8 @@ Look up a cell by ID in the [evidence ledger](https://github.com/bartytime4life/
 ## From the first commit to today
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/project-evolution-mobile.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 12 December 2026, 1,126 in total, with ten dated markers for when the corresponding guides first reached main." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/7d7f20106b80f3e044031e072caee8b8f5b8b67d/assets/docs/project-evolution-mobile.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/7d7f20106b80f3e044031e072caee8b8f5b8b67d/assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 22 December 2026, 1,313 in total, with fourteen dated markers for when the corresponding guides first reached main." width="1200">
 </picture>
 
 Each bar is one week of commits on `main`. The numbered markers show when a guide for each area first arrived. The first and last bars are partial weeks. [December 8 snapshot](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](https://github.com/bartytime4life/MEGALODON/blob/main/docs/project-evolution.tsv).
@@ -131,7 +188,7 @@ Exact hashes and capture details are in [the asset record](https://github.com/ba
 
 ## Architecture, with authority kept separate
 
-![Architecture illustration: bounded inputs feed a deterministic evidence core and local visual HUD; local advice and operator authority remain separate.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/wiki/evidence-architecture.png)
+![Architecture illustration: bounded inputs feed a deterministic evidence core and local visual HUD; local advice and operator authority remain separate.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/wiki/evidence-architecture.png)
 
 This image is an **architecture illustration**, not a screenshot. Bounded inputs
 pass validation and fixed rules before private storage. Views read qualified
@@ -166,7 +223,7 @@ See [host security](https://github.com/bartytime4life/MEGALODON/blob/2cb70603972
 
 ## Show the engineering cost alongside the win
 
-![Historical synthetic benchmark: 98.1 percent fewer OS-written bytes with 10,000 records retained in both runs; history-query p95 increased from 4.21 to 27.06 milliseconds.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/wiki/recording-result.png)
+![Historical synthetic benchmark: 98.1 percent fewer OS-written bytes with 10,000 records retained in both runs; history-query p95 increased from 4.21 to 27.06 milliseconds.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/wiki/recording-result.png)
 
 This is a **historical benchmark illustration**, not a current health display.
 Read the [measurement and tradeoff](engineering-case-studies.md#1-recording-efficiency-with-a-visible-tradeoff).
@@ -193,31 +250,31 @@ has a no-motion alternative. [Asset record](https://github.com/bartytime4life/ME
 ### Separate advice from authority
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/model-authority.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/model-authority.gif" alt="Rules-based Evidence assistant, general model analysis held at UNBOUND/HOLD, and separate operator authorization." width="1200">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/model-authority.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/model-authority.gif" alt="Rules-based Evidence assistant, general model analysis held at UNBOUND/HOLD, and separate operator authorization." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/model-authority.png). Brief motion repeats twice and stops; all labels remain visible.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/model-authority.png). Brief motion repeats twice and stops; all labels remain visible.
 
 ### Separate changes from recoverability
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/recovery-evidence.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/recovery-evidence.gif" alt="Explanatory recovery view separates integrity observations and external evidence from unavailable host restoration." width="1200">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/recovery-evidence.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/recovery-evidence.gif" alt="Explanatory recovery view separates integrity observations and external evidence from unavailable host restoration." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/recovery-evidence.png). Brief motion repeats twice and stops; all labels remain visible.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/recovery-evidence.png). Brief motion repeats twice and stops; all labels remain visible.
 
 [Technical contracts](technical-deep-dive.md) · [Practical applications](practical-applications.md)
 
 ## The signal path in motion
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/signal-path.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/signal-path.gif" alt="Explanatory direction of metadata through admission, fixed heuristics, private evidence and review; invalid input is refused and source authenticity remains separate." width="1200">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/signal-path.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/signal-path.gif" alt="Explanatory direction of metadata through admission, fixed heuristics, private evidence and review; invalid input is refused and source authenticity remains separate." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/signal-path.png). Motion plays once for 4.8 seconds.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/signal-path.png). Motion plays once for 4.8 seconds.
 This is a technical schematic, not a traffic replay or throughput measurement.
 Typed metadata enters bounded analysis, then retained evidence supports local
 inspection. The default triggers shown are 100 SYN events in 10 seconds,

@@ -1,18 +1,48 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 (async()=>{
- const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false,reviewHistory=false,aiBlocked=false,pageEvidence=false,priorityBrief=false,evidenceAssistant=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
+ const {code,html,fixture,caseFile=false,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false,reviewHistory=false,aiBlocked=false,pageEvidence=false,priorityBrief=false,evidenceAssistant=false,ruleTrust=false,pollVisibility=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
  class E{constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.style={setProperty(k,v){this[k]=v;}};this.attrs={};this.events={};this.textContent='';this.value='';this.disabled=false;this.hidden=false;this.isConnected=true;}setAttribute(k,v){this.attrs[k]=String(v);}getAttribute(k){return this.attrs[k]??null;}append(...x){this.children.push(...x);}replaceChildren(...x){if(this.children.includes(document.activeElement))document.activeElement=null;this.children=x;this.textContent='';}addEventListener(k,f){this.events[k]=f;}querySelectorAll(s){return this.children.flatMap(x=>[...(x.tagName===s.toUpperCase()?[x]:[]),...x.querySelectorAll(s)]);}focus(){document.activeElement=this;}contains(n){return n===this||[...nodes.values()].includes(n);}set innerHTML(v){throw Error('Unsafe HTML sink');}}
  const get=id=>{if(!nodes.has(id)){const e=new E();e.id=id;nodes.set(id,e);}return nodes.get(id);};for(const id of html.matchAll(/\bid="([^"]+)"/g))get(id[1]);get('findings-workbench').setAttribute('data-findings-owned','true');get('fw-range').value='24';get('fw-source').value=get('fw-severity').value=get('fw-review-filter').value='all';for(const choice of ['expected','investigate','incorrect']){const b=new E('button');b.dataset.choice=choice;get('fw-feedback').append(b);}
- const document={hidden:false,activeElement:null,getElementById:get,createElement:t=>new E(t),addEventListener(){}};
+ let visibilityChanged;
+ const document={hidden:false,activeElement:null,getElementById:get,createElement:t=>new E(t),addEventListener(type,fn){if(type==="visibilitychange")visibilityChanged=fn;}};
  class Clock extends Date{static now(){return current;}}
  const window={MegalodonCaution:{invalidate(){if(caution)caution.cancelled=true;},async open(o){caution=o;return confirm;}}};
  const context={document,window,navigateWorkspace:name=>{assert.equal(name,'findings');get('workspace-findings').hidden=false;},textNode:(tag,value)=>Object.assign(new E(tag),{textContent:String(value??'')}),
    referenceExactKeys:(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k)),URL,URLSearchParams,AbortController,Date:Clock,MutationObserver:class{constructor(fn){mutations.push(fn);}observe(){}},setTimeout(fn,ms){const id=++serial;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),fetch:async(path,opts)=>{requests.push({path,opts});if(fail)throw Error('Synthetic connection lost');if(opts.method==='POST'){const p=JSON.parse(opts.body);if(p.action==='plan_containment'){const plan={id:'e'.repeat(32),ip:p.target_ip,duration_seconds:300,expires_at:new Date(current+60000).toISOString(),effect:'Drop traffic on this PC.',impact:'All apps may lose connectivity.'};feed.defense.plans=[plan];feed.defense.job={state:'finished',action:p.action,request_id:'e'.repeat(32),result:plan,message:'Preview ready.'};}if(p.action==='feedback')feed.selected.finding.review_state=p.choice;if(p.action==='analyze'){feed.job.state='running';feed.selected.analysis.state='running';}if(p.action==='release_containment'){feed.defense.active=[];feed.defense.job={state:'finished',action:p.action,request_id:'9'.repeat(32),message:'Managed absence verified.',result:{ip:p.ip,present:false,verified:true}};}if(p.action==='apply_containment'&&postFail){feed.defense.active=[{ip:'1.1.1.1',state:'needs_review',verified:false,expires_at:new Date(current+300000).toISOString()}];throw Error('Synthetic response lost');}if(p.action==='cancel'){feed.job.state='cancelled';feed.selected.analysis.state='cancelled';}return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify({schema:'megalodon-findings-action-v1',job:feed.job,defense:feed.defense})};}const v=structuredClone(feed),q=new URL('http://fixture'+path).searchParams;if(q.get('selected')){const row=v.items.find(r=>r.id===q.get('selected'));if(row){v.selected.finding=row;if(row.kind==='pattern')v.selected.impact.targets[0]={...v.selected.impact.targets[0],ip:row.subject,eligible:false,reason:'Historical-only private target.'};}else v.selected=null;}else v.selected=null;for(const k of ['start','end','source','severity'])v.scope[k]=q.get(k);return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify(v)};}};
  let getGate=null,activeGets=0,maxGets=0;const baseFetch=context.fetch;context.fetch=async(path,options)=>{if(options.method==='POST')return baseFetch(path,options);activeGets++;maxGets=Math.max(maxGets,activeGets);try{if(getGate)await getGate;return await baseFetch(path,options);}finally{activeGets--;}};
  const settle=async()=>{for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r));},click=async id=>{get(id).focus();await get(id).events.click();await settle();},poll=async()=>{const t=[...timers].find(([,x])=>x.ms===3000);assert.ok(t,'poll scheduled');timers.delete(t[0]);await t[1].fn();await settle();},posts=()=>requests.filter(r=>r.opts.method==='POST'),body=()=>JSON.parse(posts().at(-1).opts.body),text=n=>n.textContent+' '+n.children.map(text).join(' ');
- if(initialHandoff)get('workspace-findings').hidden=true;
+ if(initialHandoff||pollVisibility)get('workspace-findings').hidden=true;
  if(pageEvidence)fail=true;
  vm.runInNewContext(code,context);await settle();
+ if(pollVisibility){
+  const scheduled=()=>[...timers.values()].filter(t=>t.ms===3000).length;
+  const setHidden=hidden=>{get('workspace-findings').hidden=hidden;mutations[0]();};
+  assert.equal(scheduled(),0);assert.equal(requests.length,0);
+  setHidden(false);await settle();
+  assert.equal(requests.length,2,'initial list and selected detail');assert.equal(scheduled(),1);
+  document.hidden=true;visibilityChanged();assert.equal(scheduled(),0);
+  document.hidden=false;visibilityChanged();visibilityChanged();await settle();
+  assert.equal(requests.length,3);assert.equal(scheduled(),1);
+  let release;getGate=new Promise(resolve=>release=resolve);
+  const pending=poll();await settle();assert.equal(activeGets,1);
+  setHidden(true);setHidden(false);await settle();
+  release();await pending;await settle();
+  assert.equal(maxGets,1);assert.equal(scheduled(),1);
+  setHidden(true);assert.equal(scheduled(),0);assert.equal(posts().length,0);
+  return;
+ }
+ if(ruleTrust){
+  const line=get('fw-rule-trust'),rule=feed.selected.facts.rule;
+  assert.equal(line.hidden,false);assert.match(line.textContent,new RegExp(`Your reviews of ${rule} in this range: 1 of 1 marked incorrect.*67%.*90% credible`));
+  // Another window reviews a second finding of the same rule: only the posterior changes.
+  feed.selected.rule_trust={reviewed:2,expected:1,investigate:0,incorrect:1,incorrect_share:0.5,credible_interval:[0.0976,0.9024]};
+  await poll();
+  assert.match(line.textContent,/1 of 2 marked incorrect.*50%.*10%.90%/,'a changed posterior refreshes the line');
+  feed.selected.rule_trust={reviewed:-1,expected:0,investigate:0,incorrect:0,incorrect_share:2,credible_interval:[0,1]};
+  await poll();
+  assert.equal(line.hidden,true,'an invalid posterior is not shown');
+  console.log('rule trust ok');return;
+ }
  if(priorityBrief){
   const panel=get('fw-brief'),chart=get('fw-severity-bar'),key=get('fw-severity-key');
   const open=get('fw-open-priority'),headline=get('fw-priority'),reason=get('fw-priority-reason');
@@ -26,6 +56,9 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.match(reason.textContent,/High severity.*No assessment returned/);
   assert.match(text(key),/Critical 2.*High 2.*Unknown 1/);
   assert.deepEqual(chart.children.map(s=>s.style['--count']),['2','2','1']);
+  assert.deepEqual(key.children.map(item=>item.children[1].value),[2,2,1]);
+  assert.ok(key.children.every(item=>item.children[1].max===5));
+  assert.deepEqual(key.children.map(item=>item.children[0].textContent),[.4,.4,.2].map(n=>n.toLocaleString(undefined,{style:'percent'})));
   const stableBar=chart.children[0];await poll();
   assert.equal(chart.children[0],stableBar,'identical reads keep the existing graph');
   assert.equal(requests.length,3);
@@ -37,6 +70,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.match(reason.textContent,/Critical severity.*Investigate/);
   assert.equal(open.hidden,false);assert.equal(open.disabled,false);
   find(fixture.items[1].id);
+  assert.equal(key.children[0].children[0].textContent,(1).toLocaleString(undefined,{style:'percent'}));
   assert.equal(open.hidden,true);assert.match(text(key),/High 1/);assert.doesNotMatch(text(key),/Critical/);
   find('not in the returned records');assert.equal(panel.hidden,true);assert.equal(chart.children.length,0);
   find('');review('expected');assert.doesNotMatch(headline.textContent,/Review first/);assert.equal(open.hidden,true);
@@ -52,7 +86,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   await poll();assert.equal(panel.hidden,true);assert.equal(headline.textContent,'');
   feed.generated_at=new Date(current).toISOString();await poll();assert.equal(panel.hidden,false);
   get('workspace-findings').hidden=true;mutations[0]();assert.equal(panel.hidden,true);
-  get('workspace-findings').hidden=false;await poll();assert.equal(panel.hidden,false);
+  get('workspace-findings').hidden=false;mutations[0]();await settle();assert.equal(panel.hidden,false);
   fail=true;await poll();assert.equal(panel.hidden,true);assert.equal(text(key).trim(),'');
   fail=false;await poll();assert.equal(panel.hidden,false);
   feed.state='unavailable';await poll();assert.equal(panel.hidden,true);
@@ -121,6 +155,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   const result=get('fw-evidence-assistant-result'),status=get('fw-evidence-assistant-status');
   assert.match(status.textContent,/Current returned evidence.*not model output/);
   assert.match(text(result),/Port scan threshold.*Recorded severity: medium/);
+  assert.match(text(result),/What would prove it wrong\?.*scanner or inventory tool you run/);
   assert.match(text(result),/<script> is evidence, not markup/);
   assert.match(text(result),/1 retained reference returned.*Linked packet detail was not returned/);
   assert.match(text(result),/One event is not complete window coverage/);
@@ -181,6 +216,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   feed.items[1].evidence_refs=feed.selected.evidence_refs=refs;
   feed.selected.facts={rule:'OTHER',recorded_evidence:evidence};await refresh();
   assert.doesNotMatch(text(result),/Before linking the signals/);
+  assert.doesNotMatch(text(result),/What would prove it wrong/,'only detector rules carry a rule-out check');
   feed.selected.facts.rule='LAYERED_ACTIVITY';await change({});
   fail=true;await poll();assert.equal(result.children.length,0);
   fail=false;await poll();assert.match(text(result),/Before linking the signals/);
@@ -235,12 +271,73 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   choose('all');assert.equal(rows().length,4);assert.equal(posts().length,0);
   return;
  }
+ if(caseFile){
+  const add=get('fw-file-add'),load=get('fw-file-load'),save=get('fw-file-save'),rows=get('fw-file-list');
+  const choice=get('fw-file-choice'),input=get('fw-file-json'),status=get('fw-file-status');
+  const before=requests.length;
+  get('fw-file').querySelector=()=>get('file-summary');
+  const report=get('fw-file-report');
+  assert.equal(report.disabled,true);
+  await click('fw-desk-time');assert.equal(document.activeElement,get('fw-investigation-title'));
+  await click('fw-desk-evidence');assert.equal(document.activeElement,get('fw-evidence-context-title'));
+  get('ids-toggle').click=()=>get('ids-toggle').events.click();
+  get('ids-impact').querySelector=()=>get('impact-summary');
+  await click('fw-desk-sim');await click('fw-desk-sim');
+  assert.equal(get('ids-room').hidden,false);assert.equal(get('ids-impact').open,true);
+  assert.equal(document.activeElement,get('impact-summary'));
+  let exported,filename,downloads=0;
+  context.Blob=class{constructor(parts){exported=parts[0];}};
+  context.URL=class extends URL{static createObjectURL(){return 'blob:local';}static revokeObjectURL(){}};
+  E.prototype.click=function(){filename=this.download;downloads++;};
+  assert.equal(add.disabled,false);await click(add.id);assert.equal(add.disabled,true);
+  await click(add.id);assert.equal(rows.children.length,1);assert.equal(load.disabled,true);
+  choice.value='investigate';await click(save.id);
+  const file=JSON.parse(exported),f=fixture.items[0];
+  assert.deepEqual(file,{schema:'megalodon-case-v1',conclusion:'investigate',references:[
+    {id:f.id,observed_at:f.observed_at,severity:f.severity,review_state:f.review_state}]});
+  assert.equal(downloads,1);assert.equal(filename,'MEGALODON-case.json');
+  const saved=exported;
+  assert.match(get('fw-desk-state').textContent,/ID in case/);
+  await click(report.id);assert.equal(filename,'MEGALODON-case.html');
+  assert.ok(exported.includes(f.id)&&exported.includes(f.observed_at));
+  assert.match(exported,/Operator conclusion.*Investigate further/);
+  assert.match(exported,/Unverified reference snapshots/);
+  assert.doesNotMatch(exported,/<script|<iframe|<form|<img|href=|src=|192\.0\.2|1\.1\.1\.1|Port scan threshold/i);
+  assert.ok(!exported.includes(fixture.token)&&!exported.includes(fixture.selected.context_sha256));
+  exported=saved;
+  const remove=()=>rows.children[0].children[1].events.click();
+  remove();assert.equal(save.disabled,true);assert.equal(choice.value,'unresolved');
+  assert.equal(report.disabled,true);await click(report.id);assert.equal(downloads,2);
+  const ref=file.references[0],encode=references=>JSON.stringify({...file,references},null,2);
+  for(const raw of ['{','x'.repeat(8193),exported.replace('{','{"schema":"bad",'),
+    encode([]),encode([ref,ref]),encode([{...ref,ip:'private'}]),encode([{...ref,id:'unknown'}]),
+    encode([{...ref,observed_at:'2026-02-31T12:00:00Z'}]),encode([{...ref,review_state:'constructor'}]),
+    encode(Array.from({length:13},(_,i)=>({...ref,id:'sensor:'+'c'.repeat(32)+':'+i})))]){
+    input.value=raw;await click(load.id);assert.equal(rows.children.length,0);assert.match(status.textContent,/Cannot reopen/);
+  }
+  const many=Array.from({length:12},(_,i)=>({...ref,id:'sensor:'+'c'.repeat(32)+':'+i,
+    observed_at:'2026-01-01T00:00:00.'+String(12-i).padStart(6,'0')+'Z'}));
+  input.value=encode(many);await click(load.id);
+  assert.equal(rows.children.length,12);assert.equal(add.disabled,true);assert.equal(input.value,'');
+  assert.match(text(rows.children[0]),/000001Z/);assert.match(status.textContent,/Unverified/);
+  await click(report.id);
+  assert.equal((exported.match(/<li>/g)||[]).length,12);
+  assert.ok(exported.indexOf('000001Z')<exported.indexOf('000012Z'));
+  assert.match(exported,/Unverified reference snapshots/);
+  assert.equal(choice.value,'investigate');remove();assert.equal(choice.value,'unresolved');
+  assert.equal(requests.length,before);
+  fail=true;await poll();await click(add.id);assert.equal(rows.children.length,11);
+  assert.equal(get('fw-desk-time').disabled,true);assert.equal(get('fw-desk-evidence').disabled,true);
+  assert.equal(report.disabled,false,'detached case remains available');
+  assert.equal(posts().length,0);return;
+ }
  if(investigation){
   const panel=get('fw-investigation'),events=get('fw-investigation-events'),scope=get('fw-investigation-scope'),coverage=get('fw-investigation-coverage');
   const packet=get('fw-investigation-packet'),conversation=get('fw-investigation-conversation'),linked=get('fw-linked-packet'),sequence=get('fw-conversation');
   const kinds=()=>events.children.map(row=>row.dataset.kind);
   assert.equal(panel.hidden,false);assert.deepEqual(kinds(),['finding','linked','neighbor']);
   assert.match(text(events.children[0]),/Finding recorded.*Port scan threshold/);
+  assert.match(text(events.children[0]),/Fixed detector · medium severity · 1 retained reference/);
   assert.match(text(events.children[1]),/Linked packet recorded.*Record 23/);
   assert.match(scope.textContent,/2 returned packets.*one recording run/);
   assert.match(coverage.textContent,/Capture coverage is unknown/);
@@ -273,9 +370,41 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   feed.selected.linked_packet=null;delete feed.selected.capture;await poll();assert.deepEqual(kinds(),['finding']);assert.equal(packet.hidden,true);assert.match(scope.textContent,/Linked packet unavailable/);
   feed=structuredClone(original);await poll();assert.equal(panel.hidden,false);
   await poll();assert.deepEqual(kinds(),['neighbor','linked','finding','neighbor']);
+  const nearby=get('fw-context-toggle'),note=get('fw-context-note');
+  assert.equal(nearby.hidden,false);
+  const alert={...feed.items[0],id:'sensor:'+'c'.repeat(32)+':9',kind:'sensor',source:'Synthetic',
+    title:'<script>literal title</script>',observed_at:at(10),subject:feed.selected.linked_packet.src_ip};
+  feed.items.push(alert);feed.page.returned++;
+  const receipt={action:'plan_containment',state:'awaiting_confirmation',timestamp:at(11),
+    receipt_id:'11111111-1111-4111-8111-111111111111',ip:feed.selected.linked_packet.dst_ip,message:'PRIVATE'};
+  feed.defense.recent=[receipt,{...receipt,ip:'203.0.113.99'},{...receipt,timestamp:'2026-02-31T00:00:00Z'},
+    {...receipt,state:'applied'},{...receipt,receipt_id:'bad'},null];
+  await poll();assert.deepEqual(kinds(),['neighbor','linked','finding','neighbor']);
+  const before=requests.length;await click('fw-context-toggle');
+  assert.equal(requests.length,before);assert.equal(nearby.getAttribute('aria-pressed'),'true');
+  assert.deepEqual(kinds(),['neighbor','linked','sensor','finding','response','neighbor']);
+  assert.match(text(events),/unlinked.*<script>literal title.*Containment plan.*awaiting confirmation/);
+  assert.doesNotMatch(text(events),/PRIVATE|applied/);
+  assert.match(note.textContent,/2 of 2.*unrelated.*omitted: 4/);
+  alert.subject='203.0.113.77';receipt.timestamp='2001-01-01T00:00:00Z';await poll();
+  assert.match(note.textContent,/0 of 0/);assert.deepEqual(kinds(),['neighbor','linked','finding','neighbor']);
+  const {start,end}=feed.selected.conversation;
+  feed.defense.recent=[start,end,new Date(Date.parse(end)+1).toISOString(),new Date(Date.parse(start)-1).toISOString()]
+    .map(timestamp=>({...receipt,timestamp,action:'release_containment',state:'applied'}));
+  await poll();assert.match(note.textContent,/2 of 2/);
+  assert.equal(kinds()[0],'response');assert.equal(kinds().at(-1),'response');
+  assert.match(text(events),/Release request.*recorded state: applied/);
+  feed.defense.recent=Array.from({length:10},(_,i)=>({...receipt,timestamp:at(20-i),state:'failed'}));
+  await poll();assert.match(note.textContent,/8 of 10/);assert.equal(kinds().filter(k=>k==='response').length,8);
+  assert.match(text(events.children.at(-1)),/\.000018 UTC/);
+  await click('fw-context-toggle');assert.equal(note.hidden,true);assert.equal(note.textContent,'');
+  assert.deepEqual(kinds(),['neighbor','linked','finding','neighbor']);
+  await click('fw-context-toggle');
   const retained=events.children[0];await poll();assert.equal(events.children[0],retained,'unchanged timeline does not rebuild');
   feed.selected.capture.segment='b'.repeat(32);await poll();assert.equal(panel.hidden,true);assert.equal(events.children.length,0);
+  assert.equal(nearby.hidden,true);assert.equal(note.textContent,'');assert.equal(document.activeElement,get('fw-case-title'));
   feed=structuredClone(original);await poll();assert.equal(panel.hidden,false);
+  assert.equal(nearby.getAttribute('aria-pressed'),'false');
   conversation.focus();fail=true;await poll();assert.equal(panel.hidden,true);assert.equal(events.children.length,0);assert.equal(document.activeElement,get('fw-case-title'));
   fail=false;await poll();assert.equal(panel.hidden,false);
   feed.selected.linked_packet=null;feed.selected.conversation=null;delete feed.selected.capture;
@@ -285,12 +414,29 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   return;
  }
  if(contextPanel){
+  const reads=requests.length,readout=get('ids-readout');
+  await click('ids-toggle');
+  assert.equal(get('ids-display').hidden,false);
+  assert.match(text(readout),/No qualified packet link/);
+  await click('ids-sensors');
+  assert.match(text(readout),/<script> is evidence/);
+  await click('ids-response');
+  assert.match(text(readout),/Linked test result.*Unavailable/);
+  await click('ids-library');
+  assert.equal(requests.length,reads,'inspection stations require no API calls');
+  assert.match(text(readout),/No KEV reference supplied/);
+
   const panel=get('fw-evidence-context'),reference=get('fw-evidence-context-reference'),status=get('fw-evidence-context-status'),assessment=get('fw-evidence-context-assessment');
   assert.equal(panel.hidden,false);assert.match(get('fw-evidence-context-recorded').textContent,/Fixed detector · medium recorded severity/);
   assert.match(status.textContent,/No local knowledge context supplied/);assert.match(assessment.textContent,/No assessment returned/);
   const good={state:'available',reference:{id:'d3fend@synthetic:reference',source:'d3fend',edition:'synthetic',identifier:'reference',title:'Synthetic defensive reference',url:'https://example.invalid/reference',context_only:true}};
   feed.selected.reference_context=good;await poll();
   assert.equal(panel.hidden,false);assert.match(text(reference),/Synthetic defensive reference/);assert.match(status.textContent,/Relevance to this event is unverified/);
+  assert.match(text(readout),/Synthetic defensive reference/);
+  feed.selected.reference_context={state:'available',reference:{...good.reference,source:'kev',identifier:'DEMO-ONLY'}};
+  await poll();
+  assert.match(text(readout),/DEMO-ONLY.*cannot establish/);
+  feed.selected.reference_context=good;
   feed.items[0].review_state='expected';
   const analysis=feed.selected.analysis;
   Object.assign(analysis,{state:'ready',explanation:'Old model interpretation',citations:[feed.items[0].id]});
@@ -314,6 +460,9 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   feed.selected.reference_context=good;await poll();assert.equal(panel.hidden,false);
   get('fw-evidence-context-library').focus();
   fail=true;await poll();assert.equal(panel.hidden,true);assert.equal(reference.children.length,0);assert.equal(document.activeElement,get('fw-case-title'));
+  assert.equal(get('ids-display').hidden,true);
+  assert.equal(readout.children.length,0);
+  assert.equal(get('ids-case').children.length,0);
   fail=false;await poll();assert.equal(panel.hidden,false);
   feed.selected.reference_context={state:'available',reference:{...good.reference,excerpt:'Not admitted'}};await poll();assert.equal(panel.hidden,true);assert.equal(reference.children.length,0);
   feed.selected.reference_context=good;await poll();assert.equal(panel.hidden,false);assert.equal(posts().length,0);
@@ -333,6 +482,10 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   return;
  }
  if(linked){
+  await click('ids-toggle');
+  assert.match(text(get('ids-readout')),/192.0.2.10:40000.*198.51.100.20:443.*Nearby reverse.*1/);
+  assert.equal(get('ids-band').children.length,fixture.items.length);
+  await click('ids-toggle');
   const panel=get('fw-linked-packet'),fields=get('fw-linked-packet-fields');
   const conversation=get('fw-conversation'),timeline=get('fw-conversation-packets');
   assert.equal(panel.hidden,false);
@@ -385,6 +538,24 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
     {id:'22',observed_at:'2026-12-04T23:59:59.999998Z',byte_count:'54',direction:'forward',tcp_flags:['SYN']},
   ]};
   await poll();
+  await click('ids-toggle');
+  const frame=get('ids-frame'),step=get('ids-step'),readCount=requests.length;
+  assert.equal(step.value,'1');
+  assert.match(frame.textContent,/Linked packet.*Record 23/);
+  await click('ids-back');
+  assert.match(frame.textContent,/−1 µs.*Record 22/);
+  assert.equal(get('ids-back').disabled,true);
+  await click('ids-anchor');
+  await click('ids-next');
+  assert.match(frame.textContent,/0 µs.*Nearby packet.*Record 24.*Destination → source/);
+  step.value='3';step.events.input();
+  assert.match(frame.textContent,/\+1 µs.*Record 25/);
+  assert.equal(get('ids-next').disabled,true);
+  assert.equal(requests.length,readCount,'scrubbing uses the validated snapshot only');
+  await poll();
+  assert.equal(step.value,'3','polling unchanged evidence keeps the selected frame');
+  feed.selected.conversation.truncated=true;await poll();
+  assert.match(get('ids-position').textContent,/2 \/ 4.*Truncated/);
   assert.deepEqual(timeline.children.map(row=>row.dataset.record),['22','23','24','25']);
   assert.match(text(timeline.children[0]),/2026-12-04 23:59:59\.999998 UTC.*−1 µs/);
   assert.match(text(timeline.children[1]),/0 µs.*Linked packet/);
@@ -394,6 +565,8 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.equal(get('fw-conversation-forward').textContent,'2');
   assert.equal(get('fw-conversation-reverse').textContent,'2');
   feed.selected.conversation=null;await poll();
+  assert.equal(get('ids-replay').hidden,true);
+  assert.equal(frame.textContent,'');
   assert.equal(timeline.children.length,0);
   for(const id of ['source','destination','total','forward','reverse'])assert.equal(get('fw-conversation-'+id).textContent,'','unavailable conversation clears visual evidence');
   feed=beforeSequence;await poll();panel.open=true;conversation.open=true;
@@ -473,6 +646,9 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.equal(panel.hidden,false);
   panel.open=true;fail=true;
   await poll();
+  assert.equal(get('ids-replay').hidden,true);
+  assert.equal(get('ids-ticks').children.length,0);
+  assert.equal(step.attrs['aria-valuetext'],'');
   assert.equal(panel.hidden,true,'stale finding data cannot keep the linked packet open');
   assert.equal(panel.open,false);
   assert.equal(conversation.open,false);
@@ -555,12 +731,34 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
  if(cadence){
   const row=feed.items[0];row.kind='pattern';row.id='pattern:'+'a'.repeat(32);feed.selected.finding=row;
   feed.selected.facts={rule:'REGULAR_INTERVAL',recorded_evidence:{protocol:'TCP',port:443,unique_observations:5,median_interval_us:10000000,interval_spread_us:500000}};
+  row.source='zeek-conn';
+  row.evidence_refs=feed.selected.evidence_refs=Array.from({length:5},(_,i)=>'b'.repeat(32)+':'+(i+1));
   feed.selected.cadence_connection={destination:'198.51.100.1',programs:{},checked:5};
   await poll();await get('fw-list').children[0].events.click();await settle();
   assert.match(text(get('fw-cadence')),/5 connection starts, typically 10 seconds/);
   assert.match(text(get('fw-cadence')),/0.5 seconds \(5% of the lower median gap\)/);
   assert.match(text(get('fw-cadence')),/not a maliciousness score/);
   assert.match(text(get('fw-cadence')),/missing starts or jitter/);
+  const card=get('fw-cadence'),link=feed.selected.cadence_connection;
+  assert.match(text(get('fw-investigation-events')),/zeek-conn · medium severity · 5 retained references/);
+  link.programs={browser:3,updater:1};await poll();
+  assert.match(text(card),/browser .*3 of 5.*updater .*1 of 5.*Program unknown for 1/);
+  for(const change of [{programs:{browser:4,updater:2}},{checked:4},{programs:{browser:1,'<img>':1}},{destination:null}]){
+    feed.selected.cadence_connection={...link,...change};await poll();
+    assert.match(text(card),/Program unknown/);assert.doesNotMatch(text(card),/browser|updater|<img>/);
+  }
+  feed.selected.cadence_connection=link;
+  const refs=feed.selected.evidence_refs;
+  feed.selected.evidence_refs=[...refs].reverse();await poll();
+  assert.doesNotMatch(text(card),/browser|updater/);
+  feed.selected.evidence_refs=refs;await poll();
+  assert.match(text(card),/browser/);
+  feed.selected.facts.recorded_evidence.protocol='UDP';await poll();
+  assert.doesNotMatch(text(card),/browser|updater/);
+  feed.selected.facts.recorded_evidence.protocol='TCP';await poll();
+  assert.match(text(card),/browser/);
+  fail=true;await poll();assert.equal(card.hidden,true);assert.equal(card.children.length,0);
+  fail=false;await poll();assert.match(text(card),/browser/);
   feed.selected.facts.recorded_evidence.interval_spread_us=500001;await poll();
   assert.doesNotMatch(text(get('fw-cadence')),/Why this pattern qualified/,'inconsistent facts cannot claim qualification');
   feed.selected.facts.recorded_evidence.interval_spread_us=0;feed.selected.facts.recorded_evidence.unique_observations=4;await poll();assert.doesNotMatch(text(get('fw-cadence')),/Why this pattern qualified/,'four starts cannot claim qualification');
@@ -576,6 +774,10 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   get('fw-page-size').value='50';await get('fw-page-size').events.change();await settle();assert.ok(requests.at(-1).path.includes('limit=50'));
   for(const count of [0,1,25,50])for(const mode of ['same','edge']){
    feed=structuredClone(fixture);feed.items=Array.from({length:count},(_,index)=>({...structuredClone(fixture.items[0]),id:'detector:'+'a'.repeat(32)+':'+(100+index),title:'Observation '+index,observed_at:new Date(current-1000-(mode==='same'?0:index<40?index%3:90000+index)).toISOString()}));feed.page={...feed.page,limit:50,returned:count,next_cursor:null};feed.selected=structuredClone(fixture.selected);feed.state=count?'available':'empty';await poll();const buttons=get('fw-timeline').querySelectorAll('button');assert.ok(buttons.length<=6,'bounded group hit areas');assert.equal(buttons.reduce((sum,b)=>sum+Number(b.children[0].textContent),0),count,'all returned records counted exactly once');for(const b of buttons){assert.equal(b.style.left,undefined,'no absolute marker positioning');if(b.disabled)assert.equal(b.style['--fill'],'0%','an empty interval has no invented amplitude');}
+   for(const b of buttons){
+    const fraction=Number(b.children[0].textContent)/count;
+    assert.equal(b.children[2].textContent,fraction.toLocaleString(undefined,{style:'percent',maximumFractionDigits:1}));
+   }
    const reachable=new Set();for(const button of buttons.filter(b=>!b.disabled)){await button.events.click();await settle();for(const option of get('fw-observation').children)if(option.value)reachable.add(option.value);const last=get('fw-observation').children.at(-1);if(last?.value){get('fw-observation').value=last.value;await get('fw-observation').events.change();await settle();assert.equal(get('fw-case-title').textContent,feed.items.find(r=>r.id===last.value).title,'every original observation can be selected through the grouped picker');}}
    assert.equal(reachable.size,count,'identical timestamps never hide original records');assert.equal(posts().length,0,'visual exploration never invokes AI or an action');
   }

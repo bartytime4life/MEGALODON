@@ -87,7 +87,19 @@ def test_existing_desktop_app_route_keeps_its_catalog_and_operator_token(endpoin
                ('X-Megalodon-Support-App', '1')),
     )
     assert code == 202 and value['state'] == 'launch_requested'
-    assert launched == ['wireshark']
+    token_headers = (('X-Megalodon-Install-Token', handler.install_operator_token),
+                     ('X-Megalodon-Support-App', '1'))
+    for headers, payload, expected in (
+        ((), b'{"app":"desktop_update"}', 403),
+        (token_headers, b'{"app":"desktop_update","args":["--yes"]}', 400),
+        (token_headers, b'{"app":"desktop_update"}', 202),
+        ((), b'{"app":"ubuntu_update"}', 403),
+        (token_headers, b'{"app":"ubuntu_update","args":["--yes"]}', 400),
+        (token_headers, b'{"app":"ubuntu_update"}', 202),
+    ):
+        code, _ = request(endpoint, path='/api/support-apps', body=payload, extra=headers)
+        assert code == expected
+    assert launched == ['wireshark', 'desktop_update', 'ubuntu_update']
     assert endpoint[3] == []
 
 

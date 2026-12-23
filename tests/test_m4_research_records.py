@@ -10,8 +10,8 @@ def test_m4_saved_answers():
     report = (docs / "qwen-m4-research.md").read_text(encoding="utf-8")
     groups = {
         "4B": ("small", "small-structured"),
-        "Quick": ("quick", "barta-m4-quick-structured"),
-        "Research": ("baseline", "barta-m4-research-structured"),
+        "Quick": ("quick", "quick-structured"),
+        "Research": ("baseline", "research-structured"),
         "MLX": ("mlx38", "mlx38-structured", "low"),
     }
     assert len(data["cases"]) == 6

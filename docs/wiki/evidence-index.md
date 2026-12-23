@@ -1,10 +1,43 @@
 # Evidence Index
 
-## December 14 source evidence
+[December 22 field review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/field-review-2026-12-22.md) separates the 0.2.0 setup pin, repository source at `d1ccd0d` and [local Windows evidence](windows.md#what-still-needs-proof). Use the revision when comparing reports from two installations.
+
+## December 22 source
+
+[11 commits after #1685](https://github.com/bartytime4life/MEGALODON/compare/82c7c3579faecbb430df25a0cf163880384da08a...0a23b800bffc484f646acb30cefed652ba1e1716) end at `0a23b800`, which the README setup commands now install. [What each addition still needs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-22-source) · [Checks behind the setup version](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin). The Mac runs for that exact source were still queued on December 22.
+
+## December 21 source
+
+[24 commits after #1654](https://github.com/bartytime4life/MEGALODON/compare/8f2b9f4b91ba22616a934f0ab57c4b5c03b95818...82c7c3579faecbb430df25a0cf163880384da08a) end at `82c7c357`. [What each addition still needs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-21-source).
+
+## December 20 source comparison
+
+[December 17 evening through #1654](https://github.com/bartytime4life/MEGALODON/compare/4f368b5e55eac02da049a1a2930e9e554f62beb7...8f2b9f4b91ba22616a934f0ab57c4b5c03b95818) covers 37 commits. [Read the investigation example](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-20-defense-platform) or inspect the pinned implementation.
+
+| Question | Source | Regression checks |
+| --- | --- | --- |
+| How does a peer change differ from a volume change? | [Baseline comparisons](https://github.com/bartytime4life/MEGALODON/blob/8f2b9f4b91ba22616a934f0ab57c4b5c03b95818/megalodon/security_patterns.py) | [Pattern comparisons](https://github.com/bartytime4life/MEGALODON/blob/8f2b9f4b91ba22616a934f0ab57c4b5c03b95818/tests/test_pattern_comparison_math.py) |
+| What can a model say about safety? | [Claim checks](https://github.com/bartytime4life/MEGALODON/blob/8f2b9f4b91ba22616a934f0ab57c4b5c03b95818/megalodon/negation_claims.py) | [Unsupported statements](https://github.com/bartytime4life/MEGALODON/blob/8f2b9f4b91ba22616a934f0ab57c4b5c03b95818/tests/test_negation_claims.py) |
+| How are invalid result times handled? | [Report logic](https://github.com/bartytime4life/MEGALODON/blob/8f2b9f4b91ba22616a934f0ab57c4b5c03b95818/megalodon/security_report.py) | [Freshness tests](https://github.com/bartytime4life/MEGALODON/blob/8f2b9f4b91ba22616a934f0ab57c4b5c03b95818/tests/test_security_report.py) |
+
+These links identify source and tests. Native results require a receipt for the actual machine.
+
+## December 17 build comparison
+
+| Question | Primary record | Scope |
+| --- | --- | --- |
+| Why do the guides say both 34 and 35 changes? | [Revision timeline](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#which-build-am-i-reading) | Different endpoints from the same December 15 baseline |
+| What passed on the setup tree? | [Run links and tree identity](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-december-17-setup-pin) | The pinned tree, independent of later desktop changes |
+| What is running on my machine? | [Installed desktop checks](https://github.com/bartytime4life/MEGALODON/blob/main/docs/workstation-validation.md) | Requires a local result for that installation |
+| Can I rely on the storage chart? | [Experiment and limitations](engineering-case-studies.md) | Synthetic workload with concurrent reads |
+
+## December 15 source evidence
 
 **Inventory evidence** · [Six bundled groups and 89 file paths](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) describe one synthetic wheel fixture. The no-image fixture has five groups and 88 paths. Neither counts installed packages on a workstation.
 
-[75 changes and test runs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Synthetic detector results](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-data.md) · [Open decisions](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md#milestones-and-open-work)
+**Accuracy evidence** · [Labelled synthetic receipts per core rule](https://github.com/bartytime4life/MEGALODON/blob/main/docs/detector-accuracy-receipts.md) now appear in the Defense Matrix with their uncertainty. They come from synthetic corpora, so operational accuracy stays unknown until representative labelled data exists ([#1418](https://github.com/bartytime4life/MEGALODON/issues/1418)).
+
+[24 changes and test runs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md) · [December 14 log with 75 changes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Synthetic detector results](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-data.md) · [Open decisions](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md#milestones-and-open-work)
 
 The detector exercise scores one scenario per rule. The layered exercise counts review work per synthetic case-hour. The guide pilot needs human responses before it can estimate time saved.
 
@@ -27,7 +60,7 @@ links all 59 intervening commits and their scoped acceptance evidence.
 The [browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) covers synthetic packet navigation and Findings.
 The installed-package check is a separate observation.
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [Findings walkthrough](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection) · [December 16 evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-16-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## December 2 source and owner-PC checks
 

@@ -10,8 +10,8 @@ from threading import Event, Lock
 from typing import Iterator, TextIO
 
 from .capabilities import runtime_platform
-from .models import PacketEvent
-from .validation import SQLITE_INTEGER_MAX, ValidationError, parse_dns_name
+from .models import MAX_DNS_ANSWERS, PacketEvent
+from .validation import SQLITE_INTEGER_MAX, ValidationError, parse_dns_name, parse_ip
 
 
 class CaptureError(RuntimeError):
@@ -24,7 +24,7 @@ MAX_JSONL_INPUT_BYTES = 256 * 1024 * 1024
 _JSONL_FIELDS = frozenset({
     "observed_at", "timestamp", "src_ip", "dst_ip", "protocol", "src_port",
     "dst_port", "tcp_flags", "dns_query_length", "byte_count", "interface", "metadata",
-    "dns_query_name", "tls_ja3", "tls_ja4", "tls_sni",
+    "dns_query_name", "dns_answers", "tls_ja3", "tls_ja4", "tls_sni",
     "arp_opcode", "arp_sender_mac", "dhcp_message_type", "dhcp_server_id",
     "nd_type", "nd_mac", "nd_target", "ra_router_lifetime",
 })
@@ -103,6 +103,35 @@ class _BoundedCaptureQueue:
             f"live capture queue exceeded {self._events.maxsize} events; capture stopped"
         )
 
+
+
+def _scapy_dns_answers(dns: object) -> tuple[str, ...] | None:
+    """A and AAAA addresses of one scapy DNS response, at most MAX_DNS_ANSWERS; None when it has none.
+
+    Scapy 2.5 keeps the answer section as a list of records; older layouts chain
+    them as payloads, so both are walked. Other record types are skipped.
+    """
+    section = getattr(dns, "an", None)
+    records: list[object] = []
+    if isinstance(section, list):
+        records = section
+    else:
+        while section is not None and len(records) < 256 and getattr(section, "name", "") not in {"", "NoPayload"}:
+            records.append(section)
+            section = getattr(section, "payload", None)
+    found: list[str] = []
+    for record in records:
+        if getattr(record, "type", None) not in {1, 28}:
+            continue
+        try:
+            address = parse_ip(record.rdata if isinstance(record.rdata, str) else str(record.rdata))
+        except (AttributeError, ValidationError):
+            continue
+        if address not in found:
+            found.append(address)
+        if len(found) == MAX_DNS_ANSWERS:
+            break
+    return tuple(found) or None
 
 def _normalize_scapy_tcp_flags(value: object) -> frozenset[str]:
     """Translate Scapy's FlagValue bitmask into PacketEvent flag names."""
@@ -419,6 +448,10 @@ def iter_scapy(interface: str, *, dns_names: bool = False) -> Iterator[PacketEve
 
             query_length = None
             query_name = None
+            answers = None
+            # Only unicast DNS (port 53) answers count; multicast DNS and LLMNR name local hosts.
+            if dns_names and src_port == 53 and DNS in packet and packet[DNS].qr == 1:
+                answers = _scapy_dns_answers(packet[DNS])
             if DNS in packet and DNSQR in packet:
                 protocol = "DNS"
                 # A response (qr=1) echoes the client's question; measuring it
@@ -450,6 +483,7 @@ def iter_scapy(interface: str, *, dns_names: bool = False) -> Iterator[PacketEve
                     byte_count=len(packet),
                     interface=interface,
                     dns_query_name=query_name,
+                    dns_answers=answers,
                 )
             )
         except (KeyError, TypeError, ValueError, ValidationError):

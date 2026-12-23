@@ -143,10 +143,181 @@ RULES: tuple[RuleDescription, ...] = (
         "ports between two hosts.",
         ("T1046",), "discovery", "source",
     ),
+    RuleDescription(
+        "OAST_CALLBACK", THREAT_LAYER, "HIGH", "lookups", "lookups of an out-of-band testing domain", False,
+        "A host looked up a name under a public out-of-band testing service: a test or attack payload ran on it.",
+        "Your own authorized scanner's out-of-band checks, and security tools you run on this host, cause the "
+        "same lookups.",
+        ("T1071.004",), "dns", "source",
+    ),
+    RuleDescription(
+        "SEQUENTIAL_SCAN", THREAT_LAYER, "MEDIUM", "net_failures", "net failed first contacts", False,
+        "One source's first contacts to hosts and ports were refused or unanswered far more often than "
+        "answered, however slowly they were made.",
+        "Software looking for a service that has moved or stopped, or a misconfigured client, fails its first "
+        "contacts too.",
+        ("T1046", "T1018"), "discovery", "source",
+    ),
+    RuleDescription(
+        "SLOW_EXFILTRATION", THREAT_LAYER, "MEDIUM", "excess_mebibytes", "MiB above the upload allowance", False,
+        "An internal host kept sending one public address more than the upload allowance until the excess "
+        "added up, even though no short window held a large volume.",
+        "Cloud backup, photo and file sync, long video calls and large uploads keep a steady upload too.",
+        ("T1041", "T1048"), "traffic_volume", "destination",
+    ),
+    RuleDescription(
+        "DNS_TUNNEL_VOLUME", THREAT_LAYER, "HIGH", "carried_kib", "KiB new subdomain names could carry", False,
+        "One host's new subdomains of one domain could carry more data than the allowance, however slowly "
+        "they were looked up.",
+        "Some telemetry, anti-spam, anti-malware and CDN services encode data in subdomains on purpose.",
+        ("T1071.004", "T1048.003"), "dns", "source",
+    ),
+    RuleDescription(
+        "LATERAL_NEW_EDGE", THREAT_LAYER, "MEDIUM", "new_edges", "new internal admin connections", False,
+        "After the learning period, one internal host opened a remote-administration service (SSH, SMB, RPC, "
+        "RDP, VNC or WinRM) on another internal host for the first time.",
+        "A new computer, an administrator's new task, a backup or management agent, or a pair last used "
+        "before the stored history a restart relearns from produces first connections too.",
+        ("T1021",), "lateral_movement", "source",
+    ),
+    RuleDescription(
+        "DIRECT_IP_CONNECT", THREAT_LAYER, "LOW", "connections", "connections to unnamed addresses", False,
+        "An internal host that looks names up through visible DNS opened a connection to a public address "
+        "that no DNS answer seen here had named.",
+        "Browsers and apps using DNS over HTTPS, peer-to-peer and game clients, VPNs, apps with built-in "
+        "addresses, and names looked up before capture or learning began connect to unnamed addresses too.",
+        ("T1071",), "command_and_control", "destination",
+    ),
+    RuleDescription(
+        "LOOKALIKE_DOMAIN", THREAT_LAYER, "MEDIUM", "lookups", "lookups of a look-alike domain", False,
+        "A host looked up or connected to a name that imitates one of the domains you listed as worth "
+        "imitating, by look-alike characters, a one-letter typo, an added word, another suffix or by spelling "
+        "it in front of another domain.",
+        "Brands register many of their own look-alikes, typing mistakes land on parked domains, and real "
+        "companies have similar names.",
+        ("T1071.001",), "dns", "source",
+    ),
+    RuleDescription(
+        "SLOW_BRUTE_FORCE", THREAT_LAYER, "MEDIUM", "attempts", "connection attempts", False,
+        "Connection attempts from one source to one authentication service came faster than a normal client's "
+        "for long enough to add up, paced below the brute-force window.",
+        "Scripts, backups and configuration tools that open a new SSH or mail connection every minute or two, "
+        "and monitors that check a login service, add up the same way.",
+        ("T1110",), "credential_access", "source",
+    ),
 )
 
 BY_ID: dict[str, RuleDescription] = {rule.rule_id: rule for rule in RULES}
 ALL_RULE_IDS: tuple[str, ...] = tuple(rule.rule_id for rule in RULES)
+# The check that would show the usual innocent explanation is the right one, so the finding is a false alarm.
+# Each names something an operator can look at, not a verdict MEGALODON reaches. A check that comes back
+# negative does not prove an attack either; it only removes that one explanation.
+RULED_OUT_BY: dict[str, str] = {
+    "SYN_FLOOD": "The source is a load test or service you run, and its handshakes completed at the same rate.",
+    "PORT_SCAN": "The source is a scanner or inventory tool you run, and its schedule matches the finding's time.",
+    "DNS_TUNNELING": "The long name belongs to a service you use (a CDN, anti-spam or telemetry domain) and the "
+                     "host's other lookups to it look the same.",
+    "BRUTE_FORCE": "The attempts came from your own client, monitor or configuration tool, and the service log "
+                   "shows them succeeding or retrying one known account.",
+    "SLOW_BRUTE_FORCE": "The attempts came from your own script, backup, configuration tool or monitor on a fixed "
+                        "schedule, and the service log shows them succeeding as one known account.",
+    "HOST_SWEEP": "The source is an inventory, backup or discovery agent you run, on its usual schedule.",
+    "DATA_EXFILTRATION": "The destination belongs to a backup, sync, video or upload service the host is set up "
+                         "to use, and the volume matches a job or upload you know of.",
+    "BEACONING": "The destination and interval belong to an update, telemetry or monitoring agent installed on "
+                 "the host.",
+    "DECOY_TOUCH": "The touch came from a client you can name whose setting or DNS record points at the decoy, "
+                   "or from your own test.",
+    "IOC_MATCH": "The indicator's source no longer lists it, or the address now belongs to shared hosting "
+                 "serving a site the host meant to reach.",
+    "DGA_DOMAIN": "The name resolves under a CDN, tracker or cloud service the host uses, and other hosts look "
+                  "up names of the same shape.",
+    "DNS_TUNNEL_CHURN": "The domain belongs to a telemetry, anti-spam or CDN service that encodes data in "
+                        "subdomains on purpose.",
+    "TLS_WITHOUT_SNI": "The address belongs to an app, VPN or device on the host that is known to connect to "
+                       "bare addresses.",
+    "ARP_SPOOFING": "Both hardware addresses belong to devices you can name: a failover pair, a virtual machine, "
+                    "a dock or a replaced device.",
+    "ROGUE_DHCP": "The server is a router, mesh node or hotspot you added; add it to the expected set.",
+    "NDP_SPOOFING": "Both hardware addresses belong to devices you can name: a failover pair, a virtual machine, "
+                    "a dock or a replaced device.",
+    "ROGUE_IPV6_ROUTER": "The router is one you added (a new router, mesh node, hotspot or VM host); add it to the "
+                         "expected set.",
+    "DNS_BYPASS": "The host's browser, VPN or device is set to use that resolver on purpose.",
+    "SLOW_SCAN": "The ports belong to a file transfer, monitor or peer-to-peer app running between the two hosts.",
+    "OAST_CALLBACK": "An authorized scanner or security tool you ran was testing this host at that time.",
+    "SEQUENTIAL_SCAN": "The source is looking for a service you moved or stopped; its failed contacts go to that "
+                       "service's old address or port.",
+    "SLOW_EXFILTRATION": "The destination belongs to a backup, sync, video or upload service the host uses, and "
+                         "the sending matches a job or upload you know of.",
+    "DNS_TUNNEL_VOLUME": "The domain belongs to a telemetry, anti-spam, anti-malware or CDN service that encodes "
+                         "data in subdomains on purpose.",
+    "LATERAL_NEW_EDGE": "An administrator, a new computer, or a backup or management agent you can name made the "
+                        "connection, at a time that matches its task.",
+    "LOOKALIKE_DOMAIN": "The domain belongs to the brand you listed (a regional or campaign domain it owns), or a "
+                        "person mistyped the name and the lookup went nowhere.",
+    "DIRECT_IP_CONNECT": "The host's browser or app uses DNS over HTTPS, or the app is known to connect to "
+                         "built-in addresses, or the name was looked up before capture began.",
+}
+
+# The same finding for a home or small-office owner: what happened, in everyday words, and the first thing to do.
+# Written for someone who does not know the rule names. Like RULED_OUT_BY it states what was seen, never a verdict.
+PLAIN_WORDS: dict[str, tuple[str, str]] = {
+    "SYN_FLOOD": ("One computer sent a flood of connection requests, enough to slow a service down.",
+                  "Check whether a service was slow at that time and whether the sender is a device you know."),
+    "PORT_SCAN": ("A computer knocked on many doors (ports) of one of your devices to see which are open.",
+                  "If you do not know the sender, check that only the services you need are open."),
+    "DNS_TUNNELING": ("A device asked for an unusually long internet name, a way data can be hidden in lookups.",
+                      "Find which app on that device made the lookup and whether you trust it."),
+    "BRUTE_FORCE": ("One computer connected to a sign-in service many times in a row, as password guessing does.",
+                    "Make sure that service uses a strong password or a key, and that you know the sender."),
+    "HOST_SWEEP": ("One computer contacted many of your devices in a short time, looking for what is there.",
+                   "Check whether the sender is a tool you run, such as a network scanner or a backup app."),
+    "DATA_EXFILTRATION": ("A device sent a large amount of data to one place in a short time.",
+                          "Check whether a backup, upload or sync you know of was running then."),
+    "BEACONING": ("A device contacted the same place on a steady timer, like a check-in.",
+                  "Find which app makes those contacts; updaters and chat apps do this too."),
+    "DECOY_TOUCH": ("Something touched a decoy you set up that nothing should use.",
+                    "Treat it as worth a look now: find the device that touched it."),
+    "IOC_MATCH": ("A device talked to an address or name on a list of known bad places.",
+                  "Find which device and app made the contact, and check the list entry is current."),
+    "DGA_DOMAIN": ("A device looked up a name that looks randomly made, as some unwanted software does.",
+                   "Find which app made the lookup; some ad, tracking and cloud services use names like this."),
+    "DNS_TUNNEL_CHURN": ("A device looked up many different names under one domain in a minute.",
+                         "Check whether that domain belongs to a security, telemetry or content service."),
+    "TLS_WITHOUT_SNI": ("A device opened an encrypted connection without saying which site it wanted.",
+                        "Find which app made the connection; some VPNs and devices do this."),
+    "ARP_SPOOFING": ("Two devices claimed the same local address, which can let one listen to another.",
+                     "Check both devices; a router swap or a virtual machine can also do this."),
+    "ROGUE_DHCP": ("A device you have not approved offered network settings to others.",
+                   "Find it: a new router, mesh point or phone hotspot can do this."),
+    "NDP_SPOOFING": ("Two devices claimed the same local IPv6 address, which can let one listen to another.",
+                     "Check both devices; a router swap or a virtual machine can also do this."),
+    "ROGUE_IPV6_ROUTER": ("A device you have not approved announced itself as a router.",
+                          "Find it: a new router, mesh point or computer sharing its connection can do this."),
+    "DNS_BYPASS": ("A device skipped your usual name lookup service and used another one.",
+                   "Check whether that device or its browser is set to use a different service on purpose."),
+    "SLOW_SCAN": ("A computer slowly checked many doors (ports) of one device over half an hour.",
+                  "If you do not know the sender, check that only the services you need are open."),
+    "OAST_CALLBACK": ("A device looked up a name used by security testing tools to confirm a weakness.",
+                      "Check whether you or someone you hired ran a security test then."),
+    "SEQUENTIAL_SCAN": ("A computer kept trying places on your network that did not answer, like someone "
+                        "searching in the dark.",
+                        "If you do not know the sender, find it; a stale setting can also do this."),
+    "SLOW_EXFILTRATION": ("A device kept sending data out at a steady pace for a long time.",
+                          "Check whether a backup, sync, video call or upload you know of was running."),
+    "DNS_TUNNEL_VOLUME": ("A device sent a lot of information through name lookups to one domain.",
+                          "Check whether that domain belongs to a security, telemetry or content service."),
+    "LATERAL_NEW_EDGE": ("One of your devices connected to another for remote control for the first time.",
+                         "Check whether you or an app you trust started that remote connection."),
+    "DIRECT_IP_CONNECT": ("A device connected to an internet address without looking up its name first.",
+                          "Find which app made the connection; some apps carry fixed addresses."),
+    "LOOKALIKE_DOMAIN": ("A device looked up a name that imitates one of your own names.",
+                         "Be careful with links or messages that led there, and find which app made the lookup."),
+    "SLOW_BRUTE_FORCE": ("One computer kept connecting to a sign-in service, slowly, over a long time.",
+                         "Make sure that service uses a strong password or a key, and that you know the sender."),
+}
+
 CORE_RULE_IDS: tuple[str, ...] = tuple(r.rule_id for r in RULES if r.layer == CORE_LAYER)
 THREAT_RULE_IDS: tuple[str, ...] = tuple(r.rule_id for r in RULES if r.layer == THREAT_LAYER)
 MEASUREMENT_UNITS: dict[str, str] = {rule.rule_id: rule.unit for rule in RULES}
@@ -161,6 +332,8 @@ def browser_constants() -> str:
             "units": MEASUREMENT_UNITS,
             "unwindowed": sorted(UNWINDOWED_RULES),
             "summaries": {r.rule_id: f"{r.summary} {r.lookalikes}" for r in RULES},
+            "ruled_out_by": {r.rule_id: RULED_OUT_BY[r.rule_id] for r in RULES},
+            "plain_words": {r.rule_id: list(PLAIN_WORDS[r.rule_id]) for r in RULES},
         },
         sort_keys=True,
         separators=(",", ":"),

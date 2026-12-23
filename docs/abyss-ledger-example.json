@@ -1,0 +1,58 @@
+[
+  {
+    "archives_known": true,
+    "current": {
+      "negatives": 1,
+      "outside": 0,
+      "positives": 1,
+      "refused": 0,
+      "results_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "held": "c20dea4d876b5b8fb0a1814b43017030cea6d4ac30b2d9ae71b404d2faba49b5",
+    "held_loss": 0,
+    "proposed": {
+      "negatives": 1,
+      "outside": 0,
+      "positives": 1,
+      "refused": 0,
+      "results_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "rule": "SLOW_SCAN",
+    "schema": "abyss-evidence-v1",
+    "source_commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "source_tree": "dddddddddddddddddddddddddddddddddddddddd",
+    "status": "replayed",
+    "tuning": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "tuning_excluded": 0,
+    "tuning_loss": 0,
+    "tuning_refused": 0
+  },
+  {
+    "archives_known": false,
+    "current": {
+      "negatives": 1,
+      "outside": 0,
+      "positives": 1,
+      "refused": 0,
+      "results_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "held": "c20dea4d876b5b8fb0a1814b43017030cea6d4ac30b2d9ae71b404d2faba49b5",
+    "held_loss": null,
+    "proposed": {
+      "negatives": 1,
+      "outside": 0,
+      "positives": 1,
+      "refused": 0,
+      "results_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "rule": "SLOW_SCAN",
+    "schema": "abyss-evidence-v1",
+    "source_commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "source_tree": "dddddddddddddddddddddddddddddddddddddddd",
+    "status": "replayed",
+    "tuning": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "tuning_excluded": 0,
+    "tuning_loss": null,
+    "tuning_refused": 0
+  }
+]

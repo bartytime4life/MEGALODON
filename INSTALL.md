@@ -1,5 +1,26 @@
 # Install MEGALODON
 
+## Choose one route
+
+| Starting point | Open | Success looks like |
+| --- | --- | --- |
+| Already installed | [Identify the selected copy](docs/updating.md) | You know which shortcut, source or manager you are updating. |
+| New Linux desktop | [Linux installer](#linux-reference-desktop) | Open the HUD and check Setup → Overview. |
+| New Windows 11, source sample | [Core evaluation](#windows-core-evaluation) | You can open the sample after prerequisite checks. |
+| New Windows 11, native window | [Desktop Demo](docs/windows-field-guide.md#desktop-only-setup) | The per-user Start shortcut opens Demo twice. [Optional protection](windows/WINDOWS-MONITOR.md) adds privileged components. |
+| New Mac, source sample | [Mac evaluation](#macos-core-evaluation) | The prepared checkout opens the intended sample. |
+
+**Shell check** · Use the shell named above each command. PowerShell cannot run a Mac launcher by prefixing it with `sh`. On Linux, a manager subcommand such as `install` needs the manager executable. [Resolve common errors](docs/operator-guide.md#when-something-looks-wrong).
+
+> [!TIP]
+> **First install or update?** On Ubuntu, [check prerequisites](docs/megalodon-tester.md#before-installation) before installing. On macOS or Windows, begin with [core evaluation](docs/source-evaluation-setup.md). If a shortcut already opens a dashboard, identify that copy before installing another one.
+>
+> The README commands install **0.2.0** from December 22. An older copy may lack buttons these guides mention. [Compare revisions](docs/current-state.md#which-build-am-i-reading) before troubleshooting a missing one.
+
+Already using the Linux desktop? [Identify the installed copy](docs/updating.md) before starting another installation. Run the [workstation checks](docs/workstation-validation.md) against that copy to distinguish installation failures from source test results.
+
+**Already installed?** Before repeating setup, [locate the first failing check](docs/workstation-validation.md#locate-the-first-failing-check). For a missing Mac shortcut, [check which copy you opened](docs/source-evaluation-setup.md#which-mac-icon-should-i-open). For Windows, [save a manual review](docs/windows-core-acceptance.md) separately from native test results.
+
 **Choose your platform** · [Linux desktop](#linux-reference-desktop) · [Windows core](#windows-core-evaluation) · [Mac core](#macos-core-evaluation)
 
 For Linux, start with the desktop. Once it opens, [choose optional software by task](docs/software-downloads.md#choose-a-setup-route). For Mac and Windows, use the [guided evaluation launchers](docs/source-evaluation-setup.md) in a fresh, private source folder.
@@ -11,9 +32,9 @@ The native desktop reference is Linux. Windows and macOS instructions below are
 for synthetic core evaluation only; installation does not confer platform
 acceptance. Neither a source archive nor a CI artifact is an approved release.
 
-Already installed on Linux? [See the update and removal flow](docs/updating.md#linux-desktop-maintenance-at-a-glance).
+Already installed on Ubuntu? Choose **Setup → Overview → Update center → Update MEGALODON**. In the terminal, type **1** to check GitHub, then **Y** after reviewing the offered revision. If your build predates this button, use the [Linux terminal command](docs/updating.md#linux-application-only). [Update and removal flow](docs/updating.md#linux-desktop-maintenance-at-a-glance).
 
-**Check the source revision.** The [GitHub commands](README.md#install-directly-from-github) select `2f0529ef`. [Later setup additions](docs/documentation-refresh-2026-12-14.md) include optional Mac script downloads and Windows publisher links. The core evaluation can run without those optional tools. Check the selected revision before troubleshooting an absent button.
+**Check the source revision.** The [GitHub commands](README.md#install-directly-from-github) select `0a23b800` from December 22, 78 changes after the earlier pin `93441c30`. The [change logs](docs/documentation-refresh-2026-12-22-part-2.md) list what is new and the [release notes](docs/release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin) show which checks passed. The core evaluation can run without optional tools. Check the selected revision before troubleshooting an absent button.
 
 **Check what you are installing.** The [inventory guide](docs/open-source-review.md) distinguishes built-in map and reference files from optional packages, external programs and model weights. A publisher link or a package listed in a guide cannot confirm what is on this computer.
 
@@ -40,6 +61,28 @@ only planned public binary distribution location; no native asset is promised.
 
 ## Linux reference desktop
 
+Before a first install, run this optional check from the reviewed checkout with
+the Python and account you intend to use. It checks Python prerequisites and
+[directory permissions](docs/megalodon-tester.md#directory-permissions) without creating
+folders, changing permissions or installing packages.
+
+```bash
+python3 -IB tools/megalodon_tester.py --preflight
+```
+
+If `ensurepip` or `venv` is unavailable, Debian and Ubuntu provide `python3-venv`
+for the system Python. For a different packaged interpreter, match its version
+(for example, `python3.14-venv`). Repeat the check with the same interpreter.
+To use a specific Python, run the check with its absolute path and set
+`MEGALODON_PYTHON` to that path for the install.
+
+The installer repeats its own ownership and permission checks. If preflight
+reports group or other write access on `~/.local/bin` (for example, mode `0775`),
+inspect it with `ls -ld "$HOME/.local/bin"`.
+Only for a personal, user-owned directory with no intended shared writes,
+remove group and other write access on that directory alone. Do not change
+permissions recursively. Retry the installation from the same checkout.
+
 For a first install, run the **whole line** from the directory containing
 `pyproject.toml` as your ordinary desktop user. Typing `install` alone runs a
 Linux file utility. For an existing desktop, [check the installed manager](docs/updating.md#first-identify-your-linux-installation-no-changes) first.
@@ -47,6 +90,19 @@ Linux file utility. For an existing desktop, [check the installed manager](docs/
 ```bash
 ./scripts/install-local.sh install
 ```
+
+A first Linux installation prepares an empty private audit database at
+`$XDG_DATA_HOME/megalodon/data/megalodon.db` (the default data home is
+`~/.local/share`). The installer validates the schema before publishing the
+file and never inserts sample events. Reinstallation preserves existing
+evidence. An incompatible default file or orphaned SQLite sidecar stops
+first-time setup for review. Custom database paths stay under user control.
+
+Upgrades and repairs leave missing databases alone so lost history cannot
+silently appear as a healthy empty store. In **Setup → Storage**, check
+**Configured audit database**. A missing file on an older installation may
+mean it has never recorded data. Check backups and the configured location
+before starting a new history.
 
 Open **MEGALODON** from the application menu, or double-click
 **Start-MEGALODON.sh** and choose Run in Terminal. The latter installs if
@@ -60,13 +116,97 @@ To inspect the installed manager from any directory without opening the workspac
 "$HOME/.local/bin/megalodon-manage" --help
 ```
 
-A ready status identifies this user's managed desktop app even if typing `megalodon` in a shell returns “not found”. Recent managers also show the selected release ID. After installation, right-click **MEGALODON** in the application menu for **Update** or **Uninstall** on revisions that include these actions. Each opens its own confirmation prompt. If `maintenance` is not listed in the installed manager's help, use the [one-time reviewed-source bootstrap](docs/updating.md#older-manager-one-time-reviewed-source-bootstrap). [Update guide](docs/updating.md#linux-application-only) · [Removal guide](UNINSTALL.md#linux-desktop--standard-removal).
+A ready status identifies this user's managed desktop app. If typing `megalodon` in a shell returns “not found”, see [Run megalodon commands in a terminal](#run-megalodon-commands-in-a-terminal). Recent managers also show the selected release ID. After installation, right-click **MEGALODON** in the application menu for **Update** or **Uninstall** on revisions that include these actions. Each opens its own confirmation prompt. If `maintenance` is not listed in the installed manager's help, use the [one-time reviewed-source bootstrap](docs/updating.md#older-manager-one-time-reviewed-source-bootstrap). [Update guide](docs/updating.md#linux-application-only) · [Removal guide](UNINSTALL.md#linux-desktop--standard-removal).
+
+### Run megalodon commands in a terminal
+
+Many guides show commands such as `megalodon report`. Desktop installs from
+revisions that include this section add `~/.local/bin/megalodon` beside
+`megalodon-hud` and `megalodon-manage`. It runs the selected release, so it
+follows updates and rollbacks. Check it in a new terminal. The version should
+match your installed copy:
+
+```bash
+megalodon --version
+```
+
+**`megalodon: command not found` right after a first install?** Ubuntu adds
+`~/.local/bin` to `PATH` at sign-in only if the folder already existed. Sign out
+and back in, or run `~/.local/bin/megalodon --version` directly. The installer
+says so when it notices.
+
+**Installed before this command existed?** Run
+`./scripts/install-local.sh install` from a newer reviewed checkout. The
+application-menu **Update** also works, but the first one runs your older
+manager, which installs the new release without the command; run **Update**
+once more to add it. `repair` restores only what the installed copy already
+manages, so it does not add the command. Until `~/.local/bin/megalodon` exists,
+including on an install from an older pinned revision, use an alias for your
+own account:
+
+```bash
+echo 'alias megalodon="$HOME/.local/share/megalodon/current/venv/bin/megalodon"' >> ~/.bashrc
+```
+
+If you set `XDG_DATA_HOME`, use that folder in place of `~/.local/share`. The
+alias runs the same program as the managed command, so you can delete the line
+once `~/.local/bin/megalodon --version` works.
+
+**Already have your own `megalodon` in `~/.local/bin`?** The installer leaves it
+unchanged, does not manage or remove it, and prints a note. Delete or rename it
+and install again if you want the managed command.
+
+**Commands that read your saved traffic need your settings file.** Without it they
+look for a database in the current folder and can stop with
+`DASHBOARD_STORE:NO_DIRECTORY`. Add `--config` to any command that lists it in
+its `--help`:
+
+```bash
+megalodon rhythm check --config ~/.config/megalodon/settings.toml
+```
+
+#### Commands that start with sudo
+
+Host watches, [scheduling](docs/scheduling.md) and the
+[agent connection](docs/guardian-connection.md) run as root. Do not run your desktop
+copy with `sudo`: any program running as you could change that copy and then
+run as root. Make a separate copy that only root can change. It needs Git
+and a system Python 3.11 or newer.
+
+```bash
+sudo git clone https://github.com/bartytime4life/MEGALODON.git /opt/megalodon
+```
+
+```bash
+sudo git -C /opt/megalodon checkout -q --detach 0a23b800bffc484f646acb30cefed652ba1e1716
+```
+
+```bash
+printf '%s\n' '#!/bin/sh' 'exec /usr/bin/env PYTHONPATH=/opt/megalodon /usr/bin/python3 -s -P -m megalodon "$@"' | sudo tee /usr/local/bin/megalodon >/dev/null
+```
+
+```bash
+sudo chmod 755 /usr/local/bin/megalodon
+```
+
+Check it with `sudo megalodon --version`. Then `sudo megalodon schedule plan`
+should show an empty `untrusted` list. Root keeps its own settings and
+baselines under `/root`. The desktop updater does not touch this copy. To update
+it, fetch and check out a newer reviewed commit in `/opt/megalodon`. To remove
+it, first run `sudo megalodon schedule remove --yes` if you scheduled anything,
+then delete `/opt/megalodon` and `/usr/local/bin/megalodon`.
 
 See [local PC setup](docs/local-pc-setup.md) for prerequisites, diagnostics and
 explicit optional integrations, and [installer lifecycle evidence](docs/installer-lifecycle-evidence.md)
 for the tested scope and exclusions.
 
 ## Windows core evaluation
+
+**Looking for the desktop window?** [Compare Windows installation routes](docs/windows-field-guide.md). Desktop-only setup uses private Python 3.14.11. The core sample below uses 3.13. Optional protection has a separate consent step.
+
+The [Windows monitoring candidate](windows/WINDOWS-MONITOR.md) is a separate
+source evaluation workflow with a one-command installer and an explicit
+protection opt-in. Follow its recorded prerequisites and acceptance limits.
 
 For guided setup, double-click `Start-MEGALODON-Evaluation.cmd` in your reviewed checkout after completing the Windows prerequisites. It asks before creating a new private environment. [Guided setup and prerequisite check](docs/source-evaluation-setup.md).
 
@@ -92,6 +232,10 @@ permitted synthetic evaluation scope; no native driver, service or firewall
 translation is included.
 
 ## macOS core evaluation
+
+For repeat launches, [build the local Finder app](docs/source-evaluation-setup.md#set-up-the-local-mac-app)
+by opening `Setup-MEGALODON-Mac.command` in a reviewed checkout that includes it.
+This route uses Swift and includes the core setup below.
 
 Use one native Python with SQLite and venv. You can skip the optional apps
 for synthetic evaluation. [Choose Mac software by feature](docs/macos-install-readiness.md#which-apps-do-i-need).

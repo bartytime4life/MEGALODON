@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 548" width="960" height="548" font-family="DejaVu Sans, sans-serif" role="img" aria-labelledby="title desc"><title id="title">Local guide search without a model</title><desc id="desc">Source checkout    /    ai use --use manual --subject reports</desc><rect width="960" height="548" rx="18" fill="url(#sea)"/>
+<defs><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#082435"/><stop offset="1" stop-color="#031321"/></linearGradient></defs>
+<path d="M16 3H944" stroke="#187389" stroke-width="5"/><path d="M16 3H239" stroke="#5bf5dc" stroke-width="5"/>
+<g fill="none" stroke="#16405a"><circle cx="857" cy="74" r="25"/><circle cx="857" cy="74" r="45"/><circle cx="857" cy="74" r="65"/></g>
+<path d="M857 74l34 -27" stroke="#4dd3cd" stroke-width="2"/><circle cx="891" cy="47" r="4" fill="#ffcb80"/><circle cx="857" cy="74" r="4" fill="#5bf5dc"/>
+
+<text x="40" y="43" fill="#5bf5dc" font-size="16" font-weight="700">MEGALODON   /   03     •     16 DEC 2026</text>
+<text x="40" y="94" fill="#f3f9ff" font-size="35" font-weight="700">Local guide search without a model</text>
+<text x="40" y="133" fill="#c6dfea" font-size="20" font-weight="400">Source checkout    /    ai use --use manual --subject reports</text>
+<rect x="40" y="164" width="880" height="52" rx="7" fill="#103247"/><text x="56" y="196" fill="#c6dfea" font-size="20" font-weight="400">Guide result 01</text>
+<text x="385" y="196" fill="#5bf5dc" font-size="20" font-weight="700">efficient-recording-reports.md</text>
+<rect x="40" y="224" width="880" height="52" rx="7" fill="#103247"/><text x="56" y="256" fill="#c6dfea" font-size="20" font-weight="400">Guide result 02</text>
+<text x="385" y="256" fill="#5bf5dc" font-size="20" font-weight="700">storage-layout.md</text>
+<rect x="40" y="284" width="880" height="52" rx="7" fill="#103247"/><text x="56" y="316" fill="#c6dfea" font-size="20" font-weight="400">Provider request</text>
+<text x="385" y="316" fill="#5bf5dc" font-size="20" font-weight="700">false</text>
+<rect x="40" y="344" width="880" height="52" rx="7" fill="#103247"/><text x="56" y="376" fill="#c6dfea" font-size="20" font-weight="400">Reason</text>
+<text x="385" y="376" fill="#ffd085" font-size="20" font-weight="700">OWNER_MODEL_BINDING_NOT_RECORDED</text>
+<text x="40" y="447" fill="#f3f9ff" font-size="22" font-weight="400">explain   /   long_read   /   search     ·     3 roles UNBOUND</text>
+<path d="M40 479H920" stroke="#38506a"/><text x="40" y="514" fill="#5bf5dc" font-size="18" font-weight="700">Local index results   /   The binding check grants no authority</text>
+</svg>

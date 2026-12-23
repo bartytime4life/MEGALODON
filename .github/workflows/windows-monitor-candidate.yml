@@ -1,0 +1,99 @@
+name: Windows monitor candidate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-monitor-candidate-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows-monitor-synthetic:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out exact PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Set up maintained CPython
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          architecture: "x64"
+      - name: Install core
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $buildLog = Join-Path $env:RUNNER_TEMP 'windows-core-build.log'
+          python -m pip install --no-deps --log $buildLog .
+          if ($LASTEXITCODE) { throw 'Core installation failed' }
+          if (Select-String -LiteralPath $buildLog -SimpleMatch 'BuildBackendWarning: Package') {
+            throw 'Package discovery emitted an ambiguous package-data warning'
+          }
+          python -m pip check
+          if ($LASTEXITCODE) { throw 'Dependency check failed' }
+          python -I -c "from importlib.resources import files; from megalodon.reference import load_iana, load_corpus; assert files('megalodon.reference').joinpath('psl-v1', 'public_suffix_list.dat').is_file(); load_iana(); load_corpus()"
+          if ($LASTEXITCODE) { throw 'Installed reference package or data is missing' }
+      - name: Synthetic desktop and inspection tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -I -B windows/tests/test_monitor.py
+          if ($LASTEXITCODE) { throw 'Monitor test failed' }
+          python -I -B windows/tests/test_inspection.py
+          if ($LASTEXITCODE) { throw 'Inspection projection failed' }
+          python -I -B windows/tests/test_window.py
+          if ($LASTEXITCODE) { throw 'Desktop window test failed' }
+      - name: Open the desktop window on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Reads this disposable runner and opens Edge. No capture and no settings change. Pictures show Demo only.
+          python -I -B windows/tests/test_window.py --native "--shots=$env:RUNNER_TEMP/window" NativeTests
+          if ($LASTEXITCODE) { throw 'Native desktop window test failed' }
+      - name: Keep the Demo pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-desktop-demo-pictures
+          path: ${{ runner.temp }}/window/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Windows PowerShell 5.1 syntax and policy checks
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\windows\tests\Test-InstallerProbe.ps1 -Python (Get-Command python.exe).Source
+          & .\windows\tests\Test-BootPolicy.ps1
+          & .\windows\tests\Test-RuleRefresh.ps1
+          & .\windows\tests\Test-DesktopUpdate.ps1
+          'Hosted checks only. No driver, capture, firewall or scheduled task changes were applied.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+  windows-desktop-update:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out exact PR head with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Set up maintained CPython
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          architecture: "x64"
+      - name: Update an installed copy of the base to this head
+        shell: powershell
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Desktop only, in a disposable standard account. No protection, driver or firewall changes.
+          & .\windows\tests\Rehearse-DesktopUpdate.ps1 -Base $env:BASE -Head $env:HEAD -Python (Get-Command python.exe).Source

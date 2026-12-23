@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 import base64
+import bz2
 import functools
 import gzip
 import hashlib
@@ -474,7 +475,9 @@ def test_canonical_sbom_profile_matches_current_package_metadata():
     assert project["name"] == tool.PACKAGE_NAME
     assert project["license"] == tool.DISTRIBUTION_LICENSE
     assert project["dependencies"] == []
-    assert namespace["__version__"] == VERSION
+    # The packet fixtures stay at the 0.1.0 they were recorded with; the package itself has moved on.
+    assert tool.VERSION.fullmatch(namespace["__version__"]) and tool.VERSION.fullmatch(VERSION)
+    assert tuple(map(int, namespace["__version__"].split("."))) >= tuple(map(int, VERSION.split(".")))
 
 
 def test_unrecognized_license_profiles_are_refused(tmp_path):
@@ -523,9 +526,11 @@ def test_sbom_lists_each_bundled_component_with_version_license_and_recorded_has
         "type": "application", "name": "MEGALODON release-evidence packet generator", "version": "2",
     }]
     bundled = _bundled(sbom)
-    assert sorted(bundled) == ["bundled:iana-v1", "bundled:maplibre-gl", "bundled:nasa-black-marble",
-                               "bundled:natural-earth",
+    assert sorted(bundled) == ["bundled:attack-v1", "bundled:iana-v1", "bundled:maplibre-gl",
+                               "bundled:nasa-black-marble", "bundled:natural-earth",
                                "bundled:psl-v1", "bundled:security-v1"]
+    attack = bundled["bundled:attack-v1"]
+    assert (attack["name"], attack["version"]) == ("MITRE ATT&CK Enterprise technique table", "20.1")
 
     address = json.loads((ROOT / "megalodon/assets/address-map/manifest.json").read_text())
     maplibre = bundled["bundled:maplibre-gl"]
@@ -567,8 +572,18 @@ def test_sbom_lists_each_bundled_component_with_version_license_and_recorded_has
     registry = bundled["bundled:iana-v1"]
     assert (registry["type"], registry["version"]) == ("data", iana["bundle_id"])
     assert _license(registry) == [{"license": {"id": "CC0-1.0"}}]
+    stored = {item["name"]: item for item in registry["components"] if item["type"] == "file"}
     for row in iana["artifacts"]:
-        assert _files(registry)["megalodon/reference/iana-v1/" + row["path"]] == row["sha256"]
+        path = "megalodon/reference/iana-v1/" + row["path"] + ".bz2"
+        packed = (ROOT / path).read_bytes()
+        assert _files(registry)[path] == hashlib.sha256(packed).hexdigest()
+        assert hashlib.sha256(bz2.decompress(packed)).hexdigest() == row["sha256"]
+        assert stored[path]["properties"] == [
+            {"name": "megalodon:bundled:encoding", "value": "bzip2"},
+            {"name": "megalodon:bundled:decoded-sha256", "value": row["sha256"]},
+        ]
+    assert set(_files(registry)) == {"megalodon/reference/iana-v1/manifest.json",
+        *("megalodon/reference/iana-v1/" + row["path"] + ".bz2" for row in iana["artifacts"])}
 
     starter = json.loads((ROOT / "megalodon/reference/security-v1/starter.json").read_text())
     security = bundled["bundled:security-v1"]
@@ -623,12 +638,17 @@ def test_packaged_data_file_that_belongs_to_no_component_is_refused(tmp_path, ex
     "megalodon/assets/address-map/maplibre-gl.mjs.gz",
     "megalodon/assets/address-map/land.geojson.gz",
     "megalodon/reference/psl-v1/public_suffix_list.dat",
-    "megalodon/reference/iana-v1/protocol-numbers.part-001.jsonl",
+    "megalodon/reference/iana-v1/protocol-numbers.part-001.jsonl.bz2",
     "megalodon/reference/security-v1/starter.json",
 ])
 def test_bundled_file_that_differs_from_its_recorded_hash_is_refused(tmp_path, member):
     raw = (ROOT / member).read_bytes()
-    changed = gzip.compress(gzip.decompress(raw) + b" ", mtime=0) if member.endswith(".gz") else raw + b"\n"
+    if member.endswith(".gz"):
+        changed = gzip.compress(gzip.decompress(raw) + b" ", mtime=0)
+    elif member.endswith(".bz2"):
+        changed = bz2.compress(bz2.decompress(raw) + b"\n", compresslevel=1)
+    else:
+        changed = raw + b"\n"
     with pytest.raises(tool.PacketError, match="BUNDLED_MISMATCH"):
         generate(tmp_path, wheel_bytes({member: changed}))
 
@@ -737,8 +757,8 @@ def test_compare_pinned_inventory_in_both_directions(tmp_path, capsys):
         assert report[side]["runtime_entries"] == 0
     assert report["before"]["packet_manifest_sha256"] == full[-1]["packet_manifest_sha256"]
     assert report["after"]["sbom_sha256"] == tool._sha256((small[0] / "megalodon.cdx.json").read_bytes())
-    for kind, ref, count in (("groups", "bundled:nasa-black-marble", 5),
-                             ("files", "bundled-file:" + tool.BLACK_MARBLE_PATH, 88)):
+    for kind, ref, count in (("groups", "bundled:nasa-black-marble", 6),
+                             ("files", "bundled-file:" + tool.BLACK_MARBLE_PATH, 91)):
         assert report["changes"][kind] == {
             "added": [], "removed": [ref], "changed": {}, "unchanged_count": count,
         }

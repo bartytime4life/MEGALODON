@@ -318,6 +318,20 @@ def write_export(
         payload_buffer.extend(line)
     payload = bytes(payload_buffer)
 
+    write_new_file(payload, destination_path)
+    return MappingProxyType({
+        "schema_version": "megalodon-siem-export-receipt-v1",
+        "profile": profile,
+        "record_count": len(records),
+        "output_bytes": len(payload),
+        "output_mode": "new_local_file_only",
+        "network_delivery": False,
+        "credentials": False,
+    })
+
+
+def write_new_file(payload: bytes, destination_path: str | os.PathLike[str]) -> None:
+    """Publish ``payload`` as one brand-new private file; refuse an existing or unsafe destination."""
     if "\x00" in os.fsdecode(destination_path):
         _fail("DESTINATION_UNSAFE")
     destination = Path(os.fspath(destination_path))
@@ -360,13 +374,3 @@ def write_export(
                 BaseException.add_note(primary_error, "SIEM export directory closure failed")
             else:
                 _fail("IO_ERROR")
-
-    return MappingProxyType({
-        "schema_version": "megalodon-siem-export-receipt-v1",
-        "profile": profile,
-        "record_count": len(records),
-        "output_bytes": len(payload),
-        "output_mode": "new_local_file_only",
-        "network_delivery": False,
-        "credentials": False,
-    })

@@ -50,7 +50,7 @@ INTEGRATIONS_HTML = """
     </section>
     <section class="support-app-launch" aria-labelledby="support-app-launch-title">
       <h3 id="support-app-launch-title">Open desktop support apps</h3>
-      <p>These buttons open a selected GUI app as your current user. They do not start scans, packet captures, sensors, or services, and opening an app does not connect its data to MEGALODON.</p>
+      <p>Install a missing viewer when offered. Open launches the selected app as your current user without starting a scan or capture or connecting data to MEGALODON.</p>
       <div id="support-app-launch-list" class="support-app-launch-list">Checking this desktop session…</div>
       <p id="support-app-launch-feedback" role="status" aria-live="polite"></p>
     </section>
@@ -200,7 +200,38 @@ function supportAppFeedback(message) {
   const feedback = byId('support-app-launch-feedback');
   if (feedback) feedback.textContent = message;
 }
+const desktopUpdate = byId('desktop-update-open');
+const ubuntuUpdate = byId('ubuntu-update-open');
+const updateActions = new Map([
+  ['desktop_update', [desktopUpdate, 'Update MEGALODON']],
+  ['ubuntu_update', [ubuntuUpdate, 'Open Ubuntu assistant']]
+]);
+let updateNotice = '';
+for (const [id, [button]] of updateActions) {
+  if (button) button.addEventListener('click', () => openSupportApp(id));
+}
+function updatePending() {
+  return heartbeatState.launchingApps.has('desktop_update') || heartbeatState.launchingApps.has('ubuntu_update');
+}
+function updateAvailable(id) {
+  return !heartbeatState.supportAppsFailed && heartbeatState.supportApps?.[id] === true;
+}
+function paintUpdateButton() {
+  if (!desktopUpdate || !ubuntuUpdate) return;
+  const pending = updatePending();
+  const authorized = heartbeatState.managementEnabled && toolManagementToken();
+  for (const [id, [button, label]] of updateActions) {
+    button.disabled = pending || !updateAvailable(id) || !authorized;
+    button.textContent = heartbeatState.launchingApps.has(id) ? 'Opening terminal…' : label;
+  }
+  byId('ubuntu-update-state').textContent = pending ? 'Requesting a local window…'
+    : supportAppFetchStatus() || updateNotice || (!updateAvailable('desktop_update')
+      ? 'Requires the installed Ubuntu desktop and GNOME Terminal. Use the terminal instructions below.'
+      : !authorized ? 'Local actions unavailable. Use the terminal instructions or review Setup → Apps.'
+      : 'Ready to open the terminal. Installation requires your confirmation.');
+}
 function renderSupportApps() {
+  paintUpdateButton();
   const list = byId('support-app-launch-list');
   if (!list) return;
   const unavailable = supportAppFetchStatus();
@@ -211,6 +242,11 @@ function renderSupportApps() {
     const detail = app.available ? 'Available in this desktop session.' : supportAppUnavailableReasons[app.reason];
     identity.append(textNode('strong', supportAppNames[app.id]), textNode('span', detail, 'hb-detail'));
     const action = document.createElement('div');
+    if (app.reason === 'not_found' && heartbeatState.catalog?.some(entry =>
+        entry.id === app.id && entry.method === 'apt' && entry.one_click)) {
+      row.append(identity, installControl(app.id, supportAppNames[app.id]));
+      return row;
+    }
     const launching = heartbeatState.launchingApps.has(app.id);
     const button = document.createElement('button'); button.type = 'button'; button.className = 'hb-install';
     button.textContent = launching ? 'Opening…' : `Open ${supportAppNames[app.id]}`;
@@ -228,22 +264,32 @@ function renderSupportApps() {
   list.replaceChildren(...rows);
 }
 async function openSupportApp(appId) {
-  const name = supportAppNames[appId], token = toolManagementToken();
-  const app = heartbeatState.supportApps && heartbeatState.supportApps.apps.find(item => item.id === appId);
+  const update = updateActions.has(appId);
+  const name = update ? updateActions.get(appId)[1] : supportAppNames[appId], token = toolManagementToken();
+  if (heartbeatState.launchingApps.has(appId) || (update && updatePending())) return;
+  const app = update ? {available:updateAvailable(appId)}
+                     : heartbeatState.supportApps && heartbeatState.supportApps.apps.find(item => item.id === appId);
   if (!name || !app || !app.available || !heartbeatState.managementEnabled || !token) {
+    if (update) { paintUpdateButton(); return; }
     supportAppFeedback('Opening a desktop app needs an available app, an enabled HUD launch, and its operator token.');
     return;
   }
-  if (!window.confirm(`Open ${name}?\n\nThis opens the GUI only. It does not start a scan, capture, sensor, or service.`)) return;
+  if (!update && !window.confirm(`Open ${name}?\n\nThis opens the GUI only. It does not start a scan, capture, sensor, or service.`)) return;
   heartbeatState.launchingApps.add(appId); repaintHeartbeat();
   try {
     const result = await heartbeatFetch('/api/support-apps', {method:'POST', body:JSON.stringify({app:appId}),
       headers:{'Content-Type':'application/json','X-Megalodon-Support-App':'1','X-Megalodon-Install-Token':token}});
     if (!result || result.app !== appId || result.state !== 'launch_requested' || result.window_verified !== false) throw new Error('Invalid launch response');
-    supportAppFeedback(`${name} launch requested. MEGALODON cannot confirm that a window opened; no scan, capture, sensor, or service was started.`);
+    if (update) updateNotice = appId === 'desktop_update'
+      ? 'Window requested. Type 1 in GNOME Terminal to check GitHub. If no window opens, use the terminal instructions below.'
+      : 'Window requested. Review the package options in GNOME Terminal.';
+    else supportAppFeedback(`${name} launch requested. MEGALODON cannot confirm that a window opened; no scan, capture, sensor, or service was started.`);
   } catch (error) {
     if (error.status === 403) byId('tool-management-token').value = '';
-    supportAppFeedback(`${name} could not be opened: ${error.message}.`);
+    if (update) {
+      if (error.status === 403) heartbeatState.sessionToken = '';
+      updateNotice = 'Could not confirm the launch. Check for an open terminal before trying again.';
+    } else supportAppFeedback(`${name} could not be opened: ${error.message}.`);
   } finally {
     heartbeatState.launchingApps.delete(appId); repaintHeartbeat();
   }
@@ -466,7 +512,7 @@ byId('integrations-clear').addEventListener('click', () => {
 
 APPS_SETUP_HTML = r'''
 <section class="panel apps-setup" id="apps-connections" aria-labelledby="apps-connections-title">
-  <div class="panel-head"><div><p class="eyebrow">SUPPORT APPS / ONE PLACE TO PREPARE</p><h3 id="apps-connections-title" tabindex="-1">Apps &amp; connections</h3><p>Python and SQLite run this HUD. Choose optional tools by task. Linux setup routes are shown below. <strong>Check presence</strong> refreshes app and process observations. Review results separately to confirm a workflow ran. <strong>Install</strong>, <strong>Download</strong> and <strong>Start</strong> ask for confirmation. Copy only prepares text.</p></div><a href="#support-apps-title">Start background tools →</a></div>
+  <div class="panel-head"><div><p class="eyebrow">SUPPORT APPS / ONE PLACE TO PREPARE</p><h3 id="apps-connections-title" tabindex="-1">Apps &amp; connections</h3><p>Python and SQLite run this HUD. Choose optional tools by task. Linux setup routes are shown below. <a href="#support-app-launch-title">Install or open Wireshark and ClamTk</a>. <strong>Check presence</strong> refreshes app and process observations. Review results separately to confirm a workflow ran. <strong>Install</strong>, <strong>Download</strong> and <strong>Start</strong> ask for confirmation. Copy only prepares text.</p></div><a href="#support-apps-title">Start background tools →</a></div>
   <details class="app-changes" id="app-changes">
     <summary>Recent app changes <span id="app-change-count">Checking…</span></summary>
     <p>Latest change per app since launch, newest first. Times show when the HUD noticed each change. Presence alone cannot confirm service health or AI readiness.</p>

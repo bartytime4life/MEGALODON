@@ -197,6 +197,69 @@ class TrafficDashboardStore(DashboardStore):
         parameters = history_parameters(start, end, before)
         return self._read_traffic(HISTORY_QUERY, parameters, history=True)
 
+    def detections_for_export(self, limit: int = 200, rule_id: str | None = None) -> list[dict]:
+        """Newest detections with their event's addresses, the recorded evidence and the source kind of the
+        ingestion run, for `megalodon misp export` and `misp sightings` (one rule only, with rule_id). Reads only
+        columns this reader is already allowed."""
+        safe_limit = max(1, min(int(limit), 2000))
+        where = "WHERE d.rule_id = ?" if rule_id is not None else ""
+        with self._bounded_read():
+            cursor = self._connection.execute(
+                f"""
+                SELECT d.detected_at, d.rule_id, d.severity, d.src_ip, e.dst_ip, d.evidence_json,
+                       r.source AS source_kind
+                FROM detections d
+                JOIN events e ON e.id = d.event_id
+                LEFT JOIN ingestion_run_events l ON l.event_id = d.event_id
+                LEFT JOIN ingestion_runs r ON r.id = l.run_id
+                {where}
+                ORDER BY d.detected_at DESC, d.id DESC LIMIT ?
+                """,
+                ((str(rule_id),) if rule_id is not None else ()) + (safe_limit,),
+            )
+            try:
+                return [dict(zip(('detected_at', 'rule_id', 'severity', 'src_ip', 'dst_ip', 'evidence_json',
+                                  'source_kind'), row, strict=True)) for row in cursor.fetchall()]
+            finally:
+                cursor.close()
+
+    def address_counts(self, since: str, limit: int = 5000) -> tuple[dict[str, int], bool]:
+        """{address: events} for every source and destination address stored at or after `since` (ISO time),
+        for `megalodon fleet assets`; True when more distinct addresses exist than `limit`, or a stored one is
+        damaged (not text, empty or too long for an address) and was not read."""
+        safe_limit = max(1, min(int(limit), 20000))
+        counts: dict[str, int] = {}
+        truncated = False
+        with self._bounded_read():
+            for column in ("src_ip", "dst_ip"):
+                cursor = self._connection.execute(
+                    f"SELECT {_text(column, 45)}, COUNT(*) FROM events WHERE observed_at >= ? GROUP BY 1 "
+                    "ORDER BY 2 DESC, 1 LIMIT ?", (str(since), safe_limit + 1))
+                try:
+                    rows = cursor.fetchall()
+                finally:
+                    cursor.close()
+                truncated = truncated or len(rows) > safe_limit
+                for address, count in rows[:safe_limit]:
+                    if address is None:
+                        truncated = True
+                    else:
+                        counts[address] = counts.get(address, 0) + count
+        return counts, truncated
+
+    def rhythm_page(self, query: str, parameters: dict) -> list:
+        """One bounded page of contact-start candidates for `megalodon rhythm check` (rhythm_check.STORE_QUERY)."""
+        from .rhythm_check import STORE_QUERY
+
+        if query != STORE_QUERY:
+            raise StorageSchemaError("DASHBOARD_STORE:READ_FAILED")
+        with self._bounded_read():
+            cursor = self._connection.execute(query, parameters)
+            try:
+                return cursor.fetchall()
+            finally:
+                cursor.close()
+
     def _read_traffic(self, query: str, parameters: dict, *, history: bool = False) -> dict:
         with self._bounded_read():
             cursor = self._connection.execute(query, parameters)

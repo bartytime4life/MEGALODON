@@ -1,15 +1,21 @@
 """Opening workspace over existing, validated HUD snapshots; no additional readers."""
-from base64 import b64encode
+from hashlib import sha256
 from importlib.resources import files
+import json
+
+from .live_connections import SERVICE_LABELS
 
 
-def _texture():
+def night_map() -> bytes:
     """NASA Earth Observatory Black Marble 2016, 0.1° global raster. See docs/horizon.md."""
     try:
-        data = files('megalodon.assets').joinpath('black-marble-2016.jpg').read_bytes()
+        with files('megalodon.assets').joinpath('black-marble-2016.jpg').open('rb') as source:
+            data = source.read(779_638 + 1)
     except OSError:
-        return ''
-    return b64encode(data).decode('ascii') if len(data) <= 900_000 else ''
+        return b''
+    if sha256(data).hexdigest() != 'd87de751a264e4f8ff69c68de5dab9606daee87a6f15ae743c93200743bd7ec1':
+        return b''
+    return data
 
 
 HORIZON_HTML = r'''
@@ -74,6 +80,14 @@ HORIZON_HTML = r'''
       <a class="hz-daily" href="#room-reports-title"><i data-hi="book"></i>Daily briefing<i data-hi="right"></i></a>
     </aside>
   </div>
+  <details class="hz-services" hidden>
+    <summary><strong>Service hints</strong><span data-hv="leaders"></span><b data-hv="coverage"></b></summary>
+    <p data-hv="services"></p>
+    <p>Each pin shows the leading hint. A fraction shows how many connections at that location match.
+      Hints come from requested TLS server names, which can be hidden or misleading.
+      The optional TLS fingerprint setting is off by default. A port alone can’t identify an app.
+      An Ollama hint refers to a requested Ollama domain. Local model activity stays unidentified.</p>
+  </details>
   <div class="hz-pulse">
     <div class="hz-value">
       <span class="hz-pulse-title"><i data-hi="wave"></i><strong data-hv="chartName">Traffic</strong></span>
@@ -248,6 +262,25 @@ body:has(#horizon:not([hidden])){background:radial-gradient(ellipse at 20% 0,#0b
   box-shadow:0 3px 18px #01061273;max-width:174px;white-space:nowrap;backdrop-filter:blur(7px)}
 .hz-city:before{background:var(--pin);width:7px;height:7px;box-shadow:0 0 9px var(--pin)}
 .hz .hz-city span{text-overflow:ellipsis;overflow:hidden}
+.hz .hz-city:has(small){border-radius:12px;padding-block:5px}
+.hz .hz-city b{flex:none}
+.hz .hz-caption{display:grid;text-align:left;line-height:1.3;gap:1px}
+.hz-caption small{color:#aec3da;font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.hz-caption small.hz-hint{color:var(--pin);font-weight:600}
+.hz-services{margin-top:8px;color:#bfd0e2;background:#0c192a;border:1px solid var(--hz-line);border-radius:12px;font-size:13px}
+.hz-services summary{display:flex;align-items:center;gap:14px;cursor:pointer;min-height:42px;padding:6px 16px}
+.hz-services summary:after{content:'⌄';color:var(--hz-a);font-size:17px}
+.hz-services[open] summary:after{transform:rotate(180deg)}
+.hz-services summary span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.hz-services strong,.hz-services b{flex:none;font-weight:550;color:var(--hz-fg)}
+.hz-services b{color:var(--hz-a)}
+.hz-services p{margin:0 16px 10px;font:inherit;color:inherit}
+.hz-services p:first-of-type{color:var(--hz-fg)}
+@media(max-width:630px){
+ .hz .hz-city:has(small){max-width:138px;padding-inline:7px;gap:4px}
+ .hz-caption small{font-size:11px}.hz-services summary{gap:6px;padding-inline:10px}
+ .hz-services summary span{display:none}.hz-services summary b{margin-left:auto}
+}
 .hz-city b{font-size:12px;color:var(--pin);font-weight:650}
 .hz .hz-city[aria-pressed=true],.hz .hz-city:hover{color:#fff;border-color:var(--pin);background:#113042}
 .hz-nodata{position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);width:min(70%,360px);padding:17px;border-radius:14px;display:grid;gap:5px;
@@ -367,18 +400,42 @@ body:has(#horizon:not([hidden])){background:radial-gradient(ellipse at 20% 0,#0b
 
 
 HORIZON_FACTORY = r'''
-// Only location aggregates enter the map. A connection needs exactly one local end.
+// Only the fixed vocabulary from the backend can be displayed as a TLS hint.
+const horizonServiceLabels=new Set(__SERVICE_LABELS__);
+function horizonService(f,p){
+  if((p.recording_mode!==undefined&&p.recording_mode!=='packet_metadata')||
+     f.a.local===f.b.local||!['TCP','UDP'].includes(f.protocol)||!f.a.port||!f.b.port||
+     !(f.a.local?f.a_to_b:f.b_to_a).packets||!horizonServiceLabels.has(f.service_hint))return null;
+  return f.service_hint;
+}
+function horizonBreakdown(counts,total){
+  const entries=Array.from(counts).sort(([a,x],[b,y])=>y-x||a.localeCompare(b));
+  const matched=entries.reduce((sum,[,n])=>sum+n,0);
+  const parts=entries.map(([name,n])=>name+' '+n);
+  const leaders=parts.slice(0,3).join(' · ');
+  if(total>matched)parts.push('Unknown '+(total-matched));
+  const top=entries[0];
+  return {matched,leaders,detail:parts.join(' · '),
+    caption:top?top[0]+(top[1]===total?'':' '+top[1]+'/'+total):''};
+}
+// Group by location, never by service. A connection needs exactly one local end.
 function horizonPlaces(p, directions){
   const places=new Map(), anchor=p.geography.anchor;
+  const services=new Map(),unplaced=new Map();
+  const add=(counts,name)=>{if(name)counts.set(name,(counts.get(name)||0)+1);};
   let placed=0;
   for(const f of p.connections){
-    if(!anchor||f.a.local===f.b.local)continue;
-    const peer=(f.a.local?f.b:f.a).location;
-    if(!peer)continue;
+    const hint=horizonService(f,p),remote=f.a.local?f.b:f.a;
+    add(services,hint);
+    const peer=remote.location;
+    if(!anchor||f.a.local===f.b.local||!peer){add(unplaced,hint);continue;}
     const key=[peer.latitude,peer.longitude,peer.label].join('|');
     if(!places.has(key))places.set(key,{key,lat:peer.latitude,lon:peer.longitude,name:peer.label.split(',')[0].trim()||peer.country||'Approximate location',
-      label:peer.label,count:0,rx:0,tx:0,received:false,sent:false});
+      label:peer.label,count:0,rx:0,tx:0,received:false,sent:false,hints:new Map()});
     const g=places.get(key);
+    add(g.hints,hint);
+    const transport=(f.protocol||'Unknown')+(remote.port!==null&&remote.port!==undefined?' '+remote.port:'');
+    g.transport=g.count&&g.transport!==transport?'Mixed traffic':transport;
     const inbound=f.a.local?'b_to_a':'a_to_b',outbound=f.a.local?'a_to_b':'b_to_a';
     const lanes=directions(f);
     if(lanes.includes(inbound)){
@@ -390,11 +447,14 @@ function horizonPlaces(p, directions){
     g.rx+=f[inbound].bytes;g.tx+=f[outbound].bytes;g.count++;placed++;
   }
   const groups=Array.from(places.values()).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label));
-  return {groups,placed,count:p.connections.length,missing:p.connections.length-placed,limited:p.totals.truncated,
+  const count=p.connections.length,missing=count-placed;
+  for(const g of groups)g.hints=horizonBreakdown(g.hints,g.count);
+  return {groups,placed,count,missing,limited:p.totals.truncated,
+    hints:horizonBreakdown(services,count),unplaced:horizonBreakdown(unplaced,missing),
     origin:anchor?{lat:anchor.latitude,lon:anchor.longitude,name:anchor.label.split(',')[0]||'Exit',label:anchor.label,key:'home'}:null};
 }
 
-function createHorizon(root,texture,land){
+function createHorizon(root,loadTexture,land){
   if(!root||typeof root.querySelector!=='function'||!root.querySelector('.hz-stage'))return null;
   const $=s=>root.querySelector(s),all=s=>[...root.querySelectorAll(s)],control=s=>$('[data-hz="'+s+'"]');
   const write=(k,t)=>{const el=$('[data-hv="'+k+'"]');if(el.textContent!==t)el.textContent=t;};
@@ -471,6 +531,11 @@ function createHorizon(root,texture,land){
   }
   // Inverse orthographic projection. Cache the expensive raster; a poll only redraws pins.
   function sphere(){
+    if(loadTexture && typeof createImageBitmap==='function'){
+      const load=loadTexture;
+      loadTexture=null;
+      applyTexture(load).catch(()=>{}); // Keep the land mask on failure.
+    }
     const spinning=moving&&camera.value==='world';
     const n=Math.ceil(Math.min((drag?.active||spinning)?320:880,r*2*dpr));
     const key=[lat,lon,n,!!raster].join(':');
@@ -629,18 +694,30 @@ function createHorizon(root,texture,land){
     }
     if(touring()||(live&&arcs.length))anim=requestAnimationFrame(step);
   }
+  function caption(p){
+    const name=tag('span'),line=tag('small',p.hints.caption||p.transport);
+    if(p.hints.caption)line.className='hz-hint';
+    name.className='hz-caption';name.append(tag('span',p.name),line);
+    return name;
+  }
+  function placeLabel(p){
+    return p.label+' · '+num(p.count)+(p.count===1?' connection':' connections')+
+      (p.hints.matched?' · TLS hints · '+p.hints.detail:' · '+p.transport+' · Service unknown');
+  }
   function pin(p){
     const e=tag('button');e.type='button';e.className='hz-city';
-    e.append(tag('span',p.key==='home'?'Your exit':p.name));
-    if(p.key!=='home')e.append(tag('b',num(p.count)));
-    e.setAttribute('aria-label',p.key==='home'?'Your approximate internet exit':p.label+' · '+num(p.count)+' connections');
-    e.title=p.label;e.style.setProperty('--pin',p.ink);
+    const home=p.key==='home';
+    if(home)e.append(tag('span','Your exit'));
+    else e.append(caption(p),tag('b',num(p.count)));
+    e.title=home?p.label:placeLabel(p);
+    e.setAttribute('aria-label',home?'Your approximate internet exit':e.title);
+    e.style.setProperty('--pin',p.ink);
     e.onclick=()=>choose(p.key);
     e.dataset.place=p.key;return e;
   }
   function arrange(c,dots){
     const container=$('.hz-pins');
-    const key=JSON.stringify(dots.map(d=>[d.p.key,d.p.label,d.p.count,d.p.ink]));
+    const key=JSON.stringify(dots.map(d=>[d.p.key,d.p.label,d.p.count,d.p.ink,d.p.hints?.detail,d.p.transport]));
     if(markerKey!==key){
       const before=document.activeElement?.dataset?.place;
       markerKey=key;container.replaceChildren(...dots.map(d=>pin(d.p)));
@@ -747,14 +824,15 @@ function createHorizon(root,texture,land){
     const pages=Math.max(1,Math.ceil(groups.length/4));
     page=showAll?Math.min(pages-1,page):0;
     const group=groups.slice(page*4,page*4+4);
-    const key=JSON.stringify(group.map(p=>[p.key,p.count,p.ink]))+':'+num(groups[0]?.count);
+    const key=JSON.stringify(group.map(p=>[p.key,p.count,p.ink,p.hints.detail,p.transport]))+':'+num(groups[0]?.count);
     if(key!==rowKey){
       rowKey=key;
       const rows=group.map(p=>{
         const e=tag('button'),bar=tag('em'),fill=tag('span');
-        e.type='button';e.className='hz-row';e.title=p.label;e.dataset.key=p.key;
+        e.type='button';e.className='hz-row';e.title=placeLabel(p);e.dataset.key=p.key;
+        e.setAttribute('aria-label',e.title);
         e.style.setProperty('--pin',p.ink);fill.style.width=100*p.count/groups[0].count+'%';
-        bar.append(fill);e.append(tag('i'),tag('span',p.name),bar,tag('b',num(p.count)));
+        bar.append(fill);e.append(tag('i'),caption(p),bar,tag('b',num(p.count)));
         e.onclick=()=>choose(p.key);
         return e;
       });
@@ -778,8 +856,9 @@ function createHorizon(root,texture,land){
     if(g){
       title=g.name;
       const share=Math.round(g.count*100/model.placed);
-      text=num(g.count)+' of '+num(model.placed)+' mapped connections ('+share+'%). '+size(g.rx)+' received and '+size(g.tx)+' sent in these records.';
-      action='View connections';target='#ops-lens-title';
+      text=num(g.count)+' of '+num(model.placed)+' mapped connections ('+share+'%). '+size(g.rx)+' received and '+size(g.tx)+' sent.';
+      text+=g.hints.matched?' TLS hints · '+g.hints.detail+'.':' No recognized TLS server name.';
+      action='View connections';target='#live-connection-table';
       if(g.rx+g.tx>0&&Number.isSafeInteger(g.rx+g.tx)){
         const a=tag('span'),b=tag('span');
         a.style.flex=String(g.rx);b.style.flex=String(g.tx);mix.replaceChildren(a,b);mix.hidden=false;
@@ -790,7 +869,8 @@ function createHorizon(root,texture,land){
     }else if(focus==='missing'&&model){
       title=num(model.missing)+' without a map location';
       text='These connections lack a mapped exit and peer pair. Local traffic can be included. An unknown location is not a warning by itself.';
-      target='#ops-lens-title';action='Review connections';
+      if(model.unplaced.matched)text+=' TLS hints · '+model.unplaced.detail+'.';
+      target='#live-connection-table';action='Review connections';
     }else if(focus==='info'){
       title='Reading the map';
       text='Pins mark approximate internet locations, not people. Curves link grouped observations, not physical routes. City lights are a 2016 NASA map, not network activity.';
@@ -938,6 +1018,8 @@ function createHorizon(root,texture,land){
     root.dataset.active='false';write('count','—');write('mapped','Not available');write('unmapped','No current map');
     write('status','Waiting for a fresh snapshot');write('origin','Exit location unavailable');
     write('note','No current location data.');$('.hz-nodata').hidden=false;
+    $('.hz-services').hidden=true;
+    for(const key of ['leaders','coverage','services'])write(key,'');
     write('empty','No current snapshot');write('reason','Open Live network for recording status.');
     updateSide();renderMap();
   }
@@ -956,6 +1038,11 @@ function createHorizon(root,texture,land){
     stamp=utc(Date.parse(p.generated_at));
     write('status',(live?'Snapshot':'Retained')+' · '+stamp+' UTC');
     write('count',num(model.count));write('noun',(model.limited?'Shown connections':'Connections'));
+    $('.hz-services').hidden=!model.count;
+    write('leaders',model.hints.leaders||'No matching TLS names in this snapshot');
+    write('coverage',num(model.hints.matched)+' of '+num(model.count)+' labeled');
+    write('services','All shown connections · '+model.hints.detail+
+      (model.missing?' — Unplaced subset · '+model.unplaced.detail:''));
     write('mapped',num(model.placed)+' mapped');write('unmapped',num(model.missing)+' unplaced');
     write('origin',model.origin?'Exit near '+model.origin.label:'Exit location unavailable');
     const empty=model.count===0||!model.placed;
@@ -1024,18 +1111,17 @@ function createHorizon(root,texture,land){
   document.addEventListener('visibilitychange',refresh);
   reduced.addEventListener?.('change',preference);
   toggle();assistant();updateRows();drawChart();renderMap();
-  // Use a bundled map only. No requests for tiles, identifiers or location lookups.
-  if(texture&&typeof createImageBitmap==='function'){
-    const bytes=Uint8Array.from(atob(texture),a=>a.charCodeAt(0));
-    createImageBitmap(new Blob([bytes],{type:'image/jpeg'})).then(bitmap=>{
-      try{
-        if(disposed||bitmap.width!==3600||bitmap.height!==1800)return;
-        const raw=document.createElement('canvas');raw.width=1800;raw.height=900;
-        const c=raw.getContext('2d');c.drawImage(bitmap,0,0,1800,900);
-        raster=c.getImageData(0,0,1800,900).data;
-        raw.width=0;renderMap();
-      }finally{bitmap.close();}
-    }).catch(()=>{}); // The Natural Earth mask is drawn without a JPEG decoder.
+  async function applyTexture(load){
+    const blob=await load();
+    if(disposed||!blob)return;
+    const bitmap=await createImageBitmap(blob);
+    try{
+      if(disposed||bitmap.width!==3600||bitmap.height!==1800)return;
+      const raw=document.createElement('canvas');raw.width=1800;raw.height=900;
+      const c=raw.getContext('2d');c.drawImage(bitmap,0,0,1800,900);
+      raster=c.getImageData(0,0,1800,900).data;
+      raw.width=0;renderMap();
+    }finally{bitmap.close();}
   }
   return {guide,showMap,clearMap,setAway(x){away=x;refresh();},dispose(){
     disposed=true;cancelAnimationFrame(paintJob);stopMotion();observer?.disconnect();visibility?.disconnect();
@@ -1043,9 +1129,14 @@ function createHorizon(root,texture,land){
     raster=null;tile.width=0;back.width=0;
   }};
 }
-'''
+'''.replace('__SERVICE_LABELS__', json.dumps(SERVICE_LABELS))
 
 HORIZON_JS = HORIZON_FACTORY + """
+async function loadNightMap(){
+  const response=await fetch('/assets/black-marble-2016.jpg',{mode:'same-origin',redirect:'error'});
+  if(!response.ok||response.headers.get('Content-Type')!=='image/jpeg')return null;
+  return response.blob();
+}
 const horizonDesk = typeof localHudLaunch!=='undefined' && document.getElementById('horizon')
-  ? createHorizon(document.getElementById('horizon'), '__NIGHT_MAP__', globeMask()) : null;
-""".replace('__NIGHT_MAP__', _texture())
+  ? createHorizon(document.getElementById('horizon'), loadNightMap, globeMask()) : null;
+"""

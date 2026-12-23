@@ -69,6 +69,10 @@ RECIPES: dict[str, Recipe] = {
 # Optional on-demand runtimes are not background tools. Keep their installer
 # recipes separate from the fixed heartbeat/readiness/workflow registry.
 OPTIONAL_RECIPES = {
+    "wireshark": Recipe("apt", "Installs the Wireshark desktop viewer. Declines new capture permissions.",
+                        ("wireshark",), RECIPES["tshark"].preseed),
+    "clamtk": Recipe("apt", "Installs ClamTk and required dependencies. ClamAV may start a signature updater.",
+                     ("clamtk",)),
     'file-inspector': Recipe('inspector', 'Downloads pinned LIEF 1.0.0, Detect It Easy 3.21 and private Qt/ICU libraries (about 29 MB). No system libraries are replaced and no file is inspected.'),
 }
 INSTALLABLES = frozenset(RECIPES) | frozenset(OPTIONAL_RECIPES)
@@ -84,7 +88,7 @@ def _apt_script(recipe: Recipe) -> str:
     for selection in recipe.preseed:
         lines.append(f"printf '%s\\n' '{selection}' | debconf-set-selections")
     lines.append("apt-get update")
-    lines.append("apt-get install -y --no-install-recommends " + " ".join(recipe.packages))
+    lines.append("apt-get install -y --no-remove --no-install-recommends " + " ".join(recipe.packages))
     return "\n".join(lines)
 
 
@@ -188,7 +192,7 @@ def terminal_command(tool_id: str, action: str = "install") -> str | None:
         raise ValueError("unknown companion action")
     if recipe.kind == "apt":
         preseed = "".join(f"echo '{s}' | sudo debconf-set-selections && " for s in recipe.preseed)
-        return f"{preseed}sudo apt-get update && sudo apt-get install -y --no-install-recommends {' '.join(recipe.packages)}"
+        return f"{preseed}sudo apt-get update && sudo apt-get install -y --no-remove --no-install-recommends {' '.join(recipe.packages)}"
     if recipe.kind == "pip":
         return f"{sys.executable} -m pip install '{recipe.packages[0]}'"
     if recipe.kind == "ollama":

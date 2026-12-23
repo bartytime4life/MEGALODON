@@ -1,6 +1,37 @@
 # Quick Start
 
-**Check the version first.** The README examples select `2f0529ef`. Later source offers [Mac setup script downloads](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md) for eligible tools and [publisher links on Windows](https://github.com/bartytime4life/MEGALODON/blob/main/docs/windows-core-acceptance.md). Linux remains the reference desktop.
+[New installation](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md) · [Existing installation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) · [Practice with a sample](learning-path.md)
+
+- **Windows PowerShell** — Use the Windows launcher from the reviewed checkout. If Start already lists Inspect packets, [compare shortcuts](windows.md) before setup. Mac launchers require Finder.
+- **Ubuntu** — The full manager command opens the update prompt. A bare `install` invokes the system utility. [Choose by prompt](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md#choose-by-what-opens).
+- **Mac** — Open the prepared local Finder app. Keep the original checkout in place until the replacement passes its sample check.
+
+## When setup looks different
+
+| Symptom | Check first |
+| --- | --- |
+| Python looks for `System32\tools` | [Open the source folder](windows.md#first-run) in Explorer and type `cmd` in its address bar. |
+| Windows shows “Already current” | [Read the target name](windows.md#what-changed-after-update-now). ET Open refers to detection rules. |
+| Mac asks for a folder | Use the top-level [MEGALODON.command in the prepared checkout](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#which-mac-icon-should-i-open). A detached copy can prompt. Mode selection and sign-in still apply. |
+| Ubuntu update button appears idle | Look for the [maintenance terminal](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md#ubuntu-update-center) before trying again. Enter any OS password only in the native prompt. Verify the active release after restart. |
+| Zeek appears missing after a build | Check the [installed tool directory](https://github.com/bartytime4life/MEGALODON/blob/main/docs/background-tools.md#tools-installed-in-another-directory) and the latest sample time in Sensors. A build dependency check cannot establish capture. |
+| Local AI says connected but analysis is paused | Save the selected model and use [Test selected model](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ollama-response-test.md) for the fixed diagnostic. General analysis remains on hold. |
+| A Mac or Windows receipt will not download | Before reloading, use [Preview or copy JSON](https://github.com/bartytime4life/MEGALODON/blob/main/docs/gui-quick-start.md) and save privately. A partial Windows checklist records self-reported answers. |
+
+| I have… | My next step | What should open |
+| --- | --- | --- |
+| A Linux desktop | [Install](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md) or [identify an existing copy](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) | The managed local HUD |
+| A Mac with setup complete | [Choose Finder or the shortcut](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#macos-details) | A synthetic evaluation |
+| A Windows checkout | [Follow guided setup](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md) | A core evaluation |
+| Windows 11 x64, to try live monitoring | [Read the candidate guide](https://github.com/bartytime4life/MEGALODON/blob/main/windows/WINDOWS-MONITOR.md) and [what is untested](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-22-source) | A native desktop monitor. Not a release. |
+
+**Missing a button?** [Check the build](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#which-build-am-i-reading). A copy that reports 0.1.0 predates the Mac shortcut, Finder updates and guardian requests.
+
+**Check the version first.** The README examples install `0a23b800` (**0.2.0**) from December 22. That source offers the [local Finder app on Mac](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#set-up-the-local-mac-app), [Mac setup script downloads](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md) for eligible tools and [publisher links on Windows](https://github.com/bartytime4life/MEGALODON/blob/main/docs/windows-core-acceptance.md). Linux remains the reference desktop.
+
+**Using a newer Mac checkout?** If your reviewed folder contains `Setup-MEGALODON-Mac.command`, [build the local Finder app](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#set-up-the-local-mac-app). Start a synthetic sample, then minimize the app to keep the dashboard open. [Check supporting apps](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md#check-supporting-apps-in-the-finder-app) runs short version checks. See the [December 17 evaluation limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-17-source-and-mac-evaluation) and [changes through December 22](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-22-part-2.md).
+
+**Typing a command from a guide?** Newer Linux desktop installs add a `megalodon` command in `~/.local/bin`. If your terminal can't find it, [see the terminal notes or add an alias](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md#run-megalodon-commands-in-a-terminal), and [prepare a separate copy](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md#commands-that-start-with-sudo) for commands that start with `sudo`.
 
 **Start small.** Open the HUD before adding tools. In Linux **Setup → Apps**, try `baseline` for AIDE or `packets` for TShark. Compare [what each setup route changes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route).
 
@@ -8,7 +39,7 @@ To inspect recorded packets from the current source HUD, use **Live network
 → Inspect packets**. See [the HUD guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md) for
 the returned-page filter and saved-capture path.
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [Findings walkthrough](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection) · [December 16 evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-16-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > [See the interface first](visual-tour.md) · [Current scope and open gates](roadmap-and-limits.md). Run as your ordinary user. Commands starting with `./` need the root of a reviewed checkout. Installed manager commands work from any directory.
 
@@ -35,7 +66,7 @@ to update the installed desktop release without overwriting your existing checko
 A ready status or matching package version alone does not establish that the
 new maintenance commands are installed.
 
-**Update** from the installed application's right-click menu, or use the same terminal prompt. Choose **1** to check GitHub, review the revision, then type **Y** to install. Older prompts need a separately reviewed full commit SHA.
+**Update the installed Ubuntu app** under **Setup → Overview → Update center → Update MEGALODON**. If the button is missing or disabled, right-click the installed Linux app for **Update** or run the command below. Choose **1** to check GitHub, review the revision, then type **Y** to install. Older prompts need a separately reviewed full commit SHA.
 
 ```bash
 "$HOME/.local/bin/megalodon-manage" maintenance update

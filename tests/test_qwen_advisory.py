@@ -1071,3 +1071,14 @@ def test_cleanup_exception_returns_fixed_error_and_releases_slot() -> None:
 
 # These tests exercise dormant behavior below the release UNBOUND fence.
 pytestmark = pytest.mark.usefixtures("synthetic_runtime_binding")
+
+
+@pytest.mark.parametrize("text", ["No threats were seen in this window.", "The host is not compromised.",
+                                  "Nothing malicious: all clear."])
+def test_summary_that_claims_more_than_the_aggregate_shows_is_refused(text: str) -> None:
+    # An aggregate projection cannot show that a host is clean (ARTEX #1728).
+    FakeConnection.next_response = FakeResponse(payload={"model": MODEL_ID, "response": text, "done": True})
+    result = invoke()
+    assert isinstance(result, QwenAdvisoryResult)
+    assert result.outcome == "ERROR" and result.reason_code == "PROVIDER_RESPONSE_INVALID"
+    assert text not in result.summary

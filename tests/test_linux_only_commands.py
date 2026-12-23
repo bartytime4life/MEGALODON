@@ -11,6 +11,8 @@ INVOCATIONS = {
     "ebpf": ["ebpf", "baseline"],
     "egress": ["egress", "learn"],
     "enforce": ["enforce", "run"],
+    "exec-graph": ["exec-graph", "check"],
+    "guardian": ["guardian", "status"],
     "hardening": ["hardening", "baseline"],
     "listeners": ["listeners", "baseline"],
     "schedule": ["schedule", "plan"],

@@ -125,7 +125,7 @@ class Stage0HostMaintenanceTests(unittest.TestCase):
         b = fresh_boundary()
         paths = SimpleNamespace(**{name: Path('/synthetic') / name for name in (
             'app', 'manifest', 'data', 'config', 'settings', 'hud_password',
-            'hud_launcher', 'manager_launcher', 'desktop_entry', 'icon')})
+            'hud_launcher', 'manager_launcher', 'desktop_entry', 'icon', 'command_launcher')})
         with patch.object(audit, 'execution_boundary', b), patch.object(audit, '_entry', return_value={}), patch.object(audit, 'load_directories', side_effect=lambda *a, **kw: b.select_stage0()), patch.object(Path, 'iterdir', side_effect=AssertionError('continued after denial')):
             with self.assertRaises(b.Stage0Denied):
                 audit.audit(paths, home=Path('/synthetic'))

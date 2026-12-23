@@ -1,12 +1,24 @@
 # Engineering Case Studies
 
+### Read the tradeoff in 30 seconds
+
+```mermaid
+xychart-beta
+    title "October 1 synthetic packet workload · OS writes in decimal MB"
+    x-axis ["Before", "Balanced"]
+    y-axis "MB written" 0 --> 410
+    bar [400.126, 7.479]
+```
+
+**Same retention, different cost.** The OS wrote about 392.65 MB less for 10,000 retained records. History-query p95 rose by **22.85 ms**. If an operator depends on fast history searches, repeat both measurements on the intended storage before choosing a mode. [See the exact byte counts](#1-recording-efficiency-with-a-visible-tradeoff).
+
 **A new review exercise** · [Three rules flagged the same authorized example](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-data.md). Count one scenario per rule. Review the shared source before treating three flags as independent evidence.
 
 **One changed image** · [Compare two synthetic release packets](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce). Five component records match. The image changes the inventory and its digest, so old applicability statements stay attached to their original subject.
 
 **Follow a concrete example** · [Mac evaluation kit](https://github.com/bartytime4life/MEGALODON/blob/main/docs/native-installer-kits.md) → [What one build proved](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-12-setup-evidence) → [What remains to qualify](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-core-acceptance.md)
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [Findings walkthrough](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection) · [December 16 evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-16-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > **Historical case studies:** The first four studies retain their October 11 source revision and recorded measurement scope. The November update below describes later source repairs separately. [Current documentation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#november-11-source-orientation) and [the visual tour](visual-tour.md) provide the current orientation without rewriting historical results.
 

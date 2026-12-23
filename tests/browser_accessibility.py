@@ -33,7 +33,7 @@ WCAG_TAGS = ("wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa")
 BLOCKING = ("critical", "serious")
 CONTRASTS = ("no-preference", "more")
 WIDTHS = (1440, 390)
-WORKSPACES = ("live", "findings", "analysis", "interfaces", "reports", "setup", "help")
+WORKSPACES = ("live", "findings", "analysis", "interfaces", "reports", "setup", "intel", "help")
 SETUP_CATEGORIES = ("overview", "traffic", "storage", "ai", "apps", "advanced")
 # Messages that report the outcome of an operator action or a requested check.
 # Each must be inside a live region so assistive technology announces changes.

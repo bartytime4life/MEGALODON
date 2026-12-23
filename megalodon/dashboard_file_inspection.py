@@ -106,7 +106,7 @@ function validFileInspectionStatus(p) {
   const state={payload:null,valid:false,signInRequired:false,file:null,selection:0,ownedJob:null,ownedSelection:null,report:null,reportJob:null,uploading:false,cancelling:false,checking:false,inView:false,timer:null,upload:null,epoch:0,rendered:null};
   const names={lief:'LIEF · structure',die:'Detect It Easy · identification',yara:'YARA · your rules'},labels={completed:'Completed',partial:'Partial coverage',unavailable:'Unavailable',unsupported:'Unsupported',failed:'Failed',timed_out:'Time limit reached',cancelled:'Cancelled',not_configured:'No rules configured',invalid_rules:'Rules refused or did not compile'};
   const toolState=(report,id)=>id==='yara'?report.rules.state:report.tools.find(t=>t.id===id).state;
-  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
+  const node=hudTextNode;
   const active=()=>state.uploading||['receiving','running'].includes(state.payload?.state);
   const visible=()=>state.inView&&!document.hidden;
   const selected=()=>state.file&&Number.isSafeInteger(state.file.size)&&state.file.size>0&&state.file.size<=67108864;

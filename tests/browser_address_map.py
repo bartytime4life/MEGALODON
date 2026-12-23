@@ -34,6 +34,8 @@ async def exercise_address_map(browser, port, password, passed):
     page=await context.new_page();page.set_default_timeout(15000);page.on('pageerror',lambda error:errors.append(str(error)))
     try:
         await page.goto(origin+'/');await page.locator('#password').fill(password);await page.locator('#submit').click()
+        await page.locator('details.task-fold:has(> .ops-investigation) > summary').press('Enter')
+        await expect(page.locator('#ops-lens-title')).to_be_visible()
         await expect(page.locator('#ops-endpoint-list .ops-endpoint')).to_have_count(2)
         await page.locator('#ops-endpoint-list .ops-endpoint').nth(1).click()
         passed('map selection alone performs no location read or renderer load',not seen and await page.locator('#address-map-frame').get_attribute('src') is None)

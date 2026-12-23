@@ -59,9 +59,13 @@ def test_unbound_provider_entry_denies_before_every_effect(monkeypatch, settings
     before = dict(ai_provider._observations)
     cancel = ai_provider._active_cancel.is_set()
     priority = ai_provider._active_priority, ai_provider._active_owner, ai_provider._manual_waiters
+    # A retry and an environment hint must not promote the canonical UNBOUND record.
+    monkeypatch.setenv("MEGALODON_MODEL_BINDING", "BOUND")
     with no_effects(monkeypatch):
-        with pytest.raises(ai_provider.AIProviderError, match="^" + FAILURE + "$"):
-            calls[entry]()
+        for _ in range(2):
+            with pytest.raises(ai_provider.AIProviderError, match="^" + FAILURE + "$"):
+                calls[entry]()
+            assert dict(ai_provider._observations) == before
     assert dict(ai_provider._observations) == before
     assert ai_provider._active_cancel.is_set() == cancel
     assert (ai_provider._active_priority, ai_provider._active_owner, ai_provider._manual_waiters) == priority

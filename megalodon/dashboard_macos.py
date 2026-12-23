@@ -1,7 +1,7 @@
 """Mac-specific readiness view; separate from Linux tool management."""
 import json
 
-from .dashboard_installers import FORMULAE, mac_download
+from .dashboard_installers import FORMULAE, RECEIPT_JS, mac_download, receipt_panel
 from .macos_readiness import TOOL_IDS
 
 # Fixed publisher links. The dashboard never executes installation instructions.
@@ -11,15 +11,15 @@ CATALOG = (
     ("git", "Git", "Only needed for Git workflows. A reviewed source archive works without Git. The Apple command may be a shim.", "https://git-scm.com/download/mac"),
     ("developer-tools", "Apple developer tools", "Xcode or Command Line Tools for Swift builds. Skip for a prebuilt core wheel.", "https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/"),
     ("wireshark", "Wireshark", "View saved captures separately. Skip capture helpers for the core evaluation.", "https://www.wireshark.org/download.html"),
-    ("tshark", "TShark", "Command-line companion in the Wireshark bundle. The MEGALODON offline adapter still requires Linux.", "https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallOSXInstall.html"),
+    ("tshark", "TShark", "Wireshark includes this command-line tool. The Mac sample does not import its output.", "https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallOSXInstall.html"),
     ("ollama", "Ollama", "Runs local models separately. Installing Ollama or downloading Qwen does not enable MEGALODON inference.", "https://ollama.com/download/mac"),
     ("zeek", "Zeek", "Produces network activity logs. No accepted Mac connection to MEGALODON.", "https://zeek.org/get-zeek/"),
     ("suricata", "Suricata", "Produces sensor alerts. Finding it does not confirm an active sensor or imported alerts.", "https://suricata.io/download/"),
-    ("clamav", "ClamAV", "Checks files against signatures independently. It does not enable the Linux file inspector.", "https://formulae.brew.sh/formula/clamav"),
-    ("osquery", "osquery", "Reports system inventory. It does not enable Linux host watches.", "https://github.com/osquery/osquery/releases/latest"),
+    ("clamav", "ClamAV", "Checks files against signatures independently. The Finder app can verify its private signatures.", "https://formulae.brew.sh/formula/clamav"),
+    ("osquery", "osquery", "Reports system inventory independently. The Mac sample does not query it.", "https://github.com/osquery/osquery/releases/latest"),
     ("nmap", "Nmap", "No Mac inventory operation is enabled. Skip for the core evaluation.", "https://nmap.org/download"),
-    ("lynis", "Lynis", "Reviews system configuration independently. Linux hardening checks remain unavailable.", "https://cisofy.com/lynis/"),
-    ("aide", "AIDE", "Compares files against a baseline. Mac baseline management is unavailable here.", "https://aide.github.io/"),
+    ("lynis", "Lynis", "Reviews system configuration independently. The Finder app skips audit scripts.", "https://cisofy.com/lynis/"),
+    ("aide", "AIDE", "Compares files against a baseline. The Finder app can check four MEGALODON source files.", "https://aide.github.io/"),
     ("yara", "YARA", "Separate file classification utility. No Mac inspector connection.", "https://formulae.brew.sh/formula/yara"),
     ("lulu", "LuLu", "Independent outbound firewall. Changes can affect other apps.", "https://objective-see.org/products/lulu.html"),
     ("knockknock", "KnockKnock", "Review persistent items separately. Check sharing settings before use.", "https://objective-see.org/products/knockknock.html"),
@@ -55,7 +55,7 @@ REFERENCE_GROUPS = (
     )),
     ("Independent file tools", (
         ("LIEF", "File format library. Installing it separately does not enable Inspect a File on macOS.", "https://lief.re/doc/stable/installation.html"),
-        ("Detect It Easy", "Separate file identification app. The MEGALODON inspector still requires Linux isolation.", "https://github.com/horsicq/DIE-engine/releases"),
+        ("Detect It Easy", "Identifies file formats independently of the Mac sample.", "https://github.com/horsicq/DIE-engine/releases"),
     )),
 )
 
@@ -70,11 +70,11 @@ GUIDANCE = {
     "ollama": "Use the Mac app from the publisher. Keep network exposure and cloud features off for local use. No model download or login item is needed for this dashboard.",
     "zeek": "For separate evaluation, use a synthetic offline fixture. Leave interface monitoring and startup services off.",
     "suricata": "Review the package configuration and log destination before separate offline use. Leave live capture and startup services off.",
-    "clamav": "Review the FreshClam configuration and signature update policy separately. A scanner without current signatures is not ready. This check cannot verify definitions.",
+    "clamav": "In the Finder app, choose Prepare ClamAV & AIDE to download private signatures. Choose Verify offline to recheck them. This location check cannot verify definitions.",
     "osquery": "Review the publisher package and its service settings. The standalone osqueryi shell needs no fleet enrollment. This check does not query your system tables.",
     "yara": "Use reviewed local rule files only. No rule pack, file scan or upload is started here.",
     "lynis": "Review the audit scope and local report location first. No elevated access or scheduled audit is needed for MEGALODON.",
-    "aide": "Choose the files to monitor and a private location for a trusted baseline. Keep any existing baseline until you review changes.",
+    "aide": "In the Finder app, choose Prepare ClamAV & AIDE after reviewing the source. Choose Verify offline later. Preserve the baseline and investigate any change.",
     "knockknock": "Place the app in Applications. For local review, select Disable VirusTotal integration before scanning. Do not submit files or hashes.",
     "blockblock": "Read the installer’s background service and permission requirements first. Skip this app if you do not want persistent monitoring. No permissions are required by MEGALODON.",
     "lulu": "Review existing firewall management before installing. LuLu uses its own network extension and rules. Do not change firewall settings to complete this evaluation.",
@@ -116,6 +116,11 @@ def _catalog_group(heading: str, rows: str) -> str:
 def macos_setup(platform: str) -> str:
     if platform != "darwin":
         return ""
+    choices = "".join(
+        f'<label id="macos-choice-{key}" hidden><input id="macos-pick-{key}" '
+        f'type="checkbox" autocomplete="off" disabled>{title}</label>'
+        for key, title, _, _ in CATALOG if key in BREW_COMMANDS
+    )
     rows = {
         key: (
             f'<li data-mac-app="{key}"><div><strong>{title}</strong><p>{note}</p>{_setup_steps(key, title)}</div>'
@@ -142,7 +147,8 @@ def macos_setup(platform: str) -> str:
     )
     return '''<section class="macos-evaluation" aria-labelledby="macos-software-title">
       <header><p class="eyebrow">MACOS / CORE EVALUATION</p><h3 id="macos-software-title">Prepare your Mac</h3>
-      <p>Only Python is required for the core. Use Terminal and a browser to open the sample. Choose optional software by task.</p></header>
+      <p>Only Python is required for the core. Use the Finder launcher or Terminal to open the sample. Choose optional software by task.</p>
+      <p>To review updates, stop the sample and choose <strong>Update MEGALODON</strong> in the Finder app. You can include supported Homebrew tools already installed on this Mac.</p></header>
       <div class="macos-os-summary">
         <div><span>macOS version</span><strong id="macos-version">Not checked</strong></div>
         <div><span>Python process architecture</span><strong id="macos-arch">Not checked</strong></div>
@@ -151,6 +157,18 @@ def macos_setup(platform: str) -> str:
       </div>
       <button id="macos-check" class="setup-primary" type="button">Check Mac software</button>
       <p id="macos-check-status" role="status" aria-live="polite">Check fixed locations after signing in. No software runs or installs.</p>
+      ''' + receipt_panel("megalodon-macos-readiness.json") + '''
+      <section id="macos-batch" aria-labelledby="macos-batch-title" hidden>
+        <h4 id="macos-batch-title">Optional Homebrew tools</h4>
+        <p id="macos-batch-note"></p>
+        <fieldset id="macos-batch-options" hidden>
+          <legend>Choose tools for one Terminal command</legend>
+          <div class="macos-choices">''' + choices + '''</div>
+          <code id="macos-batch-command" hidden></code>
+          <button id="macos-group-copy" type="button" aria-describedby="macos-batch-command" disabled>Copy command for selected tools</button>
+          <span id="macos-batch-feedback" role="status"></span>
+        </fieldset>
+      </section>
       <details><summary>What does the check cover?</summary>
       <p>Checks run only when clicked and include both Homebrew prefixes. Custom and user app directories are excluded. Not seen does not mean not installed. Manual review entries have no location check. Wait five seconds after changes before checking again.</p>
       <p id="macos-sensor-scope">Live sensor coverage is unverified. A location cannot establish trust, running status or integration. The Python process may differ from the physical CPU. Use the separate native check for Rosetta.</p>
@@ -163,7 +181,7 @@ def macos_setup(platform: str) -> str:
       <p id="macos-matches" role="status"></p>
       ''' + groups + '''
       <h4>macOS permissions and prerequisites</h4>
-      <p>Keep Gatekeeper, System Integrity Protection, Privacy &amp; Security and existing firewall protections enabled. No Full Disk Access, BPF helper, launch daemon, Rosetta installation or OS security exception is needed for this evaluation. Scapy and nftables are not checked; the existing Linux integration remains gated. Python and SQLite versions report the running evaluation process, not every installed version.</p>
+      <p>Keep Gatekeeper, System Integrity Protection, Privacy &amp; Security and existing firewall protections enabled. No Full Disk Access, BPF helper, launch daemon, Rosetta installation or OS security exception is needed for this evaluation. Python and SQLite versions report the running evaluation process, not every installed version.</p>
       <p>Review OS updates and security settings in System Settings manually. This panel never checks or changes their state.</p>
       <p><a href="https://support.apple.com/en-us/108382" target="_blank" rel="noopener noreferrer">macOS Software Update ↗</a> ·
       <a href="https://support.apple.com/guide/mac-help/block-connections-to-your-mac-with-a-firewall-mh34041/mac" target="_blank" rel="noopener noreferrer">Apple firewall guidance ↗</a> ·
@@ -174,6 +192,22 @@ def macos_setup(platform: str) -> str:
 MACOS_CSS = r'''
 #workspace-setup .macos-evaluation { margin:12px 0 24px; padding:18px; border:1px solid var(--settings-line); border-radius:8px; background:var(--settings-surface); }
 #workspace-setup .macos-evaluation p { color:var(--settings-muted); line-height:1.5; font-size:.88rem; }
+#platform-receipt[hidden] { display:none; }
+#platform-receipt { margin:12px 0; min-width:0; }
+#platform-save { display:inline-block; padding:12px 16px; border-radius:8px; background:#80e5db; color:#052029; font-weight:700; }
+#platform-receipt summary { padding:12px 0; cursor:pointer; }
+#platform-json { width:100%; box-sizing:border-box; font:14px/1.5 monospace; }
+.macos-catalog select { max-width:100%; min-height:44px; }
+#macos-batch { margin:14px 0; padding:14px; border:1px solid var(--settings-line); border-radius:8px; }
+#macos-batch h4 { margin:0; }
+#macos-batch-options { border:0; padding:0; margin:0; min-width:0; }
+#macos-batch-options legend { padding:0; font-weight:600; }
+#macos-batch .macos-choices { display:flex; flex-wrap:wrap; gap:4px 16px; margin:6px 0; }
+#macos-batch [hidden] { display:none; }
+#macos-batch label:not([hidden]) { display:flex; gap:6px; align-items:center; min-height:44px; cursor:pointer; }
+#macos-batch input { width:18px; height:18px; min-height:18px; margin:0; }
+#macos-batch code:not([hidden]) { display:block; padding:10px 0; overflow-wrap:anywhere; white-space:normal; user-select:all; }
+#macos-group-copy { min-height:44px; margin-right:8px; }
 #workspace-setup .macos-filters { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin-top:18px; }
 #workspace-setup .macos-filters label { flex:1 1 200px; min-width:0; display:grid; gap:6px; font-size:.85rem; }
 #workspace-setup .macos-filters :is(input,select,button) { min-height:42px; min-width:0; max-width:100%; box-sizing:border-box; }
@@ -205,6 +239,7 @@ MACOS_JS = r'''
 (() => {
   const button = document.getElementById('macos-check');
   if (!button) return;
+''' + RECEIPT_JS + r'''
   const ids = ''' + _MAC_IDS + r''';
   const status = document.getElementById('macos-check-status');
   const recipes = ''' + json.dumps(BREW_COMMANDS) + r''';
@@ -241,11 +276,54 @@ MACOS_JS = r'''
     get('macos-reset').addEventListener('click',()=>{search.value='';task.value='';filter();search.focus();});
     filter();
   }
+  // A receipt can narrow this list. Only source-controlled recipe keys enter the command.
+  const formulae = Object.keys(recipes);
+  const copy = get('macos-group-copy'), preview = get('macos-batch-command');
+  const batchFeedback = get('macos-batch-feedback');
+  let eligible = [], revision = 0;
+  function selection() {
+    const selected = eligible.filter(id => get('macos-pick-'+id).checked);
+    return selected.length ? 'brew install --formula ' + selected.join(' ') : '';
+  }
+  function showSelection() {
+    revision++;
+    const command = selection();
+    preview.textContent = command;
+    preview.hidden = copy.disabled = !command;
+    batchFeedback.textContent = '';
+  }
+  for (const id of formulae) get('macos-pick-'+id).addEventListener('change', showSelection);
+  copy.addEventListener('click', async () => {
+    const command = selection(), current = revision;
+    if (button.disabled || !command || preview.textContent !== command) return;
+    try {
+      await navigator.clipboard.writeText(command);
+      if (current === revision) batchFeedback.textContent = 'Copied. Review and run in Terminal, then check again after five seconds.';
+    } catch (_) {
+      if (current === revision) batchFeedback.textContent = 'Select the command above and copy it manually.';
+    }
+  });
   function updateSteps(tools) {
     const seen = new Map(tools.map(t => [t.id,t.presence]));
+    const brew = seen.get('homebrew') === 'found';
+    eligible = formulae.filter(id => brew && seen.get(id) === 'not_seen');
+    for (const id of formulae) {
+      const pick = get('macos-pick-'+id);
+      pick.checked = false;
+      pick.disabled = get('macos-choice-'+id).hidden = !eligible.includes(id);
+    }
+    showSelection();
+    get('macos-batch').hidden = tools.length === 0;
+    get('macos-batch-options').hidden = !eligible.length;
+    get('macos-batch-note').textContent =
+      !tools.length ? '' :
+      formulae.every(id => seen.get(id) === 'found') ? 'All six tools found at standard locations. Use Prepare ClamAV & AIDE or Verify offline in the Finder app to check the private setup.' :
+      !brew ? 'Homebrew could not be verified. Use the individual guides below.' :
+      !eligible.length ? 'Check unknown locations manually before installing anything.' :
+      'Only tools marked “Not seen” appear here. Check for custom installations first. Homebrew may download or update dependencies.';
     for (const id of guided) {
       const state = seen.get(id);
-      const offer = state === 'not_seen' && seen.get('homebrew') === 'found' && !!recipes[id];
+      const offer = eligible.includes(id);
       get('macos-next-'+id).textContent =
         state === 'found' ? 'Location found. Review configuration before reinstalling.' :
         state === 'unknown' ? 'Location unreadable. Check manually before installing.' :
@@ -275,6 +353,7 @@ MACOS_JS = r'''
   const version = v => typeof v === 'string' && (v === 'unknown' || /^[0-9]{1,3}(?:\.[0-9]{1,4}){1,3}$/.test(v));
   const labels = {found:'Location found',not_seen:'Not seen',unknown:'Unknown'};
   function clear() {
+    showReceipt(null);
     updateSteps([]);
     for (const id of ids) document.getElementById('macos-presence-'+id).textContent='Not checked';
     for (const id of ['macos-version','macos-arch','macos-runtime']) document.getElementById(id).textContent='Not checked';
@@ -303,6 +382,7 @@ MACOS_JS = r'''
       document.getElementById('macos-runtime').textContent=r.python_version+' / '+r.sqlite_version;
       for (const t of r.tools) document.getElementById('macos-presence-'+t.id).textContent=labels[t.presence];
       updateSteps(r.tools);
+      showReceipt(r);
       const total=key=>r.tools.filter(t=>t.presence===key).length;
       status.textContent=`Fixed locations · ${total('found')} found · ${total('not_seen')} not seen · ${total('unknown')} unknown. Installation and integration are unverified.`;
     } catch (_) {clear();status.textContent='No current result. Check unavailable or timed out.';}

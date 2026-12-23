@@ -139,6 +139,22 @@ settings you are testing; for root's, `sudo megalodon alerts test` while that us
   (`max_per_minute`, with a burst of the same size). A delivery gets three
   attempts, 0, 2 and 8 seconds apart, each with a 5-second timeout. Findings
   beyond the limits are counted, not queued forever.
+* **Webhook acceptance uses the status.** A 2xx HTTP response counts as
+  accepted, and the response is closed without waiting for its unused body.
+  A delayed body cannot turn that acceptance into a timeout and unnecessary
+  retries. Error statuses and redirects still count as failures.
+* **A scheduled check knows whether you were told.** `megalodon <name> check --alert`
+  waits up to 30 seconds for its alert. If no destination accepted it, the check
+  says so, exits 2 and leaves its findings new, so the next run sends them again:
+  a receiver that was down hears of them once it is back. One destination
+  accepting is enough. The one that missed the alert is named in the journal and
+  is not sent it again.
+* **Commands that keep running send again.** `megalodon run`, the HUD's capture
+  and the always-running watches hold a finding a destination did not accept, in
+  memory, and send it again: after a minute, then at growing intervals of up to
+  five, and at once when that destination accepts another. Each destination
+  holds at most 256, for a day. Half the rate limit stays free for new findings.
+  Those given up are counted in `suppressed_before`.
 * **Short runs still deliver.** When `megalodon run` exits, it waits up to
   10 seconds for queued alerts.
 * **HTTPS only.** Webhooks must use `https://`. Plain `http://` is accepted only
@@ -155,11 +171,23 @@ settings you are testing; for root's, `sudo megalodon alerts test` while that us
   `megalodon run` and the HUD capture refuse to start rather than run without
   the alerts you expect.
 
+## Requests from an assistant
+
+A [guardian request](guardian.md#hear-about-a-request) that waits for your
+answer uses the same destinations, through its own scheduled job. It is not a
+finding, so `min_severity` does not apply. The notice gives the number of
+requests and the time they expire, never what they target. A destination that
+did not accept it is tried again every minute. Syslog over UDP cannot report a
+failure, so a lost message there is not repeated.
+
 ## Limits
 
 * Delivery is best effort and in memory. Queued alerts are lost if the process
   is killed, and there is no delivery receipt or acknowledgement. The local
   store remains the record. Review findings in the HUD.
+* A finding held to be sent again is lost if the command stops or restarts
+  first. When it ends normally, its journal says how many. A clock step or lost clock synchronization
+  is sent by one check only, as each clock check measures from the one before.
 * This notifier is separate from the draft
   [alert lifecycle contract](alert-lifecycle-contract.md). It has no
   acknowledgement, assignment or durable outbox, and it changes nothing that

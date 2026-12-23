@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from copy import deepcopy
+from datetime import datetime
 import hashlib
 from importlib.resources import files
 import json
@@ -19,7 +20,11 @@ import zlib
 
 from .evidence_storage import utc
 from .local_install import _owned_directory, _regular_owned_file, _atomic_write
-from .knowledge_sources import SOURCES, ATLAS, OWASP, OWASP_FILES, fetch, parse, digest, LICENSE_URLS, license_identity
+from .knowledge_sources import (
+    ATLAS, KEV_CVE_ID, LICENSE_URLS, MAX_ENTRIES, OWASP, OWASP_FILES, SOURCES,
+    digest, fetch, license_identity, parse,
+)
+from .news import NewsDesk
 from .reporting import latest_slot, local_zone
 
 CAP = 512 * 1024**2
@@ -35,6 +40,9 @@ class KnowledgeLibrary:
         self.clock, self.downloader = clock, downloader
         self.lock = RLock()
         self.stop = Event()
+        self.news = NewsDesk(self)
+        from .cve_records import Desk
+        self.cve = Desk(folder=self.root.parent/'cve', fetch=downloader, stop=self.stop)
         self.thread = self.worker = self.slot_claim = None
         self.token = secrets.token_hex(16)
         self.busy = self.fallback = False
@@ -242,6 +250,89 @@ class KnowledgeLibrary:
             if include_token: result['token'] = self.token
             return result
 
+    def kev_index(self):
+        """Project one complete local KEV source for browser-side comparison."""
+        def read(db):
+            source = db.execute("SELECT data FROM sources WHERE id='kev'").fetchone()
+            rows = db.execute("SELECT identifier, edition FROM documents WHERE source='kev' LIMIT ?",
+                              (MAX_ENTRIES + 1,)).fetchall()
+            return source, rows
+
+        with self.lock:
+            value = self._read_active(read)
+            # Validate outside _read_active. A bad projection must never silently
+            # substitute starter matches for an otherwise readable generation.
+            if value is None:
+                generation = self.seed_generation
+                metadata = self.seed['sources'].get('kev')
+                rows = [(r['identifier'], r['edition']) for r in self.seed['entries'] if r['source'] == 'kev']
+            else:
+                generation = self.state['active']
+                source, rows = value
+                metadata = json.loads(source[0]) if source and isinstance(source[0], str) else None
+
+            return checked_kev_index(generation, metadata, rows)
+
+    def epss_scores(self, ids):
+        """EPSS scores for up to 50 CVE IDs from the operator's kept edition (`megalodon epss import/update`)."""
+        from . import epss
+        result = epss.lookup(ids)
+        # sha256 is the kept edition's content identity, so a caller asking in batches can tell one edition from
+        # another import with the same date and model.
+        keys = ('model_version', 'score_date', 'rows', 'attribution', 'sha256')
+        return dict(edition={k: result['edition'].get(k) for k in keys},
+                    scores=result['scores'], gaps=result['gaps'], note=result['note'])
+
+    def cve_records(self, ids):
+        """Kept CVE record summaries for up to 50 IDs (`megalodon cve lookup`); a read never downloads."""
+        return self.cve.read(ids)
+
+    def relations(self, key):
+        """Read-only connections around one rule or library entry (megalodon/knowledge_relations.py)."""
+        from .knowledge_relations import RelationKeyError, build
+        columns = ('id', 'source', 'identifier', 'title', 'url')
+
+        def from_db(db):
+            def one(sql, args):
+                row = db.execute(sql, args).fetchone()
+                return dict(zip(columns, row, strict=True)) if row else None
+            return build(
+                key,
+                lookup=lambda i: one('SELECT id,source,identifier,title,url FROM documents WHERE id=?', (i,)),
+                find=lambda s, c: one('SELECT id,source,identifier,title,url FROM documents WHERE source=? '
+                                      'AND identifier=? ORDER BY id LIMIT 1', (s, c)),
+                neighbours=lambda i: [(r, t, True) for r, t in db.execute(
+                    'SELECT relation,target FROM relationships WHERE origin=? ORDER BY relation,target LIMIT 64', (i,))]
+                + [(r, o, False) for r, o in db.execute(
+                    'SELECT relation,origin FROM relationships WHERE target=? ORDER BY relation,origin LIMIT 64', (i,))])
+
+        try:
+            return self._relations(key, build, from_db)
+        except RelationKeyError as error:
+            # A refused or unknown key is the caller's mistake, never a sign the library is damaged.
+            raise ValueError(str(error)) from None
+
+    def _relations(self, key, build, from_db):
+        with self.lock:
+            value = self._read_active(from_db)
+            generation = self.state['active']
+            if value is None:
+                rows = {r['id']: r for r in self.seed['entries']}
+                pairs = {}
+                for r in self.seed['entries']:
+                    for relation, target in r.get('links', []):
+                        qualified = f"{r['source']}@{r['edition']}:{target}"
+                        if qualified in rows:
+                            pairs.setdefault(r['id'], []).append((relation, qualified, True))
+                            pairs.setdefault(qualified, []).append((relation, r['id'], False))
+                value = build(
+                    key, lookup=lambda i: rows.get(i),
+                    find=lambda s, c: next((r for r in self.seed['entries']
+                                            if r['source'] == s and r['identifier'] == c), None),
+                    neighbours=lambda i: pairs.get(i, [])[:128])
+                generation = self.seed_generation
+        return dict(value, generation=generation)
+
     def usage(self):
         with self.lock:
             return dict(used_bytes=self._used(),cap_bytes=CAP,separate_from_evidence=True,
@@ -254,15 +345,24 @@ class KnowledgeLibrary:
         if not words: return []
         with self.lock:
             # The full-text index covers titles and excerpts, not identifiers.
-            # A bare technique ID must resolve within the serving generation.
+            # A bare ID must resolve in its own source and serving generation.
             code = query.strip().upper()
-            if re.fullmatch(r'T[0-9]{4}(?:\.[0-9]{3})?', code):
+            source = None
+            if KEV_CVE_ID.fullmatch(code):
+                source = 'kev'
+            elif re.fullmatch(r'T[0-9]{4}(?:\.[0-9]{3})?', code):
+                source = 'attack'
+            if source:
+                # Detect conflicting KEV editions even when the caller asks for one.
+                cap = 2 if source == 'kev' else limit
                 rows = self._read_active(lambda db: [dict(r) for r in db.execute(
-                    "SELECT * FROM documents WHERE source='attack' AND identifier=? LIMIT ?",
-                    (code, limit))])
+                    'SELECT * FROM documents WHERE source=? AND identifier=? LIMIT ?',
+                    (source, code, cap))])
                 if rows is None:
                     rows = [r for r in self.seed['entries']
-                            if r['source'] == 'attack' and r['identifier'] == code][:limit]
+                            if r['source'] == source and r['identifier'] == code][:cap]
+                if source == 'kev' and len(rows) > 1:
+                    return []
             else:
                 expression = ' OR '.join('"'+w.replace('"','""')+'"' for w in words)
                 rows=self._read_active(lambda db:[dict(r) for r in db.execute(
@@ -284,8 +384,18 @@ class KnowledgeLibrary:
             return self.search(CONTEXT[pattern][2],3)
 
     def action(self, body):
+        if type(body) is dict and body.get('action') in ('news-check', 'news-schedule', 'news-match', 'news-seen'):
+            return self.news.action(body)
         if body == {'action':'update'}:
             return self.update()
+        if type(body) is dict and set(body) == {'action', 'ids'} and body['action'] == 'cve-fetch':
+            ids = body['ids']
+            if (type(ids) is not list or not 1 <= len(ids) <= 50 or len(set(ids)) != len(ids)
+                    or not all(type(i) is str and KEV_CVE_ID.fullmatch(i) for i in ids)):
+                raise ValueError('Invalid CVE fetch')
+            from . import execution_boundary
+            execution_boundary.require_effects_allowed()
+            return self.cve.start(ids)
         with self.lock:
             if self.busy: raise ValueError('A reference update is already running')
             if body == {'action':'rollback'} and self.state['previous']:
@@ -403,6 +513,8 @@ class KnowledgeLibrary:
         self.stop.clear()
         def run():
             while not self.stop.wait(30):
+                try:self.news.tick()
+                except (OSError,ValueError):pass
                 try:self.tick()
                 except (OSError,ValueError,sqlite3.Error):pass
         self.thread=Thread(target=run,name='megalodon-knowledge-schedule',daemon=True)
@@ -410,5 +522,57 @@ class KnowledgeLibrary:
 
     def close(self):
         self.stop.set()
-        for thread in (self.thread,self.worker):
+        for thread in (self.thread,self.worker,self.news.worker):
             if thread:thread.join(timeout=20)
+        self.cve.close()
+
+
+def kept_kev(home=None):
+    """The kept library's KEV catalogue, or None when no library is kept: a read that creates, repairs and removes
+    nothing, for a check that runs beside the HUD."""
+    root = (Path.home() if home is None else Path(home))/'.local/share/megalodon/knowledge'
+    if not (root/'manifest.json').exists():
+        return None
+    state = json.loads(_regular_owned_file(root/'manifest.json', maximum=32768))
+    if not isinstance(state, dict) or state.get('schema') != SCHEMA or not state.get('active'):
+        raise ValueError('Knowledge manifest needs review')
+    library = KnowledgeLibrary.__new__(KnowledgeLibrary)
+    library.root, library.state, library.verified = root, state, {}
+    try:
+        with library._db() as db:
+            source = db.execute("SELECT data FROM sources WHERE id='kev'").fetchone()
+            rows = db.execute("SELECT identifier, edition FROM documents WHERE source='kev' LIMIT ?",
+                              (MAX_ENTRIES + 1,)).fetchall()
+    except sqlite3.Error:
+        raise ValueError('The kept reference library cannot be read') from None
+    return checked_kev_index(state['active'], json.loads(source[0]) if source else None, rows)
+
+
+def checked_kev_index(generation, metadata, rows):
+    """Validate a complete single-edition KEV projection, including offline subsets."""
+    if (not isinstance(metadata, dict) or type(metadata.get('entries')) is not int
+            or not 1 <= len(rows) == metadata['entries'] <= MAX_ENTRIES):
+        raise ValueError('Incomplete KEV source')
+    edition = metadata.get('edition')
+    coverage = metadata.get('coverage')
+    retrieved = metadata.get('retrieved_at')
+    if not isinstance(edition, str) or not re.fullmatch(r'[A-Za-z0-9._-]{1,100}', edition):
+        raise ValueError('Invalid KEV edition')
+    if coverage != 'Supported published records':
+        subset = re.fullmatch(
+            r'Offline starter subset: ([0-9]{1,5}) of ([0-9]{1,5}) supported published records',
+            coverage if isinstance(coverage, str) else '')
+        if not subset or not len(rows) == int(subset[1]) <= int(subset[2]) <= MAX_ENTRIES:
+            raise ValueError('Invalid KEV coverage')
+    if not isinstance(retrieved, str) or not re.fullmatch(
+            r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|\+00:00)', retrieved):
+        raise ValueError('Invalid KEV retrieval time')
+    datetime.fromisoformat(retrieved)  # Check calendar dates as well as the UTC spelling.
+    identifiers = set()
+    for code, row_edition in rows:
+        if (row_edition != edition or not isinstance(code, str)
+                or not KEV_CVE_ID.fullmatch(code) or code in identifiers):
+            raise ValueError('Invalid or ambiguous KEV identity')
+        identifiers.add(code)
+    return dict(generation=generation, edition=edition, coverage=coverage,
+                retrieved_at=retrieved, identifiers=sorted(identifiers))

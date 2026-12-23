@@ -13,9 +13,9 @@
     {
       "direct_packages": [
         {
-          "declared_sha256": "sha256:f7aaf1ebbb79178a02ba248bb524f2176b256017e17e8e4bd4289c7b38cc2bad",
+          "declared_sha256": "sha256:ecd351a4be9d35a9eaaba244a7687143c9c7d4aea6ac964e7e7ddab20cbcf4e7",
           "name": "build",
-          "version": "1.6.0"
+          "version": "1.6.1"
         },
         {
           "declared_sha256": "sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
@@ -39,7 +39,7 @@
       "platform": "linux-x86_64",
       "python": "3.12",
       "role": "wheel-smoke build tools",
-      "source_sha256": "420d08b90ecc841944c9255c9d9456a6a5be544e5197f839c494014933ddad7c"
+      "source_sha256": "b9fa03887545f86187700afb0cf59bf29ee1328a1475c134231b7e2b0f0c2ab8"
     },
     {
       "direct_packages": [
@@ -49,9 +49,9 @@
           "version": "3.3.0"
         },
         {
-          "declared_sha256": "sha256:93bfb2459195406a518e2f487a9bbf01df240175f31e06f5a252ac6734c7bbf0",
+          "declared_sha256": "sha256:16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426",
           "name": "pyyaml",
-          "version": "6.0.4"
+          "version": "6.0.5"
         }
       ],
       "id": "installer-linux-cp312",
@@ -62,7 +62,7 @@
       "platform": "linux-glibc-x86_64",
       "python": "3.12",
       "role": "native installer rehearsal with geography and knowledge readers",
-      "source_sha256": "de4d2e7f1bd5fff0f8a4d62dbd57933a9cc97d1f55af2adca37ae2f77b0e86c1"
+      "source_sha256": "1e2dd8607f001b4ae34887c5b337d1c77c3dc543cf177b6adf116adc43e48871"
     },
     {
       "direct_packages": [
@@ -107,9 +107,9 @@
           "version": "9.2.0"
         },
         {
-          "declared_sha256": "sha256:622aa875fa6533f25fedcffe23079357d65a690d462200afed5d8e9d0e01ebee",
+          "declared_sha256": "sha256:de71486f7196b2a0300b1df9688baefd98f4795ef18d9b67d0b284a62bec6fae",
           "name": "pyyaml",
-          "version": "6.0.4"
+          "version": "6.0.5"
         },
         {
           "declared_sha256": "sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231",
@@ -138,7 +138,7 @@
       "platform": "linux-glibc-x86_64",
       "python": "3.11",
       "role": "required test job",
-      "source_sha256": "5be40a0fc39f63549f843d8eba5350e7ce34466a7bb0ca0dacb33ce2c1e9f8dc"
+      "source_sha256": "89781146f121884a8ec13704616b4fa34d2fa6e087a3b5801084865fbea3239b"
     },
     {
       "direct_packages": [
@@ -183,9 +183,9 @@
           "version": "9.2.0"
         },
         {
-          "declared_sha256": "sha256:93bfb2459195406a518e2f487a9bbf01df240175f31e06f5a252ac6734c7bbf0",
+          "declared_sha256": "sha256:16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426",
           "name": "pyyaml",
-          "version": "6.0.4"
+          "version": "6.0.5"
         },
         {
           "declared_sha256": "sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231",
@@ -209,7 +209,7 @@
       "platform": "linux-glibc-x86_64",
       "python": "3.12",
       "role": "wheel-smoke tests",
-      "source_sha256": "64c40b4ecdcf867d4b73a26b1ced4b1859d4e35ad76c710750580c8d064e90cf"
+      "source_sha256": "2764568b27f66780a4a9abeaa5e6af322dff969fcccf60ebca578ed5dbc7560c"
     },
     {
       "direct_packages": [
@@ -254,9 +254,9 @@
           "version": "9.2.0"
         },
         {
-          "declared_sha256": "sha256:c604dc2613c417130479cdd6e55c2faa691b6365aa82b3dafddfcecc2eaf1ac7",
+          "declared_sha256": "sha256:33a42822785818bfb7622680a044ac602ff6552c4fd42b126d6ffeee0829e041",
           "name": "pyyaml",
-          "version": "6.0.4"
+          "version": "6.0.5"
         },
         {
           "declared_sha256": "sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231",
@@ -285,7 +285,7 @@
       "platform": "linux-glibc-x86_64",
       "python": "3.14",
       "role": "core Python compatibility job",
-      "source_sha256": "01ca00a54e0f34f6d137731f25a2797172da5df94f109277fcd54404dd75af41"
+      "source_sha256": "e33b57b97882390f6ad71b1d47d891dbf7a4ab1de79ae0d3ec6094ffb913c8b9"
     },
     {
       "direct_packages": [
@@ -295,9 +295,9 @@
           "version": "3.5.6"
         },
         {
-          "declared_sha256": "sha256:e1615b0858acfc20ca2b81bfdb74a0792a5e614889f296300d222446a55a77bf",
+          "declared_sha256": "sha256:1c761e39d5b665e38d99abf939781ea41d4d23a18c161683816c353d9726a143",
           "name": "playwright",
-          "version": "1.65.3"
+          "version": "1.66.0"
         }
       ],
       "id": "browser-linux-cp311",
@@ -308,7 +308,7 @@
       "platform": "linux-glibc-x86_64",
       "python": "3.11",
       "role": "browser acceptance additions",
-      "source_sha256": "de0bb9f616acf938f6bb248f2839dd0de82eb0c9ce559dde9da6d65165700eee"
+      "source_sha256": "08604b9cdac7fdd04ba649ef7d731821ea43ee5628ad38e21e6b1c90f8060951"
     }
   ],
   "project": {

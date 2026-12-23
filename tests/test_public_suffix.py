@@ -104,7 +104,8 @@ def query(name, second):
 
 
 def test_many_private_tenants_do_not_become_one_churn_campaign():
-    detector = ThreatDetector(ThreatDetectionSettings(dns_names=True, dns_churn_distinct_subdomains=4))
+    detector = ThreatDetector(ThreatDetectionSettings(dns_names=True, dns_churn_distinct_subdomains=4,
+                                                        dns_churn_min_new_chars=0))
     findings = [finding for i in range(8) for finding in detector.analyze(query(f'n{i}.tenant-{i}.github.io', i))]
     assert not any(f.rule_id == 'DNS_TUNNEL_CHURN' for f in findings)
     findings = [finding for i in range(4) for finding in detector.analyze(query(f'n{i}.one-tenant.github.io', 10 + i))]

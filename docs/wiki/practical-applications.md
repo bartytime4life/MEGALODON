@@ -1,5 +1,7 @@
 # Practical Applications
 
+**Check an installed copy** · [Run the desktop checks](https://github.com/bartytime4life/MEGALODON/blob/main/docs/workstation-validation.md) and [read the assessment matrix](https://github.com/bartytime4life/MEGALODON/blob/main/docs/workstation-assessment.md). An empty history can be readable. Record that separately from a successful replay with synthetic rows.
+
 **Practice a review** · Use the [matched fictional cases](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#offline-guide-pilot-for-issue-1419) to compare decisions with and without guidance. Keep incorrect answers, timeouts and unsupported conclusions visible even when a review feels faster.
 
 **Practice a release decision** · In the [supplier withdrawal exercise](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#discussion-exercise), decide which evidence survives a support change. A missing platform receipt remains unknown. This is a discussion exercise only.
@@ -10,7 +12,7 @@ The December 4 source adds direct access to the [saved packet inspector](https:/
 and bounded [conversation context](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md) when a
 finding has a qualified record.
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [Findings walkthrough](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection) · [December 16 evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-16-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 MEGALODON is useful when a person needs to understand a local observation and
 retain the evidence behind a decision. These walkthroughs use implemented

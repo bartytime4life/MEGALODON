@@ -321,7 +321,13 @@ Every action is designed to be reversible.
 Guards apply whatever the playbooks say:
 
 * **Addresses.** Only public addresses are blocked. Attackers on the local
-  network need switch-level controls. This machine's gateways, DNS servers
+  network need switch-level controls. Your own networks numbered outside
+  private space, listed as `[threat_detection] internal_networks` in
+  `~/.config/megalodon/settings.toml`, count as local too ([your own
+  networks](threat-detection.md#your-own-networks-outside-private-space)).
+  Both the engine and `megalodon enforce` read that list on every pass; when
+  the file is there but cannot be read or validated, every block is refused
+  until it can. This machine's gateways, DNS servers
   and own addresses, and anything in `never_touch_addresses`, are refused.
   The DNS servers are every `nameserver` in `/etc/resolv.conf` that glibc
   reads, as it reads them: a line it skips, such as a host name, does not hide
@@ -392,20 +398,27 @@ Guards apply whatever the playbooks say:
 | sudo-misuse | `SUDO_FAILURES`: wrong sudo passwords again and again by one user; HIGH `SUDO_DENIED`: sudo tried by an account not in sudoers | Notify only. There is no address to block, the account is a real person's, and it may be you |
 | privilege-granted | HIGH `PRIVILEGE_GRANT`: an account added to `sudo`, `wheel`, `admin`, `root`, `adm`, `docker`, `lxd`, `libvirt`, `disk` or `shadow` | Notify only: it may be you or an installer |
 | attacker-at-the-door | HIGH `BRUTE_FORCE`, `DECOY_TOUCH`, `SYN_FLOOD`, `AUTH_FAILURE_BURST`, `PASSWORD_SPRAY` | Block the source for 30 minutes, notify. `PORT_SCAN`, `SLOW_SCAN` and `HOST_SWEEP` are listed too, but are always MEDIUM, so they are alerted, not acted on. So is `WEB_PATH_SCAN`: recorded in its incident and counted toward campaigns, not acted on |
-| command-and-control-or-exfiltration | HIGH `DATA_EXFILTRATION`, `IOC_MATCH`, `DNS_TUNNELING`, `DNS_TUNNEL_CHURN` | Only when corroborated: collect evidence, block for 60 minutes, notify. `BEACONING` and `DGA_DOMAIN` are listed too, but are always MEDIUM, so they are alerted, not acted on |
+| command-and-control-or-exfiltration | HIGH `DATA_EXFILTRATION`, `IOC_MATCH`, `DNS_TUNNELING`, `DNS_TUNNEL_CHURN`, `OAST_CALLBACK` | Only when corroborated: collect evidence, block for 60 minutes, notify. `BEACONING` and `DGA_DOMAIN` are listed too, but are always MEDIUM, so they are alerted, not acted on |
 | new-backdoor-account | CRITICAL account changes in the persistence watch | Collect evidence, lock the account, notify |
 | new-persistence-entry | `PERSISTENCE_ADDED`: a service, timer, cron or at job, startup file, SSH key file, preload, sudoers, PAM, init or module file the baseline did not have | Collect evidence, disable the entry, notify |
 | trojaned-program-or-wiped-log | HIGH and CRITICAL program integrity (including an unpackaged program in a system folder, or a writable one), log and journal integrity, and canary findings | Collect evidence, notify |
+| infected-file | `CLAMAV_SIGNATURE`: [malware check](malware-check.md) with `--respond` confirmed that ClamAV recognizes the file | Quarantine the file, notify |
+| yara-rule-match | `YARA_RULE_MATCH`: one of your own YARA rules matched | Notify only: a rule can describe harmless files too |
 
 Findings no playbook matches, such as `DNS_BYPASS`, are not decided. Nor is `ACCOUNT_CREATED`, a new local account in the
 auth log: installing a package creates system accounts.
 
-## Where the local AI fits
+## Where an AI assistant fits
 
 The engine does not use the local model. Its inputs are shaped by
 attackers: domain names, file names, log lines and server names. A model
-reading them can be steered. When AI triage is added, it may only hold a
-decision or escalate it to you, never start an action.
+reading them can be steered.
+
+An outside assistant can ask for a response through
+[guardian requests](guardian.md). It sees fixed fields and numbered targets,
+never those values, and each request waits for your approval. Its playbook,
+`guardian-request`, is not in the default policy, and no finding ever matches
+it.
 
 ## Limits
 

@@ -19,7 +19,7 @@ from .capture import _jsonl_event
 from .config import BlockingSettings
 from .offline.dissection import popen_runner, restricted_protocols
 from .offline.tshark import (LAN_FIELDS, TLS_FIELDS, fields as tshark_fields, lan_subset, parse_fields,
-                              probe_fields)
+                              probe_fields, row_limit)
 from .storage import Store, StorageCapacityError
 from .buffered_recording import BufferedRecording
 from .validation import ValidationError
@@ -210,6 +210,10 @@ class ManagedCapture:
             processes.append(decoder)
             cap.stdout.close()
             buffer = bytearray()
+            # With names on, a DNS response row lists every address it carries; one
+            # longer than the bound is dropped and counted, never allowed to stop
+            # the session. Without names an over-long row is still a failure.
+            limit, discarding = row_limit(dns_names), False
             deadline = time.monotonic() + MAX_SECONDS + 5
             with selectors.DefaultSelector() as selector:
                 os.set_blocking(decoder.stdout.fileno(), False)
@@ -244,6 +248,11 @@ class ManagedCapture:
                                 raise ValueError('packet bound')
                             with self._lock:
                                 self._state['received'] += 1
+                            if discarding:
+                                discarding = False
+                                with self._lock:
+                                    self._state['skipped'] += 1
+                                continue
                             try:
                                 event = parse_fields(row.decode('ascii'), dns_names=dns_names, tls=tls, lan=lan)
                                 if event is not None:
@@ -270,11 +279,14 @@ class ManagedCapture:
                                 self.connections.observe(event)
                             with self._lock:
                                 self._state['message'] = 'Observed metadata feeds the live view; ordinary records save in batches within two seconds. Findings save promptly. Drop counts arrive when the session ends.'
-                        if len(buffer) > 1024:
-                            raise ValueError('metadata row bound')
+                        if len(buffer) > limit:
+                            if not dns_names:
+                                raise ValueError('metadata row bound')
+                            discarding = True
+                            buffer.clear()
             if self._stop.is_set():
                 reason = 'interrupted'
-            elif buffer:
+            elif buffer or discarding:
                 raise ValueError('incomplete capture metadata')
             else:
                 decoder_result = decoder.wait(timeout=3)

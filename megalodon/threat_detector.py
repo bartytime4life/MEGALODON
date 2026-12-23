@@ -21,6 +21,10 @@ module adds five review signals a defender expects from a network sensor:
     One source trying many distinct ports on one host over a long window, paced
     below what the core ``PORT_SCAN`` rule's few seconds can see. A burst that
     rule already reports is not reported a second time.
+``OAST_CALLBACK``
+    A lookup of a name under a public out-of-band testing service. Scanners
+    and attack payloads make a target look up a unique name there to prove
+    that a blind injection, SSRF or prompt injection ran.
 
 Every rule is a heuristic finding for human review, never a malware verdict.
 State is bounded by each rule's own threshold plus one global LRU key cap, and
@@ -37,11 +41,13 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import ipaddress
+from itertools import islice
+import math
 from typing import Any, ClassVar
 
-from . import domain_signals, public_resolvers, public_suffix
+from . import domain_signals, lookalike, public_resolvers, public_suffix
 from .models import DetectionResult, PacketEvent
-from .rule_catalog import BY_ID, THREAT_RULE_IDS
+from .rule_catalog import BY_ID, RULED_OUT_BY, THREAT_RULE_IDS
 
 
 _US = 1_000_000
@@ -60,6 +66,10 @@ AUTH_SERVICES: dict[int, str] = {
 }
 # Service-discovery chatter that legitimately reaches many hosts.
 _SWEEP_EXEMPT_UDP_PORTS = frozenset({53, 67, 68, 123, 137, 138, 546, 547, 1900, 5353, 5355})
+# Public out-of-band interaction (OAST) servers: ProjectDiscovery's default public Interactsh servers, which nuclei
+# and other scanners use unless pointed at a private one. Fixed in code like AUTH_SERVICES. A lookup under one of
+# them means a payload made this host resolve a callback name. A private callback server is not seen.
+OAST_SUFFIXES = ("oast.pro", "oast.live", "oast.site", "oast.online", "oast.fun", "oast.me")
 # Explicit internal address space. Python's is_private also covers the RFC
 # 5737/3849 documentation ranges, which real LANs never use.
 _INTERNAL_NETWORKS = tuple(ipaddress.ip_network(cidr) for cidr in (
@@ -68,10 +78,22 @@ _INTERNAL_NETWORKS = tuple(ipaddress.ip_network(cidr) for cidr in (
 ))
 _LIMITED_BROADCAST = ipaddress.ip_address("255.255.255.255")
 MAX_DECOY_PORTS = 64
+# First contacts one prober's walk remembers; the oldest are forgotten first.
+MAX_WALK_CONTACTS = 256
+# Subdomains of one domain one host is remembered to have queried, for DNS_TUNNEL_VOLUME.
+MAX_CARRIED_NAMES = 512
 MAX_DECOY_ADDRESSES = 256
+MAX_LATERAL_PORTS = 64
+# LATERAL_NEW_EDGE severity from Good-Turing: a source's chance that its next admin-port start goes to a peer it
+# never used is about N1 / n (pairs started exactly once over all its starts). A source that already made this many
+# admin starts and keeps that chance below LATERAL_SURPRISE_MASS rarely reaches a new peer, so a new one stays at the
+# rule's MEDIUM even though the source is an admin host; otherwise an admin host's new peer is LOW.
+LATERAL_MIN_STARTS = 30
+LATERAL_SURPRISE_MASS = 0.05
 MAX_DHCP_SERVERS = 16
 MAX_IPV6_ROUTERS = 16
 MAX_DNS_RESOLVERS = 16
+MAX_INTERNAL_NETWORKS = 64
 # Plain DNS, DNS over TLS/QUIC, and DNS over HTTPS to a known public resolver.
 _DNS_BYPASS_PORTS = frozenset({53, 853, 443})
 # The replies a client acts on: DHCP OFFER and ACK, DHCPv6 ADVERTISE and REPLY.
@@ -96,20 +118,46 @@ def _canonical(address: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
     return parsed
 
 
-def is_internal(address: str) -> bool:
-    """Private, link-local, unique-local or carrier-grade NAT unicast space."""
+def is_internal(address: str, extra: tuple = ()) -> bool:
+    """Private, link-local, unique-local or carrier-grade NAT unicast space, or one of the owner's `extra` networks
+    (threat_detection.internal_networks)."""
     parsed = _canonical(address)
     if parsed.is_multicast or parsed.is_unspecified or parsed.is_loopback:
         return False
     if parsed == _LIMITED_BROADCAST:
         return False
-    return any(parsed in network for network in _INTERNAL_NETWORKS
+    return any(parsed in network for network in (*_INTERNAL_NETWORKS, *extra)
                if network.version == parsed.version)
 
 
-def is_public(address: str) -> bool:
+def is_public(address: str, extra: tuple = ()) -> bool:
+    """Global unicast space, except the owner's own `extra` networks, which are internal however they are numbered."""
     parsed = _canonical(address)
+    if any(parsed in network for network in extra if network.version == parsed.version):
+        return False
     return parsed.is_global and not parsed.is_multicast
+
+
+def internal_networks(values) -> tuple:
+    """Parse threat_detection.internal_networks: the owner's own networks numbered outside private space."""
+    if (not isinstance(values, (tuple, list)) or len(values) > MAX_INTERNAL_NETWORKS
+            or not all(isinstance(v, str) for v in values)):
+        raise ValueError(f"threat_detection.internal_networks must be up to {MAX_INTERNAL_NETWORKS} networks")
+    networks = []
+    for value in values:
+        try:
+            network = ipaddress.ip_network(value, strict=True)
+        except ValueError:
+            raise ValueError("threat_detection.internal_networks contains an invalid network "
+                             "(write it as ADDRESS/PREFIX with no host bits, such as 172.40.0.0/24)") from None
+        if network.is_loopback or network.is_multicast or network.is_unspecified or network.prefixlen == 0:
+            raise ValueError("threat_detection.internal_networks must be unicast networks, not the whole space")
+        if network.prefixlen < (16 if network.version == 6 else 8):
+            raise ValueError("threat_detection.internal_networks must be no wider than /8 (IPv4) or /16 (IPv6)")
+        networks.append(network)
+    if len(set(networks)) != len(networks):
+        raise ValueError("threat_detection.internal_networks must be distinct")
+    return tuple(networks)
 
 
 def registrable_domain(name: str) -> str | None:
@@ -122,6 +170,36 @@ def _churn_exempt(name: str) -> bool:
     if name.endswith((".local", ".arpa", ".lan", ".internal")):
         return True
     return any(name == s or name.endswith("." + s) for s in domain_signals.GENERATED_SUFFIXES)
+
+
+def _new_chars(child: str, seen) -> int:
+    """Characters of `child` not shared, as a common prefix plus a common suffix, with its closest seen sibling."""
+    shared = 0
+    for other in seen:
+        limit = min(len(child), len(other))
+        prefix = 0
+        while prefix < limit and child[prefix] == other[prefix]:
+            prefix += 1
+        suffix = 0
+        while suffix < limit - prefix and child[-1 - suffix] == other[-1 - suffix]:
+            suffix += 1
+        shared = max(shared, prefix + suffix)
+    return len(child) - shared
+
+
+def oast_service(name: str) -> str | None:
+    """The public out-of-band testing service a name is a callback under, or None (the bare service is not)."""
+    for service in OAST_SUFFIXES:
+        if name.endswith("." + service):
+            return service
+    return None
+
+
+# Remote-administration services LATERAL_NEW_EDGE names; other listed ports read "remote administration".
+_LATERAL_SERVICES = {
+    22: "SSH", 135: "RPC endpoint mapper", 139: "NetBIOS session (SMB)", 445: "SMB", 3389: "RDP",
+    5900: "VNC", 5985: "WinRM", 5986: "WinRM over TLS",
+}
 
 
 def _connection_start(event: PacketEvent) -> bool:
@@ -148,11 +226,35 @@ def _densest(times: list[int], width: int) -> int:
     return most
 
 
+def _densest_ports(items: list[tuple[int, int]], width: int) -> int:
+    """The most distinct ports that any span of `width` holds, over ascending (time, port) pairs."""
+    most = first = 0
+    held: dict[int, int] = {}
+    for moment, port in items:
+        held[port] = held.get(port, 0) + 1
+        while moment - items[first][0] > width:
+            old = items[first][1]
+            held[old] -= 1
+            if not held[old]:
+                del held[old]
+            first += 1
+        most = max(most, len(held))
+    return most
+
+
 @dataclass(frozen=True)
 class ThreatDetectionSettings:
     enabled: bool = True
     brute_force_window_seconds: int = 60
     brute_force_attempts: int = 15
+    # SLOW_BRUTE_FORCE: Page's CUSUM form of Wald's sequential probability ratio test on connection starts to one
+    # host's authentication service, Poisson rate `normal` against `attack` per hour. Each start adds
+    # ln(attack/normal) nats, each second drains (attack - normal)/3600, and the sum is reported at `threshold`.
+    # At 6 against 60 an hour and 20 nats: one try a minute is reported after about 15, one every two minutes after
+    # about 40, and one every 2.5 minutes or slower never adds up.
+    slow_brute_force_normal_per_hour: int = 6
+    slow_brute_force_attack_per_hour: int = 60
+    slow_brute_force_threshold: int = 20
     host_sweep_window_seconds: int = 15
     host_sweep_distinct_hosts: int = 24
     # SLOW_SCAN: distinct ports one source tries on one host, counted over a
@@ -161,6 +263,26 @@ class ThreatDetectionSettings:
     slow_scan_distinct_ports: int = 40
     exfiltration_window_seconds: int = 300
     exfiltration_threshold_mib: int = 100
+    # SLOW_EXFILTRATION: a CUSUM (leaky bucket) of reported bytes from one internal
+    # host to one public address. Each second drains the allowance; what is sent
+    # above it accumulates until the excess reaches the threshold, however slowly.
+    slow_exfiltration_allowance_kib: int = 128
+    slow_exfiltration_threshold_mib: int = 512
+    # SEQUENTIAL_SCAN: a threshold random walk over first contacts. A refused or
+    # unanswered contact steps up, an answered one steps down (floored at zero);
+    # the walk reports at `scan_walk_threshold` net failed contacts.
+    scan_walk_threshold: int = 8
+    scan_walk_reply_seconds: int = 5
+    scan_walk_idle_seconds: int = 21600
+    # LATERAL_NEW_EDGE: after a learning period, the first connection start from
+    # one internal host to another on a remote-administration port (SSH, RPC,
+    # SMB, RDP, VNC, WinRM) that this detector has not seen before.
+    lateral_learning_hours: int = 24
+    # On start, the service relearns admin-port pairs (and the learning clock) from
+    # the audit store's last this-many days of events, so a restart does not
+    # forget them. 0 starts from an empty memory, as before Dec 17 2026.
+    lateral_history_days: int = 30
+    lateral_ports: tuple[int, ...] = (22, 135, 139, 445, 3389, 5900, 5985, 5986)
     beacon_min_intervals: int = 8
     beacon_min_interval_seconds: int = 5
     beacon_max_interval_seconds: int = 3600
@@ -178,6 +300,26 @@ class ThreatDetectionSettings:
     dns_names: bool = False
     dns_churn_window_seconds: int = 60
     dns_churn_distinct_subdomains: int = 30
+    # A subdomain counts toward churn only when at least this many of its characters
+    # are new: not shared as a prefix or suffix with a subdomain already counted.
+    # Tunnels put fresh encoded data in every name; a busy page asks for static1,
+    # static2 ... img35, which differ by a digit or two. 0 counts every subdomain.
+    dns_churn_min_new_chars: int = 8
+    # DNS_TUNNEL_VOLUME: a CUSUM of the information new subdomain names of one
+    # domain could carry (characters x Shannon bits per character), drained by
+    # an allowance per second, for tunnels paced below the churn window.
+    dns_volume_allowance_bits: int = 2
+    dns_volume_threshold_kib: int = 16
+    # DIRECT_IP_CONNECT (with dns_names): an internal host that uses visible DNS
+    # opens TCP to a public address no DNS answer seen here has named. Learning
+    # lasts this long after the first answer, for addresses looked up earlier;
+    # the host must have sent a DNS query within direct_ip_query_seconds.
+    direct_ip_learning_seconds: int = 3600
+    direct_ip_query_seconds: int = 3600
+    # LOOKALIKE_DOMAIN (with dns_names or tls_fingerprints): the domains worth imitating here (your own, your
+    # bank, your mail provider). A looked-up name that imitates one by homoglyphs, a one-letter typo, a hyphenated
+    # word, another suffix or by spelling it in front of another domain is reported. Empty: off.
+    lookalike_domains: tuple[str, ...] = ()
     # Opt-in: read TLS ClientHello JA3/JA4 fingerprints and server names (SNI)
     # from capture. Off by default: server names are a record of sites visited.
     tls_fingerprints: bool = False
@@ -207,9 +349,21 @@ class ThreatDetectionSettings:
     # fine and only public ones are flagged. Listed resolvers may forward
     # upstream without being flagged themselves.
     dns_resolvers: tuple[str, ...] = ()
+    # The owner's own networks that are numbered outside private space (10/8, 172.16/12, 192.168/16, 100.64/10,
+    # link-local, fc00::/7), such as a lab on 172.40.0.0/24 or a site on public addresses it owns. Hosts there
+    # count as internal and never as public: the beacon, upload, lateral-movement and direct-address rules
+    # otherwise skip them, or treat them as outside destinations.
+    internal_networks: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         self._validate_decoys()
+        ports = self.lateral_ports
+        if (not isinstance(ports, tuple) or len(ports) > MAX_LATERAL_PORTS
+                or any(isinstance(p, bool) or not isinstance(p, int) or not 1 <= p <= 65535 for p in ports)
+                or len(set(ports)) != len(ports)):
+            raise ValueError(
+                f"threat_detection.lateral_ports must be up to {MAX_LATERAL_PORTS} distinct ports 1-65535"
+            )
         servers = self.dhcp_servers
         if (not isinstance(servers, tuple) or len(servers) > MAX_DHCP_SERVERS
                 or not all(isinstance(s, str) for s in servers)):
@@ -245,6 +399,8 @@ class ThreatDetectionSettings:
         if len(set(canonical_resolvers)) != len(canonical_resolvers):
             raise ValueError("threat_detection.dns_resolvers must be distinct")
         object.__setattr__(self, "dns_resolvers", canonical_resolvers)
+        object.__setattr__(self, "internal_networks",
+                           tuple(str(n) for n in internal_networks(self.internal_networks)))
         if self.watchlist_severity not in {"LOW", "MEDIUM", "HIGH", "CRITICAL"}:
             raise ValueError(
                 "threat_detection.watchlist_severity must be LOW, MEDIUM, HIGH or CRITICAL"
@@ -252,12 +408,24 @@ class ThreatDetectionSettings:
         for name, minimum, maximum in (
             ("brute_force_window_seconds", 1, 3600),
             ("brute_force_attempts", 2, 4096),
+            ("slow_brute_force_normal_per_hour", 1, 3600),
+            ("slow_brute_force_attack_per_hour", 2, 36000),
+            ("slow_brute_force_threshold", 1, 1000),
             ("host_sweep_window_seconds", 1, 3600),
             ("host_sweep_distinct_hosts", 2, 4096),
             ("slow_scan_window_seconds", 60, 86400),
             ("slow_scan_distinct_ports", 2, 4096),
             ("exfiltration_window_seconds", 1, 3600),
             ("exfiltration_threshold_mib", 1, 65536),
+            ("slow_exfiltration_allowance_kib", 1, 1_048_576),
+            ("slow_exfiltration_threshold_mib", 1, 1_048_576),
+            ("scan_walk_threshold", 3, 256),
+            ("scan_walk_reply_seconds", 1, 60),
+            ("scan_walk_idle_seconds", 300, 604800),
+            ("lateral_learning_hours", 1, 720),
+            ("lateral_history_days", 0, 365),
+            ("direct_ip_learning_seconds", 60, 604800),
+            ("direct_ip_query_seconds", 60, 86400),
             ("beacon_min_intervals", 3, 256),
             ("beacon_min_interval_seconds", 1, 3600),
             ("beacon_max_interval_seconds", 1, 3600),
@@ -266,6 +434,9 @@ class ThreatDetectionSettings:
             ("max_tracked_keys", 16, 1_048_576),
             ("dns_churn_window_seconds", 1, 3600),
             ("dns_churn_distinct_subdomains", 2, 4096),
+            ("dns_churn_min_new_chars", 0, 253),
+            ("dns_volume_allowance_bits", 0, 1_048_576),
+            ("dns_volume_threshold_kib", 1, 65536),
             ("arp_rebind_seconds", 10, 86400),
             ("dhcp_window_seconds", 60, 86400),
             ("router_window_seconds", 60, 86400),
@@ -277,6 +448,9 @@ class ThreatDetectionSettings:
                 raise ValueError(
                     f"threat_detection.{name} must be between {minimum} and {maximum}"
                 )
+        if self.slow_brute_force_attack_per_hour <= self.slow_brute_force_normal_per_hour:
+            raise ValueError("threat_detection.slow_brute_force_attack_per_hour must exceed "
+                             "slow_brute_force_normal_per_hour")
         if self.beacon_min_interval_seconds > self.beacon_max_interval_seconds:
             raise ValueError(
                 "threat_detection.beacon_min_interval_seconds must not exceed "
@@ -284,6 +458,7 @@ class ThreatDetectionSettings:
             )
         if not isinstance(self.enabled, bool):
             raise ValueError("threat_detection.enabled must be a boolean")
+        object.__setattr__(self, "lookalike_domains", lookalike.protected_domains(self.lookalike_domains))
         if not isinstance(self.dns_names, bool):
             raise ValueError("threat_detection.dns_names must be a boolean")
         if not isinstance(self.tls_fingerprints, bool):
@@ -427,6 +602,7 @@ class ThreatDetector:
         self._fast_ports = fast_scan[1]
         self._decoy_ports = frozenset(self.settings.decoy_ports)
         self._decoy_addresses = frozenset(self.settings.decoy_addresses)
+        self._lateral_ports = frozenset(self.settings.lateral_ports)
         # rule-scoped state maps; every key is also tracked in one LRU.
         self.brute: dict[tuple[str, str, int], deque[int]] = {}
         self.sweep: dict[str, OrderedDict[str, int]] = {}
@@ -434,8 +610,32 @@ class ThreatDetector:
         self.slow: dict[tuple[str, str], OrderedDict[int, int]] = {}
         self.exfil: dict[tuple[str, str], deque[list[int]]] = {}
         self.exfil_totals: dict[tuple[str, str], int] = {}
+        # (source, destination) -> (excess bytes, last time, run start, bytes sent in the run).
+        self.trickle: dict[tuple[str, str], tuple[int, int, int, int]] = {}
+        # (source, host, auth port) -> (log-likelihood sum in nats, last start, run start, starts in the run).
+        self.guess: dict[tuple[str, str, int], tuple[float, int, int, int]] = {}
+        # Prober -> (target, port) -> (first contact time, outcome, prober's port); prober -> walk tally.
+        self.walk: dict[str, OrderedDict[tuple[str, int], tuple[int, str, int | None]]] = {}
+        self.walk_score: dict[str, tuple[int, int, int, int, int]] = {}
+        # Address -> when the capture last saw it send TCP: whether its replies are visible.
+        self.speakers: dict[str, int] = {}
+        # (source, destination, port) -> last connection start on a remote-administration port;
+        # source -> last such start it made; "since" -> when this detector began learning those edges.
+        self.edges: dict[tuple[str, str, int], int] = {}
+        self.admins: dict[str, int] = {}
+        # (source, destination, port) -> admin-port starts counted for the pair; absent for a pair relearned
+        # from history without a count (left out of the Good-Turing estimate).
+        self.edge_starts: dict[tuple[str, str, int], int] = {}
+        self.lateral_clock: dict[str, int] = {}
+        # Address -> when a DNS answer last named it; host -> its last DNS query; "since"/"last" -> answers seen.
+        self.answered: dict[str, int] = {}
+        self.queriers: dict[str, int] = {}
+        self.answer_clock: dict[str, int] = {}
         self.beacon: dict[tuple[str, str, int], deque[int]] = {}
         self.churn: dict[tuple[str, str], OrderedDict[str, int]] = {}
+        # (source, domain) -> subdomains seen lately; -> (bits above allowance, last time, run start, names).
+        self.carried: dict[tuple[str, str], OrderedDict[str, None]] = {}
+        self.carried_bits: dict[tuple[str, str], tuple[int, int, int, int]] = {}
         # IPv4 address -> (sender MAC, last seen); DHCP server -> last reply seen.
         self.arp: dict[str, tuple[str, int]] = {}
         self.dhcp: OrderedDict[str, int] = OrderedDict()
@@ -445,6 +645,7 @@ class ThreatDetector:
         self.routers: OrderedDict[str, int] = OrderedDict()
         self._ipv6_routers = frozenset(self.settings.ipv6_routers)
         self._dns_resolvers = frozenset(self.settings.dns_resolvers)
+        self._internal_networks = internal_networks(self.settings.internal_networks)
         self.last_emitted: dict[tuple[str, Any], int] = {}
         self.lru: OrderedDict[tuple[str, Any], None] = OrderedDict()
         # (token, journal) while a preparation is unresolved.
@@ -457,14 +658,54 @@ class ThreatDetector:
             raise RuntimeError("cannot copy a threat detector with a pending preparation")
         clone = ThreatDetector.__new__(ThreatDetector)
         for name, value in self.__dict__.items():
-            if name in {"settings", "allowlist", "watchlist", "_decoy_ports", "_decoy_addresses",
-                        "_dhcp_servers", "_ipv6_routers", "_dns_resolvers"}:
+            if name in {"settings", "allowlist", "watchlist", "_decoy_ports", "_decoy_addresses", "_lateral_ports",
+                        "_dhcp_servers", "_ipv6_routers", "_dns_resolvers", "_internal_networks"}:
                 setattr(clone, name, value)
             else:
                 setattr(clone, name, deepcopy(value, memo))
         return clone
 
     # ------------------------------------------------------------------ API
+    def learn_lateral_history(self, earliest: datetime | None, edges) -> int:
+        """Relearn admin-port pairs from stored history before any live event; returns pairs learned.
+
+        `earliest` is the oldest stored event read (it restarts the learning clock there); `edges` holds
+        (source, destination, port, last start) rows. Rows that are not internal pairs on a listed port are
+        skipped, as the live rule would skip them. Learned pairs share the tracked-key limit, oldest first."""
+        if self._pending is not None:
+            raise RuntimeError("cannot relearn history with a pending preparation")
+        if not self.settings.enabled or earliest is None:
+            return 0
+        rows = []
+        for row in edges:
+            try:
+                raw_src, raw_dst, port, last = row[:4]
+                starts = row[4] if len(row) > 4 else None
+                src, dst = str(_canonical(raw_src)), str(_canonical(raw_dst))
+                when = _microseconds(last)
+            except (TypeError, ValueError, AttributeError):
+                continue
+            if (port not in self._lateral_ports or src == dst or not is_internal(src, self._internal_networks) or not is_internal(dst, self._internal_networks)
+                    or dst in self._decoy_addresses or port in self._decoy_ports):
+                continue
+            if type(starts) is not int or starts < 1:
+                starts = None
+            rows.append((when, src, dst, port, starts))
+        rows.sort(key=lambda row: row[:4])
+        clock = _microseconds(earliest)
+        self.lateral_clock["since"] = min(clock, self.lateral_clock.get("since", clock))
+        for when, src, dst, port, starts in rows:
+            key = (src, dst, port)
+            if starts is None:
+                self.edge_starts.pop(key, None)
+            elif key not in self.edges or key in self.edge_starts:
+                self.edge_starts[key] = self.edge_starts.get(key, 0) + starts
+            self.edges[key] = max(when, self.edges.get(key, when))
+            self.admins[src] = max(when, self.admins.get(src, when))
+            self._touch(("edge", key))
+            self._touch(("admin", src))
+        return sum(1 for _, src, dst, port, _ in rows if (src, dst, port) in self.edges)
+
     def analyze(self, event: PacketEvent) -> list[DetectionResult]:
         prepared = self.prepare(event)
         prepared.commit()
@@ -483,8 +724,9 @@ class ThreatDetector:
                 now = _microseconds(event.observed_at)
                 src = str(_canonical(event.src_ip))
                 dst = str(_canonical(event.dst_ip))
-                rules = [self._decoy, self._ioc, self._brute_force, self._host_sweep,
-                         self._slow_scan, self._exfiltration, self._beaconing]
+                rules = [self._decoy, self._ioc, self._brute_force, self._slow_brute_force, self._host_sweep,
+                         self._slow_scan, self._scan_walk, self._exfiltration, self._slow_exfiltration,
+                         self._beaconing, self._lateral_edge]
                 if event.arp_opcode is not None:
                     # An ARP frame is not traffic between hosts: only binding
                     # checks, and decoys for ARP scans of unassigned addresses.
@@ -497,11 +739,14 @@ class ThreatDetector:
                     rules.append(self._ndp_spoofing)
                     if event.nd_type == 134:
                         rules.append(self._rogue_router)
+                if self.settings.dns_names:
+                    rules.append(self._direct_ip)
                 if self.settings.dns_names and event.dns_query_name:
-                    rules += [self._domain_ioc, self._generated_domain, self._dns_churn]
+                    rules += [self._domain_ioc, self._generated_domain, self._dns_churn, self._dns_volume,
+                              self._oast_lookup, self._lookalike_lookup]
                 if self.settings.tls_fingerprints and event.is_client_hello:
                     rules += [self._tls_ioc, self._sni_ioc, self._sni_generated,
-                              self._tls_without_sni]
+                              self._tls_without_sni, self._oast_sni, self._lookalike_sni]
                 # Scapy capture labels a port-53 packet with a DNS layer "DNS".
                 if (self.settings.dns_bypass and event.protocol in {"TCP", "UDP", "DNS"}
                         and event.dst_port in _DNS_BYPASS_PORTS):
@@ -555,6 +800,9 @@ class ThreatDetector:
     def _ioc(self, event, src, dst, now, journal, touched):
         if self.watchlist is None or not len(self.watchlist):
             return None
+        flow = self._flow_ioc(event, dst, now, journal, touched) if self.watchlist.has_flows else None
+        if flow is not None:
+            return flow
         for direction, address in (("source", src), ("destination", dst)):
             hit = self.watchlist.match(address)
             if hit is None:
@@ -579,6 +827,28 @@ class ThreatDetector:
                 evidence, severity=self.watchlist.severity,
             )
         return None
+
+    def _flow_ioc(self, event, dst, now, journal, touched):
+        """A flow: indicator: this destination address, port and protocol together, as a MISP ip-port object."""
+        hit = self.watchlist.match_flow(dst, event.dst_port, event.protocol, event.tcp_flags)
+        if hit is None:
+            return None
+        indicator, label = hit
+        key = ("IOC_MATCH", ("flow", indicator))
+        touched.append(key)
+        if not self._can_emit(key, now, journal):
+            return None
+        evidence: dict[str, Any] = {
+            "matches": 1, "matched_address": dst, "matched_direction": "destination",
+            "matched_port": event.dst_port, "matched_protocol": event.protocol, "indicator": indicator,
+        }
+        if label:
+            evidence["indicator_label"] = label
+        return self._result(
+            event, "IOC_MATCH", dst,
+            f"Destination {dst} port {event.dst_port}/{event.protocol} matched watchlist indicator {indicator}",
+            evidence, severity=self.watchlist.severity,
+        )
 
     def _brute_force(self, event, src, dst, now, journal, touched):
         port = event.dst_port
@@ -617,8 +887,62 @@ class ThreatDetector:
             },
         )
 
+    def _slow_brute_force(self, event, src, dst, now, journal, touched):
+        """A sequential test of connection starts to one authentication service: Poisson `normal` or `attack`."""
+        port = event.dst_port
+        if port not in AUTH_SERVICES or not _connection_start(event):
+            return None
+        settings = self.settings
+        normal = settings.slow_brute_force_normal_per_hour / 3600
+        attack = settings.slow_brute_force_attack_per_hour / 3600
+        key = (src, dst, port)
+        touched.append(("guess", key))
+        state = self.guess.get(key)
+        if state is None:
+            score, started, starts = 0.0, now, 0
+        else:
+            score, last, started, starts = state
+            now = max(now, last)
+            score -= (attack - normal) * (now - last) / _US
+            if score <= 0:
+                # Back under the normal rate: the evidence is gone, and a new run begins here.
+                score, started, starts = 0.0, now, 0
+        score += math.log(attack / normal)
+        starts += 1
+        journal.set_item(self.guess, key, (score, now, started, starts))
+        if score < settings.slow_brute_force_threshold:
+            return None
+        if now - started < settings.brute_force_window_seconds * _US:
+            return None     # Inside one window the fixed rule is the judge: a fast burst is its to report.
+        burst = self.last_emitted.get(("BRUTE_FORCE", key))
+        if burst is not None and burst >= started:
+            return None     # The window rule already reported this run.
+        emit_key = ("SLOW_BRUTE_FORCE", key)
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        journal.set_item(self.guess, key, (0.0, now, now, 0))
+        service = AUTH_SERVICES[port]
+        span = (now - started) // _US
+        return self._result(
+            event, "SLOW_BRUTE_FORCE", src,
+            f"{starts} connection attempts to {service}/{port} on one host over {span}s, paced below the "
+            f"{settings.brute_force_attempts}-in-{settings.brute_force_window_seconds}s rule but faster than "
+            f"{settings.slow_brute_force_normal_per_hour} an hour for long enough to add up",
+            {
+                "attempts": starts,
+                "span_seconds": span,
+                "evidence_nats": round(score, 1),
+                "threshold": settings.slow_brute_force_threshold,
+                "normal_per_hour": settings.slow_brute_force_normal_per_hour,
+                "attack_per_hour": settings.slow_brute_force_attack_per_hour,
+                "service": service,
+                "service_port": port,
+            },
+        )
+
     def _host_sweep(self, event, src, dst, now, journal, touched):
-        if not is_internal(dst) or src == dst:
+        if not is_internal(dst, self._internal_networks) or src == dst:
             return None
         if event.protocol == "UDP":
             if event.dst_port in _SWEEP_EXEMPT_UDP_PORTS:
@@ -698,7 +1022,7 @@ class ThreatDetector:
         )
 
     def _exfiltration(self, event, src, dst, now, journal, touched):
-        if event.byte_count <= 0 or not is_internal(src) or not is_public(dst):
+        if event.byte_count <= 0 or not is_internal(src, self._internal_networks) or not is_public(dst, self._internal_networks):
             return None
         settings = self.settings
         key = (src, dst)
@@ -740,10 +1064,262 @@ class ThreatDetector:
             },
         )
 
+    def _slow_exfiltration(self, event, src, dst, now, journal, touched):
+        """Page's CUSUM on bytes sent: S = max(0, S - allowance * elapsed) + bytes, reported at S >= threshold."""
+        if event.byte_count <= 0 or not is_internal(src, self._internal_networks) or not is_public(dst, self._internal_networks):
+            return None
+        settings = self.settings
+        key = (src, dst)
+        touched.append(("trickle", key))
+        allowance = settings.slow_exfiltration_allowance_kib * 1024
+        state = self.trickle.get(key)
+        if state is None:
+            excess, started, sent = 0, now, 0
+        else:
+            excess, last, started, sent = state
+            now = max(now, last)
+            drained = allowance * (now - last) // _US
+            if drained >= excess:
+                # The bucket emptied: the sender fell back under the allowance, so a new run begins.
+                excess, started, sent = 0, now, 0
+            else:
+                excess -= drained
+        excess += event.byte_count
+        sent += event.byte_count
+        journal.set_item(self.trickle, key, (excess, now, started, sent))
+        if excess < settings.slow_exfiltration_threshold_mib * _MIB:
+            return None
+        burst = self.last_emitted.get(("DATA_EXFILTRATION", key))
+        if burst is not None and burst >= started:
+            # The window rule already reported this run; one transfer is not reported twice.
+            return None
+        emit_key = ("SLOW_EXFILTRATION", key)
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        # Restart the sum, so the next report needs another threshold of excess.
+        journal.set_item(self.trickle, key, (0, now, now, 0))
+        span = (now - started) // _US
+        return self._result(
+            event, "SLOW_EXFILTRATION", dst,
+            f"{sent // _MIB} MiB of reported bytes sent from internal {src} to public {dst} over {span}s, "
+            f"{excess // _MIB} MiB above a {settings.slow_exfiltration_allowance_kib} KiB/s allowance",
+            {
+                "excess_mebibytes": excess // _MIB,
+                "sent_mebibytes": sent // _MIB,
+                "bytes": str(sent),
+                "threshold": settings.slow_exfiltration_threshold_mib,
+                "allowance_kib_per_second": settings.slow_exfiltration_allowance_kib,
+                "span_seconds": span,
+            },
+        )
+
+    def _scan_walk(self, event, src, dst, now, journal, touched):
+        """Threshold random walk (Jung et al., 2004) over each prober's first contacts, floored at zero."""
+        if event.protocol != "TCP" or not event.tcp_flags:
+            return None     # flow records carry no answer to read
+        flags = event.tcp_flags
+        settings = self.settings
+        touched.append(("speaker", src))
+        journal.set_item(self.speakers, src, max(now, self.speakers.get(src, now)))
+        if "RST" in flags or ("SYN" in flags and "ACK" in flags):
+            # A reply from `src` to the prober `dst` settles that prober's pending contact.
+            contacts = self.walk.get(dst)
+            if contacts is None or event.src_port is None:
+                return None
+            entry = contacts.get((src, event.src_port))
+            # The reply must answer the probe's own socket, not another connection between the same hosts.
+            if entry is None or entry[1] != "pending" or event.dst_port != entry[2]:
+                return None
+            outcome = "refused" if "RST" in flags else "answered"
+            journal.snapshot_ordered(contacts)
+            contacts[(src, event.src_port)] = (entry[0], outcome, entry[2])
+            return self._walk_step(event, dst, outcome, now, journal, touched)
+        if "SYN" not in flags or "ACK" in flags or event.dst_port is None or src == dst:
+            return None
+        if is_internal(src, self._internal_networks) and is_public(dst, self._internal_networks):
+            return None     # outbound connections fail for many ordinary reasons (peers, captive portals)
+        touched.append(("walk", src))
+        contacts = journal.get_or_create(self.walk, src, OrderedDict)
+        journal.snapshot_ordered(contacts)
+        score, failed, answered, silent, last = self.walk_score.get(src, (0, 0, 0, 0, now))
+        now = max(now, last)
+        if now - last > settings.scan_walk_idle_seconds * _US:
+            contacts.clear()
+            score, failed, answered, silent = 0, 0, 0, 0
+        # Contacts left unanswered past the reply window fail, if the target's own packets are visible here.
+        reply = settings.scan_walk_reply_seconds * _US
+        idle = settings.scan_walk_idle_seconds * _US
+        for (target, port), (when, outcome, client) in list(contacts.items()):
+            if outcome != "pending" or now - when <= reply:
+                continue
+            spoke = self.speakers.get(target)
+            if spoke is not None and now - spoke <= idle:
+                contacts[(target, port)] = (when, "silent", client)
+                score, failed, silent = score + 1, failed + 1, silent + 1
+            else:
+                contacts[(target, port)] = (when, "unknown", client)
+        contact = (dst, event.dst_port)
+        if contact not in contacts:
+            contacts[contact] = (now, "pending", event.src_port)
+            while len(contacts) > MAX_WALK_CONTACTS:
+                contacts.popitem(last=False)
+        journal.set_item(self.walk_score, src, (score, failed, answered, silent, now))
+        return self._walk_report(event, src, now, journal, touched)
+
+    def _walk_step(self, event, prober, outcome, now, journal, touched):
+        score, failed, answered, silent, last = self.walk_score.get(prober, (0, 0, 0, 0, now))
+        if outcome == "refused":
+            score, failed = score + 1, failed + 1
+        else:
+            score, answered = max(0, score - 1), answered + 1
+        journal.set_item(self.walk_score, prober, (score, failed, answered, silent, max(now, last)))
+        return self._walk_report(event, prober, now, journal, touched)
+
+    def _walk_report(self, event, prober, now, journal, touched):
+        score, failed, answered, silent, _ = self.walk_score[prober]
+        threshold = self.settings.scan_walk_threshold
+        if score < threshold:
+            return None
+        contacts = self.walk[prober]
+        kept = sorted((when, port) for (_, port), (when, outcome, _) in contacts.items()
+                      if outcome in {"refused", "silent"})
+        failures = [when for when, _ in kept]
+        # The score can outlive failures the bounded history has forgotten; judge bursts on what remains.
+        if failures and failures[-1] - failures[0] <= self._fast_window:
+            return None     # still inside one PORT_SCAN window: wait and see whether it reports a burst
+        if _densest_ports(kept, self._fast_window) >= self._fast_ports:
+            return None     # distinct ports in one window: a burst the core PORT_SCAN rule reports
+        emit_key = ("SEQUENTIAL_SCAN", prober)
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        hosts = len({target for (target, _), (_, outcome, _) in contacts.items() if outcome in {"refused", "silent"}})
+        span = (failures[-1] - failures[0]) // _US if failures else 0
+        return self._result(
+            event, "SEQUENTIAL_SCAN", prober,
+            f"{prober}'s first contacts failed {score} more times than they succeeded "
+            f"({failed} refused or unanswered, {answered} answered, {hosts} hosts, over {span}s)",
+            {
+                "net_failures": score,
+                "threshold": threshold,
+                "failed_contacts": failed,
+                "unanswered_contacts": silent,
+                "answered_contacts": answered,
+                "distinct_hosts": hosts,
+                "span_seconds": span,
+                "reply_window_seconds": self.settings.scan_walk_reply_seconds,
+            },
+        )
+
+    def _lateral_edge(self, event, src, dst, now, journal, touched):
+        """A first-ever internal-to-internal connection start on a remote-administration port, after learning."""
+        port = event.dst_port
+        if (port not in self._lateral_ports or src == dst or not _connection_start(event)
+                or not is_internal(src, self._internal_networks) or not is_internal(dst, self._internal_networks)):
+            return None
+        if dst in self._decoy_addresses or port in self._decoy_ports:
+            return None     # DECOY_TOUCH reports a tripwire
+        since = self.lateral_clock.get("since")
+        if since is None:
+            journal.set_item(self.lateral_clock, "since", now)
+            since = now
+        key = (src, dst, port)
+        known = key in self.edges
+        admin = self.admins.get(src)
+        touched.append(("edge", key))
+        touched.append(("admin", src))
+        if not known or key in self.edge_starts:
+            journal.set_item(self.edge_starts, key, self.edge_starts.get(key, 0) + 1)
+        journal.set_item(self.edges, key, max(now, self.edges.get(key, now)))
+        journal.set_item(self.admins, src, max(now, admin if admin is not None else now))
+        if known or now - since < self.settings.lateral_learning_hours * 3600 * _US:
+            return None
+        emit_key = ("LATERAL_NEW_EDGE", key)
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        # A host that already opened admin connections (a jump box, an admin's laptop) reaching a new peer is
+        # less surprising than a host that never did.
+        seasoned = admin is not None
+        # Good-Turing over the source's earlier counted pairs (this new one left out).
+        counted = [n for (a, b, p), n in self.edge_starts.items() if a == src and (a, b, p) != key]
+        starts = sum(counted)
+        once = sum(1 for n in counted if n == 1)
+        chance = once / starts if starts else None
+        settled = seasoned and starts >= LATERAL_MIN_STARTS and chance < LATERAL_SURPRISE_MASS
+        service = _LATERAL_SERVICES.get(port, "remote administration")
+        return self._result(
+            event, "LATERAL_NEW_EDGE", src,
+            f"internal {src} opened {service} (TCP {port}) to internal {dst} for the first time since this "
+            f"detector began learning {(now - since) // (3600 * _US)} hours ago"
+            + ("" if seasoned else f"; {src} had made no admin-port connection before")
+            + (f"; {src} had made {starts} admin-port starts and rarely reached a new peer" if settled else ""),
+            {
+                "new_edges": 1,
+                "service": service,
+                "learning_hours": self.settings.lateral_learning_hours,
+                "hours_observed": (now - since) // (3600 * _US),
+                "source_had_admin_connections": seasoned,
+                "source_admin_starts": starts,
+                "source_pairs_started_once": once,
+                "new_peer_chance": None if chance is None else round(chance, 4),
+                "tracked_edges": len(self.edges),
+            },
+            severity=None if not seasoned or settled else "LOW",
+        )
+
+    def _direct_ip(self, event, src, dst, now, journal, touched):
+        """An internal host that uses visible DNS opens TCP to a public address no seen answer named."""
+        settings = self.settings
+        if event.dns_answers:
+            # A response: learn every address it names. The answer clock says DNS is visible here.
+            for address in event.dns_answers:
+                canonical = str(_canonical(address))
+                touched.append(("answered", canonical))
+                journal.set_item(self.answered, canonical, max(now, self.answered.get(canonical, now)))
+            if "since" not in self.answer_clock:
+                journal.set_item(self.answer_clock, "since", now)
+            journal.set_item(self.answer_clock, "last", max(now, self.answer_clock.get("last", now)))
+            return None
+        if event.dns_query_name:
+            touched.append(("querier", src))
+            journal.set_item(self.queriers, src, max(now, self.queriers.get(src, now)))
+            return None
+        if (event.dst_port is None or not _connection_start(event) or not event.tcp_flags
+                or not is_internal(src, self._internal_networks) or not is_public(dst, self._internal_networks)):
+            return None     # a flow record carries no start to judge, and the rule needs one
+        since, last = self.answer_clock.get("since"), self.answer_clock.get("last")
+        queried = self.queriers.get(src)
+        window = settings.direct_ip_query_seconds * _US
+        if (since is None or now - since < settings.direct_ip_learning_seconds * _US
+                or now - last > window or queried is None or now - queried > window):
+            return None     # still learning, DNS not visible lately, or this host's lookups are not seen
+        if dst in self.answered:
+            return None
+        if dst in self._dns_resolvers or public_resolvers.provider_for_address(dst) is not None:
+            return None     # DNS over TLS or HTTPS to a resolver: DNS_BYPASS's question
+        emit_key = ("DIRECT_IP_CONNECT", (src, dst))
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        return self._result(
+            event, "DIRECT_IP_CONNECT", dst,
+            f"internal {src} opened TCP port {event.dst_port} to public {dst}, an address no DNS answer seen "
+            f"here named, although {src} looked names up through visible DNS",
+            {
+                "connections": 1,
+                "port": event.dst_port,
+                "learning_seconds": settings.direct_ip_learning_seconds,
+                "seconds_since_source_query": (now - queried) // _US,
+                "answered_addresses_tracked": len(self.answered),
+            },
+        )
+
     def _beaconing(self, event, src, dst, now, journal, touched):
         if event.dst_port is None or not _connection_start(event):
             return None
-        if not is_internal(src) or not is_public(dst):
+        if not is_internal(src, self._internal_networks) or not is_public(dst, self._internal_networks):
             return None
         settings = self.settings
         key = (src, dst, event.dst_port)
@@ -852,6 +1428,72 @@ class ThreatDetector:
             },
         )
 
+    def _oast_lookup(self, event, src, dst, now, journal, touched):
+        return self._oast(event, event.dns_query_name, "dns_query", src, now, journal, touched)
+
+    def _oast_sni(self, event, src, dst, now, journal, touched):
+        if event.tls_sni is None:
+            return None
+        return self._oast(event, event.tls_sni, "tls_sni", src, now, journal, touched)
+
+    def _oast(self, event, name, via, src, now, journal, touched):
+        name = name.strip().lower().rstrip(".")
+        service = oast_service(name)
+        if service is None:
+            return None
+        key = ("OAST_CALLBACK", (src, service))
+        touched.append(key)
+        if not self._can_emit(key, now, journal):
+            return None
+        # The callback name is the payload's own token and can carry encoded data: only its shape is kept.
+        labels = name[: -(len(service) + 1)].split(".")
+        verb = "looked up" if via == "dns_query" else "opened a TLS session to"
+        return self._result(
+            event, "OAST_CALLBACK", src,
+            f"{src} {verb} a name under {service}, a public out-of-band testing service: a scanner's or "
+            f"attacker's payload ran on or through this host",
+            {
+                "lookups": 1, "threshold": 1, "service": service, "name_source": via,
+                "callback_labels": len(labels), "longest_label_chars": max(len(label) for label in labels),
+            },
+        )
+
+    def _lookalike_lookup(self, event, src, dst, now, journal, touched):
+        return self._lookalike(event, event.dns_query_name, "dns_query", src, now, journal, touched)
+
+    def _lookalike_sni(self, event, src, dst, now, journal, touched):
+        if event.tls_sni is None:
+            return None
+        return self._lookalike(event, event.tls_sni, "tls_sni", src, now, journal, touched)
+
+    def _lookalike(self, event, name, via, src, now, journal, touched):
+        protected = self.settings.lookalike_domains
+        if not protected:
+            return None
+        found = lookalike.match(name, protected)
+        if found is None:
+            return None
+        key = ("LOOKALIKE_DOMAIN", (src, found["registrable_domain"]))
+        touched.append(key)
+        if not self._can_emit(key, now, journal):
+            return None
+        kinds = {"homoglyph": "uses look-alike characters for", "typo": "is one or two letters off",
+                 "combo": "joins a word to", "tld_swap": "uses another suffix than",
+                 "subdomain": "spells out, in front of another domain,"}
+        verb = "looked up" if via == "dns_query" else "opened a TLS session to"
+        return self._result(
+            event, "LOOKALIKE_DOMAIN", src,
+            # A subdomain imitation is in the labels in front of the registrable domain, so the whole name is shown.
+            f"{src} {verb} {found['hostname'] if found['kind'] == 'subdomain' else found['registrable_domain']}, "
+            f"which {kinds[found['kind']]} {found['protected']}",
+            {
+                "lookups": 1, "threshold": 1, "kind": found["kind"], "imitates": found["protected"],
+                "registrable_domain": found["registrable_domain"], "hostname": found["hostname"],
+                "name_source": via,
+                **public_suffix.provenance(),
+            },
+        )
+
     # ------------------------------------------------------ TLS fingerprints
     def _tls_ioc(self, event, src, dst, now, journal, touched):
         if self.watchlist is None or not self.watchlist.has_fingerprints:
@@ -881,7 +1523,7 @@ class ThreatDetector:
         return None
 
     def _tls_without_sni(self, event, src, dst, now, journal, touched):
-        if event.tls_sni is not None or not is_internal(src) or not is_public(dst):
+        if event.tls_sni is not None or not is_internal(src, self._internal_networks) or not is_public(dst, self._internal_networks):
             return None
         key = ("TLS_WITHOUT_SNI", (src, dst))
         touched.append(key)
@@ -907,7 +1549,7 @@ class ThreatDetector:
         """Name resolution from an internal host that skips this network's resolvers."""
         resolvers = self._dns_resolvers
         target = _canonical(dst)
-        if (not is_internal(src) or src in resolvers or dst in resolvers
+        if (not is_internal(src, self._internal_networks) or src in resolvers or dst in resolvers
                 or target.is_multicast or target.is_loopback or target.is_unspecified):
             return None  # A listed resolver forwarding upstream, or not a lookup leaving a host.
         port = event.dst_port
@@ -922,7 +1564,7 @@ class ThreatDetector:
                 return None  # Ordinary HTTPS.
             method = "doh"
         else:
-            if not resolvers and not is_public(dst):
+            if not resolvers and not is_public(dst, self._internal_networks):
                 return None  # No resolvers listed: any internal resolver is fine.
             method = "dns" if port == 53 else ("dot" if event.protocol == "TCP" else "doq")
             provider = public_resolvers.provider_for_address(dst)
@@ -1100,11 +1742,13 @@ class ThreatDetector:
         if children:
             now = max(now, next(reversed(children.values())))
         child = name[: -(len(parent) + 1)]
-        children[child] = now
-        children.move_to_end(child)
         cutoff = now - settings.dns_churn_window_seconds * _US
         while children and next(iter(children.values())) < cutoff:
             children.popitem(last=False)
+        if child not in children and _new_chars(child, children) < settings.dns_churn_min_new_chars:
+            return None     # a near-copy of a name already counted (static1, static2 ...) carries no new data
+        children[child] = now
+        children.move_to_end(child)
         while len(children) > settings.dns_churn_distinct_subdomains:
             children.popitem(last=False)
         if len(children) < settings.dns_churn_distinct_subdomains:
@@ -1125,6 +1769,64 @@ class ThreatDetector:
                 "window_seconds": settings.dns_churn_window_seconds,
                 "registrable_domain": parent,
                 "longest_subdomain_chars": longest,
+                "min_new_chars": settings.dns_churn_min_new_chars,
+                **public_suffix.provenance(),
+            },
+        )
+
+    def _dns_volume(self, event, src, dst, now, journal, touched):
+        """CUSUM of the bits new subdomain names could carry: S = max(0, S - allowance * elapsed) + bits."""
+        name = event.dns_query_name
+        parent = registrable_domain(name)
+        if parent is None or name == parent or _churn_exempt(name):
+            return None
+        settings = self.settings
+        key = (src, parent)
+        child = name[: -(len(parent) + 1)]
+        touched.append(("carried", key))
+        seen = journal.get_or_create(self.carried, key, OrderedDict)
+        if child in seen:
+            return None     # a repeated name carries nothing new
+        # Recent sibling names, newest last: a templated name that repeats them carries little that is new.
+        siblings = [sibling.replace(".", "") for sibling in islice(reversed(seen), domain_signals.LZ_CONTEXT_NAMES)][::-1]
+        journal.snapshot_ordered(seen)
+        seen[child] = None
+        while len(seen) > MAX_CARRIED_NAMES:
+            seen.popitem(last=False)
+        bits = domain_signals.carried_bits(child.replace(".", ""), siblings)
+        state = self.carried_bits.get(key)
+        if state is None:
+            excess, started, names = 0, now, 0
+        else:
+            excess, last, started, names = state
+            now = max(now, last)
+            drained = settings.dns_volume_allowance_bits * (now - last) // _US
+            if drained >= excess:
+                excess, started, names = 0, now, 0
+            else:
+                excess -= drained
+        excess += bits
+        names += 1
+        journal.set_item(self.carried_bits, key, (excess, now, started, names))
+        if excess < settings.dns_volume_threshold_kib * 8192:
+            return None
+        emit_key = ("DNS_TUNNEL_VOLUME", key)
+        touched.append(emit_key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        journal.set_item(self.carried_bits, key, (0, now, now, 0))
+        span = (now - started) // _US
+        return self._result(
+            event, "DNS_TUNNEL_VOLUME", src,
+            f"{src} queried {names} new subdomains of {parent} over {span}s, names that could carry "
+            f"about {excess // 8192} KiB beyond a {settings.dns_volume_allowance_bits} bit/s allowance",
+            {
+                "carried_kib": excess // 8192,
+                "threshold": settings.dns_volume_threshold_kib,
+                "allowance_bits_per_second": settings.dns_volume_allowance_bits,
+                "new_subdomains": names,
+                "span_seconds": span,
+                "registrable_domain": parent,
                 **public_suffix.provenance(),
             },
         )
@@ -1171,7 +1873,9 @@ class ThreatDetector:
         )
 
     _STATE_MAPS: ClassVar[dict] = {"brute": "brute", "sweep": "sweep", "slow": "slow", "exfil": "exfil", "beacon": "beacon",
-                   "churn": "churn", "arp": "arp", "nd": "nd"}
+                   "churn": "churn", "arp": "arp", "nd": "nd", "trickle": "trickle", "walk": "walk",
+                   "speaker": "speakers", "carried": "carried", "edge": "edges", "admin": "admins", "guess": "guess",
+                   "answered": "answered", "querier": "queriers"}
 
     def _touch(self, item: tuple[str, Any]) -> None:
         lru = self.lru
@@ -1183,12 +1887,19 @@ class ThreatDetector:
                 getattr(self, self._STATE_MAPS[kind]).pop(key, None)
                 if kind == "exfil":
                     self.exfil_totals.pop(key, None)
+                elif kind == "walk":
+                    self.walk_score.pop(key, None)
+                elif kind == "carried":
+                    self.carried_bits.pop(key, None)
+                elif kind == "edge":
+                    self.edge_starts.pop(key, None)
             else:
                 self.last_emitted.pop((kind, key), None)
 
     def state_size(self) -> int:
         return (len(self.brute) + len(self.sweep) + len(self.slow) + len(self.exfil) + len(self.beacon)
-                + len(self.churn) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
+                + len(self.churn) + len(self.trickle) + len(self.guess) + len(self.walk) + len(self.speakers) + len(self.carried)
+                + len(self.edges) + len(self.admins) + len(self.answered) + len(self.queriers) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
                 + len(self.last_emitted))
 
 
@@ -1217,6 +1928,7 @@ def registry_document() -> dict[str, object]:
                 "measurement": BY_ID[rule_id].unit,
                 "summary": BY_ID[rule_id].summary,
                 "lookalikes": BY_ID[rule_id].lookalikes,
+                "ruled_out_by": RULED_OUT_BY[rule_id],
                 "attack": list(BY_ID[rule_id].attack),
                 "response_party": BY_ID[rule_id].response_party,
             }
@@ -1225,7 +1937,7 @@ def registry_document() -> dict[str, object]:
         "default_settings": {
             k: v for k, v in settings.__dict__.items()
             if k not in {"watchlist_path", "watchlist_severity", "decoy_ports", "decoy_addresses",
-                         "dhcp_servers"}
+                         "dhcp_servers", "lateral_ports"}
             and not isinstance(v, tuple)
         },
         "auth_services": {str(port): name for port, name in sorted(AUTH_SERVICES.items())},

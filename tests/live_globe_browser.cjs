@@ -34,11 +34,18 @@ process.stdin.on('end',async()=>{
    requestAnimationFrame(fn){const id=++seq;frames.set(id,fn);return id},cancelAnimationFrame:id=>frames.delete(id),
    megalodonSupportConfiguration:{refresh(){},open(){get('configured').textContent='open'}}};
  class Clock extends Date{static now(){return now}}
+ const maps=[];
  const context={...window,window,localHudLaunch:{},Date:Clock,performance:{now:()=>now},
    TextEncoder,TextDecoder,Uint8Array,AbortController,
    document:{hidden:false,getElementById:get,createElement:element,createElementNS:element,
      addEventListener(){},querySelector:()=>null,querySelectorAll:()=>[]},
-   fetch:async(path,options)=>{requests.push({path,options});return {ok:!failure,
+   globeMask:()=>null,createImageBitmap:()=>{throw Error('unexpected decode')},
+   fetch:async(path,options)=>{
+     if(path==='/assets/black-marble-2016.jpg'){
+       maps.push({...options});
+       return {ok:false};
+     }
+     requests.push({path,options});return {ok:!failure,
      headers:{get:()=>oversized?'262145':null},text:async()=>JSON.stringify(payload)}}};
  const settle=()=>new Promise(resolve=>setImmediate(resolve)),click=id=>get(id).events.click();
  const flush=()=>{dots.length=0;curves.length=0;const queue=[...frames.values()];frames.clear();for(const fn of queue)fn(now)};
@@ -46,7 +53,8 @@ process.stdin.on('end',async()=>{
    assert.equal(list.length,1,'one live poll');const [id,v]=list[0];timers.delete(id);await v.fn();await settle();flush()};
  const count=()=>get('[data-hv="count"]').textContent;
  const particles=()=>dots.filter(d=>d.r===2.45);
- vm.runInNewContext(overview+'\nconst horizonDesk=createHorizon(document.getElementById("horizon"),null,null);\n'+code,context);
+ vm.runInNewContext(overview+'\n'+code,context);
+ assert.equal(maps.length,0,'no map request before first frame');
  await settle();flush();assert.match(get('live-coverage').textContent,/could not be loaded/);
  assert.match(get('live-background-status').textContent,/Monitoring status unavailable/);
  assert.match(get('live-geography-status').textContent,/unavailable/);
@@ -102,6 +110,33 @@ process.stdin.on('end',async()=>{
  camera.value='world';camera.events.change();flush();assert.equal(camera.value,'world');
  button('plus').events.click();flush();assert.equal(camera.value,'manual');
  button('links').events.click();flush();assert.equal(earth.tabIndex,-1);
+ if(fixture.connections[0].protocol==='TCP'){
+   const pin=()=>get('.hz-pins').children.find(e=>e.dataset.place!=='home');
+   const list=()=>get('.hz-rows').children[0];
+   const details=()=>get('live-connection-rows').children[0].children[0].children;
+   const value=k=>get('[data-hv="'+k+'"]').textContent;
+   assert.match(pin().title,/TCP 443 · Service unknown/);
+   for(const name of ['ChatGPT','GitHub']){
+     payload.connections[0].service_hint=name;await poll();
+     assert.equal(pin().children[0].children[1].textContent,name);
+     assert.equal(list().attributes['aria-label'],pin().title);
+     assert.ok(pin().title.includes(name+' 1'));
+     assert.equal(details()[2].textContent,'TLS hint · '+name);
+     assert.equal(value('coverage'),'1 of 1 labeled');
+     assert.equal(value('leaders'),name+' 1');
+     list().onclick();assert.ok(value('description').includes(name+' 1'));
+     assert.equal(get('.hz-primary').attributes.href,'#live-connection-table');
+   }
+   payload.connections[0].service_hint='<b>GitHub</b>';await poll();
+   assert.equal(details().length,2);assert.equal(value('coverage'),'0 of 1 labeled');
+   assert.match(value('description'),/No recognized TLS/);
+   assert.doesNotMatch(pin().title+list().title+value('leaders'),/GitHub/);
+   payload.connections[0].service_hint='Claude';await poll();
+   hz.clearMap();flush();
+   assert.equal(get('.hz-services').hidden,true);assert.equal(value('leaders')+value('services'),'');
+   assert.equal(get('.hz-pins').children.length,0);
+   payload=structuredClone(fixture);await poll();
+ }
  button('world').events.click();button('center').events.click();flush();assert.equal(camera.value,'follow');
  get('.hz-rows').children[0].onclick();assert.equal(get('[data-hv="title"]').textContent,'London');
  stage.clientWidth=350;stage.clientHeight=380;button('wide').events.click();flush();assert.equal(earth.width,700);
@@ -129,5 +164,6 @@ process.stdin.on('end',async()=>{
  assert.ok(scenes.every(s=>[s.latitude,s.longitude,s.zoom].every(Number.isFinite)));
  assert.equal(math.scenes(dateLine,now+9000).length,0);
  dateLine.connections[0].state='closed';assert.equal(math.scenes(dateLine,now).length,0);
+ assert.deepEqual(maps,[{mode:'same-origin',redirect:'error'}],'a missing map must not trigger retries during redraw');
  assert.ok(requests.every(r=>r.options.method==='GET'&&r.path==='/api/live-connections'));
 }).on('error',e=>{console.error(e);process.exitCode=1});

@@ -51,6 +51,9 @@ def test_probe_capture_is_a_well_formed_pcap_of_every_packet_kind():
         if kind == 0x0800:
             assert dissection._sum(frame[14:34]) == 0
     assert b'probe.megalodon.test' in frames[4] and frames[4][54] == 0x16  # TLS handshake record
+    # The last frame is a response from port 53 with one A and one AAAA answer.
+    assert struct.unpack_from('!HH', frames[-1], 34) == (53, 40000) and struct.unpack_from('!HH', frames[-1], 44) == (0x8180, 1)
+    assert struct.unpack_from('!H', frames[-1], 48)[0] == 2
 
 
 def test_wanted_protocols_follow_the_requested_fields():

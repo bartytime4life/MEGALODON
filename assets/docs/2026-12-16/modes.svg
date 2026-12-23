@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 506" width="960" height="506" font-family="DejaVu Sans, sans-serif" role="img" aria-labelledby="title desc"><title id="title">Default launch and offline mode</title><desc id="desc">Two Linux CLI runs    /    stage0-status    /    6ea337f4</desc><rect width="960" height="506" rx="18" fill="url(#sea)"/>
+<defs><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#082435"/><stop offset="1" stop-color="#031321"/></linearGradient></defs>
+<path d="M16 3H944" stroke="#187389" stroke-width="5"/><path d="M16 3H239" stroke="#5bf5dc" stroke-width="5"/>
+<g fill="none" stroke="#16405a"><circle cx="857" cy="74" r="25"/><circle cx="857" cy="74" r="45"/><circle cx="857" cy="74" r="65"/></g>
+<path d="M857 74l34 -27" stroke="#4dd3cd" stroke-width="2"/><circle cx="891" cy="47" r="4" fill="#ffcb80"/><circle cx="857" cy="74" r="4" fill="#5bf5dc"/>
+<rect x="24" y="208" width="912" height="49" rx="8" fill="#103247"/>
+<rect x="24" y="316" width="912" height="49" rx="8" fill="#103247"/>
+<text x="40" y="43" fill="#5bf5dc" font-size="16" font-weight="700">MEGALODON   /   04     •     16 DEC 2026</text>
+<text x="40" y="94" fill="#f3f9ff" font-size="35" font-weight="700">Default launch and offline mode</text>
+<text x="40" y="133" fill="#c6dfea" font-size="20" font-weight="400">Two Linux CLI runs    /    stage0-status    /    6ea337f4</text>
+<text x="390" y="187" fill="#f3f9ff" font-size="20" font-weight="700">Default invocation</text>
+<text x="650" y="187" fill="#f3f9ff" font-size="20" font-weight="700">--stage0-offline</text>
+<text x="40" y="236" fill="#c6dfea" font-size="19" font-weight="400">Mode</text>
+<text x="390" y="236" fill="#f3f9ff" font-size="19" font-weight="700">installed_runtime</text>
+<text x="650" y="236" fill="#5bf5dc" font-size="19" font-weight="700">stage0_offline</text>
+<text x="40" y="290" fill="#c6dfea" font-size="19" font-weight="400">Effectful entries denied</text>
+<text x="390" y="290" fill="#f3f9ff" font-size="19" font-weight="700">false</text>
+<text x="650" y="290" fill="#5bf5dc" font-size="19" font-weight="700">true</text>
+<text x="40" y="344" fill="#c6dfea" font-size="19" font-weight="400">Seccomp filter</text>
+<text x="390" y="344" fill="#f3f9ff" font-size="19" font-weight="700">not_selected</text>
+<text x="650" y="344" fill="#5bf5dc" font-size="19" font-weight="700">applied</text>
+<text x="40" y="398" fill="#c6dfea" font-size="19" font-weight="400">Acceptance authority</text>
+<text x="390" y="398" fill="#f3f9ff" font-size="19" font-weight="700">false</text>
+<text x="650" y="398" fill="#5bf5dc" font-size="19" font-weight="700">false</text>
+<path d="M40 434H920" stroke="#38506a"/><text x="40" y="469" fill="#5bf5dc" font-size="18" font-weight="700">Process scope only   /   A different launch needs its own check</text>
+</svg>

@@ -8,6 +8,7 @@ import subprocess
 
 import pytest
 
+from megalodon.dashboard_refresh import TEXT_NODE_JS
 from megalodon.dashboard_assets import DASHBOARD_CSS, DASHBOARD_JS, INDEX_HTML
 from megalodon.dashboard_file_inspection import (
     FILE_INSPECTION_CSS, FILE_INSPECTION_HTML, FILE_INSPECTION_JS,
@@ -42,7 +43,7 @@ def test_file_inspection_is_integrated_with_a_keyboard_route_and_focused_help():
     assert FILE_INSPECTION_HTML in INDEX_HTML
     assert FILE_INSPECTION_CSS in DASHBOARD_CSS
     assert FILE_INSPECTION_JS in DASHBOARD_JS
-    assert "'file-inspection-title':'live'" in DASHBOARD_JS
+    assert "'file-inspection-title': 'analysis'" in DASHBOARD_JS
     assert 'href="#file-inspection-title">Inspect a file →' in INDEX_HTML
     assert 'How do I inspect a downloaded program?' in INDEX_HTML
     assert page.ids['file-inspection-input'][1]['type'] == 'file'
@@ -66,7 +67,7 @@ def test_file_inspection_explicit_workflow_and_untrusted_results():
         pytest.skip('Node unavailable')
     result = subprocess.run(
         [node, str(Path(__file__).with_name('file_inspection_browser.cjs'))],
-        input=json.dumps(dict(code=FILE_INSPECTION_JS, report=inspection_report())),
+        input=json.dumps(dict(code=TEXT_NODE_JS + FILE_INSPECTION_JS, report=inspection_report())),
         text=True, capture_output=True, timeout=15,
     )
     assert result.returncode == 0, result.stderr
@@ -78,7 +79,7 @@ def test_file_inspection_in_real_chrome():
     result = subprocess.run(
         ['node', str(Path(__file__).with_name('browser_file_inspection.cjs'))],
         input=json.dumps(dict(html=FILE_INSPECTION_HTML, css=DASHBOARD_CSS,
-                             code=FILE_INSPECTION_JS, report=inspection_report())),
+                             code=TEXT_NODE_JS + FILE_INSPECTION_JS, report=inspection_report())),
         text=True, capture_output=True, timeout=90,
     )
     assert result.returncode == 0, result.stderr

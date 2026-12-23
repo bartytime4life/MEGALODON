@@ -116,6 +116,54 @@ legitimate package updates and user edits; the earlier snapshot must not be
 recommended for restoration on that basis. Audit-database recovery and reference
 library rollback remain separate and cannot supply host-backup evidence here.
 
+## Recovery objectives
+
+Set two targets and check them against the evidence above:
+
+```bash
+megalodon recovery objectives --rpo-hours 24 --rto-minutes 240
+```
+
+* **Recovery point objective (RPO):** the most hours of recent work you
+  accept losing. It is compared with the age of the newest verified backup,
+  measured from its `created_at`.
+* **Recovery time objective (RTO):** the most minutes a restore may take. It
+  is compared with the verified isolated restore test, from its `started_at`
+  to its `completed_at`.
+
+| Finding | Severity | Meaning |
+| --- | --- | --- |
+| `RECOVERY_POINT_MISSED` | high | The newest verified backup is older than the RPO allows |
+| `RECOVERY_TIME_MISSED` | high | The verified restore test took longer than the RTO allows |
+| `RECOVERY_OBJECTIVES_UNVERIFIED` | medium | No verified evidence, with the reason (`missing`, `expired`, `untrusted` and so on): neither target can be shown to be met |
+
+It exits 0 when both targets are met, 1 when one is missed or cannot be shown,
+and 2 for a target out of range. It reads the same three fixed private files
+as the HUD, from the bytes the review accepted, and changes and sends nothing.
+The HUD's evidence panel is unchanged.
+
+Met targets say only that the last verified receipts fit them. The restore
+test timed an isolated full-snapshot restore, not a rebuilt host with its
+services running and their data checked, so whole-host recovery (coverage
+RC-06) still needs an owner exercise that times those steps too.
+
+To be told when a backup grows too old, save the targets and schedule the check:
+
+```bash
+megalodon recovery set --rpo-hours 24 --rto-minutes 240
+megalodon recovery check
+megalodon schedule install --yes --only recovery
+```
+
+`recovery set` writes `~/.config/megalodon/recovery-targets.json` (mode 600).
+`recovery check` makes the same comparison and keeps its result for
+`megalodon report` and the HUD's Host checks panel. The hourly job adds
+`--alert`, which sends each new finding once. Receipts are accepted for seven
+days at most, so without a new backup and restore test the check changes to
+`RECOVERY_OBJECTIVES_UNVERIFIED`. The job is optional: until targets are saved,
+`schedule plan` lists it as skipped and the report does not mention it. Run it
+as the account that holds the receipts, since each account reads its own.
+
 ## Verification and rollback
 
 Run the synthetic validator and panel tests, Setup integration tests, existing

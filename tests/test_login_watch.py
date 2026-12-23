@@ -358,7 +358,7 @@ def engine(paths, tmp_path, monkeypatch):
     log = write(tmp_path / "auth.log", "2026-11-28T10:02:00+00:00 host sshd[24]: Accepted password for daemon from "
                 "45.33.32.9 port 40004 ssh2\n")
     real = lw.read_events
-    monkeypatch.setattr(lw, "read_events", lambda logs=None: real(logs or [log]))
+    monkeypatch.setattr(lw, "read_events", lambda logs=None, gaps=None: real(logs or [log], gaps))
     policy_path = tmp_path / "policy.toml"
     re_.write_default_policy(policy_path)
     policy = re_.load_policy(policy_path)
@@ -556,3 +556,177 @@ def test_a_line_more_than_a_day_ahead_is_no_login_event():
              for day in ("2026-11-29", "2036-11-28")]
     assert [e["when"].isoformat() for e in lw.events_from_lines(lines, reference=reference)] == [
         "2026-11-29T10:00:00+00:00"]
+
+
+def _clock_login(hour, minute, user="alice"):
+    return dict(kind="login", when=datetime(2026, 11, 28, hour, minute, tzinfo=timezone.utc), user=user,
+                source=None, method="publickey", key=KEY, via="ssh")
+
+
+def _hours_baseline(counts, user="alice"):
+    baseline = lw._empty()
+    hours = [0] * 24
+    for hour, count in counts.items():
+        hours[hour] = count
+    baseline["users"][user] = dict(networks=[], methods=["publickey"], keys=[KEY], hours=hours,
+                                   logins=sum(hours), remote=False)
+    return baseline
+
+
+def _unusual(baseline, hour, minute):
+    return [f for f in lw.judge(baseline, _clock_login(hour, minute)) if f["rule_id"] == "LOGIN_UNUSUAL_HOUR"]
+
+
+def test_a_login_minutes_before_the_usual_hours_is_not_unusual_because_of_a_bin_edge(monkeypatch):
+    monkeypatch.setattr(lw, "_account", lambda user: None)
+    # Logs in from 09:00 to 17:59 every day: the hour bins 8 and 18 are empty, but their near edges are not unusual.
+    workday = _hours_baseline({hour: 10 for hour in range(9, 18)})
+    for hour, minute in ((8, 57), (8, 40), (18, 0), (18, 15)):
+        assert _unusual(workday, hour, minute) == [], (hour, minute)
+    for hour, minute in ((3, 5), (7, 30), (20, 0), (6, 0)):
+        found = _unusual(workday, hour, minute)
+        assert len(found) == 1, (hour, minute)
+    detail = _unusual(workday, 3, 5)[0]["detail"]
+    assert detail == "alice logged in at 03:05, an hour it never logs in; its nearest usual hour is 09:00-09:59"
+
+
+def test_the_clock_face_wraps_at_midnight(monkeypatch):
+    monkeypatch.setattr(lw, "_account", lambda user: None)
+    night = _hours_baseline({22: 15, 23: 15})
+    assert _unusual(night, 0, 5) == []
+    assert lw.hour_support(night["users"]["alice"]["hours"], _clock_login(0, 5)["when"]) > lw.HOUR_SUPPORT
+    found = _unusual(night, 12, 0)
+    assert len(found) == 1 and found[0]["detail"].endswith("its nearest usual hour is 22:00-22:59")
+    # The nearest hour is measured around the clock: at 02:00, 23:00-23:59 is two hours back, not 21 ahead.
+    assert lw._nearest_hour(night["users"]["alice"]["hours"], _clock_login(2, 0)["when"]) == 23
+
+
+def test_the_smoothing_only_ever_removes_hour_findings(monkeypatch):
+    monkeypatch.setattr(lw, "_account", lambda user: None)
+    # An hour with any login is never unusual, as before; an empty hour is reported only when the kernel also
+    # finds no support around the minute. So the rule reports a subset of what the hour-bin rule did.
+    sparse = _hours_baseline({4: 1, 9: 19})
+    assert _unusual(sparse, 4, 59) == []
+    for hour in range(24):
+        for minute in (0, 30, 59):
+            bin_rule = sparse["users"]["alice"]["hours"][hour] == 0
+            assert not _unusual(sparse, hour, minute) or bin_rule
+    # Below the minimum number of logins, hours are not judged at all.
+    few = _hours_baseline({9: lw.MIN_LOGINS_FOR_HOURS - 1})
+    assert _unusual(few, 3, 0) == []
+
+
+def test_hour_support_counts_an_hour_like_its_own_logins():
+    hours = [0] * 24
+    hours[9] = 4
+    middle = datetime(2026, 11, 28, 9, 30, tzinfo=timezone.utc)
+    # Mid-hour, the kernel finds most of the hour's own logins; an hour away, about a quarter of them.
+    assert 3.0 < lw.hour_support(hours, middle) < 4.0
+    assert 0.5 < lw.hour_support(hours, middle.replace(hour=10)) < 1.5
+    assert lw.hour_support(hours, middle.replace(hour=21)) < 1e-9
+
+
+def test_a_wtmp_past_its_read_window_names_the_records_it_did_not_read(tmp_path):
+    size = struct.calcsize(lw.UTMP_FORMAT)
+    stamp = int(datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc).timestamp())
+    record = struct.pack(lw.UTMP_FORMAT, 7, 100, b"pts/0", b"", b"alice", b"93.184.216.10", 0, 0, 0, stamp, 0,
+                         b"\0" * 16)
+    wtmp = tmp_path / "wtmp"
+    with open(wtmp, "wb") as stream:
+        stream.truncate(size * 200003)
+        stream.seek(0, os.SEEK_END)
+        stream.write(record)
+    gaps = []
+    lw.events_from_wtmp(wtmp, reference=datetime(2026, 11, 21, tzinfo=timezone.utc), gaps=gaps)
+    assert gaps == [f"{wtmp}: only its last 200,000 records were read; 4 older ones were not"]
+    small = tmp_path / "small"
+    small.write_bytes(record)
+    gaps = []
+    lw.events_from_wtmp(small, reference=datetime(2026, 11, 21, tzinfo=timezone.utc), gaps=gaps)
+    assert gaps == []
+
+
+def test_a_rotated_auth_log_changed_after_the_last_check_is_a_gap(paths, tmp_path, monkeypatch):
+    lw.learn(paths["manifest"], logs=[paths["history"]], cursor=paths["cursor"])
+    log = tmp_path / "auth.log"
+    log.write_text(HISTORY)
+    monkeypatch.setattr(lw, "LOGS", (str(log),))
+    report = lw.check(paths["manifest"], cursor=paths["cursor"])
+    assert report["gaps"] == []
+    rotated = tmp_path / "auth.log.1"
+    rotated.write_text("")
+    future = datetime.now(timezone.utc).timestamp() + 3600
+    os.utime(rotated, (future, future))
+    report = lw.check(paths["manifest"], cursor=paths["cursor"])
+    assert len(report["gaps"]) == 1 and report["gaps"][0].startswith(f"{rotated} changed after the last check")
+    old = datetime(2000, 1, 1, tzinfo=timezone.utc).timestamp()
+    os.utime(rotated, (old, old))
+    assert lw.check(paths["manifest"], cursor=paths["cursor"])["gaps"] == []
+
+
+def _gt_login(user, source, hour=10, day=0):
+    return dict(kind="login", user=user, source=source, method="publickey",
+                when=datetime(2030, 1, 1 + day, hour, tzinfo=timezone.utc))
+
+
+def _gt_learned(*sources):
+    baseline = lw._empty()
+    for n, source in enumerate(sources):
+        lw.record(baseline, _gt_login("alice", source, day=n % 20))
+    return baseline
+
+
+def _gt_new_source(baseline, source="8.8.200.7"):
+    return [f for f in lw.judge(baseline, _gt_login("alice", source)) if f["rule_id"] == "LOGIN_NEW_SOURCE"]
+
+
+def test_an_account_that_stays_on_a_few_networks_keeps_a_new_network_high():
+    # 40 remote logins from two networks: no network seen once, so a new one is surprising.
+    baseline = _gt_learned(*(["8.8.1.7"] * 20 + ["8.8.2.7"] * 20))
+    assert baseline["users"]["alice"]["network_logins"] == {lw._network("8.8.1.7"): 20, lw._network("8.8.2.7"): 20}
+    [finding] = _gt_new_source(baseline)
+    assert finding["severity"] == "HIGH"
+    assert finding["evidence"]["remote_logins"] == 40 and finding["evidence"]["new_network_chance"] == 0.0
+
+
+def test_a_roaming_account_gets_a_new_network_at_medium():
+    # 30 logins, 10 of them from networks seen once (a phone on mobile data): Good-Turing 10/30.
+    baseline = _gt_learned(*(["8.8.1.7"] * 20 + [f"8.8.{100 + n}.7" for n in range(10)]))
+    [finding] = _gt_new_source(baseline)
+    assert finding["severity"] == "MEDIUM" and finding["evidence"]["new_network_chance"] == pytest.approx(0.3333)
+    assert "often logs in from new networks" in finding["detail"]
+
+
+def test_too_few_or_uncounted_logins_keep_the_old_rule():
+    few = _gt_learned(*([f"8.8.{100 + n}.7" for n in range(10)]))
+    [finding] = _gt_new_source(few)
+    assert finding["severity"] == "HIGH" and "new_network_chance" not in finding["evidence"]
+    old = _gt_learned(*(["8.8.1.7"] * 20 + [f"8.8.{100 + n}.7" for n in range(10)]))
+    old["users"]["alice"]["networks"].append(lw._network("8.8.250.7"))     # learned before counts were kept
+    [finding] = _gt_new_source(old)
+    assert finding["severity"] == "HIGH" and "new_network_chance" not in finding["evidence"]
+
+
+def test_a_damaged_network_count_makes_the_profile_unreadable():
+    entry = _gt_learned("8.8.1.7")["users"]["alice"]
+    assert lw._kept(entry)
+    for bad in ({"x": 0}, {"x": "1"}, ["x"], {"x": True}):
+        assert not lw._kept(dict(entry, network_logins=bad))
+    assert lw._kept({k: v for k, v in entry.items() if k != "network_logins"}), "a profile from before counts"
+
+
+def test_counts_started_on_a_legacy_profile_stay_partial():
+    # Codex review: 100 logins on each of three networks before counts were kept, then 28, 1 and 1 after. The new
+    # counts would read as two networks seen once in 30 logins; they miss the history, so no estimate is made.
+    legacy = _gt_learned(*(["8.8.1.7", "8.8.2.7", "8.8.3.7"] * 100))
+    entry = legacy["users"]["alice"]
+    del entry["network_logins"]
+    for source in ["8.8.1.7"] * 28 + ["8.8.2.7", "8.8.3.7"]:
+        lw.record(legacy, _gt_login("alice", source))
+    assert entry["network_counts_partial"] is True and lw._kept(entry)
+    assert lw.new_network_chance(entry) is None
+    [finding] = _gt_new_source(legacy)
+    assert finding["severity"] == "HIGH" and "new_network_chance" not in finding["evidence"]
+    assert not lw._kept(dict(entry, network_counts_partial="yes"))
+    # A profile learned with counts from its first login is not partial.
+    assert "network_counts_partial" not in _gt_learned("8.8.1.7", "8.8.2.7")["users"]["alice"]

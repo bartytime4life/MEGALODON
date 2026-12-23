@@ -75,6 +75,103 @@ def test_technique_lookup_does_not_mix_sources_or_generations(library):
     assert not library.fallback and library.path.read_bytes() == before
 
 
+def test_cve_search_resolves_each_bundled_kev_record_even_in_fallback(library):
+    records = [row for row in library.seed['entries'] if row['source'] == 'kev']
+    assert records
+    for fallback in (False, True):
+        if fallback:
+            damage_active(library)
+        for row in records:
+            hits = library.search('  ' + row['identifier'].lower() + '  ', limit=1)
+            assert [hit['id'] for hit in hits] == [row['id']]
+            assert hits[0]['context_only'] is True
+        assert library.fallback is fallback
+
+
+def test_cve_search_uses_only_the_serving_kev_identity(library):
+    original = next(row for row in library.seed['entries'] if row['source'] == 'kev')
+    code = original['identifier']
+    other = dict(original, source='atlas', edition='sample', id=f'atlas@sample:{code}')
+    replacement = 'CVE-0000-12345678'
+    mention = dict(original, edition='sample', id=f'kev@sample:{replacement}',
+                   identifier=replacement, text=f'Crossreference {code}')
+    library._activate(library._build([other, mention], library.seed['sources'], {}))
+    before = library.path.read_bytes()
+    assert library.search(code) == []
+    assert [hit['id'] for hit in library.search(replacement)] == [mention['id']]
+    assert library.search('Crossreference')[0]['id'] == mention['id']
+    assert not library.fallback and library.path.read_bytes() == before
+
+    library.action({'action': 'rollback'})
+    assert [hit['id'] for hit in library.search(code)] == [original['id']]
+    assert library.search(replacement) == []
+
+
+def test_cve_search_refuses_ambiguous_editions_even_with_limit_one(library):
+    row = next(row for row in library.seed['entries'] if row['source'] == 'kev')
+    duplicate = dict(row, edition='other', id='kev@other:' + row['identifier'],
+                     text=row['identifier'])
+    library._activate(library._build([row, duplicate], library.seed['sources'], {}))
+    assert library.search(row['identifier'], limit=1) == []
+    assert not library.fallback
+
+    damage_active(library)
+    library.seed['entries'].append(duplicate)
+    assert library.search(row['identifier'], limit=1) == []
+    assert library.fallback
+
+
+def test_kev_index_is_a_single_generation_and_tracks_fallback(library):
+    starter = library.kev_index()
+    records = [r for r in library.seed['entries'] if r['source'] == 'kev']
+    source = library.seed['sources']['kev']
+    assert starter == dict(generation=library.state['active'], edition=source['edition'],
+                           coverage=source['coverage'], retrieved_at=source['retrieved_at'],
+                           identifiers=sorted(r['identifier'] for r in records))
+    assert 'identifiers' not in library.snapshot(include_token=True)
+    foreign = dict(records[1], source='atlas', id='atlas@other:' + records[1]['identifier'])
+    metadata = dict(source, entries=1, coverage='Supported published records',
+                    retrieved_at='2026-12-15T00:00:00.000001Z')
+    library._activate(library._build([records[0], foreign], {'kev': metadata}, {}))
+    manifest = library.path.read_bytes()
+    assert library.kev_index() == dict(starter, generation=library.state['active'],
+                                      coverage=metadata['coverage'], retrieved_at=metadata['retrieved_at'],
+                                      identifiers=[records[0]['identifier']])
+    assert library.path.read_bytes() == manifest
+    library.action({'action': 'rollback'})
+    assert library.kev_index() == starter
+    damage_active(library)
+    assert library.kev_index() == dict(starter, generation=library.seed_generation)
+    assert library.fallback
+
+
+@pytest.mark.parametrize('change', [
+    {'entries': 2}, {'entries': True}, {'coverage': ''}, {'edition': 'other'},
+    {'retrieved_at': '2026-02-31T00:00:00Z'}, {'retrieved_at': '2026-10-01T00:00:00'},
+])
+def test_kev_index_rejects_invalid_metadata_without_switching_libraries(library, change):
+    row = next(r for r in library.seed['entries'] if r['source'] == 'kev')
+    metadata = dict(library.seed['sources']['kev'], entries=1, coverage='Supported published records')
+    library._activate(library._build([row], {'kev': metadata | change}, {}))
+    with pytest.raises(ValueError):
+        library.kev_index()
+    assert not library.fallback
+
+
+def test_kev_index_refuses_duplicate_malformed_or_oversized_rows(library):
+    rows = [r for r in library.seed['entries'] if r['source'] == 'kev'][:2]
+    metadata = dict(library.seed['sources']['kev'], entries=2, coverage='Supported published records')
+    for code in (rows[0]['identifier'], 'CVE-2026-123'):
+        library._activate(library._build([rows[0], dict(rows[1], identifier=code)], {'kev': metadata}, {}))
+        with pytest.raises(ValueError):
+            library.kev_index()
+        assert not library.fallback
+    library._activate(library._build(rows, {'kev': metadata}, {}))
+    with patch('megalodon.knowledge.MAX_ENTRIES', 1), pytest.raises(ValueError):
+        library.kev_index()
+    assert not library.fallback
+
+
 def test_query_is_data_not_sql_or_fts_program(library):
     library.search('" OR * DROP TABLE documents; --')
     assert library.snapshot()['entries'] >= 150

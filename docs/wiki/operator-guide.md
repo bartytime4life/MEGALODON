@@ -1,5 +1,24 @@
 # Operator Guide
 
+[Operator handbook](https://github.com/bartytime4life/MEGALODON/blob/main/docs/operator-guide.md) · [Practice cases](field-exercises.md) · [Compare platforms](learning-path.md)
+
+**First check** · Name the window, source and time range. Match one finding to a retained observation before opening a report. An unavailable source belongs in the report as a gap.
+
+## Start with the machine in front of you
+
+| Platform | What to inspect | What to record |
+| --- | --- | --- |
+| Linux reference desktop | Setup → Overview → System Health Center → Check now | The result, affected tool and suggested next step. Check sensor activity separately. |
+| macOS evaluation | Complete the software check before saving a local receipt. | Keep the receipt with the revision checked. A later check clears the previous result. |
+| [Windows monitor](windows.md) | In Protection, compare the check and publication times. Press Enter on a repeated alert. | Record the retained count, time range and whether the window is full. Verify application updates separately. |
+| Windows evaluation | Compare Setup → Apps with Installed apps. | Record which answers you supplied manually. Installation status remains unknown even for answered items. |
+
+[Read the receipt limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/gui-quick-start.md) · [Compare builds](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#which-build-am-i-reading)
+
+## Troubleshoot a missing result
+
+**If the screen looks wrong**, first [identify the running copy](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md). For a missing finding, [check the recording](investigation-journeys.md). For an empty dashboard, [verify the audit read](https://github.com/bartytime4life/MEGALODON/blob/main/docs/workstation-validation.md). For a Mac sample, [check the launch mode](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#which-mac-icon-should-i-open) before interpreting any counts.
+
 **Reading a quiet interval** · [Traffic](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) covers twelve five-second intervals. A gap indicates missing data and the latest interval can be partial. Check the connection table and collection status before interpreting an empty map.
 
 **Before adding optional software** · Use the [package inventory guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#what-the-inventory-covers) to distinguish what came with the wheel from tools installed separately. Check the specific computer before reporting a version as present.
@@ -11,7 +30,7 @@ choose **Inspect linked packet** and **Show conversation** when a compatible
 record is available. Open a saved capture in Wireshark desktop to read packet
 bytes. [HUD guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md) · [Findings scope](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md).
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [Findings walkthrough](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection) · [December 16 evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-16-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > Historical November 11 operator navigation basis: `main@418fa54474f3f77d0758e94aab5735a516d8c43b` (November 11, 2026, America/Chicago). [Current state and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) distinguishes code, host operation and acceptance. Historical evidence retains its own source pins.
 
@@ -19,7 +38,9 @@ The HUD combines evidence views with separately authorized local workflows. Read
 
 ## Manage the app
 
-In **Setup → Overview → Software maintenance**, choose a platform guide. On a managed Linux installation, right-click **MEGALODON** in the application menu to start **Update** or **Uninstall** in a terminal. For an older manager, first identify your copy. [Update instructions](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) · [Removal and retained data](https://github.com/bartytime4life/MEGALODON/blob/main/UNINSTALL.md).
+To update only the managed Ubuntu app, select **Setup → Overview → Update center → Update MEGALODON**. Type **1** in the terminal, review the revision, then press **Y** to approve. If GitHub is still checking, reopen the prompt after the checks pass. Choose **Open Ubuntu assistant** only if you want the broader package options.
+
+In **Setup → Overview → Desktop updates → Software maintenance**, choose a platform guide. On a managed Linux installation, right-click **MEGALODON** in the application menu to start **Update** or **Uninstall** in a terminal. For an older manager, first identify your copy. [Update instructions](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) · [Removal and retained data](https://github.com/bartytime4life/MEGALODON/blob/main/UNINSTALL.md).
 
 ## Find the right workspace
 
@@ -69,7 +90,7 @@ IP locations are approximate. The separately enabled location workflow downloads
 
 ## Reports and history
 
-History views are bounded pages; selected ranges and exclusions matter. Reports aggregate retained source segments rather than only the latest dashboard page. **Make report now**, **Save report**, and **Print / save PDF** have distinct outcomes. Daily/weekly scheduling runs with the local service, including one catch-up interval after downtime. Downloaded copies are outside managed retention. See [recording and reports](https://github.com/bartytime4life/MEGALODON/blob/main/docs/efficient-recording-reports.md).
+History views are bounded pages; selected ranges and exclusions matter. Reports aggregate retained source segments rather than only the latest dashboard page. For sharing, select a saved report and review the UTC dates, counts and coverage before using **Save report summary · JSON**. Keep the full HTML, printouts, CSV and full JSON private. They can include addresses or AI model details. Daily/weekly scheduling runs with the local service, including one catch-up interval after downtime. Downloaded copies are outside managed retention. See [recording and reports](https://github.com/bartytime4life/MEGALODON/blob/main/docs/efficient-recording-reports.md).
 
 ## Local AI and actions
 
@@ -88,6 +109,27 @@ See [visual operations and defense](https://github.com/bartytime4life/MEGALODON/
 Companion console navigation keeps the other application’s permissions and network behavior. Viewing a UI does not admit its telemetry. Never store credentials in a console URL.
 
 The complete [dashboard operations runbook](../dashboard-operations.md) remains the detailed authority for endpoint behavior, storage admission and troubleshooting. The separate [PC Snapshot Console](https://github.com/bartytime4life/MEGALODON/blob/main/site/README.md) imports an address-free summary in tab memory and cannot operate this PC.
+
+## Scan a folder for malware
+
+```bash
+megalodon malware check ~/Downloads
+```
+
+This runs ClamAV and your own YARA rules, then names each file that matched. It changes no file. Exit 0 means both scanners finished and nothing matched. Exit 1 means at least one match. Exit 2 means nothing matched but something was not looked at, so read `gaps`. No match does not show that a file is harmless. [Malware check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/malware-check.md) · [Using the `megalodon` command](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md#run-megalodon-commands-in-a-terminal)
+
+## Answer a guardian request
+
+| You want to… | Run |
+| --- | --- |
+| Try it with synthetic findings | `megalodon guardian rehearse` |
+| See what is waiting | `megalodon guardian status` |
+| Read the real target and get the approval command | `megalodon guardian show REQUEST` |
+| Refuse it for a day | `megalodon guardian deny REQUEST` |
+| Undo an action | `megalodon enforce list`, then `megalodon enforce undo ID` |
+| Stop all requests | `megalodon guardian disable` |
+
+An assistant agreeing with a finding does not make the finding right. Read the target before you approve. [Set up guardian requests](https://github.com/bartytime4life/MEGALODON/blob/main/docs/guardian.md#what-you-do)
 
 ## Trace evidence before choosing a response
 

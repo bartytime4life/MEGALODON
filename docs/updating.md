@@ -1,8 +1,32 @@
 # Updating MEGALODON: which copy you have
 
+## Choose by what opens
+
+| What opens | Use this route |
+| --- | --- |
+| Windows window with Demo and Live | [Check the selected copy](windows-field-guide.md#check-both-shortcuts). Save work. For an eligible build use **Live → Protection → Update Now**. Read the separate app and rules results. |
+| Windows source evaluation or Mac sample | Keep the old folder. Use the [source setup guide](source-evaluation-setup.md) in the reviewed new checkout, then compare sample launches. |
+| Ubuntu HUD | [Update the app](#linux-application-only). The menu action and the full manager command reach the same prompt. |
+| Only a **Reviewed commit SHA** prompt | Enter cancels. Older managers need a reviewed full commit for the first manual transition. Never paste a release label or short ID. |
+
+**Linux terminal tip** · Running `install` alone invokes the system file utility. If you saw `missing file operand`, return to the [complete manager command](#linux-application-only). Skip pipx unless its inventory identifies the intended copy.
+
+**Windows Start menu users** · [Identify the desktop and its update path](windows-field-guide.md#packaged-desktop-updater). Eligible Git installations check the application and ET Open independently. Older builds and manual installations need separate desktop setup. The Linux commands farther down use a different manager.
+
+| Target | Review before proceeding | Verify afterwards |
+| --- | --- | --- |
+| [Linux desktop](#linux-application-only) | Offered commit and checks. Older managers can ask for an exact SHA. | [Match the running HUD to the installed release](workstation-validation.md). |
+| [Mac Finder app](#macos-core-evaluation) | **App only** leaves Homebrew alone. **Check all** can refresh Homebrew itself. | Open the new sample before changing the Dock shortcut. Keep the previous folder. |
+| [Windows desktop candidate](windows-field-guide.md) | Record both Start menu targets, launch modes and source revision. | Reopen from Start. Verify the app and rule result independently. |
+| [Windows evaluation](#windows-core-evaluation) | Identify the source folder and its environment. | Run the sample from the intended copy. |
+
+**Rollback scope** · An older application folder cannot reverse package manager changes. Record companion versions separately. [Compare package numbers and source revisions](current-state.md#which-build-am-i-reading).
+
+**Comparing a new guide with an older HUD?** The [source checks](current-state.md#december-16-status-and-evidence) cover `6ea337f4`. The quick install commands select `0a23b800` (0.2.0, December 22). They do not change a copy you already have. Record the active release before and after maintenance, then [check the installed desktop](workstation-validation.md).
+
 **Choose the target first** · [Linux desktop](#linux-application-only) · [Windows core](#windows-core-evaluation) · [Mac core](#macos-core-evaluation) · [Companion software](software-downloads.md#choose-a-setup-route)
 
-On a Mac, start with the [guided launcher](source-evaluation-setup.md) from a fresh reviewed checkout. If Terminal reported `/include`, stop and check your working directory. Leave existing environments intact. Avoid pasting lines with trailing comments into interactive zsh.
+On a Mac, choose [Update MEGALODON in the Finder app](#macos-core-evaluation). For first setup, start with the [guided launcher](source-evaluation-setup.md) from a fresh reviewed checkout. If Terminal reported `/include`, stop and check your working directory. Leave existing environments intact. Avoid pasting lines with trailing comments into interactive zsh.
 
 The app you open, a checkout you develop in, and a scheduled job can each run a different revision. Identify the copy you intend to change first.
 
@@ -12,14 +36,16 @@ The app you open, a checkout you develop in, and a scheduled job can each run a 
 | --- | --- |
 | Linux desktop application | [Identify the installed copy](#first-identify-your-linux-installation-no-changes), then [update the desktop](#linux-application-only) |
 | Windows or macOS core evaluation | Prepare a fresh checkout and environment using the [Windows](#windows-core-evaluation) or [macOS](#macos-core-evaluation) instructions |
-| Browser HUD | **Setup → Overview → Software maintenance → Update MEGALODON** opens the guide for the OS running the HUD |
+| Installed Ubuntu desktop | [Update MEGALODON](#linux-application-only) updates the app only. [Open Ubuntu assistant](#ubuntu-update-center) also offers package and tool maintenance. |
+| Browser HUD | **Setup → Overview → Desktop updates → Software maintenance → Update MEGALODON guide** opens the guide for the OS running the HUD |
 | Multiple working copies or scheduled jobs | Check the source and interpreter for each one before using the broader updater described below |
 
 ### Linux desktop maintenance at a glance
 
 ```mermaid
 flowchart TD
-    HUD["HUD · Setup → Software maintenance"] --> Guide["Read the platform guide"]
+    HUD["HUD · Setup → Overview → Desktop updates"] --> Guide["Read the platform guide"]
+    App["Update MEGALODON in Setup"] --> Pin
     Menu["Linux application menu"] --> Choice{"Choose an action"}
     Choice -->|Update| Pin["Check GitHub or paste a reviewed SHA"]
     Pin --> ConfirmUpdate{"Confirm update?"}
@@ -71,8 +97,8 @@ copies are found, identify the intended one before changing anything.
 
 The installed manager's help establishes which commands that particular build
 supports. A `maintenance` invalid-choice error means its manager predates that
-command, not that the application is missing. The package version may still be
-`0.1.0` across many different development builds. Recent status output includes
+command, not that the application is missing. Every development build before
+December 17 reports `0.1.0`; later source reports `0.2.0`. Recent status output includes
 the recorded selected release ID (also `selected_release` in `status --json`);
 it is not a Git commit attestation or proof that a running HUD has reloaded.
 
@@ -87,9 +113,40 @@ it is not a Git commit attestation or proof that a running HUD has reloaded.
 If identity remains unclear, stop and retain the diagnostic output for support.
 Do not remove existing copies, settings, evidence or models to resolve uncertainty.
 
+### Ubuntu update center
+
+Save active work. Open **Setup → Overview → Update center**. A managed Ubuntu desktop with GNOME Terminal, a graphical session and an authorized local tool session offers two paths.
+
+| Choose | Terminal prompt | Scope |
+| --- | --- | --- |
+| **Update MEGALODON** | **1** checks GitHub. Review the offer before pressing **Y**. | [Installed desktop only](#linux-application-only). Settings and evidence are retained. |
+| **Optional Ubuntu packages and tool checks → Open Ubuntu assistant** | **A** selects the app only. **Y** includes Ubuntu packages. | Optional system changes and local AI checks. Review each prompt. |
+
+A window request does not prove that a terminal opened or that the app updated. If no window appears, check for an existing terminal before retrying. With an older HUD, **Update MEGALODON** may show the **A/Y** menu. Choose **A** for the app alone, or use the [direct app command](#linux-application-only).
+
+To open the broader Ubuntu assistant from any directory as the desktop owner, run
+
+```bash
+"$HOME/.local/bin/megalodon-manage" maintenance ubuntu
+```
+
+If the installed manager lacks `ubuntu`, use [Linux application only](#linux-application-only) first.
+Never start the manager as root or put an Ubuntu password into a HUD field.
+
+1. **Choose scope.** Press **A** for the application alone or **Y** to include system packages and checks. Enter alone cancels. Both routes check GitHub first. Review the exact revision and test links and press **Y** to approve an offered build. Failed or pending CI stops the sequence. When there is no newer offer, the full route can still update packages and run checks.
+2. **Review Ubuntu packages.** In full mode, sudo may ask for your password in the terminal. APT refreshes indexes, simulates a no-removal upgrade and stops on an unrecognized plan or recognized container or Open WebUI package changes. Check APT’s actual list before proceeding. Cancel if it differs or includes Docker or Open WebUI. APT can restart services. Choose **A** whenever uninterrupted service matters. The assistant checks package consistency and expires cached sudo access before building the app.
+3. **Verify the desktop.** The existing manager checks the selected installation under its maintenance lock, stages the approved revision and checks status after the update. A later failure cannot undo earlier Ubuntu upgrades. If interrupted, check the selected release before retrying.
+4. **Check local AI and tools.** Full mode reports executable presence, disk space, GPU memory, the reboot marker and local Ollama version, installed models and loaded models. Only APT-managed software participates in the system upgrade. For an independently installed Ollama runtime, [review the publisher instructions](https://docs.ollama.com/linux) separately. The assistant does not pipe a downloaded installer into a shell, manage containers or reboot.
+
+Model downloads are a separate **Y** choice, limited to already listed `qwen3:8b`, `qwen3.8:latest` and `qwen3-embedding:0.6b`.
+Press **Enter** to preserve your model versions. Refreshing can replace weights and invalidate previous qualification results.
+The custom `qwen-local-fast:16k` tag is excluded. A listed model does not prove in-app inference.
+
 ### Linux application only
 
-**Start from the application menu.** Close active work. Right-click **MEGALODON → Update**, or open the same prompt from a terminal as the user who installed the app.
+**Save your work.** In the installed Ubuntu HUD, choose **Setup → Overview → Update center → Update MEGALODON**. The button opens a local terminal. The HUD can restart during installation.
+
+**Missing or disabled button?** Right-click **MEGALODON → Update** in the Linux application menu, or run the following command from any folder as the user who installed the app. This also works for developers with several checkouts. Only the managed desktop changes. Your Git branches, scheduled jobs, system packages and models stay untouched.
 
 ```bash
 "$HOME/.local/bin/megalodon-manage" maintenance update
@@ -97,6 +154,13 @@ Do not remove existing copies, settings, evidence or models to resolve uncertain
 
 1. Type **1** and press Enter to check GitHub. This reads public revision and test information. It does not install anything.
 2. Review the commit and test links. Save active work. Type **Y** and press Enter to install the displayed revision. Pressing Enter alone cancels.
+3. When the prompt finishes, check the selected release against the revision you approved. The package version may stay the same.
+
+```bash
+"$HOME/.local/bin/megalodon-manage" status
+```
+
+**“GitHub is still checking this revision”** means the check ended before installation. Open the test link shown in the terminal. Wait for the current [main CI run](https://github.com/bartytime4life/MEGALODON/actions/workflows/ci.yml?query=branch%3Amain) to pass, then reopen the button or command and choose **1** again. A cancelled or failed run cannot authorize the guided update. If main has moved, review the newly offered commit.
 
 **Only seeing “Reviewed commit SHA”?** That version needs one manual update
 before it can offer the guided option. Paste the full 40-character lowercase
@@ -197,6 +261,30 @@ firewall change or native updater is provided.
 
 ### macOS core evaluation
 
+**In the Finder app** · Stop the sample and wait for any tool check to finish.
+Choose **Update MEGALODON…** beside the app name.
+
+1. Choose **Check all** for the app and installed Homebrew tools, or **App only** to leave Homebrew alone. The first option refreshes Homebrew metadata and can update Homebrew itself.
+2. Review the current and offered Git revisions, open the commit link if needed, and check the package list. **Install update** approves that plan. **Cancel** leaves the application and listed formulas alone. An unanswered review expires after five minutes.
+3. Watch progress in the window. A changed revision or package list stops the affected operation. The app requires the same successful GitHub main test and wheel checks as the desktop updater. It builds a fresh environment under `~/MEGALODON-Evaluations`, checks the CLI, builds the app, verifies its local signature and runs the launcher self-test.
+4. Choose **Open new app** or **Show in Finder**. Keep the old folder as a fallback. Check your sample before changing the Dock shortcut.
+
+The Mac tool list covers installed, outdated, unpinned Homebrew formulas for ClamAV,
+AIDE, YARA, Lynis, Zeek, Suricata, Wireshark (TShark), SQLite and Git.
+Missing or unsupported tools are skipped. A current app can still have tool upgrades.
+Dependencies can change. A tool failure may leave a complete new app and partially
+updated packages. Check the result in Homebrew before retrying. The updater does
+not handle casks, models, system software, services or private signatures.
+
+**Earlier app or archive** · The button needs a [local Finder app](source-evaluation-setup.md#set-up-the-local-mac-app)
+built from a Git checkout that includes the updater. For the first upgrade,
+quit the old app and run `Setup-MEGALODON-Mac.command` in a fresh reviewed Git checkout.
+Keep each app with its original environment. Update the Dock shortcut after
+testing the replacement. Review the new source before using
+[Prepare ClamAV and AIDE](macos-install-readiness.md#prepare-clamav-and-aide)
+in that checkout. Preserve the previous baseline for comparison.
+For Terminal setup alone, follow the steps below.
+
 For an update, use a separately reviewed newer checkout in a fresh private folder. Keep your existing checkout intact.
 In Terminal, type `cd ` followed by a space, drag that folder from Finder
 into Terminal and press Return. Run this from the checkout root as your
@@ -226,8 +314,7 @@ directory and preserve existing environments. For a working installation,
 run `./Open-MEGALODON-Evaluation.command` from its original checkout.
 
 Keep the old environment and evidence until the new synthetic core passes the
-[macOS evaluation contract](macos-core-acceptance.md). No notarized app or
-native updater is provided. Intel and Apple Silicon require separate evidence.
+[macOS evaluation contract](macos-core-acceptance.md). The Finder app is locally signed and has no notarized release or background updater. Intel and Apple Silicon require separate evidence.
 
 ## The copies
 

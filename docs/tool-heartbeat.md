@@ -142,8 +142,9 @@ the same server launch's session again; restarting the HUD generates a new nonce
 **Setup → Apps → Installation session and terminal options** retains restart
 guidance and a manual-token fallback. **Forget token** clears and dismisses the
 page's session until it is deliberately supplied again or the page reloads.
-Each install, service start or desktop launch still requires confirmation;
-stale tool observations disable the related actions. A known 403 rejection may
+For Ubuntu packages, the labeled Install click confirms the displayed recipe.
+Other installs, service starts and desktop launches retain a confirmation dialog.
+Stale tool observations disable the related actions. A known 403 rejection may
 refresh the session and retry the already-confirmed install/start once.
 Ambiguous transport failures are not automatically replayed.
 
@@ -152,8 +153,11 @@ Ambiguous transport failures are not automatically replayed.
 [Compare the 12 app cards](software-downloads.md#choose-a-setup-route) ·
 [Check, copy, configure or install](hud-workflow.md#read-the-controls)
 
-**Install TShark** targets the CLI package. Install Wireshark desktop separately
-if you need its graphical viewer. **Download Qwen model** targets the example
+**Install TShark** targets the CLI package. For the viewer, follow
+**Setup → Apps → Install or open Wireshark and ClamTk**. When the desktop
+reports a missing viewer, select **Install Wireshark** or **Install ClamTk**.
+The button changes to **Open** once the executable is observed. Opening it
+is a separate action. Wireshark setup declines new capture permissions. **Download Qwen model** targets the example
 tag. It does not install Ollama or authorize general AI analysis.
 
 After the enabled installation session is ready, tools with a fixed
@@ -169,13 +173,16 @@ recipe offer an **Install** button:
 | Scapy | `pip install 'scapy>=2.5,<3'` into the HUD's own Python environment |
 | Qwen | `ollama pull qwen2.5:7b` (after Ollama itself is installed) |
 
-System packages run through `pkexec`, so Ubuntu shows its own password dialog.
+Click **Install** once after reading the package notice. Ubuntu handles authorization
+through `pkexec`. Its policy determines whether a password is required.
+The installer refreshes package lists and installs required dependencies automatically.
+APT refuses plans that remove packages. Package availability depends on configured sources.
 The HUD never sees or stores the password. Some packages, such as Suricata and
 ClamAV, can start a service after installation. [Zeek](zeek-hud.md) builds in a
 private directory without starting a service. Use the vendor guide for osquery.
 
-If a computer has no graphical password agent (for example over SSH), the HUD
-shows the equivalent terminal command instead of the button.
+If the HUD cannot find the required system tools, it shows a terminal alternative.
+A missing desktop authorization agent can still cause the request to fail.
 
 ## Start service button
 
@@ -203,10 +210,10 @@ comes before Download, because `ollama pull` needs the server running.
 
 ## Open desktop support apps
 
-The same Advanced disclosure's **Open desktop support apps** offers Wireshark,
+The same Advanced disclosure's **Optional desktop apps** offers Wireshark,
 Zenmap and ClamTk when
 their fixed executable is available in an active Linux desktop session. Each
-button asks for confirmation and starts only the selected GUI as the current
+Open button asks for confirmation and starts only the selected GUI as the current
 user. It does not start a scan, packet capture, sensor or service. A launch
 request does not verify that a window appeared or connect app data to MEGALODON.
 The buttons remain disabled by default and require the same non-root HUD launch

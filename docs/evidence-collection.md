@@ -29,6 +29,14 @@ megalodon evidence verify ~/.local/share/megalodon/evidence/20261118T232901Z --e
   or a link put in the bundle counts as added. A named pipe or device in place
   of the manifest is refused as unreadable rather than waited on.
 
+  The result's `origin` says what the check can claim. `matched` means the
+  manifest is the one whose digest you kept. `differs` means it is not, and
+  `verify` exits 1. `absent` means no digest was given. Matching files then
+  prove only that the bundle agrees with its own manifest, because anyone who
+  can rewrite the folder can also write a fresh manifest. `verify` says so on
+  stderr and still exits 0. `fleet evidence --verify` always compares each
+  copy with the digest pushed alongside it.
+
 A collection takes under a minute, most of it the package check of
 installed programs. `--skip-program-verification` skips that check.
 

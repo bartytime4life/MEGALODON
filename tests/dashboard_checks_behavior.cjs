@@ -170,7 +170,7 @@ process.stdin.on('end', async () => {
     context.document.activeElement = byId('setup-check');
     const successfulCheck = await run('runLocalChecks()');
     assert.equal(successfulCheck.ok, true);
-    assert.match(successfulCheck.message, /Check complete/);
+    assert.match(successfulCheck.message, /Check complete.*No data file.*import help/);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].path, '/api/local-checks');
     assert.equal(calls[0].options.headers['X-Megalodon-Check'], '1');
@@ -184,6 +184,13 @@ process.stdin.on('end', async () => {
     assert.match(allText(byId('setup-check-results')), /Python.*SQLite/);
     assert.match(allText(byId('setup-check-results')), /importing into the configured location, refresh the HUD/);
     assert.equal(timers.size, 0);
+    const cards = byId('setup-check-results');
+    const states = () => cards.children.map(row => row.children[1].children[0].children[1].textContent);
+    assert.equal(cards.children.length, 4);
+    assert.ok(cards.children.every(row => row.children[1].tag === 'details' && row.children[1].children[0].tag === 'summary'));
+    assert.equal(states().slice(0, 3).join(), 'Ready,Ready,Attention');
+    assert.ok(byId('setup-check-breakdown-title').textContent.includes(report.checked_at));
+    cards.children[2].children[1].open = true;
     const nextStep = byId('setup-check-next');
     assert.equal(nextStep.attrs.href, '#room-help-title');
     assert.equal(nextStep.hidden, false);
@@ -207,20 +214,66 @@ process.stdin.on('end', async () => {
       const refresh = run('runLocalChecks()');
       assert.equal(nextStep.hidden, true);
       assert.equal(nextStep.attrs.href, undefined);
+      assert.equal(byId('setup-check-breakdown').hidden, true);
       await refresh;
+      assert.equal(byId('setup-check-breakdown').hidden, false);
+      assert.equal(states()[2], status === 'available' ? 'Ready' : 'Failed');
+      assert.equal(cards.children[2].children[1].open, true);
       assert.equal(nextStep.hidden, false);
       assert.equal(nextStep.attrs.href, href);
+      assert.match(byId('setup-check-status').textContent, status === 'available'
+        ? /store was readable.*capture separately/ : /could not be verified.*launch settings/);
     }
+    byId('support-config-tool-id').options = ['tshark', 'zeek', 'qwen'].map(value => ({value}));
     const unchecked = structuredClone(report);
     unchecked.readiness.tools.forEach(tool => {tool.status = 'not_checked';});
     context.fetch = async () => response(unchecked);
     await run('runLocalChecks()');
+    assert.equal(states()[3], 'Unknown');
+    const guide = () => byId('setup-check-guide').textContent;
+    assert.match(guide(), /were not checked/);
     const optionalRow = () => byId('setup-check-results').children.find(row => allText(row).includes('Optional tools'));
+    const group = status => optionalRow().children[1].children[2].children.find(item => item.className === 'dependency-' + status);
+    assert.match(allText(optionalRow()), /Scapy is a Python package/);
+    assert.doesNotMatch(allText(group('not_checked')), /Scapy|MEGALODON core|Review installed/);
+    assert.equal(group('not_found'), undefined);
     assert.match(allText(optionalRow()), /Unable to check/);
     assert.match(allText(optionalRow()), /0 found · 0 not found · 11 not checked/);
     assert.equal(optionalRow().children[0].textContent, '—');
     assert.doesNotMatch(optionalRow().children[0].className, /is-ready/);
     assert.equal(byId('setup-installed-count').textContent, 'Unable to check');
+    const searched = structuredClone(unchecked);
+    for (const tool of searched.readiness.tools) {
+      if (!['scapy', 'python-sqlite'].includes(tool.id)) tool.status = 'executable_found';
+    }
+    context.fetch = async () => response(searched);
+    await run('runLocalChecks()');
+    assert.equal(states()[3], 'Checked');
+    assert.match(guide(), /does not confirm operation/);
+    searched.readiness.tools[1].status = 'not_found';
+    await run('runLocalChecks()');
+    assert.equal(states()[3], 'Attention');
+    assert.equal(group('not_found').children.at(-1).attrs.href, '#support-config-tool-id');
+    assert.match(guide(), /Wireshark .*do not block/);
+    const several = structuredClone(searched);
+    several.readiness.tools[2].status = several.readiness.tools[3].status = 'not_found';
+    context.fetch = async () => response(several);
+    await run('runLocalChecks()');
+    assert.match(guide(), /Wireshark .*Zeek and 1 more/);
+    assert.doesNotMatch(guide(), /Suricata|Scapy/);
+    assert.match(allText(group('not_found')), /Suricata/);
+    const notFound = structuredClone(searched);
+    for (const tool of notFound.readiness.tools) {
+      if (tool.status !== 'not_checked') tool.status = tool.id === 'aide' ? 'not_found' : 'executable_found';
+    }
+    context.fetch = async () => response(notFound);
+    await run('runLocalChecks()');
+    assert.match(allText(group('not_found')), /AIDE/);
+    assert.doesNotMatch(allText(optionalRow()), /Review installed/);
+    notFound.readiness.tools.find(tool => tool.id === 'qwen-ollama').status = 'not_found';
+    await run('runLocalChecks()');
+    assert.match(group('not_found').children[2].textContent, /Local AI \/ Ollama/);
+    assert.doesNotMatch(group('not_found').children[2].textContent, /AIDE/);
     const partial = structuredClone(unchecked);
     partial.readiness.tools[1].status = 'executable_found';
     partial.readiness.tools[2].status = 'not_found';
@@ -228,6 +281,10 @@ process.stdin.on('end', async () => {
     await run('runLocalChecks()');
     assert.match(allText(optionalRow()), /1 found · 1 not found · 9 not checked/);
     assert.match(allText(optionalRow()), /Partial observation/);
+    assert.equal(group('not_found').children[1].textContent, 'Zeek');
+    assert.equal(group('executable_found').children[1].textContent, 'Wireshark / TShark');
+    assert.match(group('not_checked').children[1].textContent, /Suricata/);
+    assert.equal(group('not_checked').children[1].textContent.split(' · ').length, 8);
     assert.equal(optionalRow().children[0].textContent, '—');
     run('setupState.readiness = JSON.parse(JSON.stringify(report.readiness)); setupState.readiness.tools[1].status = "not_found";');
     assert.match(run('toolPresenceText(1)'), /Not found/, 'Apps keeps its startup observation after the Home check finds the executable');
@@ -240,9 +297,13 @@ process.stdin.on('end', async () => {
     context.fetch = async () => {throw Error('PRIVATE_PATH');};
     const failedCheck = await run('runLocalChecks()');
     assert.equal(failedCheck.ok, false);
+    assert.doesNotMatch(guide(), /Optional tools|Wireshark|Zeek/);
     assert.equal(nextStep.hidden, true);
     assert.equal(nextStep.attrs.href, undefined);
     assert.match(byId('setup-check-breakdown-title').textContent, /Previous/);
+    assert.equal(states().join(), 'Stale,Stale,Stale,Stale');
+    assert.equal(optionalRow().children[1].children.length, 2, 'A stale check must remove all dependency advice');
+    assert.doesNotMatch(allText(cards), /Open Evidence|passed a bounded read|PRIVATE_PATH/);
     assert.match(failedCheck.message, /could not be completed/);
     assert.match(byId('setup-check-status').textContent, /Previous results are stale/);
     assert.doesNotMatch(byId('setup-check-status').textContent, /PRIVATE_PATH/);

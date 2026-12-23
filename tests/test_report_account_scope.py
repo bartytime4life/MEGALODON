@@ -22,7 +22,7 @@ def scoped_report(tmp_path, monkeypatch):
     monkeypatch.setattr(schedule, "unit_dir", lambda system: system_units if system else user_units)
     monkeypatch.setattr(sr, "_live_states", lambda system, runner: {})
     monkeypatch.setattr(sr, "_setup", lambda system: [])
-    monkeypatch.setattr(sr, "_incidents", lambda hours, now: ([], None))
+    monkeypatch.setattr(sr, "_incidents", lambda hours, now, clock=None: ([], None))
     monkeypatch.setattr(sr, "_typed_program", lambda system: "megalodon")
 
     # Only the synthetic current-account store may be consulted.
@@ -88,7 +88,7 @@ def test_account_scope_matrix(scoped_report, system, system_jobs, user_jobs,
     assert report["verdict"] == ("elsewhere" if elsewhere else "act")
     assert calls == [None], "report must not read a second result store"
     checks = {row["check"]: row for row in report["checks"]}
-    assert set(checks) == set(sr.CHECKS)
+    assert set(checks) == {name for name, info in sr.CHECKS.items() if not info.get("opt_in")}
     assert checks["persistence"]["status"] == "findings"
     assert checks["persistence"]["stale"] is True
     assert checks["persistence"]["gaps"] == ["a resource was skipped"]
@@ -98,7 +98,7 @@ def test_account_scope_matrix(scoped_report, system, system_jobs, user_jobs,
     assert "problem" not in checks["binaries"], "scope gap is not an execution failure"
     assert checks["credentials"]["status"] == "never_run"
     assert report["coverage"]["ran"] == 2
-    assert report["coverage"]["never_run"] == len(sr.CHECKS) - 2
+    assert report["coverage"]["never_run"] == len(checks) - 2
     assert report["coverage"]["stale"] == 1
 
 

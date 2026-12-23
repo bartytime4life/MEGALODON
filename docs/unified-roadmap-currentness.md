@@ -1,6 +1,8 @@
 # Unified roadmap: repository reconciliation
 
-> **Latest orientation · December 14, 2026.** See [status and evidence](current-state.md#december-14-status-and-evidence), the [complete source delta](documentation-refresh-2026-12-14.md) and [coverage ledger](cybersecurity-coverage.md). The earlier dispositions retain their evidence basis. M06, Zeek, Stage 0 and model activation each have separate acceptance gates.
+**December 22 review** · [Issue-by-issue next steps](field-review-2026-12-22.md#six-milestones) and [downloadable table](field-review-2026-12-22.tsv). M05 now separates native core receipts from desktop update and recovery. Earlier reviews below retain their original scope.
+
+> **Earlier orientation · December 16, 2026.** See [status and evidence](current-state.md#december-16-status-and-evidence), the [December 15 source delta](documentation-refresh-2026-12-15.md) and [coverage ledger](cybersecurity-coverage.md). The earlier dispositions retain their evidence basis. M06, Zeek, Stage 0 and model activation each have separate acceptance gates.
 
 ## Open-source maintenance proposal
 

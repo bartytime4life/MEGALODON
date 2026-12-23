@@ -25,10 +25,7 @@ PERSISTENCE_CSS = r'''
 
 PERSISTENCE_JS = r'''
 function validPersistence(p) {
-  const text=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&!/[\x00-\x1f\x7f]/.test(s);
-  const stamp=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s)&&Number.isFinite(Date.parse(s));
-  const count=n=>Number.isSafeInteger(n)&&n>=0;
-  const keys=(o,names)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join()===[...names].sort().join();
+  const text=hudReviewText, stamp=hudReviewStamp, count=hudReviewCount, keys=hudReviewKeys;
   const rules=['PRELOAD_PRESENT','WORLD_WRITABLE','UNEXPECTED_OWNER','ADDED','CHANGED','REMOVED'];
   const finding=f=>keys(f,['rule','path','category','attack','detail','action_status'])&&rules.includes(f.rule)&&text(f.path,256)
     &&Object.hasOwn(__TECHNIQUES__,f.category)&&__TECHNIQUES__[f.category]===f.attack&&text(f.detail,256)&&f.action_status==='not_attempted';
@@ -46,7 +43,7 @@ function persistencePending(p){return !!p&&typeof p==='object'&&!Array.isArray(p
 function persistenceAllowsBaseline(p){return validPersistence(p)&&p.baseline_at===null;}
 function renderPersistence(panel, payload) {
   if(!panel)return;
-  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
+  const node=hudTextNode;
   const time=s=>s.replace('T',' ').replace('Z',' UTC');
   if(!payload||payload.schema!==__SCHEMA__||payload.action_authority!=='none'){
     panel.replaceChildren(node('p','Persistence review is unavailable.'));return;

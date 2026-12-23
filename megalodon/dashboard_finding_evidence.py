@@ -6,6 +6,7 @@ FINDING_EVIDENCE_HTML = '''
   <p id="room-evidence-status" role="status">Select Inspect evidence on a qualified finding to trace its stored source.</p>
   <div id="room-evidence-content" hidden>
     <p id="room-evidence-explanation" class="finding-evidence-explanation"></p>
+    <p id="room-evidence-falsifier" class="finding-evidence-explanation"></p>
     <ol class="finding-evidence-lineage" aria-label="Recorded evidence links">
       <li><span>Finding</span><strong id="room-evidence-finding"></strong><small id="room-evidence-rule"></small></li>
       <li><span>Linked metadata event</span><strong id="room-evidence-event"></strong><small id="room-evidence-source"></small></li>
@@ -58,8 +59,8 @@ FINDING_EVIDENCE_CSS = r'''
 
 FINDING_EVIDENCE_JS = r'''
 const roomEvidenceState={key:null,context:null,signature:null,buttons:new Map()};
-const roomEvidenceCatalog=Object.freeze(__RULE_CATALOG__);
-const roomEvidenceExplanations=Object.freeze(roomEvidenceCatalog.summaries);
+const roomEvidenceExplanations=Object.freeze(roomCatalog.summaries);
+const roomEvidenceRuledOut=Object.freeze(roomCatalog.ruled_out_by);
 function roomEvidenceText(id,value) {const node=byId(id);if(node.textContent!==value)node.textContent=value;}
 function roomEvidenceKey(f,e) {return JSON.stringify([f.id,e.id,e.run_id,e.source,e.observed_at,f.detected_at,f.rule_id,f.severity,f.detector_version,e.src_ip,e.dst_ip,e.src_port,e.dst_port,e.protocol,e.tcp_flags,e.byte_count,f.measurement??null]);}
 function roomEvidenceContext() {const h=roomState.history;return JSON.stringify(h?['history',h.start,h.end,h.before]:['latest',roomState.range,roomState.custom]);}
@@ -67,7 +68,7 @@ function roomEvidenceFocused() {return byId('room-evidence-inspector').contains?
 function clearRoomEvidence(message='Select Inspect evidence on a qualified finding to trace its stored source.') {
   const focused=roomEvidenceFocused();roomEvidenceState.key=null;
   byId('room-evidence-content').hidden=true;byId('room-evidence-close').hidden=true;
-  for(const field of ['explanation','finding','event','run','rule','source','run-state','observed','detected','generated','endpoints','protocol','bytes','termination','version','range','bounds','age','measured','threshold','window'])roomEvidenceText('room-evidence-'+field,'');
+  for(const field of ['explanation','falsifier','finding','event','run','rule','source','run-state','observed','detected','generated','endpoints','protocol','bytes','termination','version','range','bounds','age','measured','threshold','window'])roomEvidenceText('room-evidence-'+field,'');
   roomEvidenceText('room-evidence-title','Inspect the evidence');roomEvidenceText('room-evidence-status',message);
   for(const button of roomEvidenceState.buttons.values())button.setAttribute('aria-expanded','false');
   if(focused)byId('room-evidence-title').focus?.({preventScroll:true});
@@ -82,11 +83,12 @@ function renderRoomEvidence(selected,stale) {
   roomEvidenceText('room-evidence-title','Finding '+finding.id+' · '+finding.rule_id);
   roomEvidenceText('room-evidence-status',stale?'Stale evidence — the last valid snapshot is preserved. Refresh failed or this projection expired.':'Stored evidence — linked records in the current returned page. Sensor liveness remains unknown.');
   roomEvidenceText('room-evidence-explanation',(roomEvidenceExplanations[finding.rule_id]||'Recorded fixed-rule finding for review.')+' Recorded severity: '+finding.severity+'. A finding is not proof of malware or authority to act.');
+  roomEvidenceText('room-evidence-falsifier',roomEvidenceRuledOut[finding.rule_id]?'What would prove it wrong: '+roomEvidenceRuledOut[finding.rule_id]+' A negative check removes only that explanation.':'');
   for(const [id,value] of Object.entries({finding:finding.id,event:event.id,run:event.run_id,rule:finding.rule_id+' · '+finding.severity,source:event.source==='jsonl'?'JSONL · operator-declared provenance':'Scapy · recorded source', 'run-state':'Recorded state: '+event.run_status,observed:event.observed_at,detected:finding.detected_at,generated:snapshot.generated_at,endpoints:roomEndpoint(event.src_ip,event.src_port)+' → '+roomEndpoint(event.dst_ip,event.dst_port),protocol:event.protocol+' / '+(event.tcp_flags.join(', ')||'no TCP flags recorded'),bytes:event.byte_count+' reported bytes',termination:event.termination_reason||'Not recorded for a running receipt',version:finding.detector_version,range:new Date(selected.start).toISOString()+' → '+new Date(selected.end).toISOString(),bounds:'At most '+snapshot.limits.events+' event candidates and '+snapshot.limits.findings+' finding candidates. '+(snapshot.truncated?'Candidate window truncated. ':'Completeness beyond the returned window is unknown. ')+snapshot.excluded_event_candidates+' excluded event candidates.'}))roomEvidenceText('room-evidence-'+id,value);
   const measurement=finding.measurement;
   roomEvidenceText('room-evidence-measured',measurement?measurement.value+' '+measurement.unit:'Not recorded');
   roomEvidenceText('room-evidence-threshold',measurement?.threshold!=null?String(measurement.threshold)+' (at least)':'Not recorded');
-  roomEvidenceText('room-evidence-window',roomEvidenceCatalog.unwindowed.includes(finding.rule_id)&&measurement?'Single event; no sliding window':measurement?.window_seconds!=null?measurement.window_seconds+' seconds; inclusive cutoff':'Not recorded');
+  roomEvidenceText('room-evidence-window',roomCatalog.unwindowed.includes(finding.rule_id)&&measurement?'Single event; no sliding window':measurement?.window_seconds!=null?measurement.window_seconds+' seconds; inclusive cutoff':'Not recorded');
   const age=Date.now()-Date.parse(event.observed_at);
   roomEvidenceText('room-evidence-age',age<0?'Observation time is ahead of this browser clock; clock agreement is unknown.':'Observation age: '+(age<60000?'less than one minute':age<3600000?Math.floor(age/60000)+' minutes':age<86400000?Math.floor(age/3600000)+' hours':Math.floor(age/86400000)+' days')+'. A refreshed projection does not make this observation new.');
   for(const [key,button] of roomEvidenceState.buttons)button.setAttribute('aria-expanded',String(key===roomEvidenceState.key));
@@ -123,5 +125,3 @@ function renderRoomFindings(selected,stale,has) {
 }
 byId('room-evidence-close').addEventListener('click',()=>{const button=roomEvidenceState.buttons.get(roomEvidenceState.key);clearRoomEvidence();if(button)button.focus?.();else byId('room-findings-title').focus?.();});
 '''
-from .rule_catalog import browser_constants as _rule_constants
-FINDING_EVIDENCE_JS = FINDING_EVIDENCE_JS.replace('__RULE_CATALOG__', _rule_constants())

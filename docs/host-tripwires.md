@@ -4,7 +4,8 @@ Two host-side checks complement the network detectors. Both are explicit
 operator commands that read local state, write nothing outside the paths you
 name, contact no network service and take no action. A third,
 [web log review](#web-log-review-web-review), reads a web server's access
-log the same way.
+log the same way, and a fourth, [web worker crashes](#web-worker-crashes-web-crashes),
+reads its error log or the kernel log.
 
 ## In the HUD
 
@@ -296,12 +297,17 @@ megalodon web-review --input /var/log/nginx/access.log
 ```
 
 The network rules count ports, so everything a web scanner does on port 443 is one port to them. The web
-server's own access log shows what was asked for. `web-review` reads it for two things:
+server's own access log shows what was asked for. `web-review` reads it for these:
 
 | Finding | Severity | Means |
 |---|---|---|
 | `LURE_FOLLOWED`, `LURE_USED` | CRITICAL | A request for the page a lure names (above). Needs `--lures MANIFEST`. |
 | `WEB_PATH_SCAN` | MEDIUM | One address was answered "not found" (404 or 410) for 40 different pages within ten minutes. |
+| `WEB_PARAM_SCAN` | MEDIUM | One address asked one page for 40 different query parameter names within ten minutes. |
+| `WEB_ID_WALK` | MEDIUM | One address asked for 40 different object numbers under one path within ten minutes, close together. |
+| `WEB_RACE_BURST` | MEDIUM | One address sent the same POST, PUT, PATCH or DELETE to one page 10 times or more within one logged second, or 15 times in two consecutive logged seconds (a burst that straddles the boundary): trying to win a race (spend a balance twice, reuse a coupon). |
+| `WEB_UPSTREAM_FAILING` | MEDIUM, or LOW in an outage | One address got 15 failed-backend answers (502, 503, 504) in a row on at least two pages, after normal answers. LOW, and said so, when two or more other addresses got them in the same minute. |
+| `AI_SURFACE_PROBE` | LOW | One address asked for a local AI server's API path (`/api/tags`, `/v1/models`, `/v1/messages`, `/mcp`...) that this site does not serve or refuses. Once an hour per address. |
 
 A person follows links, and links lead to pages that exist. A scanner works through a list of paths and is told
 "not found" for nearly all of them: a content scanner (ffuf, gobuster, dirsearch) looking for hidden folders and
@@ -318,10 +324,78 @@ The report holds at most 500 findings (`truncated` is set past that). Past the l
 `severity_counts` and the exit code still include every finding: scans from many addresses cannot crowd a lure's
 finding out of the report or turn its exit code to 0.
 
+### Probing pages that exist
+
+A scanner can also work on pages that are there, and is then answered with content, not "not found":
+
+* **Guessing parameter names.** A tool such as ffuf in parameter mode asks one page for `?name=1` with each name of a
+  list, to find parameters the page reads but no link shows. ARTEX bundles a list of 949. `WEB_PARAM_SCAN` counts
+  the different names asked of one page by one address, whatever the answer. Only names are kept, never values.
+* **Walking object numbers.** An agent testing object-level authorization (ARTEX's producer-consumer check, #1537)
+  takes an identifier one account was given and asks for it, and its neighbours, as another. In the log that is one
+  address asking for `/api/orders/1001`, `/1002`, `/1003`. `WEB_ID_WALK` counts the different numbers asked for under
+  one path, as `/api/orders/{n}`, and reports them only when they are packed close together: 40 numbers spanning
+  fewer than 160. A crawler following links reads numbers far apart. A path with two number segments (a dated
+  archive such as `/2026/12/post`) and a page number (`/page/2`) are not counted.
+
+**Looking for an AI service.** A request for Ollama's `/api/tags`, an OpenAI-compatible `/v1/models` or
+`/v1/chat/completions`, a Google Gemini-style `/v1beta/models/<model>:generateContent`, or an MCP server's `/mcp`,
+answered "not found" or refused, is someone checking whether this site runs an AI service they could use. That is
+`AI_SURFACE_PROBE` (LOW): routine on a server open to the internet, and worth knowing on one that is not. A site that
+does serve those paths answers them, and is not reported. Every Gemini model path is shown as `/v1beta/models/{model}`,
+so the model name a prober chose never reaches a finding.
+
+This is happening at scale. From December 28, 2025, two addresses probed more than 73 model endpoints in OpenAI-
+compatible and Gemini formats in 80,469 sessions over eleven days, asking innocuous questions ("hi", "How many states
+are there in the United States?") to learn which model answers. GreyNoise advises alerting on rapid requests across
+many model endpoints ([GreyNoise, January 8, 2026](https://www.greynoise.io/blog/threat-actors-actively-targeting-llms)).
+`AI_SURFACE_PROBE` is that alert for a web server's own log; the prompts are in request bodies, which an access log
+does not hold.
+
+**Background for the probing rules** (checked December 15, 2026):
+
+* **Object walks are OWASP's first API risk.** Broken Object Level Authorization (API1:2023) is exploited "by
+  manipulating the ID" of an object, which can sit in the path, the query string, a header or the body. OWASP's
+  remedies are an authorization check on every function that reads a record from client input, unpredictable IDs,
+  and tests of that check ([OWASP API1:2023](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/)).
+  `WEB_ID_WALK` sees only a number in the path, walked in order: IDs in a query string, header or body, and random
+  IDs, are not seen. The fix is in the application; the log only shows someone trying.
+* **Races and a failing backend.** ARTEX added two wire tools in December 2026 (168fa12, 2da648a): RaceHTTP sends
+  up to four requests on one connection so they arrive together, the single-packet way to win a race in what a page
+  changes, and its target-health check stops a run once a host that answered normally has given 15 consecutive
+  502/503/504 or transport failures on at least two routes. `WEB_RACE_BURST` and `WEB_UPSTREAM_FAILING` use the same
+  shapes from the defender's side. An access log times requests to the second, so a race over two seconds or from
+  several addresses is not one burst, and a quiet site with one visitor cannot tell that visitor breaking the backend
+  from the backend failing alone: `megalodon web-crashes` over the error log for the same minutes tells them apart.
+  Requests refused for ambiguous framing (both Content-Length and Transfer-Encoding, a duplicate Content-Length) are
+  not read: nginx and Apache log those refusals only at the `info` level, which their default error log level hides.
+* **Parameter guessing.** ffuf puts each word of a list where `FUZZ` stands, for example `?FUZZ=value` to try
+  parameter names, and by default keeps answers 200, 204, 301, 302, 307, 401, 403, 405 and 500
+  ([ffuf wiki](https://github.com/ffuf/ffuf/wiki)). That is why `WEB_PARAM_SCAN` counts every answer, not only
+  "not found", and why `AI_SURFACE_PROBE` counts 401, 403 and 405 as well as 404 and 410.
+* **OWASP's names for the same automation.** OAT-014 Vulnerability Scanning is the systematic checking of "content
+  locations, paths, file names, and parameters", known and unknown, for weaknesses, mapped to CWE-799 (improper
+  control of interaction frequency); OAT-004 Fingerprinting is requests sent to profile an application, mapped to
+  CAPEC-170 and CAPEC-541
+  ([OAT-014](https://owasp.github.io/www-project-automated-threats-to-web-applications/assets/oats/EN/OAT-014_Vulnerability_Scanning.html),
+  [OAT-004](https://owasp.github.io/www-project-automated-threats-to-web-applications/assets/oats/EN/OAT-004_Fingerprinting.html)).
+  `WEB_PATH_SCAN` and `WEB_PARAM_SCAN` are OAT-014 seen from the log; `AI_SURFACE_PROBE` is OAT-004 aimed at model
+  APIs. OWASP counts friendly scanning by an authorized engine as OAT-014 too, so a finding from your own scanner is
+  expected: tell it apart by address, not by rule.
+* **Wordlist scanning** is MITRE ATT&CK T1595.003; its detection analytic is to watch for large volumes of
+  requests from one source ([T1595.003](https://attack.mitre.org/techniques/T1595/003/)). `WEB_PATH_SCAN` and
+  `WEB_PARAM_SCAN` count distinct pages and names rather than volume, so retries do not raise them.
+
+[`megalodon-evaluate adversary-replay`](artex-home-network-defense.md#replaying-its-pacing-through-megalodons-rules)
+shows each found within 25 seconds at ARTEX's quiet pacing. Neither was seen before December 15, 2026: the review
+counted only missing pages and dropped the query.
+
 **What it does not see:**
 
-* **Attacks on pages that exist:** injection, parameter fuzzing (sqlmap, dalfox), a crawler reading every page, or
-  password guessing in a login form. This is not a web application firewall.
+* **What a request carries:** injection (sqlmap, dalfox), or password guessing in a login form. This is not a web
+  application firewall.
+* **Identifiers that are not walked.** Object identifiers taken from other traffic and asked for once each (UUIDs,
+  or numbers far apart) look like ordinary use.
 * **A site that never says "not found":** one that answers a missing page with its front page (many single-page
   apps), a redirect or a login page.
 * **A scan slower than one page every 15 seconds,** or one spread over many addresses: each address is counted on
@@ -329,7 +403,9 @@ finding out of the report or turn its exit code to 0.
 * **Refusals.** A 403 says the server would not serve something, not that it is missing, and is not counted.
 
 **Look-alikes:** a search engine's crawler after a site was reorganised, a package or container mirror whose
-clients ask for optional files, and a page with many broken links all ask for missing pages too. A server open to
+clients ask for optional files, and a page with many broken links all ask for missing pages too. A crawler reading
+a catalogue or forum whose pages are numbered in order can look like an object walk, and a search page that sends
+many filters as separate parameters can look like a parameter scan. A server open to
 the internet is scanned this way by strangers as a matter of course, so findings there are routine.
 
 **Behind a reverse proxy** that the server does not take the client's address from (see
@@ -355,8 +431,9 @@ time from an earlier release has it dropped, and the log is read again as a firs
 A recorded scan joins the incident of that address's other findings, and is shown in the
 [timeline](incident-timeline.md). It counts toward an [automated campaign](automated-campaigns.md) from the same
 address, as a sensor of its own beside the network and the login records. Nothing acts on a scan alone:
-`WEB_PATH_SCAN` is listed in the `attacker-at-the-door` playbook beside `PORT_SCAN`, but it is always MEDIUM and
-that playbook starts at HIGH. The engine's summary is made from the review's counts; the pages asked for are the
+`WEB_PATH_SCAN`, `WEB_PARAM_SCAN`, `WEB_ID_WALK`, `AI_SURFACE_PROBE`, `WEB_RACE_BURST` and `WEB_UPSTREAM_FAILING`
+are listed in the `attacker-at-the-door` playbook beside `PORT_SCAN`, but they are MEDIUM or LOW and that playbook
+starts at HIGH. `web_scan = true` turns on all six. The engine's summary is made from the review's counts; the pages asked for are the
 scanner's own words and stay in `web-review`'s output.
 
 ### Which log is watched
@@ -399,3 +476,82 @@ as a note when the policy names the log and nothing reads it yet.
 * **Where processes cannot be listed** (no `/proc`, or `/proc` mounted with `hidepid`): the first log that exists
   is chosen as before, and no gap is given.
 * **A process named like a server.** The name is all that is checked. This is advice on setup, not a control.
+
+## Web worker crashes (`web-crashes`)
+
+```bash
+megalodon web-crashes --input /var/log/nginx/error.log
+megalodon web-crashes --input /var/log/apache2/error.log
+journalctl -k -o short-iso --since -1d | megalodon web-crashes --input -
+```
+
+An exploit for a memory bug in a web server often crashes a worker before it works. nginx and Apache start a new
+worker at once and the site keeps answering, so the only trace is one line in the error log. `web-crashes` reads
+those lines:
+
+| Finding | Severity | Means |
+|---|---|---|
+| `WEB_WORKER_CRASH` | MEDIUM | An nginx or Apache worker ended on a fault signal (SIGSEGV 11, SIGBUS 7, SIGABRT 6, SIGILL 4, SIGFPE 8) and was replaced. One finding per server per hour, counting the crashes it covers. |
+| `WEB_CRASH_REPEAT` | HIGH | Three or more such crashes of one server within ten minutes. |
+
+It reads nginx's `worker process N exited on signal 11`, Apache's `AH00051: child pid N exit signal Segmentation
+fault (11)` and the kernel's `nginx[N]: segfault at ...` and `traps: httpd[N] general protection fault` lines, from
+an error log, `kern.log` or `journalctl -k`. One crash logged by both nginx and the kernel counts once. Signals 9
+(killed, often by the out-of-memory killer) and 15 (asked to stop) are not faults and are not reported. It exits
+**1** on `WEB_CRASH_REPEAT`, like `web-review`. Input is bounded like the access log review: 64 MiB, 8 KiB lines,
+500 findings.
+
+### Scheduled: `megalodon web-crashes check`
+
+```bash
+megalodon web-crashes check            # this machine's logs, the last 24 hours, kept for `megalodon report`
+megalodon web-crashes check --hours 72 --log /srv/www/logs/error.log
+```
+
+The scheduler runs `web-crashes check --alert` hourly (minute 37). Without `--log` it reads the logs that exist of
+`/var/log/nginx/error.log`, `/var/log/apache2/error.log`, `/var/log/httpd/error_log` and `/var/log/kern.log`
+(`/var/log/messages` where there is no `kern.log`), each with its `.1` copy when that was written within the
+window, so a daily rotation does not hide the crashes just before it. All of them go into one review, so a crash
+nginx and the kernel both logged counts once. Crashes older than `--hours` (default 24) are counted in
+`crashes_before_since` and not reported.
+
+It exits **1** on any finding, and its result is kept for `megalodon report` and the HUD's
+[Host checks panel](dashboard-http-contract.md) ("Web server crashes"). `--alert` sends only findings the previous
+kept run did not have (same rule, server and first crash time), so a crash read again each hour is sent once.
+
+These logs are usually readable by root and the `adm` group only. Run as another account, each unreadable log is a
+gap that says so, and the report never calls that all clear. A machine with no web server installed has nothing to
+report here; one with nginx or Apache installed but no error log where it usually writes one gets a gap asking for
+`--log`. `--input` reviews a log once, as above, and is never kept: it may come from another machine.
+
+### Why this was added (December 17, 2026)
+
+OpenAI described "dynamic weird machine programming" on December 16, 2026: GPT-6 Cyber steered an exploit for
+CVE-2026-123007, an nginx HTTP/2 heap overflow found by Ikotas Labs with Codex and fixed in nginx 1.31.9 and
+1.30.7. On a heavily loaded Rocky Linux test server the hand-written exploit stopped in every run OpenAI observed;
+the model-driven one reached code execution in every trial. OpenAI gave no trial counts and described no detection
+signals ([OpenAI](https://openai.com/index/dynamic-weird-machine-programming/),
+[CSO Online](https://www.csoonline.com/article/4261919/openai-demonstrates-ai-technique-that-adapts-exploits-during-execution.html)).
+
+The written exploit stopped where going on would have crashed the worker, and the model read live memory and
+picked another path. Two things follow for a defender, and this check is built around both:
+
+* **Crashes still show the clumsy attempts.** Scanners that fire published exploits, and anyone tuning one, crash
+  workers on the way. Nothing in MEGALODON watched for that before.
+* **A clean error log proves nothing.** An exploit that adapts as it runs may crash no worker at all. The report
+  says so in its `limits`. The fix that matters is the patch: `megalodon vulns check` reports a security update
+  waiting for a service that listens beyond the machine (`VULNERABLE_EXPOSED_SERVICE`, CRITICAL).
+
+The same reports advise reassessing deferred fixes that were put off because exploitation looked too complex, and
+not adding an arbitrary "AI multiplier" to CVSS or EPSS scores. MEGALODON's [EPSS lookup](../megalodon/epss.py)
+stays a population estimate, as before.
+
+**What this does not tell:**
+
+* **Which request crashed a worker.** The crash line names no client. Read the access log for the same minutes
+  (`web-review`) for one address or one kind of request in common.
+* **Whether it was an attack.** A broken module, bad memory or an old build crashes workers too. A burst asks for a
+  check, not a conclusion.
+* **Times across zones.** nginx and Apache write local time without a zone, and times are kept as written: windows
+  are measured within one log.
+* **Accuracy on real traffic.** Every test line is synthetic. No real crash or exploit was recorded.

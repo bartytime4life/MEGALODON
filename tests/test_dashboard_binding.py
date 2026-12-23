@@ -63,7 +63,9 @@ def test_occupied_port_refuses_before_collection_or_browser_open(
         occupied.bind(("127.0.0.1", 0))
         occupied.listen(1)
         port = occupied.getsockname()[1]
-        args = cli.build_parser().parse_args(["hud", "--port", str(port), "--open-browser"])
+        # Darwin refuses the full HUD before it reaches the listener.
+        command = "dashboard" if sys.platform == "darwin" else "hud"
+        args = cli.build_parser().parse_args([command, "--port", str(port), "--open-browser"])
         assert cli._dashboard(args) == 2
         if deny_interfaces:
             denied.assert_called()
@@ -96,7 +98,8 @@ def test_manual_dashboard_exit_closes_reader(monkeypatch, capsys, failure, expec
 
     monkeypatch.setattr(cli, "_dashboard_reader", reader)
     monkeypatch.setattr(dashboard, "serve", serve)
-    assert cli._dashboard(cli.build_parser().parse_args(["hud"])) == expected_code
+    command = "dashboard" if sys.platform == "darwin" else "hud"
+    assert cli._dashboard(cli.build_parser().parse_args([command])) == expected_code
     result = capsys.readouterr()
     assert message in result.out + result.err
     assert "Traceback" not in result.err
@@ -497,6 +500,7 @@ def test_password_only_landing_page_and_session_guard_private_data():
         assert b'twelve-chars' not in body
         assert request("GET", "/api/summary")[0] == 401
         assert request("GET", "/assets/dashboard.js")[0] == 401
+        assert request("GET", "/assets/black-marble-2016.jpg")[0] == 401
         assert not store.summary.called
         login_headers = {"Origin": f"http://{host}", "Content-Type": "application/json",
                          "X-Megalodon-Sign-In": "1"}
@@ -699,12 +703,19 @@ def _stop(server, thread):
     thread.join(timeout=2)
 
 
-def _raw_request(server, request: bytes) -> bytes:
+def _raw_request(server, request: bytes, *, expect_refusal: bool = False) -> bytes:
     with socket.create_connection(("127.0.0.1", server.server_port), timeout=2) as connection:
-        connection.sendall(request)
         chunks = []
-        while chunk := connection.recv(65536):
-            chunks.append(chunk)
+        try:
+            connection.sendall(request)
+            while chunk := connection.recv(65536):
+                chunks.append(chunk)
+        except (ConnectionResetError, ConnectionAbortedError):
+            # Darwin and Windows may reset a connection closed before the request is read; Windows can also
+            # report that as aborted.
+            # A partial response or any unexpected reset must still fail.
+            if sys.platform not in ("darwin", "win32") or not expect_refusal or chunks:
+                raise
     return b"".join(chunks)
 
 
@@ -846,6 +857,31 @@ def test_concurrent_password_checks_share_one_slot_and_preserve_lockout(first_ro
         assert request("form", "correct horse battery")[:2] == (200, {"status": "signed_in"})
     finally:
         release.set()
+        _stop(server, thread)
+
+
+def test_a_refused_sign_in_reads_its_password_before_it_answers():
+    """Closing a connection with bytes unread resets it: on Windows the browser then lost the "try again shortly"."""
+    handler = type("RefusedLoginHandler", (dashboard.DashboardHandler,), {
+        "store": Mock(), "http_read_password": None, "http_password_verifier": Mock(),
+        "http_session_token": "private-session-token",
+        "login_lock": dashboard.Lock(), "login_failures": 5, "login_blocked_until": float("inf"),
+    })
+    server, thread = _serve(handler)
+    body = b'{"password":"wrong guess"}'
+    try:
+        with socket.create_connection(("127.0.0.1", server.server_port), timeout=5) as client:
+            client.sendall((f"POST /sign-in HTTP/1.1\r\nHost: 127.0.0.1:{server.server_port}\r\n"
+                            f"Origin: http://127.0.0.1:{server.server_port}\r\nContent-Type: application/json\r\n"
+                            f"X-Megalodon-Sign-In: 1\r\nContent-Length: {len(body)}\r\n\r\n").encode())
+            client.settimeout(0.3)
+            with pytest.raises(TimeoutError):
+                client.recv(1)                     # no answer while the password is still on its way
+            client.settimeout(5)
+            client.sendall(body)
+            assert b" 429 " in client.recv(4096).split(b"\r\n")[0]
+        assert not handler.http_password_verifier.verify.called
+    finally:
         _stop(server, thread)
 
 
@@ -1015,6 +1051,8 @@ def test_server_refuses_another_accounts_connection_before_reading(monkeypatch, 
         seen.append((client_address, server_address))
         return owner
 
+    account = os.geteuid() if hasattr(os, "geteuid") else 1000
+    monkeypatch.setattr(os, "geteuid", lambda: account, raising=False)     # Windows has none
     monkeypatch.setattr(dashboard, "loopback_peer_uid", peer_uid)
     handler = type("PeerHandler", (dashboard.DashboardHandler,), {"store": store})
     server = dashboard.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -1023,15 +1061,20 @@ def test_server_refuses_another_accounts_connection_before_reading(monkeypatch, 
     thread.start()
     try:
         host = f"127.0.0.1:{server.server_port}"
-        request = _mapped_raw_request if mapped else _raw_request
-        owner = os.geteuid() + 1
+        def request(server, data):
+            if mapped:
+                return _mapped_raw_request(server, data)
+            return _raw_request(server, data, expect_refusal=True)
+
+        owner = account + 1
         response = request(server, b"GET /api/summary HTTP/1.1\r\nHost: " + host.encode() + b"\r\n\r\n")
         assert response == b"", "another account's connection is closed without a response"
         assert not store.summary.called
         assert seen and seen[-1][1] == ("127.0.0.1", server.server_port)
         owner = None
         assert request(server, b"GET /api/summary HTTP/1.1\r\nHost: " + host.encode() + b"\r\n\r\n") == b""
-        owner = os.geteuid()
+        assert not store.summary.called
+        owner = account
         assert _host_request(server, (host,))[:2] == (200, {"events": 1})
     finally:
         _stop(server, thread)

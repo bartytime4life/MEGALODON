@@ -307,8 +307,7 @@ const companionSetupGuides = {
 const MegalodonControls = (() => {
   const ids = ['core', 'tshark', 'zeek', 'suricata', 'scapy', 'nftables', 'clamav', 'osquery', 'qwen', 'nmap', 'lynis', 'aide'];
   const localConsoleSuggestions = Object.freeze({});
-  const storageKey = 'megalodon-console-links-v1';
-  let memory = null;
+  const memory = Object.create(null);
   function consoleURL(raw) {
     if (typeof raw !== 'string' || raw.length > 2048 || /[\s\\]/.test(raw)) throw new Error('Use a complete http:// or https:// console address without spaces.');
     const url = new URL(raw);
@@ -318,22 +317,6 @@ const MegalodonControls = (() => {
     return url.href;
   }
   function links() {
-    if (memory !== null) return memory;
-    memory = {};
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw && raw.length <= 32768) {
-        const data = JSON.parse(raw);
-        if (data && typeof data === 'object' && !Array.isArray(data)) {
-          ids.forEach(id => {
-            if (Object.hasOwn(data, id)) { try { memory[id] = consoleURL(data[id]); } catch (_) {} }
-          });
-          if (['greenbone', 'nagios', 'ossec', 'zabbix'].some(id => Object.hasOwn(data, id))) {
-            localStorage.setItem(storageKey, JSON.stringify(memory));
-          }
-        }
-      }
-    } catch (_) { /* Session-only operation remains available. */ }
     return memory;
   }
   function save(id, raw) {
@@ -341,8 +324,7 @@ const MegalodonControls = (() => {
     const value = raw ? consoleURL(raw) : null;
     const data = links();
     if (value) data[id] = value; else delete data[id];
-    try { localStorage.setItem(storageKey, JSON.stringify(data)); return true; }
-    catch (_) { return false; }
+    return true;
   }
   const node = (tag, text, className) => {
     const element = document.createElement(tag);
@@ -382,22 +364,22 @@ const MegalodonControls = (() => {
       input.value = url || '';
       destination.textContent = url ? `Saved destination: ${url}`
         : suggestedURL ? `Suggested local address: ${suggestedURL} Fixed suggestion; not checked or saved.`
-        : 'Have a web console for this tool? Add its address once.';
+        : 'Add a console link for this page only.';
       if (view) view.textContent = url ? 'View saved console in HUD'
         : suggestedURL ? 'View suggested console in HUD' : 'View in HUD';
       removeButton.disabled = !url;
     };
     saveButton.addEventListener('click', () => {
       try {
-        const persistent = save(id, input.value.trim()); repaint();
-        feedback.textContent = persistent ? 'Link saved in this browser. No connection was tested.' : 'Link kept for this page only; browser storage is unavailable.';
+        save(id, input.value.trim()); repaint();
+        feedback.textContent = links()[id] ? 'Link kept until reload. No connection was tested.' : 'Console link removed.';
         editor.open = false;
         (open.hidden ? editor.querySelector('summary') : open).focus();
         if (typeof options.changed === 'function') options.changed(id);
       } catch (error) { feedback.textContent = error.message; input.focus(); }
     });
     removeButton.addEventListener('click', () => { save(id, ''); repaint(); feedback.textContent = 'Console link removed.'; input.focus(); if (typeof options.changed === 'function') options.changed(id); });
-    editor.append(label, saveButton, removeButton, node('p', 'Saved only in this browser and origin. Do not paste credentials. Opens the actual companion app in a new tab; it is not a data connection.', 'companion-help'));
+    editor.append(label, saveButton, removeButton, node('p', 'Reloading clears this link. Never paste credentials. Open the console in a separate tab to use it.', 'companion-help'));
     if(!options.compact)root.append(open);
     if (suggestedURL) root.append(suggested);
     if(!options.compact)root.append(destination, editor);
@@ -513,18 +495,4 @@ CONTROLS_CSS = r""".companion-controls { margin: 1rem 0; min-width: 0; font-size
 .companion-command code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; background: #06121c; color: #d6f5ff; padding: .75rem; border-radius: .5rem; font-size: .875rem; }
 .companion-command button { justify-self: start; }
 .companion-feedback { color: #9fe9f5; min-height: 1.4rem; }
-.hud-start { display: grid; grid-template-columns: 1.25fr 1fr; gap: 1.2rem; padding: 1.5rem; margin: 1rem 0; border: 1px solid #31566b; border-radius: 1rem; background: linear-gradient(120deg, #102d3c, #0b1928); }
-.hud-start h2 { font-size: 1.4rem; margin: 0 0 .5rem; }
-.hud-start p { font-size: 1rem; line-height: 1.65; color: #bfd1dc; }
-.hud-start .start-actions { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
-.hud-start a { color: #91e4f5; }
-.hud-start code { display: block; padding: 1rem; border-radius: .5rem; background: #05121b; color: #d5faff; overflow-wrap: anywhere; font-size: 1rem; }
-.hud-start button, .hud-start .start-link { min-height: 44px; padding: .75rem 1rem; font-size: .95rem; border-radius: .5rem; border: 1px solid #38627a; background: #173849; color: #d9faff; cursor: pointer; text-decoration: none; }
-.hud-start .start-link { background: #85e3f2; color: #092532; font-weight: 750; }
-.hud-start details { margin-top: .7rem; color: #adc1d0; }
-.hud-start summary { cursor: pointer; min-height: 44px; padding: .5rem 0; }
-.hud-tool-search { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; margin: 1rem 0; }
-.hud-tool-search label { display: grid; gap: .4rem; flex: 1 1 200px; font-size: .875rem; }
-.hud-tool-search input, .hud-tool-search select { padding: .75rem; min-height: 44px; font: inherit; color: #def1f8; background: #102535; border: 1px solid #38627a; border-radius: .5rem; }
-@media (max-width: 760px) { .hud-start { grid-template-columns: 1fr; padding: 1rem; } }
 """

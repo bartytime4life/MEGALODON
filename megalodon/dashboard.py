@@ -18,6 +18,8 @@ from . import execution_boundary
 from collections import OrderedDict
 import base64
 import binascii
+from datetime import datetime, timezone
+from functools import cached_property
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer as _ThreadingHTTPServer
 from ipaddress import AddressValueError, IPv4Address
 import hmac
@@ -40,7 +42,7 @@ import time
 
 from .build_identity import PACKAGE_DIGEST
 from .dashboard_assets import INDEX_HTML, DASHBOARD_CSS, DASHBOARD_JS
-from .dashboard_signin import SIGNIN_HTML, SIGNIN_CSS, SIGNIN_JS
+from .dashboard_signin import SIGNIN_HTML, SIGNIN_CSS, SIGNIN_JS, sign_in_html
 from .dashboard_action_plane import ACTION_PRESETS
 from .dashboard_commands import local_account_commands, local_companion_command, local_hud_launch, local_python_lifecycle
 from .dashboard_checks import LocalChecks, LocalCheckBusy, CHECK_CACHE_SECONDS
@@ -63,6 +65,8 @@ from .offline_locations import OfflineLocations, validate_lookup_ips, unconfigur
 from .companion_automation import CompanionAutomation, CompanionConfig
 from .support_startup import SupportApps, SupportBusy
 from .support_config import SupportConfiguration, ConfigBusy
+from .guardian_view import GuardianScreen
+from .host_checks_view import HostChecks
 from .host_telemetry import HostTelemetry
 
 
@@ -149,6 +153,8 @@ class ThreadingHTTPServer(_ThreadingHTTPServer):
     # Linux exposes the client socket's owner; other platforms keep the documented
     # same-host boundary until they have an equivalent proof.
     require_same_account_peer = sys.platform.startswith("linux")
+    # On Windows, SO_REUSEADDR lets a second program bind a port another one is already serving.
+    allow_reuse_address = sys.platform != "win32"
 
     def verify_request(self, request, client_address) -> bool:
         """Serve only connections opened by this account; refuse before reading any bytes."""
@@ -161,6 +167,8 @@ class ThreadingHTTPServer(_ThreadingHTTPServer):
         super().__init__(server_address, handler)
 
     def server_bind(self) -> None:
+        if sys.platform == "win32":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         if sys.platform != "darwin":
             super().server_bind()
             return
@@ -527,6 +535,17 @@ def _admit_dashboard_request(handler: DashboardHandler) -> bool:
     return True
 
 
+class _GenericScript:
+    """Bare handlers share this fallback. serve() overrides it with per-launch bytes."""
+
+    @cached_property
+    def data(self) -> bytes:
+        return DASHBOARD_JS.encode()
+
+    def __get__(self, instance, owner) -> bytes:
+        return self.data
+
+
 class DashboardHandler(BaseHTTPRequestHandler):
     http_read_password: str | None = None
     http_password_verifier: PasswordVerifier | None = None
@@ -549,14 +568,20 @@ class DashboardHandler(BaseHTTPRequestHandler):
     tool_management_enabled: bool = False
     install_operator_token: str | None = None
     support_app_launcher: SupportAppLauncher | None = None
-    javascript: bytes = DASHBOARD_JS.encode()
+    macos_sample_since: datetime | None = None
+    sign_in_page: bytes = SIGNIN_HTML.encode()
+    stylesheet: bytes = DASHBOARD_CSS.encode()
+    javascript = _GenericScript()
     ai_settings: AISettings = AISettings()
     ai_receipt_path: Path | None = None
     ai_operator_token: str | None = None
     ai_blocking: BlockingSettings = BlockingSettings()
+    ai_internal_networks: tuple[str, ...] = ()
     offline_locations: OfflineLocations | None = None
     companion_automation: CompanionAutomation | None = None
     host_telemetry: HostTelemetry | None = None
+    host_checks: HostChecks | None = None
+    guardian_screen: GuardianScreen | None = None
     support_startup: SupportApps | None = None
     support_config: SupportConfiguration | None = None
     file_inspection = None
@@ -567,6 +592,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
     flow_ingestor = None
     reports = None
     knowledge = None
+    incidents = None
     intelligence = None
     findings_review = None
     findings_read_lock = Lock()
@@ -587,7 +613,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._send_json({'status': 'ready', 'package_sha256': PACKAGE_DIGEST})
             return
         if exact == "/sign-in" and self._sign_in_enabled():
-            self._send(200, "text/html; charset=utf-8", SIGNIN_HTML.encode())
+            self._send(200, "text/html; charset=utf-8", self.sign_in_page)
             return
         if exact == "/sign-in":
             self._send(303, "text/plain; charset=utf-8", b"open dashboard",
@@ -610,11 +636,19 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "invalid request target"}, status=400)
             return
         if route.path == "/":
-            self._send(200, "text/html; charset=utf-8", INDEX_HTML.encode())
+            page = INDEX_HTML
+            if self.macos_sample_since is not None:
+                from .dashboard_macos_sample import sample_html
+                page = sample_html(self.store, self.macos_sample_since)
+            self._send(200, "text/html; charset=utf-8", page.encode())
             return
         if route.path == '/address-map' and not route.query:
             from .dashboard_address_map import MAP_PAGE
             self._send(200, 'text/html; charset=utf-8', MAP_PAGE, map_document=True)
+            return
+        if route.path == '/incident-map' and not route.query:
+            from .dashboard_incident_atlas import MAP_PAGE as INCIDENT_MAP_PAGE
+            self._send(200, 'text/html; charset=utf-8', INCIDENT_MAP_PAGE, map_document=True)
             return
         if route.path.startswith('/assets/address-map/') and not route.query:
             from .dashboard_address_map import asset
@@ -624,8 +658,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
             except ValueError:
                 self._send_json({'error':'unknown map asset'}, status=404)
             return
+        if exact == "/assets/black-marble-2016.jpg":
+            from .dashboard_horizon import night_map
+            data = night_map()
+            if data:
+                self._send(200, "image/jpeg", data)
+            else:
+                self._send_json({"error": "map unavailable"}, status=404)
+            return
         if route.path == "/assets/dashboard.css":
-            self._send(200, "text/css; charset=utf-8", DASHBOARD_CSS.encode())
+            self._send(200, "text/css; charset=utf-8", self.stylesheet)
             return
         if route.path == "/assets/dashboard.js":
             self._send(200, "text/javascript; charset=utf-8", self.javascript)
@@ -640,7 +682,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if route.path == '/api/findings':
             self._findings_read(route)
             return
-        if route.path in {'/api/knowledge','/api/knowledge/search','/api/intelligence','/api/intelligence/context'}:
+        if route.path in {'/api/knowledge','/api/knowledge/search','/api/intelligence','/api/intelligence/context','/api/incidents'}:
             from .intelligence_http import read
             read(self,route)
             return
@@ -780,6 +822,20 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": "PC counters require local HUD mode"}, status=403)
             else:
                 self._send_json(self.host_telemetry.snapshot())
+            return
+        if route.path == "/api/host-checks":
+            if route.query:
+                self._send_json({"error": "unsupported query parameter"}, status=400)
+            elif self.headers.get_all("X-Megalodon-Check", []) != ["1"]:
+                self._send_json({"error": "explicit local check required"}, status=403)
+            elif self.host_checks is None:
+                self._send_json({"error": "host check results require local HUD mode"}, status=403)
+            else:
+                self._send_json(self.host_checks.snapshot())
+            return
+        if route.path == "/api/guardian":
+            from .guardian_http import read
+            read(self, route.query)
             return
         if route.path == "/api/companions":
             if self.companion_automation is None:
@@ -1194,11 +1250,20 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         if not _admit_dashboard_request(self):
             return
+        if self.macos_sample_since is not None and self.path != "/sign-in":
+            if not self._has_expected_host():
+                self._send_json({"error": "invalid request host"}, status=400)
+            elif self._has_operator_http_auth():
+                self._send_json({"error": "read-only Mac sample"}, status=403)
+            return
         # Validate the support action before choosing its lock policy. Cancellation
         # must be reachable while a synchronous compatibility AI request owns it.
+        # A guardian answer has its own file locks, and turning requests off must
+        # not wait for whatever else this HUD is doing.
         # Sign-in changes only login state, which its own login lock serializes,
         # so a long local operation must not turn a correct password into a 409.
-        if (self.path in {'/api/support-config', '/api/ai/cancel', '/api/file-inspection/run', '/api/file-inspection/cancel'}
+        if (self.path in {'/api/support-config', '/api/ai/cancel', '/api/file-inspection/run', '/api/file-inspection/cancel',
+                          '/api/guardian'}
                 or (self.path == '/sign-in' and self._sign_in_enabled())):
             self._dispatch_POST()
             return
@@ -1242,12 +1307,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if self.path in {'/api/reports/create', '/api/reports/cancel', '/api/reports/schedule'}:
             self._reports_action()
             return
-        if self.path in {'/api/knowledge','/api/intelligence'}:
+        if self.path in {'/api/knowledge','/api/intelligence','/api/incidents'}:
             from .intelligence_http import action
             action(self)
             return
         if self.path == '/api/findings':
             self._findings_action()
+            return
+        if self.path == '/api/guardian':
+            from .guardian_http import action
+            action(self)
             return
         if self.path == "/api/ai/ask":
             self._ai_ask()
@@ -1675,7 +1744,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             with operator_request(request_id=self._ai_request_id()), (ManagedReceipts(self.evidence) if self.evidence is not None and self.evidence.enabled else ReceiptStore(self.ai_receipt_path)) as receipts:
                 answer = ask(body["question"], Broker(
                     self.store, receipts, self.support_config.settings.ai if self.support_config is not None else self.ai_settings, self.ai_blocking,
-                    knowledge=self.knowledge,intelligence=self.intelligence))
+                    knowledge=self.knowledge,intelligence=self.intelligence,
+                    internal_networks=self.ai_internal_networks))
             self._send_json(answer)
         except (ValueError, OSError, RuntimeError) as exc:
             self._send_json({"schema": "megalodon-ai-answer-v1", "state": "failed",
@@ -1710,7 +1780,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except (ValueError, OSError, RecursionError):
             self._send_json({"error": "unsupported configuration request"}, status=400)
             return
-        needs_lock = body['action'] != 'model_cancel'
+        needs_lock = body['action'] not in {'model_cancel', 'zeek_stop'}
         if needs_lock and not self.maintenance_lock.acquire(blocking=False):
             self._send_json({'error':'A local operation is in progress; retry shortly.'},status=409)
             return
@@ -2015,17 +2085,19 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 or len(lengths[0]) > 3 or not 2 <= int(lengths[0]) <= 256):
             self._send_json({"error": "invalid sign-in request"}, status=400)
             return
-        if self._login_blocked():
-            self._send_json({"error": "try again shortly"}, status=429,
-                            extra_headers={"Retry-After": "30"})
-            return
+        blocked = self._login_blocked()
         try:
             from .ai_provider import _strict_pairs
             self.connection.settimeout(2)
-            body = json.loads(self.rfile.read(int(lengths[0])).decode("utf-8"),
-                              object_pairs_hook=_strict_pairs)
+            # Read even when refused: closing with bytes unread resets the connection, and the reply can be lost.
+            raw = self.rfile.read(int(lengths[0]))
+            body = None if blocked else json.loads(raw.decode("utf-8"), object_pairs_hook=_strict_pairs)
         except (ValueError, UnicodeError, OSError):
             self._send_json({"error": "invalid sign-in request"}, status=400)
+            return
+        if blocked:
+            self._send_json({"error": "try again shortly"}, status=429,
+                            extra_headers={"Retry-After": "30"})
             return
         supplied = body.get("password") if type(body) is dict and set(body) == {"password"} else None
 
@@ -2220,6 +2292,20 @@ def _show_http_read_password(password: str | None) -> None:
         remaining = remaining[written:]
 
 
+def _dashboard_javascript() -> bytes:
+    # Capture inert command text once. HTTP input cannot choose an interpreter
+    # or checkout, execute commands, or trigger filesystem discovery.
+    lifecycle = json.dumps(local_python_lifecycle(), ensure_ascii=True, allow_nan=False)
+    launch = json.dumps(local_hud_launch(), ensure_ascii=True, allow_nan=False)
+    account_commands = json.dumps(local_account_commands(), ensure_ascii=True, allow_nan=False)
+    companion_command = json.dumps(local_companion_command(), ensure_ascii=True, allow_nan=False)
+    return (f"const localHudLaunch = {launch};\nconst localAccountCommands = {account_commands};\n" + DASHBOARD_JS.replace(
+        "const localPythonLifecycle = null;",
+        f"const localPythonLifecycle = {lifecycle};",
+        1,
+    ).replace("const localCompanionCommand = null;", f"const localCompanionCommand = {companion_command};", 1)).encode()
+
+
 def serve(
     store: DashboardReader, host: str, port: int, *, enabled: bool = True,
     allow_remote: bool = False, offline_summary: dict[str, Any] | None = None,
@@ -2233,11 +2319,13 @@ def serve(
     ai_settings: AISettings | None = None,
     ai_receipt_path: Path | None = None,
     ai_blocking: BlockingSettings | None = None,
+    ai_internal_networks: tuple[str, ...] = (),
     offline_locations: OfflineLocations | None = None,
     http_password_verifier: PasswordVerifier | None = None,
     require_sign_in: bool = False,
     companion_config: CompanionConfig | None = None,
     runtime_settings=None,
+    macos_sample_since: datetime | None = None,
 ) -> None:
     execution_boundary.require_effects_allowed()
     if not enabled:
@@ -2255,6 +2343,16 @@ def serve(
     ai_operator_token = secrets.token_urlsafe(24) if ai_settings is not None and ai_settings.enabled else None
     install_operator_token = secrets.token_urlsafe(24) if enable_tool_management else None
     host = loopback_host(host, allow_remote=allow_remote)
+    # Launcher-only presentation. Never infer sample provenance from the OS,
+    # the port, a request parameter, or the size of an existing store.
+    macos_sample = macos_sample_since is not None
+    if macos_sample and (
+        type(macos_sample_since) is not datetime or macos_sample_since.tzinfo is not timezone.utc
+        or sys.platform != "darwin" or host != "127.0.0.1" or not require_sign_in
+        or http_password_verifier is not None or not source_available or inspect_tools
+        or enable_tool_management or companion_config is not None or (ai_settings and ai_settings.enabled)
+    ):
+        raise ValueError("Mac sample requires a signed-in, read-only Mac evaluation")
     sign_in_enabled = require_sign_in or http_password_verifier is not None
     http_read_password = secrets.token_urlsafe(9) if sign_in_enabled and http_password_verifier is None else None
     http_session_token = secrets.token_urlsafe(32) if sign_in_enabled else None
@@ -2262,22 +2360,21 @@ def serve(
     from .macos_readiness import MacOSChecks
     macos_checks = MacOSChecks() if sys.platform == "darwin" else None
     suricata_evidence = suricata_snapshot(suricata_db)
-    # Capture inert command text once. HTTP input cannot choose an interpreter
-    # or checkout, execute commands, or trigger filesystem discovery.
-    lifecycle = json.dumps(local_python_lifecycle(), ensure_ascii=True, allow_nan=False)
-    launch = json.dumps(local_hud_launch(), ensure_ascii=True, allow_nan=False)
-    account_commands = json.dumps(local_account_commands(), ensure_ascii=True, allow_nan=False)
-    companion_command = json.dumps(local_companion_command(), ensure_ascii=True, allow_nan=False)
-    javascript = (f"const localHudLaunch = {launch};\nconst localAccountCommands = {account_commands};\n" + DASHBOARD_JS.replace(
-        "const localPythonLifecycle = null;",
-        f"const localPythonLifecycle = {lifecycle};",
-        1,
-    ).replace("const localCompanionCommand = null;", f"const localCompanionCommand = {companion_command};", 1)).encode()
+    if macos_sample:
+        from .dashboard_macos import MACOS_JS
+        from .dashboard_macos_sample import SAMPLE_CSS
+        javascript = MACOS_JS.encode()
+        stylesheet = SAMPLE_CSS.encode()
+    else:
+        javascript = _dashboard_javascript()
+        stylesheet = DashboardHandler.stylesheet
     heartbeat = Heartbeat() if inspect_tools else None
     installer = Installer(on_finish=heartbeat.invalidate) if heartbeat is not None else None
     support_app_launcher = SupportAppLauncher() if heartbeat is not None else None
     companion_automation = CompanionAutomation(companion_config, ai_settings or AISettings()) if companion_config else None
     host_telemetry = HostTelemetry() if inspect_tools else None
+    host_checks = HostChecks() if inspect_tools else None
+    guardian_screen = GuardianScreen() if inspect_tools and _tool_management_user() else None
     support_startup = (SupportApps(companion_automation, installer=installer,
                                on_finish=heartbeat.invalidate)
                     if heartbeat is not None and _tool_management_user() else None)
@@ -2302,14 +2399,20 @@ def serve(
             "login_lock": Lock(),
             "login_failures": 0,
             "login_blocked_until": 0.0,
+            "macos_sample_since": macos_sample_since,
+            "sign_in_page": sign_in_html(macos_sample=macos_sample).encode(),
+            "stylesheet": stylesheet,
             "javascript": javascript,
             "ai_settings": ai_settings or AISettings(),
             "ai_receipt_path": ai_receipt_path,
             "ai_operator_token": ai_operator_token,
             "ai_blocking": ai_blocking or BlockingSettings(),
+            "ai_internal_networks": tuple(ai_internal_networks),
             "offline_locations": offline_locations,
             "companion_automation": companion_automation,
             "host_telemetry": host_telemetry,
+            "host_checks": host_checks,
+            "guardian_screen": guardian_screen,
             "support_startup": support_startup,
         },
     )
@@ -2368,6 +2471,8 @@ def serve(
             from .knowledge import KnowledgeLibrary
             from .intelligence import IntelligenceService
             handler.knowledge=KnowledgeLibrary()
+            from .incident_atlas import IncidentAtlas
+            handler.incidents=IncidentAtlas()
             handler.intelligence=IntelligenceService(handler.evidence,handler.knowledge,handler.support_config)
             handler.support_config.knowledge=handler.knowledge
             handler.support_config.intelligence=handler.intelligence
@@ -2387,7 +2492,7 @@ def serve(
                 support_startup.configuration = handler.support_config
         server = ThreadingHTTPServer((host, port), handler)
     except BaseException:
-        for component,method in [(handler.file_inspection,'close'),(handler.findings_review,'close'),(handler.intelligence,'close'),(handler.knowledge,'close'),(handler.support_config,'close'),(handler.defense,'close'),
+        for component,method in [(handler.file_inspection,'close'),(handler.findings_review,'close'),(handler.intelligence,'close'),(handler.knowledge,'close'),(getattr(handler,'incidents',None),'close'),(handler.support_config,'close'),(handler.defense,'close'),
                 (handler.network_topology,'close'),(handler.flow_ingestor,'close'),(handler.reports,'close'),(handler.evidence,'close')]:
             if component is not None:
                 try:getattr(component,method)()
@@ -2406,6 +2511,7 @@ def serve(
             handler.network_topology.start()
             handler.reports.start()
             handler.knowledge.start()
+            handler.incidents.start()
             handler.intelligence.start()
         if handler.support_config is not None:
             handler.support_config.resume()
@@ -2444,6 +2550,7 @@ def serve(
         if handler.reports is not None:handler.reports.close()
         if handler.intelligence is not None:handler.intelligence.close()
         if handler.knowledge is not None:handler.knowledge.close()
+        if getattr(handler,'incidents',None) is not None:handler.incidents.close()
         if handler.support_config is not None:
             try:
                 handler.support_config.close()

@@ -86,20 +86,20 @@ def _row(extra=()):
 
 def test_tshark_reads_names_only_when_opted_in():
     assert "dns.qry.name" not in tshark.FIELDS and tshark.fields(False) == tshark.FIELDS
-    assert tshark.fields(True)[-2:] == ("dns.flags.response", "dns.qry.name")
+    assert tshark.fields(True)[-4:] == ("dns.flags.response", "dns.qry.name", "dns.a", "dns.aaaa")
     assert tshark.fixed_argv(7, tshark.Limits()).count("dns.qry.name") == 0
     _, decode = capture_commands("eth0")
     assert "dns.qry.name" not in decode
     _, decode = capture_commands("eth0", dns_names=True)
-    assert decode[-2:] == ["-e", "dns.qry.name"]
-    event = tshark.parse_fields(_row(("0", "Mail.Example.com")), dns_names=True)
+    assert decode[-6:] == ["-e", "dns.qry.name", "-e", "dns.a", "-e", "dns.aaaa"]
+    event = tshark.parse_fields(_row(("0", "Mail.Example.com", "", "")), dns_names=True)
     assert (event.dns_query_name, event.dns_query_length) == ("mail.example.com", 16)
     # Responses echo the client's question; multi-question rows are ambiguous.
-    assert tshark.parse_fields(_row(("1", "mail.example.com")), dns_names=True).dns_query_name is None
-    assert tshark.parse_fields(_row(("0", "a.example,b.example")), dns_names=True).dns_query_name is None
-    assert tshark.parse_fields(_row(("0", "bad..name")), dns_names=True).dns_query_name is None
+    assert tshark.parse_fields(_row(("1", "mail.example.com", "", "")), dns_names=True).dns_query_name is None
+    assert tshark.parse_fields(_row(("0", "a.example,b.example", "", "")), dns_names=True).dns_query_name is None
+    assert tshark.parse_fields(_row(("0", "bad..name", "", "")), dns_names=True).dns_query_name is None
     with pytest.raises(tshark.OfflineError):
-        tshark.parse_fields(_row(("0", "mail.example.com")))  # wrong column count when not opted in
+        tshark.parse_fields(_row(("0", "mail.example.com", "", "")))  # wrong column count when not opted in
 
 
 # ----------------------------------------------------------------- rules
@@ -122,19 +122,46 @@ def test_generated_names_raise_dga_once_per_registrable_domain():
     assert d.analyze(query("x7kq9zr2vbn4lp8wmt3c.com", 1)) == []
 
 
+def _chunk(i):
+    """A base32 chunk of encoded data, as iodine and dnscat2 put in each name."""
+    import base64
+    import hashlib
+    return base64.b32encode(hashlib.sha256(f"chunk{i}".encode()).digest()[:15]).decode().lower()
+
+
 def test_subdomain_churn_detects_a_dns_tunnel():
     d = detector(dns_churn_distinct_subdomains=20, dns_churn_window_seconds=30)
     seen = []
     for i in range(20):
-        seen += rules(d.analyze(query(f"chunk{i:04d}.t.exfil-tunnel.example", i)))
+        seen += rules(d.analyze(query(f"{_chunk(i)}.t.exfil-tunnel.example", i)))
     assert "DNS_TUNNEL_CHURN" in seen
-    churn = [r for r in d.analyze(query("chunk9999.t.exfil-tunnel.example", 30))]
+    churn = [r for r in d.analyze(query(f"{_chunk(9999)}.t.exfil-tunnel.example", 30))]
     assert "DNS_TUNNEL_CHURN" not in rules(churn)  # cooldown
     assert max(len(v) for v in d.churn.values()) <= 20
 
 
+@pytest.mark.parametrize("names", [
+    [f"static{i}" for i in range(40)],                         # one busy page: numbered shards
+    [f"img-{i:03d}-cdn.assets" for i in range(40)],            # a shared prefix and suffix
+    [f"thumbnail{i:02d}.media" for i in range(40)],
+])
+def test_a_busy_page_of_numbered_names_is_not_churn(names):
+    d = detector(dns_churn_distinct_subdomains=30, dns_churn_window_seconds=60)
+    seen = [rule for i, name in enumerate(names) for rule in rules(d.analyze(query(f"{name}.example.org", i / 2)))]
+    assert "DNS_TUNNEL_CHURN" not in seen
+    assert max(len(v) for v in d.churn.values()) <= 2
+
+
+def test_min_new_chars_zero_counts_every_subdomain():
+    d = detector(dns_churn_distinct_subdomains=30, dns_churn_min_new_chars=0)
+    seen = [rule for i in range(35) for rule in rules(d.analyze(query(f"static{i}.example.org", i / 2)))]
+    assert "DNS_TUNNEL_CHURN" in seen
+    with pytest.raises(ValueError, match="dns_churn_min_new_chars"):
+        ThreatDetectionSettings(dns_churn_min_new_chars=254)
+
+
 def test_churn_window_expires_slow_lookups():
-    d = detector(dns_churn_distinct_subdomains=5, dns_churn_window_seconds=10)
+    d = detector(dns_churn_distinct_subdomains=5, dns_churn_window_seconds=10, dns_churn_min_new_chars=0)
     for i in range(20):
         event = PacketEvent(T0 + timedelta(seconds=3 * i), HOST, "192.168.1.1", "DNS",
                             dns_query_name=f"h{i}.slow.example")
@@ -161,7 +188,7 @@ def test_everything_is_off_unless_opted_in():
 
 def test_rollback_restores_churn_and_cooldowns():
     import copy
-    d = detector(dns_churn_distinct_subdomains=3)
+    d = detector(dns_churn_distinct_subdomains=3, dns_churn_min_new_chars=0)
     for i in range(2):
         d.analyze(query(f"s{i}.x.example", i))
     before = copy.deepcopy((d.churn, d.last_emitted, list(d.lru)))

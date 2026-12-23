@@ -36,6 +36,21 @@ slow_scan_window_seconds = 1800
 slow_scan_distinct_ports = 40
 exfiltration_window_seconds = 300
 exfiltration_threshold_mib = 100
+# SLOW_EXFILTRATION: a CUSUM of upload bytes above a per-second allowance to
+# one public address, reported when the excess reaches the threshold.
+slow_exfiltration_allowance_kib = 128
+slow_exfiltration_threshold_mib = 512
+# SEQUENTIAL_SCAN: a threshold random walk over each source's first contacts,
+# up for a refused or unanswered contact, down for an answered one.
+scan_walk_threshold = 8
+scan_walk_reply_seconds = 5
+scan_walk_idle_seconds = 21600
+# LATERAL_NEW_EDGE: after learning for this many hours, report the first
+# connection start between two internal hosts on a remote-administration port.
+lateral_learning_hours = 24
+# On start, relearn known pairs from this many days of stored events; 0 = none.
+lateral_history_days = 30
+lateral_ports = [22, 135, 139, 445, 3389, 5900, 5985, 5986]
 beacon_min_intervals = 8
 beacon_min_interval_seconds = 5
 beacon_max_interval_seconds = 3600
@@ -56,6 +71,18 @@ decoy_addresses = []
 dns_names = false
 dns_churn_window_seconds = 60
 dns_churn_distinct_subdomains = 30
+# Count a subdomain only when this many of its characters are new (static1,
+# static2 ... from one page load are not); 0 counts every subdomain.
+dns_churn_min_new_chars = 8
+# DNS_TUNNEL_VOLUME: a CUSUM of the bits new subdomain names of one domain
+# could carry, above an allowance per second, for tunnels slower than churn.
+dns_volume_allowance_bits = 2
+dns_volume_threshold_kib = 16
+# DIRECT_IP_CONNECT (with dns_names): a host that uses visible DNS connects to a
+# public address no DNS answer seen here named. Learning time after the first
+# answer, and how recently the host must have sent a query.
+direct_ip_learning_seconds = 3600
+direct_ip_query_seconds = 3600
 # TLS client fingerprinting (JA3/JA4 and server name). OFF by default: server
 # names are a record of sites visited. When on, they stay in memory; only a
 # fingerprint or name that triggers a finding is kept.
@@ -80,6 +107,11 @@ dns_bypass = false
 # The resolvers hosts should use; empty means any internal resolver is fine.
 # List a local forwarder (Pi-hole, the router) so its upstream lookups pass.
 dns_resolvers = []
+# Your own networks numbered outside private space (10/8, 172.16/12,
+# 192.168/16, 100.64/10), such as a lab on 172.40.0.0/24. Hosts there count as
+# internal, never as public, for the beacon, upload and lateral-movement rules,
+# and block plans, containment and response guards refuse them as local.
+internal_networks = []
 
 # Threat-feed refresh (docs/threat-feeds.md): `megalodon feeds refresh` writes
 # feeds into one watchlist; point threat_detection.watchlist_path at its output.

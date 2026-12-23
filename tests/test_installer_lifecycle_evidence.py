@@ -125,3 +125,41 @@ def test_installed_probe_rejects_checkout_imports(tmp_path):
     # A source checkout, editable install or absent distribution must all refuse.
     assert result.returncode != 0
     assert not result.stdout
+
+
+def test_rehearsal_seeds_only_empty_audit(tmp_path):
+    from megalodon.storage import Store
+
+    db = tmp_path / "megalodon.db"
+    with Store(db):
+        pass
+    before = tool.audit_snapshot(db)
+    seeded = tool.seed_audit(tmp_path)
+    assert seeded != before
+    db.rename(tmp_path / "original")
+    db.write_bytes((tmp_path / "original").read_bytes())
+    db.chmod(0o600)
+    assert tool.audit_snapshot(db) != seeded
+    (tmp_path / "original").unlink()
+    with pytest.raises(tool.EvidenceError, match="AUDIT_NOT_EMPTY"):
+        tool.seed_audit(tmp_path)
+    assert tool.digest(tool.read_bounded(db)) == seeded[-1]
+
+
+def test_rehearsal_refuses_unexpected_data(tmp_path):
+    with pytest.raises(tool.EvidenceError, match="INITIAL_DATA_LAYOUT"):
+        tool.seed_audit(tmp_path)
+    db = tmp_path / "megalodon.db"
+    db.touch(mode=0o600)
+    extra = tmp_path / "unexpected"
+    extra.touch()
+    with pytest.raises(tool.EvidenceError, match="INITIAL_DATA_LAYOUT"):
+        tool.seed_audit(tmp_path)
+    extra.unlink()
+    db.chmod(0o644)
+    with pytest.raises(tool.EvidenceError, match="AUDIT_FILE"):
+        tool.seed_audit(tmp_path)
+    db.chmod(0o600)
+    (tmp_path / "megalodon.db-wal").touch()
+    with pytest.raises(tool.EvidenceError, match="AUDIT_SIDECAR"):
+        tool.audit_snapshot(db)

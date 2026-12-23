@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import bz2
 import ctypes
 from datetime import datetime
 import errno
@@ -57,11 +58,15 @@ FIRST_PARTY_DATA = frozenset({
     "megalodon/assets/yara-runtime.json",
     "megalodon/assets/address-map/manifest.json",
     "megalodon/assets/address-map/geometry.mjs",
+    "megalodon/assets/address-map/incident-viewer.css",
+    "megalodon/assets/address-map/incident-viewer.mjs",
     "megalodon/assets/address-map/viewer.css",
     "megalodon/assets/address-map/viewer.mjs",
 })
 FIRST_PARTY_DATA_FOLDERS = (
     "megalodon/reference/corpus-v1/", "megalodon/reference/layered-v1/", "megalodon/reference/labelled-v1/",
+    "megalodon/reference/labelled-slow-v1/",
+    "megalodon/reference/artex-v1/",
 )
 SPDX_LICENSES = frozenset({"Apache-2.0", "BSD-3-Clause", "CC-BY-SA-4.0", "CC0-1.0", "MPL-2.0"})
 BUNDLED_LIMITATION = (
@@ -374,6 +379,33 @@ def _decoded_matches(members: dict[str, bytes], path: str, recorded, recorded_by
         _fail("BUNDLED_MISMATCH")
 
 
+def _bzip2_matches(members: dict[str, bytes], path: str, recorded, recorded_bytes) -> None:
+    """A bzip2-stored file must decode to the bytes its manifest records for the original."""
+    _hex64(recorded)
+    if type(recorded_bytes) is not int or not 0 <= recorded_bytes <= MAX_ARTIFACT_BYTES:
+        _fail("BUNDLED_INVALID")
+    decoder = bz2.BZ2Decompressor()
+    try:
+        decoded = decoder.decompress(members[path], recorded_bytes + 1)
+    except (OSError, ValueError):
+        _fail("BUNDLED_MISMATCH")
+    if (not decoder.eof or decoder.unused_data or len(decoded) != recorded_bytes
+            or hashlib.sha256(decoded).hexdigest() != recorded):
+        _fail("BUNDLED_MISMATCH")
+
+
+def _bzip2_file(members: dict[str, bytes], path: str, claimed: set[str], recorded, recorded_bytes) -> dict:
+    """One ``<path>.bz2`` member whose decoded bytes match the manifest row for ``path``."""
+    stored = path + ".bz2"
+    component = _bundled_file(members, stored, claimed)
+    _bzip2_matches(members, stored, recorded, recorded_bytes)
+    component["properties"] = [
+        {"name": "megalodon:bundled:encoding", "value": "bzip2"},
+        {"name": "megalodon:bundled:decoded-sha256", "value": recorded},
+    ]
+    return component
+
+
 def _bundled_properties(folder: str, *notices: str) -> list[dict]:
     return [
         {"name": "megalodon:bundled:folder", "value": folder},
@@ -509,7 +541,8 @@ def _iana(members: dict[str, bytes], claimed: set[str]) -> dict:
     if manifest["artifact_count"] != len(rows) or len({row["path"] for row in rows}) != len(rows):
         _fail("BUNDLED_INVALID")
     files = [_bundled_file(members, folder + "manifest.json", claimed)]
-    files.extend(_bundled_file(members, folder + row["path"], claimed, row["sha256"], row["bytes"]) for row in rows)
+    files.extend(_bzip2_file(members, folder + _member_name(row["path"]), claimed, row["sha256"], row["bytes"])
+                 for row in rows)
     return {
         "type": "data",
         "bom-ref": "bundled:iana-v1",
@@ -561,6 +594,33 @@ def _security_starter(members: dict[str, bytes], claimed: set[str]) -> dict:
 
 
 BUNDLED_COMPONENTS = (_maplibre, _natural_earth, _public_suffix_list, _iana, _security_starter)
+ATTACK_FOLDER = "megalodon/reference/attack-v1/"
+
+
+def _attack_table(members: dict[str, bytes], claimed: set[str]) -> dict:
+    """The full ATT&CK technique table: names, tactics and status from one pinned Enterprise release."""
+    folder = ATTACK_FOLDER
+    manifest = _member_json(members, folder + "manifest.json")
+    if manifest.get("schema") != "megalodon-attack-table-v1" or manifest.get("file") != "techniques.json":
+        _fail("BUNDLED_INVALID")
+    files = [_bundled_file(members, folder + "manifest.json", claimed),
+             _bzip2_file(members, folder + "techniques.json", claimed, _hex64(manifest["sha256"]),
+                         manifest["bytes"])]
+    return {
+        "type": "data",
+        "bom-ref": "bundled:attack-v1",
+        "name": _text(manifest["name"]),
+        "version": _text(manifest["version"]),
+        "licenses": _licenses(manifest["license"]),
+        "externalReferences": [{"type": "distribution", "url": _text(manifest["url"])}],
+        "properties": [
+            *_bundled_properties(folder, folder + "manifest.json"),
+            {"name": "megalodon:bundled:attribution", "value": _text(manifest["attribution"])},
+            {"name": "megalodon:bundled:coverage", "value": _text(manifest["coverage"])},
+            {"name": "megalodon:bundled:upstream-sha256", "value": _hex64(manifest["upstream_sha256"])},
+        ],
+        "components": files,
+    }
 
 
 def _bundled_components(wheel_raw: bytes) -> list[dict]:
@@ -578,6 +638,14 @@ def _bundled_components(wheel_raw: bytes) -> list[dict]:
     # Earlier v3 packets did not contain the raster; keep their SBOM byte-stable.
     if BLACK_MARBLE_PATH in members:
         components.append(_black_marble(members, claimed))
+    # Wheels before the full ATT&CK table did not carry it; keep their SBOM byte-stable.
+    if ATTACK_FOLDER + "manifest.json" in members:
+        try:
+            components.append(_attack_table(members, claimed))
+        except PacketError:
+            raise
+        except (KeyError, TypeError, AttributeError, ValueError):
+            _fail("BUNDLED_INVALID")
     if any(name not in claimed and not _first_party_data(name) for name in members):
         _fail("BUNDLED_UNCLASSIFIED")
     return components

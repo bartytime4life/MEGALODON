@@ -168,6 +168,30 @@ def test_reader_rejects_forbidden_and_mixed_fixtures(tmp_path, case) -> None:
     assert caught.value.code == case["code"]
 
 
+def test_replaced_eve_requires_current_digest_and_never_returns_stale_alerts(tmp_path, monkeypatch):
+    def denied(*_args, **_kwargs):
+        pytest.fail("completed EVE import must stay offline")
+
+    monkeypatch.setattr(socket, "socket", denied)
+    monkeypatch.setattr(subprocess, "Popen", denied)
+    monkeypatch.setattr(sqlite3, "connect", denied)
+    path, original = _source(tmp_path)
+    prior, _ = _read(path, original)
+    replacement, current = _source(tmp_path, [_minimal(src_ip="192.0.2.11")])
+    assert replacement == path and original != current
+    before = path.read_bytes()
+    for _ in range(2):
+        with pytest.raises(RawEveError) as caught:
+            _read(path, original)
+        assert caught.value.code == "DIGEST"
+    batch, receipt = _read(path, current)
+    assert prior[0]["src_ip"] == "192.0.2.10"
+    assert batch[0]["src_ip"] == "192.0.2.11"
+    assert receipt["record_count"] == 1
+    assert receipt["action_status"] == receipt["durable_write_status"] == "not_attempted"
+    assert path.read_bytes() == before
+
+
 def test_digest_and_version_are_checked_before_publication(tmp_path) -> None:
     path, digest = _source(tmp_path)
     with pytest.raises(RawEveError) as caught:

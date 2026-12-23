@@ -15,11 +15,16 @@ The HUD's **Review activity** link opens Findings. Each review answers **What
 happened**, **Why it matters**, and **What you can do**. Measurements, source
 references, alternative explanations and missing information are under Details.
 
-In **Search the local security library**, enter an ATT&CK technique ID such
-as `T1046` or `T1071.004` by itself for an exact lookup. Case and surrounding
-spaces do not matter. A missing ID returns no results, even if other entries
-mention it. The search uses the active index while it is available. An older
-index can differ from the bundled starter. Use words to search titles and excerpts.
+In **Search the local security library**, enter a CVE ID or an ATT&CK
+technique ID such as `T1046` or `T1071.004` by itself for an exact lookup.
+Case and surrounding spaces do not matter. Use words to search titles and excerpts.
+
+A CVE lookup checks the CISA Known Exploited Vulnerabilities (KEV) records
+in the active library. Only a unique matching ID counts. A mention in another
+entry does not count. The bundled starter is a subset and serves as fallback
+if the active index cannot be read. A missing ID does not trigger fallback.
+Check **Sources, freshness and licenses** for coverage. A match alone cannot
+establish whether your computer is affected, and a missing result cannot clear it.
 
 Reference results belong to the submitted search. Editing the query clears its
 old results, and an older response or error cannot replace a newer search.
@@ -39,6 +44,277 @@ it does not train model weights. Background analysis proposes only. Inventory
 refresh, file scanning and containment use the existing operator-reviewed
 defense routes. Model text never becomes a command.
 
+## Read the INTEL visuals
+
+Start with **Stories**. Choose a local measure to jump to its evidence card.
+Flow rows are retained TCP or UDP summaries with a port. Flagged DNS rows
+come from saved findings. Recorded changes count saved entries, while the
+detail card can also derive comparison leads. Eligible hours cover one
+source group and count only completed hours accepted for learning.
+
+Select a start date below the slider to replay through that block. Each
+block has 24 UTC hour slots starting at the reader’s first hour. The final
+slot can be partial. Teal bars count returned flow rows on the same scale
+across the visible replay. A dash means no rows returned, and stripes mark
+later windows. **Latest hour** returns to the latest saved snapshot.
+When the latest view has no flows, use the slider or check **Sensor coverage**.
+Missing records cannot establish inactivity.
+
+**Public incident reports** follow the Atlas filters and exclude partial UTC
+days. Violet columns show matching reports by date. Stripes mean that
+no matching rows were returned for that date. When the local measures are empty, the public context moves above the
+detail cards. The Atlas bar divides matching reports by source. Select a
+source to focus the map and list, or choose **All sources** to compare them.
+A missing source, an excluded source and a loaded source with zero matches
+have distinct labels. Reporting periods differ. A report alone cannot link
+a public incident to this computer.
+
+## Review defensive readiness
+
+Start in **INTEL → Defensive readiness**. Package inventory opens the saved osquery DEB count and observation time when available. A count cannot identify installed versions. Use a separate, trusted inventory to check the product, release and version against the publisher’s guidance. Local patch status stays unknown here.
+
+**Patch readiness · Ubuntu** summarizes the selected Ubuntu notice file. Select **Compare source names** to use the same page-local list as Stories. The summary covers the whole file regardless of the replay hour or notice filters. It makes no requests. The separate **Show CVE details** control can request missing [CVE records](cve-records.md) when permitted.
+
+| Measure | How to interpret it |
+| --- | --- |
+| Notices with name matches | Each notice counts once if any source name matches exactly. A blank or invalid inventory gives Unknown. A valid list with no overlap gives zero. Neither establishes local patch status. |
+| Notices with CVE IDs | Counts notices with at least one validated structured ID. An empty or unusable list provides no comparable ID. |
+| Published CVE records | Counts published records against distinct IDs across the file. Rejected and unavailable records stay separate. If no records can be verified the result is Unknown. |
+| Supplier statements | Counts statements on published records by reported status. A shared record contributes once. Statements may describe different products or versions. |
+
+The oldest usable local save day and its coverage show how much date evidence is available. Invalid and future save days are excluded. The latest notice date cannot establish file freshness or the date of the pasted inventory.
+
+Open **Manual review** to see every notice, with name matches first and file order within each group. A **Review** button clears both notice filters and focuses the selected local card. Check its release and package rows against trusted installed versions and the supplier’s guidance. There is no saved completion state. **Clear list** removes names independently of **Clear notices**.
+
+Ubuntu totals cover the entire selected page, even when the list is filtered. ABB counts vendor fix labels in one selected advisory. Repeated labels can cover different products. Zero means the file supplied no such labels. Selecting an index replaces the advisory preview. Clearing or rejecting a file removes that supplier’s totals.
+
+Open **Sensor coverage** to check for gaps, then **Incident investigation** to review a finding on its own evidence. The links do not correlate findings with notices or start a scan, update or block.
+
+## Map reported cyber incidents in INTEL
+
+Open **INTEL → Incident atlas**, MEGALODON's own incident map. It opens with
+locally cached data when available. The panel shows incident counts by country,
+incidents over time, the most targeted countries, the most active groups and
+initiators, the most hit sectors and the incidents newest first. Use the chips
+for time range (7 days to all time) and source, search for any text, or select
+a country on the map, a bar in the chart or a row in a ranking to filter.
+Active filters appear as chips you can remove one at a time.
+
+- **What the data shows** lists facts computed from the current selection: the
+  change over the last 7 days against the week before, a group whose count rose
+  most over 30 days, groups first seen in the last 30 days, the share of the top
+  three countries, the most hit sector and the busiest day. Select a fact to
+  focus the atlas on it. The 7- and 30-day windows end at the newest report in
+  the data, not today.
+- Select **Top 3 countries** to open every report mentioning at least one
+  of the three countries. A joint report appears once. The **Any of** chip
+  keeps those countries fixed as you change sources or dates. Remove the
+  chip to see the current ranking again, or select a country on the map
+  or in the ranking to narrow the filter to that country.
+- **Reports by country** compares the five countries with the most tagged
+  reports and the six most frequent sectors or group and initiator labels
+  in those countries. The grid follows search, filters and replay. Select a
+  count to pause replay and inspect its source split, date range and newest
+  title. **Show matching reports** applies both filters and focuses the list.
+  Remove the filter chips to widen the view.
+- The detail fraction compares the selected count with all reports for that
+  country containing the chosen field, including labels outside the six shown.
+  **Elsewhere** uses every tagged report in the selection that does not mention
+  the chosen country, even if its country falls outside the grid. A report
+  naming multiple countries contributes to only one side of this comparison.
+  Brightness is relative to the largest displayed count. The coverage line
+  separates missing tags from rows outside the grid. A multi-country report
+  can appear in several cells but counts once in coverage and the top-three
+  share. Each source row is counted separately. Reports from two sources
+  may describe the same event. These counts cannot establish local exposure.
+- **Latest reports** shows the five newest incidents. Rows that arrive while
+  the tab is open are marked **New**, and their countries get a yellow ring on
+  the map, as do countries with reports in the last 3 days. The strip also says
+  roughly when the next check is due.
+- **Replay** steps through the chart's periods (days, weeks, months or years,
+  depending on the span) and redraws the map, totals and rankings for each.
+  Drag the slider to jump, pick a speed, or tick **Build up over time** to
+  accumulate instead of showing one period at a time.
+- Totals count up, bars grow and cards fade in when data or filters change.
+  With the system's reduce-motion setting on, all of that is still and the
+  rings are drawn without animation.
+
+Scheduled downloads are off by default. Use a saved file to stay offline.
+**Update now** requests a one-time refresh. To schedule downloads from the two
+publishers, enable automatic updates under **Sources, updates and licenses**.
+
+| Source | Fetched from | Schedule | License |
+| --- | --- | --- | --- |
+| ransomware.live recent victims | `https://api.ransomware.live/v2/recentvictims` | every 6 hours by default; choose hourly, every 6 hours or daily next to **Update now**, which itself waits at least 30 minutes to match the publisher's cache | non-commercial use with attribution ([terms](https://www.ransomware.live/t&c)) |
+| [EuRepoC Global Dataset of Cyber Incidents](https://zenodo.org/records/14965395) 1.3 | the record's global dataset CSV | weekly, conditional request | CC BY-NC 4.0 |
+
+Downloads run in the background schedule or after **Update now**, never when
+the page reads data. They use the same fixed-URL, no-redirect, size- and
+time-bounded worker as public security references. Only dates, names, groups,
+sectors, country tags and EuRepoC incident IDs are kept, in
+`~/.local/share/megalodon/incidents` (private, about 1 MB). Links,
+screenshots, onion addresses and descriptions are discarded. A failed update
+keeps the previous copy. The schedule retries within an hour when enabled.
+
+For an offline PC, choose a saved ransomware.live JSON (4 MiB) or EuRepoC CSV
+(16 MiB) under **Use a saved file instead**. It replaces that source in the tab
+until reload.
+
+The map is a local document built from the bundled MapLibre library and
+Natural Earth outlines. Country shapes carry one added ISO code
+(`country-shapes.geojson`); small countries without a 1:110m shape appear as
+dots at their label point from `megalodon/country_points.py`.
+`tools/build_country_points.py` regenerates both from pinned Natural Earth
+files.
+
+A leak-site claim is not a confirmed breach, an EuRepoC initiator is the
+dataset's coded attribution, and countries are the publishers' tags. The atlas
+says nothing about this computer or network. An incident naming several
+countries counts once for each. Neither list ships with MEGALODON.
+
+[ThreatAtlas](https://www.threatatlas.live/) maps news-reported incidents
+from sources such as CISA, NCSC, CERT-EU and ransomware.live. As checked on
+2026-12-16 it published no API, export, license, terms or operator, so
+MEGALODON links to it from the INTEL source directory and does not fetch,
+frame or import its pages.
+
+## Compare supplier dates in INTEL
+
+Open **INTEL → Publisher timeline**. Save the
+[Microsoft release index](https://api.msrc.microsoft.com/cvrf/v3.0/updates)
+as JSON or the [Cisco release list](https://www.cisco.com/.well-known/csaf/changes.csv)
+as CSV. The links contact the publishers. Choose files in the matching
+controls to compare them in this browser tab. Current selections in the
+Ubuntu and ABB panels appear automatically.
+
+| Source | What determines the displayed day |
+| --- | --- |
+| Microsoft | The reported current release time. When it predates the initial release, the row uses the initial date and flags the conflict. |
+| Cisco | The indexed release time in the second column, as defined in [CSAF §7.1.13](https://docs.oasis-open.org/csaf/csaf/v2.0/os/csaf-v2.0-os.html). The folder year may differ. |
+| Ubuntu | The notice’s publication day as supplied. Some files omit the time zone. |
+| ABB | The current index entry’s update day and the selected advisory’s release day appear separately, even for the same ID. |
+
+Records run newest day first, grouped by supplier within each day. Search
+for a displayed date such as `2026-12-16`, an ID, a path or a title.
+The total for each supplier includes filtered records. **Dates or references
+to check** highlights Microsoft date conflicts, Ubuntu notices without
+comparable CVE IDs and ABB index entries missing integrity links.
+**Reported revisions** includes later Microsoft releases, later ABB index
+timestamps and ABB documents with multiple numbered revisions.
+**Vendor fix labels** shows only an individual ABB advisory reporting at
+least one such label. The other indexes do not establish fix availability.
+An empty view leaves local patch status unknown.
+
+The Microsoft reader accepts the MSRC v3.0 updates response with 1–500
+distinct release IDs up to 1 MiB. It preserves case and checks each ID
+against its alias and document URL. The Cisco reader supports 1–5,000
+headerless path and UTC timestamp pairs up to 512 KiB. Repeated paths
+with different times remain separate. Neither reader follows file-supplied
+URLs, fetches advisory documents or compares installed versions.
+Clearing or rejecting a file removes only that supplier's records.
+Reloading discards the timeline.
+
+## Find publisher updates in INTEL
+
+[News · CISA KEV, NCSC UK and CERT-EU](news-tracking.md) compares a separate,
+opt-in KEV cache with exact Debian package names and the kept local EPSS edition,
+and lists NCSC UK and CERT-EU headlines with the CVE IDs they name.
+Its network schedule starts off. Manual supplier selections remain in this tab.
+
+Choose a topic to narrow the directory. Topic counts include the current
+search and pin filter. Bars use the full directory as their scale. Select the
+same topic again or **All sources** to clear just the topic.
+
+Search the built-in directory by publisher or category. Pin frequently used
+sources and select **Pinned only** to narrow the list. **Reset filters** keeps
+pins. Reloading clears them. The directory does not poll sites, read inventory
+or determine whether a patch applies. Opening a link contacts the external
+publisher in a new tab. Verify product versions there. A service incident
+alone does not establish a security event.
+
+## Review ABB advisory history
+
+In **INTEL → ABB advisory history**, select a saved [ABB index](https://psirt.abb.com/csaf/abb-csaf-feed-tlp-white.json)
+or a final CSAF 2.0 JSON document from [ABB advisories](https://www.abb.com/global/en/company/about/cybersecurity/alerts-and-notifications).
+Opening either link contacts ABB. The preview reads your selection in this
+tab without uploading files, following embedded links or saving history.
+
+1. **Read an index.** Search by advisory ID or title. **Revised** means
+   the entry’s update time is later than its publication time, even on
+   the same day. **Missing integrity links** checks for matching SHA-256,
+   SHA-512 and signature links. Their presence cannot authenticate any file.
+2. **Choose a second index.** Compare both selections by ID. Expand
+   **Previous metadata** for earlier values. The selected index totals
+   cover that file. Filters and pages include IDs from either file.
+   Selection order does not establish chronology or withdrawal. A change
+   in index metadata alone cannot establish a change to the guidance.
+3. **Read a document.** Expand **Release history** for its version dates.
+   An index match is by ID alone. The document can have a separate release
+   time. Counts reflect [CSAF remediation labels](https://docs.oasis-open.org/csaf/csaf/v2.0/os/csaf-v2.0-os.html)
+   across products. Two vendor fix labels may describe the same update.
+   Missing labels leave fix status unknown. Check ABB for applicable
+   products, supported versions and current guidance.
+
+The preview accepts up to 1 MiB per file. It supports 1–500 distinct
+index IDs, up to 12 links per entry, UTC timestamps, and ABB PSIRT
+documents with up to 64 integer revisions, 256 vulnerability records
+and 128 remediation entries per record. This is a limited metadata
+preview. It does not validate a complete CSAF schema or inspect the host.
+An unsupported selection, **Clear ABB** or a reload clears ABB history.
+
+## Preview Ubuntu security notices
+
+Open **INTEL** or follow the shortcut in **Setup → Local AI**.
+Filter current rows by notice ID, CVE ID, release, package or version. Select another
+file to compare sorted source package rows for matching notice IDs. Expand
+**Previous selection** on a changed card to see the earlier rows. Selection
+order does not establish chronology. A missing ID does not prove withdrawal.
+An invalid replacement, **Clear notices** or reloading resets the comparison.
+Open [Canonical’s JSON page](https://ubuntu.com/security/notices.json?limit=10)
+in your browser, save the response as JSON and select it in the panel.
+The browser reads the file locally. **Clear notices** removes the preview.
+The external link contacts Canonical only when you open it. **Check references
+now** and scheduled reference checks never replace the selected notice file.
+
+Choose **Compare with local KEV** to check the file against the local copy
+of CISA’s Known Exploited Vulnerabilities catalog. The browser requests
+the catalog IDs once and compares them locally. It sends no notice content
+or search terms. **Whole file** counts distinct IDs and comparable notices
+across the selection, including cards hidden by a filter. Check the edition,
+retrieval time and coverage before interpreting a result. A listing cannot
+establish local exposure. A miss can reflect a limited or older catalog.
+Select the button again after changing files or when a library status
+refresh clears the comparison.
+
+Choose **Rank by local EPSS** to sort the selected notices by the highest
+EPSS score among their CVE IDs, and show each notice's top three. The
+scores come from the edition kept on this computer by `megalodon epss update`
+or `megalodon epss import FILE` ([EPSS scores](epss.md)). Only CVE IDs are
+sent to the local HUD, never notice content. The coverage line names the
+score date, model version and FIRST's attribution, and says when the scores
+are more than three days old. EPSS estimates exploitation activity across all
+systems in the next 30 days. It cannot establish local exposure, and a low
+score does not establish safety.
+
+Only the notice’s own `cves_ids` and `cves[].id` lists qualify. Each list
+can contain up to 128 distinct IDs. If both are present, they must agree
+regardless of order. Missing, empty, invalid or conflicting references leave
+the package rows visible and the notice out of the comparison. For the same
+notice ID, **References changed** shows additions and removals between two
+usable lists separately from changes to package rows.
+
+Each row shows the Ubuntu release codename, source package and version
+reported by the selected file. Follow the notice ID to confirm the publication
+on [Ubuntu Security Notices](https://ubuntu.com/security/notices).
+A publication date does not establish file freshness. This preview cannot
+verify the file’s origin, installed software, eligibility for an update or
+whether a fix has been applied. A missing row leaves patch status unknown.
+
+The preview accepts 1–10 distinct visible USNs in a file up to 2 MiB,
+with up to 20 releases, 2,000 entries per release and 40 source rows per
+notice. An unsupported page clears the previous results. Review the
+publisher’s site directly if a larger notice exceeds these limits.
+
 ## Scope of the CISA excerpts
 
 At [the reviewed revision](open-source-review.md), the packaged
@@ -48,6 +324,35 @@ families total 202 excerpts. A search miss describes only the selected index.
 Keep the edition and subset size visible when citing the result. The CISA
 open-source guidance is a separate planning reference. This documentation
 update leaves the packaged starter and refresh behavior unchanged.
+
+## See how a rule connects
+
+**Setup → Local AI → Knowledge → See how a rule connects to ATT&CK, ATLAS and
+D3FEND** draws one MEGALODON rule or review pattern, or one library entry, as
+a small graph. Choose a rule and press **Show connections**, or press **Show
+connections** on an ATT&CK, ATLAS or D3FEND search result. The graph shows:
+
+- the entries the rule names (its ATT&CK ids in the rule catalog and its
+  review links);
+- the library's own relationships, as the publisher states them: a mitigation
+  *mitigates* a technique, a sub-technique is *subtechnique-of* its parent, an
+  ATLAS case study *employs* a technique;
+- the other MEGALODON rules that name the same entry.
+
+Select a node, with the mouse or with Tab and Enter, to recentre on it, and
+**Back** returns to the previous centre. **Save picture (SVG)** downloads the
+drawing. **Connections as a list** gives the same links as text with each
+publisher link.
+
+The graph is two steps from its centre at most and holds at most 40 entries,
+12 from any one entry; the status line counts what did not fit. It reads only
+the active library generation, or the starter pack while the library needs
+review, and MEGALODON's own rule tables. It reads no evidence and downloads
+nothing. A link is a reference link, not a statement about this network: a
+mitigation listed here is one the publisher relates to the technique, not one
+this host lacks. The API is `GET /api/knowledge?view=relations&key=<rule or
+library id>` (module `megalodon/knowledge_relations.py`). The idea comes from
+MISP's Pivotick relationship explorer; no MISP code is used.
 
 ## Reference library
 
@@ -66,6 +371,27 @@ as `attack.json`. The builder checks its SHA-256 before parsing. Review the
 release, digest, license and selected excerpts together when advancing the pin.
 The starter records the release separately from the date used in document IDs.
 Existing active indexes and the optional update process are unchanged.
+
+### Every ATT&CK technique, by name
+
+Host checks name techniques the starter has no text for: `T1190` for a
+crashing web worker, `T1505.003` for a web shell. The package also carries
+[`reference/attack-v1`](../megalodon/reference/attack-v1/manifest.json): every
+Enterprise technique and sub-technique ID from the same pinned v20.1 bundle,
+with its name, tactics and status (active, deprecated or revoked), and no
+descriptions. It is 8 KiB compressed, and its manifest carries MITRE's
+license text and attribution.
+
+```bash
+megalodon attack lookup T1190 T1505.003      # exit 1 if any ID is unknown
+```
+
+The Defense Matrix titles a technique the starter leaves out from this
+table, marked *name only; no starter text*. A test checks that every
+technique ID named in the code, the docs and the README exists in the table
+and is active, so a typo or a revoked ID fails CI. Rebuild it with
+`tools/build_attack_table.py` from the same `attack.json`, which checks the
+pinned SHA-256. The release SBOM lists it as `bundled:attack-v1`.
 
 | Publisher | Admitted format | License / scope |
 |---|---|---|
@@ -181,6 +507,105 @@ remain eligible. Display values round the exact fraction to one decimal with
 ties to even. Counts may exceed floating-point precision after compaction and
 aggregation; [Python's rational arithmetic](https://docs.python.org/3.11/library/fractions.html)
 keeps this display step separate from the integer admission decision.
+
+A 20-point change in a small hour can be chance: 9 of 20 records against a
+learned 25 % share is 20 points. Since December 17, 2026, admission also needs a
+two-sided score (Wilson) test against the learned share `p = b/B`, kept in
+integers by scaling with `B²`: `(nB − bC)² > z² × C × b × (B − b)` with
+`z² = 10.83` (z ≈ 3.29, a two-sided chance of about 0.001 under a binomial
+model). From about 68 current records up, every 20-point change passes, so the
+test only removes small-sample candidates. The learned share is treated as
+known, and records within one hour are not independent, so the 0.001 is a
+property of the model, not a measured false-candidate rate.
+
+One hour runs one such test for every protocol or service label of every
+device group, which can be hundreds of tests. At 0.001 each, a few hundred
+tests would let through about one chance shift every few hours. Since
+December 20, 2026, the shifts that pass are also held to the
+[Benjamini–Hochberg](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x)
+false discovery rate of 5 % across all of that hour's share tests. Each test's
+two-sided normal p-value is taken from the same score statistic. An unchanged
+share counts as p = 1, and a label new to the learned hours counts as p = 0.
+The k-th smallest p-value must be at most `k × 0.05 / m`. This only ever
+removes shifts, and it changes nothing while an hour runs 50 tests or fewer.
+It is step-up, so one strong change lets a nearby borderline one through. A
+shift it removes is counted in the hour's gaps, never dropped in silence.
+
+`NEW_DESTINATION_PORT` also asks how often this device's ordinary hours bring
+a port, since December 20, 2026. It is a Good–Turing estimate for hours: hold
+one learned hour out and count the ports no other hour had. Over all `T`
+learned hours that total is `Q1`, the number of ports seen in exactly one
+hour, so `Q1 / T` estimates how many never-seen ports an ordinary new hour
+brings. Above 1 in 20 (two such ports in 24 hours), the device is in ordinary
+port turnover and a new port there is left out. The hour's gaps count those.
+A reported candidate carries `ports_in_one_hour` and `new_ports_per_hour`, so
+a reader can see how unusual a new port was for that device.
+
+`VOLUME_SPIKE` compares one group's record count in the completed hour with its
+learned finding-free hours. It is raised when the hour has more records than
+every learned hour and at least three times the median learned hour. The first
+condition is distribution-free: if hours were exchangeable, a new maximum among
+`n + 1` hours would have chance `1/(n + 1)`, at most 4 % with the 24-hour
+minimum. The ratio keeps ordinary busy hours out. Hours with fewer than 20
+records are never learned, so a busy hour after many quiet ones is compared only
+with the busy hours that were learned. It counts records, not bytes, and does
+not model time of day.
+
+`VOLUME_DROP` does model time of day, since December 20, 2026. It runs an
+additive Holt–Winters forecast ([Winters, 1960](https://doi.org/10.1287/mnsc.6.3.324))
+over the group's learned week of hours, with a 24-hour season and fixed
+smoothing (level 0.2, trend 0.01, season 0.3). The model is not fitted, so the
+same history always gives the same forecast. Hours with no learned sample take
+the forecast and do not update the model. The residual scale is 1.4826 × the
+median absolute one-step error over the hours after the first day, and never
+less than one record. An hour is a drop when it is more than 4 scales below the
+forecast and at most a third of it. It needs 72 learned hours, a forecast of at
+least 30 records, at least 48 residuals and two learned samples at the same
+hour of the day. A device that sends nothing at all has no group that hour, so
+complete silence is not compared. A drop can mean a lost capture, a stopped
+service or a switched-off device, and also a holiday or a finished download.
+
+`VOLUME_SHIFT` looks for a level that changed and stayed changed, which no
+single hour may show: a device that doubles its traffic for a day never has to
+beat its busiest learned hour. Since December 20, 2026 each learned hour and
+the completed one become `log((count + 1) / (m + 1))`, where `m` is the median
+count at that hour of the day over the learned week (two samples needed). That
+takes the daily cycle out. Bayesian online changepoint detection
+([Adams and MacKay, 2007](https://arxiv.org/abs/0710.3742)) then gives the
+posterior over how many recent hours belong to the current run, with a
+Normal–Gamma model (Student-t predictions, prior standard deviation about 0.3)
+and a changepoint hazard of one a week. A shift is reported when the most
+probable run holds 6 to 48 hours including the completed one, at least 90 % of
+the posterior is on such runs, and the run's mean differs from the hours before
+it by a factor of at least 1.75 either way. It is reported once, the first hour
+this holds. It needs 72 learned hours. On simulated seasonal traffic with
+log-normal noise and random bursts it reported about once in 1,200
+device-hours without a shift, and caught every rise or fall of 1.75 times or
+more within 30 hours. Facts: `direction`, `level_ratio`, `run_hours`,
+`run_started`, `learned_hours_compared`. The pass costs about 7 ms a group.
+
+`DESTINATION_DRIFT` asks how many of the addresses a device reached in the
+completed hour it never reached in its learned week. Storing every hour's
+peers would not fit in a baseline, so since December 20, 2026 each learned
+hour keeps `peer_sketch`: the 256 smallest keyed 32-bit hashes of its peers
+(a bottom-k sketch: [Broder, 1997](https://doi.org/10.1109/SEQUEN.1997.666900)
+MinHash and the k-minimum-values estimator of Bar-Yossef et al., 2002). The
+week's sketch is the bottom 256 of the hours' sketches. Its 256th value `t`
+estimates the week's distinct peers as `255 × 2^32 / t`, and this hour's
+peers with a hash at or under `t` are a uniform sample of them. The share of
+that sample missing from the week's sketch estimates the share of new peers.
+Each learned hour is measured the same way against the hours before it, once
+a day of them is known, and their mean is the device's ordinary churn (at
+least 2 %). The hour is reported when at least 8 peers are sampled, the new
+share is at least 50 %, and a one-sided binomial tail against the ordinary
+churn is under 10⁻⁴. It needs 20 peers in the hour, 72 learned hours with
+sketches and 24 comparable ones. On simulated devices (pools of 50 to 3,000
+peers, 2 % to 70 % churn) it made no report in 1,200 ordinary hours and
+caught an hour with 70 % new peers in 81–100 % of trials, depending on the
+device. Facts: `peers_this_hour`, `new_peer_share`, `sampled_peers`,
+`learned_peers_estimate`, `learned_new_share`, `binomial_tail`,
+`learned_hours_compared`. Hashes are keyed and truncated, so a sketch does not
+list addresses. The pass costs up to about 16 ms a group.
 
 Each hourly pass partitions retained baselines once by address, interface,
 sensor and measurement. History-key selection becomes `O(H + G)` rather than

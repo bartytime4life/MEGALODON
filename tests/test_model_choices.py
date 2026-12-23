@@ -110,6 +110,7 @@ def test_unbound_choice_survives_restart_without_loading(manager,tmp_path,name,d
     manager._work(dict(action='model_select',model=name,model_digest=digest,compute_mode=compute,timeout_seconds=600))
     assert manager._job['state']=='finished',manager._job['message']
     assert 'No model was loaded' in manager._job['message']
+    assert name not in manager._job['message']
     profile=tmp_path/'.config/megalodon/qwen-profile.json'
     assert profile.stat().st_mode&0o777==0o600
     saved=json.loads(profile.read_text())

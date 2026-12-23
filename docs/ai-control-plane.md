@@ -117,6 +117,11 @@ prompt. Durations and fixed error codes accompany durable state transitions.
 | 2 operator-confirmed proposal | `megalodon.firewall.block.plan` | Validate one global IP against the configured allowlist, require a 60–3600 second duration, record `awaiting_confirmation`, and display exact parameters, effect, risk, rollback and expiry. There is **no apply route**, even after a confirmation. |
 | 3 prohibited | shell, sudo, arbitrary subprocess, filesystem, package, network destination, credential, policy edit, audit edit, firewall apply | Reject unknown tool or field with a `failed` receipt. |
 
+This broker and the local model have no route to the response engine. The
+separate [guardian interface](guardian.md) is where an outside assistant can
+request a listed action, and only the owner's approval of that exact request
+lets enforcement carry it out.
+
 The current HUD offers fixed question IDs and permits only the Level 0 tools
 listed for each question, plus the Level 1 report tool for the report question.
 The selected model selects one tool by JSON; the broker validates the selection before reading

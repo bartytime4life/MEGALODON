@@ -1,5 +1,13 @@
 # Complete documentation catalog
 
+**Current catalog** · The tables below list **322 distinct Markdown paths**, 270 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+
+[Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
+
+**December 17 inventory** · [`56a24439`](https://github.com/bartytime4life/MEGALODON/tree/56a244392e1e7a5230f5bb8d871adf6e7f2d933f) had 290 Markdown files. Including the December 17 change log, that edition listed 291 paths. Of those, 242 are in `docs/`, 31 in `contracts/`, 11 at the repository root and 7 elsewhere. [Check the source and Mac evaluation](current-state.md#december-17-source-and-mac-evaluation).
+
+**December 16 inventory** · At [6ea337f4](https://github.com/bartytime4life/MEGALODON/tree/6ea337f4f4d2863d61a165a760adf15a78f0bca6), Git tracked 283 Markdown files, including 234 under `docs/` and 31 under `contracts/`. [Start with the source checks](current-state.md#december-16-status-and-evidence).
+
 **December 14 inventory snapshot** · [The reviewed tree](https://github.com/bartytime4life/MEGALODON/tree/4ef97ed025b8ca622ed323de5dcad7e8ce615499) had 267 Markdown files. Adding the open-source guide brought that snapshot to 268 files, with 222 under `docs/` including the Wiki, 30 in `contracts/`, 9 at the repository root and 7 elsewhere.
 
 To count the current tracked Markdown files from a checkout root, use `git ls-files -- "*.md" | wc -l`. Each repository path should appear once below. Later additions can change the count without changing the dated snapshot.
@@ -16,6 +24,55 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 | Reviewing evidence | [Dated results](current-state.md) | [Versioned contracts](#versioned-contract-documentation) |
 
 [Task guides](#task-guides-and-technical-references) · [Planning and acceptance](#planning-and-acceptance-material) · [Historical records](#preserved-historical-records) · [Wiki](#wiki-source) · [Visual assets](#visual-assets)
+
+## December 21 and 22 additions
+
+| Document | Repository path |
+| --- | --- |
+| [December 22 change log, part 2](documentation-refresh-2026-12-22-part-2.md) | `docs/documentation-refresh-2026-12-22-part-2.md` |
+| [December 22 change log](documentation-refresh-2026-12-22.md) | `docs/documentation-refresh-2026-12-22.md` |
+| [Windows monitoring candidate](../windows/WINDOWS-MONITOR.md) | `windows/WINDOWS-MONITOR.md` |
+| [NACRE-02 exercise fixture](../tests/fixtures/nacre-02/README.md) | `tests/fixtures/nacre-02/README.md` |
+
+## December 17 additions and reconciled guides
+
+| Document | Repository path |
+| --- | --- |
+| [December 17 change log](documentation-refresh-2026-12-17.md) | `docs/documentation-refresh-2026-12-17.md` |
+| [December 17 evening change log](documentation-refresh-2026-12-17-evening.md) | `docs/documentation-refresh-2026-12-17-evening.md` |
+| [Rehearse an archive restore on Linux](archive-rehearsal.md) | `docs/archive-rehearsal.md` |
+| [Preview a missing packet summary on Linux](rollup-preview.md) | `docs/rollup-preview.md` |
+| [Parser fuzzing: hostile files must not end a check](parser-fuzzing.md) | `docs/parser-fuzzing.md` |
+| [Release provenance: signed proof of where a release came from](release-provenance.md) | `docs/release-provenance.md` |
+| [MEGALODON 0.2.0 release notes](release-notes-v0.2.0.md) | `docs/release-notes-v0.2.0.md` |
+
+## December 16 additions
+
+| Document | Repository path |
+| --- | --- |
+| [Workstation assessment](workstation-assessment.md) | `docs/workstation-assessment.md` |
+| [Operator handbook](operator-guide.md) | `docs/operator-guide.md` |
+| [Windows 11 field guide](windows-field-guide.md) | `docs/windows-field-guide.md` |
+| [December 22 field review](field-review-2026-12-22.md) | `docs/field-review-2026-12-22.md` |
+| [Validate the installed desktop](workstation-validation.md) | `docs/workstation-validation.md` |
+| [Your site as a passive attack tool sees it](web-exposure.md) | `docs/web-exposure.md` |
+| [Local AI shadow-mode contract](local-ai-shadow-contract.md) | `docs/local-ai-shadow-contract.md` |
+
+## December 15 additions
+
+At [`753ec1ab`](https://github.com/bartytime4life/MEGALODON/tree/753ec1ab267e236783987399d96d53c2272b3d91) the tree had 278 Markdown files. The December 15 change log brought that snapshot to 279.
+
+| Document | Repository path |
+| --- | --- |
+| [December 15 change log and milestone review](documentation-refresh-2026-12-15.md) | `docs/documentation-refresh-2026-12-15.md` |
+| [ARTEX findings triage](artex-findings-triage.md) | `docs/artex-findings-triage.md` |
+| [MEGALODON tester for Linux](megalodon-tester.md) | `docs/megalodon-tester.md` |
+| [ABYSS offline comparison pilot](abyss.md) | `docs/abyss.md` |
+| [Lab scenarios: labelled synthetic sweeps](lab-scenarios.md) | `docs/lab-scenarios.md` |
+| [Building the isolated lab](lab-setup.md) | `docs/lab-setup.md` |
+| [Public dataset cases](public-dataset-cases.md) | `docs/public-dataset-cases.md` |
+| [Accuracy receipt from your own traffic](owner-traffic-receipt.md) | `docs/owner-traffic-receipt.md` |
+| [Lab scenario contract](../contracts/lab-scenarios/v1/README.md) | `contracts/lab-scenarios/v1/README.md` |
 
 ## December 14 additions
 
@@ -58,8 +115,10 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 | [Local model pre-run execution specification v1](../contracts/local-model-execution-spec/v1/README.md) | `contracts/local-model-execution-spec/v1/README.md` |
 | [Estimated completeness and vision — December 2, 2026](completeness-vision.md) | `docs/completeness-vision.md` |
 | [M06 lab gateway and bounded response](lab-gateway-response.md) | `docs/lab-gateway-response.md` |
+| [M06 isolated VM review packet](lab-vm-review-plan.md) | `docs/lab-vm-review-plan.md` |
 | [M06 finite response experiment](../contracts/lab-response/v1/README.md) | `contracts/lab-response/v1/README.md` |
 | [M06 finite offline traffic corpus](../contracts/lab-traffic/v1/README.md) | `contracts/lab-traffic/v1/README.md` |
+| [M06 component withdrawal paper exercise](../contracts/lab-component-review/v1/README.md) | `contracts/lab-component-review/v1/README.md` |
 | [Suspension recovery evidence and acceptance](enforcement-recovery-acceptance.md) | `docs/enforcement-recovery-acceptance.md` |
 | [Agent harness for reviewing local monitoring evidence](agent-harness-playbook.md) | `docs/agent-harness-playbook.md` |
 | [Security science in Help](security-science-lab.md) | `docs/security-science-lab.md` |
@@ -139,6 +198,8 @@ or source basis.
 
 | Document | Repository path |
 | --- | --- |
+| [Shared testing guide for Codex and Claude Code](../AGENTS.md) | `AGENTS.md` |
+| [Claude Code project instructions](../CLAUDE.md) | `CLAUDE.md` |
 | [Contributing to MEGALODON](../CONTRIBUTING.md) | `CONTRIBUTING.md` |
 | [MEGALODON](../README.md) | `README.md` |
 | [Security policy](../SECURITY.md) | `SECURITY.md` |
@@ -184,6 +245,7 @@ or source basis.
 | [Efficient recording and automatic visual reports](efficient-recording-reports.md) | `docs/efficient-recording-reports.md` |
 | [Exact-head evidence and the retired owner lifecycle gate](exact-head-owner-lifecycle.md) | `docs/exact-head-owner-lifecycle.md` |
 | [Threat context and SIEM/SOAR exchange contract](external-exchange-contract.md) | `docs/external-exchange-contract.md` |
+| [Workspace audit and desktop and phone evidence](gui-revamp-audit.md) | `docs/gui-revamp-audit.md` |
 | [Start with the visual workspace](gui-quick-start.md) | `docs/gui-quick-start.md` |
 | [Read-only host-backup evidence admission](host-backup-evidence.md) | `docs/host-backup-evidence.md` |
 | [Local host security and dated threat context](host-security.md) | `docs/host-security.md` |
@@ -235,6 +297,7 @@ or source basis.
 | [Listener watch: new listening ports and bind shells](listener-watch.md) | `docs/listener-watch.md` |
 | [Program integrity: trojaned programs and libraries](binary-integrity.md) | `docs/binary-integrity.md` |
 | [Process ancestry watch: web shells and exploited services](process-ancestry.md) | `docs/process-ancestry.md` |
+| [Exec graph: what each program starts, learned (Good-Turing)](exec-graph.md) | `docs/exec-graph.md` |
 | [Rootkit cross-checks: hidden processes, modules, ports and files](rootkit-check.md) | `docs/rootkit-check.md` |
 | [Device watch: new keyboards, network adapters and storage](device-watch.md) | `docs/device-watch.md` |
 | [Web-root watch: dropped scripts and web shells](webroot-watch.md) | `docs/webroot-watch.md` |
@@ -243,6 +306,7 @@ or source basis.
 | [Container watch: escapes and ways out to the host](container-watch.md) | `docs/container-watch.md` |
 | [Hardening drift: weaker protections and quiet ways to root](hardening-drift.md) | `docs/hardening-drift.md` |
 | [Package sources and signing keys: who may sign what gets installed](package-sources.md) | `docs/package-sources.md` |
+| [Trusted certificates: roots added, bundles redirected, checks turned off](trust-store.md) | `docs/trust-store.md` |
 | [Exposed secrets: keys, tokens and passwords others can read](exposed-secrets.md) | `docs/exposed-secrets.md` |
 | [Security report and account coverage](security-report.md) | `docs/security-report.md` |
 | [Incident timeline: each incident's findings, decisions and actions in order](incident-timeline.md) | `docs/incident-timeline.md` |
@@ -251,9 +315,23 @@ or source basis.
 | [Process memory: fileless code, found and saved](memory-capture.md) | `docs/memory-capture.md` |
 | [Fleet view: every machine's heartbeats and alerts in one place](fleet.md) | `docs/fleet.md` |
 | [Enforcement: carrying out allowed decisions, with undo](enforcement.md) | `docs/enforcement.md` |
+| [Guardian requests: an assistant asks, you approve, enforcement acts](guardian.md) | `docs/guardian.md` |
+| [Connecting an agent on another machine to guardian requests](guardian-connection.md) | `docs/guardian-connection.md` |
+| [Malware check: ClamAV and YARA matches, confirmed and named](malware-check.md) | `docs/malware-check.md` |
 | [Known-vulnerable software: fixes waiting, exposed services first](known-vulnerable-software.md) | `docs/known-vulnerable-software.md` |
+| [EPSS: how likely a CVE is to be exploited](epss.md) | `docs/epss.md` |
+| [CVE records: CISA's exploitation decision points beside KEV and EPSS](cve-records.md) | `docs/cve-records.md` |
+| [Export findings to your own MISP](misp-export.md) | `docs/misp-export.md` |
+| [MISP's Dec 2026 security fixes, checked against the HUD](misp-security-fixes-review.md) | `docs/misp-security-fixes-review.md` |
+| [Text an attacker writes into the evidence: parsers reviewed](attacker-written-fields-review.md) | `docs/attacker-written-fields-review.md` |
 | [Open doors: services that let anyone in with no password](open-doors.md) | `docs/open-doors.md` |
+| [Rhythm check: beacons the interval rule misses, and rhythms that went silent](rhythm-check.md) | `docs/rhythm-check.md` |
+| [APK review: Android app files checked offline](apk-review.md) | `docs/apk-review.md` |
+| [Firmware key check: private keys inside images and packages](firmware-keys.md) | `docs/firmware-keys.md` |
 | [Boot integrity: kernels, initramfs, bootloader and boot-time protections](boot-integrity.md) | `docs/boot-integrity.md` |
+| [Measured boot: the event log replayed against the PCRs](measured-boot.md) | `docs/measured-boot.md` |
+| [Clock quality: synchronized, stepped or unknown](clock-quality.md) | `docs/clock-quality.md` |
+| [Crypto inventory: what the host relies on, and its IR 8547 era](crypto-inventory.md) | `docs/crypto-inventory.md` |
 | [Login watch: successful logins that do not fit](login-watch.md) | `docs/login-watch.md` |
 | [Credential access watch: who reads keys, passwords and tokens](credential-watch.md) | `docs/credential-watch.md` |
 | [Tamper detection: a sensor switched off or changed](tamper-detection.md) | `docs/tamper-detection.md` |
@@ -263,6 +341,7 @@ or source basis.
 | [Automated attack campaigns: machine-speed attackers across sensors](automated-campaigns.md) | `docs/automated-campaigns.md` |
 | [Self-test drill: prove the detections fire](self-test-drill.md) | `docs/self-test-drill.md` |
 | [Log integrity: wiped, truncated or rewritten logs](log-integrity.md) | `docs/log-integrity.md` |
+| [Review security news](news-tracking.md) | `docs/news-tracking.md` |
 | [Threat-feed refresh into the IOC watchlist](threat-feeds.md) | `docs/threat-feeds.md` |
 | [Tool heartbeat and one-click install](tool-heartbeat.md) | `docs/tool-heartbeat.md` |
 | [Local tool readiness receipt](tool-readiness.md) | `docs/tool-readiness.md` |
@@ -353,6 +432,9 @@ or source basis.
 | Document | Repository path |
 | --- | --- |
 | [MEGALODON Documentation Wiki](wiki/README.md) | `docs/wiki/README.md` |
+| [Windows setup and updates](wiki/windows.md) | `docs/wiki/windows.md` |
+| [Learning path](wiki/learning-path.md) | `docs/wiki/learning-path.md` |
+| [Field exercises](wiki/field-exercises.md) | `docs/wiki/field-exercises.md` |
 | [Builder Profile](wiki/builder-profile.md) | `docs/wiki/builder-profile.md` |
 | [Development and Validation](wiki/development-and-validation.md) | `docs/wiki/development-and-validation.md` |
 | [Engineering Case Studies](wiki/engineering-case-studies.md) | `docs/wiki/engineering-case-studies.md` |
@@ -397,9 +479,9 @@ or issue states by replacing their dates; add a new scoped reconciliation.
 Wiki publication is generated by `.github/scripts/sync-wiki.sh` after the normal
 merge gate. A draft documentation PR does not update the live Wiki.
 
-## December 12 visual provenance
+## December 15 visual provenance
 
-[Visual assets, graphs and Wiki publication](wiki/visual-assets.md) records the refreshed diagrams, historical captures, exact digests and reproduction checks.
+[Visual assets, graphs and Wiki publication](wiki/visual-assets.md) records the December 15 diagrams, historical captures, exact digests and reproduction checks.
 
 | Document | Repository path |
 | --- | --- |

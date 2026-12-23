@@ -1,0 +1,14 @@
+milestone	issue	track	next_evidence
+M02	445	Detection quality	Keep the Zeek producer on HOLD_LEGACY_SHA1 until the exact producer, provenance and fixtures have a recorded decision.
+M02	1418	Detection quality	Compare held-out labels with detector results. Report misses, false alarms, denominators and measured loss separately.
+M03	1253	Linux release	Select one Ubuntu revision. Pair its inventory and build receipts with a recovery drill and both review decisions.
+M04	750	Local AI	Verify isolation independently before changing Stage 0. Record the owner decision.
+M04	732	Local AI	Rehearse deliberate download, staging and library recovery on the intended PC.
+M04	1419	Local AI	Compare correctness and time with and without assistance. Count abstentions and incorrect answers.
+M05	1254	Platform portability	Collect Apple Silicon, Intel Mac and Windows 11 x64 core receipts for one revision. Record omissions and independent review.
+M05	1701	Platform portability	Package the combined Windows updater, test both partial failures and verify restart, rollback and removal on clean and upgraded machines.
+M06	973	Isolated lab	Review the finite mock lifecycle and record its disposition.
+M06	974	Isolated lab	Document predecessor decisions and the exact isolated lab plan before any trial.
+M06	975	Isolated lab	Keep passive observation and alert-only evidence separate from response. Await authorization.
+M06	976	Isolated lab	Require separate authorization and a rollback demonstration for any bounded response trial.
+M07	1421	Host assurance	Carry timeline clock uncertainty into individual report findings. Cover stepped and unknown periods with fixtures.

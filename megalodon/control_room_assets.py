@@ -4,7 +4,6 @@ from .dashboard_case import CASE_HTML, CASE_CSS, CASE_JS
 from .dashboard_inventory import INVENTORY_HTML
 from .dashboard_clamav import CLAMAV_HTML
 from .dashboard_osquery import OSQUERY_HTML
-from .dashboard_setup import SETUP_HTML
 from .dashboard_reports import REPORTS_HTML
 from .dashboard_packet_inspector import PACKET_INSPECTOR_HTML, PACKET_INSPECTOR_CSS, PACKET_INSPECTOR_JS
 from .dashboard_finding_evidence import FINDING_EVIDENCE_HTML, FINDING_EVIDENCE_CSS, FINDING_EVIDENCE_JS
@@ -139,7 +138,7 @@ def compose_control_room(html: str) -> str:
     start = html.index('  <nav class="section-nav"')
     end = html.index('  <div class="workspace-scroll"', start)
     tabs = (("live", "HUD"), ("findings", "Findings"), ("interfaces", "Sensors"), ("setup", "Setup"),
-            ("reports", "Reports"), ("analysis", "Evidence"), ("help", "Help"))
+            ("reports", "Reports"), ("analysis", "Evidence"), ("intel", "INTEL"), ("help", "Help"))
     nav = '<nav class="section-nav" aria-label="Command center workspaces" role="tablist">'
     for key, name in tabs:
         nav += f'<button id="workspace-tab-{key}" type="button" role="tab" aria-controls="workspace-{key}" aria-selected="{"true" if key == "live" else "false"}" tabindex="{0 if key == "live" else -1}">{name}</button>'
@@ -149,10 +148,8 @@ def compose_control_room(html: str) -> str:
     start = html.index('  <section class="trust-strip')
     end = html.index('  <section class="workspace-view" id="workspace-analysis"', start)
     legacy = html[start:end]
-    legacy = legacy[:legacy.rfind('  </section>')].replace(SETUP_HTML, '', 1)
-    # Setup describes the current launch, so keep it on Home rather than inside
-    # the historical audit inspector. Its IDs and handlers stay unchanged.
-    html = html[:start] + HOME_HTML + SETUP_HTML + '</section>\n' + html[end:]
+    legacy = legacy[:legacy.rfind('  </section>')]
+    html = html[:start] + HOME_HTML + '</section>\n' + html[end:]
     marker = '<section class="workspace-view" id="workspace-analysis" role="tabpanel" aria-labelledby="workspace-tab-analysis" hidden>'
     html = html.replace(marker, marker + '<details class="room-audit-history"><summary>Audit history — may include sample and unlinked rows</summary>' + legacy + '</details>')
     html = html.replace('  <noscript>', TRAFFIC_HTML + '  <noscript>')
@@ -164,7 +161,7 @@ ROOM_CSS = r"""
 .shell > .topbar,.shell > .section-nav,.room-back { flex-shrink:0; }
 .room-chrome { max-height:45vh; overflow:auto; flex-shrink:1; }
 .workspace-scroll { flex:1; min-height:80px; }
-.section-nav { grid-template-columns:repeat(7,minmax(0,1fr)); margin:0; }
+.section-nav { grid-template-columns:repeat(8,minmax(0,1fr)); margin:0; }
 .section-nav button[aria-selected="true"] { box-shadow:inset 0 -3px 0 #a6f4df; }
 .section-nav button:focus-visible { outline:3px solid #a6f4df; outline-offset:-3px; }
 .room-status { margin:.7rem 0; }
@@ -202,7 +199,10 @@ ROOM_CSS = r"""
 .room-bars { list-style:none; padding:0; margin:.7rem 0; }
 .room-bars li { display:grid; grid-template-columns:minmax(0,1fr) 5rem; gap:.2rem .5rem; margin:.6rem 0; font-size:.85rem; overflow-wrap:anywhere; }
 .room-bars meter { grid-column:1/-1; width:100%; height:12px; }
-.room-bars strong { text-align:right; }
+.room-bars strong { text-align:right; overflow-wrap:anywhere }
+.room-bars li:has(.room-share) { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto }
+.room-bars .room-share { grid-column:3; grid-row:1; color:#96eadc; font-variant-numeric:tabular-nums }
+.room-bars li:has(.room-share) meter { grid-row:2 }
 .room-empty-plot { position:relative; min-height:142px; display:grid; place-items:center; margin:.85rem 0 .55rem; border-left:1px solid #496575; border-bottom:1px solid #496575; border-radius:0 0 0 5px; overflow:hidden; background:repeating-linear-gradient(to top,transparent 0,transparent 34px,rgba(114,151,169,.13) 35px),repeating-linear-gradient(to right,transparent 0,transparent 12.4%,rgba(114,151,169,.1) 12.5%); }
 .room-empty-plot-message { position:relative; z-index:1; max-width:18rem; padding:.65rem .8rem; border:1px solid #426173; border-radius:8px; background:#0b1d27; text-align:center; }
 .room-empty-plot-message strong,.room-empty-plot-message span { display:block; }
@@ -226,27 +226,9 @@ ROOM_CSS = r"""
 .room-home p,.workspace-view > p { color:#bfd0d9; line-height:1.6; }
 .room-home summary { min-height:44px; padding:.8rem 0; cursor:pointer; }
 #setup-title { scroll-margin-top:2.25rem; }
-.setup-journey { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.2rem; margin:1rem 0; padding:0; list-style:none; }
-.setup-journey li { min-width:0; border-left:2px solid #426173; padding-left:.8rem; }
-.setup-journey strong { display:block; color:#a6f4df; font-size:.88rem; }
-.setup-journey span { display:block; margin-top:.3rem; color:#bfd0d9; font-size:.82rem; line-height:1.6; }
-.hud-start .setup-launch-help { border-top:1px solid var(--line); }
-.hud-start .setup-launch-help code { margin:.5rem 0; }
-.hud-start .setup-launch-help a { text-underline-offset:.2rem; }
 .tool-management-launch { display:grid; gap:8px; margin:12px 0 16px; padding:12px; border-left:3px solid #8cdfce; background:#0a1f27; }
-.hud-start .tool-management-launch p { margin:0; color:#bfd0d9; font-size:.75rem; line-height:1.55; }
-.hud-start .tool-management-launch code { display:block; margin:0; padding:11px; border:1px solid #36515f; border-radius:6px; background:#06151e; color:#e2f5f4; font-size:.76rem; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
-.hud-start .tool-management-launch button { justify-self:start; min-height:44px; }
-.room-report-flow { display:grid; gap:1rem; max-width:900px; }
-.room-report-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; margin:0; padding:0; list-style:none; counter-reset:none; }
-.room-report-steps li { display:grid; gap:.4rem; border:1px solid #335064; border-radius:10px; padding:.85rem; background:#0e2330; }
-.room-report-steps span { color:#bfd0d9; font-size:.82rem; line-height:1.5; }
-.room-report-actions { display:flex; flex-wrap:wrap; gap:.6rem; }
-.room-report-actions button { min-height:44px; font:inherit; border:1px solid #426173; border-radius:7px; padding:.65rem .8rem; color:#e9f5f9; background:#112b38; cursor:pointer; }
-.room-report-actions button:disabled { cursor:not-allowed; opacity:.58; }
-.room-report-preview { max-height:48vh; overflow:auto; margin:0; padding:1rem; border:1px solid #335064; border-radius:10px; background:#071923; color:#dcebf0; white-space:pre-wrap; overflow-wrap:anywhere; font-size:.78rem; line-height:1.5; }
-:is(.room-range,.room-actions,.room-visual,.room-table,.room-report-actions) :focus-visible,.room-report-preview:focus-visible,.room-back:focus-visible { outline:3px solid #a6f4df; outline-offset:3px; }
-@media(max-width:760px) { .section-nav { grid-template-columns:repeat(4,minmax(0,1fr)); } .room-report-steps,.setup-journey { grid-template-columns:1fr; } .room-grid { grid-template-columns:1fr; } .room-status-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .room-status-headline { max-width:none; } .room-range label { flex:1 1 140px; } .room-range select,.room-range input { max-width:100%; min-width:0; } }
+:is(.room-range,.room-actions,.room-visual,.room-table) :focus-visible,.room-back:focus-visible { outline:3px solid #a6f4df; outline-offset:3px; }
+@media(max-width:760px) { .section-nav { grid-template-columns:repeat(4,minmax(0,1fr)); } .room-grid { grid-template-columns:1fr; } .room-status-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .room-status-headline { max-width:none; } .room-range label { flex:1 1 140px; } .room-range select,.room-range input { max-width:100%; min-width:0; } }
 @media(max-width:440px) { .room-visual-head { display:grid; } .room-visual-state { max-width:100%; justify-self:start; } .room-direction-unknown { grid-template-columns:1fr; } }
 @media(max-width:560px) { .room-status-grid { gap:.35rem; } .room-status-headline,.room-status-grid > div { padding:.5rem; } .room-status-headline span,.room-status-grid span { font-size:.68rem; } .room-status-headline strong,.room-status-grid strong { font-size:.78rem; } .room-range { gap:.4rem; } .room-range button { flex:1 1 130px; font-size:.82rem; } .room-notice { font-size:.78rem; } }
 @media(max-height:500px) { .shell { padding-top:4px; } .topbar { display:none; } .room-chrome { max-height:25vh; } .workspace-scroll { min-height:44px; } }
@@ -263,27 +245,9 @@ ROOM_CSS = r"""
 
 ROOM_CSS += r"""
 /* Guided setup: one clear check, then software chosen by purpose. */
-.hud-start { padding:clamp(16px,2.3vw,28px); gap:24px; margin:0 0 20px; border-color:#365766; background:#0c202b; }
-.hud-start .setup-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:20px; padding-bottom:20px; border-bottom:1px solid #304953; }
-.hud-start .setup-heading h2 { font-size:clamp(1.6rem,3vw,2.15rem); letter-spacing:-.035em; line-height:1.15; }
-.hud-start .setup-heading p:not(.eyebrow) { font-size:.94rem; margin:9px 0 0; }
-.hud-start .setup-heading .eyebrow { color:#8cdfce; font-size:.68rem; letter-spacing:.13em; margin:0 0 9px; }
-.hud-start .setup-help-link { flex-shrink:0; padding:11px 0; color:#c4e7ef; font-size:.85rem; text-underline-offset:4px; }
-.setup-main { display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr); gap:32px; align-items:start; }
-.setup-main > section { min-width:0; }
-.hud-start .setup-step { color:#8cdfce; font-size:.65rem; font-weight:750; letter-spacing:.14em; margin:0 0 10px; }
-.hud-start .setup-main h3 { font-size:1.16rem; letter-spacing:-.025em; line-height:1.35; }
-.hud-start .setup-main > section > p { font-size:.85rem; line-height:1.6; }
 .setup-health { border-right:1px solid #304953; padding-right:32px; }
 .setup-check-actions { display:flex; gap:9px; flex-wrap:wrap; margin:20px 0 12px; }
-.hud-start .setup-primary { display:inline-flex; align-items:center; justify-content:space-between; gap:18px; background:#a6f4df; border-color:#a6f4df; color:#092c2b; font-weight:750; box-shadow:0 3px 0 #285e55; transition:background .15s,transform .15s; }
-.hud-start .setup-primary:hover:not(:disabled) { background:#c5ffef; transform:translateY(-1px); }
-.hud-start button:active:not(:disabled) { transform:translateY(1px); }
-.hud-start button:disabled { opacity:.6; cursor:not-allowed; }
-.hud-start .setup-report-button { background:transparent; font-size:.78rem; padding:.65rem .7rem; }
-.hud-start .setup-check-status { min-height:40px; color:#d6ebe9; font-size:.8rem; }
 .setup-check-results { border-top:1px solid #304953; border-bottom:1px solid #304953; margin:12px 0; padding:6px 0; }
-.hud-start .setup-check-empty { font-size:.83rem; padding:16px 2px; color:#aebfc7; }
 .setup-check-row { display:grid; grid-template-columns:24px minmax(0,1fr); gap:11px; padding:13px 0; transition:background-color .16s,opacity .16s; animation:setup-result-in .16s ease-out; }
 .setup-check-results[aria-busy="true"] .setup-check-row { opacity:.65; }
 @keyframes setup-result-in { from { opacity:.8; } to { opacity:1; } }
@@ -293,47 +257,20 @@ ROOM_CSS += r"""
 .setup-check-indicator.is-neutral { color:#bdd0da; border-color:#48616f; background:#112934; }
 .setup-check-row strong { display:block; font-size:.69rem; font-weight:600; color:#b1c7d0; }
 .setup-check-row b { display:block; margin:4px 0 5px; font-size:.89rem; font-weight:650; color:#eff8f6; overflow-wrap:anywhere; }
-.hud-start .setup-check-row p { margin:0; font-size:.77rem; line-height:1.55; }
-.hud-start .setup-health > .setup-check-boundary { font-size:.72rem; color:#b3cad2; padding-top:7px; }
-.hud-start .setup-status-grid { margin:14px 0 8px; grid-template-columns:repeat(2,minmax(0,1fr)); }
-.hud-start .setup-status-grid > div { background:#0a1a24; border-radius:7px; }
-.hud-start .setup-status-grid span { font-size:.64rem; }
-.hud-start .setup-status-grid b { font-size:1.05rem; font-weight:600; }
-.hud-start #setup-readiness { font-size:.73rem; line-height:1.6; }
 .setup-software-filters { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:12px; margin:20px 0 12px; }
 .setup-software-filters label { display:grid; gap:7px; font-size:.74rem; font-weight:650; color:#d0e2e8; min-width:0; }
 .setup-software-filters input,.setup-software-filters select { min-width:0; width:100%; min-height:44px; background:#081a25; color:#edf6f7; border:1px solid #426173; padding:10px 12px; border-radius:6px; font:inherit; font-size:.8rem; }
 .setup-software-filters input::placeholder { color:#a7bcc6; opacity:1; }
-.hud-start .setup-software-count { font-size:.73rem; margin:0 0 11px; color:#afc7d0; }
 .setup-software-list { display:grid; gap:0; border-top:1px solid #36515f; }
 .software-row { min-width:0; padding:18px 12px 15px; border-bottom:1px solid #36515f; transition:background-color .16s,box-shadow .16s; }
 .software-row.software-checked { box-shadow:inset 3px 0 0 #a6f4df; background:#112d35; }
 .software-heading { display:flex; align-items:center; gap:12px; }
 .software-mark { display:grid; place-items:center; width:38px; height:38px; flex:0 0 38px; font-size:.82rem; font-weight:750; letter-spacing:-.04em; color:#a6f4df; background:#16332e; border:1px solid #31554f; border-radius:8px; }
 .software-identity { min-width:0; }
-.hud-start .software-identity h4 { margin:0; font-size:1rem; line-height:1.3; color:#f1f7f6; }
 .software-requirement { display:block; font-size:.68rem; color:#b2c6ce; margin-top:4px; }
-.hud-start .software-purpose { margin:12px 0 6px; font-size:.84rem; }
-.hud-start .software-presence { font-size:.7rem; color:#bddbd8; margin:6px 0 12px; }
 .software-actions { display:flex; gap:8px; flex-wrap:wrap; }
 .software-actions > a { display:inline-flex; align-items:center; min-height:24px; }
 .software-actions > [data-heartbeat-install] { min-width:0; max-width:100%; overflow-wrap:anywhere; }
-.hud-start .software-actions > a,.hud-start .software-actions > button { display:inline-flex; align-items:center; justify-content:center; padding:10px 12px; min-height:44px; border:1px solid #416674; border-radius:6px; font-size:.76rem; font-weight:600; text-decoration:none; color:#e2f5f4; background:#183845; }
-.hud-start .software-actions > button { background:transparent; color:#c4dfeb; }
-.hud-start .software-actions > .software-check { min-width:148px; }
-.hud-start .software-actions > a:hover,.hud-start .software-actions > button:hover:not(:disabled) { border-color:#a6f4df; background:#204654; }
-.hud-start .software-details { margin-top:6px; }
-.hud-start .software-details > summary { font-size:.73rem; min-height:38px; padding:10px 0; }
-.hud-start .software-details p { font-size:.77rem; line-height:1.65; margin:2px 0 10px; }
-.hud-start .software-details a { font-size:.77rem; display:inline-block; padding:8px 0; min-height:36px; }
-.hud-start .setup-download-note { font-size:.74rem; line-height:1.7; margin:15px 0 0; }
-.setup-download-note a { display:block; margin-top:8px; text-underline-offset:4px; }
-.setup-bottom { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; border-top:1px solid #304953; padding-top:7px; }
-.hud-start .setup-bottom > details { border:0; margin:0; }
-.hud-start .setup-bottom summary { font-size:.84rem; font-weight:600; padding:12px 0; }
-.hud-start .setup-bottom p,.hud-start .setup-bottom label { font-size:.8rem; line-height:1.7; }
-.hud-start .setup-bottom code { font-size:.79rem; padding:12px; white-space:pre-wrap; }
-.hud-start :focus-visible { outline:3px solid #a6f4df; outline-offset:3px; }
 .room-home { padding:20px 0; margin:0 0 12px; border:0; background:transparent; box-shadow:none; }
 .room-home h2 { font-size:1.2rem; margin:0; }
 .room-home .eyebrow { font-size:.67rem; }
@@ -350,9 +287,9 @@ ROOM_CSS += r"""
 .room-help-grid code { font-size:.78rem; overflow-wrap:anywhere; }
 .room-help-grid #help-reopen-command { display:block; padding:12px; border:1px solid #36515f; border-radius:6px; background:#071923; white-space:pre-wrap; }
 @media(prefers-reduced-motion:reduce) { .setup-check-row,.software-row { animation:none; transition:none; } }
-@media(max-width:940px) { .setup-main { gap:22px; } .setup-health { padding-right:22px; } .setup-software-filters { grid-template-columns:1fr; } .setup-check-actions { flex-direction:column; align-items:stretch; } }
-@media(max-width:760px) { .setup-main,.setup-bottom,.room-help-grid { grid-template-columns:1fr; } .setup-health { padding-right:0; border-right:0; padding-bottom:22px; border-bottom:1px solid #304953; } .setup-check-actions { flex-direction:row; } .setup-software-filters { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); } .hud-start .setup-heading { gap:12px; flex-direction:column; } .hud-start .setup-help-link { padding:0; min-height:32px; } .setup-bottom { gap:0; } .hud-start .setup-bottom > details + details { border-top:1px solid #304953; } }
-@media(max-width:440px) { .hud-start { padding:17px; } .setup-software-filters { grid-template-columns:1fr; } .hud-start .setup-heading h2 { font-size:1.7rem; } .setup-check-actions { flex-direction:column; } .software-actions { flex-direction:column; align-items:stretch; } .hud-start .tool-status-row { grid-template-columns:1fr; } .hud-start .tool-status-badges { justify-content:flex-start; } }
+@media(max-width:940px) { .setup-health { padding-right:22px; } .setup-software-filters { grid-template-columns:1fr; } .setup-check-actions { flex-direction:column; align-items:stretch; } }
+@media(max-width:760px) { .room-help-grid { grid-template-columns:1fr; } .setup-health { padding-right:0; border-right:0; padding-bottom:22px; border-bottom:1px solid #304953; } .setup-check-actions { flex-direction:row; } .setup-software-filters { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); } }
+@media(max-width:440px) { .setup-software-filters { grid-template-columns:1fr; } .setup-check-actions { flex-direction:column; } .software-actions { flex-direction:column; align-items:stretch; } }
 """
 ROOM_CSS += STATUS_GLOSSARY_CSS
 
@@ -515,10 +452,23 @@ function roomEmptyPlot(parent,label='No qualified values returned') {
   const message=textNode('div','','room-empty-plot-message');message.append(textNode('strong',label),textNode('span','No series is drawn. Missing data is not measured zero.'));plot.append(message);parent.append(plot);
   parent.append(textNode('p','This chart has no qualified values for the selected range. Other charts may still contain qualified values.','room-empty'));
 }
-function roomBars(parent,rows,unit='events',emptyLabel='No qualified values returned') {
+function roomBars(parent,rows,unit='events',emptyLabel='No qualified values returned',total=null) {
   if(!rows.length) {roomEmptyPlot(parent,emptyLabel);return;}
-  const list=textNode('ul','','room-bars'),max=Math.max(...rows.map(r=>r[1]));
-  rows.forEach(([label,count])=>{const item=textNode('li'),meter=document.createElement('meter');meter.min=0;meter.max=max;meter.value=count;meter.setAttribute('aria-label',`${label}: ${count} ${unit}`);item.append(textNode('span',label),textNode('strong',`${count}`),meter);list.append(item);});parent.append(list);
+  const list=textNode('ul','','room-bars'),max=total||Math.max(...rows.map(r=>r[1]));
+  const percent=total&&new Intl.NumberFormat(undefined,{style:'percent',maximumFractionDigits:1});
+  rows.forEach(([label,count])=>{
+    const item=textNode('li'),meter=document.createElement('meter');
+    meter.min=0;meter.max=max;meter.value=count;
+    meter.setAttribute('aria-label',label+': '+count+' '+unit);
+    item.append(textNode('span',label),textNode('strong',String(count)),meter);
+    if(total){
+      const ratio=count/total;
+      const share=count>0&&ratio<.001?'<0.1%':count<total&&ratio>.999?'>99.9%':percent.format(ratio);
+      item.append(textNode('small',share,'room-share'));
+    }
+    list.append(item);
+  });
+  parent.append(list);
 }
 function roomTimeline(parent,selection,rows,stamp) {
   if(!rows.length){roomEmptyPlot(parent,'No returned points');return;}
@@ -573,7 +523,7 @@ function renderRoom() {
   let panel=roomVisual(grid,'Traffic volume over time',selected,has?`${selected.events.length} returned records`:'No returned data',has?'data':'unavailable');roomTimeline(panel,selected,selected.events,'observed_at');
   if(has) panel.append(textNode('p',`${selected.events.reduce((sum,e)=>sum+BigInt(e.byte_count),0n)} reported bytes in this returned set. No packets-per-second or link-speed claim.`,'room-meta'));
   const protocolCount=new Set(selected.events.map(e=>e.protocol)).size;
-  panel=roomVisual(grid,'Protocol mix',selected,has?`${protocolCount} recorded label${protocolCount===1?'':'s'}`:'No returned data',has?'data':'unavailable');roomBars(panel,roomCounts(selected.events.map(e=>e.protocol)),'events','No protocol labels returned');panel.append(textNode('p','Recorded labels only. A port number does not prove DNS, HTTP or TLS.','room-meta'));
+  panel=roomVisual(grid,'Protocol mix',selected,has?`${protocolCount} recorded label${protocolCount===1?'':'s'}`:'No returned data',has?'data':'unavailable');roomBars(panel,roomCounts(selected.events.map(e=>e.protocol)),'events','No protocol labels returned',selected.events.length);panel.append(textNode('p','Shares use all returned records. Recorded labels only. A port number does not prove DNS, HTTP or TLS.','room-meta'));
   panel=roomVisual(grid,'Inbound, outbound and internal',selected,'Not computable','unavailable');roomDirectionUnknown(panel);
   panel=roomVisual(grid,'Top observed endpoints',selected,has?'Ranked appearances':'No returned data',has?'data':'unavailable');roomBars(panel,roomCounts(selected.events.flatMap(e=>[e.src_ip,e.dst_ip])),'endpoint appearances','No endpoint appearances returned');panel.append(textNode('p','Which endpoints are local is unknown. Each event contributes both endpoint appearances.','room-meta'));
   panel=roomVisual(grid,'Top conversations',selected,has?'Ranked paths':'No returned data',has?'data':'unavailable');roomBars(panel,roomCounts(selected.events.map(e=>`${roomEndpoint(e.src_ip,e.src_port)} → ${roomEndpoint(e.dst_ip,e.dst_port)} · ${e.protocol}`)),'events','No conversations returned');

@@ -57,6 +57,12 @@ process.stdin.on('end',async()=>{
  get('model-library-profile').value='standard';
  assert.equal(get('model-library-reuse').disabled,false);
  assert.match(get('model-library-local').children[0].textContent,/Files verified at last check/);
+ const localRow=()=>get('model-library-local').children[0].textContent;
+ assert.ok(!localRow().includes(local.model)&&!localRow().includes(local.manifest_sha256.slice(0,12)));
+ await click('support-model-privacy');
+ assert.ok(localRow().includes(local.model)&&localRow().includes(local.manifest_sha256.slice(0,12)));
+ await click('support-model-privacy');
+ assert.ok(!localRow().includes(local.model)&&!localRow().includes(local.manifest_sha256.slice(0,12)));
  await click('model-library-reuse');await settle();
  assert.deepEqual(JSON.parse(posts().at(-1).opts.body),{action:'model_library_reuse',store_id:'user',model:unbound_model.model,model_digest:unbound_model.selected_digest,verification_profile:'standard'});
  assert.equal(get('support-model-load').disabled,true);

@@ -1,11 +1,16 @@
 """Open one explicitly confirmed, fresh private Mac synthetic dashboard."""
 from __future__ import annotations
 
+from contextlib import chdir, contextmanager
+from datetime import datetime, timezone
+import errno
 import json
 import os
 from pathlib import Path
 import platform
 import re
+import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -16,11 +21,40 @@ CONFIRM = "OPEN SYNTHETIC EVALUATION"
 DARWIN_PYTHON_VERSIONS = ((3, 11), (3, 12), (3, 13), (3, 14), (3, 15))
 
 
-def commands(interpreter: str) -> tuple[list[str], list[str]]:
+DEFAULT_PORT = 8797
+PORTS = range(DEFAULT_PORT, DEFAULT_PORT + 10)
+
+
+def requested_port(args: list[str]) -> int | None:
+    if not args:
+        return None
+    if (len(args) == 2 and args[0] == "--port" and re.fullmatch("[1-9][0-9]{3,4}", args[1])
+            and 1024 <= int(args[1]) <= 65535):
+        return int(args[1])
+    raise ValueError("Use no arguments or --port followed by a number from 1024 to 65535")
+
+
+def available_port(requested: int | None) -> int:
+    # Only bind. Never connect to a listener or reuse another process's URL.
+    # The real server still has to bind and announce readiness itself.
+    for port in PORTS if requested is None else (requested,):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                probe.bind(("127.0.0.1", port))
+            except OSError as exc:
+                if exc.errno != errno.EADDRINUSE:
+                    raise
+            else:
+                return port
+    raise ValueError("Port busy. Close your previous sample or choose a different --port")
+
+
+def commands(interpreter: str, port: int = DEFAULT_PORT) -> tuple[list[str], list[str]]:
     return (
         [interpreter, "-I", "-m", "megalodon", "run", "--source", "sample", "--max-events", "14"],
         [interpreter, "-I", "-m", "megalodon", "dashboard", "--host", "127.0.0.1", "--port",
-         "8797", "--require-sign-in", "--no-auto-companions"],
+         str(port), "--require-sign-in", "--no-auto-companions"],
     )
 
 
@@ -50,7 +84,31 @@ def _valid_sample(value: object) -> bool:
             and type(value.get("processed")) is int and value["processed"] == 13)
 
 
-def run(source: Path) -> int:
+@contextmanager
+def _watch_launcher():
+    # If the Finder app crashes, close only this child. Never target a PID.
+    parent = os.environ.get("MEGALODON_APP_PARENT")
+    if parent is None:
+        yield
+        return
+    if parent == "1" or str(os.getppid()) != parent:
+        raise ValueError("launcher unavailable")
+
+    def check_parent(*_):
+        if str(os.getppid()) != parent:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            raise KeyboardInterrupt
+
+    previous = signal.signal(signal.SIGALRM, check_parent)
+    try:
+        signal.setitimer(signal.ITIMER_REAL, 2, 2)
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def run(source: Path, port: int | None = None) -> int:
     _require_environment(source)
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise ValueError("an interactive local terminal is required")
@@ -64,12 +122,13 @@ def run(source: Path) -> int:
     # Recheck immediately before writing. Keep generated synthetic data in a
     # dedicated private checkout-local temporary folder.
     _require_environment(source)
-    with tempfile.TemporaryDirectory(prefix="macos-evaluation-", dir=source) as run_dir:
+    with _watch_launcher(), tempfile.TemporaryDirectory(prefix="macos-evaluation-", dir=source) as run_dir:
         # Only synthetic sample data lives here; it is removed with this exact
         # temporary directory after the dashboard returns. No real data use.
         root = Path(run_dir)
-        sample, view = commands(sys.executable)
+        sample, _ = commands(sys.executable)
         print("Preparing synthetic sample…", flush=True)
+        sample_since = datetime.now(timezone.utc)
         completed = subprocess.run(sample, cwd=root, stdin=subprocess.DEVNULL,
                                    capture_output=True, timeout=60, check=False)
         if completed.returncode != 0:
@@ -81,14 +140,29 @@ def run(source: Path) -> int:
         if len(completed.stdout) > 16384 or not _valid_sample(json.loads(completed.stdout)):
             print("MACOS_EVALUATION:SAMPLE_RECEIPT_REFUSED", file=sys.stderr)
             raise ValueError("synthetic sample receipt did not qualify")
-        print("Synthetic sample ready. Open http://127.0.0.1:8797 in your browser after the terminal reports ready.")
+        try:
+            view = commands(sys.executable, available_port(port))[1]
+        except ValueError:
+            print("Dashboard port busy. Choose an unused port with --port 8798 or another number.",
+                  file=sys.stderr)
+            return 2
+        print("Synthetic sample ready. Use the local address printed when the dashboard starts.")
         print("This disposable synthetic directory is removed when the evaluation ends.", flush=True)
-        return subprocess.run(view, cwd=root, check=False).returncode
+        # Run the same CLI in this process so the app owns one long-lived
+        # child and Stop cannot leave a separate server holding the database.
+        from megalodon.cli import main as cli_main
+        with chdir(root):
+            try:
+                # Only this path has prepared and checked a fresh private sample.
+                cli_main(view[4:], macos_sample_since=sample_since)
+            except SystemExit as exc:
+                return exc.code if type(exc.code) is int else 2
+        return 2
 
 
 def main() -> int:
     try:
-        return run(Path(__file__).absolute().parent.parent)
+        return run(Path(__file__).absolute().parent.parent, requested_port(sys.argv[1:]))
     except KeyboardInterrupt:
         print("Evaluation stopped.")
         return 130

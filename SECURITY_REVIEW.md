@@ -1,6 +1,8 @@
 # MEGALODON architecture security review
 
-> **Current evidence · December 14, 2026.** Read the [status and evidence](docs/current-state.md#december-14-status-and-evidence), [coverage ledger](docs/cybersecurity-coverage.md) and [exact-source results](docs/documentation-refresh-2026-12-14.md). Dated dispositions below retain their original scope.
+> **December 20 source review** · [Platform capabilities and limits](docs/current-state.md#december-20-defense-platform). Review local evidence, supplier assertions and model advice separately. Export checks grant no permission to transmit data. Existing security dispositions retain their original scope.
+
+> **December 16, 2026 checkpoint.** Read the [status and evidence](docs/current-state.md#december-16-status-and-evidence), [coverage ledger](docs/cybersecurity-coverage.md) and [December 15 results](docs/documentation-refresh-2026-12-15.md). Dated dispositions below retain their original scope.
 
 **Open-source review · December 14, 2026.** The [fixture comparison](docs/open-source-review.md#a-comparison-you-can-reproduce) verifies a scoped inventory difference. Packet consistency, publisher identity, maintainer support and the state of an installed computer require separate evidence. The [Reports preview](docs/open-source-review.md#review-in-the-hud) treats selected JSON as untrusted. It has no upload, persistence, installation or approval action.
 
@@ -155,6 +157,20 @@ not substitutes for authentication. Repeated JSON keys, untyped/unknown tools or
 bodies and ambiguous or overlong lengths fail closed. Default HUD observations
 and guides still work without a token.
 
+The Mac Finder launcher starts maintenance only from its own private checkout while the sample and tool checks are idle. The signed-in sample has no update endpoint. The operator selects the scope, then approves a fixed Git revision and optional Mac formula list. A metadata refresh can update Homebrew. Formula updates can affect dependencies outside the checkout. The replacement app has a local ad hoc signature, which does not authenticate its publisher. Native acceptance and private AIDE baseline review remain separate.
+
+Both Ubuntu update buttons use the same token and exact-origin support-app
+gate to request fixed GNOME Terminal invocations of the installed manager.
+`desktop_update` selects the app-only prompt. Only the separate `ubuntu_update`
+assistant offers APT or model maintenance.
+The launch has no update authority. No command arguments, revision, password
+or terminal output cross that route. In the Ubuntu assistant the operator can choose
+system-wide APT maintenance with sudo. The package preview is advisory and
+can differ from APT's final transaction. Reject unexpected changes there.
+Package upgrades can restart services and are outside desktop rollback.
+The assistant expires sudo authorization before the ordinary-user build.
+Optional model pulls require separate confirmation and can replace weights.
+
 Authorized recipes can install Python/Ubuntu packages, download the example
 Qwen model, or start fixed existing systemd units. System package/service steps
 use the OS `pkexec` prompt; package installation can itself start services. These
@@ -234,6 +250,31 @@ GPU compatibility and independent review remain open under #261. The host
 observation recorded for that draft found Ollama on `0.0.0.0:11434`, which the
 adapter refused. This is historical host evidence; the documentation refresh
 did not recheck listener posture or authorize a change.
+
+The default-off [guardian interface](docs/guardian.md) is a separate request
+path for an outside assistant. The assistant is treated as hostile: it gets
+fixed fields and numbered targets, and may ask for one of three reversible
+actions with no free text. The owner approves each exact request at a
+terminal or on the local HUD's
+[approval screen](docs/guardian.md#approve-on-screen), and enforcement rereads
+that approval before acting. The screen needs the non-root local HUD, its
+same-origin token and any HUD password, sends the code of the request it
+showed, and cannot turn requests on. The terminal check and the screen's two
+clicks guard against accidents. They are not isolation from a program that
+already runs as the owner. An agent on another machine reaches it through
+`megalodon guardian intake`, which has only the four assistant calls, behind an
+[SSH login limited to that command](docs/guardian-connection.md). Where root
+keeps the requests, `guardian screen on` opens a root-served local socket to
+[one named account](docs/guardian.md#answer-roots-requests-on-screen). Any
+program of that account can then read, deny and turn off root's requests;
+approving also needs a passphrase that root checks and rate-limits. That is no
+defense once the account itself is taken over: the page or the typing could be
+read or changed. An
+optional job [tells the owner's alert destinations](docs/guardian.md#hear-about-a-request)
+that a request waits. That notice gives a count and a time only, never the
+target, and cannot carry an answer back. Agent
+isolation and independent review remain open; no agent is accepted by this
+interface.
 
 The offline reference and synthetic evaluation commands are documented in
 [docs/reference-data.md](docs/reference-data.md). They do not start ingestion

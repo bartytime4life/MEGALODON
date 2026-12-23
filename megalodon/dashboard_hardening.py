@@ -23,9 +23,8 @@ HARDENING_CSS = r'''
 HARDENING_JS = r'''
 function renderHardening(panel, payload) {
   if(!panel)return;
-  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
-  const text=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&!/[\x00-\x1f\x7f]/.test(s);
-  const stamp=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s)&&Number.isFinite(Date.parse(s));
+  const node=hudTextNode;
+  const text=hudReviewText, stamp=hudReviewStamp;
   // The complete check set; a missing or repeated check could hide a failure.
   const ids=__CHECK_IDS__;
   const states={fail:'Fail',review:'Review',unknown:'Unknown',pass:'Pass',not_applicable:'Not applicable'};

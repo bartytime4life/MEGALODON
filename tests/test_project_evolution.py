@@ -26,7 +26,7 @@ def test_weekly_and_monthly_counts_describe_the_same_history():
     rows = ledger()
     weeks = [row for row in rows if row["kind"] == "week"]
     months = [row for row in rows if row["kind"] == "month"]
-    assert sum(int(row["value"]) for row in weeks) == sum(int(row["value"]) for row in months) == 1126
+    assert sum(int(row["value"]) for row in weeks) == sum(int(row["value"]) for row in months) == 1313
     days = [date.fromisoformat(row["date"]) for row in weeks]
     assert all(day.weekday() == 0 for day in days)
     assert all((later - earlier).days == 7 for earlier, later in zip(days, days[1:], strict=False))
@@ -34,9 +34,9 @@ def test_weekly_and_monthly_counts_describe_the_same_history():
 
 def test_every_marker_names_a_tracked_guide_inside_the_charted_period():
     markers = [row for row in ledger() if row["kind"] == "milestone"]
-    assert len(markers) == 10
+    assert len(markers) == 14
     for row in markers:
-        assert date(2026, 9, 6) <= date.fromisoformat(row["date"]) <= date(2026, 12, 12)
+        assert date(2026, 9, 6) <= date.fromisoformat(row["date"]) <= date(2026, 12, 22)
         assert (ROOT / row["source"]).is_file()
         assert row["label"] and len(row["label"]) <= 46
 

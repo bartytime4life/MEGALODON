@@ -18,12 +18,12 @@ ASSETS = ROOT / 'assets/docs'
 FONTS = Path('/usr/share/fonts/truetype/dejavu')
 
 # Source revision counted by the ledger, independent of the rendering host.
-REVIEW = '12 DEC 2026  /  2f0529ef'
-FIRST, LAST = date(2026, 9, 6), date(2026, 12, 12)
-PAPER, RULE = '#061425', '#34506A'
-INK, SECONDARY = '#F0F8FF', '#B0CCDF'
-BRAND, BAR, PARTIAL = '#4FF3CF', '#50E4C5', '#FFC272'
-MARKER_TINT, MARKER_INK = '#24395A', '#B5CEFF'
+REVIEW = '22 DEC 2026  /  0a23b800'
+FIRST, LAST = date(2026, 9, 6), date(2026, 12, 22)
+PAPER, RULE = '#031321', '#39607a'
+INK, SECONDARY = '#F0F8FF', '#C6DFEA'
+BRAND, BAR, PARTIAL = '#5BF5DC', '#49cdd5', '#FFCB80'
+MARKER_TINT, MARKER_INK = '#163a59', '#a7d9ff'
 
 
 def font(size, *, bold=False):
@@ -72,18 +72,18 @@ def evolution(data):
     weeks, milestones, sizes = data['week'], data['milestone'], data['size']
     total = sum(row['value'] for row in weeks)
     days = (LAST - FIRST).days + 1
-    image = Image.new('RGB', (1200, 1010), PAPER)
+    image = Image.new('RGB', (1200, 1040), PAPER)
     draw = ImageDraw.Draw(image)
-    header(draw, 1200, 'Project evolution',
+    header(draw, 1200, 'Development history',
            f'{total:,} commits on main in {days} days, {short(FIRST)} to {short(LAST)} 2026')
 
     # Three headline tiles share one neutral treatment; none is a status.
     tiles = ((f'{total:,}', 'commits on main'),
-             (str(sizes[-1]['value']), 'Markdown files on 12 Dec'),
+             (str(sizes[-1]['value']), f"Markdown files on {short(sizes[-1]['date'])}"),
              (f"{sizes[0]['value']} → {sizes[-1]['value']}", f"documents, {short(sizes[0]['date'])} to {short(sizes[-1]['date'])}"))
     for index, (value, label) in enumerate(tiles):
         x = 44 + index * 377
-        draw.rounded_rectangle((x, 211, x + 359, 301), radius=9, fill='#102942')
+        draw.rounded_rectangle((x, 211, x + 359, 301), radius=9, fill='#0c2a3d')
         draw.text((x + 16, 219), value, font=font(30, bold=True), fill=INK)
         draw.text((x + 16, 262), label, font=font(21), fill=SECONDARY)
 
@@ -107,7 +107,8 @@ def evolution(data):
         if index % 2 == 1 or index == 0:
             draw.text((x + slot / 2, base + 12), short(row['date']), font=font(18), fill=SECONDARY, anchor='ma')
     draw.rounded_rectangle((92, 648, 112, 664), radius=3, fill=PARTIAL)
-    draw.text((122, 656), 'Amber bars cover partial weeks. The count runs from Sunday 6 September to Saturday 12 December.',
+    draw.text((122, 656), f'Amber bars cover partial weeks. The count runs from {FIRST:%A} {FIRST.day} {FIRST:%B} '
+              f'to {LAST:%A} {LAST.day} {LAST:%B}.',
               font=font(18), fill=SECONDARY, anchor='lm')
 
     draw.text((44, 700), 'When each area first appeared', font=font(24, bold=True), fill=INK)
@@ -128,12 +129,13 @@ def evolution(data):
     half = (len(milestones) + 1) // 2
     for number, row in enumerate(milestones, 1):
         column, line = divmod(number - 1, half)
-        x, y = 44 + column * 516, 806 + line * 33
+        # Rows tighten once a column holds six, so the list stays above the footnote.
+        x, y = 44 + column * 562, 806 + line * (33 if half <= 5 else 30)
         draw.ellipse((x, y - 13, x + 26, y + 13), fill=MARKER_TINT)
         draw.text((x + 13, y), str(number), font=font(15, bold=True), fill=MARKER_INK, anchor='mm')
         draw.text((x + 38, y), short(row['date']), font=font(19, bold=True), fill=INK, anchor='lm')
         draw.text((x + 126, y), row['label'], font=font(18), fill=INK, anchor='lm')
-    draw.text((44, 976), 'A marker is the day a guide for that area first reached main. Counts are first-parent commits.',
+    draw.text((44, 1008), 'A marker is the day a guide for that area first reached main. Counts are first-parent commits.',
               font=font(19), fill=SECONDARY)
     return image
 
@@ -141,14 +143,14 @@ def evolution(data):
 def compact(data):
     months, milestones, sizes = data['month'], data['milestone'], data['size']
     total = sum(row['value'] for row in months)
-    image = Image.new('RGB', (600, 880), PAPER)
+    image = Image.new('RGB', (600, max(880, 566 + 33 * len(milestones))), PAPER)
     draw = ImageDraw.Draw(image)
     draw.rectangle((0, 0, 599, 7), fill=BRAND)
     draw.text((24, 25), 'MEGALODON', font=font(18, bold=True), fill=BRAND)
     draw.text((576, 25), REVIEW, font=font(16), fill=SECONDARY, anchor='ra')
-    draw.text((24, 65), 'Project evolution', font=font(37, bold=True), fill=INK)
+    draw.text((24, 65), 'Development history', font=font(37, bold=True), fill=INK)
     draw.text((24, 122), f'{total:,} commits, {short(FIRST)} to {short(LAST)} 2026', font=font(23), fill=SECONDARY)
-    draw.text((24, 178), 'Commits per month', font=font(21, bold=True), fill=INK)
+    draw.text((24, 178), 'Commits by month', font=font(21, bold=True), fill=INK)
     ceiling = max(row['value'] for row in months)
     for index, row in enumerate(months):
         y = 218 + index * 50
@@ -179,7 +181,7 @@ def verify_git(data):
     """Recount first-parent commits by author date in Central time."""
     stamps = subprocess.run(
         ('git', '-C', str(ROOT), 'log', '--first-parent', '--format=%ad', '--date=format-local:%Y-%m-%d',
-         '2f0529efc9a56440787649434f33bb0811acd00e'),
+         '0a23b800bffc484f646acb30cefed652ba1e1716'),
         check=True, capture_output=True, text=True, env={**os.environ, 'TZ': 'America/Chicago'}).stdout.split()
     days = [date.fromisoformat(stamp) for stamp in stamps]
     weeks = Counter(day - timedelta(days=day.weekday()) for day in days)

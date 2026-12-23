@@ -202,7 +202,7 @@ def test_asset_composition_preserves_bootstrap_and_navigation():
     assert "height: 100dvh" in DASHBOARD_CSS
     assert "overflow: hidden" in DASHBOARD_CSS
     assert ".workspace-scroll" in DASHBOARD_CSS
-    assert INDEX_HTML.lower().count("<iframe") == 2
+    assert INDEX_HTML.lower().count("<iframe") == 3
     assert 'id="reports-document"' in INDEX_HTML
     assert 'sandbox="allow-same-origin allow-modals"' in INDEX_HTML
     from html.parser import HTMLParser
@@ -212,17 +212,17 @@ def test_asset_composition_preserves_bootstrap_and_navigation():
             if tag=='iframe':
                 values=dict(attrs);self.frames[values['id']]=values
     frames=Frames();frames.feed(INDEX_HTML)
-    assert set(frames.frames)=={'reports-document','address-map-frame'}
-    assert frames.frames['address-map-frame']['sandbox']=='allow-scripts allow-same-origin'
-    assert 'src' not in frames.frames['address-map-frame']  # No renderer before an explicit read.
+    assert set(frames.frames)=={'reports-document','address-map-frame','ki-atlas-frame'}
+    for frame in ('address-map-frame','ki-atlas-frame'):
+        assert frames.frames[frame]['sandbox']=='allow-scripts allow-same-origin'
+        assert 'src' not in frames.frames[frame]  # No renderer before an explicit read or file selection.
     assert 'id="integrations-presence-filter"' in INDEX_HTML
     for label in ("Presence", "MEGALODON support", "Administration", "Health"):
         assert label in DASHBOARD_JS
     for state_class in ("state-found", "state-missing", "state-unknown"):
         assert state_class in DASHBOARD_CSS
-    from megalodon.dashboard_tool_assets import CONTROLS_JS
     assert "innerHTML" not in DASHBOARD_JS
-    assert "localStorage" not in DASHBOARD_JS.replace(CONTROLS_JS, "")
+    assert "localStorage" not in DASHBOARD_JS
 
 
 def test_integration_map_javascript_contract_and_recovery():

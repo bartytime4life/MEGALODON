@@ -19,7 +19,7 @@ HOST_FINDINGS_CSS = r'''
 HOST_FINDINGS_JS = r'''
 function renderHostFindings(panel, payload) {
   if(!panel)return;
-  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
+  const node=hudTextNode;
   const text=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&new TextEncoder().encode(s).length<=max&&!/[\p{C}\p{Zl}\p{Zp}]/u.test(s);
   const date=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString()===s.replace('Z','.000Z');
   const digest=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);

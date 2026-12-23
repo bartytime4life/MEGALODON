@@ -9,6 +9,7 @@ from fractions import Fraction
 import hashlib
 import ipaddress
 import json
+import math
 
 from .evidence_storage import epoch, utc
 from .models import PacketEvent
@@ -21,6 +22,56 @@ MAX_RECORDS = 20000
 MAX_GROUP_RECORDS = 2048
 MIN_SAMPLES = 24
 SHARE_SHIFT_POINTS = 20
+# A share shift must also pass a two-sided score (Wilson) test against the
+# learned share: (n - N*p)^2 > z^2 * N*p*(1-p), z^2 = 10.83 (z = 3.29, p ~ 0.001).
+# From about 68 records up, a 20-point shift always passes; below, it must.
+SHIFT_Z_SQUARED = Fraction(1083, 100)
+# Each share test alone allows about 1 false shift in 1,000. An hour can run hundreds (every device and every
+# label), so the shifts that pass are also held to the Benjamini-Hochberg false discovery rate across all of that
+# hour's share tests (J. R. Stat. Soc. B 57, 1995): sorted p-values, the k-th smallest must be <= k * q / m. This
+# only ever removes shifts, and changes nothing while an hour runs 50 tests or fewer.
+SHIFT_FDR = 0.05
+# NEW_DESTINATION_PORT: Good-Turing for hours. Hold one learned hour out and count the ports no other hour had;
+# over all T hours that is Q1 (ports seen in exactly one hour), so Q1 / T estimates how many never-seen ports an
+# ordinary new hour brings. A group whose learned hours keep bringing new ports (more than this per hour) is in
+# ordinary turnover, so a new port there is not reported; the hour's gaps say how many were left out.
+NEW_PORT_TURNOVER = Fraction(1, 20)
+# VOLUME_SPIKE: more records than every learned hour, and this many times the median one.
+VOLUME_SPIKE_RATIO = 3
+# VOLUME_DROP: additive Holt-Winters (Winters, Management Science 6, 1960) over the learned week of hours with a
+# 24-hour season. Fixed smoothing, no fitting. An hour is a drop when it is below the forecast by more than
+# VOLUME_DROP_SCALES robust residual scales (1.4826 x median absolute one-step error) and at most a third of it.
+# Needs three learned days (72 hours), a forecast of at least VOLUME_DROP_MIN_FORECAST records and 48 residuals.
+HW_ALPHA, HW_BETA, HW_GAMMA, HW_SEASON = 0.2, 0.01, 0.3, 24
+VOLUME_DROP_SAMPLES = 72
+VOLUME_DROP_SCALES = 4
+VOLUME_DROP_MIN_FORECAST = 30
+# VOLUME_SHIFT: Bayesian online changepoint detection (Adams and MacKay, arXiv:0710.3742, 2007) over the learned
+# week. Each hour becomes log((count + 1) / (median count at that hour of the day + 1)), so the daily cycle is taken
+# out; a Normal-Gamma model gives Student-t predictions, with a changepoint hazard of one a week. A shift is reported
+# the first hour that the most probable run started 6 to 48 learned hours ago, the posterior puts at least 90% on
+# such a run, and the run's mean is at least 1.75 times (or at most 1/1.75 of) the hours before it. On simulated
+# seasonal traffic this reported about once in 1,200 device-hours with no shift.
+CP_HAZARD = 1 / 168
+CP_PRIOR = (0.0, 1.0, 2.0, 0.09)   # mean, kappa, alpha, beta: log-ratio prior sd about 0.3
+VOLUME_SHIFT_SAMPLES = 72
+VOLUME_SHIFT_RUN = (6, 48)
+VOLUME_SHIFT_MASS = 0.9
+VOLUME_SHIFT_RATIO = 1.75
+# DESTINATION_DRIFT: each learned hour keeps a bottom-k sketch of its peers: the PEER_SKETCH smallest 32-bit keyed
+# hashes of the addresses it reached (Broder 1997 MinHash; Bar-Yossef et al. 2002 k-minimum values). The week's
+# sketch is the bottom-k of the hours' sketches, and its k-th value t estimates the week's distinct peers as
+# (k - 1) * 2^32 / t. This hour's peers with a hash at or under t are a uniform sample of them; the share of that
+# sample missing from the week's sketch estimates the share of this hour's peers the week never reached. An hour is
+# reported when that share is at least DRIFT_SHARE, above every learned hour's own share against the hours before
+# it, from at least DRIFT_SAMPLES sampled peers. Needs 72 learned hours with sketches and 24 comparable ones.
+PEER_SKETCH = 256
+DRIFT_SAMPLES = 8
+DRIFT_SHARE = 0.5
+DRIFT_MIN_PEERS = 20
+DRIFT_HOURS = 72
+DRIFT_P = 1e-4
+DRIFT_CHURN_FLOOR = 0.02
 MAX_DEPENDENCIES = 256
 FLOW_IDENTITY_INVALID_GAP = 'Invalid connection identities or tuples were excluded; this hour cannot train baselines.'
 FLOW_IDENTITY_CONFLICT_GAP = 'Conflicting connection identities were excluded; this hour cannot train baselines.'
@@ -30,6 +81,7 @@ REFERENCE_LINKS = {
     'SYN_FLOOD': [('attack','T1498')],
     'DNS_TUNNELING': [('attack','T1071.004')],
     'BRUTE_FORCE': [('attack','T1110')],
+    'SLOW_BRUTE_FORCE': [('attack','T1110')],
     'HOST_SWEEP': [('attack','T1018'),('attack','T1046')],
     'DATA_EXFILTRATION': [('attack','T1041'),('attack','T1048')],
     'BEACONING': [('attack','T1071'),('attack','T1573')],
@@ -44,9 +96,20 @@ REFERENCE_LINKS = {
     'ROGUE_IPV6_ROUTER': [('attack','T1557')],
     'DNS_BYPASS': [('attack','T1071.004'),('attack','T1572')],
     'SLOW_SCAN': [('attack','T1046')],
+    'OAST_CALLBACK': [('attack','T1071.004')],
+    'SEQUENTIAL_SCAN': [('attack','T1046'),('attack','T1018')],
+    'SLOW_EXFILTRATION': [('attack','T1041'),('attack','T1048')],
+    'DNS_TUNNEL_VOLUME': [('attack','T1071.004'),('attack','T1048.003')],
+    'LATERAL_NEW_EDGE': [('attack','T1021')],
+    'DIRECT_IP_CONNECT': [('attack','T1071')],
+    'LOOKALIKE_DOMAIN': [('d3fend','NetworkTrafficAnalysis')],
     'NEW_DESTINATION_PORT': [('d3fend','NetworkTrafficAnalysis'),('attack','T1046')],
     'PROTOCOL_SHIFT': [('d3fend','NetworkTrafficAnalysis')],
     'SERVICE_SHIFT': [('d3fend','NetworkTrafficAnalysis')],
+    'VOLUME_SPIKE': [('d3fend','NetworkTrafficAnalysis'),('attack','T1048')],
+    'VOLUME_DROP': [('d3fend','NetworkTrafficAnalysis')],
+    'VOLUME_SHIFT': [('d3fend','NetworkTrafficAnalysis')],
+    'DESTINATION_DRIFT': [('d3fend','NetworkTrafficAnalysis')],
     'REGULAR_INTERVAL': [('attack','T1071')],
     'PORT_53_BURST': [('attack','T1071.004')],
     'INVENTORY_CHANGE': [('attack','T1046')],
@@ -76,23 +139,35 @@ CONTEXT = {
     'SYN_FLOOD': ('The existing detector reported a SYN traffic burst.', 'A burst may overload a listener; retransmissions and load tests are alternatives.', 'network denial service flood', 'evidence_summary'),
     'DNS_TUNNELING': ('The existing detector reported unusual DNS query length.', 'Long names can also belong to legitimate services. Payload and resolver context matter.', 'DNS tunneling exfiltration', 'evidence_summary'),
     'BRUTE_FORCE': ('The threat-signal detector reported repeated connection attempts to one authentication service.', 'Reconnecting clients, health checks and configuration tools also retry. Attempts do not show that a login succeeded.', 'brute force password guessing credential access', 'evidence_summary'),
+    'SLOW_BRUTE_FORCE': ('The threat-signal detector reported connection attempts to one authentication service that came faster than a normal client\'s for long enough to add up.', 'A sequential test catches guessing paced below the brute-force window, but scripts, backups and monitors that reconnect every minute or two add up too. Attempts do not show that a login succeeded.', 'brute force password guessing credential access', 'evidence_summary'),
     'HOST_SWEEP': ('The threat-signal detector reported one source contacting many internal hosts.', 'Inventory scanners, backup agents and discovery features sweep subnets too. Contact does not show successful access.', 'remote system discovery network service discovery', 'device_changes'),
     'DATA_EXFILTRATION': ('The threat-signal detector reported a large outbound byte volume to one public address.', 'Cloud backup, file sync, video calls and uploads send the same volume. Reported bytes do not reveal content.', 'exfiltration over alternative protocol command control channel', 'evidence_summary'),
     'BEACONING': ('The threat-signal detector reported connection starts repeating at a near-constant interval.', 'Update checks, telemetry, keep-alives and monitoring agents poll on schedules; timing alone does not establish a beacon.', 'command control application layer protocol encrypted channel', 'device_changes'),
     'DECOY_TOUCH': ('A source contacted a decoy port or unassigned decoy address.', 'Nothing legitimate should use a decoy, so this is high-confidence; a misconfigured client or an operator test are the usual innocent causes.', 'decoy network resource network service discovery', 'evidence_summary'),
     'DGA_DOMAIN': ('A looked-up domain reads like a machine-generated or encoded name.', 'CDNs, trackers and some cloud services also use random-looking names; spelling alone is not evidence of malware.', 'domain generation algorithm dynamic resolution', 'evidence_summary'),
     'DNS_TUNNEL_CHURN': ('One host queried many distinct subdomains of one domain within a minute.', 'DNS tunnels encode data in subdomains, but some telemetry and anti-spam services do the same on purpose.', 'DNS tunneling exfiltration application layer protocol', 'evidence_summary'),
+    'DNS_TUNNEL_VOLUME': ('One host looked up new subdomains of one domain whose names could carry more data than the allowance, however slowly.', 'A slow DNS tunnel stays under the churn window on purpose, but some telemetry, anti-spam and anti-malware services encode data in subdomains too.', 'DNS tunneling exfiltration application layer protocol', 'evidence_summary'),
+    'LATERAL_NEW_EDGE': ('The threat-signal detector reported an internal host opening a remote-administration service on another internal host for the first time after learning.', 'Attackers who hold one machine reach the next over SSH, SMB, RDP or WinRM, but a new computer, a new admin task or a management agent makes first connections too.', 'lateral movement remote services', 'device_changes'),
+    'DIRECT_IP_CONNECT': ('The threat-signal detector reported an internal host connecting to a public address that no DNS answer seen here had named.', 'Implants often call a hard-coded address and skip DNS, but browsers using DNS over HTTPS, peer-to-peer software, VPNs and apps with built-in addresses do the same.', 'application layer protocol command control', 'evidence_summary'),
+    'LOOKALIKE_DOMAIN': ('A host looked up or connected to a name that imitates one of the domains listed as worth imitating.', 'Phishing pages and fake login sites use look-alike names, but brands also own many of their look-alikes and typing mistakes land on parked domains.', 'phishing look-alike domain typosquatting homoglyph', 'evidence_summary'),
     'ARP_SPOOFING': ('A local address was claimed by a different hardware address soon after another answered for it.', 'ARP cache poisoning puts an attacker between hosts and their gateway, but failover pairs, virtual machines and replaced devices also rebind addresses.', 'adversary in the middle ARP cache poisoning', 'evidence_summary'),
     'ROGUE_DHCP': ('A DHCP server outside the expected set offered or confirmed an address lease.', 'A rogue DHCP server can hand clients its own gateway and DNS, but a new router, mesh node or phone hotspot also answers DHCP.', 'adversary in the middle DHCP spoofing', 'evidence_summary'),
     'NDP_SPOOFING': ('A local IPv6 address was claimed by a different hardware address soon after another answered for it.', 'Neighbour-discovery spoofing puts an attacker between hosts and their router, but failover pairs, virtual machines and replaced devices also rebind addresses.', 'adversary in the middle IPv6 neighbor discovery spoofing', 'evidence_summary'),
     'ROGUE_IPV6_ROUTER': ('An IPv6 router advertisement came from a router outside the expected set.', 'A rogue router advertisement can make an attacker the default gateway for every IPv6 host, but a new router, mesh node or virtual machine host also advertises routes.', 'adversary in the middle IPv6 rogue router advertisement', 'evidence_summary'),
     'DNS_BYPASS': ('An internal host sent DNS, DNS over TLS or DNS over HTTPS to a resolver outside the expected set.', 'Malware uses its own resolvers and encrypted DNS to hide lookups and evade filtering, but browsers with secure DNS, VPN clients and some devices do the same.', 'DNS application layer protocol encrypted DNS over HTTPS bypass', 'evidence_summary'),
     'SLOW_SCAN': ('The threat-signal detector reported one source trying many distinct ports on one host, paced too slowly for the port-scan rule.', 'A paced scan stays under rate-based rules on purpose, but file-transfer data connections, service monitors and some peer-to-peer software also open many ports between two hosts.', 'network service discovery scan', 'device_changes'),
+    'OAST_CALLBACK': ('A host looked up a name under a public out-of-band testing service such as Interactsh.', 'Scanners and attack payloads make a target resolve a unique callback name to prove that blind injection, request forgery or prompt injection ran; your own authorized scans do the same.', 'out-of-band application security testing interactsh callback blind injection server-side request forgery', 'evidence_summary'),
+    'SEQUENTIAL_SCAN': ('The threat-signal detector reported one source whose first contacts to hosts and ports failed far more often than they were answered.', 'A threshold random walk catches scans paced below every window, but a client looking for a moved or stopped service fails its first contacts too.', 'network service discovery scan', 'device_changes'),
+    'SLOW_EXFILTRATION': ('The threat-signal detector reported an internal host whose upload to one public address stayed above the allowance until the excess added up.', 'A CUSUM sum catches uploads paced below the volume window, but backup, sync, long video calls and large uploads keep a steady upload too.', 'exfiltration over alternative protocol command control channel', 'evidence_summary'),
     'TLS_WITHOUT_SNI': ('An internal host opened TLS directly to a public address without naming a server.', 'Many command-and-control clients connect to bare addresses, but some apps, VPNs and IoT devices do too.', 'encrypted channel web protocols command control', 'evidence_summary'),
     'IOC_MATCH': ('An address matched an indicator in the operator-supplied local watchlist.', 'Indicator lists go stale and shared hosting reuses addresses. A match is a reason to look, not attribution.', 'threat intelligence indicator network traffic analysis', 'evidence_summary'),
     'NEW_DESTINATION_PORT': ('A destination port was absent from the learned comparison hours.', 'New software, updates or a changed service can explain this. A port does not identify an application.', 'network service discovery', 'device_changes'),
     'PROTOCOL_SHIFT': ('The share of an observed protocol changed.', 'Backups, streaming and upgrades can change the traffic mix.', 'network traffic analysis', 'device_changes'),
     'SERVICE_SHIFT': ('The share of a sensor-reported service changed.', 'A sensor label is an observation, not proof of the installed application.', 'network traffic analysis service', 'device_changes'),
+    'VOLUME_SPIKE': ('This device sent more records in this hour than in any learned comparison hour, and at least three times a typical one.', 'Exfiltration, scanning and malware raise traffic, but backups, updates, downloads and new software do too. A record count does not reveal content.', 'network traffic analysis', 'device_changes'),
+    'VOLUME_DROP': ('This device sent far fewer records in this hour than the seasonal forecast from its learned hours expected for this time of day.', 'A device that goes quiet may have lost its capture, been switched off, crashed or had a service stopped, but holidays, sleep, a finished download or a moved workload also lower traffic. A record count does not reveal content.', 'network traffic analysis', 'device_changes'),
+    'VOLUME_SHIFT': ('This device\'s hourly record count moved to a new level some hours ago and has stayed there, after the daily cycle is taken out.', 'A device that starts sending much more for hours on end may be mining, beaconing, syncing stolen data or scanning slowly, and one that sends much less may have lost a service; a new app, a backup schedule, a firmware update or a changed routine look the same. A record count does not reveal content.', 'network traffic analysis', 'device_changes'),
+    'DESTINATION_DRIFT': ('Most of the addresses this device reached in this hour were never reached by it in its learned week, more so than in any learned hour.', 'A device that suddenly talks to mostly new peers may be scanning, spreading, or calling new infrastructure, but a new app, a content-delivery network rotating addresses, peer-to-peer software or travel do the same. Peers are compared by keyed hashes in a small sample, not by name or content.', 'network traffic analysis', 'device_changes'),
     'REGULAR_INTERVAL': ('Connections recur at similar intervals.', 'Scheduled tasks, health checks and updates commonly do this; timing alone does not establish a beacon.', 'command control application layer protocol', 'device_changes'),
     'PORT_53_BURST': ('Many observations used destination port 53 within sixty seconds.', 'This counts observations, not confirmed DNS queries. Streaming, updates and retries can cause bursts.', 'DNS traffic analysis', 'evidence_summary'),
     'INVENTORY_CHANGE': ('A device or reported service changed in the observed inventory.', 'Discovery can miss sleeping or inaccessible devices; absence is not proof that a device left.', 'asset inventory network discovery', 'device_changes'),
@@ -151,7 +226,11 @@ def candidate(rule, key, start, end, facts, references, segments, *, gaps=(), so
             'REGULAR_INTERVAL':'At least five distinct connection start times',
             'NEW_DESTINATION_PORT':'At least 24 compatible, finding-free hourly samples',
             'PROTOCOL_SHIFT':'At least 24 compatible, finding-free hourly samples',
-            'SERVICE_SHIFT':'Sensor service labels in at least 24 compatible hourly samples'}.get(rule,'Committed source-qualified observations'),
+            'SERVICE_SHIFT':'Sensor service labels in at least 24 compatible hourly samples',
+            'VOLUME_SPIKE':'At least 24 compatible, finding-free hourly samples',
+            'VOLUME_DROP':'At least 72 compatible, finding-free hourly samples in the learned week',
+            'VOLUME_SHIFT':'At least 72 compatible, finding-free hourly samples in the learned week',
+            'DESTINATION_DRIFT':'At least 72 compatible, finding-free hourly samples with peer sketches in the learned week'}.get(rule,'Committed source-qualified observations'),
         state='unreviewed',action_status='not_attempted')
 
 
@@ -245,12 +324,13 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
         if key not in groups:
             if len(groups)>=MAX_GROUPS:
                 all_gaps.append('Device grouping limit reached.');continue
-            groups[key]=dict(records=[],record_refs=[],refs=[],segments=set(),ports=Counter(),protocols=Counter(),services=Counter(),finding=False,times=[])
+            groups[key]=dict(records=[],record_refs=[],refs=[],segments=set(),ports=Counter(),protocols=Counter(),services=Counter(),finding=False,times=[],peers=set())
         group=groups[key]
         if row['id'].split(':')[0] not in group['segments'] and len(group['segments'])>=MAX_DEPENDENCIES:
             all_gaps.append('Source dependency limit reached.');continue
         group['segments'].add(row['id'].split(':')[0]);group['refs'].append(row['id']) if len(group['refs'])<24 else None
         group['times'].append(epoch(row['observed_at']))
+        group['peers'].add(peer)
         amount=data.get('packet_count',0) if compacted else 1
         if type(amount) is not int or not 1<=amount<=2**53:
             all_gaps.append('Invalid compact packet counter.');continue
@@ -293,7 +373,7 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
     # limit below must not change another group's eligibility by row order.
     # Every baseline still discloses all of the hour's gaps.
     hour_gaps=tuple(all_gaps)
-    baselines=[];results=findings[:64]
+    baselines=[];results=findings[:64];share_tests=[];shifts=[];turnover_skipped=0
     affected={(key[0],key[1],key[4] if len(key)==5 else None) for key,g in groups.items() if g['finding']}
     affected.update((f['device'],f['interface'],f.get('sensor_name')) for f in findings)
     previous_by_key = _history_by_key(previous) if groups else {}
@@ -318,10 +398,11 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
         eligible=not hour_gaps and not contaminated and count>=20 and max(group['times'])-min(group['times'])>=3000
         baseline=dict(id=stable([key,start]),key=key,start=start,end=end,eligible=eligible,
             count=count,protocols=dict(group['protocols']),ports=dict(group['ports']),services=dict(group['services']),
+            peer_sketch=peer_sketch(group['peers']),
             source_segments=sorted(group['segments']),gaps=all_gaps,
             exclusion='Finding-associated hour' if contaminated else 'Insufficient coverage' if not eligible else None)
         if len(json.dumps(baseline).encode())>28000:
-            baseline.update(eligible=False,ports={},protocols={},services={},exclusion='Baseline size limit')
+            baseline.update(eligible=False,ports={},protocols={},services={},peer_sketch=[],exclusion='Baseline size limit')
             all_gaps.append('An oversized distribution was omitted from learning.')
         baselines.append(baseline)
         # Poll/update time is not connection-start time. All hourly timing
@@ -390,11 +471,47 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
         segments=set(group['segments'])|{s for p in compatible for s in p['source_segments']}
         if len(segments)>MAX_DEPENDENCIES:
             all_gaps.append('Comparison source dependency limit reached.');continue
+        hours_with=Counter(port for sample in compatible for port in set(sample['ports']))
+        seen_once=sum(1 for v in hours_with.values() if v==1)
+        turnover=Fraction(seen_once,len(compatible))
         for port,n in group['ports'].items():
             if port not in known and n>=5 and len(results)<64:
+                if turnover>NEW_PORT_TURNOVER:
+                    turnover_skipped+=1;continue
                 protocol,number=port.split(':')
-                results.append(candidate('NEW_DESTINATION_PORT',key,start,end,dict(protocol=protocol,port=int(number),observations=n,eligible_hours=samples),
+                results.append(candidate('NEW_DESTINATION_PORT',key,start,end,dict(protocol=protocol,port=int(number),observations=n,eligible_hours=samples,
+                    ports_in_one_hour=seen_once,new_ports_per_hour=float(round(turnover,4))),
                     group['refs'],segments,source_start=source_start,
+                    gaps=([gap] if conflicting else ())))
+        # Distribution-free: with exchangeable hours, a new maximum among n+1 has chance 1/(n+1);
+        # the ratio to the median keeps ordinary busy hours out.
+        learned=sorted(p['count'] for p in compatible if type(p.get('count')) is int and p['count']>0)
+        typical=learned[(len(learned)-1)//2] if len(learned)>=MIN_SAMPLES else None
+        if typical and count>learned[-1] and count>=VOLUME_SPIKE_RATIO*typical and len(results)<64:
+            results.append(candidate('VOLUME_SPIKE',key,start,end,dict(observations=count,typical_hour=typical,
+                busiest_learned_hour=learned[-1],times_typical=float(round(Fraction(count,max(1,typical)),1)),
+                eligible_hours=samples),group['refs'],segments,source_start=source_start,
+                gaps=([gap] if conflicting else ())))
+        if len(compatible)>=VOLUME_DROP_SAMPLES and len(results)<64:
+            seasonal=holt_winters_forecast({p['start']:p['count'] for p in compatible if type(p.get('count')) is int},start)
+            if seasonal:
+                expected,scale,residuals=seasonal
+                if (expected>=VOLUME_DROP_MIN_FORECAST and count<expected-VOLUME_DROP_SCALES*scale
+                        and 3*count<=expected):
+                    results.append(candidate('VOLUME_DROP',key,start,end,dict(observations=count,
+                        seasonal_forecast=round(expected,1),residual_scale=round(scale,1),
+                        forecast_residuals=residuals,eligible_hours=samples),group['refs'],segments,
+                        source_start=source_start,gaps=([gap] if conflicting else ())))
+        if len(results)<64:
+            drift=destination_drift(compatible,group['peers'])
+            if drift:
+                results.append(candidate('DESTINATION_DRIFT',key,start,end,dict(**drift,eligible_hours=samples),
+                    group['refs'],segments,source_start=source_start,gaps=([gap] if conflicting else ())))
+        if len(compatible)>=VOLUME_SHIFT_SAMPLES and len(results)<64:
+            shift=volume_shift({p['start']:p['count'] for p in compatible if type(p.get('count')) is int},start,count)
+            if shift:
+                results.append(candidate('VOLUME_SHIFT',key,start,end,dict(observations=count,**shift,
+                    eligible_hours=samples),group['refs'],segments,source_start=source_start,
                     gaps=([gap] if conflicting else ())))
         for field,rule in [('protocols','PROTOCOL_SHIFT'),('services','SERVICE_SHIFT')]:
             prior=Counter()
@@ -406,14 +523,212 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
                 # for display. Count products can exceed float's 53-bit range.
                 delta=n*total-prior[label]*current
                 denominator=current*total
-                if n>=5 and 100*abs(delta)>=SHARE_SHIFT_POINTS*denominator and len(results)<64:
+                # Score test with the learned share p=prior/total, scaled by total^2 to stay in integers:
+                # (n*total - current*prior)^2 > z^2 * current*prior*(total-prior).
+                variance=current*prior[label]*(total-prior[label])
+                significant=delta*delta>SHIFT_Z_SQUARED*variance
+                # Two-sided normal p-value of the same score statistic. An unchanged share has p = 1; a label that is new
+                # to the learned hours (or the only one they had) and changed has p = 0.
+                p_value=(1.0 if not delta else 0.0 if not variance
+                         else math.erfc(math.sqrt(float(Fraction(delta*delta,variance))/2)))
+                share_tests.append(p_value)
+                if n>=5 and 100*abs(delta)>=SHARE_SHIFT_POINTS*denominator and significant and len(results)<64:
                     shift=float(round(Fraction(100*delta,denominator),1))
+                    shifts.append((len(results),p_value))
                     results.append(candidate(rule,key,start,end,dict(label=label,share_change_points=shift,observations=n,eligible_hours=samples),
                         group['refs'],segments,source_start=source_start,
                         gaps=([gap] if conflicting else ())))
+    if shifts:
+        cutoff=fdr_cutoff(share_tests,SHIFT_FDR)
+        dropped={index for index,p_value in shifts if p_value>cutoff}
+        if dropped:
+            results=[result for index,result in enumerate(results) if index not in dropped]
+            all_gaps.append(f'{len(dropped)} share shifts were left out: across this hour\'s {len(share_tests)} share '
+                            f'tests they did not pass the {SHIFT_FDR:.0%} false discovery rate.')
+    if turnover_skipped:
+        all_gaps.append(f'{turnover_skipped} new destination ports were left out: their device\'s learned hours bring '
+                        f'a port no other hour had more often than {float(NEW_PORT_TURNOVER):.0%} of the time.')
     all_gaps=list(dict.fromkeys(all_gaps))[:16]
     for baseline in baselines:baseline['gaps']=all_gaps
     return baselines,results,all_gaps
+
+
+def holt_winters_forecast(counts,start):
+    """Additive Holt-Winters over the hourly counts {hour_start: count} of the week before `start`, season 24.
+    Hours with no learned sample take the forecast and do not update the model. Returns (forecast for the hour at
+    `start`, robust residual scale, residuals used), or None when there is too little to fit."""
+    first=start-7*86400
+    series=[counts.get(first+3600*n) for n in range(7*24)]
+    while series and series[0] is None:series.pop(0);first+=3600
+    if len(series)<2*HW_SEASON:return None
+    season=[[v for v in series[h::HW_SEASON] if v is not None] for h in range(HW_SEASON)]
+    # The forecast hour of the day needs two learned samples of its own; other quiet hours just start flat.
+    if len(season[len(series)%HW_SEASON])<2:return None
+    known=[v for v in series if v is not None]
+    mean=sum(known)/len(known)
+    level,trend=mean,0.0
+    seasonal=[sum(values)/len(values)-mean if values else 0.0 for values in season]
+    errors=[]
+    for n,value in enumerate(series):
+        h=n%HW_SEASON
+        forecast=level+trend+seasonal[h]
+        if value is None:
+            level+=trend;continue
+        if n>=HW_SEASON:errors.append(abs(value-forecast))
+        previous=level
+        level=HW_ALPHA*(value-seasonal[h])+(1-HW_ALPHA)*(level+trend)
+        trend=HW_BETA*(level-previous)+(1-HW_BETA)*trend
+        seasonal[h]=HW_GAMMA*(value-level)+(1-HW_GAMMA)*seasonal[h]
+    if len(errors)<2*HW_SEASON:return None
+    errors.sort()
+    middle=len(errors)//2
+    median=errors[middle] if len(errors)%2 else (errors[middle-1]+errors[middle])/2
+    # A perfectly regular device still gets a scale of one record, so a single missing record is never a drop.
+    return level+trend+seasonal[len(series)%HW_SEASON],max(1.0,1.4826*median),len(errors)
+
+
+_PEER_KEY = b'megalodon-peer-sketch-v1'
+
+
+def _peer_hash(address):
+    return int.from_bytes(hashlib.blake2b(address.encode(), digest_size=4, key=_PEER_KEY).digest(), 'big')
+
+
+def peer_sketch(peers):
+    """The PEER_SKETCH smallest keyed 32-bit hashes of a set of peer addresses, ascending."""
+    return sorted({_peer_hash(peer) for peer in peers})[:PEER_SKETCH]
+
+
+def _sketch(value):
+    """A stored sketch if it is a valid one (ascending, distinct, 32-bit, at most PEER_SKETCH), else None."""
+    if (type(value) is not list or len(value)>PEER_SKETCH
+            or not all(type(v) is int and 0<=v<2**32 for v in value)
+            or any(a>=b for a,b in zip(value,value[1:],strict=False))):
+        return None
+    return value
+
+
+def _new_share(hashes,union):
+    """(estimated share of `hashes` missing from the set summarized by `union`, sampled count), or None. A full
+    union sketch (PEER_SKETCH values) samples only hashes at or under its largest value; a shorter one is exact."""
+    if not union:return None
+    limit=union[-1] if len(union)>=PEER_SKETCH else 2**32
+    sample=[h for h in hashes if h<=limit]
+    if len(sample)<DRIFT_SAMPLES:return None
+    known=set(union)
+    return sum(1 for h in sample if h not in known)/len(sample),len(sample)
+
+
+def binomial_tail(n,k,p):
+    """P(X >= k) for X ~ Binomial(n, p), summed in log space so large n cannot overflow a float."""
+    if k<=0 or p>=1:return 1.0
+    if k>n:return 0.0
+    if p<=0:return 0.0
+    log_p,log_q=math.log(p),math.log1p(-p)
+    terms=[math.lgamma(n+1)-math.lgamma(i+1)-math.lgamma(n-i+1)+i*log_p+(n-i)*log_q for i in range(k,n+1)]
+    top=max(terms)
+    return min(1.0,math.exp(top)*sum(math.exp(t-top) for t in terms))
+
+
+def destination_drift(compatible,peers):
+    """DESTINATION_DRIFT facts for this hour's peer set against the learned hours' sketches, or None."""
+    learned=[(p['start'],_sketch(p.get('peer_sketch'))) for p in compatible]
+    learned=[(start,sketch) for start,sketch in learned if sketch is not None]
+    if len(learned)<DRIFT_HOURS or len(peers)<DRIFT_MIN_PEERS:return None
+    learned.sort()
+    union=[];shares=[]
+    for n,(_,sketch) in enumerate(learned):
+        # Each learned hour is held to the hours before it, once a day of them is known.
+        # Its sketch holds all of its hashes under its own largest value, so those under the union's limit are a
+        # uniform sample whichever limit is lower.
+        if n>=24:
+            seen=_new_share(sketch,union)
+            if seen is not None:
+                shares.append(seen[0])
+        union=sorted(set(union)|set(sketch))[:PEER_SKETCH]
+    if len(shares)<24:return None
+    now=_new_share(sorted({_peer_hash(peer) for peer in peers}),union)
+    if now is None:return None
+    share,sampled=now
+    shares.sort()
+    # The learned hours' mean share is the ordinary churn; this hour must be a one-sided binomial outlier against it.
+    churn=max(DRIFT_CHURN_FLOOR,sum(shares)/len(shares))
+    new=round(share*sampled)
+    tail=binomial_tail(sampled,new,churn)
+    if share<DRIFT_SHARE or tail>=DRIFT_P:return None
+    week=len(union) if len(union)<PEER_SKETCH else round((PEER_SKETCH-1)*2**32/union[-1])
+    return dict(peers_this_hour=len(peers),new_peer_share=round(share,3),sampled_peers=sampled,
+                learned_peers_estimate=week,learned_new_share=round(churn,3),binomial_tail=float(f'{tail:.2g}'),
+                learned_hours_compared=len(shares))
+
+
+def changepoint_run_lengths(values,hazard=CP_HAZARD,prior=CP_PRIOR,*,before_last=False):
+    """Bayesian online changepoint detection: the posterior over run lengths after the last value, as a list whose
+    index r is the number of most recent values in the current run (Adams and MacKay 2007, Normal-Gamma model).
+    With before_last, (posterior before the last value, posterior after it), from the same single pass."""
+    mu0,kappa0,alpha0,beta0=prior
+    # A run of r values has kappa0 + r and alpha0 + r/2 whatever the values, so the Student-t constants are per r.
+    constants=[]
+    for r in range(len(values)+1):
+        kappa,dof=kappa0+r,2*alpha0+r
+        constants.append((math.lgamma((dof+1)/2)-math.lgamma(dof/2)-0.5*math.log(dof*math.pi),
+                          (kappa+1)/((alpha0+r/2)*kappa),kappa,dof))
+    weights=[1.0];means=[mu0];betas=[beta0];previous=None
+    for x in values:
+        previous=weights
+        changed=0.0;grown=[0.0]
+        for r,(weight,mean,beta) in enumerate(zip(weights,means,betas,strict=True)):
+            log_constant,spread,_,dof=constants[r]
+            scale2=beta*spread
+            density=math.exp(log_constant-0.5*math.log(scale2)-(dof+1)/2*math.log1p((x-mean)**2/(dof*scale2)))
+            changed+=weight*density
+            grown.append(weight*density*(1-hazard))
+        grown[0]=changed*hazard
+        total=sum(grown)
+        if not total>0:return (None,None) if before_last else None   # underflow: no answer, not a wrong one
+        weights=[w/total for w in grown]
+        kappas=[constants[r][2] for r in range(len(means))]
+        betas=[beta0]+[b+k*(x-m)**2/(2*(k+1)) for m,k,b in zip(means,kappas,betas,strict=True)]
+        means=[mu0]+[(k*m+x)/(k+1) for m,k in zip(means,kappas,strict=True)]
+    return (previous,weights) if before_last else weights
+
+
+def volume_shift(counts,start,count):
+    """A level shift in hourly counts {hour_start: count} of the week before `start`, ending with `count` at
+    `start`, reported only the first hour it qualifies; or None. Each hour is compared with the median of its own
+    hour of the day, which needs two learned samples."""
+    hours=sorted(hour for hour in counts if start-7*86400<=hour<start)
+    by_hour=defaultdict(list)
+    for hour in hours:by_hour[(hour//3600)%24].append(counts[hour])
+    def typical(hour):
+        values=sorted(by_hour[(hour//3600)%24]);n=len(values)
+        return None if n<2 else values[n//2] if n%2 else (values[n//2-1]+values[n//2])/2
+    series=[(hour,counts[hour]) for hour in hours if typical(hour) is not None]+[(start,count)]
+    if len(series)<=VOLUME_SHIFT_SAMPLES or typical(start) is None:return None
+    ratios=[math.log((value+1)/(typical(hour)+1)) for hour,value in series]
+    def shifted(values,weights):
+        if weights is None:return None
+        low,high=VOLUME_SHIFT_RUN
+        run=max(range(len(weights)),key=weights.__getitem__)
+        if not low<=run<=high or sum(weights[low:high+1])<VOLUME_SHIFT_MASS:return None
+        change=sum(values[-run:])/run-sum(values[:-run])/(len(values)-run)
+        return (run,change) if abs(change)>=math.log(VOLUME_SHIFT_RATIO) else None
+    before,after=changepoint_run_lengths(ratios,before_last=True)
+    found=shifted(ratios,after)
+    # The hour before counts as already reported only if it could have been: it met the same readiness.
+    ready_before=len(hours)-1>=VOLUME_SHIFT_SAMPLES and len(series)-1>VOLUME_SHIFT_SAMPLES
+    if found is None or (ready_before and shifted(ratios[:-1],before) is not None):return None
+    run,change=found
+    return dict(direction='up' if change>0 else 'down',level_ratio=round(math.exp(change),2),run_hours=run,
+                run_started=utc(series[-run][0]),learned_hours_compared=len(series)-1)
+
+
+def fdr_cutoff(p_values,q):
+    """The Benjamini-Hochberg cutoff: the largest p-value p_(k) with p_(k) <= k*q/m, or -1 when none passes."""
+    ordered=sorted(p_values);m=len(ordered);cutoff=-1.0
+    for rank,p_value in enumerate(ordered,1):
+        if p_value<=rank*q/m:cutoff=p_value
+    return cutoff
 
 
 def inventory_hour(rows,start,end,previous):

@@ -1,14 +1,10 @@
 # Web-root watch
 
-A web shell is a script dropped where the web server will run it:
-- a `.php` file in an upload folder;
-- a `.jsp` in a `webapps` folder;
-- PHP code hidden inside a `.jpg`;
-- a backdoor added to an existing page.
+A deployment can replace hundreds of files. Start by comparing the reported paths against the deployment manifest. Give unexpected changes outside the release special attention, including changes to directory settings.
 
-`megalodon webroot` records the server-side scripts under the web roots and
-reports what is new or changed. It also looks inside those files for
-well-known web-shell shapes (ATT&CK T1505.003).
+`megalodon webroot` records supported scripts and settings under the selected roots and checks for patterns associated with web shells (ATT&CK T1505.003). A pattern match alone cannot establish whether the server executed a file. If a root is missing, record the gap before interpreting a quiet check.
+
+**Choose one command.** Review changes before accepting a new baseline.
 
 ```bash
 megalodon webroot baseline
@@ -91,6 +87,13 @@ in an image's metadata near its start, or added to its end
 middle of a large file is not looked for. `.git`, `node_modules` and other
 version-control folders are skipped.
 
+A `.js`, `.mjs` or `.cjs` file is recorded as a script only when it is
+Node.js server code that can run commands or code: its first or last 4 KiB
+name `child_process` or `vm`, or read `req.query`, `req.body` or
+`req.params`. Browser JavaScript is only served, so it is not recorded. An
+Express app already under a web root is therefore reported once as new
+scripts after this check is updated; `accept` records them.
+
 The per-folder settings files `.htaccess` (Apache) and `.user.ini` (PHP
 under CGI and FastCGI, such as PHP-FPM) are recorded as scripts too. They
 decide what runs:
@@ -109,10 +112,26 @@ A new one in an upload folder is reported as `SCRIPT_IN_UPLOAD_FOLDER`.
 * `preg_replace` with the code-running `/e` flag;
 * `create_function` or backticks built from request input;
 * Java `Runtime.getRuntime().exec(request.getParameter(...))`;
-* ASP `eval(Request...)`, `Execute(Request...)` or `Process.Start(...Request...)`.
+* ASP `eval(Request...)`, `Execute(Request...)` or `Process.Start(...Request...)`
+  (a bare call: `cursor.execute(request...)` is a method, not ASP);
+* Python `exec`, `eval`, `os.system`, `os.popen`, `pty.spawn` or `subprocess`
+  fed on the same line from Flask, Django or CGI request input
+  (`request.args`, `request.form`, `request.GET`, `cgi.FieldStorage`...);
+* Python `exec` or `eval` of `base64`, `zlib`, `marshal` or `codecs` output;
+* Node.js `child_process` calls (`exec`, `execSync`, `spawn`...), `eval`,
+  `new Function` or `vm.run...` fed in the same statement from Express or Koa
+  request input (`req.query`, `req.body`, `req.params`, `ctx.request.body`...);
+* Node.js `eval`, `new Function` or `vm.run...` of `Buffer.from(..., 'base64')`,
+  `atob` or `unescape` output.
+
+The Python and Node.js shapes follow the code-running places that ARTEX's
+source review looks for; only the behaviour was taken, not its code.
 
 These are looked for in each new, changed or baselined file, in its first
-2 MiB.
+2 MiB. A longer file records how many bytes were not searched
+(`indicators_unread_bytes`), and the check lists a gap naming how many files
+were searched only in part, so padding a script past 2 MiB is not reported as
+a clean file.
 
 ## Response
 

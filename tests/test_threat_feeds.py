@@ -483,3 +483,9 @@ def test_a_cached_copy_nested_past_pythons_limit_is_no_copy(tmp_path, server):
     assert report["sources"]["feodo"]["indicators"] == 2
     assert load_watchlist(report["output"]["path"]).match("203.0.113.66")
 
+
+
+def test_the_tor_bulk_exit_list_reads_as_an_ip_feed():
+    found, invalid = parse_feed("185.220.101.1\n185.220.101.2\n2001:db8::7\n\n", "ip")
+    assert [str(v.network_address) for v in found] == ["185.220.101.1", "185.220.101.2", "2001:db8::7"]
+    assert invalid == 0

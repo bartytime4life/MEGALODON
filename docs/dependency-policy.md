@@ -1,6 +1,6 @@
 # CI dependency and action policy
 
-> **Browser profile · December 14, 2026.** [#1344](https://github.com/bartytime4life/MEGALODON/pull/1344) reconciled the earlier constraint change. The [Linux browser lock](../constraints/browser-linux-cp311.txt) pins Playwright 1.65.3. [Linux browser acceptance](https://github.com/bartytime4life/MEGALODON/actions/runs/49451658139) passed at `b707c30e`. The older profile in #779 remains historical. Each candidate needs its own check results.
+> **Browser profile · December 14, 2026.** [#1344](https://github.com/bartytime4life/MEGALODON/pull/1344) reconciled the earlier constraint change. The [Linux browser lock](../constraints/browser-linux-cp311.txt) at that revision pinned Playwright 1.65.3. [Linux browser acceptance](https://github.com/bartytime4life/MEGALODON/actions/runs/49451658139) passed at `b707c30e`. The older profile in #779 remains historical. Each candidate needs its own check results.
 
 > **Historical source qualification — October 22, 2026 / `2cb706039724d9ea0bda09cbd3c17698b15ba55c`:** merged #660 supplies Playwright 1.64.0, its native-focus driver profile and composed wheel lock; #657 supplies Pluggy 1.7.0. CI, Linux browser acceptance and CodeQL succeeded at this source pin. [Exact results](current-state.md#exact-source-head-checks-observed) are separate from installed-host or native-platform acceptance. Earlier dependency receipts keep their historical pins.
 
@@ -688,8 +688,8 @@ before accepting an updated pin.
 
 `constraints/browser-linux-cp311.txt` composes the existing thirteen-wheel
 `test-linux-cp311.txt` requirements through one fixed relative `-r` include, plus
-two exact browser wheels: Playwright 1.65.3 and greenlet 3.5.6.
-Playwright 1.65.3 does not require pyee; its unused pin is removed.
+two exact browser wheels: Playwright 1.66.0 and greenlet 3.5.6.
+The reviewed Linux installation requires no pyee pin.
 The Playwright wheel is admitted with an accompanying exact-byte native-focus
 driver-profile review; its hash and filename come from the exact PyPI page
 recorded beside the pin.
@@ -707,7 +707,7 @@ there is no source-build or index fallback. Both composition files are packaged
 and byte-compared in the sdist; CPython 3.12 does not install the browser profile.
 
 This lock verifies the distributed Playwright wheel before the version-pinned
-`playwright-1.65.3-native-focus-v1` helper checks and copies its driver module.
+`playwright-1.66.0-native-focus-v1` helper checks and copies its driver module.
 It does not replace that helper's exact-byte checks or modify its one-setting
 native-focus correction. The real application still must pass all browser
 assertions. `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, the prepared Chrome binary,
@@ -779,14 +779,53 @@ assignee, label, or auto-merge path. It does not grant workflow write permission
 or add a new repository workflow. A generated pull request is still subject to
 the repository's existing `pull_request` checks.
 
+Since December 15, 2026 each ecosystem groups its scheduled version updates into
+one pull request (`python-locks`, `github-actions`) and its security updates into
+a second group (`python-security`, `github-actions-security`). Separate per-package
+pull requests each failed the same inventory and lock checks and each needed its
+own qualification; [#1490](https://github.com/bartytime4life/MEGALODON/pull/1490)
+(Ruff) and [#1491](https://github.com/bartytime4life/MEGALODON/pull/1491)
+(Playwright) were both replaced by maintainer pull requests (#1499, #1502). One
+weekly group means one qualification pass and one inventory regeneration. The
+all-actions group also keeps `github/codeql-action/init` and `analyze` on one SHA,
+as the previous CodeQL-only group did. A seven-day `cooldown` holds back
+version updates until a release has been public for a week, so a compromised or
+quickly withdrawn upstream release is less likely to reach review. GitHub does
+not apply cooldown to security updates, which still open as soon as an advisory
+matches. Commit titles are now `deps: …` instead of the redundant `deps(deps): …`.
+
 For Python metadata, `increase-if-necessary` may propose a declared range change
 when the current declaration excludes an available version. It does not safely
-regenerate the repository's platform-specific hash locks. A Python update pull
-request is therefore only an intake signal: it may correctly fail the existing
-lock-parity or hosted acquisition checks until a maintainer verifies exact wheel
-identity and dependency closure, updates every affected profile in the same
-reviewed change, and records the new evidence. Never weaken hashes or add an
-alternate artifact merely to make an automated proposal green.
+regenerate the repository's platform-specific hash locks: Dependabot writes every
+platform's hash onto the pin, leaves the wheel filename comment unchanged, and does
+not refresh `contracts/build-inputs/v1/inventory.json`. A Python update pull
+request is therefore only an intake signal: it is expected to fail the existing
+lock-shape, `BUILD_INPUT_INVENTORY` or hosted acquisition checks until a maintainer
+verifies exact wheel identity and dependency closure, updates every affected
+profile in the same reviewed change, and records the new evidence. Never weaken
+hashes or add an alternate artifact merely to make an automated proposal green.
+
+`tools/refresh_lock_pin.py` does the mechanical part of that qualification for
+one package at a time, on a maintainer branch:
+
+```sh
+python tools/refresh_lock_pin.py playwright 1.66.0
+```
+
+It reads PyPI's JSON metadata for that exact version, refuses a yanked release,
+and for every `constraints/*-linux-cp3*.txt` lock that names the package selects
+the one Linux glibc x86_64 wheel for that profile's CPython, preferring the tags of
+the wheel the lock already names. When several wheels fit it refuses and asks for
+`--wheel FILENAME`. It then rewrites the pin with that single hash and its
+filename/source-page comment, moves exact `name==old` entries in
+`constraints/ci.txt` and `pyproject.toml`, regenerates the build-input inventory,
+and lists tracked lines that still name the old version (docs, parity tests). On
+the Ruff 0.17.7 and Playwright 1.66.0 updates it reproduced the hashes and
+inventory that #1499 and #1502 committed by hand. `--pypi-json` accepts a saved
+metadata file for offline use. The helper installs nothing, uses no index or
+credential setting, and makes no safety judgement: upstream review, closure
+changes, the remaining lines it lists, the parity tests and the hosted
+acquisition log stay with the maintainer, as above.
 
 For Actions, Dependabot may propose changing a checked-in action reference. The
 existing repository-hygiene test still requires every resulting `uses` value to

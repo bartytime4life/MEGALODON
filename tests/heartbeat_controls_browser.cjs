@@ -166,6 +166,7 @@ async function exercise() {
     assert.equal(wrap.querySelector('button').attributes['data-setup-action'], 'download');
     assert.equal(wrap.querySelector('button').textContent, 'Download Qwen model');
     h.tools[2].selected_model = {model: 'local-test-model'}; h.repaint();
+    assert.ok(!wrap.children.some(node => node.textContent.includes('local-test-model')));
     const oldLink = wrap.querySelector('a'); oldLink.focus();
     h.meaningfulChange(); h.repaint();
     const link = wrap.querySelector('a');

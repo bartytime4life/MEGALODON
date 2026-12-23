@@ -1,0 +1,460 @@
+"""The desktop window: its local server, buttons, map file and app list. Synthetic readings only."""
+from http.client import HTTPConnection
+import json
+from pathlib import Path
+import struct
+import sys
+import tempfile
+from threading import Thread
+import time
+import unittest
+from unittest import mock
+
+if "--installed" in sys.argv:
+    sys.argv.remove("--installed")
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+NATIVE = "--native" in sys.argv
+if NATIVE:
+    sys.argv.remove("--native")
+SHOTS = next((arg.partition("=")[2] for arg in sys.argv if arg.startswith("--shots=")), "")
+sys.argv[:] = [arg for arg in sys.argv if not arg.startswith("--shots=")]
+from megalodon_windows import apps, server, service, window
+from megalodon_windows.engine import Live
+from megalodon_windows.maps import Database, MapLocations
+from megalodon_windows.native import Adapter, Endpoint, Snapshot
+
+PAGE = Path(server.__file__).with_name("web")
+
+
+class Source:
+    """Three readings: traffic grows, then a new app starts listening."""
+    def __init__(self):
+        self.calls = 0
+
+    def sample(self):
+        self.calls += 1
+        rows = [Endpoint("TCPv4", "192.0.2.10", 50000, "198.51.100.5", 443, "Established", 50),
+                Endpoint("TCPv4", "127.0.0.1", 50001, "127.0.0.1", 9000, "Established", 50),
+                Endpoint("TCPv4", "192.0.2.10", 50002, "198.51.100.6", 443, "Time wait", 0),
+                Endpoint("UDPv4", "0.0.0.0", 5353, "", 0, "Bound", 51)]
+        if self.calls > 2:
+            rows.append(Endpoint("TCPv4", "0.0.0.0", 8080, "", 0, "Listening", 50))
+        return Snapshot(rows, {50: "<b>sample.exe", 51: "names.exe"},
+                        [Adapter(1, "Ethernet", self.calls * 1000, self.calls * 100, True),
+                         Adapter(2, "Wi-Fi", 0, 0, True)], ())
+
+
+class Quiet:
+    """Stands in for Suricata and Defender. It never starts a program."""
+    def __init__(self):
+        self.process, self.status, self.rows, self.boot_rows = None, "Inspection off", [], []
+        self.alert_details, self.boot, self.update, self.defender = {}, None, None, None
+        self.events = mock.Mock(packets=None, alerts=0, drops=None, rows=[])
+
+    def poll(self, *_):
+        pass
+
+    def read_boot(self):
+        pass
+
+    def start(self, _):
+        self.process, self.status = object(), "Starting"
+
+    def stop(self, reason="Inspection off"):
+        self.process, self.status = None, reason
+
+    close = stop
+
+
+def desktop(folder, live=True):
+    quiet_apps = mock.Mock(rows=[], checked=None)
+    quiet_apps.open.return_value = "Opening."
+    updates = mock.Mock(process=None, message="", succeeded=False, running="a" * 40, result="")
+    return service.Desktop(Path(folder), live=live, factory=lambda: Live(Source()), sensor=Quiet,
+                           defender=Quiet, apps=quiet_apps, updates=updates)
+
+
+class ServerTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(mock.patch.object(service, "INTERVAL", 0.05))
+        self.enterContext(mock.patch.object(service, "firewall_profiles", return_value={"Public": True}))
+        self.desktop = desktop(self.folder)
+        self.server = server.Server(self.desktop, Path(self.folder) / "none.ico", "this build")
+        self.desktop.start()
+        Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.addCleanup(self.desktop.stop)
+
+    def ask(self, method, path, body=None, *, cookie=True, **headers):
+        connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        self.addCleanup(connection.close)
+        if cookie:
+            headers.setdefault("Cookie", f"{self.server.cookie}={self.server.key}")
+        headers = {name.replace("_", "-"): value for name, value in headers.items()}
+        connection.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
+        reply = connection.getresponse()
+        return reply.status, reply.read(), reply.headers
+
+    def press(self, name, value=None):
+        status, body, _ = self.ask("POST", "/act", {"do": name, "with": value}, X_Megalodon_Action="1")
+        return status, json.loads(body)
+
+    def reading(self, wanted=lambda state: True):
+        deadline, seen = time.monotonic() + 10, -1
+        while time.monotonic() < deadline:
+            seen, text = self.desktop.wait(seen, 1)
+            state = json.loads(text)
+            if "mode" in state and wanted(state):
+                return state
+        self.fail("The expected reading did not arrive")
+
+    def test_only_this_window_gets_in(self):
+        for path in ("/", "/app.js", "/stream", "/lookup?q=443", "/alive", "/open?key=wrong"):
+            self.assertEqual(self.ask("GET", path, cookie=False)[0], 403, path)
+        self.assertEqual(self.ask("GET", "/", Host="attacker.example")[0], 403)
+        self.assertEqual(self.ask("GET", "/open?key=" + self.server.key, cookie=False, Host="attacker.example")[0], 403)
+        status, _, headers = self.ask("GET", "/open?key=" + self.server.key, cookie=False)
+        self.assertEqual((status, headers["Location"]), (303, "/"))
+        self.assertIn("HttpOnly; SameSite=Strict", headers["Set-Cookie"])
+        self.assertEqual(self.server.server_address[0], "127.0.0.1")
+        for path in ("/../service.py", "/web/app.js", "/session.json"):
+            self.assertEqual(self.ask("GET", path)[0], 404)
+
+    def test_buttons_need_the_page(self):
+        body = {"do": "pause"}
+        self.assertEqual(self.ask("POST", "/act", body)[0], 403)
+        self.assertEqual(self.ask("POST", "/act", body, cookie=False, X_Megalodon_Action="1")[0], 403)
+        self.assertEqual(self.ask("POST", "/act", body, X_Megalodon_Action="1", Origin="https://attacker.example")[0], 403)
+        self.assertEqual(self.ask("POST", "/act", {"do": "x" * 2000}, X_Megalodon_Action="1")[0], 403)
+        for wrong in ([], {}, {"do": 1}, {"do": "adapter", "with": 5}, {"do": "adapter", "with": "x" * 65}):
+            self.assertEqual(self.ask("POST", "/act", wrong, X_Megalodon_Action="1")[0], 400, wrong)
+        for name, value in (("missing", None), ("adapter", "99"), ("adapter", None), ("save", "yes")):
+            self.reading(lambda s: "rows" in s)
+            self.assertEqual(self.press(name, value)[0], 409, name)
+
+    def test_page_has_no_inline_code_and_every_part(self):
+        status, body, headers = self.ask("GET", "/")
+        self.assertEqual(status, 200)
+        text = body.decode()
+        self.assertIn('id="horizon"', text)
+        self.assertNotIn("<!--HORIZON-->", text)
+        self.assertNotIn("unsafe", headers["Content-Security-Policy"])
+        script = self.ask("GET", "/app.js")[1].decode()
+        own = (PAGE / "app.js").read_text(encoding="utf-8")
+        for unsafe in ("innerHTML", "insertAdjacentHTML", "eval(", "document.write"):
+            self.assertNotIn(unsafe, own)
+        self.assertIn("function createHorizon(", script)
+        self.assertGreater(len(self.ask("GET", "/earth.jpg")[1]), 10000)
+        self.assertIn(b".w-shell", self.ask("GET", "/app.css")[1])
+
+    def test_readings_and_buttons(self):
+        state = self.reading(lambda s: s.get("review") and len(s["rates"]) > 3)
+        self.assertEqual(state["counts"], dict(established=2, listening=1, udp=1))
+        self.assertEqual({k: len(v) for k, v in state["rows"].items()}, dict(connections=3, listeners=1, udp=1))
+        first = state["rows"]["connections"][0]
+        self.assertEqual((first["app"], first["pid"], first["host"], first["peer_port"]),
+                         ("<b>sample.exe", 50, "198.51.100.5", 443))
+        self.assertGreater(state["rates"][-1][0], state["rates"][-1][1])
+        self.assertIn("New TCP listener", {r[2] for r in state["review"]})
+        self.assertEqual(self.press("adapter", "2")[0], 200)
+        self.assertEqual(self.reading()["chosen"], "2")
+        self.assertEqual(self.press("inspect")[0], 200)
+        self.assertTrue(self.reading()["inspect"]["active"])
+        self.assertEqual(self.press("adapter", "1")[0], 409)
+        self.press("pause")
+        paused = self.reading(lambda s: s["paused"])
+        self.assertFalse(paused["inspect"]["active"])
+        time.sleep(0.2)
+        self.assertEqual(self.reading()["at"], paused["at"])
+        self.press("resume")
+        self.assertFalse(self.reading()["paused"])
+        self.press("update")
+        self.desktop.updates.start.assert_called_once()
+        with mock.patch.object(service.os, "startfile", create=True) as opened:
+            self.assertEqual(self.press("reopen")[0], 409)
+            opened.assert_not_called()
+            self.desktop.updates.result = "App updated. Reopen from Start"
+            self.assertTrue(self.reading(lambda s: s["update"]["reopen"]))
+            self.assertEqual(self.press("reopen")[0], 200)
+            opened.assert_called_once_with(service.START_LINK)
+
+    def test_demo_and_live_stay_apart(self):
+        self.reading(lambda s: "rows" in s)
+        self.press("demo")
+        state = self.reading(lambda s: s["mode"] == "demo")
+        self.assertEqual((len(state["demo"]["events"]), len(state["demo"]["findings"])), (149, 6))
+        for name in ("rows", "protection", "review", "history", "adapters"):
+            self.assertNotIn(name, state)
+        for name in ("pause", "inspect", "save"):
+            self.assertEqual(self.press(name, True if name == "save" else None)[0], 409)
+        self.press("live")
+        self.assertNotIn("demo", self.reading(lambda s: s["mode"] == "live"))
+
+    def test_saved_counts_are_optional_and_counts_only(self):
+        self.reading(lambda s: "rows" in s)
+        self.assertFalse((Path(self.folder) / "counts.sqlite3").exists())
+        self.assertEqual(self.press("save", True)[0], 200)
+        state = self.reading(lambda s: s["saving"])
+        self.assertEqual(len(state["history"][0]), 4)
+        self.assertNotIn(b"sample.exe", (Path(self.folder) / "counts.sqlite3").read_bytes())
+        self.press("save", False)
+        self.assertEqual(self.reading()["history"], [])
+
+    def test_failed_reading_is_reported(self):
+        self.reading(lambda s: "rows" in s)
+        with mock.patch.object(self.desktop.model, "sample", side_effect=OSError):
+            state = self.reading(lambda s: s["error"])
+        self.assertTrue(state["paused"])
+        self.press("resume")
+        self.assertEqual(self.reading()["error"], "")
+
+    def test_stream_keeps_the_app_open_until_the_window_closes(self):
+        self.assertFalse(self.server.abandoned(0))    # Still waiting for a first window.
+        connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        connection.request("GET", "/stream", headers={"Cookie": f"{self.server.cookie}={self.server.key}"})
+        reply = connection.getresponse()
+        while not (line := reply.readline()).startswith(b"data: "):
+            self.assertTrue(line)
+        self.assertIn("mode", json.loads(line[6:]))
+        self.assertEqual(self.server.windows, 1)
+        self.assertFalse(self.server.abandoned(0))
+        reply.close()
+        connection.close()
+        deadline = time.monotonic() + 10
+        while not self.server.abandoned(0):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.02)
+
+    def test_second_start_reuses_this_copy(self):
+        saved = Path(self.folder) / "session.json"
+        self.assertIsNone(window.running(saved, "this build"))
+        saved.write_text(json.dumps(dict(port=self.server.server_port, key=self.server.key)), encoding="ascii")
+        self.assertEqual(window.running(saved, "this build")["port"], self.server.server_port)
+        self.assertFalse(self.server.quit)
+        self.assertIsNone(window.running(saved, "newer build"))
+        self.assertTrue(self.server.quit)
+        saved.write_text(json.dumps(dict(port=self.server.server_port, key="old")), encoding="ascii")
+        self.assertIsNone(window.running(saved, "this build"))
+
+    def test_second_start_asks_the_running_copy(self):
+        """The Start menu shortcuts must work when a Demo or paused window is already open."""
+        (Path(self.folder) / "session.json").write_text(
+            json.dumps(dict(port=self.server.server_port, key=self.server.key)), encoding="ascii")
+        build = str(Path(window.__file__).resolve().parent)
+        self.server.build = build
+        with mock.patch.object(window, "installed_folder", return_value=Path(self.folder)), \
+                mock.patch.object(window.ctypes, "windll", create=True) as windll, \
+                mock.patch.object(window, "open_window") as opened, \
+                mock.patch.object(service, "INTERVAL", 60):    # No scheduled reading comes to help.
+            windll.shell32.IsUserAnAdmin.return_value = 0
+            self.press("demo")
+            window.run(True)
+            self.assertTrue(self.desktop.live)
+            self.press("demo")
+            window.run(False)
+            self.assertFalse(self.desktop.live)
+            window.run(True, inspect=True)
+            self.assertIsNotNone(self.desktop.sensor.process)
+            model = self.desktop.model
+            self.press("pause")
+            window.run(True)
+            self.assertFalse(self.desktop.paused)
+            self.assertIs(self.desktop.model, model)
+            self.assertEqual(opened.call_count, 4)
+
+    def test_lookup(self):
+        def answer(text):
+            return json.loads(self.ask("GET", "/lookup?q=" + text)[1])
+        self.assertEqual({a["matches"][0]["service_name"] for a in answer("443")["answers"]}, {"https"})
+        self.assertEqual(len(answer("udp%2053")["answers"]), 1)
+        self.assertEqual(answer("8.8.8.8")["scope"], "Public")
+        for text in ("", "99999", "example.com", "tcp", "%E2%91%A0"):
+            self.assertIn("error", answer(text))
+
+
+class SharedLookTests(unittest.TestCase):
+    def test_every_wording_change_still_fits_the_shared_globe(self):
+        for old, _ in server.WORDS:
+            self.assertEqual(server.HORIZON_FACTORY.count(old), 1, old)
+
+    def test_page_and_script_agree(self):
+        import re
+        page = server.page().decode()
+        script = (PAGE / "app.js").read_text(encoding="utf-8")
+        ids = re.findall(r'\bid="([^"]+)"', page)
+        self.assertEqual(len(ids), len(set(ids)))
+        for name in re.findall(r"\bel\('([a-z-]+)'\)", script):
+            self.assertIn(name, ids)
+        for name in re.findall(r"data-h[zv]=([a-z]+)\]", script):
+            self.assertRegex(page, f'data-h[zv]="{name}"')
+
+
+class AppTests(unittest.TestCase):
+    def test_only_listed_apps(self):
+        with mock.patch.object(apps.subprocess, "Popen") as start, \
+                mock.patch.object(apps.webbrowser, "open") as site, \
+                mock.patch.object(apps, "location", return_value=None):
+            companion = apps.Apps()
+            for action in (companion.open, companion.install, companion.site):
+                for key in ("cmd.exe", "https://attacker.example", "../git"):
+                    self.assertRaises(ValueError, action, key)
+            self.assertRaises(ValueError, companion.open, "wireshark")
+            self.assertRaises(ValueError, companion.install, "npcap")
+            start.assert_not_called()
+            site.assert_not_called()
+            with mock.patch.object(apps.os.path, "lexists", return_value=True):
+                companion.install("wireshark")
+            self.assertIn(apps.APPS["wireshark"]["winget"], start.call_args.args[0])
+            companion.site("npcap")
+            site.assert_called_once_with("https://npcap.com/")
+
+    def test_links_are_secure_and_core_apps_come_from_setup(self):
+        for key, app in apps.APPS.items():
+            self.assertTrue(app["site"].startswith("https://"))
+            self.assertEqual("winget" in app, app["role"] != "core" and key != "nmap")
+
+
+def tiny_map():
+    """A two-node MaxMind-format file: 0.0.0.0/2 is a made-up place and the rest is empty."""
+    def text(value):
+        raw = value.encode()
+        return bytes([0x40 | len(raw)]) + raw
+
+    def table(items):
+        return bytes([0xE0 | len(items)]) + b"".join(text(k) + v for k, v in items)
+    double = lambda v: b"\x68" + struct.pack(">d", v)
+    record = table([("city", table([("names", table([("en", text("Sampleton"))]))])),
+                    ("country", table([("iso_code", text("US"))])),
+                    ("location", table([("latitude", double(10.5)), ("longitude", double(-20.25))]))])
+    nodes = 2
+    tree = b"".join(n.to_bytes(3, "big") for n in (1, nodes, nodes + 16, nodes))
+    metadata = table([("node_count", b"\xc1\x02"), ("record_size", b"\xa1\x18"), ("ip_version", b"\xa1\x04"),
+                      ("database_type", text("DBIP-City-Lite")), ("binary_format_major_version", b"\xa1\x02"),
+                      ("binary_format_minor_version", b"\xa1\x00"), ("build_epoch", b"\x04\x02" + struct.pack(">I", 1796083200))])
+    return tree + bytes(16) + record + b"\xab\xcd\xefMaxMind.com" + metadata
+
+
+class MapTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def test_reader(self):
+        path = self.folder / "tiny.mmdb"
+        path.write_bytes(tiny_map())
+        database = Database(path)
+        self.addCleanup(database.close)
+        self.assertEqual(database.get("8.8.8.8")["city"]["names"]["en"], "Sampleton")
+        self.assertIsNone(database.get("200.1.1.1"))
+
+    def test_damaged_files_are_refused_not_followed(self):
+        good = tiny_map()
+        path = self.folder / "bad.mmdb"
+        for bad in (b"", good[:20], good[:-30], good.replace(b"MaxMind.com", b"MaxMind.org"),
+                    b"\xff" * 12 + good[12:]):
+            path.write_bytes(bad)
+            try:
+                database = Database(path)
+            except (ValueError, OSError):
+                continue
+            try:
+                self.assertRaises(ValueError, database.get, "8.8.8.8")
+            finally:
+                database.close()
+
+    def test_off_until_asked(self):
+        with mock.patch("megalodon_windows.maps.fetch", side_effect=AssertionError("contacted a service")):
+            maps = MapLocations(self.folder / "map")
+            self.addCleanup(maps.close)
+            maps.resume()
+            self.assertEqual(maps.snapshot()["status"], "off")
+            self.assertIsNone(maps.detail("8.8.8.8"))
+            self.assertFalse((self.folder / "map").exists())
+
+
+@unittest.skipUnless(NATIVE and sys.platform == "win32", "native Windows run was not requested")
+class NativeTests(unittest.TestCase):
+    """Reads this PC and opens Edge. It starts no capture and changes no settings."""
+
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
+
+    def test_real_readings(self):
+        subject = service.Desktop(self.folder, live=True, defender=Quiet)
+        subject.start()
+        self.addCleanup(subject.stop)
+        deadline, state, seen = time.monotonic() + 60, {}, -1
+        while time.monotonic() < deadline and len(state.get("rates", ())) < 4:
+            seen, text = subject.wait(seen, 3)
+            state = json.loads(text)
+        # Report sizes only. Addresses and names stay on the machine.
+        self.assertEqual(state["error"], "")
+        self.assertGreater(state["counts"]["listening"], 0)
+        self.assertGreater(state["counts"]["udp"], 0)
+        self.assertTrue(state["adapters"])
+        self.assertIsNotNone(state["rates"][-1][0])
+        self.assertGreater(state["usage"]["memory_total"], 2 ** 30)
+        self.assertIsNotNone(state["usage"]["cpu"])
+        self.assertEqual(set(state["firewall"]), {"Domain", "Private", "Public"})
+        self.assertTrue(any(app["found"] for app in state["apps"] if app["id"] == "git"))
+        print("Native reading:", state["counts"], "adapters", len(state["adapters"]), "firewall", state["firewall"],
+              "apps", [app["id"] for app in state["apps"] if app["found"]])
+
+    def test_edge_window_opens_and_closing_it_ends_the_app(self):
+        self.assertIsNotNone(window.browser())
+        saved = self.folder / "session.json"
+        with mock.patch.object(window, "installed_folder", return_value=self.folder), \
+                mock.patch.object(window.ctypes.windll.shell32, "IsUserAnAdmin", return_value=0), \
+                mock.patch.object(window, "PATIENCE", 90), \
+                mock.patch.object(window.subprocess, "Popen", wraps=window.subprocess.Popen) as started, \
+                mock.patch.object(server.Server, "window_opened", autospec=True,
+                                  side_effect=server.Server.window_opened) as opened:
+            failures = []
+
+            def run():
+                try:
+                    window.run(False)
+                except Exception as exc:
+                    failures.append(exc)
+            running = Thread(target=run, daemon=True)
+            running.start()
+            deadline = time.monotonic() + 100
+            while not opened.called and running.is_alive() and time.monotonic() < deadline:
+                time.sleep(0.2)
+            self.assertEqual(failures, [])
+            self.assertTrue(opened.called)
+            self.assertIn("--app=http://127.0.0.1:", " ".join(started.call_args.args[0]))
+            # Closing: end only the Edge copy that uses this test's own profile folder.
+            window.subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                                   "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | "
+                                   f"Where-Object CommandLine -Like '*{self.folder.name}*' | "
+                                   "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"],
+                                  timeout=60, check=False)
+            running.join(30)
+            self.assertFalse(running.is_alive())
+            self.assertFalse(saved.exists())
+
+    @unittest.skipUnless(SHOTS, "no picture folder was given")
+    def test_pictures_of_demo(self):
+        """Synthetic data only, drawn by the Edge on this machine."""
+        subject = service.Desktop(self.folder, live=False, defender=Quiet)
+        web = server.Server(subject, self.folder / "none.ico")
+        subject.start()
+        self.addCleanup(subject.stop)
+        Thread(target=web.serve_forever, daemon=True).start()
+        self.addCleanup(web.server_close)
+        self.addCleanup(web.shutdown)
+        Path(SHOTS).mkdir(parents=True, exist_ok=True)
+        for room in ("hud", "findings", "setup", "help"):
+            target = Path(SHOTS).resolve() / f"windows-demo-{room}.png"
+            window.subprocess.run([str(window.browser()), "--headless=new", "--no-first-run", "--disable-gpu",
+                                   f"--user-data-dir={self.folder / 'pictures'}", "--window-size=1480,980",
+                                   "--timeout=9000", f"--screenshot={target}", f"{web.address}#{room}"],
+                                  timeout=90, check=True)
+            self.assertGreater(target.stat().st_size, 40000)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

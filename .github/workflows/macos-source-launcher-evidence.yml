@@ -6,6 +6,10 @@ on:
       - '.github/workflows/macos-source-launcher-evidence.yml'
       - 'Start-MEGALODON-Evaluation.command'
       - 'Open-MEGALODON-Evaluation.command'
+      - 'Setup-MEGALODON-Mac.command'
+      - 'packaging/macos/LocalLauncher.swift'
+      - 'tools/macos_build_launcher.py'
+      - 'tools/macos_update*.py'
       - 'tools/macos_evaluation_open.py'
       - 'tools/macos_evaluation_smoke.py'
       - 'tools/source_evaluation_setup.py'
@@ -13,6 +17,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: macos-source-launcher-evidence-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   mac-source-launcher:
@@ -138,6 +146,12 @@ jobs:
           python -m venv .venv
           .venv/bin/python -I -m pip install -c constraints/ci.txt --no-deps .
           .venv/bin/python -I -m pip check
+      - name: Build, sign and self-test the checkout-bound Finder app
+        if: matrix.python == '3.14'
+        run: |
+          set -euo pipefail
+          .venv/bin/python -IB tools/macos_build_launcher.py
+          /usr/bin/codesign --verify --strict MEGALODON.app
       - name: Check native reader on its own disposable synthetic database
         run: |
           set -euo pipefail

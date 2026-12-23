@@ -44,7 +44,13 @@ function heartbeatAge(iso) {
 function heartbeatText(tool) {
   if (heartbeatStale()) return heartbeatState.report ? 'Previous observation is stale · retrying while this tab is visible' : 'Heartbeat unavailable · retrying while this tab is visible';
   if (!tool) return heartbeatState.failed ? 'Heartbeat unavailable' : 'Checking…';
-  if(tool.selected_model){const selected=tool.selected_model;return (selected.connection_state==='reachable'?'Ollama is reachable. ':'')+selected.message+(selected.updated_at?' · installed list checked '+new Date(selected.updated_at).toLocaleTimeString():'');}
+  if(tool.selected_model){
+    const selected=tool.selected_model;
+    const connection={reachable:'Local runtime reached. ',unavailable:'Local runtime unavailable. ',error:'Connection check failed. '}[selected.connection_state]||'';
+    const state=selected.drift?'Check the saved version in Setup.':selected.binding_status==='UNBOUND'?'Analysis paused.':'Review model status in Setup.';
+    return connection+state+
+      (selected.updated_at?' · installed list checked '+new Date(selected.updated_at).toLocaleTimeString():'');
+  }
   const modelOnly = tool.light === 'amber' && tool.service !== 'stopped' && tool.model === 'missing';
   const parts = [modelOnly ? 'Ollama observed · example model not found'
     : tool.light === 'amber' && tool.service === 'stopped' ? 'Installed · expected process not observed'
@@ -167,7 +173,7 @@ function paintToolManagement() {
   const input = byId('tool-management-token'), status = byId('tool-management-status');
   if (input) { input.disabled = !heartbeatState.managementEnabled; if (!heartbeatState.managementEnabled) input.value = ''; }
   if (status) status.textContent = heartbeatState.catalogFailed ? 'Install status unavailable. Check again to reconnect.'
-    : heartbeatState.managementEnabled && toolManagementToken() ? 'Local installation is ready. Each install or service start asks for your confirmation. System passwords stay in the operating-system prompt.'
+    : heartbeatState.managementEnabled && toolManagementToken() ? 'Local installation is ready. Click Install for an Ubuntu package, then approve the system prompt if asked. System passwords stay in the operating-system prompt.'
     : heartbeatState.managementEnabled ? 'Connecting to the local installation session. Check tool presence to retry; terminal options remain available.'
     : 'Installation is disabled in this launch. Use the restart command below, or run the reviewed terminal recipe.';
 }
@@ -241,7 +247,7 @@ function renderInstallControl(wrap, entry, tool, job, previousRemoval) {
   const mine = job && job.tool === toolId;
   const model = entry.method === 'ollama';
   if(model && tool?.selected_model){
-    const selected=textNode('p','Selected model: '+tool.selected_model.model+'. Choose or verify installed models in Setup.','hb-detail');wrap.append(selected);
+    const selected=textNode('p','Choose or verify installed models in Setup.','hb-detail');wrap.append(selected);
     const link=textNode('a','Choose local AI model →','hb-detail');link.href='#support-model-title';wrap.append(rememberInstallControl(wrap, link, 'choose-model'));
     return;
   }
@@ -272,6 +278,9 @@ function renderInstallControl(wrap, entry, tool, job, previousRemoval) {
     button.title = reason || entry.summary;
     button.addEventListener('click', () => startInstall(toolId, name, entry));
     wrap.append(rememberInstallControl(wrap, button, 'install', entry.terminal));
+    if (entry.method === 'apt' && entry.summary) {
+      wrap.append(textNode('p', entry.summary + ' Enter your password only in the system dialog.', 'hb-detail'));
+    }
     // A disabled button has no focus/hover a keyboard or touch user can read
     // its title from; the reason must also be visible sibling text.
     if (reason) wrap.append(textNode('p', reason, 'hb-detail'));
@@ -441,7 +450,9 @@ async function startInstall(toolId, name, entry, action = 'install') {
   const starting = action === 'start';
   const question = starting ? `Start the ${name} service?\n\nIt keeps running until you stop it or restart the computer, and may start automatically at boot if its package enabled that.`
     : `Install ${name}?\n\n${entry.summary}`;
-  if (!window.confirm(`${question}\n\nYour computer may ask for your password. MEGALODON never sees it.`)) return;
+  // The labeled button and visible package notice precede OS authorization.
+  const systemInstall = action === 'install' && entry.method === 'apt' && entry.one_click && entry.summary;
+  if (!systemInstall && !window.confirm(`${question}\n\nYour computer may ask for your password. MEGALODON never sees it.`)) return;
   heartbeatState.submitting=true;repaintHeartbeat();
   try {
     const submit=()=>heartbeatFetch('/api/install', {method:'POST',body:JSON.stringify({tool:toolId,action}),headers:{'Content-Type':'application/json','X-Megalodon-Install':'1','X-Megalodon-Install-Token':token}});

@@ -19,7 +19,7 @@ def findings_fixture():
     stamp=lambda d:d.isoformat().replace('+00:00','Z')
     a=dict(id='detector:'+'a'*32+':7',kind='detector',source='Fixed detector',source_role='Recorded fixed rule',title='Port scan threshold',severity='medium',severity_basis='Recorded fixed severity',observed_at=stamp(at-timedelta(minutes=5)),subject='1.1.1.1',summary='<script> is evidence, not markup',review_state='unreviewed',evidence_refs=['a'*32+':23'])
     b={**a,'id':'pattern:'+'b'*32,'kind':'pattern','title':'Unusual volume candidate','severity':'unknown','severity_basis':'No recorded rule severity','subject':'192.168.1.40'}
-    detail=dict(finding=a,context_sha256='c'*64,facts=dict(distinct_ports=30,window_seconds=10,missing=None),evidence_refs=a['evidence_refs'],gaps=['One event is not complete window coverage.'],analysis=dict(state='not_requested',explanation=None,alternative=None,missing=None,citations=[],references=[],model=None,model_digest=None,context_sha256='c'*64,message='Ask about the exact selected facts.'),impact=dict(effect='Drop one IP on this PC.',duration_seconds=300,preview_seconds=60,caution=['Shared services may disconnect.'],unknowns=['Complete dependencies are unknown.'],targets=[dict(ip='1.1.1.1',eligible=True,reason='Current public peer passes guards.',observed_ports=[dict(protocol='TCP',port=443,hint='HTTPS')],observed_services=[],observed_peers=[])]))
+    detail=dict(finding=a,context_sha256='c'*64,facts=dict(rule='PORT_SCAN',distinct_ports=30,window_seconds=10,missing=None),evidence_refs=a['evidence_refs'],gaps=['One event is not complete window coverage.'],analysis=dict(state='not_requested',explanation=None,alternative=None,missing=None,citations=[],references=[],model=None,model_digest=None,context_sha256='c'*64,message='Ask about the exact selected facts.'),impact=dict(effect='Drop one IP on this PC.',duration_seconds=300,preview_seconds=60,caution=['Shared services may disconnect.'],unknowns=['Complete dependencies are unknown.'],targets=[dict(ip='1.1.1.1',eligible=True,reason='Current public peer passes guards.',observed_ports=[dict(protocol='TCP',port=443,hint='HTTPS')],observed_services=[],observed_peers=[])]))
     defense=dict(schema='megalodon-defense-v1',token='d'*32,audit_ready=True,job=dict(state='idle',message='Ready.',request_id=None,action=None,result=None),plans=[],recent=[],active=[],scope=dict(nmap_target='127.0.0.1/32',scan_folders=['Downloads']))
     return dict(schema='megalodon-findings-v1',generated_at=stamp(at),state='available',token='f'*32,model=dict(name='Synthetic selected model',digest='b'*64,settings_sha256='b'*64,review_block=None,release_hold=False),scope=dict(start=stamp(at-timedelta(days=1)),end=stamp(at),source='all',severity='all'),items=[a,b],page=dict(limit=25,returned=2,next_cursor='next-page',candidate_count=3,truncated=True),gaps=[],selected=detail,selection_message=None,job=dict(id=None,state='idle',finding_id=None,message='Select evidence.'),defense=defense)
 
@@ -38,6 +38,10 @@ def conversation_fixture(anchor):
 def run_harness(name,**values):
     node=shutil.which('node')
     if not node:pytest.skip('Node unavailable')
+    if name == 'findings_browser.cjs':
+        catalog = ROOM_JS[ROOM_JS.index('const roomCatalog ='):ROOM_JS.index('const roomRules =')]
+        if catalog not in values['code']:
+            values['code'] = catalog + values['code']
     result=subprocess.run([node,str(Path(__file__).with_name(name))],input=json.dumps(values),capture_output=True,text=True,timeout=15)
     assert result.returncode==0,result.stderr
     return result.stdout
@@ -47,8 +51,10 @@ def test_findings_scope_queue_ai_feedback_and_bound_containment_interactions():
     run_harness('findings_browser.cjs',code=FINDINGS_JS,html=FINDINGS_HTML,fixture=findings_fixture())
 
 
-@pytest.mark.parametrize("initial_handoff,investigation", [(False, False), (True, False), (False, True)])
-def test_linked_packet_inspection_uses_exact_reference_and_revokes_stale_detail(initial_handoff, investigation):
+@pytest.mark.parametrize("initial_handoff,investigation,case_file", [
+    (False, False, False), (True, False, False), (False, True, False), (False, False, True),
+])
+def test_linked_packet_inspection_uses_exact_reference_and_revokes_stale_detail(initial_handoff, investigation, case_file):
     fixture = findings_fixture()
     fixture['selected']['linked_packet'] = dict(
         id='23', observed_at=fixture['items'][0]['observed_at'],
@@ -66,7 +72,7 @@ def test_linked_packet_inspection_uses_exact_reference_and_revokes_stale_detail(
     exact_keys = DASHBOARD_JS[DASHBOARD_JS.index('function referenceExactKeys('):
                               DASHBOARD_JS.index('function validatedReferenceSources(')]
     run_harness('findings_browser.cjs', code=exact_keys+validator+endpoint+fields+time_key+FINDINGS_JS,
-                html=FINDINGS_HTML, fixture=fixture, linked=True, initialHandoff=initial_handoff, investigation=investigation)
+                html=FINDINGS_HTML, fixture=fixture, linked=True, initialHandoff=initial_handoff, investigation=investigation, caseFile=case_file)
 
 
 def test_unbound_selected_review_shows_explicit_hold_and_keeps_recorded_facts():
@@ -171,3 +177,15 @@ def test_operations_apply_uses_same_caution_without_changing_defense_payload():
 
 def test_cadence_explains_actual_tolerance_and_missing_evidence_without_actions():
     run_harness('findings_browser.cjs',code=FINDINGS_JS,html=FINDINGS_HTML,fixture=findings_fixture(),cadence=True)
+
+
+def test_rule_trust_line_follows_the_returned_posterior():
+    fixture = findings_fixture()
+    fixture['selected']['rule_trust'] = dict(reviewed=1, expected=0, investigate=0, incorrect=1,
+                                             incorrect_share=0.6667, credible_interval=[0.2236, 0.9747])
+    run_harness('findings_browser.cjs', code=FINDINGS_JS, html=FINDINGS_HTML, fixture=fixture, ruleTrust=True)
+
+
+def test_findings_suspends_polling_and_resumes_once_after_visibility_changes():
+    run_harness('findings_browser.cjs', code=FINDINGS_JS, html=FINDINGS_HTML,
+                fixture=findings_fixture(), pollVisibility=True)
