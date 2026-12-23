@@ -22,7 +22,14 @@ label{display:grid;grid-template-columns:1fr 12em;gap:12px;align-items:center;bo
 label small{display:block;color:#b0cdda}output{display:block;font-weight:bold;color:#ffda9a;padding:12px 0}
 footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap}footer p{flex:1 1 22em}
 @media(max-width:640px){label{grid-template-columns:1fr}select{width:100%}.stats{font-size:14px}main{margin:14px auto}}
-@media print{*{color:#111!important;background:white!important}main{width:100%;margin:0}button,.band{display:none}section,header{padding:10px;margin:6px 0}label,details{break-inside:avoid}select{border:0}body{font-size:11pt}}
+@media print{
+ *{color:#111!important;background:white!important}
+ main{width:100%;margin:0}button,.band{display:none}
+ section,header{padding:10px;margin:6px 0}
+ #worksheet{break-before:page}
+ label,details{break-inside:avoid}
+ select{border:0}body{font-size:11pt}
+}
 </style>
 <main>
 <header><div class="tag">MEGALODON &nbsp; / &nbsp; OFFLINE PRACTICE</div>
@@ -31,13 +38,13 @@ footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap}footer p{flex:1 1
 <section><div class="tag">01 &nbsp; / &nbsp; WORKED EXAMPLE</div>
 <h2>One signature fills the recent window</h2>
 <div class="stats"><div><strong>564</strong>Total alerts</div><div><strong>20</strong>Retained</div><div><strong>0</strong>Rule additions</div></div>
-<div class="band" aria-hidden="true"></div><p>The green end represents the 3.55% retained. All 20 entries show SID 2001219, potential SSH scanning.</p>
+<div class="band" aria-hidden="true"></div><p>The 20 retained entries represent 3.55% of all alerts. Each shows SID 2001219, potential SSH scanning. The other 544 signatures are unknown.</p>
 <label for="claim">Which conclusion can you defend?
 <select id="claim"><option value="">Choose one</option><option value="all">564 SSH attempts</option><option value="window">20 matching rows</option><option value="safe">No intrusions</option></select></label>
 <output id="answer" for="claim" aria-live="polite"></output>
 <details><summary>Why could the rule counter stay at zero?</summary><p>The Windows policy looks for specific outbound destinations and checks a matching established connection. An SSH-related observation alone cannot justify that action. The record omits individual decision reasons.</p></details>
 </section>
-<section><div class="tag">02 &nbsp; / &nbsp; OPERATOR WORKSHEET</div><h2>Record what you observed</h2>
+<section id="worksheet"><div class="tag">02 &nbsp; / &nbsp; OPERATOR WORKSHEET</div><h2>Record what you observed</h2>
 <p>Choose a route. Changing routes clears the five visit answers to keep machines separate. Use Blocked for missing access, Review for ambiguous evidence and Fail for a contradicted expectation.</p>
 <label for="route">Which copy did you open?<select id="route"><option>Windows desktop</option><option>Linux desktop</option><option>Windows core</option><option>Mac core</option></select></label>
 <div id="rows"></div><output id="summary" aria-live="polite"></output>
