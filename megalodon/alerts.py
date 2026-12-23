@@ -62,6 +62,9 @@ NOTIFY_SEND = '/usr/bin/notify-send'
 RUN_USER = '/run/user'
 USER = re.compile(r'[a-z_][a-z0-9_-]{0,31}')
 RULE = re.compile(r'[A-Z][A-Z0-9_]{0,63}')
+# Not a finding: an assistant's request that waits for the owner (`megalodon guardian`).
+GUARDIAN_RULE = 'GUARDIAN_REQUEST'
+_WAITING = re.compile(r'[0-9]{1,3} requests? waiting for your answer, until [0-9]{2}:[0-9]{2} UTC')
 PROBE_MESSAGE = 'MEGALODON alert test. No finding occurred.'
 
 log = logging.getLogger('megalodon.alerts')
@@ -304,7 +307,19 @@ def record(detection, detail='standard', sensor='', suppressed=0):
     return value
 
 
+def _asks(value):
+    """What to say of an assistant's request, or None for a finding. A finding that another tool named like this is
+    one too: only the exact sentence counts."""
+    if value['rule_id'] != GUARDIAN_RULE or not _WAITING.fullmatch(value.get('summary', '')):
+        return None
+    return (f"{value['summary']}. Read what it would do before you answer: Findings in the HUD, or megalodon guardian "
+            'status in a terminal')
+
+
 def text(value):
+    asks = _asks(value)
+    if asks:
+        return f"MEGALODON on {value['sensor']}: an assistant is asking. {asks}."
     line = f"MEGALODON {value['severity']} {value['rule_id']} on {value['sensor']} at {value['detected_at']}"
     if 'src_ip' in value:
         line += f": {value['src_ip']} -> {value['dst_ip']}"
@@ -436,6 +451,9 @@ def desktop_notice(value, probe=False):
     rule = value['rule_id'] if isinstance(value['rule_id'], str) and RULE.fullmatch(value['rule_id']) else 'FINDING'
     sensor = value['sensor'] if isinstance(value['sensor'], str) and HOST.fullmatch(value['sensor']) else 'this computer'
     body = f'A new {severity} finding on {sensor}. Open MEGALODON (the HUD, or timeline list) to review it.'
+    asks = _asks(value)
+    if asks:
+        return 'MEGALODON: an assistant is asking', f'On {sensor}: {asks}.', 'critical'
     suppressed = value.get('suppressed_before')
     if type(suppressed) is int and suppressed > 0:
         body += f' {suppressed} earlier findings were not shown (rate limit or full queue).'

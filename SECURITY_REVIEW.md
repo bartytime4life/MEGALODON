@@ -263,7 +263,10 @@ showed, and cannot turn requests on. The terminal check and the screen's two
 clicks guard against accidents. They are not isolation from a program that
 already runs as the owner. An agent on another machine reaches it through
 `megalodon guardian intake`, which has only the four assistant calls, behind an
-[SSH login limited to that command](docs/guardian-connection.md). Agent
+[SSH login limited to that command](docs/guardian-connection.md). An
+optional job [tells the owner's alert destinations](docs/guardian.md#hear-about-a-request)
+that a request waits. That notice gives a count and a time only, never the
+target, and cannot carry an answer back. Agent
 isolation and independent review remain open; no agent is accepted by this
 interface.
 

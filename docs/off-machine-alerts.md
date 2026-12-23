@@ -159,6 +159,15 @@ settings you are testing; for root's, `sudo megalodon alerts test` while that us
   `megalodon run` and the HUD capture refuse to start rather than run without
   the alerts you expect.
 
+## Requests from an assistant
+
+A [guardian request](guardian.md#hear-about-a-request) that waits for your
+answer uses the same destinations, through its own scheduled job. It is not a
+finding, so `min_severity` does not apply. The notice gives the number of
+requests and the time they expire, never what they target. A destination that
+did not accept it is tried again every minute. Syslog over UDP cannot report a
+failure, so a lost message there is not repeated.
+
 ## Limits
 
 * Delivery is best effort and in memory. Queued alerts are lost if the process

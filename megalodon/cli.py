@@ -959,12 +959,15 @@ def build_parser() -> argparse.ArgumentParser:
             ("enable", "let an assistant ask; nothing is carried out without your approval (needs a terminal)"),
             ("disable", "stop at once, and withdraw every request not yet carried out"),
             ("status", "whether it is on, and the requests waiting for you"),
+            ("notify", "tell your alert destinations about requests they were not told of (a scheduled job)"),
             ("rehearse", "check the rules with a scripted stand-in in a throwaway folder; no model, no real files"),
             ("incidents", "for the assistant: open incidents as fixed fields"),
             ("request", "for the assistant: ask for one action, as one JSON object on standard input"),
             ("intake", "for an assistant on another machine: answer one of the four assistant calls, read as one "
                        "JSON object from standard input, and nothing else")):
-        guardian_sub.add_parser(name, help=text)
+        command = guardian_sub.add_parser(name, help=text)
+        if name == "notify":
+            command.add_argument("--config", type=Path, help="settings file with the alerts (default: the usual one)")
     command = guardian_sub.add_parser("case", help="for the assistant: one incident as fixed fields and numbered "
                                                    "targets")
     command.add_argument("id", help="the incident, as `guardian incidents` names it")
@@ -3767,6 +3770,15 @@ def _guardian(args: argparse.Namespace) -> int:
         if choice == "rehearse":
             from .guardian_rehearsal import rehearse
             result = rehearse()
+        elif choice == "notify":
+            from .guardian_notify import run
+            dispatcher = _alert_dispatcher(args)
+            if dispatcher is _ALERTS_UNAVAILABLE:
+                return 2
+            result = run(desk, dispatcher)
+            if result["failed"]:             # exit 2, so the job shows as failed; the next run tries again
+                print(json.dumps(result, indent=2, sort_keys=True))
+                return 2
         elif choice == "request":
             result = desk.request(sys.stdin.buffer.read(guardian.MAX_REQUEST_BYTES + 1))
         elif choice == "approve":
