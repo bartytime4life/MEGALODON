@@ -103,7 +103,7 @@ def test_recipes_are_closed_and_never_interpolate_requests(monkeypatch):
     if os.path.realpath("/bin") == "/usr/bin":
         merged = {"apt-get": "/usr/bin/apt-get", "pkexec": "/bin/pkexec"}.get
         assert install_command("tshark", which=merged, is_root=False)[0] == "/usr/bin/pkexec"
-    for guided in ("core", "zeek", "osquery"):
+    for guided in ("core", "osquery"):
         assert install_command(guided, which=which) is None
     assert install_command("qwen", which={}.get) is None
     with pytest.raises(KeyError):

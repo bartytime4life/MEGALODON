@@ -973,10 +973,15 @@ class SupportConfiguration:
                 binary = zeek_binary(self.home)
                 if binary is None:
                     raise ValueError('Zeek was not found in the selected directory, PATH or known install locations.')
-                self._execute([binary,'--version'])
+                output = self._execute([binary, '--version'])
+                name = output.strip().rsplit(b' version ', 1)
+                match = re.fullmatch(rb'([0-9]+[.][0-9]+[.][0-9]+[a-zA-Z0-9.+_-]{0,48})', name[-1])
+                if len(name) != 2 or name[0] not in (b'zeek', os.fsencode(binary)) or not match:
+                    raise ValueError('Unexpected Zeek version output. Check the executable directory in Setup.')
+                version = match.group(1).decode('ascii')
                 self._paths()
                 _owned_directory(self.root / 'zeek', private=True)
-                message = 'Zeek CLI checked. Background monitoring automatically samples bounded traffic and presents separate flow summaries in Apps.'
+                message = f'Zeek {version} verified. Sampler folder ready. Enable or retry background monitoring to collect samples, then check Sensors.'
             elif action == 'suricata_check':
                 self._paths()
                 logs = self.root / 'suricata-check'

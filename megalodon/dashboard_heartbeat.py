@@ -261,6 +261,11 @@ function renderInstallControl(wrap, entry, tool, job, previousRemoval) {
     else if (command) wrap.append(textNode('p', `Observation mode. Run separately in a terminal: ${command}`, 'hb-detail'));
     if (command) { const authorize = textNode('a', 'Authorize installation and service starts →', 'hb-detail'); authorize.href = '#tool-management-controls'; wrap.append(rememberInstallControl(wrap, authorize, 'authorize')); }
   }
+  if (toolId === 'zeek' && entry.one_click) {
+    if (installing) wrap.append(textNode('p', 'Building Zeek · Keep the HUD running. You can use other views during compilation.', 'hb-detail'));
+    else if (tool?.installed === 'yes') wrap.append(textNode('p', 'Zeek found. Choose Configure Zeek sampler to verify it. No service is required.', 'hb-detail'));
+    else if (!mine || job.state !== 'failed') wrap.append(textNode('p', 'Signed source build · Allow 12 GiB of free space. Ubuntu may ask to install build packages.', 'hb-detail'));
+  }
   if (entry.one_click && (needsModel || (!model && (!tool || tool.installed !== 'yes')) || installing)) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'hb-install';
     const running = job && job.state === 'running';

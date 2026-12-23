@@ -1550,3 +1550,18 @@ def test_snapshot_carries_the_process_review_off_the_request_path(manager, monke
     settle(manager)
     value = manager.snapshot()['process_network']
     assert len(calls) == 1 and value['programs'][0]['executable'] == '/usr/bin/curl'
+
+
+@pytest.mark.parametrize('output,success', [(b'zeek version 8.0.12\n', True), (b'/example/bin/zeek version 8.0.12\n', True), (b'other', False)])
+def test_prepare_zeek_checks_identity_without_capture(manager, monkeypatch, output, success):
+    calls = []
+    monkeypatch.setattr(config, 'zeek_binary', lambda home: '/example/bin/zeek')
+    manager.run = lambda argv, *_: (calls.append(argv) or output, 0)
+    manager.start({'action': 'zeek_check'})
+    manager._thread.join(2)
+    job = manager.snapshot()['job']
+    assert calls == [['/example/bin/zeek', '--version']]
+    assert (job['state'] == 'finished') == success
+    assert (manager.root / 'zeek').exists() == success
+    if success:
+        assert '8.0.12' in job['message']
