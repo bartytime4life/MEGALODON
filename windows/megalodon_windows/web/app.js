@@ -539,6 +539,16 @@
 
   // ---- Reports ------------------------------------------------------------
   let report = null;
+  function syncReport() {
+    const mismatch = report && report.mode !== state.mode;
+    const source = report?.mode === 'live' ? 'Live' : 'Demo';
+    const status = !report ? '' : mismatch
+      ? 'The previous ' + source + ' report is hidden. Switch back to save it or make a new report to replace it.'
+      : source + ' report created ' + moment(new Date(report.made)) + '. Check Downloads after saving.';
+    if (el('w-report-status').textContent !== status) el('w-report-status').textContent = status;
+    el('w-report').hidden = Boolean(mismatch);
+    el('w-report-print').disabled = el('w-report-json').disabled = !report || mismatch;
+  }
   el('w-report-make').addEventListener('click', () => {
     const p = state.protection || {}, list = findings();
     report = {made:new Date().toISOString(), mode:state.mode, app_version:state.version, build:state.build || 'manual', watching_since:new Date(state.started * 1000).toISOString(), last_reading:state.at ? new Date(state.at * 1000).toISOString() : null,
@@ -554,7 +564,7 @@
       h('h3', {}, 'Findings'), r.findings.length ? table(['Time', 'Priority', 'What', 'Who', 'Source'], r.findings.slice(0, 200).map(f => [f.time, NAME[f.priority] || f.priority, f.title, f.subject, f.source])) : h('p', {}, 'Nothing was flagged in this session. That does not prove the PC is clean.'),
       h('h3', {}, 'Apps with open connections'), r.apps.length ? table(['App', 'Open connections'], r.apps.map(a => [a.app, a.open])) : h('p', {}, 'None.'),
       h('p', {class:'w-hint'}, 'Reports can show which apps you use and who they talk to. Check before sharing.'));
-    el('w-report-print').disabled = el('w-report-json').disabled = false;
+    syncReport();
   });
   el('w-report-print').addEventListener('click', () => print());
   el('w-report-json').addEventListener('click', () => save('megalodon-report-' + fileTime() + '.json', 'application/json', JSON.stringify(report, null, 2)));
@@ -586,6 +596,7 @@
     if (event.key === 'Escape' && event.target.matches?.('input[type=search]') && event.target.value) { event.preventDefault(); event.target.value = ''; event.target.dispatchEvent(new Event('input')); }
   });
   function drawFrame() {
+    syncReport();
     const demo = !live(), i = state.inspect || {};
     const guidance = demo ? 'Demo uses fictional observations.' :
       'Live shows this PC. Check the reading time and any gaps. Retained alerts cannot establish login outcomes.';
