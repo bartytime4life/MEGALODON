@@ -255,9 +255,13 @@ The default-off [guardian interface](docs/guardian.md) is a separate request
 path for an outside assistant. The assistant is treated as hostile: it gets
 fixed fields and numbered targets, and may ask for one of three reversible
 actions with no free text. The owner approves each exact request at a
-terminal, and enforcement rereads that approval before acting. The terminal
-check is a guard against accidents, not isolation from a program that already
-runs as the owner. An agent on another machine reaches it through
+terminal or on the local HUD's
+[approval screen](docs/guardian.md#approve-on-screen), and enforcement rereads
+that approval before acting. The screen needs the non-root local HUD, its
+same-origin token and any HUD password, sends the code of the request it
+showed, and cannot turn requests on. The terminal check and the screen's two
+clicks guard against accidents. They are not isolation from a program that
+already runs as the owner. An agent on another machine reaches it through
 `megalodon guardian intake`, which has only the four assistant calls, behind an
 [SSH login limited to that command](docs/guardian-connection.md). Agent
 isolation and independent review remain open; no agent is accepted by this

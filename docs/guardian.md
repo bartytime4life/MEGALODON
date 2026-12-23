@@ -90,7 +90,8 @@ most 60 attempts are read in an hour. A request you deny is refused for a day.
    megalodon guardian enable
    ```
 
-3. **Read a request.** `guardian status` lists those waiting. `show` prints
+3. **Read a request**, [on screen](#approve-on-screen) or in a terminal.
+   `guardian status` lists those waiting. `show` prints
    the exact action, target and duration, the finding behind it, and the
    command that approves it:
 
@@ -115,6 +116,28 @@ most 60 attempts are read in an hour. A request you deny is refused for a day.
 To stop at once, run `megalodon guardian disable`. It works with a missing or
 broken policy, and it withdraws approved requests that were not yet carried
 out. What was already carried out stays until you undo it.
+
+## Approve on screen
+
+While the [HUD](hud-workflow.md) is open, a notice in every room says when a
+request is waiting. It opens **Assistant requests** in Findings, which shows
+the same facts as `guardian show`: the exact target, how long, the finding
+behind it and the time left.
+
+* **Approve** takes two clicks. The second button repeats the action, and
+  sends the code that came with the request on your screen. The same checks
+  run as in a terminal. If the request changed, nothing is approved.
+* **Deny** takes one. **Turn requests off** is `guardian disable`. Turning
+  them on stays in the terminal.
+* A line in yellow says when approving would not be carried out: enforcement
+  is off, not scheduled, or does not list the action.
+* Characters that do not print, such as ones that make `exe.jpg` out of
+  `gpj.exe`, are shown as codes.
+
+The screen needs the local HUD, not run as root. Where root runs the
+scheduled checks, it shows the command to use instead. If you set a HUD
+password, it applies here too. The audit file records where each answer was
+given (`via`: `hud` or `terminal`).
 
 Run these commands as the account that runs the response engine. When the
 [scheduler](scheduling.md) runs enforcement as root, that is root.
@@ -146,9 +169,10 @@ journal and the [incident timeline](incident-timeline.md).
 
 * **No agent is included or accepted.** NVIDIA NOCA was the reason for this
   design. It has not been installed, connected or tested with MEGALODON.
-* **It is not a sandbox.** The terminal check stops a script from approving by
-  accident. A program already running as your account could imitate a terminal
-  or edit your files. Run an agent on another machine and let it reach only
+* **It is not a sandbox.** The terminal check and the screen's two clicks stop
+  accidents, and other websites cannot answer for you. A program already
+  running as your account could imitate a terminal, use the HUD or edit your
+  files. Run an agent on another machine and let it reach only
   the four assistant calls, as [connecting an agent](guardian-connection.md)
   describes.
 * **Identifiers are hidden, patterns are not.** A case still tells the
