@@ -322,6 +322,60 @@ def triage(raw: bytes, book: dict | None = None) -> dict:
     }
 
 
+def evidence_html(report: dict, confinement: dict | None = None) -> str:
+    """Render one triage result using only normalized labels and local references."""
+    from html import escape
+
+    def label(value: str) -> str:
+        return escape(value.replace("_", " ").capitalize())
+
+    items = report["findings"]
+    missing = sum(item["verification"] == "not_given" for item in items)
+    rows = []
+    for item in items:
+        verification = item["verification"]
+        if verification == "not_given":
+            source = "Not supplied" if report["export_format"] == "csv" else "Missing or unknown"
+        else:
+            source = label(verification)
+        priority = item["bucket"]
+        rows.append(
+            f'<tr><th scope="row">{escape(item["ref"])}</th><td>{label(item["class"])}</td>'
+            f'<td class="{escape(priority)}">{label(priority)}</td><td>{label(item["severity"])}</td>'
+            f'<td>{source}</td><td>{label(item["status"])}</td></tr>'
+        )
+    if not items:
+        rows.append('<tr><td colspan="6">No findings in this export. Coverage unknown.</td></tr>')
+    state = confinement["state"] if confinement else "not_requested"
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ARTEX evidence review | MEGALODON</title>
+<style>
+body{{margin:4vw auto;padding:0 4vw;max-width:68rem;background:#091922;color:#edf6fc;font:1rem/1.55 system-ui}}
+header,footer{{color:#92e6d6;font-size:.9rem}}h1{{font-size:clamp(1.6rem,5vw,2.6rem);margin:.3em 0}}
+ul{{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.6rem;padding:0;list-style:none}}
+li,thead{{background:#15323f}}li{{padding:.8rem;border-radius:.5rem}}b{{display:block;font-size:1.7rem}}
+section{{overflow:auto}}table{{width:100%;border-collapse:collapse;text-align:left}}
+th,td{{padding:.75rem;border-bottom:1px solid #31505e}}thead,p{{color:#c2d6e1}}
+.now{{color:#ffb894;font-weight:bold}}.retest{{color:#95e8ff}}footer{{margin-top:1.4rem}}
+</style></head><body><main>
+<header>MEGALODON / ARTEX &middot; {escape(report["export_format"].upper())} &middot; Offline review</header>
+<h1>Evidence review</h1>
+<p>Priority sets review order. Verification and status come from the export.
+Local corroboration is unknown.</p>
+<ul><li><b>{len(items)}</b>Findings</li><li><b>{report["buckets"]["now"]}</b>Review now</li>
+<li><b>{missing}</b>Verification unknown</li><li><b>{report["unclassified"]}</b>Unclassified</li></ul>
+<section tabindex="0" aria-label="Findings by priority"><table>
+<thead><tr><th>Ref</th><th>Class</th><th>Priority</th><th>Severity</th>
+<th>Source verification</th><th>Source status</th></tr></thead>
+<tbody>{''.join(rows)}</tbody></table></section>
+<footer>Action: {label(report["action_status"])} &middot; AI: {escape(report["binding"])}
+&middot; Read confinement: {label(state)} &middot; Playbook {escape(report["playbook"]["edition"])}</footer>
+</main></body></html>"""
+
+
 def model_context(report: dict) -> dict:
     """Closed-field grouping for a local model: no export text, bounded size."""
     groups: dict[tuple, dict] = {}

@@ -143,3 +143,31 @@ checked December 15, 2026):
 
 See also [ARTEX defense on a home network](artex-home-network-defense.md), which
 covers seeing ARTEX-style activity *aimed at* you rather than reading its report.
+
+## Review evidence side by side
+
+From the checkout root with the project environment active, make a private
+HTML report from the synthetic sample in a new directory.
+
+```bash
+(
+  set -eu
+  umask 077
+  out=$(mktemp -d)
+  python -m megalodon.evaluation artex-triage examples/artex/findings-sample.json \
+    --view html > "$out/review.html"
+  printf '%s\n' "$out/review.html"
+)
+```
+
+Open the printed path locally. The static page uses no scripts or external
+resources. It omits finding names, summaries, target identifiers and evidence
+text. Treat even the remaining classifications as private. The default JSON
+report remains unchanged.
+
+F2 is critical and urgent while its source verification is unverified.
+F1 is also urgent and ARTEX marks it verified. Neither row establishes local
+compromise. CSV has no verification column, so every row shows **Not supplied**.
+An absent or unrecognized JSON verification value shows **Missing or unknown**.
+References such as F2 belong to one export only. The action line describes
+this triage run. It cannot establish that someone remediated a finding.
