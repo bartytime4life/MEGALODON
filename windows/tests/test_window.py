@@ -282,6 +282,35 @@ class ServerTests(unittest.TestCase):
 
 
 class SharedLookTests(unittest.TestCase):
+    def test_reopen_requires_a_completed_app_update_independent_of_rules(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        app = desktop(folder, live=False)
+        job = app.updates = service.DesktopUpdates()
+        job.running = "a" * 40
+        job.rules = mock.Mock(process=None)
+        with mock.patch.object(service.os, "startfile", create=True) as launch:
+            for code, feed_ok, can_reopen in ((0, False, True), (17, True, False),
+                                              (12, True, False), (10, True, False)):
+                with self.subTest(code=code):
+                    launch.reset_mock()
+                    job.rules.succeeded = feed_ok
+                    job.rules.message = "ET Open validated" if feed_ok else "ET Open canceled"
+                    job.app = mock.Mock()
+                    job.app.poll.return_value = code
+                    self.assertFalse(app.state()["update"]["reopen"])
+                    job.poll()
+                    result = app.state()["update"]
+                    self.assertEqual(result["reopen"], can_reopen)
+                    self.assertEqual(result["ok"], code == 10)
+                    self.assertIn(job.rules.message, result["message"])
+                    if can_reopen:
+                        app.reopen()
+                        launch.assert_called_once_with(service.START_LINK)
+                    else:
+                        self.assertRaises(ValueError, app.reopen)
+                        launch.assert_not_called()
+                    self.assertEqual(app.state()["startup_revision"], "a" * 40)
+
     @unittest.skipUnless(OFFLINE_EDGE, "opt-in offline Edge check")
     def test_report_follows_its_source_mode(self):
         from playwright.sync_api import sync_playwright
