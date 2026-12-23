@@ -82,7 +82,7 @@ Add-Type -Namespace Rehearsal -Name Dialog -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
 '@
 function Press-Yes {
-    $window = [Rehearsal.Dialog]::FindWindow($null,'MEGALODON desktop update')
+    $window = [Rehearsal.Dialog]::FindWindow('#32770','MEGALODON desktop update')
     if ($window -eq [IntPtr]::Zero) { return $false }
     # Press the Yes button itself. Repeat until the question is gone.
     $yes = [Rehearsal.Dialog]::GetDlgItem($window,6)
