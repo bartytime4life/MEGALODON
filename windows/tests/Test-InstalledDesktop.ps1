@@ -27,6 +27,16 @@ $b.generation = 'b' * 32
 $changed = @(Compare-MonitorSummary $a $b 106)
 if (($changed.status -join ',') -ne 'Review,Blocked,Blocked,Blocked,Blocked') { throw 'Mixed generation' }
 if (($changed | ConvertTo-Json -Depth 6) -match 'aaaaaaaa|bbbbbbbb') { throw 'Generation leaked' }
+# A ten-second publication interval can leave a five-second sample unchanged.
+# Exercise the next publication without reading the installed monitor.
+$b.generation = $a.generation
+$b.timestamp = 110
+$b.packets = 123
+$b.dropped = $null
+$next = @(Compare-MonitorSummary $a $b 112)
+if ($next[1].observed -ne 23 -or $next[4].status -ne 'Blocked') { throw 'Missing drops must stay unknown' }
+if ((Compare-MonitorSummary $a $b 109)[1].status -ne 'Blocked') { throw 'Future publication' }
+if ((Compare-MonitorSummary $a $b 145)[1].status -ne 'Blocked') { throw 'Exact freshness boundary' }
 $rows += Get-DesktopChecks $folder $folder ''
 if ($rows[-1].status -ne 'Blocked') { throw 'Unobserved build' }
 $venv = Join-Path $folder ('windows-core.' + ('a' * 32) + '\.venv')
@@ -48,6 +58,14 @@ foreach ($name in 'MEGALODON','MEGALODON - Inspect packets') {
 $checks = @(Get-DesktopChecks $folder $folder $revision)
 if (($checks.status -join ',') -ne 'Pass,Pass,Pass,Pass,Pass') { throw 'Matching targets' }
 if ((Get-DesktopChecks $folder $folder ('c'*40))[-1].status -ne 'Fail') { throw 'Build mismatch' }
+$secondScripts = Join-Path $folder ('windows-core.' + ('c' * 32) + '\.venv\Scripts')
+New-Item -ItemType Directory -Path $secondScripts | Out-Null
+$link.TargetPath = Join-Path $secondScripts 'pythonw.exe'
+New-Item -ItemType File -Path $link.TargetPath | Out-Null
+$link.Save()
+$mixed = @(Get-DesktopChecks $folder $folder $revision)
+if (($mixed.status -join ',') -ne 'Pass,Pass,Review,Review,Blocked') { throw 'Split shortcut selection' }
+$link.TargetPath = $target
 $link.Arguments = '-I -B -m megalodon_windows --live'
 $link.Save()
 if ((Get-DesktopChecks $folder $folder '')[1].status -ne 'Fail') { throw 'Wrong mode' }
