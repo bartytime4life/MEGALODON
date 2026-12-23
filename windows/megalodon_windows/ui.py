@@ -10,7 +10,8 @@ from tkinter import messagebox, ttk
 
 from .engine import Demo, INTERVAL, Live, Totals
 from .inspection import Inspector
-from .protection import Protection, RuleUpdate, alert_title, listener_context, recurrence
+from .protection import Protection, alert_title, listener_context, recurrence
+from .updates import DesktopUpdates
 
 BG, PANEL, ROW, LINE = "#09131e", "#10202e", "#142837", "#264052"
 TEXT, SOFT, DIM = "#eff7fa", "#adc3d2", "#86a3b6"
@@ -30,7 +31,7 @@ COLUMNS = {
                ("Bytes", 110), ("Flags", 90)),
 }
 HINTS = {
-    "Protection": "Boot alerts grouped by SID (last 20)  /  Double-click for timeline  /  Defender blocks in the last 24 hours",
+    "Protection": "Update Now checks the app and ET Open rules  /  Double-click a grouped alert for its timeline",
     "Connections": "All adapters  /  TCP sockets, including local and closing connections. A snapshot cannot establish direction.",
     "Listeners": "Local TCP binds  /  A listening socket does not establish that another device can reach it.",
     "UDP": "Local UDP bindings  /  Windows lists the local endpoint and owner here. Remote peers are unknown.",
@@ -65,7 +66,7 @@ class Monitor:
     def __init__(self, window, folder, *, live=False, factory=Live):
         self.win, self.folder, self.factory = window, folder, factory
         self.sensor, self.defender = Inspector(), Protection()
-        self.rule_update = RuleUpdate()
+        self.rule_update = DesktopUpdates()
         self.update_timer = None
         self.model = self.timer = self.db = None
         self.paused = self.live = False
@@ -460,7 +461,8 @@ class Monitor:
                                state="disabled" if running else "normal", bg=LINE if running else SEA)
         message = self.rule_update.message
         color = SEA if self.rule_update.succeeded else GOLD
-        self.hint.config(text=message or HINTS[self.tab], fg=color if message else SOFT)
+        build = self.rule_update.running[:8] or "manual install"
+        self.hint.config(text=message or f"{build}  /  {HINTS[self.tab]}", fg=color if message else SOFT)
 
     def show_tab(self, tab):
         self.tab, self.sort = tab, None

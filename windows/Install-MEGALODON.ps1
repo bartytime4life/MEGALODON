@@ -75,23 +75,9 @@ Assert-PrivateFolder $runtimeFolder
 
 # A fresh environment is prepared before changing shortcuts. Previous
 # installations and databases remain available if setup fails.
-$candidate = Join-Path $root ('windows-core.' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $candidate | Out-Null
-$venv = Join-Path $candidate '.venv'
-& $python -I -m venv $venv
-if ($LASTEXITCODE) { throw 'Virtual environment creation failed.' }
-$runtime = Join-Path $venv 'Scripts\python.exe'
-$pythonw = Join-Path $venv 'Scripts\pythonw.exe'
-Get-ChildItem Env: | Where-Object Name -Match '^(PIP_|PYTHON)' | ForEach-Object { Remove-Item -LiteralPath ('Env:' + $_.Name) }
-$env:PIP_CONFIG_FILE = 'NUL'
-& $runtime -I -m pip install --no-deps --index-url https://pypi.org/simple $repo
-if ($LASTEXITCODE) { throw 'MEGALODON source installation failed.' }
-$package = Join-Path $venv 'Lib\site-packages\megalodon_windows'
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'megalodon_windows') -Destination $package -Recurse
-& $runtime -I -m pip check
-if ($LASTEXITCODE) { throw 'Dependency verification failed.' }
-& $runtime -I -B -c 'from megalodon_windows.engine import Demo; assert Demo().events and Demo().findings'
-if ($LASTEXITCODE) { throw 'Synthetic monitor smoke check failed.' }
+. (Join-Path $PSScriptRoot 'megalodon_windows\DesktopPackage.ps1')
+$revision = Get-DesktopRevision $repo
+$pythonw = Install-DesktopPackage $root $python $repo $revision
 
 $icon = Join-Path $monitor 'MEGALODON.ico'
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'MEGALODON.ico') -Destination $icon

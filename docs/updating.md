@@ -1,6 +1,6 @@
 # Updating MEGALODON: which copy you have
 
-**Windows Start menu users** · [Identify the desktop and its update path](windows-field-guide.md). The Linux commands farther down use a different manager. In the repository monitor, **Update Now** checks ET Open. The [local combined prototype](windows-field-guide.md#local-combined-updater) also checks the application.
+**Windows Start menu users** · [Identify the desktop and its update path](windows-field-guide.md#packaged-desktop-updater). Eligible Git installations check the application and ET Open independently. Older builds and manual installations need separate desktop setup. The Linux commands farther down use a different manager.
 
 | Target | Review before proceeding | Verify afterwards |
 | --- | --- | --- |
