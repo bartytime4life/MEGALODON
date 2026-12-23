@@ -968,6 +968,12 @@ def build_parser() -> argparse.ArgumentParser:
         command = guardian_sub.add_parser(name, help=text)
         if name == "notify":
             command.add_argument("--config", type=Path, help="settings file with the alerts (default: the usual one)")
+    command = guardian_sub.add_parser(
+        "screen", help="let one account's HUD show and answer the requests kept by root (needs root and a terminal)")
+    command.add_argument("screen_action", choices=("on", "off", "answer"),
+                         help="on: choose the account and an approval passphrase; off: close it again; answer: what "
+                              "systemd runs for each question")
+    command.add_argument("--user", help="the account you sign in with (default: the one that ran sudo)")
     command = guardian_sub.add_parser("case", help="for the assistant: one incident as fixed fields and numbered "
                                                    "targets")
     command.add_argument("id", help="the incident, as `guardian incidents` names it")
@@ -3788,6 +3794,8 @@ def _guardian(args: argparse.Namespace) -> int:
     if choice == "playbook":
         sys.stdout.write(guardian.PLAYBOOK_TOML)
         return 0
+    if choice == "screen":
+        return _guardian_screen(args)
     if choice == "intake":
         reply = guardian.intake(guardian.Guardian(), sys.stdin.fileno())
         print(json.dumps(reply, sort_keys=True))
@@ -3828,6 +3836,38 @@ def _guardian(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
     return 1 if result.get("status") == "refused" or result.get("passed") is False else 0
+
+
+def _guardian_screen(args: argparse.Namespace) -> int:
+    import getpass
+
+    from . import guardian_root
+
+    try:
+        if os.geteuid() != 0:
+            raise guardian_root.ScreenError("this is for requests kept by root: run it with sudo")
+        if args.screen_action == "answer":
+            guardian_root.serve()
+            return 0
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            raise guardian_root.ScreenError(f"`guardian screen {args.screen_action}` is typed by the owner at a "
+                                            "terminal, not by a script")
+        if args.screen_action == "off":
+            result = guardian_root.off()
+        else:
+            user = args.user or os.environ.get("SUDO_USER")
+            print(f"Programs run by {user} will be able to read root's waiting requests, deny them and turn requests "
+                  "off.\nApproving one will also need the passphrase you choose now: 8 to 64 characters, and not your "
+                  "sign-in password.")
+            passphrase = getpass.getpass("Approval passphrase: ")
+            if getpass.getpass("The same again: ") != passphrase:
+                raise guardian_root.ScreenError("the two were not the same; nothing was changed")
+            result = guardian_root.on(user, passphrase)
+    except (ValueError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 1 if result.get("errors") else 0
 
 
 def _malware(args: argparse.Namespace) -> int:

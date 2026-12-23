@@ -27,6 +27,8 @@ from . import execution_boundary
 
 MARKER = '# Managed by megalodon schedule. `megalodon schedule remove --yes` deletes it.'
 PREFIX = 'megalodon-'
+# Root's approval screen (`guardian_root`): not a scheduled job, and `remove` closes it too.
+SCREEN_MARKER = '# Managed by megalodon guardian screen. `megalodon guardian screen off` deletes it.'
 
 
 @dataclass(frozen=True)
@@ -770,11 +772,12 @@ def remove(*, system=None, directory=None, runner=None):
     ours = []
     for path in sorted(folder.glob(f'{PREFIX}*')) if folder.is_dir() else []:
         try:
-            if MARKER in path.read_text(encoding='utf-8', errors='replace'):
+            text = path.read_text(encoding='utf-8', errors='replace')
+            if MARKER in text or (system and SCREEN_MARKER in text):
                 ours.append(path)
         except OSError:
             continue
-    active = [p.name for p in ours if p.suffix == '.timer' or not (folder / (p.stem + '.timer')).exists()]
+    active = [p.name for p in ours if p.suffix == '.timer' or (not p.stem.endswith('@') and not (folder / (p.stem + '.timer')).exists())]
     results = [_run_admitted(runner, system, 'disable', '--now', *active)] if active else []
     for path in ours:
         execution_boundary.require_effects_allowed()

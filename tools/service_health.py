@@ -50,7 +50,8 @@ BASELINE = {
 EGRESS = {'heartbeat', 'timeline-push', 'evidence-push'}
 COMMAND_OVERRIDES = {
     'respond': ('respond', 'run'), 'enforce': ('enforce', 'run'),
-    'guardian-notify': ('guardian', 'notify'), 'heartbeat': ('heartbeat', 'send'), 'timeline-push': ('timeline', 'push'),
+    'guardian-notify': ('guardian', 'notify'),
+    'guardian-screen@': ('guardian', 'screen', 'answer'), 'heartbeat': ('heartbeat', 'send'), 'timeline-push': ('timeline', 'push'),
     'evidence-push': ('evidence', 'push'), 'commands': ('commands', 'record'),
     'container-escapes': ('containers', 'watch'), 'report': ('report',), 'hud': ('hud',),
 }

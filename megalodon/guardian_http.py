@@ -30,7 +30,7 @@ def action(handler):
         handler._send_json({'error': 'same-origin local guardian answer required'}, status=403)
         return
     lengths = handler.headers.get_all('Content-Length', [])
-    if len(lengths) != 1 or not re.fullmatch(r'[0-9]{1,3}', lengths[0]) or not 2 <= int(lengths[0]) <= 256:
+    if len(lengths) != 1 or not re.fullmatch(r'[0-9]{1,3}', lengths[0]) or not 2 <= int(lengths[0]) <= 512:
         handler._send_json({'error': 'invalid guardian request length'}, status=400)
         return
     try:

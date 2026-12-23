@@ -1,7 +1,8 @@
 """Findings workbench panel: requests an outside assistant made, for the owner to approve or deny one at a time.
 
 Reads GET /api/guardian and answers with POST /api/guardian (megalodon.guardian_view). Approving takes two clicks: the
-second is on a button that repeats the action, and it sends the code that came with exactly the request on screen. A
+second is on a button that repeats the action, and it sends the code that came with exactly the request on screen. Where
+root keeps the requests, the owner's approval passphrase goes with it. A
 notice in every room says when a request is waiting, since one lasts about ten minutes.
 """
 import json
@@ -37,8 +38,10 @@ GUARDIAN_CSS = r'''
 #fw-guardian dd { margin:0; min-width:0; unicode-bidi:isolate; }
 #fw-guardian .fw-guardian-warn { color:#f2ce8b; }
 #fw-guardian .fw-guardian-buttons { display:flex; flex-wrap:wrap; gap:10px; margin-top:.8rem; }
-#fw-guardian button { min-height:44px; }
-#fw-guardian button:focus-visible,#fw-guardian h3:focus-visible,#fw-guardian summary:focus-visible { outline:3px solid #e9bc6b; outline-offset:3px; }
+#fw-guardian button,#fw-guardian input { min-height:44px; }
+#fw-guardian .fw-guardian-buttons label { flex-basis:100%; }
+#fw-guardian input { display:block; width:min(100%,22rem); box-sizing:border-box; margin-top:.3rem; padding:.4rem .6rem; font:inherit; color:inherit; background:#0d1b22; border:1px solid #647888; border-radius:4px; }
+#fw-guardian button:focus-visible,#fw-guardian input:focus-visible,#fw-guardian h3:focus-visible,#fw-guardian summary:focus-visible { outline:3px solid #e9bc6b; outline-offset:3px; }
 #fw-guardian summary { cursor:pointer; min-height:44px; line-height:1.6; padding:.5rem 0; }
 #fw-guardian ul { list-style:none; margin:.3rem 0; padding:0; }
 #fw-guardian li { margin:.6rem 0; line-height:1.6; }
@@ -73,16 +76,16 @@ function validGuardian(p) {
     &&(r.stops===null||__STOPS__.includes(r.stops))&&(r.stops===null?typeof r.code==='string'&&/^[0-9a-f]{12}$/.test(r.code)&&r.finding!==null:r.code===null)
     &&__CARRY__.includes(r.carry)&&finding(r.finding);
   const past=r=>request(r,['status','undo'])&&__OUTCOMES__.includes(r.status)&&(r.undo===null||(r.status==='applied'&&/^[A-Za-z0-9_.:-]{1,80}$/.test(r.undo)));
-  const board=['schema','state','token','waiting','recent','command','problem'],answer=[...board,'accepted','said'];
+  const board=['schema','state','token','waiting','recent','command','problem','passphrase'],answer=[...board,'accepted','said'];
   return (keys(p,board)||(keys(p,answer)&&typeof p.accepted==='boolean'&&text(p.said,400)))&&p.schema===__SCHEMA__&&__STATES__.includes(p.state)
-    &&typeof p.token==='string'&&/^[0-9a-f]{32}$/.test(p.token)&&text(p.command,400)&&(p.problem===null||text(p.problem,400))
+    &&typeof p.token==='string'&&/^[0-9a-f]{32}$/.test(p.token)&&text(p.command,400)&&typeof p.passphrase==='boolean'&&(p.problem===null||text(p.problem,400))
     &&Array.isArray(p.waiting)&&p.waiting.length<=__MAX_WAITING__&&p.waiting.every(waiting)&&Array.isArray(p.recent)&&p.recent.length<=__MAX_RECENT__&&p.recent.every(past)
     &&(p.state==='ready'||(p.waiting.length===0&&p.recent.length===0))&&(p.state==='unavailable')===(p.problem!==null)
     &&new Set([...p.waiting,...p.recent].map(r=>r.request)).size===p.waiting.length+p.recent.length;
 }
 function guardianLength(minutes){return minutes===null?'until you undo it':minutes===1?'for 1 minute':`for ${minutes} minutes`;}
 function guardianLeft(r,now){const left=Math.ceil((Date.parse(r.expires_at)-now)/60000);return left<1?'less than a minute':left===1?'about 1 minute':`about ${left} minutes`;}
-function guardianCard(r,answer) {
+function guardianCard(r,answer,needs=false) {
   const node=hudTextNode,card=document.createElement('article'),title=node('h4',`${guardianWords[r.action][0]}?`),facts=document.createElement('dl');
   card.dataset.request=r.request;title.id='fw-guardian-'+r.request;card.setAttribute('aria-labelledby',title.id);
   const fact=(name,value)=>{const dd=document.createElement('dd');dd.append(typeof value==='string'?document.createTextNode(value):value);facts.append(node('dt',name),dd);return dd;};
@@ -108,9 +111,16 @@ function guardianCard(r,answer) {
     buttons.replaceChildren(...list);
   };
   function confirm(){
-    const yes=button(`Yes, ${guardianWords[r.action][1]}${r.minutes===null?'':' '+guardianLength(r.minutes)}`,()=>answer({action:'approve',request:r.request,code:r.code},card));
+    // Where root keeps the requests, approving also needs the owner's passphrase. It is sent once and never kept.
+    const secret=needs?document.createElement('input'):null,ask=needs?node('label','Your approval passphrase '):null;
+    if(secret){secret.type='password';secret.autocomplete='off';secret.minLength=8;secret.maxLength=64;secret.setAttribute('aria-describedby',title.id);ask.append(secret);}
+    const yes=button(`Yes, ${guardianWords[r.action][1]}${r.minutes===null?'':' '+guardianLength(r.minutes)}`,()=>{
+      const what={action:'approve',request:r.request,code:r.code};
+      if(secret){if(!/^[ -~]{8,64}$/.test(secret.value)){secret.focus();return;}what.passphrase=secret.value;secret.value='';}
+      answer(what,card);
+    });
     const back=button('Go back',()=>{start();buttons.children[0].focus?.();});
-    buttons.replaceChildren(yes,back);back.focus?.();
+    buttons.replaceChildren(...(secret?[ask]:[]),yes,back);(secret||back).focus?.();
   }
   start();card.append(buttons);return card;
 }
@@ -135,11 +145,11 @@ function guardianPanel(body,chip,said,notice,send) {
     const n=p.waiting.length;
     notice.hidden=n===0;notice.textContent=n===0?'':n===1?'1 assistant request needs your answer':`${n} assistant requests need your answer`;
     for(const id of [...cards.keys()])if(!p.waiting.some(r=>r.request===id))cards.delete(id);
-    for(const r of p.waiting){const key=JSON.stringify(r);if(cards.get(r.request)?.key!==key||p.said)cards.set(r.request,{key,node:guardianCard(r,answer)});}
+    for(const r of p.waiting){const key=JSON.stringify(r);if(cards.get(r.request)?.key!==key||p.said)cards.set(r.request,{key,node:guardianCard(r,answer,p.passphrase)});}
     const key=JSON.stringify([p.state,p.problem,p.command,p.recent,p.waiting.map(r=>r.request)]);
     const list=[];
-    if(p.state==='off'){tone('Off','quiet');list.push(command('Off. Nothing can ask. To let an assistant ask for a response, set it up in a terminal: ','megalodon guardian enable','. The guide is docs/guardian.md.'));}
-    else if(p.state==='elsewhere'){tone('Root runs checks','quiet');list.push(command('Root runs this PC\'s checks, so requests are kept in root\'s account. Answer them in a terminal: ',p.command+' status','.'));}
+    if(p.state==='off'){tone('Off','quiet');list.push(command('Off. Nothing can ask. To let an assistant ask for a response, set it up in a terminal: ',p.command+' enable','. The guide is docs/guardian.md.'));}
+    else if(p.state==='elsewhere'){tone('Root runs checks','quiet');list.push(command('Root runs this PC\'s checks, so requests are kept in root\'s account. Answer them in a terminal: ',p.command+' status','.'),command('To answer them here instead, let this account do so: ',p.command+' screen on','. Approving will then ask for a passphrase you choose.'));}
     else if(p.state==='unavailable'){tone('Needs attention','waiting');list.push(node('p',p.problem),off());}
     else{
       tone(n?`${n} waiting`:'On, none waiting',n?'waiting':'ready');
@@ -147,7 +157,7 @@ function guardianPanel(body,chip,said,notice,send) {
       for(const r of p.waiting)list.push(cards.get(r.request).node);
       if(p.recent.length){
         const old=document.createElement('details'),ul=document.createElement('ul');old.append(node('summary','Answered or expired in the last day'),ul);
-        for(const r of p.recent){const li=node('li',`${guardianWords[r.status]} · ${guardianWords[r.action][0].toLowerCase()} · `);li.append(node('code',r.target));if(r.undo)li.append(document.createTextNode(' · to undo: '),node('code','megalodon enforce undo '+r.undo));ul.append(li);}
+        for(const r of p.recent){const li=node('li',`${guardianWords[r.status]} · ${guardianWords[r.action][0].toLowerCase()} · `);li.append(node('code',r.target));if(r.undo)li.append(document.createTextNode(' · to undo: '),node('code',p.command.replace(/ guardian$/,'')+' enforce undo '+r.undo));ul.append(li);}
         old.open=!!body.querySelector('details[open]');list.push(old);
       }
       list.push(off());
@@ -159,7 +169,7 @@ function guardianPanel(body,chip,said,notice,send) {
     }
     tick();
   }
-  return {show,tick,token:()=>shown?.token||null,waiting:()=>shown?shown.waiting.length:0,on:()=>!!shown&&(shown.state==='ready'||shown.state==='unavailable')};
+  return {show,tick,token:()=>shown?.token||null,waiting:()=>shown?shown.waiting.length:0,on:()=>!!shown&&(shown.state==='ready'||shown.state==='unavailable'),root:()=>!!shown&&shown.passphrase};
 }
 (function guardianScreen(){
   // Only in a real page: the Findings workbench owns its markup there, and timers and observers exist.
@@ -179,7 +189,7 @@ function guardianPanel(body,chip,said,notice,send) {
       return JSON.parse(raw);
     }finally{clearTimeout(abort);}
   }
-  const plan=()=>{clearTimeout(timer);if(!stopped)timer=setTimeout(read,panel.on()?10000:60000);};
+  const plan=()=>{clearTimeout(timer);if(!stopped)timer=setTimeout(read,panel.on()?(panel.root()?20000:10000):60000);};
   async function read(){
     if(busy||stopped)return;
     if(document.hidden){plan();return;}

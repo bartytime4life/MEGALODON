@@ -5,6 +5,9 @@ puts its board into a fixed shape and passes on the owner's three answers: appro
 was shown beside it, deny one, or turn requests off. It cannot turn requests on, ask for anything, choose a target or
 carry anything out.
 
+Where root runs the checks, root keeps the requests. If the owner turned that on (`megalodon guardian screen on`), this
+passes each question to root's side (`megalodon.guardian_root`), which checks the owner's passphrase and everything else.
+
 A target or a finding's text may have been written by an attacker. Characters that do not print, such as ones that
 reverse the direction of a line, are spelled out, and a target too long to show whole cannot be approved here.
 """
@@ -17,6 +20,7 @@ from .guardian_contract import (ACTIONS, BOARD_SCHEMA, KINDS, MAX_RECENT, MAX_TA
 
 _REQUEST = re.compile(r'req-[0-9a-f]{16}')
 _CODE = re.compile(r'[0-9a-f]{12}')
+_PASSPHRASE = re.compile(r'[ -~]{8,64}')
 _UNDO = re.compile(r'[A-Za-z0-9_.:-]{1,80}')
 
 
@@ -39,16 +43,24 @@ def _own_jobs():
     return {name for name, _ in security_report._marked_units(False)}, None
 
 
-class GuardianScreen:
-    """What the HUD may read and answer. `token` is this launch's and comes only with the board."""
+def _root_side(body):
+    """Root's board after `body`, or None where root offers none to this account."""
+    from . import guardian_link
+    return guardian_link.ask(body) if guardian_link.installed() else None
 
-    def __init__(self, desk=None, *, policy=None, jobs=_own_jobs):
+
+class GuardianScreen:
+    """What the HUD may read and answer. `token` is this launch's and comes only with the board.
+
+    `root` asks root's side when there is one, and gives None when there is not."""
+
+    def __init__(self, desk=None, *, policy=None, jobs=_own_jobs, root=_root_side, command='megalodon guardian'):
         if desk is None:
             from .guardian import Guardian          # Linux only; this module is imported everywhere
             desk = Guardian()
         self.desk = desk
         self.token = secrets.token_hex(16)
-        self._policy, self._jobs = policy, jobs
+        self._policy, self._jobs, self._root, self._command = policy, jobs, root, command
 
     def _enforcement(self, digest, scheduled):
         """What would become of each approved action, in one word."""
@@ -86,9 +98,12 @@ class GuardianScreen:
                                              last_seen=self.desk._time(finding['last_seen'])))
 
     def snapshot(self):
-        view = dict(schema=BOARD_SCHEMA, state='off', token=self.token, waiting=[], recent=[], command='megalodon guardian',
-                    problem=None)
+        view = dict(schema=BOARD_SCHEMA, state='off', token=self.token, waiting=[], recent=[], command=self._command,
+                    problem=None, passphrase=False)
         try:
+            asked = self._root and self._root(dict(action='read'))
+            if asked:
+                return dict(asked, token=self.token)
             jobs, root = self._jobs()
             board = self.desk.board(MAX_RECENT)
             if not board['enabled']:
@@ -104,19 +119,31 @@ class GuardianScreen:
 
     @staticmethod
     def validate(body):
-        """One of three exact shapes, or ValueError."""
+        """One of three exact shapes, or ValueError. Approving through root's side also carries the passphrase."""
         action = body.get('action') if type(body) is dict else None
         fields = dict(approve={'action', 'request', 'code'}, deny={'action', 'request'},
                       disable={'action'}).get(action if type(action) is str else None)
+        if fields and action == 'approve' and 'passphrase' in body:
+            fields.add('passphrase')
         if fields is None or set(body) != fields or any(type(value) is not str for value in body.values()) \
                 or ('request' in fields and not _REQUEST.fullmatch(body['request'])) \
-                or ('code' in fields and not _CODE.fullmatch(body['code'])):
+                or ('code' in fields and not _CODE.fullmatch(body['code'])) \
+                or ('passphrase' in fields and not _PASSPHRASE.fullmatch(body['passphrase'])):
             raise ValueError('unsupported guardian action')
 
     def action(self, body):
         """Carry the owner's answer to the guardian: (whether it was accepted, one line, the board as it is now)."""
         self.validate(body)
         try:
+            asked = self._root and self._root(body)
+        except (OSError, ValueError):
+            return dict(self.snapshot(), accepted=False, said='Root gave no answer, so this may or may not have been '
+                                                             'recorded. Check the list before you answer again.')
+        if asked:
+            return dict(asked, token=self.token)
+        try:
+            if 'passphrase' in body:
+                raise ValueError('Root\'s screen was closed meanwhile, so nothing was approved.')
             if body['action'] == 'approve':
                 self.desk.approve(body['request'], body['code'], via='hud')
                 said = 'Approved and handed to enforcement.'
@@ -125,8 +152,8 @@ class GuardianScreen:
                 said = 'Denied. The same request is refused for a day.'
             else:
                 self.desk.disable(via='hud')
-                said = ('Requests are off. Approved ones not yet carried out are withdrawn. To allow them again, run '
-                        'megalodon guardian enable in a terminal.')
+                said = _short('Requests are off. Approved ones not yet carried out are withdrawn. To allow them again, run '
+                              f'{self._command} enable in a terminal.', 400)
             accepted = True
         except (OSError, ValueError) as exc:
             accepted, said = False, _short(str(exc), 400) or 'That could not be done.'

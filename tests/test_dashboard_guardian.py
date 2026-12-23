@@ -33,7 +33,7 @@ def desk(tmp_path):
     made = Desk(tmp_path)
     made.g.enable()
     made.jobs, made.root = {"enforce"}, None
-    made.screen = gv.GuardianScreen(made.g, policy=made.enforce, jobs=lambda: (made.jobs, made.root))
+    made.screen = gv.GuardianScreen(made.g, policy=made.enforce, jobs=lambda: (made.jobs, made.root), root=None)
     return made
 
 
@@ -248,6 +248,7 @@ def test_the_page_needs_two_clicks_and_rejects_forged_boards(desk):
         dict.fromkeys(gd.ACTIONS, "ready"))
     boards = dict(emoji=dict(desk.screen.snapshot(), waiting=[view]))
     boards.update(ready=desk.screen.snapshot())
+    boards["root"] = dict(boards["ready"], passphrase=True, command="sudo megalodon guardian")
     boards["denied"] = desk.screen.action(dict(action="deny", request=boards["ready"]["waiting"][0]["request"]))
     desk.jobs = set()
     boards["unscheduled"] = desk.screen.snapshot()
