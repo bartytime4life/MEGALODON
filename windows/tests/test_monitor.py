@@ -482,6 +482,39 @@ print(len(demo.events), len(demo.findings))
             finally:
                 app.close()
 
+    @unittest.skipUnless(GUI or (sys.platform == "win32" and os.getenv("GITHUB_ACTIONS") == "true"),
+                         "Windows layout checks disabled")
+    def test_dashboard_layout(self):
+        from megalodon_windows import ui
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(ui.Protection, "poll"), mock.patch.object(ui.Inspector, "poll"):
+            for scale in (1, 1.5):
+                with self.subTest(scale=scale):
+                    win = ui.tk.Tk()
+                    win.attributes("-alpha", 0)
+                    win.tk.call("tk", "scaling", scale * 96 / 72)
+                    app = ui.Monitor(win, Path(directory), factory=lambda: Live(Simulated()))
+                    errors = []
+                    win.report_callback_exception = lambda typ, val, tb: errors.append(val)
+                    try:
+                        for width, height in ((1160, 780), (880, 580)):
+                            win.geometry(f"{app.px(width)}x{app.px(height)}")
+                            for live in (True, False):
+                                app.switch(live)
+                                for tab, button in app.buttons.items():
+                                    button.invoke()
+                                    win.update()
+                                    self.assertFalse(errors)
+                                    self.assertEqual(app.section["text"], tab)
+                                    self.assertEqual(button.master["bg"], ui.SEA)
+                                    text_width = win.tk.call("font", "measure", button["font"], button["text"])
+                                    self.assertGreaterEqual(button.winfo_width(), text_width + 4)
+                                    self.assertGreaterEqual(app.table.winfo_height(), app.px(72))
+                                    self.assertEqual(app.rx_key.winfo_ismapped(), live)
+                                    self.assertEqual(app.update_btn.winfo_ismapped(), tab == "Protection")
+                    finally:
+                        app.close()
+
     @unittest.skipUnless(GUI, "UI checks disabled")
     def test_ui(self):
         from megalodon_windows.ui import Monitor, tk

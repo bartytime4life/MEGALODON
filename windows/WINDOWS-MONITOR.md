@@ -53,6 +53,11 @@ review signals. Pause freezes window-local readings. Demo uses synthetic
 MEGALODON events and detectors. An optional locally saved history stores only
 aggregate endpoint counts.
 
+The status strip shows the current mode or a warning. The underlined tab
+names the view below the traffic chart. Press **Ctrl+F** to filter its rows
+and **Esc** in the filter to clear it. In Live, match the receive and send
+lines to the colored labels above the chart.
+
 Choose **Protection** for the boot monitor heartbeat, packet count, alert
 summaries, recent applied firewall rules, Defender block events and rule
 update status.
