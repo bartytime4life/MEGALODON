@@ -1,5 +1,7 @@
 # Uninstall MEGALODON
 
+**Trying to update or reclaim space?** [Check which copy you have](docs/updating.md). An older Windows environment can still be the rollback target. [Compare both shortcuts](docs/windows-field-guide.md#check-both-shortcuts) and preserve all uncertain folders. Desktop removal, stopping background protection and deleting saved evidence are separate decisions.
+
 | What you want to stop | First action |
 | --- | --- |
 | Windows desktop or protection | [Review the three tasks and separate driver settings](docs/windows-field-guide.md#recovery-and-removal). Closing the desktop leaves background monitoring active. |

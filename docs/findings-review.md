@@ -1,5 +1,7 @@
 # Visual Findings review
 
+**Before interpreting a total**, check the source, clock and observation window. [Work through a retained alert example](operator-guide.md#why-can-there-be-alerts-and-zero-blocks). Windows boot counts, Linux saved findings and independent firewall events have different scopes. Keep them separate in a report.
+
 Start in **Findings** with a saved observation, or reach it from a matching packet in **Live network → Inspect packets**. The [December 6 browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47719344726) exercised the review interface on controlled records. [Change log and evidence](documentation-refresh-2026-12-06.md).
 
 ## Intrusion Detection

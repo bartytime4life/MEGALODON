@@ -1,5 +1,19 @@
 # Validate your installed MEGALODON
 
+## Record each visit separately
+
+Use the [acceptance worksheet](wiki/field-exercises.md#record-a-workstation-visit) or [browser practice page](operator-guide.md#offline-practice). Start with a reviewed sample. Record the platform, UTC offset, revision, selected source, expected result, actual result and remaining gap.
+
+| Scenario | Evidence to collect | Leave open |
+| --- | --- | --- |
+| Existing Windows desktop | [Both shortcut identities](windows-field-guide.md#check-both-shortcuts), running revision after reopening, two results after Update Now | Fresh install, restore and interruption recovery |
+| Ubuntu HUD | Manager status and the interpreter in Setup → Overview | Independent scheduled jobs |
+| Mac evaluation | Intended checkout, sample reopened from the prepared launcher, receipt reopened | Native deployment acceptance |
+| AI diagnostic | Fixed fictional question, exact model identity, answer and expected abstention | General AI authorization |
+| Normal workload | Compare two fresh readings over a known interval, record idle periods, resets and missing data | Long-duration reliability and false-positive rates |
+
+For Windows, a heartbeat aged 45 seconds or more is stale in the reviewed desktop reader. Capture drops, firewall rules and observed enforcement are separate fields. If the generation changes or counters decrease, begin a new interval. Never use a real interruption or firewall change to complete this worksheet.
+
 ## Locate the first failing check
 
 On a recent Linux desktop, open [Setup → Overview → System Health Center](gui-quick-start.md#2-check-this-computer). Use **Check now** and record the UTC check time and the active release. Results can be reused for five seconds.

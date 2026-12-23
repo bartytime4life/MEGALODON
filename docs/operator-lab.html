@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>MEGALODON · Operator practice</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#061723;color:#ebf7fb;font:17px/1.55 system-ui,sans-serif}
+main{width:min(1050px,92%);margin:36px auto}header,section{padding:clamp(16px,3vw,36px);border:1px solid #325061;border-radius:18px;margin:18px 0;background:#0b2232}
+header{background:radial-gradient(ellipse at top right,#155359,transparent 67%),#0b2232}
+p{max-width:74ch;color:#c2d9e3;margin:8px 0}h1,h2{line-height:1.15;margin:8px 0 16px;letter-spacing:-.03em}
+h1{font-size:clamp(32px,5vw,56px)}h2{font-size:clamp(24px,3vw,32px)}
+.tag{font-weight:750;letter-spacing:.14em;font-size:13px;color:#71e7c9}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0}
+.stats div{border-top:2px solid #62dfc0;padding:10px 0;color:#c9dfea}
+.stats strong{display:block;font-size:clamp(25px,4vw,42px);color:#fff}
+.band{height:14px;border-radius:5px;background:linear-gradient(to left,#72f3cd 3.5461%,#507988 3.5461%)}
+button,select{font:inherit;color:inherit;max-width:100%;background:#0c3141;border:1px solid #658e9f;border-radius:7px;padding:9px 13px;min-height:44px}
+button,summary,select{cursor:pointer}button.primary{background:#76efce;color:#06252d;font-weight:700}
+:focus-visible{outline:3px solid #ffca78;outline-offset:4px}summary{padding:10px 0;color:#84f3d4;font-weight:650}
+label{display:grid;grid-template-columns:1fr 12em;gap:12px;align-items:center;border-bottom:1px solid #335463;padding:15px 0}
+label small{display:block;color:#b0cdda}output{display:block;font-weight:bold;color:#ffda9a;padding:12px 0}
+footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap}footer p{flex:1 1 22em}
+@media(max-width:640px){label{grid-template-columns:1fr}select{width:100%}.stats{font-size:14px}main{margin:14px auto}}
+@media print{*{color:#111!important;background:white!important}main{width:100%;margin:0}button,.band{display:none}section,header{padding:10px;margin:6px 0}label,details{break-inside:avoid}select{border:0}body{font-size:11pt}}
+</style>
+<main>
+<header><div class="tag">MEGALODON &nbsp; / &nbsp; OFFLINE PRACTICE</div>
+<h1>What did the sensor see?</h1>
+<p>Work a fixed example, then record a separate visit to your computer. This page reads no system data. Your selections stay in this tab.</p></header>
+<section><div class="tag">01 &nbsp; / &nbsp; WORKED EXAMPLE</div>
+<h2>One signature fills the recent window</h2>
+<div class="stats"><div><strong>564</strong>Total alerts</div><div><strong>20</strong>Retained</div><div><strong>0</strong>Rule additions</div></div>
+<div class="band" aria-hidden="true"></div><p>The green end represents the 3.55% retained. All 20 entries show SID 2001219, potential SSH scanning.</p>
+<label for="claim">Which conclusion can you defend?
+<select id="claim"><option value="">Choose one</option><option value="all">564 SSH attempts</option><option value="window">20 matching rows</option><option value="safe">No intrusions</option></select></label>
+<output id="answer" for="claim" aria-live="polite"></output>
+<details><summary>Why could the rule counter stay at zero?</summary><p>The Windows policy looks for specific outbound destinations and checks a matching established connection. An SSH-related observation alone cannot justify that action. The record omits individual decision reasons.</p></details>
+</section>
+<section><div class="tag">02 &nbsp; / &nbsp; OPERATOR WORKSHEET</div><h2>Record what you observed</h2>
+<p>Choose a route. Changing routes clears the five visit answers to keep machines separate. Use Blocked for missing access, Review for ambiguous evidence and Fail for a contradicted expectation.</p>
+<label for="route">Which copy did you open?<select id="route"><option>Windows desktop</option><option>Linux desktop</option><option>Windows core</option><option>Mac core</option></select></label>
+<div id="rows"></div><output id="summary" aria-live="polite"></output>
+<p>These are manual answers. Keep automatic test output and original receipts separately. Leave any live checks you did not authorize at Not run.</p></section>
+<footer><button class="primary" id="print">Print or save PDF</button><button id="reset">Clear answers</button><p>No automatic storage or transmission. Check the print preview for private file paths before sharing.</p></footer>
+<noscript>Enable JavaScript for local worksheet controls, or use the paper exercises in docs/wiki/field-exercises.md.</noscript>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const routes=[
+ 'Compare Start and Inspect targets if both exist. Check the running revision separately from the rules result.',
+ 'Compare the selected manager release with the HUD you reopened. Record any scheduled copy separately.',
+ 'Verify the reviewed checkout and CPython 3.13, then verify the sample actually opens.',
+ 'Reopen the local sample from the prepared checkout. Confirm which Finder or Dock shortcut you used.'
+];
+const tasks=[
+ ['Confirm the active copy',routes[0]],
+ ['Repeat the sample','Open the same example twice. Compare the source and the finding, allowing for time changes.'],
+ ['Explain a finding','Identify its source, the observation window and one fact that remains unknown.'],
+ ['Verify an app receipt','Where available, save an approved sample and reopen it. Check source and scope.'],
+ ['Check continuity on an authorized monitor','Compare two fresh readings within one generation. A reset or an idle interval needs review.']
+];
+const states=['Not run','Pass','Fail','Blocked','Review'];
+const controls=tasks.map(([name,hint],index)=>{
+ const row=document.createElement('label'), text=document.createElement('span'), note=document.createElement('small'), choice=document.createElement('select');
+ text.textContent=name;note.textContent=hint;note.id='hint'+index;text.append(note);
+ choice.id='check'+index;row.htmlFor=choice.id;
+ for(const state of states)choice.add(new Option(state,state));
+ row.append(text,choice);el('rows').append(row);choice.onchange=tally;return choice;
+});
+function tally(){
+ el('summary').textContent=states.map(s=>s+' '+controls.filter(c=>c.value===s).length).join('  /  ');
+}
+function route(){
+ el('hint0').textContent=routes[el('route').selectedIndex];for(const c of controls)c.selectedIndex=0;tally();
+}
+el('route').onchange=route;
+el('claim').onchange=()=>{
+ el('answer').textContent=({'':'',all:'544 earlier records are unavailable. Their signatures remain unknown.',window:'Correct. All 20 retained records share the signature. Authentication remains unknown.',safe:'Zero additions measures one response mechanism. Login outcomes require separate evidence.'})[el('claim').value];
+};
+el('print').onclick=()=>window.print();
+el('reset').onclick=()=>{
+ for(const c of [...controls,el('claim'),el('route')])c.selectedIndex=0;
+ el('answer').textContent='';route();el('claim').focus();
+};
+tally();
+</script>
+</html>

@@ -1,5 +1,7 @@
 # Visual assets and provenance
 
+**December 23 operator edition** · The [cover](https://github.com/bartytime4life/MEGALODON/wiki/Home), [updater](windows.md) and [retention example](field-exercises.md) use original SVG illustrations pinned to the artwork commit. [Source files and SHA-256 values](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#operator-edition). No new screenshots or live capture data are included.
+
 **December 22 diagrams** · [Windows update targets](windows.md) and [open work](roadmap-and-limits.md#december-22-open-work) are original SVGs. The [asset inventory](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#december-22-windows-and-milestone-diagrams) records their sources and digests.
 
 **December 22 edition** · The [HUD guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) explains the globe, Links and the separate history view. [Four source figures](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md) show the December 16 observations with refreshed labels and contrast.

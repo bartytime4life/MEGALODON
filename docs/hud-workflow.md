@@ -1,5 +1,7 @@
 # Visual HUD and companion setup
 
+**Where am I?** The browser HUD groups controls by task. Start with [the first finding](gui-quick-start.md), check [one companion at a time](companion-setup.md#readiness-ladder) and use Help to interpret counts before changing settings. For a window with Live and Demo tabs, follow the [Windows monitor workflow](windows-field-guide.md).
+
 **Choose a route** · Start with [a finding](findings-review.md#intrusion-detection) to see its source and evidence gaps. Start with a packet to check whether it has an exact finding link.
 
 ![A qualified saved packet can open its exact finding. Returning rechecks the recording and packet row.](../assets/docs/packet-review-workflow.png)

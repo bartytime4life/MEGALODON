@@ -1,5 +1,16 @@
 # Updating MEGALODON: which copy you have
 
+## Choose by what opens
+
+| What opens | Use this route |
+| --- | --- |
+| Windows window with Demo and Live | [Check the selected copy](windows-field-guide.md#check-both-shortcuts). Save work. For an eligible build use **Live → Protection → Update Now**. Read the separate app and rules results. |
+| Windows source evaluation or Mac sample | Keep the old folder. Use the [source setup guide](source-evaluation-setup.md) in the reviewed new checkout, then compare sample launches. |
+| Ubuntu HUD | [Update the app](#linux-application-only). The menu action and the full manager command reach the same prompt. |
+| Only a **Reviewed commit SHA** prompt | Enter cancels. Older managers need a reviewed full commit for the first manual transition. Never paste a release label or short ID. |
+
+**Linux terminal tip** · Running `install` alone invokes the system file utility. If you saw `missing file operand`, return to the [complete manager command](#linux-application-only). Skip pipx unless its inventory identifies the intended copy.
+
 **Windows Start menu users** · [Identify the desktop and its update path](windows-field-guide.md#packaged-desktop-updater). Eligible Git installations check the application and ET Open independently. Older builds and manual installations need separate desktop setup. The Linux commands farther down use a different manager.
 
 | Target | Review before proceeding | Verify afterwards |

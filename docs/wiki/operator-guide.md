@@ -1,5 +1,9 @@
 # Operator Guide
 
+[Operator handbook](https://github.com/bartytime4life/MEGALODON/blob/main/docs/operator-guide.md) · [Practice cases](field-exercises.md) · [Compare platforms](learning-path.md)
+
+**First check** · Name the window, source and time range. Match one finding to a retained observation before opening a report. An unavailable source belongs in the report as a gap.
+
 ## Start with the machine in front of you
 
 | Platform | What to inspect | What to record |

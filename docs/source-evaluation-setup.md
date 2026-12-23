@@ -1,5 +1,7 @@
 # Guided source setup: Windows and macOS core evaluation
 
+**Match the launcher to the OS.** From a reviewed folder containing `pyproject.toml`, Windows uses `Start-MEGALODON-Evaluation.cmd`. Mac uses `Start-MEGALODON-Evaluation.command`. In PowerShell, `sh` is unnecessary. If Start already contains the desktop monitor, [identify that installation](windows-field-guide.md#check-both-shortcuts) separately. A prerequisite check ends before the sample starts.
+
 **Optional tools by platform** · A checkout containing [#1485](https://github.com/bartytime4life/MEGALODON/pull/1485) can offer [Mac setup scripts](macos-install-readiness.md) or [Windows publisher links](windows-core-acceptance.md). The README pin `0a23b800` includes these additions. If Python looks under `System32`, [open the actual source folder](windows-field-guide.md#start-from-the-right-folder) before running the check. Record platform, architecture, source revision and observed result separately for each evaluation.
 
 **Before the first run** · Keep the old folder until the new core passes its

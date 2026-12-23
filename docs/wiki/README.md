@@ -1,5 +1,15 @@
 # MEGALODON Documentation Wiki
 
+![MEGALODON operator field guide](https://raw.githubusercontent.com/bartytime4life/MEGALODON/9ea3bbf34cceff98ed9bbe69b8c40df341e7689f/assets/docs/2026-12-23/guide.svg)
+
+| Start | Investigate | Practice |
+| --- | --- | --- |
+| [Choose the right launcher](quick-start.md) | [Read alerts and rule counts](field-exercises.md) | [Follow the 15 lessons](learning-path.md) |
+| [Update Windows](windows.md) | [Trace a finding](investigation-journeys.md) | [Record a workstation visit](field-exercises.md#record-a-workstation-visit) |
+| [Choose supporting apps](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md) | [Evaluate an explanation](integrations-and-qwen.md) | [Check the limits](roadmap-and-limits.md) |
+
+[Operator handbook](https://github.com/bartytime4life/MEGALODON/blob/main/docs/operator-guide.md) · [Troubleshooting](https://github.com/bartytime4life/MEGALODON/blob/main/docs/operator-guide.md#when-something-looks-wrong) · [Visual provenance](visual-assets.md)
+
 **Windows** · [Start in the right folder](windows.md#first-run) · [What Update Now checks](windows.md#what-changed-after-update-now) · [Six open milestones](roadmap-and-limits.md#december-22-open-work)
 
 **Malware Elimination Gateway And Layered Operations Defense Online Network**

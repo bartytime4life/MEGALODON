@@ -1,5 +1,9 @@
 # Visual Tour
 
+**Read the diagram first** · [Two update results](windows.md) · [Twenty retained observations](field-exercises.md) · [How these illustrations were made](visual-assets.md)
+
+The new diagrams explain decisions. The dated screenshots below show earlier synthetic sessions. [Try the offline worksheet](https://github.com/bartytime4life/MEGALODON/blob/main/docs/operator-guide.md#offline-practice) to record your own comparison.
+
 [Windows update map](windows.md) · [Open issues by milestone](roadmap-and-limits.md#december-22-open-work). The browser images below illustrate the HUD. Use the Windows map for the native monitor.
 
 | **Follow a case** | **Read a chart** | **Understand the design** |
