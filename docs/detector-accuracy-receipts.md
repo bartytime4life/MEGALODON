@@ -163,7 +163,8 @@ event in the [JSONL admission](jsonl-admission.md) format. The manifest
 * `source`, required for `public_labelled` and refused for the others: the dataset's `name`,
   HTTPS `url`, `license`, `citation`, `labels_basis` (where its labels come from), the
   `archive_sha256` of the bytes the cases were cut from, and optionally `retrieved_at`.
-  [Public dataset cases](public-dataset-cases.md) builds one from a packet capture or a Zeek conn.log;
+  [Public dataset cases](public-dataset-cases.md) builds one from a packet capture or a Zeek conn.log.
+  [Your own traffic](owner-traffic-receipt.md) covers `owner_authorized_real`;
 * `population` and `labelling_rules`: what the cases represent and how labels were decided;
 * `labeller`, `detector_profile`, `detector_clock` and `capture_loss`;
 * optionally `threat_profile`: overrides of the threat detector's numeric and on/off settings
