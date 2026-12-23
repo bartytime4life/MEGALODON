@@ -235,15 +235,51 @@ file is HIGH, with its keys.
   value used, such as `/etc/ssh/keys/shared` after `/etc/ssh/keys/%u`. So
   are the files already at a configured path when a baseline taken before
   this was read is checked.
-* **Not read.** Another settings file given to sshd with `-f`,
-  `AuthorizedKeysCommand` and `AuthorizedPrincipalsFile`. Changing any of
-  them in `sshd_config` is reported as a change to that file.
+* **Not read.** Another settings file given to sshd with `-f`. Changing a
+  setting in `sshd_config` is always reported as a change to that file.
 * **Response.** `disable_persistence` moves an added key file at a
   configured path aside, as it does an added `authorized_keys`. It reads
   `sshd_config` again when it acts, and moves the file only if sshd reads
   keys from it for some account then. A file `AuthorizedKeysFile` no longer
   names, or another file in the same folder, such as
   `/etc/ssh/keys/alice.bak`, is refused with the reason recorded.
+
+## Certificates and key commands
+
+sshd has three more ways to let someone log in by key, and the watch reads
+each from `sshd_config` by the same rules as `AuthorizedKeysFile`: the first
+value outside a `Match` block wins, an `Include` counts where it stands,
+every `Match` block's value is watched too, and `none` names nothing. Each
+was checked with `sshd -T` and real certificate logins (OpenSSH 9.6).
+
+* **`TrustedUserCAKeys`.** A certificate signed by a CA key in this file can
+  log in to every account its principals name, so one key added here is a
+  backdoor for all of them at once. The file is read for keys like
+  `authorized_keys`: a CA key added to it is CRITICAL with `keys_added`, and
+  a new file at the configured path is HIGH with its keys. The value takes
+  no `%` tokens. `~` is root's home, and a path not starting with `/` is
+  from `/`, where sshd starts.
+* **`AuthorizedPrincipalsFile`.** With `TrustedUserCAKeys` set, a
+  certificate logs in to an account whose principals file lists one of its
+  names. It takes the same tokens and per-account rules as
+  `AuthorizedKeysFile`, without root only your own file is read, and each
+  name is recorded: a name added is CRITICAL with `principals_added`, as a
+  key added is. A name is read as sshd reads it: `#` ends a line, and on a
+  line with options, such as `from="10.0.0.0/8" ops`, the name is the last
+  word.
+* **`AuthorizedKeysCommand` and `AuthorizedPrincipalsCommand`.** sshd runs
+  this program at each login for the keys or names to accept. Their output
+  cannot be read in advance, so the program file itself is watched: a new
+  file, or a change to its content, mode or owner, is HIGH. Only the
+  program is: tokens in its arguments are replaced at login, and sshd
+  refuses to start on one not starting with `/`.
+
+A baseline taken before a setting was set, or by a version that did not read
+these, lists the files already there under `newly_watched_entries`, with their
+keys' fingerprints, until `accept`. `disable_persistence` moves an added CA
+file, principals file or command program aside, under the same rule as a key
+file: only if `sshd_config` names it when the action is decided and carried
+out.
 
 ## Signs of an intruder's entry
 
