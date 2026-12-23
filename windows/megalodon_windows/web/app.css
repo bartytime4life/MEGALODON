@@ -101,6 +101,7 @@ a.w-tile:hover{border-color:#3f7f7b}
 .w-bins div{display:grid;gap:4px;justify-items:center;align-content:end;height:100%;font-size:12px;color:#d8e6f4}.w-bins i{width:min(100%,44px);border-radius:5px 5px 2px 2px;background:linear-gradient(#65efdc,#2b8d8a)}
 .w-log{max-height:190px;overflow:auto;margin:10px 0;padding:10px 12px;border-radius:10px;background:#081421;font:12.5px/1.7 ui-monospace,Consolas,monospace;color:#cddceb;white-space:pre-wrap}
 .w-report h2{font-size:24px!important;margin-bottom:4px!important}.w-report h3{margin:20px 0 8px}
+.w-report .w-warn{padding:10px 13px;border:1px solid #7a6334;border-radius:10px;color:var(--w-gold)}
 #w-detail{width:min(560px,92vw);max-height:84vh;border:1px solid #38536d;border-radius:18px;background:#0c1827;color:#dbe8f5;padding:20px 22px;font-size:14px;box-shadow:0 30px 90px #000a}
 #w-detail::backdrop{background:#030912b0}#w-detail header{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:14px}#w-detail h3{margin:0;font-size:19px;overflow-wrap:anywhere}
 .w-toast{position:fixed;z-index:30;left:50%;bottom:26px;transform:translateX(-50%);margin:0;max-width:min(620px,90vw);padding:13px 19px;border:1px solid #3f7f7b;border-radius:13px;background:#0d2230;color:#eefaff;font-size:14px;box-shadow:0 14px 50px #0009}

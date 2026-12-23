@@ -160,6 +160,8 @@ class Desktop:
         return (action() if value is None else action(value)) or ""
 
     def go_live(self):
+        if self.live and self.paused:
+            return self.resume()    # Keep this session's findings.
         self.switch(True)
 
     def go_demo(self):
@@ -203,6 +205,8 @@ class Desktop:
         self.model.chosen = match[0]
 
     def inspect(self):
+        if self.live and not self.paused and not self.model.snap:
+            self.tick()    # A shortcut can ask before the first scheduled reading.
         self.need_live()
         if self.model.chosen is None:
             raise ValueError("No active network adapter was found.")

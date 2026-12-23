@@ -511,17 +511,20 @@
       return row;
     }) : h('tr', {}, h('td', {colspan:'5'}, live() ? 'No open connections outside this PC.' : 'Switch to Live to list real addresses.')));
   }
+  let asked = 0;
   async function lookup(text) {
+    const mine = ++asked;
     el('w-look-q').value = text; if (room !== 'intel') location.hash = 'intel';
     const box = el('w-answer');
     box.hidden = false;
     let data;
     try { data = await (await fetch('/lookup?q=' + encodeURIComponent(text))).json(); } catch { data = {error:'The lookup did not answer.'}; }
+    if (mine !== asked) return; // A newer question replaced this one.
     if (data.error) { box.replaceChildren(h('p', {}, data.error)); return; }
     if (data.kind === 'address') {
-      const mine = rows('connections').filter(r => r.host === data.value && r.state === 'Established'), place = mine.find(r => r.place)?.place.label;
-      box.replaceChildren(h('header', {}, h('h3', {}, data.value), chip(data.scope, '')), facts([['Open now', plural(mine.length, 'connection')], ['Apps', [...new Set(mine.map(r => r.app))].join(', ') || 'None'], ['Approximate place', place || 'Unknown'], ['Ports', [...new Set(mine.map(r => r.peer_port))].join(', ') || '—']]),
-        h('p', {}, 'An address alone does not show who is behind it or whether it is safe. Big hosting companies share addresses between many sites.'), h('div', {class:'w-actions'}, mine.length > 0 && h('button', {type:'button', class:'w-btn', on:() => show('connections', data.value)}, 'Show connections')));
+      const open = rows('connections').filter(r => r.host === data.value && r.state === 'Established'), place = open.find(r => r.place)?.place.label;
+      box.replaceChildren(h('header', {}, h('h3', {}, data.value), chip(data.scope, '')), facts([['Open now', plural(open.length, 'connection')], ['Apps', [...new Set(open.map(r => r.app))].join(', ') || 'None'], ['Approximate place', place || 'Unknown'], ['Ports', [...new Set(open.map(r => r.peer_port))].join(', ') || '—']]),
+        h('p', {}, 'An address alone does not show who is behind it or whether it is safe. Big hosting companies share addresses between many sites.'), h('div', {class:'w-actions'}, open.length > 0 && h('button', {type:'button', class:'w-btn', on:() => show('connections', data.value)}, 'Show connections')));
     } else box.replaceChildren(h('header', {}, h('h3', {}, (data.kind === 'port' ? 'Port ' : 'Protocol ') + data.value)), ...data.answers.map(a => h('div', {}, facts([[a.query.transport ? a.query.transport.toUpperCase() : 'Name', a.matches.map(m => [m.service_name || m.keyword, m.description || m.protocol_name].filter(Boolean).join(' · ')).join('; ') || 'No registered name']]))),
       h('p', {}, 'This is the registered use. Any app can use any port, so check the app as well.'));
     el('w-rooms').scrollTop = 0;
@@ -533,12 +536,14 @@
   el('w-report-make').addEventListener('click', () => {
     const p = state.protection || {}, list = findings();
     report = {made:new Date().toISOString(), mode:state.mode, app_version:state.version, build:state.build || 'manual', watching_since:new Date(state.started * 1000).toISOString(), last_reading:state.at ? new Date(state.at * 1000).toISOString() : null,
-      missing_readings:state.gaps || [], paused:state.paused, counts:state.counts || null, firewall:state.firewall, protection_set_up:state.setup, background_monitor:p.boot || null, traffic_rules:p.rules || null, defender:p.defender || null,
+      missing_readings:state.gaps || [], paused:state.paused, reading_error:state.error || null, counts:state.counts || null, firewall:state.firewall, protection_set_up:state.setup, background_monitor:p.boot || null, traffic_rules:p.rules || null, defender:p.defender || null,
       findings:list.map(f => ({time:f.time, priority:f.level, title:f.title, subject:f.who, source:f.source})), apps:tally(live() ? outside() : [], r => r.app).map(([app, open]) => ({app, open})), addresses:live() ? peers().map(({host, place, apps, ports, n}) => ({address:host, place, apps, ports, open:n})) : []};
     const table = (head, body) => h('div', {class:'w-scroll'}, h('table', {class:'w-table'}, h('thead', {}, h('tr', {}, head.map(x => h('th', {}, x)))), h('tbody', {}, body.map(r => h('tr', {}, r.map(v => h('td', {}, v)))))));
     const r = report;
+    const stopped = live() && (state.error || state.paused || !state.at);
     el('w-report').replaceChildren(h('h2', {}, live() ? 'This PC, ' + moment(new Date(r.made)) : 'Sample report'), h('p', {}, live() ? 'Watching since ' + moment(new Date(r.watching_since)) + '. This covers one session, not everything this PC has done.' : 'Everything in this report is made up.'),
-      facts([['Established TCP', count(r.counts?.established)], ['Listening TCP', count(r.counts?.listening)], ['Bound UDP', count(r.counts?.udp)], ['Missing readings', r.missing_readings.join(', ') || (live() ? 'None' : 'Sample')], ['Background monitor', !r.protection_set_up ? 'Not set up' : r.background_monitor?.fresh ? 'Running' : 'Not reporting'],
+      stopped ? h('p', {class:'w-warn'}, (state.error ? 'Readings failed. ' : state.paused ? 'Readings were paused. ' : 'No reading yet. ') + (state.at ? 'These figures are from ' + moment(new Date(state.at * 1000)) + '. Anything after that is unknown.' : 'Nothing about this PC is known yet.')) : '',
+      facts([['Last reading', r.last_reading ? moment(new Date(r.last_reading)) : live() ? 'None' : 'Sample'], ['Established TCP', count(r.counts?.established)], ['Listening TCP', count(r.counts?.listening)], ['Bound UDP', count(r.counts?.udp)], ['Missing readings', r.missing_readings.join(', ') || (!live() ? 'Sample' : stopped ? 'Unknown since the last reading' : 'None in the last reading')], ['Background monitor', !r.protection_set_up ? 'Not set up' : r.background_monitor?.fresh ? 'Running' : 'Not reporting'],
         ['Traffic rules', r.traffic_rules ? count(r.traffic_rules.rules) + ', published ' + (r.traffic_rules.published ? stampText(r.traffic_rules.published) : 'unknown') : 'None found'], ['Defender Network Protection', r.defender?.mode || 'Not confirmed'], ['Windows Firewall', Object.entries(r.firewall || {}).map(e => e[0] + ' ' + (e[1] === null ? 'unknown' : e[1] ? 'on' : 'off')).join(', ') || 'Unknown']]),
       h('h3', {}, 'Findings'), r.findings.length ? table(['Time', 'Priority', 'What', 'Who', 'Source'], r.findings.slice(0, 200).map(f => [f.time, NAME[f.priority] || f.priority, f.title, f.subject, f.source])) : h('p', {}, 'Nothing was flagged in this session. That does not prove the PC is clean.'),
       h('h3', {}, 'Apps with open connections'), r.apps.length ? table(['App', 'Open connections'], r.apps.map(a => [a.app, a.open])) : h('p', {}, 'None.'),

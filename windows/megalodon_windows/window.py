@@ -45,8 +45,8 @@ def open_window(address, folder):
     return True
 
 
-def request(session, method, path, body=None):
-    connection = HTTPConnection("127.0.0.1", session["port"], timeout=3)
+def request(session, method, path, body=None, timeout=3):
+    connection = HTTPConnection("127.0.0.1", session["port"], timeout=timeout)
     try:
         headers = {"Cookie": f"megalodon_{session['port']}={session['key']}", "X-Megalodon-Action": "1"}
         connection.request(method, path, body=json.dumps(body) if body else None, headers=headers)
@@ -89,9 +89,10 @@ def run(live, inspect=False):
     saved, build = folder / "session.json", str(Path(__file__).resolve().parent)
     session = running(saved, build)
     if session:
+        if live or inspect:
+            request(session, "POST", "/act", {"do": "live"}, timeout=30)
         if inspect:
-            request(session, "POST", "/act", {"do": "live"})
-            request(session, "POST", "/act", {"do": "inspect"})
+            request(session, "POST", "/act", {"do": "inspect"}, timeout=30)
         open_window(f"http://127.0.0.1:{session['port']}/open?key={session['key']}", folder)
         return
     desktop = Desktop(folder, live=live)

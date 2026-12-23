@@ -232,6 +232,32 @@ class ServerTests(unittest.TestCase):
         saved.write_text(json.dumps(dict(port=self.server.server_port, key="old")), encoding="ascii")
         self.assertIsNone(window.running(saved, "this build"))
 
+    def test_second_start_asks_the_running_copy(self):
+        """The Start menu shortcuts must work when a Demo or paused window is already open."""
+        (Path(self.folder) / "session.json").write_text(
+            json.dumps(dict(port=self.server.server_port, key=self.server.key)), encoding="ascii")
+        build = str(Path(window.__file__).resolve().parent)
+        self.server.build = build
+        with mock.patch.object(window, "installed_folder", return_value=Path(self.folder)), \
+                mock.patch.object(window.ctypes, "windll", create=True) as windll, \
+                mock.patch.object(window, "open_window") as opened, \
+                mock.patch.object(service, "INTERVAL", 60):    # No scheduled reading comes to help.
+            windll.shell32.IsUserAnAdmin.return_value = 0
+            self.press("demo")
+            window.run(True)
+            self.assertTrue(self.desktop.live)
+            self.press("demo")
+            window.run(False)
+            self.assertFalse(self.desktop.live)
+            window.run(True, inspect=True)
+            self.assertIsNotNone(self.desktop.sensor.process)
+            model = self.desktop.model
+            self.press("pause")
+            window.run(True)
+            self.assertFalse(self.desktop.paused)
+            self.assertIs(self.desktop.model, model)
+            self.assertEqual(opened.call_count, 4)
+
     def test_lookup(self):
         def answer(text):
             return json.loads(self.ask("GET", "/lookup?q=" + text)[1])
