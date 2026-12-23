@@ -421,6 +421,21 @@ def test_long_principals_that_share_a_start_stay_apart(machine):
     assert pw._principals(b"short\n") == ["short"] and pw._principals(("x" * 200).encode()) == ["x" * 200]
 
 
+def test_a_baseline_that_cut_long_principals_to_80_characters_does_not_report_them_as_added(machine):
+    root, _home, options, manifest = machine
+    config(root, "AuthorizedPrincipalsFile /etc/ssh/principals/%u\n")
+    name = "q" * 100
+    put(root / "etc/ssh/principals/alice", name + "\n")
+    pw.baseline(manifest, **options)
+    value = json.loads(manifest.read_text())     # as the version that cut names to 80 characters wrote it
+    value["entries"]["ssh:/etc/ssh/principals/alice"]["principals"] = [name[:80]]
+    manifest.write_text(json.dumps(value))
+    put(root / "etc/ssh/principals/alice", "# reviewed\n" + name + "\n")
+    report = pw.check(manifest, **options)
+    assert findings(report) == [("changed", "/etc/ssh/principals/alice", "HIGH")]
+    assert "principals_added" not in report["findings"][0]["detail"]
+
+
 def test_a_relative_principals_file_is_in_each_home_and_needs_root_for_others(machine):
     root, home, options, _manifest = machine
     config(root, "AuthorizedPrincipalsFile .ssh/principals\n")

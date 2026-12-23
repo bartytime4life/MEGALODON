@@ -1767,7 +1767,11 @@ def _compare_entry(key, old, new, entries=None):
     if new.get('principals') is not None:
         # A name added lets a certificate holding it log in to that account, as a key added does.
         before = set(old.get('principals', []))
-        if added := [name for name in new['principals'] if name not in before]:
+        # A baseline from before names were kept whole holds a longer name as its first 80 characters: such a name is
+        # the same one, not an added one.
+        legacy = {name for name in before if len(name) == 80}
+        if added := [name for name in new['principals']
+                     if name not in before and not (len(name) > 80 and name[:80] in legacy)]:
             detail['principals_added'] = added[:20]
             severity = 'CRITICAL'
     if new.get('signs'):
