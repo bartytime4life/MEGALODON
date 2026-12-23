@@ -1,5 +1,7 @@
 # MEGALODON field guide
 
+**Most people need one of these** · [Help center](help-center.md) · [How it works](how-it-works.md) · [App suite](app-suite.md) · [Install](../INSTALL.md) · [Uninstall](../UNINSTALL.md) · [All commands](command-reference.md) · [Evaluation brief](client-brief.md) · [Reference manual](reference-manual.md)
+
 **First visit** · [Operator handbook](operator-guide.md) · [Feature boundaries](operator-guide.md#what-you-can-use-today) · [15 lessons](wiki/learning-path.md) · [Offline practice](operator-guide.md#offline-practice)
 
 **Returning to an installed copy?** [Compare Windows shortcuts](windows-field-guide.md#check-both-shortcuts), [update the Linux desktop](updating.md#linux-application-only) or [identify the Mac launcher](source-evaluation-setup.md#which-mac-icon-should-i-open).

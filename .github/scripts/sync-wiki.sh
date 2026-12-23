@@ -69,44 +69,50 @@ if grep -REn '\]\(\.\./' "${content_dir}"; then
 fi
 
 declare -A listed=()
-preferred_pages=(
-  builder-profile
-  visual-tour
-  engineering-case-studies
-  evidence-index
-  quick-start
-  windows
-  security-boundaries
-  operator-guide
-  integrations-and-qwen
-  development-and-validation
-  roadmap-and-limits
-)
+
+page_title() {
+  local title
+  title="$(sed -n 's/^# //p' "${content_dir}/$1.md" | head -n 1)"
+  printf '%s' "${title:-${1//-/ }}"
+}
+
+# sidebar_group "Heading" slug...: list the pages that exist under one heading.
+sidebar_group() {
+  local heading="$1" slug shown=''
+  shift
+  for slug in "$@"; do
+    [[ -f "${content_dir}/${slug}.md" && -z "${listed[${slug}]+x}" ]] || continue
+    if [[ -z "${shown}" ]]; then
+      printf '\n**%s**\n\n' "${heading}"
+      shown=1
+    fi
+    printf '* [%s](%s)\n' "$(page_title "${slug}")" "${slug}"
+    listed["${slug}"]=1
+  done
+}
+
+other_pages=()
+for page in "${content_dir}"/*.md; do
+  slug="$(basename "${page}" .md)"
+  [[ "${slug}" == 'Home' || "${slug}" == '_Sidebar' || "${slug}" == '_Footer' ]] && continue
+  other_pages+=("${slug}")
+done
 
 {
-  echo '* [Home](Home)'
-  for slug in "${preferred_pages[@]}"; do
-    page="${content_dir}/${slug}.md"
-    if [[ -f "${page}" ]]; then
-      title="$(sed -n 's/^# //p' "${page}" | head -n 1)"
-      title="${title:-${slug//-/ }}"
-      printf '* [%s](%s)\n' "${title}" "${slug}"
-      listed["${slug}"]=1
-    fi
-  done
-
-  for page in "${content_dir}"/*.md; do
-    slug="$(basename "${page}" .md)"
-    [[ "${slug}" == 'Home' ]] && continue
-    [[ -n "${listed[${slug}]+x}" ]] && continue
-    title="$(sed -n 's/^# //p' "${page}" | head -n 1)"
-    title="${title:-${slug//-/ }}"
-    printf '* [%s](%s)\n' "${title}" "${slug}"
-  done
+  echo '**[MEGALODON](Home)**'
+  sidebar_group 'Decide' for-evaluators how-it-works app-suite roadmap-and-limits
+  sidebar_group 'Set up' install windows uninstall quick-start
+  sidebar_group 'Use' help-center visual-tour operator-guide commands integrations-and-qwen
+  sidebar_group 'Learn' learning-path investigation-journeys field-exercises practical-applications
+  sidebar_group 'Check' security-boundaries evidence-index technical-deep-dive engineering-case-studies development-and-validation
+  sidebar_group 'About' builder-profile visual-assets workspace-notes
+  sidebar_group 'More' "${other_pages[@]}"
 } > "${content_dir}/_Sidebar.md"
 
 cat > "${content_dir}/_Footer.md" <<'EOF'
-This Wiki is generated from the version-controlled `docs/wiki` directory in the MEGALODON repository.
+[Install](install) · [Help](help-center) · [Uninstall](uninstall) · [Repository](https://github.com/bartytime4life/MEGALODON) · [Report a problem](https://github.com/bartytime4life/MEGALODON/issues)
+
+Made from the `docs/wiki` folder in the MEGALODON repository. Change pages there, not here.
 EOF
 
 echo "Prepared $(find "${content_dir}" -maxdepth 1 -type f -name '*.md' | wc -l) Wiki files."

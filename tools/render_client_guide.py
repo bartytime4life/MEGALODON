@@ -382,7 +382,7 @@ def day(f):
 
     def draw(a):
         y = a.heading(title, f"{len(f['jobs'])} jobs are ready. None runs until you schedule it, and some need root or their own setup.")
-        cx, cy, k = (300, y + 268, 1) if a.narrow else (310, y + 268, 1)
+        cx, cy = 300 if a.narrow else 310, y + 268
 
         def ring(radius, count, length, width, color, opacity=1):
             step = 2 * math.pi / count
@@ -478,7 +478,7 @@ def accuracy(f):
             else:
                 a.text(x, y + 19, name, 18, INK, 600)
                 px, py, step = 260, y + 4, 27
-            for (kind, _), count in zip(kinds, counts):
+            for (kind, _), count in zip(kinds, counts, strict=True):
                 for _ in range(count):
                     mark(kind, round(px, 1), py)
                     px += step

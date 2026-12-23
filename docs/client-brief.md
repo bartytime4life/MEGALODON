@@ -1,0 +1,108 @@
+# Evaluation brief
+
+[Project home](../README.md) · [How it works](how-it-works.md) · [App suite](app-suite.md) · [Install](../INSTALL.md) · [Help center](help-center.md)
+
+This page is for someone deciding whether MEGALODON is worth their team's time. It says what you get, what has been shown to work, and what is still open.
+
+## The short version
+
+MEGALODON shows what a computer and its network are doing, explains what stood out, and keeps the record behind it. It runs on your own machine. It changes nothing until a person allows it.
+
+| If you need… | You get |
+| --- | --- |
+| **Answers people can read** | Each finding says what matched, one thing to check first and what it cannot tell you |
+| **Your data to stay put** | A local database and a local screen. No account and no hosted service |
+| **Something you can check** | Open source, fixed rules, and a receipt for what was read and what was missed |
+| **Control over changes** | Nothing is blocked until you say so. Address blocks expire, and most actions can be undone |
+| **To keep your tools** | Zeek, Suricata, Wireshark, ClamAV and others plug in. [See the suite](app-suite.md) |
+
+## Is it a fit today?
+
+| Good fit | Not yet |
+| --- | --- |
+| A security lab, a class or a home network | A production monitoring service with a support contract |
+| One Linux workstation or server you look after | A large mixed fleet managed from one console |
+| A team that wants to see and test the rules | A team that needs a measured detection rate today |
+| A trial on Windows 11 with sample data | A signed, supported Windows or Mac installer |
+
+## Try it in 30 minutes
+
+You need a Linux desktop with Python 3.11 or newer. Use a test machine. Nothing here needs a live capture.
+
+| Minutes | Do | You should see |
+| ---: | --- | --- |
+| 0–5 | [Install the desktop app](../README.md#linux-bash) | A **MEGALODON** entry in the menu |
+| 5–8 | Run `"$HOME/.local/bin/megalodon-manage" status` | **ready** |
+| 8–12 | Run `megalodon drill --fixtures-only` | 0 failed. Skipped parts name what they need |
+| 12–20 | Open the HUD and walk through **HUD → Findings → Setup → Help** | Clear labels where no data has arrived yet |
+| 20–25 | Read [one finding from start to finish](wiki/investigation-journeys.md) | How a finding leads back to its record |
+| 25–30 | [Uninstall](../UNINSTALL.md#linux-desktop--standard-removal), and check what stayed | Your settings and data folder, and nothing else in use |
+
+On Windows, [open the Demo window](windows-field-guide.md#desktop-only-setup) instead. It shows made-up data and changes no protection settings.
+
+**Score it.** Could a new person explain a finding in their own words? Did every empty screen say why? Did removal leave only what it promised?
+
+## What it handles
+
+| Question | Answer |
+| --- | --- |
+| What is stored? | Times, addresses, ports, names, sizes, findings and receipts |
+| Are packet contents stored? | Not in the audit record. Captures and evidence bundles that you start yourself can hold them |
+| Where? | In your home folder, in files only your account can read. [Exact paths](storage-layout.md) |
+| For how long? | 14 days or 20 GiB by default. You can change both. [Profiles](managed-evidence.md) |
+| Who can open the screen? | By default, only someone signed in to that computer |
+| What leaves? | Nothing until you set a destination. [What an alert contains](off-machine-alerts.md#what-leaves-the-machine) |
+| What does it cost? | The software is free under Apache-2.0. Two companion tools need paid licenses for some business use. [License notes](app-suite.md#using-the-suite-at-work) |
+| What does the core depend on? | Python's standard library. The desktop install may add one small package that reads map locations |
+
+## What has been shown to work
+
+Each row names where the result came from. A hosted or made-up test is not a result from a customer's network.
+
+| Area | Result | Kind of evidence |
+| --- | --- | --- |
+| Linux install and removal | Install, uninstall and reinstall kept saved data | [Run in a Linux container, December 23](#install-and-removal-run) |
+| Version the README installs | CI, Linux installer, browser and Windows checks passed on `0a23b800` | [Hosted runs, December 22](release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin) |
+| Network rules | 26 of 26 fired on their own example | [Synthetic run, December 20](detector-acceptance.md) |
+| Hard cases | 21 caught, 21 missed, 3 false alarms and 62 rightly quiet | [Synthetic run, December 23](how-it-works.md#where-the-rules-miss) |
+| Security outcomes | 15 of 36 implemented, 15 partial or held, 6 proposed | [Coverage ledger, reviewed December 17](cybersecurity-coverage.md) |
+| Efficient recording | 98.1% fewer bytes written by the system for 10,000 made-up records. History queries got slower: 27.06 ms against 4.21 ms at the 95th percentile | [October 1 benchmark](efficient-recording-reports.md) |
+
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/client/hard-cases-narrow.svg">
+  <img src="../assets/docs/client/hard-cases.svg" alt="Synthetic edge cases for 13 rules: 21 caught, 21 missed, 3 false alarms and 62 rightly quiet." width="1200">
+</picture>
+
+### Install and removal run
+
+Run on December 23, 2026 from source [`59b5952`](https://github.com/bartytime4life/MEGALODON/commit/59b5952) with Python 3.13.18, as an ordinary user in a disposable Linux container. This is not a test of the older version that the README block installs.
+
+| Step | Expected | Seen |
+| --- | --- | --- |
+| Check before install | Every check passes | 12 of 12 passed |
+| Install | A ready app without root | Ready in 7.3 seconds, 41 MB |
+| Self-test | No failures | 4 passed, 4 skipped, 0 failed |
+| Press Enter at the uninstall prompt | Nothing changes | Nothing changed |
+| Confirm the uninstall | App gone, data kept | App, menu entry, icon and commands gone. Settings and data kept |
+| Install again | Old data still there | The database and a test file were still there |
+
+A first attempt stopped because pip could not read that container's certificate file. It left no commands or menu entry behind. The run did not cover a real desktop session, an upgrade from an older version, or login startup.
+
+## Still open
+
+- **Accuracy on real networks.** Nobody has measured it. It needs labelled traffic from real use.
+- **Windows.** A clean Windows 11 installation has no recorded result, and removal is by hand. [Windows removal](../UNINSTALL.md#windows-desktop-and-protection)
+- **Mac.** Evaluation with sample data only.
+- **AI.** General AI analysis is **UNBOUND** until a model passes its own review.
+- **Release.** On **HOLD**. There is no signed installer and no support agreement.
+- **Independent review.** The project tests itself. An outside security review has not been recorded.
+
+[Current evidence](current-state.md) · [Roadmap](wiki/roadmap-and-limits.md) · [Security review](../SECURITY_REVIEW.md)
+
+## Questions to bring to a call
+
+1. Which computers matter most, and which system do they run?
+2. Which tools do you already have that record network activity?
+3. How long must you keep records, and who may read them?
+4. Who approves a block, and how fast?
+5. What would make a 30-day trial a success?

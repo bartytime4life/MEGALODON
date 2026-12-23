@@ -1,5 +1,9 @@
 # Install MEGALODON
 
+[Project home](README.md) · [Update](docs/updating.md) · [Uninstall](UNINSTALL.md) · [App suite](docs/app-suite.md) · [Help center](docs/help-center.md)
+
+**The quick way:** copy one block from the [front page](README.md#get-megalodon). This page explains what it does, covers other routes and helps when something stops.
+
 ## Choose one route
 
 | Starting point | Open | Success looks like |
@@ -117,6 +121,33 @@ To inspect the installed manager from any directory without opening the workspac
 ```
 
 A ready status identifies this user's managed desktop app. If typing `megalodon` in a shell returns “not found”, see [Run megalodon commands in a terminal](#run-megalodon-commands-in-a-terminal). Recent managers also show the selected release ID. After installation, right-click **MEGALODON** in the application menu for **Update** or **Uninstall** on revisions that include these actions. Each opens its own confirmation prompt. If `maintenance` is not listed in the installed manager's help, use the [one-time reviewed-source bootstrap](docs/updating.md#older-manager-one-time-reviewed-source-bootstrap). [Update guide](docs/updating.md#linux-application-only) · [Removal guide](UNINSTALL.md#linux-desktop--standard-removal).
+
+### What setup adds
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/client/install-footprint-narrow.svg">
+  <img src="assets/docs/client/install-footprint.svg" alt="What install adds, what update swaps, what uninstall removes and what uninstall keeps on a Linux desktop." width="1200">
+</picture>
+
+| Added | Where | Who can read it |
+| --- | --- | --- |
+| The app, in its own Python environment (about 41 MB) | `~/.local/share/megalodon/releases` | You |
+| An empty private database | `~/.local/share/megalodon/data/megalodon.db` | You |
+| Settings | `~/.config/megalodon/settings.toml` | You |
+| A menu entry and icon | `~/.local/share/applications` and `~/.local/share/icons` | Your desktop |
+| Commands `megalodon`, `megalodon-hud` and `megalodon-manage` | `~/.local/bin` | Your account |
+
+It does not use root, turn on a service, start capture, install another app or open a port. Older pinned versions add two commands instead of three.
+
+**Checked on December 23, 2026** from source [`59b5952`](https://github.com/bartytime4life/MEGALODON/commit/59b5952) in a Linux container: 7.3 seconds, then `status` said **ready**. Your time depends on your computer and connection. [Full result](docs/client-brief.md#install-and-removal-run)
+
+### Your first ten minutes
+
+1. Open **MEGALODON** from the application menu.
+2. Go to **Setup → Overview → This computer** and check that Python and SQLite are ready.
+3. Run the self-test. It uses made-up data in temporary folders: `megalodon drill --fixtures-only`
+4. Read [how a finding is made](docs/how-it-works.md#the-path-of-one-finding).
+5. Add one app if you need it. [Which ones do I need?](docs/app-suite.md#which-ones-do-i-need)
 
 ### Run megalodon commands in a terminal
 

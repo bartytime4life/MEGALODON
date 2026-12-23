@@ -1,0 +1,185 @@
+# How MEGALODON works
+
+[Project home](../README.md) · [Install](../INSTALL.md) · [App suite](app-suite.md) · [Help center](help-center.md) · [Evaluate it for your team](client-brief.md)
+
+MEGALODON turns activity on one computer into a short list of things worth a look, and keeps the record behind each one. This page follows that path in order.
+
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/client/how-it-works-narrow.svg">
+  <img src="../assets/docs/client/how-it-works.svg" alt="Five steps on this computer: watch, trim, check, keep and show. You decide what happens next. Reference data comes in when you ask. Alerts go out only if you set them up." width="1200">
+</picture>
+
+## The path of one finding
+
+Say a device on your network tries 20 different ports on another device within five seconds.
+
+1. **Watch.** A tool you chose, such as Zeek or TShark, reports each connection attempt.
+2. **Trim.** MEGALODON keeps the time, addresses, ports and size. It checks each value and refuses a record that is malformed. The audit record has no field for packet contents.
+3. **Check.** The `PORT_SCAN` rule counts the ports and reaches its limit of 20.
+4. **Keep.** The records, the finding and a receipt of what was read go into a private database file.
+5. **Show.** Findings lists it with a plain explanation, a first step, and what the record cannot tell you.
+6. **You decide.** The scan may be your own inventory tool. If it is not, you can approve one action, such as blocking that address for a limited time.
+
+[See this in the workspace](wiki/visual-tour.md) · [Exact limits and formats](wiki/technical-deep-dive.md)
+
+## What stays, comes in and goes out
+
+| | What | When |
+| --- | --- | --- |
+| **Stays here** | Network records, findings, reports, settings and history | Always, in files only your account can read. The HUD answers only on this computer unless you change its address |
+| **Comes in** | App and rule updates, known-flaw lists, news, map data | When you ask, or on a schedule you turn on. [Sources](security-knowledge.md) |
+| **Goes out** | Alerts, a heartbeat, or reports to your own collector | Only after you set up a destination. [What an alert contains](off-machine-alerts.md#what-leaves-the-machine) |
+
+Some features you start yourself do handle contents: a Wireshark capture holds packets, [memory capture](memory-capture.md) copies a program's memory, and an [evidence bundle](evidence-collection.md) can hold private files. Keep those as carefully as the computer itself.
+
+## Network patterns
+
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/client/network-rules-narrow.svg">
+  <img src="../assets/docs/client/network-rules.svg" alt="Twenty-six network patterns in five groups: looking around, getting in, pretending, calling out and taking data." width="1200">
+</picture>
+
+<details>
+<summary><strong>All 26 rules, with a first step for each</strong></summary>
+
+| Group | Rule | What it means | What to check first |
+| --- | --- | --- | --- |
+| **Looking around** | `PORT_SCAN` | A computer knocked on many doors (ports) of one of your devices to see which are open. | If you do not know the sender, check that only the services you need are open. |
+| **Looking around** | `SLOW_SCAN` | A computer slowly checked many doors (ports) of one device over half an hour. | If you do not know the sender, check that only the services you need are open. |
+| **Looking around** | `HOST_SWEEP` | One computer contacted many of your devices in a short time, looking for what is there. | Check whether the sender is a tool you run, such as a network scanner or a backup app. |
+| **Looking around** | `SEQUENTIAL_SCAN` | A computer kept trying places on your network that did not answer, like someone searching in the dark. | If you do not know the sender, find it; a stale setting can also do this. |
+| **Looking around** | `DECOY_TOUCH` | Something touched a decoy you set up that nothing should use. | Treat it as worth a look now: find the device that touched it. |
+| **Getting in** | `BRUTE_FORCE` | One computer connected to a sign-in service many times in a row, as password guessing does. | Make sure that service uses a strong password or a key, and that you know the sender. |
+| **Getting in** | `SLOW_BRUTE_FORCE` | One computer kept connecting to a sign-in service, slowly, over a long time. | Make sure that service uses a strong password or a key, and that you know the sender. |
+| **Getting in** | `LATERAL_NEW_EDGE` | One of your devices connected to another for remote control for the first time. | Check whether you or an app you trust started that remote connection. |
+| **Getting in** | `SYN_FLOOD` | One computer sent a flood of connection requests, enough to slow a service down. | Check whether a service was slow at that time and whether the sender is a device you know. |
+| **Pretending** | `ARP_SPOOFING` | Two devices claimed the same local address, which can let one listen to another. | Check both devices; a router swap or a virtual machine can also do this. |
+| **Pretending** | `NDP_SPOOFING` | Two devices claimed the same local IPv6 address, which can let one listen to another. | Check both devices; a router swap or a virtual machine can also do this. |
+| **Pretending** | `ROGUE_DHCP` | A device you have not approved offered network settings to others. | Find it: a new router, mesh point or phone hotspot can do this. |
+| **Pretending** | `ROGUE_IPV6_ROUTER` | A device you have not approved announced itself as a router. | Find it: a new router, mesh point or computer sharing its connection can do this. |
+| **Pretending** | `LOOKALIKE_DOMAIN` | A device looked up a name that imitates one of your own names. | Be careful with links or messages that led there, and find which app made the lookup. |
+| **Calling out** | `BEACONING` | A device contacted the same place on a steady timer, like a check-in. | Find which app makes those contacts; updaters and chat apps do this too. |
+| **Calling out** | `IOC_MATCH` | A device talked to an address or name on a list of known bad places. | Find which device and app made the contact, and check the list entry is current. |
+| **Calling out** | `DGA_DOMAIN` | A device looked up a name that looks randomly made, as some unwanted software does. | Find which app made the lookup; some ad, tracking and cloud services use names like this. |
+| **Calling out** | `OAST_CALLBACK` | A device looked up a name used by security testing tools to confirm a weakness. | Check whether you or someone you hired ran a security test then. |
+| **Calling out** | `DIRECT_IP_CONNECT` | A device connected to an internet address without looking up its name first. | Find which app made the connection; some apps carry fixed addresses. |
+| **Calling out** | `TLS_WITHOUT_SNI` | A device opened an encrypted connection without saying which site it wanted. | Find which app made the connection; some VPNs and devices do this. |
+| **Calling out** | `DNS_BYPASS` | A device skipped your usual name lookup service and used another one. | Check whether that device or its browser is set to use a different service on purpose. |
+| **Taking data** | `DATA_EXFILTRATION` | A device sent a large amount of data to one place in a short time. | Check whether a backup, upload or sync you know of was running then. |
+| **Taking data** | `SLOW_EXFILTRATION` | A device kept sending data out at a steady pace for a long time. | Check whether a backup, sync, video call or upload you know of was running. |
+| **Taking data** | `DNS_TUNNELING` | A device asked for an unusually long internet name, a way data can be hidden in lookups. | Find which app on that device made the lookup and whether you trust it. |
+| **Taking data** | `DNS_TUNNEL_CHURN` | A device looked up many different names under one domain in a minute. | Check whether that domain belongs to a security, telemetry or content service. |
+| **Taking data** | `DNS_TUNNEL_VOLUME` | A device sent a lot of information through name lookups to one domain. | Check whether that domain belongs to a security, telemetry or content service. |
+
+</details>
+
+These words come from the program itself. Three rules (`SYN_FLOOD`, `PORT_SCAN`, `DNS_TUNNELING`) are the fixed core. The rest form the [threat layer](threat-detection.md), where you can set limits. Some need extra records, such as name lookups, or your own list of trusted routers.
+
+## Checks on this computer
+
+Each check runs on its own command, and all 28 feed [one report](security-report.md). Most learn what is normal first, then tell you what changed.
+
+| Check | What it looks for |
+| --- | --- |
+| [`persistence`](persistence-watch.md) | Programs set to start by themselves |
+| [`listeners`](listener-watch.md) | Programs waiting for connections |
+| [`logwatch`](log-integrity.md) | Logs that were deleted, cut or changed |
+| [`devices`](device-watch.md) | USB and other devices plugged in |
+| [`webroot`](webroot-watch.md) | New or changed files on your website |
+| [`binaries`](binary-integrity.md) | System programs that changed |
+| [`ebpf`](ebpf-watch.md) | Small programs loaded into the kernel |
+| [`containers`](container-watch.md) | Containers with too much access |
+| [`hardening`](hardening-drift.md) | Security settings that got weaker |
+| [`packages`](package-sources.md) | Software sources and their signing keys |
+| [`secrets`](exposed-secrets.md) | Passwords and keys left where others can read them |
+| [`vulns`](known-vulnerable-software.md) | Security fixes waiting to be installed |
+| [`doors`](open-doors.md) | Services that let anyone in without a password |
+| [`boot`](boot-integrity.md) | Files the computer starts from |
+| [`rootkit`](rootkit-check.md) | Hidden programs, by comparing two views |
+| [`logins`](login-watch.md) | Sign-ins from new places or at odd hours |
+| [`egress`](egress-watch.md) | Programs that started connecting out |
+| [`credentials`](credential-watch.md) | Programs reading saved sign-in secrets |
+| [`ancestry`](process-ancestry.md) | Programs started by an unlikely parent |
+| [`tamper`](tamper-detection.md) | Changes to MEGALODON's own files |
+| [`clock`](clock-quality.md) | Whether the clock can be trusted |
+| [`tpm`](measured-boot.md) | What the security chip measured at startup |
+| [`rhythm`](rhythm-check.md) | Contacts that repeat like a timer |
+| [`web-crashes`](host-tripwires.md) | Web server crashes that may be attacks |
+| [`trust`](trust-store.md) | Certificates this computer trusts |
+| [`assets`](fleet.md) | Computers missing from your own list |
+| [`recovery`](host-backup-evidence.md) | Backups older than your target |
+| [`malware`](malware-check.md) | Known malware in folders you choose |
+
+Most of these need Linux, and some need root. A check that could not run says so. It is never counted as clean.
+
+## Run them on a schedule
+
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/client/day-of-checks-narrow.svg">
+  <img src="../assets/docs/client/day-of-checks.svg" alt="A 24-hour clock of 38 jobs: 9 live watches, 7 every one to five minutes, 6 every fifteen minutes, 10 every hour and 6 once a day." width="1200">
+</picture>
+
+Look at the plan before you turn anything on:
+
+```bash
+megalodon schedule plan
+```
+
+It lists each job, why it would be skipped, and what it still needs. Root jobs need [their own protected copy](../INSTALL.md#commands-that-start-with-sudo). [Schedule guide](scheduling.md)
+
+The clock shows how often each job runs, not the exact minute. The timers add a short random delay, and some systems use different times.
+
+## When you want it to act
+
+Acting is separate from watching, and it is off by default.
+
+| Step | What happens |
+| --- | --- |
+| **Decide** | The [response engine](response-engine.md) writes down what it would do, and why. It changes nothing |
+| **Approve** | You turn on [enforcement](enforcement.md) for chosen actions, or approve one request at a time through the [guardian](guardian.md) |
+| **Act** | It checks the target again, then does the one thing you approved |
+| **Undo** | `megalodon enforce undo ID` reverses most actions. Address blocks end by themselves |
+
+A local AI model can never approve an action. General AI analysis stays **UNBOUND** in this release. [AI boundaries](local-ai-integrations.md)
+
+## Where the rules miss
+
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/client/hard-cases-narrow.svg">
+  <img src="../assets/docs/client/hard-cases.svg" alt="Synthetic edge cases for 13 rules: 21 caught, 21 missed, 3 false alarms and 62 rightly quiet." width="1200">
+</picture>
+
+These are 44 made-up traffic samples built to sit at each rule's edge: a scan paced just slowly enough, a long name that is harmless, a flood split between ten senders. One sample can test several rules. Use the chart to see where a rule stops. **It is not an accuracy rate**, and nobody has measured accuracy on real networks yet.
+
+<details>
+<summary><strong>The same results as a table</strong></summary>
+
+| Rule | Caught | Missed | False alarm | Rightly quiet |
+| --- | ---: | ---: | ---: | ---: |
+| Port scan (`PORT_SCAN`) | 3 | 5 | 1 | 14 |
+| Run of dead ends (`SEQUENTIAL_SCAN`) | 3 | 1 | 0 | 2 |
+| Beacon rhythm (`BEACON_COMB`) | 3 | 1 | 0 | 1 |
+| New remote link (`LATERAL_NEW_EDGE`) | 2 | 0 | 0 | 2 |
+| Long DNS name (`DNS_TUNNELING`) | 2 | 2 | 1 | 16 |
+| No name lookup (`DIRECT_IP_CONNECT`) | 1 | 0 | 0 | 1 |
+| Many odd names (`DNS_TUNNEL_CHURN`) | 1 | 1 | 0 | 2 |
+| Too much in lookups (`DNS_TUNNEL_VOLUME`) | 1 | 1 | 0 | 2 |
+| Steady upload (`SLOW_EXFILTRATION`) | 1 | 1 | 0 | 3 |
+| Slow scan (`SLOW_SCAN`) | 1 | 2 | 0 | 3 |
+| Large upload (`DATA_EXFILTRATION`) | 1 | 2 | 0 | 2 |
+| Request flood (`SYN_FLOOD`) | 1 | 2 | 1 | 13 |
+| Steady check-in (`BEACONING`) | 1 | 3 | 0 | 1 |
+
+Replayed on December 23, 2026 at [`59b5952`](https://github.com/bartytime4life/MEGALODON/commit/59b5952) from the bundled `labelled-v1` and `labelled-slow-v1` samples. [Repeat it yourself](detector-accuracy-receipts.md)
+
+</details>
+
+## Under the hood
+
+- **Python 3.11 or newer.** The core uses only Python's standard library. Scapy is an optional extra.
+- **SQLite.** One private database file, with checks before it is opened or replaced. [Storage](storage-layout.md)
+- **A local web page.** The HUD is served from this computer to your browser. [HTTP contract](dashboard-http-contract.md)
+- **Fixed rules.** With the same settings, the same records give the same findings. No model takes part.
+- **Receipts.** Each run notes how many records were read, refused or skipped. [Ingestion integrity](ingestion-integrity.md)
+
+[Technical deep dive](wiki/technical-deep-dive.md) · [Specification](../SPECIFICATION.md) · [Security review](../SECURITY_REVIEW.md) · [Reference manual](reference-manual.md)
