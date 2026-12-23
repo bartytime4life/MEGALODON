@@ -6,8 +6,8 @@ notice in every room says when a request is waiting, since one lasts about ten m
 """
 import json
 
-from .guardian import KINDS, REASONS
-from .guardian_view import (CARRY, MAX_RECENT, MAX_TARGET, MAX_WAITING, OUTCOMES, SCHEMA, SEVERITIES, STATES, STOPS)
+from .guardian_contract import (BOARD_SCHEMA, CARRY, KINDS, MAX_RECENT, MAX_TARGET, MAX_WAITING, OUTCOMES, REASONS,
+                                SEVERITIES, STATES, STOPS)
 
 GUARDIAN_HTML = r'''
 <section id="fw-guardian" class="fw-guardian" aria-labelledby="fw-guardian-title">
@@ -62,7 +62,8 @@ const guardianWords={
   expired:'Expired',denied:'Denied',withdrawn:'Withdrawn',approved:'Approved, waiting for enforcement',applied:'Carried out',failed:'Tried and failed',
   not_carried_out:'Approved but not carried out',ended:'Carried out, then ended or undone',outcome_unknown:'Outcome unknown'};
 function validGuardian(p) {
-  const keys=hudReviewKeys,stamp=hudReviewStamp,text=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&!/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/.test(s);
+  // Characters are counted as Python counts them: an emoji is one, not two.
+  const keys=hudReviewKeys,stamp=hudReviewStamp,text=(s,max)=>typeof s==='string'&&s.length>0&&[...s].length<=max&&!/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/.test(s);
   const minutes=m=>m===null||(Number.isSafeInteger(m)&&m>0),kinds=__KINDS__,base=['request','action','kind','target','spelled_out','minutes','reason','asked_at'];
   const request=(r,extra)=>keys(r,[...base,...extra])&&typeof r.request==='string'&&/^req-[0-9a-f]{16}$/.test(r.request)&&Object.hasOwn(kinds,r.action)
     &&r.kind===kinds[r.action]&&text(r.target,__MAX_TARGET__)&&typeof r.spelled_out==='boolean'&&minutes(r.minutes)&&__REASONS__.includes(r.reason)&&stamp(r.asked_at);
@@ -174,7 +175,7 @@ function guardianPanel(body,chip,said,notice,send) {
     try{
       const r=await fetch('/api/guardian',{credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal:controller.signal,...options});
       if(r.status===403&&options.method==='GET')return {local_only:true};
-      const raw=await r.text();if((!r.ok&&r.status!==409)||raw.length>262144)throw Error('guardian');
+      const raw=await r.text();if((!r.ok&&r.status!==409)||raw.length>1048576)throw Error('guardian');
       return JSON.parse(raw);
     }finally{clearTimeout(abort);}
   }
@@ -201,7 +202,7 @@ function guardianPanel(body,chip,said,notice,send) {
   read();
 })();
 '''
-for _name, _value in (('__SCHEMA__', SCHEMA), ('__KINDS__', KINDS), ('__REASONS__', list(REASONS)),
+for _name, _value in (('__SCHEMA__', BOARD_SCHEMA), ('__KINDS__', KINDS), ('__REASONS__', list(REASONS)),
                       ('__SEVERITIES__', list(SEVERITIES)), ('__STATES__', list(STATES)), ('__STOPS__', list(STOPS)),
                       ('__CARRY__', list(CARRY)), ('__OUTCOMES__', list(OUTCOMES)), ('__MAX_TARGET__', MAX_TARGET),
                       ('__MAX_WAITING__', MAX_WAITING), ('__MAX_RECENT__', MAX_RECENT)):

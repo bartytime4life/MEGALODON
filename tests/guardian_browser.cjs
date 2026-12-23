@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),vm=require('node:vm');let input='';process.stdin.on('data',x=>input+=x);process.stdin.on('end',()=>{
- const {code,ready,denied,unscheduled,off,elsewhere}=JSON.parse(input);
+ const {code,emoji,ready,denied,unscheduled,off,elsewhere}=JSON.parse(input);
  const document={activeElement:null,createElement:tag=>element(tag),createTextNode:text=>element('#text',text)};
  function element(tag,text=''){
   const n={tag,textContent:text,children:[],dataset:{},attributes:{},listeners:{},hidden:false,open:false,disabled:false,className:'',
@@ -13,7 +13,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
  const context={document};vm.runInNewContext(code,context);
  const text=n=>n.textContent+' '+n.children.map(text).join(' ');
  const clone=v=>JSON.parse(JSON.stringify(v));
- for(const board of [ready,denied,unscheduled,off,elsewhere])assert.equal(context.validGuardian(board),true,JSON.stringify(board).slice(0,600));
+ for(const board of [emoji,ready,denied,unscheduled,off,elsewhere])assert.equal(context.validGuardian(board),true,JSON.stringify(board).slice(0,600));
 
  const make=()=>{const s={body:element('div'),chip:element('span'),said:element('p'),notice:element('a'),sent:[]};s.panel=context.guardianPanel(s.body,s.chip,s.said,s.notice,x=>s.sent.push(clone(x)));return s;};
  const buttons=(n,label)=>n.querySelectorAll('button').filter(b=>b.textContent.startsWith(label));

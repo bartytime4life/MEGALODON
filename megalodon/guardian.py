@@ -36,6 +36,7 @@ import time
 
 from . import response_engine as engine
 from . import response_support as support
+from .guardian_contract import ACTIONS, KINDS, MAX_WAITING, REASONS
 
 PLAYBOOK = engine.GUARDIAN_PLAYBOOK
 RULE = 'GUARDIAN_REQUEST'
@@ -47,17 +48,11 @@ STATE_SCHEMA = 'megalodon-guardian-state-v1'
 STATE_NAME = 'guardian.json'
 AUDIT_NAME = 'guardian-audit.jsonl'
 DEFAULT_STATE = f'~/.local/state/megalodon/{STATE_NAME}'
-# The only actions a guardian may ask for. Each is undone with `megalodon enforce undo ID`.
-ACTIONS = ('suspend_process', 'block_address', 'quarantine_file')
-KINDS = {'suspend_process': 'process', 'block_address': 'address', 'quarantine_file': 'file'}
-REASONS = ('ACTIVE_INTRUSION', 'MALWARE_SUSPECTED', 'RANSOMWARE_SUSPECTED', 'DATA_LEAVING', 'CREDENTIAL_THEFT',
-           'OWNER_ASKED')
 MAX_REQUEST_BYTES = 2048
 MAX_CALL_BYTES = 4096
 CALL_SECONDS = 10
 MAX_CASES = 64
 MAX_REQUESTS = 256
-MAX_WAITING = 16
 MAX_ATTEMPTS_PER_HOUR = 60
 MAX_TARGETS = 32
 MAX_FINDINGS = 64

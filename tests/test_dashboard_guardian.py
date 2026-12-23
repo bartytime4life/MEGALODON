@@ -20,6 +20,7 @@ from megalodon import response_engine as re_
 from megalodon.dashboard import DashboardHandler
 from megalodon.dashboard_assets import DASHBOARD_CSS, DASHBOARD_JS, INDEX_HTML
 from megalodon.dashboard_guardian import GUARDIAN_JS
+from megalodon.guardian_contract import MAX_TARGET, SEVERITIES
 from megalodon.dashboard_refresh import REVIEW_HELPERS_JS
 from test_guardian import EVIL, Desk
 
@@ -97,7 +98,7 @@ def test_hidden_characters_are_spelled_out_and_long_targets_go_to_the_terminal(d
     assert item["target"].endswith("invoice\\u{202e}fdp.exe") and item["spelled_out"]
     raw = desk.g.board()["waiting"][0]
     long = desk.screen._waiting(dict(raw, target="/" + "a" * 2000), dict.fromkeys(gd.ACTIONS, "ready"))
-    assert long["code"] is None and long["stops"] == "TOO_LONG_TO_SHOW" and len(long["target"]) == gv.MAX_TARGET
+    assert long["code"] is None and long["stops"] == "TOO_LONG_TO_SHOW" and len(long["target"]) == MAX_TARGET
 
 
 @pytest.mark.parametrize("old,new,carry", [
@@ -219,6 +220,18 @@ def test_the_panel_is_assembled_once():
     assert GUARDIAN_JS.count("action:'approve'") == 1
 
 
+def test_the_dashboard_still_imports_where_requests_cannot_exist():
+    code = ("import sys\nfor name in ('fcntl', 'pwd', 'grp'): sys.modules[name] = None\n"
+            "import megalodon.dashboard\nassert 'megalodon.guardian' not in sys.modules")
+    done = subprocess.run([sys.executable, "-c", code], cwd=Path(gv.__file__).parents[1], text=True, capture_output=True,
+                          timeout=60)
+    assert done.returncode == 0, done.stderr
+
+
+def test_the_screen_knows_every_severity():
+    assert SEVERITIES == tuple(re_.RANK)
+
+
 def test_the_view_starts_nothing_and_cannot_carry_out():
     source = Path(gv.__file__).read_text()
     for word in ("subprocess", "socket", "urllib", "os.kill", "Executor", "enforcement.run", ".enable("):
@@ -230,7 +243,11 @@ def test_the_page_needs_two_clicks_and_rejects_forged_boards(desk):
         pytest.skip("Node unavailable")
     desk.asked("<img src=x onerror=alert(1)>.bin")
     desk.asked("two.bin")
-    boards = dict(ready=desk.screen.snapshot())
+    view = desk.screen._waiting(dict(desk.g.board()["waiting"][0], target="/" + "\U0001f600" * 1023, finding=dict(
+        rule_id="", severity="HIGH", source="", summary="\U0001f600" * 500, last_seen="")),
+        dict.fromkeys(gd.ACTIONS, "ready"))
+    boards = dict(emoji=dict(desk.screen.snapshot(), waiting=[view]))
+    boards.update(ready=desk.screen.snapshot())
     boards["denied"] = desk.screen.action(dict(action="deny", request=boards["ready"]["waiting"][0]["request"]))
     desk.jobs = set()
     boards["unscheduled"] = desk.screen.snapshot()

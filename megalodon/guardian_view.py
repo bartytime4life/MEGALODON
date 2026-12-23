@@ -13,22 +13,9 @@ from __future__ import annotations
 import re
 import secrets
 
-from . import guardian
-from .guardian import ACTIONS, KINDS
-from .response_engine import RANK
+from .guardian_contract import (ACTIONS, BOARD_SCHEMA, KINDS, MAX_RECENT, MAX_TARGET, MAX_WAITING)
 
-SCHEMA = 'megalodon-guardian-board-v1'
-MAX_WAITING = guardian.MAX_WAITING
-MAX_RECENT = 8
-MAX_TARGET = 1024
-STATES = ('off', 'elsewhere', 'unavailable', 'ready')
-SEVERITIES = tuple(RANK)
-OUTCOMES = ('expired', 'denied', 'withdrawn', 'approved', 'applied', 'failed', 'not_carried_out', 'ended',
-            'outcome_unknown')
-STOPS = ('TARGET_NOT_IN_INCIDENT', 'EVIDENCE_TOO_OLD', 'NEEDS_SECOND_SOURCE', 'GUARD_REFUSED', 'POLICY_CHANGED',
-         'TOO_LONG_TO_SHOW')
-# What the enforcement policy says about an action of this playbook, read beside each request.
-CARRY = ('ready', 'not_scheduled', 'off', 'not_listed', 'policy_changed', 'not_set_up')
+_REQUEST = re.compile(r'req-[0-9a-f]{16}')
 _CODE = re.compile(r'[0-9a-f]{12}')
 _UNDO = re.compile(r'[A-Za-z0-9_.:-]{1,80}')
 
@@ -56,13 +43,16 @@ class GuardianScreen:
     """What the HUD may read and answer. `token` is this launch's and comes only with the board."""
 
     def __init__(self, desk=None, *, policy=None, jobs=_own_jobs):
-        self.desk = desk or guardian.Guardian()
+        if desk is None:
+            from .guardian import Guardian          # Linux only; this module is imported everywhere
+            desk = Guardian()
+        self.desk = desk
         self.token = secrets.token_hex(16)
         self._policy, self._jobs = policy, jobs
 
     def _enforcement(self, digest, scheduled):
         """What would become of each approved action, in one word."""
-        from . import enforcement
+        from . import enforcement, guardian
         path = self._policy or enforcement.DEFAULT_POLICY
         try:
             rules = enforcement.load_policy(path)
@@ -91,12 +81,12 @@ class GuardianScreen:
         return dict(self._request(item), incident=item['incident'], expires_at=item['expires_at'], stops=stops,
                     code=None if stops else item['code'], carry=carry[item['action']],
                     finding=finding and dict(rule_id=_short(finding['rule_id'], 80) or 'FINDING',
-                                             severity=finding['severity'], source=_short(finding['source'], 40),
+                                             severity=finding['severity'], source=_short(finding['source'], 40) or 'other',
                                              summary=_short(finding['summary'], 400),
-                                             last_seen=guardian.Guardian._time(finding['last_seen'])))
+                                             last_seen=self.desk._time(finding['last_seen'])))
 
     def snapshot(self):
-        view = dict(schema=SCHEMA, state='off', token=self.token, waiting=[], recent=[], command='megalodon guardian',
+        view = dict(schema=BOARD_SCHEMA, state='off', token=self.token, waiting=[], recent=[], command='megalodon guardian',
                     problem=None)
         try:
             jobs, root = self._jobs()
@@ -119,7 +109,7 @@ class GuardianScreen:
         fields = dict(approve={'action', 'request', 'code'}, deny={'action', 'request'},
                       disable={'action'}).get(action if type(action) is str else None)
         if fields is None or set(body) != fields or any(type(value) is not str for value in body.values()) \
-                or ('request' in fields and not guardian._REQUEST.fullmatch(body['request'])) \
+                or ('request' in fields and not _REQUEST.fullmatch(body['request'])) \
                 or ('code' in fields and not _CODE.fullmatch(body['code'])):
             raise ValueError('unsupported guardian action')
 
