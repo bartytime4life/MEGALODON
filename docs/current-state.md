@@ -1,5 +1,11 @@
 # Current state and evidence boundaries
 
+## December 23 operator guide
+
+[Source reviewed at daaa9858](https://github.com/bartytime4life/MEGALODON/tree/daaa9858d66400d44efdd87231b0a5b01a440c73) includes the packaged Windows updater. [Desktop identity and rule checks](windows-field-guide.md#packaged-desktop-updater) have separate results. The earlier README installation pin remains unchanged. An already running process can predate the selected shortcut.
+
+The [operator handbook](operator-guide.md) and [field exercises](wiki/field-exercises.md) explain how to evaluate the software. Teaching counts, worksheet answers and interface illustrations add no native receipts. The extended history, cleanup and AI features listed as proposals remain proposals. Stage 0 offline · general AI UNBOUND · release HOLD.
+
 **December 22 field review** · [Source at d1ccd0d and 13 open issues](field-review-2026-12-22.md) · [Windows installation evidence](windows-field-guide.md#local-combined-updater). The setup pin below remains unchanged. The local combined updater is outside that pin and the reviewed repository.
 
 ## December 22 source

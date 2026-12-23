@@ -1,5 +1,11 @@
 # Quick Start
 
+[New installation](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md) · [Existing installation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) · [Practice with a sample](learning-path.md)
+
+- **Windows PowerShell** — Use the Windows launcher from the reviewed checkout. If Start already lists Inspect packets, [compare shortcuts](windows.md) before setup. Mac launchers require Finder.
+- **Ubuntu** — The full manager command opens the update prompt. A bare `install` invokes the system utility. [Choose by prompt](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md#choose-by-what-opens).
+- **Mac** — Open the prepared local Finder app. Keep the original checkout in place until the replacement passes its sample check.
+
 ## When setup looks different
 
 | Symptom | Check first |

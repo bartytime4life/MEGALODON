@@ -82,6 +82,15 @@ HELP_HTML = r'''
         <li><a id="help-term" href="#help-glossary"><span><strong>What does this word mean?</strong><small>Choose a status group. Compare the term with the check that produced it.</small></span><span aria-hidden="true">→</span></a></li>
         <li><a id="help-launch" href="#help-reopen"><span><strong>Reopen or stop MEGALODON</strong><small>Check how it started. Follow the matching instructions for this session.</small></span><span aria-hidden="true">→</span></a></li>
       </ul></nav>
+      <details class="help-reading"><summary>How do I read an alert count?</summary>
+        <p><strong>Start with the source and time window.</strong> Check whether collection
+        was active and how many records you can still inspect.</p>
+        <p><strong>Windows Boot Monitor example</strong> &middot; 564 alerts, 20 retained,
+        zero rule additions. Even if all 20 mention SSH, the other 544 signatures remain
+        unknown. A match alone cannot establish a successful login.</p>
+        <p>Record the observation, any action receipt and the outcome separately.
+        If evidence is missing, mark the outcome unknown.</p>
+      </details>
       <details><summary>More tasks and settings</summary>
       <nav aria-label="Other Help tasks"><ul class="help-task-list">
         <li><a href="#host-protection-title"><span><strong>Protect incoming access to this PC</strong><small>Review allowed services and a temporary host policy.</small></span><span aria-hidden="true">→</span></a></li>

@@ -1,5 +1,21 @@
 # Software downloads
 
+## Pick the smallest useful setup
+
+Start with one task. The core sample needs no live capture, model or third-party sensor. Linux Setup cards, Mac evaluation helpers and Windows publisher links have different effects. [Check the platform](#platform-differences) before acting.
+
+| I need to… | Component to check | What to verify before relying on it |
+| --- | --- | --- |
+| Run a sample | Python and SQLite | Confirm the selected interpreter, store and sample. A separate virtual environment can give a different answer. |
+| Read packet metadata | TShark or Scapy on Linux | Verify the executable or import in the actual HUD environment. Capture permission and a current source require separate review. |
+| Compare connection logs | Zeek | Identify which build generated the log, its time range and the last complete record. |
+| Understand a sensor alert | Suricata and the selected feed | Check sensor heartbeat, active rule generation and timestamps. On Windows follow the [monitor guide](windows-field-guide.md). |
+| Review host reports | ClamAV, osquery, Lynis or AIDE | Read the report date, selected scope and skipped items. Installing a tool cannot supply historical coverage. |
+| Interpret a local policy | nftables on Linux or Windows Firewall on Windows | Review policy status separately from observed traffic outcomes. |
+| Evaluate an explanation | Ollama or an approved runtime | A listed model, a response test and approved operational analysis are three separate results. |
+
+If a card stays unavailable, [diagnose the missing step](companion-setup.md#readiness-ladder). The [12 Linux cards](#match-a-task-to-a-card) below list platform-specific choices.
+
 **On macOS** start with the [Mac feature and software guide](macos-install-readiness.md#which-apps-do-i-need).
 The core evaluation needs Python with SQLite and venv. Skip the Linux installer below.
 

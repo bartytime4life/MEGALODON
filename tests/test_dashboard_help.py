@@ -9,6 +9,12 @@ from megalodon.dashboard_assets import INDEX_HTML, DASHBOARD_JS
 from megalodon.dashboard_help import HELP_JS
 
 
+def test_alert_example_separates_retention_from_outcome():
+    assert INDEX_HTML.count("How do I read an alert count?") == 1
+    assert "564 alerts, 20 retained" in INDEX_HTML
+    assert "mark the outcome unknown" in INDEX_HTML
+
+
 def test_help_tasks_and_reference_disclosures():
     for key, target in (
         ("capture", "support-capture-title"), ("quiet", "help-data"),

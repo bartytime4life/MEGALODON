@@ -1,23 +1,20 @@
-<p align="center">
-  <img src="assets/docs/field-guide-cover.png" alt="MEGALODON local defense field guide. Follow a finding back to its source." width="1200">
-</p>
+![MEGALODON operator field guide. Start with a sample and trace a finding.](assets/docs/2026-12-23/guide.svg)
 
 # MEGALODON
 
-**Windows 11** · [Choose core evaluation, desktop Demo or protection](docs/windows-field-guide.md) · [Check which copy updated](docs/windows-field-guide.md#read-three-independent-results) · [13 open issues across six milestones](docs/field-review-2026-12-22.md#six-milestones)
-
-<p align="center">
-  <strong>LOCAL-FIRST CYBER DEFENSE</strong> · Linux desktop &nbsp; / &nbsp; Windows monitor candidate &nbsp; / &nbsp; macOS + Windows core evaluation<br>
-  <a href="docs/wiki/visual-tour.md">Visual tour</a> · <a href="docs/wiki/investigation-journeys.md">Walk through a finding</a> · <a href="docs/wiki/engineering-case-studies.md">Benchmarks</a> · <a href="docs/updating.md">Update an existing copy</a>
-</p>
-
 **Malware Elimination Gateway And Layered Operations Defense Online Network**
 
-We’re building and testing a local-first, AI-assisted cyber defense platform. MEGALODON brings network telemetry, intrusion detection and threat intelligence into one investigation. You can follow a finding back to its source, compare it with supplier notices and record what still needs checking.
+MEGALODON helps you review network activity on your computer. Pick a finding, check which observations support it and record what remains unknown. You can do this without a model.
 
-**Available without a model** · Local review, fixed rules and saved reports. **Under evaluation** · AI explanations must stay within the supplied evidence. General model analysis remains **UNBOUND**.
+| I want to… | Start here | What to expect |
+| --- | --- | --- |
+| **Install for the first time** | [Linux desktop](INSTALL.md#linux-reference-desktop) · [Windows 11](docs/windows-field-guide.md) · [Mac evaluation](docs/source-evaluation-setup.md) | Linux is the reference desktop. Windows and Mac offer core evaluation. Windows also has a separate native monitor candidate. |
+| **Update a working copy** | [Update MEGALODON](docs/updating.md) · [Check both Windows launchers](docs/windows-field-guide.md#check-both-shortcuts) | Identify the selected copy first. The desktop and detection rules have separate results. |
+| **Understand an alert** | [Read the counters](docs/operator-guide.md#why-can-there-be-alerts-and-zero-blocks) · [Visual tour](docs/wiki/visual-tour.md) | Follow an observation to its source before deciding whether to act. |
+| **Check a feature** | [Feature guide](docs/operator-guide.md#what-you-can-use-today) · [Supporting apps](docs/software-downloads.md) · [Troubleshooting](docs/operator-guide.md#when-something-looks-wrong) | Distinguish installation, current data and demonstrated behavior. |
+| **Practice or test** | [15 lessons](docs/wiki/learning-path.md) · [Offline worksheet](docs/operator-guide.md#offline-practice) · [Workstation checks](docs/workstation-validation.md) | Try a sample before live work. Record each platform separately. |
 
-[Latest changes](docs/documentation-refresh-2026-12-22-part-2.md) · [ARTEX, MISP, CVE and libsignal](docs/current-state.md#research-and-integration-boundaries) · [Local AI limits](docs/qwen-runtime-unbound.md)
+**Scope** · Stage 0 offline · General AI **UNBOUND** · Release **HOLD**. Optional setup, updates and host operations have separate requirements. [Current evidence](docs/current-state.md) · [ARTEX, MISP, CVE and libsignal](docs/current-state.md#research-and-integration-boundaries) · [Benchmarks](docs/wiki/engineering-case-studies.md) · [December 22 changes](docs/documentation-refresh-2026-12-22-part-2.md)
 
 ## See the workspace
 
@@ -197,6 +194,9 @@ Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
 ```
 
 #### Windows PowerShell
+
+> [!IMPORTANT]
+> **Already have a Start entry?** [Inspect both targets first](docs/windows-field-guide.md#check-both-shortcuts). Keep the previous copy. Use [the installed updater](docs/windows-field-guide.md#packaged-desktop-updater) when available. The pinned core example below predates that desktop updater. For a first native window, use [desktop Demo](docs/windows-field-guide.md#desktop-only-setup).
 
 The separate [Windows monitoring candidate](windows/WINDOWS-MONITOR.md#one-installation-command)
 offers a single PowerShell setup command for the native desktop, explicit

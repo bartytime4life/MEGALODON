@@ -147,6 +147,21 @@ class FieldGuideSources(unittest.TestCase):
         self.assertIn(f"{settings.port_scan_distinct_ports} distinct ports in {settings.port_scan_window_seconds} s", source)
         self.assertIn(f"Query length ≥ {settings.dns_query_length}", source)
 
+    def test_operator_diagrams_have_labels_digests_and_pinned_wiki_references(self):
+        from xml.etree import ElementTree
+
+        guide = ROOT / "assets/docs"
+        inventory = (guide / "README.md").read_text()
+        wiki = "\n".join(page.read_text() for page in (ROOT / "docs/wiki").glob("*.md"))
+        for name in ("guide", "updates", "evidence"):
+            path = guide / "2026-12-23" / (name + ".svg")
+            asset = path.read_bytes()
+            self.assertIn(hashlib.sha256(asset).hexdigest(), inventory)
+            svg = ElementTree.fromstring(asset)
+            for tag in ("title", "desc"):
+                self.assertTrue(svg.findtext("{http://www.w3.org/2000/svg}" + tag))
+            self.assertRegex(wiki, r"/[0-9a-f]{40}/" + re.escape(path.relative_to(ROOT).as_posix()))
+
     def test_svg_sources_have_labels_and_documented_digests(self):
         from xml.etree import ElementTree
 

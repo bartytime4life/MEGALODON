@@ -1,5 +1,7 @@
 # Roadmap and Current Limits
 
+**Operator guide priorities** · [Review current features and proposed changes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/operator-guide.md#what-you-can-use-today). The [training cases](field-exercises.md) identify gaps in retention, per-event explanations and rollback verification. Course completion cannot close those gates. The issue counts below are dated snapshots.
+
 ## December 22 open work
 
 ![Thirteen issues across M02 to M07. Four concern the isolated lab and two concern platform portability.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/c991adcec27ae1529e0cdd1d34fa73a87832aa7c/assets/docs/2026-12-22/open-work.svg)

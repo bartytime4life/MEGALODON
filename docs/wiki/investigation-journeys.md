@@ -1,5 +1,7 @@
 # Three investigation journeys
 
+**Try the short case first.** [Twenty retained alerts](field-exercises.md) illustrate the gap between a rule match, a firewall action and an authentication outcome. Then use the walkthroughs below to identify a source and its limits.
+
 **Using the [Windows monitor](windows.md)?** A grouped alert is a starting point. Record the signature, newest retained time and group size. Check the timeline for gaps before comparing it with a current socket. A listener observed now cannot establish what was open earlier.
 
 ## Read the evidence before closing a case

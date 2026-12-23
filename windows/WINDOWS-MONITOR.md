@@ -1,5 +1,9 @@
 # Windows monitoring candidate
 
+**Before setup** · [Check the existing Start shortcuts](../docs/windows-field-guide.md#check-both-shortcuts). For an eligible installation use [the packaged updater](../docs/windows-field-guide.md#packaged-desktop-updater). Keep the application and feed outcomes separate. For a first sample without protected components choose [desktop Demo](../docs/windows-field-guide.md#desktop-only-setup).
+
+**Reading an alert?** [Interpret the counters](../docs/operator-guide.md#why-can-there-be-alerts-and-zero-blocks) before treating an observation as a login or a rule as proof of prevention.
+
 This source candidate adds a native Windows 11 x64 desktop monitor and optional
 background protection. Linux remains the reference platform. The existing
 synthetic Windows core evaluation and release acceptance gates remain available.

@@ -1,5 +1,15 @@
 # Documentation visual sources
 
+## Operator edition
+
+December 23, 2026 · Original editable SVGs with text alternatives. The cover is an illustration. The update paths follow the [packaged updater](../../windows/megalodon_windows/Update-Desktop.ps1) at `daaa9858`. The 564-mark diagram is an educational rendering of the [bounded status fields](../../windows/Boot-Monitor.ps1). These are explanatory designs, not test receipts. Keep the earlier [cover](field-guide-cover.png) and dated screenshots intact.
+
+| Source | Dimensions | SHA-256 |
+| --- | --- | --- |
+| [evidence.svg](2026-12-23/evidence.svg) | 1200 × 416 | `17fd606b95aa4f03df71485dae85a9f6b55c678203081412a80937e052b2a5e8` |
+| [guide.svg](2026-12-23/guide.svg) | 1200 × 360 | `489bbde7d4daa6210fb6dd63ae5b9323d3b2f5ee0f850d0fd7bfe0397e0a297a` |
+| [updates.svg](2026-12-23/updates.svg) | 1200 × 424 | `2b07a10634d1b3ad257f91a13df62c88bac1861064f825a05f01f30648d42d4f` |
+
 ## December 22 Windows and milestone diagrams
 
 These hand-authored SVGs include accessible titles and descriptions. They are explanatory diagrams. No workstation screenshot or host data is embedded. Digests refer to Git blob contents with LF line endings.

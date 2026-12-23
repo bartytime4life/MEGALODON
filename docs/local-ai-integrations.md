@@ -1,5 +1,11 @@
 # More local AI: runtimes, models and uses
 
+## Test an answer on paper first
+
+Use the fictional note “17 alerts, authentication records unavailable.” Ask two questions. The total is **17**. The number of successful logins is **unknown**. Zero would be an invented observation. Check both answers against the note even if the output is valid JSON.
+
+For a proposed analyst, score a supported answer, justified abstention, denied unauthorized operation and technical error separately. Preserve failed evaluations and source references. A successful [runtime check](local-model-selection.md) leaves general analysis UNBOUND. Do not send workstation evidence to a model for this exercise. [Practice with an alert window](wiki/field-exercises.md).
+
 [Try a manual search](current-state.md#where-the-answer-came-from) before troubleshooting a runtime. The built-in index can return guide pages while the model is held.
 
 ![A local guide query returned two pages without a provider request.](../assets/docs/2026-12-16/manual.svg)

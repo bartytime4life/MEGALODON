@@ -1,5 +1,9 @@
 # Integrations and Local AI
 
+[Choose a companion by task](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#pick-the-smallest-useful-setup) · [Diagnose a missing result](https://github.com/bartytime4life/MEGALODON/blob/main/docs/companion-setup.md#readiness-ladder) · [Practice an abstention](field-exercises.md)
+
+A tool can be installed without producing a recent record. A model can answer a runtime check while operational analysis remains paused. Verify the selected environment, timestamp and authority separately.
+
 **[Windows integrations](windows.md)** · Live endpoint snapshots use Windows networking information. Optional protection adds Npcap and Suricata, ET Open updates and separate Defender and firewall observations. A validated feed tells you when the rules were checked. It cannot tell you whether an adapter observed a particular event.
 
 ## What crosses the local boundary?
