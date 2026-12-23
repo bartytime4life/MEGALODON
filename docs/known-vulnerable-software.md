@@ -94,7 +94,8 @@ sudo megalodon vulns check
 
 Use the same account for all of them: each account keeps its own copy, in
 `~/.local/share/megalodon/ubuntu-notices/`. Only this machine's release is
-kept, well under 1 MB for 24.04. `update` asks only for
+kept, well under 1 MB for 24.04. Canonical's archive can run a day or two
+behind its newest notices, so a very recent fix can appear late. `update` asks only for
 `https://security-metadata.canonical.com/osv/osv-all.tar.xz`, sends nothing
 about this machine, and runs only when you run it. `import` also reads the
 `osv/usn` folder of a checkout of
