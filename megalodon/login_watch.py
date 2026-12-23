@@ -414,6 +414,12 @@ def _cursor(events):
     return dict(schema=SCHEMA + '-cursor', last=_cursor_text(events[-1]['when']), seen=_seen(events))
 
 
+def move_cursor(report, cursor=DEFAULT_CURSOR):
+    """Take the logins of a `check(advance=False)` report as judged: the next check starts after them."""
+    if report['last'] is not None:
+        _write(cursor, dict(schema=SCHEMA + '-cursor', last=report['last'], seen=report['seen']))
+
+
 def _after(events, since, seen):
     """The events after the cursor: those later than ``since``, and those at ``since`` not among ``seen`` (as many
     times as each was read: two identical lines in one second are two events). With no record (a cursor written
@@ -615,11 +621,13 @@ def judge(baseline, event):
     return found
 
 
-def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=False, after=None, seen=None):
+def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=False, after=None, seen=None,
+          advance=True):
     """Findings for events after the cursor (all with every=True); the cursor then moves to the last event.
 
     A caller that keeps its own cursor passes it as `after` and `seen` with no cursor file, and keeps the report's
-    `last` and `seen`.
+    `last` and `seen`. One that must first tell someone what was found passes advance=False, and moves the cursor with
+    `move_cursor` once it has.
     """
     baseline = _baseline(manifest, '; run megalodon logins learn')
     gaps = []
@@ -642,7 +650,7 @@ def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=
         findings += judge(baseline, event)
         # Judged once: a second login from the same new network in this run is not reported again.
         record(baseline, event)
-    if events and cursor:
+    if events and cursor and advance:
         _write(cursor, _cursor(events))
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['when']))
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()), checked_at=_iso(_now()),

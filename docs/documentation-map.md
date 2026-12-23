@@ -68,6 +68,7 @@ At [`753ec1ab`](https://github.com/bartytime4life/MEGALODON/tree/753ec1ab267e236
 | [Lab scenarios: labelled synthetic sweeps](lab-scenarios.md) | `docs/lab-scenarios.md` |
 | [Building the isolated lab](lab-setup.md) | `docs/lab-setup.md` |
 | [Public dataset cases](public-dataset-cases.md) | `docs/public-dataset-cases.md` |
+| [Accuracy receipt from your own traffic](owner-traffic-receipt.md) | `docs/owner-traffic-receipt.md` |
 | [Lab scenario contract](../contracts/lab-scenarios/v1/README.md) | `contracts/lab-scenarios/v1/README.md` |
 
 ## December 14 additions
