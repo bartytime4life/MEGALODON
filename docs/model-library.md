@@ -272,7 +272,7 @@ or an adversary able to conceal and restore changes between observations.
 
 It reads at most 1 MiB per file for six named source files, refuses links and
 nonregular files, and compares SHA-256 with the fixed source checkpoint
-`e08c51a47649fa88aa9e25a677183251bafc98ba` declared by
+`1b11d90506173a402a886ab957be39809e792beb` declared by
 [`tools/check_model_library_install.py`](../tools/check_model_library_install.py).
 The six files are `model_library.py`, `dashboard_model_library.py`,
 `support_config.py`, `dashboard_support_config.py`, `model_artifact.py` and
