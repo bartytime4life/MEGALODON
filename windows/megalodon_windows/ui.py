@@ -13,9 +13,10 @@ from .inspection import Inspector
 from .protection import Protection, alert_title, listener_context, recurrence
 from .updates import DesktopUpdates
 
-BG, PANEL, ROW, LINE = "#09131e", "#10202e", "#142837", "#264052"
-TEXT, SOFT, DIM = "#eff7fa", "#adc3d2", "#86a3b6"
-SEA, BLUE, GOLD, RED = "#57e6bd", "#71b9ff", "#ffca78", "#ff9288"
+BG, PANEL, ROW, LINE = "#07141c", "#0c202b", "#112934", "#294956"
+NAV, ACTIVE = "#041117", "#12393c"
+TEXT, SOFT, DIM = "#deeff3", "#b4cad3", "#96b2bd"
+SEA, BLUE, GOLD, RED = "#79efdc", "#77bdff", "#f4cd85", "#ff998f"
 TCP = (("Application", 167), ("PID", 63), ("Type", 67), ("Local endpoint", 181),
        ("Remote endpoint", 200), ("State", 111), ("Scope", 124))
 COLUMNS = {
@@ -54,7 +55,8 @@ def units(value):
 def button(parent, title, command, color=PANEL):
     return tk.Button(parent, text=title, command=command, bg=color, fg=TEXT,
                      activebackground=LINE, activeforeground=TEXT, font=("Segoe UI", 10, "bold"),
-                     padx=15, pady=6, relief="flat", borderwidth=0, highlightthickness=0, cursor="hand2")
+                     padx=15, pady=6, relief="flat", borderwidth=0, highlightthickness=1,
+                     highlightbackground=color, highlightcolor=SEA, cursor="hand2")
 
 
 def label(parent, title="", size=10, fg=TEXT, weight="normal", **kwargs):
@@ -92,9 +94,9 @@ class Monitor:
         s.theme_use("clam")
         s.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=TEXT,
                     font=("Segoe UI", 10), rowheight=self.px(33), borderwidth=0, relief="flat")
-        s.map("Treeview", background=[("selected", "#245270")], foreground=[("selected", TEXT)])
+        s.map("Treeview", background=[("selected", "#20545c")], foreground=[("selected", TEXT)])
         s.configure("Treeview.Heading", font=("Segoe UI", 9, "bold"), padding=(7, 8),
-                    foreground=SOFT, background=LINE, borderwidth=0, relief="flat")
+                    foreground=SOFT, background=ACTIVE, borderwidth=0, relief="flat")
         s.map("Treeview.Heading", background=[("active", "#365269")])
         s.configure("TScrollbar", troughcolor=PANEL, background=LINE, arrowcolor=TEXT,
                     bordercolor=BG, lightcolor=LINE, darkcolor=LINE, arrowsize=13)
@@ -104,63 +106,76 @@ class Monitor:
               background=[("readonly", ROW)])
 
     def build(self):
-        page = tk.Frame(self.win, bg=BG, padx=self.px(24), pady=self.px(16))
+        page = tk.Frame(self.win, bg=BG, padx=self.px(16), pady=self.px(10))
         page.pack(fill="both", expand=True)
         header = tk.Frame(page, bg=BG)
         header.pack(fill="x")
-        logo = tk.Canvas(header, bg=BG, width=48, height=40, highlightthickness=0)
-        logo.pack(side="left", padx=(0, 8))
-        logo.create_polygon(3, 29, 13, 22, 20, 13, 22, 4, 30, 10, 37, 25, 43, 29,
-                            31, 27, 20, 30, 13, 27, fill=SEA)
-        logo.create_line(3, 35, 12, 32, 21, 35, 31, 32, 43, 35, fill=BLUE, width=2)
-        label(header, "MEGALODON", 17, TEXT, "bold").pack(side="left")
-        label(header, "  /  Windows monitor", 11, SOFT).pack(side="left")
-        self.live_btn = button(header, "Live", lambda: self.switch(True))
-        self.demo_btn = button(header, "Demo", lambda: self.switch(False))
-        self.live_btn.pack(side="right")
-        self.demo_btn.pack(side="right", padx=(0, 2))
+        mark = tk.Frame(header, bg=ACTIVE, highlightbackground="#257977", highlightthickness=1)
+        mark.pack(side="left", padx=(0, self.px(10)))
+        label(mark, "M", 15, SEA, "bold", padx=self.px(10), pady=self.px(4)).pack()
+        brand = tk.Frame(header, bg=BG)
+        brand.pack(side="left")
+        label(brand, "M E G A L O D O N", 11, TEXT, "bold").pack(anchor="w")
+        label(brand, "Local defense telemetry  /  Windows", 9, DIM).pack(anchor="w")
+        modes = tk.Frame(header, bg=NAV, padx=3, pady=3)
+        modes.pack(side="right")
+        self.live_btn = button(modes, "Live", lambda: self.switch(True))
+        self.demo_btn = button(modes, "Demo", lambda: self.switch(False))
+        self.demo_btn.pack(side="left")
+        self.live_btn.pack(side="left")
         self.pause_btn = button(header, "Pause", self.pause, ROW)
-        self.status = label(page, "", 10, GOLD, "bold")
-        self.status.pack(fill="x", pady=(9, 8))
+        self.security = tk.Frame(page, bg=NAV, padx=6, pady=2)
+        self.packet_btn = button(self.security, "Inspect packets", self.toggle_inspection, ROW)
+        self.packet_btn.configure(pady=3)
+        self.packet_btn.pack(side="left")
+        self.policy = label(self.security, size=9, weight="bold")
+        self.policy.pack(side="right", padx=6)
+        self.packet_status = label(self.security, size=9, fg=SOFT)
+        self.packet_status.pack(side="left", padx=9)
+        self.status = label(page, size=9, fg=GOLD, weight="bold", padx=9, pady=3)
+        self.status.configure(bg=ROW, highlightbackground=LINE, highlightthickness=1)
+        self.status.pack(fill="x", pady=self.px(7))
+        self.tabs = tk.Frame(page, bg=NAV, padx=4, pady=3,
+                             highlightbackground=LINE, highlightthickness=1)
+        self.tabs.pack(fill="x", pady=(0, self.px(8)))
         self.stats = []
         metrics = tk.Frame(page, bg=BG)
         metrics.pack(fill="x")
         for i in range(4):
             metrics.columnconfigure(i, weight=1, uniform="card")
-            card = tk.Frame(metrics, bg=PANEL, padx=14, pady=7)
+            card = tk.Frame(metrics, bg=PANEL, padx=12, pady=4,
+                            highlightbackground=LINE, highlightthickness=1)
             card.grid(row=0, column=i, sticky="nsew", padx=(0 if not i else 7, 0))
             name = label(card, size=9, fg=SOFT, weight="bold")
             value = label(card, size=18, weight="bold")
             name.pack(fill="x")
             value.pack(fill="x")
             self.stats.append((name, value))
-        graph = tk.Frame(page, bg=PANEL, padx=12, pady=7)
+        graph = tk.Frame(page, bg=PANEL, padx=12, pady=5,
+                         highlightbackground=LINE, highlightthickness=1)
         graph.pack(fill="x", pady=(8, 10))
         top = tk.Frame(graph, bg=PANEL)
         top.pack(fill="x")
         self.graph_title = label(top, size=10, weight="bold")
         self.graph_title.pack(side="left")
+        self.rx_key = label(top, "● Receive", 9, SEA)
+        self.tx_key = label(top, "● Send", 9, BLUE)
         self.adapter = ttk.Combobox(top, state="readonly", width=22, font=("Segoe UI", 9))
         self.adapter.bind("<<ComboboxSelected>>", self.select_adapter)
         self.legend = label(top, size=9, fg=SOFT)
         self.legend.pack(side="right", padx=12)
-        self.chart = tk.Canvas(graph, bg=PANEL, height=self.px(98), highlightthickness=0)
+        self.chart = tk.Canvas(graph, bg=PANEL, height=self.px(104), highlightthickness=0)
         self.chart.pack(fill="x", pady=(3, 0))
+        self.win.bind("<Configure>", self.resize, add="+")
         self.chart.bind("<Configure>", lambda _: self.draw())
-        self.security = tk.Frame(page, bg=BG)
-        self.packet_btn = button(self.security, "Inspect packets", self.toggle_inspection, LINE)
-        self.packet_btn.pack(side="left")
-        self.packet_status = label(self.security, size=9, fg=SOFT)
-        self.packet_status.pack(side="left", padx=9)
-        self.policy = label(self.security, size=9, weight="bold")
-        self.policy.pack(side="right")
         self.toolbar = tk.Frame(page, bg=BG)
         self.toolbar.pack(fill="x")
-        self.tabs = tk.Frame(self.toolbar, bg=BG)
-        self.tabs.pack(side="left")
+        self.section = label(self.toolbar, size=13, weight="bold")
+        self.section.pack(side="left")
         self.query = tk.StringVar()
         self.search = tk.Entry(self.toolbar, textvariable=self.query, bg=ROW, fg=TEXT, relief="flat",
-                               font=("Segoe UI", 10), width=18, insertbackground=SEA)
+                               font=("Segoe UI", 10), width=24, insertbackground=SEA, highlightthickness=1,
+                               highlightbackground=LINE, highlightcolor=SEA)
         self.search.pack(side="right", ipady=5)
         label(self.toolbar, "Filter ", 9, SOFT).pack(side="right")
         self.query.trace_add("write", lambda *_: self.render_rows())
@@ -171,6 +186,8 @@ class Monitor:
         self.update_btn = button(actions, "Update Now", self.update_now, SEA)
         self.update_btn.config(fg=BG, disabledforeground=SOFT, pady=4)
         self.hint = label(actions, size=9, fg=SOFT)
+        self.hint.configure(justify="left")
+        self.hint.bind("<Configure>", lambda e: self.hint.configure(wraplength=max(1, e.width - 6)))
         self.hint.pack(side="left", fill="x", expand=True)
         footer = tk.Frame(page, bg=BG)
         footer.pack(side="bottom", fill="x", pady=(8, 0))
@@ -199,6 +216,14 @@ class Monitor:
         self.table.bind("<Double-1>", self.inspect)
         self.table.bind("<Return>", self.inspect)
         self.buttons = {}
+
+    def resize(self, event):
+        if event.widget is not self.win:
+            return
+        # Leave room for the table on short displays and at high DPI.
+        height = max(self.px(46), min(self.px(128), event.height - self.px(655)))
+        if int(self.chart["height"]) != height:
+            self.chart.configure(height=height)
 
     def cancel(self):
         if self.timer is not None:
@@ -253,22 +278,26 @@ class Monitor:
         for widget in self.tabs.winfo_children():
             widget.destroy()
         self.buttons.clear()
-        self.live_btn.config(bg=SEA if live else ROW, fg=BG if live else SOFT)
-        self.demo_btn.config(bg=ROW if live else GOLD, fg=SOFT if live else BG)
+        self.live_btn.config(bg=SEA if live else NAV, fg=BG if live else SOFT)
+        self.demo_btn.config(bg=NAV if live else GOLD, fg=SOFT if live else BG)
         self.win.title(f"MEGALODON   /   {'Live' if live else 'Demo'}   /   Windows monitor")
         tabs = ("Connections", "Listeners", "UDP", "Review", "Protection", "History") if live else ("Findings", "Events")
         for tab in tabs:
-            b = button(self.tabs, tab, lambda t=tab: self.show_tab(t))
-            b.configure(padx=7, pady=5)
-            b.pack(side="left", padx=(0, 2))
+            slot = tk.Frame(self.tabs, bg=NAV, pady=0)
+            slot.pack(side="left", expand=True, fill="both", padx=2)
+            b = button(slot, tab, lambda t=tab: self.show_tab(t), NAV)
+            b.configure(width=1, padx=1, pady=4)
+            b.pack(fill="both", expand=True, pady=(0, self.px(2)))
             self.buttons[tab] = b
         if live:
             self.pause_btn.config(text="Pause")
             self.pause_btn.pack(side="right", padx=12)
             self.mode_note.config(text="  •  No packet recording")
-            self.security.pack(fill="x", before=self.toolbar, pady=(0, 5))
+            self.security.pack(fill="x", before=self.status, pady=(6, 0))
             self.keep.pack(side="right")
             self.graph_title.config(text="Adapter activity")
+            self.rx_key.pack(side="left", padx=(16, 6))
+            self.tx_key.pack(side="left")
             self.legend.config(text="2 s interval   /   Last 2 minutes")
             self.adapter.pack(side="right")
             self.status.config(text="Reading Windows counters…", fg=SEA)
@@ -277,6 +306,8 @@ class Monitor:
             self.tick()
         else:
             self.mode_note.config(text="Sample data only")
+            self.rx_key.pack_forget()
+            self.tx_key.pack_forget()
             self.graph_title.config(text="Sample traffic by second")
             self.legend.config(text="Synthetic timeline   /   Bytes per second")
             self.status.config(text="DEMO    /    Synthetic data only. PC-wide Defender settings stay in effect.", fg=GOLD)
@@ -466,6 +497,7 @@ class Monitor:
 
     def show_tab(self, tab):
         self.tab, self.sort = tab, None
+        self.section.config(text=tab)
         if tab == "Protection":
             self.update_btn.pack(side="right", before=self.hint, padx=(8, 0))
             self.show_update_state()
@@ -473,7 +505,10 @@ class Monitor:
             self.update_btn.pack_forget()
             self.hint.config(text=HINTS[tab], fg=SOFT)
         for name, btn in self.buttons.items():
-            btn.config(bg=LINE if tab == name else BG, fg=(SEA if self.live else GOLD) if tab == name else SOFT)
+            selected = tab == name
+            btn.master.config(bg=SEA if selected else NAV)
+            color = ACTIVE if selected else NAV
+            btn.config(bg=color, highlightbackground=color, fg=TEXT if selected else SOFT)
         self.table.config(columns=[str(i) for i in range(len(COLUMNS[tab]))])
         for i, (title, width) in enumerate(COLUMNS[tab]):
             self.table.heading(str(i), text=title, anchor="w", command=lambda j=i: self.order(j))
