@@ -276,6 +276,7 @@ async def review_platform_receipts(browser) -> None:
             await link.evaluate("el => el.addEventListener('click', e => e.preventDefault(), {once:true})")
             await link.click()
             await expect(page.locator("#platform-json")).to_be_visible()
+            await expect(page.locator("#platform-fallback")).to_contain_text("cannot confirm a save")
             preview = await page.locator("#platform-json").input_value()
             async with page.expect_download() as event:
                 await link.press("Enter")
@@ -284,6 +285,16 @@ async def review_platform_receipts(browser) -> None:
             passed(name + " download matches local preview",
                    download.suggested_filename == f"megalodon-{name}.json" and
                    path is not None and path.read_text(encoding="utf-8") == preview)
+            # The test client selects a fresh destination. Browser collision policy varies.
+            with tempfile.TemporaryDirectory(prefix="receipt check ") as folder:
+                prior = Path(folder) / download.suggested_filename
+                prior.write_bytes(b"previous")
+                destination = prior.with_name(prior.stem + " (1).json")
+                await download.save_as(destination)
+                await download.delete()
+                with destination.open("rb") as stream:
+                    passed(name + " independent file matches preview",
+                           stream.read() == preview.encode("utf-8") and prior.read_bytes() == b"previous")
             if name.startswith("windows"):
                 saved = json.loads(preview)
                 passed("Windows manual scope", saved["source"] == "self_report" and
