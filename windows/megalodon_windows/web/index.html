@@ -90,6 +90,7 @@
         <div class="w-actions"><button type="button" class="w-btn w-main" id="w-report-make">Make report now</button>
           <button type="button" class="w-btn" id="w-report-print" disabled>Print or save PDF</button>
           <button type="button" class="w-btn" id="w-report-json" disabled>Save data (JSON)</button></div></div>
+      <p id="w-report-status" class="w-hint" role="status"></p>
       <article class="w-card w-report" id="w-report"><p class="w-empty">No report yet.</p></article>
     </section>
 
@@ -113,6 +114,13 @@
 
     <section class="workspace-view" id="room-help" role="tabpanel" aria-labelledby="tab-help" hidden>
       <div class="w-head"><h2>What would you like to do?</h2></div>
+      <p class="w-hint" id="w-help-mode"></p>
+      <section class="w-card w-gap" aria-labelledby="w-build-title">
+        <header><h3 id="w-build-title">App build</h3></header>
+        <p id="w-startup"></p>
+        <p>After updating, reopen from Start and compare this startup receipt with the selected installation.
+          It cannot establish authenticity. ET Open has a separate result.</p>
+      </section>
       <div class="w-cards" id="w-help"></div>
       <section class="w-card w-gap"><header><h3>What Linux has that Windows doesn’t</h3></header>
         <table class="w-table w-wrap"><thead><tr><th>On Linux</th><th>Here</th></tr></thead><tbody>

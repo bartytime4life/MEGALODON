@@ -209,6 +209,9 @@ class Monitor:
         actions.pack(fill="x", pady=6)
         self.update_btn = button(actions, "Update Now", self.update_now, SEA)
         self.update_btn.config(fg=BG, disabledforeground=SOFT, pady=4)
+        self.build_btn = button(actions, "App build", self.show_build, ROW)
+        self.build_btn.config(pady=4)
+        self.build_btn.pack(side="right", padx=(8, 0))
         self.hint = label(actions, size=9, fg=SOFT)
         self.hint.configure(justify="left")
         self.hint.bind("<Configure>", lambda e: self.hint.configure(wraplength=max(1, e.width - 6)))
@@ -489,6 +492,18 @@ class Monitor:
         self.db = None
         self.save.set(False)
         messagebox.showerror("Counts", "Cannot use the local counts database. Saving is off.", parent=self.win)
+
+    def show_build(self):
+        revision = self.rule_update.running
+        details = (
+            f"Desktop receipt at startup\n{revision}\n\n"
+            "After an update, reopen from Start and compare the full revision "
+            "with the selected installation. This local receipt cannot verify authenticity."
+            if revision else
+            "No valid desktop revision at startup. Check the installation source "
+            "and use manual setup. The running revision is unknown."
+        )
+        messagebox.showinfo("MEGALODON | App build", details + "\n\nET Open updates separately.", parent=self.win)
 
     def update_now(self):
         if not self.live or self.tab != "Protection" or self.rule_update.process is not None:
