@@ -17,8 +17,9 @@ alone. Run only with permission for this workstation.
    private. A write error can leave a partial pair. Use a fresh run only
    with permission. Never overwrite earlier evidence.
 
-If the app itself shows a full running commit, supply it with
-`-RunningRevision`. Never substitute the shortcut receipt. A single Demo
+Open **App build** in the running desktop. If it shows a full startup
+revision, supply it with `-RunningRevision`. This is a comparison of
+local receipts only. Never substitute the shortcut receipt. A single Demo
 shortcut can be intentional. Missing inspection coverage stays unresolved.
 Folder counts include possible older copies and backup directories. They
 cannot establish that a rollback will work.
