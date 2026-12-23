@@ -26,7 +26,7 @@ Every app here is made by someone else, and none is bundled with MEGALODON. A na
 
 ## Add an app
 
-**Linux.** Open **Setup → Apps**, search for the app and expand its card. **Install** asks for your approval first. **Zeek** and **osquery** open a guide instead.
+**Linux.** Open **Setup → Apps**, search for the app and expand its card. **Install** asks for your approval first. **osquery** opens a guide. On Ubuntu, see [Zeek setup](zeek-hud.md) for the HUD sampler.
 
 **Windows.** Open **Setup → Apps** in the MEGALODON window. It offers Suricata, Npcap, Git, Ollama, Wireshark, Nmap, ClamAV and osquery.
 
@@ -41,7 +41,7 @@ Then choose **Check presence**. An app that is present still needs data to read.
 
 | App | What it adds | Get it | License |
 | --- | --- | --- | --- |
-| **Zeek** | A clear log of every connection, which MEGALODON imports. [Build it for Ubuntu](reference-manual.md#3-build-zeek-as-a-private-non-service-producer) | [zeek.org](https://zeek.org/get-zeek/) | BSD-style |
+| **Zeek** | A clear log of every connection, which MEGALODON imports. [Build the offline version for Ubuntu](reference-manual.md#3-build-zeek-as-a-private-non-service-producer) | [zeek.org](https://zeek.org/get-zeek/) | BSD-style |
 | **Suricata** | Alerts when traffic matches a known attack. [Set it up](installing-suricata.md) | [suricata.io](https://suricata.io/download/) | GPL-2.0 |
 | **TShark** | Packet fields for the live view, without contents. [Capture settings](support-configuration.md) | [wireshark.org](https://www.wireshark.org/download.html) | GPL-2.0 |
 | **Wireshark** | A window for reading a capture by hand. Captures hold packet contents, so keep them private | [wireshark.org](https://www.wireshark.org/download.html) | GPL-2.0 |
@@ -99,7 +99,7 @@ Removing MEGALODON never removes these, because other programs may use them. Rem
 
 - **Scapy** lives inside MEGALODON's own Python environment. Copy the exact command from its card in **Setup → Apps**. Uninstalling MEGALODON also removes it.
 - **nftables** may hold your firewall. MEGALODON gives no removal command for it on purpose. [Clear MEGALODON's own blocks](enforcement.md) instead.
-- **Zeek** built with our guide sits in the private folder you chose. Delete that folder after checking its path.
+- **Zeek** built for the HUD sits in `~/.local/zeek-8.0.12`. The offline build uses the private folder you chose. Delete that folder after checking its path.
 - **osquery** and **Ollama** follow their publisher's removal steps.
 - **Windows.** Open **Settings → Apps → Installed apps** and choose the app.
 

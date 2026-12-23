@@ -209,7 +209,8 @@ action retains its separate confirmation and system authorization where required
 | scapy | Existing bounded-version pip recipe in the active Python environment |
 | qwen | Existing example qwen2.5:7b download through an installed Ollama provider |
 | core | Existing reviewed `scripts/install-local.sh` user installer |
-| zeek, osquery | Publisher/project guides; explicit build, repository or container decisions |
+| zeek | [Verified private source build and sampler setup](zeek-hud.md) |
+| osquery | Publisher/project guides; explicit build, repository or container decisions |
 
 `install --apply` executes the same closed recipe registry as the local
 installer, with a 30-minute deadline and the package manager's terminal

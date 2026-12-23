@@ -161,11 +161,12 @@ is a separate action. Wireshark setup declines new capture permissions. **Downlo
 tag. It does not install Ollama or authorize general AI analysis.
 
 After the enabled installation session is ready, tools with a fixed
-package offer an **Install** button:
+recipe offer an **Install** button:
 
 | Tool | What the button runs |
 |------|----------------------|
 | Wireshark / TShark | Ubuntu `tshark` (capture permission preseeded to **No**) |
+| Zeek | Verified 8.0.12 source build under `~/.local/zeek-8.0.12` |
 | Suricata, nftables, ClamAV, Nmap | Ubuntu packages of the same name |
 | Lynis | Ubuntu `lynis` with its daily timer. An audit may start. |
 | AIDE | Ubuntu `aide` without recommended services. Creating a baseline requires a separate decision. |
@@ -176,9 +177,9 @@ Click **Install** once after reading the package notice. Ubuntu handles authoriz
 through `pkexec`. Its policy determines whether a password is required.
 The installer refreshes package lists and installs required dependencies automatically.
 APT refuses plans that remove packages. Package availability depends on configured sources.
-The HUD never sees or stores the password. Some packages, such as Suricata,
-ClamAV, can start a service after installation. Zeek and
-osquery need a private build or vendor repository, so they keep their guide links instead.
+The HUD never sees or stores the password. Some packages, such as Suricata and
+ClamAV, can start a service after installation. [Zeek](zeek-hud.md) builds in a
+private directory without starting a service. Use the vendor guide for osquery.
 
 If the HUD cannot find the required system tools, it shows a terminal alternative.
 A missing desktop authorization agent can still cause the request to fail.

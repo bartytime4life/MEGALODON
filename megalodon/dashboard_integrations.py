@@ -535,7 +535,7 @@ const resetAppFilters = (() => {
  const routes={
   core:['Required runtime','Runs the HUD and stores local evidence. Check versions under Overview.'],
   tshark:['Ubuntu package','Read packet metadata. The package supplies TShark only. Wireshark desktop and capture access are separate.'],
-  zeek:['Setup guide','Review connection logs. Check the installation prefix before following the build guide.'],
+  zeek:['Source build','Install Zeek 8.0.12 for connection logs. Setup discovers the private build automatically. Choose Configure to prepare the sampler without starting capture.'],
   suricata:['Ubuntu package','Review sensor alerts. Installing the package may start a service. Check the input separately.'],
   scapy:['Python package','Optional Python packet handling for the Scapy source. The HUD uses dumpcap and TShark for capture.'],
   nftables:['Ubuntu package','Review Linux firewall plans. Installing the tool does not apply a plan.'],
@@ -585,7 +585,7 @@ const resetAppFilters = (() => {
     content.append(link);
   }
   const actions=textNode('div','','apps-setup-actions');actions.append(installControl(id,names[id]));
-  if(settings[id]){const configure=textNode('a','Configure','companion-button');configure.href='#'+settings[id];actions.append(configure);}
+  if(settings[id]){const configure=textNode('a',id==='zeek'?'Configure Zeek sampler':'Configure','companion-button');configure.href='#'+settings[id];actions.append(configure);}
   const check = textNode('button', 'Check presence', 'companion-button');
   check.type = 'button';
   check.setAttribute('aria-label', 'Check presence of ' + names[id]);

@@ -773,7 +773,7 @@ command fails.
     ca-certificates curl gpg git \
     python3 python3-venv python3-pip \
     sqlite3 tshark nftables \
-    cmake make gcc g++ flex libfl-dev bison libpcap-dev libssl-dev \
+    cmake make gcc g++ flex libfl-dev bison libpcap-dev libssl-dev libzmq3-dev \
     python3-dev swig zlib1g-dev software-properties-common
 
   sqlite3 --version
@@ -817,6 +817,10 @@ The narrow opt-in osquery DEB count in the [local companion worker](companion-au
 is separate from broader endpoint inventory, query packs, and enrollment, which remain proposed.
 
 ### 3. Build Zeek as a private, non-service producer
+
+For the Ubuntu HUD sampler, use [Install Zeek and configure the sampler](zeek-hud.md).
+The HUD builds 8.0.12. The manual 8.0.10 recipe below remains specific to
+the separate offline producer profile.
 
 Ubuntu 24.04's standard package sources may not provide a usable Zeek executable.
 Build the reviewed release as the current user under the local prefix shown

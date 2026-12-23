@@ -158,7 +158,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Map an ARTEX findings export (JSON or CSV) to cited defensive actions; offline, UNBOUND.",
     )
     artex.add_argument("export")
-    artex.add_argument("--view", choices=("report", "model-context", "prompt"),
+    artex.add_argument("--view", choices=("report", "model-context", "prompt", "html"),
                        action=_Once)
     artex_answer = groups.add_parser(
         "artex-check-answer", allow_abbrev=False,
@@ -237,6 +237,9 @@ def main(argv: list[str] | None = None) -> int:
                         result = {**result, "process_confinement": confinement}
                     print(json.dumps(result, sort_keys=True))
                     return artex.ANSWER_EXIT_CODES[result["status"]]
+                elif args.view == "html":
+                    print(artex.evidence_html(report, confinement))
+                    return 0
                 elif args.view == "prompt":
                     print(artex.model_prompt(artex.model_context(report)))
                     return 0

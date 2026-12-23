@@ -160,7 +160,7 @@ const search = byId('apps-setup-query');
 const visible = () => byId('apps-setup-cards').children.filter(n => !n.hidden);
 function type(term) { search.value = term; search.events.input(); }
 assert.deepEqual(mounts, MegalodonControls.ids);
-for (const [term, count] of [['Ubuntu package',7],['Setup guide',2],['model download',1],['required runtime',1],['python package',1],['BASELINE',1],['packets',1],['no such app',0]]) {
+for (const [term, count] of [['Ubuntu package',7],['Setup guide',1],['Source build',1],['model download',1],['required runtime',1],['python package',1],['BASELINE',1],['packets',1],['no such app',0]]) {
   type(term);
   assert.equal(visible().length, count, term);
 }

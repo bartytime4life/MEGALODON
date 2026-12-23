@@ -96,7 +96,19 @@ function interruptRender(h, wrap, stage) {
 
 async function exercise() {
   const h = harness(), wrap = h.wrap(scenario === 'model-focus' ? 'qwen' : 'suricata');
-  if (scenario === 'removal-summary') {
+  if (scenario === 'zeek-build') {
+    h.catalog.push({id:'zeek', method:'source', one_click:true, terminal:'fixed'});
+    const update = script => { vm.runInContext(script, h.context); h.repaint(); };
+    update("heartbeatState.byId.set('zeek', {id:'zeek', installed:'no', expects_service:false})");
+    const card = h.wrap('zeek');
+    assert.equal(card.querySelector('button').disabled, false);
+    update("heartbeatState.job = {tool:'zeek', action:'install', state:'running', output:['[ 42%] compiling']}");
+    assert.equal(card.querySelector('button').disabled, true);
+    assert.match(card.querySelector('pre').textContent, /42%/);
+    update("heartbeatState.job.state = 'succeeded'; heartbeatState.byId.get('zeek').installed = 'yes'");
+    assert.equal(card.querySelector('button'), null);
+    assert.ok(card.children.some(node => node.textContent.includes('Configure Zeek sampler')));
+  } else if (scenario === 'removal-summary') {
     const oldPlan = plan(wrap); oldPlan.open = true; review(wrap).focus();
     h.meaningfulChange(); h.repaint();
     assert.notEqual(plan(wrap), oldPlan, 'A changed job actually repaints the control');
