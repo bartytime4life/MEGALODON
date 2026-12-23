@@ -921,6 +921,18 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--config", type=Path,
                          help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    notices = vulns_sub.add_parser(
+        "notices", help="keep Ubuntu's security notices, so `vulns check` can name the exact CVEs installed here")
+    notices_sub = notices.add_subparsers(dest="notices_command", required=True)
+    notices_sub.add_parser("update", help="fetch Canonical's archive (about 70 MB) through the fixed download worker "
+                                          "and keep this release's notices")
+    command = notices_sub.add_parser("import", help="keep them from a saved osv-all.tar.xz, or from the osv/usn "
+                                                    "folder of Canonical's repository; connects nowhere")
+    command.add_argument("path", type=Path)
+    notices_sub.add_parser("evidence", help="fetch the CVE records of the CVEs found here (up to 200 a run), so "
+                                            "exploited ones and public proofs of concept come first")
+    notices_sub.add_parser("status", help="which notices are kept")
+
     doors = sub.add_parser(
         "doors", help="network services that let anyone in with no password: notebook servers, container APIs, "
                       "debuggers, databases, remote desktops")
@@ -3701,10 +3713,32 @@ def _heartbeat(args: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def _vuln_notices(args: argparse.Namespace) -> int:
+    from . import ubuntu_notices
+
+    try:
+        if args.notices_command == "update":
+            result = ubuntu_notices.update()
+        elif args.notices_command == "import":
+            result = ubuntu_notices.import_path(args.path)
+        elif args.notices_command == "evidence":
+            result = ubuntu_notices.fetch_evidence()
+        else:
+            result = ubuntu_notices.status()
+    except (ValueError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
 def _vulns(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
     from . import vuln_check
+
+    if args.vulns_command == "notices":
+        return _vuln_notices(args)
 
     try:
         result = vuln_check.check()

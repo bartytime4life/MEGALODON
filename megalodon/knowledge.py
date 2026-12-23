@@ -527,6 +527,27 @@ class KnowledgeLibrary:
         self.cve.close()
 
 
+def kept_kev(home=None):
+    """The kept library's KEV catalogue, or None when no library is kept: a read that creates, repairs and removes
+    nothing, for a check that runs beside the HUD."""
+    root = (Path.home() if home is None else Path(home))/'.local/share/megalodon/knowledge'
+    if not (root/'manifest.json').exists():
+        return None
+    state = json.loads(_regular_owned_file(root/'manifest.json', maximum=32768))
+    if not isinstance(state, dict) or state.get('schema') != SCHEMA or not state.get('active'):
+        raise ValueError('Knowledge manifest needs review')
+    library = KnowledgeLibrary.__new__(KnowledgeLibrary)
+    library.root, library.state, library.verified = root, state, {}
+    try:
+        with library._db() as db:
+            source = db.execute("SELECT data FROM sources WHERE id='kev'").fetchone()
+            rows = db.execute("SELECT identifier, edition FROM documents WHERE source='kev' LIMIT ?",
+                              (MAX_ENTRIES + 1,)).fetchall()
+    except sqlite3.Error:
+        raise ValueError('The kept reference library cannot be read') from None
+    return checked_kev_index(state['active'], json.loads(source[0]) if source else None, rows)
+
+
 def checked_kev_index(generation, metadata, rows):
     """Validate a complete single-edition KEV projection, including offline subsets."""
     if (not isinstance(metadata, dict) or type(metadata.get('entries')) is not int

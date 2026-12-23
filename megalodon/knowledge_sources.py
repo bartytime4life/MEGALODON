@@ -38,6 +38,10 @@ EUREPOC_URL = 'https://zenodo.org/records/14965395/files/eurepoc_global_dataset_
 EPSS_URL = 'https://epss.empiricalsecurity.com/epss_scores-current.csv.gz'
 # FIRST serves the current file as a redirect to the dated daily file on the same host.
 EPSS_DAILY = re.compile(r'https://epss\.empiricalsecurity\.com/epss_scores-20[0-9]{2}-[01][0-9]-[0-3][0-9]\.csv\.gz')
+# Canonical's Ubuntu security data as OSV (megalodon/ubuntu_notices.py), fetched only by `megalodon vulns notices
+# update`. One archive of about 70 MB, so it has a size and a time limit of its own.
+NOTICES_URL = 'https://security-metadata.canonical.com/osv/osv-all.tar.xz'
+NOTICES_LIMIT = 256*1024**2
 KEV_CVE_ID = re.compile(r'CVE-[0-9]{4}-[0-9]{4,8}')
 # MISP warninglists (megalodon/warninglists.py, CC0 1.0), fetched only by `megalodon feeds warninglists --update`
 # and refreshed by `feeds refresh` once a kept copy is a week old. A closed set of list names.
@@ -91,11 +95,16 @@ def text_value(value):
 
 def approved_url(url):
     fixed = {s['url'] for k, s in SOURCES.items() if k != 'owasp'}
-    return (url in fixed or url in LICENSE_URLS.values() or url in (RANSOMWARE_URL, EUREPOC_URL, EPSS_URL) or url in {OWASP + f + '.md' for f in OWASP_FILES}
+    return (url in fixed or url in LICENSE_URLS.values() or url in (RANSOMWARE_URL, EUREPOC_URL, EPSS_URL, NOTICES_URL) or url in {OWASP + f + '.md' for f in OWASP_FILES}
             or re.fullmatch(re.escape(ATLAS)+r'ATLAS-20[0-9]{2}\.(?:0[1-9]|1[0-2])\.yaml', url) is not None
             or EPSS_DAILY.fullmatch(url) is not None
             or url in {WARNINGLIST_URL.format(n) for n in WARNINGLIST_NAMES} or url == CVE_DELTA_URL
             or _cve_record_url(url))
+
+
+def _bounds(url):
+    """(most bytes, most seconds) for one download."""
+    return (NOTICES_LIMIT, 1200) if url == NOTICES_URL else (80*1024**2, 90)
 
 
 def _cve_record_url(url):
@@ -142,7 +151,7 @@ def _fetch(url, limit, etag=None, *, stop=None):
             raise ValueError('Public source exceeds its size limit')
         chunks, count, started = [], 0, time.monotonic()
         while True:
-            if (stop and stop.is_set()) or time.monotonic()-started > 90:
+            if (stop and stop.is_set()) or time.monotonic()-started > _bounds(url)[1]:
                 raise ValueError('Knowledge download cancelled or timed out')
             block = response.read1(min(65536, limit-count+1))
             if not block:
@@ -157,7 +166,7 @@ def _fetch(url, limit, etag=None, *, stop=None):
 
 def fetch(url, limit, etag=None, *, stop=None):
     """A disposable fixed worker gives connect, headers and body a hard deadline."""
-    if not approved_url(url) or type(limit) is not int or not 1<=limit<=80*1024**2:
+    if not approved_url(url) or type(limit) is not int or not 1<=limit<=_bounds(url)[0]:
         raise ValueError('Unapproved knowledge request')
     if stop and stop.is_set():raise ValueError('Download cancelled')
     # Isolated mode: no working directory, user site or PYTHON* variables on the
@@ -165,7 +174,7 @@ def fetch(url, limit, etag=None, *, stop=None):
     # checkouts and installed environments both load the same reviewed code.
     process=subprocess.Popen([sys.executable,'-I','-c',WORKER,str(Path(__file__).resolve().parents[1]),url,str(limit),etag or ''],
                              cwd='/',stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,stdin=subprocess.DEVNULL)
-    deadline=time.monotonic()+90
+    deadline=time.monotonic()+_bounds(url)[1]
     try:
         while True:
             if (stop and stop.is_set()) or time.monotonic()>=deadline:

@@ -27,7 +27,7 @@ from megalodon import apk_review, crypto_inventory, domain_signals, epss, firmwa
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
 from megalodon import cve_records, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
 from megalodon import block_codecs, rsa_weakness, web_review  # noqa: E402
-from megalodon import dex_strings, misp_feed, misp_share_guard, squashfs_reader, threat_feeds  # noqa: E402
+from megalodon import dex_strings, misp_feed, misp_share_guard, squashfs_reader, threat_feeds, ubuntu_notices  # noqa: E402
 
 from parser_fuzz import Target  # noqa: E402
 import public_pcap_case  # noqa: E402
@@ -345,6 +345,18 @@ def _epss_seeds():
     return [text, gzip.compress(text, mtime=0)]
 
 
+def _notice_seeds():
+    row = dict(package=dict(ecosystem='Ubuntu:24.04:LTS', name='openssl'),
+               ranges=[dict(events=[dict(introduced='0'), dict(fixed='1:3.0.13-0ubuntu3.2~x')])],
+               database_specific=dict(cves_map=dict(cves=[dict(id='CVE-2026-1001', severity=[
+                   dict(type='Ubuntu', score='medium')])])))
+    return [json.dumps(dict(id='USN-9001-1', published='2026-12-22T14:44:19Z', affected=[row])).encode()]
+
+
+def _notice(data):
+    ubuntu_notices.record_rows(data, '24.04')
+
+
 def _dex_seeds():
     texts = [b'Lcom/example/Main;', b'https://api.example.net/v2', b'http://tracker.example.org/b?id=']
     header = bytearray(0x70)
@@ -554,6 +566,8 @@ TARGETS = {t.name: t for t in (
     Target('web-access-log', _access, (), _access_seeds, 'What `megalodon web-review` reads.'),
     Target('journal-header', journal_integrity.header, (), _journal_seeds),
     Target('epss-scores', epss.parse, (epss.EpssError,), _epss_seeds, 'A downloaded or imported daily scores file.'),
+    Target('ubuntu-notice', _notice, (ubuntu_notices.NoticeError,), _notice_seeds,
+           'One notice from Canonical\'s OSV archive that `megalodon vulns notices` keeps.'),
     Target('ransomware-live', incident_atlas.parse_ransomware, (ValueError,), _ransomware_seeds,
            'A downloaded recent-victims list.'),
     Target('eurepoc-csv', incident_atlas.parse_eurepoc, (ValueError,), _eurepoc_seeds, 'A downloaded incident CSV.'),

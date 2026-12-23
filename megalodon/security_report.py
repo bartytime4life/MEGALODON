@@ -366,6 +366,11 @@ def _choices(check, finding, rule, where):
 VULN_FIXES = {
     'VULNERABLE_EXPOSED_SERVICE': ('Install the waiting updates first: this service is reachable from the network',
                                    'sudo apt upgrade   # or: sudo dnf upgrade --security'),
+    'EXPLOITED_CVE_PRESENT': ('Install this update now: attackers are known to use the flaw',
+                              'sudo apt update && sudo apt upgrade'),
+    'KNOWN_CVES_PRESENT': ('Install the waiting updates; the details name the most urgent CVEs first',
+                           'sudo apt update && sudo apt upgrade'),
+    'NOTICES_STALE': ('Fetch the current Ubuntu security notices (about 70 MB)', 'megalodon vulns notices update'),
     'SECURITY_UPDATES_PENDING': ('Install the waiting updates', 'sudo apt upgrade   # or: sudo dnf upgrade --security'),
     'FIX_NOT_RUNNING_EXPOSED': ('Restart the service it names, so the installed fix runs',
                                 'sudo systemctl restart SERVICE   # the service the details name'),

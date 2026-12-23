@@ -76,6 +76,35 @@ def test_dnf5_advisory_table_is_read(tmp_path):
     assert vc.check(str(tmp_path), run=runner(DNF5), release="6.11.4-301.fc41.x86_64")["lists_age_days"] == 1.0
 
 
+@pytest.mark.parametrize("manager", ["apt", "dnf"])
+def test_missing_package_lists_are_a_gap_and_keep_earlier_warnings_open(tmp_path, manager):
+    """With no lists the package manager prints nothing, exactly as it does when nothing waits."""
+    from megalodon import results
+    root = tmp_path / "root"
+    (root / "proc").mkdir(parents=True)
+    text, lists = (DNF, root / "var/cache/dnf/updates/repodata/repomd.xml") if manager == "dnf" else \
+        (APT, root / "var/lib/apt/lists/archive_dists_jammy_InRelease")
+    if manager == "apt":
+        (root / "var/lib/dpkg").mkdir(parents=True)
+        (root / "var/lib/dpkg/status").write_text("")
+    lists.parent.mkdir(parents=True)
+    lists.write_text("")
+
+    def run(text):
+        report = vc.check(str(root), run=runner(text), release="6.11.4")
+        results.keep("vulns", report, 1 if report["findings"] else 0, folder=tmp_path / "kept")
+        return report, json.loads((tmp_path / "kept/vulns.json").read_text())
+    assert run(text)[0]["gaps"] == []
+    lists.unlink()
+    report, record = run("")
+    assert report["lists_age_days"] is None and report["findings"] == []
+    assert len(report["gaps"]) == 1 and "cannot be told" in report["gaps"][0]
+    assert [e["finding"]["rule_id"] for e in record["carried"]["findings"]] == ["SECURITY_UPDATES_PENDING"]
+    lists.write_text("")
+    report, record = run("")
+    assert report["gaps"] == [] and "carried" not in record, "fresh lists that offer nothing do close it"
+
+
 def maps(root, pid, *paths):
     (root / f"proc/{pid}/maps").write_text("".join(
         f"7f00{i:04x}000-7f00{i:04x}fff r-xp 00000000 08:01 {100 + i} {p}\n" for i, p in enumerate(paths)))
