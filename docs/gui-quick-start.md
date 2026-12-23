@@ -1,5 +1,9 @@
 # Start with the visual workspace
 
+**First five minutes** · Identify the selected source in Setup. Open a sample finding and its supporting record. Write down one conclusion it supports and one unanswered question. In **Help**, expand **How do I read an alert count?** for the counter example. Older builds can use the [same example in the handbook](operator-guide.md#why-can-there-be-alerts-and-zero-blocks).
+
+**Windows native window?** Press **F1** on builds with the new Help action, or read the [Windows field guide](windows-field-guide.md). The web HUD and native window have different menus.
+
 **First finding** · If an observation is available, open [Intrusion Detection](findings-review.md#intrusion-detection). If the page is empty, check the selected store and time range. The [synthetic simulator](current-state.md#what-the-simulator-counts) is a separate exercise.
 
 **Read the overview first.** Choose **Globe** or **Links** to view the same mapped groups. Open **Monitoring** to see the connection table, including unmapped records. A break in the Traffic chart means the interval is missing. See the [Horizon guide](horizon.md) for keyboard controls and coverage limits.

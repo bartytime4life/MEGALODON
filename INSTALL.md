@@ -1,5 +1,17 @@
 # Install MEGALODON
 
+## Choose one route
+
+| Starting point | Open | Success looks like |
+| --- | --- | --- |
+| Already installed | [Identify the selected copy](docs/updating.md) | You know which shortcut, source or manager you are updating. |
+| New Linux desktop | [Linux installer](#linux-reference-desktop) | Open the HUD and check Setup → Overview. |
+| New Windows 11, source sample | [Core evaluation](#windows-core-evaluation) | You can open the sample after prerequisite checks. |
+| New Windows 11, native window | [Desktop Demo](docs/windows-field-guide.md#desktop-only-setup) | The per-user Start shortcut opens Demo twice. [Optional protection](windows/WINDOWS-MONITOR.md) adds privileged components. |
+| New Mac, source sample | [Mac evaluation](#macos-core-evaluation) | The prepared checkout opens the intended sample. |
+
+**Shell check** · Use the shell named above each command. PowerShell cannot run a Mac launcher by prefixing it with `sh`. On Linux, a manager subcommand such as `install` needs the manager executable. [Resolve common errors](docs/operator-guide.md#when-something-looks-wrong).
+
 > [!TIP]
 > **First install or update?** On Ubuntu, [check prerequisites](docs/megalodon-tester.md#before-installation) before installing. On macOS or Windows, begin with [core evaluation](docs/source-evaluation-setup.md). If a shortcut already opens a dashboard, identify that copy before installing another one.
 >

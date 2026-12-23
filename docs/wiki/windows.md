@@ -2,9 +2,13 @@
 
 **Which window did you open?** A terminal showing “Core evaluation prerequisites found” has checked the source environment. A window with **Demo** and **Live** belongs to the separate desktop candidate. A browser checklist records your answers.
 
-![Windows update map showing the core check, desktop installer, ET Open refresh and local prototype.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/c991adcec27ae1529e0cdd1d34fa73a87832aa7c/assets/docs/2026-12-22/windows-updates.svg)
+![Desktop and rule update checkpoints](https://raw.githubusercontent.com/bartytime4life/MEGALODON/9ea3bbf34cceff98ed9bbe69b8c40df341e7689f/assets/docs/2026-12-23/updates.svg)
 
-The diagram describes the earlier rules-only build. The [packaged updater](https://github.com/bartytime4life/MEGALODON/blob/main/docs/windows-field-guide.md#packaged-desktop-updater) checks both targets on eligible Git installations.
+**Already installed?** [Read both shortcut targets](https://github.com/bartytime4life/MEGALODON/blob/main/docs/windows-field-guide.md#check-both-shortcuts). Preserve the previous copy. If Live and Inspect point to different environments, stop before running another setup. An inspection shortcut is optional for Demo.
+
+The [packaged updater](https://github.com/bartytime4life/MEGALODON/blob/main/docs/windows-field-guide.md#packaged-desktop-updater) checks eligible desktop installations and requests rule refresh separately. The [older rules-only map](https://raw.githubusercontent.com/bartytime4life/MEGALODON/c991adcec27ae1529e0cdd1d34fa73a87832aa7c/assets/docs/2026-12-22/windows-updates.svg) applies to earlier builds.
+
+**Help in the desktop** · Use Help or F1 in builds containing this change. In older versions [read the counter example](field-exercises.md).
 
 ## First run
 

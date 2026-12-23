@@ -105,6 +105,26 @@ class Monitor:
               selectbackground=[("readonly", ROW)], selectforeground=[("readonly", TEXT)],
               background=[("readonly", ROW)])
 
+    def show_help(self, _event=None):
+        if self.live:
+            guide = (
+                "Live | Start with Connections and Listeners. Check the sample time "
+                "and any collection gaps.\n\n"
+                "Protection | Check the source and time before comparing totals. "
+                "Boot Monitor alerts count matches. Blocks count temporary rule additions. "
+                "A match alone cannot establish a successful login.\n\n"
+                "Updates | Read the desktop and rules results separately. "
+                "After a desktop update, reopen from Start."
+            )
+        else:
+            guide = (
+                "Demo | These events are fictional. Select a finding and compare "
+                "its time and endpoints with Events.\n\n"
+                "Live uses this computer's network information. Switch only when "
+                "authorized. Opening Help keeps your current mode."
+            )
+        messagebox.showinfo("MEGALODON | Field guide", guide, parent=self.win)
+
     def build(self):
         page = tk.Frame(self.win, bg=BG, padx=self.px(16), pady=self.px(10))
         page.pack(fill="both", expand=True)
@@ -123,6 +143,10 @@ class Monitor:
         self.demo_btn = button(modes, "Demo", lambda: self.switch(False))
         self.demo_btn.pack(side="left")
         self.live_btn.pack(side="left")
+        help_btn = button(modes, "Help  F1", self.show_help, ROW)
+        help_btn.configure(padx=8)
+        help_btn.pack(side="left")
+        self.win.bind("<F1>", self.show_help)
         self.pause_btn = button(header, "Pause", self.pause, ROW)
         self.security = tk.Frame(page, bg=NAV, padx=6, pady=2)
         self.packet_btn = button(self.security, "Inspect packets", self.toggle_inspection, ROW)

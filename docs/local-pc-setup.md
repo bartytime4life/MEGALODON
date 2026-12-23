@@ -1,5 +1,7 @@
 # Install or run MEGALODON on a local Linux PC
 
+**Already have a launcher?** [Identify the copy](updating.md) before running setup. A terminal in a checkout can use a different Python from your desktop. Record the interpreter shown by the running HUD. If Help lists `install`, supply it to the manager as instructed. A bare `install` runs the system file utility.
+
 [First launch](gui-quick-start.md) · [Add one optional app](software-downloads.md#choose-a-setup-route) · [Identify the copy to update](updating.md#first-identify-your-linux-installation-no-changes) · [Keep your evidence on removal](../UNINSTALL.md)
 
 Use this guide with an existing, reviewed MEGALODON checkout. The core HUD needs

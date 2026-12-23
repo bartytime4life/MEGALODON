@@ -4,9 +4,11 @@
 
 ## Choose what you want to run
 
-**Version check** · The diagram below describes the earlier `d1ccd0d` build. This candidate adds a [packaged desktop updater](#packaged-desktop-updater). Older installations need a new setup first.
+**In this source version** select **Help** or press **F1** in the Windows monitor. Demo explains the fictional sample. Live explains collection gaps, counters and updates. For earlier installations use this page.
 
-![Four Windows paths. Core checks source, the desktop uses a private environment, Update Now checks rules, and a local prototype also checks the app.](../assets/docs/2026-12-22/windows-updates.svg)
+**Already installed?** Open [the shortcut check](#check-both-shortcuts) first. The [packaged updater](#packaged-desktop-updater) is in source `daaa9858`. The README install pin `0a23b800` and the [earlier diagram](../assets/docs/2026-12-22/windows-updates.svg) describe older behavior. Older builds can still have a rules-only button.
+
+![Two results. Review the app revision and reopen from Start. Separately check rule validation and feed dates.](../assets/docs/2026-12-23/updates.svg)
 
 | Goal | Starting point | What changes |
 | --- | --- | --- |
@@ -14,6 +16,53 @@
 | Try the desktop with synthetic data | Ordinary 64-bit Windows PowerShell in the repository root | Desktop-only setup installs a private Python 3.14.11 environment and Start menu entry. Open **Demo**. |
 | Use optional protection | Review [requirements and consent](../windows/WINDOWS-MONITOR.md#one-installation-command) before choosing this route | Optional Suricata 8.0.9, Npcap 1.90, boot monitoring, daily ET Open checks, scoped containment and Defender configuration have separate effects. |
 | Review an existing installation | Start menu → MEGALODON → Live → Sensors | Check the feed, validation result and alert history separately. Opening Live reads host information. Use Demo for synthetic practice. |
+
+## Check both shortcuts
+
+Use ordinary **Windows PowerShell** in any folder. This reads the current user's Start shortcuts and local receipt. It launches nothing. Compare the two rows locally. Paths can contain your username.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $menu = [Environment]::GetFolderPath('Programs')
+    $shell = New-Object -ComObject WScript.Shell
+    $root = Join-Path $env:LOCALAPPDATA 'MEGALODON'
+    foreach ($name in 'MEGALODON', 'MEGALODON - Inspect packets') {
+        $path = Join-Path $menu "$name.lnk"
+        if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
+            Write-Host "$name shortcut missing"
+            continue
+        }
+        $link = $shell.CreateShortcut($path)
+        $target = $link.TargetPath
+        if ($target -notmatch ('^' + [regex]::Escape($root) + '\\(windows-core\.[0-9a-f]{32})\\\.venv\\Scripts\\pythonw\.exe$')) {
+            Write-Warning "$name has an unexpected target. Review it before launch."
+            continue
+        }
+        $folder = $Matches[1]
+        $pkg = Join-Path $root "$folder\.venv\Lib\site-packages\megalodon_windows"
+        $receipt = Join-Path $pkg 'desktop-revision.txt'
+        $revision = 'Unknown or manual'
+        if (Test-Path -LiteralPath $receipt -PathType Leaf) {
+            $value = (Get-Content -LiteralPath $receipt -Raw).Trim()
+            if ($value -cmatch '^[0-9a-f]{40}$') { $revision = $value }
+        }
+        [pscustomobject]@{
+            Shortcut = $name
+            Copy = $folder
+            Arguments = $link.Arguments
+            TargetPresent = Test-Path -LiteralPath $target -PathType Leaf
+            UpdaterPresent = Test-Path -LiteralPath (Join-Path $pkg 'Update-Desktop.ps1') -PathType Leaf
+            Revision = $revision
+        }
+    }
+}
+```
+
+- **Demo only** may have a single launcher with `-I -B -m megalodon_windows`. The inspection shortcut is optional.
+- **Protected desktop** expects one copy, both targets present, the main arguments ending in `--live` and the second in `--inspect`. If the folders differ, stop before running setup. See [recovery](#recovery-and-removal).
+- **Manual or unknown** leaves the revision unverified. An updater file alone cannot make an archive installation eligible. Check the running revision in the app separately.
+- **Multiple folders** can include rollback targets, manual copies and interrupted staging. Keep any referenced by processes, saved shortcuts or tasks. An unresolved shortcut leaves classification open. Never select a folder for removal by age alone.
 
 ## Start from the right folder
 
@@ -29,6 +78,10 @@ If the folder is elsewhere, use `cd /d "D:\Reviewed source\MEGALODON"` with your
 
 | What you see | What to do |
 | --- | --- |
+| `sh` is not recognized | Use the reviewed Windows checkout and `Start-MEGALODON-Evaluation.cmd` for the core sample. A Mac `.command` launcher belongs in Finder. |
+| PowerShell says the argument to `-File` does not exist | Verify the exact filename and working folder with `Get-Item -LiteralPath .\windows\Install-MEGALODON.ps1`. Extract the archive first. |
+| Script is unsigned or blocked by policy | Stop. Review the file and its source. Check `Get-ExecutionPolicy -List` with the workstation owner. Respect enforced signing requirements. |
+| A wrapper reports an existing protection installation | Check the two shortcuts above. A shortcut alone cannot prove the background tasks are running. Preserve it. |
 | Python looks for `System32\tools` | Check the first two commands above. A parent folder containing several checkouts is also too high. Leave System32 untouched. |
 | `'C:\Program' is not recognized` before you type | Start plain Command Prompt from Explorer. Inspect the old shortcut's target and arguments for a missing startup script or an unquoted file name. The core check needs no Visual Studio prompt. |
 | `'~' is not recognized` | The Linux manager and shell scripts in the update guide belong to Linux. Use the Windows routes on this page. |
@@ -63,6 +116,17 @@ Open **Setup** and read the first eight characters of the running version under 
 4. Wait for both results. Reopen from Start and compare the displayed revision with the offer. A successful app update does not restart the running window. Scheduled checks remain rules-only.
 
 The updater saves the previous links under `%LOCALAPPDATA%\MEGALODON\desktop-backup.<id>`. A failed shortcut switch attempts to restore the original files. After a crash or a recovery warning, compare both shortcut targets and arguments with the saved copies before reopening. Keep the prior environment. A power interruption between writes still needs a recovery drill.
+
+### When the update stops
+
+| Result | Next check |
+| --- | --- |
+| App already current | Compare the running revision and intended offer. Check rules separately. |
+| App needs Git for Windows | Verify the documented Git path. Keep the current copy. |
+| App history differs | Stop and review the offered revision and source ancestry. |
+| App setup failed | Use the ordinary account. Preserve the previous copy and first error category. |
+| App shortcut recovery needed | Compare saved targets and modes before reopening. Preserve the backup folder. |
+| Feed validated, alerts still appear | [Compare counters and scope](operator-guide.md#why-can-there-be-alerts-and-zero-blocks). A validation result describes the ruleset. |
 
 ## Local combined updater
 

@@ -1,5 +1,9 @@
 # MEGALODON field guide
 
+**First visit** · [Operator handbook](operator-guide.md) · [Feature boundaries](operator-guide.md#what-you-can-use-today) · [15 lessons](wiki/learning-path.md) · [Offline practice](operator-guide.md#offline-practice)
+
+**Returning to an installed copy?** [Compare Windows shortcuts](windows-field-guide.md#check-both-shortcuts), [update the Linux desktop](updating.md#linux-application-only) or [identify the Mac launcher](source-evaluation-setup.md#which-mac-icon-should-i-open).
+
 **From a connection to a decision** · [Review the December 22 source](current-state.md#december-22-source) · [Check research status](current-state.md#research-and-integration-boundaries)
 
 Start with the question you need to answer. [Did traffic change?](layered-activity-review.md) Compare similar hours. [Does a notice apply?](cve-records.md) Check the exact product and version. [Can I trust the summary?](security-report.md) Inspect collection gaps and result times.

@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **315 distinct Markdown paths**, 263 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **322 distinct Markdown paths**, 270 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -51,6 +51,9 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 | Document | Repository path |
 | --- | --- |
 | [Workstation assessment](workstation-assessment.md) | `docs/workstation-assessment.md` |
+| [Operator handbook](operator-guide.md) | `docs/operator-guide.md` |
+| [Windows 11 field guide](windows-field-guide.md) | `docs/windows-field-guide.md` |
+| [December 22 field review](field-review-2026-12-22.md) | `docs/field-review-2026-12-22.md` |
 | [Validate the installed desktop](workstation-validation.md) | `docs/workstation-validation.md` |
 | [Your site as a passive attack tool sees it](web-exposure.md) | `docs/web-exposure.md` |
 | [Local AI shadow-mode contract](local-ai-shadow-contract.md) | `docs/local-ai-shadow-contract.md` |
@@ -429,6 +432,9 @@ or source basis.
 | Document | Repository path |
 | --- | --- |
 | [MEGALODON Documentation Wiki](wiki/README.md) | `docs/wiki/README.md` |
+| [Windows setup and updates](wiki/windows.md) | `docs/wiki/windows.md` |
+| [Learning path](wiki/learning-path.md) | `docs/wiki/learning-path.md` |
+| [Field exercises](wiki/field-exercises.md) | `docs/wiki/field-exercises.md` |
 | [Builder Profile](wiki/builder-profile.md) | `docs/wiki/builder-profile.md` |
 | [Development and Validation](wiki/development-and-validation.md) | `docs/wiki/development-and-validation.md` |
 | [Engineering Case Studies](wiki/engineering-case-studies.md) | `docs/wiki/engineering-case-studies.md` |
