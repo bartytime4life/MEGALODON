@@ -738,7 +738,7 @@ def journal(scope, unit, hours):
 def alert_settings_mode(job, args):
     if args[:2] == ['ransomware', 'watch']:
         return 'optional' if option(args, '--config') is None else 'required'
-    if '--alert' in args or job == 'hud':
+    if '--alert' in args or job == 'hud' or args[:2] == ['guardian', 'notify']:
         return 'required'
     return None
 
