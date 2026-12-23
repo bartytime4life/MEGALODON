@@ -499,7 +499,13 @@ print(len(demo.events), len(demo.findings))
                     win.report_callback_exception = lambda typ, val, tb: errors.append(val)
                     try:
                         for width, height in ((1160, 780), (880, 580)):
+                            # Hosted screens can be smaller than the scaled layout under test,
+                            # and Tk caps a window at the screen size unless told otherwise.
+                            win.maxsize(app.px(width), app.px(height))
                             win.geometry(f"{app.px(width)}x{app.px(height)}")
+                            win.update()
+                            self.assertEqual((win.winfo_width(), win.winfo_height()), (app.px(width), app.px(height)),
+                                             f"screen {win.winfo_screenwidth()}x{win.winfo_screenheight()}")
                             for live in (True, False):
                                 app.switch(live)
                                 for tab, button in app.buttons.items():

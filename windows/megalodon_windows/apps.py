@@ -36,9 +36,10 @@ APPS = {
     "wireshark": dict(name="Wireshark", role="beside", what="Look inside a capture packet by packet.",
                       paths=[PROGRAMS / "Wireshark" / "Wireshark.exe"], open=True,
                       winget="WiresharkFoundation.Wireshark", site="https://www.wireshark.org/download.html"),
+    # Windows Package Manager only carries a 2019 Nmap, so its card links to the publisher.
     "nmap": dict(name="Nmap", role="beside", what="List devices and open ports on a network you own.",
                  paths=[PROGRAMS_X86 / "Nmap" / "nmap.exe", PROGRAMS / "Nmap" / "nmap.exe"],
-                 winget="Insecure.Nmap", site="https://nmap.org/download.html#windows"),
+                 site="https://nmap.org/download.html#windows"),
     "clamav": dict(name="ClamAV", role="beside", what="A second opinion on files. Defender already scans this PC.",
                    paths=[PROGRAMS / "ClamAV" / "clamscan.exe"], winget="Cisco.ClamAV", site="https://www.clamav.net/downloads"),
     "osquery": dict(name="osquery", role="beside", what="Ask questions about this PC in SQL.",

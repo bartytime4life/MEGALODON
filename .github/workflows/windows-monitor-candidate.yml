@@ -56,15 +56,6 @@ jobs:
           # Reads this disposable runner and opens Edge. No capture and no settings change. Pictures show Demo only.
           python -I -B windows/tests/test_window.py --native "--shots=$env:RUNNER_TEMP/window" NativeTests
           if ($LASTEXITCODE) { throw 'Native desktop window test failed' }
-      - name: Look up companion app names
-        if: always()
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          foreach ($id in 'Git.Git','Ollama.Ollama','WiresharkFoundation.Wireshark','Insecure.Nmap','Cisco.ClamAV','osquery.osquery') {
-            $out = winget show --id $id --exact --source winget --accept-source-agreements --disable-interactivity 2>&1 | Out-String
-            "$id exit $LASTEXITCODE $(($out -split "`n" | Select-String 'Found|Version|Publisher:|No package') -join ' | ')"
-          }
       - name: Keep the Demo pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

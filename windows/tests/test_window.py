@@ -279,9 +279,9 @@ class AppTests(unittest.TestCase):
             site.assert_called_once_with("https://npcap.com/")
 
     def test_links_are_secure_and_core_apps_come_from_setup(self):
-        for app in apps.APPS.values():
+        for key, app in apps.APPS.items():
             self.assertTrue(app["site"].startswith("https://"))
-            self.assertEqual("winget" in app, app["role"] != "core")
+            self.assertEqual("winget" in app, app["role"] != "core" and key != "nmap")
 
 
 def tiny_map():
