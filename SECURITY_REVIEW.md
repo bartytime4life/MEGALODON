@@ -263,7 +263,13 @@ showed, and cannot turn requests on. The terminal check and the screen's two
 clicks guard against accidents. They are not isolation from a program that
 already runs as the owner. An agent on another machine reaches it through
 `megalodon guardian intake`, which has only the four assistant calls, behind an
-[SSH login limited to that command](docs/guardian-connection.md). An
+[SSH login limited to that command](docs/guardian-connection.md). Where root
+keeps the requests, `guardian screen on` opens a root-served local socket to
+[one named account](docs/guardian.md#answer-roots-requests-on-screen). Any
+program of that account can then read, deny and turn off root's requests;
+approving also needs a passphrase that root checks and rate-limits. That is no
+defense once the account itself is taken over: the page or the typing could be
+read or changed. An
 optional job [tells the owner's alert destinations](docs/guardian.md#hear-about-a-request)
 that a request waits. That notice gives a count and a time only, never the
 target, and cannot carry an answer back. Agent

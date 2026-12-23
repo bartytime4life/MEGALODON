@@ -135,12 +135,52 @@ behind it and the time left.
   `gpj.exe`, are shown as codes.
 
 The screen needs the local HUD, not run as root. Where root runs the
-scheduled checks, it shows the command to use instead. If you set a HUD
+scheduled checks, it shows the command to use instead, unless you
+[let it answer for root](#answer-roots-requests-on-screen). If you set a HUD
 password, it applies here too. The audit file records where each answer was
 given (`via`: `hud` or `terminal`).
 
 Run these commands as the account that runs the response engine. When the
 [scheduler](scheduling.md) runs enforcement as root, that is root.
+
+## Answer root's requests on screen
+
+Scheduled enforcement always runs as root, so its requests are kept in root's
+account. The HUD must not run as root. To answer those requests in the HUD
+anyway, let your account do so, in a terminal:
+
+```bash
+sudo megalodon guardian screen on
+```
+
+It asks you to choose an **approval passphrase**. From then on, the HUD shows
+root's requests, and each approval asks for that passphrase. Use one you use
+nowhere else. Where `megalodon` is not on root's path, the screen shows the
+full command.
+
+This opens a way from your account to root that was not there before:
+
+| A program running as your account can now | Without the passphrase |
+| --- | --- |
+| Read root's waiting and recent requests, with their targets | Yes |
+| Deny a request, or turn requests off | Yes |
+| Approve a waiting request | No |
+| Turn requests on, ask for an action, choose a target, undo an action or run a command as root | Never |
+
+* **How it is built.** systemd listens on a local socket that only root and
+  your account can open. Each question starts a root process that reads one
+  line, answers it and ends. It checks which account is asking.
+* **Wrong passphrases** are recorded in the audit file. After five in 15
+  minutes the screen cannot approve, even with the right one, until the first
+  is 15 minutes old. A terminal still can.
+* **What the passphrase cannot stop.** A program that has taken over your
+  account could change what the HUD shows, or read the passphrase as you type
+  it. The same is true of your `sudo` password.
+* **Never name an account the assistant uses.** Accounts of services are
+  refused.
+* **Change it** by running the command again. **Close it** with
+  `sudo megalodon guardian screen off`, which also forgets the passphrase.
+  `schedule remove` closes it too.
 
 ## Hear about a request
 

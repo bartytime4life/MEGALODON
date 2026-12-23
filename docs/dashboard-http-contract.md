@@ -407,8 +407,14 @@ Data routes with no query contract reject nonempty queries. UI/static asset URLs
 are not parameterized application APIs. A bare empty query is equivalent to no
 parameters. Never encode an action or secret in a query string.
 
+Where root keeps the requests and has
+[opened its screen](guardian.md#answer-roots-requests-on-screen) to this account,
+both guardian routes pass the question to root over a local socket, the board has
+`"passphrase": true`, and approving also needs a `passphrase` field of 8 to 64
+printable ASCII characters. It is never stored or logged by the HUD.
+
 `POST /api/guardian` accepts exactly `{"action":"approve","request":ID,"code":CODE}`,
-`{"action":"deny","request":ID}` or `{"action":"disable"}`, at most 256 bytes, with
+`{"action":"deny","request":ID}` or `{"action":"disable"}`, at most 512 bytes, with
 exact same-origin headers and `X-Megalodon-Guardian-Token`. It runs the same
 checks as the terminal commands and returns the board as it then is, with
 `accepted` and a one-line `said`; a refused answer is 409. It does not take the
