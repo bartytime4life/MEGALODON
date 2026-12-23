@@ -75,7 +75,8 @@ observations determine which buttons are available.
 | Required runtime | 1 | Python and SQLite already serve this HUD. Inspect versions under Overview. |
 | Ubuntu package | 7 | Click Install and approve the system prompt if asked. Some packages start services or timers. |
 | Python package | 1 | Scapy goes into the Python environment running this HUD. |
-| Setup guide | 2 | Read Zeek or osquery instructions and choose the right installation source. |
+| Source build | 1 | [Install Zeek](zeek-hud.md) and prepare the sampler. |
+| Setup guide | 1 | Review osquery installation sources. |
 | Model download | 1 | Ollama must be available first. The example model can use several GB. |
 
 These counts cover the [12 standard recipes](../megalodon/tool_installer.py).

@@ -146,7 +146,7 @@ def test_setup_route_counts_and_card_labels_match_linux_recipes():
 
     methods = {
         "apt": "Ubuntu package", "pip": "Python package",
-        "guided": "Setup guide", "ollama": "Model download",
+        "source": "Source build", "guided": "Setup guide", "ollama": "Model download",
     }
     expected = {key: "Required runtime" if key == "core" else methods[recipe.kind]
                 for key, recipe in RECIPES.items()}

@@ -142,13 +142,13 @@ const toolAcquisition = {
   },
   zeek: {
     source: "MEGALODON repository + Zeek Project",
-    url: "https://github.com/bartytime4life/MEGALODON#3-build-zeek-as-a-private-non-service-producer",
+    url: "https://github.com/bartytime4life/MEGALODON/blob/main/docs/zeek-hud.md",
     linkLabel: "Open private Zeek build guide",
     platforms: ["Linux", "Containers", "macOS", "BSD"],
     commandLabel: null,
     command: null,
     verificationLabel: "Native Linux verification",
-    note: "The reviewed path requires a pinned release digest and a private non-service prefix. Use Setup to prepare the background Zeek sampler and inspect its source status."
+    note: "On Ubuntu, Install Zeek verifies the signed 8.0.12 release and builds a private executable. Use Setup to prepare the background Zeek sampler and inspect its source status."
   },
   suricata: {
     source: "MEGALODON repository + OISF",

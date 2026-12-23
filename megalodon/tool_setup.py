@@ -5,7 +5,7 @@ import json
 import os
 import subprocess
 import sys
-from .tool_installer import RECIPES, install_command, uninstall_command, terminal_command, INSTALL_TIMEOUT_SECONDS
+from .tool_installer import RECIPES, install_command, uninstall_command, terminal_command, INSTALL_TIMEOUT_SECONDS, ZEEK_TIMEOUT_SECONDS
 from .readiness import readiness_report
 from .tool_heartbeat import heartbeat_report
 
@@ -15,7 +15,7 @@ CONFIGURATION = {
     'aide': ('Create an observed initial baseline with python -m megalodon.host_security baseline, then use check to compare.', 'Checks never replace the baseline. Readable fixed scope only; an initial baseline does not certify a clean system.'),
     'core': ('Run ./scripts/install-local.sh from a reviewed checkout, then open the MEGALODON application.', 'Before startup: python -m megalodon.config_check < config/settings.toml (substitute your actual settings file). Exit 0 validates configuration only; then check your private database and availability in the HUD.'),
     'tshark': ('For offline review: tshark -r /absolute/path/to/capture.pcap -c 100', 'Live capture needs an explicitly selected interface and separately approved permissions. No permissions are granted by this script.'),
-    'zeek': ('Use the pinned private-prefix build guide in README.md, "3. Build Zeek as a private, non-service producer".', 'Run zeek -r /absolute/path/to/capture.pcap inside a new private output directory; it creates logs there.'),
+    'zeek': ('For the sampler, choose Configure → Prepare Zeek sampler in Setup. For the offline profile see README.md, "3. Build Zeek as a private, non-service producer".', 'Run zeek -r /absolute/path/to/capture.pcap inside a new private output directory; it creates logs there.'),
     'suricata': ('Stage 0 offline configuration: https://github.com/bartytime4life/MEGALODON/blob/main/docs/installing-suricata.md', 'From a reviewed checkout, use python3 scripts/configure-suricata-offline.py --help. Preview is the default; --write creates a new private bundle only. No /etc changes or engine execution; empty rules provide no detection coverage.', 'Native validation and live/background service configuration are separate operator-managed workflows; see docs/support-configuration.md for the latter.'),
     'scapy': ('Use the same Python environment as MEGALODON; select an authorized interface in the local capture workflow.', 'Check import only: python -c "import scapy; print(scapy.__version__)". No capture starts here.'),
     'nftables': ('Review /etc/nftables.conf locally and preserve an out-of-band recovery path.', 'Syntax check only: nft --check --file /etc/nftables.conf (requires platform privileges). Applying rules is a separate operator action.'),
@@ -108,7 +108,7 @@ def main(argv=None):
         print('No automatic recipe is available on this platform. Follow the configuration and publisher guides.',file=sys.stderr)
         return 2
     try:
-        run_options = {'check': False, 'timeout': INSTALL_TIMEOUT_SECONDS}
+        run_options = {'check': False, 'timeout': ZEEK_TIMEOUT_SECONDS if args.tool == 'zeek' else INSTALL_TIMEOUT_SECONDS}
         if args.tool == 'qwen':
             run_options['env'] = {**os.environ, 'OLLAMA_HOST': '127.0.0.1:11434'}
         return subprocess.run(command, **run_options).returncode
