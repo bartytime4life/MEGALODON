@@ -28,6 +28,8 @@ Every app here is made by someone else, and none is bundled with MEGALODON. A na
 
 **Linux.** Open **Setup → Apps**, search for the app and expand its card. **Install** asks for your approval first. **osquery** opens a guide. On Ubuntu, see [Zeek setup](https://github.com/bartytime4life/MEGALODON/blob/main/docs/zeek-hud.md) for the HUD sampler.
 
+If you installed revision `0a23b800` from the README, the Zeek card opens a guide. [Update MEGALODON](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md#linux-application-only) before following the HUD installation steps.
+
 **Windows.** Open **Setup → Apps** in the MEGALODON window. It offers Suricata, Npcap, Git, Ollama, Wireshark, Nmap, ClamAV and osquery.
 
 **Mac.** Follow [Mac apps by feature](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md#which-apps-do-i-need).
