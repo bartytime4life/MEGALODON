@@ -1,0 +1,201 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 945" width="1200" height="945" role="img" aria-labelledby="commands-t commands-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="commands-t">79 commands, ten jobs</title><desc id="commands-d">Start and look around: hud, dashboard, run, drill, report, review, timeline, readiness, capabilities, posture, detectors, stage0-status, hub-plan, automation-preview. Watch the network: listeners, egress, doors, rhythm, watchlist, feeds, sigma, web-exposure, web-review, web-crashes. Watch this computer: persistence, logwatch, binaries, rootkit, ebpf, ancestry, exec-graph, commands, devices, webroot, containers, hardening, boot, tpm, clock. Protect accounts and secrets: logins, auth-review, credentials, secrets, trust, crypto, canary. Check files and software: malware, yara, ransomware, memory, vulns, packages, apk, firmware. Look things up: cve, epss, attack, misp, intel. Respond, with your approval: respond, enforce, guardian, alerts, evidence, firewall-plan, firewall-install, block. Run it every day: schedule, fleet, heartbeat, tamper, assets, recovery. Look after saved data: database-backup, database-restore, database-migrate, database-reconcile, database-reconciliation-status. Local AI, on hold: ai.</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="1200" height="945" rx="26" fill="url(#bg)"/><circle cx="1080" cy="0" r="504" fill="url(#glow)" clip-path="inset(0)"/><rect width="1200" height="945" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="1198" height="943" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
+<text x="48" y="68" font-size="36" fill="#f0faf9" font-weight="750" text-anchor="start">79 commands, ten jobs</text>
+<text x="48" y="110.48" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">You need none of them to use the HUD. Add --help to any command to read about it first.</text>
+<rect x="48" y="144.32" width="360" height="311" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<rect x="48" y="160.32" width="6" height="30" rx="3" fill="#1fae97"/>
+<text x="68" y="183.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Start and look around</text>
+<text x="390" y="183.32" font-size="19" fill="#b5cdda" font-weight="700" text-anchor="end">14</text>
+<rect x="64" y="206.32" width="48.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="88.4" y="227.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="28.8">hud</text>
+<rect x="119.8" y="206.32" width="106.4" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="173" y="227.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="86.4">dashboard</text>
+<rect x="233.2" y="206.32" width="48.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="257.6" y="227.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="28.8">run</text>
+<rect x="289" y="206.32" width="68" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="323" y="227.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="48.0">drill</text>
+<rect x="64" y="246.32" width="77.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="102.8" y="267.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="57.6">report</text>
+<rect x="148.6" y="246.32" width="77.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="187.4" y="267.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="57.6">review</text>
+<rect x="233.2" y="246.32" width="96.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="281.6" y="267.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="76.8">timeline</text>
+<rect x="64" y="286.32" width="106.4" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="117.2" y="307.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="86.4">readiness</text>
+<rect x="177.4" y="286.32" width="135.2" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="245" y="307.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="115.2">capabilities</text>
+<rect x="64" y="326.32" width="87.2" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="107.6" y="347.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="67.2">posture</text>
+<rect x="158.2" y="326.32" width="106.4" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="211.4" y="347.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="86.4">detectors</text>
+<rect x="64" y="366.32" width="144.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="136.4" y="387.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="124.8">stage0-status</text>
+<rect x="215.8" y="366.32" width="96.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="264.2" y="387.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="76.8">hub-plan</text>
+<rect x="64" y="406.32" width="192.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="160.4" y="427.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="172.8">automation-preview</text>
+<rect x="420" y="144.32" width="360" height="231" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<rect x="420" y="160.32" width="6" height="30" rx="3" fill="#3f8fe0"/>
+<text x="440" y="183.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Watch the network</text>
+<text x="762" y="183.32" font-size="19" fill="#b5cdda" font-weight="700" text-anchor="end">10</text>
+<rect x="436" y="206.32" width="106.4" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="489.2" y="227.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="86.4">listeners</text>
+<rect x="549.4" y="206.32" width="77.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="588.2" y="227.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="57.6">egress</text>
+<rect x="634" y="206.32" width="68" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="668" y="227.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="48.0">doors</text>
+<rect x="436" y="246.32" width="77.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="474.8" y="267.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="57.6">rhythm</text>
+<rect x="520.6" y="246.32" width="106.4" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="573.8" y="267.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="86.4">watchlist</text>
+<rect x="634" y="246.32" width="68" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="668" y="267.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="48.0">feeds</text>
+<rect x="436" y="286.32" width="68" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="470" y="307.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="48.0">sigma</text>
+<rect x="511" y="286.32" width="135.2" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="578.6" y="307.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="115.2">web-exposure</text>
+<rect x="436" y="326.32" width="116" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="494" y="347.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="96.0">web-review</text>
+<rect x="559" y="326.32" width="125.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="621.8" y="347.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="105.6">web-crashes</text>
+<rect x="792" y="144.32" width="360" height="271" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<rect x="792" y="160.32" width="6" height="30" rx="3" fill="#8f7bea"/>
+<text x="812" y="183.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Watch this computer</text>
+<text x="1134" y="183.32" font-size="19" fill="#b5cdda" font-weight="700" text-anchor="end">15</text>
+<rect x="808" y="206.32" width="125.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="870.8" y="227.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="105.6">persistence</text>
+<rect x="940.6" y="206.32" width="96.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="989" y="227.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="76.8">logwatch</text>
+<rect x="808" y="246.32" width="96.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="856.4" y="267.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="76.8">binaries</text>
+<rect x="911.8" y="246.32" width="87.2" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="955.4" y="267.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="67.2">rootkit</text>
+<rect x="1006" y="246.32" width="58.4" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="1035.2" y="267.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="38.4">ebpf</text>
+<rect x="808" y="286.32" width="96.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="856.4" y="307.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="76.8">ancestry</text>
+<rect x="911.8" y="286.32" width="116" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="969.8" y="307.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="96.0">exec-graph</text>
+<rect x="1034.8" y="286.32" width="96.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="1083.2" y="307.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="76.8">commands</text>
+<rect x="808" y="326.32" width="87.2" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="851.6" y="347.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="67.2">devices</text>
+<rect x="902.2" y="326.32" width="87.2" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="945.8" y="347.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="67.2">webroot</text>
+<rect x="996.4" y="326.32" width="116" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="1054.4" y="347.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="96.0">containers</text>
+<rect x="808" y="366.32" width="106.4" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="861.2" y="387.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="86.4">hardening</text>
+<rect x="921.4" y="366.32" width="58.4" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="950.6" y="387.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="38.4">boot</text>
+<rect x="986.8" y="366.32" width="48.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="1011.2" y="387.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="28.8">tpm</text>
+<rect x="1042.6" y="366.32" width="68" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="1076.6" y="387.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="48.0">clock</text>
+<rect x="420" y="389.32" width="360" height="191" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<rect x="420" y="405.32" width="6" height="30" rx="3" fill="#c98500"/>
+<text x="440" y="428.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Protect accounts and secrets</text>
+<text x="762" y="428.32" font-size="19" fill="#b5cdda" font-weight="700" text-anchor="end">7</text>
+<rect x="436" y="451.32" width="77.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="474.8" y="472.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="57.6">logins</text>
+<rect x="520.6" y="451.32" width="125.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="583.4" y="472.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="105.6">auth-review</text>
+<rect x="436" y="491.32" width="125.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="498.8" y="512.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="105.6">credentials</text>
+<rect x="568.6" y="491.32" width="87.2" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="612.2" y="512.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="67.2">secrets</text>
+<rect x="662.8" y="491.32" width="68" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="696.8" y="512.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="48.0">trust</text>
+<rect x="436" y="531.32" width="77.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="474.8" y="552.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="57.6">crypto</text>
+<rect x="520.6" y="531.32" width="77.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="559.4" y="552.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="57.6">canary</text>
+<rect x="792" y="429.32" width="360" height="191" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<rect x="792" y="445.32" width="6" height="30" rx="3" fill="#e0654f"/>
+<text x="812" y="468.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Check files and software</text>
+<text x="1134" y="468.32" font-size="19" fill="#b5cdda" font-weight="700" text-anchor="end">8</text>
+<rect x="808" y="491.32" width="87.2" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="851.6" y="512.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="67.2">malware</text>
+<rect x="902.2" y="491.32" width="58.4" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="931.4" y="512.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="38.4">yara</text>
+<rect x="967.6" y="491.32" width="116" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="1025.6" y="512.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="96.0">ransomware</text>
+<rect x="808" y="531.32" width="77.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="846.8" y="552.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="57.6">memory</text>
+<rect x="892.6" y="531.32" width="68" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="926.6" y="552.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="48.0">vulns</text>
+<rect x="967.6" y="531.32" width="96.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="1016" y="552.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="76.8">packages</text>
+<rect x="1071.4" y="531.32" width="48.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="1095.8" y="552.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="28.8">apk</text>
+<rect x="808" y="571.32" width="96.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="856.4" y="592.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="76.8">firmware</text>
+<rect x="48" y="469.32" width="360" height="151" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<rect x="48" y="485.32" width="6" height="30" rx="3" fill="#1fae97"/>
+<text x="68" y="508.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Look things up</text>
+<text x="390" y="508.32" font-size="19" fill="#b5cdda" font-weight="700" text-anchor="end">5</text>
+<rect x="64" y="531.32" width="48.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="88.4" y="552.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="28.8">cve</text>
+<rect x="119.8" y="531.32" width="58.4" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="149" y="552.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="38.4">epss</text>
+<rect x="185.2" y="531.32" width="77.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="224" y="552.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="57.6">attack</text>
+<rect x="269.8" y="531.32" width="58.4" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="299" y="552.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="38.4">misp</text>
+<rect x="64" y="571.32" width="68" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="98" y="592.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="48.0">intel</text>
+<rect x="420" y="594.32" width="360" height="231" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<rect x="420" y="610.3199999999999" width="6" height="30" rx="3" fill="#3f8fe0"/>
+<text x="440" y="633.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Respond, with your approval</text>
+<text x="762" y="633.32" font-size="19" fill="#b5cdda" font-weight="700" text-anchor="end">8</text>
+<rect x="436" y="656.32" width="87.2" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="479.6" y="677.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="67.2">respond</text>
+<rect x="530.2" y="656.32" width="87.2" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="573.8" y="677.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="67.2">enforce</text>
+<rect x="624.4" y="656.32" width="96.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="672.8" y="677.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="76.8">guardian</text>
+<rect x="436" y="696.32" width="77.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="474.8" y="717.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="57.6">alerts</text>
+<rect x="520.6" y="696.32" width="96.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="569" y="717.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="76.8">evidence</text>
+<rect x="436" y="736.32" width="144.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="508.4" y="757.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="124.8">firewall-plan</text>
+<rect x="587.8" y="736.32" width="173.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="674.6" y="757.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="153.6">firewall-install</text>
+<rect x="436" y="776.32" width="68" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="470" y="797.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="48.0">block</text>
+<rect x="48" y="634.32" width="360" height="151" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<rect x="48" y="650.3199999999999" width="6" height="30" rx="3" fill="#8f7bea"/>
+<text x="68" y="673.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Run it every day</text>
+<text x="390" y="673.32" font-size="19" fill="#b5cdda" font-weight="700" text-anchor="end">6</text>
+<rect x="64" y="696.32" width="96.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="112.4" y="717.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="76.8">schedule</text>
+<rect x="167.8" y="696.32" width="68" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="201.8" y="717.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="48.0">fleet</text>
+<rect x="242.8" y="696.32" width="106.4" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="296" y="717.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="86.4">heartbeat</text>
+<rect x="64" y="736.32" width="77.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="102.8" y="757.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="57.6">tamper</text>
+<rect x="148.6" y="736.32" width="77.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="187.4" y="757.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="57.6">assets</text>
+<rect x="233.2" y="736.32" width="96.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="281.6" y="757.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="76.8">recovery</text>
+<rect x="792" y="634.32" width="360" height="271" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<rect x="792" y="650.3199999999999" width="6" height="30" rx="3" fill="#c98500"/>
+<text x="812" y="673.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Look after saved data</text>
+<text x="1134" y="673.32" font-size="19" fill="#b5cdda" font-weight="700" text-anchor="end">5</text>
+<rect x="808" y="696.32" width="164" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="890" y="717.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="144.0">database-backup</text>
+<rect x="808" y="736.32" width="173.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="894.8" y="757.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="153.6">database-restore</text>
+<rect x="808" y="776.32" width="173.6" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="894.8" y="797.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="153.6">database-migrate</text>
+<rect x="808" y="816.32" width="192.8" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="904.4" y="837.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="172.8">database-reconcile</text>
+<rect x="808" y="856.32" width="308" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="962" y="877.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="288.0">database-reconciliation-status</text>
+<rect x="48" y="799.32" width="360" height="111" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<rect x="48" y="815.3199999999999" width="6" height="30" rx="3" fill="#e0654f"/>
+<text x="68" y="838.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Local AI, on hold</text>
+<text x="390" y="838.32" font-size="19" fill="#b5cdda" font-weight="700" text-anchor="end">1</text>
+<rect x="64" y="861.32" width="39.2" height="33" rx="9" fill="#0f3240" stroke="#1d4a5a" stroke-width="1"/>
+<text x="83.6" y="882.32" font-size="16" fill="#f0faf9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" textLength="19.2">ai</text></svg>

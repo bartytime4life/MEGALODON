@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 567" width="1200" height="567" role="img" aria-labelledby="install-footprint-t install-footprint-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="install-footprint-t">What it adds, what it takes away</title><desc id="install-footprint-d">Linux desktop. Install adds: The app (~/.local/share/megalodon); A menu entry and icon (~/.local/share/applications); Three commands (~/.local/bin/megalodon*); Your settings (~/.config/megalodon); An empty private database (…/megalodon/data). Update swaps: A new release beside the old (Ready before it takes over); Your settings stay (Not rewritten); Your saved evidence stays (Not touched); Roll back if you need to (The last release is kept). Uninstall removes: Every release (App files and environment); The menu entry and icon (Gone from your desktop); The three commands (Gone from ~/.local/bin); The HUD login service (If you turned it on). Uninstall keeps: Your settings (~/.config/megalodon); Your saved evidence (…/megalodon/data); Apps you added (Wireshark, Zeek and others); Schedules you installed (Remove these first).</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="1200" height="567" rx="26" fill="url(#bg)"/><circle cx="1080" cy="0" r="504" fill="url(#glow)" clip-path="inset(0)"/><rect width="1200" height="567" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="1198" height="565" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
+<text x="48" y="68" font-size="36" fill="#f0faf9" font-weight="750" text-anchor="start">What it adds, what it takes away</text>
+<text x="48" y="110.48" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Linux desktop, for one ordinary user. No root password, no background service, no port open to your network.</text>
+<rect x="48" y="144.32" width="267" height="388" rx="18" fill="#0b2734" stroke="#1fae97" stroke-width="1.5"/>
+<circle cx="86" cy="184.32" r="22" fill="#1fae97" fill-opacity=".18" stroke="#1fae97" stroke-width="1.5"/><path transform="translate(73.68 172) scale(1.027)" d="M12 3v12M7 10l5 5 5-5M4 20h16" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="118" y="192.32" font-size="20.5" fill="#f0faf9" font-weight="700" text-anchor="start">Install adds</text>
+<text x="70" y="240.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">The app</text>
+<text x="70" y="263.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">~/.local/share/megalodon</text>
+<text x="70" y="302.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">A menu entry and icon</text>
+<text x="70" y="325.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">~/.local/share/applications</text>
+<text x="70" y="364.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">Three commands</text>
+<text x="70" y="387.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">~/.local/bin/megalodon*</text>
+<text x="70" y="426.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">Your settings</text>
+<text x="70" y="449.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">~/.config/megalodon</text>
+<text x="70" y="488.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">An empty private database</text>
+<text x="70" y="511.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">…/megalodon/data</text>
+<rect x="327" y="144.32" width="267" height="388" rx="18" fill="#0b2734" stroke="#3f8fe0" stroke-width="1.5"/>
+<circle cx="365" cy="184.32" r="22" fill="#3f8fe0" fill-opacity=".18" stroke="#3f8fe0" stroke-width="1.5"/><path transform="translate(352.68 172) scale(1.027)" d="M9 5L4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="397" y="192.32" font-size="20.5" fill="#f0faf9" font-weight="700" text-anchor="start">Update swaps</text>
+<text x="349" y="240.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">A new release beside the old</text>
+<text x="349" y="263.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">Ready before it takes over</text>
+<text x="349" y="302.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">Your settings stay</text>
+<text x="349" y="325.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">Not rewritten</text>
+<text x="349" y="364.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">Your saved evidence stays</text>
+<text x="349" y="387.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">Not touched</text>
+<text x="349" y="426.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">Roll back if you need to</text>
+<text x="349" y="449.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">The last release is kept</text>
+<rect x="606" y="144.32" width="267" height="388" rx="18" fill="#0b2734" stroke="#e0654f" stroke-width="1.5"/>
+<circle cx="644" cy="184.32" r="22" fill="#e0654f" fill-opacity=".18" stroke="#e0654f" stroke-width="1.5"/><path transform="translate(631.68 172) scale(1.027)" d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="676" y="192.32" font-size="20.5" fill="#f0faf9" font-weight="700" text-anchor="start">Uninstall removes</text>
+<text x="628" y="240.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">Every release</text>
+<text x="628" y="263.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">App files and environment</text>
+<text x="628" y="302.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">The menu entry and icon</text>
+<text x="628" y="325.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">Gone from your desktop</text>
+<text x="628" y="364.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">The three commands</text>
+<text x="628" y="387.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">Gone from ~/.local/bin</text>
+<text x="628" y="426.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">The HUD login service</text>
+<text x="628" y="449.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">If you turned it on</text>
+<rect x="885" y="144.32" width="267" height="388" rx="18" fill="#0b2734" stroke="#c98500" stroke-width="1.5"/>
+<circle cx="923" cy="184.32" r="22" fill="#c98500" fill-opacity=".18" stroke="#c98500" stroke-width="1.5"/><path transform="translate(910.68 172) scale(1.027)" d="M4 12l5 6L20 6" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="955" y="192.32" font-size="20.5" fill="#f0faf9" font-weight="700" text-anchor="start">Uninstall keeps</text>
+<text x="907" y="240.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">Your settings</text>
+<text x="907" y="263.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">~/.config/megalodon</text>
+<text x="907" y="302.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">Your saved evidence</text>
+<text x="907" y="325.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">…/megalodon/data</text>
+<text x="907" y="364.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">Apps you added</text>
+<text x="907" y="387.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">Wireshark, Zeek and others</text>
+<text x="907" y="426.32" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">Schedules you installed</text>
+<text x="907" y="449.32" font-size="15" fill="#b5cdda" font-weight="400" text-anchor="start">Remove these first</text></svg>

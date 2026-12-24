@@ -48,7 +48,7 @@ accepted evidence and model qualification remain separate states.
 
 ## Bounded JSONL replay
 
-**Authority:** [README event input](../README.md#event-input) and
+**Authority:** [Event input](reference-manual.md#event-input) and
 [platform baseline](platform-baseline.md).
 
 The documented example entry point is

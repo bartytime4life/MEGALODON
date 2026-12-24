@@ -1,5 +1,9 @@
 # Current state and evidence boundaries
 
+## December 23 client guides and install run
+
+The [evaluation brief](client-brief.md) collects what has been shown to work and what is still open. It adds one new observation: an install, uninstall and reinstall in a disposable Linux container from `59b5952`, with saved data kept. [Steps and limits](client-brief.md#install-and-removal-run). The accuracy receipts were replayed at the same source on [synthetic edge cases](how-it-works.md#where-the-rules-miss). The Windows pictures show Demo mode drawn on Linux and are not a Windows result. No coverage status changed. Stage 0 offline · general AI UNBOUND · release HOLD.
+
 ## December 23 operator guide
 
 [Source reviewed at daaa9858](https://github.com/bartytime4life/MEGALODON/tree/daaa9858d66400d44efdd87231b0a5b01a440c73) includes the packaged Windows updater. [Desktop identity and rule checks](windows-field-guide.md#packaged-desktop-updater) have separate results. The earlier README installation pin remains unchanged. An already running process can predate the selected shortcut.

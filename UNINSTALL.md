@@ -1,5 +1,30 @@
 # Uninstall MEGALODON
 
+[Project home](README.md) · [Install](INSTALL.md) · [Update](docs/updating.md) · [Help center](docs/help-center.md)
+
+On Linux this takes about a minute. It removes the app and keeps your settings and saved evidence, so you can come back later.
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/client/install-footprint-narrow.svg">
+  <img src="assets/docs/client/install-footprint.svg" alt="What install adds, what update swaps, what uninstall removes and what uninstall keeps on a Linux desktop." width="1200">
+</picture>
+
+## Pick what to remove
+
+| I want to remove… | Go to |
+| --- | --- |
+| The Linux desktop app | [Standard removal](#linux-desktop--standard-removal) |
+| Everything MEGALODON left on Linux | Standard removal, then [the rest](#remove-the-rest-on-linux) |
+| The Windows window, or its protection | [Windows desktop and protection](#windows-desktop-and-protection) |
+| A Windows sample copy | [Windows core](#windows-core-evaluation) |
+| A Mac copy | [Mac](#macos-core-evaluation) |
+| Wireshark, Zeek, Ollama or another app | [Remove an app](docs/app-suite.md#remove-an-app) |
+
+Before you start, close the HUD and [back up](docs/sqlite-recovery-contract.md) any records you need.
+
+<details>
+<summary><strong>Not sure what you have, or only want to stop something?</strong></summary>
+
 **Trying to update or reclaim space?** [Check which copy you have](docs/updating.md). An older Windows environment can still be the rollback target. [Compare both shortcuts](docs/windows-field-guide.md#check-both-shortcuts) and preserve all uncertain folders. Desktop removal, stopping background protection and deleting saved evidence are separate decisions.
 
 | What you want to stop | First action |
@@ -16,12 +41,12 @@ HUD, open **Setup → Apps**, expand its card and read **Publisher, terminal and
 maintenance options**. A copied command has not run. [Identify the package
 route](docs/software-downloads.md#choose-a-setup-route) before changing a shared tool.
 
-[Installation](INSTALL.md) · [Update](docs/updating.md) · [Full removal design](docs/full-uninstall-design.md)
-
 To begin from the HUD, open **Setup → Overview → Desktop updates → Software maintenance →
 Uninstall MEGALODON**. This opens the guide for the server's platform; it
 does not stop the HUD, execute removal, or delete anything. From the repository,
 choose **Uninstall MEGALODON** under **Get MEGALODON** in the README.
+
+</details>
 
 Removal execution belongs outside the HUD. Select the installation you actually have.
 Close the HUD/foreground evaluation before uninstalling. Back up any evidence,
@@ -58,6 +83,43 @@ The prompt identifies the installation. Type `UNINSTALL MEGALODON` to confirm, o
 
 If the manager is missing, the reviewed checkout also supplies `./scripts/install-local.sh uninstall`. A refusal about modified files or service identity needs investigation before retrying. [Desktop maintenance details](docs/local-pc-setup.md#check-repair-upgrade-or-remove-the-installation).
 
+### What goes and what stays
+
+| Removed | Kept |
+| --- | --- |
+| Every installed release in `~/.local/share/megalodon/releases` | Your settings in `~/.config/megalodon` |
+| The `megalodon`, `megalodon-hud` and `megalodon-manage` commands in `~/.local/bin` | Your records in `~/.local/share/megalodon/data` |
+| The menu entry and icon | A small lock file, `~/.local/share/megalodon/.install.lock` |
+| The managed HUD service, if you had turned it on | Schedules, a root-owned copy, other apps and downloaded source folders |
+
+**Checked on December 23, 2026** in a Linux container from source [`59b5952`](https://github.com/bartytime4life/MEGALODON/commit/59b5952). Pressing Enter changed nothing. Typing the phrase removed the app and kept settings and data, and installing again brought the same data back. That run had no HUD service or schedule. [Full result](docs/client-brief.md#install-and-removal-run)
+
+Changed your mind? [Install again](INSTALL.md#linux-reference-desktop). The app finds the settings and records that stayed.
+
+## Remove the rest on Linux
+
+Do only the steps that apply to you, in this order. Steps 1 and 2 come **before** standard removal, because they use the app.
+
+1. **Stop scheduled checks.** Run the line that matches how you turned them on.
+
+   ```bash
+   megalodon schedule remove --yes
+   ```
+
+   ```bash
+   sudo megalodon schedule remove --yes
+   ```
+
+2. **Undo active responses.** If you ever turned on [enforcement](docs/enforcement.md), run `sudo megalodon enforce list`, then `sudo megalodon enforce undo ID` for each action you want reversed.
+3. **Remove the desktop app** with [standard removal](#linux-desktop--standard-removal).
+4. **Remove the root-owned copy**, if you made one. Check that these two paths are the ones you created, then delete them: `/opt/megalodon` and `/usr/local/bin/megalodon`. Root's own settings are in `/root/.config/megalodon`.
+5. **Remove settings and records.** This ends your history. In **Files**, press **Ctrl+H** to show hidden folders, then move these to the Trash: `~/.config/megalodon`, `~/.local/share/megalodon` and `~/.local/state/megalodon`. You can restore them until you empty the Trash.
+6. **Remove the Wireshark profile**, if you made one: `~/.config/wireshark/profiles/MEGALODON`.
+7. **Remove the source folder.** The README install makes a folder named `MEGALODON.` plus random letters in your home folder. Keep it until you have finished the check below.
+8. **Remove companion apps** you no longer need. [Commands for each app](docs/app-suite.md#remove-an-app)
+
+Moving files to the Trash or deleting them is not a secure erase. Backups you made elsewhere stay where they are.
+
 ## Complete Linux removal — inventory and review
 
 From a reviewed checkout:
@@ -80,6 +142,36 @@ part of the ordinary desktop uninstall. Review each independently; never
 remove shared Python, Git, capture tools, models, or security protections just
 because MEGALODON uses them. A previous permission configuration is not known
 unless a before-state receipt exists.
+
+## Windows desktop and protection
+
+There is no one-click uninstaller for the Windows window yet, so removal is by hand. These steps come from reading the [setup scripts](windows/Install-MEGALODON.ps1). **Nobody has recorded a full Windows removal yet.** If something does not match, stop and keep it.
+
+**1. Stop protection first, if you turned it on.** Closing the window does not stop it. Open PowerShell **as administrator** in the MEGALODON source folder:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\Stop-Protection.ps1
+```
+
+This turns off the three MEGALODON tasks and removes MEGALODON's own temporary firewall rules. It leaves the disabled tasks and files in place.
+
+**2. Close MEGALODON**, including any **Inspect packets** window.
+
+**3. Remove what setup added.** Check each item before you delete it.
+
+| Item | Where |
+| --- | --- |
+| Start menu entries **MEGALODON** and **MEGALODON - Inspect packets** | Right-click the entry → **Open file location** |
+| The app, its private Python and saved copies | `%LOCALAPPDATA%\MEGALODON`. This also holds local history, so copy anything you need first |
+| Protection files, if you turned it on | `%ProgramFiles%\MEGALODON Boot Monitor` |
+| Disabled tasks: **MEGALODON Boot Monitor**, **MEGALODON Firewall Expiry**, **MEGALODON Daily Rule Updates** | **Task Scheduler** → Task Scheduler Library |
+
+**4. Decide on the shared parts.** Other programs may use these, so MEGALODON leaves them alone.
+
+- **Suricata** and **Npcap**: **Settings → Apps → Installed apps**. Wireshark needs Npcap to capture.
+- **Network protection** in Microsoft Defender: protection setup turned this on, and it stays on. It blocks known bad sites, so most people should keep it. [How Microsoft manages it](https://learn.microsoft.com/en-us/defender-endpoint/enable-network-protection)
+
+[Read both shortcuts first](docs/windows-field-guide.md#check-both-shortcuts) if you have installed more than once.
 
 ## Windows core evaluation
 

@@ -183,6 +183,6 @@ This page does not define a retention policy, a backup strategy, a disk-full
 recovery procedure, or a migration path — those remain the separate concerns
 of [`docs/storage-failure-policy.md`](storage-failure-policy.md),
 [`docs/ingestion-integrity.md`](ingestion-integrity.md), and the README's
-[Local dashboard and storage](../README.md#local-dashboard-and-storage)
+[Local dashboard and storage](reference-manual.md#local-dashboard-and-storage)
 section. It also does not change any default, budget, or command; every value
 above is quoted from the source it links to.

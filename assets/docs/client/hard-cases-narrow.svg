@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1196" width="600" height="1196" role="img" aria-labelledby="hard-cases-n-t hard-cases-n-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="hard-cases-n-t">Tested where detectors get it wrong</title><desc id="hard-cases-n-d">Results on synthetic edge cases, not a real-world accuracy rate. Across 13 rules: 21 caught, 21 missed, 3 false alarms and 62 correctly quiet. Port scan: 3 caught, 5 missed, 1 false, 14 quiet. Run of dead ends: 3 caught, 1 missed, 0 false, 2 quiet. Beacon rhythm: 3 caught, 1 missed, 0 false, 1 quiet. New remote link: 2 caught, 0 missed, 0 false, 2 quiet. Long DNS name: 2 caught, 2 missed, 1 false, 16 quiet. No name lookup: 1 caught, 0 missed, 0 false, 1 quiet. Many odd names: 1 caught, 1 missed, 0 false, 2 quiet. Too much in lookups: 1 caught, 1 missed, 0 false, 2 quiet. Steady upload: 1 caught, 1 missed, 0 false, 3 quiet. Slow scan: 1 caught, 2 missed, 0 false, 3 quiet. Large upload: 1 caught, 2 missed, 0 false, 2 quiet. Request flood: 1 caught, 2 missed, 1 false, 13 quiet. Steady check-in: 1 caught, 3 missed, 0 false, 1 quiet.</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="600" height="1196" rx="26" fill="url(#bg)"/><circle cx="540" cy="0" r="252" fill="url(#glow)" clip-path="inset(0)"/><rect width="600" height="1196" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="598" height="1194" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
+<text x="28" y="58" font-size="32" fill="#f0faf9" font-weight="750" text-anchor="start">Tested where detectors get it</text>
+<text x="28" y="95.76" font-size="32" fill="#f0faf9" font-weight="750" text-anchor="start">wrong</text>
+<text x="28" y="135.52" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">44 made-up traffic samples, chosen to sit at</text>
+<text x="28" y="164.08" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">each rule&#x27;s edge. This shows where a rule stops,</text>
+<text x="28" y="192.64" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">not how often it is right on a real network.</text>
+<rect x="28" y="229.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<text x="56" y="245.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Caught  21</text>
+<rect x="299.5" y="230.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<text x="326" y="245.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Missed  21</text>
+<path d="M37 265.2l9 18h-18z" fill="#e0654f"/>
+<text x="56" y="281.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">False alarm  3</text>
+<circle cx="307" cy="274.2" r="4" fill="#5b8291"/>
+<text x="326" y="281.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Rightly quiet  62</text>
+<path d="M28 311.2H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="337.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Port scan</text>
+<rect x="28" y="349.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="50.4" y="349.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="72.8" y="349.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="105.7" y="350.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<rect x="128.1" y="350.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<rect x="150.5" y="350.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<rect x="172.9" y="350.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<rect x="195.3" y="350.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<path d="M234.1 349.2l9 18h-18z" fill="#e0654f"/>
+<circle cx="265.5" cy="358.2" r="4" fill="#5b8291"/>
+<circle cx="287.9" cy="358.2" r="4" fill="#5b8291"/>
+<circle cx="310.3" cy="358.2" r="4" fill="#5b8291"/>
+<circle cx="332.7" cy="358.2" r="4" fill="#5b8291"/>
+<circle cx="355.1" cy="358.2" r="4" fill="#5b8291"/>
+<circle cx="377.5" cy="358.2" r="4" fill="#5b8291"/>
+<circle cx="399.9" cy="358.2" r="4" fill="#5b8291"/>
+<circle cx="422.3" cy="358.2" r="4" fill="#5b8291"/>
+<circle cx="444.7" cy="358.2" r="4" fill="#5b8291"/>
+<circle cx="467.1" cy="358.2" r="4" fill="#5b8291"/>
+<circle cx="489.5" cy="358.2" r="4" fill="#5b8291"/>
+<circle cx="511.9" cy="358.2" r="4" fill="#5b8291"/>
+<circle cx="534.3" cy="358.2" r="4" fill="#5b8291"/>
+<circle cx="556.7" cy="358.2" r="4" fill="#5b8291"/>
+<path d="M28 377.2H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="403.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Run of dead ends</text>
+<rect x="28" y="415.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="50.4" y="415.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="72.8" y="415.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="105.7" y="416.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<circle cx="144.5" cy="424.2" r="4" fill="#5b8291"/>
+<circle cx="166.9" cy="424.2" r="4" fill="#5b8291"/>
+<path d="M28 443.2H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="469.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Beacon rhythm</text>
+<rect x="28" y="481.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="50.4" y="481.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="72.8" y="481.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="105.7" y="482.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<circle cx="144.5" cy="490.2" r="4" fill="#5b8291"/>
+<path d="M28 509.20000000000005H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="535.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">New remote link</text>
+<rect x="28" y="547.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="50.4" y="547.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<circle cx="90.8" cy="556.2" r="4" fill="#5b8291"/>
+<circle cx="113.2" cy="556.2" r="4" fill="#5b8291"/>
+<path d="M28 575.2H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="601.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Long DNS name</text>
+<rect x="28" y="613.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="50.4" y="613.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="83.3" y="614.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<rect x="105.7" y="614.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<path d="M144.5 613.2l9 18h-18z" fill="#e0654f"/>
+<circle cx="175.9" cy="622.2" r="4" fill="#5b8291"/>
+<circle cx="198.3" cy="622.2" r="4" fill="#5b8291"/>
+<circle cx="220.7" cy="622.2" r="4" fill="#5b8291"/>
+<circle cx="243.1" cy="622.2" r="4" fill="#5b8291"/>
+<circle cx="265.5" cy="622.2" r="4" fill="#5b8291"/>
+<circle cx="287.9" cy="622.2" r="4" fill="#5b8291"/>
+<circle cx="310.3" cy="622.2" r="4" fill="#5b8291"/>
+<circle cx="332.7" cy="622.2" r="4" fill="#5b8291"/>
+<circle cx="355.1" cy="622.2" r="4" fill="#5b8291"/>
+<circle cx="377.5" cy="622.2" r="4" fill="#5b8291"/>
+<circle cx="399.9" cy="622.2" r="4" fill="#5b8291"/>
+<circle cx="422.3" cy="622.2" r="4" fill="#5b8291"/>
+<circle cx="444.7" cy="622.2" r="4" fill="#5b8291"/>
+<circle cx="467.1" cy="622.2" r="4" fill="#5b8291"/>
+<circle cx="489.5" cy="622.2" r="4" fill="#5b8291"/>
+<circle cx="511.9" cy="622.2" r="4" fill="#5b8291"/>
+<path d="M28 641.2H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="667.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">No name lookup</text>
+<rect x="28" y="679.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<circle cx="68.4" cy="688.2" r="4" fill="#5b8291"/>
+<path d="M28 707.2H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="733.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Many odd names</text>
+<rect x="28" y="745.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="60.9" y="746.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<circle cx="99.7" cy="754.2" r="4" fill="#5b8291"/>
+<circle cx="122.1" cy="754.2" r="4" fill="#5b8291"/>
+<path d="M28 773.2H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="799.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Too much in lookups</text>
+<rect x="28" y="811.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="60.9" y="812.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<circle cx="99.7" cy="820.2" r="4" fill="#5b8291"/>
+<circle cx="122.1" cy="820.2" r="4" fill="#5b8291"/>
+<path d="M28 839.2H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="865.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Steady upload</text>
+<rect x="28" y="877.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="60.9" y="878.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<circle cx="99.7" cy="886.2" r="4" fill="#5b8291"/>
+<circle cx="122.1" cy="886.2" r="4" fill="#5b8291"/>
+<circle cx="144.5" cy="886.2" r="4" fill="#5b8291"/>
+<path d="M28 905.2H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="931.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Slow scan</text>
+<rect x="28" y="943.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="60.9" y="944.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<rect x="83.3" y="944.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<circle cx="122.1" cy="952.2" r="4" fill="#5b8291"/>
+<circle cx="144.5" cy="952.2" r="4" fill="#5b8291"/>
+<circle cx="166.9" cy="952.2" r="4" fill="#5b8291"/>
+<path d="M28 971.2H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="997.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Large upload</text>
+<rect x="28" y="1009.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="60.9" y="1010.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<rect x="83.3" y="1010.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<circle cx="122.1" cy="1018.2" r="4" fill="#5b8291"/>
+<circle cx="144.5" cy="1018.2" r="4" fill="#5b8291"/>
+<path d="M28 1037.2H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="1063.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Request flood</text>
+<rect x="28" y="1075.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="60.9" y="1076.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<rect x="83.3" y="1076.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<path d="M122.1 1075.2l9 18h-18z" fill="#e0654f"/>
+<circle cx="153.5" cy="1084.2" r="4" fill="#5b8291"/>
+<circle cx="175.9" cy="1084.2" r="4" fill="#5b8291"/>
+<circle cx="198.3" cy="1084.2" r="4" fill="#5b8291"/>
+<circle cx="220.7" cy="1084.2" r="4" fill="#5b8291"/>
+<circle cx="243.1" cy="1084.2" r="4" fill="#5b8291"/>
+<circle cx="265.5" cy="1084.2" r="4" fill="#5b8291"/>
+<circle cx="287.9" cy="1084.2" r="4" fill="#5b8291"/>
+<circle cx="310.3" cy="1084.2" r="4" fill="#5b8291"/>
+<circle cx="332.7" cy="1084.2" r="4" fill="#5b8291"/>
+<circle cx="355.1" cy="1084.2" r="4" fill="#5b8291"/>
+<circle cx="377.5" cy="1084.2" r="4" fill="#5b8291"/>
+<circle cx="399.9" cy="1084.2" r="4" fill="#5b8291"/>
+<circle cx="422.3" cy="1084.2" r="4" fill="#5b8291"/>
+<path d="M28 1103.2H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="1129.2" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Steady check-in</text>
+<rect x="28" y="1141.2" width="18" height="18" rx="5" fill="#1fae97"/>
+<rect x="60.9" y="1142.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<rect x="83.3" y="1142.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<rect x="105.7" y="1142.7" width="15" height="15" rx="4" fill="none" stroke="#e5a52e" stroke-width="3"/>
+<circle cx="144.5" cy="1150.2" r="4" fill="#5b8291"/></svg>

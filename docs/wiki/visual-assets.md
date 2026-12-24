@@ -1,6 +1,8 @@
 # Visual assets and provenance
 
-**December 23 operator edition** · The [cover](https://github.com/bartytime4life/MEGALODON/wiki/Home), [updater](windows.md) and [retention example](field-exercises.md) use original SVG illustrations pinned to the artwork commit. [Source files and SHA-256 values](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#operator-edition). No new screenshots or live capture data are included.
+**December 23 client pictures** · The banner, seven diagrams and three Windows Demo pictures on the [home page](https://github.com/bartytime4life/MEGALODON/wiki), [How it works](how-it-works.md), [App suite](app-suite.md), [Commands](commands.md) and [Windows](windows.md) are pinned to [`e473cde3`](https://github.com/bartytime4life/MEGALODON/commit/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1). Diagram counts are read from the code. The screens show made-up data. [How each was made](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#client-guide-pictures)
+
+**December 23 operator edition** · The [cover](workspace-notes.md), [updater](windows.md) and [retention example](field-exercises.md) use original SVG illustrations pinned to the artwork commit. [Source files and SHA-256 values](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#operator-edition). No new screenshots or live capture data are included.
 
 **December 22 diagrams** · [Windows update targets](windows.md) and [open work](roadmap-and-limits.md#december-22-open-work) are original SVGs. The [asset inventory](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#december-22-windows-and-milestone-diagrams) records their sources and digests.
 

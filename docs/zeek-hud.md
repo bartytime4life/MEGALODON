@@ -1,5 +1,10 @@
 # Install Zeek and prepare the HUD sampler
 
+**Installed from the README?** The pinned revision `0a23b800` only offers a
+guide for Zeek. [Update MEGALODON](updating.md#linux-application-only) and
+reopen the HUD to use **Install Zeek**. These steps apply to builds with
+the **Source build** option for Zeek.
+
 MEGALODON on Ubuntu can build Zeek 8.0.12 for your account. If **Check
 presence** already finds Zeek, skip installation and go straight to **Configure
 Zeek sampler**. You can use an existing installation without changing your PATH.
@@ -29,7 +34,7 @@ Zeek sampler**. You can use an existing installation without changing your PATH.
 
 Installation creates no Zeek service and grants no capture permissions. Leave
 monitoring off if you only need the executable. The [offline producer
-profile](../README.md#3-build-zeek-as-a-private-non-service-producer) remains
+profile](reference-manual.md#3-build-zeek-as-a-private-non-service-producer) remains
 8.0.10. Do not label logs from the HUD build as 8.0.10.
 
 ## What the installer checks

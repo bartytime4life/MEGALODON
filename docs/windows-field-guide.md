@@ -2,6 +2,23 @@
 
 [Core evaluation](source-evaluation-setup.md) · [Monitor installer](../windows/WINDOWS-MONITOR.md) · [Update guide](updating.md) · [Open work](field-review-2026-12-22.md)
 
+## What the window looks like
+
+![The Windows HUD in Demo mode. A sample PC sits at the center of lines to made-up addresses, beside a briefing that says this is sample data.](../assets/docs/client/windows-hud.jpg)
+
+The window has the same eight rooms as the Linux HUD: **HUD**, **Findings**, **Sensors**, **Setup**, **Reports**, **Evidence**, **INTEL** and **Help**. **Demo** shows made-up data. **Live** reads this PC. Start with `--classic` to use the older window.
+
+<details>
+<summary><strong>See Findings and Help</strong></summary>
+
+![Findings in Demo mode. A made-up DNS tunneling finding is open, with a plain-words explanation and a first step.](../assets/docs/client/windows-findings.jpg)
+
+![Help in Demo mode. Six tasks, then a table of what the Linux version has that Windows does not.](../assets/docs/client/windows-help.jpg)
+
+</details>
+
+These pictures show Demo mode from source [`59b5952`](https://github.com/bartytime4life/MEGALODON/commit/59b5952), drawn in a Linux browser with test stand-ins for Windows. They show the design. They are not a Windows test result.
+
 ## Choose what you want to run
 
 **In this source version** select **Help** or press **F1** in the Windows monitor. Demo explains the fictional sample. Live explains collection gaps, counters and updates. For earlier installations use this page.
@@ -145,6 +162,7 @@ An earlier local prototype used an external script and two existing shortcuts. T
 
 - **Before upgrading**, record the source revision, runtime, launch mode and both shortcut destinations privately. Keep the working environment and history. Redact account names, full paths, addresses and event data from public reports.
 - **After an interruption**, compare targets before launching either shortcut. Check Demo on the prior known working copy. The [incomplete staging test](../windows/WINDOWS-MONITOR.md#validation-and-limitations) exercises a synthetic relaunch only. Treat shortcut recovery, protected tasks and driver removal separately.
+- **To remove it**, follow [Windows desktop and protection](../UNINSTALL.md#windows-desktop-and-protection).
 - **Before removal**, read [Stopping background protection](../windows/WINDOWS-MONITOR.md#stopping-background-protection). Closing the window leaves background tasks running. The stop script disables three product tasks and removes temporary product rules. Defender policy and Npcap remain independently managed.
 
 ## Path to a supported update

@@ -66,7 +66,7 @@ result. No real capture, model or firewall privilege is needed for this lesson.
 The corpus has 12 deterministic scenarios / 6,492 event-shaped records; it is
 synthetic-only and uncalibrated. It cannot establish operational precision,
 recall or network coverage. [Reference/corpus contract](https://github.com/bartytime4life/MEGALODON/blob/2cb706039724d9ea0bda09cbd3c17698b15ba55c/docs/reference-data.md),
-[safe recipes](https://github.com/bartytime4life/MEGALODON/blob/main/README.md#installation-and-first-run).
+[safe recipes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-manual.md#installation-and-first-run).
 
 ## Prepare a local investigation handoff
 

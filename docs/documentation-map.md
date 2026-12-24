@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **322 distinct Markdown paths**, 270 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **337 distinct Markdown paths**, 284 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -16,6 +16,8 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 
 | If you are… | Start | Continue |
 | --- | --- | --- |
+| New here | [Help center](help-center.md) | [How it works](how-it-works.md) |
+| Deciding for a team | [Evaluation brief](client-brief.md) | [App suite](app-suite.md) |
 | Opening the app | [Choose a platform](../README.md#get-megalodon) | [First HUD session](gui-quick-start.md) |
 | Choosing software | [Compare setup routes](software-downloads.md#choose-a-setup-route) | [What each control does](hud-workflow.md#read-the-controls) |
 | Troubleshooting a tool | [Status lights](tool-heartbeat.md) | [Check locations and receipts](tool-readiness.md) |
@@ -25,6 +27,19 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 
 [Task guides](#task-guides-and-technical-references) · [Planning and acceptance](#planning-and-acceptance-material) · [Historical records](#preserved-historical-records) · [Wiki](#wiki-source) · [Visual assets](#visual-assets)
 
+## December 23 client guides
+
+| Document | Repository path |
+| --- | --- |
+| [How MEGALODON works](how-it-works.md) | `docs/how-it-works.md` |
+| [The app suite](app-suite.md) | `docs/app-suite.md` |
+| [Help center](help-center.md) | `docs/help-center.md` |
+| [Evaluation brief](client-brief.md) | `docs/client-brief.md` |
+| [Command reference](command-reference.md) | `docs/command-reference.md` |
+| [Reference manual](reference-manual.md) | `docs/reference-manual.md` |
+
+The matching Wiki pages are made from these guides by [`tools/render_client_wiki.py`](../tools/render_client_wiki.py).
+
 ## December 21 and 22 additions
 
 | Document | Repository path |
@@ -32,6 +47,7 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 | [December 22 change log, part 2](documentation-refresh-2026-12-22-part-2.md) | `docs/documentation-refresh-2026-12-22-part-2.md` |
 | [December 22 change log](documentation-refresh-2026-12-22.md) | `docs/documentation-refresh-2026-12-22.md` |
 | [Windows monitoring candidate](../windows/WINDOWS-MONITOR.md) | `windows/WINDOWS-MONITOR.md` |
+| [Check the selected Windows desktop](../windows/InstalledDesktopCheck.md) | `windows/InstalledDesktopCheck.md` |
 | [NACRE-02 exercise fixture](../tests/fixtures/nacre-02/README.md) | `tests/fixtures/nacre-02/README.md` |
 
 ## December 17 additions and reconciled guides
@@ -432,6 +448,14 @@ or source basis.
 | Document | Repository path |
 | --- | --- |
 | [MEGALODON Documentation Wiki](wiki/README.md) | `docs/wiki/README.md` |
+| [Evaluation brief (Wiki)](wiki/for-evaluators.md) | `docs/wiki/for-evaluators.md` |
+| [How MEGALODON works (Wiki)](wiki/how-it-works.md) | `docs/wiki/how-it-works.md` |
+| [The app suite (Wiki)](wiki/app-suite.md) | `docs/wiki/app-suite.md` |
+| [Install MEGALODON (Wiki)](wiki/install.md) | `docs/wiki/install.md` |
+| [Uninstall MEGALODON (Wiki)](wiki/uninstall.md) | `docs/wiki/uninstall.md` |
+| [Help center (Wiki)](wiki/help-center.md) | `docs/wiki/help-center.md` |
+| [Command reference (Wiki)](wiki/commands.md) | `docs/wiki/commands.md` |
+| [Workspace notes and earlier editions (Wiki)](wiki/workspace-notes.md) | `docs/wiki/workspace-notes.md` |
 | [Windows setup and updates](wiki/windows.md) | `docs/wiki/windows.md` |
 | [Learning path](wiki/learning-path.md) | `docs/wiki/learning-path.md` |
 | [Field exercises](wiki/field-exercises.md) | `docs/wiki/field-exercises.md` |

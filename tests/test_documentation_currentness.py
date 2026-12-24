@@ -87,37 +87,37 @@ def test_site_alignment_requires_a_specific_receipt_for_deployment_parity():
 
 
 def test_ubuntu_zeek_recipe_pins_the_verified_release_identity():
-    readme = _text("README.md")
+    manual = _text("docs/reference-manual.md")
 
-    assert "ZEEK_VERSION=8.0.10" in readme
+    assert "ZEEK_VERSION=8.0.10" in manual
     assert (
         "ZEEK_SHA256=dbb1cb6c1eac27a8883ee4bd229a378b2f1253fa18e16cdeaaef8a00f124ddf1"
-        in readme
+        in manual
     )
     assert (
         "ZEEK_PRIMARY_FINGERPRINT=962FD2187ED5A1DD82FC478A33F15EAEF8CB8019"
-        in readme
+        in manual
     )
     assert (
         "ZEEK_SIGNING_FINGERPRINT=E9690B2B7D8AC1A19F921C4AC68B494DF56ACC7E"
-        in readme
+        in manual
     )
-    assert "https://download.zeek.org/zeek-$ZEEK_VERSION.tar.gz.asc" in readme
+    assert "https://download.zeek.org/zeek-$ZEEK_VERSION.tar.gz.asc" in manual
     assert (
         'https://keys.openpgp.org/vks/v1/by-fingerprint/$ZEEK_PRIMARY_FINGERPRINT'
-        in readme
+        in manual
     )
-    assert "ZEEK_SHA256=''" not in readme
-    assert "exact SHA-256 published" not in readme
+    assert "ZEEK_SHA256=''" not in manual
+    assert "exact SHA-256 published" not in manual
 
 
 def test_ubuntu_zeek_recipe_verifies_before_extraction_without_managing_zeek():
-    readme = _text("README.md")
-    normalized = " ".join(readme.split())
+    manual = _text("docs/reference-manual.md")
+    normalized = " ".join(manual.split())
     recipe_match = re.search(
         r"### 3\. Build Zeek as a private, non-service producer.*?~~~bash\n"
         r"(?P<recipe>.*?)\n~~~",
-        readme,
+        manual,
         flags=re.DOTALL,
     )
     assert recipe_match is not None

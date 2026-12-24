@@ -144,10 +144,10 @@ def test_companion_shell_entry_stays_with_fixed_python_module():
     assert refused.returncode!=0
 
 
-def test_zeek_guidance_names_an_existing_readme_section():
+def test_zeek_guidance_names_an_existing_manual_section():
     guidance = tool_setup.CONFIGURATION['zeek'][0]
     heading = guidance.split('"')[1]
-    readme = Path(__file__).resolve().parents[1] / 'README.md'
-    if not readme.exists():
+    manual = Path(__file__).resolve().parents[1] / 'docs' / 'reference-manual.md'
+    if not manual.exists():
         pytest.skip('Operator documentation is not included in this distribution')
-    assert f'### {heading}' in readme.read_text(encoding='utf-8')
+    assert f'### {heading}' in manual.read_text(encoding='utf-8')

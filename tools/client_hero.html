@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- Source for assets/docs/client/hero.jpg (open at 1200x640) and hero-narrow.jpg (600x860), both at 2x. -->
+<meta charset="utf-8"><title>MEGALODON hero</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:Inter,"Segoe UI",system-ui,sans-serif;color:#f0faf9;background:#041420}
+main{position:relative;width:1200px;height:640px;overflow:hidden;background:radial-gradient(900px 600px at 78% 30%,#0f4a5e 0,#071922 60%,#041420 100%)}
+main:before{content:"";position:absolute;inset:0;background-image:radial-gradient(#9fd8dd 1px,transparent 1.4px);background-size:26px 26px;opacity:.09}
+.shot{position:absolute;left:560px;top:150px;width:760px;border-radius:16px;border:1.5px solid #2b6b7d;box-shadow:0 40px 90px #000b,0 0 80px #41dbc233;transform:perspective(1700px) rotateY(-17deg) rotateX(5deg) rotate(1deg)}
+.shark{position:absolute;left:520px;top:-4px;width:490px;filter:drop-shadow(0 24px 30px #000c)}
+.copy{position:absolute;left:56px;top:62px;width:500px}
+.mark{font-weight:800;letter-spacing:.2em;font-size:19px;color:#79efdc}
+h1{font-size:59px;line-height:1.05;letter-spacing:-.03em;margin:24px 0 20px;font-weight:800}
+p{font-size:22px;line-height:1.45;color:#c6dbe3;width:440px}
+ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:10px;margin-top:30px;width:440px}
+li{border:1.5px solid #2f7382;background:#0b2f3dcc;border-radius:99px;padding:9px 16px;font-size:17px;font-weight:600}
+small{position:absolute;right:24px;bottom:16px;font-size:14px;color:#c6dbe3;background:#041420cc;padding:5px 11px;border-radius:9px}
+@media(max-width:700px){
+main{width:600px;height:860px;background:radial-gradient(600px 520px at 60% 60%,#0f4a5e 0,#071922 65%,#041420 100%)}
+.copy{left:36px;top:40px;width:530px}h1{font-size:54px;margin:18px 0 14px}p{font-size:25px;width:520px}ul{width:530px;margin-top:22px}li{font-size:20px}
+.shot{left:60px;top:560px;width:640px}.shark{left:190px;top:418px;width:385px}small{font-size:18px}}
+</style>
+<main><img class="shot" src="../assets/docs/workspace-hud-desktop.png" alt=""><img class="shark" src="../assets/megalodon-github-hero-compact.png" alt="">
+<div class="copy"><div class="mark">MEGALODON</div><h1>See what your computer is doing.</h1>
+<p>Spot what looks wrong, trace it to the record behind it, and decide what happens next.</p>
+<ul><li>Runs on your computer</li><li>No account</li><li>No cloud needed</li><li>Open source</li></ul></div>
+<small>Screen shows sample data</small></main>

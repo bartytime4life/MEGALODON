@@ -1,5 +1,36 @@
 # Documentation visual sources
 
+## Client guide pictures
+
+Made on December 23, 2026 for the front page, the [client guides](../../docs/how-it-works.md) and the Wiki, from source [`59b5952`](https://github.com/bartytime4life/MEGALODON/commit/59b5952).
+
+- **Diagrams (SVG).** Drawn by `PYTHONPATH=. python tools/render_client_guide.py`. Rule, check, job and command counts come from the code. `--check` reports a diagram that no longer matches. The 600-wide versions are for phones.
+- **`hard-cases`.** Counts come from two accuracy receipts replayed at `59b5952`: `labelled-v1` and `labelled-slow-v1`. The samples are synthetic edge cases, not an accuracy rate.
+- **`hero`.** A Chromium picture of `tools/client_hero.html` at double size. It combines the project's shark artwork with the December 22 synthetic HUD capture.
+- **`windows-*`.** The Windows app's own pages in **Demo** mode, served with the stand-ins from `windows/tests/test_window.py` and drawn by Chromium on Linux. All records are made up. These show the design and are not a Windows test.
+
+| File | Size | SHA-256 |
+| --- | --- | --- |
+| [app-suite-narrow.svg](client/app-suite-narrow.svg) | 600 × 1928 | `8ed41cb2234dfe3e0ee918a4c0fd4059176150f879b97bd2561580a95c63b387` |
+| [app-suite.svg](client/app-suite.svg) | 1200 × 631 | `991b58608d5cb441863d5dc6f285127b7307c63c2393957ec7f5cae1f87d4f1a` |
+| [commands-narrow.svg](client/commands-narrow.svg) | 600 × 2133 | `200ab56ec6100582a9a763763fba947d2d610c11f06b46c479d846f73ca67129` |
+| [commands.svg](client/commands.svg) | 1200 × 945 | `2fd1ba69a5446e6aead060eb9cc0a63de158aa84fef3e61cfe8aa6cb7b8a305a` |
+| [day-of-checks-narrow.svg](client/day-of-checks-narrow.svg) | 600 × 1445 | `6679ca90a3c36051665d22bc4a9908557eab806d8e39d50d56dde3165e2f7065` |
+| [day-of-checks.svg](client/day-of-checks.svg) | 1200 × 756 | `ecb3485867d5fda280fb2714111c4b37eb9a1dc0b1f0c0625a00345c2f51c299` |
+| [hard-cases-narrow.svg](client/hard-cases-narrow.svg) | 600 × 1196 | `cc03fa4a4d44447260d0f2e45b5df5e25d02d65b80731a6380ad2be41760dc17` |
+| [hard-cases.svg](client/hard-cases.svg) | 1200 × 679 | `f93a605aa53aa71198a58a4f38c7bc2e4d6e3dae4933a1fd43f4a59104fd7bfe` |
+| [hero-narrow.jpg](client/hero-narrow.jpg) | 1200 × 1720 | `306ab0d690784a631d14d11e722a6cdcdef94d11cae50b0c653d19c3bc6d9544` |
+| [hero.jpg](client/hero.jpg) | 2400 × 1280 | `9f9168e9d97922affbdb6fd55bb549ad68d2cd377b32880c9a440520d22a7b70` |
+| [how-it-works-narrow.svg](client/how-it-works-narrow.svg) | 600 × 1465 | `adc9f859801902c6ab15fa274a07474104830aabbb47e37374ae0b59a9620988` |
+| [how-it-works.svg](client/how-it-works.svg) | 1200 × 687 | `fb37919184fab804ca728feeec7e93979c3e5faef0d74b8aba3f49ad0d6ce75b` |
+| [install-footprint-narrow.svg](client/install-footprint-narrow.svg) | 600 × 1696 | `f019b0dc51748ec35d6f55b885dc0b9cc3b015b8396047757b9074f0ddb02d3a` |
+| [install-footprint.svg](client/install-footprint.svg) | 1200 × 567 | `1fa51093e8320e83e84b064428d78a923cfec37d0fc74cb6242e16a588b12ea7` |
+| [network-rules-narrow.svg](client/network-rules-narrow.svg) | 600 × 1552 | `24f1e617c58cf6a889123355642a73a769ca820a9e4ea5c94e0dec5e0fcdd9f4` |
+| [network-rules.svg](client/network-rules.svg) | 1200 × 590 | `c18af4563e616c62a1c8a6a66ba52453b160cdacf7cec0e0cc7985dd932e1846` |
+| [windows-findings.jpg](client/windows-findings.jpg) | 1800 × 1110 | `a390b34384e1ec6784814f79e9c4d7eecb5f6e90b2a7ea31bce86b556088cae9` |
+| [windows-help.jpg](client/windows-help.jpg) | 1800 × 1200 | `275e03f04eba671b5aad6dd6cc2ead2b4ed4771d798984ed46aa77ca5b9d2378` |
+| [windows-hud.jpg](client/windows-hud.jpg) | 1800 × 1200 | `821473df822329930b47b8acefad8eba8fd70b27ec39a8fad9d9e90a62394788` |
+
 ## Operator edition
 
 December 23, 2026 · Original editable SVGs with text alternatives. The cover is an illustration. The update paths follow the [packaged updater](../../windows/megalodon_windows/Update-Desktop.ps1) at `daaa9858`. The 564-mark diagram is an educational rendering of the [bounded status fields](../../windows/Boot-Monitor.ps1). These are explanatory designs, not test receipts. Keep the earlier [cover](field-guide-cover.png) and dated screenshots intact.

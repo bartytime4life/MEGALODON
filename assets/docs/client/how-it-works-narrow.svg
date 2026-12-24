@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1465" width="600" height="1465" role="img" aria-labelledby="how-it-works-n-t how-it-works-n-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="how-it-works-n-t">How MEGALODON works</title><desc id="how-it-works-n-d">Five steps on this computer: watch, trim, check, keep and show. Then a person decides. Watch: Network records from Zeek, TShark, Suricata or Scapy, and this computer&#x27;s own startup, sign-ins, logs and programs. Trim: Keep addresses, ports, names, sizes and times. Packet contents stay out of the audit record. Check: 26 network rules and 28 computer checks, each with a stated reason. Keep: A private database that only your account can read, with receipts and known gaps. Show: The HUD, findings, reports and timeline, all served from this computer. Reference data comes in only when asked. Alerts go out only if you set them up.</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="600" height="1465" rx="26" fill="url(#bg)"/><circle cx="540" cy="0" r="252" fill="url(#glow)" clip-path="inset(0)"/><rect width="600" height="1465" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="598" height="1463" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
+<text x="28" y="58" font-size="32" fill="#f0faf9" font-weight="750" text-anchor="start">How MEGALODON works</text>
+<text x="28" y="97.76" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">Everything inside the dashed line stays on your</text>
+<text x="28" y="126.32" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">computer.</text>
+<circle cx="74" cy="220.88" r="30" fill="#1fae97" fill-opacity=".18" stroke="#1fae97" stroke-width="1.5"/><path transform="translate(57.2 204.08) scale(1.400)" d="M12 4v5M12 9L5 15M12 9l7 6M9.8 3h4.4v4H9.8zM2.8 15h4.4v4H2.8zM16.8 15h4.4v4h-4.4z" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="124" y="214.88" font-size="26" fill="#f0faf9" font-weight="700" text-anchor="start">1  Watch</text>
+<text x="124" y="246.88" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Network records from Zeek, TShark,</text>
+<text x="124" y="274.08" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Suricata or Scapy, and this computer&#x27;s</text>
+<text x="124" y="301.28" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">own startup, sign-ins, logs and</text>
+<text x="124" y="328.48" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">programs.</text>
+<path d="M74 355.68v14" stroke="#79efdc" stroke-width="2.5" stroke-dasharray="3 5"/>
+<circle cx="74" cy="403.68" r="30" fill="#3f8fe0" fill-opacity=".18" stroke="#3f8fe0" stroke-width="1.5"/><path transform="translate(57.2 386.88) scale(1.400)" d="M3 5h18l-7 8v6l-4 2v-8z" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="124" y="397.68" font-size="26" fill="#f0faf9" font-weight="700" text-anchor="start">2  Trim</text>
+<text x="124" y="429.68" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Keep addresses, ports, names, sizes and</text>
+<text x="124" y="456.88" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">times. Packet contents stay out of the</text>
+<text x="124" y="484.08" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">audit record.</text>
+<path d="M74 511.28v14" stroke="#79efdc" stroke-width="2.5" stroke-dasharray="3 5"/>
+<circle cx="74" cy="559.28" r="30" fill="#8f7bea" fill-opacity=".18" stroke="#8f7bea" stroke-width="1.5"/><path transform="translate(57.2 542.48) scale(1.400)" d="M10.5 4a6.5 6.5 0 1 0 .01 0M15.4 15.4L21 21" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="124" y="553.28" font-size="26" fill="#f0faf9" font-weight="700" text-anchor="start">3  Check</text>
+<text x="124" y="585.28" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">26 network rules and 28 computer</text>
+<text x="124" y="612.48" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">checks, each with a stated reason.</text>
+<path d="M74 639.68v14" stroke="#79efdc" stroke-width="2.5" stroke-dasharray="3 5"/>
+<circle cx="74" cy="687.68" r="30" fill="#c98500" fill-opacity=".18" stroke="#c98500" stroke-width="1.5"/><path transform="translate(57.2 670.88) scale(1.400)" d="M4 6c0-3 16-3 16 0s-16 3-16 0v12c0 3 16 3 16 0V6M4 12c0 3 16 3 16 0" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="124" y="681.68" font-size="26" fill="#f0faf9" font-weight="700" text-anchor="start">4  Keep</text>
+<text x="124" y="713.68" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">A private database that only your</text>
+<text x="124" y="740.88" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">account can read, with receipts and</text>
+<text x="124" y="768.08" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">known gaps.</text>
+<path d="M74 795.28v14" stroke="#79efdc" stroke-width="2.5" stroke-dasharray="3 5"/>
+<circle cx="74" cy="843.28" r="30" fill="#1fae97" fill-opacity=".18" stroke="#1fae97" stroke-width="1.5"/><path transform="translate(57.2 826.48) scale(1.400)" d="M3 4h18v14H3zM7 14l3-4 3 2 4-5M8 21h8" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="124" y="837.28" font-size="26" fill="#f0faf9" font-weight="700" text-anchor="start">5  Show</text>
+<text x="124" y="869.28" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">The HUD, findings, reports and</text>
+<text x="124" y="896.48" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">timeline, all served from this</text>
+<text x="124" y="923.68" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">computer.</text>
+<rect x="24" y="162.88" width="552" height="802" rx="22" fill="none" stroke="#79efdc" stroke-width="1.5" stroke-dasharray="8 8"/>
+<rect x="24" y="988.88" width="552" height="158" rx="18" fill="#0f3240" stroke="#79efdc" stroke-width="1.5"/>
+<circle cx="74" cy="1034.88" r="26" fill="#79efdc" fill-opacity=".18" stroke="#79efdc" stroke-width="1.5"/><path transform="translate(59.44 1020.32) scale(1.213)" d="M12 4a4 4 0 1 0 .01 0M4 21c0-9 16-9 16 0" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="124" y="1028.88" font-size="24" fill="#f0faf9" font-weight="700" text-anchor="start">You decide</text>
+<text x="124" y="1058.88" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Approve one exact action, or none.</text>
+<text x="124" y="1086.08" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Address blocks expire, and most actions</text>
+<text x="124" y="1113.28" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">can be undone.</text>
+<rect x="24" y="1162.88" width="552" height="130" rx="18" fill="#0f3240" stroke="#3f8fe0" stroke-width="1.5"/>
+<circle cx="74" cy="1208.88" r="26" fill="#3f8fe0" fill-opacity=".18" stroke="#3f8fe0" stroke-width="1.5"/><path transform="translate(59.44 1194.32) scale(1.213)" d="M12 3v12M7 10l5 5 5-5M4 20h16" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="124" y="1202.88" font-size="24" fill="#f0faf9" font-weight="700" text-anchor="start">Comes in when you ask</text>
+<text x="124" y="1232.88" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Rule updates, known flaws, news and map</text>
+<text x="124" y="1260.08" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">data.</text>
+<rect x="24" y="1308.88" width="552" height="130" rx="18" fill="#0f3240" stroke="#c98500" stroke-width="1.5"/>
+<circle cx="74" cy="1354.88" r="26" fill="#c98500" fill-opacity=".18" stroke="#c98500" stroke-width="1.5"/><path transform="translate(59.44 1340.32) scale(1.213)" d="M12 16V4M7 9l5-5 5 5M4 20h16" fill="none" stroke="#f0faf9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="124" y="1348.88" font-size="24" fill="#f0faf9" font-weight="700" text-anchor="start">Goes out only if you set it up</text>
+<text x="124" y="1378.88" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Alerts, a heartbeat or reports to your</text>
+<text x="124" y="1406.08" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">own collector.</text></svg>
