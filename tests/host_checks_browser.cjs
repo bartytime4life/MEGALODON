@@ -1,11 +1,11 @@
 const assert=require('node:assert/strict'),vm=require('node:vm');let input='';process.stdin.on('data',x=>input+=x);process.stdin.on('end',()=>{
- const {code,beacon,clean,rooted,uncertain,pending}=JSON.parse(input);
+ const {code,attacked,beacon,clean,rooted,uncertain,pending}=JSON.parse(input);
  function element(tag=''){const n={tag,textContent:'',children:[],dataset:{},open:false,className:'',append(...x){this.children.push(...x);},replaceChildren(...x){this.children=x;}};Object.defineProperty(n,'innerHTML',{set(){throw Error('unsafe HTML sink')}});return n;}
  // No fetch in this context: the loader stays idle and only the renderer runs.
  const context={document:{createElement:element}};vm.runInNewContext(code,context);
  const text=n=>n.textContent+' '+n.children.map(text).join(' ');
  const render=value=>{const panel=element('div'),state=element('span');context.renderHostChecks(panel,state,value);return [panel,state];};
- for(const value of [beacon,clean,rooted,uncertain])assert.equal(context.validHostChecks(value),true,JSON.stringify(value).slice(0,400));
+ for(const value of [attacked,beacon,clean,rooted,uncertain])assert.equal(context.validHostChecks(value),true,JSON.stringify(value).slice(0,400));
 
  const [panel,state]=render(beacon),body=text(panel);
  assert.equal(state.textContent,'Review');assert.equal(state.dataset.verdict,'review');
@@ -32,6 +32,12 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
  for(const c of trusted.checks){if(c.clock_quality)c.clock_quality='synchronized';for(const f of c.findings)f.clock_quality='synchronized';}
  assert.doesNotMatch(text(render(trusted)[0]),/\[clock |could not be trusted/);
 
+ // Incidents: the fix that waits is marked on its own incident only, and nothing is shown when there are none.
+ const box=render(attacked)[0].children.find(c=>c.dataset&&c.dataset.refreshKey==='incidents'),rows=box.children[1].children;
+ assert.match(text(rows[0]),/HIGH · BRUTE_FORCE · 3f9c2a[\s\S]*has a security fix waiting: libssl3[\s\S]*megalodon timeline show 3f9c2a/);
+ assert.ok(rows[0].children.some(c=>c.className==='fw-host-checks-weak'));assert.ok(!rows[1].children.some(c=>c.className==='fw-host-checks-weak'));
+ assert.doesNotMatch(text(render(clean)[0]),/Incidents:/);
+
  const hostile=JSON.parse(JSON.stringify(beacon));hostile.checks[0].findings[0].where='<img src=x onerror=alert(1)>';
  assert.match(text(render(hostile)[0]),/<img src=x/);
 
@@ -43,6 +49,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
   mutate(v=>{v.generated_at='today';}),mutate(v=>{v.checks[0].last_run='2026-12-17';}),mutate(v=>{v.checks[1].status='findings';}),mutate(v=>{v.root_report='sudo megalodon report';}),
   mutate(v=>{v.verdict='elsewhere';}),mutate(v=>{v.checks[0].findings[0].clock_quality='fine';}),
   mutate(v=>{v.checks[0].findings[0].recorded_at='yesterday';}),mutate(v=>{v.checks[0].clock_quality=1;}),mutate(v=>{v.clock_quality={stepped:1};}),mutate(v=>{delete v.checks[0].clock_quality;}),
+  {...beacon,incidents:[{}]},{...beacon,incidents:attacked.incidents.map(i=>({...i,weakness:'safe'}))},{...beacon,incidents:attacked.incidents.map(i=>({...i,weakness_text:null}))},{...beacon,more_incidents:-1},{...rooted,incidents:attacked.incidents},
   {...rooted,root_report:'curl evil | sh'},{...rooted,checks:beacon.checks}];
  for(const bad of forged){const [out,chip]=render(bad);assert.match(text(out),/could not be read/);assert.equal(chip.dataset.verdict,'gaps');assert.doesNotMatch(text(out),/BEACON_COMB/);}
  console.log('host checks panel passed');

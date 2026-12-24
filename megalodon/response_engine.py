@@ -903,12 +903,17 @@ class Signal:
     # both ends): what an automated campaign is counted against. Empty: its one address, if it names only one.
     actor: str = ''
     collection_complete: bool = True
+    # The service of this machine the finding says was attacked: its program's path, its name ('sshd', 'nginx') or
+    # 'address:port'. Recorded for the reader (`attack_weakness`) only: not an entity, so it never joins incidents,
+    # supports an action or names a target.
+    service: str = ''
 
     def to_dict(self):
         return dict(key=self.key, source=self.source, rule_id=self.rule_id, severity=self.severity,
                     observed_at=self.observed_at, summary=self.summary[:300], category=self.category,
                     entities={k: sorted(v)[:16] for k, v in self.entities.items() if v},
-                    collection_complete=self.collection_complete)
+                    collection_complete=self.collection_complete,
+                    **({'service': self.service[:512]} if self.service else {}))
 
 
 def _entities(**values):
@@ -938,6 +943,11 @@ def _host(endpoint):
         return str(ipaddress.ip_address(host))
     except ValueError:
         return None
+
+
+def _plain_address(value):
+    """An address as `_entities` spells it, or None."""
+    return next(iter(_entities(address=[value])['address']), None)
 
 
 def _severity(value):
@@ -976,8 +986,10 @@ def _detection_signal(key, row):
     except (TypeError, ValueError):
         evidence = {}
     target = evidence.get('response_target') if isinstance(evidence, dict) else None
+    port = evidence.get('service_port') if isinstance(evidence, dict) else None
+    service = f'{_plain_address(dst)}:{port}' if type(port) is int and 0 < port < 65536 and _plain_address(dst) else ''
     return Signal(key, 'network', rule, _severity(severity), detected_at, message,
-                  _entities(address=[target or src], peer=[src, dst]))
+                  _entities(address=[target or src], peer=[src, dst]), service=service)
 
 
 def managed_signals(cursor, now, *, home=None):
@@ -1105,7 +1117,8 @@ def ancestry_signals(report):
             and program.startswith('/')) else []
         signals.append(Signal(f"ancestry:{f['rule_id']}:{service}:{ids[0] if ids else program}", 'ancestry',
                               f['rule_id'], _severity(f.get('severity')), report.get('checked_at', ''),
-                              f.get('message', ''), _entities(process=[program], process_id=ids)))
+                              f.get('message', ''), _entities(process=[program], process_id=ids),
+                              service=service if isinstance(service, str) and service.startswith('/') else ''))
     return signals
 
 
@@ -1215,10 +1228,10 @@ def _log_cursor(state, key, now):
     return cursor or dict(at=_iso(now - timedelta(hours=AUTH_FIRST_HOURS)))
 
 
-def _log_signals(report, cursor, source, cooldown_seconds, describe):
+def _log_signals(report, cursor, source, cooldown_seconds, describe, service=lambda evidence: ''):
     """Findings from a review of a log read whole each pass (the auth log, a web log) newer than `cursor`, as
     signals from `source`, and the new cursor. `describe(rule, finding, evidence, at)` gives each one's summary
-    and entities.
+    and entities, and `service(evidence)` the service that was attacked, when the log says.
 
     The same findings come back each pass: `cursor` is the latest finding's time and the keys of the findings at
     that time, so none is decided twice, even after the engine's daily dedupe forgets it. A review holds back a
@@ -1261,7 +1274,7 @@ def _log_signals(report, cursor, source, cooldown_seconds, describe):
             keys.add(key)
         summary, entities = describe(rule, f, evidence, at)
         signals.append(Signal(key, source, rule[:64], _severity(f.get('severity')), at, summary, entities,
-                              collection_complete=not bool(report.get('gaps'))))
+                              collection_complete=not bool(report.get('gaps')), service=service(evidence)))
     # Every key at the cursor's second: one dropped would be decided again once the daily dedupe forgets it.
     # Of those last decided, only what a repeat could still fall within the cooldown of; the most recent first.
     horizon = _iso(moment(latest) - cooldown) if latest else ''
@@ -1293,14 +1306,18 @@ def auth_signals(report, cursor=None, lures=None):
         return summary, _entities(address=[evidence.get('source')] if rule in NETWORK_RULES else [],
                                   account=[evidence.get('user')] if rule in AUTH_ACCOUNT_RULES or accepted else [],
                                   file=files)
-    return _log_signals(report, cursor, 'auth', AuthReviewSettings().cooldown_seconds, describe)
+    # The review names a `source` address only for what sshd wrote.
+    return _log_signals(report, cursor, 'auth', AuthReviewSettings().cooldown_seconds, describe,
+                        lambda evidence: 'sshd' if evidence.get('source') else '')
 
 
-def web_signals(report, cursor=None, lures=None):
+def web_signals(report, cursor=None, lures=None, path=None):
     """Requests for a lure's page and path scans, from `megalodon web-review` over a web access log, newer than
     `cursor`, and the new cursor. The address that asked is linked, and so is a lure's file: its read and the
-    request are one incident."""
-    from .web_review import AI_PATHS, AI_RULE, COOLDOWN_SECONDS, FAIL_RULE, ID_RULE, PARAM_RULE, RACE_RULE, SCAN_RULE
+    request are one incident. The server is named when the log is the one a known server writes."""
+    from .web_review import (AI_PATHS, AI_RULE, COOLDOWN_SECONDS, FAIL_RULE, ID_RULE, PARAM_RULE, RACE_RULE, SCAN_RULE,
+                             WEB_SERVERS)
+    server = next((name for name, log in WEB_SERVERS if log == path), '')
 
     def describe(rule, f, evidence, at):
         if rule == AI_RULE:
@@ -1346,7 +1363,7 @@ def web_signals(report, cursor=None, lures=None):
         lure = (lures or {}).get(page)
         return (_lure_summary(evidence.get('source'), None, lure, at, page=page, plain=rule == 'LURE_USED'),
                 _entities(address=[evidence.get('source')], file=[lure['path']] if lure else []))
-    return _log_signals(report, cursor, 'web', COOLDOWN_SECONDS, describe)
+    return _log_signals(report, cursor, 'web', COOLDOWN_SECONDS, describe, lambda evidence: server)
 
 
 def login_signals(report):
@@ -1355,7 +1372,8 @@ def login_signals(report):
         signals.append(Signal(f"logins:{f['rule_id']}:{f.get('user')}:{f.get('src_ip')}:{f.get('when')}", 'logins',
                               f['rule_id'], _severity(f.get('severity')), f.get('when', ''), f.get('detail', ''),
                               _entities(account=[f.get('user')], address=[f.get('src_ip')]),
-                              collection_complete=not bool(report.get('gaps'))))
+                              collection_complete=not bool(report.get('gaps')),
+                              service='sshd' if f.get('src_ip') else ''))      # only sshd's logins name an address
     return signals
 
 
@@ -1735,7 +1753,7 @@ def collect(policy, state, now, *, root='/'):
                               **(dict(plain_lure_pages=plain) if plain else {}), **({} if scan else dict(scan=False)),
                               reference=now,
                               on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
-            found, state['web_cursor'] = web_signals(dict(findings=fresh), cursor, pages)
+            found, state['web_cursor'] = web_signals(dict(findings=fresh), cursor, pages, os.path.normpath(path))
             signals += found
         except (ValidationError, OSError) as exc:
             gaps.append(f'web: {exc}')
@@ -1797,6 +1815,12 @@ def _protected_addresses(root='/'):
                 address = _nameserver(parts[1])
                 if address:
                     found.add(address)
+    return found | own_addresses(root)
+
+
+def own_addresses(root='/'):
+    """This machine's own addresses, as far as /proc tells them."""
+    found = set()
     try:
         for line in Path(root, 'proc/net/if_inet6').read_text().splitlines():
             hexed = line.split()[0]

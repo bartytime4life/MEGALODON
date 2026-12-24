@@ -23,12 +23,15 @@ SCHEMA = 'megalodon-host-checks-v1'
 TTL_SECONDS = 120
 MAX_CHECKS = 48
 MAX_FINDINGS = 3
+MAX_INCIDENTS = 5
+WEAKNESS = ('fix_waiting', 'none_waiting', 'unknown', 'not_named')      # attack_weakness's states
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO')
 STATUSES = ('findings', 'error', 'never_run', 'watching', 'clean')
 VERDICTS = ('act', 'review', 'gaps', 'clear', 'elsewhere')
 _CONTROL = re.compile(r'[\x00-\x1f\x7f\u2028\u2029]')
 _NAME = re.compile(r'^[a-z][a-z0-9-]{0,31}$')
 _RULE = re.compile(r'^[A-Za-z0-9_.:-]{1,80}$')
+_INCIDENT = re.compile(r'^[0-9a-f]{4,40}$')
 _STAMP = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
 
 
@@ -93,6 +96,21 @@ def _check(view):
     )
 
 
+def _incident(item):
+    """One incident, with what is known of a fix waiting for the service it attacked. Context only: the text says
+    what the last updates check saw, and changes no severity, count or verdict here."""
+    known = item.get('weakness') if isinstance(item.get('weakness'), dict) else {}
+    state, text = known.get('state'), _text(known.get('text'), 700)
+    if state not in WEAKNESS or (state != 'not_named') != bool(text):
+        state, text = 'not_named', None
+    rules = [r for r in item.get('rules') or [] if isinstance(r, str) and _RULE.match(r)]
+    choices = item.get('choices') if isinstance(item.get('choices'), list) else []
+    first = choices[0] if choices and isinstance(choices[0], dict) else {}
+    return dict(incident=item['incident'], severity=item.get('severity') if item.get('severity') in RANK else 'INFO',
+                rules=rules[:6], last=_stamp(item.get('last')), weakness=state, weakness_text=text,
+                command=_text(first.get('command'), 300))
+
+
 def _order(check):
     worst = next((i for i, level in enumerate(RANK) if check['severities'][level]), len(RANK))
     return (STATUSES.index(check['status']) if check['status'] != 'findings' else -1, worst,
@@ -107,6 +125,8 @@ def project(report: dict, *, generated_at: str | None = None) -> dict:
     views = [] if root else [v for v in report.get('checks') or [] if isinstance(v, dict)
                              and isinstance(v.get('check'), str) and _NAME.match(v['check'])]
     checks = sorted((_check(v) for v in views), key=_order)[:MAX_CHECKS]
+    found = [] if root else [i for i in report.get('incidents') or [] if isinstance(i, dict)
+                             and isinstance(i.get('incident'), str) and _INCIDENT.match(i['incident'])]
     counts = report.get('counts') if isinstance(report.get('counts'), dict) else {}
     coverage = report.get('coverage') if isinstance(report.get('coverage'), dict) else {}
     verdict = report.get('verdict') if report.get('verdict') in VERDICTS else 'gaps'
@@ -121,6 +141,9 @@ def project(report: dict, *, generated_at: str | None = None) -> dict:
         coverage={key: 0 if root else _count(coverage.get(key)) for key in ('checks', 'ran', 'never_run', 'errors', 'stale')},
         clock_quality=None if root else _clock_counts(report.get('clock_quality')),
         checks=checks, more_checks=max(0, len(views) - len(checks)),
+        # In the report's own order: worst first, and of one severity an attacked service with a fix waiting first.
+        incidents=[_incident(i) for i in found[:MAX_INCIDENTS]], more_incidents=max(0, len(found) - MAX_INCIDENTS),
+        incident_gap=None if root else _text(report.get('incident_gap'), 300),
         full_report='megalodon report',
         root_report=(_text(root.get('command'), 400) or 'sudo megalodon report') if root else None,
     )

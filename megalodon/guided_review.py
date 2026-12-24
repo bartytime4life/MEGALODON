@@ -41,7 +41,7 @@ def items(report):
                               'story' + (f'; {sr.count(incident["actions_applied"], "action")} '
                                          f'{"was" if incident["actions_applied"] == 1 else "were"} carried out'
                                          if incident['actions_applied'] else '')])),
-                          detail=None, choices=incident['choices'], record=dict(incident=incident['incident'])))
+                          detail=incident['weakness']['text'], choices=incident['choices'], record=dict(incident=incident['incident'])))
     found.sort(key=lambda item: sr.RANK.index(item['severity']))
     return found
 

@@ -51,7 +51,13 @@ def views(tmp_path, monkeypatch):
     monkeypatch.setattr(clock_quality, "read_intervals",
                         lambda *args: [{"from": moment - 60, "to": moment + 60, "quality": "stepped"}])
     uncertain = _report(tmp_path / "c", monkeypatch, {"rhythm": (dict(findings=[BEACON], gaps=[]), 1)})
-    return dict(uncertain=host_checks_view.project(uncertain), beacon=host_checks_view.project(beacon), clean=host_checks_view.project(clean),
+    said = "The attacked service, /usr/sbin/nginx (listening on 0.0.0.0:443), has a security fix waiting: libssl3."
+    attacked = dict(clean, incident_gap=None, incidents=[
+        dict(incident="3f9c2a", severity="HIGH", rules=["BRUTE_FORCE", "bad rule"], last=NOW,
+             weakness=dict(state="fix_waiting", text=said), choices=[dict(command="megalodon timeline show 3f9c2a")]),
+        dict(incident="4a0d1b", severity="HIGH", rules=["BRUTE_FORCE"], last=NOW, choices=[],
+             weakness=dict(state="not_named", text=None))])
+    return dict(attacked=host_checks_view.project(attacked), uncertain=host_checks_view.project(uncertain), beacon=host_checks_view.project(beacon), clean=host_checks_view.project(clean),
                 rooted=host_checks_view.project(rooted))
 
 
@@ -91,6 +97,25 @@ def test_an_unrecognised_clock_label_is_unknown_never_trusted():
     shown = view["checks"][0]
     assert shown["clock_quality"] == "unknown" and shown["findings"][0]["clock_quality"] == "unknown"
     assert shown["findings"][0]["recorded_at"] is None and set(view["clock_quality"].values()) == {0}
+
+
+def test_projection_carries_incidents_in_the_reports_order_with_the_weakness(views):
+    first, second = views["attacked"]["incidents"]
+    assert first["incident"] == "3f9c2a" and first["rules"] == ["BRUTE_FORCE"]
+    assert first["weakness"] == "fix_waiting" and "libssl3" in first["weakness_text"]
+    assert (second["weakness"], second["weakness_text"], second["command"]) == ("not_named", None, None)
+    # Context: the verdict and counts are the report's own.
+    assert views["attacked"]["verdict"] == views["clean"]["verdict"]
+    assert views["attacked"]["counts"] == views["clean"]["counts"]
+    many = host_checks_view.project(dict(incidents=[dict(incident=f"{n:06x}") for n in range(9)] + [
+        dict(incident="<b>"), None], incident_gap="x"))
+    assert len(many["incidents"]) == host_checks_view.MAX_INCIDENTS and many["more_incidents"] == 4
+    # A state without its words, or words without a known state, is not shown as knowledge.
+    for forged in (dict(state="fix_waiting"), dict(state="safe", text="x"), dict(state="not_named", text="x"), 7):
+        [shown] = host_checks_view.project(dict(incidents=[dict(incident="3f9c2a", weakness=forged)]))["incidents"]
+        assert (shown["weakness"], shown["weakness_text"]) == ("not_named", None)
+    rooted = host_checks_view.project(dict(incidents=[dict(incident="3f9c2a")], root_schedule=dict(command="x")))
+    assert rooted["incidents"] == [] and rooted["more_incidents"] == 0
 
 
 def test_a_root_schedule_hides_this_accounts_older_results(views):

@@ -433,6 +433,17 @@ def _read(path):
     return value
 
 
+def last(check, *, folder=None):
+    """One check's latest record, dict(error=...) when it cannot be trusted, or None when it never ran."""
+    if check not in NAMES:
+        raise ResultError(f'{check} is not a check whose results are kept')
+    try:
+        return _read(_folder(folder) / f'{check}.json')
+    except (ResultError, OSError) as exc:
+        return dict(check=check, error=str(exc) if isinstance(exc, ResultError)
+                    else f'{check}.json cannot be read: {exc.strerror or exc}')
+
+
 def latest(*, folder=None):
     """{check: its latest record, or dict(error=...) when the record cannot be trusted}; checks never run are
     absent."""

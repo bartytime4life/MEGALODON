@@ -203,7 +203,10 @@ its findings were read from the segment it was made from.
 2. **Correlate.** Findings that share an address, program, file, port,
    persistence location or account within `correlation_minutes` form one
    incident. Incident membership and its source labels are investigation
-   context; they do not authorize an action. One address trying many different kinds of attack within
+   context; they do not authorize an action. A finding can also record the
+   `service` it saw attacked, so that the [timeline](incident-timeline.md#when-the-attacked-service-has-a-fix-waiting)
+   can say whether a fix waits for it. That is not one of the things findings
+   are joined on, and a known weakness is never a source. One address trying many different kinds of attack within
    minutes is also raised as an [automated campaign](automated-campaigns.md)
    (`AUTOMATED_CAMPAIGN`), a finding of its own that joins the incident; it is
    made from the others, so it never corroborates them.

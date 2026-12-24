@@ -6,7 +6,8 @@ nothing in this panel runs, accepts or changes anything.
 """
 import json
 
-from .host_checks_view import CLOCK_QUALITIES, MAX_CHECKS, MAX_FINDINGS, RANK, SCHEMA, STATUSES, VERDICTS
+from .host_checks_view import (CLOCK_QUALITIES, MAX_CHECKS, MAX_FINDINGS, MAX_INCIDENTS, RANK, SCHEMA, STATUSES,
+                               VERDICTS, WEAKNESS)
 
 HOST_CHECKS_HTML = r'''
 <section id="fw-host-checks" class="fw-host-checks" aria-labelledby="fw-host-checks-title">
@@ -34,6 +35,9 @@ HOST_CHECKS_CSS = r'''
 #fw-host-checks li { margin:.6rem 0; line-height:1.6; }
 #fw-host-checks li strong { display:block; }
 #fw-host-checks code { display:inline-block; white-space:normal; overflow-wrap:anywhere; font-size:.82rem; padding:.1rem .35rem; border:1px solid #3d5965; border-radius:4px; }
+#fw-host-checks .fw-host-checks-incidents { border-top:1px solid #28424e; padding:.4rem 0; }
+#fw-host-checks .fw-host-checks-incidents h4 { margin:.5rem 0; }
+#fw-host-checks .fw-host-checks-weak { border-left:3px solid #b0544a; padding-left:.6rem; color:#ffb3a7; }
 #fw-host-checks .fw-host-checks-clock { color:#f2ce8b; }
 #fw-host-checks .fw-host-checks-quiet > summary { color:#b0c5cf; font-weight:400; }
 '''
@@ -60,14 +64,21 @@ function validHostChecks(p) {
     &&typeof c.stale==='boolean'&&typeof c.live==='boolean'&&clock(c.clock_quality)&&count(c.finding_count)&&levels(c.severities)
     &&Array.isArray(c.findings)&&c.findings.length<=__MAX_FINDINGS__&&c.findings.every(finding)
     &&(c.status==='findings')===(c.findings.length>0)&&c.finding_count>=c.findings.length&&maybe(c.next,300);
+  const incident=i=>keys(i,['incident','severity','rules','last','weakness','weakness_text','command'])
+    &&typeof i.incident==='string'&&/^[0-9a-f]{4,40}$/.test(i.incident)&&rank.includes(i.severity)
+    &&Array.isArray(i.rules)&&i.rules.length<=6&&i.rules.every(r=>typeof r==='string'&&/^[A-Za-z0-9_.:-]{1,80}$/.test(r))
+    &&(i.last===null||stamp(i.last))&&__WEAKNESS__.includes(i.weakness)
+    &&(i.weakness==='not_named'?i.weakness_text===null:text(i.weakness_text,700))&&maybe(i.command,300);
   const coverage=o=>keys(o,['checks','ran','never_run','errors','stale'])&&Object.values(o).every(count);
-  return keys(p,['schema','state','action_authority','generated_at','verdict','headline','counts','coverage','clock_quality','checks','more_checks','full_report','root_report'])
+  return keys(p,['schema','state','action_authority','generated_at','verdict','headline','counts','coverage','clock_quality','checks','more_checks','incidents','more_incidents','incident_gap','full_report','root_report'])
     &&p.schema===__SCHEMA__&&p.state==='ready'&&p.action_authority==='none'&&stamp(p.generated_at)
     &&verdicts.includes(p.verdict)&&text(p.headline,300)&&levels(p.counts)&&coverage(p.coverage)
     &&(p.clock_quality===null||(keys(p.clock_quality,clocks)&&clocks.every(k=>count(p.clock_quality[k]))))
     &&Array.isArray(p.checks)&&p.checks.length<=__MAX_CHECKS__&&p.checks.every(check)
-    &&new Set(p.checks.map(c=>c.check)).size===p.checks.length&&count(p.more_checks)&&p.full_report==='megalodon report'
-    &&(p.root_report===null?p.verdict!=='elsewhere':(p.verdict==='elsewhere'&&p.checks.length===0&&text(p.root_report,400)&&/^(sudo )?\S*megalodon report$/.test(p.root_report)));
+    &&new Set(p.checks.map(c=>c.check)).size===p.checks.length&&count(p.more_checks)
+    &&Array.isArray(p.incidents)&&p.incidents.length<=__MAX_INCIDENTS__&&p.incidents.every(incident)&&count(p.more_incidents)&&maybe(p.incident_gap,300)
+    &&p.full_report==='megalodon report'
+    &&(p.root_report===null?p.verdict!=='elsewhere':(p.verdict==='elsewhere'&&p.checks.length===0&&p.incidents.length===0&&text(p.root_report,400)&&/^(sudo )?\S*megalodon report$/.test(p.root_report)));
 }
 function renderHostChecks(panel, state, payload) {
   if(!panel)return;
@@ -92,6 +103,23 @@ function renderHostChecks(panel, state, payload) {
   if(doubts.length){
     const total=doubts.reduce((sum,[,n])=>sum+n,0),p=document.createElement('p');
     p.append(marked(`${total} ${total===1?'finding was':'findings were'} recorded when the clock could not be trusted (${doubts.map(([q,n])=>`${n} clock ${q}`).join(', ')}). Treat ${total===1?'its time':'their times'} as uncertain.`));children.push(p);
+  }
+  if(payload.incidents.length||payload.incident_gap!==null){
+    const box=document.createElement('section');box.className='fw-host-checks-incidents';box.dataset.refreshKey='incidents';
+    box.append(node('h4','Incidents: findings joined into one story, last week'));
+    if(payload.incident_gap!==null)box.append(node('p',payload.incident_gap));
+    const list=document.createElement('ul');
+    for(const i of payload.incidents){
+      const row=document.createElement('li');row.dataset.weakness=i.weakness;
+      row.append(node('strong',`${i.severity} · ${i.rules.join(', ')||'incident'} · ${i.incident}`));
+      if(i.last)row.append(node('span',`Last seen ${when(i.last)}.`));
+      if(i.weakness_text!==null){const p=node('p',i.weakness_text);if(i.weakness==='fix_waiting')p.className='fw-host-checks-weak';row.append(p);}
+      if(i.command){const p=node('p','To look: ');p.append(node('code',i.command));row.append(p);}
+      list.append(row);
+    }
+    box.append(list);
+    if(payload.more_incidents)box.append(node('p',`${payload.more_incidents} more: run megalodon report.`));
+    children.push(box);
   }
   const never=payload.checks.filter(item=>item.status==='never_run');
   for(const item of payload.checks){
@@ -164,5 +192,6 @@ function renderHostChecks(panel, state, payload) {
 '''
 for _name, _value in (('__SCHEMA__', SCHEMA), ('__RANK__', list(RANK)), ('__STATUSES__', list(STATUSES)),
                       ('__VERDICTS__', list(VERDICTS)), ('__MAX_FINDINGS__', MAX_FINDINGS),
-                      ('__MAX_CHECKS__', MAX_CHECKS), ('__CLOCKS__', list(CLOCK_QUALITIES))):
+                      ('__MAX_CHECKS__', MAX_CHECKS), ('__MAX_INCIDENTS__', MAX_INCIDENTS),
+                      ('__WEAKNESS__', list(WEAKNESS)), ('__CLOCKS__', list(CLOCK_QUALITIES))):
     HOST_CHECKS_JS = HOST_CHECKS_JS.replace(_name, json.dumps(_value))
