@@ -113,6 +113,12 @@ def _entity_keys(entities):
             for value in values}
 
 
+def _service(signal):
+    """The attacked service a finding names, when it names one."""
+    name = signal.get('service')
+    return {'service': name} if isinstance(name, str) and name else {}
+
+
 def events(*, ledger=engine.DEFAULT_LEDGER, observations=None, journal=None):
     """Every recorded event, oldest first, each with the incident it belongs to."""
     return _load(ledger=ledger, observations=observations, journal=journal)[0]
@@ -144,7 +150,7 @@ def _load(*, ledger=engine.DEFAULT_LEDGER, observations=None, journal=None):
                         source=signal.get('source'), rule_id=signal.get('rule_id'),
                         severity=_severity(signal.get('severity')), summary=signal.get('summary', ''),
                         observed_at=signal.get('observed_at'), entities=signal.get('entities') or {},
-                        key=signal.get('key')))
+                        key=signal.get('key'), **_service(signal)))
     decisions = {}
     for record in decided:
         signal, incident = record.get('signal') or {}, final((record.get('incident') or {}).get('id'))
@@ -155,7 +161,7 @@ def _load(*, ledger=engine.DEFAULT_LEDGER, observations=None, journal=None):
                             source=signal.get('source'), rule_id=signal.get('rule_id'),
                             severity=_severity(signal.get('severity')), summary=signal.get('summary', ''),
                             observed_at=signal.get('observed_at'), entities=signal.get('entities') or {},
-                            key=signal.get('key')))
+                            key=signal.get('key'), **_service(signal)))
         # Older journals are matched to decisions by when, which rule and playbook, and which action on what.
         for plan in record.get('actions', []):
             key = (record.get('decided_at'), signal.get('rule_id'), record.get('playbook'), plan.get('action'),
@@ -249,9 +255,19 @@ def summarize(identifier, items):
                 entities={kind: sorted(values)[:20] for kind, values in sorted(entities.items())})
 
 
-def incidents(*, hours=168, now=None, clock=None, **paths):
-    """Incidents with activity in the last `hours`, worst and most recent first. With `clock` (a function giving the
-    clock quality at a recorded time), each carries the worst quality among its events' times."""
+def _weaknesses(rows, grouped, now, vulns=None):
+    """Give each incident what the last `vulns` check said about the service it attacked: for the reader only."""
+    from . import attack_weakness
+    known = attack_weakness.load(now, record=vulns) if rows else None
+    for row in rows:
+        row['weakness'] = known.of([e for e in grouped[row['incident']] if e['kind'] == 'finding'])
+
+
+def incidents(*, hours=168, now=None, clock=None, vulns=None, **paths):
+    """Incidents with activity in the last `hours`, worst first; of one severity, those whose attacked service has a
+    security fix waiting first, then the most recent. With `clock` (a function giving the clock quality at a recorded
+    time), each carries the worst quality among its events' times. `vulns` is the kept `vulns` record, read here when
+    not given."""
     now = now or _now()
     cutoff = now - timedelta(hours=hours)
     grouped = {}
@@ -264,7 +280,10 @@ def incidents(*, hours=168, now=None, clock=None, **paths):
         from .clock_quality import worst
         for row in rows:
             row['clock_quality'] = worst(clock(e.get('at')) for e in grouped[row['incident']])
+    _weaknesses(rows, grouped, now, vulns)
+    from .attack_weakness import order
     rows.sort(key=lambda r: r['last'], reverse=True)
+    rows.sort(key=lambda r: order(r['weakness']))
     rows.sort(key=lambda r: RANK.index(r['severity']))
     # With no observation log, ledger or pass state, the engine has never run here: no incidents is not the
     # all-clear it would read as, since only the engine gathers findings into incidents. A pass that found
@@ -288,7 +307,7 @@ def entity_key(entity):
     return f"{'address' if kind == 'peer' else kind}:{value}"
 
 
-def show(incident=None, *, entity=None, **paths):
+def show(incident=None, *, entity=None, now=None, **paths):
     """The events of one incident, or of every incident that involved one entity."""
     if not incident and not entity:
         raise TimelineError('give an incident ID, or --entity KIND:VALUE such as address:203.0.113.7')
@@ -313,8 +332,11 @@ def show(incident=None, *, entity=None, **paths):
             raise TimelineError(f'nothing recorded involves {entity}')
     chosen = chosen[-MAX_EVENTS:]
     ids = sorted({e['incident'] for e in chosen if e.get('incident')})
+    grouped = {i: [e for e in chosen if e.get('incident') == i] for i in ids}
+    rows = [summarize(i, items) for i, items in grouped.items()]
+    _weaknesses(rows, grouped, now or _now())
     return dict(schema=SCHEMA, action='show', incident=incident, entity=entity,
-                incidents=[summarize(i, [e for e in chosen if e.get('incident') == i]) for i in ids],
+                incidents=rows,
                 events=chosen, truncated=len(chosen) == MAX_EVENTS)
 
 
@@ -419,6 +441,8 @@ def text(result):
                          f"{_count(row['findings'], 'finding')} from {', '.join(row['sources']) or '-'}{where}; "
                          f"{_count(row['actions_applied'], 'action')} carried out"
                          + (f"; joined by {', '.join(row['linked_by'][:4])}" if row.get('linked_by') else ''))
+            if _weak(row):
+                lines.append(f'              {_weak(row)}')
         return '\n'.join(lines) + '\n'
     for row in result['incidents']:
         lines.append(f"Incident {row['incident']} ({row['severity']}), {row['first']} .. {row['last']}")
@@ -428,12 +452,20 @@ def text(result):
                          + (f" (joined by {', '.join(row['linked_by'])})" if row.get('linked_by') else ''))
         for kind, values in row['entities'].items():
             lines.append(f"  {kind}: {', '.join(values)}")
+        if _weak(row):
+            lines.append(f'  weakness: {_weak(row)}')
     lines.append('')
     for event in result['events']:
         machine = f"{event['machine']:<14} " if event.get('machine') else ''
         tag = machine + ('' if result.get('incident') else f"{(event.get('incident') or '-')[:12]:<12} ")
         lines.append(f"{event.get('at') or '?':<20} {tag}{event['kind']:<8} {_line(event)}{_clock(event)}")
     return '\n'.join(lines) + '\n'
+
+
+def _weak(row):
+    """What is known of the attacked service's waiting fixes, or None when no finding names such a service (or the
+    incident is a fleet's, joined from machines whose results are not here)."""
+    return (row.get('weakness') or {}).get('text')
 
 
 def _clock(event):
@@ -454,7 +486,7 @@ def page(result):
                    f"<td>{e(ev.get('severity', ''))}</td><td>{e(_line(ev) + _clock(ev))}</td></tr>" for ev in result['events'])
     heads = ''.join(f"<li><b>{e(r['incident'])}</b> {e(r['severity'])}, {e(str(r['first']))} to {e(str(r['last']))}: "
                     f"{_count(r['findings'], 'finding')} from {e(', '.join(r['sources']))}; {_count(r['actions_applied'], 'action')} "
-                    f"carried out</li>" for r in result['incidents'])
+                    f"carried out" + (f"<br>{e(_weak(r))}" if _weak(r) else '') + '</li>' for r in result['incidents'])
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
@@ -574,7 +606,9 @@ def _late_floor(at):
 
 
 def _every(ledger, journal):
-    every = events(ledger=ledger, journal=journal) + _merges(ledger)
+    # The attacked service is for this machine's own view: what is sent stays as it was.
+    every = [{k: v for k, v in event.items() if k != 'service'} for event in events(ledger=ledger, journal=journal)]
+    every += _merges(ledger)
     every.sort(key=lambda e: str(e.get('at') or ''))
     return [dict(event, event_id=event_id(event)) for event in every]
 

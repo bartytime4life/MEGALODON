@@ -78,7 +78,10 @@ The report reads saved results and local setup status. It runs no watch checks o
   or both ("An AI-driven attack") is listed with those first and says what it
   means in plain words. So is one where a
   [plain lure](host-tripwires.md#plain-lures-for-agents-that-take-what-they-read-as-data)
-  was used, which a person would use too.
+  was used, which a person would use too. When the attacked service
+  [has a security fix waiting](incident-timeline.md#when-the-attacked-service-has-a-fix-waiting),
+  the incident says so and is listed before others of its severity. The HUD's
+  Host checks panel shows the first five incidents the same way.
 * **The setup**: which scheduled jobs are installed, which still need a
   baseline, the alert settings, the response and enforcement policies, and
   the heartbeat. Each is read by the module that uses it, so a policy that

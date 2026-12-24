@@ -22,7 +22,7 @@ def scoped_report(tmp_path, monkeypatch):
     monkeypatch.setattr(schedule, "unit_dir", lambda system: system_units if system else user_units)
     monkeypatch.setattr(sr, "_live_states", lambda system, runner: {})
     monkeypatch.setattr(sr, "_setup", lambda system: [])
-    monkeypatch.setattr(sr, "_incidents", lambda hours, now, clock=None: ([], None))
+    monkeypatch.setattr(sr, "_incidents", lambda *args: ([], None))
     monkeypatch.setattr(sr, "_typed_program", lambda system: "megalodon")
 
     # Only the synthetic current-account store may be consulted.

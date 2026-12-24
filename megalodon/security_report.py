@@ -965,15 +965,17 @@ def _incident_meaning(rules):
     return meaning + (LOGIN_IN_CAMPAIGN if any(r in LOGIN_RULES for r in rules) else '')
 
 
-def _incidents(hours, now, clock=None):
+def _incidents(hours, now, clock=None, vulns=None):
     from . import timeline
     try:
-        found = timeline.incidents(hours=hours, now=now, clock=clock)['incidents']
+        found = timeline.incidents(hours=hours, now=now, clock=clock, vulns=vulns)['incidents']
     except Exception as exc:        # noqa: BLE001
         return [], f'Incidents could not be read: {clean(exc)}'
     rows = []
     for item in found[:15]:
         # A campaign is what the incident is: listed first, so it is never one of the rules cut off.
+        weakness = item.get('weakness') or {}
+        waiting = weakness.get('state') == 'fix_waiting'
         rules = sorted(item.get('rules', []), key=lambda r: LEAD_RULES.index(r) if r in LEAD_RULES else len(LEAD_RULES))
         rows.append(dict(incident=clean(item['incident'], 40), severity=_severity(item['severity']),
                          first=item.get('first'), last=item.get('last'),
@@ -981,6 +983,9 @@ def _incidents(hours, now, clock=None):
                          rules=[clean(r, 60) for r in rules[:6]], meaning=_incident_meaning(rules),
                          involved={clean(k, 20): [clean(v, 120) for v in values[:3]]
                                    for k, values in item.get('entities', {}).items()},
+                         weakness=dict(state=weakness.get('state', 'not_named'), text=clean(weakness['text'], 700)
+                                       if weakness.get('text') else None, checked_at=weakness.get('checked_at'),
+                                       exploited=weakness.get('exploited') is True),
                          actions_applied=item.get('actions_applied', 0), undone=item.get('undone', 0),
                          choices=[_choice('look', 'See what happened, in order', 'megalodon', 'timeline', 'show',
                                           item['incident']),
@@ -988,7 +993,9 @@ def _incidents(hours, now, clock=None):
                                           note='then: megalodon enforce undo ID')
                                   if item.get('actions_applied') else
                                   _choice('contain', 'See what the response engine would do', 'megalodon', 'enforce',
-                                          'run', '--dry-run')]))
+                                          'run', '--dry-run'),
+                                  *([_choice('look', 'See the fix that waits', 'megalodon', 'vulns', 'check')]
+                                    if waiting else [])]))
         if clock is not None:
             rows[-1]['clock_quality'] = item['clock_quality']
     return rows, None
@@ -1134,7 +1141,7 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
     clock = _clock_reader()
     checks = [_check_view(name, kept.get(name), now, live.get(name), system, None if every else SHOWN_PER_CHECK, clock)
               for name in CHECKS if _applies(name, kept.get(name))]
-    incidents, incident_gap = _incidents(hours, now, clock)
+    incidents, incident_gap = _incidents(hours, now, clock, kept.get('vulns') or {})
     setup = _setup(system)
     # A check whose job waits for its baseline or setup is run by that first: `logins check` with no baseline only
     # says to run `logins learn`.
@@ -1342,6 +1349,8 @@ def text(report):
                        f'(seen by {", ".join(item["checks"])}){done}{_clock_note(item)}')
             if item.get('meaning'):
                 out.append(f'           {item["meaning"]}')
+            if item['weakness']['text']:
+                out.append(f'           {item["weakness"]["text"]}')
             for choice in item['choices']:
                 out.append(f'                · {choice["label"]}: {choice["command"]}')
     out += ['', 'HOW YOU ARE PROTECTED']
@@ -1440,6 +1449,7 @@ def page(report):
             f'<span class="soft">— seen by {_e(", ".join(i["checks"]))}, {_e(i["first"])} to {_e(i["last"])}'
             + (f', {count(i["actions_applied"], "action")} carried out' if i['actions_applied'] else '') + _e(_clock_note(i)) + '</span>'
             + (f'<p>{_e(i["meaning"])}</p>' if i.get('meaning') else '')
+            + (f'<p>{_e(i["weakness"]["text"])}</p>' if i['weakness']['text'] else '')
             + ''.join(_choice_html(c) for c in i['choices']) + '</div></div>' for i in report['incidents'])
         gap = f'<p class="soft">{_e(report["incident_gap"])}</p>' if report['incident_gap'] else ''
         incidents = '<h2>Incidents: findings joined into one story, last week</h2>' + gap + rows

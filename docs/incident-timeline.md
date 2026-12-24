@@ -52,6 +52,41 @@ megalodon timeline show 3f9c2a --format html --output incident.html
 * **`--output FILE`** writes the result mode 600. A timeline names addresses,
   programs, files and accounts, so keep exports where only you can read them.
 
+## When the attacked service has a fix waiting
+
+An attack on a service with a known, unfixed flaw matters more than the same
+attack on one that is up to date. When a finding names the service that was
+attacked, the incident says what the last kept
+[`megalodon vulns check`](known-vulnerable-software.md) found about it:
+
+* **A fix is waiting:** the program, where it listens, the packages and, when
+  [Ubuntu's notices](known-vulnerable-software.md#name-the-exact-cves) are kept,
+  the CVEs, with known exploitation first. A service that still runs code an
+  update replaced asks for a restart instead.
+* **No fix was waiting,** with the time of the check. A flaw with no published
+  fix would not show.
+* **Cannot tell,** and why: the check never ran, is three days old or more,
+  could not read everything (run it with `sudo`), had old package lists, did not
+  see the service listening beyond this machine, or the program was not
+  installed by the package manager. On dnf systems services are not matched to
+  packages, so this is always the answer there.
+
+Of incidents with the same severity, `list` and [`megalodon report`](security-report.md)
+put those with an exploited flaw first, then those with a fix waiting, then the
+rest, most recent first. "Cannot tell" and "no fix was waiting" are listed alike.
+
+The attacked service is known for failed and unusual SSH logins, for requests in
+nginx's or Apache's usual access log, for password guessing the network detector
+saw against one of this machine's own ports, and for a service that started a shell. A
+listening service that a finding names as a process is shown as "in this
+incident". A shell or interpreter such as Python is matched only by process ID.
+Other incidents, and those recorded by an earlier version, say nothing about it.
+
+**This is context for you, and decides nothing.** It is worked out when the
+incident is shown. It is not a finding or a source, so it never counts as the
+second source an action needs. It changes no severity, playbook, target or
+approval, is not sent to a fleet collector, and is not given to an assistant.
+
 ## Where it comes from
 
 The timeline reads only what was already recorded. Each file below is mode 600

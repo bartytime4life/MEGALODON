@@ -73,6 +73,12 @@ process IDs (up to 64). A program that needs a restart in only one process
 keeps its own `process:PID` finding. A process that listens beyond this
 machine is never merged with its program's other processes.
 
+An incident that attacked one of these services
+[says so](incident-timeline.md#when-the-attacked-service-has-a-fix-waiting), as
+context that decides nothing. For that, the report's `services` field lists each
+process it saw listening beyond this machine, where, and whether its program
+came from the package manager.
+
 The report also gives the number of updates, the number of security
 updates, the age of the lists in days, and the running and newest kernels.
 

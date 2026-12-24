@@ -37,6 +37,7 @@ STALE_DAYS = 7
 MAX_PROCESSES = 65536
 NAMED = 12                 # packages or CVEs named in one finding's text
 MAX_LISTED = 64            # processes named in one finding's evidence
+MAX_SERVICES = 512         # listening processes named in the report
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 SYSTEM_DIRS = ('/usr/', '/lib/', '/lib64/', '/lib32/', '/bin/', '/sbin/')
 _APT = re.compile(r'^Inst (\S+) (?:\[(\S+)\] )?\((\S+) (.+?)(?: \[([^\]]*)\])?\)(?: \[[^\]]*\])?\s*$')
@@ -394,7 +395,7 @@ def check(root='/', *, run=_run, release=None, home=None):
     if unreadable and os.geteuid():
         gaps.append(f'{unreadable} process{"es" * (unreadable != 1)} could not be read; run as root to see every '
                     'service')
-    restart = {}
+    restart, services = {}, []
     for pid, info in sorted(procs.items()):
         packages = {owner.get(p) or owner.get(_usr_merged(p)) for p in info['files'] | {info['program']}} - {None}
         vulnerable = {key for package in packages for key in _fixes(package, security)}
@@ -405,6 +406,10 @@ def check(root='/', *, run=_run, release=None, home=None):
         vulnerable = sorted(vulnerable)
         where = exposed.get(pid)
         evidence = dict(processes=[dict(pid=pid, program=info['program'])])
+        if where:
+            # What was looked at, so that a service with nothing waiting can be told from one never seen.
+            services.append(dict(pid=pid, program=info['program'], listening=where[:MAX_LISTED],
+                                 packaged=bool(owner.get(info['program']) or owner.get(_usr_merged(info['program'])))))
         if where and vulnerable:
             findings.append(_finding('VULNERABLE_EXPOSED_SERVICE', f'process:{pid}',
                                      f"{info['program']} (pid {pid}) listens on {', '.join(where[:4])} and runs code "
@@ -430,11 +435,13 @@ def check(root='/', *, run=_run, release=None, home=None):
         findings.append(_finding(rule, f'program:{program}',
                                  f"{program} ({len(pids)} processes: pids {shown}){listens} {replaced}",
                                  files=list(stale), processes=len(pids), evidence=dict(processes=named)))
+    if len(services) > MAX_SERVICES:
+        gaps.append(f'only the first {MAX_SERVICES} of {len(services)} listening processes are listed')
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['subject']))
     return dict(schema=SCHEMA, action='check', checked_at=_now().strftime('%Y-%m-%dT%H:%M:%SZ'), manager=manager,
                 lists_age_days=round(age, 1) if age is not None else None, updates=len(updates),
                 security_updates=len(security), kernel=dict(running=running, newest_installed=newest,
                                                             reboot_requested=asked),
-                cves=_shown(cves), findings=findings, gaps=gaps,
+                cves=_shown(cves), services=services[:MAX_SERVICES], findings=findings, gaps=gaps,
                 note='Install the updates (apt upgrade or dnf upgrade --security), restart the services named, and '
                      'reboot for a new kernel. Nothing was changed.')
