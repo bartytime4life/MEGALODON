@@ -28,6 +28,7 @@ import stat
 import tempfile
 
 from . import response_engine as engine
+from . import response_passes
 
 SCHEMA = 'megalodon-timeline-v1'
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO')
@@ -293,7 +294,20 @@ def incidents(*, hours=168, now=None, clock=None, vulns=None, **paths):
     written = (ledger, Path(paths.get('observations') or engine.observations_path(ledger)).expanduser(),
                state.expanduser(), ledger.with_name(state.name))
     recording = any(p.exists() or p.with_name(p.name + '.1').exists() for p in written)
-    return dict(schema=SCHEMA, action='list', hours=hours, incidents=rows, recording=recording)
+    return dict(schema=SCHEMA, action='list', hours=hours, incidents=rows, recording=recording,
+                **(_passes(ledger, state.expanduser(), now, hours) if recording else {}))
+
+
+def _passes(ledger, default, now, hours):
+    """How much of the last `hours` the engine looked at, from the state beside the ledger (its own by default)."""
+    beside = ledger.with_name(default.name)
+    path = beside if beside.exists() or ledger != Path(engine.DEFAULT_LEDGER).expanduser() else default
+    try:
+        seen = response_passes.view(engine._read_state(path), now, hours)
+    except (engine.ResponseError, OSError) as exc:
+        return dict(passes=None, passes_note=[f'Whether the response engine looked during that time cannot be read: '
+                                              f'{exc}.'])
+    return dict(passes=seen, passes_note=response_passes.sentences(seen, now, hours))
 
 
 def entity_key(entity):
@@ -434,7 +448,8 @@ def text(result):
             return ('No incidents are recorded: the response engine has not run on this machine, and only it '
                     'gathers findings into incidents. Set it up with `megalodon respond init`.\n')
         if not result['incidents']:
-            return f"No incidents in the last {_count(result['hours'], 'hour')}.\n"
+            return '\n'.join([f"No incidents in the last {_count(result['hours'], 'hour')}.",
+                              *result.get('passes_note', ())]) + '\n'
         for row in result['incidents']:
             where = f" on {', '.join(row['machines'])}" if row.get('machines') else ''
             lines.append(f"{row['incident']}  {row['severity']:<8} {row['first']} .. {row['last']}  "
@@ -443,6 +458,7 @@ def text(result):
                          + (f"; joined by {', '.join(row['linked_by'][:4])}" if row.get('linked_by') else ''))
             if _weak(row):
                 lines.append(f'              {_weak(row)}')
+        lines += result.get('passes_note', ())
         return '\n'.join(lines) + '\n'
     for row in result['incidents']:
         lines.append(f"Incident {row['incident']} ({row['severity']}), {row['first']} .. {row['last']}")

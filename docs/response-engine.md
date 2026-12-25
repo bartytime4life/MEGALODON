@@ -26,6 +26,9 @@ megalodon respond report
   new finding, decided on or not, goes with its incident to
   `observations.jsonl` beside it, and so does each merge of two incidents. The
   [incident timeline](incident-timeline.md) reads both.
+  Each run also notes in the engine's state file that it ran and what it could
+  not read. The [report](security-report.md) and the timeline use this to tell
+  a quiet week from a week the engine was stopped.
 * **`watch --interval 300`** repeats `run` until stopped.
 * **`missing`** lists the default playbooks your policy has none of, by name. A policy keeps the playbooks it was
   written with, so those added to the defaults later, such as `sudo-misuse`, reach it only by hand. It reads the
