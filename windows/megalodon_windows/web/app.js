@@ -143,6 +143,8 @@
   tabs.get('help').title = 'Help (F1)';
   // Links inside the shared globe panel use the Linux page's names.
   const ALIASES = {'live-connection-table':'evidence/connections', 'ops-lens-title':'evidence/connections', 'operations-title':'sensors', 'live-globe-title':'setup', 'room-reports-title':'reports'};
+  const INTEL = {map:'World map', news:'Security news', sites:'Websites', lookup:'Look up'};
+  let intel = 'map';
   function go() {
     let [target, sub] = decodeURIComponent(location.hash.slice(1)).split('/');
     if (target === 'w-rooms') { el('w-rooms').focus(); return; }
@@ -153,6 +155,7 @@
       [target, sub] = ALIASES[target].split('/');
     }
     room = ROOMS.some(r => r[0] === target) ? target : 'hud';
+    if (room === 'intel' && INTEL[sub]) intel = sub;
     if (room === 'evidence' && sub && evidence.tabs()[sub]) { evidence.tab = sub; evidence.sort = null; }
     for (const [id] of ROOMS) {
       el('room-' + id).hidden = id !== room;
@@ -406,8 +409,8 @@
 
   // ---- Setup --------------------------------------------------------------
   function drawSetup() {
-    const map = state.map || {}, u = state.update, apps = state.apps || [], st = state.startup || {}, ollama = apps.find(a => a.id === 'ollama')?.found;
-    part('w-setup', [state.setup, map, u, st, ollama, state.saving, state.build, live(), state.storage_note], () => [
+    const map = state.map || {}, feeds = state.feeds || {}, u = state.update, apps = state.apps || [], st = state.startup || {}, ollama = apps.find(a => a.id === 'ollama')?.found;
+    part('w-setup', [state.setup, map, feeds.on, feeds.busy, (feeds.failed || []).length, u, st, ollama, state.saving, state.build, live(), state.storage_note], () => [
       card('Background protection', state.setup ? 'Set up' : 'Not set up', state.setup ? 'good' : 'warn', '', [], state.setup ? 'Suricata, Npcap, daily rules, temporary blocking and Defender Network Protection were installed by the setup file. Sensors shows whether each one is reporting.'
         : 'Open your MEGALODON folder and double-click Setup-MEGALODON-Windows. Type 1 and press Enter. Windows asks for permission once, and Npcap shows its own license.', state.setup && link('Check sensors', '#sensors')),
       card('Updates', u.running ? 'Updating' : u.offer ? 'New version available' : state.build ? 'Version ' + state.build : 'Manual', state.build ? 'good' : '', '', [], u.message || (state.build ? 'One button checks for a new app version and new traffic rules. You approve each one.'
@@ -419,6 +422,9 @@
       card('Map locations', {off:'Off', working:'Working', ready:'On', failed:'Needs a retry'}[map.status] || 'Off', map.status === 'ready' ? 'good' : map.status === 'failed' ? 'warn' : '', '', map.month ? [['Location file', map.month], ['Your exit', map.anchor?.label || 'Not placed']] : [],
         map.message || (map.status === 'ready' ? 'Places come from DB-IP.com and are approximate. The file refreshes monthly while this is on.' : 'Puts connections on the globe. Downloads a free file from DB-IP (about 60 MB) and asks api64.ipify.org for your public address.'),
         map.status === 'ready' ? button('Turn off and delete', 'map-off') : h('button', {type:'button', class:'w-btn', disabled:map.status === 'working', 'data-key':'map-on', on:() => act('map-on')}, map.status === 'failed' ? 'Try again' : 'Turn on')),
+      card('Security feeds', !feeds.on ? 'Off' : feeds.busy ? 'Updating' : feeds.failed?.length ? 'Partly read' : 'On', !feeds.on ? '' : feeds.failed?.length ? 'warn' : 'good', '', [],
+        feeds.on ? 'The world incident map and security news update by themselves while MEGALODON is open. INTEL shows when each publisher was last read.' : 'Adds the world incident map and security news to INTEL. Reads public lists from five fixed publishers and sends nothing about this PC.',
+        feeds.on ? button('Turn off', 'feeds-off') : button('Turn on', 'feeds-on', undefined, true), link('Open INTEL', '#intel/map')),
       card('Saved counts', state.saving ? 'Saving' : 'Off', state.saving ? 'good' : '', '', [], state.storage_note || 'Keeps 24 hours of connection counts on this PC. No app names or addresses.', h('button', {type:'button', class:'w-btn', disabled:!live(), 'data-key':'save', on:() => act('save', !state.saving)}, state.saving ? 'Stop saving' : 'Start saving'), link('See history', '#evidence/history')),
     ]);
     el('w-apps-note').textContent = state.apps_checked ? 'Checked at ' + time(state.apps_checked) + '. Installs run in their own window through Windows Package Manager, and each app keeps its own license.' : 'Checking…';
@@ -513,7 +519,63 @@
     }
     return [...map.values()].map(p => ({...p, apps:[...p.apps].join(', '), ports:[...p.ports].sort((a, b) => a - b).join(', ')})).sort((a, b) => b.n - a.n || a.host.localeCompare(b.host));
   }
+  // Public reports. They are asked for only when the short summary in a reading says they changed.
+  let news = null, newsKey = '', mapKey = '', publisher = '';
+  async function readNews() {
+    const f = state?.feeds, key = f && f.version + '|' + f.on;
+    if (!f) return;
+    const map = [f.on, f.busy, f.incidents].join();
+    if (map !== mapKey) { mapKey = map; incidentAtlas?.load(); }
+    if (key === newsKey) return;
+    newsKey = key;
+    try {
+      const reply = await fetch('/feeds');
+      if (!reply.ok) throw Error();
+      news = await reply.json(); draw();
+    } catch { newsKey = ''; }
+  }
+  const outsideLink = (text, href) => h('a', {href, target:'_blank', rel:'noopener noreferrer'}, text + ' ↗');
+  const dayText = day => new Date(day + 'T12:00:00').toLocaleDateString([], {weekday:'short', day:'numeric', month:'short', year:'numeric'});
+  const from = id => news?.sources.find(s => s.id === id)?.name || id;
+  function drawFeeds() {
+    const f = state.feeds || {}, saved = f.incidents > 0 || news?.rows.length > 0;
+    const last = Math.max(0, ...(news?.sources || []).map(s => s.fetched)), missed = (f.failed || []).length;
+    part('w-in-tabs', intel, () => Object.entries(INTEL).map(([id, name]) => h('button', {type:'button', 'data-key':id, 'aria-pressed':String(id === intel), on:() => { location.hash = 'intel/' + id; }}, name)));
+    for (const id of Object.keys(INTEL)) el('w-in-' + id).hidden = id !== intel || (['map', 'news'].includes(id) && !f.on && !saved);
+    el('w-feed-start').hidden = !['map', 'news'].includes(intel) || f.on || saved;
+    const note = !f.on ? (saved ? 'Automatic updates are off. These are saved copies.' : '') : f.busy ? 'Getting the latest reports…'
+      : missed ? plural(missed, 'publisher') + ' could not be read. Saved copies stay, and MEGALODON tries again within an hour.' : last ? 'News checked ' + ago(last) + '. Next check within 6 hours.' : 'Waiting for the first reports.';
+    if (el('w-feed-note').textContent !== note) el('w-feed-note').textContent = note;
+    part('w-feed-acts', [f.on, saved, f.busy], () => !f.on ? (saved ? button('Turn on updates', 'feeds-on', undefined, true) : null)
+      : [h('button', {type:'button', class:'w-btn', disabled:f.busy, 'data-key':'feeds-check', on:() => act('feeds-check')}, 'Check now'), button('Turn off', 'feeds-off')]);
+  }
+  const headline = r => h('article', {class:'w-story', 'data-from':r.source}, h('div', {}, chip(from(r.source), r.source === 'kev' ? 'warn' : ''), r.about && h('small', {}, r.about)),
+    h('p', {}, r.title), h('div', {class:'w-story-links'}, outsideLink(r.source === 'kev' ? r.cves[0] + ' at CISA' : 'Read at ' + from(r.source), r.url), r.source !== 'kev' && r.cves.length > 0 && h('small', {}, r.cves.join(', '))));
+  function drawNews() {
+    const list = news?.rows || [], query = el('w-news-q').value.trim().toLowerCase();
+    const found = list.filter(r => (!publisher || r.source === publisher) && (r.day + ' ' + r.title + ' ' + r.about + ' ' + r.cves.join(' ') + ' ' + from(r.source)).toLowerCase().includes(query));
+    part('w-news-who', [publisher, news?.sources.map(s => s.id)], () => [['', 'All'], ...(news?.sources || []).map(s => [s.id, s.name])].map(([id, name]) => h('button', {type:'button', 'data-key':'who' + id, 'aria-pressed':String(id === publisher), on:() => { publisher = id; drawNews(); }}, name)));
+    el('w-news-count').textContent = list.length ? 'Showing ' + count(found.length) + ' of ' + plural(list.length, 'headline') : 'No headlines saved yet.';
+    part('w-news', [found.map(r => r.url), news?.sources.length], () => found.flatMap((r, i) => [i && found[i - 1].day === r.day ? null : h('h3', {class:'w-day'}, dayText(r.day)), headline(r)]));
+    part('w-news-from', news?.sources, () => (news?.sources || []).map(s => h('li', {}, h('b', {}, s.name), ' · ', s.fetched ? s.count + ' shown' + (s.total > s.count ? ' of ' + count(s.total) : '') + (s.edition ? ', edition ' + s.edition : '') + ', read ' + moment(new Date(s.fetched * 1000)) : 'Not read yet',
+      s.failed ? '. The last check failed.' : '', h('br'), s.notice + ' ', outsideLink('Terms', s.terms))));
+  }
+  el('w-news-q').addEventListener('input', () => drawNews());
+  el('w-feed-on').addEventListener('click', () => act('feeds-on'));
+  function drawSites() {
+    part('w-sites', news?.sites, () => tally(news?.sites || [], s => s.topic).map(([topic]) => [h('h3', {class:'w-day'}, topic),
+      h('div', {class:'w-sites'}, news.sites.filter(s => s.topic === topic).map(s => h('a', {class:'w-site', href:s.url, target:'_blank', rel:'noopener noreferrer'}, h('b', {}, s.name + ' ↗'), h('small', {}, new URL(s.url).hostname))))]).flat());
+  }
+  function drawWorld() {
+    const f = state.feeds || {}, list = (news?.rows || []).slice(0, 4);
+    part('w-world', [f.on, f.busy, list.map(r => r.url)], () => list.length ? list.map(r => h('button', {type:'button', class:'w-row w-find-row', 'data-key':r.url, on:() => { el('w-news-q').value = r.cves[0] && r.source === 'kev' ? r.cves[0] : r.title; publisher = ''; location.hash = 'intel/news'; }}, chip(from(r.source), r.source === 'kev' ? 'warn' : ''), h('span', {}, r.title), h('small', {}, r.day)))
+      : f.on ? h('p', {class:'w-empty'}, f.busy ? 'Getting the latest reports…' : 'No headlines saved yet.')
+        : h('div', {class:'w-actions'}, h('p', {}, 'Get the world incident map and security news from CISA, NCSC UK and CERT-EU.'), button('Turn on security feeds', 'feeds-on', undefined, true)));
+  }
   function drawIntel() {
+    drawFeeds();
+    if (intel === 'news') drawNews();
+    if (intel === 'sites') drawSites();
     const list = live() ? peers() : [];
     el('w-peers-count').textContent = plural(list.length, 'address', 'addresses');
     part('w-peers', [live(), list], () => list.length ? list.slice(0, 300).map(p => {
@@ -525,7 +587,7 @@
   let asked = 0;
   async function lookup(text) {
     const mine = ++asked;
-    el('w-look-q').value = text; if (room !== 'intel') location.hash = 'intel';
+    el('w-look-q').value = text; if (room !== 'intel' || intel !== 'lookup') location.hash = 'intel/lookup';
     const box = el('w-answer');
     box.hidden = false;
     let data;
@@ -580,7 +642,8 @@
     ['Check something suspicious', 'Findings puts the most important first and explains each one in plain words.', 'Open Findings', '#findings'],
     ['Make sure protection is working', 'Sensors shows when each part last reported. Background monitor should say Running.', 'Open Sensors', '#sensors'],
     ['Update the app and rules', 'One button does both. Close this window and open it from Start afterwards.', 'Open Setup', '#setup'],
-    ['Find out what an address or port is', 'INTEL answers from this PC, without asking a website.', 'Open INTEL', '#intel'],
+    ['Find out what an address or port is', 'INTEL answers from this PC, without asking a website.', 'Look it up', '#intel/lookup'],
+    ['See attacks around the world', 'INTEL has the incident map, security news and a list of security websites. Turn on security feeds once.', 'Open the map', '#intel/map'],
     ['Look closer at live traffic', 'Inspect packets, at the top right, runs Suricata on one adapter until you stop it.', 'Open Sensors', '#sensors'],
   ].map(([title, text, action, href]) => h('section', {class:'w-card'}, h('header', {}, h('h3', {}, title)), h('p', {}, text), h('div', {class:'w-actions'}, link(action, href)))));
 
@@ -627,8 +690,9 @@
   }
   function draw() {
     if (!state) return;
+    readNews();
     drawFrame();
-    ({hud:() => { drawHud(); feed(); }, findings:drawFindings, sensors:drawSensors, setup:drawSetup, evidence:drawEvidence, intel:drawIntel}[room] || (() => {}))();
+    ({hud:() => { drawHud(); drawWorld(); feed(); }, findings:drawFindings, sensors:drawSensors, setup:drawSetup, evidence:drawEvidence, intel:drawIntel}[room] || (() => {}))();
   }
   const stream = new EventSource('/stream');
   stream.onmessage = event => { lost = false; state = JSON.parse(event.data); draw(); };

@@ -14,15 +14,22 @@ from threading import Lock
 import time
 from urllib.parse import parse_qs, urlsplit
 
+from megalodon.dashboard_address_map import asset
 from megalodon.dashboard_assets import DASHBOARD_CSS
 from megalodon.dashboard_globe_land import LAND_MASK_BASE64
 from megalodon.dashboard_horizon import HORIZON_FACTORY, HORIZON_HTML, night_map
+from megalodon.dashboard_incident_atlas import ATLAS_HTML, ATLAS_JS, MAP_PAGE
 
+from .feeds import sites
 from .service import lookup
 
 WEB = Path(__file__).with_name("web")
 POLICY = ("default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; "
-          "base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+          "frame-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+# The world map is its own small document inside INTEL. Only this window may frame it.
+MAP_POLICY = ("default-src 'none'; style-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; "
+              "base-uri 'none'; frame-ancestors 'self'; form-action 'none'")
+MAP_FILES = "/assets/address-map/"
 # The shared globe talks about internet locations and TLS names. This window groups
 # by app and has neither, so its own words take over. An edit that no longer matches
 # leaves the shared wording in place; the tests report it.
@@ -65,12 +72,20 @@ def globe_script():
     return script
 
 
+def atlas():
+    """The shared atlas with its map moved up, so it shows without scrolling."""
+    start, end = ATLAS_HTML.index(' <iframe id="ki-atlas-frame"'), ATLAS_HTML.index(' <div class="ki-atlas-replay"')
+    rest = ATLAS_HTML[:start] + ATLAS_HTML[end:]
+    return rest.replace(' <div id="ki-atlas-mix"', ATLAS_HTML[start:end] + ' <div id="ki-atlas-mix"')
+
+
 def page():
-    return (WEB / "index.html").read_text(encoding="utf-8").replace("<!--HORIZON-->", HORIZON_HTML).encode()
+    return (WEB / "index.html").read_text(encoding="utf-8").replace(
+        "<!--HORIZON-->", HORIZON_HTML).replace("<!--ATLAS-->", atlas()).encode()
 
 
 def script():
-    return (f"const LAND_MASK='{LAND_MASK_BASE64}';\n" + globe_script() + "\n"
+    return (f"const LAND_MASK='{LAND_MASK_BASE64}';\n" + globe_script() + "\n" + ATLAS_JS + "\n"
             + (WEB / "app.js").read_text(encoding="utf-8")).encode()
 
 
@@ -88,13 +103,14 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
-    def reply(self, status, kind, body=b"", headers=()):
+    def reply(self, status, kind, body=b"", headers=(), policy=POLICY):
         self.send_response(status)
         for name, value in (("Content-Type", kind), ("Content-Length", str(len(body))),
-                            ("Cache-Control", "no-store"), ("Content-Security-Policy", POLICY),
+                            ("Cache-Control", "no-store"), ("Content-Security-Policy", policy),
                             ("Cross-Origin-Opener-Policy", "same-origin"),
                             ("Cross-Origin-Resource-Policy", "same-origin"), ("Referrer-Policy", "no-referrer"),
-                            ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"), *headers):
+                            ("X-Content-Type-Options", "nosniff"),
+                            ("X-Frame-Options", "DENY" if policy == POLICY else "SAMEORIGIN"), *headers):
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
@@ -146,6 +162,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(lookup(parse_qs(route.query).get("q", [""])[0][:64]))
             except ValueError as exc:
                 self.json(dict(error=str(exc)), 400)
+        elif route.path == "/feeds":
+            self.json(dict(self.server.desktop.feeds.news.snapshot(), sites=sites()))
+        elif route.path == "/api/incidents" and self.headers.get_all("X-Megalodon-Check") == ["1"]:
+            self.json(self.server.desktop.feeds.incidents.snapshot(include_token=True))
+        elif route.path == "/incident-map":
+            self.reply(200, "text/html; charset=utf-8", MAP_PAGE, policy=MAP_POLICY)
+        elif route.path.startswith(MAP_FILES):
+            try:
+                self.reply(200, *asset(route.path.removeprefix(MAP_FILES)), policy=MAP_POLICY)
+            except ValueError:
+                self.refuse(404)
         elif route.path == "/stream":
             self.stream()
         else:
@@ -174,16 +201,25 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             self.server.window_closed()
 
+    def pressed(self):
+        """A header only this page can send. The shared world map has its own."""
+        if self.path == "/api/incidents":
+            token = self.headers.get_all("X-Megalodon-Intelligence-Token", [])
+            return len(token) == 1 and hmac.compare_digest(token[0].encode(), self.server.desktop.feeds.incidents.token.encode())
+        return self.path in ("/act", "/quit") and self.headers.get_all("X-Megalodon-Action") == ["1"]
+
     def do_POST(self):
         size = self.headers.get("Content-Length", "")
-        if (not self.known() or self.path not in ("/act", "/quit")
-                or self.headers.get_all("X-Megalodon-Action") != ["1"]
+        if (not self.known() or not self.pressed()
                 or self.headers.get("Origin", self.server.origin) != self.server.origin
                 or not size.isascii() or not size.isdecimal() or int(size) > 1024):
             self.refuse(403)
             return
         try:
             data = json.loads(self.rfile.read(int(size)))
+            if self.path == "/api/incidents":
+                self.incidents(data)
+                return
             name, value = data["do"], data.get("with")
             if type(name) is not str or not (value is None or type(value) in (str, bool)) or len(str(value)) > 64:
                 raise ValueError
@@ -200,6 +236,15 @@ class Handler(BaseHTTPRequestHandler):
             self.json(dict(error="Windows is taking longer than expected. Check again in a moment."), 503)
         except (ValueError, TypeError) as exc:
             self.json(dict(error=str(exc) if isinstance(exc, ValueError) else "That request was not understood."), 409)
+
+
+    def incidents(self, body):
+        try:
+            if type(body) is not dict:
+                raise ValueError
+            self.json(self.server.desktop.feeds.incidents.action(body))
+        except (ValueError, OSError, TypeError):
+            self.json(dict(error="That change could not be saved."), 422)
 
 
 class Server(ThreadingHTTPServer):

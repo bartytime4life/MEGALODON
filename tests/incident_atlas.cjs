@@ -270,6 +270,17 @@ async function test() {
   atlas('every').value = '3600'; await atlas('every').events.change(); await flush();
   assert.deepEqual(JSON.parse(requests.at(-1).options.body), {action: 'configure', every: 3600});
 
+  // A source's first download is its whole history, not a wave of new reports.
+  const every = snapshot.rows;
+  snapshot = {...snapshot, rows: every.filter(r => r.source === 'eu')};
+  await atlas('update').events.click(); await flush();
+  const seen = atlas('arrived').textContent;
+  snapshot = {...snapshot, rows: [...snapshot.rows, row('rl', 'First Download', 'groupz', ['FR'], 'Retail', iso(40))]};
+  await atlas('update').events.click(); await flush();
+  assert.equal(atlas('arrived').textContent, seen);
+  snapshot = {...snapshot, rows: every};
+  await atlas('update').events.click(); await flush();
+
   // Paging.
   snapshot = {...snapshot, rows: Array.from({length: 23}, (_, i) => row('rl', 'Org ' + i, 'g', ['FR'], 'Retail', iso(i)))};
   await (async () => { atlas('update').disabled = false; })();

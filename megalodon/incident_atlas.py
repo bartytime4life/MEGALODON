@@ -170,8 +170,7 @@ PARSERS = {'rl': parse_ransomware, 'eu': parse_eurepoc}
 
 class IncidentAtlas:
     def __init__(self, home=None, *, clock=time.time, downloader=fetch):
-        self.root = (Path.home() if home is None else Path(home)) / '.local/share/megalodon/incidents'
-        _owned_directory(self.root, private=True)
+        self.root = self._folder(home)
         self.clock, self.downloader = clock, downloader
         self.lock = RLock()
         self.stop = Event()
@@ -184,7 +183,7 @@ class IncidentAtlas:
                                              count=0, skipped=0, error=None) for key in SOURCES})
         self.rows = {key: [] for key in SOURCES}
         if self.path.exists():
-            value = json.loads(_regular_owned_file(self.path, maximum=16384))
+            value = json.loads(self._read(self.path, 16384))
             if value.get('schema') != SCHEMA or type(value.get('enabled')) is not bool:
                 raise ValueError('Incident atlas state needs review')
             self.state['enabled'] = value['enabled']
@@ -198,7 +197,7 @@ class IncidentAtlas:
             cache = self.root / f'{key}.json.gz'
             if cache.exists():
                 try:
-                    rows = json.loads(gzip.decompress(_regular_owned_file(cache, maximum=8 * 1024**2)))
+                    rows = json.loads(gzip.decompress(self._read(cache, 8 * 1024**2)))
                     if not isinstance(rows, list):
                         raise ValueError('Invalid saved incident list')
                     self.rows[key] = [r for r in rows if self._valid(key, r)][:SOURCES[key]['rows']]
@@ -208,6 +207,21 @@ class IncidentAtlas:
                 # Without usable rows the saved validators would let a 304 or an
                 # unchanged payload skip rebuilding the cache.
                 self.state['sources'][key].update(etag=None, sha256=None, retrieved_at=None, count=0, skipped=0)
+
+    # File access. The Windows desktop keeps the same lists in its own app folder.
+    @staticmethod
+    def _folder(home):
+        root = (Path.home() if home is None else Path(home)) / '.local/share/megalodon/incidents'
+        _owned_directory(root, private=True)
+        return root
+
+    @staticmethod
+    def _read(path, maximum):
+        return _regular_owned_file(path, maximum=maximum)
+
+    @staticmethod
+    def _write(path, raw):
+        _atomic_write(path, raw, 0o600)
 
     @staticmethod
     def _valid(key, row):
@@ -221,7 +235,7 @@ class IncidentAtlas:
         return self.state['every'] if key == 'rl' else SOURCES[key]['every']
 
     def _save(self):
-        _atomic_write(self.path, (json.dumps(self.state, sort_keys=True) + '\n').encode(), 0o600)
+        self._write(self.path, (json.dumps(self.state, sort_keys=True) + '\n').encode())
 
     def snapshot(self, include_token=False):
         with self.lock:
@@ -300,8 +314,8 @@ class IncidentAtlas:
                             raise ValueError('No readable incidents')
                         rows.sort(key=lambda r: (r['date'], r['title']), reverse=True)
                         rows = rows[:definition['rows']]
-                        _atomic_write(self.root / f'{key}.json.gz',
-                                      gzip.compress(json.dumps(rows, separators=(',', ':')).encode(), mtime=0), 0o600)
+                        self._write(self.root / f'{key}.json.gz',
+                                    gzip.compress(json.dumps(rows, separators=(',', ':')).encode(), mtime=0))
                     with self.lock:
                         if changed:
                             self.rows[key] = rows

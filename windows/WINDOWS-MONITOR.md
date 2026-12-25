@@ -98,10 +98,10 @@ window closes. Background protection keeps running.
 | HUD | Connections by app or approximate place, adapter speed, counts, CPU, memory and firewall state |
 | Findings | Boot alert groups, inspection alerts, Defender blocks, firewall rules and session changes, each explained |
 | Sensors | When each source last reported, rule updates, packet inspection and the full protection log |
-| Setup | Protection and update state, companion apps, Windows tools, map locations and saved counts |
+| Setup | Protection and update state, companion apps, Windows tools, map locations, security feeds and saved counts |
 | Reports | A copy of the current session to print or save |
 | Evidence | Connections, Listeners, UDP and History tables with filter, sort, details and CSV |
-| INTEL | Offline port, protocol and address lookup, and the remote addresses in use |
+| INTEL | World incident map, security news, the list of security websites, offline port and address lookup, and the remote addresses in use |
 | Help | Common tasks and what differs from Linux |
 
 Press **Ctrl+F** to filter Evidence and **Esc** to clear the filter.
@@ -109,6 +109,24 @@ Press **Ctrl+F** to filter Evidence and **Esc** to clear the filter.
 The page is served on 127.0.0.1 at a random port. Every request needs a key made
 for that launch, the exact host name and, for buttons, the page's own origin.
 Buttons can only name an item in a fixed list. They cannot pass a path or command.
+
+**Security feeds** are off until you press **Turn on security feeds** in INTEL,
+the HUD or Setup. They bring the Linux incident map and news to Windows. While
+MEGALODON is open it then reads five fixed publishers:
+
+| Publisher | What it adds | How often |
+| --- | --- | --- |
+| ransomware.live | Ransomware claims on the map | Every 6 hours, or as chosen |
+| EuRepoC (zenodo.org) | Researched state-linked incidents on the map | Weekly |
+| CISA KEV (through GitHub) | Flaws already used in attacks | Every 6 hours |
+| NCSC UK | Headlines | Every 6 hours |
+| CERT-EU | Headlines | Every 6 hours |
+
+Each publisher sees an ordinary web request from your internet address. Nothing
+about this PC is sent. Saved copies are in `%LOCALAPPDATA%\MEGALODON\windows\feeds`
+and stay there after you turn updates off. A report on the map or in the news
+is not an alert about this PC. A failed publisher is named as failed, and its last
+saved copy stays.
 
 **Map locations** are off until you turn them on. That downloads the free DB-IP
 City Lite file from `download.db-ip.com` and asks `api64.ipify.org` for this

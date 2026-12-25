@@ -434,11 +434,13 @@ const incidentAtlas=(()=>{
  }
  function accept(value){
    snapshot=value;
+   // A source's first download is all history, so only later replies can bring new reports.
+   const before=new Set(Object.keys(sources).filter(key=>server[key].length));
    for(const key of Object.keys(sources))server[key]=[];
    for(const row of value.rows)if(valid(row))server[row.source].push(row);
    // Rows that were not in the previous reply arrived while this tab was open.
-   const now=new Set(Object.values(server).flat().map(rowKey));
-   if(known)for(const key of now)if(!known.has(key))arrived.add(key);
+   const list=Object.values(server).flat(),now=new Set(list.map(rowKey));
+   if(known)for(const row of list)if(before.has(row.source)&&!known.has(rowKey(row)))arrived.add(rowKey(row));
    known=now;
    merge();
  }
@@ -927,7 +929,7 @@ const incidentAtlas=(()=>{
    new IntersectionObserver(entries=>{visible=entries.some(e=>e.isIntersecting);if(visible)frameOn();}).observe(frame.parentElement||frame);
  }else visible=true;
  refresh();load();
- return {count:()=>rows.length};
+ return {count:()=>rows.length,load};
 })();
 '''.replace('__POINTS__', json.dumps(POINTS, separators=(',', ':'), sort_keys=True)) \
    .replace('__PAGE__', str(PAGE_SIZE)).replace('__RL_BYTES__', str(MAX_FILE_BYTES)) \

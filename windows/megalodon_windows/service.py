@@ -15,6 +15,7 @@ from megalodon.rule_catalog import PLAIN_WORDS
 from . import __version__
 from .apps import WINDOWS_TOOLS, Apps
 from .engine import INTERVAL, Demo, Live, Totals, peer_ip, scope, shown
+from .feeds import Feeds
 from .inspection import Inspector
 from .maps import MapLocations
 from .protection import REFRESH_SCRIPT, Protection, alert_title, listener_context, recurrence
@@ -51,7 +52,7 @@ class Desktop:
     """Owns the same engine as the classic window. Other threads only read published text."""
 
     def __init__(self, folder, *, live=False, factory=Live, sensor=Inspector, defender=Protection,
-                 apps=None, maps=None, updates=None, startup=None):
+                 apps=None, maps=None, updates=None, startup=None, feeds=None):
         require_effects_allowed()
         self.folder, self.factory = folder, factory
         self.new_sensor, self.new_defender = sensor, defender
@@ -59,6 +60,7 @@ class Desktop:
         self.updates = updates or DesktopUpdates()
         self.apps = apps or Apps()
         self.maps = maps or MapLocations(folder / "map")
+        self.feeds = feeds or Feeds(folder / "feeds")
         self.startup = startup or Startup(folder, self.apps, self.updates)
         self.resources, self.usage = Resources(), dict(cpu=None, memory_used=None, memory_total=None)
         self.model = self.db = None
@@ -78,6 +80,7 @@ class Desktop:
     # --- worker -------------------------------------------------------------
     def start(self):
         self.maps.resume()
+        self.feeds.start()
         self.thread.start()
 
     def run(self):
@@ -97,6 +100,7 @@ class Desktop:
                     future.set_exception(ValueError(f"That did not work ({type(exc).__name__})."))
                 self.publish()
             self.apps.poll()
+            self.poll_feeds()
             self.follow_update()
             if self.startup.poll():
                 self.publish()
@@ -105,6 +109,12 @@ class Desktop:
                 self.tick()
                 self.publish()
         self.release()
+
+    def poll_feeds(self):
+        try:
+            self.feeds.poll()
+        except (ValueError, OSError):
+            pass    # A full disk must not stop the readings.
 
     def call(self, name, value=None, timeout=30):
         future = Future()
@@ -120,6 +130,7 @@ class Desktop:
         self.sensor.stop()
         self.defender.close()
         self.maps.close()
+        self.feeds.close()
         self.close_db()
 
     def tick(self):
@@ -163,6 +174,7 @@ class Desktop:
                   "adapter": self.choose, "inspect": self.inspect, "stop-inspect": self.stop_inspect,
                   "save": self.save, "update": self.update, "map-on": self.map_on, "map-off": self.map_off,
                   "reopen": self.reopen, "startup": self.startup.toggle, "icon": self.startup.icon,
+                  "feeds-on": self.feeds.on, "feeds-off": self.feeds.off, "feeds-check": self.feeds.check,
                   "start-protection": self.start_protection, "open": self.apps.open, "install": self.apps.install, "site": self.apps.site}.get(name)
         if action is None:
             raise ValueError("Unknown action.")
@@ -308,6 +320,7 @@ class Desktop:
             startup=self.startup.snapshot(),
             setup=REFRESH_SCRIPT.is_file(), firewall=self.firewall, usage=self.usage,
             apps=self.apps.rows, apps_checked=self.apps.checked, map=self.maps.snapshot(),
+            feeds=self.feeds.summary(),
             tools=[dict(id=key, name=name, what=what) for key, (name, what, _) in WINDOWS_TOOLS.items()])
         if not self.live:
             data["demo"] = dict(events=self.model.events, findings=self.model.findings, words=PLAIN_WORDS,
