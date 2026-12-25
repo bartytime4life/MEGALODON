@@ -204,8 +204,8 @@ if ($window.Build -ne (Installed).Package) { throw 'The desktop icon opened an o
 Close-App $window.Session
 Step 'The desktop icon opened the newest copy'
 
-function Press-File([string]$Folder, [string]$Name, [string[]]$Answers) {
-    $Answers | Set-Content -LiteralPath "$work\answers.txt" -Encoding ASCII
+function Press-File([string]$Folder, [string]$Name, [string[]]$Answers = @()) {
+    [IO.File]::WriteAllLines("$work\answers.txt",$Answers)
     $run = Start-Process (Join-Path $env:WINDIR 'System32\cmd.exe') -ArgumentList '/d','/c',('""{0}""' -f (Join-Path $Folder $Name)) `
         -PassThru -NoNewWindow -RedirectStandardInput "$work\answers.txt" -RedirectStandardOutput "$work\file.txt"
     $null = $run.Handle
