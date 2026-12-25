@@ -474,7 +474,7 @@
         h('p', {}, g.model ? g.model + ' explains findings and may reorder the steps. In Live it answers by itself when something new needs a look.' : 'A model in Ollama can explain how findings fit together. It runs on this PC. The advice works without it.'),
         h('p', {class:'w-hint'}, 'It is told the kind of finding, how serious, how many and how long ago. It is never told app names, addresses or files.'),
         names.length ? h('div', {class:'w-actions'}, pick, h('button', {type:'button', class:'w-btn' + (g.model ? '' : ' w-main'), 'data-key':'guardian-model', on:() => act('guardian-model', pick.value)}, g.model ? 'Switch' : 'Use this model'))
-          : h('p', {class:'w-warn'}, !g.looked ? 'Looking for Ollama…' : g.problem || 'Ollama is running but has no model yet. In a terminal, run: ollama pull qwen3.5:9b'),
+          : h('p', {class:'w-warn'}, !g.looked ? 'Looking for Ollama…' : g.problem || 'Ollama is running but has no model yet. In a terminal, run: ollama pull qwen3.5:4b'),
         g.model && h('div', {class:'w-actions'}, h('button', {type:'button', class:'w-btn', disabled:Boolean(g.doing) || gone, 'data-key':'guardian-test', on:() => act('guardian-test')}, g.doing === 'test' ? 'Testing ' + (g.progress || '…') : 'Test it with made-up attacks'), button('Turn off', 'guardian-off')),
         g.test && [h('p', {}, h('b', {}, g.test.fits + ' of ' + g.test.total + ' answers fit'), ' · ' + time(g.test.at)),
           h('ul', {class:'w-g-seen'}, g.test.cases.map(c => h('li', {}, chip(c.fits ? 'Fits' : c.level ? 'Does not fit' : 'No answer', c.fits ? 'good' : 'warn'), h('span', {}, c.name, c.problem && h('small', {}, ' ' + c.problem)), h('small', {}, c.seconds + ' s')))),
