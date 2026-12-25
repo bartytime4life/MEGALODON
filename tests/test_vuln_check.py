@@ -218,7 +218,7 @@ def test_a_debian_abi_revision_after_a_release_name_is_part_of_the_version(tmp_p
 def test_the_cli(host, capsys, monkeypatch):
     from megalodon.cli import main
     real = vc.check
-    monkeypatch.setattr(vc, "check", lambda: real(str(host), run=runner(APT), release="6.1.0-10-amd64"))
+    monkeypatch.setattr(vc, "check", lambda **kw: real(str(host), run=runner(APT), release="6.1.0-10-amd64", **kw))
     with pytest.raises(SystemExit) as exit_:
         main(["vulns", "check"])
     assert exit_.value.code == 1

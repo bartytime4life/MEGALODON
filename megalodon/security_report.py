@@ -33,6 +33,7 @@ from . import results
 SCHEMA = 'megalodon-security-report-v1'
 DEFAULT_OUTPUT = '~/.local/state/megalodon/report.html'
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO')
+FIXES_NAMED = 12          # waiting fixes named in the line that sums them up
 SHOWN_PER_CHECK = 25
 # Every kept finding, read only. Not the check's own command: that looks again and replaces what was kept, which
 # for a watch is what it saw of things since gone.
@@ -579,6 +580,9 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
     result = record.get('result') if isinstance(record.get('result'), dict) else {}
     gaps = result.get('gaps') if isinstance(result.get('gaps'), list) else []
     view['gaps'] = [readable(g) for g in gaps[:10]]
+    if check == 'vulns' and record.get('ran') and record.get('exit_code') in (0, 1):
+        _fixes(view, result.get('fixes'), shown)
+        gaps = view['gaps']
     time_gap = None
     if age is None:
         time_gap = 'the saved result has no readable timestamp; freshness is unknown'
@@ -731,6 +735,41 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
     view['more'] = listed - len(view['findings'])
     view['not_kept'] = max(0, view.get('finding_count', 0) - kept)
     return view
+
+
+def _fixes(view, value, shown):
+    """What became of each fix the updates check followed (fix_proof), with what was seen before and after. One that
+    may still be there and cannot be told is something the check could not see, so it is never all clear."""
+    from . import fix_proof
+    items = fix_proof.lines(value)
+    if items is None:
+        return
+    rows = [dict(outcome=i['outcome'], word=fix_proof.WORDS[i['outcome']], name=clean(i['name'], 100),
+                 cves=clean(i['cves'], 200) or None, reason=clean(i['reason'], 600), before=clean(i['before'], 300),
+                 after=clean(i['after'], 300)) for i in items if not i['waiting']]
+    counts = {outcome: sum(1 for i in items if i['outcome'] == outcome) for outcome in fix_proof.OUTCOMES}
+    # Those nobody has installed yet have changed nothing to show, and the findings say what to do: one line.
+    waiting = [i['name'] for i in items if i['waiting']]
+    names = clean(', '.join(waiting[:FIXES_NAMED]) + (f' and {len(waiting) - FIXES_NAMED} more'
+                                                      if len(waiting) > FIXES_NAMED else ''), 600)
+    listed = rows[:shown] if shown else rows
+    view['fixes'] = dict(counts=counts, items=listed, more=len(rows) - len(listed),
+                         waiting=f'Not installed yet: {names}.' if waiting else None, days=fix_proof.KEEP_DAYS)
+    open_ = [i['name'] for i in items if i['outcome'] == 'cannot_tell' and not i['closed']]
+    if open_:
+        view['gaps'].append(clean(f"whether {len(open_)} fix{'es' * (len(open_) != 1)} took effect: {', '.join(open_[:6])}"
+                                  + (' and more' if len(open_) > 6 else ''), 300))
+    if type(value.get('untracked')) is int and value['untracked'] > 0:
+        view['gaps'].append(f"what became of {value['untracked']} more waiting fixes: too many to follow")
+    if isinstance(value.get('problem'), str):
+        view['gaps'].append(clean(value['problem'], 300))
+
+
+def _fix_line(fixes):
+    """The outcomes counted, in words; None when no fix was followed."""
+    from . import fix_proof
+    said = [f'{n} {fix_proof.WORDS[outcome]}' for outcome, n in fixes['counts'].items() if n]
+    return f"Fixes followed: {', '.join(said)} (ended ones are listed for {fixes['days']} days)" if said else None
 
 
 def _ago(seconds):
@@ -1385,6 +1424,17 @@ def text(report):
         out += ['', group.upper()]
         for check in (c for c in report['checks'] if c['group'] == group):
             out.append(f'  [{marks.get(check["status"], "??")}] {check["title"]}: {check["status_text"]}')
+            if check.get('fixes') and _fix_line(check['fixes']):
+                out.append(f'       {_fix_line(check["fixes"])}')
+                for fix in check['fixes']['items']:
+                    out.append(f'       {fix["word"].upper():<13} {fix["name"]}'
+                               + (f' ({fix["cves"]})' if fix['cves'] else '') + f': {fix["reason"]}')
+                    out.append(f'                     Before: {fix["before"]}. Now: {fix["after"]}.')
+                if check['fixes']['waiting']:
+                    out.append(f'       {check["fixes"]["waiting"]}')
+                if check['fixes']['more']:
+                    out.append(f'       …and {check["fixes"]["more"]} more: '
+                               f'{report.get("all_findings", ALL_FINDINGS)}')
             for finding in check['findings']:
                 where = f' — {finding["where"]}' if finding['where'] else ''
                 out.append(f'       {finding["severity"]:<8} {finding["rule_id"]}{where}{_times(finding)}'
@@ -1460,6 +1510,20 @@ def _choice_html(choice):
             f'<code>{_e(choice["command"])}</code>{note}</div>')
 
 
+def _fixes_html(fixes, report):
+    if not _fix_line(fixes):
+        return ''
+    level = dict(still_present='s-findings', cannot_tell='s-never_run', fixed='s-clean')
+    rows = ''.join(f'<div class="finding"><span class="status {level[f["outcome"]]}">{_e(f["word"].capitalize())}</span> '
+                   f'<strong>{_e(f["name"])}</strong>' + (f' <span class="soft">({_e(f["cves"])})</span>' if f['cves'] else '')
+                   + f'<p>{_e(f["reason"])}</p><p class="soft">Before: {_e(f["before"])}. Now: {_e(f["after"])}.</p></div>'
+                   for f in fixes['items'])
+    waiting = f'<p>{_e(fixes["waiting"])}</p>' if fixes['waiting'] else ''
+    more = (f'<p class="soft">…and {fixes["more"]} more: <code>{_e(report.get("all_findings", ALL_FINDINGS))}</code></p>'
+            if fixes['more'] else '')
+    return f'<p><strong>{_e(_fix_line(fixes))}</strong></p>{rows}{more}{waiting}'
+
+
 def page(report):
     scope_html = ('<section class="card body" aria-label="Account evidence"><strong>Account evidence</strong>'
                   + ''.join(f'<p>{_e(line)}</p>' for line in _scope_lines(report)) + '</section>')
@@ -1490,6 +1554,7 @@ def page(report):
                 findings.append(f'<p class="soft">…and {check["more"]} more: <code>{_e(report.get("all_findings", ALL_FINDINGS))}</code></p>')
             if check.get('not_kept'):
                 findings.append(f'<p class="soft">…and {check["not_kept"]} more that were counted but not kept</p>')
+            fixes = _fixes_html(check['fixes'], report) if check.get('fixes') else ''
             extra = (f'<p class="soft">Could not see: {_e("; ".join(check["gaps"]))}</p>' if check['gaps'] else '')
             run = f'<p class="soft">Last run {_e(check["last_run"])} UTC{_e(_clock_note(check))}</p>' if check.get('last_run') else ''
             nxt = f'<p>Run it: <code>{_e(check["next"])}</code></p>' if check.get('next') else ''
@@ -1497,7 +1562,7 @@ def page(report):
             cards.append(f'<div class="card"><details{open_}><summary><span class="status s-{check["status"]}">'
                          f'{_e(STATUS_WORDS[check["status"]])}</span><span><strong>{_e(check["title"])}'
                          f'</strong> — {_e(check["status_text"])}</span></summary><div class="body">'
-                         f'<p class="soft">{_e(check["why"])}</p>{run}{nxt}{extra}{"".join(findings)}</div>'
+                         f'<p class="soft">{_e(check["why"])}</p>{run}{nxt}{extra}{fixes}{"".join(findings)}</div>'
                          f'</details></div>')
         if cards:
             groups.append(f'<h2>{_e(group)}</h2>' + ''.join(cards))

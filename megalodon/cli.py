@@ -3744,16 +3744,29 @@ def _vuln_notices(args: argparse.Namespace) -> int:
 def _vulns(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
-    from . import vuln_check
+    from . import fix_proof, vuln_check
 
     if args.vulns_command == "notices":
         return _vuln_notices(args)
 
+    problem = None
     try:
-        result = vuln_check.check()
+        followed = fix_proof.load()
+    except (OSError, ValueError) as exc:
+        # What cannot be trusted is not built on: the fixes waiting now are followed from here.
+        followed, problem = [], f"earlier fixes are not known: {exc}"
+    try:
+        result = vuln_check.check(followed=followed)
     except OSError as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
+    fixes, untracked = result.pop("fixes")
+    try:
+        fix_proof.save(fixes)
+    except OSError as exc:
+        problem = f"what became of these fixes could not be kept for the next check: {exc}"
+        print(f"megalodon: {problem}", file=sys.stderr)
+    result["fixes"] = fix_proof.view(fixes, untracked, problem)
     print(json.dumps(result, indent=2, sort_keys=True))
     _keep(args, result)
     findings = result["findings"]

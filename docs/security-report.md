@@ -185,6 +185,13 @@ already matched by identity cannot account for another one. This is the
 [minimum-count rule from #1633](https://github.com/bartytime4life/MEGALODON/pull/1633).
 Disappearance alone cannot identify what changed or prove a repair.
 
+For software updates, the report goes further: under "Updates
+waiting" each fix ends as fixed, still present or cannot tell, with the
+versions seen before and after. See
+[proof of fix](known-vulnerable-software.md#proof-of-fix). While a fix cannot be
+told, the report counts it among what the check could not see, so it is never
+"all clear".
+
 A check that names no gaps at all is treated as having
 read everything, so this rule is only as good as each check's own gap
 reporting. A check that found nothing but named a gap says "Nothing found in

@@ -363,9 +363,12 @@ def _shown(cves):
     return shown
 
 
-def check(root='/', *, run=_run, release=None, home=None):
-    from . import ubuntu_notices
+def check(root='/', *, run=_run, release=None, home=None, followed=None):
+    """The report. With `followed`, the fixes kept by fix_proof.load(), it also judges what became of each: `fixes`
+    holds them all, to be kept with fix_proof.save(), and how many there was no room to follow."""
+    from . import fix_proof, ubuntu_notices
     updates, manager, age, gaps = pending(root, run)
+    lists_read = not gaps
     security = {name: u for name, u in updates.items() if u['security']}
     findings = []
     if age is not None and age >= STALE_DAYS:
@@ -438,10 +441,15 @@ def check(root='/', *, run=_run, release=None, home=None):
     if len(services) > MAX_SERVICES:
         gaps.append(f'only the first {MAX_SERVICES} of {len(services)} listening processes are listed')
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['subject']))
+    fixes = {}
+    if followed is not None:
+        facts = fix_proof.Facts(root, manager, owner, procs, exposed, (running, newest, asked, asking), _now(),
+                                lists_read)
+        fixes['fixes'] = fix_proof.follow(followed, facts, security, cves)
     return dict(schema=SCHEMA, action='check', checked_at=_now().strftime('%Y-%m-%dT%H:%M:%SZ'), manager=manager,
                 lists_age_days=round(age, 1) if age is not None else None, updates=len(updates),
                 security_updates=len(security), kernel=dict(running=running, newest_installed=newest,
                                                             reboot_requested=asked),
                 cves=_shown(cves), services=services[:MAX_SERVICES], findings=findings, gaps=gaps,
                 note='Install the updates (apt upgrade or dnf upgrade --security), restart the services named, and '
-                     'reboot for a new kernel. Nothing was changed.')
+                     'reboot for a new kernel. Nothing was changed.', **fixes)
