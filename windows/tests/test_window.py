@@ -2,13 +2,16 @@
 from http.client import HTTPConnection
 import json
 from pathlib import Path
+import ssl
 import struct
+from subprocess import TimeoutExpired
 import sys
 import tempfile
 from threading import Thread
 import time
 import unittest
 from unittest import mock
+from urllib.error import URLError
 
 if "--installed" in sys.argv:
     sys.argv.remove("--installed")
@@ -618,6 +621,32 @@ class FeedTests(unittest.TestCase):
             if worker:
                 worker.join(10)
         return made.summary(), made.news.snapshot(), made.incidents.snapshot()
+
+    def test_a_root_windows_has_not_added_yet_is_asked_for_once(self):
+        def refused(code):
+            reason = ssl.SSLCertVerificationError(1, "certificate verify failed")
+            reason.verify_code = code
+            return URLError(reason)
+        url = "https://cert.europa.eu/publications/security-advisories-rss"
+        cases = (("win32", [refused(19), (b"ok", None)], 1, 2, None),     # Windows added the root.
+                 ("win32", [refused(20), refused(20)], 1, 2, URLError),   # Windows did not trust it either.
+                 ("win32", [refused(10)], 0, 1, URLError),                # Expired. Never tried again.
+                 ("win32", [refused(62)], 0, 1, URLError),                # Another site's certificate.
+                 ("win32", [URLError("offline")], 0, 1, URLError),
+                 ("linux", [refused(19)], 0, 1, URLError))
+        for platform, replies, met, tries, wrong in cases:
+            with self.subTest(platform=platform, replies=replies), mock.patch.object(feeds.sys, "platform", platform), \
+                    mock.patch.object(feeds, "_fetch", side_effect=replies) as fetch, \
+                    mock.patch.object(feeds.subprocess, "run", side_effect=TimeoutExpired("x", 30)) as run:
+                if wrong:
+                    self.assertRaises(wrong, feeds.download, url, 99)
+                else:
+                    self.assertEqual(feeds.download(url, 99), (b"ok", None))
+                self.assertEqual((run.call_count, fetch.call_count), (met, tries))
+                if met:    # The address travels beside the fixed command, never inside it.
+                    self.assertEqual(run.call_args.kwargs["env"]["MEGALODON_PUBLISHER"], url)
+                    self.assertNotIn(url, "".join(run.call_args.args[0]))
+        self.assertNotIn("ServerCertificateValidationCallback", feeds.MEET_PUBLISHER)
 
     def test_nothing_is_asked_until_it_is_turned_on(self):
         self.feeds.poll()

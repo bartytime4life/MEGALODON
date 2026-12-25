@@ -7,8 +7,12 @@ import json
 import os
 from pathlib import Path
 import secrets
+import ssl
+import subprocess
+import sys
 from threading import Event, Lock, Thread
 import time
+import urllib.error
 
 from megalodon import news
 from megalodon.dashboard_intelligence import INTEL_SOURCES
@@ -16,16 +20,52 @@ from megalodon.execution_boundary import require_effects_allowed
 from megalodon.incident_atlas import IncidentAtlas
 from megalodon.knowledge_sources import _fetch, license_identity
 
+from .protection import POWERSHELL
+from .startup import QUIET
+
 EVERY = 6 * 3600
 RETRY = 3600
 ORDER = ("kev", *news.FEEDS)
 NAMES = dict(kev="CISA KEV", **{key: feed["publisher"] for key, feed in news.FEEDS.items()})
 SAVED = "megalodon-windows-news-v1"
+# OpenSSL: a self-signed certificate in the chain, and an issuer that was not found.
+UNKNOWN_ROOT = (19, 20)
+# Windows adds a trusted root the first time its own connection needs one. Python only reads
+# the roots that are already there. This asks for the page's headers and keeps nothing.
+MEET_PUBLISHER = """
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$ask = [Net.HttpWebRequest]::Create($env:MEGALODON_PUBLISHER)
+$ask.Method = 'HEAD'
+$ask.Proxy = $null
+$ask.AllowAutoRedirect = $false
+$ask.UserAgent = 'MEGALODON-public-reference/1'
+$ask.Timeout = 15000
+$ask.GetResponse().Close()
+"""
+
+
+def meet(url):
+    """Let Windows check a publisher's certificate, so it can add a root that it trusts."""
+    subprocess.run([str(POWERSHELL), "-NoProfile", "-NonInteractive", "-Command", MEET_PUBLISHER],
+                   env=dict(os.environ, MEGALODON_PUBLISHER=url), timeout=30, check=False, **QUIET)
 
 
 def download(url, limit, etag=None, *, stop=None):
     """The reviewed download, in this process: its Linux worker sets limits Windows lacks."""
     require_effects_allowed()
+    try:
+        return _fetch(url, limit, etag, stop=stop)
+    except urllib.error.URLError as error:
+        reason = error.reason
+        if (sys.platform != "win32" or not isinstance(reason, ssl.SSLCertVerificationError)
+                or reason.verify_code not in UNKNOWN_ROOT or (stop and stop.is_set())):
+            raise
+    # Once more, with the same full check. A certificate Windows refuses is refused here too.
+    try:
+        meet(url)
+    except (OSError, subprocess.SubprocessError):
+        pass
     return _fetch(url, limit, etag, stop=stop)
 
 
