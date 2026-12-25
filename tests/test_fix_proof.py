@@ -311,6 +311,7 @@ def test_the_history_is_private_and_refused_when_it_cannot_be_trusted(host, tmp_
 def _built(host, folder, monkeypatch):
     monkeypatch.setattr(security_report, "_live_states", lambda system, runner=None: {})
     report = host.check()
+    report["gaps"] = []             # an ordinary account's own gap: what is tested is what the fixes alone say
     report["fixes"] = fix_proof.view(*report["fixes"])
     results.keep("vulns", report, 1 if report["findings"] else 0, folder=folder,
                  now=host.now.strftime("%Y-%m-%dT%H:%M:%SZ"))
