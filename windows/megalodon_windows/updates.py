@@ -4,10 +4,12 @@ from pathlib import Path
 import re
 import subprocess
 
+from .apps import location
 from .protection import POWERSHELL, RuleUpdate, require_effects_allowed
 
 
 PACKAGE = Path(__file__).parent
+SOURCE = "https://github.com/bartytime4life/MEGALODON.git"
 
 
 def revision(path=PACKAGE / "desktop-revision.txt"):
@@ -27,6 +29,26 @@ class DesktopUpdates:
         self.app_ok = False
         self.result = ""
         self.running = revision()
+        self.offer = ""
+
+    def look(self):
+        """Ask GitHub which commit main is at. This downloads and changes nothing."""
+        require_effects_allowed()
+        git = location("git")
+        if not self.running or git is None:
+            return
+        env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="https")
+        try:
+            done = subprocess.run([str(git), "ls-remote", "--exit-code", SOURCE, "refs/heads/main"], env=env,
+                                  cwd=PACKAGE, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  timeout=30, check=False, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.SubprocessError):
+            return
+        found = re.fullmatch(rb"([0-9a-f]{40})\s+refs/heads/main\s*", done.stdout)
+        if done.returncode == 0 and found:
+            newest = found[1].decode()
+            self.offer = "" if newest == self.running else newest
 
     @property
     def process(self):
@@ -78,6 +100,8 @@ class DesktopUpdates:
             return
         self.app = None
         self.app_ok = code in (0, 10)
+        if self.app_ok:
+            self.offer = ""
         self.result = {
             0: "App updated. Reopen from Start",
             10: f"App {self.running[:8]} already current",

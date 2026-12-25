@@ -72,10 +72,11 @@ jobs:
           & .\windows\tests\Test-BootPolicy.ps1
           & .\windows\tests\Test-RuleRefresh.ps1
           & .\windows\tests\Test-DesktopUpdate.ps1
-          'Hosted checks only. No driver, capture, firewall or scheduled task changes were applied.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          & .\windows\tests\Test-StartProtection.ps1 -Python (Get-Command python.exe).Source
+          'Hosted checks only. No driver, capture or firewall changes. One harmless stand-in task was added and removed.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
   windows-desktop-update:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Check out exact PR head with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

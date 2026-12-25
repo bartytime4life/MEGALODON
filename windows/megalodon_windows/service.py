@@ -19,6 +19,7 @@ from .inspection import Inspector
 from .maps import MapLocations
 from .protection import REFRESH_SCRIPT, Protection, alert_title, listener_context, recurrence
 from .resources import Resources, firewall_profiles
+from .startup import Startup
 from .updates import DesktopUpdates
 
 MAX_ROWS = 4000
@@ -50,7 +51,7 @@ class Desktop:
     """Owns the same engine as the classic window. Other threads only read published text."""
 
     def __init__(self, folder, *, live=False, factory=Live, sensor=Inspector, defender=Protection,
-                 apps=None, maps=None, updates=None):
+                 apps=None, maps=None, updates=None, startup=None):
         require_effects_allowed()
         self.folder, self.factory = folder, factory
         self.new_sensor, self.new_defender = sensor, defender
@@ -58,6 +59,7 @@ class Desktop:
         self.updates = updates or DesktopUpdates()
         self.apps = apps or Apps()
         self.maps = maps or MapLocations(folder / "map")
+        self.startup = startup or Startup(folder, self.apps, self.updates)
         self.resources, self.usage = Resources(), dict(cpu=None, memory_used=None, memory_total=None)
         self.model = self.db = None
         self.live = self.paused = False
@@ -96,6 +98,8 @@ class Desktop:
                 self.publish()
             self.apps.poll()
             self.follow_update()
+            if self.startup.poll():
+                self.publish()
             if time.monotonic() >= due:
                 due = time.monotonic() + INTERVAL
                 self.tick()
@@ -124,6 +128,7 @@ class Desktop:
             self.firewall, self.firewall_next = firewall_profiles(), now + 30
         if not self.live or self.paused:
             return
+        self.startup.begin()
         try:
             self.usage = self.resources.sample()
             self.model.sample()
@@ -157,7 +162,8 @@ class Desktop:
         action = {"live": self.go_live, "demo": self.go_demo, "pause": self.pause, "resume": self.resume,
                   "adapter": self.choose, "inspect": self.inspect, "stop-inspect": self.stop_inspect,
                   "save": self.save, "update": self.update, "map-on": self.map_on, "map-off": self.map_off,
-                  "reopen": self.reopen, "open": self.apps.open, "install": self.apps.install, "site": self.apps.site}.get(name)
+                  "reopen": self.reopen, "startup": self.startup.toggle, "icon": self.startup.icon,
+                  "start-protection": self.start_protection, "open": self.apps.open, "install": self.apps.install, "site": self.apps.site}.get(name)
         if action is None:
             raise ValueError("Unknown action.")
         return (action() if value is None else action(value)) or ""
@@ -270,6 +276,11 @@ class Desktop:
         os.startfile(START_LINK)
         return "Opening the new version."
 
+    def start_protection(self):
+        if not REFRESH_SCRIPT.is_file():
+            raise ValueError("Protection is not installed. Run the setup file and choose 1.")
+        return self.startup.start_monitor()
+
     def map_on(self):
         self.maps.enable()
 
@@ -293,7 +304,8 @@ class Desktop:
             mode="live" if self.live else "demo",
             paused=self.paused, error=self.error, started=self.started, interval=INTERVAL,
             update=dict(running=update.process is not None, message=update.message, ok=update.succeeded,
-                        reopen=self.updated()),
+                        reopen=self.updated(), offer=update.offer[:8]),
+            startup=self.startup.snapshot(),
             setup=REFRESH_SCRIPT.is_file(), firewall=self.firewall, usage=self.usage,
             apps=self.apps.rows, apps_checked=self.apps.checked, map=self.maps.snapshot(),
             tools=[dict(id=key, name=name, what=what) for key, (name, what, _) in WINDOWS_TOOLS.items()])

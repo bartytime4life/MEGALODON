@@ -107,7 +107,7 @@ If the folder is elsewhere, use `cd /d "D:\Reviewed source\MEGALODON"` with your
 
 ## Desktop-only setup
 
-The simplest route is to double-click **Setup-MEGALODON-Windows.cmd** in the source folder and press **2**. It runs the command below.
+The simplest route is to double-click **Start-MEGALODON-Windows.cmd** in the source folder, type **2** and press Enter. Answer **N** to install this folder, or **Y** to install current `main` from GitHub. Later, the same file or the [desktop icon](../windows/WINDOWS-MONITOR.md#starting-megalodon-and-its-support-apps) opens the app.
 
 For a first desktop evaluation, review the installer and open ordinary Windows PowerShell in the same source folder. The command downloads dependencies and creates a per-user installation.
 
@@ -115,7 +115,7 @@ For a first desktop evaluation, review the installer and open ordinary Windows P
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\Install-MEGALODON.ps1
 ```
 
-Start **MEGALODON** from Start. Confirm Demo opens, close it and reopen it. Record any differing behavior before adding optional components. On an existing protected machine, desktop-only setup can change the main shortcut to Demo while leaving the inspection shortcut on an older environment. Record both targets before changing anything.
+Start **MEGALODON** from Start. Confirm Demo opens, close it and reopen it. Record any differing behavior before adding optional components. On an existing protected machine, desktop-only setup keeps Live and moves both shortcuts to the new copy. Setup files from before this change could switch the main shortcut to Demo. Record both targets before changing anything.
 
 ## Read three independent results
 

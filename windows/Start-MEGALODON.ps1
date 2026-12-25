@@ -1,0 +1,119 @@
+# Opens MEGALODON, or sets it up first. The two .cmd files in the main folder run this.
+[CmdletBinding()]
+param([switch]$Setup, [switch]$Library)
+$ErrorActionPreference = 'Stop'
+$origin = 'https://github.com/bartytime4life/MEGALODON.git'
+$git = Join-Path $env:ProgramFiles 'Git\cmd\git.exe'
+$menuLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'MEGALODON.lnk'
+
+function Get-InstalledDesktop([string]$Link, [string]$Root) {
+    if (!(Test-Path -LiteralPath $Link -PathType Leaf)) { return }
+    $target = (New-Object -ComObject WScript.Shell).CreateShortcut($Link).TargetPath
+    if ($target -notmatch ('^' + [regex]::Escape($Root) + '\\windows-core\.[0-9a-f]{32}\\\.venv\\Scripts\\pythonw\.exe$') -or
+        !(Test-Path -LiteralPath $target -PathType Leaf)) { return }
+    $receipt = Join-Path (Split-Path (Split-Path $target)) 'Lib\site-packages\megalodon_windows\desktop-revision.txt'
+    $revision = ''
+    if (Test-Path -LiteralPath $receipt -PathType Leaf) {
+        $value = (Get-Content -LiteralPath $receipt -Raw).Trim()
+        if ($value -cmatch '^[0-9a-f]{40}$') { $revision = $value }
+    }
+    [pscustomobject]@{ Link=$Link; Revision=$revision }
+}
+
+function Read-Choice([string]$Question, [string[]]$Allowed) {
+    foreach ($try in 1..3) {
+        $answer = ([string](Read-Host $Question)).Trim().ToUpperInvariant()
+        if ($Allowed -contains $answer) { return $answer }
+        Write-Host ('  Type ' + ($Allowed -join ' or ') + ' and press Enter.')
+    }
+    return ''
+}
+
+# Only a clean Git copy of main can use Update now later. A downloaded ZIP has no Git history.
+function Get-SetupSource([string]$Here) {
+    if (Test-Path -LiteralPath (Join-Path $Here '.git')) { return $Here }
+    Write-Host ''
+    Write-Host '  The newest version can come straight from GitHub. That copy can update itself later.'
+    if ((Read-Choice '  Get the newest version? Y or N' @('Y','N')) -ne 'Y') { return $Here }
+    if (!(Test-Path -LiteralPath $git)) {
+        $winget = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winget.exe'
+        if ((Get-Command $winget -ErrorAction SilentlyContinue) -and
+            (Read-Choice '  This needs Git for Windows. Install it now? Y or N' @('Y','N')) -eq 'Y') {
+            & $winget install --id Git.Git --exact --source winget | Out-Host
+        }
+    }
+    if (!(Test-Path -LiteralPath $git)) {
+        Write-Host '  Git is not installed, so this folder is used. Install Git and open this file again to get updates.'
+        return $Here
+    }
+    Get-ChildItem Env: | Where-Object Name -Match '^GIT_' | ForEach-Object { Remove-Item -LiteralPath ('Env:' + $_.Name) }
+    $env:GIT_CONFIG_NOSYSTEM = '1'
+    $env:GIT_CONFIG_GLOBAL = 'NUL'
+    $env:GIT_TERMINAL_PROMPT = '0'
+    $env:GIT_ALLOW_PROTOCOL = 'https'
+    $source = Join-Path ([IO.Path]::GetTempPath()) ('megalodon-source.' + [guid]::NewGuid().ToString('N'))
+    Write-Host '  Downloading the newest version...'
+    & $git clone --quiet --depth 1 --single-branch --branch main --no-tags $origin $source | Out-Host
+    if ($LASTEXITCODE) { throw 'The newest version could not be downloaded. Check the connection and try again.' }
+    return $source
+}
+
+function Remove-SetupSource([string]$Source) {
+    $dir = Get-Item -LiteralPath $Source -Force -ErrorAction SilentlyContinue
+    if ($dir -and $dir.Name -match '^megalodon-source\.[0-9a-f]{32}$' -and !($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        Remove-Item -LiteralPath $dir.FullName -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+if ($Library) { return }
+try {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    if ([Security.Principal.WindowsPrincipal]::new($identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Open this file with a normal double-click, not as administrator.'
+    }
+    $here = Split-Path -Parent $PSScriptRoot
+    $root = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'MEGALODON'
+    $installed = Get-InstalledDesktop $menuLink $root
+    $extra = @()
+    if ($installed -and !$Setup) {
+        $update = $false
+        if (!$installed.Revision) {
+            Write-Host '  This installed copy cannot update itself.'
+            $update = (Read-Choice '  Set up a newer copy now? Y or N (N just opens it)' @('Y','N')) -eq 'Y'
+        }
+        if (!$update) {
+            Write-Host '  Opening MEGALODON...'
+            Invoke-Item -LiteralPath $menuLink
+            exit 0
+        }
+    } else {
+        Write-Host ''
+        Write-Host '  MEGALODON for Windows 11'
+        Write-Host ''
+        Write-Host '  1  App and protection  (Suricata, Npcap, daily rules, Defender blocking)'
+        Write-Host '     Windows asks for permission once. Npcap shows its own license.'
+        if ($installed) { Write-Host '  2  App only            (leaves protection as it is)' }
+        else { Write-Host '  2  App only            (opens with sample data, changes no protection)' }
+        Write-Host '  3  Cancel'
+        Write-Host ''
+        $pick = Read-Choice '  Type 1, 2 or 3 and press Enter' @('1','2','3')
+        if ($pick -notin @('1','2')) { Write-Host '  Nothing was changed.'; exit 1 }
+        if ($pick -eq '1') { $extra = @('-EnableProtection') }
+    }
+    $source = Get-SetupSource $here
+    try {
+        $ps = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        & $ps -NoProfile -ExecutionPolicy RemoteSigned -File (Join-Path $source 'windows\Install-MEGALODON.ps1') @extra | Out-Host
+        if ($LASTEXITCODE) { throw 'Setup did not finish. The message above says why. Any earlier copy still works.' }
+    } finally {
+        if ($source -ne $here) { Remove-SetupSource $source }
+    }
+    Write-Host ''
+    Write-Host '  Done. Opening MEGALODON. Next time, use its desktop icon or the Start menu.'
+    Invoke-Item -LiteralPath $menuLink
+    exit 0
+} catch {
+    Write-Host ''
+    Write-Host ('  ' + $_.Exception.Message)
+    exit 1
+}
