@@ -274,5 +274,6 @@ def test_no_incidents_from_an_engine_that_never_ran_is_not_the_all_clear(p, monk
     monkeypatch.setattr(re_, "DEFAULT_STATE", str(p["state"]))
     said = tl.text(tl.incidents(now=T0, **recorded(p)))
     assert said.startswith("No incidents are recorded: the response engine has not run on this machine")
-    run(p, [], 0)                                                      # a pass that found nothing
-    assert tl.text(tl.incidents(now=T0, **recorded(p))) == "No incidents in the last 168 hours.\n"
+    run(p, [], 0)                                                      # a live watch's findings: not a pass
+    said = tl.text(tl.incidents(now=T0, **recorded(p)))
+    assert said.startswith("No incidents in the last 168 hours.\n") and "no full pass" in said

@@ -87,6 +87,12 @@ The report reads saved results and local setup status. It runs no watch checks o
   the heartbeat. Each is read by the module that uses it, so a policy that
   module would refuse is reported as not working, and enforcement pinned to a
   response policy that has changed since is reported as carrying nothing out.
+  A response policy whose engine has not run, stopped running or could not read
+  one of its sources is reported as such, with how long ago it last ran.
+  Alert settings are reported with what the destinations did: one that refused
+  the latest alert is named, with how many in a row, since when, and when it
+  last took one. One that has taken none yet is not called working. See
+  [is anything arriving](off-machine-alerts.md#is-anything-arriving).
   A response policy that reads the access log of a web server that is not
   running, while another is, is reported too: see
   [which log is watched](host-tripwires.md#which-log-is-watched).

@@ -43,6 +43,16 @@ class _FixtureAncestorStat:
         return getattr(self._actual, name)
 
 
+@pytest.fixture(scope='session', autouse=True)
+def alert_outcomes_stay_out_of_the_home_folder(tmp_path_factory):
+    """Alerts sent to test receivers say nothing about the destinations of whoever runs the tests."""
+    from megalodon import alert_delivery
+    kept, alert_delivery.DEFAULT_PATH = alert_delivery.DEFAULT_PATH, str(
+        tmp_path_factory.mktemp('alert-delivery') / 'alert-delivery.json')
+    yield
+    alert_delivery.DEFAULT_PATH = kept
+
+
 @pytest.fixture
 def installer_fixture_ancestry(request):
     """Opt-in, test-only ownership simulation for the pytest temp root above each fixture.

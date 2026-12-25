@@ -742,6 +742,7 @@ def _ago(seconds):
 # ------------------------------------------------------------------ how the protection is set up
 
 def _setup(system):
+    now = datetime.now(timezone.utc)
     from . import schedule
     rows = []
     units = schedule.unit_dir(system)
@@ -789,8 +790,8 @@ def _setup(system):
         rows.append(dict(item='job_setup', ok=False, fix=setup or None, jobs=names,
                          text=f'Not set up yet, so not running: {", ".join(names)}'
                               + (f' — {SETUP_NEEDS[names[0]]}' if names[0] in SETUP_NEEDS else '')))
-    rows.append(_alerts())
-    response, digest = _response()
+    rows.append(_alerts(now))
+    response, digest = _response(now)
     if 'respond' in baselines and response.get('fix') == 'megalodon respond init':
         # The policy is the respond job's baseline: the row of jobs that wait already asks for it as a next step.
         response = dict(response, said_by='baselines')
@@ -820,7 +821,7 @@ def _install_command():
 
 # Each setting is read by the module that uses it, so the report says what that module will do with it.
 
-def _response():
+def _response(now):
     from . import response_engine as engine
     path = Path(engine.DEFAULT_POLICY).expanduser()
     if not path.exists():
@@ -831,7 +832,39 @@ def _response():
     except (engine.ResponseError, OSError) as exc:
         return dict(item='response', ok=False, text=f'The response policy cannot be used, so nothing is decided: '
                                                      f'{clean(exc)}', fix='megalodon respond init --replace'), None
-    return dict(item='response', ok=True, text='The response engine has a policy', fix=None), policy.digest
+    return dict(item='response', **_passes(engine, now)), policy.digest
+
+
+def _passes(engine, now):
+    """Whether the engine runs: a policy gathers nothing by itself, and a pass that stopped looks like a quiet week."""
+    from . import response_passes
+    again = 'megalodon respond run'
+    if not Path(engine.DEFAULT_STATE).expanduser().exists():
+        return dict(ok=False, text='The response engine has a policy but has not run yet, so no finding is gathered '
+                                   'into an incident', fix=again)
+    try:
+        seen = response_passes.view(engine._read_state(engine.DEFAULT_STATE), now, 24)
+    except (engine.ResponseError, OSError) as exc:
+        return dict(ok=False, text=f'Whether the response engine runs cannot be read: {clean(exc)}', fix=again)
+    if seen['last_pass'] is None:
+        return dict(ok=None, text='The response engine has a policy; when it last ran is not on record yet', fix=again)
+    ago = _ago(max(0, (now - _when_utc(seen['last_pass'])).total_seconds()))
+    if not seen['running']:
+        return dict(ok=False, text=f'The response engine last ran {ago} ago: nothing found since then is gathered '
+                                   'into an incident', fix=again)
+    # The web log's own row says the longer version of this one, with its fix.
+    unread = [clean(gap) for gap in seen['unread'] if not (gap.startswith('web: ') and ' is the log of ' in gap)]
+    if unread:
+        shown = '; '.join(unread[:3]) + (f'; and {len(unread) - 3} more' if len(unread) > 3 else '')
+        # A search cut at its limit is cut again on the next run: said here, with no step.
+        again = again if any(not LIMIT_GAP.search(gap.partition(': ')[2]) for gap in unread) else None
+        return dict(ok=False, text=f'The response engine ran {ago} ago but could not read everything: {shown}',
+                    fix=again)
+    return dict(ok=True, text=f'The response engine has a policy and ran {ago} ago', fix=None)
+
+
+def _when_utc(at):
+    return datetime.fromisoformat(at.replace('Z', '+00:00'))
 
 
 def _web_log():
@@ -883,7 +916,7 @@ def _heartbeat():
                 fix=None)
 
 
-def _alerts():
+def _alerts(now):
     from .config import load_settings
     from .validation import ValidationError
     path = Path('~/.config/megalodon/settings.toml').expanduser()
@@ -898,8 +931,35 @@ def _alerts():
     if not getattr(alerts, 'enabled', False) or not getattr(alerts, 'destinations', ()):
         return dict(item='alerts', ok=False, text='Alerts are off: findings stay on this machine',
                     fix='turn on [alerts] in ~/.config/megalodon/settings.toml, then: megalodon alerts test')
-    return dict(item='alerts', ok=True, text=f'Alerts go to {count(len(alerts.destinations), "destination")}',
-                fix='megalodon alerts test')
+    return dict(item='alerts', fix='megalodon alerts test', **_delivery(alerts.destinations, now))
+
+
+def _delivery(destinations, now):
+    """Whether the destinations take what they are sent: being configured says only where alerts should go."""
+    from . import alert_delivery
+    goes = f'Alerts go to {count(len(destinations), "destination")}'
+    try:
+        kept = alert_delivery.read()
+    except (OSError, ValueError) as exc:
+        return dict(ok=None, text=f'{goes}; whether they arrive cannot be read: {clean(exc)}')
+    records = {d.name: kept[d.name] for d in destinations if d.name in kept and kept[d.name]['kind'] == d.kind}
+    refusing = [(name, r) for name, r in records.items() if r['refusals']]
+    if refusing:
+        said = [f'{clean(name)} refused the last {count(r["refusals"], "attempt")}, since {r["refused_since"]} '
+                f'({clean(r["error"] or "no reason kept", 40)}), and '
+                + (f'last accepted one at {r["accepted"]}' if r['accepted'] else 'has never accepted one')
+                for name, r in refusing]
+        return dict(ok=False, text=f'Alerts are not arriving at {len(refusing)} of the '
+                                   f'{count(len(destinations), "destination")} set: {"; ".join(said)}')
+    # Over UDP a syslog server never answers: sending one shows that it left, not that it arrived.
+    unproven = [d.name for d in destinations if d.name not in records]
+    silent = [d.name for d in destinations if d.kind == 'syslog' and d.protocol == 'udp' and d.name in records]
+    note = f'; {clean(", ".join(silent))} uses UDP, which cannot say whether an alert arrived' if silent else ''
+    if unproven:
+        return dict(ok=None, text=f'{goes}; none is on record as accepted by {clean(", ".join(unproven))} yet{note}')
+    ago = _ago(max(0, (now - max(_when_utc(r['accepted']) for r in records.values())).total_seconds()))
+    return dict(ok=True, text=f'{goes}; the last was {"sent" if len(silent) == len(destinations) else "accepted"} '
+                              f'{ago} ago{note}')
 
 
 def _enforcement(response_digest=None):
