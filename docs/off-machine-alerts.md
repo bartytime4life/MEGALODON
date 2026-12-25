@@ -139,6 +139,11 @@ settings you are testing; for root's, `sudo megalodon alerts test` while that us
   (`max_per_minute`, with a burst of the same size). A delivery gets three
   attempts, 0, 2 and 8 seconds apart, each with a 5-second timeout. Findings
   beyond the limits are counted, not queued forever.
+* **A flood cannot use up the alert that matters.** Of `max_per_minute`, a
+  quarter is left for CRITICAL findings and half for HIGH and CRITICAL ones
+  together, rounded down: at the default of 10, a burst sends at most 5 MEDIUM
+  or 8 HIGH, and CRITICAL can use all 10. Below 4 a minute nothing is kept for
+  CRITICAL alone. A full queue gives up its oldest least severe finding first.
 * **Webhook acceptance uses the status.** A 2xx HTTP response counts as
   accepted, and the response is closed without waiting for its unused body.
   A delayed body cannot turn that acceptance into a timeout and unnecessary
@@ -160,7 +165,8 @@ settings you are testing; for root's, `sudo megalodon alerts test` while that us
 * **HTTPS only.** Webhooks must use `https://`. Plain `http://` is accepted only
   for a literal loopback or private address, such as a self-hosted ntfy on your
   LAN, and never for a link-local one. An IPv4-mapped address such as
-  `[::ffff:192.168.1.5]` follows the rule for the IPv4 address. URLs with
+  `[::ffff:192.168.1.5]` follows the rule for the IPv4 address, and
+  a 6to4 or Teredo address is refused, as it crosses the internet. URLs with
   `user:password@` are refused. A redirect counts as a failure, so a secret URL
   is never forwarded to another host.
 * **Secrets stay put.** URL and token files must be regular, single-line,

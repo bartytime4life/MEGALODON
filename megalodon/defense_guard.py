@@ -97,6 +97,9 @@ def act(action,target):
     if isinstance(address,ipaddress.IPv6Address) and (address.ipv4_mapped
             or any(address in ipaddress.ip_network(prefix) for prefix in ('64:ff9b::/96','64:ff9b:1::/48'))):
         raise ValueError('Mapped target refused')
+    # Ordinary IPv6 public space only: is_global is also true for ::a.b.c.d and other retired forms that carry an IPv4 host.
+    if address.version==6 and (address not in ipaddress.ip_network('2000::/3') or address in ipaddress.ip_network('2002::/16')):
+        raise ValueError('Public single target required')
     if str(address)!=target or not address.is_global or address.is_multicast or address.is_unspecified:
         raise ValueError('Public single target required')
     if action not in ('apply','release','status'): raise ValueError('Unknown action')

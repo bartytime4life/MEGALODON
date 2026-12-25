@@ -19,6 +19,7 @@ from .managed_capture import now
 from .operations import PROTECTED_SERVICE_PORTS
 from .qwen_advisory import bounded_advisory_text
 from .threat_detector import internal_networks
+from .validation import is_public_address
 from .host_protection import validate_policy, preview_policy
 
 ACTIONS = {'analyze':{'ip'},'refresh_inventory':set(),'scan_files':set(),
@@ -181,7 +182,7 @@ class Defense:
     def _target(self,value):
         row=self.operations.endpoint(value)
         address=ip_address(row['ip'])
-        if (row['local'] or not address.is_global or address.is_multicast
+        if (row['local'] or not is_public_address(address)
                 or (address.version==6 and (address.ipv4_mapped or any(address in network for network in NAT64)))
                 or any(address in network for network in self.configuration.settings.blocking.allowlist)
                 or any(address in network for network in self._own_networks())

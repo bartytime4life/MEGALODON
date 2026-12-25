@@ -36,7 +36,7 @@ import re
 from typing import Any
 
 from .siem_export import write_new_file
-from .validation import ValidationError, parse_dns_name
+from .validation import ValidationError, is_public_address, parse_dns_name
 
 SCHEMA = 'megalodon-misp-sightings-v1'
 MAX_SIGHTINGS = 2000
@@ -73,8 +73,7 @@ def _public_indicator(value: object) -> str | None:
         except ValidationError:
             return None
     address = network.network_address
-    address = getattr(address, 'ipv4_mapped', None) or address
-    if not address.is_global or address.is_multicast:
+    if not is_public_address(address):
         return None
     return str(network.network_address) if network.num_addresses == 1 else str(network)
 

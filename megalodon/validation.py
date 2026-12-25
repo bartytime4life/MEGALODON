@@ -277,6 +277,33 @@ def parse_ja4(value: Any) -> str:
     return value.strip().lower()
 
 
-def is_global_unicast(value: str) -> bool:
-    address = ipaddress.ip_address(value)
+# RFC 6052's well-known NAT64 prefix: the low 32 bits are the IPv4 host. The local-use 64:ff9b:1::/48 places it where
+# its operator chose, so what it carries cannot be read; it is not public space either way.
+_NAT64_WELL_KNOWN = ipaddress.ip_network("64:ff9b::/96")
+_GLOBAL_UNICAST_V6 = ipaddress.ip_network("2000::/3")
+_6TO4 = ipaddress.ip_network("2002::/16")
+
+
+def reached_ipv4(address: Any) -> ipaddress.IPv4Address | None:
+    """The IPv4 host an IPv6 address in use today stands for (::ffff:a.b.c.d or 64:ff9b::a.b.c.d), else None."""
+    if address.version != 6:
+        return None
+    if address.ipv4_mapped is not None:
+        return address.ipv4_mapped
+    return ipaddress.IPv4Address(int(address) & 0xFFFFFFFF) if address in _NAT64_WELL_KNOWN else None
+
+
+def is_public_address(address: Any) -> bool:
+    """Whether a parsed address is one public unicast host, judged on the IPv4 host an IPv6 address stands for.
+
+    `is_global` alone is not that test: it is true for 64:ff9b::10.0.0.5 (10.0.0.5 through NAT64), for the retired
+    ::10.0.0.5, ::ffff:0:10.0.0.5 and fec0::/10, and, on older Python releases, for 6to4 (2002::/16).
+    """
+    address = reached_ipv4(address) or address
+    if address.version == 6 and (address not in _GLOBAL_UNICAST_V6 or address in _6TO4):
+        return False
     return address.is_global and not address.is_multicast
+
+
+def is_global_unicast(value: str) -> bool:
+    return is_public_address(ipaddress.ip_address(value))
