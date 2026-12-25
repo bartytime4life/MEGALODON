@@ -33,7 +33,12 @@ megalodon timeline show 3f9c2a --format html --output incident.html
   its worst severity, which checks saw it, and how many actions were carried
   out. Only the response engine gathers findings into incidents: when it has
   never run here (`megalodon respond init`), `list` says so rather than "No
-  incidents", which would read as all clear.
+  incidents", which would read as all clear. When it has run, `list` also says
+  what "no incidents" leaves out: that the engine stopped, and when; the times
+  in between that it did not run; and what its last pass could not read. It
+  adds nothing when the engine ran throughout and read everything. A pass
+  counts as missed after three in a row. Findings a live watch hands over are
+  not a pass. Passes are on record from the first one this version makes.
 * **`show ID`** tells one incident, from first finding to last action. The
   start of an ID is enough. An incident that the engine later merged into
   another opens the one it became part of.

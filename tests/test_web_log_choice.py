@@ -298,7 +298,8 @@ def test_the_report_says_the_engine_reads_a_log_no_running_server_writes(reporte
         f"The response engine reads {logs['nginx']}: it is the log of nginx, and no nginx is running here outside a "
         f"container, while apache2 is: requests to apache2 are not seen. If {logs['apache2']} is the log apache2 "
         f"writes, set web_log to that under [response.sources] in {reported}"))
-    assert rows["response"]["ok"] is True, "the policy itself is usable"
+    # The policy itself is usable. No pass has run in this account, which the row says of the engine and not of the log.
+    assert rows["response"]["text"].startswith("The response engine has a policy but has not run yet")
     assert f"[XX] The response engine reads {logs['nginx']}" in security_report.text(report)
     assert "requests to apache2 are not seen" in security_report.page(report)
 

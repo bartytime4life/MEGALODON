@@ -4328,7 +4328,7 @@ def _respond(args: argparse.Namespace) -> int:
             import time
             try:
                 while True:
-                    result = engine.run(**paths())
+                    result = engine.run(**paths(), every=args.interval)
                     print(f"{result['decisions']} decisions, {result['would_apply']} actions would apply, "
                           f"{result['refused']} refused, {len(result['gaps'])} gaps (shadow mode: none carried out)",
                           file=sys.stderr, flush=True)

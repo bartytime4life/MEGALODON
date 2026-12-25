@@ -41,6 +41,7 @@ import tempfile
 import tomllib
 
 from . import campaign as campaigns
+from . import response_passes
 from . import response_support as support
 from .validation import is_public_address, reached_ipv4
 
@@ -2216,6 +2217,7 @@ def _state_kept(state):
             and (type(state.get('logins_seen')) is int
                  or (type(state.get('logins_seen', [])) is list
                      and all(type(m) is str for m in state.get('logins_seen', []))))
+            and response_passes.kept(state)
             and type(state.get('unwritten', [])) is list
             and all(type(u) is dict and u.get('kind') in ('observations', 'ledger') and type(u.get('lines')) is list
                     and all(type(line) is dict for line in u['lines']) for u in state.get('unwritten', [])))
@@ -2319,9 +2321,9 @@ def _summary(decisions, signals, gaps, policy, extra=None):
 
 
 def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT_STATE, now=None, root='/',
-        signals=None, protected=None, internal=None):
-    """One shadow pass over every source (or the given signals)."""
-    fixed_time = now is not None
+        signals=None, protected=None, internal=None, every=response_passes.EVERY):
+    """One shadow pass over every source (or the given signals). `every`: seconds until the caller runs the next."""
+    fixed_time, full = now is not None, signals is None
     now = now or _now()
     policy = load_policy(policy_path)
     gaps, collected = [], {}
@@ -2358,6 +2360,8 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
                                          internal=owner_networks() if internal is None else internal),
                            observations=observed,
                            incomplete_sources=incomplete_sources, notes=gaps)
+        if full:            # signals handed over by a live watch say nothing about the other sources
+            response_passes.note(state, now, gaps, deferred=collected.get('deferred', ()), every=every)
         # A pass that wrote its lines is never taken back: enforcement may already have read and carried out a decision,
         # and it follows the ledger by its size. So the state, with what the pass decided, is saved first together
         # with the lines it is about to write, and saved again once they are written. A pass stopped in between (a

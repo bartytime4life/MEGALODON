@@ -177,6 +177,24 @@ settings you are testing; for root's, `sudo megalodon alerts test` while that us
   `megalodon run` and the HUD capture refuse to start rather than run without
   the alerts you expect.
 
+## Is anything arriving?
+
+Settings say where alerts should go. They do not say that alerts arrive: a
+deleted webhook, a changed token or a closed port refuses every one. Each
+attempt's outcome is therefore kept in
+`~/.local/state/megalodon/alert-delivery.json` (mode 600), and `megalodon
+report` says when a destination refuses what it is sent. After you fix it,
+`megalodon alerts test` clears the report as soon as the destination accepts
+the test.
+
+The file holds each destination's name and kind, when it last accepted and
+refused an attempt, how many it refused in a row, and the error type. It never
+holds alert text, an address, a URL or a token. Each account has its own, so
+root's scheduled checks show in root's report.
+
+"Accepted" is the destination's own reply. It does not show that anyone read
+the alert. Syslog over UDP has no reply, so its alerts are only ever "sent".
+
 ## Requests from an assistant
 
 A [guardian request](guardian.md#hear-about-a-request) that waits for your

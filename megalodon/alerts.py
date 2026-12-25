@@ -36,7 +36,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import rule_catalog
+from . import alert_delivery, rule_catalog
 
 SCHEMA = 'megalodon-alert-v1'
 SEVERITIES = ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL')
@@ -513,6 +513,7 @@ class Channel:
 
     def __init__(self, destination, settings, *, transport=None, clock=time.monotonic, sleep=time.sleep):
         self.destination, self.settings = destination, settings
+        self.recorded = transport is None       # another transport says nothing about the real destination
         self.url = self.token = self.target = None
         if destination.kind == 'webhook':
             self.url = check_url(read_secret(destination.url_file), destination.name)
@@ -613,11 +614,23 @@ class Channel:
                 continue
             # Clear only what this alert reported; drops counted meanwhile stay for the next one.
             self._count(sent=1, suppressed=-reported)
+            self._record(True)
             return True
         self._count(failed=1, suppressed=0 if hold else 1)
         log.warning('alert destination %s did not accept a finding (%s)', self.destination.name,
                     self.stats['last_error'])
+        self._record(False)
         return False
+
+    def _record(self, accepted):
+        """Keep the outcome for `megalodon report`. An outcome that cannot be kept never stops an alert."""
+        if not self.recorded:
+            return
+        try:
+            alert_delivery.keep(self.destination.name, self.destination.kind, accepted,
+                                None if accepted else self.stats['last_error'])
+        except (OSError, ValueError, RuntimeError) as exc:
+            log.debug('the outcome of an alert was not kept (%s)', type(exc).__name__)
 
     def _due(self):
         return bool(self.held) and not self.closed and self.clock() >= self.resend_at
