@@ -1,0 +1,15 @@
+{
+  "schema": "megalodon-lab-config-v1",
+  "lab_id": "my-isolated-lab",
+  "lab_subnets": ["10.10.0.0/24"],
+  "address_map": {
+    "192.0.2.10": "10.10.0.10",
+    "198.51.100.20": "10.10.0.20"
+  },
+  "resolver": "10.10.0.53",
+  "owner_authorization": {
+    "by": "your name",
+    "date": "2026-12-25",
+    "statement": "I own these lab machines and authorize MEGALODON red-team simulations against them only."
+  }
+}
