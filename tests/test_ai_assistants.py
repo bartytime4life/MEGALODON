@@ -183,6 +183,21 @@ def test_settings_say_whether_a_remote_mode_starts_by_itself_or_is_off(tmp_path)
     assert "hush" not in json.dumps([report, found])
 
 
+def test_an_account_with_no_entry_is_read_by_its_home_or_named_as_a_gap(tmp_path, monkeypatch):
+    def nobody(uid):
+        raise KeyError(uid)
+    monkeypatch.setattr(ai.os, 'geteuid', lambda: 1001)
+    monkeypatch.setattr(ai.os, 'getuid', lambda: 1001)
+    monkeypatch.setattr(ai.pwd, 'getpwuid', nobody)
+    (tmp_path / 'h/.claude').mkdir(parents=True)
+    (tmp_path / 'h/.claude/settings.json').write_text('{"remoteControlAtStartup": true}')
+    monkeypatch.setenv('HOME', '/h')
+    assert ai.settings(tmp_path) == ([('claude', '1001', 'on')], [])
+    monkeypatch.delenv('HOME')
+    found, gaps = ai.settings(tmp_path)
+    assert found == [] and len(gaps) == 1 and '1001' in gaps[0]
+
+
 def test_a_settings_file_that_is_no_file_is_a_gap_and_never_waits(tmp_path):
     (tmp_path / "home/a/.claude").mkdir(parents=True)
     os.mkfifo(tmp_path / "home/a/.claude/settings.json")

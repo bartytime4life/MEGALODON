@@ -319,8 +319,11 @@ def _settings(path, parse, *, follow):
 def _homes(root):
     """(account, home folder) of the accounts whose settings this account may read."""
     if os.geteuid() != 0:
-        me = pwd.getpwuid(os.getuid())
-        return [(me.pw_name, me.pw_dir)]
+        try:
+            me = pwd.getpwuid(os.getuid())
+            return [(me.pw_name, me.pw_dir)]
+        except KeyError:                                        # an account with no entry, as in some containers
+            return [(str(os.getuid()), os.environ.get('HOME', ''))]
     people = [(p.pw_name, p.pw_dir) for p in pwd.getpwall() if p.pw_uid == 0 or 1000 <= p.pw_uid < 65534]
     return list(dict.fromkeys(people))[:MAX_HOMES]
 
@@ -340,6 +343,9 @@ def settings(root='/', homes=None):
 
     managed = read('/etc/claude-code/managed-settings.json', json.loads)
     for account, home in _homes(root) if homes is None else homes:
+        if not home.startswith('/'):
+            gaps.append(f'the home folder of {account} is not known, so its settings were not read')
+            continue
         mine = read(f'{home}/.claude/settings.json', json.loads)
         if managed.get('disableRemoteControl') is True or mine.get('disableRemoteControl') is True:
             found.append(('claude', account, 'off'))
