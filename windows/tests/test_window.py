@@ -221,6 +221,18 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(self.press("reopen")[0], 200)
             opened.assert_called_once_with(service.START_LINK)
 
+    def test_a_button_answers_after_the_window_shows_it(self):
+        self.reading(lambda s: "rows" in s)
+        publish = self.desktop.publish
+
+        def slowly():
+            time.sleep(0.1)
+            publish()
+        with mock.patch.object(self.desktop, "publish", slowly):
+            for name, paused in (("pause", True), ("resume", False)):
+                self.assertEqual(self.press(name)[0], 200)
+                self.assertEqual(json.loads(self.desktop.text)["paused"], paused, name)
+
     def test_demo_and_live_stay_apart(self):
         live = self.reading(lambda s: "rows" in s)
         self.assertEqual(live["startup_revision"], "a" * 40)
