@@ -6,7 +6,7 @@ nothing in this panel runs, accepts or changes anything.
 """
 import json
 
-from .host_checks_view import (CLOCK_QUALITIES, MAX_CHECKS, MAX_FINDINGS, MAX_INCIDENTS, RANK, SCHEMA, STATUSES,
+from .host_checks_view import (CLOCK_QUALITIES, FIX_OUTCOMES, MAX_CHECKS, MAX_FINDINGS, MAX_FIXES, MAX_INCIDENTS, RANK, SCHEMA, STATUSES,
                                VERDICTS, WEAKNESS)
 
 HOST_CHECKS_HTML = r'''
@@ -38,6 +38,9 @@ HOST_CHECKS_CSS = r'''
 #fw-host-checks .fw-host-checks-incidents { border-top:1px solid #28424e; padding:.4rem 0; }
 #fw-host-checks .fw-host-checks-incidents h4 { margin:.5rem 0; }
 #fw-host-checks .fw-host-checks-weak { border-left:3px solid #b0544a; padding-left:.6rem; color:#ffb3a7; }
+#fw-host-checks .fw-host-checks-fixes li { border-left:3px solid #647888; padding-left:.6rem; }
+#fw-host-checks .fw-host-checks-fixes li[data-outcome="still_present"] { border-left-color:#b0544a; }
+#fw-host-checks .fw-host-checks-fixes li[data-outcome="fixed"] { border-left-color:#427c71; }
 #fw-host-checks .fw-host-checks-clock { color:#f2ce8b; }
 #fw-host-checks .fw-host-checks-quiet > summary { color:#b0c5cf; font-weight:400; }
 '''
@@ -58,12 +61,17 @@ function validHostChecks(p) {
     &&typeof f.rule_id==='string'&&/^[A-Za-z0-9_.:-]{1,80}$/.test(f.rule_id)&&rank.includes(f.severity)
     &&maybe(f.where,256)&&maybe(f.detail,400)&&maybe(f.meaning,300)&&maybe(f.command,300)&&count(f.repeats)&&f.repeats>=1
     &&(f.recorded_at===null||stamp(f.recorded_at))&&clock(f.clock_quality);
-  const check=c=>keys(c,['check','title','group','status','status_text','last_run','stale','live','clock_quality','finding_count','severities','findings','next'])
+  const outcomes=__FIX_OUTCOMES__;
+  const fix=f=>keys(f,['outcome','name','cves','reason','before','after'])&&outcomes.includes(f.outcome)
+    &&text(f.name,100)&&maybe(f.cves,200)&&text(f.reason,600)&&text(f.before,300)&&text(f.after,300);
+  const fixes=o=>keys(o,['counts','items','more','waiting'])&&keys(o.counts,outcomes)&&outcomes.every(k=>count(o.counts[k]))
+    &&Array.isArray(o.items)&&maybe(o.waiting,700)&&(o.items.length>0||o.waiting!==null)&&o.items.length<=__MAX_FIXES__&&o.items.every(fix)&&count(o.more);
+  const check=c=>keys(c,['check','title','group','status','status_text','last_run','stale','live','clock_quality','finding_count','severities','findings','fixes','next'])
     &&typeof c.check==='string'&&/^[a-z][a-z0-9-]{0,31}$/.test(c.check)&&text(c.title,80)&&text(c.group,80)
     &&statuses.includes(c.status)&&text(c.status_text,400)&&(c.last_run===null||stamp(c.last_run))
     &&typeof c.stale==='boolean'&&typeof c.live==='boolean'&&clock(c.clock_quality)&&count(c.finding_count)&&levels(c.severities)
     &&Array.isArray(c.findings)&&c.findings.length<=__MAX_FINDINGS__&&c.findings.every(finding)
-    &&(c.status==='findings')===(c.findings.length>0)&&c.finding_count>=c.findings.length&&maybe(c.next,300);
+    &&(c.status==='findings')===(c.findings.length>0)&&c.finding_count>=c.findings.length&&(c.fixes===null||fixes(c.fixes))&&maybe(c.next,300);
   const incident=i=>keys(i,['incident','severity','rules','last','weakness','weakness_text','command'])
     &&typeof i.incident==='string'&&/^[0-9a-f]{4,40}$/.test(i.incident)&&rank.includes(i.severity)
     &&Array.isArray(i.rules)&&i.rules.length<=6&&i.rules.every(r=>typeof r==='string'&&/^[A-Za-z0-9_.:-]{1,80}$/.test(r))
@@ -132,6 +140,21 @@ function renderHostChecks(panel, state, payload) {
     const run=node('p',`${item.group}${item.live?' · watches all the time':''} · ${item.last_run?'last run '+when(item.last_run):'no run recorded'}.`);
     if(unsure(item.clock_quality))run.append(marked(` [clock ${item.clock_quality}]`));
     card.append(run);
+    if(item.fixes!==null){
+      const words={still_present:'still present',cannot_tell:'cannot tell',fixed:'fixed'};
+      const said=Object.entries(words).filter(([k])=>item.fixes.counts[k]>0).map(([k,w])=>`${item.fixes.counts[k]} ${w}`);
+      const list=document.createElement('ul');list.className='fw-host-checks-fixes';
+      for(const f of item.fixes.items){
+        const row=document.createElement('li');row.dataset.outcome=f.outcome;
+        row.append(node('strong',`${words[f.outcome][0].toUpperCase()}${words[f.outcome].slice(1)} · ${f.name}${f.cves?' · '+f.cves:''}`),
+          node('span',f.reason),node('p',`Before: ${f.before}. Now: ${f.after}.`));
+        list.append(row);
+      }
+      card.append(node('p',`Fixes followed: ${said.join(', ')}.`));
+      if(item.fixes.items.length)card.append(list);
+      if(item.fixes.waiting!==null)card.append(node('p',item.fixes.waiting));
+      if(item.fixes.more)card.append(node('p',`${item.fixes.more} more: run megalodon report.`));
+    }
     if(item.findings.length){
       const list=document.createElement('ul');
       for(const f of item.findings){
@@ -193,5 +216,6 @@ function renderHostChecks(panel, state, payload) {
 for _name, _value in (('__SCHEMA__', SCHEMA), ('__RANK__', list(RANK)), ('__STATUSES__', list(STATUSES)),
                       ('__VERDICTS__', list(VERDICTS)), ('__MAX_FINDINGS__', MAX_FINDINGS),
                       ('__MAX_CHECKS__', MAX_CHECKS), ('__MAX_INCIDENTS__', MAX_INCIDENTS),
+                      ('__MAX_FIXES__', MAX_FIXES), ('__FIX_OUTCOMES__', list(FIX_OUTCOMES)),
                       ('__WEAKNESS__', list(WEAKNESS)), ('__CLOCKS__', list(CLOCK_QUALITIES))):
     HOST_CHECKS_JS = HOST_CHECKS_JS.replace(_name, json.dumps(_value))

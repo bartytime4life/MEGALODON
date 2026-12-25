@@ -24,6 +24,8 @@ TTL_SECONDS = 120
 MAX_CHECKS = 48
 MAX_FINDINGS = 3
 MAX_INCIDENTS = 5
+MAX_FIXES = 6
+FIX_OUTCOMES = ('still_present', 'cannot_tell', 'fixed')                    # fix_proof's outcomes
 WEAKNESS = ('fix_waiting', 'none_waiting', 'unknown', 'not_named')      # attack_weakness's states
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO')
 STATUSES = ('findings', 'error', 'never_run', 'watching', 'clean')
@@ -77,6 +79,25 @@ def _finding(item):
                 recorded_at=_stamp(item.get('recorded_at')), clock_quality=_quality(item))
 
 
+def _fixes(value):
+    """What became of the fixes the updates check followed, or None when it followed none. Only an outcome this module
+    knows, with its words and its before and after, is shown."""
+    if not isinstance(value, dict) or not isinstance(value.get('items'), list):
+        return None
+    counts = value.get('counts') if isinstance(value.get('counts'), dict) else {}
+    counts = {outcome: _count(counts.get(outcome)) for outcome in FIX_OUTCOMES}
+    items = [dict(outcome=i['outcome'], name=_text(i.get('name'), 100), cves=_text(i.get('cves'), 200),
+                  reason=_text(i.get('reason'), 600), before=_text(i.get('before'), 300),
+                  after=_text(i.get('after'), 300))
+             for i in value['items'] if isinstance(i, dict) and i.get('outcome') in FIX_OUTCOMES]
+    items = [i for i in items if all(i[k] for k in ('name', 'reason', 'before', 'after'))][:MAX_FIXES]
+    waiting, more = _text(value.get('waiting'), 700), _count(value.get('more'))
+    listed = value['items'] if len(value['items']) > len(items) else items
+    if not sum(counts.values()) or not (items or waiting):
+        return None
+    return dict(counts=counts, items=items, more=more + len(listed) - len(items), waiting=waiting)
+
+
 def _check(view):
     status = view.get('status') if view.get('status') in STATUSES else 'error'
     findings = [f for f in view.get('findings') or [] if isinstance(f, dict)]
@@ -92,7 +113,7 @@ def _check(view):
         clock_quality=_quality(view), finding_count=_count(view.get('finding_count')),
         severities={level: _count(severities.get(level)) for level in RANK},
         findings=[_finding(f) for f in findings[:MAX_FINDINGS]],
-        next=_text(view.get('next'), 300),
+        fixes=_fixes(view.get('fixes')), next=_text(view.get('next'), 300),
     )
 
 

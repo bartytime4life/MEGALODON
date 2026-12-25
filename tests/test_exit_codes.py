@@ -76,7 +76,7 @@ def test_findings_whose_alert_cannot_be_sent_are_an_error(argv, module, function
                                                           capsys):
     import importlib
     settings, expected = unusable_settings
-    monkeypatch.setattr(importlib.import_module(module), function, lambda *a, **k: dict(findings=[FINDING]))
+    monkeypatch.setattr(importlib.import_module(module), function, lambda *a, **k: dict(findings=[FINDING], fixes=([], 0)))
     assert code([*argv, "--alert", "--config", str(settings)]) == 2
     err = capsys.readouterr().err
     assert expected in err and "Traceback" not in err

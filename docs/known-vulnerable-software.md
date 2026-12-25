@@ -82,6 +82,50 @@ came from the package manager.
 The report also gives the number of updates, the number of security
 updates, the age of the lists in days, and the running and newest kernels.
 
+## Proof of fix
+
+A finding that disappears says only that the last look did not see it. So the
+check follows each fix from the run that first saw it waiting, and ends it one
+of three ways:
+
+| Outcome | What it takes |
+| --- | --- |
+| **Fixed** | dpkg lists a version at or above the fix, every program that could still run the old code was looked at and none does, and a fix that needs a restart of the machine has had one |
+| **Still present** | The old version is still installed, or the fix is installed while a program or the kernel still runs the old code |
+| **Cannot tell** | Something needed to say either could not be read |
+
+A fix that was installed but not restarted is therefore still present, and a
+package list that merely stops offering an update proves nothing. The report's
+`fixes` section gives each outcome with its reason, its CVEs and notices when
+they are known, and what was seen `before` and `after`: versions, kernel,
+programs and times. [`megalodon report`](security-report.md) and the HUD's Host
+checks panel show the same.
+
+It cannot tell, for example, when:
+
+* a program that was already running when the fix was installed cannot be read.
+  An ordinary account cannot read other accounts' programs, so run the check
+  as root, or restart the machine;
+* a program runs replaced code that no installed package lists any more;
+* the package ships scripts (Python, Perl, Ruby, PHP, Node or Java) and an
+  interpreter older than the fix still runs, because loaded scripts leave no
+  trace that shows their version;
+* the package was removed;
+* the system uses dnf. Installed versions are not compared there, so a fix that
+  leaves the list ends as cannot tell.
+
+An update that was installed before any check saw it waiting, as unattended
+upgrades do, is followed from the first check that sees old code still running.
+One that was installed and restarted between two checks is never seen, and has
+no entry. Ended fixes stay listed for 90 days.
+
+The history is `~/.local/state/megalodon/fix-proof.json` (mode 600), one for
+each account. It holds package names, versions, program and library paths and
+times. It is sent nowhere. If it cannot be trusted, the check says so and starts
+again from what waits now. "Fixed" speaks of this package on this machine: not
+of copies in containers, snaps or `/opt`, and not of whether the flaw was used
+before.
+
 ## Name the exact CVEs
 
 apt says that a security update waits, not what it fixes. Canonical publishes

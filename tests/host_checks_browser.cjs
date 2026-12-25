@@ -1,11 +1,11 @@
 const assert=require('node:assert/strict'),vm=require('node:vm');let input='';process.stdin.on('data',x=>input+=x);process.stdin.on('end',()=>{
- const {code,attacked,beacon,clean,rooted,uncertain,pending}=JSON.parse(input);
+ const {code,repaired,attacked,beacon,clean,rooted,uncertain,pending}=JSON.parse(input);
  function element(tag=''){const n={tag,textContent:'',children:[],dataset:{},open:false,className:'',append(...x){this.children.push(...x);},replaceChildren(...x){this.children=x;}};Object.defineProperty(n,'innerHTML',{set(){throw Error('unsafe HTML sink')}});return n;}
  // No fetch in this context: the loader stays idle and only the renderer runs.
  const context={document:{createElement:element}};vm.runInNewContext(code,context);
  const text=n=>n.textContent+' '+n.children.map(text).join(' ');
  const render=value=>{const panel=element('div'),state=element('span');context.renderHostChecks(panel,state,value);return [panel,state];};
- for(const value of [attacked,beacon,clean,rooted,uncertain])assert.equal(context.validHostChecks(value),true,JSON.stringify(value).slice(0,400));
+ for(const value of [repaired,attacked,beacon,clean,rooted,uncertain])assert.equal(context.validHostChecks(value),true,JSON.stringify(value).slice(0,400));
 
  const [panel,state]=render(beacon),body=text(panel);
  assert.equal(state.textContent,'Review');assert.equal(state.dataset.verdict,'review');
@@ -37,6 +37,13 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
  assert.match(text(rows[0]),/HIGH · BRUTE_FORCE · 3f9c2a[\s\S]*has a security fix waiting: libssl3[\s\S]*megalodon timeline show 3f9c2a/);
  assert.ok(rows[0].children.some(c=>c.className==='fw-host-checks-weak'));assert.ok(!rows[1].children.some(c=>c.className==='fw-host-checks-weak'));
  assert.doesNotMatch(text(render(clean)[0]),/Incidents:/);
+
+ // Fixes: each outcome with what was seen before and after; an outcome this page does not know never arrives.
+ const mended=text(render(repaired)[0]);
+ assert.match(mended,/Fixes followed: 3 still present, 1 fixed\./);assert.match(mended,/Still present · openssl · CVE-2026-0001 [\s\S]*still runs the old code[\s\S]*Before: libssl3 1 \(a\)\. Now: libssl3 2 \(b\)\./);
+ assert.match(mended,/Fixed · wget/);assert.match(mended,/Not installed yet: curl, vim\./);assert.doesNotMatch(body,/Fixes followed/);
+ for(const change of [f=>{f.items[0].outcome='safe';},f=>{f.items[0].before=null;},f=>{f.counts={fixed:1};},f=>{f.items=[];f.waiting=null;},f=>{f.items=Array(7).fill(f.items[0]);}]){
+  const bad=JSON.parse(JSON.stringify(repaired));change(bad.checks.find(c=>c.fixes).fixes);assert.equal(context.validHostChecks(bad),false);}
 
  const hostile=JSON.parse(JSON.stringify(beacon));hostile.checks[0].findings[0].where='<img src=x onerror=alert(1)>';
  assert.match(text(render(hostile)[0]),/<img src=x/);

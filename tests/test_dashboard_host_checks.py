@@ -57,7 +57,13 @@ def views(tmp_path, monkeypatch):
              weakness=dict(state="fix_waiting", text=said), choices=[dict(command="megalodon timeline show 3f9c2a")]),
         dict(incident="4a0d1b", severity="HIGH", rules=["BRUTE_FORCE"], last=NOW, choices=[],
              weakness=dict(state="not_named", text=None))])
-    return dict(attacked=host_checks_view.project(attacked), uncertain=host_checks_view.project(uncertain), beacon=host_checks_view.project(beacon), clean=host_checks_view.project(clean),
+    fixes = dict(counts=dict(still_present=3, cannot_tell=0, fixed=1), more=0, waiting="Not installed yet: curl, vim.", items=[
+        dict(outcome="still_present", name="openssl", cves="CVE-2026-0001", before="libssl3 1 (a)", after="libssl3 2 (b)",
+             reason="the fix is installed, but /usr/sbin/nginx (pid 300) still runs the old code: restart it"),
+        dict(outcome="fixed", name="wget", cves=None, reason="wget 2 installed", before="wget 1 (a)", after="wget 2 (b)"),
+        dict(outcome="safe", name="x", reason="x", before="x", after="x")])
+    repaired = dict(clean, checks=[dict(c, fixes=fixes) if c["check"] == "rhythm" else c for c in clean["checks"]])
+    return dict(repaired=host_checks_view.project(repaired), attacked=host_checks_view.project(attacked), uncertain=host_checks_view.project(uncertain), beacon=host_checks_view.project(beacon), clean=host_checks_view.project(clean),
                 rooted=host_checks_view.project(rooted))
 
 
