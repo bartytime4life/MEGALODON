@@ -221,6 +221,12 @@ its findings were read from the segment it was made from.
    join, so absence alone cannot establish compatibility. Otherwise, new
    observations start separate incidents rather than inheriting possibly
    unrelated old source labels. This does not reconstruct or split history.
+   An incident is joined through at most 256 things. Over that, the finding
+   just seen keeps its own, then this machine's programs, files and accounts,
+   then addresses, because whoever attacks chooses how many addresses there
+   are. At most 2,000 incidents are kept: closed ones are forgotten first, then
+   open ones only one source saw, the longest quiet first. A pass that reaches
+   either limit with an open incident says so among its gaps.
    `never_touch_addresses` restricts actions, including address ranges; it
    does not identify shared infrastructure or change correlation.
 3. **Match.** The first playbook whose `rules` include the finding's rule,
@@ -228,7 +234,8 @@ its findings were read from the segment it was made from.
    particular `sources` or `categories`, or `require_corroboration`.
    `block_minutes` sets how long its blocks last, and `suspend_minutes` (0 to
    10080, 0 by default) how long its pauses last; 0 means until undone.
-4. **Plan and guard.** Each of the playbook's actions is planned against the
+4. **Plan and guard.** The most severe new findings are planned first, as
+   they share the hourly limit. Each of the playbook's actions is planned against the
    finding's concrete targets, then checked by the guards. A plan is
    recorded as `would_apply`, or as `refused` with the guard's reason.
    Consequential actions also require a recent, explicitly timezone-aware
@@ -323,7 +330,9 @@ Every action is designed to be reversible.
 
 Guards apply whatever the playbooks say:
 
-* **Addresses.** Only public addresses are blocked. Attackers on the local
+* **Addresses.** Only public addresses are blocked. On a NAT64 network,
+  `64:ff9b::a.b.c.d` is judged as the IPv4 address it reaches, and the retired
+  IPv6 forms that carry an IPv4 address are never public. Attackers on the local
   network need switch-level controls. Your own networks numbered outside
   private space, listed as `[threat_detection] internal_networks` in
   `~/.config/megalodon/settings.toml`, count as local too ([your own

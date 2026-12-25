@@ -37,6 +37,8 @@ Private, loopback, link-local and other non-public addresses (unless
 details, payloads, and this machine's names. The JSON summary printed after
 the write counts findings read and used, rows skipped as invalid, internal
 addresses left out and attributes over the 2,000 limit.
+An IPv6 address that stands for an IPv4 host (`::ffff:a.b.c.d`, or
+`64:ff9b::a.b.c.d` on a NAT64 network) is judged, and written, as that host.
 
 ## Report feed matches back as sightings
 

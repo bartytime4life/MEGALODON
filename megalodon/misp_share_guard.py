@@ -35,6 +35,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from .validation import is_public_address
+
 SCHEMA = 'megalodon-misp-share-check-v1'
 MAX_EVENT_BYTES = 64 * 1024 * 1024
 MAX_RULES_BYTES = 1024 * 1024
@@ -150,8 +152,7 @@ def _non_public(kind: str, value: object) -> bool:
                 address = ipaddress.ip_address(text.strip('[]'))
             except ValueError:
                 continue
-        address = getattr(address, 'ipv4_mapped', None) or address
-        if not address.is_global or address.is_multicast:
+        if not is_public_address(address):
             return True
     return False
 

@@ -27,7 +27,7 @@ from .storage import (
     _open_private_database, _open_private_directory, _resolve_top_level_system_alias,
     _validate_connection_path, _validate_sqlite_sidecars, _writable_sqlite_connection_path,
 )
-from .validation import parse_timestamp
+from .validation import is_public_address, parse_timestamp
 
 
 MAX_REQUEST_BYTES = 2048
@@ -125,7 +125,7 @@ def _arguments(tool: str, value: object) -> dict[str, Any]:
             address = ipaddress.ip_address(target)
         except ValueError:
             raise BrokerError("INVALID_TARGET") from None
-        if not address.is_global or address.is_multicast or address.is_unspecified:
+        if not is_public_address(address):
             raise BrokerError("INVALID_TARGET")
         return {"target": str(address),
                 "duration_seconds": _integer(args["duration_seconds"], 60, 3600)}

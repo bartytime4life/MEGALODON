@@ -42,6 +42,7 @@ import tomllib
 
 from . import campaign as campaigns
 from . import response_support as support
+from .validation import is_public_address, reached_ipv4
 
 SCHEMA = 'megalodon-response-decision-v2'
 REPORT_SCHEMA = 'megalodon-response-run-v1'
@@ -67,6 +68,7 @@ MAX_LEDGER_BYTES = 16 * 1024 * 1024
 MAX_STATE_BYTES = 64 * 1024 * 1024
 MAX_SEEN = 20_000
 MAX_INCIDENTS = 2_000
+MAX_LINKS = 256                             # entities one incident is joined through
 MAX_DB_ROWS = 5_000
 MAX_INGEST_LINES = 10_000
 SEEN_HOURS = 24
@@ -1887,15 +1889,17 @@ class Guards:
             except ValueError:
                 return 'not an address'
             target = str(address) if inside else target
-            if not address.is_global:
+            # On a NAT64 network 64:ff9b::a.b.c.d is how this machine reaches a.b.c.d: what protects one protects both.
+            if not is_public_address(address):
                 return 'not a public address: local attackers need switch-level controls'
+            forms = [address, *filter(None, [reached_ipv4(address)])]
             if self.internal is None:
                 return 'your own networks (internal_networks) could not be read from settings.toml'
-            if any(address in network for network in self.internal):
+            if any(form in network for form in forms for network in self.internal):
                 return 'one of your own networks (internal_networks): local attackers need switch-level controls'
-            if target in self.protected:
+            if target in self.protected or any(str(form) in self.protected for form in forms):
                 return 'this machine\'s gateway, DNS server or own address'
-            if any(address in network for network in self.networks):
+            if any(form in network for form in forms for network in self.networks):
                 return 'listed in never_touch_addresses'
         elif action == 'suspend_process':
             match = PROCESS_ID.fullmatch(target)
@@ -1959,12 +1963,43 @@ def _account_name():
 
 # ------------------------------------------------------------------ correlation and decisions
 
-def correlate(state, signals, now, window_minutes, merges=None, *, exclude=frozenset()):
+def _keep_links(incident, keys, excluded):
+    """Add a signal's `keys` to what links findings to this incident, at most MAX_LINKS of them.
+
+    Over the limit, the finding just seen keeps its own, then what is on this machine (a program, a file, an account),
+    then addresses: whoever is attacking chooses how many addresses there are, and must not be able to push out the
+    program that ties their findings together. The incident records that it is full, and the run says so.
+    """
+    known = set(incident['entities']) | keys
+    if len(known) > MAX_LINKS:
+        order = sorted(known, key=lambda key: (key in excluded, key not in keys, key.startswith('address:'), key))
+        incident['links_full'] = True
+        known = order[:MAX_LINKS]
+    incident['entities'] = sorted(known)
+
+
+def _keep_incidents(incidents, open_):
+    """Forget incidents over MAX_INCIDENTS: closed ones first, then those only one source saw, the longest quiet first.
+
+    By age alone, one that is still going on would be forgotten once enough others had opened after it, which a flood
+    from made-up addresses does in minutes, and its next finding would start again as a new incident. Returns how many
+    that were still open are forgotten.
+    """
+    if len(incidents) <= MAX_INCIDENTS:
+        return 0
+    live = {id(i) for i in open_}
+    order = sorted(incidents, key=lambda i: (id(i) in live, len(i['sources']) > 1, i['last_seen']))
+    gone = {id(i) for i in order[:len(incidents) - MAX_INCIDENTS]}
+    incidents[:] = [i for i in incidents if id(i) not in gone]
+    return len(gone & live)
+
+
+def correlate(state, signals, now, window_minutes, merges=None, *, exclude=frozenset(), notes=None):
     """Attach each signal to an open incident sharing an entity, or open a new one. Returns {key: incident}.
 
     When one signal links two incidents they are merged, and (kept ID, merged ID) is added to `merges`.
     Addresses in `exclude` remain evidence, but never join incidents: unrelated flows can share this machine,
-    its gateway or its DNS server without corroborating each other.
+    its gateway or its DNS server without corroborating each other. What a limit made it leave out is added to `notes`.
     """
     incidents = state.setdefault('incidents', [])
     excluded_keys = {f'address:{address}' for address in exclude}
@@ -2005,13 +2040,21 @@ def correlate(state, signals, now, window_minutes, merges=None, *, exclude=froze
                             opened_at=_iso(now), entities=[], sources=[], signals=[])
             incidents.append(incident)
             open_.append(incident)
-        incident['entities'] = sorted(set(incident['entities']) | keys)[:256]
+        _keep_links(incident, keys, excluded_keys)
         incident['sources'] = sorted(set(incident['sources']) | {signal.source})
         incident['signals'] = list(dict.fromkeys(incident['signals'] + [signal.key]))[-64:]
         incident['last_seen'] = _iso(now)
         incident['correlation_exclusions_sha256'] = scope
         assigned[signal.key] = incident
-    del incidents[:-MAX_INCIDENTS]
+    forgotten = _keep_incidents(incidents, open_)
+    if notes is not None:
+        full = sorted({i['id'] for i in assigned.values() if i.get('links_full')})
+        if full:
+            notes.append(f'incidents: {len(full)} (such as {full[0]}) name more than {MAX_LINKS} things, so a later '
+                         'finding that shares only an address with one may start an incident of its own')
+        if forgotten:
+            notes.append(f'incidents: more than {MAX_INCIDENTS} are open, so {forgotten} seen by fewest sources and '
+                         'quiet longest were forgotten; a new finding about one starts a new incident')
     return assigned
 
 
@@ -2034,8 +2077,8 @@ def _campaign_signal(key, severity, observed_at, summary, addresses):
     return Signal(key, campaigns.SOURCE, campaigns.RULE_ID, severity, observed_at, summary, _entities(address=addresses))
 
 
-def decide(policy, state, signals, now, *, guards=None, observations=None, incomplete_sources=()):
-    """Shadow decisions for the signals not decided in the last day.
+def decide(policy, state, signals, now, *, guards=None, observations=None, incomplete_sources=(), notes=None):
+    """Shadow decisions for the signals not decided in the last day, the most severe first: they share one hourly limit.
 
     With an `observations` list, every new signal is added to it with its incident, and so is every merge, so the
     timeline can tell the whole story, not only the findings a playbook decided on.
@@ -2056,7 +2099,8 @@ def decide(policy, state, signals, now, *, guards=None, observations=None, incom
     target_support = support.remember(state, current, now, max_age, policy.digest, blocked=incomplete_sources)
     # Every current observation keeps its incident alive; only new ones are decided.
     merges = []
-    assigned = correlate(state, current, now, policy.correlation_minutes, merges, exclude=guards.protected)
+    assigned = correlate(state, current, now, policy.correlation_minutes, merges, exclude=guards.protected,
+                         notes=notes)
     fresh = [s for s in current if s.key not in seen]
     if observations is not None:
         observations += [dict(schema=OBSERVATION_SCHEMA, kind='merge', at=_iso(now), incident=kept, merged=merged)
@@ -2064,7 +2108,7 @@ def decide(policy, state, signals, now, *, guards=None, observations=None, incom
         observations += [dict(schema=OBSERVATION_SCHEMA, kind='finding', at=_iso(now),
                               incident=assigned[s.key]['id'], signal=s.to_dict()) for s in fresh]
     decisions = []
-    for signal in fresh:
+    for signal in sorted(fresh, key=lambda s: -RANK[s.severity]):
         seen[signal.key] = _iso(now)
         incident = assigned[signal.key]
         playbook = next((p for p in policy.playbooks
@@ -2313,7 +2357,7 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
                            guards=Guards(policy, state, now, root=root, protected=protected,
                                          internal=owner_networks() if internal is None else internal),
                            observations=observed,
-                           incomplete_sources=incomplete_sources)
+                           incomplete_sources=incomplete_sources, notes=gaps)
         # A pass that wrote its lines is never taken back: enforcement may already have read and carried out a decision,
         # and it follows the ledger by its size. So the state, with what the pass decided, is saved first together
         # with the lines it is about to write, and saved again once they are written. A pass stopped in between (a

@@ -494,3 +494,43 @@ def test_cli_alerts_test(tmp_path, receiver, capsys):
     assert json.loads(capsys.readouterr().out)["destinations"]["hook"]["ok"] is True
     Path(config).write_text("[alerts]\n", encoding="utf-8")
     assert code("alerts", "test", "--config", str(config)) == 2
+
+
+# ------------------------------------------------------------------ a flood cannot hide what matters
+
+def burst(tmp_path, severities, **settings):
+    """The severities sent when all of these are waiting at one moment."""
+    sent = []
+    channel = Channel(webhook(tmp_path, "https://example.test/h"), AlertSettings(**settings), transport=sent.append,
+                      clock=lambda: 0.0)
+    for severity in severities:
+        channel.offer(finding(severity))
+    channel.closed = True
+    channel._run()
+    return [value["severity"] for value in sent], channel
+
+
+def test_a_flood_of_lesser_findings_leaves_room_for_a_critical_one(tmp_path):
+    sent, channel = burst(tmp_path, ["HIGH"] * 40 + ["CRITICAL"])
+    assert sent == ["HIGH"] * 8 + ["CRITICAL"] and channel.stats["rate_limited"] == 32
+    sent, _ = burst(tmp_path, ["MEDIUM"] * 40 + ["HIGH"] * 40 + ["CRITICAL"] * 40)
+    assert sent == ["MEDIUM"] * 5 + ["HIGH"] * 3 + ["CRITICAL"] * 2
+    # Alone, the most severe may use the whole limit, and a limit of one still sends anything.
+    assert burst(tmp_path, ["CRITICAL"] * 40)[0] == ["CRITICAL"] * 10
+    assert burst(tmp_path, ["LOW"] * 3, max_per_minute=1)[0] == ["LOW"]
+
+
+def test_a_full_queue_gives_up_its_oldest_least_severe_finding(tmp_path, monkeypatch):
+    monkeypatch.setattr(alerts, "MAX_QUEUE", 3)
+    channel = Channel(webhook(tmp_path, "https://example.test/h"), AlertSettings(), transport=lambda value: None)
+    waiting = [finding("HIGH", "A"), finding("MEDIUM", "B"), finding("MEDIUM", "C")]
+    for item in [*waiting, finding("CRITICAL", "D"), finding("MEDIUM", "E")]:
+        channel.offer(item)
+    assert [d.rule_id for d in channel.queue] == ["A", "C", "D"]
+    assert channel.stats["dropped"] == channel.suppressed == 2
+
+
+@pytest.mark.parametrize("url", ["http://[2002:808:808::1]/x", "http://[2001:0:808:808::1]/x"])
+def test_plain_http_is_not_sent_to_an_address_tunnelled_over_the_internet(url):
+    with pytest.raises(AlertConfigError, match="private or loopback"):
+        alerts.check_url(url, "n")

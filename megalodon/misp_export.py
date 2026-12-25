@@ -39,7 +39,7 @@ from typing import Any
 import uuid
 
 from .siem_export import write_new_file
-from .validation import ValidationError, parse_dns_name
+from .validation import ValidationError, is_public_address, parse_dns_name, reached_ipv4
 
 SCHEMA = 'megalodon-misp-export-v1'
 NAMESPACE = uuid.UUID('9b0b8d5e-61a3-5a59-9a0e-6d8f3c3f2a51')
@@ -79,16 +79,15 @@ def _iso(moment: datetime) -> str:
 
 
 def _public(value: object) -> str | None:
-    """The canonical address if it is a public unicast one, else None."""
+    """The canonical address if it is a public unicast one, else None. An IPv6 address that stands for an IPv4 host
+    (IPv4-mapped, or NAT64's 64:ff9b::/96) is given as that host, the address a partner would see."""
     if not isinstance(value, str) or len(value) > 64:
         return None
     try:
         address = ipaddress.ip_address(value)
     except ValueError:
         return None
-    mapped = getattr(address, 'ipv4_mapped', None)
-    address = mapped or address
-    return str(address) if address.is_global and not address.is_multicast else None
+    return str(reached_ipv4(address) or address) if is_public_address(address) else None
 
 
 def _address(value: object) -> str | None:
@@ -98,7 +97,7 @@ def _address(value: object) -> str | None:
         address = ipaddress.ip_address(value)
     except ValueError:
         return None
-    return str(getattr(address, 'ipv4_mapped', None) or address)
+    return str(reached_ipv4(address) or address)
 
 
 def _domains(evidence: object, rule: str = '') -> list[str]:

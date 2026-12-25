@@ -51,6 +51,8 @@ ZONE = re.compile(r'[A-Za-z0-9_.-]{1,15}')
 MAX_DESTINATIONS = 8
 MAX_QUEUE = 256
 MAX_SECRET_BYTES = 4096
+# IPv6 forms that carry an IPv4 host reached over the internet: Teredo and 6to4.
+_TUNNELLED = (ipaddress.ip_network('2001::/32'), ipaddress.ip_network('2002::/16'))
 TIMEOUT_SECONDS = 5
 RETRY_DELAYS = (0, 2, 8)
 # A finding a destination refused is held in memory and sent again while the process runs: first after a minute, then
@@ -258,6 +260,8 @@ def check_url(url, name):
             # [::ffff:a.b.c.d] reaches a.b.c.d, so it follows that address's rule. Python versions differ on
             # how they class a mapped address: some call ::ffff:169.254.1.1 private and not link-local.
             address = address.ipv4_mapped
+        if address is not None and address.version == 6 and any(address in net for net in _TUNNELLED):
+            address = None      # is_private is true for these, yet a packet to one crosses the internet
         if address is not None and (address.is_loopback or address.is_private) and not address.is_link_local:
             return url
     raise AlertConfigError(f'alert destination {name}: use https, or http only to a literal private or loopback address')
@@ -496,6 +500,14 @@ def send_desktop(target, notice, *, runner=None, timeout=TIMEOUT_SECONDS):
         raise DesktopHelperFailed(f'notify-send exited {result.returncode}')
 
 
+_CRITICAL = SEVERITIES.index('CRITICAL')
+
+
+def _rank(detection):
+    # A severity of another name counts as HIGH, as it does in a desktop notice.
+    return SEVERITIES.index(detection.severity if detection.severity in SEVERITIES else 'HIGH')
+
+
 class Channel:
     """One destination: its bounded queue, rate limit, retries and counters."""
 
@@ -545,9 +557,19 @@ class Channel:
             if len(self.queue) >= MAX_QUEUE:
                 self.stats['dropped'] += 1
                 self.suppressed += 1
-                return
+                least = min(self.queue, key=_rank)      # the oldest of the least severe
+                if _rank(least) >= _rank(detection):
+                    return
+                self.queue.remove(least)
             self.queue.append(detection)
             self.condition.notify()
+
+    def _kept_for_worse(self, detection):
+        """Sends this finding must leave in the rate limit for more severe ones, so that a flood of lesser findings,
+        which anyone who can reach this machine can cause, never uses up the alert that matters: a quarter of the
+        limit below CRITICAL and half of it below HIGH, rounded down."""
+        limit, rank = self.settings.max_per_minute, _rank(detection)
+        return 0 if rank >= _CRITICAL else limit // 4 if rank == _CRITICAL - 1 else limit // 2
 
     def _allow(self, spare=0):
         """Take one send from the rate limit, if that leaves `spare` for others."""
@@ -622,7 +644,7 @@ class Channel:
                     self.idle.notify_all()
 
     def _send_new(self, detection):
-        if not self._allow():
+        if not self._allow(spare=self._kept_for_worse(detection)):
             self._count(rate_limited=1, suppressed=1)
             return
         # One attempt while others are held: the destination is likely still down, and this one is held too if so.
@@ -637,7 +659,7 @@ class Channel:
                 self.resend_at, self.resend_delay = self.clock() + RESEND_SECONDS, RESEND_SECONDS
             self.held.append((detection, self.clock()))
             if len(self.held) > MAX_QUEUE:
-                self.held.popleft()
+                self.held.remove(min(self.held, key=lambda held: _rank(held[0])))   # the oldest of the least severe
                 self.stats['dropped'] += 1
                 self.suppressed += 1
 
