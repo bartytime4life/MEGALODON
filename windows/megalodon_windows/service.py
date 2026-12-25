@@ -94,14 +94,19 @@ class Desktop:
             except queue.Empty:
                 pass
             else:
+                result = problem = None
                 try:
-                    future.set_result(self.act(name, value))
+                    result = self.act(name, value)
                 except (ValueError, OSError) as exc:
-                    future.set_exception(ValueError(str(exc) if isinstance(exc, ValueError) else
-                                                    "Windows refused that action. Try again."))
+                    problem = ValueError(str(exc) if isinstance(exc, ValueError) else
+                                         "Windows refused that action. Try again.")
                 except Exception as exc:
-                    future.set_exception(ValueError(f"That did not work ({type(exc).__name__})."))
-                self.publish()
+                    problem = ValueError(f"That did not work ({type(exc).__name__}).")
+                self.publish()    # Before the answer, so the window never shows the old state after it.
+                if problem:
+                    future.set_exception(problem)
+                else:
+                    future.set_result(result)
             self.apps.poll()
             self.poll_feeds()
             self.follow_update()

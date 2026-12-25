@@ -126,7 +126,10 @@ MEGALODON is open it then reads five fixed publishers:
 Each publisher sees an ordinary web request from your internet address. Nothing
 about this PC is sent. Saved copies are in `%LOCALAPPDATA%\MEGALODON\windows\feeds`
 and stay there after you turn updates off. A report on the map or in the news
-is not an alert about this PC. A failed publisher is named as failed, and its last
+is not an alert about this PC. If a publisher's certificate comes from an authority
+this PC has not met yet, MEGALODON lets Windows check that address once and then tries
+again. Windows may add an authority it already trusts, as any Windows app can cause. A
+certificate that Windows refuses stays refused. A failed publisher is named as failed, and its last
 saved copy stays.
 
 **Map locations** are off until you turn them on. That downloads the free DB-IP
