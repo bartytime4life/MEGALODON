@@ -135,6 +135,9 @@ JOBS = (
     # Each recognised network service is asked one harmless question: does it let anyone in with no login?
     Job('doors', 'MEGALODON open doors check', ('doors', 'check', '--alert'), 'hourly', cron='11 * * * *',
         interval=3600),
+    # AI assistants another device can steer: read from the process list and four settings files, nothing is asked.
+    Job('assistants', 'MEGALODON AI assistant remote control check', ('assistants', 'check', '--alert'), 'hourly',
+        cron='7 * * * *', interval=3600),
     Job('boot', 'MEGALODON boot integrity check', ('boot', 'check', '--alert'), 'hourly',
         manifest='~/.config/megalodon/boot.json', baseline=('boot', 'baseline'), cron='23 * * * *', interval=3600),
     # Trusted roots, browser certificate databases and certificate overrides: an interception root is added once.

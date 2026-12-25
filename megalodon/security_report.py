@@ -181,6 +181,9 @@ CHECKS = {
     'doors': dict(title='Open doors: services with no password', group='Weak spots',
                   why='Notebook servers, container APIs, debuggers, databases and remote desktops that let anyone '
                       'in without a login.'),
+    'assistants': dict(title='AI assistants steered from elsewhere', group='Weak spots',
+                       why="ChatGPT's Codex, Claude, Gemini and Grok on this machine with a remote mode on: whoever "
+                           'holds that assistant account can use this computer. Your own use looks the same.'),
     'assets': dict(title='Machines missing from your list', group='Weak spots', opt_in=True,
                    why='Your asset register compared with what is seen: sensors gone silent, machines nobody '
                        'answers for, and devices on nobody\'s list.'),
@@ -250,7 +253,7 @@ _MODULES = dict(devices='device_watch', webroot='webroot_watch', ebpf='ebpf_watc
                 egress='egress_watch', credentials='credential_watch', tamper='tamper', ancestry='process_ancestry',
                 clock='clock_quality', tpm='measured_boot', rhythm='rhythm_check',
                 trust='trust_store', assets='asset_register', recovery='recovery_objectives',
-                malware='malware_check', **{'web-crashes': 'web_crash_review'})
+                malware='malware_check', assistants='ai_assistants', **{'web-crashes': 'web_crash_review'})
 
 
 def readable(value, limit=300):
@@ -343,6 +346,12 @@ def _choices(check, finding, rule, where):
         door = f"{finding.get('service')}:{finding.get('port')}"
         out.append(_choice('expected', 'You keep this door open on purpose: allow it', 'megalodon', 'doors', 'allow',
                            door))
+    elif check == 'assistants':
+        if isinstance(finding.get('turn_off'), str):
+            out.append(dict(choice='fix', label='If this is not your own use, turn it off', command=finding['turn_off']))
+        if isinstance(finding.get('allow_as'), str):
+            out.append(_choice('expected', 'You use this on purpose: allow it', 'megalodon', 'assistants', 'allow',
+                               finding['allow_as']))
     elif check == 'containers' and rule in CONTAINER_FIXES:
         # Reported on every check, whatever is accepted: only the fix clears it.
         label, fix = CONTAINER_FIXES[rule]
@@ -356,7 +365,7 @@ def _choices(check, finding, rule, where):
                            'malware', 'check', where, '--respond',
                            note='The scheduled check never does this. The file is moved to quarantine only if you '
                                 'turned enforcement on and listed that action and playbook.'))
-    elif serious and check not in ('vulns', 'doors', 'hardening', 'secrets'):
+    elif serious and check not in ('vulns', 'doors', 'hardening', 'secrets', 'assistants'):
         out.append(_choice('contain', 'See what the response engine would do', 'megalodon', 'enforce', 'run',
                            '--dry-run',
                            note='Containment (pausing a process, blocking an address) is carried out only for the '

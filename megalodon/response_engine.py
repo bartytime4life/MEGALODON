@@ -109,7 +109,8 @@ NAMESPACE_ADDRESS = re.compile(r'([0-9A-Fa-f:.]{2,45})@(net:\[[0-9]{1,20}\])')
 PROCESS_ID = re.compile(r'([0-9]{1,10})@([0-9]{1,20}):(/.{0,4095})', re.S)
 SOURCES = ('network', 'process_review', 'ancestry', 'rootkit', 'listeners', 'persistence', 'binaries', 'logwatch',
            'devices', 'webroot', 'tamper', 'egress', 'credentials', 'logins', 'boot', 'ebpf', 'containers', 'hardening',
-           'packages', 'secrets', 'memory', 'canary', 'ingest', 'campaign', 'auth', 'web', 'malware')
+           'packages', 'secrets', 'memory', 'canary', 'ingest', 'campaign', 'auth', 'web', 'malware',
+           'assistants')
 # The playbook for requests the owner approves one by one (`megalodon guardian`). No finding ever matches it.
 GUARDIAN_PLAYBOOK = 'guardian-request'
 # Sources made from other findings, not sensors of their own: they never count as a second, independent source.
@@ -231,6 +232,9 @@ web_log = ""
 # under one path), probing of pages that exist, and AI_SURFACE_PROBE (a request for a local AI server's API path
 # this site does not serve).
 web_scan = true
+# AI assistants here that another device can steer (`megalodon assistants check`). For the incident's record and the
+# guardian's advice only: these findings name nothing an action could be aimed at.
+ai_assistants = true
 
 [response.source_minutes]
 # How often a pass runs each of these checks, in minutes: each reads a great many files, and has a timer of its own
@@ -728,9 +732,10 @@ def _parse_policy(data, path):
                'devices_manifest', 'webroot_manifest', 'tamper_manifest', 'egress_manifest',
                'credential_allow_file', 'logins_manifest', 'boot_manifest', 'ebpf_manifest', 'containers_manifest',
                'hardening_manifest', 'packages_manifest', 'secrets_manifest', 'memory_sweep',
-               'canary_manifest', 'auth_log', 'web_log', 'web_scan'}
-    # web_scan left out is off: a policy written before it existed reads the web log for a lure's page alone.
-    switches = ('process_review', 'rootkit_check', 'rootkit_ports', 'memory_sweep', 'web_scan')
+               'canary_manifest', 'auth_log', 'web_log', 'web_scan', 'ai_assistants'}
+    # web_scan left out is off: a policy written before it existed reads the web log for a lure's page alone. So is
+    # ai_assistants.
+    switches = ('process_review', 'rootkit_check', 'rootkit_ports', 'memory_sweep', 'web_scan', 'ai_assistants')
     if not isinstance(sources, dict) or set(sources) - allowed:
         raise ResponseError('response.sources has unsupported settings')
     for name, value in sources.items():
@@ -1496,6 +1501,13 @@ def malware_signals(report):
                    f"{f['rule_id']}: {f['match']}", _entities(file=[f['path']])) for f in report['findings']]
 
 
+def assistant_signals(report):
+    """AI assistants with a remote mode on. No entity is named, so no action has a target: whether it is your own use
+    is not known here, and stopping it is yours to do."""
+    return [Signal(f"assistants:{f['rule_id']}:{f['subject']}", 'assistants', f['rule_id'], _severity(f.get('severity')),
+                   report.get('checked_at', ''), f.get('detail', ''), _entities()) for f in report.get('findings', [])]
+
+
 def ingest_signals(lines, now):
     """Findings piped in as JSON lines, such as `megalodon ransomware watch` output."""
     signals, refused = [], 0
@@ -1668,6 +1680,14 @@ def collect(policy, state, now, *, root='/'):
             checked['rootkit_check'] = _iso(now)
         except (rootkit_check.RootkitError, OSError) as exc:
             gaps.append(f'rootkit: {exc}')
+    if sources.get('ai_assistants') is True:
+        from . import ai_assistants
+        try:
+            report = ai_assistants.check(root)
+            signals += assistant_signals(report)
+            gaps += [f'assistants: {gap}' for gap in report.get('gaps', [])]
+        except (ai_assistants.AssistantError, OSError) as exc:
+            gaps.append(f'assistants: {exc}')
     checks = (('listeners_manifest', 'listener_watch', 'ListenerError', listener_signals),
               ('persistence_manifest', 'persistence_watch', 'PersistenceError', persistence_signals),
               ('binaries_manifest', 'binary_integrity', 'BinaryIntegrityError',

@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1445" width="600" height="1445" role="img" aria-labelledby="day-of-checks-n-t day-of-checks-n-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="day-of-checks-n-t">A day of checks, once you turn them on</title><desc id="day-of-checks-n-d">A 24-hour clock of 38 jobs: 9 live watches, 2 every minute, 5 every 5 minutes, 6 every 15 minutes, 10 every hour and 6 once a day. With every job on, 5,142 timed runs a day.</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="600" height="1445" rx="26" fill="url(#bg)"/><circle cx="540" cy="0" r="252" fill="url(#glow)" clip-path="inset(0)"/><rect width="600" height="1445" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="598" height="1443" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1445" width="600" height="1445" role="img" aria-labelledby="day-of-checks-n-t day-of-checks-n-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="day-of-checks-n-t">A day of checks, once you turn them on</title><desc id="day-of-checks-n-d">A 24-hour clock of 39 jobs: 9 live watches, 2 every minute, 5 every 5 minutes, 6 every 15 minutes, 11 every hour and 6 once a day. With every job on, 5,166 timed runs a day.</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="600" height="1445" rx="26" fill="url(#bg)"/><circle cx="540" cy="0" r="252" fill="url(#glow)" clip-path="inset(0)"/><rect width="600" height="1445" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="598" height="1443" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
 <text x="28" y="58" font-size="32" fill="#f0faf9" font-weight="750" text-anchor="start">A day of checks, once you turn</text>
 <text x="28" y="95.76" font-size="32" fill="#f0faf9" font-weight="750" text-anchor="start">them on</text>
-<text x="28" y="135.52" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">38 jobs are ready. None runs until you schedule</text>
+<text x="28" y="135.52" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">39 jobs are ready. None runs until you schedule</text>
 <text x="28" y="164.08" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">it, and some need root or their own setup.</text>
 <circle cx="300" cy="468.64" r="236" fill="#04131c" stroke="#1d4a5a"/>
 <circle cx="300" cy="468.64" r="92" fill="none" stroke="#1fae97" stroke-width="12"/>
@@ -23,7 +23,7 @@
 <circle cx="300.0" cy="265.6" r="9" fill="#e0654f" stroke="#04131c" stroke-width="2.5"/>
 <circle cx="497.6" cy="422.1" r="9" fill="#e0654f" stroke="#04131c" stroke-width="2.5"/>
 <circle cx="481.3" cy="560.0" r="9" fill="#e0654f" stroke="#04131c" stroke-width="2.5"/>
-<text x="300" y="474.64" font-size="58" fill="#f0faf9" font-weight="800" text-anchor="middle">38</text>
+<text x="300" y="474.64" font-size="58" fill="#f0faf9" font-weight="800" text-anchor="middle">39</text>
 <text x="300" y="502.64" font-size="19" fill="#b5cdda" font-weight="500" text-anchor="middle">jobs ready</text>
 <rect x="24" y="764.64" width="552" height="116" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
 <rect x="24" y="778.64" width="6" height="88" rx="3" fill="#1fae97"/>
@@ -45,7 +45,7 @@
 <text x="128" y="1108.84" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">the clock</text>
 <rect x="24" y="1145.64" width="552" height="116" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
 <rect x="24" y="1159.6399999999999" width="6" height="88" rx="3" fill="#c98500"/>
-<text x="82" y="1217.64" font-size="40" fill="#f0faf9" font-weight="800" text-anchor="middle">10</text>
+<text x="82" y="1217.64" font-size="40" fill="#f0faf9" font-weight="800" text-anchor="middle">11</text>
 <text x="128" y="1179.64" font-size="23" fill="#f0faf9" font-weight="700" text-anchor="start">every hour</text>
 <text x="128" y="1208.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Open doors, hardening, packages, boot</text>
 <text x="128" y="1235.84" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">and certificates</text>

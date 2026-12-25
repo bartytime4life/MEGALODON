@@ -5,8 +5,8 @@
 On Linux this takes about a minute. It removes the app and keeps your settings and saved evidence, so you can come back later.
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1/assets/docs/client/install-footprint-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1/assets/docs/client/install-footprint.svg" alt="What install adds, what update swaps, what uninstall removes and what uninstall keeps on a Linux desktop." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/8d68708cc3c75361c6c82cc68c97eb8526c16acd/assets/docs/client/install-footprint-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/8d68708cc3c75361c6c82cc68c97eb8526c16acd/assets/docs/client/install-footprint.svg" alt="What install adds, what update swaps, what uninstall removes and what uninstall keeps on a Linux desktop." width="1200">
 </picture>
 
 ## Pick what to remove

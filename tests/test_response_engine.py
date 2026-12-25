@@ -345,6 +345,7 @@ def test_network_detections_are_read_once_from_the_audit_store(paths, tmp_path):
     edit_policy(paths, written, f'audit_db = "{settings.db_path}"')
     edit_policy(paths, "process_review = true", "process_review = false")
     edit_policy(paths, 'ancestry_allow_file = "~/.config/megalodon/ancestry-allow.json"', 'ancestry_allow_file = ""')
+    edit_policy(paths, "ai_assistants = true", "ai_assistants = false")
     edit_policy(paths, "rootkit_check = true", "rootkit_check = false")
     edit_policy(paths, 'credential_allow_file = "~/.config/megalodon/credential-allow.json"',
                 'credential_allow_file = ""')
