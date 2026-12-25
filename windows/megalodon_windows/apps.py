@@ -31,7 +31,7 @@ APPS = {
     "git": dict(name="Git", role="used", what="Lets Update Now bring in new app versions.",
                 paths=[PROGRAMS / "Git" / "cmd" / "git.exe"], winget="Git.Git", site="https://git-scm.com/download/win"),
     "ollama": dict(name="Ollama", role="used", what="Runs AI models on this PC. This window only checks that it answers.",
-                   paths=[LOCAL / "Programs" / "Ollama" / "ollama app.exe"], open=True,
+                   paths=[LOCAL / "Programs" / "Ollama" / "ollama app.exe"], open=True, hidden="hidden",
                    winget="Ollama.Ollama", site="https://ollama.com/download/windows"),
     "wireshark": dict(name="Wireshark", role="beside", what="Look inside a capture packet by packet.",
                       paths=[PROGRAMS / "Wireshark" / "Wireshark.exe"], open=True,
@@ -125,6 +125,17 @@ class Apps:
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.next = time.monotonic() + 4
         return f"Opening {APPS[key]['name']}."
+
+    def start_hidden(self, key):
+        """Start a support app without its window. A copy that already answers is left alone."""
+        require_effects_allowed()
+        path = location(key) if "hidden" in APPS.get(key, {}) else None
+        if path is None:
+            raise ValueError("That app is not installed.")
+        if local_models() is None:
+            subprocess.Popen([str(path), APPS[key]["hidden"]], cwd=path.parent, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.next = time.monotonic() + 8
 
     def install(self, key):
         """Show Windows' own package manager in its own window. It asks for every consent itself."""

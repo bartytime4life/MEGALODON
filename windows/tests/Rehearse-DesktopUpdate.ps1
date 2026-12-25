@@ -12,6 +12,9 @@ $ps = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
 if (!$AsUser) {
     $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
     New-Item -ItemType Directory -Path $work | Out-Null
+    # Main can move after the branch was made. Start from the commit they share.
+    $Base = & $git -C $repo merge-base $Base $Head
+    if ($LASTEXITCODE) { throw 'The base and the head share no history.' }
     & $git -C $repo branch -f rehearsal-base $Base
     & $git -C $repo branch -f rehearsal-head $Head
     & $git -C $repo bundle create "$work\source.bundle" rehearsal-base rehearsal-head
@@ -26,7 +29,7 @@ if (!$AsUser) {
     $run = Start-Process $ps -ArgumentList $arguments -Credential $login -LoadUserProfile -WorkingDirectory $work -PassThru `
         -RedirectStandardOutput "$work\out.txt" -RedirectStandardError "$work\err.txt"
     $null = $run.Handle
-    $done = $run.WaitForExit(600000)
+    $done = $run.WaitForExit(900000)
     if (!$done) {
         Get-CimInstance Win32_Process | Where-Object SessionId -ne 0 | Select-Object ProcessId,ParentProcessId,CommandLine | Format-List | Out-String -Width 300
     }
@@ -154,6 +157,13 @@ Invoke-Item -LiteralPath $link
 $window = Wait-Window ''
 if ($window.Build -ne $new.Package) { throw 'A different copy opened.' }
 Step 'The Start menu shortcut opened the new window in Edge'
+$icon = Join-Path ([Environment]::GetFolderPath('Desktop')) 'MEGALODON.lnk'
+$limit = (Get-Date).AddSeconds(60)
+while (!(Test-Path -LiteralPath $icon)) {
+    if ((Get-Date) -gt $limit) { throw 'The desktop icon was not made.' }
+    Start-Sleep -Milliseconds 500
+}
+Step 'The updated copy put its icon on the desktop'
 
 # And the next update, from the new window's own buttons.
 $tree = & $git -C $main rev-parse "$Head^{tree}"
@@ -176,6 +186,63 @@ while (!$opened) {
 $latest = Wait-Window $window.Session.key
 if ($latest.Build -ne (Installed).Package) { throw 'The window reopened an older copy.' }
 Step 'The new window updated itself and opened the newer copy'
-Ask-App $latest.Session '/quit' @{ do='quit' } | Out-Null
+function Close-App($Session) {
+    Ask-App $Session '/quit' @{ do='quit' } | Out-Null
+    $limit = (Get-Date).AddSeconds(30)
+    while (Test-Path -LiteralPath (Join-Path $data 'windows\session.json')) {
+        if ((Get-Date) -gt $limit) { throw 'The app did not close.' }
+        Start-Sleep -Milliseconds 300
+    }
+    Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}
+Close-App $latest.Session
+
+# The icon was made two versions ago. It must open the newest one.
+Invoke-Item -LiteralPath $icon
+$window = Wait-Window $latest.Session.key
+if ($window.Build -ne (Installed).Package) { throw 'The desktop icon opened an older copy.' }
+Close-App $window.Session
+Step 'The desktop icon opened the newest copy'
+
+function Press-File([string]$Folder, [string]$Name, [string[]]$Answers = @()) {
+    [IO.File]::WriteAllLines("$work\answers.txt",$Answers)
+    $run = Start-Process (Join-Path $env:WINDIR 'System32\cmd.exe') -ArgumentList '/d','/c',('""{0}""' -f (Join-Path $Folder $Name)) `
+        -PassThru -NoNewWindow -RedirectStandardInput "$work\answers.txt" -RedirectStandardOutput "$work\file.txt"
+    $null = $run.Handle
+    if (!$run.WaitForExit(240000)) { Get-Content "$work\file.txt"; throw "$Name did not finish." }
+    if ($run.ExitCode) { Get-Content "$work\file.txt"; throw "$Name failed ($($run.ExitCode))." }
+}
+# A downloaded ZIP has no Git history.
+$zip = "$work\from zip"
+& $git -C $main archive --format=zip -o "$work\head.zip" $Head; Native 'Archive'
+Expand-Archive -LiteralPath "$work\head.zip" -DestinationPath $zip
+Press-File $zip 'Start-MEGALODON-Windows.cmd' @()
+$again = Wait-Window $window.Session.key
+if ($again.Build -ne (Installed).Package) { throw 'The start file opened a different copy.' }
+Close-App $again.Session
+Step 'Start-MEGALODON-Windows.cmd opened the installed copy'
+
+# App-only setup from that ZIP, exactly as it is, on a PC that uses Live.
+$link2 = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+$link2.Arguments += ' --live'
+$link2.Save()
+Press-File $zip 'Setup-MEGALODON-Windows.cmd' @('2','N')
+$manual = Wait-Window $again.Session.key
+$target = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+if ($target.Arguments -notmatch ' --live$') { throw 'Setup switched Live to Demo.' }
+$package = Join-Path (Split-Path (Split-Path $target.TargetPath)) 'Lib\site-packages\megalodon_windows'
+if ($manual.Build -ne $package -or (Test-Path -LiteralPath (Join-Path $package 'desktop-revision.txt'))) { throw 'Unexpected ZIP setup.' }
+Close-App $manual.Session
+Step 'Setup from the ZIP opened its own copy and kept Live'
+
+# The start file offers a copy that can update. This one downloads the real main from GitHub.
+Press-File $zip 'Start-MEGALODON-Windows.cmd' @('Y','Y')
+$fresh = Installed
+if ($fresh.Revision -cnotmatch '^[0-9a-f]{40}$') { throw 'The downloaded copy cannot update itself.' }
+$window = Wait-Window $manual.Session.key
+if ($window.Build -ne $fresh.Package) { throw 'The downloaded copy did not open.' }
+if (Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Filter 'megalodon-source.*') { throw 'The download was left behind.' }
+Close-App $window.Session
+Step "The start file replaced it with main from GitHub ($($fresh.Revision.Substring(0,8))), ready for Update now"
 Get-Process msedge,pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Stop-Process -Force -ErrorAction SilentlyContinue
 exit 0

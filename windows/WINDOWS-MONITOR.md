@@ -12,11 +12,34 @@ acceptance before release.
 
 ## Double-click setup
 
-Open the MEGALODON folder and double-click **Setup-MEGALODON-Windows.cmd**. Press
-**1** for the app with protection or **2** for the app alone. It runs the same
+Open the MEGALODON folder and double-click **Start-MEGALODON-Windows.cmd**. It
+opens the installed app. On a PC without it, setup runs first: type **1** for
+the app with protection or **2** for the app alone, then press Enter.
+**Setup-MEGALODON-Windows.cmd** always shows those choices. Both run the same
 installer as the command below. If Windows says a script is not digitally
 signed, right-click the downloaded ZIP, choose Properties, tick Unblock and
 extract it again.
+
+A downloaded ZIP has no Git history, so a copy installed from it cannot use
+**Update now**. Setup offers to download current `main` from GitHub instead and
+install that. It needs Git for Windows and offers to install it. Answer **N**
+to install the folder you reviewed. A Git checkout is always used as it is.
+App-only setup on a protected PC keeps Live mode and moves both shortcuts.
+
+## Starting MEGALODON and its support apps
+
+The first start puts a **MEGALODON** icon on the desktop. It opens the Start
+menu entry, so it follows every update. A deleted icon stays deleted, and
+**Setup** can make a new one.
+
+| Support app | How it starts |
+| --- | --- |
+| Suricata and Npcap | With Windows, as the background monitor. If its reports stop, **Sensors → Start protection** starts it after Windows asks for permission. A task that was turned off stays off until you run setup again. |
+| Ollama | With MEGALODON in Live, hidden, only if it is installed and not answering. **Setup** can turn this off. The window only checks that it answers. |
+| Wireshark, Nmap, ClamAV, osquery | You open them. MEGALODON does not depend on them. |
+
+Demo starts none of these. **Setup → Check updates at start** is off until you
+choose it. It asks GitHub which commit `main` is at and installs nothing.
 
 ## One installation command
 

@@ -103,6 +103,7 @@ def run(live, inspect=False):
         Thread(target=server.serve_forever, name="megalodon-window", daemon=True).start()
         opened = time.monotonic()
         shown = open_window(server.address, folder)
+        Thread(target=desktop.startup.first_icon, name="megalodon-icon", daemon=True).start()
         while not server.quit and not server.abandoned(GRACE):
             time.sleep(0.25)
             if inspect and server.windows and desktop.version > 1:

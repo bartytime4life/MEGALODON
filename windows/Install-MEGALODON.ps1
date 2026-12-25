@@ -111,17 +111,19 @@ if ($EnableProtection) {
 $shell = New-Object -ComObject WScript.Shell
 $programs = [Environment]::GetFolderPath('Programs')
 foreach ($kind in @('MEGALODON','MEGALODON - Inspect packets')) {
-    if ($kind -ne 'MEGALODON' -and !$EnableProtection) { continue }
     $link = Join-Path $programs ($kind + '.lnk')
+    if ($kind -ne 'MEGALODON' -and !$EnableProtection -and !(Test-Path -LiteralPath $link)) { continue }
     $shortcut = $shell.CreateShortcut($link)
     if ($shortcut.TargetPath -and (!$shortcut.TargetPath.StartsWith($root + '\',[StringComparison]::OrdinalIgnoreCase) -or
         $shortcut.Arguments -notmatch '\bmegalodon_windows\b')) { throw "Existing unrelated shortcut: $kind" }
+    # App-only setup on an installed PC keeps Live and moves both shortcuts to the new copy.
+    $live = $EnableProtection -or $shortcut.Arguments -match ' --live$'
     $shortcut.TargetPath = $pythonw
     $shortcut.WorkingDirectory = $monitor
     $shortcut.IconLocation = "$icon,0"
     $shortcut.Arguments = '-I -B -m megalodon_windows'
     if ($kind -ne 'MEGALODON') { $shortcut.Arguments += ' --inspect' }
-    elseif ($EnableProtection) { $shortcut.Arguments += ' --live' }
+    elseif ($live) { $shortcut.Arguments += ' --live' }
     $shortcut.Save()
 }
 Write-Host 'MEGALODON Windows candidate installed. Open MEGALODON from Start.'

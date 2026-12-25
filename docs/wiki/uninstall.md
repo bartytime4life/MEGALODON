@@ -162,6 +162,7 @@ This turns off the three MEGALODON tasks and removes MEGALODON's own temporary f
 | Item | Where |
 | --- | --- |
 | Start menu entries **MEGALODON** and **MEGALODON - Inspect packets** | Right-click the entry → **Open file location** |
+| The desktop icon **MEGALODON** | Right-click the icon → **Delete** |
 | The app, its private Python and saved copies | `%LOCALAPPDATA%\MEGALODON`. This also holds local history, so copy anything you need first |
 | Protection files, if you turned it on | `%ProgramFiles%\MEGALODON Boot Monitor` |
 | Disabled tasks: **MEGALODON Boot Monitor**, **MEGALODON Firewall Expiry**, **MEGALODON Daily Rule Updates** | **Task Scheduler** → Task Scheduler Library |

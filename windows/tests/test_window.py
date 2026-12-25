@@ -22,7 +22,7 @@ if NATIVE:
     sys.argv.remove("--native")
 SHOTS = next((arg.partition("=")[2] for arg in sys.argv if arg.startswith("--shots=")), "")
 sys.argv[:] = [arg for arg in sys.argv if not arg.startswith("--shots=")]
-from megalodon_windows import apps, server, service, window
+from megalodon_windows import apps, server, service, startup, updates, window
 from megalodon_windows.engine import Live
 from megalodon_windows.maps import Database, MapLocations
 from megalodon_windows.native import Adapter, Endpoint, Snapshot
@@ -73,7 +73,7 @@ class Quiet:
 def desktop(folder, live=True):
     quiet_apps = mock.Mock(rows=[], checked=None)
     quiet_apps.open.return_value = "Opening."
-    updates = mock.Mock(process=None, message="", succeeded=False, running="a" * 40, result="")
+    updates = mock.Mock(process=None, message="", succeeded=False, running="a" * 40, result="", offer="")
     return service.Desktop(Path(folder), live=live, factory=lambda: Live(Source()), sensor=Quiet,
                            defender=Quiet, apps=quiet_apps, updates=updates)
 
@@ -397,6 +397,105 @@ class AppTests(unittest.TestCase):
             self.assertEqual("winget" in app, app["role"] != "core" and key != "nmap")
 
 
+class StartupTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.apps, self.updates = mock.Mock(), mock.Mock()
+
+    def new(self):
+        return startup.Startup(self.folder, self.apps, self.updates)
+
+    def test_ollama_starts_once_in_live_and_github_waits_for_a_choice(self):
+        with mock.patch.object(startup, "Thread", side_effect=lambda target, args=(), **_: mock.Mock(start=lambda: target(*args))):
+            subject = self.new()
+            subject.begin()
+            subject.begin()
+            self.apps.start_hidden.assert_called_once_with("ollama")
+            self.updates.look.assert_not_called()
+            subject.toggle("check")
+            self.updates.look.assert_called_once()
+            self.apps.start_hidden.assert_called_once()
+            subject.toggle("ollama")
+            self.apps.reset_mock()
+            later = self.new()
+            self.assertEqual((later.choices["ollama"], later.choices["check"]), (False, True))
+            later.begin()
+            self.apps.start_hidden.assert_not_called()
+            self.assertRaises(ValueError, later.toggle, "wireshark")
+
+    def test_demo_starts_no_support_app(self):
+        subject = desktop(self.folder, live=False)
+        subject.startup.begin = mock.Mock()
+        subject.tick()
+        subject.startup.begin.assert_not_called()
+        subject.switch(True)
+        subject.tick()
+        subject.startup.begin.assert_called_once()
+        subject.release()
+
+    def test_damaged_choices_fall_back(self):
+        for text in ("", "[]", '{"ollama": 5, "icon": "yes"}'):
+            (self.folder / "startup.json").write_text(text, encoding="ascii")
+            subject = self.new()
+            self.assertEqual((subject.choices, subject.icon_made), (startup.DEFAULTS, False))
+
+    def test_icon_is_made_once_and_never_over_another(self):
+        with mock.patch.object(startup.subprocess, "run", return_value=mock.Mock(returncode=3)) as run:
+            subject = self.new()
+            self.assertRaisesRegex(ValueError, "left alone", subject.icon)
+            self.assertFalse(self.new().icon_made)
+            run.return_value.returncode = 0
+            subject.first_icon()
+            self.new().first_icon()
+            self.assertEqual(run.call_count, 2)
+
+    def test_protection_start_reports_what_happened(self):
+        with mock.patch.object(startup.subprocess, "Popen") as start:
+            subject = self.new()
+            for code, words in ((0, "was started"), (3, "turned off"), (4, "not found"), (1223, "permission"), (9, "could not")):
+                start.return_value.poll.return_value = None
+                subject.start_monitor()
+                subject.start_monitor()
+                self.assertFalse(subject.poll())
+                self.assertTrue(subject.snapshot()["starting"])
+                start.return_value.poll.return_value = code
+                self.assertTrue(subject.poll())
+                self.assertIn(words, subject.snapshot()["message"])
+            self.assertEqual(start.call_count, 5)
+
+    def test_ollama_is_left_alone_when_it_answers(self):
+        with mock.patch.object(apps, "location", return_value=Path("ollama app.exe")), \
+                mock.patch.object(apps.subprocess, "Popen") as start, \
+                mock.patch.object(apps, "local_models", return_value=[]) as models:
+            companion = apps.Apps()
+            companion.start_hidden("ollama")
+            start.assert_not_called()
+            models.return_value = None
+            companion.start_hidden("ollama")
+            self.assertEqual(start.call_args.args[0], ["ollama app.exe", "hidden"])
+            self.assertRaises(ValueError, companion.start_hidden, "wireshark")
+
+    def test_looking_for_a_version_only_offers(self):
+        job = updates.DesktopUpdates()
+        job.running = "a" * 40
+        with mock.patch.object(updates, "location", return_value=Path("git.exe")), \
+                mock.patch.object(updates.subprocess, "run") as run, \
+                mock.patch.object(updates.subprocess, "Popen") as start:
+            for code, answer, offer in ((0, b"b" * 40 + b"\trefs/heads/main\n", "b" * 40), (0, b"a" * 40 + b"\trefs/heads/main\n", ""),
+                                        (2, b"", ""), (0, b"<html>", "")):
+                run.return_value = mock.Mock(returncode=code, stdout=answer)
+                job.offer = ""
+                job.look()
+                self.assertEqual(job.offer, offer)
+            run.side_effect = updates.subprocess.TimeoutExpired("git", 30)
+            job.look()
+            job.running = ""
+            run.reset_mock(side_effect=True)
+            job.look()
+            run.assert_not_called()
+            start.assert_not_called()
+
+
 def tiny_map():
     """A two-node MaxMind-format file: 0.0.0.0/2 is a made-up place and the rest is empty."""
     def text(value):
@@ -505,7 +604,7 @@ class NativeTests(unittest.TestCase):
                 time.sleep(0.2)
             self.assertEqual(failures, [])
             self.assertTrue(opened.called)
-            self.assertIn("--app=http://127.0.0.1:", " ".join(started.call_args.args[0]))
+            self.assertIn("--app=http://127.0.0.1:", " ".join(started.call_args_list[0].args[0]))
             # Closing: end only the Edge copy that uses this test's own profile folder.
             window.subprocess.run(["powershell.exe", "-NoProfile", "-Command",
                                    "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | "
