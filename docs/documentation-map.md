@@ -332,6 +332,7 @@ or source basis.
 | [Fleet view: every machine's heartbeats and alerts in one place](fleet.md) | `docs/fleet.md` |
 | [Enforcement: carrying out allowed decisions, with undo](enforcement.md) | `docs/enforcement.md` |
 | [Guardian advice](guardian-advice.md) | `docs/guardian-advice.md` |
+| [Guardian red team](redteam.md) | `docs/redteam.md` |
 | [Guardian requests: an assistant asks, you approve, enforcement acts](guardian.md) | `docs/guardian.md` |
 | [Connecting an agent on another machine to guardian requests](guardian-connection.md) | `docs/guardian-connection.md` |
 | [Malware check: ClamAV and YARA matches, confirmed and named](malware-check.md) | `docs/malware-check.md` |
