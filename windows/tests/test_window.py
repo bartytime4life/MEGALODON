@@ -22,7 +22,7 @@ if NATIVE:
     sys.argv.remove("--native")
 SHOTS = next((arg.partition("=")[2] for arg in sys.argv if arg.startswith("--shots=")), "")
 sys.argv[:] = [arg for arg in sys.argv if not arg.startswith("--shots=")]
-from megalodon_windows import apps, server, service, startup, updates, window
+from megalodon_windows import apps, feeds, server, service, startup, updates, window
 from megalodon_windows.engine import Live
 from megalodon_windows.maps import Database, MapLocations
 from megalodon_windows.native import Adapter, Endpoint, Snapshot
@@ -70,12 +70,17 @@ class Quiet:
     close = stop
 
 
+def no_network(*_, **__):
+    raise AssertionError("A test reached for the internet")
+
+
 def desktop(folder, live=True):
     quiet_apps = mock.Mock(rows=[], checked=None)
     quiet_apps.open.return_value = "Opening."
     updates = mock.Mock(process=None, message="", succeeded=False, running="a" * 40, result="", offer="")
     return service.Desktop(Path(folder), live=live, factory=lambda: Live(Source()), sensor=Quiet,
-                           defender=Quiet, apps=quiet_apps, updates=updates)
+                           defender=Quiet, apps=quiet_apps, updates=updates,
+                           feeds=feeds.Feeds(Path(folder) / "feeds", downloader=no_network))
 
 
 class ServerTests(unittest.TestCase):
@@ -125,6 +130,25 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
         for path in ("/../service.py", "/web/app.js", "/session.json"):
             self.assertEqual(self.ask("GET", path)[0], 404)
+
+    def test_world_map_is_served_only_to_this_window(self):
+        for path in ("/feeds", "/api/incidents", "/incident-map", "/assets/address-map/incident-viewer.mjs"):
+            self.assertEqual(self.ask("GET", path, cookie=False, X_Megalodon_Check="1")[0], 403, path)
+            self.assertEqual(self.ask("GET", path, X_Megalodon_Check="1")[0], 200, path)
+        self.assertEqual(self.ask("GET", "/api/incidents")[0], 404)
+        self.assertEqual(self.ask("GET", "/assets/address-map/../manifest.json")[0], 404)
+        policy = self.ask("GET", "/incident-map")[2]
+        self.assertIn("frame-ancestors 'self'", policy["Content-Security-Policy"])
+        self.assertIn("frame-ancestors 'none'", self.ask("GET", "/")[2]["Content-Security-Policy"])
+        token = json.loads(self.ask("GET", "/api/incidents", X_Megalodon_Check="1")[1])["token"]
+        body = {"action": "configure", "every": 86400}
+        for headers in ({}, {"X_Megalodon_Action": "1"}, {"X_Megalodon_Intelligence_Token": "0" * 32},
+                        {"X_Megalodon_Intelligence_Token": token, "Origin": "https://attacker.example"}):
+            self.assertEqual(self.ask("POST", "/api/incidents", body, **headers)[0], 403)
+        status, reply, _ = self.ask("POST", "/api/incidents", body, X_Megalodon_Intelligence_Token=token)
+        self.assertEqual((status, json.loads(reply)["every"]), (200, 86400))
+        self.assertEqual(self.ask("POST", "/api/incidents", {"action": "x"}, X_Megalodon_Intelligence_Token=token)[0], 422)
+        self.assertEqual(len(json.loads(self.ask("GET", "/feeds")[1])["sites"]), len(feeds.INTEL_SOURCES))
 
     def test_buttons_need_the_page(self):
         body = {"do": "pause"}
@@ -365,11 +389,139 @@ class SharedLookTests(unittest.TestCase):
         page = server.page().decode()
         script = (PAGE / "app.js").read_text(encoding="utf-8")
         ids = re.findall(r'\bid="([^"]+)"', page)
+        self.assertEqual(sorted(server.atlas()), sorted(server.ATLAS_HTML))
+        self.assertLess(ids.index("ki-atlas-frame"), ids.index("ki-atlas-mix"))
         self.assertEqual(len(ids), len(set(ids)))
         for name in re.findall(r"\bel\('([a-z-]+)'\)", script):
             self.assertIn(name, ids)
         for name in re.findall(r"data-h[zv]=([a-z]+)\]", script):
             self.assertRegex(page, f'data-h[zv]="{name}"')
+
+
+VICTIMS = json.dumps([
+    dict(victim="Fictional Clinic", group="demo-group", country="DE", activity="Healthcare", discovered="2026-12-20",
+         attackdate="2026-12-18", claim_url="http://example.onion/", description="never kept"),
+    dict(victim="Sample Works", group="demo-group", country="US", activity="", discovered="2026-12-21")]).encode()
+INCIDENTS = ("incident_id,name,start_date,incident_type,receiver_country_alpha_2_code,receiver_category,initiator_country\n"
+             "7,Made-up incident,03.02.2024,Data theft,FR,Media,Unknown\n").encode()
+CATALOG = json.dumps(dict(catalogVersion="2026.12.15", count=1, vulnerabilities=[dict(
+    cveID="CVE-2026-0001", dateAdded="2026-12-15", vulnerabilityName="Demo <b>flaw</b>", vendorProject="Fictional",
+    product="Demo\u202fApp")])).encode()
+
+
+def headlines(host, zone="+0000"):
+    return (f'<rss version="2.0"><channel><item><title>Demo advice</title><link>https://{host}/news/demo</link>'
+            f"<pubDate>Wed, 09 Dec 2026 12:00:00 {zone}</pubDate><description>CVE-2026-0002</description></item>"
+            "</channel></rss>").encode()
+
+
+class FeedTests(unittest.TestCase):
+    """Public lists, from made-up replies. No publisher is contacted."""
+
+    def setUp(self):
+        from megalodon import incident_atlas, news
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory())) / "feeds"
+        self.enterContext(mock.patch.object(feeds, "license_identity", return_value=feeds.kev_license()))
+        self.replies = {incident_atlas.RANSOMWARE_URL: VICTIMS, incident_atlas.EUREPOC_URL: INCIDENTS,
+                        news.CATALOG["kev"]["terms"]: b"terms", news.CATALOG["kev"]["url"]: CATALOG,
+                        news.CATALOG["ncsc"]["url"]: headlines("www.ncsc.gov.uk"),
+                        news.CATALOG["certeu"]["url"]: headlines("cert.europa.eu", "CET")}
+        self.now, self.asked = 1797000000, []
+        self.feeds = self.make()
+
+    def make(self):
+        def reply(url, limit, etag=None, *, stop=None):
+            self.asked.append(url)
+            if self.replies[url] is None:
+                raise ValueError("offline")
+            return self.replies[url], None
+        made = feeds.Feeds(self.folder, clock=lambda: self.now, downloader=reply)
+        self.addCleanup(made.close)
+        return made
+
+    def settle(self, made=None):
+        made = made or self.feeds
+        for worker in (made.news.worker, made.incidents.worker):
+            if worker:
+                worker.join(10)
+        return made.summary(), made.news.snapshot(), made.incidents.snapshot()
+
+    def test_nothing_is_asked_until_it_is_turned_on(self):
+        self.feeds.poll()
+        self.feeds.incidents.tick()
+        summary, news, atlas = self.settle()
+        self.assertEqual((self.asked, summary["on"], news["rows"], atlas["rows"]), ([], False, [], []))
+        for wrong in ({"action": "configure", "url": "https://attacker.example"}, {"action": "open"}, {}):
+            self.assertRaises(ValueError, self.feeds.incidents.action, wrong)
+
+    def test_one_switch_brings_the_map_and_the_news(self):
+        self.feeds.on()
+        summary, news, atlas = self.settle()
+        self.assertEqual((summary["on"], summary["busy"], summary["failed"], summary["incidents"]), (True, False, [], 3))
+        self.assertEqual(sorted(self.asked), sorted(self.replies))
+        self.assertEqual({r["title"] for r in atlas["rows"]}, {"Fictional Clinic", "Sample Works", "Made-up incident"})
+        self.assertEqual([r["source"] for r in news["rows"]], ["kev", "ncsc", "certeu"])
+        self.assertEqual(news["rows"][0]["about"], "Fictional · Demo App")
+        kept = b"".join(p.read_bytes() for p in self.folder.rglob("*") if p.is_file() and p.suffix != ".gz")
+        self.assertNotIn(b"onion", kept)
+        self.assertNotIn(b"never kept", json.dumps(atlas).encode())
+        # A restart reads the saved copy and does not ask again right away.
+        asked = len(self.asked)
+        again = self.make()
+        again.poll()
+        again.incidents.tick()
+        self.assertEqual(self.settle(again)[1]["rows"], news["rows"])
+        self.assertEqual(len(self.settle(again)[2]["rows"]), 3)
+        self.assertEqual(len(self.asked), asked)
+        self.now += 7 * 3600
+        again.poll()
+        self.settle(again)
+        self.assertGreater(len(self.asked), asked)
+        again.off()
+        asked = len(self.asked)
+        self.now += 7 * 86400
+        again.poll()
+        again.incidents.tick()
+        self.assertEqual((len(self.asked), again.summary()["on"]), (asked, False))
+        self.assertTrue(self.settle(again)[1]["rows"])
+
+    def test_one_failure_keeps_the_rest_and_can_be_retried(self):
+        self.feeds.on()
+        before = self.settle()
+        for url in self.replies:
+            if "ncsc" in url or "ransomware" in url:
+                self.replies[url] = None
+        self.now += 7 * 3600
+        self.feeds.check()
+        summary, news, atlas = self.settle()
+        self.assertEqual(sorted(summary["failed"]), ["ncsc", "rl"])
+        self.assertEqual(news["rows"], before[1]["rows"])
+        self.assertEqual(len(atlas["rows"]), 3)
+        asked = len(self.asked)
+        self.feeds.check()
+        self.settle()
+        self.assertEqual(len(self.asked), asked)
+        self.now += 61
+        self.assertIn("Checking", self.feeds.check())
+        self.settle()
+        self.assertGreater(len(self.asked), asked)
+
+    def test_changed_files_cannot_choose_a_link(self):
+        self.feeds.on()
+        self.settle()
+        path = self.folder / "news.json"
+        path.write_text(path.read_text().replace("https://www.ncsc.gov.uk/", "https://attacker.example/"))
+        self.assertEqual(self.make().news.snapshot()["rows"], [])
+        for damaged in ("{", "[]", '{"schema": 1}', "null"):
+            path.write_text(damaged)
+            (self.folder / "incidents/state.json").write_text(damaged)
+            self.assertFalse(self.make().summary()["on"], damaged)
+
+    def test_only_reviewed_addresses_can_be_downloaded(self):
+        with mock.patch("urllib.request.build_opener") as opener:
+            for url in ("https://attacker.example/", "http://api.ransomware.live/v2/recentvictims", "file:///c:/x"):
+                self.assertRaises(ValueError, feeds.download, url, 1000)
+            opener.assert_not_called()
 
 
 class AppTests(unittest.TestCase):
@@ -626,7 +778,7 @@ class NativeTests(unittest.TestCase):
         self.addCleanup(web.server_close)
         self.addCleanup(web.shutdown)
         Path(SHOTS).mkdir(parents=True, exist_ok=True)
-        for room in ("hud", "findings", "setup", "help"):
+        for room in ("hud", "findings", "setup", "help", "intel"):
             target = Path(SHOTS).resolve() / f"windows-demo-{room}.png"
             window.subprocess.run([str(window.browser()), "--headless=new", "--no-first-run", "--disable-gpu",
                                    f"--user-data-dir={self.folder / 'pictures'}", "--window-size=1480,980",

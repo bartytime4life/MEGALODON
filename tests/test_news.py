@@ -1,4 +1,5 @@
 """Synthetic public editions. No publisher, model, live inventory or host operations."""
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import shutil
@@ -159,7 +160,7 @@ def test_download_cap_and_day_order():
 
 @pytest.mark.parametrize('raw', [b'', b'{}', b'[]', b'{"test":1,"test":2}', bundle(row(), row()),
                                 bundle(row() | dict(vendorProject='\n')), bundle(row() | dict(dateAdded='2026-02-29')),
-                                bundle(row() | dict(product='X'*121)), bundle(row() | dict(cveID='CVE-2026-444')),
+                                bundle(row() | dict(product='X'*241)), bundle(row() | dict(cveID='CVE-2026-444')),
                                 bundle(row()).replace(b'"count": 1', b'"count": 0, "count": 1'),
                                 bundle(row()).replace(b'"count": 1', b'"count": true')])
 def test_ambiguous_or_invalid_source(raw):
@@ -290,6 +291,23 @@ def test_one_publisher_failing_keeps_the_others_and_previous_rows(desk):
 def test_refused_feed_documents(raw):
     with pytest.raises(ValueError):
         news.parse_feed('ncsc', raw)
+
+
+def test_real_catalog_spacing_and_long_product_lists_are_kept():
+    # Both shapes are in CISA's published catalog; one refused record used to refuse the whole edition.
+    entries = [row(1) | dict(product='Commerce and\u202fMagento'), row(2) | dict(product='Snapdragon, ' * 14 + 'end')]
+    rows = news.parse_kev(bundle(*entries))['rows']
+    assert rows[1]['products'] == ['Commerce and Magento'] and len(rows[0]['products'][0]) == 171
+
+
+@pytest.mark.parametrize('stamp,day', [('Thu, 10 Dec 2026 23:19:17 CET', '2026-12-10'),
+                                       ('Thu, 10 Dec 2026 00:30:00 CET', '2026-12-09'),
+                                       ('Fri, 10 Jul 2026 01:30:00 CEST', '2026-07-09')])
+def test_cert_eu_named_zones_are_read(stamp, day):
+    item = (CERT_ITEM[0], CERT_ITEM[1], stamp, CERT_ITEM[3])
+    result = news.parse_feed('certeu', rss(item, host='cert.europa.eu'),
+                             now=datetime(2026, 12, 25, tzinfo=timezone.utc))
+    assert [r['day'] for r in result['rows']] == [day] and result['skipped'] == 0
 
 
 def test_items_with_foreign_links_or_future_dates_are_skipped_not_kept():

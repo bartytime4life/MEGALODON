@@ -56,6 +56,7 @@
         <section class="w-card" aria-labelledby="w-top-title"><header><h3 id="w-top-title">Apps online now</h3><a href="#evidence/connections">All connections</a></header><div id="w-top"></div></section>
         <section class="w-card" aria-labelledby="w-latest-title"><header><h3 id="w-latest-title">Latest to review</h3><a href="#findings">All findings</a></header><div id="w-latest"></div></section>
       </div>
+      <section class="w-card w-gap" aria-labelledby="w-world-title"><header><h3 id="w-world-title">Security news</h3><a href="#intel/map">World incident map</a></header><div id="w-world"></div></section>
     </section>
 
     <section class="workspace-view" id="room-findings" role="tabpanel" aria-labelledby="tab-findings" hidden>
@@ -105,11 +106,29 @@
     </section>
 
     <section class="workspace-view" id="room-intel" role="tabpanel" aria-labelledby="tab-intel" hidden>
+      <div class="w-bar"><div class="w-modes" role="group" aria-label="INTEL" id="w-in-tabs"></div>
+        <span class="w-grow w-hint" id="w-feed-note" role="status"></span><span class="w-feed-acts" id="w-feed-acts"></span></div>
+      <section class="w-card w-start" id="w-feed-start" hidden aria-labelledby="w-start-title"><h2 id="w-start-title">See attacks reported around the world</h2>
+        <p>Turn this on once to get the incident map and security news that MEGALODON has on Linux. It then checks for new reports by itself while this window is open.</p>
+        <p class="w-hint">It downloads public lists from ransomware.live, EuRepoC (zenodo.org), CISA (through GitHub), NCSC UK and CERT-EU. They see an ordinary web request from your internet address. Nothing about this PC, its apps or its connections is sent.</p>
+        <div class="w-actions"><button type="button" class="w-btn w-main" id="w-feed-on">Turn on security feeds</button></div></section>
+      <div id="w-in-map"><!--ATLAS--></div>
+      <div id="w-in-news" hidden>
+        <div class="w-bar"><label class="w-grow" for="w-news-q"><span class="sr-only">Search the news</span><input id="w-news-q" type="search" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Search: Microsoft, Chrome, CVE-2026…"></label>
+          <div class="w-modes" role="group" aria-label="Publisher" id="w-news-who"></div></div>
+        <p class="w-hint" id="w-news-count" role="status"></p>
+        <div id="w-news"></div>
+        <section class="w-card w-gap"><header><h3>Where this comes from</h3></header><ul class="w-credits" id="w-news-from"></ul>
+          <p class="w-hint">CISA’s list holds flaws that attackers have already used somewhere. A headline is not an alert about this PC, and a missing one does not mean nothing happened. Keep Windows and your apps updated.</p></section>
+      </div>
+      <div id="w-in-sites" hidden><div class="w-head"><h2>Security websites</h2><p>The same list as on Linux. Each one opens in its own window. MEGALODON does not read these pages.</p></div><div id="w-sites"></div></div>
+      <div id="w-in-lookup" hidden>
       <div class="w-head"><h2>Look up an address or port</h2><p>Answers come from this PC: the bundled IANA list and the connections open now. Nothing is sent out.</p>
         <form id="w-look" class="w-actions" role="search"><label class="w-grow" for="w-look-q"><span class="sr-only">Address or port</span><input id="w-look-q" type="search" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Try 443, udp 53 or an address"></label><button class="w-btn w-main">Look up</button></form></div>
       <section class="w-card" id="w-answer" hidden></section>
       <section class="w-card w-gap" aria-labelledby="w-peers-title"><header><h3 id="w-peers-title">Who this PC talks to</h3><span id="w-peers-count"></span></header>
         <div class="w-scroll" tabindex="0" role="region" aria-label="Remote addresses"><table class="w-table"><thead><tr><th>Address</th><th>Approximate place</th><th>Apps</th><th>Ports</th><th class="w-num">Open now</th></tr></thead><tbody id="w-peers"></tbody></table></div></section>
+      </div>
     </section>
 
     <section class="workspace-view" id="room-help" role="tabpanel" aria-labelledby="tab-help" hidden>
@@ -127,6 +146,7 @@
           <tr><th>Stored packet metadata and its findings workbench</th><td>Live connections, Suricata alerts and session changes. The Linux evidence store relies on Linux file protections.</td></tr>
           <tr><th>Zeek, nftables, Lynis and AIDE</th><td>These are Linux tools. Suricata, Windows Firewall and Defender do the closest work.</td></tr>
           <tr><th>Approving assistant requests (guardian)</th><td>Not available. It depends on Linux account checks.</td></tr>
+          <tr><th>ATT&amp;CK library, EPSS scores and comparing news with installed packages</th><td>Not here. INTEL has the same incident map, news and website list. The package comparison reads Linux package lists.</td></tr>
           <tr><th>Local AI answers</th><td>Not here. The Linux assistant is still being evaluated. Setup only shows whether Ollama is running.</td></tr>
           <tr><th>Bytes per connection and server names</th><td>Not shown. Windows’ connection list has neither. Speed is measured per adapter.</td></tr>
         </tbody></table></section>

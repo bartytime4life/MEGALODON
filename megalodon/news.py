@@ -89,9 +89,15 @@ def _json(raw):
         raise ValueError('Invalid news document') from None
 
 
+# CISA's own catalog carries typographic spaces, such as U+202F in "Commerce and Magento".
+SPACES = re.compile('[\u00a0\u2000-\u200a\u202f\u205f\u3000]')
+# CERT-EU writes its zone as a name, which the standard parser reads as no zone at all.
+EURO_ZONES = {'CET': '+0100', 'CEST': '+0200'}
+
+
 def _text(value, limit):
     _require(type(value) is str and 0 < len(value) <= limit)
-    value = value.replace('\u00a0', ' ').strip(' ')
+    value = SPACES.sub(' ', value).strip(' ')
     _require(value and value.isprintable())
     return value
 
@@ -101,7 +107,7 @@ def _headline(code, day, title, vendor, product):
     _require(type(day) is str and len(day) == 10 and date.fromisoformat(day).isoformat() == day)
     title = _text(title, 200)
     return dict(id=code, day=day, publisher='CISA', title=title, url=KEV_LINK+code, cves=[code],
-                vendors=[_text(vendor, 100)], products=[_text(product, 120)],
+                vendors=[_text(vendor, 100)], products=[_text(product, 240)],
                 techniques=sorted(set(TECHNIQUE.findall(title)))[:8])
 
 
@@ -166,7 +172,8 @@ def parse_feed(key, raw, *, now=None):
                 _require(len(found) <= 1)
                 fields[name] = ''.join(found[0].itertext()) if found else ''
             _require(len(fields['description']) <= 64 * 1024)
-            stamp = parsedate_to_datetime(fields['pubDate'].strip())
+            written, _, zone = fields['pubDate'].strip().rpartition(' ')
+            stamp = parsedate_to_datetime(f'{written} {EURO_ZONES.get(zone, zone)}')
             _require(stamp.tzinfo is not None and stamp <= latest)
             cves = sorted(set(CVE_WORD.findall(fields['title'] + ' ' + fields['description'])))[:FEED_CVES]
             row = _feed_row(key, fields['title'].strip(), fields['link'].strip(),

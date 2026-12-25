@@ -89,7 +89,7 @@ NEWS_JS = r'''
    for(const row of v.rows){
      check(validId(row.id)&&!ids.has(row.id)&&row.publisher==='CISA'&&day(row.day)&&
        typeof row.title==='string'&&row.title.length<=200&&row.title.trim()&&
-       [row.vendors,row.products].every(a=>Array.isArray(a)&&a.length===1&&typeof a[0]==='string'&&a[0].length<=120&&a[0].trim()));
+       [row.vendors,row.products].every(a=>Array.isArray(a)&&a.length===1&&typeof a[0]==='string'&&a[0].length<=240&&a[0].trim()));
      ids.add(row.id);
    }
    v.headlines=validateFeeds(v.headlines);

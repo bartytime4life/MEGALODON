@@ -6,7 +6,7 @@
 
 ![The Windows HUD in Demo mode. A sample PC sits at the center of lines to made-up addresses, beside a briefing that says this is sample data.](../assets/docs/client/windows-hud.jpg)
 
-The window has the same eight rooms as the Linux HUD: **HUD**, **Findings**, **Sensors**, **Setup**, **Reports**, **Evidence**, **INTEL** and **Help**. **Demo** shows made-up data. **Live** reads this PC. Start with `--classic` to use the older window.
+The window has the same eight rooms as the Linux HUD: **HUD**, **Findings**, **Sensors**, **Setup**, **Reports**, **Evidence**, **INTEL** and **Help**. **Demo** shows made-up data. **Live** reads this PC. **INTEL** has the same world incident map, security news and website list as Linux, once you press **Turn on security feeds**. Start with `--classic` to use the older window.
 
 <details>
 <summary><strong>See Findings and Help</strong></summary>
