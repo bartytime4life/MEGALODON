@@ -12,6 +12,9 @@ $ps = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
 if (!$AsUser) {
     $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
     New-Item -ItemType Directory -Path $work | Out-Null
+    # Main can move after the branch was made. Start from the commit they share.
+    $Base = & $git -C $repo merge-base $Base $Head
+    if ($LASTEXITCODE) { throw 'The base and the head share no history.' }
     & $git -C $repo branch -f rehearsal-base $Base
     & $git -C $repo branch -f rehearsal-head $Head
     & $git -C $repo bundle create "$work\source.bundle" rehearsal-base rehearsal-head

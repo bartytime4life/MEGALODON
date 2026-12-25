@@ -604,7 +604,7 @@ class NativeTests(unittest.TestCase):
                 time.sleep(0.2)
             self.assertEqual(failures, [])
             self.assertTrue(opened.called)
-            self.assertIn("--app=http://127.0.0.1:", " ".join(started.call_args.args[0]))
+            self.assertIn("--app=http://127.0.0.1:", " ".join(started.call_args_list[0].args[0]))
             # Closing: end only the Edge copy that uses this test's own profile folder.
             window.subprocess.run(["powershell.exe", "-NoProfile", "-Command",
                                    "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | "
