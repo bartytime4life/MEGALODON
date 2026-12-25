@@ -779,6 +779,13 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    lookup = sub.add_parser(
+        "lookup", help="every record kept on this machine of one address, program, package or CVE")
+    lookup.add_argument("value", help="such as 203.0.113.7, /usr/sbin/sshd, openssl or CVE-2024-3094")
+    lookup.add_argument("--format", choices=("text", "json"), default="text", help="output format (default text)")
+    lookup.add_argument("--config", type=Path, help="settings file that names the traffic store and the watchlist "
+                                                    "(default ~/.config/megalodon/settings.toml)")
+
     epss = sub.add_parser(
         "epss", help="keep FIRST's daily EPSS exploitation-likelihood scores locally and look CVEs up in them")
     epss_sub = epss.add_subparsers(dest="epss_command", required=True)
@@ -2944,6 +2951,21 @@ def _secrets(args: argparse.Namespace) -> int:
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "A key, token or password can be read by people it was not meant for.")])
     return 1 if findings else 0
+
+
+def _lookup(args: argparse.Namespace) -> int:
+    from . import lookup
+
+    usual = Path.home() / ".config/megalodon/settings.toml"
+    try:
+        settings = _load(args.config or (usual if usual.is_file() else None))
+        result = lookup.lookup(args.value, db_path=settings.db_path, watchlist=settings.threat.watchlist_path)
+    except (ValueError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    sys.stdout.write(json.dumps(result, indent=2, sort_keys=True) + "\n" if args.format == "json"
+                     else lookup.render(result))
+    return 0
 
 
 def _timeline(args: argparse.Namespace) -> int:
@@ -5622,6 +5644,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _credentials(args)
     elif args.command == "logins":
         code = _logins(args)
+    elif args.command == "lookup":
+        code = _lookup(args)
     elif args.command == "epss":
         code = _epss(args)
     elif args.command == "cve":

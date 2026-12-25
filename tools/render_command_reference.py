@@ -21,7 +21,7 @@ FAMILIES = {
     "Start and look around": ("Open the workspace, check this copy and try it safely.", {
         "hud": "gui-quick-start.md", "dashboard": "dashboard-operations.md", "run": "reference-manual.md#event-input",
         "drill": "self-test-drill.md", "report": "security-report.md", "review": "security-report.md",
-        "timeline": "incident-timeline.md", "readiness": "tool-readiness.md", "capabilities": "platform-baseline.md",
+        "lookup": "lookup.md", "timeline": "incident-timeline.md", "readiness": "tool-readiness.md", "capabilities": "platform-baseline.md",
         "posture": "local-posture.md", "detectors": "threat-detection.md", "stage0-status": "current-state.md",
         "hub-plan": "integration-hub.md", "automation-preview": "automation-contract.md"}),
     "Watch the network": ("Who is listening, what connects out and what keeps a rhythm.", {

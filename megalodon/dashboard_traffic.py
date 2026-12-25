@@ -186,7 +186,7 @@ class TrafficDashboardStore(DashboardStore):
 
     @classmethod
     def _authorize(cls, action, first, second, database, source):
-        if action == sqlite3.SQLITE_FUNCTION and second in {"length", "typeof"}:
+        if action == sqlite3.SQLITE_FUNCTION and second in {"length", "typeof", "sum", "min", "max"}:
             return sqlite3.SQLITE_OK
         return super()._authorize(action, first, second, database, source)
 
@@ -246,6 +246,19 @@ class TrafficDashboardStore(DashboardStore):
                     else:
                         counts[address] = counts.get(address, 0) + count
         return counts, truncated
+
+    def lookup_page(self, address: str, before: int | None, size: int) -> tuple[int, list[tuple], list[tuple]]:
+        """What the newest `size` events with an id below `before` say about one address, for `megalodon lookup`:
+        (the id the page starts at, or 0 at the oldest event, conversations, detections)."""
+        from .lookup_traffic import CONVERSATIONS, DETECTIONS
+
+        with self._bounded_read():
+            if before is None:
+                before = (self._connection.execute("SELECT MAX(id) FROM events").fetchone()[0] or 0) + 1
+            first = max(before - size, 0)
+            bounds = (first, before, address, address)
+            return (first, [tuple(row) for row in self._connection.execute(CONVERSATIONS, bounds)],
+                    [tuple(row) for row in self._connection.execute(DETECTIONS, bounds)])
 
     def rhythm_page(self, query: str, parameters: dict) -> list:
         """One bounded page of contact-start candidates for `megalodon rhythm check` (rhythm_check.STORE_QUERY)."""

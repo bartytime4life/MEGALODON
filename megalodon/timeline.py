@@ -286,6 +286,11 @@ def incidents(*, hours=168, now=None, clock=None, vulns=None, **paths):
     rows.sort(key=lambda r: r['last'], reverse=True)
     rows.sort(key=lambda r: order(r['weakness']))
     rows.sort(key=lambda r: RANK.index(r['severity']))
+    return dict(schema=SCHEMA, action='list', hours=hours, incidents=rows, **watched(now, hours, **paths))
+
+
+def watched(now, hours, **paths):
+    """Whether the engine gathers incidents here, and how much of the last `hours` it looked at."""
     # With no observation log, ledger or pass state, the engine has never run here: no incidents is not the
     # all-clear it would read as, since only the engine gathers findings into incidents. A pass that found
     # nothing writes only its state.
@@ -294,8 +299,7 @@ def incidents(*, hours=168, now=None, clock=None, vulns=None, **paths):
     written = (ledger, Path(paths.get('observations') or engine.observations_path(ledger)).expanduser(),
                state.expanduser(), ledger.with_name(state.name))
     recording = any(p.exists() or p.with_name(p.name + '.1').exists() for p in written)
-    return dict(schema=SCHEMA, action='list', hours=hours, incidents=rows, recording=recording,
-                **(_passes(ledger, state.expanduser(), now, hours) if recording else {}))
+    return dict(recording=recording, **(_passes(ledger, state.expanduser(), now, hours) if recording else {}))
 
 
 def _passes(ledger, default, now, hours):
