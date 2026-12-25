@@ -5,8 +5,8 @@
 MEGALODON turns activity on one computer into a short list of things worth a look, and keeps the record behind each one. This page follows that path in order.
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1/assets/docs/client/how-it-works-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1/assets/docs/client/how-it-works.svg" alt="Five steps on this computer: watch, trim, check, keep and show. You decide what happens next. Reference data comes in when you ask. Alerts go out only if you set them up." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/8d68708cc3c75361c6c82cc68c97eb8526c16acd/assets/docs/client/how-it-works-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/8d68708cc3c75361c6c82cc68c97eb8526c16acd/assets/docs/client/how-it-works.svg" alt="Five steps on this computer: watch, trim, check, keep and show. You decide what happens next. Reference data comes in when you ask. Alerts go out only if you set them up." width="1200">
 </picture>
 
 ## The path of one finding
@@ -35,8 +35,8 @@ Some features you start yourself do handle contents: a Wireshark capture holds p
 ## Network patterns
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1/assets/docs/client/network-rules-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1/assets/docs/client/network-rules.svg" alt="Twenty-six network patterns in five groups: looking around, getting in, pretending, calling out and taking data." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/8d68708cc3c75361c6c82cc68c97eb8526c16acd/assets/docs/client/network-rules-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/8d68708cc3c75361c6c82cc68c97eb8526c16acd/assets/docs/client/network-rules.svg" alt="Twenty-six network patterns in five groups: looking around, getting in, pretending, calling out and taking data." width="1200">
 </picture>
 
 <details>
@@ -116,8 +116,8 @@ Most of these need Linux, and some need root. A check that could not run says so
 ## Run them on a schedule
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1/assets/docs/client/day-of-checks-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1/assets/docs/client/day-of-checks.svg" alt="A 24-hour clock of 38 jobs: 9 live watches, 7 every one to five minutes, 6 every fifteen minutes, 10 every hour and 6 once a day." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/8d68708cc3c75361c6c82cc68c97eb8526c16acd/assets/docs/client/day-of-checks-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/8d68708cc3c75361c6c82cc68c97eb8526c16acd/assets/docs/client/day-of-checks.svg" alt="A 24-hour clock of 38 jobs: 9 live watches, 7 every one to five minutes, 6 every fifteen minutes, 10 every hour and 6 once a day." width="1200">
 </picture>
 
 Look at the plan before you turn anything on:
@@ -146,8 +146,8 @@ A local AI model can never approve an action. General AI analysis stays **UNBOUN
 ## Where the rules miss
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1/assets/docs/client/hard-cases-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1/assets/docs/client/hard-cases.svg" alt="Synthetic edge cases for 13 rules: 21 caught, 21 missed, 3 false alarms and 62 rightly quiet." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/8d68708cc3c75361c6c82cc68c97eb8526c16acd/assets/docs/client/hard-cases-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/8d68708cc3c75361c6c82cc68c97eb8526c16acd/assets/docs/client/hard-cases.svg" alt="Synthetic edge cases for 13 rules: 21 caught, 21 missed, 3 false alarms and 62 rightly quiet." width="1200">
 </picture>
 
 These are 44 made-up traffic samples built to sit at each rule's edge: a scan paced just slowly enough, a long name that is harmless, a flood split between ten senders. One sample can test several rules. Use the chart to see where a rule stops. **It is not an accuracy rate**, and nobody has measured accuracy on real networks yet.

@@ -5,8 +5,8 @@
 MEGALODON works on its own. It can also use well-known security tools you may already run. This page says what each one adds, who makes it, what its license asks of you, and how to add or remove it.
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1/assets/docs/client/app-suite-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1/assets/docs/client/app-suite.svg" alt="Companion apps grouped by job: read the network, check this PC, act with approval, explain on hold, look things up and pass it on." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/8d68708cc3c75361c6c82cc68c97eb8526c16acd/assets/docs/client/app-suite-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/8d68708cc3c75361c6c82cc68c97eb8526c16acd/assets/docs/client/app-suite.svg" alt="Companion apps grouped by job: read the network, check this PC, act with approval, explain on hold, look things up and pass it on." width="1200">
 </picture>
 
 Every app here is made by someone else, and none is bundled with MEGALODON. A name on this page does not mean its maker endorses this project.
