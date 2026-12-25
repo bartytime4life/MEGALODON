@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const el = id => document.getElementById(id);
-  const ROOMS = [['hud','HUD'],['findings','Findings'],['sensors','Sensors'],['setup','Setup'],['reports','Reports'],['evidence','Evidence'],['intel','INTEL'],['help','Help']];
+  const ROOMS = [['hud','HUD'],['findings','Findings'],['guardian','Guardian'],['sensors','Sensors'],['setup','Setup'],['reports','Reports'],['evidence','Evidence'],['intel','INTEL'],['help','Help']];
   let state = null, room = 'hud', busy = false, lost = false;
 
   // Text only. Names from Windows are data and are never read as markup.
@@ -26,7 +26,7 @@
     drawn.set(id, text);
     const box = el(id), active = document.activeElement;
     const mark = active && box.contains(active) ? active.dataset.key : '';
-    box.replaceChildren(...[make()].flat().filter(Boolean));
+    box.replaceChildren(...[make()].flat(Infinity).filter(Boolean));
     if (mark) [...box.querySelectorAll('[data-key]')].find(node => node.dataset.key === mark)?.focus({preventScroll:true});
   }
   const chip = (text, tone) => h('span', {class:'w-chip', 'data-tone':tone}, text);
@@ -95,6 +95,9 @@
     ssh:['Something may be knocking on the remote-login port (22) of this PC.', 'Open Listeners and check whether port 22 is open. If nothing listens there, a knock has nothing to reach.', 'The current list cannot show whether the port was open earlier, or whether a login worked.'],
     packet:['While you were inspecting, traffic matched a published warning pattern.', 'Look up the other address, then find the app that was using it in Evidence.', 'A match is a lead. Encrypted content was not read.'],
     block:['Defender stopped a connection to an address or site with a bad reputation.', 'Open Windows Security → Protection history to see which app it was.', 'Windows does not give this window the app or the site.'],
+    CANARY_READ:['Someone or something opened a decoy file that nobody has a reason to open.', 'Ask whether it was you or someone who shares this PC. If not, follow the steps in Guardian.', 'A virus scan, a backup or a preview can open it too. Windows does not say who did.'],
+    CANARY_MODIFIED:['A decoy file was changed. Ransomware changes every file it finds.', 'If it was not you, take this PC off the network now and open Guardian.', 'This does not show which app did it.'],
+    CANARY_REMOVED:['A decoy file was deleted, moved or renamed. Ransomware often renames what it encrypts.', 'If it was not you, take this PC off the network now and open Guardian.', 'This does not show which app did it.'],
     rule:['MEGALODON added a temporary outbound firewall rule for one address and port.', 'Rules expire after ten minutes. Check which app used that address if it repeats.', 'A rule being added does not show that a packet was dropped.'],
   };
   function findings() {
@@ -121,6 +124,8 @@
         address:kind === 'packet' ? r[5] : kind === 'rule' ? r[5].slice(0, r[5].lastIndexOf(':')) : '',
         facts:[['Time', r[0]], ['Action', r[1]], ['Policy or signature', r[3]], ['Source IP', r[4]], ['Destination', r[5]]]});
     });
+    for (const t of state.guardian?.traps.touched || []) result.push({key:'t' + t.file + t.rule, kind:'alert', time:time(t.at), level:t.level, title:t.title, who:t.file, source:'Decoy files', words:WORDS[t.rule],
+      facts:[['File', t.file], ['Folder', state.guardian.traps.folder], ['Noticed', stampText(t.at * 1000)]]});
     for (const r of state.review || []) result.push({key:'r' + r.join('|'), kind:'change', time:r[0], level:r[1], title:r[2], who:r[3], app:r[3], source:'This session',
       words:WORDS[r[2]] || ['Something changed in the list of listening apps.', 'Check that you know the app.', 'A change is not proof of a problem.'], facts:[['Application', r[3]], ['Endpoint', r[4]], ['Time', r[0]], ['Observation', r[2]]]});
     return order(result);
@@ -434,6 +439,49 @@
     part('w-tools', state.tools, () => state.tools.map(t => h('section', {class:'w-card'}, h('header', {}, h('h3', {}, t.name)), h('p', {}, t.what), h('div', {class:'w-actions'}, button('Open', 'open', t.id)))));
   }
 
+  // ---- Guardian -----------------------------------------------------------
+  const LEVEL = {watch:'good', look_today:'warn', act_now:'bad'};
+  const sizeGB = bytes => (bytes / 1e9).toFixed(1) + ' GB';
+  function drawGuardian() {
+    const g = state.guardian, a = g.advice, t = g.traps, demo = !live(), asking = g.doing === 'ask', testing = g.doing === 'test';
+    const mode = demo ? 'Demo: this advice is about made-up findings. Switch to Live for this PC.' : !state.rows ? 'Waiting for the first reading.' : '';
+    if (el('w-g-mode').textContent !== mode) el('w-g-mode').textContent = mode;
+    const quiet = !a.findings.length;
+    part('w-advice', [a, demo, g.model, g.failed, asking, testing, g.answered], () => [
+      h('header', {}, h('h3', {}, quiet ? 'Nothing to act on' : 'Advice'), chip(g.answered ? 'Rules + local AI' : 'Fixed rules', '')),
+      quiet ? h('p', {}, 'No finding is waiting. That does not prove this PC is clean: it covers what this window can see.') : null,
+      !quiet && h('div', {class:'w-g-level', 'data-tone':LEVEL[a.level]}, h('b', {}, a.headline), h('span', {}, a.raised_by_model ? 'The local AI sees this as more urgent than the rules do.' : plural(a.findings.length, 'kind') + ' of finding' + (a.left_out ? ', and ' + a.left_out + ' more' : ''))),
+      g.answered && a.explanation && h('blockquote', {class:'w-g-says'}, h('p', {}, a.explanation), h('footer', {}, 'Written by ' + g.model + ' on this PC at ' + time(g.answered) + '. It can be wrong.')),
+      g.answered && a.explanation_left_out && h('p', {class:'w-hint'}, 'The AI’s own explanation was left out because ' + a.explanation_left_out + '.'),
+      !quiet && [h('h4', {}, 'What was seen'), h('ul', {class:'w-g-seen'}, a.findings.map(f => h('li', {}, chip(NAME[f.severity], TONE[f.severity]), h('span', {}, f.means), h('small', {}, (f.count > 1 ? '×' + count(f.count) : '') + (f.minutes_ago === null ? '' : ' ' + (f.minutes_ago < 2 ? 'just now' : f.minutes_ago < 90 ? f.minutes_ago + ' min ago' : Math.round(f.minutes_ago / 60) + ' h ago')))))),
+        h('h4', {}, 'What to do, in order'), h('ol', {class:'w-g-steps'}, a.steps.map(s => h('li', {}, s.text, s.by.includes('model') && !s.by.includes('rules') ? h('small', {}, ' Added by the AI') : null)))],
+      g.failed && h('p', {class:'w-warn', role:'status'}, g.failed + (quiet ? '' : ' The advice above comes from the rules.')),
+      asking && h('p', {class:'w-hint', role:'status'}, 'The local AI is reading the findings…'),
+      h('div', {class:'w-actions'}, !quiet && g.model && h('button', {type:'button', class:'w-btn w-main', disabled:asking || testing, 'data-key':'guardian-ask', on:() => act('guardian-ask')}, asking ? 'Asking…' : g.answered ? 'Ask again' : 'Ask the local AI'),
+        !quiet && link('See the findings', '#findings'), !quiet && !demo && button('I looked at these', 'guardian-done')),
+      h('p', {class:'w-hint'}, a.note)]);
+    const hit = t.touched.length;
+    part('w-traps', [t, demo], () => [h('header', {}, h('h3', {}, 'Traps: decoy files'), chip(hit ? plural(hit, 'file') + ' touched' : t.on ? 'Watching ' + t.count : 'Not set', hit ? 'bad' : t.on ? 'good' : '')),
+      h('p', {}, t.on ? 'These look like saved passwords, keys and wallet words, and hold only random text. Nobody has a reason to touch them.' : 'Puts five made-up files, such as passwords.txt, in a new “Account backups” folder in your user folder. If one is changed or deleted, you hear about it here.'),
+      t.on && facts([['Folder', t.folder], ['Changed or deleted', 'Reported'], ['Only opened', t.reads ? 'Reported. A virus scan can also cause it.' : 'Not seen. Windows does not record it here.']]),
+      hit > 0 && h('ul', {class:'w-g-seen'}, t.touched.map(x => h('li', {}, chip(NAME[x.level], TONE[x.level]), h('span', {}, x.title + ': ' + x.file), h('small', {}, stampText(x.at * 1000))))),
+      h('div', {class:'w-actions'}, !t.on ? button('Set decoy files', 'traps-on', undefined, true) : [hit > 0 && button('It was me, watch again', 'traps-mine'), button('Remove them', 'traps-off')]),
+      h('p', {class:'w-hint'}, 'They are checked while MEGALODON is open. A change made while it was closed shows the next time you open it.')]);
+    part('w-ai', [g.model, g.models, g.problem, g.looked, g.doing, g.progress, g.test], () => {
+      const names = g.models.map(m => m.name), gone = g.model && g.looked && !names.includes(g.model);
+      const pick = h('select', {'data-key':'g-pick', 'aria-label':'Local model'}, g.models.map(m => h('option', {value:m.name, selected:m.name === g.model}, m.name + ' · ' + sizeGB(m.size))));
+      return [h('header', {}, h('h3', {}, 'Local AI'), chip(g.model ? gone ? 'Not found' : 'On' : 'Off', g.model ? gone ? 'warn' : 'good' : '')),
+        h('p', {}, g.model ? g.model + ' explains findings and may reorder the steps. In Live it answers by itself when something new needs a look.' : 'A model in Ollama can explain how findings fit together. It runs on this PC. The advice works without it.'),
+        h('p', {class:'w-hint'}, 'It is told the kind of finding, how serious, how many and how long ago. It is never told app names, addresses or files.'),
+        names.length ? h('div', {class:'w-actions'}, pick, h('button', {type:'button', class:'w-btn' + (g.model ? '' : ' w-main'), 'data-key':'guardian-model', on:() => act('guardian-model', pick.value)}, g.model ? 'Switch' : 'Use this model'))
+          : h('p', {class:'w-warn'}, !g.looked ? 'Looking for Ollama…' : g.problem || 'Ollama is running but has no model yet. In a terminal, run: ollama pull qwen3.5:9b'),
+        g.model && h('div', {class:'w-actions'}, h('button', {type:'button', class:'w-btn', disabled:Boolean(g.doing) || gone, 'data-key':'guardian-test', on:() => act('guardian-test')}, g.doing === 'test' ? 'Testing ' + (g.progress || '…') : 'Test it with made-up attacks'), button('Turn off', 'guardian-off')),
+        g.test && [h('p', {}, h('b', {}, g.test.fits + ' of ' + g.test.total + ' answers fit'), ' · ' + time(g.test.at)),
+          h('ul', {class:'w-g-seen'}, g.test.cases.map(c => h('li', {}, chip(c.fits ? 'Fits' : c.level ? 'Does not fit' : 'No answer', c.fits ? 'good' : 'warn'), h('span', {}, c.name, c.problem && h('small', {}, ' ' + c.problem)), h('small', {}, c.seconds + ' s')))),
+          h('p', {class:'w-hint'}, g.test.fits < g.test.total - 1 ? 'This model missed several. Try a larger one. The rules still keep their steps and urgency.' : g.test.note)]];
+    });
+  }
+
   // ---- Evidence -----------------------------------------------------------
   const TCP = [['app','Application'],['pid','PID','n'],['type','Type'],['local','Local endpoint'],['remote','Remote endpoint'],['state','State'],['scope','Scope']];
   const evidence = {tab:'connections', sort:null, query:'', limit:300,
@@ -639,6 +687,7 @@
   // ---- Help ---------------------------------------------------------------
   el('w-help').append(...[
     ['See which app is using the internet', 'HUD lists the busiest apps. Select one to see each of its connections.', 'Open HUD', '#hud'],
+    ['Get advice on what to do', 'Guardian explains the findings, lists the steps in order and can set decoy files as traps.', 'Open Guardian', '#guardian'],
     ['Check something suspicious', 'Findings puts the most important first and explains each one in plain words.', 'Open Findings', '#findings'],
     ['Make sure protection is working', 'Sensors shows when each part last reported. Background monitor should say Running.', 'Open Sensors', '#sensors'],
     ['Update the app and rules', 'One button does both. Close this window and open it from Start afterwards.', 'Open Setup', '#setup'],
@@ -692,7 +741,7 @@
     if (!state) return;
     readNews();
     drawFrame();
-    ({hud:() => { drawHud(); drawWorld(); feed(); }, findings:drawFindings, sensors:drawSensors, setup:drawSetup, evidence:drawEvidence, intel:drawIntel}[room] || (() => {}))();
+    ({hud:() => { drawHud(); drawWorld(); feed(); }, findings:drawFindings, guardian:drawGuardian, sensors:drawSensors, setup:drawSetup, evidence:drawEvidence, intel:drawIntel}[room] || (() => {}))();
   }
   const stream = new EventSource('/stream');
   stream.onmessage = event => { lost = false; state = JSON.parse(event.data); draw(); };

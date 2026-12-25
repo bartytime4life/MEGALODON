@@ -981,6 +981,15 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "notify":
             command.add_argument("--config", type=Path, help="settings file with the alerts (default: the usual one)")
     command = guardian_sub.add_parser(
+        "advise", help="advice for you on what was found: what it means, what to do first and which traps to set; "
+                       "changes nothing")
+    command.add_argument("id", nargs="?", help="one incident (default: everything found in the last day)")
+    command.add_argument("--model", help="a model in Ollama on this machine that may add to the advice; it is sent "
+                                         "rule names, severities, counts and ages, and nothing else")
+    command.add_argument("--check", action="store_true", help="try --model on six made-up attacks instead")
+    command.add_argument("--list-models", action="store_true", help="the models that Ollama has on this machine")
+    command.add_argument("--json", action="store_true", help="print JSON")
+    command = guardian_sub.add_parser(
         "screen", help="let one account's HUD show and answer the requests kept by root (needs root and a terminal)")
     command.add_argument("screen_action", choices=("on", "off", "answer"),
                          help="on: choose the account and an approval passphrase; off: close it again; answer: what "
@@ -3830,6 +3839,8 @@ def _guardian(args: argparse.Namespace) -> int:
         return 0
     if choice == "screen":
         return _guardian_screen(args)
+    if choice == "advise":
+        return _guardian_advise(args)
     if choice == "intake":
         reply = guardian.intake(guardian.Guardian(), sys.stdin.fileno())
         print(json.dumps(reply, sort_keys=True))
@@ -3870,6 +3881,31 @@ def _guardian(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
     return 1 if result.get("status") == "refused" or result.get("passed") is False else 0
+
+
+def _guardian_advise(args: argparse.Namespace) -> int:
+    from . import advisor, guardian_advice
+
+    if args.check and not args.model:
+        print("megalodon: --check needs --model NAME; `guardian advise --list-models` names them", file=sys.stderr)
+        return 2
+    try:
+        if args.list_models:
+            found = advisor.models()
+            print(json.dumps(found, indent=2) if args.json else
+                  "\n".join(f"{m['name']}  {m['size'] / 1e9:.1f} GB" for m in found) or "Ollama has no local model yet.")
+            return 0
+        if args.check:
+            result = advisor.practice("linux", args.model, progress=lambda done, total: print(
+                f"Case {done + 1} of {total}...", file=sys.stderr))
+            print(json.dumps(result, indent=2) if args.json else guardian_advice.practice_words(result))
+            return 0 if result["fits"] == result["total"] else 1
+        result = guardian_advice.advise(args.id, model=args.model)
+    except (ValueError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2) if args.json else guardian_advice.words(result))
+    return 2 if result["model_problem"] else 0
 
 
 def _guardian_screen(args: argparse.Namespace) -> int:

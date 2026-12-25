@@ -70,6 +70,18 @@
       </div>
     </section>
 
+    <section class="workspace-view" id="room-guardian" role="tabpanel" aria-labelledby="tab-guardian" hidden>
+      <div class="w-head"><h2>What should I do?</h2><p>The guardian explains what this window found, says what to do first and suggests traps. It only advises. You decide, and nothing is changed for you.</p></div>
+      <p class="w-hint" id="w-g-mode"></p>
+      <div class="w-guard">
+        <section class="w-card" id="w-advice" aria-label="Advice"></section>
+        <div class="w-guard-side">
+          <section class="w-card" id="w-traps" aria-label="Traps"></section>
+          <section class="w-card" id="w-ai" aria-label="Local AI"></section>
+        </div>
+      </div>
+    </section>
+
     <section class="workspace-view" id="room-sensors" role="tabpanel" aria-labelledby="tab-sensors" hidden>
       <div class="w-head"><h2>What is watching this PC?</h2><p>Each source says what it last saw. Installed is not the same as working, so check the time.</p></div>
       <div class="w-cards" id="w-sensors"></div>
@@ -145,9 +157,9 @@
         <table class="w-table w-wrap"><thead><tr><th>On Linux</th><th>Here</th></tr></thead><tbody>
           <tr><th>Stored packet metadata and its findings workbench</th><td>Live connections, Suricata alerts and session changes. The Linux evidence store relies on Linux file protections.</td></tr>
           <tr><th>Zeek, nftables, Lynis and AIDE</th><td>These are Linux tools. Suricata, Windows Firewall and Defender do the closest work.</td></tr>
-          <tr><th>Approving assistant requests (guardian)</th><td>Not available. It depends on Linux account checks.</td></tr>
+          <tr><th>Approving assistant requests (guardian)</th><td>Not here. The Guardian room gives advice, and you act on it yourself. Approving actions depends on Linux account checks.</td></tr>
           <tr><th>ATT&amp;CK library, EPSS scores and comparing news with installed packages</th><td>Not here. INTEL has the same incident map, news and website list. The package comparison reads Linux package lists.</td></tr>
-          <tr><th>Local AI answers</th><td>Not here. The Linux assistant is still being evaluated. Setup only shows whether Ollama is running.</td></tr>
+          <tr><th>Local AI answers</th><td>Guardian can ask a local Ollama model about findings. There is no open question box, on Linux or here.</td></tr>
           <tr><th>Bytes per connection and server names</th><td>Not shown. Windows’ connection list has neither. Speed is measured per adapter.</td></tr>
         </tbody></table></section>
       <section class="w-card w-gap"><header><h3>Keys</h3></header><p><kbd>Ctrl</kbd>+<kbd>F</kbd> filter records &nbsp; <kbd>Esc</kbd> clear a filter or close details &nbsp; <kbd>←</kbd> <kbd>→</kbd> move between rooms when a room tab is selected</p>

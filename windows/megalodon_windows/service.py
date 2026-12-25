@@ -16,6 +16,7 @@ from . import __version__
 from .apps import WINDOWS_TOOLS, Apps
 from .engine import INTERVAL, Demo, Live, Totals, peer_ip, scope, shown
 from .feeds import Feeds
+from .guardian import Guardian
 from .inspection import Inspector
 from .maps import MapLocations
 from .protection import REFRESH_SCRIPT, Protection, alert_title, listener_context, recurrence
@@ -52,7 +53,7 @@ class Desktop:
     """Owns the same engine as the classic window. Other threads only read published text."""
 
     def __init__(self, folder, *, live=False, factory=Live, sensor=Inspector, defender=Protection,
-                 apps=None, maps=None, updates=None, startup=None, feeds=None):
+                 apps=None, maps=None, updates=None, startup=None, feeds=None, guardian=None):
         require_effects_allowed()
         self.folder, self.factory = folder, factory
         self.new_sensor, self.new_defender = sensor, defender
@@ -61,6 +62,7 @@ class Desktop:
         self.apps = apps or Apps()
         self.maps = maps or MapLocations(folder / "map")
         self.feeds = feeds or Feeds(folder / "feeds")
+        self.guardian = guardian or Guardian(folder)
         self.startup = startup or Startup(folder, self.apps, self.updates)
         self.resources, self.usage = Resources(), dict(cpu=None, memory_used=None, memory_total=None)
         self.model = self.db = None
@@ -81,6 +83,7 @@ class Desktop:
     def start(self):
         self.maps.resume()
         self.feeds.start()
+        self.guardian.start()
         self.thread.start()
 
     def run(self):
@@ -131,6 +134,7 @@ class Desktop:
         self.defender.close()
         self.maps.close()
         self.feeds.close()
+        self.guardian.close()
         self.close_db()
 
     def tick(self):
@@ -177,7 +181,7 @@ class Desktop:
                   "feeds-on": self.feeds.on, "feeds-off": self.feeds.off, "feeds-check": self.feeds.check,
                   "start-protection": self.start_protection, "open": self.apps.open, "install": self.apps.install, "site": self.apps.site}.get(name)
         if action is None:
-            raise ValueError("Unknown action.")
+            return self.guardian.act(name, value) or ""
         return (action() if value is None else action(value)) or ""
 
     def go_live(self):
@@ -309,7 +313,18 @@ class Desktop:
                                listener=listener_context(snap) if sid == 2001219 else ""))
         return result
 
+    def look(self):
+        """Hand the guardian what this window shows. It keeps rule names and counts, never apps or addresses."""
+        if not self.live:
+            self.guardian.look(demo=True, sample=[(row[2], row[1]) for row in self.model.findings])
+        else:
+            defender = self.defender.defender or {}
+            self.guardian.look(demo=False, review=list(self.model.review.items),
+                               groups=list(self.defender.alert_details.values()), alerts=self.sensor.events.alerts or 0,
+                               blocked=defender.get("blocked", 0))
+
     def state(self):
+        self.look()
         update = self.updates
         data = dict(
             version=__version__, build=update.running[:8], startup_revision=update.running,
@@ -320,7 +335,7 @@ class Desktop:
             startup=self.startup.snapshot(),
             setup=REFRESH_SCRIPT.is_file(), firewall=self.firewall, usage=self.usage,
             apps=self.apps.rows, apps_checked=self.apps.checked, map=self.maps.snapshot(),
-            feeds=self.feeds.summary(),
+            feeds=self.feeds.summary(), guardian=self.guardian.snapshot(),
             tools=[dict(id=key, name=name, what=what) for key, (name, what, _) in WINDOWS_TOOLS.items()])
         if not self.live:
             data["demo"] = dict(events=self.model.events, findings=self.model.findings, words=PLAIN_WORDS,

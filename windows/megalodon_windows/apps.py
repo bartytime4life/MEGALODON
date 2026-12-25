@@ -30,7 +30,7 @@ APPS = {
                   paths=[SYSTEM / "Npcap" / "wpcap.dll"], site="https://npcap.com/"),
     "git": dict(name="Git", role="used", what="Lets Update Now bring in new app versions.",
                 paths=[PROGRAMS / "Git" / "cmd" / "git.exe"], winget="Git.Git", site="https://git-scm.com/download/win"),
-    "ollama": dict(name="Ollama", role="used", what="Runs AI models on this PC. This window only checks that it answers.",
+    "ollama": dict(name="Ollama", role="used", what="Runs AI models on this PC. Guardian can ask one for advice.",
                    paths=[LOCAL / "Programs" / "Ollama" / "ollama app.exe"], open=True, hidden="hidden",
                    winget="Ollama.Ollama", site="https://ollama.com/download/windows"),
     "wireshark": dict(name="Wireshark", role="beside", what="Look inside a capture packet by packet.",

@@ -9,6 +9,9 @@ that request, with a recorded way back.
 runs a model, installs an agent or opens a connection, and the feature is off
 until you turn it on. Local AI in this release stays `UNBOUND`.
 
+Want to know what a finding means and what to do first? That is
+[guardian advice](guardian-advice.md). It cannot ask for or carry out an action.
+
 ## Try it first
 
 ```bash

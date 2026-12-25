@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](install.md) · [App suite](app-suite.md)
 
-MEGALODON has **79 commands** with 171 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **79 commands** with 172 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1/assets/docs/client/commands-narrow.svg">
@@ -145,7 +145,7 @@ Decide, act and undo. Acting is off until you turn it on.
 | --- | --- | --- |
 | [`respond`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/response-engine.md) | Automated response engine in shadow mode: decide and record, never carry out | `init`, `run`, `watch`, `ingest`, `report`, `missing`, `allow` |
 | [`enforce`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/enforcement.md) | Carry out the response engine's decisions you allowed, with a way to undo each (off by default) | `init`, `run`, `list`, `undo` |
-| [`guardian`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/guardian.md) | Let an outside assistant ask for a response, one request at a time, each approved by you (off by default) | `playbook`, `enable`, `disable`, `status`, `notify`, `rehearse`, `incidents`, `request`, `intake`, `screen`, `case`, `outcome`, `show`, `approve`, `deny` |
+| [`guardian`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/guardian.md) | Let an outside assistant ask for a response, one request at a time, each approved by you (off by default) | `playbook`, `enable`, `disable`, `status`, `notify`, `rehearse`, `incidents`, `request`, `intake`, `advise`, `screen`, `case`, `outcome`, `show`, `approve`, `deny` |
 | [`alerts`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/off-machine-alerts.md) | Alerts: webhooks (JSON, Slack, Discord, ntfy), syslog and desktop pop-ups | `test` |
 | [`evidence`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/evidence-collection.md) | Collect a read-only, hashed evidence snapshot of this machine, or verify one | `collect`, `verify`, `push` |
 | [`firewall-plan`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-manual.md#linux-firewall-boundary) | Print a non-mutating nftables plan | — |

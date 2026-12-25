@@ -265,6 +265,11 @@ capture-buffer sizing or loss-free operation under production load.
     a detection, evidence item, command, target, query, or response action.
     A guardian request (invariant 17) selects from targets MEGALODON already
     recorded; it is a request, and never evidence or a target of its own.
+    Owner-chosen [guardian advice](docs/guardian-advice.md) is a separate narrow
+    exception: a local Ollama model gets rule names, severities, counts and ages
+    as a closed case, and answers from listed steps and traps. It can raise the
+    fixed rules' urgency by one level and never lower it. Its sentences are
+    labeled as the model's own.
     This statement describes the original run-count advisory API; the separate
     control plane has its own closed broker and authority classes.
 17. **Model requests cannot grant authority.** The opt-in broker validates

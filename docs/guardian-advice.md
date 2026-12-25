@@ -1,0 +1,103 @@
+# Guardian advice
+
+The guardian can advise you on what MEGALODON found: what a scan, a sign of an
+intrusion or a touched trap means, what to do first, and which traps to set. It
+**only advises**. It changes nothing, blocks nothing and cannot ask for an
+action. [Guardian requests](guardian.md) are the separate way to approve one.
+
+| | Windows app | Linux |
+| --- | --- | --- |
+| Where | The **Guardian** room | `megalodon guardian advise` |
+| What it reads | What the window shows: listening apps, boot and inspection alerts, Defender blocks and decoy files | What the [response engine](response-engine.md) recorded in the last day |
+| Traps it can suggest | Decoy files, set with one button | Decoy files, decoy ports and a note for AI attack tools, each with its command |
+
+## Where the advice comes from
+
+**Fixed rules** give the urgency, the steps and the traps. The same findings
+always give the same advice, and it works without any AI.
+
+**A local model in [Ollama](https://ollama.com)** can add to it if you choose
+one. NVIDIA NOCA is not needed. The model may put a step first, add one from
+the list, suggest a trap, raise the urgency by one level, and explain in a few
+sentences how the findings may fit together. It cannot lower the urgency or
+remove a step. When the case is urgent, the rules' first two steps stay first.
+
+| The model is sent | The model is never sent |
+| --- | --- |
+| MEGALODON's own words for each kind of finding, how serious it is, how many and how many minutes ago | Addresses, app names, accounts, file names, log lines, packet contents |
+
+An attacker can write into a log line or a file name, and a model that reads it
+can be steered. That is why the model does not get any.
+
+* **It stays on this machine.** The only address is `127.0.0.1:11434`. A model
+  that Ollama would run in its cloud is not offered. MEGALODON downloads none.
+* **Its sentences are its own.** They are shown with the model's name and can be
+  wrong. They are left out when they promise that you are safe, claim that
+  something was done, or name an address, link, command or number that is not
+  in the findings.
+* **An answer outside the lists is not used.** The rules' advice then stands
+  alone, and you are told why.
+
+## On Windows
+
+1. Open **Guardian**. It shows how urgent things are, what was seen and what to
+   do, in order. **I looked at these** starts a new list.
+2. Under **Traps**, press **Set decoy files**. Five made-up files, such as
+   `passwords.txt`, go into a new `Account backups` folder in your user folder.
+   Leave them alone. **Remove them** deletes only files that are unchanged.
+3. Under **Local AI**, choose a model and press **Use this model**. Then press
+   **Test it with made-up attacks**. In Live the model then answers by itself
+   when something new needs a look.
+
+A decoy that is changed, renamed or deleted is reported as critical. One that is
+only opened is reported if this disk records openings, which the room tells
+you. A virus scan, a backup or a preview can open a decoy too, and Windows does
+not say who did. Decoys are checked while MEGALODON is open. A change made while
+it was closed shows the next time you open it.
+
+Decoy ports and approving actions are not in the Windows app.
+
+## On Linux
+
+```bash
+megalodon guardian advise
+```
+
+```bash
+megalodon guardian advise --list-models
+```
+
+```bash
+megalodon guardian advise --model qwen3.5:4b
+```
+
+Add an incident ID to ask about one incident, or `--json` for JSON. Guardian
+requests can stay off. The advice covers what `megalodon respond run` has read,
+so an empty answer is not proof that nothing happened.
+
+## Does a model answer sensibly here?
+
+```bash
+megalodon guardian advise --check --model qwen3.5:4b
+```
+
+Six made-up cases have an answer agreed beforehand: a port scan, password
+guessing, a break-in after guessing, ransomware on a decoy, an opened decoy and
+a harmless update. On December 25, 2026, on one Linux machine without a graphics
+card, with Ollama 0.40.26 and one run each:
+
+| Model | Fits | Misses |
+| --- | --- | --- |
+| `qwen3.5:4b` | 6 of 6 | None |
+| `qwen2.5:7b` | 4 of 6 | Rated a port scan too low and password guessing too high |
+
+These are made-up cases and one run. They do not measure how well a model judges
+a real attack. Even the better model wrote an attack as certain when the
+findings only suggested one.
+
+## What this does not change
+
+General AI analysis stays [UNBOUND](qwen-runtime-unbound.md), Stage 0 stays
+offline and the release stays on HOLD. This is one narrow exception that the
+owner turns on, with a closed question and a closed answer. A model still cannot
+establish a fact, permit sharing or authorize an action.

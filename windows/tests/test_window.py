@@ -22,7 +22,8 @@ if NATIVE:
     sys.argv.remove("--native")
 SHOTS = next((arg.partition("=")[2] for arg in sys.argv if arg.startswith("--shots=")), "")
 sys.argv[:] = [arg for arg in sys.argv if not arg.startswith("--shots=")]
-from megalodon_windows import apps, feeds, server, service, startup, updates, window
+from megalodon import advisor
+from megalodon_windows import apps, feeds, guardian, server, service, startup, updates, window
 from megalodon_windows.engine import Live
 from megalodon_windows.maps import Database, MapLocations
 from megalodon_windows.native import Adapter, Endpoint, Snapshot
@@ -80,7 +81,16 @@ def desktop(folder, live=True):
     updates = mock.Mock(process=None, message="", succeeded=False, running="a" * 40, result="", offer="")
     return service.Desktop(Path(folder), live=live, factory=lambda: Live(Source()), sensor=Quiet,
                            defender=Quiet, apps=quiet_apps, updates=updates,
-                           feeds=feeds.Feeds(Path(folder) / "feeds", downloader=no_network))
+                           feeds=feeds.Feeds(Path(folder) / "feeds", downloader=no_network),
+                           guardian=advice(folder))
+
+
+def advice(folder, **options):
+    """A guardian that asks a port where nothing listens, with decoys in a folder of its own."""
+    home = Path(folder) / "home"
+    home.mkdir(exist_ok=True)
+    return guardian.Guardian(Path(folder), port=1, **{"traps": guardian.Traps(Path(folder) / "decoys.json", home=home),
+                                                      **options})
 
 
 class ServerTests(unittest.TestCase):
@@ -223,6 +233,24 @@ class ServerTests(unittest.TestCase):
         self.press("live")
         self.assertNotIn("demo", self.reading(lambda s: s["mode"] == "live"))
 
+    def test_guardian_advises_in_demo_and_live(self):
+        live = self.reading(lambda s: s.get("review") and s["guardian"]["advice"]["findings"])["guardian"]
+        self.assertIn("NEW_LISTENER", [f["rule"] for f in live["advice"]["findings"]])
+        self.assertNotIn("sample.exe", json.dumps(live))
+        self.assertEqual((live["model"], live["traps"]["on"]), ("", False))
+        self.assertEqual(self.press("guardian-ask")[0], 409)
+        self.assertEqual(self.press("guardian-model", "made-up")[0], 409)
+        self.assertEqual(self.press("guardian-anything")[0], 409)
+        self.assertEqual(self.press("traps-on")[0], 200)
+        self.assertEqual(self.reading(lambda s: s["guardian"]["traps"]["on"])["guardian"]["traps"]["count"], 5)
+        self.assertEqual(self.press("traps-off")[0], 200)
+        self.assertEqual(list((Path(self.folder) / "home").iterdir()), [])
+        self.press("guardian-done")
+        self.reading(lambda s: not s["guardian"]["advice"]["findings"])
+        self.press("demo")
+        demo = self.reading(lambda s: s["mode"] == "demo")
+        self.assertEqual(sum(f["count"] for f in demo["guardian"]["advice"]["findings"]), 6)
+
     def test_saved_counts_are_optional_and_counts_only(self):
         self.reading(lambda s: "rows" in s)
         self.assertFalse((Path(self.folder) / "counts.sqlite3").exists())
@@ -303,6 +331,151 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(answer("8.8.8.8")["scope"], "Public")
         for text in ("", "99999", "example.com", "tcp", "%E2%91%A0"):
             self.assertIn("error", answer(text))
+
+
+class GuardianTests(unittest.TestCase):
+    """Decoy files in a throwaway folder, and a made-up model."""
+
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.now = 1797000000
+        self.guardian = advice(self.folder, clock=lambda: self.now)
+        self.traps = self.guardian.traps
+        self.traps.clock = lambda: self.now
+        self.home = self.traps.home
+
+    def plant(self):
+        self.traps.plant()
+        self.now += guardian.SETTLE
+        self.traps.check()
+        self.assertEqual(self.traps.snapshot()["touched"], [])
+        return Path(self.traps.record["folder"])
+
+    def rules(self):
+        self.traps.check()
+        return {t["file"]: t["rule"] for t in self.traps.snapshot()["touched"]}
+
+    def test_decoys_report_each_kind_of_touch(self):
+        folder = self.plant()
+        names = list(self.traps.record["files"])
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted(names))
+        self.assertEqual(self.rules(), {})
+        (folder / names[0]).write_text("changed", encoding="utf-8")
+        (folder / names[1]).unlink()
+        (folder / names[2]).rename(folder / "locked.bin")
+        expected = {names[0]: "CANARY_MODIFIED", names[1]: "CANARY_REMOVED", names[2]: "CANARY_REMOVED"}
+        if self.traps.record["reads"]:
+            (folder / names[3]).read_bytes()
+            expected[names[3]] = "CANARY_READ"
+        self.assertEqual(self.rules(), expected)
+        # A new start of the app remembers it, and what was touched while it was closed is found then.
+        (folder / names[4]).write_text("changed too", encoding="utf-8")
+        again = guardian.Traps(self.traps.path, home=self.home)
+        again.check()
+        self.assertEqual(len(again.snapshot()["touched"]), len(expected) + 1)
+        self.guardian.look(demo=False)
+        self.assertEqual(self.guardian.snapshot()["advice"]["level"], "act_now")
+        # Files somebody changed or added are kept: they are evidence.
+        message = self.traps.remove()
+        self.assertIn("stay in", message)
+        self.assertEqual({p.name for p in folder.iterdir()}, {names[0], names[4], "locked.bin"})
+        self.assertFalse(self.traps.path.exists())
+
+    def test_owner_can_open_one_and_watch_again(self):
+        folder = self.plant()
+        if not self.traps.record["reads"]:
+            self.skipTest("this disk does not record when a file was opened")
+        name = next(iter(self.traps.record["files"]))
+        for _ in range(2):
+            (folder / name).read_bytes()
+            self.assertEqual(self.rules(), {name: "CANARY_READ"})
+            self.traps.mine()
+            self.assertEqual(self.rules(), {})
+
+    def test_owners_own_change_starts_a_fresh_set(self):
+        folder = self.plant()
+        (folder / next(iter(self.traps.record["files"]))).write_text("mine", encoding="utf-8")
+        self.traps.check()
+        self.traps.mine()
+        self.assertEqual(self.traps.snapshot()["touched"], [])
+        self.assertNotEqual(self.traps.record["folder"], str(folder))
+
+    def test_an_existing_folder_is_never_used_or_removed(self):
+        mine = self.home / "Account backups"
+        mine.mkdir()
+        (mine / "passwords.txt").write_text("real", encoding="utf-8")
+        folder = self.plant()
+        self.assertNotEqual(folder, mine)
+        with self.assertRaises(ValueError):
+            self.traps.plant()
+        self.assertEqual(self.traps.remove(), "Decoy files are removed.")
+        self.assertEqual((mine / "passwords.txt").read_text(encoding="utf-8"), "real")
+        self.assertFalse(folder.exists())
+
+    def test_an_altered_record_is_ignored(self):
+        self.plant()
+        good = json.loads(self.traps.path.read_text(encoding="utf-8"))
+        for change in (dict(folder=str(self.folder / "elsewhere" / "x")), dict(files={}), dict(touched=[1]),
+                       dict(files={"../../x": good["files"]["passwords.txt"]}), dict(made="x")):
+            guardian.save_json(self.traps.path, {**good, **change})
+            self.assertIsNone(guardian.Traps(self.traps.path, home=self.home).record, change)
+
+    def test_a_half_made_set_is_taken_back(self):
+        with mock.patch.object(self.traps, "write", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            self.traps.plant()
+        self.assertEqual(list(self.home.iterdir()), [])
+        self.assertFalse(self.traps.snapshot()["on"])
+
+    def wait(self):
+        self.guardian.job.join(10)
+        self.assertFalse(self.guardian.job.is_alive())
+
+    def test_local_model_adds_only_to_the_findings_it_saw(self):
+        self.guardian.models = [dict(name="small:4b", size=3 * 10**9, thinks=False)]
+        self.guardian.choose("small:4b")
+        self.assertEqual(advice(self.folder).model, "small:4b")
+        reply = dict(level="act_now", steps=["check_signins"], traps=[], explanation="Someone may be inside.", left_out="")
+        with mock.patch.object(advisor, "ask", return_value=reply) as asked:
+            self.guardian.look(demo=True, sample=[("PORT_SCAN", "MEDIUM")])
+            self.guardian.ask_by_itself()
+            asked.assert_not_called()                       # never by itself about made-up findings
+            self.guardian.look(demo=False, alerts=2)
+            self.guardian.ask_by_itself()
+            self.wait()
+            self.guardian.ask_by_itself()
+            asked.assert_called_once()
+            shown = self.guardian.snapshot()
+            self.assertTrue(shown["advice"]["raised_by_model"])
+            self.assertEqual(shown["advice"]["explanation"], "Someone may be inside.")
+            # Something else was found since: the old answer is not shown for it.
+            self.guardian.look(demo=False, alerts=2, blocked=1)
+            self.assertIsNone(self.guardian.snapshot()["answered"])
+            asked.side_effect = advisor.AdviceError("Ollama is not running on this machine.")
+            self.guardian.ask_now()
+            self.wait()
+            shown = self.guardian.snapshot()
+            self.assertIn("not running", shown["failed"])
+            self.assertEqual(shown["advice"]["level"], "look_today")
+        self.guardian.off()
+        self.assertEqual(advice(self.folder).model, "")
+
+    def test_practice_run_is_shown(self):
+        self.guardian.models = [dict(name="small:4b", size=3 * 10**9, thinks=False)]
+        self.guardian.choose("small:4b")
+        with mock.patch.object(advisor, "ask", side_effect=advisor.AdviceError("no answer")):
+            self.guardian.test_now()
+            self.wait()
+        self.assertEqual((self.guardian.snapshot()["test"]["fits"], self.guardian.snapshot()["doing"]), (0, ""))
+
+    def test_findings_become_rules_and_counts(self):
+        at = self.now - 600
+        stamp = time.strftime("%H:%M:%S", time.localtime(at))
+        self.guardian.look(demo=False, review=[(stamp, "MEDIUM", "New TCP listener", "secret.exe", "192.0.2.9", 1, 0)],
+                           groups=[(2001219, [(at, 2, "x"), (at + 60, 2, "x")]), (7, [(at, 1, "x")])], blocked=3)
+        found = {f["rule"]: (f["severity"], f["count"], f["minutes_ago"]) for f in self.guardian.case["findings"]}
+        self.assertEqual(found, dict(NEW_LISTENER=("MEDIUM", 1, 10), SSH_SCAN=("MEDIUM", 2, 9),
+                                     WARNING_PATTERN=("HIGH", 1, 10), REPUTATION_BLOCK=("LOW", 3, None)))
+        self.assertNotIn("secret", json.dumps(self.guardian.snapshot()))
 
 
 class SharedLookTests(unittest.TestCase):
@@ -778,7 +951,7 @@ class NativeTests(unittest.TestCase):
         self.addCleanup(web.server_close)
         self.addCleanup(web.shutdown)
         Path(SHOTS).mkdir(parents=True, exist_ok=True)
-        for room in ("hud", "findings", "setup", "help", "intel"):
+        for room in ("hud", "findings", "guardian", "setup", "help", "intel"):
             target = Path(SHOTS).resolve() / f"windows-demo-{room}.png"
             window.subprocess.run([str(window.browser()), "--headless=new", "--no-first-run", "--disable-gpu",
                                    f"--user-data-dir={self.folder / 'pictures'}", "--window-size=1480,980",
