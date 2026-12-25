@@ -581,6 +581,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
     companion_automation: CompanionAutomation | None = None
     host_telemetry: HostTelemetry | None = None
     host_checks: HostChecks | None = None
+    lookups = None
     guardian_screen: GuardianScreen | None = None
     support_startup: SupportApps | None = None
     support_config: SupportConfiguration | None = None
@@ -832,6 +833,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": "host check results require local HUD mode"}, status=403)
             else:
                 self._send_json(self.host_checks.snapshot())
+            return
+        if route.path == "/api/lookup":
+            from .lookup_http import read
+            read(self, route.query)
             return
         if route.path == "/api/guardian":
             from .guardian_http import read
@@ -2450,6 +2455,8 @@ def serve(
             from .flow_ingestion import FlowIngestor
             from .connection_program import ConnectionPrograms
             handler.evidence=EvidenceStorage(runtime_settings)
+            from .lookup_http import Lookups
+            handler.lookups=Lookups(runtime_settings,handler.evidence)
             handler.evidence.finding_observer=handler.support_config.notifications.observe
             from .managed_receipts import ManagedReceipts
             if handler.evidence.enabled:

@@ -6,6 +6,7 @@ INVESTIGATION_HTML = r'''
   <p>Review retained traffic even when the original source or location is unknown.</p>
   <button type="button" id="address-investigation-read" disabled>Investigate selected address</button>
   <button type="button" id="address-investigation-save" disabled>Save investigation note</button>
+  <button type="button" id="lookup-from-address" disabled>Look up in all local records</button>
   <p id="address-investigation-status" role="status">Select an observed peer to begin. No external lookup runs automatically.</p>
   <div id="address-investigation-result" hidden></div>
 </section>

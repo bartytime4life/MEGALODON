@@ -125,6 +125,7 @@ INTEL_HTML = '''
    <strong>CVE cross-reference</strong>
    <p id="ki-usn-counts"></p>
    <label>Exact CVE ID <select id="ki-usn-exact" disabled></select></label>
+   <button type="button" id="lookup-from-cve">Look up in all local records</button>
    <p id="ki-usn-trace" role="status"></p>
    <small>Shared IDs appear in multiple notices. Repetition does not establish local exposure. Selecting an ID makes no request.</small>
    <div id="ki-usn-history" hidden>

@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](install.md) · [App suite](app-suite.md)
 
-MEGALODON has **79 commands** with 172 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **80 commands** with 172 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1/assets/docs/client/commands-narrow.svg">
@@ -48,6 +48,7 @@ Open the workspace, check this copy and try it safely.
 | [`drill`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/self-test-drill.md) | Self-test selected detection layers in temporary folders (exit 1 if one failed) | — |
 | [`report`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/security-report.md) | One security report for this machine in plain language: every check's latest result, incidents, how the protection is set up, and your choices for each finding | — |
 | [`review`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/security-report.md) | Go through the report's findings one at a time and choose what to do; a command runs only after you confirm it | — |
+| [`lookup`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/lookup.md) | Every record kept on this machine of one address, program, package or CVE | — |
 | [`timeline`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/incident-timeline.md) | Each incident's findings, decisions and actions in order, from every check | `push`, `list`, `show` |
 | [`readiness`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/tool-readiness.md) | Print a bounded local executable-presence receipt without running tools | — |
 | [`capabilities`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/platform-baseline.md) | Print the static platform and free-software catalog | — |

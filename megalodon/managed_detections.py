@@ -19,6 +19,8 @@ registered, before and after it is read.
 """
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 import json
 import os
@@ -104,9 +106,16 @@ def _identity(descriptor: int) -> tuple[int, int, int, int]:
 
 
 def _rows(directory: int, root: Path, entry: dict[str, Any], after: int, limit: int) -> list[tuple]:
-    """Detections of one sealed segment with an id above `after`, oldest first. Raises ManagedError when the file is
-    not the one the catalog registered, or changed while it was read; StorageSchemaError when it is not a private
-    file of this account; sqlite3.Error when it cannot be read as a segment."""
+    """Detections of one sealed segment with an id above `after`, oldest first. Raises what `sealed` does."""
+    with sealed(directory, root, entry) as connection:
+        return connection.execute(_QUERY, (after, limit)).fetchall()
+
+
+@contextmanager
+def sealed(directory: int, root: Path, entry: dict[str, Any]) -> Iterator[sqlite3.Connection]:
+    """One sealed segment, open to read. Raises ManagedError when the file is not the one the catalog registered, or
+    changed while it was read; StorageSchemaError when it is not a private file of this account; sqlite3.Error when
+    it cannot be read as a segment."""
     from .storage import _anchored_database_path, _open_private_database, _validate_connection_path
     path = root / (entry["id"] + ".db")
     descriptor, _ = _open_private_database(path, directory, writable=False, create=False, prefix="EVIDENCE")
@@ -131,12 +140,11 @@ def _rows(directory: int, root: Path, entry: dict[str, Any], after: int, limit: 
             _validate_connection_path(connection, path, "EVIDENCE", anchor=anchored)
             deadline = time.monotonic() + QUERY_SECONDS
             connection.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
-            rows = connection.execute(_QUERY, (after, limit)).fetchall()
+            yield connection
         finally:
             connection.close()
         if _identity(descriptor) != before:
             raise ManagedError("changed while it was read")
-        return rows
     finally:
         os.close(descriptor)
 
