@@ -276,6 +276,15 @@ target, and cannot carry an answer back. Agent
 isolation and independent review remain open; no agent is accepted by this
 interface.
 
+[Guardian advice](docs/guardian-advice.md) can call a local model that the owner
+names on Linux or chooses in the Windows app. The model gets no address, name,
+path or log text, so attacker-written text has no way into the question. Its
+answer is limited to listed identifiers, cannot lower the urgency of the fixed
+rules and reaches no action path. Its few sentences are filtered for assurances,
+claimed actions and technical names, and labeled as its own. The filter is a
+word list and can miss a misleading sentence. The connection is the compiled
+`127.0.0.1:11434`; whether the program listening there is Ollama is not verified.
+
 The offline reference and synthetic evaluation commands are documented in
 [docs/reference-data.md](docs/reference-data.md). They do not start ingestion
 or the dashboard, populate the audit store, or invoke response policy. The

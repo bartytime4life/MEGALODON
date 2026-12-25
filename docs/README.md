@@ -42,6 +42,7 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | Try the core on Windows or macOS | [Guided source evaluation](source-evaluation-setup.md) · [Mac software and OS readiness](macos-install-readiness.md) | [What the unsigned packaging checks cover](native-installer-kits.md) |
 | Type `megalodon` commands in a terminal | [Use the command](../INSTALL.md#run-megalodon-commands-in-a-terminal) | [Prepare a root-owned copy for sudo](../INSTALL.md#commands-that-start-with-sudo) |
 | Scan a folder for malware | [Malware check](malware-check.md) | [What happens to a match](response-engine.md) |
+| Get advice on a finding, or set traps | [Guardian advice](guardian-advice.md) | [Decoy files on Linux](host-tripwires.md) |
 | Let an assistant ask for a response | [Guardian requests](guardian.md) | [Connect an agent in a lab](guardian-connection.md) |
 | Check what ships in the wheel | [Open-source inventory](open-source-review.md) | [Offline release comparison](open-source-review.md#offline-release-comparison) |
 | Trace a source change | [11 commits on December 22](documentation-refresh-2026-12-22-part-2.md), [61 through December 21](documentation-refresh-2026-12-22.md), [34 commits after the December 15 pin](documentation-refresh-2026-12-17.md) and [seven more through `4f368b5e`](documentation-refresh-2026-12-17-evening.md) | [December 15 change log](documentation-refresh-2026-12-15.md) · [December 14 baseline](documentation-refresh-2026-12-14.md) |

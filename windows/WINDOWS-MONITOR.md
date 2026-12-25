@@ -35,7 +35,7 @@ menu entry, so it follows every update. A deleted icon stays deleted, and
 | Support app | How it starts |
 | --- | --- |
 | Suricata and Npcap | With Windows, as the background monitor. If its reports stop, **Sensors → Start protection** starts it after Windows asks for permission. A task that was turned off stays off until you run setup again. |
-| Ollama | With MEGALODON in Live, hidden, only if it is installed and not answering. **Setup** can turn this off. The window only checks that it answers. |
+| Ollama | With MEGALODON in Live, hidden, only if it is installed and not answering. **Setup** can turn this off. The window checks that it answers, and [Guardian](../docs/guardian-advice.md) asks it for advice once you choose a model. |
 | Wireshark, Nmap, ClamAV, osquery | You open them. MEGALODON does not depend on them. |
 
 Demo starts none of these. **Setup → Check updates at start** is off until you
@@ -97,6 +97,7 @@ window closes. Background protection keeps running.
 | --- | --- |
 | HUD | Connections by app or approximate place, adapter speed, counts, CPU, memory and firewall state |
 | Findings | Boot alert groups, inspection alerts, Defender blocks, firewall rules and session changes, each explained |
+| Guardian | [Advice](../docs/guardian-advice.md) on what was found, what to do first, decoy files as traps, and an optional local model |
 | Sensors | When each source last reported, rule updates, packet inspection and the full protection log |
 | Setup | Protection and update state, companion apps, Windows tools, map locations, security feeds and saved counts |
 | Reports | A copy of the current session to print or save |
