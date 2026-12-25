@@ -94,6 +94,7 @@ Each check runs on its own command, and all 28 feed [one report](https://github.
 | [`secrets`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/exposed-secrets.md) | Passwords and keys left where others can read them |
 | [`vulns`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/known-vulnerable-software.md) | Security fixes waiting to be installed |
 | [`doors`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-doors.md) | Services that let anyone in without a password |
+| [`assistants`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ai-assistants.md) | AI assistants here that another device can steer |
 | [`boot`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/boot-integrity.md) | Files the computer starts from |
 | [`rootkit`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/rootkit-check.md) | Hidden programs, by comparing two views |
 | [`logins`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/login-watch.md) | Sign-ins from new places or at odd hours |

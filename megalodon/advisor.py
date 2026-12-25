@@ -102,6 +102,17 @@ SIGNS.update({
     'AI_SERVICE_EXPOSED': ('door', 'A port that AI tools use may be open to other devices.'),
     'ADB_EXPOSED': ('door', 'A port that phone debugging uses may be open to other devices.'),
     'WARNING_PATTERN': ('app', 'Traffic matched a published warning pattern.'),
+    # AI assistants
+    'AI_REMOTE_CONTROL': ('assistant', 'An AI assistant here can be steered from another device. This may be the '
+                                       "owner's own use."),
+    'AI_REMOTE_CONTROL_STANDING': ('assistant', 'An AI assistant that another device can steer stays on in the '
+                                                "background. This may be the owner's own use."),
+    'AI_REMOTE_CONTROL_NO_APPROVALS': ('assistant', 'An AI assistant that another device can steer runs commands '
+                                                    'without asking first.'),
+    'AI_CONTROL_PORT': ('assistant', 'An AI assistant takes instructions on a port other machines can reach.'),
+    'AI_REMOTE_CONTROL_OUT_OF_PLACE': ('intrusion', 'An AI assistant that another device can steer runs from a '
+                                                    'temporary folder or an account no person uses.'),
+    'AI_ATTACK_AGENT': ('app', 'A program named like an AI tool for testing attacks runs here.'),
     # Traps
     'CANARY_READ': ('trap', 'A decoy file was opened.'),
     'CANARY_MODIFIED': ('trap_changed', 'A decoy file was changed, as ransomware does.'),
@@ -168,6 +179,11 @@ STEPS = {
                      windows='Find the app behind it: open the finding, then look for the app in Evidence.'),
     'install_updates': dict(linux='Install the waiting updates, then restart: `megalodon vulns check` lists them.',
                             windows='Install the waiting updates, then restart: Windows Update.'),
+    'end_remote_ai': dict(linux='Turn the assistant\'s remote mode off if you do not need it: `megalodon assistants check` '
+                                'says how.',
+                          windows='Turn the assistant\'s remote mode off if you do not need it, in its own settings.'),
+    'check_ai_account': 'In the assistant\'s account, look at the list of devices and sessions. Remove any you do not know, '
+                        'then change the password.',
     'was_it_you': 'Check whether you, an update, a backup or a tool you run did this at that time.',
 }
 # What to do about each area, most urgent first.
@@ -180,6 +196,7 @@ ADVICE = {
     'leaving': ('find_app', 'was_it_you', 'virus_scan', 'save_evidence'),
     'network': ('was_it_you', 'find_device', 'change_password'),
     'door': ('was_it_you', 'find_app', 'close_doors', 'check_firewall'),
+    'assistant': ('was_it_you', 'check_ai_account', 'end_remote_ai'),
     'tamper': ('was_it_you', 'save_evidence', 'disconnect', 'check_signins', 'virus_scan'),
     'exposed': ('close_doors', 'change_password', 'was_it_you'),
     'outdated': ('install_updates', 'close_doors', 'check_firewall'),
@@ -190,7 +207,7 @@ ADVICE = {
 # Areas where a HIGH finding cannot wait. A scan reached a door; it does not show that anyone came in.
 URGENT = ('intrusion', 'malware', 'ransomware', 'trap', 'trap_changed')
 # Areas where even a CRITICAL finding is a weakness or a knock on the door, not a sign that someone is inside.
-WEAKNESS = ('scan', 'door', 'exposed', 'outdated')
+WEAKNESS = ('scan', 'door', 'assistant', 'exposed', 'outdated')
 
 # ---------------------------------------------------------------- traps the owner can set
 TRAPS = {

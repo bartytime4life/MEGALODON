@@ -94,6 +94,7 @@ Each check runs on its own command, and all 28 feed [one report](security-report
 | [`secrets`](exposed-secrets.md) | Passwords and keys left where others can read them |
 | [`vulns`](known-vulnerable-software.md) | Security fixes waiting to be installed |
 | [`doors`](open-doors.md) | Services that let anyone in without a password |
+| [`assistants`](ai-assistants.md) | AI assistants here that another device can steer |
 | [`boot`](boot-integrity.md) | Files the computer starts from |
 | [`rootkit`](rootkit-check.md) | Hidden programs, by comparing two views |
 | [`logins`](login-watch.md) | Sign-ins from new places or at odd hours |

@@ -152,6 +152,7 @@ reports any that point to a checkout owned by another account.
 | rootkit | hourly | `rootkit check --skip-ports --alert` |
 | vulns | daily at 06:41 | `vulns check --alert` ([known-vulnerable software](known-vulnerable-software.md)) |
 | doors | hourly | `doors check --alert` ([open doors](open-doors.md)) |
+| assistants | hourly | `assistants check --alert`; a remote mode in a terminal you can see is kept for the report and not sent ([AI assistants](ai-assistants.md)) |
 | guardian-notify | every minute, once you turn guardian requests on | `guardian notify`: tells your alert destinations that an assistant's request waits for your answer. It answers nothing itself ([hear about a request](guardian.md#hear-about-a-request)) |
 | malware | daily at 05:07, once you save its folders | `malware check --alert`: ClamAV and your YARA rules over the folders you chose. It alerts only and acts on nothing ([malware check](malware-check.md#run-it-every-day)) |
 | binaries | daily at 03:17 | `binaries check --alert` |

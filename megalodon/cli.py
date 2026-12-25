@@ -954,6 +954,21 @@ def build_parser() -> argparse.ArgumentParser:
                                                  "(for example ollama:11434)")
     command.add_argument("door", help="SERVICE:PORT, as `doors check` names it")
 
+    assistants = sub.add_parser(
+        "assistants", help="AI assistants here (ChatGPT's Codex, Claude, Gemini, Grok) that another device can steer "
+                           "(Linux)")
+    assistants_sub = assistants.add_subparsers(dest="assistants_command", required=True)
+    command = assistants_sub.add_parser("check", help="say which assistants run here, which have a remote mode on, and "
+                                                      "how to turn it off (exit 1 on findings; changes nothing)")
+    command.add_argument("--alert", action="store_true",
+                         help="also send findings of MEDIUM and above to the [alerts] destinations in the settings file")
+    command.add_argument("--config", type=Path,
+                         help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
+    command = assistants_sub.add_parser("allow", help="record a remote mode you use on purpose, as `assistants check` "
+                                                      "names it (for example claude:andy)")
+    command.add_argument("assistant", help="the finding's allow_as: ASSISTANT:ACCOUNT, with :no-approvals or :port "
+                                           "where that is what you accept")
+
     enforce = sub.add_parser(
         "enforce", help="carry out the response engine's decisions you allowed, with a way to undo each (off by "
                         "default)")
@@ -3841,6 +3856,36 @@ def _doors(args: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def _assistants(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import ai_assistants
+
+    try:
+        result = (ai_assistants.allow(args.assistant) if args.assistants_command == "allow" else ai_assistants.check())
+    except (ai_assistants.AssistantError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    if args.assistants_command == "allow":
+        return 0
+    _keep(args, result)
+    # A remote mode in a terminal you can see is ordinary use: listed and kept for the report, never an alarm.
+    told = [f for f in result["findings"] if f["severity"] != "LOW"]
+    if args.alert and told:
+        from .alerts import HostNotice
+        dispatcher = _alert_dispatcher(args)
+        if dispatcher is _ALERTS_UNAVAILABLE:
+            return 2
+        if dispatcher is not None:
+            listed = "; ".join(f["detail"] for f in told[:5])
+            dispatcher.submit([HostNotice(told[0]["rule_id"], told[0]["severity"], datetime.now(timezone.utc),
+                                          f"{_count(len(told), 'AI assistant')} to look at: {listed}",
+                                          tuple(sorted({t for f in told for t in f["techniques"]})),
+                                          "This may be your own use. Check that you turned it on.")])
+    return 1 if result["findings"] else 0
+
+
 def _enforce(args: argparse.Namespace) -> int:
     from . import enforcement
     from . import response_engine
@@ -5565,7 +5610,7 @@ def _require_known_homes(args: argparse.Namespace) -> None:
 # traceback or record an empty baseline that looks like a clean result, so they
 # refuse before running. The macOS and Windows core evaluations do not use them.
 LINUX_ONLY_COMMANDS = frozenset({
-    "ancestry", "commands", "credentials", "ebpf", "egress", "enforce",
+    "ancestry", "assistants", "commands", "credentials", "ebpf", "egress", "enforce",
     "exec-graph", "guardian", "hardening", "listeners", "schedule",
 })
 
@@ -5704,6 +5749,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _malware(args)
     elif args.command == "vulns":
         code = _vulns(args)
+    elif args.command == "assistants":
+        code = _assistants(args)
     elif args.command == "doors":
         code = _doors(args)
     elif args.command == "heartbeat":

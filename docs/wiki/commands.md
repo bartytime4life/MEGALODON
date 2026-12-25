@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](install.md) · [App suite](app-suite.md)
 
-MEGALODON has **80 commands** with 172 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **81 commands** with 174 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e473cde34cfbdae099e7a1861c5d39b23ef7b2e1/assets/docs/client/commands-narrow.svg">
@@ -67,6 +67,7 @@ Who is listening, what connects out and what keeps a rhythm.
 | [`listeners`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/listener-watch.md) | Baseline and check which programs listen for connections (exit 1 on changes, Linux) | `baseline`, `check`, `watch`, `accept` |
 | [`egress`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/egress-watch.md) | Learn which programs connect out, and report new ones and dropped tools phoning home | `learn`, `check`, `watch`, `allow` |
 | [`doors`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-doors.md) | Network services that let anyone in with no password: notebook servers, container APIs, debuggers, databases, remote desktops | `check`, `allow` |
+| [`assistants`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ai-assistants.md) | AI assistants here (ChatGPT's Codex, Claude, Gemini, Grok) that another device can steer (Linux) | `check`, `allow` |
 | [`rhythm`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/rhythm-check.md) | Fit a Dirac comb to outbound contacts: beacons the interval rule misses, and expected rhythms that went silent (read-only) | `check` |
 | [`watchlist`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/threat-detection.md) | Check, query or import a local IP/CIDR and domain indicator watchlist | `check`, `match`, `import-stix` |
 | [`feeds`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/threat-feeds.md) | Refresh threat feeds into one local watchlist (run from a timer) | `refresh`, `status`, `warninglists`, `lifetimes` |

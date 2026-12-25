@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](../INSTALL.md) · [App suite](app-suite.md)
 
-MEGALODON has **80 commands** with 172 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **81 commands** with 174 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="../assets/docs/client/commands-narrow.svg">
@@ -67,6 +67,7 @@ Who is listening, what connects out and what keeps a rhythm.
 | [`listeners`](listener-watch.md) | Baseline and check which programs listen for connections (exit 1 on changes, Linux) | `baseline`, `check`, `watch`, `accept` |
 | [`egress`](egress-watch.md) | Learn which programs connect out, and report new ones and dropped tools phoning home | `learn`, `check`, `watch`, `allow` |
 | [`doors`](open-doors.md) | Network services that let anyone in with no password: notebook servers, container APIs, debuggers, databases, remote desktops | `check`, `allow` |
+| [`assistants`](ai-assistants.md) | AI assistants here (ChatGPT's Codex, Claude, Gemini, Grok) that another device can steer (Linux) | `check`, `allow` |
 | [`rhythm`](rhythm-check.md) | Fit a Dirac comb to outbound contacts: beacons the interval rule misses, and expected rhythms that went silent (read-only) | `check` |
 | [`watchlist`](threat-detection.md) | Check, query or import a local IP/CIDR and domain indicator watchlist | `check`, `match`, `import-stix` |
 | [`feeds`](threat-feeds.md) | Refresh threat feeds into one local watchlist (run from a timer) | `refresh`, `status`, `warninglists`, `lifetimes` |
