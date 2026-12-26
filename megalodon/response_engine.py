@@ -236,6 +236,9 @@ web_scan = true
 # A file, or a folder of files, with the addresses of search engines or of a scanner you ordered, as they publish them
 # (JSON with prefixes, or one network a line). Their scans are LOW. "" knows none.
 web_known = ""
+# Trap addresses: paths nothing on the site leads to any more, such as "/old-admin/" (everything below it) or
+# "/export.csv". Any request for one is WEB_TRIPWIRE (MEDIUM). These work with web_scan off too.
+web_tripwires = []
 # AI assistants here that another device can steer (`megalodon assistants check`). For the incident's record and the
 # guardian's advice only: these findings name nothing an action could be aimed at.
 ai_assistants = true
@@ -545,6 +548,14 @@ min_severity = "HIGH"
 actions = ["notify"]
 
 [[response.playbook]]
+name = "web-tripwire"
+rules = ["WEB_TRIPWIRE"]
+min_severity = "MEDIUM"
+# Somebody asked this machine's web site for a trap address you named (web_tripwires). A scanner can guess one, and an
+# old bookmark can lead there: only tell the owner. An address on your web_known lists is LOW, and is not told.
+actions = ["notify"]
+
+[[response.playbook]]
 name = "command-and-control-or-exfiltration"
 rules = ["BEACONING", "DATA_EXFILTRATION", "IOC_MATCH", "DGA_DOMAIN", "DNS_TUNNELING", "DNS_TUNNEL_CHURN",
          "OAST_CALLBACK", "SLOW_EXFILTRATION", "DNS_TUNNEL_VOLUME", "DIRECT_IP_CONNECT", "LOOKALIKE_DOMAIN"]
@@ -752,13 +763,21 @@ def _parse_policy(data, path):
                'devices_manifest', 'webroot_manifest', 'tamper_manifest', 'egress_manifest',
                'credential_allow_file', 'logins_manifest', 'boot_manifest', 'ebpf_manifest', 'containers_manifest',
                'hardening_manifest', 'packages_manifest', 'secrets_manifest', 'memory_sweep',
-               'canary_manifest', 'auth_log', 'web_log', 'web_scan', 'web_known', 'ai_assistants'}
+               'canary_manifest', 'auth_log', 'web_log', 'web_scan', 'web_known', 'web_tripwires', 'ai_assistants'}
     # web_scan left out is off: a policy written before it existed reads the web log for a lure's page alone. So is
     # ai_assistants.
     switches = ('process_review', 'rootkit_check', 'rootkit_ports', 'memory_sweep', 'web_scan', 'ai_assistants')
     if not isinstance(sources, dict) or set(sources) - allowed:
         raise ResponseError('response.sources has unsupported settings')
     for name, value in sources.items():
+        if name == 'web_tripwires':
+            from .validation import ValidationError
+            from .web_review import tripwires
+            try:
+                tripwires(_strings([] if value == '' else value, 'response.sources.web_tripwires'))     # "" is off
+            except ValidationError as exc:
+                raise ResponseError(f'response.sources.web_tripwires: {exc}') from None
+            continue
         if name in switches and not isinstance(value, bool):
             raise ResponseError(f'response.sources.{name} must be true or false')
         if name not in switches and (not isinstance(value, str) or len(value) > 1024):
@@ -1345,7 +1364,7 @@ def web_signals(report, cursor=None, lures=None, path=None):
     request are one incident. The server is named when the log is the one a known server writes."""
     from .web_attack import KINDS
     from .web_review import (AI_PATHS, AI_RULE, ATTACK_RULE, COOLDOWN_SECONDS, FAIL_RULE, ID_RULE, LOGIN_RULE,
-                             PARAM_RULE, RACE_RULE, REFUSAL_RULE, SCAN_RULE, WEB_SERVERS)
+                             PARAM_RULE, RACE_RULE, REFUSAL_RULE, SCAN_RULE, TRIPWIRE_RULE, WEB_SERVERS)
     server = next((name for name, log in WEB_SERVERS if log == path), '')
 
     def describe(rule, f, evidence, at):
@@ -1387,6 +1406,11 @@ def web_signals(report, cursor=None, lures=None, path=None):
             return ((f"{evidence.get('source')} asked this site for {count} different pages that are not there "
                      f"within {span} s: a scanner working through a list of paths." if counted
                      else f"{evidence.get('source')} asked this site for many pages that are not there.")[:300],
+                    _entities(address=[evidence.get('source')]))
+        if rule == TRIPWIRE_RULE:
+            # The trap as the owner named it, never the address below it that was asked for.
+            return (f"{evidence.get('source')} asked this site for the trap address "
+                    f"{str(evidence.get('tripwire'))[:128]}: nothing on the site should lead there."[:300],
                     _entities(address=[evidence.get('source')]))
         if rule == REFUSAL_RULE:
             count, span = evidence.get('refused_pages'), evidence.get('span_seconds')
@@ -1809,7 +1833,8 @@ def collect(policy, state, now, *, root='/'):
         except (ValidationError, OSError) as exc:
             gaps.append(f'auth: {exc}')
     scan = sources.get('web_scan') is True
-    if sources.get('web_log') and (pages or scan):
+    traps = sources.get('web_tripwires') or []
+    if sources.get('web_log') and (pages or scan or traps):
         from . import web_review
         from .validation import ValidationError
         path = str(Path(sources['web_log']).expanduser())
@@ -1818,7 +1843,7 @@ def collect(policy, state, now, *, root='/'):
             fresh = []
             plain = [p for p, lure in pages.items() if lure['plain']]
             known = {}
-            if scan and sources.get('web_known'):
+            if (scan or traps) and sources.get('web_known'):
                 try:
                     known = dict(known=web_review.KnownAddresses([sources['web_known']]))
                 except (ValidationError, OSError) as exc:
@@ -1826,8 +1851,12 @@ def collect(policy, state, now, *, root='/'):
             report, _ = web_review.review(web_review.read_lines(path), source=path,
                               lure_pages=[p for p, lure in pages.items() if not lure['plain']],
                               **(dict(plain_lure_pages=plain) if plain else {}), **({} if scan else dict(scan=False)),
-                              reference=now, **known,
+                              reference=now, **known, **(dict(traps=traps) if traps else {}),
                               on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
+            used = report.get('tripwires', {}).get('may_be_in_use')
+            if used:
+                gaps.append(f"web: the trap address {', '.join(used)[:256]} was served to visitors of several networks, "
+                            'so it may still be in use: check it, or take it out of web_tripwires')
             # Said while requests newer than the cursor go unread; the log is read whole each pass.
             unread = report['path_scan'].get('last_not_read_for_attacks')
             if unread is not None and _auth_at(dict(observed_at=unread)) >= cursor['at']:
@@ -1845,6 +1874,8 @@ def collect(policy, state, now, *, root='/'):
             gaps.append(f'web: {path} is the log of {owner}, and no {owner} is running here outside a container, '
                         f'while {other} is: requests to {other} are not seen. If {log} is the log it writes, set '
                         'web_log to that in the response policy')
+    if traps and not sources.get('web_log'):
+        gaps.append('web: web_tripwires names trap addresses, and web_log names no log to watch them in')
     if sources.get('web_log') and not pages and sources.get('canary_manifest') and lures:
         gaps.append('web: the canary manifest\'s lures name no page (planted before pages were named): plant a lure '
                     'again with `megalodon canary plant --lure` for the web log to watch')

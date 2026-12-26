@@ -305,6 +305,7 @@ server's own access log shows what was asked for. `web-review` reads it for thes
 | `WEB_PATH_SCAN` | MEDIUM | One address was answered "not found" (404 or 410) for 40 different pages within ten minutes. |
 | `WEB_REFUSAL_RUN` | MEDIUM | One address was refused (401 or 403) at 25 different pages within ten minutes, and served few. |
 | `WEB_LOGIN_GUESSING` | MEDIUM, or HIGH when one is let through | One address was refused (401, 403, 422 or 429) at 25 sign-ins within ten minutes. HIGH when a sign-in after that is answered 2xx or 3xx: it may have worked. |
+| `WEB_TRIPWIRE` | MEDIUM | One address asked for a trap address you named. Needs `--tripwire PATH`. |
 | `WEB_PARAM_SCAN` | MEDIUM | One address asked one page for 40 different query parameter names within ten minutes. |
 | `WEB_ID_WALK` | MEDIUM | One address asked for 40 different object numbers under one path, or in one query parameter, within ten minutes, close together. |
 | `WEB_RACE_BURST` | MEDIUM | One address sent the same POST, PUT, PATCH or DELETE to one page 10 times or more within one logged second, or 15 times in two consecutive logged seconds (a burst that straddles the boundary): trying to win a race (spend a balance twice, reuse a coupon). |
@@ -353,6 +354,33 @@ In the response policy that is `web_known` under `[response.sources]`. MEGALODON
 with it. A finding about how much a listed address asks for (`WEB_PATH_SCAN`, `WEB_REFUSAL_RUN`, `WEB_ID_WALK`) is then
 LOW and names the list; it is never hidden. What it sends, and guessed passwords, are reported as anybody's. A client
 that merely calls itself Googlebot gains nothing. A list with a network too wide to be one company's is refused.
+
+### Trap addresses you choose
+
+A page you have taken down, and nothing on the site leads to any more, makes a good trap: whoever still asks for it is
+looking around. Name such paths yourself:
+
+```bash
+megalodon web-review --input /var/log/nginx/access.log --tripwire /old-admin/ --tripwire /export.csv
+```
+
+A slash at the end means everything below it too. For the response engine, list them in the policy:
+
+```toml
+[response.sources]
+web_tripwires = ["/old-admin/", "/export.csv"]
+```
+
+* **Any request is `WEB_TRIPWIRE`,** once an hour per address and trap, whatever the server answers. The site needs no
+  page there. The trap may be written in another case, or percent-encoded, in the request.
+* **It is MEDIUM, not CRITICAL as a lure's page is.** Nobody can guess a lure's random page. Scanners do guess
+  `/old-admin/`, and an old bookmark or another site's link can lead there. An address on your
+  [known lists](#who-is-looking-and-who-is-only-a-visitor), such as a search engine's that remembers the page, is LOW.
+* **You are told if it seems to be in use.** When visitors of three or more networks were served the page (2xx or
+  304), `web-review` warns, lists it under `tripwires.may_be_in_use`, and a response pass says so in its `gaps`. Run
+  `web-review` over your present log with the path before you put it in the policy.
+* **An uncommon name catches fewer scanners** and says more. Up to 64 can be named. The whole site cannot be one.
+* The `web-tripwire` playbook only notifies. Traps are watched with `web_scan = false` too.
 
 ### Guessed passwords
 
@@ -523,7 +551,8 @@ address, as a sensor of its own beside the network and the login records. Nothin
 `WEB_PATH_SCAN`, `WEB_PARAM_SCAN`, `WEB_ID_WALK`, `AI_SURFACE_PROBE`, `WEB_RACE_BURST` and `WEB_UPSTREAM_FAILING`
 are listed in the `attacker-at-the-door` playbook beside `PORT_SCAN`, but they are MEDIUM or LOW and that playbook
 starts at HIGH. `WEB_ATTACK_SENT` and `WEB_LOGIN_GUESSING` can be HIGH, and have playbooks of their own
-(`web-attack-tries`, `web-login-guessing`) that only notify. `WEB_REFUSAL_RUN` is listed in the second.
+(`web-attack-tries`, `web-login-guessing`) that only notify. `WEB_REFUSAL_RUN` is listed in the second. `WEB_TRIPWIRE` is MEDIUM, and the `web-tripwire` playbook
+notifies you of it, since you chose the address.
 `web_scan = true` turns on all nine. The engine's summary is made from the review's counts; the pages asked for are the
 scanner's own words and stay in `web-review`'s output.
 

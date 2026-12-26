@@ -170,8 +170,9 @@ discarded by an older version cannot be recovered. An address with nothing new f
   fixtures only, not on a deployed sensor, and so never drive a response. The web server's access log (`web_log`) is
   read for a lure's page and, with `web_scan`, for one address asking for many pages that are not there
   ([`WEB_PATH_SCAN`](host-tripwires.md#web-log-review-web-review)): each counts, as a sensor of its own. So does
-  a known attack in an address asked for ([`WEB_ATTACK_SENT`](host-tripwires.md#attacks-in-the-address)), being refused at many pages (`WEB_REFUSAL_RUN`) and many refused
-  sign-ins ([`WEB_LOGIN_GUESSING`](host-tripwires.md#guessed-passwords)). Attacks sent in a form or a header count only as far as the network rules see them.
+  a known attack in an address asked for ([`WEB_ATTACK_SENT`](host-tripwires.md#attacks-in-the-address)), being refused at many pages (`WEB_REFUSAL_RUN`), many refused
+  sign-ins ([`WEB_LOGIN_GUESSING`](host-tripwires.md#guessed-passwords)) and asking for a trap address you named
+  ([`WEB_TRIPWIRE`](host-tripwires.md#trap-addresses-you-choose)). Attacks sent in a form or a header count only as far as the network rules see them.
 * **One network at a time.** A campaign spread over addresses of one network is joined into one; one spread over
   unrelated networks (residential proxies, a botnet) is not, since a public server sees background scans from
   thousands of unrelated addresses, and joining them all would raise a campaign every day. A busy shared range
