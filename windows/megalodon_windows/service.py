@@ -20,7 +20,7 @@ from .guardian import Guardian
 from .inspection import Inspector
 from .maps import MapLocations
 from .protection import REFRESH_SCRIPT, Protection, alert_title, listener_context, recurrence
-from .resources import Resources, firewall_profiles
+from .resources import ProcessProfile, Resources, firewall_profiles
 from .startup import Startup
 from .updates import DesktopUpdates
 
@@ -160,6 +160,7 @@ class Desktop:
             self.paused = True
             self.error = f"Readings stopped ({type(exc).__name__}). What you see may be old. Press Resume to retry."
             return
+        self.process_usage = self.profile.sample(self.sensor.process)
         if self.db:
             try:
                 self.db.record(self.model.timestamp, self.model.counts)
@@ -205,6 +206,7 @@ class Desktop:
         self.sensor, self.defender = self.new_sensor(), self.new_defender()
         self.close_db()
         self.history, self.error, self.storage_note = [], "", ""
+        self.profile, self.process_usage = ProcessProfile(), {}
         self.live, self.paused = live, False
         self.model = self.factory() if live else Demo()
 
@@ -219,6 +221,7 @@ class Desktop:
             raise ValueError("Switch to Live first.")
         self.error = ""
         self.model.last = None
+        self.profile, self.process_usage = ProcessProfile(), {}
         self.paused = False
 
     def need_live(self):
@@ -243,6 +246,8 @@ class Desktop:
         if self.sensor.process:
             return "Packet inspection is already running."
         try:
+            self.process_usage.pop("inspection", None)
+            self.profile.previous.pop("inspection", None)
             self.sensor.start(self.model.chosen)
         except (OSError, ValueError, KeyError, IndexError, RuntimeError):
             self.sensor.stop("Unavailable • check Npcap, Suricata and rules")
@@ -349,6 +354,8 @@ class Desktop:
         m, d, s = self.model, self.defender, self.sensor
         data["saving"], data["storage_note"] = self.db is not None, self.storage_note
         data["history"] = self.history[:2881]
+        if not self.paused:
+            data["processes"] = self.process_usage
         data["inspect"] = dict(active=s.process is not None, status=s.status, packets=s.events.packets,
                                alerts=s.events.alerts, drops=s.events.drops)
         data["protection"] = dict(
