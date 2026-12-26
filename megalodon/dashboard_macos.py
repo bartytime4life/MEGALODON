@@ -280,28 +280,43 @@ MACOS_JS = r'''
   const formulae = Object.keys(recipes);
   const copy = get('macos-group-copy'), preview = get('macos-batch-command');
   const batchFeedback = get('macos-batch-feedback');
-  let eligible = [], revision = 0;
+  let eligible = [];
+  // Keep independent copy controls current across retries and readiness checks.
+  const pendingCopies = new WeakMap();
+  function resetCopy(feedback) {
+    pendingCopies.delete(feedback);
+    feedback.textContent = '';
+  }
+  async function copyCommand(command, feedback, success) {
+    const request = Symbol();
+    pendingCopies.set(feedback, request);
+    feedback.textContent = '';
+    let message = success;
+    try {
+      await navigator.clipboard.writeText(command);
+    } catch (_) {
+      message = 'Select the command above and copy it manually.';
+    }
+    if (pendingCopies.get(feedback) !== request) return;
+    pendingCopies.delete(feedback);
+    feedback.textContent = message;
+  }
   function selection() {
     const selected = eligible.filter(id => get('macos-pick-'+id).checked);
     return selected.length ? 'brew install --formula ' + selected.join(' ') : '';
   }
   function showSelection() {
-    revision++;
     const command = selection();
     preview.textContent = command;
     preview.hidden = copy.disabled = !command;
-    batchFeedback.textContent = '';
+    resetCopy(batchFeedback);
   }
   for (const id of formulae) get('macos-pick-'+id).addEventListener('change', showSelection);
-  copy.addEventListener('click', async () => {
-    const command = selection(), current = revision;
+  copy.addEventListener('click', () => {
+    const command = selection();
     if (button.disabled || !command || preview.textContent !== command) return;
-    try {
-      await navigator.clipboard.writeText(command);
-      if (current === revision) batchFeedback.textContent = 'Copied. Review and run in Terminal, then check again after five seconds.';
-    } catch (_) {
-      if (current === revision) batchFeedback.textContent = 'Select the command above and copy it manually.';
-    }
+    return copyCommand(command, batchFeedback,
+      'Copied. Review and run in Terminal, then check again after five seconds.');
   });
   function updateSteps(tools) {
     const seen = new Map(tools.map(t => [t.id,t.presence]));
@@ -332,22 +347,17 @@ MACOS_JS = r'''
         'Check Mac software first, then review the linked guide.';
       if (recipes[id]) {
         get('macos-recipe-'+id).hidden = !offer;
-        get('macos-feedback-'+id).textContent = '';
+        resetCopy(get('macos-feedback-'+id));
       }
     }
   }
   for (const id of guided) {
     get('macos-recheck-'+id).addEventListener('click', () => button.click());
     if (!recipes[id]) continue;
-    get('macos-copy-'+id).addEventListener('click', async () => {
+    get('macos-copy-'+id).addEventListener('click', () => {
       if (button.disabled || get('macos-recipe-'+id).hidden) return;
-      const feedback = get('macos-feedback-'+id);
-      try {
-        await navigator.clipboard.writeText(recipes[id]);
-        feedback.textContent = 'Copied for review in Terminal. Nothing was installed.';
-      } catch (_) {
-        feedback.textContent = 'Copy unavailable. Select the command above manually.';
-      }
+      return copyCommand(recipes[id], get('macos-feedback-'+id),
+        'Copied for review in Terminal. Nothing was installed.');
     });
   }
   const version = v => typeof v === 'string' && (v === 'unknown' || /^[0-9]{1,3}(?:\.[0-9]{1,4}){1,3}$/.test(v));
