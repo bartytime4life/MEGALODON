@@ -322,4 +322,6 @@ version = {attr = "megalodon.__version__"}
   "artex-v1/*.json.gz",
   "attack-v1/*.json",
   "attack-v1/*.json.bz2",
+  "web-attack-v1/*.json",
+  "web-attack-v1/*.txt",
 ]

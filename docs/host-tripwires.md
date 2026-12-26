@@ -307,6 +307,7 @@ server's own access log shows what was asked for. `web-review` reads it for thes
 | `WEB_ID_WALK` | MEDIUM | One address asked for 40 different object numbers under one path within ten minutes, close together. |
 | `WEB_RACE_BURST` | MEDIUM | One address sent the same POST, PUT, PATCH or DELETE to one page 10 times or more within one logged second, or 15 times in two consecutive logged seconds (a burst that straddles the boundary): trying to win a race (spend a balance twice, reuse a coupon). |
 | `WEB_UPSTREAM_FAILING` | MEDIUM, or LOW in an outage | One address got 15 failed-backend answers (502, 503, 504) in a row on at least two pages, after normal answers. LOW, and said so, when two or more other addresses got them in the same minute. |
+| `WEB_ATTACK_SENT` | MEDIUM, or HIGH for several | One address asked for an address with a known attack in its path or query: a database command, a way out of a folder, a system command, a script, Log4Shell and its like. HIGH when it sent three kinds in three different requests within ten minutes. |
 | `AI_SURFACE_PROBE` | LOW | One address asked for a local AI server's API path (`/api/tags`, `/v1/models`, `/v1/messages`, `/mcp`...) that this site does not serve or refuses. Once an hour per address. |
 
 A person follows links, and links lead to pages that exist. A scanner works through a list of paths and is told
@@ -323,6 +324,47 @@ a HIGH or CRITICAL finding, as `auth-review` does, so a scan alone exits 0.
 The report holds at most 500 findings (`truncated` is set past that). Past the limit the most severe are kept, and
 `severity_counts` and the exit code still include every finding: scans from many addresses cannot crowd a lure's
 finding out of the report or turn its exit code to 0.
+
+### Attacks in the address
+
+Many attacks on a site stand in the request line itself, which the access log keeps: `?id=1' OR '1'='1`,
+`?file=../../../../etc/passwd`, `?q=${jndi:...}`. `WEB_ATTACK_SENT` names the kind:
+
+| Kind | What it is |
+|---|---|
+| `injection` | A database command |
+| `traversal` | A way out of a folder, or a system file |
+| `command` | A system command |
+| `script` | A script for a visitor's browser |
+| `template` | A template expression |
+| `exploit` | A lookup that loads code, such as Log4Shell |
+| `cloud-keys` | The address a cloud server keeps its keys at |
+| `header-split` | A forged header line |
+| `pollution` | A change to a program's own objects (`__proto__`) |
+
+* **It says what was tried, not that it worked.** The finding gives the server's answer, but a 200 can be the
+  ordinary page and a 500 can be a success. Check the page it names.
+* **One can be an innocent visitor.** A link in a mail, or a picture on a page, can make anyone's browser send one. So
+  a single one is MEDIUM. Three kinds in three different requests within ten minutes are HIGH: nobody clicks that by
+  mistake. `web-review` then exits 1.
+* **Searches are read with care.** "How to read /etc/passwd" in a search box is a question. In a field where people
+  write freely, an injection or an exploit counts only when it is all that stands there.
+* **What was sent is not kept.** The finding holds the kinds, the page with anything that could be an identifier or a
+  code as `{id}`, and the parameter's name. The rest of a query can hold a visitor's mail address or a reset code.
+* **Nothing acts on it alone.** The `web-attack-tries` playbook only notifies, and only for HIGH. Like the other web
+  findings it counts as one attempt toward an [automated campaign](automated-campaigns.md), which takes eight different
+  attempts of three kinds. With an older policy, `megalodon respond missing` lists the playbook to add.
+
+The patterns are Cantic Maze's (Apache-2.0, [commit b6e4d88](https://github.com/vzdr/cantic-maze/tree/b6e4d889c84b38127032b99cd16e9be1a2813a06)),
+bundled in [`reference/web-attack-v1`](../megalodon/reference/web-attack-v1/manifest.json) with their source and
+checksum. They are never downloaded: a new version comes with a release, and two tests stand in its way. No pattern
+may blame anything in a list of ordinary requests (`O'Brien & Sons`, `Select * From Life`, a Korean search), and none may
+be slow on text made to be slow. All of that is synthetic; how often the rule is right on a real site is unknown.
+
+One review puts at most 8 MiB of text to the patterns, and 1 MiB for one address, so a flood of long requests cannot
+hold it up. Ordinary requests cost none of it. What was left out is counted in
+`path_scan.requests_not_read_for_attacks`: when that is not 0, attacks may have been missed. Behind a proxy whose own
+address is logged, every visitor shares that one address's share.
 
 ### Probing pages that exist
 
@@ -392,8 +434,8 @@ counted only missing pages and dropped the query.
 
 **What it does not see:**
 
-* **What a request carries:** injection (sqlmap, dalfox), or password guessing in a login form. This is not a web
-  application firewall.
+* **What is sent in a form, a header or a cookie,** and password guessing in a login form: an access log does not hold
+  them. An attack in the address is seen only if a pattern knows it. This is not a web application firewall.
 * **Identifiers that are not walked.** Object identifiers taken from other traffic and asked for once each (UUIDs,
   or numbers far apart) look like ordinary use.
 * **A site that never says "not found":** one that answers a missing page with its front page (many single-page
@@ -433,7 +475,8 @@ A recorded scan joins the incident of that address's other findings, and is show
 address, as a sensor of its own beside the network and the login records. Nothing acts on a scan alone:
 `WEB_PATH_SCAN`, `WEB_PARAM_SCAN`, `WEB_ID_WALK`, `AI_SURFACE_PROBE`, `WEB_RACE_BURST` and `WEB_UPSTREAM_FAILING`
 are listed in the `attacker-at-the-door` playbook beside `PORT_SCAN`, but they are MEDIUM or LOW and that playbook
-starts at HIGH. `web_scan = true` turns on all six. The engine's summary is made from the review's counts; the pages asked for are the
+starts at HIGH. `WEB_ATTACK_SENT` can be HIGH, and has a playbook of its own that only notifies.
+`web_scan = true` turns on all seven. The engine's summary is made from the review's counts; the pages asked for are the
 scanner's own words and stay in `web-review`'s output.
 
 ### Which log is watched

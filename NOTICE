@@ -46,6 +46,14 @@ This NOTICE file is provided under Apache License, Version 2.0, Section
     (Apache-2.0), MITRE D3FEND (MITRE D3FEND license), OWASP GenAI
     (CC-BY-SA-4.0) and CISA KEV (CC0-1.0), each with its attribution and
     license text in megalodon/reference/security-v1/starter.json
+  - Request patterns selected from Cantic Maze's rules.json (Apache-2.0),
+    copyright 2026 Cantic Ltd, commit b6e4d889c84b38127032b99cd16e9be1a2813a06,
+    each pattern unchanged: megalodon/reference/web-attack-v1/manifest.json
+    and megalodon/reference/web-attack-v1/LICENSE.txt. The way a request is
+    read before they are tried (megalodon/web_attack.py) is adapted from its
+    src/hunt.ts, and the ordinary requests in
+    tests/fixtures/web-ordinary-requests.json are from its src/rules.ts and
+    its tests. No affiliation with or endorsement by Cantic Ltd is implied.
 
   Before another third-party source, model weights, font, or media file is
   added, record its exact source, version, license, and required notice

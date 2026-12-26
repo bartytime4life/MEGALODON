@@ -1,0 +1,17 @@
+{
+ "schema": "megalodon-web-attack-patterns-v1",
+ "name": "Cantic Maze request patterns",
+ "version": "0.13.0",
+ "rules_number": 9,
+ "source_commit": "b6e4d889c84b38127032b99cd16e9be1a2813a06",
+ "url": "https://github.com/vzdr/cantic-maze/blob/b6e4d889c84b38127032b99cd16e9be1a2813a06/rules.json",
+ "license": "Apache-2.0",
+ "attribution": "Copyright 2026 Cantic Ltd. Patterns selected from rules.json by MEGALODON; each is unchanged. No affiliation with or endorsement by Cantic Ltd is implied.",
+ "coverage": "What a request line can show. Patterns for forms, headers, cookies and answers are left out.",
+ "upstream_sha256": "a7b94e07db7f224e28a00ac75277acbfff7727476b2e56fa0f2eef91347d7498",
+ "file": "patterns.json",
+ "bytes": 25910,
+ "sha256": "86e3830908d6c0b2e1a36274af452c466ea9d33430c8e19c5eca33e74fd3063e",
+ "license_file": "LICENSE.txt",
+ "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+}

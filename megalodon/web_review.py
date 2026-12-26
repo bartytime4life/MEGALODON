@@ -12,9 +12,7 @@ the note and used it, a person or an AI agent.
 One address that is answered "not found" (404 or 410) for many different pages within minutes is working through
 a list of paths: a content scanner (ffuf, gobuster, dirsearch) or a vulnerability scanner (nuclei, nikto) looking
 for what the site serves. That is ``WEB_PATH_SCAN`` (MEDIUM), at 40 different pages within ten minutes. It counts
-pages, not requests: the same missing page asked for again is one page. Nothing else about a request is judged, so
-attacks on pages that exist (injection, parameter fuzzing, password guessing in a form) are not seen: this is not a
-web application firewall.
+pages, not requests: the same missing page asked for again is one page.
 
 Two more kinds of probing land on pages that exist, so no "not found" shows them. One address asking one page for
 40 different query parameter names within ten minutes is guessing parameters from a list (ffuf's parameter mode):
@@ -41,6 +39,15 @@ A request for a local AI server's API path (Ollama's ``/api/tags``, an OpenAI-co
 server's ``/mcp``) that this site does not serve, or refuses, is someone looking for an AI service to use:
 ``AI_SURFACE_PROBE`` (LOW), once an hour per address.
 
+A request whose path or query holds a known trick (a database command, a way out of a folder, a system command, a
+script, Log4Shell and its like) is ``WEB_ATTACK_SENT`` (MEDIUM), once an hour per address: see ``web_attack``. Three
+kinds in three different requests within ten minutes are HIGH. Only the kinds, the page and the parameter's name are
+kept, never what was sent. A link in a mail or a picture on a page can make an ordinary visitor's browser send one,
+and no answer in a log shows whether it worked.
+
+What was sent in a form, a header or a cookie is not in an access log, and password guessing in a form is not seen:
+this is not a web application firewall.
+
 Reads nginx's and Apache's default access log formats (``combined`` and ``common``): the client address first, the
 time in brackets, the quoted request, then the status the server answered. Lines in other formats are counted as
 unrecognized and skipped.
@@ -65,6 +72,7 @@ import sys
 from typing import Any, BinaryIO, Iterable
 from urllib.parse import parse_qsl, unquote, urlsplit
 
+from . import web_attack
 from .validation import ValidationError
 
 SCHEMA = "megalodon-web-review-v1"
@@ -76,8 +84,17 @@ ID_RULE = "WEB_ID_WALK"
 AI_RULE = "AI_SURFACE_PROBE"
 RACE_RULE = "WEB_RACE_BURST"
 FAIL_RULE = "WEB_UPSTREAM_FAILING"
-PROBE_RULES = (SCAN_RULE, PARAM_RULE, ID_RULE, AI_RULE, RACE_RULE, FAIL_RULE)
+ATTACK_RULE = "WEB_ATTACK_SENT"
+PROBE_RULES = (SCAN_RULE, PARAM_RULE, ID_RULE, AI_RULE, RACE_RULE, FAIL_RULE, ATTACK_RULE)
 RACE_ATTACK = ["T1190"]             # Exploit Public-Facing Application: a race in its own logic
+SENT_ATTACK = ["T1190"]             # Exploit Public-Facing Application: a known trick in a request
+MANY_KINDS = 3                      # kinds of trick, in as many different requests, that are nobody's mistaken click
+# Characters put to the trick patterns in one review, and for one address: text made to be slow must not hold a
+# review up, and one address must not use up what is there for the others. Ordinary requests cost nothing.
+MAX_ATTACK_READ = 8 * 1024 * 1024
+MAX_ATTACK_READ_EACH = 1024 * 1024
+MAX_REMEMBERED = 8192               # request targets whose reading is kept for the review, and how long each may be
+MAX_REMEMBERED_CHARS = 512
 FAIL_ATTACK = ["T1499.003"]         # Endpoint Denial of Service: Application Exhaustion Flood
 MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 UPSTREAM_FAILED = frozenset({502, 503, 504})
@@ -209,6 +226,13 @@ def _page(target: str) -> str:
     return path.casefold()
 
 
+def _shown_page(target: str) -> str:
+    """The page of a request with every part that could be an identifier or a token as `{id}`, for a finding about
+    what was sent: an ordinary visitor's address can hold their mail address or a reset code."""
+    from .web_exposure import _template
+    return _template(_raw_path(target))[:SCAN_SAMPLE_CHARS]
+
+
 def _param_names(target: str) -> list[str]:
     """The names in a request's query, as the server reads them, in lower case: never their values."""
     try:
@@ -304,6 +328,11 @@ class WebReviewer:
         self.races: OrderedDict[tuple[str, str, bytes], tuple[datetime, int, int]] = OrderedDict()
         self.failures: OrderedDict[str, list[Any]] = OrderedDict()
         self.failing: OrderedDict[str, datetime] = OrderedDict()
+        # For each address, the tricks it sent within the window: a digest of the request, its time and its kinds.
+        self.tricks: OrderedDict[str, deque[tuple[bytes, datetime, frozenset[str]]]] = OrderedDict()
+        self.inspected: dict[str, web_attack.Shown] = {}
+        self.attack_read = 0
+        self.attack_read_by: Counter[str] = Counter()
         self.findings: list[dict[str, Any]] = []
         self.severity_totals: Counter[str] = Counter()
         self.truncated = False
@@ -359,6 +388,7 @@ class WebReviewer:
                     self._missed(when, address, path, target)
                 if not ipaddress.ip_address(address).is_loopback:
                     self._probed(when, address, path, target)
+                    self._tricked(when, address, method, target, status)
                     if method in MUTATING:
                         self._raced(when, address, method, path)
                     if status is not None:
@@ -460,6 +490,60 @@ class WebReviewer:
                          "id_range": [low, high], "threshold": settings.distinct_ids,
                          "window_seconds": settings.window_seconds, "span_seconds": span},
             "attack": ID_ATTACK, "identity": f"{address}:ids",
+        })
+
+    def _tricked(self, when: datetime, address: str, method: str, target: str, status: int | None) -> None:
+        """WEB_ATTACK_SENT: a known trick in the path or the query. MEDIUM for the first; HIGH once one address sent
+        three kinds in three different requests within the window."""
+        if self.attack_read >= MAX_ATTACK_READ or self.attack_read_by[address] >= MAX_ATTACK_READ_EACH:
+            self.stats["requests_not_read_for_attacks"] += 1
+            return
+        shown = self.inspected.get(target)
+        if shown is None:
+            shown = web_attack.inspect(target)
+            if shown.read:
+                self.attack_read += shown.read
+                self.attack_read_by[address] += shown.read
+            # The same few addresses make up most of a log: each is read once.
+            if len(target) <= MAX_REMEMBERED_CHARS and len(self.inspected) < MAX_REMEMBERED:
+                self.inspected[target] = shown
+        if not shown.kinds:
+            return
+        self.stats["attack_requests"] += 1
+        sent = self.tricks.setdefault(address, deque(maxlen=64))
+        self.tricks.move_to_end(address)
+        while len(self.tricks) > MAX_SCAN_ADDRESSES:
+            self.tricks.popitem(last=False)
+        if sent:
+            when = max(when, sent[-1][1])       # a server writes lines a little out of order
+        digest = hashlib.blake2b(target.encode("utf-8", errors="replace"), digest_size=8).digest()
+        if not any(digest == other for other, _, _ in sent):
+            sent.append((digest, when, shown.kinds))
+        cutoff = when - timedelta(seconds=self.scan.window_seconds)
+        while sent and sent[0][1] < cutoff:
+            sent.popleft()
+        kinds = frozenset().union(shown.kinds, *(kinds for _, _, kinds in sent))
+        many = len(kinds) >= MANY_KINDS and len(sent) >= MANY_KINDS
+        if self._held((address, f"{ATTACK_RULE}:many" if many else ATTACK_RULE), when):
+            return
+        if many:
+            self._held((address, ATTACK_RULE), when)    # one more trick after this is not a finding of its own
+        named = sorted(kinds if many else shown.kinds)
+        words = "; ".join(web_attack.KINDS[kind] for kind in named)
+        where = "path" if shown.in_path else "query"
+        answered = "" if status is None else f" The last was answered {status}." if many else f" Answered {status}."
+        self._found({
+            "rule_id": ATTACK_RULE, "severity": "HIGH" if many else SCAN_SEVERITY, "observed_at": when.isoformat(),
+            "subject": address,
+            "message": (f"{address} sent {len(sent)} different requests with {len(kinds)} kinds of attack in them "
+                        f"within {self.scan.window_seconds} s: {words}." if many else
+                        f"{address} sent a request with an attack in its {where}: {words}. A link or a picture can "
+                        f"make an ordinary visitor's browser send one.")
+                       + answered + " The log does not show whether it worked.",
+            "evidence": {"source": address, "kinds": named, "requests": len(sent) if many else 1, "where": where,
+                         "page": _shown_page(target), "parameters": list(shown.parameters), "method": method,
+                         "status": status, "window_seconds": self.scan.window_seconds},
+            "attack": SENT_ATTACK, "identity": f"{address}:attack{':many' if many else ''}",
         })
 
     def _raced(self, when: datetime, address: str, method: str, path: str) -> None:
@@ -593,7 +677,9 @@ class WebReviewer:
                 "race_requests": self.scan.race_requests,
                 "state_changing_requests": self.stats["state_changing_requests"],
                 "failure_streak": self.scan.failure_streak, "failure_pages": self.scan.failure_pages,
-                "upstream_failures": self.stats["upstream_failures"]},
+                "upstream_failures": self.stats["upstream_failures"],
+                "attack_requests": self.stats["attack_requests"],
+                "requests_not_read_for_attacks": self.stats["requests_not_read_for_attacks"]},
             # Every finding made, including those past the limit that `findings` does not hold.
             "severity_counts": {severity: self.severity_totals[severity] for severity in SEVERITIES},
             "findings": self.findings, "truncated": self.truncated,
@@ -601,9 +687,12 @@ class WebReviewer:
                 "Reported: requests for a lure's page; one address asking for many pages that are not there; for "
                 "many query parameter names on one page; for many object numbers in order under one path; the "
                 "same state-changing request many times in one second; or a long run of failed-backend answers. "
-                "What a request carries (injection, password guessing in a form) is not judged, and object "
-                "numbers taken from elsewhere rather than walked in order are not seen; this is not a web "
-                "application firewall.",
+                "Known tricks in a request's path or query are reported by kind. What was sent in a form, a header "
+                "or a cookie is not in the log; password guessing in a form, and object numbers taken from elsewhere "
+                "rather than walked in order, are not seen. This is not a web application firewall.",
+                "A trick in a request says what was tried, not that it worked, whatever the answer was. A link in a "
+                "mail or a picture on a page can make an ordinary visitor's browser send one. A new or disguised "
+                "trick may match no pattern, and one inside a sentence in a search is left out on purpose.",
                 "A crawler reading a site's numbered pages in order (a catalogue, a forum) can look like an "
                 "object walk; one sending many filters to a search page can look like a parameter scan.",
                 "Access logs time requests to the second: a race spread over two logged seconds, or sent from "

@@ -116,7 +116,8 @@ def test_response_signals_describe_probes_from_counts_alone():
                                   reference=NOW)
     signals, _ = re_.web_signals(report)
     summaries = {s.rule_id: s.summary for s in signals}
-    assert set(summaries) == {"WEB_PARAM_SCAN", "WEB_ID_WALK"}
+    # The page's own name holds a script, which is an attack of its own.
+    assert set(summaries) == {"WEB_PARAM_SCAN", "WEB_ID_WALK", "WEB_ATTACK_SENT"}
     assert "40 different query parameters" in summaries["WEB_PARAM_SCAN"]
     assert "40 object numbers in order" in summaries["WEB_ID_WALK"]
     assert all("<script>" not in text and "name0" not in text for text in summaries.values())
