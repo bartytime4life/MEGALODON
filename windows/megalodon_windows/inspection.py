@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+from statistics import median
 import subprocess
 import sys
 import tempfile
@@ -198,6 +199,12 @@ def bind_job(process):
 class Events:
     def __init__(self):
         self.rows = deque(maxlen=250)
+        # Parallel, session-local metadata. No second log or additional endpoint fields.
+        self.ssh = deque(maxlen=self.rows.maxlen)
+        self.clock_issue = False
+        self.previous = None
+        self.healthy_since = self.last_stats_epoch = None
+        self.unclassified_ssh = False
         self.packets = self.drops = None
         self.alerts = 0
         self.last = None
@@ -207,18 +214,93 @@ class Events:
         kind = record.get("event_type")
         if kind == "stats":
             stats = record["stats"]
+            old_packets = self.packets
             self.packets = int(stats["decoder"]["pkts"])
             self.drops = stats.get("capture", {}).get("kernel_drops")
-            self.last = time.monotonic()
+            self.last_stats_epoch = self.observe_clock(record.get("timestamp"))
+            tick = time.monotonic()
+            if (type(self.drops) is not int or self.drops != 0 or old_packets is None
+                    or self.packets <= old_packets or tick - self.last > 25):
+                self.healthy_since = None
+            elif self.healthy_since is None:
+                self.healthy_since = tick
+            self.last = tick
         elif kind == "alert":
             alert = record["alert"]
-            self.alerts += 1
             # Strict projection. Do not import payload, flow, hostname or URL fields.
             title = "".join(c for c in alert["signature"][:155] if c.isprintable())
-            stamp = datetime.fromisoformat(record["timestamp"]).astimezone().strftime("%H:%M:%S")
-            self.rows.appendleft((stamp, "Alert", f"SID {int(alert['signature_id'])}", title,
-                                  str(ipaddress.ip_address(record["src_ip"])),
-                                  str(ipaddress.ip_address(record["dest_ip"]))))
+            epoch = self.observe_clock(record.get("timestamp"))
+            stamp = "Unknown" if epoch is None else datetime.fromtimestamp(epoch).strftime("%H:%M:%S")
+            sid = alert["signature_id"]
+            if type(sid) is not int or not 1 <= sid <= 4294967295:
+                raise ValueError("Invalid signature")
+            pair = []
+            for key in ("src_ip", "dest_ip"):
+                value = record[key]
+                if not isinstance(value, str) or len(value) > 45 or "%" in value:
+                    raise ValueError("Invalid address")
+                pair.append(str(ipaddress.ip_address(value)))
+            rev, level = alert.get("rev"), alert.get("severity")
+            match = (sid == 2001219 and type(alert.get("gid")) is int and alert["gid"] == 1
+                     and type(rev) is int and 0 < rev <= 4294967295
+                     and type(level) is int and level in (1, 2, 3)
+                     and record.get("proto") == "TCP" and type(record.get("dest_port")) is int
+                     and record["dest_port"] == 22)
+            if sid == 2001219 and not match:
+                self.unclassified_ssh = True
+            self.alerts += 1
+            self.rows.appendleft((stamp, "Alert", f"SID {sid}", title, *pair))
+            self.ssh.appendleft((rev, level, epoch) if match else None)
+
+    def observe_clock(self, value):
+        """Compare absolute sensor time with receipt. Never guess a zone or repair a clock."""
+        try:
+            if not isinstance(value, str) or len(value) > 48:
+                raise ValueError
+            dt = datetime.fromisoformat(value)
+            if dt.tzinfo is None or not 1970 <= dt.year <= 9998:
+                raise ValueError
+            epoch = dt.timestamp()
+            wall, tick = time.time(), time.monotonic()
+            if abs(epoch - wall) > 60:
+                self.clock_issue = True
+            if self.previous:
+                old, receipt, elapsed = self.previous
+                if epoch < old or abs((wall - receipt) - (tick - elapsed)) > 5:
+                    self.clock_issue = True
+            self.previous = epoch, wall, tick
+            return epoch
+        except (ValueError, OverflowError, OSError):
+            self.clock_issue = True
+            return None
+
+    def ssh_review(self, active):
+        """Indices refer to the retained desktop rows, newest first, never boot receipts."""
+        groups = {}
+        for index, (row, meta) in enumerate(zip(self.rows, self.ssh, strict=True)):
+            if meta:
+                rev, level, epoch = meta
+                groups.setdefault((row[4], row[5], rev), []).append((index, level, epoch))
+        if not groups:
+            return []
+        now = time.monotonic()
+        fresh = active and self.last is not None and 0 <= now - self.last <= 25
+        clock = self.clock_issue
+        if self.previous:
+            _, wall, tick = self.previous
+            clock |= abs((time.time() - wall) - (now - tick)) > 5
+        reviews = []
+        for (_, _, rev), events in groups.items():
+            gaps = [] if clock else [a[2] - b[2] for a, b in zip(events, events[1:], strict=False)]
+            gap = median(gaps) if gaps and min(gaps) > 0 else None
+            regular = gap is not None and len(gaps) >= 3 and all(abs(g - gap) <= gap * .1 for g in gaps)
+            # Silence cannot establish resolution. Require a continuously timed stats stream.
+            quiet = (fresh and not clock and regular and not self.unclassified_ssh and self.healthy_since is not None
+                     and self.last - self.healthy_since >= max(60, 3 * gap)
+                     and self.last_stats_epoch - events[0][2] >= max(60, 3 * gap))
+            reviews.append(dict(rev=rev, records=events, clock=clock, fresh=fresh, quiet=quiet,
+                                median=round(gap, 3) if gap is not None else None, regular=regular))
+        return reviews
 
     def consume(self, path):
         if not path.exists():
