@@ -13,6 +13,11 @@ decoy and skipped. Two more leads come from that: ``hidden_route`` for a route n
 tool reads as surely as a visible link, and ``decoy_tell`` for one that also answers like a stand-in, so a trap of
 yours would be recognised and avoided.
 
+With ``signed_out``, by which the owner states that the recording was made without signing in, ``open_door`` names an
+answer that gave a stranger a copy of a database or the details of several people (see given_away.py). A browser can
+export a HAR without its cookies, so a recording cannot show by itself that nobody was signed in; without that word the
+report says that this was not checked.
+
 It reads one file and sends nothing. Only entries for the hosts named with ``sites`` are read; a recording also
 holds requests to other people's servers (fonts, analytics), and those are not the owner's to review.
 
@@ -32,6 +37,8 @@ import re
 import stat
 from typing import Any
 from urllib.parse import parse_qsl, urljoin, urlsplit
+
+from . import given_away
 
 SCHEMA = "megalodon.web-exposure/v1"
 MAX_HAR_BYTES = 64 << 20
@@ -241,6 +248,24 @@ def _decoy_leads(records: list[tuple[str, str, str, int, list[tuple[str, str]], 
                      "hidden routes takes it for a trap and skips it")
 
 
+# Where people sign in, and how a password is called in a form: a recording that holds one may not be a stranger's.
+SIGN_IN_PATH = re.compile(r"/(?:log-?in|sign-?in|sessions?|authenticate|token)(?:\.\w{1,5})?/?$", re.I)
+NOT_CHECKED = ("open doors were not checked: record your site in a private window without signing in, then add "
+               "--signed-out")
+
+
+def _whole_body(content: Any) -> bytes:
+    """All of the response body: a long list of customers is a longer one, not a lesser one. The file is bounded."""
+    if not isinstance(content, dict) or not isinstance(content.get("text"), str):
+        return b""
+    if content.get("encoding") != "base64":
+        return content["text"].encode("utf-8", "replace")
+    try:
+        return base64.b64decode("".join(content["text"].split()), validate=False)
+    except (binascii.Error, ValueError):
+        return b""
+
+
 class ExposureError(ValueError):
     """The HAR file cannot be reviewed; the message says why."""
 
@@ -327,8 +352,9 @@ def read_har(path: str | os.PathLike[str]) -> dict[str, Any]:
     return value
 
 
-def review(har: dict[str, Any], sites: list[str] | tuple[str, ...]) -> dict[str, Any]:
-    """Leads in the HAR's entries for `sites` (host names, matched exactly, case ignored)."""
+def review(har: dict[str, Any], sites: list[str] | tuple[str, ...], *, signed_out: bool = False) -> dict[str, Any]:
+    """Leads in the HAR's entries for `sites` (host names, matched exactly, case ignored). `signed_out` is the owner's
+    word that nobody was signed in while it was recorded."""
     wanted = {s.strip().lower().rstrip(".") for s in sites if s and s.strip()}
     if not wanted:
         raise ExposureError("name your own site with --site; other hosts in the recording are not reviewed")
@@ -339,6 +365,8 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...]) -> dict[str,
     routes: list[tuple[str, str, str, int, list[tuple[str, str]], list[tuple[str, bool]]]] = []
     read = in_scope = with_body = cut = 0
     others: set[str] = set()
+    doors: dict[tuple[str, str, str, str], list[Any]] = {}      # what was given away where: people, details, answers, token
+    unread_doors, sign_ins = 0, 0
 
     def lead(kind: str, severity: str, host: str, method: str, template: str, name: str, detail: str) -> None:
         key = (kind, host, method, template, name, detail)
@@ -380,6 +408,23 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...]) -> dict[str,
         content_type = next((v.lower() for k, v in resp_headers if k == "content-type"), "") or mime.lower()
         hints = _route_hints(body, request["url"], host) if "html" in content_type and body else []
         routes.append((host, method, parts.path or "/", status, resp_headers, hints))
+
+        # Open doors: a copy of a database, or several people's details, given to somebody who was not signed in.
+        if signed_out:
+            sign_ins += method == "POST" and 200 <= status < 400 and bool(SIGN_IN_PATH.search(parts.path))
+            if 200 <= status < 300 and method != "HEAD":
+                whole = _whole_body(content)
+                given, all_read = given_away.look(parts.path, content_type, whole, wanted)
+                unread_doors += not all_read
+                if given is None and not whole and "html" not in content_type and given_away.named_as_dump(parts.path):
+                    given = ("unseen", 0, ())
+                if given is not None:
+                    what, people, details = given
+                    door = doors.setdefault((host, method, template, what), [0, (), 0, False])
+                    if people >= door[0]:
+                        door[:2] = people, details
+                    door[2] += 1
+                    door[3] |= any(k == "authorization" for k, _ in req_headers)
 
         # Cookie flags: a session-like cookie set without the attributes that keep it from scripts and plain HTTP.
         for name, value in resp_headers:
@@ -473,6 +518,21 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...]) -> dict[str,
                  "an unsigned (alg=none) token was sent and answered; unverified: the route may be public "
                  "or the answer a redirect")
 
+    for (host, method, template, what), (people, details, answers, token) in doors.items():
+        severity, name, detail = {
+            given_away.DUMP: ("high", "database copy", "a copy of a database, or a backup, is given to anybody who asks"),
+            "unseen": ("medium", "database copy", "an address named like a database copy or a backup answers anybody; "
+                                                  "the recording does not hold what it gave"),
+            given_away.PEOPLE: ("high", "records of people", f"one answer gives anybody the records of "
+                                f"{given_away.about(people)} people ({', '.join(details)})"),
+            given_away.MAILS: ("medium", "mail addresses", f"one answer gives anybody the mail addresses of "
+                               f"{given_away.about(people)} people"),
+        }[what]
+        if token:
+            detail += "; the request carried an Authorization header: check that your pages send it for every visitor"
+        for _ in range(answers):
+            lead("open_door", severity, host, method, template, name, detail)
+
     _decoy_leads(routes, lead)
 
     ordered = sorted(leads.values(), key=lambda x: (SEVERITIES.index(x["severity"]), x["kind"], x["host"],
@@ -492,8 +552,15 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...]) -> dict[str,
     if cut:
         gaps.append(f"{cut} response bodies were longer than {MAX_BODY >> 10} KiB: only their first "
                     f"{MAX_BODY >> 10} KiB were checked")
+    if unread_doors:
+        gaps.append(f"{unread_doors} answers could not be read to their end as JSON or CSV: they may hold more than was "
+                    "seen")
+    if sign_ins:
+        gaps.append("the recording holds a request that looks like a sign-in: an open_door lead may be what somebody "
+                    "signed in was given")
     return dict(schema=SCHEMA, sites=sorted(wanted), entries_read=read, entries_in_scope=in_scope,
                 other_hosts_skipped=len(others), severity_counts=counts, leads=ordered[:MAX_LEADS],
                 leads_truncated=len(ordered) > MAX_LEADS, gaps=gaps,
+                open_doors="checked, on your word that nobody was signed in" if signed_out else NOT_CHECKED,
                 note="Leads are what passive analysis of this recording shows, not confirmed vulnerabilities. "
                      "No request was sent. Values of cookies, tokens, parameters and secrets are never kept.")

@@ -428,12 +428,19 @@ def _har_seeds():
     hidden = dict(request=dict(method='GET', url='https://app.example.test/old/console', headers=[]),
                   response=dict(status=200, headers=[], content=dict(mimeType='text/html',
                                                                      text="<a href='/old/export'>x</a>")))
-    return [json.dumps(dict(log=dict(entries=[entry, dict(entry, response=dict(status=403))]))).encode(),
+    people = [dict(id=n, name='A', email=f'a{n}@post.internal', shop=dict(city='B')) for n in range(4)]
+    given = [dict(request=dict(method='GET', url='https://app.example.test' + path, headers=[]), response=dict(
+        status=200, headers=[], content=dict(mimeType=kind, text=text))) for path, kind, text in (
+            ('/api/users', 'application/json', json.dumps(dict(data=people, stores=people))),
+            ('/users.csv', 'text/csv', 'email,name\n' + ''.join(f"{p['email']},A\n" for p in people)),
+            ('/db.sql', 'text/plain', '-- a\nCREATE TABLE a (b int);\nINSERT INTO a VALUES (1);\n'))]
+    return [json.dumps(dict(log=dict(entries=given))).encode(),
+            json.dumps(dict(log=dict(entries=[entry, dict(entry, response=dict(status=403))]))).encode(),
             json.dumps(dict(log=dict(entries=[page] * 5 + [hidden]))).encode()]
 
 
 def _har(data):
-    web_exposure.review(web_exposure.read_har(_scratch('fuzz.har', data)), ['app.example.test'])
+    web_exposure.review(web_exposure.read_har(_scratch('fuzz.har', data)), ['app.example.test'], signed_out=True)
 
 
 def _warninglist_seeds():
