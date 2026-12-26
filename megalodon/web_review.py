@@ -55,6 +55,10 @@ kinds in three different requests within ten minutes are HIGH. Only the kinds, t
 kept, never what was sent. A link in a mail or a picture on a page can make an ordinary visitor's browser send one,
 and no answer in a log shows whether it worked.
 
+The owner can name trap addresses that nothing on the site leads to any more (``/old-admin/``, ``/export.csv``). Any
+request for one is ``WEB_TRIPWIRE`` (MEDIUM), once an hour per address and trap, whatever the answer. Unlike a lure's
+random page, a scanner can guess one, so it says nothing of who asked.
+
 What was sent in a form, a header or a cookie is not in an access log, and guessing at a sign-in that answers a wrong
 password with 200 or a redirect is not seen: this is not a web application firewall.
 
@@ -101,7 +105,13 @@ FAIL_RULE = "WEB_UPSTREAM_FAILING"
 ATTACK_RULE = "WEB_ATTACK_SENT"
 REFUSAL_RULE = "WEB_REFUSAL_RUN"
 LOGIN_RULE = "WEB_LOGIN_GUESSING"
-PROBE_RULES = (SCAN_RULE, PARAM_RULE, ID_RULE, AI_RULE, RACE_RULE, FAIL_RULE, ATTACK_RULE, REFUSAL_RULE, LOGIN_RULE)
+TRIPWIRE_RULE = "WEB_TRIPWIRE"
+MAX_TRIPWIRES = 64
+MAX_TRIPWIRE_CHARS = 256
+IN_USE_NETWORKS = 3                 # visitors of so many networks were served a trap address: it may still be in use
+TRIPWIRE_ATTACK = ["T1595"]         # Active Scanning
+PROBE_RULES = (SCAN_RULE, PARAM_RULE, ID_RULE, AI_RULE, RACE_RULE, FAIL_RULE, ATTACK_RULE, REFUSAL_RULE, LOGIN_RULE,
+               TRIPWIRE_RULE)
 # Who is looking for something, and who is a visitor of a site with dead links: somebody served widely is a visitor.
 # Pages an address is turned away at count only once they are this many times the pages it was served.
 TIMES_SERVED = 3
@@ -285,6 +295,24 @@ def _page(target: str) -> str:
     if path.startswith("/"):
         path = posixpath.normpath(re.sub("/{2,}", "/", path))
     return path.casefold()
+
+
+def tripwires(paths: Iterable[Any]) -> dict[str, bool]:
+    """The owner's trap addresses as the review compares them, each with whether everything below it is one too (it
+    was given with a slash at its end). Refuses what could never match, or would match every request."""
+    traps: dict[str, bool] = {}
+    for given in paths:
+        if not isinstance(given, str) or not given.startswith("/") or len(given) > MAX_TRIPWIRE_CHARS \
+                or not given.isprintable() or any(letter in given for letter in "?# "):
+            raise ValidationError("a trap address must be a path on the site, such as /old-admin/ or /export.csv, "
+                                  "without a query")
+        page = _page(given).rstrip("/")
+        if not page:
+            raise ValidationError("a trap address cannot be the whole site")
+        traps[page] = traps.get(page, False) or given.endswith("/")
+    if len(traps) > MAX_TRIPWIRES:
+        raise ValidationError(f"more than {MAX_TRIPWIRES} trap addresses")
+    return traps
 
 
 def _shown_page(target: str) -> str:
@@ -485,7 +513,8 @@ class _Distinct:
 class WebReviewer:
     def __init__(self, lure_pages: Iterable[str] = (), *, on_finding=None,
                  plain_lure_pages: Iterable[str] = (), scan: bool | ScanSettings = True,
-                 reference: datetime | None = None, known: KnownAddresses | None = None) -> None:
+                 reference: datetime | None = None, known: KnownAddresses | None = None,
+                 traps: Iterable[str] = ()) -> None:
         def cleaned(pages):
             return {str(page).casefold().rstrip("/") for page in pages if page}
         # Each watched page with its rule: an agent lure's page first, should one path ever be given as both.
@@ -493,6 +522,10 @@ class WebReviewer:
         self.lure_pages = tuple(sorted(rules))
         self.page_rules = rules
         self.on_finding = on_finding
+        # The owner's trap addresses, and for each the networks whose visitors were served it.
+        self.traps = tripwires(traps)
+        self.trap_folders = tuple(page + "/" for page, below in self.traps.items() if below)
+        self.trap_served: dict[str, set[bytes]] = {}
         # `scan`: False reports lures only, as a policy without web_scan asks for; True uses the default thresholds.
         self.scan = (ScanSettings() if scan is True else scan) or None
         # No request is logged more than a day after the review (as an auth line is not): the response engine reads
@@ -587,6 +620,8 @@ class WebReviewer:
         path = _page(target)
         page = next((p for p in self.lure_pages if path == p or path.startswith(p + "/")), None)
         if page is None:
+            if self.traps:
+                self._trapped(when, address, method, path, status)
             if self.scan is not None:
                 if status in NOT_FOUND:
                     self.stats["not_found"] += 1
@@ -613,6 +648,31 @@ class WebReviewer:
             "message": f"{address} asked this site for {page}, the page {named} ({method}).",
             "evidence": {"source": address, "page": page, "method": method, "requested": target[:256]},
             "attack": ATTACK, "identity": f"{address}:{page}",
+        })
+
+    def _trapped(self, when: datetime, address: str, method: str, path: str, status: int | None) -> None:
+        """WEB_TRIPWIRE: a request for one of the owner's trap addresses, or for something below one."""
+        page = path.rstrip("/")
+        if page not in self.traps:
+            folder = next((kept for kept in self.trap_folders if path.startswith(kept)), None)
+            if folder is None:
+                return
+            page = folder[:-1]
+        self.stats["trap_requests"] += 1
+        if status is not None and (200 <= status < 300 or status == 304):
+            served = self.trap_served.setdefault(page, set())
+            if len(served) < IN_USE_NETWORKS:
+                served.add(_network(address))
+        shown = page + ("/" if self.traps[page] else "")
+        if self._held((address, f"{TRIPWIRE_RULE}:{shown}"), when):
+            return
+        severity, known, evidence = self._known(address)
+        self._found({
+            "rule_id": TRIPWIRE_RULE, "severity": severity, "observed_at": when.isoformat(), "subject": address,
+            "message": f"{address} asked this site for {shown}, a trap address nothing on the site should lead to"
+                       + ("." if status is None else f" ({status}).") + known,
+            "evidence": {"source": address, "tripwire": shown, "method": method, "status": status, **evidence},
+            "attack": TRIPWIRE_ATTACK, "identity": f"{address}:trap:{shown}",
         })
 
     def _judged(self, when: datetime, address: str, method: str, path: str, target: str, status: int) -> None:
@@ -998,6 +1058,10 @@ class WebReviewer:
             "input": {key: self.stats[key] for key in
                       ("lines", "requests", "unrecognized_lines", "oversized_lines", "invalid_timestamps")},
             "lure_pages_watched": len(self.lure_pages),
+            "tripwires": {"watched": len(self.traps), "requests": self.stats["trap_requests"],
+                          # Served to visitors of several networks: perhaps a page in use, and no trap.
+                          "may_be_in_use": sorted(page + ("/" if self.traps[page] else "") for page, networks
+                                                  in self.trap_served.items() if len(networks) >= IN_USE_NETWORKS)},
             "path_scan": {"enabled": False} if self.scan is None else {
                 "enabled": True, "window_seconds": self.scan.window_seconds,
                 "distinct_paths": self.scan.distinct_paths, "not_found_requests": self.stats["not_found"],
@@ -1029,6 +1093,8 @@ class WebReviewer:
                 "A trick in a request says what was tried, not that it worked, whatever the answer was. A link in a "
                 "mail or a picture on a page can make an ordinary visitor's browser send one. A new or disguised "
                 "trick may match no pattern, and one inside a sentence in a search is left out on purpose.",
+                "A trap address says that somebody asked for it, not who or why: an old bookmark, a link on another "
+                "site or a search engine that remembers the page can lead there, and scanners guess common names.",
                 "Guessing passwords is seen only where the site answers a wrong one with 401, 403, 422 or 429 and the "
                 "address names a sign-in. Many sites answer 200 or a redirect instead. A sign-in answered 2xx or 3xx "
                 "after many refused ones may have worked, or may be a colleague's behind the same address.",
@@ -1163,8 +1229,9 @@ def read_lines(path: str) -> Iterable[bytes]:
 def review(lines: Iterable[bytes], *, source: str, lure_pages: Iterable[str] = (),
            on_finding=None, plain_lure_pages: Iterable[str] = (),
            scan: bool | ScanSettings = True, reference: datetime | None = None,
-           known: KnownAddresses | None = None) -> tuple[dict[str, Any], WebReviewer]:
+           known: KnownAddresses | None = None,
+           traps: Iterable[str] = ()) -> tuple[dict[str, Any], WebReviewer]:
     reviewer = WebReviewer(lure_pages, on_finding=on_finding, plain_lure_pages=plain_lure_pages, scan=scan,
-                           reference=reference, known=known)
+                           reference=reference, known=known, traps=traps)
     reviewer.feed(lines)
     return reviewer.report(source), reviewer
