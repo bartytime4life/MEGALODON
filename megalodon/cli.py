@@ -1008,9 +1008,12 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("id", nargs="?", help="one incident (default: everything found in the last day)")
     command.add_argument("--model", help="a model in Ollama on this machine that may add to the advice; it is sent "
                                          "rule names, severities, counts and ages, and nothing else")
-    command.add_argument("--check", action="store_true", help="try --model on six made-up attacks instead")
+    command.add_argument("--check", action="store_true", help="try --model on made-up attacks instead")
     command.add_argument("--list-models", action="store_true", help="the models that Ollama has on this machine")
     command.add_argument("--json", action="store_true", help="print JSON")
+    command = guardian_sub.add_parser(
+        "briefing", help="print the security analyst instructions, to give to any AI you talk to; changes nothing")
+    command.add_argument("--modelfile", metavar="MODEL", help="print them as an Ollama Modelfile built on MODEL")
     command = guardian_sub.add_parser(
         "screen", help="let one account's HUD show and answer the requests kept by root (needs root and a terminal)")
     command.add_argument("screen_action", choices=("on", "off", "answer"),
@@ -3921,6 +3924,8 @@ def _guardian(args: argparse.Namespace) -> int:
         return _guardian_screen(args)
     if choice == "advise":
         return _guardian_advise(args)
+    if choice == "briefing":
+        return _guardian_briefing(args)
     if choice == "intake":
         reply = guardian.intake(guardian.Guardian(), sys.stdin.fileno())
         print(json.dumps(reply, sort_keys=True))
@@ -3986,6 +3991,17 @@ def _guardian_advise(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps(result, indent=2) if args.json else guardian_advice.words(result))
     return 2 if result["model_problem"] else 0
+
+
+def _guardian_briefing(args: argparse.Namespace) -> int:
+    from . import analyst
+
+    try:
+        print(analyst.modelfile(args.modelfile) if args.modelfile else analyst.briefing())
+    except ValueError as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    return 0
 
 
 def _guardian_screen(args: argparse.Namespace) -> int:

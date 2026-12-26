@@ -269,7 +269,8 @@ capture-buffer sizing or loss-free operation under production load.
     recorded; it is a request, and never evidence or a target of its own.
     Owner-chosen [guardian advice](docs/guardian-advice.md) is a separate narrow
     exception: a local Ollama model gets rule names, severities, counts and ages
-    as a closed case, and answers from listed steps and traps. It can raise the
+    as a closed case with fixed analyst lessons, and answers from listed steps and
+    traps. It can raise the
     fixed rules' urgency by one level and never lower it. Its sentences are
     labeled as the model's own.
     This statement describes the original run-count advisory API; the separate
