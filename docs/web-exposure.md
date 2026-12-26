@@ -9,7 +9,9 @@ they send a probe. From that traffic they list leads to try first. `megalodon
 web-exposure` looks for the same seven classes in a recording of your own site,
 plus two about routes hidden in your pages and traps that give themselves away,
 so you can close them before someone else's tool finds them. It is written from
-ARTEX's published behaviour; no ARTEX code is used.
+ARTEX's published behaviour; no ARTEX code is used. A second recording, made
+signed out, can also be checked for [private data given to
+strangers](#doors-left-open---signed-out).
 
 ```bash
 megalodon web-exposure site.har --site www.example.com --site example.com
@@ -41,6 +43,7 @@ not yours to review.
 | Lead | Severity | What it means |
 | --- | --- | --- |
 | `secret_leak` | high | A response holds a fixed-format secret: a private key, an AWS access key ID, or a Google, GitHub, Slack, Stripe, OpenAI or Anthropic key. Only the format's name is shown |
+| `open_door` | high or medium | Only with `--signed-out`: the site gave a stranger a copy of a database or several people's details. See [below](#doors-left-open---signed-out) |
 | `cors_misconfig` | high with credentials, low without | The site echoes another site's `Origin` or allows `null`, so another page can read the answer |
 | `weak_jwt` | high or low | An unsigned (`alg=none`) token. High when the site issues one, or when it is accepted on a route that refuses other requests. Low and "unverified" when the route may simply be public |
 | `cookie_flags` | medium for session-like cookies, low otherwise | A cookie set without `Secure` (on HTTPS), `HttpOnly` or `SameSite` |
@@ -53,6 +56,57 @@ not yours to review.
 A route is shown with identifiers collapsed, such as `/api/orders/{id}`. The
 report never contains a cookie, token, parameter or secret value, nor a hash
 of one.
+
+## Doors left open (`--signed-out`)
+
+Much of what is stolen from web sites is not broken out of them. An address
+hands it to whoever asks, because it never asks who is asking. To look for that:
+
+1. Open a **private window**, and do not sign in.
+2. Record your site as above. Also open the addresses your app calls for lists,
+   such as `/api/customers`, straight in the address bar.
+3. Run the review with the flag:
+
+```bash
+megalodon web-exposure stranger.har --site www.example.com --signed-out
+```
+
+The flag is your word that nobody was signed in. A browser can export a HAR
+without its cookies, so the file cannot show it. Without the flag nothing is
+reported here, and the report's `open_doors` field says that it was not checked.
+(The separate command `megalodon doors` looks at services on your computer, not
+at your web site.)
+
+| `open_door` name | Severity | What the site gave |
+| --- | --- | --- |
+| `database copy` | high | An SQL dump that holds rows, an SQLite file, or an archive named like a backup. Medium when only the address looks like one, because the recording does not hold the contents |
+| `records of people` | high | One JSON, JSON lines or CSV answer with details of three or more different people: a mail address with a name, address, order or the like, or a telephone number with a name or date of birth |
+| `mail addresses` | medium | One such answer with three or more people's mail addresses and nothing beside them |
+
+The report shows the route, which kinds of detail were there and a rounded
+count, such as "about 40 people". It never shows a record.
+
+Left out, because they are there for everybody: mail addresses of the site's own
+domain, shared ones such as `info@`, `example.com` and other placeholders, shops,
+offices and other places (known by the list's name, or by fields such as opening
+hours or a website), translation files, package names such as `vue@3.4.21`,
+and web pages and scripts.
+
+What it can miss or get wrong:
+
+* Field names are read in English. In another language, records with mail
+  addresses are still reported, as `mail addresses`.
+* A list of your own staff on your own domain is taken for contact addresses.
+* One record per request (`/api/orders/1`, then `/2`) is not judged.
+* A list you publish on purpose, such as club officers or a business directory
+  the review does not recognize as one, is reported. The tool
+  cannot know what you meant.
+* When the recording holds a request that looks like a sign-in, or the answer
+  was to a request with an `Authorization` header, the report says so.
+
+The idea is from [Cantic Maze](https://github.com/vzdr/cantic-maze/tree/b6e4d889c84b38127032b99cd16e9be1a2813a06)
+(Apache-2.0), which looks at a site's answers before they go out. No code of
+Cantic's is used.
 
 ## Hidden routes and traps
 
@@ -94,7 +148,7 @@ answers share it.
 * A reflected value is a lead, not a cross-site scripting finding. Check
   whether the page escapes it.
 * It reads at most 5,000 entries, 128 KiB of each body and a 64 MiB file, and
-  says when it stopped early.
+  says when it stopped early. For `open_door` it reads the whole body.
 * For requests other people make to your site, read the server's access log
   with [`web-review`](host-tripwires.md#web-log-review-web-review).
 
