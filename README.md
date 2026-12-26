@@ -11,6 +11,8 @@ MEGALODON is a security workspace that runs on your own computer. It watches net
 
 It needs no account, no cloud service and no AI model. You decide what gets blocked, shared or sent.
 
+**Seeing repeated SSH alerts?** [Review the evidence](docs/ssh-incident-review.md) to compare timing, check application retries and tell what each sensor actually saw.
+
 **[Install](#get-megalodon)** · **[How it works](docs/how-it-works.md)** · **[Help center](docs/help-center.md)** · **[App suite](docs/app-suite.md)** · **[Evaluate it for your team](docs/client-brief.md)** · **[Wiki](https://github.com/bartytime4life/MEGALODON/wiki)**
 
 | 26 | 28 | 38 | 0 |

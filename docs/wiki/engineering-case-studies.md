@@ -1,5 +1,9 @@
 # Engineering Case Studies
 
+## When a client keeps retrying SSH
+
+An application was seen launching an SSH client. A separate record showed remote connection timeouts. The target of that saved connection was missing from the diagnostic. The [case study and replay](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ssh-incident-review.md) show how to review the evidence without assigning every historical alert to that application.
+
 ### Read the tradeoff in 30 seconds
 
 ```mermaid

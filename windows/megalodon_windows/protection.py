@@ -170,11 +170,13 @@ class Protection:
         self.rows = []
         self.boot_rows = []
         self.alert_details = {}
+        self.receipt_issue = False
         self.boot = self.update = self.defender = None
 
     def read_boot(self):
         self.boot_rows = []
         self.alert_details = {}
+        self.receipt_issue = False
         self.boot = self.update = None
         try:
             update = read_update()
@@ -210,14 +212,22 @@ class Protection:
                                  (stamp, "Policy", "Windows Firewall", str(state["policy"])[:150], "—", "—")]
             self.boot = dict(fresh=True, at=updated, state=str(state["state"])[:80], packets=int(state["packets"]),
                              alerts=int(state["alerts"]), active=int(state["active"]), policy=str(state["policy"])[:150])
+            for key in ("blocks", "dropped"):
+                value = state.get(key)
+                if type(value) is int and 0 <= value <= 2**53 - 1:
+                    self.boot[key] = value
             for item in state["last"][:20]:
                 when = datetime.fromtimestamp(int(item["time"])).strftime("%H:%M:%S")
                 self.boot_rows.append((when, "Rule applied", "Windows Firewall",
                     f"Temporary outbound rule · SID {int(item['sid'])}",
                     "—", f"{item['address']}:{int(item['port'])}"))
             try:
-                groups = recent_groups(state.get("recent_alerts", []), updated)
+                receipts = state.get("recent_alerts", [])
+                groups = recent_groups(receipts, updated)
+                # The boot writer prepends each receipt. Sorting a reversed clock hides the gap.
+                self.receipt_issue = any(a["time"] < b["time"] for a, b in zip(receipts, receipts[1:], strict=False))
             except ValueError:
+                self.receipt_issue = True
                 self.boot_rows.append((stamp, "Unknown", "Boot Suricata",
                                        "Recent alert data invalid", "—", "—"))
                 return

@@ -13,6 +13,17 @@ import pytest
 
 from megalodon import advisor
 
+
+def test_ssh_retry_context_shared_by_rules_and_optional_question():
+    case = advisor.make_case("windows", [("SSH_SCAN", "HIGH", 20, None)])
+    finding, = advisor.advise(case)["findings"]
+    question, = advisor.question(case)["findings"]
+    assert finding["means"] == question["what"]
+    assert "retries" in finding["means"] and "cannot identify" in finding["means"]
+    assert set(question) == {"id", "what", "severity", "times", "minutes_ago"}
+    assert question["severity"] == "HIGH" and question["times"] == 20
+    assert question["minutes_ago"] is None
+
 REPLY = dict(level="act_now", steps=["check_firewall", "close_doors"], traps=["decoy_ports"],
              explanation="Someone may be looking for a way in. Check your firewall first.")
 SCAN = [("PORT_SCAN", "MEDIUM", 2, 4)]
