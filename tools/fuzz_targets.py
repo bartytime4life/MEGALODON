@@ -507,6 +507,17 @@ def _attack(data):
         raise AssertionError('a kind or a parameter out of bounds')
 
 
+def _known_seeds():
+    return [b'{"creationTime": "x", "prefixes": [{"ipv6Prefix": "2001:db8::/64"}, {"ipv4Prefix": "203.0.113.0/27"}]}',
+            b'# ours\n198.51.100.0/24\n203.0.113.9 # one\n2001:db8::1\n']
+
+
+def _known(data):
+    networks = web_review.KnownAddresses.parse(data, 'list')
+    if not networks or any(n.prefixlen < (8 if n.version == 4 else 16) for n in networks):
+        raise AssertionError('an empty list or a network too wide was taken')
+
+
 def _trust_seeds():
     return [b'-----BEGIN CERTIFICATE-----\n' + base64.encodebytes(_certificate_seeds()[0]) +
             b'-----END CERTIFICATE-----\n', b'[http]\n\tsslVerify = false\nca_certificate = /tmp/x\n',
@@ -584,6 +595,8 @@ TARGETS = {t.name: t for t in (
            'A downloaded recent-victims list.'),
     Target('eurepoc-csv', incident_atlas.parse_eurepoc, (ValueError,), _eurepoc_seeds, 'A downloaded incident CSV.'),
     Target('web-attack', _attack, (), _attack_seeds, 'What `megalodon web-review` looks for in an address.'),
+    Target('known-addresses', _known, (validation.ValidationError,), _known_seeds,
+           'A search engine\'s or a scanner\'s addresses, as `megalodon web-review --known` reads them.'),
     Target('web-crash-log', _crashes, (), _crash_seeds, 'What `megalodon web-crashes` reads.'),
     Target('zeek-conn-case', _zeek, (public_pcap_case.PublicCaseError,), _zeek_seeds,
            'A public dataset\'s Zeek conn.log that tools/public_zeek_case.py cuts into labelled cases.'),
