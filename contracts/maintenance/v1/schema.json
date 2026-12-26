@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Manual maintenance observation v1",
+  "description": "A single untrusted observation. Never establishes applicability, compatibility, support or successful installation.",
+  "$defs": {
+    "label": {"type": "string", "minLength": 1, "maxLength": 96, "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._+:-]*$", "not": {"pattern": "[^A-Za-z0-9 ._+:-]"}},
+    "version": {"type": "string", "maxLength": 120, "not": {"pattern": "[^A-Za-z0-9.+:~_-]"}},
+    "date": {"type": "string", "format": "date", "maxLength": 10},
+    "equipment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "manufacturer", "revision", "supportReport", "documentationRef", "lastChecked", "backup", "window", "recoveryRef"],
+      "properties": {
+        "kind": {"enum": ["router", "modem", "switch", "access-point", "mesh", "storage", "printer", "camera", "dvr", "smart-home", "other"]},
+        "manufacturer": {"$ref": "#/$defs/label"},
+        "revision": {"$ref": "#/$defs/label"},
+        "supportReport": {"enum": ["unknown", "supported", "unsupported"]},
+        "documentationRef": {"$ref": "#/$defs/label"},
+        "lastChecked": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/date"}]},
+        "backup": {"enum": ["unknown", "missing", "reported"]},
+        "window": {"$ref": "#/$defs/label"},
+        "recoveryRef": {"$ref": "#/$defs/label"}
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["device", "platform", "release", "product", "before", "version", "after", "id", "day", "retrieved", "source", "time", "restart", "report", "state", "verified", "recovery"],
+  "properties": {
+    "device": {"type": "string", "maxLength": 32, "pattern": "^[A-Za-z0-9]", "not": {"pattern": "[^A-Za-z0-9_-]"}},
+    "platform": {"enum": ["ubuntu", "windows", "macos", "equipment"]},
+    "release": {"$ref": "#/$defs/label"},
+    "product": {"$ref": "#/$defs/label"},
+    "before": {"$ref": "#/$defs/version"},
+    "version": {"$ref": "#/$defs/version"},
+    "after": {"$ref": "#/$defs/version"},
+    "id": {"$ref": "#/$defs/label"},
+    "day": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/date"}]},
+    "retrieved": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/date"}]},
+    "source": {"const": "operator"},
+    "time": {"type": "string", "format": "date-time", "maxLength": 32, "pattern": "Z$"},
+    "restart": {"enum": ["Unknown", "Pending", "None observed"]},
+    "report": {"enum": ["REVIEW_REQUIRED", "PLANNED", "USER_REPORTED_INSTALLED", "FAILED", "DEFERRED"]},
+    "state": {"enum": ["REVIEW_REQUIRED", "PLANNED", "USER_REPORTED_INSTALLED", "FAILED", "DEFERRED", "RESTART_PENDING"]},
+    "verified": {"const": false},
+    "recovery": {"const": "backup-or-supplier"},
+    "equipment": {"$ref": "#/$defs/equipment"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"platform": {"const": "equipment"}}},
+      "then": {"required": ["equipment"], "properties": {"version": {"const": ""}}},
+      "else": {"not": {"required": ["equipment"]}}
+    },
+    {
+      "if": {"properties": {"report": {"const": "FAILED"}}},
+      "then": {"properties": {"state": {"const": "FAILED"}}},
+      "else": {
+        "if": {"properties": {"restart": {"const": "Pending"}}},
+        "then": {"properties": {"state": {"const": "RESTART_PENDING"}}},
+        "else": {"oneOf": [
+          {"properties": {"report": {"const": "REVIEW_REQUIRED"}, "state": {"const": "REVIEW_REQUIRED"}}},
+          {"properties": {"report": {"const": "PLANNED"}, "state": {"const": "PLANNED"}}},
+          {"properties": {"report": {"const": "USER_REPORTED_INSTALLED"}, "state": {"const": "USER_REPORTED_INSTALLED"}}},
+          {"properties": {"report": {"const": "DEFERRED"}, "state": {"const": "DEFERRED"}}}
+        ]}
+      }
+    }
+  ]
+}

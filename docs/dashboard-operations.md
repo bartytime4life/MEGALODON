@@ -11,6 +11,8 @@ capture, analyzer installation, or response action. See the
 records synthetic test results and their environment limit; it is not an
 installed-sensor or live-network receipt.
 
+For Ubuntu maintenance, follow the [guided review](security-knowledge.md#guided-ubuntu-maintenance). INTEL reuses the selected supplier file and keeps manual observations in page memory only.
+
 ## Open the HUD
 
 For the user-scoped desktop installation, open **MEGALODON** from the application
