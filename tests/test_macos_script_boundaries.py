@@ -11,8 +11,8 @@ from megalodon import dashboard_commands
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = {
     "configure-support-apps.sh", "defense.sh", "hud-autostart.sh", "install-local.sh",
-    "manage-companion.sh", "start-hud-data.sh", "start-local.sh", "start-support-apps.sh",
-    "update-megalodon.sh",
+    "manage-companion.sh", "redteam-plan.sh", "redteam-score.sh", "start-hud-data.sh",
+    "start-local.sh", "start-support-apps.sh", "update-megalodon.sh",
 }
 
 
