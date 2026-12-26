@@ -132,19 +132,26 @@ megalodon guardian advise --check --model qwen3.5:4b
 Twelve made-up cases have an answer agreed beforehand, from a harmless update to
 a break-in with cleared logs.
 
-The comparison with the lessons is being measured and will be added here.
+Three models answered the same cases with and without the lessons on December 26,
+2026, on one Linux machine without a graphics card, with Ollama 0.40.26 and one
+run each. The lessons were tuned while looking at the twelve cases. The ten fresh
+cases were written before the final wording and were not used to change it.
 
-Before the lessons were added, on December 25, 2026, the first six cases ran on
-one Linux machine without a graphics card, with Ollama 0.40.26 and one run each:
+| Model | Twelve cases, without | with lessons | Ten fresh cases, without | with lessons |
+| --- | --- | --- | --- | --- |
+| `qwen3.5:4b` | 10 | 12 | 5 | 10 |
+| `qwen2.5:7b` | 7 | 12 | 4 | 8 |
+| `llama3.2:3b` | 9 | 12 | 7 | 8 |
 
-| Model | Fits | Misses |
-| --- | --- | --- |
-| `qwen3.5:4b` | 6 of 6 | None |
-| `qwen2.5:7b` | 4 of 6 | Rated a port scan too low and password guessing too high |
+Without the lessons, every miss was an alarm that was too loud. A scan or
+a run of failed passwords was rated as if someone had come in. With them, the
+remaining misses were mostly unhelpful steps, and one network warning was rated
+too low by the larger Qwen. The fixed rules still set the lowest urgency, so that
+advice stays at the higher level.
 
 These are made-up cases and one run. They do not measure how well a model judges
-a real attack. Even the better model wrote an attack as certain when the
-findings only suggested one.
+a real attack. A model can still state a guess as certain or miscount what you
+paste into a direct conversation.
 
 ## What this does not change
 
