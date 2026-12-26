@@ -30,7 +30,7 @@ NETWORK_JS = r'''
 'use strict';
 if(typeof localHudLaunch==='undefined')return;
 const el=id=>document.getElementById(id), panel=el('network-panel');if(!panel)return;
-const net={value:null,token:null,offset:0,limit:50,query:'',group:'',view:'devices',historyIp:null,historyInterface:'',historyCursor:null,historyPending:false,historyRevision:0,timer:null,pending:false,dirty:false,revision:0,controller:null,posted:false,queryTimer:null,receivedAt:0,selectedId:null,selectedRow:null,selectionPresent:false,counterpartOffset:0,directoryKey:null,contextKey:null,directoryTargets:new Map(),disclosureTargets:new Map(),counterpartTargets:new Map(),contextTargets:new Map(),listTargets:new Map(),secondaryOpen:new Set(),intersecting:true,availableKey:null,scopeTargets:new Map(),groupKey:null};
+const net={value:null,token:null,offset:0,limit:50,query:'',group:'',view:'devices',historyIp:null,historyInterface:'',historyCursor:null,historyPending:false,historyRevision:0,timer:null,pending:false,dirty:false,revision:0,controller:null,posted:false,queryTimer:null,receivedAt:0,selectedId:null,selectedRow:null,selectionPresent:false,counterpartOffset:0,directoryKey:null,contextKey:null,directoryTargets:new Map(),disclosureTargets:new Map(),counterpartTargets:new Map(),contextTargets:new Map(),listTargets:new Map(),intersecting:true,availableKey:null,scopeTargets:new Map(),groupKey:null};
 const clean=(value,max=256)=>typeof value==='string'&&value.length<=max&&!/[\u0000-\u001f\u007f]/.test(value);
 const finite=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0;
 function validate(value){
@@ -76,10 +76,12 @@ function directory(value){
  const key=JSON.stringify([value.groups,devices.map(row=>[row.id,row.group,row.name,row.observed,row.ip])]);
  el('network-total').textContent=`${devices.length} device ${devices.length===1?'address':'addresses'} on this page`;
  el('network-directory-status').textContent=`${value.nodes.length} returned addresses on this page, including this computer and router. A device can have several addresses.${value.truncated?' Some addresses or traffic may be outside this returned view.':''}`;
- if(key===net.directoryKey)return;net.directoryKey=key;net.directoryTargets.clear();net.disclosureTargets.clear();const content=[];
+ if(key===net.directoryKey)return;net.directoryKey=key;net.directoryTargets.clear();
+ // Transfer open state only for groups still present on this page.
+ const previous=net.disclosureTargets;net.disclosureTargets=new Map();const content=[];
  function group(rows,title,kind){if(!rows.length)return null;const section=node('section',undefined,'network-directory-group');section.dataset.kind=kind;const heading=node('h5',title);heading.append(node('span',`${rows.length} ${rows.length===1?'address':'addresses'}`));const items=node('div',undefined,'network-directory-items');items.append(...rows.map(deviceButton));section.append(heading,items);return section;}
  for(const [rows,title,kind]of [[ordinary.filter(row=>row.observed),'Traffic seen','seen'],[ordinary.filter(row=>!row.observed),'Found, traffic not visible','unseen']]){const section=group(rows,title,kind);if(section)content.push(section);}
- for(const groupId of [...new Set(secondary.map(row=>row.group))]){const meta=groups.get(groupId),rows=secondary.filter(row=>row.group===groupId),details=node('details',undefined,'network-secondary-group'),summary=node('summary',({vpn:'VPN addresses',container:'Container addresses',loopback:'Internal addresses',other:'Other network addresses'}[meta?.kind]||'Other network addresses')+' · '+rows.length);summary.dataset.networkDisclosure=groupId;net.disclosureTargets.set(groupId,summary);details.open=net.secondaryOpen.has(groupId);details.addEventListener('toggle',()=>{if(details.open)net.secondaryOpen.add(groupId);else net.secondaryOpen.delete(groupId);});details.append(summary,node('p',meta?.label||groupId,'network-note'));for(const [part,title,kind]of [[rows.filter(row=>row.observed),'Traffic seen','seen'],[rows.filter(row=>!row.observed),'Found, traffic not visible','unseen']]){const section=group(part,title,kind);if(section)details.append(section);}content.push(details);}
+ for(const groupId of [...new Set(secondary.map(row=>row.group))]){const meta=groups.get(groupId),rows=secondary.filter(row=>row.group===groupId),details=node('details',undefined,'network-secondary-group'),summary=node('summary',({vpn:'VPN addresses',container:'Container addresses',loopback:'Internal addresses',other:'Other network addresses'}[meta?.kind]||'Other network addresses')+' · '+rows.length);summary.dataset.networkDisclosure=groupId;net.disclosureTargets.set(groupId,{details,summary});details.open=previous.get(groupId)?.details.open??false;details.append(summary,node('p',meta?.label||groupId,'network-note'));for(const [part,title,kind]of [[rows.filter(row=>row.observed),'Traffic seen','seen'],[rows.filter(row=>!row.observed),'Found, traffic not visible','unseen']]){const section=group(part,title,kind);if(section)details.append(section);}content.push(details);}
  if(!devices.length)content.push(node('p',value.state==='unavailable'?'Device observations are unavailable.':'No other device addresses match this page. Try the next page or change your search.','network-empty'));
  el('network-directory').replaceChildren(...content);
 }
@@ -154,12 +156,17 @@ function render(value){
  const rows=value.nodes.map(row=>{const tr=node('tr'),address=node('td'),button=addressButton(row,'list');net.listTargets.set(row.id,button);address.append(button,node('small',label(row)));const source=node('td',row.interface||'Unknown interface');source.append(node('small',row.source),node('small','Last observed '+stampText(row.last_seen)));const traffic=node('td',row.observed?`↑ ${pretty(row.sent_bytes)} · ↓ ${pretty(row.received_bytes)}`:'Traffic not visible');traffic.append(node('small',serviceText(row,true)));if(row.mac)source.append(node('small','MAC '+row.mac));tr.append(address,source,traffic);return tr;});
  if(!rows.length){const tr=node('tr'),td=node('td','No matching address observations.');td.colSpan=3;tr.append(td);rows.push(tr);}el('network-rows').replaceChildren(...rows);
  el('network-page').textContent=value.nodes.length?`${value.offset+1}–${value.offset+value.nodes.length} of ${value.total} addresses`:'No matching addresses';el('network-previous').disabled=value.offset===0;el('network-next').disabled=value.offset+value.nodes.length>=value.total||!value.nodes.length;
- el('network-observed').textContent=value.observed_at?`Local tables sampled ${stampText(value.observed_at)}. Traffic uses retained captured metadata.`:'Local table timestamp unavailable.';el('network-coverage').replaceChildren(...value.coverage.map(note=>node('li',note)));el('network-discovery-status').textContent=value.discovery.message+(value.discovery.last_run_at?` Last discovery: ${stampText(value.discovery.last_run_at)}.`:'');settings(value);motion();selectionMarks();if(focusId){const target=(focusSurface==='directory'?net.directoryTargets:focusSurface==='context'?net.contextTargets:net.listTargets).get(focusId);if(target!==focused)(target||el('network-state')).focus?.({preventScroll:true});}else if(focusDisclosure&&net.disclosureTargets.get(focusDisclosure)!==focused)(net.disclosureTargets.get(focusDisclosure)||el('network-state')).focus?.({preventScroll:true});
+ el('network-observed').textContent=value.observed_at?`Local tables sampled ${stampText(value.observed_at)}. Traffic uses retained captured metadata.`:'Local table timestamp unavailable.';el('network-coverage').replaceChildren(...value.coverage.map(note=>node('li',note)));el('network-discovery-status').textContent=value.discovery.message+(value.discovery.last_run_at?` Last discovery: ${stampText(value.discovery.last_run_at)}.`:'');settings(value);motion();selectionMarks();if(focusId){const target=(focusSurface==='directory'?net.directoryTargets:focusSurface==='context'?net.contextTargets:net.listTargets).get(focusId);if(target!==focused)(target||el('network-state')).focus?.({preventScroll:true});}else if(focusDisclosure&&net.disclosureTargets.get(focusDisclosure)?.summary!==focused)(net.disclosureTargets.get(focusDisclosure)?.summary||el('network-state')).focus?.({preventScroll:true});
 }
 function visible(){return !document.hidden&&(!(el('workspace-live')?.hidden)||!(el('workspace-setup')?.hidden));}
 function paused(){return typeof state!=='undefined'&&state.paused;}
 function motion(){panel.classList.toggle('motion-paused',document.hidden||Boolean(el('workspace-live')?.hidden)||!net.intersecting||paused());}
-function schedule(){clearTimeout(net.timer);net.timer=null;if(!visible()||paused())return;net.timer=setTimeout(()=>{motion();if(net.value&&Date.now()-net.receivedAt>15000){panel.classList.add('snapshot-stale');el('network-state').textContent='Previous observations';el('network-state').dataset.state='stale';selection();}refresh();},5000);}
+function cancelPoll(){clearTimeout(net.timer);net.timer=null;}
+function schedule(delay=5000){
+ cancelPoll();
+ if(net.pending||!visible()||paused())return;
+ net.timer=setTimeout(()=>{net.timer=null;if(net.value&&Date.now()-net.receivedAt>15000){panel.classList.add('snapshot-stale');el('network-state').textContent='Previous observations';el('network-state').dataset.state='stale';selection();}refresh();},delay);
+}
 function firstReadUnavailable(){
  el('network-observed').textContent='Local snapshot unavailable. Refresh to try again.';
  el('network-computer-note').textContent='This computer’s addresses are unavailable.';
@@ -176,7 +183,14 @@ function firstReadUnavailable(){
  for(const id of ['network-enabled','network-scopes','network-save'])el(id).disabled=true;
 }
 async function refresh(){
- motion();if(net.pending||net.posted||!visible()||paused()){schedule();return;}net.pending=true;const revision=net.revision;net.controller=new AbortController();const timeout=setTimeout(()=>net.controller?.abort(),5000);
+ motion();cancelPoll();
+ if(!visible()||paused()){
+  if(net.pending){net.revision++;net.controller?.abort();}
+  return;
+ }
+ if(net.pending)return;
+ if(net.posted){schedule();return;}
+ net.pending=true;const revision=net.revision;net.controller=new AbortController();const timeout=setTimeout(()=>net.controller?.abort(),5000);
  try{const path=`/api/network?offset=${net.offset}&limit=${net.limit}&query=${encodeURIComponent(net.query)}&group=${encodeURIComponent(net.group)}&view=${net.view}`;const value=await request(path,{signal:net.controller.signal});if(revision!==net.revision||!visible()||paused())return;render(value);}catch(_){
   if(revision===net.revision){
    panel.classList.add('snapshot-stale');el('network-state').textContent=net.value?'Previous observations':'Unavailable';el('network-state').dataset.state='stale';
@@ -184,9 +198,9 @@ async function refresh(){
    else firstReadUnavailable();
    selection();
   }
- }finally{clearTimeout(timeout);net.pending=false;net.controller=null;if(revision!==net.revision)setTimeout(refresh,0);else schedule();}
+ }finally{clearTimeout(timeout);net.pending=false;net.controller=null;schedule(revision===net.revision?5000:0);}
 }
-function change(){net.revision++;net.controller?.abort();net.offset=0;setTimeout(refresh,0);}
+function change(){net.revision++;net.controller?.abort();net.offset=0;schedule(0);}
 for(const id of ['network-enabled','network-scopes'])el(id).addEventListener('input',()=>{net.dirty=true;net.posted=false;scopeControls();});
 el('network-page-size').addEventListener('change',()=>{const size=Number(el('network-page-size').value);if([25,50,100,200].includes(size)){net.limit=size;change();}});
 el('network-view').addEventListener('change',()=>{net.view=el('network-view').value;change();});
@@ -198,7 +212,8 @@ el('network-group').addEventListener('change',()=>{net.group=el('network-group')
 el('network-search').addEventListener('input',()=>{clearTimeout(net.queryTimer);net.queryTimer=setTimeout(()=>{net.query=el('network-search').value.trim();change();},250);});
 el('network-previous').addEventListener('click',()=>{net.offset=Math.max(0,net.offset-net.limit);net.revision++;refresh();});el('network-next').addEventListener('click',()=>{net.offset+=net.value?.nodes.length||net.limit;net.revision++;refresh();});el('network-refresh').addEventListener('click',()=>refresh());
 el('network-setup-form').addEventListener('submit',async event=>{event.preventDefault();if(!net.token||net.posted)return;const scopes=el('network-scopes').value.split(/\s+/).filter(Boolean);const message=el('network-setup-status');message.className='';if(scopes.length>64||scopes.some(scope=>scope.length>64)){message.textContent='Use at most 64 CIDR scopes.';return;}net.posted=true;scopeControls();net.revision++;net.controller?.abort();el('network-save').disabled=true;message.textContent='Saving the selected discovery scopes…';try{const value=await request('/api/network',{method:'POST',headers:{'Content-Type':'application/json','X-Megalodon-Network-Token':net.token},body:JSON.stringify({action:'configure',scopes,enabled:el('network-enabled').checked}),signal:AbortSignal.timeout(10000)});net.dirty=false;net.offset=value.offset;render(value);message.textContent=value.settings.enabled?'Discovery enabled for the saved scopes. The first bounded run is queued.':'Discovery disabled. Passive local observations continue.';}catch(_){message.textContent='Settings were not saved. Use private scopes on a current local interface, at most 4,096 addresses; IPv6 must be a known /128 peer.';message.className='network-setup-status-error';}finally{net.posted=false;scopeControls();el('network-save').disabled=!net.token;}});
-document.addEventListener('visibilitychange',()=>{motion();net.revision++;net.controller?.abort();if(visible()&&!paused())refresh();});window.addEventListener('hashchange',()=>{motion();if(visible()&&!paused())refresh();});
+// activateWorkspace already refreshes on a real workspace transition.
+document.addEventListener('visibilitychange',refresh);
 if(typeof IntersectionObserver==='function'){const observer=new IntersectionObserver(entries=>{net.intersecting=entries.some(entry=>entry.isIntersecting);motion();},{threshold:0});observer.observe(panel);}
 window.MegalodonNetwork={refresh};refresh();
 })();
