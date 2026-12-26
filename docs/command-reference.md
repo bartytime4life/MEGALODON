@@ -73,7 +73,7 @@ Who is listening, what connects out and what keeps a rhythm.
 | [`feeds`](threat-feeds.md) | Refresh threat feeds into one local watchlist (run from a timer) | `refresh`, `status`, `warninglists`, `lifetimes` |
 | [`sigma`](sigma-rules.md) | Check Sigma DNS and network-connection rules, and match them against saved packet events | `check`, `match` |
 | [`web-exposure`](web-exposure.md) | Review a HAR file you recorded on your own site for what passive attack tools flag first, offline (exit 1 on high) | — |
-| [`web-review`](host-tripwires.md) | Review a web server access log for requests for a lure's page and for path scans (exit 1 on HIGH+) | — |
+| [`web-review`](host-tripwires.md) | Review a web server access log for requests for a lure's page, scans and known attacks in the address (exit 1 on HIGH+) | — |
 | [`web-crashes`](host-tripwires.md) | Review a web server error log or kernel log for workers that crashed on fault signals, one at a time (WEB_WORKER_CRASH) and in bursts (WEB_CRASH_REPEAT) (exit 1 on HIGH+) | `check` |
 
 ## Watch this computer

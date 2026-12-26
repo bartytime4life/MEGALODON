@@ -50,6 +50,7 @@ SIGNS.update({
     'WEB_PATH_SCAN': ('scan', 'One address asked a web server here for many pages that do not exist.'),
     'WEB_PARAM_SCAN': ('scan', 'One address tried many different inputs on one web page.'),
     'WEB_ID_WALK': ('scan', 'One address walked through numbered records on a web server.'),
+    'WEB_ATTACK_SENT': ('scan', 'One address sent a web server here a known kind of attack. Whether it worked is not known.'),
     'AI_SURFACE_PROBE': ('scan', 'Someone looked for a local AI server on this web server.'),
     'AUTOMATED_CAMPAIGN': ('scan', 'One attacker tried many different kinds of attack within minutes.'),
     'SSH_SCAN': ('scan', 'Traffic matched the SSH rule on TCP port 22. Automatic retries can repeat this warning. '

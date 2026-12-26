@@ -53,6 +53,7 @@ Exit 0 means nothing was found, 1 that a finding was written, 2 a usage error.
 | `epss-scores` | daily EPSS scores file, gzip or not | `EpssError` |
 | `ransomware-live`, `eurepoc-csv` | Incident atlas feeds | `ValueError` |
 | `har` | `megalodon web-exposure` (`read_har` and `review`) | `ExposureError` |
+| `web-attack` | what `megalodon web-review` looks for in a request's address | nothing |
 | `web-crash-log` | `megalodon web-crashes` (nginx, Apache and kernel crash lines) | nothing |
 | `zeek-conn-case` | a public dataset's Zeek conn.log, TSV or JSON, gzip or not, cut by `tools/public_zeek_case.py` | `PublicCaseError` |
 | `domain-name` | a name capture admits, then the DGA and DNS churn rules | `ValidationError` at admission only |

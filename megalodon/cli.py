@@ -1338,13 +1338,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     web = sub.add_parser(
         "web-review",
-        help="review a web server access log for requests for a lure's page and for path scans (exit 1 on HIGH+)",
+        help="review a web server access log for requests for a lure's page, scans and known attacks in the address "
+             "(exit 1 on HIGH+)",
     )
     web.add_argument("--input", required=True,
                      help="access log path (e.g. /var/log/nginx/access.log), or - for stdin")
     web.add_argument("--lures", type=Path,
                      help="canary manifest whose lures' pages are watched (LURE_FOLLOWED, LURE_USED); without it, "
-                          "only path scans (WEB_PATH_SCAN) are reported")
+                          "only scans and attacks (WEB_PATH_SCAN, WEB_ATTACK_SENT and their like) are reported")
 
     crashes = sub.add_parser(
         "web-crashes",

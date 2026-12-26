@@ -230,7 +230,7 @@ web_log = ""
 # proxy's address for every visitor: their missing pages would all count as that one address's. It also turns on
 # WEB_PARAM_SCAN (40 different query parameter names asked of one page) and WEB_ID_WALK (40 object numbers in order
 # under one path), probing of pages that exist, and AI_SURFACE_PROBE (a request for a local AI server's API path
-# this site does not serve).
+# this site does not serve), and WEB_ATTACK_SENT (a known attack, such as a database command, in the address asked for).
 web_scan = true
 # AI assistants here that another device can steer (`megalodon assistants check`). For the incident's record and the
 # guardian's advice only: these findings name nothing an action could be aimed at.
@@ -523,6 +523,14 @@ rules = ["BRUTE_FORCE", "SLOW_BRUTE_FORCE", "HOST_SWEEP", "LATERAL_NEW_EDGE", "D
 min_severity = "HIGH"
 actions = ["block_address", "notify"]
 block_minutes = 30
+
+[[response.playbook]]
+name = "web-attack-tries"
+rules = ["WEB_ATTACK_SENT"]
+min_severity = "HIGH"
+# One address sent this machine's web server several kinds of attack within minutes. The log shows what was tried,
+# not whether it worked, and many people can share the address: only tell the owner.
+actions = ["notify"]
 
 [[response.playbook]]
 name = "command-and-control-or-exfiltration"
@@ -1323,7 +1331,8 @@ def web_signals(report, cursor=None, lures=None, path=None):
     """Requests for a lure's page and path scans, from `megalodon web-review` over a web access log, newer than
     `cursor`, and the new cursor. The address that asked is linked, and so is a lure's file: its read and the
     request are one incident. The server is named when the log is the one a known server writes."""
-    from .web_review import (AI_PATHS, AI_RULE, COOLDOWN_SECONDS, FAIL_RULE, ID_RULE, PARAM_RULE, RACE_RULE, SCAN_RULE,
+    from .web_attack import KINDS
+    from .web_review import (AI_PATHS, AI_RULE, ATTACK_RULE, COOLDOWN_SECONDS, FAIL_RULE, ID_RULE, PARAM_RULE, RACE_RULE, SCAN_RULE,
                              WEB_SERVERS)
     server = next((name for name, log in WEB_SERVERS if log == path), '')
 
@@ -1366,6 +1375,18 @@ def web_signals(report, cursor=None, lures=None, path=None):
             return ((f"{evidence.get('source')} asked this site for {count} different pages that are not there "
                      f"within {span} s: a scanner working through a list of paths." if counted
                      else f"{evidence.get('source')} asked this site for many pages that are not there.")[:300],
+                    _entities(address=[evidence.get('source')]))
+        if rule == ATTACK_RULE:
+            # Kinds from the review's own fixed list, and its count: what was sent, and where, is the sender's words.
+            given = evidence.get('kinds') if isinstance(evidence.get('kinds'), list) else []
+            words = '; '.join(text for kind, text in KINDS.items() if kind in given) or 'a known attack'
+            count = evidence.get('requests')
+            many = f"{count} requests" if type(count) is int and count > 1 else 'a request'
+            return (f"{evidence.get('source')} sent this site {many} with an attack in the address: {words}."[:240]
+                    + ' The log does not show whether it worked.', _entities(address=[evidence.get('source')]))
+        if rule not in LURE_RULES:
+            # A rule with no words of its own here is never told as a followed lure.
+            return (f"{evidence.get('source')} was reported by the web log review ({str(rule)[:64]})."[:300],
                     _entities(address=[evidence.get('source')]))
         page = str(evidence.get('page', ''))[:64]
         lure = (lures or {}).get(page)
@@ -1771,11 +1792,16 @@ def collect(policy, state, now, *, root='/'):
             cursor = _log_cursor(state, 'web_cursor', now)
             fresh = []
             plain = [p for p, lure in pages.items() if lure['plain']]
-            web_review.review(web_review.read_lines(path), source=path,
+            report, _ = web_review.review(web_review.read_lines(path), source=path,
                               lure_pages=[p for p, lure in pages.items() if not lure['plain']],
                               **(dict(plain_lure_pages=plain) if plain else {}), **({} if scan else dict(scan=False)),
                               reference=now,
                               on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
+            # Said while requests newer than the cursor go unread; the log is read whole each pass.
+            unread = report['path_scan'].get('last_not_read_for_attacks')
+            if unread is not None and _auth_at(dict(observed_at=unread)) >= cursor['at']:
+                gaps.append('web: more text was sent in addresses than one pass reads for attacks, so attacks in the '
+                            'newest requests may have been missed')
             found, state['web_cursor'] = web_signals(dict(findings=fresh), cursor, pages, os.path.normpath(path))
             signals += found
         except (ValidationError, OSError) as exc:
