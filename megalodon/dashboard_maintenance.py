@@ -2,8 +2,13 @@
 
 MAINTENANCE_HTML = '''
 <details id="maint">
- <summary>Patch &amp; Remediation Center · Guided review</summary>
- <p>Use “Choose Ubuntu notices” to open a file, then match the release and source package to your computer. Use a device alias only. Entries disappear when you change files or reload.</p>
+ <summary>Patch &amp; Remediation Center · Ubuntu and Windows</summary>
+ <label>Maintenance platform<select id="maint-platform">
+  <option value="ubuntu">Ubuntu</option><option value="windows">Windows</option>
+ </select></label>
+ <p>Use aliases only. Changing the Ubuntu file or reloading clears all session notes.</p>
+ <div id="maint-ubuntu">
+ <p>Use “Choose Ubuntu notices” to open a file, then match the release and source package to your computer.</p>
  <label>1 · Notice / release / source / published version
   <select id="maint-target" disabled></select>
  </label>
@@ -19,6 +24,25 @@ MAINTENANCE_HTML = '''
    </ol>
   </details>
   <p>3 · Reopen the native updater. Check update history, any restart prompt and the installed source version for this release. Recheck after any required restart.</p>
+  <details><summary>Independent local check</summary>
+   <p>From a reviewed checkout on the computer, use the terminal helper below. Replace each uppercase label with your own reviewed value. Never paste commands from a notice.</p>
+   <code>python3 -B -m megalodon.maintenance_check ubuntu RELEASE BINARY ARCH SOURCE VERSION</code>
+   <p>Use the release, source and published version above. Supply the installed binary name and architecture separately. VERIFIED covers only that binary’s installed source version. Other packages, running services and restart status remain unknown.</p>
+  </details>
+ </div>
+ </div>
+ <div id="maint-windows" hidden>
+  <p>1 · Open Settings → Windows Update → Update history. Check the KB number, result and restart prompt. Compare the edition and OS build in System → About with the supplier’s requirements.</p>
+  <p>2 · Save work and verify your backup and recovery options before maintenance. Plan for downtime. If an update fails, keep the error locally and review Windows recovery options before retrying.</p>
+  <details><summary>Check the build and other update channels</summary>
+   <p>From the reviewed checkout on Windows, read the build with <code>py -B -m megalodon.maintenance_check windows</code>. Recheck after a required restart. A cumulative update may supersede an older KB.</p>
+   <p>Use the <a href="#ki-timeline">Microsoft publisher timeline</a> for release dates only. Confirm applicability separately in the <a href="https://msrc.microsoft.com/update-guide/" rel="noopener noreferrer" target="_blank">Microsoft Update Guide (external)</a>.</p>
+   <p>Check Store apps in the Store library and Defender intelligence in Windows Security. Keep WinGet and manufacturer driver records separate. For firmware, stop unless the model and hardware revision match exactly.</p>
+  </details>
+  <label>3 · Windows Update reference<input id="maint-kb" maxlength="10" placeholder="KB followed by 6–8 digits" autocomplete="off" spellcheck="false"></label>
+  <p>Enter OS builds below as build.revision. This records a manual report only.</p>
+ </div>
+ <div id="maint-entry" hidden>
   <div class="maint-grid">
    <label>Device alias<input id="maint-device" maxlength="32" autocomplete="off" spellcheck="false"></label>
    <label>Before · optional<input id="maint-before" maxlength="120" autocomplete="off" spellcheck="false"></label>
@@ -43,6 +67,7 @@ MAINTENANCE_HTML = '''
 
 MAINTENANCE_CSS = '''
 #maint{border-top:1px solid #416071;margin-top:1rem;overflow-wrap:anywhere}
+#maint code{white-space:normal;overflow-wrap:anywhere}
 #maint label{display:grid;gap:.3rem;min-width:0;color:#c7dfed}
 #maint input,#maint select{width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:44px;background:#071c28;color:#effaff;border:1px solid #648797;border-radius:.5rem;padding:.5rem}
 #maint .maint-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.8rem;margin:1rem 0}
@@ -58,13 +83,14 @@ MAINTENANCE_JS = r'''
    const field=name=>el('maint-'+name),panel=el('maint');
    const target=field('target'),filter=field('filter'),status=field('status');
    let targets=[],history=[];
+   const windows=()=>field('platform').value==='windows';
    function option(value,label){
      const item=node('option',label);
      item.value=value;
      return item;
    }
    function clearInputs(){
-     for(const name of ['device','before','after'])field(name).value='';
+     for(const name of ['device','before','after','kb'])field(name).value='';
      field('report').value='REVIEW_REQUIRED';
      field('restart').value='Unknown';
    }
@@ -81,6 +107,7 @@ MAINTENANCE_JS = r'''
      clearInputs();
      const row=targets[target.value];
      field('guide').hidden=!row;
+     field('entry').hidden=!row&&!windows();
      field('source').replaceChildren();
      status.textContent='Installation unknown. Manual reports cannot verify an update.';
      if(row)field('source').append(
@@ -89,7 +116,7 @@ MAINTENANCE_JS = r'''
        node('small','Selected file · Published '+row.day+' · Retrieval date, authenticity and freshness unknown'));
    }
    function load(){
-     if(!panel.open||targets.length||!selection.length)return;
+     if(windows()||!panel.open||targets.length||!selection.length)return;
      for(const {id,day,lines} of selection){
        for(const line of new Set(lines)){
          const [release,product,version]=line.split(' · ');
@@ -107,21 +134,22 @@ MAINTENANCE_JS = r'''
      const list=field('history');
      list.replaceChildren();
      for(const r of rows){
-       const key=JSON.stringify([r.device,r.id,r.release,r.product]);
+       const key=JSON.stringify([r.platform,r.device,r.id,r.release,r.product]);
        const prior=latest.has(key);
        if(!prior)latest.set(key,r);
        const item=node('li'),details=node('details');
        const next=r.report==='FAILED'?'Review recovery before retrying.':
          r.restart==='Pending'?'Plan downtime and recheck after restart.':
+         r.platform==='windows'?'Recheck the build and KB history. Supersedence and applicability unknown.':
          r.after===r.version?'Reported text matches. Confirm the installed build and support channel independently.':
          'Check the installed source and Ubuntu guidance. Version order alone is inconclusive.';
-       item.append(node('strong',r.device+' · '+r.product+' · '+r.state.replaceAll('_',' ')),
-         node('p','Before '+(r.before||'unknown')+' → After '+(r.after||'unknown')+' · Published '+r.version),
+       item.append(node('strong',r.device+' · '+r.product+' · '+(r.platform==='windows'?r.id+' · ':'')+r.state.replaceAll('_',' ')),
+         node('p','Before '+(r.before||'unknown')+' → After '+(r.after||'unknown')+(r.platform==='ubuntu'?' · Published '+r.version:'')),
          node('p',prior?'Earlier observation':next));
        details.append(node('summary','Evidence and limitations'),
          node('p',r.time+' · Operator entry time · '+r.report+' · Restart: '+r.restart),
-         node('p','Ubuntu '+r.release+' · '+r.id+' · Published '+r.day+' · Selected file, freshness unknown.'),
-         node('p','Unverified. No independent inventory, install or security conclusion. Recovery: use the tested backup plan or Ubuntu support.'));
+         node('p',r.platform==='windows'?'Windows Update · '+r.id+' · Operator report only.':'Ubuntu '+r.release+' · '+r.id+' · Published '+r.day+' · Selected file, freshness unknown.'),
+         node('p','Unverified. No independent inventory, install or security conclusion. Recovery: use the tested backup plan or supplier support.'));
        item.append(details);
        list.append(item);
      }
@@ -130,19 +158,24 @@ MAINTENANCE_JS = r'''
        ' restart prompts · '+current.filter(r=>r.report==='FAILED').length+' failures · Verified completion unknown';
    }
    field('add').addEventListener('click',()=>{
-     const row=targets[target.value];
+     const row=windows()?{id:field('kb').value.toUpperCase(),release:'Windows',product:'Windows Update',
+       version:'',day:null}:targets[target.value];
      const [device,before,after,report,restart]=['device','before','after','report','restart'].map(k=>field(k).value);
+     if(windows()&&(!/^KB[0-9]{6,8}$/.test(row.id)||![before,after].every(v=>!v||/^[0-9]{4,6}\.[0-9]{1,10}$/.test(v)))){
+       status.textContent='Use KB with 6–8 digits and build.revision or leave the build blank.';
+       return;
+     }
      if(!row||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(device)||
         ![before,after].every(v=>/^[A-Za-z0-9.+:~_-]{0,120}$/.test(v))||
         !['REVIEW_REQUIRED','PLANNED','DEFERRED','FAILED','USER_REPORTED_INSTALLED'].includes(report)||
         !['Unknown','Pending','None observed'].includes(restart)){
-       status.textContent='Select a package. Use a short alias with letters, digits, dash or underscore and plain package versions.';
+       status.textContent='Use a short alias with letters, digits, dash or underscore and plain package versions.';
        return;
      }
      if(history.length>=32){status.textContent='32 observations reached. Clear session notes to start over.';return;}
      const state=report!=='FAILED'&&restart==='Pending'?'RESTART_PENDING':report;
      history.unshift({...row,device,before,after,report,restart,state,time:new Date().toISOString(),
-       platform:'ubuntu',source:'operator',retrieved:null,verified:false,recovery:'backup-or-supplier'});
+       platform:windows()?'windows':'ubuntu',source:'operator',retrieved:null,verified:false,recovery:'backup-or-supplier'});
      filter.replaceChildren(option('','All devices'),...[...new Set(history.map(r=>r.device))].map(d=>option(d,d)));
      filter.value='';
      field('log').hidden=false;
@@ -153,17 +186,23 @@ MAINTENANCE_JS = r'''
    filter.addEventListener('change',render);
    target.addEventListener('change',choose);
    field('clear').addEventListener('click',clear);
+   function platform(){
+     target.value='';
+     choose();
+     field('ubuntu').hidden=windows();
+     field('windows').hidden=!windows();
+     status.textContent=windows()?'Review Windows Update history. KB installation unknown.':'Choose Ubuntu notices to begin.';
+     load();
+   }
+   field('platform').addEventListener('change',platform);
    panel.addEventListener('toggle',load);
    return ()=>{
-     if(!panel.open&&!targets.length)return;
+     if(!panel.open&&!targets.length&&!windows()&&!history.length)return;
      clear();
      targets=[];
      target.replaceChildren();
      target.disabled=true;
-     field('guide').hidden=true;
-     status.textContent='Choose Ubuntu notices to begin.';
-     field('source').replaceChildren();
-     load();
+     platform();
    };
  }
  const resetMaintenance=maintenanceReview();

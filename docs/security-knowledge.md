@@ -100,13 +100,37 @@ In **INTEL → Defensive readiness → Patch readiness · Ubuntu**, use **Choose
 4. Filter history by alias. The newest report per alias, release, source and notice contributes to the counts. Earlier entries stay visible. Failure takes priority over restart in the label. Both remain in the evidence. A matching string only compares the reported after value with the published text.
 5. **Clear session notes** removes all device entries. Reloading, clearing notices or choosing another file (even an invalid file) discards them too. The limit is 32 entries. No export, disk history or automatic verification is provided.
 
+### Windows maintenance and independent local checks
+
+Open **Patch & Remediation Center → Maintenance platform → Windows**. No Ubuntu file is needed. Compare the matching KB in Windows Update history with the edition and OS build in System → About. Record the KB, optional before and after builds, restart prompt and outcome. Switching platforms keeps recorded entries and resets unfinished inputs. **Clear session notes** and replacing the Ubuntu file clear both platforms. Microsoft timeline entries are release metadata only. A missing KB can reflect supersedence. The [Microsoft Update Guide](https://msrc.microsoft.com/update-guide/) is an optional external reference.
+
+The optional terminal checks run separately, once, from the root of a reviewed checkout on an authorized computer. They need no elevation. The browser never invokes them, accepts their output as proof or sends inventory anywhere. Do not run a command copied from an untrusted advisory.
+
+**Ubuntu** — use the following argument order, replacing each uppercase label. Use the reviewed codename, source and published source version from the notice. Identify the corresponding binary package and architecture separately in local package inventory. Stop if the mapping is uncertain.
+
+```bash
+python3 -B -m megalodon.maintenance_check ubuntu RELEASE BINARY ARCH SOURCE VERSION
+```
+
+The helper checks Ubuntu identity in a bounded local OS release record, then reads one binary and architecture with a fixed [dpkg-query](https://manpages.debian.org/bookworm/dpkg/dpkg-query.1.en.html) invocation. It uses the existing 64 KiB / 15 second output reader. VERIFIED means the local package database reported one installed binary with that exact source and source version at observation time. The binary version may differ. The expected value is operator supplied. This cannot authenticate the notice, prove package origin, inspect running code or establish that an installation event occurred. A different source version means REVIEW_REQUIRED, including backports. A missing, ambiguous or held record can return UNKNOWN.
+
+**Windows** — use PowerShell in the checkout root.
+
+```powershell
+py -B -m megalodon.maintenance_check windows
+```
+
+The Windows helper reads only CurrentBuildNumber and UBR in the 64-bit CurrentVersion registry view and checks the build against the running OS. A consistent result is REVIEW_REQUIRED. It cannot verify a KB, Defender signatures, drivers or firmware. Check history and restart status separately. Rerun after a required restart.
+
+Both helpers print one local JSON result with a UTC observation time. Exit 0 means an observation is available, including REVIEW_REQUIRED. Exit 1 means UNKNOWN or DENY. Stage 0 admission denies collection. Neither helper persists results or changes the manual history. Treat prior observations as historical whenever state may have changed.
+
 ### Maintenance evidence boundary
 
 `dashboard_intelligence.py` owns validation and file replacement. `dashboard_maintenance.py` builds a selector on demand from those same rows (10 notices × 40 source rows maximum). It adds no polling, storage, model call, service, command, device access or automated request. Changing the Stories list only changes name matches. Manual notes are independent of those matches. The time is browser entry time, not a supplier retrieval or installation timestamp.
 
-The [v1 observation contract](../contracts/maintenance/v1/schema.json) describes one bounded manual record. It is a review/test contract, not a new import endpoint. The Ubuntu view constructs records directly. Blank versions and null dates mean unknown. `version` is a publication label, never an inferred target. `report` is the user's statement. `state` preserves it unless a pending restart takes precedence over a nonfailure. No evidence means UNKNOWN. UPDATE_AVAILABLE, UNSUPPORTED and VERIFIED are reserved for future independent evidence and rejected as manual states. A single installation check could never establish complete remediation.
+The [v1 observation contract](../contracts/maintenance/v1/schema.json) describes one bounded manual record. It is a review/test contract, not a new import endpoint. Both views construct manual records directly. Blank versions and null dates mean unknown. `version` is a publication label, never an inferred target. `report` is the user's statement. `state` preserves it unless a pending restart takes precedence over a nonfailure. No evidence means UNKNOWN. UPDATE_AVAILABLE, UNSUPPORTED and VERIFIED are reserved for independent evidence and rejected as manual states. A single installation check could never establish complete remediation.
 
-| Proposed adapter | Required evidence before extending this view |
+| Platform | Required evidence before extending this view |
 | --- | --- |
 | Ubuntu and other Linux distributions | Match release, package origin and architecture with supplier applicability and fresh installed records. Respect backports and separate package managers. |
 | Windows | Bind the OS build, edition, architecture and applicable cumulative update or supersedence record. Keep Store, WinGet, Defender and manufacturer channels separate. |
