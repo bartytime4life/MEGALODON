@@ -436,7 +436,7 @@
     part('w-top', apps, () => apps.length ? apps.map(([name, value]) => h('button', {type:'button', class:'w-row w-app-row', 'data-key':name, title:'Show connections for ' + name, on:() => show(live() ? 'connections' : 'events', name)},
       h('span', {}, name), h('em', {}, h('i', {width:100 * value / apps[0][1] + '%'})), h('b', {}, count(value)))) : h('p', {class:'w-empty'}, 'No open connections outside this PC.'));
     const latest = list.slice(0, 6);
-    part('w-latest', latest.map(f => f.key), () => latest.length ? latest.map(f => h('button', {type:'button', class:'w-row w-find-row', 'data-key':f.key, on:() => { finding = f.key; location.hash = 'findings'; }},
+    part('w-latest', latest.map(f => [f.key, f.level, f.title, f.who, f.time]), () => latest.length ? latest.map(f => h('button', {type:'button', class:'w-row w-find-row', 'data-key':f.key, on:() => { finding = f.key; location.hash = 'findings'; }},
       chip(NAME[f.level] || f.level, TONE[f.level]), h('span', {}, f.title + ' · ' + f.who), h('small', {}, f.time))) : h('p', {class:'w-empty'}, 'Nothing has been flagged in this session.'));
   }
   el('w-adapter').addEventListener('change', event => act('adapter', event.target.value));
