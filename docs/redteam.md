@@ -44,26 +44,59 @@ nothing runs.
 Three simulations are built today, because `tools/lab_runner.py` already
 produces them against a declared lab: `SYN_FLOOD`, `PORT_SCAN` and
 `DNS_TUNNELING`. The rest are in the catalog as `planned`, so coverage is honest
-about the gap. The attack scripts for the planned ones are written once you
-declare the lab machines.
+about the gap.
+
+## Running an exercise (the suite)
+
+`tools/redteam_exercise.py` drives one detection exercise end to end, but stops
+at the wire. Its `plan` step freezes the labels and send plan for a small default
+suite — one positive case for each built simulation — records the exercise in the
+catalog, and prints the exact `tools/lab_runner.py execute` command each lab host
+must run:
+
+```bash
+python tools/redteam_exercise.py plan --catalog redteam-catalog.sqlite3 --lab my-lab.json
+# or the wrappers: scripts/redteam-plan.sh  (Linux/macOS) · scripts\redteam-plan.cmd  (Windows)
+```
+
+`plan` opens no socket and never sends a packet. The live send stays **your own
+per-host step**: you pick one shared UTC start, then run the printed `execute`
+command on each lab host, typing `--i-own-this-lab` yourself. That deliberate
+friction keeps the owner in the loop. Pass `--case ID` (repeatable) to choose
+other cases from the scenario, or `--run-root DIR` to place the run directories.
+
+The default suite uses three cases from the shipped scenario
+[`contracts/lab-scenarios/v1/edge-sweep.json`](../contracts/lab-scenarios/v1/README.md):
+`syn-rate-120-per-10s` (SYN_FLOOD), `scan-30-ports-every-1s` (PORT_SCAN) and
+`dns-tunnel-length-64` (DNS_TUNNELING). The example lab config maps exactly the
+addresses those cases use, so it runs once you swap in your own lab machines.
 
 ## Scoring an exercise
 
-After a run, give the tool the rule IDs MEGALODON actually raised (from its own
-findings) and it reports what was caught and what slipped:
+After the exercise, capture with MEGALODON, then give the driver the rule IDs
+MEGALODON actually raised (from its own findings). It records one result row per
+built simulation against the exercise and reports what was caught and what
+slipped:
 
 ```bash
-python tools/redteam.py score --catalog redteam-catalog.sqlite3 --observed findings.json
+python tools/redteam_exercise.py score --catalog redteam-catalog.sqlite3 \
+  --exercise EXERCISE_ID --observed findings.json
+# or: scripts/redteam-score.sh / scripts\redteam-score.cmd
+python tools/redteam_exercise.py history --catalog redteam-catalog.sqlite3
 ```
 
-It scores only rules with a built simulation. A rule that did not fire may be a
-real detection gap or a simulation too weak to trip it. This measures detection
-coverage in your lab, not real-world accuracy.
+(`python tools/redteam.py score --observed findings.json` still gives the same
+one-off reading without recording it.) Scoring covers only rules with a built
+simulation. A rule that did not fire may be a real detection gap or a simulation
+too weak to trip it. This measures detection coverage in your lab, not real-world
+accuracy.
 
 ## What is not built yet
 
-- The attack scripts and batch files for the `planned` techniques. They wait for
-  your lab declaration and sign-off.
+- Simulations for the `planned` techniques (host sweep, brute force, data
+  exfiltration, beaconing). The exercise driver runs only the three built ones;
+  the rest stay honest `planned` rows until each simulation is added to
+  `tools/lab_runner.py`.
 - Choosing techniques with a local model. That reuses the advisory guardian's
   closed-case pattern: the model sees technique names and results, never your
   real data.
