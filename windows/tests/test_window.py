@@ -96,6 +96,44 @@ def advice(folder, **options):
                                                       **options})
 
 
+class ProfileTests(unittest.TestCase):
+    def test_owned_counters_and_replacement(self):
+        from megalodon_windows import resources
+
+        profile = resources.ProcessProfile()
+        child = mock.Mock(_handle=42)
+        readings = [(1, 200, 300), (2, 50, 75), (2, 210, 320), (4, 60, 85),
+                    (3, 220, 310), (5, 70, 95)]
+        with mock.patch.object(resources, "process_counters", side_effect=readings) as read, \
+                mock.patch.object(resources.time, "monotonic", side_effect=[1, 1, 3, 3, 5, 5]), \
+                mock.patch.object(resources.os, "cpu_count", return_value=4):
+            first = profile.sample(child)
+            self.assertIsNone(first["desktop"]["cpu"])
+            self.assertEqual(first["inspection"]["resident"], 50)
+            second = profile.sample(child)
+            self.assertEqual(second["desktop"], dict(cpu=12.5, cores=0.5, resident=210, private=320))
+            self.assertEqual(second["inspection"]["cpu"], 25)
+            self.assertIsNone(profile.sample(mock.Mock(_handle=42))["inspection"]["cpu"])
+            self.assertEqual(read.call_args_list, [mock.call(-1), mock.call(42)] * 3)
+
+    def test_failure_is_local_and_resets_baseline(self):
+        from megalodon_windows import resources
+
+        profile = resources.ProcessProfile()
+        with mock.patch.object(resources, "process_counters",
+                               side_effect=[(1, 2, 3), OSError(), (2, None, None)]):
+            profile.sample(None)
+            self.assertEqual(profile.sample(None), {"desktop": None})
+            self.assertIsNone(profile.sample(None)["desktop"]["cpu"])
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows process counters")
+    def test_native_self_only(self):
+        rows = service.ProcessProfile().sample(None)
+        self.assertEqual(set(rows), {"desktop"})
+        self.assertGreater(rows["desktop"]["resident"], 0)
+        self.assertGreater(rows["desktop"]["private"], 0)
+
+
 class ServerTests(unittest.TestCase):
     def setUp(self):
         self.folder = self.enterContext(tempfile.TemporaryDirectory())

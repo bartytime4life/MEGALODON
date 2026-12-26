@@ -1,6 +1,9 @@
 """Whole-PC processor and memory readings for the desktop. Read-only counters."""
 import ctypes as c
+from functools import lru_cache
+import os
 import sys
+import time
 
 
 class Memory(c.Structure):
@@ -39,6 +42,67 @@ class Resources:
         known = self.kernel.GlobalMemoryStatusEx(c.byref(memory))
         return dict(cpu=cpu, memory_used=memory.total - memory.available if known else None,
                     memory_total=memory.total if known else None)
+
+
+class ProcessMemory(c.Structure):
+    """Windows PROCESS_MEMORY_COUNTERS_EX, including private committed bytes."""
+    _fields_ = [("cb", c.c_uint32), ("faults", c.c_uint32)] + [
+        (name, c.c_size_t) for name in (
+            "peak_ws", "working_set", "peak_paged", "paged", "peak_nonpaged",
+            "nonpaged", "pagefile", "peak_pagefile", "private",
+        )
+    ]
+
+
+@lru_cache(maxsize=1)
+def _process_kernel():
+    return c.WinDLL("kernel32.dll", winmode=0x800)
+
+
+def process_counters(handle):
+    """Borrow the desktop or owned child's handle. Never enumerate or open processes."""
+    kernel = _process_kernel()
+    handle = c.c_void_p(handle)
+    created, exited, system, user = (c.c_uint64() for _ in range(4))
+    ok = kernel.GetProcessTimes(handle, c.byref(created), c.byref(exited),
+                                c.byref(system), c.byref(user))
+    seconds = (system.value + user.value) / 10_000_000 if ok else None
+    mem = ProcessMemory(cb=c.sizeof(ProcessMemory))
+    if kernel.K32GetProcessMemoryInfo(handle, c.byref(mem), mem.cb):
+        return seconds, mem.working_set, mem.private
+    return seconds, None, None
+
+
+class ProcessProfile:
+    """Two fixed slots sampled by the existing desktop worker. No event data."""
+    def __init__(self):
+        self.previous = {}
+
+    def sample(self, child):
+        rows = {}
+        for key, owner in (("desktop", ProcessProfile), ("inspection", child)):
+            last = self.previous.pop(key, None)
+            if owner is None:
+                continue
+            try:
+                handle = -1 if owner is ProcessProfile else int(owner._handle)
+                seconds, resident, private = process_counters(handle)
+                now = time.monotonic()
+                cores = percent = None
+                if seconds is not None:
+                    self.previous[key] = (owner, now, seconds)
+                    if last and last[0] is owner and now > last[1] and seconds >= last[2]:
+                        used = (seconds - last[2]) / (now - last[1])
+                        count = os.cpu_count()
+                        cores = round(used, 3)
+                        if count and used <= count:
+                            percent = round(100 * used / count, 2)
+                rows[key] = dict(cores=cores, cpu=percent, resident=resident, private=private)
+            except Exception:
+                # Optional diagnostics must never pause inspection or reuse stale values.
+                self.previous.pop(key, None)
+                rows[key] = None
+        return rows
 
 
 def firewall_profiles():

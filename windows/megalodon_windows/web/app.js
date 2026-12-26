@@ -337,6 +337,20 @@
     el('w-adapter').disabled = !adapters.length || state.paused || state.inspect?.active;
     drawChart();
     const use = state.usage || {}, fw = Object.entries(state.firewall || {}), off = fw.filter(e => e[1] === false), known = fw.length && fw.every(e => e[1] !== null);
+    const profile = el('w-profile');
+    profile.hidden = !live();
+    const processes = state.processes || {};
+    part('w-processes', [state.paused, processes, state.inspect?.active], () => {
+      if (state.paused) return h('p', {}, 'Readings paused');
+      return [['desktop', 'Desktop'], ['inspection', 'Desktop inspection']].map(([key, label]) => {
+        const row = processes[key];
+        if (key === 'inspection' && !state.inspect?.active) return h('p', {}, label + ' · Off');
+        if (!row) return h('p', {}, label + ' · No reading yet or unavailable');
+        const cpu = row.cpu == null ? '—' : row.cpu + '%';
+        return h('p', {}, h('strong', {}, label), ' · CPU ' + cpu + ' · Logical cores ' +
+          (row.cores ?? '—') + ' · Resident ' + size(row.resident) + ' · Private commit ' + size(row.private));
+      });
+    });
     const share = use.memory_total ? 100 * use.memory_used / use.memory_total : null;
     const inside = rows('connections').filter(r => r.state === 'Established' && r.scope === 'Loopback').length;
     const tiles = live() ? [['Established TCP', count(n.established), inside ? plural(inside, 'of them is', 'of them are') + ' inside this PC' : 'Open connections right now', '#evidence/connections'], ['Listening TCP', count(n.listening), 'Apps waiting for a connection', '#evidence/listeners'],
