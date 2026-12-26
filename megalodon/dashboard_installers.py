@@ -100,10 +100,10 @@ def receipt_panel(filename: str) -> str:
         '<div id="platform-receipt" hidden>'
         f'<a id="platform-save" download="{escape(filename)}">Save local receipt (.json) ↓</a>'
         '<details id="platform-fallback"><summary>Preview or copy JSON</summary>'
-        '<p>Check browser Downloads (Ctrl+J on Windows) for the actual filename and folder. '
-        'A duplicate may have a number. This page cannot confirm a save. If canceled, blocked '
-        'or missing, copy the JSON below to a new file in a writable folder. Keep previous files. '
-        'Reopen the new file and compare it with this preview before leaving.</p>'
+        '<p>This page cannot confirm a save. Check Downloads (Ctrl+J on Windows) for the '
+        'filename and folder. Duplicates may be numbered. If the file is missing, copy the '
+        'JSON to a new file in a writable folder. Keep previous files. Reopen the new file '
+        'and compare it with this preview before leaving.</p>'
         '<textarea id="platform-json" aria-label="Receipt JSON" rows="7" readonly '
         'autocomplete="off" spellcheck="false"></textarea></details></div>'
     )
@@ -125,7 +125,10 @@ RECEIPT_JS = r"""
     link.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(text);
     preview.value = text;
     // The browser does not report whether the download reached disk.
-    link.onclick = () => { fallback.open = true; };
+    link.onclick = () => {
+      fallback.open = true;
+      panel.scrollIntoView?.({block: 'nearest'});
+    };
     panel.hidden = false;
   }
 """
