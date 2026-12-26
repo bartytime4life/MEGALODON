@@ -32,7 +32,11 @@ def peer_ip(host):
 def scope(host):
     if not host:
         return "—"
-    addr = peer_ip(host)
+    return address_scope(peer_ip(host))
+
+
+def address_scope(addr):
+    """Classify a peer already normalized by peer_ip."""
     if addr.is_unspecified:
         return "All addresses"
     if addr.is_loopback:

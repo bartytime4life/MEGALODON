@@ -242,6 +242,7 @@ INDEX_HTML = """<!doctype html>
     <p class="ingestion-runs-note" id="suricata-message" role="status" aria-live="polite" aria-atomic="true">Checking for an explicitly selected Suricata store.</p>
     <div id="suricata-content" hidden>
       <dl class="ingestion-run-facts suricata-summary" id="suricata-summary"></dl>
+      <div id="suricata-repeats"></div>
       <p class="ingestion-runs-note">Newest 5 publications, at most 50 signature alerts in publication order. Producer-reported “blocked” is a Suricata observation; MEGALODON performed no response. Restart the dashboard to take a new snapshot.</p>
       <div class="table-scroll" role="region" aria-label="Scrollable Suricata signature alerts" tabindex="0">
         <table><caption>External signature evidence · startup snapshot</caption>
@@ -593,6 +594,10 @@ progress::-moz-progress-bar { border-radius: 999px; background: linear-gradient(
 .reference-record dd { margin: 0; overflow-wrap: anywhere; font-size: .78rem; }
 .reference-record dd + dt { margin-top: 6px; }
 .suricata-summary { margin: 16px 22px; }
+@media (min-width: 881px) { .suricata-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+#suricata-repeats details { margin: 10px 22px; border-inline-start: 3px solid var(--amber); overflow-wrap: anywhere; }
+#suricata-repeats summary { cursor: pointer; font-size: .88rem; font-weight: 700; }
+#suricata-repeats summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px; }
 #suricata-alerts td { overflow-wrap: anywhere; }
 code { padding: 2px 5px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, .2); color: #c8f7ef; font-size: .85em; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
@@ -1353,10 +1358,45 @@ function renderSuricataUnavailable(notConfigured = false) {
   byId('suricata-panel').setAttribute('aria-busy', 'false');
   byId('suricata-status').textContent = notConfigured ? 'Not configured' : 'Unavailable';
   byId('suricata-content').hidden = true;
+  byId('suricata-repeats').replaceChildren();
   byId('suricata-summary').replaceChildren(); byId('suricata-runs').replaceChildren(); byId('suricata-alerts').replaceChildren();
   byId('suricata-message').textContent = notConfigured
     ? 'No Suricata store was selected at startup. Use dashboard --suricata-db with an existing private store to inspect its evidence.'
     : 'The selected Suricata snapshot is unavailable or invalid. No partial alert evidence is displayed. Core telemetry remains separate.';
+}
+function suricataRepeatReviews(alerts) {
+  // The validated sample has at most 50 rows in descending publication/index order.
+  // Keep publications separate even when operators reused sensor or run names.
+  const groups = new Map();
+  for (const alert of alerts) {
+    if (alert.rule.gid !== 1 || alert.rule.signature_id !== 2001219 || alert.protocol !== 'TCP' || alert.dst_port !== 22) continue;
+    const key = JSON.stringify([alert.run_row_id, alert.rule.rev, alert.src_ip, alert.dst_ip]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(alert);
+  }
+  const reviews = [];
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const first = group[0];
+    const times = group.map(alert => alert.observed_at);
+    const stamps = times.map(time => Date.parse(time.slice(0, 23) + 'Z'));
+    const gaps = stamps.slice(1).map((time, index) => (stamps[index] - time) / 1000);
+    const low = Math.min(...gaps), high = Math.max(...gaps);
+    const spacing = low > 0 ? (low === high ? `${low} s` : `${low} to ${high} s`) : 'Check timestamp order or precision';
+    const blocked = group.filter(alert => alert.producer_reported_action === 'blocked').length;
+    const review = document.createElement('details'); review.className = 'ingestion-run';
+    const facts = document.createElement('dl'); facts.className = 'ingestion-run-facts';
+    times.sort(); // Canonical UTC strings. Keep the table and record links in publication order.
+    facts.append(ingestionFact('Earliest shown', times[0]), ingestionFact('Latest shown', times[times.length - 1]),
+      ingestionFact('Alert gaps (ms precision)', spacing),
+      ingestionFact('Publication', `${first.run_row_id} / ${first.sensor_id} / ${first.run_id}`),
+      ingestionFact(`SID 2001219 rev ${first.rule.rev}`, `Records ${group.map(a => a.source_record_index).join(', ')}`),
+      ingestionFact('Suricata', `${blocked} reported blocked`));
+    review.append(textNode('summary', `SSH review · TCP 22 · ${group.length} alerts shown · ${first.src_ip} → ${first.dst_ip}`), facts,
+      textNode('p', 'One address pair in one publication. Alert counts do not measure connection attempts. Authentication and application identity remain unknown. Compare source process records and clock offsets before attributing retries.', 'ingestion-run-reason'));
+    reviews.push(review);
+  }
+  return reviews;
 }
 function renderSuricataEvidence(value) {
   if (value.status !== 'available') { renderSuricataUnavailable(value.status === 'not_configured'); return; }
@@ -1371,6 +1411,7 @@ function renderSuricataEvidence(value) {
     ingestionFact('Validated recent alerts', formatNumber(value.summary.validated_recent_alerts)),
     ingestionFact('Shown alerts', formatNumber(value.summary.shown_alerts))
   );
+  byId('suricata-repeats').replaceChildren(...suricataRepeatReviews(value.recent_alerts));
   byId('suricata-runs').replaceChildren(...value.recent_runs.map(run => {
     const card = document.createElement('article'); card.className = 'ingestion-run'; card.setAttribute('role', 'listitem');
     const facts = document.createElement('dl'); facts.className = 'ingestion-run-facts';

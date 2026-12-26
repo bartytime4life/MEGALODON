@@ -19,6 +19,9 @@ else:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 NATIVE = "--native" in sys.argv
 OFFLINE_EDGE = "--offline-edge" in sys.argv
+OFFLINE_CHROME = "--offline-chrome" in sys.argv
+if OFFLINE_CHROME:
+    sys.argv.remove("--offline-chrome")
 if OFFLINE_EDGE:
     sys.argv.remove("--offline-edge")
 if NATIVE:
@@ -94,6 +97,44 @@ def advice(folder, **options):
     home.mkdir(exist_ok=True)
     return guardian.Guardian(Path(folder), port=1, **{"traps": guardian.Traps(Path(folder) / "decoys.json", home=home),
                                                       **options})
+
+
+class EndpointRowsTests(unittest.TestCase):
+    def test_repeated_ssh_rows_keep_distinct_ports_owners_and_states(self):
+        remote = "::ffff:192.0.2.12"
+        snap = Snapshot([
+            Endpoint("TCPv6", "::1", 51001, remote, 22, "SYN sent", 1),
+            Endpoint("TCPv6", "::1", 51002, remote, 22, "Established", 2),
+            Endpoint("TCPv6", "::1", 51003, "fe80::2%4", 22, "SYN sent", 1),
+            Endpoint("TCPv6", "::", 22, "", 0, "Listening", 1),
+            Endpoint("UDPv4", "127.0.0.1", 53, "", 0, "Bound", 2),
+        ], {1: "one.exe", 2: "two.exe"}, [])
+        with mock.patch.object(service, "peer_ip", wraps=service.peer_ip) as parse:
+            rows = service.endpoint_rows(snap, no_network)
+            self.assertEqual(parse.call_count, 2)
+            snap.programs[1] = "new.exe"
+            newer = service.endpoint_rows(snap, no_network)
+            self.assertEqual(parse.call_count, 4)
+        self.assertEqual(rows["listeners"][0]["scope"], "All addresses")
+        self.assertEqual(rows["udp"][0]["scope"], "Loopback")
+        first = {r["port"]: r for r in rows["connections"]}
+        self.assertEqual(first[51001]["app"], "one.exe")
+        self.assertEqual(first[51001]["host"], "192.0.2.12")
+        self.assertEqual(first[51001]["remote"], "[::ffff:192.0.2.12]:22")
+        self.assertEqual(first[51001]["state"], "SYN sent")
+        self.assertEqual(first[51002]["state"], "Established")
+        self.assertEqual(first[51002]["app"], "two.exe")
+        self.assertEqual(first[51003]["host"], "fe80::2")
+        self.assertEqual(first[51003]["scope"], "Link local")
+        self.assertEqual(newer["listeners"][0]["app"], "new.exe")
+
+    def test_exceeding_peer_cache_preserves_truncation_and_every_admitted_endpoint(self):
+        endpoints = [Endpoint("TCPv6", "::1", 12000 + i, f"2001:db8::{i:x}", 22, "SYN sent", 1)
+                     for i in range(service.MAX_ROWS + 1)]
+        rows = service.endpoint_rows(Snapshot(endpoints, {}, []), no_network)
+        self.assertEqual(len(rows["connections"]), service.MAX_ROWS)
+        self.assertEqual({(r["port"], r["host"]) for r in rows["connections"]},
+                         {(ep.port, str(service.peer_ip(ep.remote))) for ep in endpoints[:-1]})
 
 
 class ProfileTests(unittest.TestCase):
@@ -561,13 +602,75 @@ class SharedLookTests(unittest.TestCase):
                         launch.assert_not_called()
                     self.assertEqual(app.state()["startup_revision"], "a" * 40)
 
-    @unittest.skipUnless(OFFLINE_EDGE, "opt-in offline Edge check")
+    @unittest.skipUnless(OFFLINE_EDGE or OFFLINE_CHROME, "opt-in offline browser check")
+    def test_ssh_review_preserves_evidence_and_does_not_merge_boot(self):
+        from playwright.sync_api import sync_playwright
+        from datetime import datetime, timezone
+        from megalodon_windows.inspection import Events
+
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        app = desktop(folder)
+        app.model.sample()
+        events = app.sensor.events = Events()
+        app.sensor.process = object()
+        app.defender.rows = [("now", "Policy", "Fixture", "status", "-", "-")]
+        app.defender.boot_rows = [("now", "Status", "Fixture", "status", "-", "-")]
+        app.defender.boot = dict(fresh=True, at=1800000000)
+        app.defender.alert_details = {"fixture": (2001219, [(1800000000, 2)])}
+        clock = self.enterContext(mock.patch("megalodon_windows.inspection.time"))
+        wall, tick = clock.time, clock.monotonic
+        for i in range(20):
+            tick.return_value = 160 * i
+            wall.return_value = 1800000000 + tick.return_value
+            stamp = datetime.fromtimestamp(wall.return_value, timezone.utc).isoformat()
+            events.accept(dict(event_type="alert", timestamp=stamp, src_ip="192.0.2.7",
+                               dest_ip="198.51.100.9", dest_port=22, proto="TCP",
+                               alert=dict(signature_id=2001219, signature="<b>Fixture", gid=1,
+                                          rev=20, severity=1 if i == 2 else 2)))
+        events.accept(dict(event_type="stats", timestamp=stamp,
+                           stats=dict(decoder=dict(pkts=3000), capture=dict(kernel_drops=0))))
+        source = app.state()
+        self.assertEqual(len(source["protection"]["rows"]), 22)
+        engine = self.enterContext(sync_playwright())
+        browser = engine.chromium.launch(channel="msedge" if OFFLINE_EDGE else "chrome")
+        self.addCleanup(browser.close)
+        page = browser.new_page(viewport={"width": 1280, "height": 880})
+        page.context.set_offline(True)
+        page.set_content(server.page().decode())
+        page.add_style_tag(content=server.styles().decode())
+        page.evaluate("""() => {
+            window.EventSource = class { constructor() { window.fixture = this; } };
+            window.fetch = async () => ({ok:false});
+            location.hash = 'findings';
+        }""")
+        page.add_script_tag(content=server.script().decode())
+        send = "s => window.fixture.onmessage({data:JSON.stringify(s)})"
+        page.evaluate(send, source)
+        self.assertEqual(page.locator("#w-feed-list button").count(), 2)
+        self.assertIn("High", page.inner_text("#w-pick"))
+        self.assertIn("160 s", page.inner_text("#w-pick"))
+        self.assertIn("1 receipt", page.inner_text("#w-pick"))
+        page.click(".w-records summary")
+        self.assertEqual(page.inner_text(".w-records .w-log").count("<b>Fixture"), 20)
+        self.assertFalse(page.locator(".w-records b").count())
+        page.evaluate("window.fixture.onerror()")
+        self.assertIn("No current reading", page.inner_text("#w-pick"))
+        source["inspect"]["ssh"][0].update(clock=True, median=None, regular=False)
+        page.evaluate(send, source)
+        self.assertIn("Timing uncertain", page.inner_text("#w-pick"))
+        self.assertFalse(page.locator(".w-bars").count())
+        page.set_viewport_size({"width": 390, "height": 840})
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
+        page.evaluate(send, desktop(folder, False).state())
+        self.assertFalse(page.locator(".w-records").count())
+
+    @unittest.skipUnless(OFFLINE_EDGE or OFFLINE_CHROME, "opt-in offline browser check")
     def test_report_follows_its_source_mode(self):
         from playwright.sync_api import sync_playwright
 
         folder = self.enterContext(tempfile.TemporaryDirectory())
         engine = self.enterContext(sync_playwright())
-        browser = engine.chromium.launch(channel="msedge")
+        browser = engine.chromium.launch(channel="msedge" if OFFLINE_EDGE else "chrome")
         self.addCleanup(browser.close)
         for live in (False, True):
             page = browser.new_page(viewport={"width": 880, "height": 580})

@@ -1,5 +1,7 @@
 # Windows 11 field guide
 
+In **Findings**, search for **2001219**. Open **Sensor records** in a desktop SSH group to inspect each retained match. If timing is uncertain, follow the [clock and recovery checks](ssh-incident-review.md) before comparing intervals.
+
 [Core evaluation](source-evaluation-setup.md) · [Monitor installer](../windows/WINDOWS-MONITOR.md) · [Update guide](updating.md) · [Open work](field-review-2026-12-22.md)
 
 ## What the window looks like

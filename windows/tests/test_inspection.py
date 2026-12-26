@@ -1,4 +1,5 @@
 """Installed MEGALODON inspection tests. Real adapter access requires --live."""
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import socket
@@ -33,6 +34,111 @@ def packet(text):
         val = (val & 65535) + (val >> 16)
     header = header[:10] + struct.pack("!H", val ^ 65535) + header[12:]
     return bytes.fromhex("0200000000010200000000020800") + header + udp
+
+
+class RepeatReviewTests(unittest.TestCase):
+    """Only public documentation addresses and synthetic clocks."""
+    def setUp(self):
+        self.events = Events()
+        self.wall = self.enterContext(mock.patch.object(inspection.time, "time"))
+        self.tick = self.enterContext(mock.patch.object(inspection.time, "monotonic"))
+
+    def at(self, second):
+        self.wall.return_value = 1800000000 + second
+        self.tick.return_value = second
+        return datetime.fromtimestamp(self.wall.return_value, timezone.utc).isoformat()
+
+    def alert(self, second, *, rev=20, severity=2, **changes):
+        row = dict(event_type="alert", timestamp=self.at(second), src_ip="192.0.2.7",
+                   dest_ip="198.51.100.9", dest_port=22, proto="TCP",
+                   alert=dict(signature_id=2001219, signature="Fixture", gid=1, rev=rev, severity=severity))
+        self.events.accept({**row, **changes})
+
+    def heartbeat(self, second, drops=0, packets=None):
+        self.events.accept(dict(event_type="stats", timestamp=self.at(second),
+                                stats=dict(decoder=dict(pkts=second if packets is None else packets),
+                                           capture=dict(kernel_drops=drops))))
+
+    def test_retention_separation_and_no_automatic_attribution(self):
+        for i in range(1000):
+            self.alert(i, hostname="OMIT", app="OMIT", known=True, login=True, blocked=True)
+        self.alert(1000, src_ip="192.0.2.8")
+        self.alert(1001, rev=21)
+        self.alert(1002, severity=1)
+        for i, changes in enumerate([dict(proto="UDP"), dict(dest_port=443), dict(rev=True), dict(severity=None)]):
+            self.alert(1003+i, **changes)
+        groups = self.events.ssh_review(True)
+        self.assertEqual([len(g["records"]) for g in groups], [244, 1, 1])
+        self.assertEqual(groups[0]["records"][0][:2], (4, 1))
+        self.assertEqual(self.events.alerts, 1007)
+        self.assertEqual(len(self.events.rows), 250)
+        self.assertNotIn("OMIT", str((groups, self.events.rows)))
+        self.assertEqual(Events().ssh_review(True), [])
+
+    def test_offset_rollback_and_missing_zone_keep_rows_without_cadence(self):
+        for stamp in ["2027-01-15T09:00:00+00:00", "2027-01-15T08:00:00", "invalid", None]:
+            self.events = Events()
+            self.alert(0)
+            self.alert(160, timestamp=stamp)
+            self.heartbeat(165)
+            review, = self.events.ssh_review(True)
+            self.assertTrue(review["clock"])
+            self.assertIsNone(review["median"])
+            self.assertEqual(len(review["records"]), 2)
+        self.events = Events()
+        self.alert(200)
+        self.alert(100)
+        self.assertTrue(self.events.ssh_review(True)[0]["clock"])
+        self.events = Events()
+        self.alert(0)
+        self.heartbeat(5)
+        self.wall.return_value -= 21600
+        self.assertTrue(self.events.ssh_review(True)[0]["clock"])
+
+    def test_quiet_requires_continuity_and_is_revoked(self):
+        for t in (0, 160, 320, 480):
+            self.alert(t)
+        for t in range(485, 976, 5):
+            self.heartbeat(t)
+        review, = self.events.ssh_review(True)
+        self.assertEqual(review["median"], 160)
+        self.assertTrue(review["regular"] and review["quiet"])
+        self.assertFalse(self.events.ssh_review(False)[0]["quiet"])
+        self.at(1001)
+        self.assertFalse(self.events.ssh_review(True)[0]["quiet"])
+        self.heartbeat(1001)
+        self.assertFalse(self.events.ssh_review(True)[0]["quiet"])
+        self.alert(1002)
+        self.assertFalse(self.events.ssh_review(True)[0]["regular"])
+
+    def test_drops_unknown_counts_and_counter_resets_withhold_quiet(self):
+        for t in (0, 10, 20, 30):
+            self.alert(t)
+        for t in range(35, 106, 5):
+            self.heartbeat(t)
+        self.assertTrue(self.events.ssh_review(True)[0]["quiet"])
+        for t, drops, packets in [(110, 1, 110), (115, None, 115), (120, 0, 0)]:
+            self.heartbeat(t, drops, packets)
+            self.assertFalse(self.events.ssh_review(True)[0]["quiet"])
+
+    def test_tied_times_do_not_imply_cadence(self):
+        self.alert(1)
+        self.alert(1)
+        self.assertIsNone(self.events.ssh_review(True)[0]["median"])
+        with self.assertRaises(ValueError):
+            self.alert(2, src_ip="fe80::1%untrusted")
+        self.assertEqual(len(self.events.ssh), 2)
+
+    def test_unknown_revision_withholds_quiet_even_with_healthy_stats(self):
+        for t in (0, 10, 20, 30):
+            self.alert(t)
+        self.alert(31, rev=None)
+        for t in range(35, 106, 5):
+            self.heartbeat(t)
+        review, = self.events.ssh_review(True)
+        self.assertTrue(review["regular"])
+        self.assertFalse(review["quiet"])
+        self.assertEqual(len(self.events.rows), 5)
 
 
 class InspectionTests(unittest.TestCase):

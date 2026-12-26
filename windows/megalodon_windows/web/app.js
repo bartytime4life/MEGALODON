@@ -92,7 +92,7 @@
     'Possible ADB bind':['A port used by Android debugging is open.', 'Turn off wireless debugging if you are not using it.', 'The match can come from the port number alone.'],
     'First connection for app':['This app opened its first connection since this window started watching.', 'Nothing to do if you know the app. If not, search for its name and look at its address in INTEL.', 'New to this session does not mean new to this PC, and does not show who started the connection.'],
     boot:['Traffic matched a published warning pattern.', 'Look at how often it repeats, then check the protection log for any action at the same time.', 'A shared pattern cannot identify a sender, a login or a block. Only the newest 20 alerts are kept.'],
-    ssh:['Something may be knocking on the remote-login port (22) of this PC.', 'Open Listeners and check whether port 22 is open. If nothing listens there, a knock has nothing to reach.', 'The current list cannot show whether the port was open earlier, or whether a login worked.'],
+    ssh:['Something may be knocking on the remote-login port (22) of this PC.', 'Open Listeners and check whether port 22 is open. Compare source-side records before attributing a retry.', 'The current list cannot show whether the port was open earlier, or whether a login worked.'],
     packet:['While you were inspecting, traffic matched a published warning pattern.', 'Look up the other address, then find the app that was using it in Evidence.', 'A match is a lead. Encrypted content was not read.'],
     block:['Defender stopped a connection to an address or site with a bad reputation.', 'Open Windows Security → Protection history to see which app it was.', 'Windows does not give this window the app or the site.'],
     CANARY_READ:['Someone or something opened a decoy file that nobody has a reason to open.', 'Ask whether it was you or someone who shares this PC. If not, follow the steps in Guardian.', 'A virus scan, a backup or a preview can open it too. Windows does not say who did.'],
@@ -100,7 +100,70 @@
     CANARY_REMOVED:['A decoy file was deleted, moved or renamed. Ransomware often renames what it encrypts.', 'If it was not you, take this PC off the network now and open Guardian.', 'This does not show which app did it.'],
     rule:['MEGALODON added a temporary outbound firewall rule for one address and port.', 'Rules expire after ten minutes. Check which app used that address if it repeats.', 'A rule being added does not show that a packet was dropped.'],
   };
-  function findings() {
+  // The desktop owns endpoint evidence. Boot carries receipt times and rule IDs only.
+  function desktopReview(result) {
+    const used = new Set(), p = state.protection, inspection = state.inspect;
+    for (const group of inspection?.ssh || []) {
+      const records = group.records;
+      const indices = records.map(e => inspection.offset + e[0]);
+      const row = p.rows[indices[0]];
+      if (!row || !indices.every(i => p.rows[i]?.[2] === 'SID 2001219' &&
+          p.rows[i][4] === row[4] && p.rows[i][5] === row[5])) continue;
+      indices.forEach(i => used.add(i));
+      const boot = p.groups.find(g => g.sid === 2001219);
+      const severity = Math.min(...records.map(e => e[1]));
+      const unavailable = lost || state.paused || state.error || !group.fresh;
+      const quality = unavailable ? 'No current reading' : group.clock ? 'Timing uncertain' :
+        inspection.drops !== 0 ? 'Coverage uncertain' : group.quiet ? 'Quiet window' :
+        group.regular ? 'Regular spacing' : 'Under review';
+      const span = group.clock ? 'Unknown' : Math.round(records[0][2] - records.at(-1)[2]) + ' s';
+      const other = unavailable || p.receipt_issue || !p.boot?.fresh ? 'Unavailable or unreliable' :
+        boot ? plural(boot.events.length, 'receipt') + ' for this rule' : 'No match in retained receipts';
+      result.push({key:JSON.stringify(['ssh', row[4], row[5], group.rev]), kind:'alert',
+        time:group.clock ? 'Check clock' : time(records[0][2]), level:severity === 1 ? 'HIGH' : severity === 2 ? 'MEDIUM' : 'LOW',
+        title:'SSH activity · ' + plural(records.length, 'alert'), source:'Desktop inspection',
+        who:row[4] + ' → ' + row[5], ssh:{...group, quality, source:row[4], target:row[5]},
+        facts:[['Rule', 'SID 2001219 · rev ' + group.rev], ['Retained span', span],
+          ['Median alert gap', group.median === null ? 'Unknown' : group.median + ' s'],
+          ['Boot monitor', other], ['Remote application', 'Unverified'], ['Login or block', 'Unknown']],
+        words:['The selected adapter saw TCP traffic matching the SSH rule. Retries can trigger it. One address may represent different devices over time.',
+          group.clock ? 'Compare the sensor clock, UTC offset and receipt times before interpreting gaps.' :
+            'Check the listener, then verify the source device and its application logs before attributing a retry.',
+          'Boot receipts lack endpoints. Do not add their counts. Neither source proves a login, a compromise, a block or whole-home coverage.']});
+    }
+    return used;
+  }
+
+  function sshPanel(f) {
+    const g = f.ssh, events = [...g.records].reverse();
+    const issue = g.clock || g.quality.includes('uncertain') || g.quality === 'No current reading';
+    const utc = stamp => stamp === null ? 'Unknown' : new Date(stamp * 1000).toISOString().replace('T',' ').slice(0,19);
+    const marks = Array(12).fill(0);
+    const start = events[0][2], end = events.at(-1)[2];
+    const timeline = !g.clock && end > start;
+    if (timeline) for (const [, , stamp] of events) marks[Math.min(11, Math.floor(12 * (stamp - start) / (end - start)))]++;
+    const peak = Math.max(...marks);
+    const note = g.clock ? 'Clock or delivery discrepancy. Reported times below follow record order. Recurrence and resolution are unknown.' :
+      g.quality === 'Quiet window' ? 'No repeat for at least three typical gaps and one minute with advancing packet counts. Resolution is unverified.' :
+      issue ? 'Incomplete or stale observations. Silence cannot establish recovery.' :
+      'Labels count retained alerts, not sessions. The highest retained severity sets priority.';
+    return [h('div', {class:'w-case-head'}, chip(NAME[f.level], TONE[f.level]), chip(g.quality, issue ? 'warn' : '')),
+      h('h2', {}, f.title),
+      h('div', {class:'w-route'}, h('span', {}, h('small', {}, 'SOURCE'), g.source),
+        h('b', {}, 'TCP 22 →'), h('span', {}, h('small', {}, 'DESTINATION'), g.target)),
+      timeline && h('div', {class:'w-trace'},
+        h('div', {class:'w-bars',role:'img','aria-label':'Desktop alerts in 12 equal intervals: ' + marks.join(', ')},
+          marks.map(m => h('span', {}, m || '', h('i', {height:(m ? 46*m/peak : 2) + 'px'})))),
+        h('div', {}, h('small', {}, utc(start) + ' UTC'), h('small', {}, utc(end) + ' UTC'))),
+      h('p', {class:'w-case-note'}, note), facts(f.facts),
+      h('details', {class:'w-records',open:el('w-pick').querySelector('.w-records')?.open && el('w-pick').dataset.review === f.key},
+        h('summary', {'data-key':'review-log'}, 'Sensor records · oldest received first'),
+        h('div', {class:'w-log',tabindex:'0',role:'region','aria-label':'Retained SSH alerts'},
+          events.map(([i, level, at]) => (at === null ? 'Time unknown' : utc(at) + ' UTC') + '   ·   severity ' + level + '   ·   ' +
+            state.protection.rows[state.inspect.offset + i][3]).join('\n')))];
+  }
+
+  function findings(groupDesktop = true) {
     if (!state) return [];
     const order = list => list.sort((a, b) => (RANK[a.level] ?? 5) - (RANK[b.level] ?? 5));
     if (!live()) return order((state.demo?.findings || []).map((f, i) => {
@@ -110,14 +173,24 @@
         words:[Array.isArray(words) ? words[0] : words || 'A synthetic example of this rule.', Array.isArray(words) && words[1] || 'Practice reading the facts. Nothing here happened on this PC.', 'This is made-up sample data. It says nothing about your PC.']};
     }));
     const result = [];
+    const used = groupDesktop ? desktopReview(result) : new Set();
     for (const g of state.protection?.groups || []) {
+      const peak = Math.min(...g.events.map(e => e[1]));
+      const level = peak === 1 ? 'HIGH' : peak === 2 ? 'MEDIUM' : 'LOW';
+      if (state.protection.receipt_issue) {
+        result.push({key:'b' + g.sid, kind:'alert', time:'Check clock', level, title:g.title,
+          who:'Background monitor', source:'Boot Suricata', words:WORDS.boot,
+          facts:[['Signature',g.sid],['Kept alerts',g.events.length],['Timing','Receipt order unreliable']]});
+        continue;
+      }
       const last = g.events.at(-1), first = g.events[0];
-      result.push({key:'b' + g.sid, kind:'alert', time:time(last[0]), level:last[1] === 1 ? 'HIGH' : last[1] === 2 ? 'MEDIUM' : 'LOW', title:g.title.replace(/^SID \d+ · /, '') + ' ×' + g.events.length,
+      result.push({key:'b' + g.sid, kind:'alert', time:time(last[0]), level, title:g.title.replace(/^SID \d+ · /, '') + ' ×' + g.events.length,
         who:'Background monitor', source:'Boot Suricata', group:g, words:WORDS[g.sid === 2001219 ? 'ssh' : 'boot'],
         facts:[['Signature', g.sid], ['Kept alerts', g.events.length + ' of 20 max'], ['First kept', stampText(first[0] * 1000)], ['Latest', stampText(last[0] * 1000)],
           ['Average gap', g.events.length > 1 ? Math.round((last[0] - first[0]) / (g.events.length - 1)) + ' s between records' : 'One record'], ...(g.listener ? [['Port 22 now', g.listener.replace('TCP 22 · ', '')]] : [])]});
     }
     (state.protection?.rows || []).forEach((r, i) => {
+      if (used.has(i)) return;
       const kind = r[1] === 'Alert' ? 'packet' : r[1] === 'Blocked' ? 'block' : r[1] === 'Rule applied' ? 'rule' : '';
       if (kind) result.push({key:kind + r.join('|') + (kind === 'block' ? i : ''), kind:'alert', time:r[0], level:kind === 'packet' ? 'MEDIUM' : 'LOW',
         title:kind === 'block' ? 'Defender blocked a connection' : kind === 'rule' ? 'Temporary firewall rule added' : r[3], who:kind === 'packet' ? r[4] + ' → ' + r[5] : r[2], source:r[2], words:WORDS[kind],
@@ -376,11 +449,16 @@
     const list = all.filter(f => (filter === 'all' || filter === 'review' && RANK[f.level] < 4 || filter === f.kind) && (!query || JSON.stringify([f.title, f.who, f.source, f.facts]).toLowerCase().includes(query)));
     if (!list.some(f => f.key === finding)) finding = list[0]?.key || '';
     el('w-feed-count').textContent = list.length + ' of ' + all.length;
-    part('w-feed-list', [list.map(f => [f.key, f.time]), finding], () => list.length ? list.map(f => h('button', {type:'button', class:'w-item', 'data-key':f.key, 'aria-pressed':String(f.key === finding), on:() => { finding = f.key; drawFindings(); }},
+    part('w-feed-list', [list.map(f => [f.key, f.time, f.title, f.level]), finding], () => list.length ? list.map(f => h('button', {type:'button', class:'w-item', 'data-key':f.key, 'aria-pressed':String(f.key === finding), on:() => { finding = f.key; drawFindings(); }},
       h('span', {}, f.source, chip(NAME[f.level] || f.level, TONE[f.level])), h('strong', {}, f.title), h('span', {}, f.who, h('span', {}, f.time)))) : h('p', {class:'w-empty'}, all.length ? 'Nothing matches.' : 'Nothing flagged yet. This fills up as apps start and rules match.'));
     const f = list.find(item => item.key === finding);
     part('w-pick', f || null, () => {
       if (!f) return h('p', {class:'w-empty'}, 'Choose an item to see its facts.');
+      if (f.ssh) {
+        const panel = sshPanel(f);
+        el('w-pick').dataset.review = f.key;
+        return panel;
+      }
       const parts = [chip(NAME[f.level] || f.level, TONE[f.level]), h('h2', {}, f.title), h('p', {}, f.source + ' · ' + f.time), facts(f.facts)];
       if (f.group) {
         const max = Math.max(...f.group.bins);
@@ -392,7 +470,7 @@
     });
     part('w-plain', f ? [f.key, f.words] : null, () => f ? [chip('Rules-based · no AI', ''), h('h2', {}, 'In plain words'), h('p', {}, f.words[0]), h('h3', {}, 'First step'), h('p', {}, f.words[1]), h('h3', {}, 'What this can’t tell you'), h('p', {}, f.words[2]),
       h('div', {class:'w-actions'}, f.app && h('button', {type:'button', class:'w-btn', on:() => show(f.title.includes('istener') || f.title.includes('bind') ? 'listeners' : 'connections', f.app)}, 'Show this app'),
-        f.group?.sid === 2001219 && h('button', {type:'button', class:'w-btn', on:() => show('listeners', ':22')}, 'Check port 22'), f.address && h('button', {type:'button', class:'w-btn', on:() => lookup(f.address)}, 'Look up address'),
+        (f.ssh || f.group?.sid === 2001219) && h('button', {type:'button', class:'w-btn', on:() => show('listeners', ':22')}, 'Check port 22'), f.address && h('button', {type:'button', class:'w-btn', on:() => lookup(f.address)}, 'Look up address'),
         f.source === 'Defender' && button('Open Windows Security', 'open', 'security'))] : h('p', {class:'w-empty'}, 'An explanation appears here.'));
   }
   const facts = list => h('dl', {class:'w-facts'}, list.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
@@ -403,12 +481,17 @@
   function drawSensors() {
     const p = state.protection || {}, i = state.inspect || {}, u = state.update, boot = p.boot, rules = p.rules, def = p.defender, fw = Object.entries(state.firewall || {});
     const demo = !live(), stale = rules?.published && days(rules.published) > 7, n = state.counts || {}, st = state.startup || {};
-    const key = [demo, state.paused, state.setup, boot && {...boot, at:Math.floor(boot.at / 15)}, rules, def, p.defender_text, i, u, fw, n, state.gaps, state.build, st];
+    const key = [demo, lost, p.receipt_issue, state.paused, state.setup, boot && {...boot, at:Math.floor(boot.at / 15)}, rules, def, p.defender_text, i, u, fw, n, state.gaps, state.build, st];
     part('w-sensors', key, () => demo ? card('Demo', 'Sample data', 'warn', 'No sensor is read in Demo', [], 'Switch to Live to read this PC. Protection that runs in the background is not affected.', button('Switch to Live', 'live', undefined, true)) : [
       card('Windows connections', state.paused ? 'Paused' : !state.rows ? 'Starting' : state.gaps?.length ? 'Partly read' : 'Reading', state.paused || state.gaps?.length ? 'warn' : 'good', plural(n.established, 'open connection'),
         [['Listening TCP', count(n.listening)], ['Bound UDP', count(n.udp)], ['Missing', state.gaps?.length ? state.gaps.join(', ') : 'Nothing']], 'Read from Windows every two seconds. No packets are captured for this.', link('See the list', '#evidence/connections')),
+      card('Observation coverage', demo || state.paused || lost || p.receipt_issue || i.ssh?.some(g => g.clock) ? 'Check evidence' : 'Host only', 'warn', '',
+        [['Desktop', i.active ? 'Selected adapter' : 'Inspection off'], ['Boot receipts', p.receipt_issue ? 'Invalid or unordered' : boot?.fresh && !state.paused && !lost ? 'Recent status' : 'Unknown'],
+         ['Household traffic', 'Unverified']], 'Traffic between other devices may bypass this PC. Encrypted content and remote applications are outside this view. Matching rules can overlap across sensors.'),
       card('Background monitor', !state.setup ? 'Not set up' : boot?.fresh ? 'Running' : 'Not reporting', boot?.fresh ? 'good' : 'warn', boot?.fresh ? boot.state : boot ? 'Last report at ' + time(boot.at) : 'No report',
-        boot?.fresh ? [['Packets checked', count(boot.packets)], ['Alerts', count(boot.alerts)], ['Last report', ago(boot.at)]] : [], !boot?.fresh && st.message || 'Suricata reads traffic from startup, even when this window is closed. Only short alert facts are kept.', !state.setup && link('Set it up', '#setup'),
+        boot?.fresh ? [['Packets checked', count(boot.packets)], ['Capture drops', count(boot.dropped)],
+          ['Alerts', count(boot.alerts)], ['Temporary rules added', count(boot.blocks)], ['Last report', ago(boot.at)]] : [],
+        !boot?.fresh && st.message || 'Boot totals cover all rules. An alert alone does not trigger containment. A rule addition does not prove a packet was blocked.', !state.setup && link('Set it up', '#setup'),
         state.setup && !boot?.fresh && h('button', {type:'button', class:'w-btn w-main', disabled:st.starting, 'data-key':'start-protection', on:() => act('start-protection')}, st.starting ? 'Starting…' : 'Start protection')),
       card('Traffic rules', u.running ? 'Updating' : !rules ? 'None found' : stale ? 'Old' : 'Current', !rules || stale ? 'warn' : 'good', rules ? plural(rules.rules, 'rule') : 'No rules yet',
         rules ? [['Known bad addresses', count(rules.indicators)], ['Published', rules.published ? stampText(rules.published) : 'Unknown'], ['Last attempt', stampText(rules.attempt)], ['Result', rules.result]] : [], u.message || 'Emerging Threats Open. Updates run each day at 3:00 and when you ask.',
@@ -679,7 +762,7 @@
     el('w-report-print').disabled = el('w-report-json').disabled = !report || mismatch;
   }
   el('w-report-make').addEventListener('click', () => {
-    const p = state.protection || {}, list = findings();
+    const p = state.protection || {}, list = findings(false);
     report = {made:new Date().toISOString(), mode:state.mode, app_version:state.version, build:state.build || 'manual', watching_since:new Date(state.started * 1000).toISOString(), last_reading:state.at ? new Date(state.at * 1000).toISOString() : null,
       missing_readings:state.gaps || [], paused:state.paused, reading_error:state.error || null, counts:state.counts || null, firewall:state.firewall, protection_set_up:state.setup, background_monitor:p.boot || null, traffic_rules:p.rules || null, defender:p.defender || null,
       findings:list.map(f => ({time:f.time, priority:f.level, title:f.title, subject:f.who, source:f.source})), apps:tally(live() ? outside() : [], r => r.app).map(([app, open]) => ({app, open})), addresses:live() ? peers().map(({host, place, apps, ports, n}) => ({address:host, place, apps, ports, open:n})) : []};
@@ -759,6 +842,6 @@
   }
   const stream = new EventSource('/stream');
   stream.onmessage = event => { lost = false; state = JSON.parse(event.data); draw(); };
-  stream.onerror = () => { lost = true; if (state?.update?.reopen) window.close(); if (state) drawFrame(); else el('w-link').textContent = 'Not connected'; };
+  stream.onerror = () => { lost = true; if (state?.update?.reopen) window.close(); if (state) { drawFrame(); if (room === 'findings') drawFindings(); if (room === 'sensors') drawSensors(); } else el('w-link').textContent = 'Not connected'; };
   go();
 })();
