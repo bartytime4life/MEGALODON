@@ -288,9 +288,9 @@ def test_every_kind_of_finding_has_a_note_and_every_pattern_can_happen():
     areas = {area for area, _ in advisor.SIGNS.values()}
     assert set(analyst.NOTES) == areas
     for needs, _ in analyst.PATTERNS:
-        assert set(needs) <= areas | set(advisor.SIGNS)
+        assert set(needs) <= areas | set(advisor.SIGNS) | {"outside"}
         rules = [need if need in advisor.SIGNS else next(r for r, (area, _) in advisor.SIGNS.items() if area == need)
-                 for need in needs]
+                 for need in needs if need != "outside"]
         asked = advisor.question(advisor.make_case("linux", [(rule, "HIGH", 1, 1) for rule in rules]))
         assert asked["patterns"], needs
 
@@ -310,6 +310,16 @@ def test_the_model_is_told_whether_anything_shows_an_entry(rules, standing):
     assert asked["standing"] == analyst.STANDING[standing]
     assert set(analyst.INSIDE) == set(advisor.URGENT)
     assert set(analyst.OUTSIDE) <= set(analyst.NOTES) | set(advisor.SIGNS)
+
+
+@pytest.mark.parametrize("rules", [
+    ["PORT_SCAN", "LOGIN_NEW_SOURCE"],                          # the sign-in worked: nobody is "still outside"
+    ["PORT_SCAN", "LISTENER_EXPOSED", "STDIO_SHELL_ON_NETWORK"],
+    ["PORT_SCAN", "KNOWN_CVES_PRESENT", "CANARY_READ"]])
+def test_no_pattern_says_outside_when_a_finding_leaves_that_open(rules):
+    asked = advisor.question(advisor.make_case("linux", [(rule, "MEDIUM", 1, 1) for rule in rules]))
+    assert asked["standing"] != analyst.STANDING["outside"]
+    assert not re.search("still outside|Nothing shows", " ".join(asked["patterns"]))
 
 
 def test_the_lessons_would_pass_the_check_on_a_models_words():

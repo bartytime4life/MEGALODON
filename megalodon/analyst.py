@@ -90,6 +90,7 @@ NOTES = {
 }
 
 # Kinds of finding or rules that mean more together: (all of these are present, what an analyst would consider).
+# 'outside' means that no finding in the case shows an entry: a pattern that says so is sent only then.
 # The most serious come first, because a case gets only the first few that fit.
 PATTERNS = (
     (('trap_changed', 'ransomware'), 'A changed decoy together with mass changes to files may be encryption under way.'),
@@ -100,19 +101,20 @@ PATTERNS = (
     (('intrusion', 'leaving'), 'Signs of someone inside together with traffic going out may be data theft or remote '
                                'control. Cutting the network stops both.'),
     (('malware', 'leaving'), 'Malware together with traffic going out may mean that it has run and is taking orders.'),
-    (('trap', 'signin'), 'A touched trap together with unusual sign-ins may be someone looking around with an account '
-                         'that is not theirs.'),
+    (('trap', 'signin'), 'A touched trap together with sign-in trouble may be someone trying accounts that are not '
+                         'theirs.'),
     (('signin', 'intrusion'), 'Sign-in trouble together with signs of someone inside may mean that an account was used to '
                               'get in. Look at what started after the sign-in.'),
     (('scan', 'intrusion'), 'Probing together with signs of someone inside may mean that one of the probes found a hole.'),
-    (('network', 'signin'), 'Trouble on the local network together with unusual sign-ins may mean that a password was '
-                            'caught on its way.'),
-    (('exposed', 'signin'), 'A readable secret together with unusual sign-ins may mean that the secret was used.'),
-    (('outdated', 'scan'), 'Someone is probing while a known hole is open. Nothing shows that they used it. The update is '
+    (('network', 'signin'), 'Trouble on the local network and sign-in trouble may belong together: a device in between '
+                            'can catch passwords on their way.'),
+    (('exposed', 'signin'), 'A readable secret and sign-in trouble may belong together: someone may be trying that '
+                            'secret.'),
+    (('outside', 'outdated', 'scan'), 'Someone is probing while a known hole is open. Nothing shows that they used it. The update is '
                            'the step that ends the question.'),
-    (('door', 'scan'), 'Someone is probing while a service accepts connections. Nothing shows that they came in. Closing '
+    (('outside', 'door', 'scan'), 'Someone is probing while a service accepts connections. Nothing shows that they came in. Closing '
                        'what is not needed takes the target away.'),
-    (('scan', 'signin'), 'Looking around and then guessing passwords may be one visitor working through the usual steps, '
+    (('outside', 'scan', 'signin'), 'Looking around and then guessing passwords may be one visitor working through the usual steps, '
                          'still outside.'),
     (('door', 'app'), 'A new program and a new open door close together are most often one install or update.'),
 )
@@ -134,6 +136,7 @@ def lessons(rules, areas):
     pairs, listed, present = list(zip(rules, areas, strict=True)), list(dict.fromkeys(areas)), {*rules, *areas}
     standing = ('inside' if present & set(INSIDE) else
                 'outside' if all(set(pair) & set(OUTSIDE) for pair in pairs) else 'unclear')
+    present.add(standing)
     return dict(standing=STANDING[standing], notes=[NOTES[area] for area in listed[:MAX_NOTES]],
                 patterns=[words for needs, words in PATTERNS if present.issuperset(needs)][:MAX_PATTERNS])
 
