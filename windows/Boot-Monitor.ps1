@@ -145,7 +145,30 @@ function Get-IndicatorPolicy($Snapshot, [DateTimeOffset]$Now) {
     return "$($Snapshot.Indicators.Count) verified destination signatures"
 }
 
+function Read-SensorLine([IO.Stream]$Stream, [byte[]]$Buffer) {
+    # Scan bytes before decoding so split UTF-8 characters and the byte limit are exact.
+    $start = $Stream.Position
+    $used = 0
+    while ($used -lt $Buffer.Length) {
+        $count = $Stream.Read($Buffer, $used, [Math]::Min(4096, $Buffer.Length - $used))
+        if (!$count) {
+            # A writer may still be appending this record. Retry it on the next poll.
+            $Stream.Position = $start
+            return
+        }
+        $end = [Array]::IndexOf($Buffer, [byte]10, $used, $count)
+        if ($end -ge 0) {
+            # Return read-ahead bytes to the stream, even on the final record of a poll.
+            if ($end + 1 -lt $used + $count) { $Stream.Position = $start + $end + 1 }
+            return [Text.Encoding]::UTF8.GetString($Buffer, 0, $end)
+        }
+        $used += $count
+    }
+    throw 'Oversized sensor record'
+}
+
 if ($Library) { return }
+$lineBuffer = [byte[]]::new(262144)
 trap {
     [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'monitor-error.txt'),
         ('{0} | line {1} | {2}' -f $_.Exception.GetType().Name, $_.InvocationInfo.ScriptLineNumber, $_.FullyQualifiedErrorId))
@@ -278,17 +301,9 @@ while ($true) {
             if ($reader) {
                 if ($reader.Length -gt 67108864) { break }
                 for ($i=0; $i -lt 256 -and $reader.Position -lt $reader.Length; $i++) {
-                    # Leave partial output for the next poll.
-                    $offset = $reader.Position
-                    $bytes = [Collections.Generic.List[byte]]::new()
-                    while ($bytes.Count -lt 262144) {
-                        $byte = $reader.ReadByte()
-                        if ($byte -eq -1 -or $byte -eq 10) { break }
-                        $bytes.Add([byte]$byte)
-                    }
-                    if ($byte -eq -1) { $reader.Position=$offset; break }
-                    if ($byte -ne 10) { throw 'Oversized sensor record' }
-                    $event = [Text.Encoding]::UTF8.GetString($bytes.ToArray()) | ConvertFrom-Json
+                    $line = Read-SensorLine $reader $lineBuffer
+                    if ($null -eq $line) { break }
+                    $event = $line | ConvertFrom-Json
                     if ($event.event_type -eq 'stats') {
                         $heartbeat=$elapsedTime.Elapsed.TotalSeconds
                         $status.state='Monitoring'
