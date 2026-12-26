@@ -274,8 +274,12 @@ async def review_platform_receipts(browser) -> None:
                 await page.locator("#macos-check").click()
             await expect(link).to_be_visible()
             await link.evaluate("el => el.addEventListener('click', e => e.preventDefault(), {once:true})")
+            # Activate near the bottom edge, where opening details can leave
+            # the recovery instructions and preview entirely off screen.
+            await link.evaluate("el => el.scrollIntoView({block:'end'})")
             await link.click()
-            await expect(page.locator("#platform-json")).to_be_visible()
+            await expect(page.locator("#platform-fallback p")).to_be_in_viewport(ratio=1)
+            await expect(page.locator("#platform-json")).to_be_in_viewport()
             await expect(page.locator("#platform-fallback")).to_contain_text("cannot confirm a save")
             preview = await page.locator("#platform-json").input_value()
             async with page.expect_download() as event:
