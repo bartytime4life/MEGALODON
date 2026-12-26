@@ -48,11 +48,53 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
  payload={...fixture,edges:[{...fixture.edges[0],target:'missing'}]};await poll();assert.equal(get('network-panel').classList.contains('snapshot-stale'),true,'invalid source relationships reject the response');payload={...fixture,nodes:[],edges:[],total:0};await poll();assert.match(text(get('network-directory')),/No other device addresses/);assert.match(get('network-selected-freshness').textContent,/outside the current page/);assert.equal(get('network-next').disabled,true);
  // Large pages preserve every address without duplicating PC identities or hiding technical rows.
  const large=structuredClone(fixture);large.groups=[{id:'eth0',label:'eth0',kind:'lan'},{id:'tun0',label:'Private VPN',kind:'vpn'},{id:'docker0',label:'Containers',kind:'container'}];large.total=180;large.limit=50;large.nodes=Array.from({length:50},(_,i)=>({...fixture.nodes[i<17?0:2],id:'n'+i,ip:i===49?'2001:db8:1234:5678:1234:5678:1234:5678':`192.168.2.${i+1}`,group:i>=45?'tun0':i<10?'docker0':'eth0',role:i<17?'pc':i===17?'gateway':'device',observed:i===18||i===19}));large.edges=large.nodes.slice(18).map((n,i)=>({...fixture.edges[0],id:'e'+i,source:'n0',target:n.id}));payload=large;await poll();assert.equal(get('network-computer-list').children.length,17);assert.match(get('network-computer-note').textContent,/not separate devices/);assert.equal(get('network-router-list').children.length,1);assert.equal(directory().length,32);assert.equal(get('network-rows').children.length,50);assert.equal(get('network-page').textContent,'1–50 of 180 addresses');assert.match(get('network-directory-status').textContent,/50 returned addresses/);assert.equal(byId('n49').children[1].textContent,large.nodes[49].ip,'complete IPv6 remains readable and accessible');
- const secondary=all(get('network-directory')).find(n=>n.tag==='details');assert.equal(secondary.open,false,'VPN peers are secondary, collapsed context');secondary.open=true;secondary.events.toggle();const summary=secondary.children[0];summary.focus();await poll();assert.equal(document.activeElement,summary,'refresh does not rebuild a focused disclosure');assert.equal(all(get('network-directory')).find(n=>n.tag==='details'),secondary);
+ const secondary=all(get('network-directory')).find(n=>n.tag==='details');assert.equal(secondary.open,false,'VPN peers are secondary, collapsed context');secondary.open=true;secondary.events.toggle?.();const summary=secondary.children[0];summary.focus();await poll();assert.equal(document.activeElement,summary,'refresh does not rebuild a focused disclosure');assert.equal(all(get('network-directory')).find(n=>n.tag==='details'),secondary);
+ // Rebuilding a visible group preserves its expansion and summary focus.
+ payload=structuredClone(large);payload.nodes[45].name='Updated peer';await poll();
+ const disclosure=()=>all(get('network-directory')).find(n=>n.tag==='details');
+ assert.equal(disclosure().open,true);
+ assert.equal(document.activeElement,disclosure().firstChild);
+ payload=fixture;await poll();payload=large;await poll();
+ assert.equal(disclosure().open,false,'discard departed group state');
  get('network-computer-list').children[0].children[0].events.click();assert.equal(get('network-selected-title').textContent,'This computer');assert.equal(get('network-counterpart-list').children.length,10,'one-device exchanges are paged, never a giant diagram');assert.equal(get('network-counterpart-page').textContent,'1–10 of 32');await click('network-counterpart-next');assert.equal(get('network-counterpart-page').textContent,'11–20 of 32');
  payload={...large,offset:50};await click('network-next');assert.match(requests.at(-1).path,/offset=50&limit=50/);assert.equal(get('network-page').textContent,'51–100 of 180 addresses');payload={...large,offset:0,limit:100,nodes:[...large.nodes,...large.nodes.map((n,i)=>({...n,id:'extra'+i,ip:`192.168.3.${i+1}`}))]};get('network-page-size').value='100';get('network-page-size').events.change();await flushTimer(0);assert.match(requests.at(-1).path,/offset=0&limit=100/);assert.equal(get('network-rows').children.length,100);assert.equal(directory().length,64);
  payload={...fixture,nodes:[{...fixture.nodes[2],name:'Observed device name'}],edges:[],total:1};get('network-search').value='printer';get('network-search').events.input();await flushTimer(250);await flushTimer(0);assert.match(requests.at(-1).path,/query=printer/);assert.equal(directory().length,1);assert.equal(directory()[0].children[0].textContent,'Observed device name');assert.equal(get('network-rows').children.length,1);assert.equal(get('network-computer-addresses').hidden,true,'off-page computer addresses are not fabricated');
  payload={...fixture,nodes:[{...fixture.nodes[2],name:'<img src=x onerror=bad()>',names:[{name:'<script>unsafe</script>',source:'Observed TLS SNI'}]}],edges:[],total:1};await poll();directory()[0].events.click();assert.equal(get('network-selected-title').textContent,payload.nodes[0].name);assert.match(text(get('network-selected-names')),/<script>unsafe<\/script>/);assert.equal(all(get('network-directory')).some(n=>['img','script','svg','path'].includes(n.tag)),false,'untrusted text never becomes markup');
  payload=fixture;let release;held=new Promise(r=>release=r);window.MegalodonNetwork.refresh();await settle();const inflight=requests.length;window.MegalodonNetwork.refresh();assert.equal(requests.length,inflight);release();held=null;await settle();
+ // Workspace activation owns navigation. A fragment change must not refetch.
+ const reads=requests.length;
+ listeners.hashchange?.();await settle();
+ assert.equal(requests.length,reads);
+ document.hidden=true;listeners.visibilitychange();
+ assert.equal(timers.size,0,'hidden tab cancels the scheduled poll');
+ document.hidden=false;listeners.visibilitychange();await settle();
+ assert.equal(requests.length,reads+1);
+ for(let i=0;i<10;i++)get('network-group').events.change();
+ assert.equal(timers.size,1,'coalesce filter refreshes and replace the old poll');
+ await flushTimer(0);
+ assert.equal(requests.length,reads+2);
+ let finish;held=new Promise(resolve=>finish=resolve);
+ window.MegalodonNetwork.refresh();await settle();
+ assert.equal(timers.size,1,'only the in-flight deadline remains');
+ get('workspace-live').hidden=true;window.MegalodonNetwork.refresh();
+ assert.equal(requests.at(-1).opts.signal.aborted,true);
+ finish();held=null;await settle();await settle();
+ assert.equal(timers.size,0,'no retry after leaving the workspace');
+ get('workspace-live').hidden=false;await window.MegalodonNetwork.refresh();
+ assert.equal(timers.size,1);
+ // A superseded read settles before one retry using the newest filters.
+ held=new Promise(resolve=>finish=resolve);
+ window.MegalodonNetwork.refresh();await settle();
+ const pendingReads=requests.length;
+ for(const value of ['eth0','','eth0']){
+  get('network-group').value=value;get('network-group').events.change();
+ }
+ assert.equal(requests.length,pendingReads);
+ finish();held=null;await settle();await settle();
+ assert.equal(timers.size,1);
+ await flushTimer(0);
+ assert.equal(requests.length,pendingReads+1);
+ assert.match(requests.at(-1).path,/group=eth0/);
+ assert.equal(timers.size,1);
  console.log('network directory, inline activity, bounded paging, source truth and protected setup passed');
 }).on('error',error=>{console.error(error);process.exitCode=1;});process.on('unhandledRejection',error=>{console.error(error);process.exitCode=1;});
