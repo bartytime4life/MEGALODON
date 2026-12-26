@@ -59,11 +59,14 @@ python tools/redteam_exercise.py plan --catalog redteam-catalog.sqlite3 --lab my
 # or the wrappers: scripts/redteam-plan.sh  (Linux) · scripts\redteam-plan.cmd  (Windows)
 ```
 
-`plan` opens no socket and never sends a packet. The live send stays **your own
-per-host step**: you pick one shared UTC start, then run the printed `execute`
-command on each lab host, typing `--i-own-this-lab` yourself. That deliberate
-friction keeps the owner in the loop. Pass `--case ID` (repeatable) to choose
-other cases from the scenario, or `--run-root DIR` to place the run directories.
+`plan` opens no socket and never sends a packet. **Start MEGALODON capture on
+your lab sensor before the live send** — it only records traffic sent after it
+starts, so capturing afterward would score real detections as misses. Then the
+live send stays **your own per-host step**: you pick one shared UTC start, run
+the printed `execute` command on each lab host, typing `--i-own-this-lab`
+yourself. That deliberate friction keeps the owner in the loop. Pass `--case ID`
+(repeatable) to choose other cases, or `--run-root DIR` to place the run
+directories; a `--case` subset is scored only on the rules those cases run.
 
 The default suite uses three cases from the shipped scenario
 [`contracts/lab-scenarios/v1/edge-sweep.json`](../contracts/lab-scenarios/v1/README.md):
@@ -73,10 +76,9 @@ addresses those cases use, so it runs once you swap in your own lab machines.
 
 ## Scoring an exercise
 
-After the exercise, capture with MEGALODON, then give the driver the rule IDs
+With capture already running through the exercise, give the driver the rule IDs
 MEGALODON actually raised (from its own findings). It records one result row per
-built simulation against the exercise and reports what was caught and what
-slipped:
+simulation the exercise ran and reports what was caught and what slipped:
 
 ```bash
 python tools/redteam_exercise.py score --catalog redteam-catalog.sqlite3 \

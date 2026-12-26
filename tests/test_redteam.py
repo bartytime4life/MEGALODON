@@ -121,31 +121,45 @@ def _declared(catalog):
     return config["lab_id"]
 
 
-def test_an_exercise_needs_a_declared_lab(catalog):
+def test_an_exercise_needs_a_declared_lab_and_built_rules(catalog):
     with pytest.raises(redteam.RedteamError, match="no targets are declared"):
-        redteam.start_exercise(catalog, "a-lab-nobody-declared")
+        redteam.start_exercise(catalog, "a-lab-nobody-declared", ["SYN_FLOOD"])
     lab_id = _declared(catalog)
-    exercise_id = redteam.start_exercise(catalog, lab_id, note="cases: x")
+    exercise_id = redteam.start_exercise(catalog, lab_id, ["SYN_FLOOD"], note="cases: x")
     assert exercise_id.startswith(lab_id)
+    with pytest.raises(redteam.RedteamError, match="no built simulation"):
+        redteam.start_exercise(catalog, lab_id, ["HOST_SWEEP"])       # a planned, not-built rule
 
 
-def test_recording_results_scores_only_built_simulations(catalog):
+def test_recording_results_scores_the_exercise_rules(catalog):
     lab_id = _declared(catalog)
-    exercise_id = redteam.start_exercise(catalog, lab_id)
+    exercise_id = redteam.start_exercise(catalog, lab_id, ["SYN_FLOOD", "PORT_SCAN", "DNS_TUNNELING"])
     result = redteam.record_results(catalog, exercise_id, ["PORT_SCAN", "SYN_FLOOD", "NOT_A_RULE"],
                                     blocked=["SYN_FLOOD"])
     assert result["detected"] == ["PORT_SCAN", "SYN_FLOOD"]
     assert result["missed"] == ["DNS_TUNNELING"]
     assert result["blocked"] == ["SYN_FLOOD"]
+    assert result["simulated"] == ["DNS_TUNNELING", "PORT_SCAN", "SYN_FLOOD"]
     assert result["exercise_id"] == exercise_id
-    # The result is persisted and re-recording replaces it.
+    # The result is persisted and re-recording overwrites it.
     history = redteam.exercises(catalog)
-    assert len(history) == 1 and history[0]["id"] == exercise_id
+    assert len(history) == 1 and history[0]["id"] == exercise_id and history[0]["scored"]
     assert {r["rule_id"] for r in history[0]["results"]} == set(result["simulated"])
     redteam.record_results(catalog, exercise_id, [])
     assert all(not r["detected"] for r in redteam.exercises(catalog)[0]["results"])
     with pytest.raises(redteam.RedteamError, match="no exercise"):
         redteam.record_results(catalog, "no-such-exercise", [])
+
+
+def test_a_subset_exercise_is_scored_only_on_its_own_rules(catalog):
+    # Regression: a --case subset must not count the rules it never ran as misses.
+    lab_id = _declared(catalog)
+    exercise_id = redteam.start_exercise(catalog, lab_id, ["PORT_SCAN"])
+    result = redteam.record_results(catalog, exercise_id, ["PORT_SCAN"])
+    assert result["simulated"] == ["PORT_SCAN"]
+    assert result["detected"] == ["PORT_SCAN"]
+    assert result["missed"] == []                                     # SYN_FLOOD / DNS_TUNNELING were not run
+    assert {r["rule_id"] for r in redteam.exercises(catalog)[0]["results"]} == {"PORT_SCAN"}
 
 
 def test_the_default_suite_covers_every_built_simulation():
@@ -174,6 +188,7 @@ def test_the_exercise_driver_plans_without_a_socket(catalog, tmp_path, capsys, m
     out = capsys.readouterr().out
     assert "No packet was sent." in out
     assert "--i-own-this-lab" in out                               # the live send stays the owner's own step
+    assert "START MEGALODON capture" in out                        # capture must run before the send, not after
     assert "This suite should trip: DNS_TUNNELING, PORT_SCAN, SYN_FLOOD." in out
     # Each default case produced a frozen plan and labels on disk, and nothing was sent.
     exercise_id = redteam.exercises(catalog)[0]["id"]

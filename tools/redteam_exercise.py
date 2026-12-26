@@ -68,22 +68,24 @@ def _plan(args) -> int:
     cases = args.case or list(DEFAULT_CASES)
     run_root = Path(args.run_root) if args.run_root else Path('redteam-runs')
 
-    exercise_id = redteam.start_exercise(args.catalog, lab_id, note=f'cases: {", ".join(cases)}')
-    print(f'Exercise {exercise_id} planned against lab {lab_id!r}. No packet was sent.\n')
+    expected = _positive_rules(scenario_bytes, cases)
+    exercise_id = redteam.start_exercise(args.catalog, lab_id, expected, note=f'cases: {", ".join(cases)}')
+    print(f'Exercise {exercise_id} planned against lab {lab_id!r}. No packet was sent.')
+    print(f'This suite should trip: {", ".join(expected) or "nothing"}.\n')
+    print('1. START MEGALODON capture on your lab sensor FIRST -- it only sees traffic sent after it starts.')
+    print('2. Then, on each lab host below, pick ONE shared UTC start and run its line')
+    print('   (you type --i-own-this-lab yourself, on a machine inside the lab):\n')
     for case_id in cases:
         run_dir = run_root / exercise_id / case_id
         labels = lab_runner.plan(scenario_bytes, scenario_path.name, config_bytes, case_id, run_dir)
         labels_sha256 = hashlib.sha256((run_dir / 'labels.json').read_bytes()).hexdigest()
         print(f'  {case_id}: {labels["actions"]} action(s) from {len(labels["sources"])} lab host(s) -> {run_dir}')
-        print('    On each lab host below, pick ONE shared UTC start, then run (the owner types --i-own-this-lab):')
         for source in labels['sources']:
             print(f'      python tools/lab_runner.py execute {run_dir} {args.lab} \\')
             print(f'        --source {source} --i-own-this-lab \\')
             print(f'        --labels-sha256 {labels_sha256} --start-at <UTC, within 24h, e.g. 2026-12-27T18:00:00Z>')
         print()
-    expected = _positive_rules(scenario_bytes, cases)
-    print(f'This suite should trip: {", ".join(expected) or "nothing"}.')
-    print('After the exercise, capture with MEGALODON, then record what it caught:')
+    print('3. When every run has finished, stop MEGALODON capture and record what it caught:')
     print(f'  python tools/redteam_exercise.py score --catalog {args.catalog} \\')
     print(f'    --exercise {exercise_id} --observed FINDINGS.json')
     return 0
@@ -111,12 +113,14 @@ def _history(args) -> int:
         print('No exercises recorded yet.')
         return 0
     for ex in rows:
+        if not ex['scored']:
+            planned = ', '.join(r['rule_id'] for r in ex['results']) or 'nothing'
+            print(f'{ex["id"]}  lab={ex["lab_id"]}  (planned, not scored yet): {planned}')
+            continue
         detected = [r['rule_id'] for r in ex['results'] if r['detected']]
         missed = [r['rule_id'] for r in ex['results'] if not r['detected']]
-        scored = ' (not scored yet)' if not ex['results'] else ''
-        print(f'{ex["id"]}  lab={ex["lab_id"]}{scored}')
-        if ex['results']:
-            print(f'    detected: {", ".join(detected) or "none"}    missed: {", ".join(missed) or "none"}')
+        print(f'{ex["id"]}  lab={ex["lab_id"]}')
+        print(f'    detected: {", ".join(detected) or "none"}    missed: {", ".join(missed) or "none"}')
     return 0
 
 

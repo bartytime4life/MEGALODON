@@ -169,22 +169,34 @@ def _now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
 
 
-def start_exercise(db_path, lab_id, *, note=''):
-    """Record a planned exercise against a declared lab and return its id. Opens no socket, reaches nothing.
+def start_exercise(db_path, lab_id, expected_rules, *, note=''):
+    """Record a planned exercise, and the built simulations its cases will run, against a declared lab. Reaches nothing.
 
-    Refuses unless the catalog already holds targets for ``lab_id`` (declared from an authorized lab config by
-    ``declare_targets``). The returned id names the exercise in the ``result`` table and is safe in a file path.
+    Refuses unless the catalog holds targets for ``lab_id`` (declared from an authorized lab config by
+    ``declare_targets``) and every rule in ``expected_rules`` has a built simulation. Those rules are written as
+    unrun ``result`` rows; ``record_results`` fills in what MEGALODON caught, and scoring covers exactly this set,
+    so a rule left out of the exercise is never counted as a miss. The id is safe in a file path.
     """
+    expected = sorted({r for r in expected_rules if isinstance(r, str)})
     connection = _open(db_path)
     try:
         if not connection.execute('SELECT count(*) FROM target WHERE lab_id = ?', (lab_id,)).fetchone()[0]:
             raise RedteamError(f'no targets are declared for lab {lab_id!r}; declare the lab first')
+        ready = {row['rule_id'] for row in connection.execute(
+            "SELECT DISTINCT rule_id FROM technique WHERE simulation_status = 'ready'")}
+        unbuilt = [r for r in expected if r not in ready]
+        if unbuilt:
+            raise RedteamError(f'these rules have no built simulation: {", ".join(unbuilt)}')
+        if not expected:
+            raise RedteamError('none of the chosen cases exercise a built simulation; nothing to record')
         started = _now()
         exercise_id = f'{lab_id}-{started}'
         if connection.execute('SELECT 1 FROM exercise WHERE id = ?', (exercise_id,)).fetchone():
             raise RedteamError(f'an exercise {exercise_id!r} is already recorded; wait a second and retry')
         connection.execute('INSERT INTO exercise (id, started_at, target, note) VALUES (?, ?, ?, ?)',
                            (exercise_id, started, lab_id, note))
+        connection.executemany('INSERT INTO result (exercise_id, rule_id, executed, detected, blocked) '
+                               'VALUES (?, ?, 0, 0, 0)', [(exercise_id, rule) for rule in expected])
         connection.commit()
         return exercise_id
     finally:
@@ -192,30 +204,34 @@ def start_exercise(db_path, lab_id, *, note=''):
 
 
 def record_results(db_path, exercise_id, observed_rule_ids, *, blocked=()):
-    """Write one result row per built simulation for a finished exercise, then score it. Reaches nothing.
+    """Fill in what MEGALODON caught for a finished exercise and score it over the rules that exercise ran.
 
-    ``observed_rule_ids`` and ``blocked`` come from MEGALODON's own findings after the owner ran the exercise;
-    the red team never decides them. Re-recording an exercise replaces its earlier results.
+    ``observed_rule_ids`` and ``blocked`` come from MEGALODON's own findings after the owner ran the exercise; the
+    red team never decides them. Only the exercise's own expected rules are scored -- rules it did not run are never
+    counted as misses. Re-recording an exercise overwrites its earlier result.
     """
     observed = {r for r in observed_rule_ids if isinstance(r, str)}
     blocked_set = {r for r in blocked if isinstance(r, str)}
     connection = _open(db_path)
     try:
-        if connection.execute('SELECT 1 FROM exercise WHERE id = ?', (exercise_id,)).fetchone() is None:
+        expected = [row['rule_id'] for row in connection.execute(
+            'SELECT rule_id FROM result WHERE exercise_id = ? ORDER BY rule_id', (exercise_id,))]
+        if not expected:
             raise RedteamError(f'no exercise {exercise_id!r} is recorded in this catalog')
-        ready = [row['rule_id'] for row in connection.execute(
-            "SELECT DISTINCT rule_id FROM technique WHERE simulation_status = 'ready' ORDER BY rule_id")]
-        connection.execute('DELETE FROM result WHERE exercise_id = ?', (exercise_id,))
         connection.executemany(
-            'INSERT INTO result (exercise_id, rule_id, executed, detected, blocked) VALUES (?, ?, 1, ?, ?)',
-            [(exercise_id, rule_id, int(rule_id in observed), int(rule_id in blocked_set)) for rule_id in ready])
+            'UPDATE result SET executed = 1, detected = ?, blocked = ? WHERE exercise_id = ? AND rule_id = ?',
+            [(int(rule in observed), int(rule in observed and rule in blocked_set), exercise_id, rule)
+             for rule in expected])
         connection.commit()
     finally:
         connection.close()
-    result = score(db_path, observed)
-    result['exercise_id'] = exercise_id
-    result['blocked'] = sorted(r for r in result['detected'] if r in blocked_set)
-    return result
+    detected = sorted(r for r in expected if r in observed)
+    missed = sorted(r for r in expected if r not in observed)
+    return dict(schema='megalodon-redteam-score-v1', exercise_id=exercise_id, simulated=sorted(expected),
+                detected=detected, missed=missed, blocked=sorted(r for r in detected if r in blocked_set),
+                note='Covers only the built simulations this exercise ran. A rule that did not fire may be a real '
+                     'gap or a simulation too weak to trip it. This measures detection coverage in your lab, not '
+                     'real-world accuracy.')
 
 
 def exercises(db_path):
@@ -224,12 +240,13 @@ def exercises(db_path):
     try:
         out = []
         for ex in connection.execute('SELECT id, started_at, target, note FROM exercise ORDER BY started_at DESC, id'):
-            results = [dict(rule_id=r['rule_id'], detected=bool(r['detected']), blocked=bool(r['blocked']))
+            results = [dict(rule_id=r['rule_id'], executed=bool(r['executed']),
+                            detected=bool(r['detected']), blocked=bool(r['blocked']))
                        for r in connection.execute(
-                           'SELECT rule_id, detected, blocked FROM result WHERE exercise_id = ? ORDER BY rule_id',
-                           (ex['id'],))]
-            out.append(dict(id=ex['id'], started_at=ex['started_at'], lab_id=ex['target'],
-                            note=ex['note'], results=results))
+                           'SELECT rule_id, executed, detected, blocked FROM result WHERE exercise_id = ? '
+                           'ORDER BY rule_id', (ex['id'],))]
+            out.append(dict(id=ex['id'], started_at=ex['started_at'], lab_id=ex['target'], note=ex['note'],
+                            scored=any(r['executed'] for r in results), results=results))
         return out
     finally:
         connection.close()
