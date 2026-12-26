@@ -73,10 +73,10 @@ assert.ok(cursor.disabled);
 function textNode(tag,text='',cls=''){return Object.assign(element(),{tag,textContent:text,className:cls})}
 const formatNumber=String;
 state.ingestionRuns=[];state.config={refresh_seconds:10};
-function compare(bytes){
-  renderTraffic({events:[event(0,bytes),event(1,0)],sampled_events:2,total_bytes:bytes,
+function compare(bytes,protocol='TCP',time=0){
+  renderTraffic({events:[{...event(time,bytes),protocol},{...event(1,0),protocol:'UDP'}],sampled_events:2,total_bytes:bytes,
     first_observed_at:null,last_observed_at:null,protocols:[
-      {protocol:'TCP',events:1,bytes},{protocol:'UDP',events:1,bytes:'0'}]});
+      {protocol,events:1,bytes},{protocol:'UDP',events:1,bytes:'0'}]});
   return byId('protocol-mix').children.slice(1);
 }
 const [tcp,udp]=compare('9007199254740993');
@@ -84,7 +84,22 @@ assert.equal(tcp.children[1].children[1].max,2);
 assert.equal(tcp.children[1].children[2].textContent,'50%');
 assert.equal(tcp.children[2].children[2].textContent,'100%');
 assert.equal(udp.children[2].children[2].textContent,'0%');
-assert.equal(compare('0')[0].children[2].children[1].textContent,'No share');
+const firstBar = plot.children[0];
+cursor.value = '5'; cursor.oninput();
+state.ingestionRuns = [{source:'sample'}];
+renderTrafficUnavailable(true);
+assert.equal(compare('9007199254740993')[0],tcp);
+assert.equal(plot.children[0],firstBar);
+assert.equal(cursor.value,'5');
+assert.match(byId('traffic-freshness').textContent,/Sample source/);
+assert.match(byId('traffic-status').textContent,/Showing/);
+const changed = compare('9007199254740993','ICMP')[0];
+assert.equal(changed.children[0].textContent,'ICMP');
+const priorBar = plot.children[0];
+compare('9007199254740993','ICMP',1);
+assert.notEqual(plot.children[0],priorBar);
+assert.match(plot.children[0].className,/traffic-empty/);
+assert.equal(compare('0','ICMP',1)[0].children[2].children[1].textContent,'No share');
 renderTrafficUnavailable(false);
 assert.equal(byId('protocol-mix').children.length,0);
 """
