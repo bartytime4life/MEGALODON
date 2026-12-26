@@ -9,7 +9,7 @@ Three things count:
 
 * a copy of a database: the text of an SQL dump that holds rows, an SQLite file, or an archive named as a backup;
 * records of several people in one answer (JSON, JSON lines or CSV): a mail address together with a name, an address,
-  an order or the like, or a telephone number together with a person's name;
+  an order or the like, or a telephone number together with a name;
 * a list of several people's mail addresses with nothing beside them.
 
 What is there for everybody does not: the site's own mail addresses, shared ones (``info@``), placeholders, shops,
@@ -48,7 +48,8 @@ _SQL_ROWS = re.compile(rb"^[ \t]*(?:INSERT\s+(?:IGNORE\s+)?INTO\s|COPY\s[^\n;]{1
 
 _MAIL = re.compile(r"([a-z0-9][a-z0-9._%+'-]{0,63})@((?:[a-z0-9-]{1,63}\.){1,6}[a-z]{2,24})", re.I)
 # A program and its version ("vue@3.4.21-beta.next"), or a picture for a fine screen ("gloves@2x.avif").
-_VERSION = re.compile(r"\d+(?:\.\d+)*(?:x|-|\.)", re.I)
+# One number alone may begin a mail provider's name, as in "163.com".
+_VERSION = re.compile(r"\d+(?:\.\d+)+[.-]|\d+-(?:alpha|beta|rc|next|canary|dev)\b", re.I)
 _FILE = re.compile(r"\.(?:png|jpe?g|gif|svg|webp|avif|css|m?js|cjs|ts|map|json|html?|woff2?|mp4|webm|pdf)$", re.I)
 _NOBODY = re.compile(r"(?:^|\.)(?:example\.(?:com|org|net)|example|test|invalid|localhost|sentry\.io|schema\.org|w3\.org)$",
                      re.I)
@@ -79,7 +80,9 @@ _PLACES = re.compile(r"(?:stores?|shops?|offices?|branch(?:es)?|locations?|venue
                      r"distributors?|partners?|restaurants?|hotels?|clinics?|hospitals?|pharmac(?:y|ies)|showrooms?|"
                      r"warehouses?|stations?|agenc(?:y|ies)|compan(?:y|ies)|organi[sz]ations?|vendors?|suppliers?|brands?|"
                      r"departments?|schools?|librar(?:y|ies)|museums?)$")
-_OPEN_HOURS = frozenset({"openinghours", "openhours", "hours", "openingtimes", "businesshours"})
+# What is said of a business, and hardly of a person.
+_BUSINESS = frozenset({"openinghours", "openhours", "hours", "openingtimes", "businesshours", "website", "rating", "cuisine",
+                       "vatnumber"})
 # Names that say nothing of what is in a list: it is what the address, or the list around it, says.
 _PLAIN = frozenset({"", "data", "items", "results", "result", "rows", "records", "list", "content", "nodes", "node", "edges",
                     "hits", "docs", "values", "response", "entries", "embedded", "attributes", "payload", "all", "value"})
@@ -155,7 +158,7 @@ class _People:
             elif isinstance(at, dict):
                 self.left -= len(at)
                 said = _details(at)
-                place = (place or any(_plain(key) in _OPEN_HOURS for key in at)) and not said & _PERSONAL
+                place = (place or any(_plain(key) in _BUSINESS for key in at)) and not said & _PERSONAL
                 if not place:
                     self._record(at, said | around)
                 for key, inner in at.items():
@@ -184,7 +187,7 @@ class _People:
             # One of them: a second address in a record is mostly the same person's.
             self.records.add(mails[0])
             self.kinds |= said | {"mail address"}
-        elif phones and not mails and said & {_FULL, _BORN}:
+        elif phones and not mails and said & {_NAME, _FULL, _BORN}:
             self.records.add(phones[0])
             self.kinds |= said
 
@@ -216,7 +219,7 @@ def _json(text: str) -> Any:
 def _dump(path: str, body: bytes) -> bool:
     if body.startswith(b"SQLite format 3\x00"):
         return True
-    if body.startswith(_ARCHIVES):
+    if body.startswith(_ARCHIVES) or body[257:262] == b"ustar":
         return named_as_dump(path)
     return bool(_SQL_START.match(body[:4096]) and _SQL_TABLE.search(body) and _SQL_ROWS.search(body))
 

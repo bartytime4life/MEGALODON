@@ -62,6 +62,8 @@ def test_records_of_several_people_are_high_and_shown_as_a_rounded_count_only():
     {"users": {str(n): person(n) for n in range(4)}},
     {person(n)["email"]: {"first_name": "Ana"} for n in range(4)},
     [{"first_name": "Ana", "phone": f"+1 555 010 {n:04}"} for n in range(4)],
+    [{"name": "Ana", "phone": f"555 010 {n:04}"} for n in range(4)],
+    [{"name": "Ana", "email": f"ana{n}@163.internal"} for n in range(4)],
     {"stores": [{"name": "North", "staff": [person(n) for n in range(4)]}]},
     "\n".join(json.dumps(person(n)) for n in range(4)),
     ")]}',\n" + json.dumps([person(n) for n in range(4)])])
@@ -88,6 +90,7 @@ def test_a_long_answer_is_read_to_its_end():
 
 @pytest.mark.parametrize("path, mime, body", [
     ("/x", "text/plain", DUMP.encode()), ("/data", "application/octet-stream", b"SQLite format 3\x00" + b"\0" * 80),
+    ("/backup.tar", "application/x-tar", b"db.sql".ljust(257, b"\0") + b"ustar\x0000"),
     ("/backup-2026.zip", "application/zip", b"PK\x03\x04rest"), ("/shop.sql.gz", "application/gzip", b"\x1f\x8brest")])
 def test_a_copy_of_a_database_is_high(path, mime, body):
     assert doors(entry(path, body, mime, b64=True))[0][::2] == ("high", "database copy")
@@ -107,6 +110,8 @@ def test_a_dump_whose_contents_are_not_in_the_recording_is_medium():
     ("/api/stores", [person(n, phone="555 010 0000", address="1 Way") for n in range(9)]),
     ("/api/map", {"offices": [person(n, city="Nowhere") for n in range(9)]}),
     ("/api/events", [{"title": "x", "venue": person(n)} for n in range(9)]),
+    ("/api/stores", [{"name": "North", "phone": f"555 010 {n:04}"} for n in range(9)]),
+    ("/api/find", [{"name": "North", "phone": f"555 010 {n:04}", "website": "x"} for n in range(9)]),
     ("/api/find", [person(n, opening_hours="9-5") for n in range(9)]),
     ("/locales/de.json", {"people": [person(n) for n in range(9)]}),
     ("/api/packages", [{"name": "vue", "id": f"vue{n}@3.4.21"} for n in range(9)]),

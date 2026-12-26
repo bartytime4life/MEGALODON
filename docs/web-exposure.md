@@ -80,7 +80,7 @@ at your web site.)
 | `open_door` name | Severity | What the site gave |
 | --- | --- | --- |
 | `database copy` | high | An SQL dump that holds rows, an SQLite file, or an archive named like a backup. Medium when only the address looks like one, because the recording does not hold the contents |
-| `records of people` | high | One JSON, JSON lines or CSV answer with details of three or more different people: a mail address with a name, address, order or the like, or a telephone number with a person's name or date of birth |
+| `records of people` | high | One JSON, JSON lines or CSV answer with details of three or more different people: a mail address with a name, address, order or the like, or a telephone number with a name or date of birth |
 | `mail addresses` | medium | One such answer with three or more people's mail addresses and nothing beside them |
 
 The report shows the route, which kinds of detail were there and a rounded
@@ -88,7 +88,8 @@ count, such as "about 40 people". It never shows a record.
 
 Left out, because they are there for everybody: mail addresses of the site's own
 domain, shared ones such as `info@`, `example.com` and other placeholders, shops,
-offices and other places, translation files, package names such as `vue@3.4.21`,
+offices and other places (known by the list's name, or by fields such as opening
+hours or a website), translation files, package names such as `vue@3.4.21`,
 and web pages and scripts.
 
 What it can miss or get wrong:
@@ -97,7 +98,8 @@ What it can miss or get wrong:
   addresses are still reported, as `mail addresses`.
 * A list of your own staff on your own domain is taken for contact addresses.
 * One record per request (`/api/orders/1`, then `/2`) is not judged.
-* A list you publish on purpose, such as club officers, is reported. The tool
+* A list you publish on purpose, such as club officers or a business directory
+  the review does not recognize as one, is reported. The tool
   cannot know what you meant.
 * When the recording holds a request that looks like a sign-in, or the answer
   was to a request with an `Authorization` header, the report says so.
