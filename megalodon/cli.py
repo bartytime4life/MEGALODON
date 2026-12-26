@@ -1381,6 +1381,9 @@ def build_parser() -> argparse.ArgumentParser:
     exposure.add_argument("har", type=Path, help="a HAR file exported from your browser's developer tools")
     exposure.add_argument("--site", action="append", required=True,
                           help="a host name of your own site; repeat for each (other hosts are not reviewed)")
+    exposure.add_argument("--signed-out", action="store_true",
+                          help="you recorded it in a private window without signing in: also report people's records "
+                               "and database copies the site gave you (open_door)")
 
     run = sub.add_parser("run", help="process metadata events")
     run.add_argument("--config", help="explicit TOML settings file; safe built-in defaults are used when omitted")
@@ -4773,11 +4776,13 @@ def _web_exposure(args: argparse.Namespace) -> int:
     from .web_exposure import ExposureError, read_har, review
 
     try:
-        report = review(read_har(args.har), args.site)
+        report = review(read_har(args.har), args.site, signed_out=args.signed_out)
     except (ExposureError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, indent=2, sort_keys=True))
+    if not args.signed_out:
+        print(f"megalodon: {report['open_doors']}", file=sys.stderr)
     return 1 if report["severity_counts"]["high"] else 0
 
 
