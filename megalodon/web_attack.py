@@ -142,8 +142,8 @@ _A_SLASH = re.compile(r"%(?:c0%(?:af|2f|5c|9v|qf)|c1%(?:9c|1c|8s|af|pc)|e0%80%af
 _ESCAPED = re.compile(r"%[0-9a-f]{2}", re.I)
 _BROKEN_ESCAPE = re.compile(r"%(?![0-9a-f]{2})", re.I)
 _PLAIN_ESCAPE = re.compile(r"%([0-7][0-9a-f]|a0)", re.I)
-# Every control character but a new line, and the spaces.
-_UNSEEN = re.compile("[\0-\x09\x0b\x0c\x0e-\x1f \x7f\x85\xa0]+")
+# Every control character but the two that end a line, and the spaces.
+_UNSEEN = re.compile("[" + "".join(chr(code) for code in (*range(33), 127, 133, 160) if code not in (10, 13)) + "]+")
 _NEW_LINES = re.compile(r"(?: ?\n){2,}")
 _HIDING_QUOTES = re.compile(r"(?:(['\"`])[^'\"`]{0,8}\1[ \n]?){8,}")
 _VERSION = re.compile(r"^\d{1,6}", re.ASCII)
