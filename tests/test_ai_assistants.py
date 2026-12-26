@@ -8,6 +8,7 @@ import stat
 import subprocess
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -172,6 +173,7 @@ def test_settings_say_whether_a_remote_mode_starts_by_itself_or_is_off(tmp_path)
     put(tmp_path, "home/b/.claude/settings.json", '{"remoteControlAtStartup": true, "disableRemoteControl": true}')
     put(tmp_path, "home/a/.grok/config.toml", "[features]\nremote_control = false\n")
     put(tmp_path, "home/b/.config/systemd/user/antigravity-cli-daemon.service", "[Service]\n")
+    put(tmp_path, "home/b/.config/systemd/user/default.target.wants/antigravity-cli-daemon.service", "[Service]\n")
     put(tmp_path, "home/b/.grok/config.toml", "[features\n")
     found, gaps = ai.settings(tmp_path, homes=[("a", "/home/a"), ("b", "/home/b"), ("c", "/home/c")])
     assert found == [("claude", "a", "on"), ("grok", "a", "off"), ("claude", "b", "off"), ("gemini", "b", "on")]
@@ -181,6 +183,24 @@ def test_settings_say_whether_a_remote_mode_starts_by_itself_or_is_off(tmp_path)
     assert {f["subject"] for f in report["findings"]} == {"claude:a", "gemini:b"}
     assert next(a for a in report["assistants"] if a["account"] == "a" and "Grok" in a["assistant"])["remote_control"] == "off"
     assert "hush" not in json.dumps([report, found])
+
+
+def test_a_service_file_that_does_not_start_by_itself_is_no_finding(tmp_path):
+    put(tmp_path, "home/a/.config/systemd/user/antigravity-cli-daemon.service", "[Service]\n")
+    (tmp_path / "home/b/.config/systemd/user").mkdir(parents=True)
+    (tmp_path / "home/b/.config/systemd/user/antigravity-cli-daemon.service").symlink_to("/dev/null")
+    found, gaps = ai.settings(tmp_path, homes=[("a", "/home/a"), ("b", "/home/b")])
+    assert found == [("gemini", "a", "cannot_tell"), ("gemini", "b", "off")] and not gaps
+    report = look(configured=found)
+    assert not report["findings"]
+    assert [(a["account"], a["remote_control"]) for a in report["assistants"]] == [("a", "cannot_tell")]
+
+
+def test_accounts_past_the_limit_are_named_as_a_gap(tmp_path):
+    homes = [(f"u{n}", f"/home/u{n}") for n in range(ai.MAX_HOMES + 1)]
+    put(tmp_path, f"home/u{ai.MAX_HOMES}/.claude/settings.json", '{"remoteControlAtStartup": true}')
+    found, gaps = ai.settings(tmp_path, homes=homes)
+    assert not found and len(gaps) == 1 and str(len(homes)) in gaps[0]
 
 
 def test_an_account_with_no_entry_is_read_by_its_home_or_named_as_a_gap(tmp_path, monkeypatch):
@@ -227,6 +247,21 @@ def test_the_process_list_gives_signs_and_keeps_no_argument(tmp_path):
     assert "secret-project" not in repr(rows) + json.dumps(ai.check(tmp_path, configured=[]))
 
 
+@pytest.mark.parametrize("argv, cwd, program, temporary", [
+    (["/usr/bin/node", "/tmp/x/claude", "--rc"], "/home/a", "/tmp/x/claude", True),
+    (["node", "./claude", "--rc"], "/tmp/x", "/tmp/x/claude", True),
+    (["/usr/bin/node", "/usr/lib/claude", "--rc"], "/tmp", "/usr/lib/claude", False),
+    # Started under a bare name: a folder among its arguments is not where it runs from.
+    (["claude", "--rc", "--add-dir", "/tmp/x"], "/tmp", "/usr/bin/node", False),
+])
+def test_an_interpreted_assistant_is_placed_by_its_script(tmp_path, argv, cwd, program, temporary):
+    fake(tmp_path, 5, argv, exe="/usr/bin/node")
+    os.symlink(cwd, tmp_path / "proc/5/cwd")
+    (found,), gaps = ai.processes(tmp_path)
+    assert not gaps and "remote" in found["said"]
+    assert found["program"] == program and ("temporary" in found["said"]) == temporary
+
+
 def test_a_real_process_under_an_assistants_name_is_found():
     process = subprocess.Popen(["claude", "-c", "read x", "--rc"], executable="/bin/bash", stdin=subprocess.PIPE)
     try:
@@ -245,6 +280,15 @@ def test_the_response_engine_gets_no_target():
     signal, = engine.assistant_signals(report)
     assert signal.source in engine.SOURCES and not any(signal.entities.values())
     assert "\nai_assistants = true\n" in engine.DEFAULT_POLICY_TEXT
+
+
+def test_an_unchanged_assistant_keeps_its_incident():
+    state, now = {}, datetime(2026, 12, 25, 12, tzinfo=timezone.utc)
+    for account, minutes in (("a", 0), ("a", 5), ("a", 10), ("b", 10)):
+        report = look(row(said={"remote", "unasked"}, account=account))
+        engine.correlate(state, engine.assistant_signals(report), now + timedelta(minutes=minutes), 60)
+    assert [len(i["signals"]) for i in state["incidents"]] == [1, 1]
+    assert state["incidents"][0]["last_seen"] == "2026-12-25T12:10:00Z"
 
 
 def test_the_advice_is_calm_unless_it_is_out_of_place():

@@ -233,6 +233,19 @@ def _account(uid):
         return str(uid)
 
 
+def _script(proc, argv, index):
+    """The full path of the assistant's own file, `argv[index]`, or '' when the command line does not give one."""
+    started = argv[index]
+    if started.startswith('/'):
+        return started
+    if index == 0 and '/' not in started:
+        return ''                                               # a name, not a path
+    try:
+        return os.path.normpath(os.path.join(os.readlink(proc / 'cwd'), started))
+    except OSError:
+        return ''
+
+
 def _process(proc):
     """One assistant process as a row, or None. Its arguments go no further than this function."""
     with open(proc / 'cmdline', 'rb') as stream:
@@ -260,7 +273,7 @@ def _process(proc):
         said.add('no_terminal')
     if uid == 0:
         said.add('root')
-    ran = exe if _program_kind(exe, '') is None and exe else next((a for a in argv[:8] if a.startswith('/')), exe)
+    ran = exe if exe and _program_kind(exe, '') is None else _script(proc, argv, len(argv) - len(args) - 1) or exe
     if folded(ran or '/').startswith(TEMPORARY):
         said.add('temporary')
     # A container numbers its accounts as it likes, so only this machine's own are judged.
@@ -325,11 +338,23 @@ def _homes(root):
         except KeyError:                                        # an account with no entry, as in some containers
             return [(str(os.getuid()), os.environ.get('HOME', ''))]
     people = [(p.pw_name, p.pw_dir) for p in pwd.getpwall() if p.pw_uid == 0 or 1000 <= p.pw_uid < 65534]
-    return list(dict.fromkeys(people))[:MAX_HOMES]
+    return list(dict.fromkeys(people))
+
+
+def _service(folder):
+    """What Antigravity's service file says: 'on' when it starts by itself, 'off' when it is masked, 'cannot_tell'
+    when it is only there, None when it is not. One that runs now is seen among the processes."""
+    unit = folder / f'{ANTIGRAVITY_SERVICE}.service'
+    if not os.path.lexists(unit):
+        return None
+    if unit.is_symlink() and os.readlink(unit) == '/dev/null':
+        return 'off'
+    started = any(os.path.lexists(link / unit.name) for kind in ('wants', 'requires') for link in folder.glob(f'*.{kind}'))
+    return 'on' if started else 'cannot_tell'
 
 
 def settings(root='/', homes=None):
-    """[(kind, account, 'on' or 'off')] from the settings files, and what could not be read. Nothing else in a
+    """[(kind, account, 'on', 'off' or 'cannot_tell')] from the settings files, and what could not be read. Nothing else in a
     settings file is looked at."""
     found, gaps = [], []
     follow = os.geteuid() != 0                                  # root does not follow a link an account made
@@ -342,7 +367,10 @@ def settings(root='/', homes=None):
             return {}
 
     managed = read('/etc/claude-code/managed-settings.json', json.loads)
-    for account, home in _homes(root) if homes is None else homes:
+    homes = _homes(root) if homes is None else homes
+    if len(homes) > MAX_HOMES:
+        gaps.append(f'only the settings of the first {MAX_HOMES} of {len(homes)} accounts were read')
+    for account, home in homes[:MAX_HOMES]:
         if not home.startswith('/'):
             gaps.append(f'the home folder of {account} is not known, so its settings were not read')
             continue
@@ -354,8 +382,13 @@ def settings(root='/', homes=None):
         features = read(f'{home}/.grok/config.toml', tomllib.loads).get('features')
         if type(features) is dict and features.get('remote_control') is False:
             found.append(('grok', account, 'off'))
-        if os.path.lexists(Path(root, f'{home}/.config/systemd/user/{ANTIGRAVITY_SERVICE}.service'.lstrip('/'))):
-            found.append(('gemini', account, 'on'))
+        try:
+            service = _service(Path(root, f'{home}/.config/systemd/user'.lstrip('/')))
+        except OSError as exc:
+            gaps.append(f'the background services of {account} could not be read ({exc.strerror})')
+            service = None
+        if service:
+            found.append(('gemini', account, service))
     return found, gaps
 
 
@@ -474,7 +507,7 @@ def check(root='/', *, allowed_file=None, found=None, configured=None):
     for row in found:
         groups.setdefault((row['kind'], row['account']), []).append(row)
     findings, kept, listed = [], [], []
-    for kind, account in sorted(set(groups) | {key for key, state in switches.items() if state == 'on'}):
+    for kind, account in sorted(set(groups) | {key for key, state in switches.items() if state != 'off'}):
         rows, switch = groups.get((kind, account), []), switches.get((kind, account))
         label = ASSISTANTS[kind]['label'] if kind in ASSISTANTS else 'ARTEX'
         subject = f'{kind}:{account}'

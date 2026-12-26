@@ -2039,7 +2039,8 @@ def correlate(state, signals, now, window_minutes, merges=None, *, exclude=froze
         keys = {f"{'address' if kind == 'peer' else kind}:{value}"
                 for kind, values in signal.entities.items() for value in values}
         join_keys = keys - excluded_keys
-        matches = [i for i in open_ if join_keys & set(i['entities'])]
+        # A finding that names nothing still belongs with the incident it opened, or each run would open another.
+        matches = [i for i in open_ if join_keys & set(i['entities']) or (not keys and signal.key in i['signals'])]
         if matches:
             incident = matches[0]
             for other in matches[1:]:  # One signal links two incidents: merge them.

@@ -82,7 +82,7 @@ attack. These checks look for that:
 | --- | --- |
 | Codex | codex-cli 0.180.0 really ran on a Linux test machine, not signed in: its background remote mode was found, and gone after `codex remote-control stop`. A connected phone was not tested. This version refuses a reachable port with no login; OpenAI's guide says such ports have been allowed, so an older version may |
 | Claude | The commands were checked against Claude Code 2.1.358's own help. No remote session was started |
-| Gemini, Grok | From [Google's](https://antigravity.google/docs/remote-control/) and [xAI's](https://docs.grok.com/build/features/remote-control) guides only. The place of Antigravity's service file is an assumption |
+| Gemini, Grok | From [Google's](https://antigravity.google/docs/remote-control/) and [xAI's](https://docs.grok.com/build/features/remote-control) guides only. The place of Antigravity's service file is an assumption. It counts as on when systemd starts it by itself; a file that is only there is `cannot_tell` |
 | Everything else | Made-up processes and settings |
 
 Remote modes change often. These were read on December 25, 2026, also in
