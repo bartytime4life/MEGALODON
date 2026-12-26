@@ -56,7 +56,7 @@ must run:
 
 ```bash
 python tools/redteam_exercise.py plan --catalog redteam-catalog.sqlite3 --lab my-lab.json
-# or the wrappers: scripts/redteam-plan.sh  (Linux/macOS) · scripts\redteam-plan.cmd  (Windows)
+# or the wrappers: scripts/redteam-plan.sh  (Linux) · scripts\redteam-plan.cmd  (Windows)
 ```
 
 `plan` opens no socket and never sends a packet. The live send stays **your own
