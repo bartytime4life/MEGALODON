@@ -54,6 +54,7 @@ SIGNS.update({
     'WEB_REFUSAL_RUN': ('scan', 'One address tried many pages of a web server here that are shut, and was refused.'),
     'WEB_LOGIN_GUESSING': ('signin', 'Many sign-ins on a web site here were refused. If one was then let through, a '
                            'guessed password may have worked.'),
+    'WEB_TRIPWIRE': ('scan', 'Someone asked a web server here for a trap address you set.'),
     'AI_SURFACE_PROBE': ('scan', 'Someone looked for a local AI server on this web server.'),
     'AUTOMATED_CAMPAIGN': ('scan', 'One attacker tried many different kinds of attack within minutes.'),
     'SSH_SCAN': ('scan', 'Traffic matched the SSH rule on TCP port 22. Automatic retries can repeat this warning. '

@@ -1346,6 +1346,9 @@ def build_parser() -> argparse.ArgumentParser:
     web.add_argument("--lures", type=Path,
                      help="canary manifest whose lures' pages are watched (LURE_FOLLOWED, LURE_USED); without it, "
                           "only scans and attacks (WEB_PATH_SCAN, WEB_ATTACK_SENT and their like) are reported")
+    web.add_argument("--tripwire", action="append", default=[], metavar="PATH",
+                     help="a trap address: a path nothing on your site leads to any more, such as /export.csv, or "
+                          "/old-admin/ for everything below it; any request for it is WEB_TRIPWIRE (repeatable)")
     web.add_argument("--known", type=Path, action="append", default=[], metavar="FILE",
                      help="a file, or a folder of files, with a search engine's or your own scanner's addresses "
                           "(JSON with prefixes, or one network a line); their scans are LOW (repeatable)")
@@ -4701,10 +4704,14 @@ def _web_review(args: argparse.Namespace) -> int:
                                       "`megalodon canary plant --lure`")
         report, _ = review(read_lines(args.input), source=args.input, lure_pages=pages,
                            **(dict(known=KnownAddresses(args.known)) if args.known else {}),
+                           **(dict(traps=args.tripwire) if args.tripwire else {}),
                            **(dict(plain_lure_pages=plain_pages) if plain_pages else {}))
     except (ValidationError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
+    for page in report.get("tripwires", {}).get("may_be_in_use", ()):
+        print(f"megalodon: {page} was served to visitors of several networks, so it may still be in use: check it "
+              "before you keep it as a trap", file=sys.stderr)
     print(json.dumps(report, indent=2, sort_keys=True))
     return 1 if report["severity_counts"]["CRITICAL"] or report["severity_counts"]["HIGH"] else 0
 
