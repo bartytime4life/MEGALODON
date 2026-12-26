@@ -627,6 +627,8 @@ class SharedLookTests(unittest.TestCase):
                                dest_ip="198.51.100.9", dest_port=22, proto="TCP",
                                alert=dict(signature_id=2001219, signature="<b>Fixture", gid=1,
                                           rev=20, severity=1 if i == 2 else 2)))
+            if i == 0:
+                first_alert = app.state()
         events.accept(dict(event_type="stats", timestamp=stamp,
                            stats=dict(decoder=dict(pkts=3000), capture=dict(kernel_drops=0))))
         source = app.state()
@@ -641,11 +643,23 @@ class SharedLookTests(unittest.TestCase):
         page.evaluate("""() => {
             window.EventSource = class { constructor() { window.fixture = this; } };
             window.fetch = async () => ({ok:false});
-            location.hash = 'findings';
+            location.hash = 'hud';
         }""")
         page.add_script_tag(content=server.script().decode())
         send = "s => window.fixture.onmessage({data:JSON.stringify(s)})"
+        page.evaluate(send, first_alert)
+        preview = page.locator("#w-latest button").filter(has_text="SSH activity")
+        key = preview.get_attribute("data-key")
+        previous_time = preview.locator("small").inner_text()
+        self.assertIn("1 alert", preview.inner_text())
+        self.assertIn("Medium", preview.inner_text())
         page.evaluate(send, source)
+        self.assertEqual(preview.get_attribute("data-key"), key)
+        self.assertIn("20 alerts", preview.inner_text())
+        self.assertIn("High", preview.inner_text())
+        self.assertNotEqual(preview.locator("small").inner_text(), previous_time)
+        preview.click()
+        page.wait_for_selector("#w-pick .w-records")
         self.assertEqual(page.locator("#w-feed-list button").count(), 2)
         self.assertIn("High", page.inner_text("#w-pick"))
         self.assertIn("160 s", page.inner_text("#w-pick"))
