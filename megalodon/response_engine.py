@@ -1792,11 +1792,16 @@ def collect(policy, state, now, *, root='/'):
             cursor = _log_cursor(state, 'web_cursor', now)
             fresh = []
             plain = [p for p, lure in pages.items() if lure['plain']]
-            web_review.review(web_review.read_lines(path), source=path,
+            report, _ = web_review.review(web_review.read_lines(path), source=path,
                               lure_pages=[p for p, lure in pages.items() if not lure['plain']],
                               **(dict(plain_lure_pages=plain) if plain else {}), **({} if scan else dict(scan=False)),
                               reference=now,
                               on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
+            # Said while requests newer than the cursor go unread; the log is read whole each pass.
+            unread = report['path_scan'].get('last_not_read_for_attacks')
+            if unread is not None and _auth_at(dict(observed_at=unread)) >= cursor['at']:
+                gaps.append('web: more text was sent in addresses than one pass reads for attacks, so attacks in the '
+                            'newest requests may have been missed')
             found, state['web_cursor'] = web_signals(dict(findings=fresh), cursor, pages, os.path.normpath(path))
             signals += found
         except (ValidationError, OSError) as exc:

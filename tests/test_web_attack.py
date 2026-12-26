@@ -171,6 +171,15 @@ def test_this_machine_and_a_review_without_scans_report_none():
     assert not report["findings"]
 
 
+def test_a_request_sent_again_counts_at_its_latest_time():
+    three = ["/a?id=1%27%20OR%20%271%27=%271", "/a?f=../../../../etc/passwd", "/a?n=%3Cscript%3Ealert(1)%3C/script%3E"]
+    lines = [line(three[0])] + [line(t, at=3600 + n) for n, t in enumerate(three)]
+    assert [f["severity"] for f in sent(review(lines))] == ["MEDIUM", "MEDIUM", "HIGH"]
+    # Still within the first one's window when it is sent again, past it when the others come.
+    lines = [line(three[0]), line(three[0], at=500), line(three[1], at=700), line(three[2], at=701)]
+    assert sent(review(lines))[-1]["severity"] == "HIGH"
+
+
 def test_one_address_cannot_use_up_the_reading_and_what_was_not_read_is_counted(monkeypatch):
     monkeypatch.setattr(web_review, "MAX_ATTACK_READ_EACH", 2000)
     noise = [line("/p?a=" + "(" * 900 + str(n), at=n) for n in range(10)]
@@ -185,6 +194,13 @@ def test_one_address_cannot_use_up_the_reading_and_what_was_not_read_is_counted(
 
 # ------------------------------------------------------------------ the response engine
 
+def _policy(folder):
+    policy = folder / "policy.toml"
+    policy.write_text(re_.DEFAULT_POLICY_TEXT)
+    policy.chmod(0o600)
+    return policy
+
+
 def test_the_engine_tells_it_in_fixed_words_and_never_as_a_followed_lure():
     lines = [line(t, at=n) for n, t in enumerate(["/%3Cb%3E?id=1%27%20OR%20%271%27=%271",
                                                  "/a?f=../../../../etc/passwd", "/a?t=%7B%7B7*7%7D%7D"])]
@@ -195,6 +211,23 @@ def test_the_engine_tells_it_in_fixed_words_and_never_as_a_followed_lure():
                for s in signals)
 
 
+def test_a_pass_that_could_not_read_every_request_says_so(monkeypatch, tmp_path):
+    log = tmp_path / "access.log"
+    log.write_bytes(b"".join(line("/p?a=" + "(" * 900 + str(n), at=n) for n in range(10)))
+    policy = re_.Policy(**{**re_.load_policy(_policy(tmp_path)).__dict__,
+                           "sources": {"audit_db": "", "process_review": False, "ancestry_allow_file": "",
+                                       "rootkit_check": False, "credential_allow_file": "", "logins_manifest": "",
+                                       "listeners_manifest": "", "web_log": str(log), "web_scan": True}})
+
+    def missed(state):
+        return [gap for gap in re_.collect(policy, state, NOW + timedelta(minutes=5))[1] if "may have been missed" in gap]
+    assert not missed({})
+    monkeypatch.setattr(web_review, "MAX_ATTACK_READ_EACH", 2000)
+    assert len(missed({})) == 1 and "(((" not in missed({})[0]
+    # Nothing newer than the last finding was left out.
+    assert not missed({"web_cursor": {"at": "2026-12-26T12:01:00Z"}})
+
+
 def test_a_web_rule_the_engine_has_no_words_for_is_not_told_as_a_lure():
     finding = {"rule_id": "WEB_SOMETHING_NEW", "severity": "MEDIUM", "observed_at": NOW.isoformat(),
                "subject": ATTACKER, "identity": "x", "evidence": {"source": ATTACKER, "page": "/x"}}
@@ -203,10 +236,7 @@ def test_a_web_rule_the_engine_has_no_words_for_is_not_told_as_a_lure():
 
 
 def test_the_default_policy_only_notifies_the_owner(tmp_path):
-    policy = tmp_path / "policy.toml"
-    policy.write_text(re_.DEFAULT_POLICY_TEXT)
-    policy.chmod(0o600)
-    books = [p for p in re_.load_policy(policy).playbooks if RULE in p.rules]
+    books = [p for p in re_.load_policy(_policy(tmp_path)).playbooks if RULE in p.rules]
     assert [(p.name, tuple(p.actions)) for p in books] == [("web-attack-tries", ("notify",))]
 
 

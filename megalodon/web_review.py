@@ -332,6 +332,7 @@ class WebReviewer:
         self.tricks: OrderedDict[str, deque[tuple[bytes, datetime, frozenset[str]]]] = OrderedDict()
         self.inspected: dict[str, web_attack.Shown] = {}
         self.attack_read = 0
+        self.attack_unread_at: datetime | None = None
         self.attack_read_by: Counter[str] = Counter()
         self.findings: list[dict[str, Any]] = []
         self.severity_totals: Counter[str] = Counter()
@@ -497,6 +498,7 @@ class WebReviewer:
         three kinds in three different requests within the window."""
         if self.attack_read >= MAX_ATTACK_READ or self.attack_read_by[address] >= MAX_ATTACK_READ_EACH:
             self.stats["requests_not_read_for_attacks"] += 1
+            self.attack_unread_at = when if self.attack_unread_at is None else max(when, self.attack_unread_at)
             return
         shown = self.inspected.get(target)
         if shown is None:
@@ -517,8 +519,11 @@ class WebReviewer:
         if sent:
             when = max(when, sent[-1][1])       # a server writes lines a little out of order
         digest = hashlib.blake2b(target.encode("utf-8", errors="replace"), digest_size=8).digest()
-        if not any(digest == other for other, _, _ in sent):
-            sent.append((digest, when, shown.kinds))
+        for entry in sent:
+            if entry[0] == digest:      # the same request again counts once, at its latest time
+                sent.remove(entry)
+                break
+        sent.append((digest, when, shown.kinds))
         cutoff = when - timedelta(seconds=self.scan.window_seconds)
         while sent and sent[0][1] < cutoff:
             sent.popleft()
@@ -679,7 +684,9 @@ class WebReviewer:
                 "failure_streak": self.scan.failure_streak, "failure_pages": self.scan.failure_pages,
                 "upstream_failures": self.stats["upstream_failures"],
                 "attack_requests": self.stats["attack_requests"],
-                "requests_not_read_for_attacks": self.stats["requests_not_read_for_attacks"]},
+                "requests_not_read_for_attacks": self.stats["requests_not_read_for_attacks"],
+                "last_not_read_for_attacks":
+                    None if self.attack_unread_at is None else self.attack_unread_at.isoformat()},
             # Every finding made, including those past the limit that `findings` does not hold.
             "severity_counts": {severity: self.severity_totals[severity] for severity in SEVERITIES},
             "findings": self.findings, "truncated": self.truncated,

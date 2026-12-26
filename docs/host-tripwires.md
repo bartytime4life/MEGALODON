@@ -363,7 +363,9 @@ be slow on text made to be slow. All of that is synthetic; how often the rule is
 
 One review puts at most 8 MiB of text to the patterns, and 1 MiB for one address, so a flood of long requests cannot
 hold it up. Ordinary requests cost none of it. What was left out is counted in
-`path_scan.requests_not_read_for_attacks`: when that is not 0, attacks may have been missed. Behind a proxy whose own
+`path_scan.requests_not_read_for_attacks`: when that is not 0, attacks may have been missed. The response engine reads
+the whole log each pass, so after such a flood it can miss attacks until the log is rotated; a pass that leaves requests
+newer than its last finding out says so in its `gaps`. Behind a proxy whose own
 address is logged, every visitor shares that one address's share.
 
 ### Probing pages that exist
