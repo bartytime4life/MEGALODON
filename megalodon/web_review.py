@@ -14,11 +14,21 @@ a list of paths: a content scanner (ffuf, gobuster, dirsearch) or a vulnerabilit
 for what the site serves. That is ``WEB_PATH_SCAN`` (MEDIUM), at 40 different pages within ten minutes. It counts
 pages, not requests: the same missing page asked for again is one page.
 
+An address refused (401 or 403) at 25 different pages within ten minutes is trying doors that are shut:
+``WEB_REFUSAL_RUN`` (MEDIUM). Both are about somebody who is looking, so a visitor of a site with dead links is left
+out: the pages must be three times those the address was served, and a page that visitors of three other networks were
+turned away at within a day counts against nobody. At four times the count (160 and 100 pages) neither is asked. An
+address on one of the owner's own lists (a search engine's, a scanner's) is LOW, for these two and for ``WEB_ID_WALK``.
+
+An address refused (401, 403, 422 or 429) at 25 sign-ins within ten minutes, and let in at under a third as many, is
+guessing passwords: ``WEB_LOGIN_GUESSING`` (MEDIUM), and HIGH when a sign-in after that is answered 2xx or 3xx.
+
 Two more kinds of probing land on pages that exist, so no "not found" shows them. One address asking one page for
 40 different query parameter names within ten minutes is guessing parameters from a list (ffuf's parameter mode):
 ``WEB_PARAM_SCAN`` (MEDIUM). One address asking for 40 different object numbers under one path (``/api/orders/1001``,
 ``/1002``, ...) within ten minutes, packed within four times their count, is walking objects in order to find ones
-it should not see: ``WEB_ID_WALK`` (MEDIUM). Only names and numbers are kept, never a parameter's value.
+it should not see: ``WEB_ID_WALK`` (MEDIUM). So is the same in one query parameter (``?id=1001``) that is not a place
+in a list, a size or a time. Only names and numbers are kept, never a parameter's value.
 
 Two more patterns come from tools that attack web applications rather than look for them (ARTEX's RawHTTP and
 RaceHTTP, December 2026). One address sending the same state-changing request (POST, PUT, PATCH or DELETE to one
@@ -45,8 +55,8 @@ kinds in three different requests within ten minutes are HIGH. Only the kinds, t
 kept, never what was sent. A link in a mail or a picture on a page can make an ordinary visitor's browser send one,
 and no answer in a log shows whether it worked.
 
-What was sent in a form, a header or a cookie is not in an access log, and password guessing in a form is not seen:
-this is not a web application firewall.
+What was sent in a form, a header or a cookie is not in an access log, and guessing at a sign-in that answers a wrong
+password with 200 or a redirect is not seen: this is not a web application firewall.
 
 Reads nginx's and Apache's default access log formats (``combined`` and ``common``): the client address first, the
 time in brackets, the quoted request, then the status the server answered. Lines in other formats are counted as
@@ -59,12 +69,16 @@ kept and the counts by severity still include every finding, so scans cannot cro
 """
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import Counter, OrderedDict, deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 import hashlib
 import ipaddress
+import json
 import os
+from pathlib import Path
 import posixpath
 import re
 import stat
@@ -85,7 +99,23 @@ AI_RULE = "AI_SURFACE_PROBE"
 RACE_RULE = "WEB_RACE_BURST"
 FAIL_RULE = "WEB_UPSTREAM_FAILING"
 ATTACK_RULE = "WEB_ATTACK_SENT"
-PROBE_RULES = (SCAN_RULE, PARAM_RULE, ID_RULE, AI_RULE, RACE_RULE, FAIL_RULE, ATTACK_RULE)
+REFUSAL_RULE = "WEB_REFUSAL_RUN"
+LOGIN_RULE = "WEB_LOGIN_GUESSING"
+PROBE_RULES = (SCAN_RULE, PARAM_RULE, ID_RULE, AI_RULE, RACE_RULE, FAIL_RULE, ATTACK_RULE, REFUSAL_RULE, LOGIN_RULE)
+# Who is looking for something, and who is a visitor of a site with dead links: somebody served widely is a visitor.
+# Pages an address is turned away at count only once they are this many times the pages it was served.
+TIMES_SERVED = 3
+# At this many times a threshold it is reported however much it was served, and whatever is ordinary for the site.
+ANYWAY = 4
+# A page that visitors of this many other networks are turned away at is how the site treats everybody. A network
+# counts for that only if it was served at least so many pages itself, and no fewer than it was turned away at: every
+# server on the internet is asked for the same missing pages by hundreds of scanners, which are served next to none.
+ORDINARY_NETWORKS = 3
+ORDINARY_SERVED = 3
+ORDINARY_FOR = timedelta(days=1)
+MAX_NETWORK_PAGES = 64              # pages kept for a network; one turned away at more never counts
+MAX_PAGE_NETWORKS = 16              # networks kept for a page, the latest
+MAX_NETWORKS = 8192
 RACE_ATTACK = ["T1190"]             # Exploit Public-Facing Application: a race in its own logic
 SENT_ATTACK = ["T1190"]             # Exploit Public-Facing Application: a known trick in a request
 MANY_KINDS = 3                      # kinds of trick, in as many different requests, that are nobody's mistaken click
@@ -137,6 +167,9 @@ MAX_INPUT_BYTES = 64 * 1024 * 1024
 MAX_LINE_BYTES = 8 * 1024
 MAX_FINDINGS = 500
 MAX_TRACKED_KEYS = 50_000
+MAX_KNOWN_FILES = 32                # lists of known addresses, how large each may be, and networks in all of them
+MAX_KNOWN_BYTES = 4 * 1024 * 1024
+MAX_KNOWN_RANGES = 100_000
 MAX_SCAN_ADDRESSES = 4096           # addresses whose missing pages are followed at once
 SCAN_SAMPLES = 5                    # of the pages asked for, the last few are shown
 SCAN_SAMPLE_CHARS = 96
@@ -146,6 +179,31 @@ MAX_PARAMS_PER_REQUEST = 64         # of one request's query, the first names ar
 # that they span at most this many times their count. A crawler following links reads numbers far apart.
 ID_DENSITY = 4
 MAX_ID_DIGITS = 18
+# Numbers in a query that name no object: where in a list, how many, how large, when, or which search. A number of ten
+# or thirteen digits that starts with 1 is taken for a time.
+NOT_AN_OBJECT = frozenset("""
+    _ amount at build cb columns count cursor d date day days from h height hour index lat length level limit lng lon m
+    max max_price maxprice min min_price minprice minute month n num number offset p pag page page_no page_num
+    page_number page_size pageindex pageno pagenum pagenumber pages pagesize paged per_page perpage pg position price q
+    qty quality quantity query r rand random rating rev revision row rows s scale score search seq since size skip sort
+    start step t take time timestamp to total ts until v ver version w week width x y year z zoom
+""".split())
+_A_NUMBER = re.compile(r"=\d+(?:[&#]|$)", re.ASCII)
+_A_TIME = re.compile(r"1\d{9}(?:\d{3})?", re.ASCII)
+# Files a browser fetches for a page by itself: being served them says nothing about who asks.
+_A_PART = re.compile(r"\.(?:css|js|mjs|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot)$")
+# What scanners ask every server for. It never becomes ordinary, however many networks ask.
+_A_KNOWN_PROBE = re.compile(
+    r"/\.(?!well-known(?:/|$))|/(?:wp-|wordpress|xmlrpc|phpmyadmin|pma(?:/|$)|adminer|phpinfo|cgi-bin|actuator|telescope"
+    r"|vendor/|server-status|manager/html|solr|hnap1|boaform|owa(?:/|$)|autodiscover|remote/)"
+    r"|(?:\.(?:sql|bak|old|orig|save|swp|env|ini|conf|log|pem|key)|~)$")
+# An address for signing in. Not one for a token or a session: an app whose sign-in ran out asks there by itself.
+_SIGN_IN = re.compile(
+    r"/(?:[a-z]{2,12}[-_]?)?(?:log[-_]?[io]n|sign[-_]?in|authenticate)(?:[-_]?(?:check|post|submit|action|process|form|user))?"
+    r"(?:\.[a-z]{2,5}\d?)?(?:/|$)|/callback/credentials$|/auth/local$")
+SIGN_IN_REFUSED = frozenset({401, 403, 422, 429})
+LOGIN_ATTACK = ["T1110"]            # Brute Force
+REFUSAL_ATTACK = ["T1595.003"]      # a list of paths, tried on what the site keeps shut
 COOLDOWN_SECONDS = 3600
 # The web servers whose access log is known: each by the name its processes run under, with the log it keeps by
 # default. In the order `respond init` prefers them: nginx first, since where both run it is usually in front.
@@ -178,11 +236,14 @@ class ScanSettings:
     race_requests: int = 10
     failure_streak: int = 15
     failure_pages: int = 2
+    refused_pages: int = 25
+    refused_sign_ins: int = 25
 
     def __post_init__(self) -> None:
         for name, low, high in (("window_seconds", 10, 86400), ("distinct_paths", 5, 1000),
                                 ("distinct_params", 5, 1000), ("distinct_ids", 5, 1000), ("race_requests", 3, 1000),
-                                ("failure_streak", 5, 1000), ("failure_pages", 1, 50)):
+                                ("failure_streak", 5, 1000), ("failure_pages", 1, 50),
+                                ("refused_pages", 5, 1000), ("refused_sign_ins", 5, 1000)):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
                 raise ValidationError(f"web scan {name} must be an integer from {low} to {high}")
@@ -266,6 +327,123 @@ def _object_number(path: str) -> tuple[str, int] | None:
     return "/".join(parts), number
 
 
+def _query_number(target: str, page: str) -> tuple[str, int] | None:
+    """The page with the one parameter that could number an object as `name={n}`, and that number; None for no such
+    parameter, or for more than one. Where in a list, a size or a time (NOT_AN_OBJECT) is no object."""
+    if _A_NUMBER.search(target) is None:
+        return None
+    try:
+        query = urlsplit(target).query
+    except ValueError:
+        return None
+    found = None
+    for raw, value in parse_qsl(query)[:MAX_PARAMS_PER_REQUEST]:
+        name = raw.strip().casefold()
+        if not (value.isascii() and value.isdigit()) or len(value) > MAX_ID_DIGITS or name in NOT_AN_OBJECT \
+                or _A_TIME.fullmatch(value):
+            continue
+        if found is not None:
+            return None
+        found = f"{page}?{name[:PARAM_SAMPLE_CHARS]}={{n}}", int(value)
+    return found
+
+
+@lru_cache(maxsize=65536)
+def _address(logged: str) -> tuple[str, bool] | None:
+    """An address as it is named in findings, and whether it is loopback; None for no address.
+
+    A server listening on IPv6 for IPv4 too (nginx's ipv6only=off) logs an IPv4 client as ::ffff:a.b.c.d. It is that
+    IPv4 address: named so, and its loopback is loopback whatever Python reads it with."""
+    try:
+        parsed = ipaddress.ip_address(logged)
+    except ValueError:
+        return None
+    parsed = getattr(parsed, "ipv4_mapped", None) or parsed
+    return str(parsed), parsed.is_loopback
+
+
+@lru_cache(maxsize=65536)
+def _network(address: str) -> bytes:
+    """The network an address is in, as one visitor's: the first bytes of a /24, or for IPv6 of a /64."""
+    packed = ipaddress.ip_address(address).packed
+    return packed[:3] if len(packed) == 4 else packed[:8]
+
+
+class KnownAddresses:
+    """The owner's lists of addresses that ask for many pages and are welcome: search engines, a scanner they ordered.
+
+    Each list is a file the owner downloaded: JSON as Google and Bing publish theirs (`prefixes`, each with an
+    `ipv4Prefix` or `ipv6Prefix`), or text with one address or network a line and `#` for a comment. Only the address
+    a request came from is looked up. The name a client gives itself proves nothing."""
+
+    def __init__(self, paths: Iterable[str | Path] = ()) -> None:
+        ranges: dict[int, list[tuple[int, int, str]]] = {4: [], 6: []}
+        for path in self._files(paths):
+            for network in self._networks(path):
+                ranges[network.version].append((int(network.network_address), int(network.broadcast_address), path.name))
+                if len(ranges[4]) + len(ranges[6]) > MAX_KNOWN_RANGES:
+                    raise ValidationError(f"the lists of known addresses hold more than {MAX_KNOWN_RANGES} networks")
+        self.ranges = {}
+        for version, kept in ranges.items():
+            kept.sort()
+            # The furthest end of the ranges up to each one, so that a range inside a wider one hides nothing.
+            ends: list[tuple[int, str]] = []
+            for _, end, name in kept:
+                ends.append(max(ends[-1], (end, name), key=lambda e: e[0]) if ends else (end, name))
+            self.ranges[version] = ([start for start, _, _ in kept], ends)
+
+    @staticmethod
+    def _files(paths: Iterable[str | Path]) -> list[Path]:
+        files: list[Path] = []
+        for given in paths:
+            path = Path(given).expanduser()
+            files += sorted(p for p in path.iterdir() if p.is_file() and not p.name.startswith(".")) \
+                if path.is_dir() else [path]
+        if len(files) > MAX_KNOWN_FILES:
+            raise ValidationError(f"more than {MAX_KNOWN_FILES} lists of known addresses")
+        return files
+
+    @staticmethod
+    def _networks(path: Path) -> list[Any]:
+        if not path.is_file():
+            raise ValidationError(f"the list of known addresses {path} is not a file")
+        with path.open("rb") as handle:
+            data = handle.read(MAX_KNOWN_BYTES + 1)
+        if len(data) > MAX_KNOWN_BYTES:
+            raise ValidationError(f"the list of known addresses {path} is over {MAX_KNOWN_BYTES} bytes")
+        return KnownAddresses.parse(data, path)
+
+    @staticmethod
+    def parse(data: bytes, path: Any) -> list[Any]:
+        """The networks one list holds; `path` names it when it cannot be read."""
+        try:
+            text = data.decode("utf-8-sig")
+            if text.lstrip().startswith("{"):
+                entries = [entry.get("ipv4Prefix") or entry.get("ipv6Prefix") for entry in json.loads(text)["prefixes"]]
+            else:
+                entries = [line.split("#", 1)[0].strip() for line in text.splitlines()]
+                entries = [entry for entry in entries if entry]
+            if not all(isinstance(entry, str) for entry in entries):
+                raise ValueError
+            networks = [ipaddress.ip_network(entry) for entry in entries]
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            raise ValidationError(f"the list of known addresses {path} is neither JSON with prefixes nor one address "
+                                  f"or network a line") from None
+        if not networks:
+            raise ValidationError(f"the list of known addresses {path} is empty")
+        # No search engine or scanner has so much: such a line is a mistake that would make everybody known.
+        if any(network.prefixlen < (8 if network.version == 4 else 16) for network in networks):
+            raise ValidationError(f"the list of known addresses {path} holds a network too wide to be one company's")
+        return networks
+
+    def name(self, address: str) -> str | None:
+        """The name of the list an address is on, or None."""
+        parsed = ipaddress.ip_address(address)
+        starts, ends = self.ranges[parsed.version]
+        at = bisect_right(starts, int(parsed)) - 1
+        return ends[at][1] if at >= 0 and ends[at][0] >= int(parsed) else None
+
+
 class _Distinct:
     """For each key, the different values seen within a window, oldest first, at most `limit` of them; and the
     last few as they were logged, to show. At most MAX_SCAN_ADDRESSES keys at once, the least recently seen
@@ -297,10 +475,17 @@ class _Distinct:
         return values, samples, when
 
 
+    def count(self, key: Any, when: datetime, window: int) -> int:
+        """How many different values `key` has within the window before `when`."""
+        state = self.keys.get(key)
+        cutoff = when - timedelta(seconds=window)
+        return 0 if state is None else sum(at >= cutoff for at in state[0].values())
+
+
 class WebReviewer:
     def __init__(self, lure_pages: Iterable[str] = (), *, on_finding=None,
                  plain_lure_pages: Iterable[str] = (), scan: bool | ScanSettings = True,
-                 reference: datetime | None = None) -> None:
+                 reference: datetime | None = None, known: KnownAddresses | None = None) -> None:
         def cleaned(pages):
             return {str(page).casefold().rstrip("/") for page in pages if page}
         # Each watched page with its rule: an agent lure's page first, should one path ever be given as both.
@@ -315,9 +500,17 @@ class WebReviewer:
         self.latest = (reference or datetime.now(timezone.utc)) + timedelta(days=1)
         self.stats: Counter[str] = Counter()
         self.emitted: OrderedDict[tuple[str, str], datetime] = OrderedDict()
-        # For each address, the missing pages it asked for within the window, oldest first, each by a digest and the
-        # time it was last asked for; and the last few as they were logged, to show.
-        self.misses: OrderedDict[str, tuple[OrderedDict[bytes, datetime], deque[str]]] = OrderedDict()
+        self.known = known or KnownAddresses()
+        # For each address, the pages it asked for that are missing, those it was refused, and those it was served.
+        self.misses = _Distinct()
+        self.refusals = _Distinct()
+        self.served = _Distinct()
+        # For each page somebody was turned away at, the networks that were and when; and for each network, since
+        # when it is counted, the pages it was served and those it was turned away at.
+        self.turned: OrderedDict[bytes, OrderedDict[bytes, datetime]] = OrderedDict()
+        self.networks: OrderedDict[bytes, tuple[datetime, set[Any], set[Any]]] = OrderedDict()
+        # For each address, when its sign-ins were refused, and when they were let through.
+        self.sign_ins: OrderedDict[str, tuple[deque[datetime], deque[datetime]]] = OrderedDict()
         # Parameter names asked of one page by one address, and object numbers walked under one path by one address.
         self.params = _Distinct()
         self.ids = _Distinct()
@@ -355,14 +548,11 @@ class WebReviewer:
             if when is None or when > self.latest:
                 self.stats["invalid_timestamps"] += 1
                 continue
-            try:
-                parsed = ipaddress.ip_address(match["ip"])
-            except ValueError:
+            named = _address(match["ip"])
+            if named is None:
                 self.stats["unrecognized_lines"] += 1
                 continue
-            # A server listening on IPv6 for IPv4 too (nginx's ipv6only=off) logs an IPv4 client as ::ffff:a.b.c.d.
-            # It is that IPv4 address: named so, and its loopback is loopback whatever Python reads it with.
-            address = str(getattr(parsed, "ipv4_mapped", None) or parsed)
+            address = named[0]
             self.first = min(self.first, when) if self.first else when
             self.last = max(self.last, when) if self.last else when
             self._request(when, address, match["method"], match["target"],
@@ -379,6 +569,19 @@ class WebReviewer:
             self.emitted.popitem(last=False)
         return False
 
+    def _reported(self, key: tuple[str, str], when: datetime) -> bool:
+        """Whether `key` was reported within the hour before `when`."""
+        previous = self.emitted.get(key)
+        return previous is not None and timedelta(0) <= when - previous < timedelta(seconds=COOLDOWN_SECONDS)
+
+    def _known(self, address: str) -> tuple[str, str, dict[str, str]]:
+        """The severity of a finding about how much an address asks for, words for its message, and its evidence:
+        LOW for an address on one of the owner's lists."""
+        name = self.known.name(address)
+        if name is None:
+            return SCAN_SEVERITY, "", {}
+        return "LOW", f" It is on your list of known addresses {name}.", {"known_as": name}
+
     def _request(self, when: datetime, address: str, method: str, target: str, status: int | None = None) -> None:
         self.stats["requests"] += 1
         path = _page(target)
@@ -386,8 +589,11 @@ class WebReviewer:
         if page is None:
             if self.scan is not None:
                 if status in NOT_FOUND:
-                    self._missed(when, address, path, target)
-                if not ipaddress.ip_address(address).is_loopback:
+                    self.stats["not_found"] += 1
+                if not (_address(address) or ("", False))[1]:
+                    # This machine's own requests, or every visitor of a proxy on it, are no one address to name.
+                    if status is not None:
+                        self._judged(when, address, method, path, target, status)
                     self._probed(when, address, path, target)
                     self._tricked(when, address, method, target, status)
                     if method in MUTATING:
@@ -409,42 +615,161 @@ class WebReviewer:
             "attack": ATTACK, "identity": f"{address}:{page}",
         })
 
-    def _missed(self, when: datetime, address: str, path: str, target: str) -> None:
-        """One request answered "not found": WEB_PATH_SCAN once the address has asked for enough different pages."""
-        self.stats["not_found"] += 1
-        if ipaddress.ip_address(address).is_loopback:
-            return      # this machine's own requests, or every visitor of a proxy on it: no one address to name
-        settings = self.scan
-        state = self.misses.get(address)
-        if state is None:
-            state = self.misses[address] = (OrderedDict(), deque(maxlen=SCAN_SAMPLES))
-        self.misses.move_to_end(address)
-        while len(self.misses) > MAX_SCAN_ADDRESSES:
-            self.misses.popitem(last=False)
-        pages, shown = state
-        if pages:
-            when = max(when, next(reversed(pages.values())))    # a server writes lines a little out of order
+    def _judged(self, when: datetime, address: str, method: str, path: str, target: str, status: int) -> None:
+        """How the site answered one request: served, turned away, or a sign-in refused or let through."""
         page = path.rstrip("/") or "/"
-        digest = hashlib.blake2b(page.encode("utf-8", errors="replace"), digest_size=8).digest()
-        if digest not in pages:
-            shown.append(_raw_path(target)[:SCAN_SAMPLE_CHARS])
-        pages[digest] = when
-        pages.move_to_end(digest)
-        cutoff = when - timedelta(seconds=settings.window_seconds)
-        while pages and next(iter(pages.values())) < cutoff:
-            pages.popitem(last=False)
-        while len(pages) > settings.distinct_paths:
-            pages.popitem(last=False)
-        if len(pages) < settings.distinct_paths or self._held((address, SCAN_RULE), when):
+        served = 200 <= status < 300 or status == 304
+        if method == "POST" and _SIGN_IN.search(page):
+            if served or 300 <= status < 400 or status in SIGN_IN_REFUSED:
+                self._signed_in(when, address, status)
             return
-        span = int((when - next(iter(pages.values()))).total_seconds())
+        if served:
+            if not _A_PART.search(page):
+                mark = hash(page)
+                self.served.add(address, mark, "", when, self.scan.window_seconds,
+                                ANYWAY * max(self.scan.distinct_paths, self.scan.refused_pages) // TIMES_SERVED + 1)
+                self._stands(when, address, mark, 1)
+        elif status in NOT_FOUND:
+            self._missed(when, address, page, target)
+        elif status in (401, 403):
+            self._refused(when, address, page, target)
+
+    def _stands(self, when: datetime, address: str, mark: Any, which: int) -> None:
+        """Keeps a page a network was served (1) or turned away at (2)."""
+        network = _network(address)
+        state = self.networks.get(network)
+        if state is None or when - state[0] > ORDINARY_FOR:
+            state = self.networks[network] = (when, set(), set())
+        self.networks.move_to_end(network)
+        while len(self.networks) > MAX_NETWORKS:
+            self.networks.popitem(last=False)
+        if len(state[which]) <= MAX_NETWORK_PAGES:
+            state[which].add(mark)
+
+    def _ordinary(self, digest: bytes, own: bytes, when: datetime) -> bool:
+        """Whether the site turns everybody away at a page: visitors of enough other networks were, too."""
+        count = 0
+        for network, at in self.turned.get(digest, {}).items():
+            state = self.networks.get(network)
+            if network == own or state is None or abs(when - at) > ORDINARY_FOR:
+                continue
+            count += (len(state[1]) >= ORDINARY_SERVED and len(state[1]) >= len(state[2])
+                      and len(state[2]) <= MAX_NETWORK_PAGES)
+        return count >= ORDINARY_NETWORKS
+
+    def _turned_away(self, table: _Distinct, when: datetime, address: str, page: str, shown: str, least: int,
+                     rule: str) -> tuple[int, int, deque[str], int, datetime] | None:
+        """Keeps one page an address was turned away at. Once it is looking for something: how many such pages, within
+        how many seconds, the last few, how many it was served, and when."""
+        digest = hashlib.blake2b(page.encode("utf-8", errors="replace"), digest_size=8).digest()
+        own = _network(address)
+        self._stands(when, address, digest, 2)
+        if not _A_KNOWN_PROBE.search(page) and _ai_path(page) is None:
+            networks = self.turned.setdefault(digest, OrderedDict())
+            self.turned.move_to_end(digest)
+            networks[own] = when
+            networks.move_to_end(own)
+            if len(networks) > MAX_PAGE_NETWORKS:
+                networks.popitem(last=False)
+            while len(self.turned) > MAX_TRACKED_KEYS:
+                self.turned.popitem(last=False)
+        window = self.scan.window_seconds
+        pages, samples, when = table.add(address, digest, shown[:SCAN_SAMPLE_CHARS], when, window, ANYWAY * least)
+        if len(pages) < least or self._reported((address, rule), when):
+            return None
+        served = self.served.count(address, when, window)
+        count = len(pages)
+        if count < ANYWAY * least:
+            if count < TIMES_SERVED * served:
+                return None
+            count = sum(not self._ordinary(kept, own, when) for kept in pages)
+            if count < max(least, TIMES_SERVED * served):
+                return None
+        self._held((address, rule), when)
+        return count, int((when - next(iter(pages.values()))).total_seconds()), samples, served, when
+
+    def _missed(self, when: datetime, address: str, page: str, target: str) -> None:
+        """One request answered "not found": WEB_PATH_SCAN once the address has asked for enough different pages."""
+        settings = self.scan
+        found = self._turned_away(self.misses, when, address, page, _raw_path(target), settings.distinct_paths,
+                                  SCAN_RULE)
+        if found is None:
+            return
+        count, span, samples, served, when = found
+        severity, known, evidence = self._known(address)
         self._found({
-            "rule_id": SCAN_RULE, "severity": SCAN_SEVERITY, "observed_at": when.isoformat(), "subject": address,
-            "message": f"{address} asked this site for {len(pages)} different pages that are not there within "
-                       f"{span} s.",
-            "evidence": {"source": address, "distinct_paths": len(pages), "threshold": settings.distinct_paths,
-                         "window_seconds": settings.window_seconds, "span_seconds": span, "sample": list(shown)},
+            "rule_id": SCAN_RULE, "severity": severity, "observed_at": when.isoformat(), "subject": address,
+            "message": f"{address} asked this site for {count} different pages that are not there within "
+                       f"{span} s.{known}",
+            "evidence": {"source": address, "distinct_paths": count, "threshold": settings.distinct_paths,
+                         "window_seconds": settings.window_seconds, "span_seconds": span, "served_pages": served,
+                         "sample": list(samples), **evidence},
             "attack": SCAN_ATTACK, "identity": f"{address}:paths",
+        })
+
+    def _refused(self, when: datetime, address: str, page: str, target: str) -> None:
+        """One request answered 401 or 403: WEB_REFUSAL_RUN once the address was refused at enough different pages.
+        Object numbers under one path are one page here: walking them is WEB_ID_WALK."""
+        settings = self.scan
+        self.stats["refused"] += 1
+        numbered = _object_number(page)
+        found = self._turned_away(self.refusals, when, address, numbered[0] if numbered else page, _shown_page(target),
+                                  settings.refused_pages, REFUSAL_RULE)
+        if found is None:
+            return
+        count, span, samples, served, when = found
+        severity, known, evidence = self._known(address)
+        self._found({
+            "rule_id": REFUSAL_RULE, "severity": severity, "observed_at": when.isoformat(), "subject": address,
+            "message": f"{address} was refused at {count} different pages of this site within {span} s, and served "
+                       f"{served}: trying doors that are shut. Many people can share one address.{known}",
+            "evidence": {"source": address, "refused_pages": count, "threshold": settings.refused_pages,
+                         "window_seconds": settings.window_seconds, "span_seconds": span, "served_pages": served,
+                         "sample": list(samples), **evidence},
+            "attack": REFUSAL_ATTACK, "identity": f"{address}:refused",
+        })
+
+    def _signed_in(self, when: datetime, address: str, status: int) -> None:
+        """One sign-in sent: WEB_LOGIN_GUESSING once enough were refused, and few let through. MEDIUM; HIGH when one is
+        let through after that."""
+        settings = self.scan
+        refused = status in SIGN_IN_REFUSED
+        self.stats["refused_sign_ins"] += refused
+        state = self.sign_ins.get(address)
+        if state is None:
+            if not refused and len(self.sign_ins) >= MAX_SCAN_ADDRESSES:
+                return
+            most = ANYWAY * settings.refused_sign_ins
+            state = self.sign_ins[address] = (deque(maxlen=most), deque(maxlen=most))
+        self.sign_ins.move_to_end(address)
+        while len(self.sign_ins) > MAX_SCAN_ADDRESSES:
+            self.sign_ins.popitem(last=False)
+        latest = max((kept[-1] for kept in state if kept), default=when)
+        when = max(when, latest)        # a server writes lines a little out of order
+        state[0 if refused else 1].append(when)
+        cutoff = when - timedelta(seconds=settings.window_seconds)
+        for kept in state:
+            while kept and kept[0] < cutoff:
+                kept.popleft()
+        turned, let = len(state[0]), len(state[1])
+        # In an office where many sign in at once, most get in. Somebody who guesses hardly ever does.
+        if turned < settings.refused_sign_ins or \
+                (turned < TIMES_SERVED * let and turned < ANYWAY * settings.refused_sign_ins):
+            return
+        if self._held((address, LOGIN_RULE if refused else f"{LOGIN_RULE}:in"), when):
+            return
+        span = int((when - state[0][0]).total_seconds())
+        self._found({
+            "rule_id": LOGIN_RULE, "severity": SCAN_SEVERITY if refused else "HIGH", "observed_at": when.isoformat(),
+            "subject": address,
+            "message": f"{address} was refused {turned} sign-ins within {span} s"
+                       + (": guessing passwords, or trying stolen ones." if refused else
+                          f", and then one was answered {status}: a sign-in may have worked.")
+                       + " Many people can share one address.",
+            "evidence": {"source": address, "refused_sign_ins": turned, "threshold": settings.refused_sign_ins,
+                         "answered_sign_ins": let, "window_seconds": settings.window_seconds, "span_seconds": span,
+                         "status": status},
+            "attack": LOGIN_ATTACK, "identity": f"{address}:sign-ins{'' if refused else ':in'}",
         })
 
     def _probed(self, when: datetime, address: str, path: str, target: str) -> None:
@@ -470,7 +795,7 @@ class WebReviewer:
                                  "span_seconds": span, "sample": list(shown)},
                     "attack": PARAM_ATTACK, "identity": f"{address}:params",
                 })
-        numbered = _object_number(page)
+        numbered = _object_number(page) or _query_number(target, page)
         if numbered is None:
             return
         template, number = numbered
@@ -483,13 +808,14 @@ class WebReviewer:
         if high - low >= ID_DENSITY * len(numbers) or self._held((address, ID_RULE), at):
             return
         span = int((at - next(iter(numbers.values()))).total_seconds())
+        severity, known, evidence = self._known(address)
         self._found({
-            "rule_id": ID_RULE, "severity": SCAN_SEVERITY, "observed_at": at.isoformat(), "subject": address,
+            "rule_id": ID_RULE, "severity": severity, "observed_at": at.isoformat(), "subject": address,
             "message": f"{address} asked this site for {len(numbers)} object numbers from {low} to {high} under one "
-                       f"path within {span} s.",
+                       f"path within {span} s.{known}",
             "evidence": {"source": address, "template": template[:SCAN_SAMPLE_CHARS], "distinct_ids": len(numbers),
                          "id_range": [low, high], "threshold": settings.distinct_ids,
-                         "window_seconds": settings.window_seconds, "span_seconds": span},
+                         "window_seconds": settings.window_seconds, "span_seconds": span, **evidence},
             "attack": ID_ATTACK, "identity": f"{address}:ids",
         })
 
@@ -683,6 +1009,8 @@ class WebReviewer:
                 "state_changing_requests": self.stats["state_changing_requests"],
                 "failure_streak": self.scan.failure_streak, "failure_pages": self.scan.failure_pages,
                 "upstream_failures": self.stats["upstream_failures"],
+                "refused_pages": self.scan.refused_pages, "refused_requests": self.stats["refused"],
+                "refused_sign_ins": self.scan.refused_sign_ins, "sign_ins_refused": self.stats["refused_sign_ins"],
                 "attack_requests": self.stats["attack_requests"],
                 "requests_not_read_for_attacks": self.stats["requests_not_read_for_attacks"],
                 "last_not_read_for_attacks":
@@ -693,13 +1021,21 @@ class WebReviewer:
             "limitations": [
                 "Reported: requests for a lure's page; one address asking for many pages that are not there; for "
                 "many query parameter names on one page; for many object numbers in order under one path; the "
-                "same state-changing request many times in one second; or a long run of failed-backend answers. "
+                "same state-changing request many times in one second; a long run of failed-backend answers; for being "
+                "refused at many pages; or for many refused sign-ins. "
                 "Known tricks in a request's path or query are reported by kind. What was sent in a form, a header "
-                "or a cookie is not in the log; password guessing in a form, and object numbers taken from elsewhere "
-                "rather than walked in order, are not seen. This is not a web application firewall.",
+                "or a cookie is not in the log, and object numbers taken from elsewhere rather than walked in order are "
+                "not seen. This is not a web application firewall.",
                 "A trick in a request says what was tried, not that it worked, whatever the answer was. A link in a "
                 "mail or a picture on a page can make an ordinary visitor's browser send one. A new or disguised "
                 "trick may match no pattern, and one inside a sentence in a search is left out on purpose.",
+                "Guessing passwords is seen only where the site answers a wrong one with 401, 403, 422 or 429 and the "
+                "address names a sign-in. Many sites answer 200 or a redirect instead. A sign-in answered 2xx or 3xx "
+                "after many refused ones may have worked, or may be a colleague's behind the same address.",
+                "Being turned away counts only for an address that was served few pages, and not at a page where "
+                "visitors of several other networks were turned away too. So a scanner that also reads many of the "
+                "site's pages is reported later, at four times the count. Many people behind one address who each "
+                "follow a different dead link and read nothing else look like one scanner.",
                 "A crawler reading a site's numbered pages in order (a catalogue, a forum) can look like an "
                 "object walk; one sending many filters to a search page can look like a parameter scan.",
                 "Access logs time requests to the second: a race spread over two logged seconds, or sent from "
@@ -826,8 +1162,9 @@ def read_lines(path: str) -> Iterable[bytes]:
 
 def review(lines: Iterable[bytes], *, source: str, lure_pages: Iterable[str] = (),
            on_finding=None, plain_lure_pages: Iterable[str] = (),
-           scan: bool | ScanSettings = True, reference: datetime | None = None) -> tuple[dict[str, Any], WebReviewer]:
+           scan: bool | ScanSettings = True, reference: datetime | None = None,
+           known: KnownAddresses | None = None) -> tuple[dict[str, Any], WebReviewer]:
     reviewer = WebReviewer(lure_pages, on_finding=on_finding, plain_lure_pages=plain_lure_pages, scan=scan,
-                           reference=reference)
+                           reference=reference, known=known)
     reviewer.feed(lines)
     return reviewer.report(source), reviewer

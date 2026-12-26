@@ -158,7 +158,8 @@ its findings were read from the segment it was made from.
      nginx's or Apache's, or else to the first of those the system keeps; see
      [which log is watched](host-tripwires.md#which-log-is-watched)), read for requests for the page an [agent lure](host-tripwires.md#agent-lures-catching-an-ai-agent-at-work)
      names (that needs `canary_manifest` with a lure) and, with `web_scan = true`, for
-     [path scans](host-tripwires.md#web-log-review-web-review). A policy without `web_scan` reads it for a lure's
+     [path scans, attacks and guessed passwords](host-tripwires.md#web-log-review-web-review). `web_known` names your lists of
+     [addresses that are welcome](host-tripwires.md#who-is-looking-and-who-is-only-a-visitor). A policy without `web_scan` reads it for a lure's
      page alone. Read like the auth log: whole, each pass, deciding only what is new, and holding back the same
      address asking again within an hour.
 
@@ -414,6 +415,7 @@ Guards apply whatever the playbooks say:
 | privilege-granted | HIGH `PRIVILEGE_GRANT`: an account added to `sudo`, `wheel`, `admin`, `root`, `adm`, `docker`, `lxd`, `libvirt`, `disk` or `shadow` | Notify only: it may be you or an installer |
 | attacker-at-the-door | HIGH `BRUTE_FORCE`, `DECOY_TOUCH`, `SYN_FLOOD`, `AUTH_FAILURE_BURST`, `PASSWORD_SPRAY` | Block the source for 30 minutes, notify. `PORT_SCAN`, `SLOW_SCAN` and `HOST_SWEEP` are listed too, but are always MEDIUM, so they are alerted, not acted on. So is `WEB_PATH_SCAN`: recorded in its incident and counted toward campaigns, not acted on |
 | web-attack-tries | HIGH [`WEB_ATTACK_SENT`](host-tripwires.md#attacks-in-the-address): one address sent the web server three kinds of attack within ten minutes | Notify only: the log shows what was tried, not whether it worked, and many people can share an address |
+| web-login-guessing | HIGH [`WEB_LOGIN_GUESSING`](host-tripwires.md#guessed-passwords): one address was refused many sign-ins on the web site, and then one was let through | Notify only: it may have worked, or be a colleague behind the same address |
 | command-and-control-or-exfiltration | HIGH `DATA_EXFILTRATION`, `IOC_MATCH`, `DNS_TUNNELING`, `DNS_TUNNEL_CHURN`, `OAST_CALLBACK` | Only when corroborated: collect evidence, block for 60 minutes, notify. `BEACONING` and `DGA_DOMAIN` are listed too, but are always MEDIUM, so they are alerted, not acted on |
 | new-backdoor-account | CRITICAL account changes in the persistence watch | Collect evidence, lock the account, notify |
 | new-persistence-entry | `PERSISTENCE_ADDED`: a service, timer, cron or at job, startup file, SSH key file, preload, sudoers, PAM, init or module file the baseline did not have | Collect evidence, disable the entry, notify |

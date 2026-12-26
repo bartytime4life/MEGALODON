@@ -230,8 +230,12 @@ web_log = ""
 # proxy's address for every visitor: their missing pages would all count as that one address's. It also turns on
 # WEB_PARAM_SCAN (40 different query parameter names asked of one page) and WEB_ID_WALK (40 object numbers in order
 # under one path), probing of pages that exist, and AI_SURFACE_PROBE (a request for a local AI server's API path
-# this site does not serve), and WEB_ATTACK_SENT (a known attack, such as a database command, in the address asked for).
+# this site does not serve), and WEB_ATTACK_SENT (a known attack, such as a database command, in the address asked for),
+# WEB_REFUSAL_RUN (refused at 25 pages) and WEB_LOGIN_GUESSING (25 sign-ins refused).
 web_scan = true
+# A file, or a folder of files, with the addresses of search engines or of a scanner you ordered, as they publish them
+# (JSON with prefixes, or one network a line). Their scans are LOW. "" knows none.
+web_known = ""
 # AI assistants here that another device can steer (`megalodon assistants check`). For the incident's record and the
 # guardian's advice only: these findings name nothing an action could be aimed at.
 ai_assistants = true
@@ -533,6 +537,14 @@ min_severity = "HIGH"
 actions = ["notify"]
 
 [[response.playbook]]
+name = "web-login-guessing"
+rules = ["WEB_LOGIN_GUESSING", "WEB_REFUSAL_RUN"]
+min_severity = "HIGH"
+# One address was refused many sign-ins on this machine's web site, and then one was let through. It may have worked,
+# or be a colleague's behind the same address: only tell the owner.
+actions = ["notify"]
+
+[[response.playbook]]
 name = "command-and-control-or-exfiltration"
 rules = ["BEACONING", "DATA_EXFILTRATION", "IOC_MATCH", "DGA_DOMAIN", "DNS_TUNNELING", "DNS_TUNNEL_CHURN",
          "OAST_CALLBACK", "SLOW_EXFILTRATION", "DNS_TUNNEL_VOLUME", "DIRECT_IP_CONNECT", "LOOKALIKE_DOMAIN"]
@@ -740,7 +752,7 @@ def _parse_policy(data, path):
                'devices_manifest', 'webroot_manifest', 'tamper_manifest', 'egress_manifest',
                'credential_allow_file', 'logins_manifest', 'boot_manifest', 'ebpf_manifest', 'containers_manifest',
                'hardening_manifest', 'packages_manifest', 'secrets_manifest', 'memory_sweep',
-               'canary_manifest', 'auth_log', 'web_log', 'web_scan', 'ai_assistants'}
+               'canary_manifest', 'auth_log', 'web_log', 'web_scan', 'web_known', 'ai_assistants'}
     # web_scan left out is off: a policy written before it existed reads the web log for a lure's page alone. So is
     # ai_assistants.
     switches = ('process_review', 'rootkit_check', 'rootkit_ports', 'memory_sweep', 'web_scan', 'ai_assistants')
@@ -1332,8 +1344,8 @@ def web_signals(report, cursor=None, lures=None, path=None):
     `cursor`, and the new cursor. The address that asked is linked, and so is a lure's file: its read and the
     request are one incident. The server is named when the log is the one a known server writes."""
     from .web_attack import KINDS
-    from .web_review import (AI_PATHS, AI_RULE, ATTACK_RULE, COOLDOWN_SECONDS, FAIL_RULE, ID_RULE, PARAM_RULE, RACE_RULE, SCAN_RULE,
-                             WEB_SERVERS)
+    from .web_review import (AI_PATHS, AI_RULE, ATTACK_RULE, COOLDOWN_SECONDS, FAIL_RULE, ID_RULE, LOGIN_RULE,
+                             PARAM_RULE, RACE_RULE, REFUSAL_RULE, SCAN_RULE, WEB_SERVERS)
     server = next((name for name, log in WEB_SERVERS if log == path), '')
 
     def describe(rule, f, evidence, at):
@@ -1375,6 +1387,19 @@ def web_signals(report, cursor=None, lures=None, path=None):
             return ((f"{evidence.get('source')} asked this site for {count} different pages that are not there "
                      f"within {span} s: a scanner working through a list of paths." if counted
                      else f"{evidence.get('source')} asked this site for many pages that are not there.")[:300],
+                    _entities(address=[evidence.get('source')]))
+        if rule == REFUSAL_RULE:
+            count, span = evidence.get('refused_pages'), evidence.get('span_seconds')
+            return ((f"{evidence.get('source')} was refused at {count} different pages of this site within {span} s: "
+                     "trying doors that are shut." if type(count) is int and type(span) is int
+                     else f"{evidence.get('source')} was refused at many pages of this site.")[:300],
+                    _entities(address=[evidence.get('source')]))
+        if rule == LOGIN_RULE:
+            count = evidence.get('refused_sign_ins')
+            many = count if type(count) is int else 'many'
+            worked = (' and then one was let through: it may have worked, or be a colleague behind the same address.'
+                      if f.get('severity') == 'HIGH' else ': guessing passwords, or trying stolen ones.')
+            return (f"{evidence.get('source')} was refused {many} sign-ins on this site{worked}"[:300],
                     _entities(address=[evidence.get('source')]))
         if rule == ATTACK_RULE:
             # Kinds from the review's own fixed list, and its count: what was sent, and where, is the sender's words.
@@ -1792,10 +1817,16 @@ def collect(policy, state, now, *, root='/'):
             cursor = _log_cursor(state, 'web_cursor', now)
             fresh = []
             plain = [p for p, lure in pages.items() if lure['plain']]
+            known = {}
+            if scan and sources.get('web_known'):
+                try:
+                    known = dict(known=web_review.KnownAddresses([sources['web_known']]))
+                except (ValidationError, OSError) as exc:
+                    gaps.append(f'web: {exc}; scans by addresses you know are not told apart')
             report, _ = web_review.review(web_review.read_lines(path), source=path,
                               lure_pages=[p for p, lure in pages.items() if not lure['plain']],
                               **(dict(plain_lure_pages=plain) if plain else {}), **({} if scan else dict(scan=False)),
-                              reference=now,
+                              reference=now, **known,
                               on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
             # Said while requests newer than the cursor go unread; the log is read whole each pass.
             unread = report['path_scan'].get('last_not_read_for_attacks')

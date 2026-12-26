@@ -303,8 +303,10 @@ server's own access log shows what was asked for. `web-review` reads it for thes
 |---|---|---|
 | `LURE_FOLLOWED`, `LURE_USED` | CRITICAL | A request for the page a lure names (above). Needs `--lures MANIFEST`. |
 | `WEB_PATH_SCAN` | MEDIUM | One address was answered "not found" (404 or 410) for 40 different pages within ten minutes. |
+| `WEB_REFUSAL_RUN` | MEDIUM | One address was refused (401 or 403) at 25 different pages within ten minutes, and served few. |
+| `WEB_LOGIN_GUESSING` | MEDIUM, or HIGH when one is let through | One address was refused (401, 403, 422 or 429) at 25 sign-ins within ten minutes. HIGH when a sign-in after that is answered 2xx or 3xx: it may have worked. |
 | `WEB_PARAM_SCAN` | MEDIUM | One address asked one page for 40 different query parameter names within ten minutes. |
-| `WEB_ID_WALK` | MEDIUM | One address asked for 40 different object numbers under one path within ten minutes, close together. |
+| `WEB_ID_WALK` | MEDIUM | One address asked for 40 different object numbers under one path, or in one query parameter, within ten minutes, close together. |
 | `WEB_RACE_BURST` | MEDIUM | One address sent the same POST, PUT, PATCH or DELETE to one page 10 times or more within one logged second, or 15 times in two consecutive logged seconds (a burst that straddles the boundary): trying to win a race (spend a balance twice, reuse a coupon). |
 | `WEB_UPSTREAM_FAILING` | MEDIUM, or LOW in an outage | One address got 15 failed-backend answers (502, 503, 504) in a row on at least two pages, after normal answers. LOW, and said so, when two or more other addresses got them in the same minute. |
 | `WEB_ATTACK_SENT` | MEDIUM, or HIGH for several | One address asked for an address with a known attack in its path or query: a database command, a way out of a folder, a system command, a script, Log4Shell and its like. HIGH when it sent three kinds in three different requests within ten minutes. |
@@ -324,6 +326,46 @@ a HIGH or CRITICAL finding, as `auth-review` does, so a scan alone exits 0.
 The report holds at most 500 findings (`truncated` is set past that). Past the limit the most severe are kept, and
 `severity_counts` and the exit code still include every finding: scans from many addresses cannot crowd a lure's
 finding out of the report or turn its exit code to 0.
+
+### Who is looking, and who is only a visitor
+
+A visitor of a site with dead links is turned away too. Before `WEB_PATH_SCAN` or `WEB_REFUSAL_RUN` is reported:
+
+* **Somebody served widely is a visitor.** The pages an address was turned away at must be at least three times the
+  pages it was served in the same ten minutes. Style sheets, scripts, fonts and pictures are not counted as pages.
+* **What everybody is turned away at counts against nobody.** A page is ordinary for a day once visitors of three
+  other networks (an IPv4 /24, an IPv6 /64) were turned away at it as well. Hundreds of scanners ask every server for
+  the same missing pages, so a network counts only if it was served at least three pages itself, and at least as many
+  as it was turned away at. What scanners always ask for (`/.env`, `/wp-login.php`, backups) never becomes ordinary.
+* **At four times the count neither is asked.** 160 missing pages, or 100 shut ones, are reported however much else
+  the address read. A scanner that hides among ordinary pages is therefore found later than before, not never.
+
+**Search engines and your own scanner.** After a site has moved, a search engine asks for every old page. Download the
+address list it publishes ([Google](https://developers.google.com/search/docs/crawling-indexing/verifying-googlebot),
+[Bing](https://www.bing.com/webmasters/help/how-to-verify-bingbot-3905dc26)) or your scanner's, and name the file, or a
+folder of such files:
+
+```bash
+megalodon web-review --input /var/log/nginx/access.log --known ~/known-addresses
+```
+
+In the response policy that is `web_known` under `[response.sources]`. MEGALODON never downloads a list, and none comes
+with it. A finding about how much a listed address asks for (`WEB_PATH_SCAN`, `WEB_REFUSAL_RUN`, `WEB_ID_WALK`) is then
+LOW and names the list; it is never hidden. What it sends, and guessed passwords, are reported as anybody's. A client
+that merely calls itself Googlebot gains nothing. A list with a network too wide to be one company's is refused.
+
+### Guessed passwords
+
+`WEB_LOGIN_GUESSING` counts POST requests to an address that names a sign-in (`/login`, `/wp-login.php`,
+`/users/sign_in`, `/api/auth/login`). Only their number and the answers are used: a log holds no names or passwords.
+
+* **Many sites answer a wrong password with 200 or a redirect.** Then nothing is seen here. WordPress does so by
+  default. `megalodon auth-review` covers sign-ins to the machine itself, not to a site.
+* **HIGH says a sign-in may have worked.** It may also be a colleague's: an office or a phone network shares one
+  address. An office where most sign-ins are let through is not reported at all, unless 100 were refused.
+* **Addresses for tokens and sessions are left out** (`/oauth/token`): an app whose sign-in ran out asks there by
+  itself.
+* The `web-login-guessing` playbook only notifies, and only for HIGH.
 
 ### Attacks in the address
 
@@ -378,9 +420,10 @@ A scanner can also work on pages that are there, and is then answered with conte
 * **Walking object numbers.** An agent testing object-level authorization (ARTEX's producer-consumer check, #1537)
   takes an identifier one account was given and asks for it, and its neighbours, as another. In the log that is one
   address asking for `/api/orders/1001`, `/1002`, `/1003`. `WEB_ID_WALK` counts the different numbers asked for under
-  one path, as `/api/orders/{n}`, and reports them only when they are packed close together: 40 numbers spanning
+  one path, as `/api/orders/{n}`, or in one query parameter, as `/invoice?id={n}`, and reports them only when they are packed close together: 40 numbers spanning
   fewer than 160. A crawler following links reads numbers far apart. A path with two number segments (a dated
-  archive such as `/2026/12/post`) and a page number (`/page/2`) are not counted.
+  archive such as `/2026/12/post`) and a page number (`/page/2`) are not counted. In a query, neither is a parameter that
+  says where in a list, how many, how large or when (`page`, `offset`, `limit`, `width`, `year` and their like).
 
 **Looking for an AI service.** A request for Ollama's `/api/tags`, an OpenAI-compatible `/v1/models` or
 `/v1/chat/completions`, a Google Gemini-style `/v1beta/models/<model>:generateContent`, or an MCP server's `/mcp`,
@@ -402,8 +445,8 @@ does not hold.
   manipulating the ID" of an object, which can sit in the path, the query string, a header or the body. OWASP's
   remedies are an authorization check on every function that reads a record from client input, unpredictable IDs,
   and tests of that check ([OWASP API1:2023](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/)).
-  `WEB_ID_WALK` sees only a number in the path, walked in order: IDs in a query string, header or body, and random
-  IDs, are not seen. The fix is in the application; the log only shows someone trying.
+  `WEB_ID_WALK` sees only a number in the path or in one query parameter, walked in order: IDs in a header or body,
+  and random IDs, are not seen. The fix is in the application; the log only shows someone trying.
 * **Races and a failing backend.** ARTEX added two wire tools in December 2026 (168fa12, 2da648a): RaceHTTP sends
   up to four requests on one connection so they arrive together, the single-packet way to win a race in what a page
   changes, and its target-health check stops a run once a host that answered normally has given 15 consecutive
@@ -436,17 +479,19 @@ counted only missing pages and dropped the query.
 
 **What it does not see:**
 
-* **What is sent in a form, a header or a cookie,** and password guessing in a login form: an access log does not hold
-  them. An attack in the address is seen only if a pattern knows it. This is not a web application firewall.
+* **What is sent in a form, a header or a cookie:** an access log does not hold it. Guessed passwords are seen only
+  by the site's refusals. An attack in the address is seen only if a pattern knows it. This is not a web application firewall.
 * **Identifiers that are not walked.** Object identifiers taken from other traffic and asked for once each (UUIDs,
   or numbers far apart) look like ordinary use.
 * **A site that never says "not found":** one that answers a missing page with its front page (many single-page
   apps), a redirect or a login page.
 * **A scan slower than one page every 15 seconds,** or one spread over many addresses: each address is counted on
   its own, and at most 4,096 addresses are followed at once, the least recently seen forgotten first.
-* **Refusals.** A 403 says the server would not serve something, not that it is missing, and is not counted.
+* **A mixed run.** Missing pages (404) and refused ones (401, 403) are counted apart. An address with 39 of one and 24
+  of the other is under both counts.
 
-**Look-alikes:** a search engine's crawler after a site was reorganised, a package or container mirror whose
+**Look-alikes:** many people behind one address who each follow a different dead link and read nothing else, a search
+engine's crawler after a site was reorganised (unless you name its list), a package or container mirror whose
 clients ask for optional files, and a page with many broken links all ask for missing pages too. A crawler reading
 a catalogue or forum whose pages are numbered in order can look like an object walk, and a search page that sends
 many filters as separate parameters can look like a parameter scan. A server open to
@@ -477,8 +522,9 @@ A recorded scan joins the incident of that address's other findings, and is show
 address, as a sensor of its own beside the network and the login records. Nothing acts on a scan alone:
 `WEB_PATH_SCAN`, `WEB_PARAM_SCAN`, `WEB_ID_WALK`, `AI_SURFACE_PROBE`, `WEB_RACE_BURST` and `WEB_UPSTREAM_FAILING`
 are listed in the `attacker-at-the-door` playbook beside `PORT_SCAN`, but they are MEDIUM or LOW and that playbook
-starts at HIGH. `WEB_ATTACK_SENT` can be HIGH, and has a playbook of its own that only notifies.
-`web_scan = true` turns on all seven. The engine's summary is made from the review's counts; the pages asked for are the
+starts at HIGH. `WEB_ATTACK_SENT` and `WEB_LOGIN_GUESSING` can be HIGH, and have playbooks of their own
+(`web-attack-tries`, `web-login-guessing`) that only notify. `WEB_REFUSAL_RUN` is listed in the second.
+`web_scan = true` turns on all nine. The engine's summary is made from the review's counts; the pages asked for are the
 scanner's own words and stay in `web-review`'s output.
 
 ### Which log is watched
