@@ -1346,6 +1346,9 @@ def build_parser() -> argparse.ArgumentParser:
     web.add_argument("--lures", type=Path,
                      help="canary manifest whose lures' pages are watched (LURE_FOLLOWED, LURE_USED); without it, "
                           "only scans and attacks (WEB_PATH_SCAN, WEB_ATTACK_SENT and their like) are reported")
+    web.add_argument("--known", type=Path, action="append", default=[], metavar="FILE",
+                     help="a file, or a folder of files, with a search engine's or your own scanner's addresses "
+                          "(JSON with prefixes, or one network a line); their scans are LOW (repeatable)")
 
     crashes = sub.add_parser(
         "web-crashes",
@@ -4687,7 +4690,7 @@ def _auth_review(args: argparse.Namespace) -> int:
 def _web_review(args: argparse.Namespace) -> int:
     from .canary import web_lures
     from .validation import ValidationError
-    from .web_review import read_lines, review
+    from .web_review import KnownAddresses, read_lines, review
 
     try:
         pages, plain_pages = {}, {}
@@ -4697,6 +4700,7 @@ def _web_review(args: argparse.Namespace) -> int:
                 raise ValidationError("the canary manifest's lures name no page: plant one with "
                                       "`megalodon canary plant --lure`")
         report, _ = review(read_lines(args.input), source=args.input, lure_pages=pages,
+                           **(dict(known=KnownAddresses(args.known)) if args.known else {}),
                            **(dict(plain_lure_pages=plain_pages) if plain_pages else {}))
     except (ValidationError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)

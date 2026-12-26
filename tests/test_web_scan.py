@@ -87,7 +87,8 @@ def test_the_status_is_read_from_both_formats_and_a_line_without_one_is_still_a_
                                        numbered_requests=0, ai_api_requests=0, race_requests=10,
                                        state_changing_requests=0, failure_streak=15, failure_pages=2,
                                        upstream_failures=0, attack_requests=0, requests_not_read_for_attacks=0,
-                                       last_not_read_for_attacks=None)
+                                       last_not_read_for_attacks=None, refused_pages=25, refused_requests=0,
+                                       refused_sign_ins=25, sign_ins_refused=0)
     assert report["findings"] == [] and report["lure_pages_watched"] == 0
 
 
@@ -113,7 +114,7 @@ def test_forty_different_missing_pages_from_one_address_is_a_scan():
         "observed_at": (NOW + timedelta(seconds=19.5)).isoformat(),
         "message": f"{ATTACKER} asked this site for 40 different pages that are not there within 19 s.",
         "evidence": {"source": ATTACKER, "distinct_paths": 40, "threshold": 40, "window_seconds": 600,
-                     "span_seconds": 19, "sample": [f"/missing-{n:04d}" for n in range(35, 40)]},
+                     "span_seconds": 19, "served_pages": 0, "sample": [f"/missing-{n:04d}" for n in range(35, 40)]},
         "attack": ["T1595.003"], "identity": f"{ATTACKER}:paths",
     }
     assert reviewer.report("placeholder")["severity_counts"] == dict(CRITICAL=0, HIGH=0, MEDIUM=1, LOW=0)
@@ -151,7 +152,9 @@ def test_pages_older_than_the_window_are_forgotten():
 def test_only_not_found_answers_count(status):
     reviewer = web_review.WebReviewer()
     ask(reviewer, 200, status=status)
-    assert reviewer.findings == [] and reviewer.report("placeholder")["path_scan"]["not_found_requests"] == 0
+    # Being refused everywhere is a finding of its own.
+    assert {f["rule_id"] for f in reviewer.findings} == ({"WEB_REFUSAL_RUN"} if status in (401, 403) else set())
+    assert reviewer.report("placeholder")["path_scan"]["not_found_requests"] == 0
 
 
 def test_gone_counts_as_not_found():
@@ -191,7 +194,7 @@ def test_each_address_is_counted_on_its_own():
 def test_this_machines_own_requests_are_not_counted(address):
     reviewer = web_review.WebReviewer()
     ask(reviewer, 200, address=address)
-    assert reviewer.findings == [] and not reviewer.misses
+    assert reviewer.findings == [] and not reviewer.misses.keys
     assert reviewer.report("placeholder")["path_scan"]["not_found_requests"] == 200
 
 
@@ -205,7 +208,7 @@ def test_an_ipv4_client_logged_as_ipv4_mapped_is_that_ipv4_address():
                   line(when, "::ffff:127.0.0.1", f"/missing-{n:04d}", 404).encode()]
     report, reviewer = web_review.review(lines, source="placeholder")
     assert [(f["subject"], f["evidence"]["source"]) for f in scans(reviewer)] == [(ATTACKER, ATTACKER)]
-    assert list(reviewer.misses) == [ATTACKER]
+    assert list(reviewer.misses.keys) == [ATTACKER]
     assert report["path_scan"]["not_found_requests"] == 90
 
 
@@ -224,7 +227,7 @@ def test_scan_off_reports_lures_only():
     reviewer = web_review.WebReviewer([PAGE], scan=False)
     ask(reviewer, 200)
     reviewer._request(NOW + timedelta(seconds=200), ATTACKER, "GET", PAGE, 200)
-    assert [f["rule_id"] for f in reviewer.findings] == ["LURE_FOLLOWED"] and not reviewer.misses
+    assert [f["rule_id"] for f in reviewer.findings] == ["LURE_FOLLOWED"] and not reviewer.misses.keys
     assert reviewer.report("placeholder")["path_scan"] == dict(enabled=False)
 
 
@@ -246,11 +249,11 @@ def test_lines_a_little_out_of_order_are_counted_and_the_finding_has_the_latest_
     assert finding["evidence"]["span_seconds"] == 42
 
 
-def test_no_more_pages_than_the_threshold_are_kept_for_an_address():
+def test_no_more_pages_than_four_times_the_threshold_are_kept_for_an_address():
     reviewer = web_review.WebReviewer()
     ask(reviewer, 5000, every=0.01)
-    pages, shown = reviewer.misses[ATTACKER]
-    assert len(pages) == 40 and len(shown) == 5 and all(len(digest) == 8 for digest in pages)
+    pages, shown = reviewer.misses.keys[ATTACKER]
+    assert len(pages) == 160 and len(shown) == 5 and all(len(digest) == 8 for digest in pages)
 
 
 def test_the_least_recently_seen_address_is_forgotten_first(monkeypatch):
@@ -259,7 +262,7 @@ def test_the_least_recently_seen_address_is_forgotten_first(monkeypatch):
     ask(reviewer, 39)
     for n in range(3):
         ask(reviewer, 1, address=f"198.51.100.{n + 1}", start=NOW + timedelta(seconds=30 + n))
-    assert list(reviewer.misses) == ["198.51.100.1", "198.51.100.2", "198.51.100.3"]
+    assert list(reviewer.misses.keys) == ["198.51.100.1", "198.51.100.2", "198.51.100.3"]
     ask(reviewer, 39, first=39, start=NOW + timedelta(seconds=40))
     assert reviewer.findings == [], "its 39 pages were forgotten: it starts again"
     ask(reviewer, 1, first=78, start=NOW + timedelta(seconds=60))
