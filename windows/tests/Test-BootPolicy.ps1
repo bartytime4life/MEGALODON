@@ -70,3 +70,38 @@ if ($script:removed.Count -ne 2 -or $script:removed -notcontains $expired.Name -
     throw 'Clock rollback expiry did not retire exactly the expired and future-dated rules.'
 }
 Write-Host 'All synthetic eligibility and exclusion checks passed.'
+# Sensor framing only. No service, sensor, or firewall is started.
+$buffer = [byte[]]::new(262144)
+$stream = [IO.MemoryStream]::new()
+try {
+    $utf8 = [Text.Encoding]::UTF8
+    $split = ('x' * 4095) + [char]0x20ac
+    $data = $utf8.GetBytes("$split`r`nsecond`npart")
+    $stream.Write($data, 0, $data.Length)
+    $stream.Position = 0
+    if ((Read-SensorLine $stream $buffer) -cne "$split`r") { throw 'Split Unicode record changed' }
+    if ((Read-SensorLine $stream $buffer) -cne 'second') { throw 'Read ahead lost a record' }
+    $offset = $stream.Position
+    if ($null -ne (Read-SensorLine $stream $buffer) -or $stream.Position -ne $offset) {
+        throw 'Partial record consumed'
+    }
+    $stream.Position = $stream.Length
+    $tail = $utf8.GetBytes("ial`n")
+    $stream.Write($tail, 0, $tail.Length)
+    $stream.Position = $offset
+    if ((Read-SensorLine $stream $buffer) -cne 'partial') { throw 'Append lost data' }
+
+    $stream.SetLength(0)
+    $data = $utf8.GetBytes(('a' * 262143) + "`n" + ('b' * 262144) + "`n")
+    $stream.Write($data, 0, $data.Length)
+    $stream.Position = 0
+    if ((Read-SensorLine $stream $buffer).Length -ne 262143) { throw 'Maximum record rejected' }
+    try {
+        Read-SensorLine $stream $buffer
+        throw 'Oversized record accepted'
+    } catch {
+        if ($_.Exception.Message -ne 'Oversized sensor record') { throw }
+    }
+} finally {
+    $stream.Dispose()
+}
