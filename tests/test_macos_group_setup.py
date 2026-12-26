@@ -93,6 +93,23 @@ require('node:vm').runInNewContext(js, {document:{getElementById:get}, navigator
   navigator.clipboard=null;
   await copy.click();
   assert.match(feedback.textContent,/manually/);
+  // A late clipboard result belongs only to the initiating check and click.
+  const single = get('macos-copy-clamav'), note = get('macos-feedback-clamav');
+  const writes = [];
+  navigator.clipboard = {writeText:()=>new Promise((resolve,reject)=>writes.push({resolve,reject}))};
+  const old = single.click();
+  await check.click(); // The same recipe is still available after refresh.
+  writes[0].resolve(); await old;
+  assert.equal(note.textContent,'');
+  const first = single.click(), latest = single.click();
+  writes[2].resolve(); await latest;
+  assert.match(note.textContent,/Copied/);
+  writes[1].reject(new Error('delayed refusal')); await first;
+  assert.match(note.textContent,/Copied/);
+  navigator.clipboard=null;
+  await single.click();
+  assert.match(note.textContent,/manually/);
+  pick('clamav').checked=true; pick('clamav').change();
   let complete;
   navigator.clipboard={writeText:()=>new Promise(resolve=>{complete=resolve;})};
   const pending=copy.click();
@@ -114,7 +131,7 @@ require('node:vm').runInNewContext(js, {document:{getElementById:get}, navigator
   assert.equal(get('macos-batch').hidden,true);
   assert.equal(preview.textContent,'');
   assert.equal(copy.disabled,true);
-  assert.equal(calls,8);
+  assert.equal(calls,9);
 })().catch(error=>{console.error(error);process.exitCode=1;});
 """
     inputs = dict(js=MACOS_JS, html=macos_setup("darwin"), schema=SCHEMA, tools=TOOL_IDS)
