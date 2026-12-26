@@ -70,4 +70,24 @@ The window runner needs the core package installed or the checkout root on PYTHO
 
 Output digests matched per workload. The cache holds at most 256 host and scope pairs for one render. Owner, location and state are read separately. In an offline browser fixture, 250 matching desktop rows and one boot summary produced 251 feed entries before and two after. All 250 desktop records remained available. Rendering additional evidence has a cost. In a separate 500-iteration synthetic state and JSON loop with 250 matching alerts, median time rose from 0.163 to 0.264 ms and JSON grew by about 6 KB. No claim about whole-host CPU, native packet throughput, idle memory, disk usage or operational accuracy follows.
 
+## Can the desktop safely reuse boot observations?
+
+Keep both sensors independent. Run the comparison from the repository root with the test dependencies installed.
+
+```sh
+python -m pytest -q windows/tests/test_inspection.py::SharedFeedReplayTests
+```
+
+The offline test feeds synthetic records directly into the desktop Events reader and replays the same metadata through an immutable sequence. It models the boot writer's newest 20 receipts and uses the actual boot grouping function. It never starts a sensor.
+
+| Fixture | Result |
+| --- | --- |
+| 24 alerts 160 seconds apart, one sender | Desktop retains one group with a 160-second median gap. |
+| Same times and severity, two alternating senders | Desktop retains two groups of 12 with 320-second median gaps. Boot shows the same 20 receipts and total as above. |
+| 252 alerts, changed severity on the first | The final desktop view and total agree. Comparing the sequence before eviction catches the change. |
+
+A fixture match requires an explicit healthy heartbeat and zero drops. The comparison also checks sequence, source session, adapter, rules, configuration, timing and alert fields. The test supplies these labels. It establishes neither the identity of a live producer nor the equivalence of installed rules. No new channel, permissions, retention or automatic fallback are enabled.
+
+Before any live trial, define a bounded read-only transport with verified origin and explicit consent. Exercise loss, restart, expiry and a slow or absent desktop without interrupting boot monitoring. Compare full detection results and measure CPU, memory, I/O and packet loss on the same workload. Missing evidence leaves coverage unknown. No fixture result authorizes switching off a sensor.
+
 **Next gates** — Compare rule manifests, adapters, gaps, clocks and independent failure modes before considering shared inspection. Test Linux store reads and native Windows and macOS lifecycles independently. Cross-device attribution needs approved, time-bound evidence with a verified origin. Sharing a rule number alone cannot authorize suppression.
