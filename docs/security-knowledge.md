@@ -90,6 +90,31 @@ Ubuntu totals cover the entire selected page, even when the list is filtered. AB
 
 Open **Sensor coverage** to check for gaps, then **Incident investigation** to review a finding on its own evidence. The links do not correlate findings with notices or start a scan, update or block.
 
+### Guided Ubuntu maintenance
+
+In **INTEL → Defensive readiness → Patch readiness · Ubuntu**, use **Choose Ubuntu notices** to select an existing local notice page. Return to **Patch & Remediation Center**. The picker lists the whole page regardless of search filters. Select the exact notice, Ubuntu release, source name and published version. Confirm the file against the supplier before relying on it. The Ubuntu link opens an external site only if you choose it. Stay offline by using a separately reviewed copy.
+
+1. Check installed packages and release against the notice. The Stories list contains names only. An osquery count, KEV match, CVE statement or published source version cannot establish applicability. Stop on uncertain identity, stale evidence or conflicting versions.
+2. Open **Prepare maintenance and recovery**. Verify backups and a recovery path, then schedule downtime. Any update is your separate decision in the native updater.
+3. Recheck the installed source version, history and restart prompt. Use a short alias such as Lab-01, never a real hostname or credentials. Leave unavailable versions blank. **Record observation** adds a timestamped manual entry. Enter another after a restart.
+4. Filter history by alias. The newest report per alias, release, source and notice contributes to the counts. Earlier entries stay visible. Failure takes priority over restart in the label. Both remain in the evidence. A matching string only compares the reported after value with the published text.
+5. **Clear session notes** removes all device entries. Reloading, clearing notices or choosing another file (even an invalid file) discards them too. The limit is 32 entries. No export, disk history or automatic verification is provided.
+
+### Maintenance evidence boundary
+
+`dashboard_intelligence.py` owns validation and file replacement. `dashboard_maintenance.py` builds a selector on demand from those same rows (10 notices × 40 source rows maximum). It adds no polling, storage, model call, service, command, device access or automated request. Changing the Stories list only changes name matches. Manual notes are independent of those matches. The time is browser entry time, not a supplier retrieval or installation timestamp.
+
+The [v1 observation contract](../contracts/maintenance/v1/schema.json) describes one bounded manual record. It is a review/test contract, not a new import endpoint. The Ubuntu view constructs records directly. Blank versions and null dates mean unknown. `version` is a publication label, never an inferred target. `report` is the user's statement. `state` preserves it unless a pending restart takes precedence over a nonfailure. No evidence means UNKNOWN. UPDATE_AVAILABLE, UNSUPPORTED and VERIFIED are reserved for future independent evidence and rejected as manual states. A single installation check could never establish complete remediation.
+
+| Proposed adapter | Required evidence before extending this view |
+| --- | --- |
+| Ubuntu and other Linux distributions | Match release, package origin and architecture with supplier applicability and fresh installed records. Respect backports and separate package managers. |
+| Windows | Bind the OS build, edition, architecture and applicable cumulative update or supersedence record. Keep Store, WinGet, Defender and manufacturer channels separate. |
+| macOS | Match model, OS build and supplier support statement. Separate Apple, App Store and Homebrew histories. |
+| Equipment | Use product as model and before as firmware. Keep local reference labels for documentation and recovery. Require manufacturer, exact model and matching hardware revision from independent supplier evidence before any specific guidance. The contract forbids firmware targets even with a revision. No device connection. |
+
+Keep general AI UNBOUND and release HOLD. Future explainers must use governed evidence references and ANSWER, ABSTAIN, DENY or ERROR outcomes. They cannot change state. To roll back this view, revert the feature commit and reload the dashboard. There is no database migration or host action to undo.
+
 ## Map reported cyber incidents in INTEL
 
 Open **INTEL → Incident atlas**, MEGALODON's own incident map. It opens with
