@@ -297,6 +297,14 @@ def _page(target: str) -> str:
     return path.casefold()
 
 
+def _trap_name(shown: str) -> str:
+    """A trap address in a finding's identity. The response engine keeps 192 characters of one, so a long address is cut
+    and told apart by a digest of the owner's own setting."""
+    if len(shown) <= 128:
+        return shown
+    return f"{shown[:111]}:{hashlib.sha256(shown.encode('utf-8', 'surrogatepass')).hexdigest()[:16]}"
+
+
 def tripwires(paths: Iterable[Any]) -> dict[str, bool]:
     """The owner's trap addresses as the review compares them, each with whether everything below it is one too (it
     was given with a slash at its end). Refuses what could never match, or would match every request."""
@@ -653,16 +661,18 @@ class WebReviewer:
     def _trapped(self, when: datetime, address: str, method: str, path: str, status: int | None) -> None:
         """WEB_TRIPWIRE: a request for one of the owner's trap addresses, or for something below one."""
         page = path.rstrip("/")
-        if page not in self.traps:
-            folder = next((kept for kept in self.trap_folders if path.startswith(kept)), None)
-            if folder is None:
-                return
-            page = folder[:-1]
+        # The trap itself first, then every trap folder it is below.
+        covering = [page] if page in self.traps else []
+        covering += [kept[:-1] for kept in self.trap_folders if path.startswith(kept) and kept[:-1] != page]
+        if not covering:
+            return
+        page = covering[0]
         self.stats["trap_requests"] += 1
         if status is not None and (200 <= status < 300 or status == 304):
-            served = self.trap_served.setdefault(page, set())
-            if len(served) < IN_USE_NETWORKS:
-                served.add(_network(address))
+            for trap in covering:
+                served = self.trap_served.setdefault(trap, set())
+                if len(served) < IN_USE_NETWORKS:
+                    served.add(_network(address))
         shown = page + ("/" if self.traps[page] else "")
         if self._held((address, f"{TRIPWIRE_RULE}:{shown}"), when):
             return
@@ -672,7 +682,7 @@ class WebReviewer:
             "message": f"{address} asked this site for {shown}, a trap address nothing on the site should lead to"
                        + ("." if status is None else f" ({status}).") + known,
             "evidence": {"source": address, "tripwire": shown, "method": method, "status": status, **evidence},
-            "attack": TRIPWIRE_ATTACK, "identity": f"{address}:trap:{shown}",
+            "attack": TRIPWIRE_ATTACK, "identity": f"{address}:trap:{_trap_name(shown)}",
         })
 
     def _judged(self, when: datetime, address: str, method: str, path: str, target: str, status: int) -> None:

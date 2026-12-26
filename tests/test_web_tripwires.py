@@ -104,6 +104,12 @@ def test_a_trap_that_is_still_in_use_is_named():
     assert review(*(line("/export.csv", 404, address=f"198.51.{n}.9") for n in range(9)))["tripwires"]["may_be_in_use"] == []
 
 
+def test_a_trap_folder_in_use_is_named_with_traps_below_it():
+    visitors = [line(target, 200, at=n, address=f"198.51.{n}.9") for n, target in enumerate(("/old/a", "/old/a", "/old/b"))]
+    for traps in (["/old/"], ["/old/", "/old/a", "/old/b"], ["/old/a", "/old/b", "/old/"]):
+        assert review(*visitors, traps=traps)["tripwires"] == {"watched": len(traps), "requests": 3, "may_be_in_use": ["/old/"]}
+
+
 def test_web_review_takes_traps_and_warns(tmp_path, capsys):
     log = tmp_path / "access.log"
     log.write_bytes(b"".join(line("/export.csv", 200, at=n, address=f"198.51.{n}.9") for n in range(3)))
@@ -141,6 +147,15 @@ def test_a_pass_reports_traps_with_scans_off_and_says_when_one_is_in_use(tmp_pat
     assert not any("trap address" in gap for gap in gaps)
     log.write_bytes(b"".join(line("/old-admin/", 200, at=n, address=f"198.51.{n}.9") for n in range(3)))
     assert any("/old-admin/ was served to visitors" in gap for gap in re_.collect(_policy(tmp_path, ["/old-admin/"], log), {}, at)[1])
+
+
+def test_long_traps_that_differ_at_the_end_are_separate_signals(tmp_path):
+    traps = ["/" + "a" * 203 + end for end in "xy"]
+    log = tmp_path / "access.log"
+    for address in (ONE, "2001:db8:1111:2222:3333:4444:5555:6666"):
+        log.write_bytes(b"".join(line(trap, at=n, address=address) for n, trap in enumerate(traps)))
+        signals, _ = re_.collect(_policy(tmp_path, traps, log), {}, NOW + timedelta(minutes=5))
+        assert [s.rule_id for s in signals] == [RULE, RULE]
 
 
 def test_traps_without_a_log_are_a_gap(tmp_path):
