@@ -1,6 +1,20 @@
 /* Windows rooms. The header, tabs, globe and task band come from the shared dashboard styles. */
 .w-shell{--w-line:#24354b;--w-soft:#a9bbcf;--w-panel:linear-gradient(140deg,#0f2030,#0b1524 65%);--w-aqua:#65efdc;--w-violet:#ab9aff;--w-gold:#ffd08c;--w-red:#ff9c92;font-variant-numeric:tabular-nums}
 .w-shell [hidden]{display:none!important}
+.w-case-head,.w-trace>div{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.w-route{margin:15px 0 12px;display:grid;align-items:center;grid-template-columns:1fr auto 1fr;gap:8px;padding:14px;border:1px solid #315063;border-radius:12px;background:#091723;font:600 14px/1.45 ui-monospace,monospace;color:#ecfaff;overflow-wrap:anywhere}
+.w-route span:last-child{text-align:right}.w-route small{display:block;color:var(--w-soft);font:600 10px/2 system-ui;letter-spacing:.1em}
+.w-route b,.w-records summary{color:var(--w-aqua);font-size:13px}
+.w-trace{font-size:13px;color:var(--w-soft)}
+.w-trace .w-bars{flex-wrap:nowrap;align-items:flex-end;margin:8px 0 5px}
+.w-bars span{flex:1;text-align:center;color:#cdeafa;font-size:12px}
+.w-bars i{display:block;margin-top:5px;border-radius:4px 4px 1px 1px;background:linear-gradient(#70ebde,#268795)}
+.w-pick .w-case-note{font-size:13px;color:#c6d7e9;line-height:1.5;margin:14px 0}
+.w-records{border-top:1px solid var(--w-line);margin-top:14px}
+.w-records summary{cursor:pointer;padding:13px 0 2px;font-weight:600}
+.w-records summary:focus-visible{outline:2px solid var(--w-aqua)}
+.w-item span{overflow-wrap:anywhere}
+@media(max-width:520px){.w-route{grid-template-columns:1fr}.w-route span:last-child{text-align:left}.w-pick .w-facts{grid-template-columns:1fr}.w-pick .w-facts dd{text-align:left}}
 .w-shell .section-nav{overflow:visible}
 .w-strip{padding-block:7px!important;gap:8px 12px!important;max-height:none!important;overflow:visible!important}
 .w-modes{display:inline-flex;gap:3px;padding:3px;border:1px solid #2f455c;border-radius:12px;background:#0a1624}

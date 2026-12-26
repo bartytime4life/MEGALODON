@@ -14,10 +14,10 @@ from megalodon.rule_catalog import PLAIN_WORDS
 
 from . import __version__
 from .apps import WINDOWS_TOOLS, Apps
-from .engine import INTERVAL, Demo, Live, Totals, peer_ip, scope, shown
+from .engine import INTERVAL, Demo, Live, Totals, address_scope, peer_ip, scope, shown
 from .feeds import Feeds
 from .guardian import Guardian
-from .inspection import Inspector
+from .inspection import Events, Inspector
 from .maps import MapLocations
 from .protection import REFRESH_SCRIPT, Protection, alert_title, listener_context, recurrence
 from .resources import ProcessProfile, Resources, firewall_profiles
@@ -32,17 +32,30 @@ TABS = {"Listening": "listeners", "Bound": "udp"}
 def endpoint_rows(snap, locate):
     """One list per tab. Raw host and port are kept so the page never parses text."""
     result = dict(connections=[], listeners=[], udp=[])
+    # Share only immutable display values within this reading. Never cache a
+    # device, owner, connection state or location across samples.
+    peers = {}
     for ep in snap.endpoints[:MAX_ROWS]:
         app = snap.programs.get(ep.pid) or ("Unknown" if ep.pid else "Unassigned")
         remote = shown(ep.remote, ep.peer_port)
-        reach = scope(ep.remote or ep.host)
+        if ep.remote:
+            peer = peers.get(ep.remote)
+            if peer is None:
+                addr = peer_ip(ep.remote)
+                peer = (str(addr), address_scope(addr))
+                if len(peers) < 256:
+                    peers[ep.remote] = peer
+            host, reach = peer
+        else:
+            reach = scope(ep.host)
         row = dict(app=app, pid=ep.pid, type=ep.proto, local=shown(ep.host, ep.port), port=ep.port,
                    remote=remote, state=ep.state, scope=reach)
         if ep.remote:
-            row.update(host=str(peer_ip(ep.remote)), peer_port=ep.peer_port)
+            row.update(host=host, peer_port=ep.peer_port)
             if ep.state == "Established" and reach == "Public":
                 row["place"] = locate(row["host"])
         result[TABS.get(ep.state, "connections")].append(row)
+    del peers
     for rows in result.values():
         rows.sort(key=lambda r: (r["state"] != "Established", r["scope"] == "Loopback",
                                  r["app"].casefold(), r["remote"], r["local"]))
@@ -358,7 +371,11 @@ class Desktop:
             data["processes"] = self.process_usage
         data["inspect"] = dict(active=s.process is not None, status=s.status, packets=s.events.packets,
                                alerts=s.events.alerts, drops=s.events.drops)
+        if isinstance(s.events, Events):
+            data["inspect"]["ssh"] = s.events.ssh_review(s.process is not None and not self.paused)
+            data["inspect"]["offset"] = len(d.boot_rows) + len(d.rows[:1])
         data["protection"] = dict(
+            receipt_issue=getattr(d, "receipt_issue", False),
             boot=d.boot, rules=d.update, defender=d.defender, defender_text=d.status, groups=self.groups(),
             rows=d.boot_rows + d.rows[:1] + list(s.events.rows) + d.rows[1:])
         data["review"] = list(m.review.items)

@@ -1,5 +1,7 @@
 # MEGALODON architecture security review
 
+**SSH review boundary.** The [bounded projections](docs/ssh-incident-review.md#implementation-and-limits) inherit untrusted sensor input. A shared signature, regular timing or known address cannot establish a common event or benign intent. Endpoint metadata stays in the existing local view. The optional advisor question gains fixed wording only. No new listener, remote query, allowlist, persistent store or firewall action is introduced.
+
 > **December 20 source review** · [Platform capabilities and limits](docs/current-state.md#december-20-defense-platform). Review local evidence, supplier assertions and model advice separately. Export checks grant no permission to transmit data. Existing security dispositions retain their original scope.
 
 > **December 16, 2026 checkpoint.** Read the [status and evidence](docs/current-state.md#december-16-status-and-evidence), [coverage ledger](docs/cybersecurity-coverage.md) and [December 15 results](docs/documentation-refresh-2026-12-15.md). Dated dispositions below retain their original scope.

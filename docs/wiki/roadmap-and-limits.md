@@ -1,5 +1,7 @@
 # Roadmap and Current Limits
 
+**Repeated SSH alerts** — [Compare retained desktop and boot evidence](engineering-case-studies.md#when-a-client-keeps-retrying-ssh). Shared inspection remains a proposal until equivalent coverage and failure recovery are demonstrated. A workstation alone cannot establish household coverage.
+
 **Operator guide priorities** · [Review current features and proposed changes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/operator-guide.md#what-you-can-use-today). The [training cases](field-exercises.md) identify gaps in retention, per-event explanations and rollback verification. Course completion cannot close those gates. The issue counts below are dated snapshots.
 
 ## December 22 open work

@@ -163,6 +163,30 @@ def test_cli_only_explicitly_selected_path_reaches_dashboard(tmp_path, monkeypat
 
 
 def test_browser_revalidates_real_projection_and_clears_failed_evidence(projection):
+    _exercise_suricata_dashboard(projection)
+
+
+def test_browser_replays_synthetic_projection_without_linux_store():
+    fixtures = Path(__file__).parents[1] / "contracts/suricata-eve/v1/fixtures/accepted.json"
+    normalized = [case["normalized"] for case in json.loads(fixtures.read_bytes())[:2]]
+    source = normalized[0]["source"]
+    run = {key: value for key, value in source.items() if key not in ("engine", "adapter_profile")}
+    run.update(run_row_id=1, consumer_attempt_id="dashboard-fixture", alert_count=2,
+               producer_reported_blocked_count=1)
+    rows = []
+    for alert in reversed(normalized):
+        row = {k: v for k, v in alert.items() if k not in ("source", "schema_version", "count_unit")}
+        row.update(run_row_id=1, sensor_id=source["sensor_id"], run_id=source["run_id"])
+        rows.append(row)
+    projection = read_suricata_projection(None)
+    projection.update(status="available", recent_runs=[run], recent_alerts=rows, summary={
+        "stored_runs": 1, "stored_alerts": 2, "validated_recent_runs": 1,
+        "validated_recent_alerts": 2, "shown_alerts": 2,
+    })
+    _exercise_suricata_dashboard(projection)
+
+
+def _exercise_suricata_dashboard(projection):
     node = shutil.which("node")
     if node is None:
         pytest.skip("Node is required for dashboard JavaScript behavior")
@@ -195,6 +219,53 @@ process.stdin.on('end', async () => {
   await run('loadSuricataEvidence()'); assert.deepEqual(paths,['/api/suricata']);
   assert.equal(get('suricata-content').hidden,false); assert.match(get('suricata-status').textContent,/Startup snapshot/);
   const stateBefore = run('JSON.stringify(state)');
+  // One run, two threshold alerts. Changing source ports do not prove distinct attempts.
+  const repeats = JSON.parse(JSON.stringify(projection));
+  const older = repeats.recent_alerts[1];
+  older.rule.signature_id = 2001219;
+  older.dst_port = 22;
+  repeats.recent_alerts[0] = {...older, source_record_index:2, src_port:45001,
+    observed_at:'2026-09-07T15:02:40.123456Z', producer_reported_action:'blocked'};
+  reply = repeats;
+  await run('loadSuricataEvidence()');
+  const review = get('suricata-repeats');
+  const copy = node => [node.textContent, ...node.children.map(copy)].join(' ');
+  assert.equal(review.children.length,1);
+  assert.match(copy(review),/2 alerts shown/);
+  assert.match(copy(review),/160 s/);
+  assert.match(copy(review),/Records 2, 1/);
+  assert.match(copy(review),/1 reported blocked/);
+  assert.match(copy(review),/Authentication.*unknown/);
+  assert.equal(get('suricata-alerts').children.length,2);
+  reply = JSON.parse(JSON.stringify(repeats));
+  Object.assign(reply.summary, {stored_alerts:10000, validated_recent_alerts:10000, shown_alerts:50});
+  Object.assign(reply.recent_runs[0], {alert_count:10000, producer_reported_blocked_count:0});
+  reply.recent_alerts = Array.from({length:50}, (_, i) => ({...older, source_record_index:10000-i}));
+  await run('loadSuricataEvidence()');
+  assert.match(copy(review),/50 alerts shown/);
+  assert.equal(get('suricata-alerts').children.length,50);
+  for (const change of [v=>v.rule.rev++, v=>v.rule.gid++, v=>v.rule.signature_id++,
+    v=>v.dst_port++, v=>v.protocol='UDP', v=>v.src_ip='192.0.2.123', v=>v.dst_ip='198.51.100.123']) {
+    reply = JSON.parse(JSON.stringify(repeats));
+    change(reply.recent_alerts[0]);
+    await run('loadSuricataEvidence()');
+    assert.equal(review.children.length,0); assert.equal(get('suricata-alerts').children.length,2);
+  }
+  for (const stamp of [older.observed_at, '2026-09-07T14:59:59.123456Z']) {
+    reply = JSON.parse(JSON.stringify(repeats));
+    reply.recent_alerts[0].observed_at=stamp;
+    await run('loadSuricataEvidence()');
+    assert.match(copy(review),/Check timestamp order/);
+  }
+  reply = JSON.parse(JSON.stringify(repeats));
+  reply.recent_runs[0].alert_count=1;
+  reply.recent_runs.push({...reply.recent_runs[0], producer_reported_blocked_count:0});
+  reply.recent_runs[0].run_row_id=2;
+  Object.assign(reply.recent_alerts[0], {run_row_id:2,source_record_index:1});
+  Object.assign(reply.summary, {stored_runs:2,validated_recent_runs:2});
+  await run('loadSuricataEvidence()');
+  assert.equal(review.children.length,0); assert.equal(get('suricata-alerts').children.length,2);
+  reply = repeats; await run('loadSuricataEvidence()');
   const changes = [v=>v.summary.shown_alerts++, v=>v.recent_alerts[0].action_status='applied',
     v=>v.recent_alerts[0].src_ip='<img src=x>', v=>v.recent_runs[0].sensor_id='bad\n',
     v=>v.recent_alerts[0].run_id='another-run', v=>v.recent_alerts[0].rule.severity=true,
@@ -208,6 +279,7 @@ process.stdin.on('end', async () => {
   reply = {...unconfigured,status:'unavailable',failure_code:'STORE_UNAVAILABLE'};
   await run('loadSuricataEvidence()'); assert.equal(get('suricata-content').hidden,true);
   assert.equal(get('suricata-alerts').children.length,0); assert.equal(get('suricata-runs').children.length,0);
+  assert.equal(review.children.length,0);
   assert.equal(get('suricata-status').textContent,'Unavailable');
   reply=unconfigured; await run('loadSuricataEvidence()'); assert.equal(get('suricata-status').textContent,'Not configured');
   reply={...projection,recent_alerts:[{payload:'forbidden'}]}; await run('loadSuricataEvidence()');

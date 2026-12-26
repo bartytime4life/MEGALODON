@@ -28,6 +28,8 @@ A checkout, package version, desktop receipt and running process answer differen
 
 ### Why can there be alerts and zero blocks?
 
+For TCP 22, [walk through a repeated alert](ssh-incident-review.md#follow-the-evidence). Keep boot receipts separate from desktop alerts. Check the time basis and source process before drawing a conclusion.
+
 Consider a worked example with 564 alerts, 20 retained entries for SID 2001219 and zero rule additions. The last 20 entries describe potential SSH scanning. **544 earlier alerts are outside the window.** The fraction 20 ÷ 564 measures retention coverage, not detection accuracy. The count gives no attacker count, connection outcome or authentication result.
 
 In the [Windows monitor source](../windows/Boot-Monitor.ps1), the alert count advances before eligibility is evaluated. The [rule importer](../windows/Refresh-BootRules.ps1) selects a narrow set of single-address outbound destination indicators. An SSH scan observation alone does not meet those conditions. The exact historical decision for each event is unavailable from the summary.
