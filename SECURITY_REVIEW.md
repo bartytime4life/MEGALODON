@@ -286,6 +286,10 @@ rules and reaches no action path. Its few sentences are filtered for assurances,
 claimed actions and technical names, and labeled as its own. The filter is a
 word list and can miss a misleading sentence. The connection is the compiled
 `127.0.0.1:11434`; whether the program listening there is Ollama is not verified.
+The analyst lessons sent with a case are fixed source text and hold nothing from
+the machine. `megalodon guardian briefing` prints the same lessons for an AI the
+owner talks to elsewhere. MEGALODON does not check that conversation, and what
+the owner pastes there is the owner's decision.
 
 The offline reference and synthetic evaluation commands are documented in
 [docs/reference-data.md](docs/reference-data.md). They do not start ingestion

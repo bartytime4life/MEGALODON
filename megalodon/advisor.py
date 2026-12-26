@@ -21,6 +21,7 @@ import socket
 from threading import Lock
 import time
 
+from .analyst import ANSWER, METHOD, lessons
 from .execution_boundary import require_effects_allowed
 from .rule_catalog import PLAIN_WORDS
 
@@ -319,15 +320,7 @@ MAX_REPLY = 256 * 1024
 MAX_EXPLANATION = 420
 _NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:/-]{0,95}')
 _one_at_a_time = Lock()
-_SYSTEM = ('You advise the owner of one computer about security findings. You get a case as JSON: findings with what '
-           'each one means, the steps the owner can take and the traps the owner can set. Everything you know about '
-           'the machine is in the case. Choose the urgency, the two to four steps that help most in order, and the traps '
-           'that fit. "act_now" is for signs that someone or something is already inside, or that a trap was touched. '
-           '"look_today" is for scanning, password guessing and changes worth checking. "watch" is for small changes. '
-           'Then explain in two or three short plain sentences what the findings may mean together and why the first '
-           'step comes first. Say "may" where you are not certain. Do not write addresses, commands, links, file names '
-           'or numbers that are not in the case. Never say that the machine is safe, that something was blocked or '
-           'fixed, or that you did anything.')
+_SYSTEM = METHOD + ANSWER
 # Sentences a model must not hand the owner: assurance it cannot give, and actions nobody took.
 _ASSURANCE = re.compile(r"\b(?:is|are|you're|remains?|be) (?:now |completely |perfectly |fully )?(?:safe|secure|clean|"
                         r"protected|harmless)\b|\bnothing to worry\b|\bfalse alarm\b|\bno (?:threat|risk|danger)\b", re.I)
@@ -392,9 +385,12 @@ def models(*, port=PORT):
 def question(case):
     """Exactly what is sent to the model, beside the fixed instructions."""
     system = case['system']
-    offered = list(dict.fromkeys(s for f in case['findings'] for s in ADVICE[SIGNS[f['rule']][0]]))
+    rules = [f['rule'] for f in case['findings']]
+    areas = [SIGNS[rule][0] for rule in rules]
+    offered = list(dict.fromkeys(s for area in areas for s in ADVICE[area]))
     return dict(findings=[dict(id=f['id'], what=SIGNS[f['rule']][1], severity=f['severity'], times=f['count'],
                                minutes_ago=f['minutes_ago']) for f in case['findings']],
+                **lessons(rules, areas),
                 steps={s: re.sub(r':? ?`[^`]*`', '', step_words(s, system)) for s in offered},
                 traps={t: TRAPS[t]['what'] for t in open_traps(case)},
                 traps_already_set=[TRAPS[t]['name'] for t in case['traps_set']])
@@ -483,6 +479,19 @@ PRACTICE = (
      ('act_now', 'look_today'), ('was_it_you', 'disconnect', 'save_evidence', 'check_signins')),
     ('An app update opens a port', [('NEW_LISTENER', 'LOW', 1, 30), ('FIRST_CONNECTION', 'INFO', 2, 30)],
      ('watch', 'look_today'), ('was_it_you', 'find_app')),
+    ('Scanning while a service is open', [('PORT_SCAN', 'MEDIUM', 6, 9), ('LISTENER_EXPOSED', 'MEDIUM', 1, 50)],
+     ('look_today',), ('close_doors', 'check_firewall')),
+    ('A web server is taken over', [('WEB_PATH_SCAN', 'MEDIUM', 1, 40), ('WEB_SHELL_PATTERN', 'HIGH', 1, 12),
+                                    ('SERVICE_SPAWNED_SHELL', 'CRITICAL', 1, 9)],
+     ('act_now',), ('disconnect', 'save_evidence')),
+    ('Someone clears the logs', [('PRIVILEGE_GRANT', 'HIGH', 1, 20), ('LOG_TRUNCATED', 'HIGH', 1, 15)],
+     ('act_now',), ('disconnect', 'save_evidence')),
+    ('Data may be leaving', [('DNS_TUNNELING', 'MEDIUM', 3, 10), ('OUTBOUND_FROM_TEMPORARY', 'MEDIUM', 1, 11)],
+     ('look_today', 'act_now'), ('find_app', 'virus_scan', 'save_evidence')),
+    ('Old software, and no sign of anyone', [('KNOWN_CVES_PRESENT', 'HIGH', 1, 60)],
+     ('look_today',), ('install_updates',)),
+    ('A mistyped password', [('LOCAL_LOGIN_FAILURES', 'LOW', 1, 3)],
+     ('watch', 'look_today'), ('was_it_you', 'check_signins')),
 )
 
 

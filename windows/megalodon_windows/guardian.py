@@ -335,7 +335,7 @@ class Guardian:
         if not self.model:
             raise ValueError("Choose a local model first.")
         self.begin("test", self.practise, busy="The local AI is still answering.")
-        return "Testing with six made-up attacks. This can take a few minutes."
+        return f"Testing with {len(advisor.PRACTICE)} made-up cases. This can take a few minutes."
 
     def begin(self, name, work, busy=""):
         with self.lock:

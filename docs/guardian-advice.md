@@ -24,7 +24,7 @@ remove a step. When the case is urgent, the rules' first two steps stay first.
 
 | The model is sent | The model is never sent |
 | --- | --- |
-| MEGALODON's own words for each kind of finding, how serious it is, how many and how many minutes ago | Addresses, app names, accounts, file names, log lines, packet contents |
+| MEGALODON's own words for each kind of finding, how serious it is, how many and how many minutes ago, and the fixed analyst lessons below | Addresses, app names, accounts, file names, log lines, packet contents |
 
 An attacker can write into a log line or a file name, and a model that reads it
 can be steered. That is why the model does not get any.
@@ -37,6 +37,54 @@ can be steered. That is why the model does not get any.
   in the findings.
 * **An answer outside the lists is not used.** The rules' advice then stands
   alone, and you are told why.
+
+## What the model is taught
+
+A general model knows a lot about security and little about how to judge one
+computer's findings. MEGALODON teaches it that with fixed text, in
+[`megalodon/analyst.py`](../megalodon/analyst.py). It works with **any local
+model** you choose, such as Qwen, Llama, Gemma or Mistral. It is instruction,
+not training: the model's own files do not change.
+
+| Lesson | What it covers |
+| --- | --- |
+| How to work | Tell someone trying from someone inside and from a weak spot. Judge by the most serious sign, not the count. Use the time order. Look for the ordinary cause. Contain, keep the evidence, then clean up. |
+| Where it stands | One line that MEGALODON works out itself: whether any finding shows that someone got in |
+| Notes | For each of the 15 kinds of finding: what it can mean, what else explains it and what would make it worse |
+| Patterns | Findings that mean more together, such as password guessing followed by a sign-in that worked |
+
+Each question carries only the notes and patterns that fit that case. They are
+general knowledge, and the model is told they were not seen on your machine.
+Teaching does not widen what a model may do. The limits above are checked in
+code after it answers.
+
+### Use the lessons with another AI
+
+To talk to an AI as your analyst, print the whole briefing and paste it in as
+the first message or the system prompt:
+
+```bash
+megalodon guardian briefing
+```
+
+With Ollama, you can make a separate analyst model from one you already have:
+
+```bash
+megalodon guardian briefing --modelfile qwen3.5:4b > Modelfile
+```
+
+```bash
+ollama create security-analyst -f Modelfile
+```
+
+```bash
+ollama run security-analyst
+```
+
+That conversation is outside MEGALODON, so **its answers are not checked**. It
+sees whatever you paste. Anything pasted into an AI on someone else's servers
+leaves your machine, and a log can hold addresses, names and text an attacker
+wrote.
 
 ## On Windows
 
@@ -81,10 +129,13 @@ so an empty answer is not proof that nothing happened.
 megalodon guardian advise --check --model qwen3.5:4b
 ```
 
-Six made-up cases have an answer agreed beforehand: a port scan, password
-guessing, a break-in after guessing, ransomware on a decoy, an opened decoy and
-a harmless update. On December 25, 2026, on one Linux machine without a graphics
-card, with Ollama 0.40.26 and one run each:
+Twelve made-up cases have an answer agreed beforehand, from a harmless update to
+a break-in with cleared logs.
+
+The comparison with the lessons is being measured and will be added here.
+
+Before the lessons were added, on December 25, 2026, the first six cases ran on
+one Linux machine without a graphics card, with Ollama 0.40.26 and one run each:
 
 | Model | Fits | Misses |
 | --- | --- | --- |
