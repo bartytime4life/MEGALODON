@@ -74,6 +74,18 @@ process.stdin.on('end', async () => {
     await read(page);
     const m=key=>get('maint-'+key),add=()=>m('add').events.click();
     assert.equal(m('target').children.length,0);
+    m('platform').value='windows';m('platform').events.change();
+    assert.ok(m('ubuntu').hidden&&!m('entry').hidden);
+    m('device').value='Lab';m('kb').value='invalid';add();
+    assert.equal(m('history').children.length,0);
+    m('kb').value='kb1234567';m('after').value='12345.bad';add();
+    assert.equal(m('history').children.length,0);
+    m('after').value='12345.678';m('report').value='USER_REPORTED_INSTALLED';add();
+    assert.match(m('history').textContent,/Windows Update.*KB1234567.*USER REPORTED INSTALLED.*12345.678.*Supersedence/);
+    assert.doesNotMatch(m('history').textContent,/Ubuntu|VERIFIED|Published/);
+    m('clear').events.click();
+    m('platform').value='ubuntu';m('platform').events.change();
+    assert.ok(m('windows').hidden&&m('entry').hidden);
     get('maint').open=true;get('maint').events.toggle();
     assert.equal(m('target').children.length,5);
     m('target').value='1';m('target').events.change();

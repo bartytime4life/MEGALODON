@@ -11,7 +11,7 @@ capture, analyzer installation, or response action. See the
 records synthetic test results and their environment limit; it is not an
 installed-sensor or live-network receipt.
 
-For Ubuntu maintenance, follow the [guided review](security-knowledge.md#guided-ubuntu-maintenance). INTEL reuses the selected supplier file and keeps manual observations in page memory only.
+Follow the [Ubuntu guided review](security-knowledge.md#guided-ubuntu-maintenance) or [Windows maintenance and independent local checks](security-knowledge.md#windows-maintenance-and-independent-local-checks). INTEL keeps manual observations in page memory only. The terminal checks are separate and operator initiated.
 
 ## Open the HUD
 
