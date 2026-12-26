@@ -646,9 +646,8 @@ DASHBOARD_CSS += r"""
 .traffic-freshness { padding: 6px 10px; border: 1px solid rgba(81, 230, 207, .28); border-radius: 999px; color: var(--aqua); background: rgba(81, 230, 207, .07); font-size: .7rem; font-weight: 800; white-space: nowrap; }
 .traffic-freshness.sample { border-color: rgba(255, 209, 102, .32); color: var(--amber); background: rgba(255, 209, 102, .07); }
 .traffic-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(250px, .58fr); gap: 12px; padding: 0 18px 12px; }
-.traffic-plot-wrap { min-width: 0; padding: 12px 14px 9px; border: 1px solid var(--line); border-radius: 12px; background: rgba(1, 12, 18, .48); }
+.traffic-plot-wrap { container-type: inline-size; min-width: 0; padding: 12px 14px 9px; border: 1px solid var(--line); border-radius: 12px; background: rgba(1, 12, 18, .48); }
 .command-overview > .traffic-panel:only-child { grid-column: 1 / -1; }
-.traffic-plot-wrap { container-type: inline-size; }
 .traffic-readout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
 .traffic-readout strong { display: inline-block; margin-right: .55rem; font-size: 1.35rem; letter-spacing: -.035em; }
 .traffic-readout span, #traffic-detail { color: var(--muted); font-size: .78rem; }
@@ -1580,12 +1579,34 @@ function renderTrafficPlot(traffic) {
   peak.onclick = () => { cursor.removeAttribute('data-manual'); select(highest); };
   select(retain ? Number(cursor.value) - 1 : highest);
 }
+// The window and ordered event fields determine the plot, totals and shares.
+// Always accept the latest projection, even if its visible values are unchanged.
+function sameTrafficDisplay(previous, next) {
+  return previous && previous.first_observed_at === next.first_observed_at
+    && previous.last_observed_at === next.last_observed_at
+    && previous.events.length === next.events.length
+    && previous.events.every((event, i) => {
+      const other = next.events[i];
+      return event.observed_at === other.observed_at && event.byte_count === other.byte_count
+        && event.protocol === other.protocol;
+    });
+}
 function renderTraffic(traffic) {
   if (traffic.status === 'unavailable') {
     renderTrafficUnavailable(false);
     return;
   }
+  if (!sameTrafficDisplay(state.traffic, traffic)) renderTrafficDetails(traffic);
   state.traffic = traffic;
+  const status = byId('traffic-status');
+  const message = traffic.sampled_events
+    ? `Showing the newest ${formatNumber(traffic.sampled_events)} stored metadata record${traffic.sampled_events === 1 ? '' : 's'} across 24 time windows.`
+    : 'The audit store is connected, but no event metadata is recorded yet.';
+  if (status.textContent !== message) status.textContent = message;
+  updateTrafficFreshness();
+  byId('traffic-panel').setAttribute('aria-busy', 'false');
+}
+function renderTrafficDetails(traffic) {
   renderTrafficPlot(traffic);
   byId('traffic-events').textContent = formatNumber(traffic.sampled_events);
   byId('traffic-bytes').textContent = formatBytes(traffic.total_bytes);
@@ -1598,8 +1619,8 @@ function renderTraffic(traffic) {
     byId('traffic-last').replaceChildren(observed);
   }
   const percent = new Intl.NumberFormat(undefined, {style: 'percent', maximumFractionDigits: 1});
-  const reading = (label, part, total, cls) => {
-    const line = textNode('div', '', 'mix-reading ' + cls);
+  const reading = (label, part, total, cls = '') => {
+    const line = textNode('div', '', cls ? 'mix-reading ' + cls : 'mix-reading');
     line.append(textNode('span', label));
     if (total > 0n) {
       const ratio = Number(part) / Number(total);
@@ -1616,18 +1637,13 @@ function renderTraffic(traffic) {
     const row = textNode('div', '', 'protocol-share');
     const count = formatNumber(item.events);
     row.append(textNode('strong', item.protocol),
-      reading(count + (item.events === 1 ? ' record' : ' records'), BigInt(item.events), BigInt(traffic.sampled_events), 'mix-records'),
+      reading(count + (item.events === 1 ? ' record' : ' records'), BigInt(item.events), BigInt(traffic.sampled_events)),
       reading(formatBytes(item.bytes), BigInt(item.bytes), BigInt(traffic.total_bytes), 'mix-bytes'));
     return row;
   });
   const mix = byId('protocol-mix');
-  mix.replaceChildren();
-  if (shares.length) mix.append(textNode('h3', 'Protocol mix · Share of records and bytes', 'eyebrow'), ...shares);
-  byId('traffic-status').textContent = traffic.sampled_events
-    ? `Showing the newest ${formatNumber(traffic.sampled_events)} stored metadata record${traffic.sampled_events === 1 ? '' : 's'} across 24 time windows.`
-    : 'The audit store is connected, but no event metadata is recorded yet.';
-  updateTrafficFreshness();
-  byId('traffic-panel').setAttribute('aria-busy', 'false');
+  if (shares.length) shares.unshift(textNode('h3', 'Protocol mix · Share of records and bytes', 'eyebrow'));
+  mix.replaceChildren(...shares);
 }
 function updateTrafficFreshness() {
   // An ingestion receipt cannot turn an unavailable traffic projection into
