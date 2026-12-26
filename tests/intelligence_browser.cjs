@@ -72,6 +72,29 @@ process.stdin.on('end', async () => {
       {...base,id:'USN-3-1',cves_ids:[]}
     ]};
     await read(page);
+    const m=key=>get('maint-'+key),add=()=>m('add').events.click();
+    assert.equal(m('target').children.length,0);
+    get('maint').open=true;get('maint').events.toggle();
+    assert.equal(m('target').children.length,5);
+    m('target').value='1';m('target').events.change();
+    assert.match(m('source').textContent,/USN-2-1.*jammy.*freshness unknown/);
+    m('device').value='private/path';add();
+    assert.equal(m('history').children.length,0);
+    m('device').value='Lab';m('report').value='VERIFIED';add();
+    assert.equal(m('history').children.length,0);
+    m('report').value='USER_REPORTED_INSTALLED';
+    m('before').value='0.8+backport';m('after').value='1.0';add();
+    assert.match(m('history').textContent,/USER REPORTED INSTALLED.*Reported text matches.*Unverified/);
+    m('device').value='Lab';m('restart').value='Pending';add();
+    assert.match(m('count').textContent,/1 current reviews · 1 restart/);
+    m('device').value='Desk';m('report').value='FAILED';add();
+    assert.match(m('history').textContent,/FAILED.*Review recovery/);
+    m('filter').value='Lab';m('filter').events.change();
+    assert.doesNotMatch(m('history').textContent,/Desk/);
+    assert.match(m('history').textContent,/RESTART PENDING/);
+    for(let i=0;i<30;i++){m('device').value='Desk';add();}
+    assert.equal(m('history').children.length,32);
+    assert.match(m('status').textContent,/32 observations reached/);
     assert.match(metrics.textContent,/name matches Unknown/);
     assert.match(metrics.textContent,/Notices with CVE IDs 2 \/ 3/);
     assert.match(metrics.textContent,/Published CVE records Unknown/);
@@ -116,6 +139,8 @@ process.stdin.on('end', async () => {
     assert.match(metrics.textContent,/Published CVE records Unknown Records unavailable/);
     assert.doesNotMatch(metrics.textContent,/1 mixed/);
     pending=lookup();await read({});complete([record,rejected]);await pending;
+    assert.ok(m('log').hidden&&m('target').disabled);
+    assert.equal(m('history').textContent+m('source').textContent,'');
     assert.ok(review.hidden);
     assert.equal(metrics.textContent+dates.textContent+queue.textContent,'');
     paste('demo');await read(page);

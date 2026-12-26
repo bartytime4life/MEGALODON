@@ -4,6 +4,7 @@ from html import escape
 
 from .dashboard_abb import ABB_CSS, ABB_HTML, ABB_JS
 from .dashboard_incident_atlas import ATLAS_CSS, ATLAS_HTML, ATLAS_JS
+from .dashboard_maintenance import MAINTENANCE_CSS, MAINTENANCE_HTML, MAINTENANCE_JS
 from .dashboard_news import NEWS_CSS, NEWS_HTML, NEWS_JS
 from .dashboard_publishers import TIMELINE_CSS, TIMELINE_HTML, TIMELINE_JS
 from .dashboard_relations import RELATIONS_CSS, RELATIONS_HTML, RELATIONS_JS
@@ -79,6 +80,7 @@ INTEL_HTML = '''
    </details>
    <div class="ki-actions"><button type="button" id="ki-patch-names">Compare source names</button>
     <a href="#ki-ubuntu">Choose Ubuntu notices</a></div>
+  ''' + MAINTENANCE_HTML + '''
   </div>
   <ul id="ki-readiness">
    <li><a href="#osquery-title">Package inventory</a>Check the saved DEB count and time. Versions are unavailable here.</li>
@@ -380,6 +382,7 @@ KNOWLEDGE_JS = r'''
  }
  // Whole-file evidence only. Neither replayed service labels nor osquery counts identify packages.
  let inventory=null;
+''' + MAINTENANCE_JS + r'''
  function patchReadiness(){
    const metrics=el('ki-patch-metrics'),queue=el('ki-patch-queue'),review=el('ki-patch-review');
    const status=el('ki-patch-status'),dates=el('ki-patch-dates');
@@ -752,6 +755,7 @@ KNOWLEDGE_JS = r'''
  function resetNotices(){
    ++usnRevision;
    selection=[];
+   resetMaintenance();
    indexNotices();
    publisherTimeline?.ubuntu(selection);
    el('ki-usn-readiness').textContent='No notice preview.';
@@ -818,6 +822,7 @@ KNOWLEDGE_JS = r'''
          result,epss,cve,card,search:[id,...lines,...(refs.ids||[])].join('\n').toLowerCase()};
      });
      selection=cards;
+     resetMaintenance();
      indexNotices();
      publisherTimeline?.ubuntu(cards);
      resetComparison();
@@ -926,7 +931,7 @@ KNOWLEDGE_JS = r'''
 
 
 KNOWLEDGE_JS = STORIES_JS + KNOWLEDGE_JS
-KNOWLEDGE_CSS += STORIES_CSS
+KNOWLEDGE_CSS += STORIES_CSS + MAINTENANCE_CSS
 KNOWLEDGE_CSS += ABB_CSS + TIMELINE_CSS + ATLAS_CSS + RELATIONS_CSS
 KNOWLEDGE_JS = '(()=>{\n' + TIMELINE_JS + KNOWLEDGE_JS + ABB_JS + ATLAS_JS + RELATIONS_JS + '\n})();\n'
 
