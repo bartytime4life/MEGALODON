@@ -159,6 +159,23 @@ process.stdin.on('end', async () => {
     byId('setup-software-search').value = 'Zeek';
     run('renderSoftwareShelf()');
     assert.equal(byId('setup-software-list').children[0].id, 'software-zeek');
+    // Startup observations may arrive after someone has opened a filtered guide.
+    const focusedGuide = byId('software-summary-zeek');
+    focusedGuide.focus();
+    byId('software-guidance-zeek').open = true;
+    context.requestJSON = async () => ({schema:'dashboard-setup-v2', source_status:'connected',
+      readiness:report.readiness, runtime:null});
+    for (const failed of [false,true]) {
+      if (failed) context.requestJSON = async () => {throw Error('unavailable');};
+      byId('software-status-zeek').textContent = 'old observation';
+      await run('loadSetup()');
+      assert.equal(run('setupState.loadFailed'), failed);
+      assert.equal(context.document.activeElement === focusedGuide, true, 'startup must preserve focus');
+      assert.equal(byId('software-guidance-zeek').open, true);
+      if (failed) assert.equal(byId('software-status-zeek').textContent, 'Availability not checked');
+      else assert.match(byId('software-status-zeek').textContent, /at HUD launch/);
+    }
+    delete context.requestJSON;
     byId('setup-software-search').value = 'not-a-tool';
     run('renderSoftwareShelf()');
     assert.match(allText(byId('setup-software-list')), /No software matches/);
