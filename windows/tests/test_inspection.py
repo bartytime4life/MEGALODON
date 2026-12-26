@@ -141,6 +141,118 @@ class RepeatReviewTests(unittest.TestCase):
         self.assertEqual(len(self.events.rows), 5)
 
 
+class SharedFeedReplayTests(unittest.TestCase):
+    """Offline comparison only. Neither monitor reads this synthetic feed."""
+
+    GOOD = (0, True)  # synthetic kernel drops and continuous heartbeat
+
+    def history(self, peers=1, count=24):
+        for index in range(count):
+            stamp = datetime.fromtimestamp(1800000000 + 160 * index, timezone.utc)
+            yield dict(event_type="alert", timestamp=stamp.isoformat(),
+                       src_ip=f"192.0.2.{1 + index % peers}", dest_ip="198.51.100.9",
+                       dest_port=22, proto="TCP", hostname="OMIT",
+                       alert=dict(signature_id=2001219, signature="Fixture", gid=1,
+                                  rev=20, severity=2))
+
+    @staticmethod
+    def receipts(history):
+        # Mirror the newest-first Boot-Monitor.ps1 window. These are receipt times.
+        tail = [dict(time=1800000001 + 160 * i, sid=row["alert"]["signature_id"],
+                     severity=row["alert"]["severity"]) for i, row in enumerate(history)]
+        return len(tail), protection.recent_groups(tail[::-1][:20], tail[-1]["time"])
+
+    @staticmethod
+    def frames(history):
+        # Immutable test records. The source session and configuration are fixture labels.
+        for i, row in enumerate(history):
+            meta = row["alert"]
+            yield (("adapter-a", "session-a", "rules-a", "config-a"), i,
+                   row["timestamp"], row["src_ip"], row["dest_ip"], row["dest_port"],
+                   row["proto"], meta["gid"], meta["signature_id"], meta["rev"],
+                   meta["severity"], meta["signature"])
+
+    @staticmethod
+    def decode(frame):
+        _, _, stamp, src, dst, port, proto, gid, sid, rev, severity, title = frame
+        alert = dict(gid=gid, signature_id=sid, rev=rev, severity=severity, signature=title)
+        return dict(event_type="alert", timestamp=stamp, src_ip=src, dest_ip=dst,
+                    dest_port=port, proto=proto, alert=alert)
+
+    @staticmethod
+    def replay(history):
+        events = Events()
+        with mock.patch.object(inspection, "time") as clock:
+            for i, row in enumerate(history):
+                clock.time.return_value = 1800000000 + 160 * i
+                clock.monotonic.return_value = 160 * i
+                events.accept(row)
+            return events.alerts, tuple(events.rows), events.ssh_review(False)
+
+    def test_boot_receipts_cannot_distinguish_peer_histories(self):
+        one, two = list(self.history()), list(self.history(2))
+        self.assertEqual(self.receipts(one), self.receipts(two))
+        total, groups = self.receipts(one)
+        self.assertEqual((total, len(groups[2001219])), (24, 20))
+        for history, expected in ((one, [(24, 160)]), (two, [(12, 320)] * 2)):
+            direct = self.replay(history)
+            frames = tuple(self.frames(history))
+            self.assertNotIn("OMIT", repr(frames))
+            self.assertEqual(self.replay(map(self.decode, frames)), direct)
+            self.assertEqual([(len(g["records"]), g["median"]) for g in direct[2]], expected)
+
+    def test_compare_the_whole_stream_before_window_eviction(self):
+        history = list(self.history(count=252))
+        frames = tuple(self.frames(history))
+        # Changing the oldest severity leaves the total and last 250 rows identical.
+        damaged = (frames[0][:-2] + (1, "Fixture"),) + frames[1:]
+        self.assertEqual(self.replay(history), self.replay(map(self.decode, damaged)))
+        self.assertEqual(self.compare(history, damaged, self.GOOD), "evidence")
+
+    def compare(self, history, candidate, health=None):
+        """Return the first difference against the independent synthetic reference."""
+        if health is None:
+            return "unknown"
+        drops, healthy = health
+        if type(drops) is not int or drops != 0 or healthy is not True or not history:
+            return "unknown"
+        if len(history) != len(candidate):
+            return "length"
+        for original, frame in zip(self.frames(history), candidate, strict=True):
+            if original[0] != frame[0]:
+                return "source"
+            if original[1] != frame[1]:
+                return "sequence"
+            if original[2:] != frame[2:]:
+                return "evidence"
+        reference = self.replay(history)
+        groups = reference[2]
+        if not groups or any(group["clock"] for group in groups):
+            return "unknown"
+        if self.replay(map(self.decode, candidate)) != reference:
+            return "projection"
+        return "fixture match"
+
+    def test_missing_changed_and_unreliable_evidence(self):
+        history = list(self.history(2))
+        frames = tuple(self.frames(history))
+        self.assertEqual(self.compare(history, frames), "unknown")
+        self.assertEqual(self.compare(history, frames, self.GOOD), "fixture match")
+        self.assertEqual(self.compare(history, frames[:-1], self.GOOD), "length")
+        self.assertEqual(self.compare(history, frames[1:2] + frames[1:], self.GOOD), "sequence")
+        self.assertEqual(self.compare(history, frames[::-1], self.GOOD), "sequence")
+        for field in range(4):
+            identity = list(frames[1][0])
+            identity[field] = "changed"
+            changed = (tuple(identity),) + frames[1][1:]
+            self.assertEqual(self.compare(history, (frames[0], changed) + frames[2:], self.GOOD), "source")
+        for drops in (1, None, False):
+            self.assertEqual(self.compare(history, frames, (drops, True)), "unknown")
+        self.assertEqual(self.compare(history, frames, (0, False)), "unknown")
+        history[2]["timestamp"] = history[0]["timestamp"]
+        self.assertEqual(self.compare(history, tuple(self.frames(history)), self.GOOD), "unknown")
+
+
 class InspectionTests(unittest.TestCase):
     def test_update_requires_new_validation(self):
         with tempfile.TemporaryDirectory() as temp, \
