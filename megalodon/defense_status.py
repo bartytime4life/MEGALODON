@@ -107,12 +107,15 @@ def _options(path, recording):
     return rows, shown.exists()
 
 
-def _traps(watch):
+def _traps(watch, now):
     on = bool(watch.policy and watch.policy.sources.get('web_tripwires'))
     log = bool(watch.policy and watch.policy.sources.get('web_log'))
     state = OFF if watch.missing else UNKNOWN if watch.policy is None else RUNNING if on and log else OFF
+    why = None
+    if state == RUNNING:         # set up: whether the last pass read the log, with or without web_scan
+        state, why = _now(watch, ('web',), now)
     return dict(id='web_tripwires', name='trap addresses on your web site', stages=['looking'], state=state,
-                why=watch.why if watch.policy is None else None if state == RUNNING else
+                why=watch.why if watch.policy is None else why if state != OFF else
                 'it needs web_log as well' if on else 'it is off until you turn it on',
                 records='who asks for an address nothing leads to',
                 setting='megalodon respond init' if watch.missing else None if state != OFF else 'web_tripwires = ["/old-admin/"] under [response.sources] in the '
@@ -125,7 +128,7 @@ def build(*, now=None, config=SETTINGS, policy=None, state=None):
     try:
         rows = _response(watch, now)
         options, found = _options(config, next(r for r in rows if r['id'] == 'network'))
-        rows += [_traps(watch), *options]
+        rows += [_traps(watch, now), *options]
     finally:
         watch.close()
     notes = [] if found else [f'There is no settings file at {config}, so the built-in settings are shown. If your '

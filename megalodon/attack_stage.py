@@ -219,7 +219,7 @@ class Watch:
         if state != RUNNING:
             return state, why
         end = min(last + AFTER, self.now)
-        if missed := self._missed(first, end):
+        if missed := self._missed(first, end, whole=True):
             return UNKNOWN, missed
         if self.unread(watcher[0]):
             return UNKNOWN, 'its last run could not read everything'
@@ -232,7 +232,8 @@ class Watch:
         entry = self.state.get('unread', {}).get(name) or {}
         return [gap for gap in entry.get('gaps', ()) if not gap.endswith(SCOPE)]
 
-    def _missed(self, first, end):
+    def _missed(self, first, end, whole=False):
+        """Why the passes on record do not cover this time. `whole`: also when it begins before the first of them."""
         from . import response_passes
         try:
             seen = response_passes.view(self.state, self.now, max(1.0, (self.now - first).total_seconds() / 3600))
@@ -240,6 +241,9 @@ class Watch:
             return "the response engine's record of its passes cannot be read"
         if seen['last_pass'] is None:
             return 'when the response engine looked is not on record'
+        # A pass reads what happened since the one before it, so the first on record covers one pause before itself.
+        if whole and first < response_passes._moment(seen['recorded_since']) - response_passes._allowed(response_passes.EVERY):
+            return "the response engine's passes are on record only from a later time"
         spans = [(response_passes._moment(m['from']), response_passes._moment(m['to'])) for m in seen['missing']]
         if any(a < end and b > first for a, b in spans) or response_passes._moment(seen['last_pass']) < min(
                 end, self.now - response_passes._allowed(response_passes.EVERY)):

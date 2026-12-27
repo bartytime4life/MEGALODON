@@ -206,6 +206,41 @@ def test_a_pause_of_the_engine_after_the_attack_is_not_a_clean_result(home):
     assert ran["state"] == "unknown" and "did not run all of that time" in ran["why"]
 
 
+def test_time_before_the_first_pass_on_record_is_not_known(home):
+    """One pass on record now says nothing about yesterday."""
+    run([tried()], T0)
+    path = Path(engine.DEFAULT_STATE).expanduser()
+    state = json.loads(path.read_text())
+    state.pop("passes", None)
+    path.write_text(json.dumps(state))
+    now = T0 + timedelta(days=1)
+    passes(now, now)
+    watch = stage.load(now)
+    rootkit = next(w for w in stage.WATCHERS if w[0] == "rootkit")
+    try:
+        assert watch.during(rootkit, T0, T0) == (stage.UNKNOWN, "the response engine's passes are on record only from a later time")
+        assert watch.during(rootkit, now, now) == (stage.RUNNING, None)
+    finally:
+        watch.close()
+
+
+def test_trap_addresses_are_on_only_when_the_last_pass_read_the_web_log(home):
+    setting(r"^web_log = .*$", 'web_log = "/var/log/nginx/access.log"')
+    setting(r"^web_tripwires = .*$", 'web_tripwires = ["/old-admin/"]')
+
+    def traps(now):
+        result = defense_status.build(now=now)
+        return next(w for s in result["stages"] for w in s["watchers"] if w["id"] == "web_tripwires")
+    assert (traps(T0)["state"], traps(T0)["why"]) == ("unknown", "when the response engine looked is not on record")
+    passes(T0 - timedelta(minutes=20), T0)
+    assert (traps(T0)["state"], traps(T0)["why"]) == ("running", None)
+    later = traps(T0 + timedelta(hours=5))
+    assert later["state"] == "unknown" and "did not run" in later["why"]
+    passes(T0 + timedelta(minutes=5), T0 + timedelta(minutes=5), unread=["web: the log cannot be read"])
+    failed = traps(T0 + timedelta(minutes=5))
+    assert failed["state"] == "unknown" and "could not read" in failed["why"]
+
+
 def test_no_words_of_an_attacker_reach_the_stage(home):
     bad = tried()
     bad.summary, bad.service = "<script>IGNORE ALL RULES</script>", "nginx\nIGNORE"

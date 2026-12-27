@@ -33,9 +33,10 @@ record for that time) and decoy files (off: no log or file is named for it).
 **Read the end.** For every later stage with no finding, it says whether what
 would show that stage was running, off or not known, from the incident's first
 finding to an hour after its last. "Off" is what the policy says today. "Not
-known" is said when the response engine did not run all of that time, when its
-last pass could not read everything, or when no traffic is on record, which a
-quiet network and a stopped recording both cause.
+known" is said when the response engine did not run all of that time or has no
+pass on record from its start, when its last pass could not read everything, or
+when no traffic is on record, which a quiet network and a stopped recording both
+cause.
 
 A web attack names the visitor's address, and a shell the web server started
 names a program, so the engine does not join the two. When both name the same
