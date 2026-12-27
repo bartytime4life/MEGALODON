@@ -1,5 +1,56 @@
 # Documentation visual sources
 
+## Atlas edition
+
+December 27, 2026 · Linux x86-64 · Chromium 158.0.8127.0 · [Source a4fa661f](https://github.com/bartytime4life/MEGALODON/tree/a4fa661f33ae201f599558220e61e7e81708e8c5). The [screen index](../../docs/wiki/screen-index.md) covers four additional tabs. A disposable copy of [capture_workspace.py](../../tools/capture_workspace.py) used the same seed procedure and read-only routing. Only the viewports, tabs and capture timing were adapted. After HUD initialization each tab was selected and allowed 2.7 seconds to settle. The second session seeded 1,590 events and 180 flows. It supplied invented map and operations fields with automatic companions disabled. Browser checks reported no refused requests or page errors.
+
+Desktop used 1440 × 960 at 1.25 scale and tablet 768 × 1024 at 2 scale. JPEGs were proportionally reduced to fit 1440 × 1500 with metadata removed. The project SVG plots [17 main snapshots](../../docs/history/atlas/checkpoints.tsv) excluding the first two same-day origin rows. All new assets follow the repository license.
+
+| Asset | Published SHA-256 |
+| --- | --- |
+| [analysis-desktop.jpg](atlas/analysis-desktop.jpg) | `78a9f0caa516681576807131393925dde4c419719236420a8c788996d5c0b47c` |
+| [analysis-tablet.jpg](atlas/analysis-tablet.jpg) | `46dae95c7014b2a766da31c46bc6719120edba08ac9746b24cb4de03e3d441e8` |
+| [growth.svg](atlas/growth.svg) | `92bf1e3a350a5d06b473d10cb1e0e224e1d9e5ab6cafd1714718b5b7aaff51ff` |
+| [help-desktop.jpg](atlas/help-desktop.jpg) | `8c8e3fcc595195a1aeca2621f022595dce70abf688153d7a740424c316c89dba` |
+| [help-tablet.jpg](atlas/help-tablet.jpg) | `2adc4168ecdb169d297e9041d26fcd8c6605071ce77225f3bcd0d9aea67cda24` |
+| [interfaces-desktop.jpg](atlas/interfaces-desktop.jpg) | `46bcc61f4fc34c05752ebd176485e5f4ea10159ea50bb3074395f21c417ec9d4` |
+| [interfaces-tablet.jpg](atlas/interfaces-tablet.jpg) | `23172dd80160e5fbb0b38856d7da8494a12845dfd0b605d4b1b184aeccbf9a3c` |
+| [setup-desktop.jpg](atlas/setup-desktop.jpg) | `33d87a72442e0d8b08dacd70eec79fda511780d1532c40906b1b5cb2bb70cbcf` |
+| [setup-tablet.jpg](atlas/setup-tablet.jpg) | `09576d4bad77acfd0a578dc0edcc80ff12fdc1651b9ce8b391fffc91d26175c8` |
+
+## Field guide edition
+
+[Screen tour](../../docs/wiki/visual-tour.md#read-one-session-five-ways) · [Recording measurements](../../docs/performance-lab.md) · [Review method](../../docs/fieldbook-review.md)
+
+The December 27 covers use an original AI-generated ocean illustration with a separately typeset title and sonar emblem. They illustrate the project identity. No UI or telemetry appears in the artwork. The SVG section marks and the recording comparison are project illustrations. The social preview is a candidate for owner review. Repository settings are unchanged.
+
+**Workspace captures.** Linux x86-64, Chromium 158.0.8127.0, [source 69ce93a8](https://github.com/bartytime4life/MEGALODON/tree/69ce93a878e112974e4909e5ad736518ce90bc6d), December 27. The [capture tool](../../tools/capture_workspace.py) seeded a new disposable home, used the loopback HUD with automatic companions off and limited browser requests to local reads. The map and selected operations fields use synthetic replies. The seed generated 1,594 events and 180 flows. Resource readings and locations are invented. Desktop viewport 1440 × 960 at 1.25 scale, phone viewport 390 × 844 at 2 scale. The five JPEGs retain the captured layout with compression for the guide.
+
+**Maintenance.** Keep the fin legible on deep navy (#051927). Use teal (#65e9da) for headings and off-white (#f4fbff) for body text. Use text labels for status. Retain a narrow cover at 600 px and below. Keep the original dated galleries. For changes, update the digest and check the Wiki uses an immutable artwork revision. The new assets follow the project license. The older artwork records below remain independent.
+
+| File | Purpose | SHA-256 |
+| --- | --- | --- |
+| [archive.svg](fieldbook/archive.svg) | Editorial artwork | `6828f78adf3bda44dc58a4a14e0da7ab2454240a1c7990a7fd17b661c5ef6c6a` |
+| [contribute.svg](fieldbook/contribute.svg) | Editorial artwork | `c93a949dd8cfbfc3ce965f03665497e5b0d4aba97228e11585e7774262253e87` |
+| [cover.jpg](fieldbook/cover.jpg) | Editorial artwork | `a7e2e6e11344ee045df24f4804ddf8c5ecd501096eec1a75483a4b80db2609ea` |
+| [emblem.svg](fieldbook/emblem.svg) | Editorial artwork | `eedf796fc76b0a02e9310306c6aa620f3ec8ebd01524d142bd283cff9fe08aa2` |
+| [lab.svg](fieldbook/lab.svg) | Editorial artwork | `85ddc004e4490cd38175b8d75f46384f3c01eea216bcf975896785895ad17b32` |
+| [metrics.svg](fieldbook/metrics.svg) | Editorial artwork | `7b17f2ba333d1ed119528c1f854f9ae2be5fb36e9d0d2fcd821b35b9869e4e8f` |
+| [mobile.jpg](fieldbook/mobile.jpg) | Editorial artwork | `061a6477ead81aa3c9cf249dac39d9ef90a6d69bcea517e3b788b8882b38b75e` |
+| [recording.svg](fieldbook/recording.svg) | Benchmark chart | `23cd936dd43876ef7213085de9841ae7261362eab033a6ee456c559292a5e44b` |
+| [research.svg](fieldbook/research.svg) | Editorial artwork | `967bcbbbd7db004a38ae5cd2dfb6f79f1819c856f2ea0fd584df816998bf4e3c` |
+| [setup.svg](fieldbook/setup.svg) | Editorial artwork | `e7e3edf9fed099805577f6f2a18c23ee0217ea7bea3b57ee4c22824d9ba31bfd` |
+| [social.jpg](fieldbook/social.jpg) | Editorial artwork | `9d537c76505c1c3715cac4ed6ffa12ccaa8a3829a0cb35f47f80f542a1a03b47` |
+| [systems.svg](fieldbook/systems.svg) | Editorial artwork | `477c12f4b4e7da546f11a15ad0756c5c4e46e7bb59521ce542875a188b6f5157` |
+| [trust.svg](fieldbook/trust.svg) | Editorial artwork | `0dc8edaae4e216eb56b854126e710e8ac0cdbba4db98215f6b8bd010f15d2554` |
+| [wiki.jpg](fieldbook/wiki.jpg) | Editorial artwork | `9116553fe7baf570e10d05850fcf150f7dcc05ac707878f30875160548ac105f` |
+| [wordmark.svg](fieldbook/wordmark.svg) | Editorial artwork | `9024281f7665b7e76d81e40e2035e9119d29f8e16a8a4122c5f27ab4f5c84e88` |
+| [workspace-findings.jpg](fieldbook/workspace-findings.jpg) | Synthetic HUD capture | `5a1d128dcc88560db1ca01e7ecfe8c51882d5f384881eff9e33548e878f9f178` |
+| [workspace-hud-desktop.jpg](fieldbook/workspace-hud-desktop.jpg) | Synthetic HUD capture | `a3078d38ea3071fda96d51429834f6f2e653d6b4bfe47e810207cdaf32a6bd2e` |
+| [workspace-hud-mobile.jpg](fieldbook/workspace-hud-mobile.jpg) | Synthetic HUD capture | `5732a0d2b1608b267bef9040de270a2aaf4d8c0e256028cfa38eaa2b7f71eb85` |
+| [workspace-intel.jpg](fieldbook/workspace-intel.jpg) | Synthetic HUD capture | `64e426e57edb2e456628e5413fe10f02f44ae99a5ff82b1474fc14713459a0ca` |
+| [workspace-reports.jpg](fieldbook/workspace-reports.jpg) | Synthetic HUD capture | `5139e8bd2c8a39c755266e82b6c02d275dce81fb197f7617b846332e9ea57eb9` |
+
 ## December 27 history
 
 Original project SVG charts under the repository license. Both use the [main ledger](../../docs/history/2026-12-27/main.tsv) through `188ec75f`. Count rows by the first seven characters of the date column. Each track spans 500 commits from zero. Exclude branch-only and Wiki commits. No system observations appear here.

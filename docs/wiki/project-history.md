@@ -1,8 +1,30 @@
 # From the first README to the incident timeline
 
+[PR #1780](https://github.com/bartytime4life/MEGALODON/pull/1780) added the history edition as commit [69ce93a8](https://github.com/bartytime4life/MEGALODON/commit/69ce93a878e112974e4909e5ad736518ce90bc6d), the 1,379th commit on main. The chart and ledger deliberately stop one revision earlier. [Review the field guide additions](https://github.com/bartytime4life/MEGALODON/blob/main/docs/fieldbook-review.md).
+
+![Project history](https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/archive.svg)
+
 On September 6, MEGALODON could record a network observation and show it on a local dashboard. By December 27 the question had become more specific. **When a report shows no later finding, was anything watching at the time?**
 
 [Read the technical guide](technical-deep-dive.md) · [See dated screens](visual-tour.md) · [Browse the source records](https://github.com/bartytime4life/MEGALODON/blob/main/docs/history/2026-12-27/README.md)
+
+## How the tree changed
+
+![Sunday snapshots of Markdown, package Python files and Python test modules through December 27.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/3a3b2d6a7411a780d6c8e5ef533c8abdf949bf6d/assets/docs/atlas/growth.svg)
+
+| Checkpoint | Commits | Markdown | Package Python | Test modules |
+| --- | ---: | ---: | ---: | ---: |
+| First readable source, September 6 | 4 | 3 | 12 | 4 |
+| September 27 | 367 | 129 | 91 | 153 |
+| October 25 | 604 | 172 | 176 | 243 |
+| November 29 | 868 | 235 | 263 | 405 |
+| December 27, through #1781 | 1,380 | 349 | 401 | 634 |
+
+[All 19 trees and full SHAs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/history/atlas/checkpoints.tsv) include the root and first readable source, then the last main commit on or before each Sunday by recorded committer date. November 15 carries November 12 forward. A checkpoint describes what was present by that date. It does not imply work occurred every Sunday.
+
+The December tree contains 2,262 paths. Count Markdown throughout the tree, Python files under `megalodon/`, and `test_*.py` under `tests/` and `windows/tests/`. Test modules are files, not executed tests. Of 1,380 subjects, 1,376 end with a PR number in parentheses. This naming convention is a cross-check only. Use the [PR destination ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/history/2026-12-27/reviews.tsv) for the older cutoff.
+
+The largest weekly jump in test modules here was December 13–20, from 467 to 577. To study the tradeoffs hidden by file counts, compare [the recording measurements](https://github.com/bartytime4life/MEGALODON/blob/main/docs/performance-lab.md) with [earlier screens](visual-tour.md#historical-desktop-and-mobile-walkthrough).
 
 ## September · A record you can replay
 

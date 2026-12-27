@@ -1,5 +1,7 @@
 # Quick Start
 
+![Installation](https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/setup.svg)
+
 [New installation](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md) · [Existing installation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) · [Practice with a sample](learning-path.md)
 
 - **Windows PowerShell** — Use the Windows launcher from the reviewed checkout. If Start already lists Inspect packets, [compare shortcuts](windows.md) before setup. Mac launchers require Finder.

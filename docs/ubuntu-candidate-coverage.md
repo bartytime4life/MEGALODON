@@ -9,12 +9,17 @@ coverage index adds the missing cross-reference from every claimed check,
 artifact, optional-source state, and remaining acceptance gate to a retained,
 digest-bound evidence reference and its authentication class.
 
-Initialize an index without inventing evidence:
+Initialize a new index. The subshell refuses to overwrite an existing regular file.
+
+Set `EXPECTED_COMMIT` and `EXPECTED_TREE` to the full 40-character IDs from the independently reviewed source revision. Use the repository root as the working directory.
 
 ```bash
-python tools/ubuntu_candidate_coverage.py init candidate-manifest.json \
-  --expected-commit <40-char-commit> \
-  --expected-tree <40-char-tree> > coverage.json
+(
+  set -C
+  python tools/ubuntu_candidate_coverage.py init candidate-manifest.json \
+  --expected-commit "${EXPECTED_COMMIT:?Set the reviewed commit SHA}" \
+  --expected-tree "${EXPECTED_TREE:?Set the reviewed tree SHA}" > coverage.json
+)
 ```
 
 Initialization copies the source manifest's real `passed`, `failed`, `blocked`,
@@ -26,8 +31,8 @@ Validate an edited index against the exact source manifest:
 ```bash
 python tools/ubuntu_candidate_coverage.py validate \
   candidate-manifest.json coverage.json \
-  --expected-commit <40-char-commit> \
-  --expected-tree <40-char-tree>
+  --expected-commit "${EXPECTED_COMMIT:?Set the reviewed commit SHA}" \
+  --expected-tree "${EXPECTED_TREE:?Set the reviewed tree SHA}"
 ```
 
 A complete index requires all nine source checks to be passed and receipt-bound,

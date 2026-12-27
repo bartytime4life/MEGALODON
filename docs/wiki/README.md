@@ -1,9 +1,11 @@
 # MEGALODON Documentation Wiki
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/hero-narrow.jpg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/hero.jpg" alt="MEGALODON. See what your computer is doing. Spot what looks wrong, trace it to the record behind it, and decide what happens next. The screen shows sample data." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/mobile.jpg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/wiki.jpg" alt="MEGALODON field guide" width="1200">
 </picture>
+
+**[See one session](visual-tour.md#read-one-session-five-ways)** · **[Solve a case](decision-lab.md)** · **[Read the engineering atlas](https://github.com/bartytime4life/MEGALODON/blob/main/docs/engineering-atlas.md)** · **[Compare measurements](https://github.com/bartytime4life/MEGALODON/blob/main/docs/performance-lab.md)**
 
 MEGALODON is a security workspace that runs on your own computer. It watches network activity and system changes, explains what stood out in plain words, and keeps the record behind every finding.
 
@@ -15,6 +17,10 @@ MEGALODON is a security workspace that runs on your own computer. It watches net
 | [What it can and cannot do](roadmap-and-limits.md) | [Windows](windows.md) | [Look up a command](commands.md) |
 
 > **Where it stands today.** Linux is the reference desktop. Windows and Mac are open for evaluation. This is source to evaluate, not a finished release: release is on **HOLD**, general AI analysis is **UNBOUND** (switched off), and Stage 0 stays offline.
+
+## Pick a question
+
+[Which of the eight screens should I use?](screen-index.md) · [How did the project grow?](project-history.md#how-the-tree-changed) · [What can I learn from a case?](case-library.md) · [Where do external claims come from?](https://github.com/bartytime4life/MEGALODON/blob/main/docs/research-library.md)
 
 ## Choose the guide for your build
 

@@ -1,5 +1,7 @@
 # Install Zeek and prepare the HUD sampler
 
+**Why does Sensors say “Locate Zeek 8.0.10”?** The [session view](../megalodon/dashboard_zeek.py) names the [projection version](../megalodon/zeek_projection.py). [Executable discovery](../megalodon/support_sensors.py) locates a trusted path. A path match alone cannot attest to a particular release. Read the installed version separately from the session label and the offline producer profile. [Compare the two screens](wiki/screen-index.md#sensors).
+
 **Installed from the README?** The pinned revision `0a23b800` only offers a
 guide for Zeek. [Update MEGALODON](updating.md#linux-application-only) and
 reopen the HUD to use **Install Zeek**. These steps apply to builds with

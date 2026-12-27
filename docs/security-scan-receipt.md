@@ -14,10 +14,12 @@ CodeQL, Codex Security, or another automated scanner. A receipt binds:
 - a digest-bound raw-result artifact; and
 - the authentication class of the imported observation.
 
+Set `EXPECTED_COMMIT` and `EXPECTED_TREE` to the full 40-character IDs from the independently reviewed source revision. Use the repository root as the working directory.
+
 ```bash
 python tools/security_scan_receipt.py receipt.json \
-  --expected-commit <40-char-commit> \
-  --expected-tree <40-char-tree>
+  --expected-commit "${EXPECTED_COMMIT:?Set the reviewed commit SHA}" \
+  --expected-tree "${EXPECTED_TREE:?Set the reviewed tree SHA}"
 ```
 
 The validator checks summary parity, unique finding IDs, suppression completeness
