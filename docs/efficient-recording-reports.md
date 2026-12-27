@@ -257,3 +257,45 @@ the state of an installed application.
 - Scheduling was observed enabled at 09:00 America/Chicago, with the latest missed scheduled interval generated once after startup. Local reports and evidence are not uploaded.
 - Matching Setup organization was privately published to the existing MEGALODON Defense Console from Site source commit `e88c10d911f547df8aa5671a36bfc343aad24bea`. Owner-only deployment succeeded; this is separate from local telemetry and local report execution.
 - Installed-service report verification processed **6,141,245 retained records** with complete aggregation across the available selected interval. HTML, JSON, and CSV downloads succeeded; repeated HTML retrieval was byte-identical and did not start another job. The report explicitly marks the earlier part of the requested 24 hours as unavailable because retained observations began later. The saved HTML contains embedded print styling and no executable scripts.
+
+## Reading packet history with fewer SQLite statements
+
+A page of 100 packet events reads one extra event when available to determine
+whether another page exists. Previously each event, including that extra row,
+triggered separate finding and ingestion lookups. [The history reader](../megalodon/evidence_storage.py)
+now checks indexed links inside the page query and loads the referenced run
+receipts together. It still reads up to 33 findings per matching event to
+report truncation after 32, and up to eight linked actions per returned
+finding. Receipts stay local to one segment and one request.
+
+**December 27, 2026 · synthetic comparison with [533b8a29](https://github.com/bartytime4life/MEGALODON/commit/533b8a29dadea833624b48ac0406e5a0b4664cf8).**
+Each pair shows the earlier and revised reader for the same 100-row page.
+The statement count excludes SQLite's internal index probes.
+
+| Rows with a finding in the 101-row read | SELECT statements | Median CPU ms | p95 CPU ms |
+| --- | ---: | ---: | ---: |
+| 0 | 203 → 2 | 2.756 → 1.624 | 5.414 → 3.699 |
+| 10 | 213 → 22 | 6.592 → 4.006 | 12.441 → 7.942 |
+| 101 | 304 → 204 | 7.968 → 7.215 | 12.372 → 11.785 |
+
+The comparison used Linux, Python 3.12.16 and SQLite 3.55.0 with a disposable
+RAM-backed database. Each fixture enrolled one completed run with 102
+synthetic events, assigning one finding and one `not_attempted` action to
+none, every tenth event starting at index zero, or every event. The newest
+page skips index zero. Five warm-up pairs preceded 100 alternating pairs,
+timed with process CPU time. Statement tracing ran separately. Full returned
+pages matched in both directions for limits 1, 50 and 100, including cursors,
+gaps and links. These measurements cover one history read, not idle CPU,
+collection throughput or disk traffic.
+
+For the deterministic check, run from the repository root with a private
+temporary directory on a filesystem with at least 2 GiB free plus working room.
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q \
+  tests/test_evidence_storage.py::test_packet_history_bounds_reads_per_page
+```
+
+This check also covers a second run and an event without a run. If history
+loses a link or returns a different page, revert the reader and its regression
+test together. No schema or saved evidence migration is needed.
