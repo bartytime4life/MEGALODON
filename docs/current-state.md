@@ -1,5 +1,18 @@
 # Current state and evidence boundaries
 
+## December 27 source review
+
+The [December 22 setup pin](release-notes-v0.2.0.md) precedes [65 changes through #1777](https://github.com/bartytime4life/MEGALODON/compare/0a23b800bffc484f646acb30cefed652ba1e1716...188ec75f759dcaa4953812032f5a2ad2946b9d1d). An installed shortcut can still open an older copy. [Identify the running build](updating.md) before comparing its controls with this table.
+
+| Question | Evidence in the December 27 source | Limit |
+| --- | --- | --- |
+| Why is my Zeek setup different? | [HUD setup](zeek-hud.md) · [Installer tests](../tests/test_zeek_install.py) | The pinned build offers the guide. The later Ubuntu source adds a build option. |
+| Can I combine two SSH counts? | [Retry study](ssh-incident-review.md) · [Inspection tests](../windows/tests/test_inspection.py) | Sensor clocks and coverage differ. Counts alone cannot establish duplicates or successful blocks. |
+| Was a later stage visible? | [Incident review](attack-stages.md) · [Stage mapping](../megalodon/attack_stage.py) · [Tests](../tests/test_attack_stage.py) | A check that first ran later cannot establish coverage at the time. Unknown coverage leaves the question open. |
+| Did maintenance install a fix? | [Windows report](windows-maintenance-kit.md) · [Reader](../megalodon/maintenance_snapshot.py) · [Tests](../tests/test_maintenance_snapshot.py) | The kit collects evidence for review. It performs no installation. Missing providers leave gaps. |
+
+[History and review method](wiki/project-history.md) · [Source inventory](history/2026-12-27/README.md). These are source observations. Stage 0 stays offline, general AI remains UNBOUND and release remains on HOLD.
+
 ## December 23 client guides and install run
 
 The [evaluation brief](client-brief.md) collects what has been shown to work and what is still open. It adds one new observation: an install, uninstall and reinstall in a disposable Linux container from `59b5952`, with saved data kept. [Steps and limits](client-brief.md#install-and-removal-run). The accuracy receipts were replayed at the same source on [synthetic edge cases](how-it-works.md#where-the-rules-miss). The Windows pictures show Demo mode drawn on Linux and are not a Windows result. No coverage status changed. Stage 0 offline · general AI UNBOUND · release HOLD.

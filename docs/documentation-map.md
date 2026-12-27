@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **344 distinct Markdown paths**, 291 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **348 distinct Markdown paths**, 295 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -26,6 +26,15 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 | Reviewing evidence | [Dated results](current-state.md) | [Versioned contracts](#versioned-contract-documentation) |
 
 [Task guides](#task-guides-and-technical-references) · [Planning and acceptance](#planning-and-acceptance-material) · [Historical records](#preserved-historical-records) · [Wiki](#wiki-source) · [Visual assets](#visual-assets)
+
+## December 27 history and field guides
+
+| Guide | Repository path |
+| --- | --- |
+| [Project history](wiki/project-history.md) | `docs/wiki/project-history.md` |
+| [History and inventory method](history/2026-12-27/README.md) | `docs/history/2026-12-27/README.md` |
+| [Repeated SSH alerts on one workstation](ssh-incident-review.md) | `docs/ssh-incident-review.md` |
+| [Install Zeek and prepare the HUD sampler](zeek-hud.md) | `docs/zeek-hud.md` |
 
 ## December 23 client guides
 

@@ -1,6 +1,8 @@
 # Visual assets and provenance
 
-**December 23 client pictures** · The banner, seven diagrams and three Windows Demo pictures on the [home page](https://github.com/bartytime4life/MEGALODON/wiki), [How it works](how-it-works.md), [App suite](app-suite.md), [Commands](commands.md) and [Windows](windows.md) are pinned to [`ce24df0c`](https://github.com/bartytime4life/MEGALODON/commit/4e2912834eb0ff739e469d684182bd05e8530317). Diagram counts are read from the code. The screens show made-up data. [How each was made](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#client-guide-pictures)
+**December 27 history charts** · [Wide and narrow sources, digests and counting method](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#december-27-history). The [history](project-history.md) uses commit dates. These figures measure repository activity only.
+
+**December 23 client pictures** · The banner, seven diagrams and three Windows Demo pictures on the [home page](https://github.com/bartytime4life/MEGALODON/wiki), [How it works](how-it-works.md), [App suite](app-suite.md), [Commands](commands.md) and [Windows](windows.md) are pinned to [`4e291283`](https://github.com/bartytime4life/MEGALODON/commit/4e2912834eb0ff739e469d684182bd05e8530317). Diagram counts are read from the code. The screens show made-up data. [How each was made](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#client-guide-pictures)
 
 **December 23 operator edition** · The [cover](workspace-notes.md), [updater](windows.md) and [retention example](field-exercises.md) use original SVG illustrations pinned to the artwork commit. [Source files and SHA-256 values](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#operator-edition). No new screenshots or live capture data are included.
 
