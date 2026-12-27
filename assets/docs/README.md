@@ -8,15 +8,15 @@ Desktop used 1440 × 960 at 1.25 scale and tablet 768 × 1024 at 2 scale. JPEGs 
 
 | Asset | Published SHA-256 |
 | --- | --- |
-| [analysis-desktop.jpg](atlas/analysis-desktop.jpg) | `1011deb5d0b46e9f7fa441c3b1ac0e3284f6f09d1a850a7b547f40dbcc1565b5` |
-| [analysis-tablet.jpg](atlas/analysis-tablet.jpg) | `96350ce92b7ca9474e688edb1d0bc0d3fc338e1251e84d4617b66512f21a6081` |
+| [analysis-desktop.jpg](atlas/analysis-desktop.jpg) | `78a9f0caa516681576807131393925dde4c419719236420a8c788996d5c0b47c` |
+| [analysis-tablet.jpg](atlas/analysis-tablet.jpg) | `46dae95c7014b2a766da31c46bc6719120edba08ac9746b24cb4de03e3d441e8` |
 | [growth.svg](atlas/growth.svg) | `92bf1e3a350a5d06b473d10cb1e0e224e1d9e5ab6cafd1714718b5b7aaff51ff` |
-| [help-desktop.jpg](atlas/help-desktop.jpg) | `4510e3659ba55dbd81fd96902d7f8e231d10b9e5d80da5b6580a901491d6b731` |
-| [help-tablet.jpg](atlas/help-tablet.jpg) | `b314e07327ea136cafc984e342c6f642703dcbfbeb13ff9c108137db337e3ec5` |
-| [interfaces-desktop.jpg](atlas/interfaces-desktop.jpg) | `c3692826a8c4fcdee77991768dc6a59cae8fcec632d641b7e63f2707151faffb` |
-| [interfaces-tablet.jpg](atlas/interfaces-tablet.jpg) | `9c15e779580d853b0294c8b706da4c10b5d55fd3870f5026b7f2694623f41108` |
-| [setup-desktop.jpg](atlas/setup-desktop.jpg) | `61a885e79ed6fabd9c7fe3a60093155938edc05ea3924b2aaec6e6350520fb6a` |
-| [setup-tablet.jpg](atlas/setup-tablet.jpg) | `3cd952f234755b9fb1602dd4763517005563e03d3463993d12f2ce0f819e6121` |
+| [help-desktop.jpg](atlas/help-desktop.jpg) | `8c8e3fcc595195a1aeca2621f022595dce70abf688153d7a740424c316c89dba` |
+| [help-tablet.jpg](atlas/help-tablet.jpg) | `2adc4168ecdb169d297e9041d26fcd8c6605071ce77225f3bcd0d9aea67cda24` |
+| [interfaces-desktop.jpg](atlas/interfaces-desktop.jpg) | `46bcc61f4fc34c05752ebd176485e5f4ea10159ea50bb3074395f21c417ec9d4` |
+| [interfaces-tablet.jpg](atlas/interfaces-tablet.jpg) | `23172dd80160e5fbb0b38856d7da8494a12845dfd0b605d4b1b184aeccbf9a3c` |
+| [setup-desktop.jpg](atlas/setup-desktop.jpg) | `33d87a72442e0d8b08dacd70eec79fda511780d1532c40906b1b5cb2bb70cbcf` |
+| [setup-tablet.jpg](atlas/setup-tablet.jpg) | `09576d4bad77acfd0a578dc0edcc80ff12fdc1651b9ce8b391fffc91d26175c8` |
 
 ## Field guide edition
 
@@ -45,11 +45,11 @@ The December 27 covers use an original AI-generated ocean illustration with a se
 | [trust.svg](fieldbook/trust.svg) | Editorial artwork | `0dc8edaae4e216eb56b854126e710e8ac0cdbba4db98215f6b8bd010f15d2554` |
 | [wiki.jpg](fieldbook/wiki.jpg) | Editorial artwork | `9116553fe7baf570e10d05850fcf150f7dcc05ac707878f30875160548ac105f` |
 | [wordmark.svg](fieldbook/wordmark.svg) | Editorial artwork | `9024281f7665b7e76d81e40e2035e9119d29f8e16a8a4122c5f27ab4f5c84e88` |
-| [workspace-findings.jpg](fieldbook/workspace-findings.jpg) | Synthetic HUD capture | `195263adb3cafb531b73d03fdf6b18f8cb25903417f83757aa26c70dfe44d798` |
-| [workspace-hud-desktop.jpg](fieldbook/workspace-hud-desktop.jpg) | Synthetic HUD capture | `e6d248462618174bac294c36be07a9f7d9be26a5d27cf5c149e5f08a1ec0f05b` |
-| [workspace-hud-mobile.jpg](fieldbook/workspace-hud-mobile.jpg) | Synthetic HUD capture | `e84169f763cf038877f6319034cd8aa7f3c235d796f4be74928249198f7b7ab1` |
-| [workspace-intel.jpg](fieldbook/workspace-intel.jpg) | Synthetic HUD capture | `8c7c20cd87eee4476c46b25b1b9ea3d36007898278a6b7c1099ba8f1282ed55a` |
-| [workspace-reports.jpg](fieldbook/workspace-reports.jpg) | Synthetic HUD capture | `f6a3151e0567a543c8d1c12d08f409e2c2ccf4ff5538baf7593d2bfcb13e026c` |
+| [workspace-findings.jpg](fieldbook/workspace-findings.jpg) | Synthetic HUD capture | `5a1d128dcc88560db1ca01e7ecfe8c51882d5f384881eff9e33548e878f9f178` |
+| [workspace-hud-desktop.jpg](fieldbook/workspace-hud-desktop.jpg) | Synthetic HUD capture | `a3078d38ea3071fda96d51429834f6f2e653d6b4bfe47e810207cdaf32a6bd2e` |
+| [workspace-hud-mobile.jpg](fieldbook/workspace-hud-mobile.jpg) | Synthetic HUD capture | `5732a0d2b1608b267bef9040de270a2aaf4d8c0e256028cfa38eaa2b7f71eb85` |
+| [workspace-intel.jpg](fieldbook/workspace-intel.jpg) | Synthetic HUD capture | `64e426e57edb2e456628e5413fe10f02f44ae99a5ff82b1474fc14713459a0ca` |
+| [workspace-reports.jpg](fieldbook/workspace-reports.jpg) | Synthetic HUD capture | `5139e8bd2c8a39c755266e82b6c02d275dce81fb197f7617b846332e9ea57eb9` |
 
 ## December 27 history
 
