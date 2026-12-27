@@ -52,8 +52,8 @@ from .config import DetectionSettings
 from .detector import EMITTING_RULES, Detector
 from .detector_registry import registry_sha256
 from .threat_detector import (
-    AMPLIFIERS, AUTH_SERVICES, GUESSED_SERVICES, LabNetworks, ThreatDetectionSettings, ThreatDetector,
-    _connection_start, _port_probe, is_internal, is_public,
+    _SWEEP_EXEMPT_UDP_PORTS, AMPLIFIERS, AUTH_SERVICES, GUESSED_SERVICES, LabNetworks, ThreatDetectionSettings,
+    ThreatDetector, _connection_start, _port_probe, is_internal, is_public,
 )
 from .validation import ValidationError, parse_timestamp
 
@@ -403,8 +403,11 @@ _EXAMINES = {
     and is_public(str(event.dst_ip), nets)
     and rhythm_check.is_contact_start(event.protocol, event.tcp_flags),
     # Rules a lab rehearsal labels.
+    # Mirror ThreatDetector._host_sweep exactly: UDP counts unless its port is exempt (DNS/DHCP/NTP/mDNS...),
+    # ICMP and ICMPV6 always count, and any other protocol counts only on a connection start.
     "HOST_SWEEP": lambda event, nets=(): event.src_ip != event.dst_ip and is_internal(str(event.dst_ip), nets)
-    and (event.protocol in {"UDP", "ICMP"} or _connection_start(event)),
+    and (event.dst_port not in _SWEEP_EXEMPT_UDP_PORTS if event.protocol == "UDP"
+         else event.protocol in {"ICMP", "ICMPV6"} or _connection_start(event)),
     "BRUTE_FORCE": lambda event, nets=(): event.dst_port in AUTH_SERVICES and _connection_start(event),
     "DISTRIBUTED_SYN_FLOOD": lambda event, nets=(): _request(event) and _from_a_stranger(event, nets),
     "SHARED_PORT_SCAN": lambda event, nets=(): _request(event) and _from_a_stranger(event, nets),

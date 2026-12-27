@@ -39,6 +39,20 @@ def _stage(rule: str, severity: str) -> str:
     return attack_stage.stage_of({'rule_id': rule, 'severity': severity})
 
 
+def _evaluation_time(signals) -> datetime:
+    """The moment just after a story's last finding, so the response engine sees fresh evidence (within its ten-minute
+    guard) and records real shadow decisions. Each story's findings fall inside one short window, so one time serves."""
+    latest = None
+    for signal in signals:
+        try:
+            when = datetime.fromisoformat(str(signal.observed_at).replace('Z', '+00:00'))
+        except ValueError:
+            continue
+        if when.tzinfo is not None and (latest is None or when > latest):
+            latest = when
+    return (latest + timedelta(seconds=1)) if latest is not None else (BASE + timedelta(seconds=1))
+
+
 @dataclass
 class Story:
     name: str
@@ -46,8 +60,13 @@ class Story:
     # Each must-find is (rule_id, the stage it belongs to). The story fails if the rule is not found or lands on
     # another stage than the timeline gives it.
     must_find: list[tuple]
+    # Playbooks the shadow response pass must actually run (would_apply) for this story. The story fails if any is
+    # refused or missing, so a broken response chain is caught, not hidden. Empty where the finding warrants only a
+    # notify (no address or process to act on).
+    must_act: list[str] = field(default_factory=list)
     found: list[dict] = field(default_factory=list)       # {rule_id, severity, stage}
-    would_do: list[str] = field(default_factory=list)     # playbooks the engine would run, in words
+    would_do: list[str] = field(default_factory=list)     # playbooks the engine would actually run (would_apply)
+    would_not: list[str] = field(default_factory=list)    # actions the engine refused, with the guard that held them
     status: str = 'failed'
     detail: str = ''
     seconds: float = 0.0
@@ -63,6 +82,7 @@ class Story:
                     must_find=[{'rule_id': r, 'stage': s} for r, s in self.must_find],
                     found=sorted(self.found, key=lambda f: (attack_stage.index(f['stage']), f['rule_id'])),
                     missing=missing, on_the_wrong_stage=wrong_stage, would_do=sorted(set(self.would_do)),
+                    would_not=sorted(set(self.would_not)),
                     detail=self.detail, seconds=round(self.seconds, 2))
 
 
@@ -179,19 +199,26 @@ def _run_story(story: Story, signals) -> None:
         policy = Path(base) / 'policy.toml'
         re_.write_default_policy(policy)
         ledger, state = Path(base) / 'ledger.jsonl', Path(base) / 'state.json'
-        # Nothing is protected and this is a shadow pass, so the engine only records what it would do.
-        re_.run(policy_path=policy, ledger=ledger, state_path=state, signals=list(signals), protected=set(),
-                now=BASE + timedelta(days=2))
+        # Judge the story the moment after its last finding, so the evidence is fresh: a global time far in the future
+        # would make every action fail the ten-minute freshness guard and hide a broken response chain behind a clean
+        # "would do" list. Nothing is protected and this is a shadow pass, so the engine only records what it would do.
+        now = _evaluation_time(signals)
+        re_.run(policy_path=policy, ledger=ledger, state_path=state, signals=list(signals), protected=set(), now=now)
         for line in ledger.read_text().splitlines():
             decision = json.loads(line)
+            book = decision.get('playbook')
             for action in decision.get('actions', []):
-                book = action.get('playbook') or action.get('action')
-                if book:
-                    story.would_do.append(str(book))
+                verb = action.get('action')
+                if action.get('status') == 'would_apply':
+                    story.would_do.append(str(book or verb))
+                elif verb not in (None, 'collect_evidence', 'notify'):
+                    # A refused action is the chain declining to act; record it with its guard, never as a "would do".
+                    story.would_not.append(f'{verb}: {action.get("guard", "refused")}')
     found_rules = {f['rule_id'] for f in story.found}
     ok_find = all(rule in found_rules for rule, _ in story.must_find)
     ok_stage = all(f['stage'] == stage for rule, stage in story.must_find for f in story.found if f['rule_id'] == rule)
-    story.status = 'passed' if ok_find and ok_stage else 'failed'
+    ok_act = set(story.must_act) <= set(story.would_do)
+    story.status = 'passed' if ok_find and ok_stage and ok_act else 'failed'
 
 
 def run():
@@ -199,15 +226,17 @@ def run():
     execution_boundary.require_effects_allowed()
     stories = [
         Story('guessed-password', 'A password is guessed, then one login is let through',
-              [('AUTH_FAILURE_BURST', 'trying'), ('AUTH_SUCCESS_AFTER_FAILURES', 'got in')]),
+              [('AUTH_FAILURE_BURST', 'trying'), ('AUTH_SUCCESS_AFTER_FAILURES', 'got in')],
+              must_act=['guessed-login']),
         Story('web-shell', 'A web shell is uploaded and answers',
-              [('WEB_UPLOAD_SCRIPT_ANSWERED', 'running code')]),
+              [('WEB_UPLOAD_SCRIPT_ANSWERED', 'running code')], must_act=['spread-web-attack']),
         Story('ransomware', 'Files are encrypted and a ransom note is dropped',
-              [('RANSOMWARE_ENCRYPTION', 'running code'), ('RANSOM_NOTE', 'running code')]),
+              [('RANSOMWARE_ENCRYPTION', 'running code'), ('RANSOM_NOTE', 'running code')], must_act=['ransomware']),
         Story('stolen-key-moving', 'A stolen key reaches a machine it never used before',
               [('LATERAL_NEW_EDGE', 'trying')]),
         Story('flood-hides-a-login', 'A flood hides a sign-in that slips through',
-              [('DISTRIBUTED_SYN_FLOOD', attack_stage.NOT_PLACED), ('AUTH_SUCCESS_AFTER_FAILURES', 'got in')]),
+              [('DISTRIBUTED_SYN_FLOOD', attack_stage.NOT_PLACED), ('AUTH_SUCCESS_AFTER_FAILURES', 'got in')],
+              must_act=['guessed-login']),
     ]
     builders = {
         'guessed-password': _guessed_password, 'web-shell': _web_shell, 'stolen-key-moving': _stolen_key_moving,

@@ -173,12 +173,16 @@ def test_the_default_suite_covers_every_built_simulation():
     import sys as _sys
     _sys.path.insert(0, str(_ROOT / "tools"))
     driver = importlib.import_module("redteam_exercise")
-    expected = driver._positive_rules(Path(driver.DEFAULT_SCENARIO).read_bytes(), driver.DEFAULT_CASES)
-    assert expected == ["BEACONING", "BRUTE_FORCE", "DATA_EXFILTRATION", "DNS_TUNNELING", "HOST_SWEEP",
-                        "ICMP_TUNNEL", "PORT_SCAN", "SYN_FLOOD", "UDP_FLOOD"]
-    # Every rule the default suite expects has a built simulation, so a clean run detects all of them.
+    positives = driver._positive_rules(Path(driver.DEFAULT_SCENARIO).read_bytes(), driver.DEFAULT_CASES)
+    assert positives == ["BEACONING", "BRUTE_FORCE", "DATA_EXFILTRATION", "DNS_TUNNELING", "HOST_SWEEP",
+                         "ICMP_TUNNEL", "PORT_SCAN", "SYN_FLOOD", "UDP_FLOOD"]
+    # Every rule the default suite exercises has a built simulation, so a clean run (live plus replay) shows them all.
     ready = {r for r, (s, _) in redteam.SIMULATIONS.items() if s == "ready"}
-    assert set(expected) <= ready
+    assert set(positives) <= ready
+    # Only rules a live private-address sensor can raise are scored live; the outside-view rules are proven by replay.
+    live = [r for r in positives if r not in driver.LAB_VIEW_ONLY]
+    assert live == ["BRUTE_FORCE", "DNS_TUNNELING", "HOST_SWEEP", "PORT_SCAN", "SYN_FLOOD"]
+    assert {"DATA_EXFILTRATION", "BEACONING", "UDP_FLOOD", "ICMP_TUNNEL"} <= driver.LAB_VIEW_ONLY
 
 
 def test_the_exercise_driver_plans_without_a_socket(catalog, tmp_path, capsys, monkeypatch):
@@ -199,7 +203,10 @@ def test_the_exercise_driver_plans_without_a_socket(catalog, tmp_path, capsys, m
     assert "No packet was sent." in out
     assert "--i-own-this-lab" in out                               # the live send stays the owner's own step
     assert "START MEGALODON capture" in out                        # capture must run before the send, not after
-    assert "This suite should trip: BEACONING, BRUTE_FORCE, DATA_EXFILTRATION, DNS_TUNNELING, HOST_SWEEP, ICMP_TUNNEL, PORT_SCAN, SYN_FLOOD, UDP_FLOOD." in out
+    # Only the live-detectable rules are scored against the sensor; the outside-view rules are captured for replay.
+    assert "This suite should trip the live sensor: BRUTE_FORCE, DNS_TUNNELING, HOST_SWEEP, PORT_SCAN, SYN_FLOOD." in out
+    assert "Captured but NOT scored live" in out
+    assert "DATA_EXFILTRATION" in out and "BEACONING" in out and "ICMP_TUNNEL" in out and "UDP_FLOOD" in out
     # Each default case produced a frozen plan and labels on disk, and nothing was sent.
     exercise_id = redteam.exercises(catalog)[0]["id"]
     for case in driver.DEFAULT_CASES:
@@ -211,7 +218,7 @@ def test_the_exercise_driver_plans_without_a_socket(catalog, tmp_path, capsys, m
     observed = tmp_path / "obs.json"
     observed.write_text(json.dumps(["PORT_SCAN"]))
     assert driver.main(["score", "--catalog", str(catalog), "--exercise", exercise_id,
-                        "--observed", str(observed)]) == 1            # DNS_TUNNELING and SYN_FLOOD missed
+                        "--observed", str(observed)]) == 1            # the other live rules are missed
     assert "Missed:" in capsys.readouterr().out
     assert driver.main(["history", "--catalog", str(catalog)]) == 0
     assert exercise_id in capsys.readouterr().out

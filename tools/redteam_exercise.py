@@ -7,11 +7,14 @@ This is the convenience layer over three offline pieces that already exist:
   * ``tools.lab_scenarios`` -- the written, pre-labelled scenario corpus.
   * ``tools.lab_runner``    -- ``plan`` (opens no socket) and ``execute`` (the gated live send).
 
-``plan`` here freezes the labels and send plan for a small default suite -- one positive case for each built
-simulation (SYN_FLOOD, PORT_SCAN, DNS_TUNNELING) -- records the exercise in the catalog, and prints the exact
-``lab_runner execute`` command each lab host must run. It never sends a packet and never runs ``execute`` for you:
-the live send stays the owner's own per-host step, typed with ``--i-own-this-lab`` on a machine inside the lab.
-``score`` writes MEGALODON's own observed findings back into the catalog and reports detection coverage.
+``plan`` here freezes the labels and send plan for a small default suite -- one positive case per built simulation a
+three-host lab can run -- records the exercise in the catalog, and prints the exact ``lab_runner execute`` command
+each lab host must run. It never sends a packet and never runs ``execute`` for you: the live send stays the owner's
+own per-host step, typed with ``--i-own-this-lab`` on a machine inside the lab. ``score`` writes MEGALODON's own
+observed findings back into the catalog and reports detection coverage. Rules that only look like an attack once a
+lab-only "outside" network stands in for the internet (data exfiltration, beaconing, the UDP and ICMP floods, the
+many-source attacks) are captured but scored by the accuracy-receipt replay over the capture, not the live sensor,
+which never applies that view; the live suite does not record them as misses.
 
     python tools/redteam_exercise.py plan  --catalog C.sqlite3 --lab LAB.json [--case ID ...] [--run-root DIR]
     python tools/redteam_exercise.py score --catalog C.sqlite3 --exercise EXERCISE_ID --observed FINDINGS.json
@@ -44,6 +47,17 @@ DEFAULT_CASES = ('syn-flood-200-per-10s', 'port-scan-30-ports', 'dns-tunnel-leng
                  'password-guessing-30-tries', 'upload-120-mib-outside', 'beacon-every-30s',
                  'udp-flood-one-sender', 'ping-tunnel-900-large-pings')
 
+# Rules whose traffic only looks like an attack once a lab-only "outside" network stands in for the internet. A
+# running sensor never applies that view (megalodon/service.py builds its detector without LabNetworks), so these
+# rules cannot fire against a live private-address lab; only the accuracy-receipt replay over the captured corpus
+# applies the stand-in. Scoring them against live findings would record every run as a miss, so they are planned
+# (the lab still sends them, so the capture is complete for the replay) but left out of the live expected set.
+# The receipt path is exercised offline by tests/test_lab_scenarios.py, independently of any lab.
+LAB_VIEW_ONLY = frozenset({
+    'DATA_EXFILTRATION', 'SLOW_EXFILTRATION', 'BEACONING', 'BEACON_COMB', 'ICMP_TUNNEL', 'DIRECT_IP_CONNECT',
+    'UDP_FLOOD', 'UDP_REFLECTION', 'DISTRIBUTED_SYN_FLOOD', 'SHARED_PORT_SCAN', 'DISTRIBUTED_BRUTE_FORCE',
+})
+
 
 def _observed(path: Path):
     raw = json.loads(path.read_bytes())
@@ -72,10 +86,18 @@ def _plan(args) -> int:
     cases = args.case or list(DEFAULT_CASES)
     run_root = Path(args.run_root) if args.run_root else Path('redteam-runs')
 
-    expected = _positive_rules(scenario_bytes, cases)
+    positives = _positive_rules(scenario_bytes, cases)
+    # Only rules a live private-address sensor can actually raise are scored against its findings. The outside-view
+    # rules are captured but proven by the receipt replay, not here, so they are not recorded as live misses.
+    expected = [rule for rule in positives if rule not in LAB_VIEW_ONLY]
+    replay_only = [rule for rule in positives if rule in LAB_VIEW_ONLY]
     exercise_id = redteam.start_exercise(args.catalog, lab_id, expected, note=f'cases: {", ".join(cases)}')
     print(f'Exercise {exercise_id} planned against lab {lab_id!r}. No packet was sent.')
-    print(f'This suite should trip: {", ".join(expected) or "nothing"}.\n')
+    print(f'This suite should trip the live sensor: {", ".join(expected) or "nothing"}.')
+    if replay_only:
+        print('Captured but NOT scored live (they need the lab-only outside view, so only the accuracy-receipt')
+        print(f'replay over the capture shows them, never a running sensor): {", ".join(replay_only)}.')
+    print()
     print('1. START MEGALODON capture on your lab sensor FIRST -- it only sees traffic sent after it starts.')
     print('2. Then, on each lab host below, pick ONE shared UTC start and run its line')
     print('   (you type --i-own-this-lab yourself, on a machine inside the lab):\n')

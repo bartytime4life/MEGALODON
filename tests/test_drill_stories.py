@@ -23,12 +23,27 @@ def test_every_story_is_read_from_detector_to_stage_to_response():
     for story in report["stories"]:
         assert story["status"] == "passed", story
         assert not story["missing"] and not story["on_the_wrong_stage"], story
-    # The chain reaches the response engine: the guessed password would be blocked and collected, not just noticed.
-    assert {"block_address", "collect_evidence"} <= set(stories["guessed-password"]["would_do"])
+    # The chain reaches the response engine and its decisions are judged fresh: the guessed-login playbook would run.
+    gp = stories["guessed-password"]
+    assert "guessed-login" in gp["would_do"]
+    # block_address is honestly recorded as refused (the attacker is not a public address), never as a "would do".
+    assert any("block_address" in entry for entry in gp["would_not"])
+    assert not any("block_address" in book for book in gp["would_do"])
     # The flood is noise (no stage), while the sign-in it hides is a "got in".
     flood = {f["rule_id"]: f["stage"] for f in stories["flood-hides-a-login"]["found"]}
     assert flood["DISTRIBUTED_SYN_FLOOD"] == attack_stage.NOT_PLACED
     assert flood["AUTH_SUCCESS_AFTER_FAILURES"] == "got in"
+
+
+def test_a_story_fails_when_its_required_response_never_fires():
+    # A story that finds its rules on the right stages but whose required playbook never runs is a broken response
+    # chain: the drill must fail it, not pass on detection and stage placement alone.
+    signals, _ = drill_stories._guessed_password()
+    story = drill_stories.Story("probe", "headline", [("AUTH_SUCCESS_AFTER_FAILURES", "got in")],
+                                must_act=["a-playbook-that-does-not-exist"])
+    drill_stories._run_story(story, signals)
+    assert "AUTH_SUCCESS_AFTER_FAILURES" in {f["rule_id"] for f in story.found}   # found and placed...
+    assert story.status == "failed"                                              # ...but the required response did not run
 
 
 def test_the_stories_touch_no_real_file_store_or_network():
