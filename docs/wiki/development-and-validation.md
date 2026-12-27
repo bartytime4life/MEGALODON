@@ -1,5 +1,7 @@
 # Development and Validation
 
+![Contributing](https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/contribute.svg)
+
 **Reproducing a report?** Start with [the workstation visit template](field-exercises.md#record-a-workstation-visit). Separate an installed module running a fixture, a human viewing a screen and an observed host event. Keep a failed attempt beside its retest.
 
 **Windows test plan** · Record Demo, simulated button behavior, real feed validation and application replacement as four separate results. [#1701](https://github.com/bartytime4life/MEGALODON/issues/1701) includes interruption and restart checks. Record the running and replacement revisions and redact shortcut paths.

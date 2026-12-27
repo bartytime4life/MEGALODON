@@ -1,5 +1,9 @@
 # MEGALODON field guide
 
+**Atlas edition** · [All eight tabs](wiki/screen-index.md) · [20 cases](wiki/case-library.md) · [Advanced exercises](wiki/advanced-practice.md) · [Research](research-library.md) · [Review and maintenance](review-maintenance.md)
+
+**December 27 field guide** · [Engineering atlas](engineering-atlas.md) · [Performance lab](performance-lab.md) · [Decision lab](wiki/decision-lab.md) · [Screen guide](wiki/visual-tour.md#read-one-session-five-ways) · [Review record](fieldbook-review.md)
+
 **Follow the project** · [First code to incident review](wiki/project-history.md) · [Which build am I reading?](current-state.md#december-27-source-review) · [Full documentation catalog](documentation-map.md) · [Source inventory](history/2026-12-27/README.md)
 
 **Most people need one of these** · [Help center](help-center.md) · [How it works](how-it-works.md) · [App suite](app-suite.md) · [Install](../INSTALL.md) · [Uninstall](../UNINSTALL.md) · [All commands](command-reference.md) · [Evaluation brief](client-brief.md) · [Reference manual](reference-manual.md)

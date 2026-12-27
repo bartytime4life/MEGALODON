@@ -9,8 +9,11 @@ collect` saves that first, read-only, into a sealed bundle.
 sudo megalodon evidence collect
 ```
 
+For an existing bundle, set `BUNDLE_DIR` to its directory and `MANIFEST_SHA256` to the digest kept separately at collection time.
+
 ```bash
-megalodon evidence verify ~/.local/share/megalodon/evidence/20261118T232901Z --expected <manifest_sha256>
+megalodon evidence verify "${BUNDLE_DIR:?Set the existing bundle path}" \
+  --expected "${MANIFEST_SHA256:?Set the independently retained digest}"
 ```
 
 * **`collect`** writes a new folder under

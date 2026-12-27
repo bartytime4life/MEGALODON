@@ -1,5 +1,9 @@
 # Engineering Case Studies
 
+[Compare the recorded workloads and the remaining tests](https://github.com/bartytime4life/MEGALODON/blob/main/docs/performance-lab.md)
+
+![Performance lab](https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/metrics.svg)
+
 ## When a client keeps retrying SSH
 
 An application was seen launching an SSH client. A separate record showed remote connection timeouts. The target of that saved connection was missing from the diagnostic. The [case study and replay](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ssh-incident-review.md) show how to review the evidence without assigning every historical alert to that application.

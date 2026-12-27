@@ -127,6 +127,8 @@ separately reviewed configuration from the CPU-only one above.
 
 ## Recipe B: a rootless container (partial boundary only)
 
+This optional example starts a service. Only use it after separate approval for this environment. Set `OLLAMA_IMAGE_DIGEST` to the reviewed 64 hexadecimal digits without the `sha256:` prefix.
+
 ```bash
 podman run -d \
   --name ollama \
@@ -136,7 +138,7 @@ podman run -d \
   -v ollama-models:/root/.ollama \
   -p 127.0.0.1:11434:11434 \
   --pids-limit=256 --memory=8g --cpus=4 \
-  docker.io/ollama/ollama@sha256:<pinned-digest>
+  "docker.io/ollama/ollama@sha256:${OLLAMA_IMAGE_DIGEST:?Set the reviewed image digest}"
 ```
 
 Pin the image by digest, not a mutable tag such as `:latest` or `:0.x.y`: this

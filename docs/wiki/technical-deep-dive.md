@@ -1,5 +1,9 @@
 # Technical Deep Dive
 
+[Read the engineering atlas](https://github.com/bartytime4life/MEGALODON/blob/main/docs/engineering-atlas.md) · [Trace features to tests](https://github.com/bartytime4life/MEGALODON/blob/main/docs/feature-evidence.tsv)
+
+![Engineering](https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/systems.svg)
+
 ## What a green indicator establishes
 
 A successful [store read](https://github.com/bartytime4life/MEGALODON/blob/main/docs/gui-quick-start.md#2-check-this-computer) establishes readability for that check. A [tool heartbeat](https://github.com/bartytime4life/MEGALODON/blob/main/docs/background-tools.md) records a process observation. A [model response](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ollama-response-test.md) covers one fixed exchange. To show that a particular sensor contributed evidence, follow a stored observation back to its source and time window. Keep a gap visible when that link is missing.
@@ -23,6 +27,10 @@ links and diagrams below retain their October 22 source basis; they are not new
 measurements of this revision.
 
 ## Current arithmetic and view identity
+
+**December 27 update.** A 20 percentage-point shift alone cannot predict an hourly protocol or service finding. The [pattern engine](https://github.com/bartytime4life/MEGALODON/blob/a4fa661f33ae201f599558220e61e7e81708e8c5/megalodon/security_patterns.py) compares exact shares before rounding, requires at least five current observations of the label and checks whether the difference clears the score threshold. It then applies a 5% false discovery rate cutoff across the hour's share tests. A [regression case](https://github.com/bartytime4life/MEGALODON/blob/a4fa661f33ae201f599558220e61e7e81708e8c5/tests/test_pattern_comparison_math.py) shows a comparison passing alone but being withheld in a larger group. [Work through two sample sizes](advanced-practice.md#5-why-did-one-share-change-pass-and-another-fail).
+
+**November 11 snapshot.** The arithmetic below describes one part of that decision.
 
 The later repairs preserve the distinction between a measurement, its display
 and the evidence that permits a user action:
@@ -73,10 +81,12 @@ incident verdict. Synthetic corpus results do not measure real-world accuracy.
 
 ### Three clocks, three questions
 
+Three labels can come from fewer than three independent readings. In the [core detector](https://github.com/bartytime4life/MEGALODON/blob/a4fa661f33ae201f599558220e61e7e81708e8c5/megalodon/detector.py) and [threat detector](https://github.com/bartytime4life/MEGALODON/blob/a4fa661f33ae201f599558220e61e7e81708e8c5/megalodon/threat_detector.py), the event's `observed_at` supplies the finding's `detected_at`. Subtracting these fields cannot measure processing latency. [Try the clock exercise](advanced-practice.md#1-how-long-did-detection-take).
+
 | Time | Question answered | Does not establish |
 | --- | --- | --- |
 | Observation time | When did the source say this event occurred? | Authentic source provenance or current activity |
-| Detection time | When did analysis record this finding? | When a compromise began |
+| Detection time in these detectors | Which observation supplied the finding time? | Processing duration or when a compromise began |
 | Projection time | When was this view generated? | That old evidence became new |
 
 Keep packet-event counts, interface byte rates, sensor flows and alert summaries
@@ -125,6 +135,8 @@ attempt. Closed proposal vocabulary cannot become arbitrary command execution.
 [canonical Airlock](https://github.com/bartytime4life/MEGALODON/blob/2cb706039724d9ea0bda09cbd3c17698b15ba55c/docs/local-model-binding.md).
 
 ## Recovery evidence without a restore engine
+
+This section concerns **host restoration**. A separate [SQLite recovery workflow](https://github.com/bartytime4life/MEGALODON/blob/a4fa661f33ae201f599558220e61e7e81708e8c5/megalodon/sqlite_recovery_workflow.py) can restore a database artifact to a new destination. Its [tests](https://github.com/bartytime4life/MEGALODON/blob/a4fa661f33ae201f599558220e61e7e81708e8c5/tests/test_sqlite_recovery_runtime.py) check restored database integrity and refusal of an in-place restore. A passed database test leaves the rest of the computer unverified. [Practice judging the claim](advanced-practice.md#4-which-recovery-claim-is-supported).
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/recovery-evidence.png">

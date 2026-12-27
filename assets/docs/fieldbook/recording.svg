@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 472" width="720" height="472" role="img" aria-labelledby="title note">
+  <title id="title">Balanced recording reduced OS writes differently across two synthetic workloads</title>
+  <desc id="note">October 1, 2026. With 10,000 records each, packet metadata went from 400.126 to 7.479 decimal megabytes written. Summaries went from 8.307 to 4.682. Each pair is normalized to its own prior run. Smaller is better.</desc>
+  <defs>
+    <linearGradient id="ocean" x2="1" y2="1"><stop stop-color="#102f47"/><stop offset="1" stop-color="#06131f"/></linearGradient>
+    <linearGradient id="light"><stop stop-color="#44c7f5"/><stop offset="1" stop-color="#56f5d7"/></linearGradient>
+  </defs>
+  <rect width="720" height="472" rx="20" fill="url(#ocean)"/>
+  <g font-family="DejaVu Sans,sans-serif" fill="#f2f9ff">
+    <text x="34" y="45" font-size="19" font-weight="bold" fill="#72f2de" letter-spacing="2">01 OCT 2026   /   SYNTHETIC REPLAY</text>
+    <text x="32" y="91" font-size="34" font-weight="bold">OS writes per 10,000 records</text>
+    <text x="34" y="126" font-size="21" fill="#c8deed">Each full bar represents its own before measurement.</text>
+    <g font-size="24" font-weight="bold">
+      <text x="34" y="179">Packet metadata</text>
+      <text x="686" y="179" text-anchor="end" fill="#72f2de">98.1% less</text>
+      <text x="34" y="316">Connection summaries</text>
+      <text x="686" y="316" text-anchor="end" fill="#72f2de">43.6% less</text>
+    </g>
+    <g fill="#294960">
+      <rect x="158" y="237" width="350" height="18"/>
+      <rect x="158" y="374" width="350" height="18"/>
+    </g>
+    <g fill="#bcd1e0">
+      <rect x="158" y="201" width="350" height="18"/>
+      <rect x="158" y="338" width="350" height="18"/>
+    </g>
+    <g fill="url(#light)">
+      <rect x="158" y="237" width="6.542" height="18"/>
+      <rect x="158" y="374" width="197.263" height="18"/>
+    </g>
+    <g font-size="21">
+      <text x="34" y="218">Before</text><text x="34" y="254">Balanced</text>
+      <text x="34" y="355">Before</text><text x="34" y="391">Balanced</text>
+      <g text-anchor="end">
+        <text x="686" y="218">400.126 MB</text><text x="686" y="254">7.479 MB</text>
+        <text x="686" y="355">8.307 MB</text><text x="686" y="391">4.682 MB</text>
+      </g>
+    </g>
+    <path d="M34 420H686" stroke="#39576d"/>
+    <text x="34" y="451" font-size="19" fill="#c8deed">Decimal MB   /   Both modes retained all 10,000 records.</text>
+  </g>
+</svg>

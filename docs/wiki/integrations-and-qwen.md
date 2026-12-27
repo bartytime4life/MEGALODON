@@ -1,5 +1,7 @@
 # Integrations and Local AI
 
+![Research notes](https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/research.svg)
+
 [Choose a companion by task](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#pick-the-smallest-useful-setup) · [Diagnose a missing result](https://github.com/bartytime4life/MEGALODON/blob/main/docs/companion-setup.md#readiness-ladder) · [Practice an abstention](field-exercises.md)
 
 A tool can be installed without producing a recent record. A model can answer a runtime check while operational analysis remains paused. Verify the selected environment, timestamp and authority separately.
