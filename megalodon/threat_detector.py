@@ -123,9 +123,10 @@ MAX_FLOOD_REGULARS = 1024
 AMPLIFIERS = frozenset({17, 19, 53, 69, 111, 123, 137, 161, 389, 427, 520, 1900, 3283, 3702, 5353, 5683, 10001, 11211})
 REFLECTED_BYTES = 200                   # an ordinary NTP answer is 76 bytes, one sent to flood somebody 468
 REFLECTORS = 20
-ASKED_US = 60 * _US
+ASKED_US = 30 * _US                     # a question is remembered for this half minute and the next
 MAX_ASKED = 8192
 MAX_UDP_SENDERS = 256
+MAX_LATE_PORTS = 16                     # past this, whatever the host sends counts as a reply
 UDP_REPLY_PERCENT = 1
 SHARED_SCAN_US = 300 * _US
 SHARED_SCAN_SOURCES = 20
@@ -306,7 +307,8 @@ class _Victim:
     slot: int | None = None                                 # the present ten seconds, for UDP
     udp: dict[str, tuple[int, int]] = field(default_factory=dict)       # sender -> (packets from it, packets to it)
     udp_all: tuple[int, int] = (0, 0)
-    probes: OrderedDict = field(default_factory=OrderedDict)            # port -> (when, who asked first, answered)
+    late_ports: frozenset[int] = frozenset()                # ports that senders beyond `udp` sent to
+    probes: OrderedDict = field(default_factory=OrderedDict)            # port -> (when, who asked first, how it ended)
     logins: dict[int, OrderedDict] = field(default_factory=dict)        # sign-in port -> networks
 
 
@@ -775,12 +777,12 @@ class ThreatDetector:
         self._ipv6_routers = frozenset(self.settings.ipv6_routers)
         self._dns_resolvers = frozenset(self.settings.dns_resolvers)
         self._internal_networks = internal_networks(self.settings.internal_networks)
-        # Host -> what everybody sends it; (host, server, service) -> when it asked; (internal, public) -> pings.
+        # Host -> what everybody sends it; (host, server, service) -> the half minute it asked in; (internal, public) -> pings.
         self.victims: dict[str, _Victim] = {}
-        self.asked: OrderedDict[tuple[str, str, int], tuple[int]] = OrderedDict()
+        self.asked: dict[tuple[str, str, int], int] = {}
+        self.asked_slot = 0
         self.pings: dict[tuple[str, str], deque] = {}
         # When this capture last held any TCP packet but a request: without one, no request is seen to finish.
-        self.tcp_clock: dict[str, int] = {}
         self.last_emitted: dict[tuple[str, Any], int] = {}
         self.lru: OrderedDict[tuple[str, Any], None] = OrderedDict()
         # (token, journal) while a preparation is unresolved.
@@ -1981,8 +1983,6 @@ class ThreatDetector:
         if protocol in {"ICMP", "ICMPV6"}:
             return [self._icmp_tunnel]
         request = protocol == "TCP" and "SYN" in flags and "ACK" not in flags
-        if protocol == "TCP" and flags and not request and now - self.tcp_clock.get("seen", -_US) >= _US:
-            journal.set_item(self.tcp_clock, "seen", now)
         if event.dst_port is None or src == dst or not (udp or request):
             return []
         address = _canonical(dst)
@@ -1991,7 +1991,13 @@ class ThreatDetector:
         inside = is_internal(src, self._internal_networks)
         if udp:
             if event.dst_port in AMPLIFIERS:
-                journal.admit(self.asked, (src, dst, event.dst_port), (now,), ASKED_US, MAX_ASKED)
+                question = (src, dst, event.dst_port)
+                slot = now // ASKED_US
+                if slot > self.asked_slot or slot < self.asked_slot - 2:    # the latter after a line with a wrong clock
+                    journal.set_field(self, "asked_slot", slot)
+                    journal.set_field(self, "asked", {q: at for q, at in self.asked.items() if 0 <= slot - at <= 1})
+                if self.asked.get(question) != slot and (question in self.asked or len(self.asked) < MAX_ASKED):
+                    journal.set_item(self.asked, question, slot)
             if inside:
                 return []
         elif inside and is_public(dst, self._internal_networks):
@@ -2024,12 +2030,19 @@ class ThreatDetector:
                 received, replied = victim.udp[dst]
                 journal.set_item(victim.udp, dst, (received, replied + 1))
                 journal.set_field(victim, "udp_all", (victim.udp_all[0], victim.udp_all[1] + 1))
+            elif udp and victim.late_ports and (
+                    event.src_port in victim.late_ports or len(victim.late_ports) >= MAX_LATE_PORTS):
+                # It goes to a sender beyond those followed one by one, whose packets are in the sum too.
+                journal.set_field(victim, "udp_all", (victim.udp_all[0], victim.udp_all[1] + 1))
             elif event.protocol == "TCP" and event.tcp_flags.intersection({"SYN", "RST"}):
                 flags = event.tcp_flags
                 opened = "SYN" in flags and "ACK" in flags
                 if opened and event.src_port in victim.probes:
                     when, first, _ = victim.probes[event.src_port]
-                    journal.set_item(victim.probes, event.src_port, (when, first, True))
+                    journal.set_item(victim.probes, event.src_port, (when, first, "answered"))
+                elif "RST" in flags and victim.probes.get(event.src_port, ("",) * 3)[2] == "asked":
+                    when, first, _ = victim.probes[event.src_port]
+                    journal.set_item(victim.probes, event.src_port, (when, first, "refused"))
                 watched = victim.ports.get(event.src_port)
                 if watched is not None and (opened or "RST" in flags):
                     self._handshake(watched, (dst, port), "answered" if opened else "refused", journal)
@@ -2118,7 +2131,7 @@ class ThreatDetector:
             return None
         if watched.flooded != now:
             journal.set_field(watched, "flooded", now)
-        seen = now - self.tcp_clock.get("seen", -VISIBLE_US) < VISIBLE_US
+        seen = self._heard(victim, dst, now)
         more = " or more" if len(watched.sources) >= MAX_FLOOD_SOURCES else ""
         return self._emit_shared(
             event, "DISTRIBUTED_SYN_FLOOD", dst, (dst, port), seen, now, journal, touched,
@@ -2132,7 +2145,7 @@ class ThreatDetector:
     def _udp_reflection(self, event, src, dst, now, journal, touched):
         port = event.src_port
         if (port not in AMPLIFIERS or event.byte_count < REFLECTED_BYTES
-                or (dst, src, port) in self.asked):
+                or now // ASKED_US - self.asked.get((dst, src, port), -2) <= 1):
             return None
         victim, threshold = self.victims[dst], self.settings.udp_reflection_packets
         now = victim.last
@@ -2163,11 +2176,14 @@ class ThreatDetector:
             journal.set_field(victim, "slot", slot)
             journal.set_field(victim, "udp", {})
             journal.set_field(victim, "udp_all", (0, 0))
+            journal.set_field(victim, "late_ports", frozenset())
         received = replied = 0
         if src in victim.udp or len(victim.udp) < MAX_UDP_SENDERS:
             received, replied = victim.udp.get(src, (0, 0))
             received += 1
             journal.set_item(victim.udp, src, (received, replied))
+        elif event.dst_port not in victim.late_ports and len(victim.late_ports) < MAX_LATE_PORTS:
+            journal.set_field(victim, "late_ports", victim.late_ports | {event.dst_port})
         everything, answers = victim.udp_all
         if event.src_port not in AMPLIFIERS:        # answers nobody asked for are UDP_REFLECTION's to count
             everything += 1
@@ -2194,14 +2210,16 @@ class ThreatDetector:
     def _shared_port_scan(self, event, src, dst, now, journal, touched):
         victim, threshold = self.victims[dst], self.settings.shared_scan_distinct_ports
         now = victim.last
-        if not journal.admit(victim.probes, event.dst_port, (now, src, False), SHARED_SCAN_US, MAX_SHARED_PROBES):
+        if not journal.admit(victim.probes, event.dst_port, (now, src, "asked"), SHARED_SCAN_US, MAX_SHARED_PROBES):
             return None
         seen = self._heard(victim, dst, now)
         held = self.last_emitted.get(("SHARED_PORT_SCAN", (dst, seen)))
         if len(victim.probes) < threshold or (
                 held is not None and now - held < self.settings.alert_cooldown_seconds * _US):
             return None
-        closed = [first for _, first, answered in victim.probes.values() if not answered]
+        # A request just sent may still be answered: it counts once refused, or left without an answer for a while.
+        closed = [first for when, first, outcome in victim.probes.values()
+                  if outcome == "refused" or (outcome == "asked" and when < now - HANDSHAKE_US)]
         shares: dict[str, int] = {}
         for first in closed:
             shares[first] = shares.get(first, 0) + 1

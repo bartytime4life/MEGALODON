@@ -608,11 +608,12 @@ rules count by the **host attacked** instead:
   how many are asked for. It follows up to 512 requests per port for three
   seconds each. A page that goes viral is asked for just as fast, but its
   visitors finish their connections.
-* **`UDP_REFLECTION`** remembers which servers each host asked within the last
-  minute, so the answers a busy name server gets are not counted.
+* **`UDP_REFLECTION`** remembers for 30 to 60 seconds which servers each host
+  asked, so the answers a busy name server gets are not counted.
 * **`UDP_FLOOD`** compares what a host receives with what it sends back. A
   video call, a game, a VPN and a fast download all send something back.
-* **`SHARED_PORT_SCAN`** leaves out ports that open, and what one address does
+* **`SHARED_PORT_SCAN`** leaves out ports that open, gives a port three seconds
+  to answer unless it refuses, and leaves out what one address does
   mostly by itself, which the other scan rules report.
 * **`DISTRIBUTED_BRUTE_FORCE`** counts networks (an IPv4 /24, an IPv6 /64). The
   network does not show whether a password was refused. When the same guessing is
@@ -629,7 +630,8 @@ block planning passes these findings over, the response engine only notifies
 (playbook `spread-network-attack`), and they never count toward an automated
 campaign. Having the attacked host on your allowlist does not hide the finding.
 
-**When only one direction is captured,** a missing answer proves nothing. The
+**When only one direction is captured,** a missing answer proves nothing. What
+counts is whether the attacked host itself was seen sending anything. If not, the
 finding is then LOW and says it is undecided.
 
 **A break-in behind a flood.** Forged senders would fill the detector's memory

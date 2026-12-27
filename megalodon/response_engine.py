@@ -2046,10 +2046,11 @@ def owner_networks(path=OWNER_SETTINGS):
 
 
 class Guards:
-    def __init__(self, policy, state, now, *, root='/', protected=None, internal=()):
+    def __init__(self, policy, state, now, *, root='/', protected=None, own=None, internal=()):
         self.policy, self.state, self.now = policy, state, now
         self.root = root                # the machine's files: a persistence target is looked up there
         self.protected = set(protected if protected is not None else _protected_addresses(root))
+        self.own = set(own if own is not None else own_addresses(root))     # without gateways and DNS servers
         self.networks = [ipaddress.ip_network(n) for n in policy.never_touch_addresses]
         # The owner's own networks numbered outside private space; None: they could not be read.
         self.internal = None if internal is None else tuple(ipaddress.ip_network(n) for n in internal)
@@ -2276,7 +2277,7 @@ def decide(policy, state, signals, now, *, guards=None, observations=None, incom
     current = list({s.key: s for s in signals}.values())
     for signal in current:
         host, _, port = signal.service.rpartition(':')
-        if signal.rule_id == 'DISTRIBUTED_BRUTE_FORCE' and port in ('22', '2222') and host in guards.protected:
+        if signal.rule_id == 'DISTRIBUTED_BRUTE_FORCE' and port in ('22', '2222') and host in guards.own:
             signal.entities['port'].add(SPREAD_SSH)     # this machine's own: its login log tells the other half
     # One address trying many kinds of attack at machine speed is a campaign: raised from the new findings, it joins
     # their incident through the address and is decided like any other finding.

@@ -155,6 +155,12 @@ def test_a_capture_of_one_direction_is_undecided_and_low():
     assert found.severity == "LOW" and found.evidence["undecided"] is True and "undecided" in found.message
 
 
+def test_other_hosts_talking_does_not_decide_what_the_host_attacked_answered():
+    others = [pkt(i, "192.168.1.30", "192.168.1.31", "TCP", 50001, 443, ("ACK",)) for i in range(12)]
+    flood = [syn(i / 1000, ip(i % 2000), 443, i % 60000) for i in range(12_000)]
+    assert names(others + flood) == [("DISTRIBUTED_SYN_FLOOD", "LOW")]
+
+
 def test_an_undecided_finding_does_not_hold_back_the_decided_one():
     late = [pkt(at + 5, ME, "91.200.8.9", "TCP", 50001, 443, ("ACK",)) for at in range(10)]
     assert names(reflected(1000, 1500, 15) + late) == [("UDP_REFLECTION", "HIGH"), ("UDP_REFLECTION", "LOW")]
@@ -244,6 +250,31 @@ def test_a_file_server_whose_many_ports_do_open():
     assert names(events) == []
 
 
+def test_many_ports_opened_at_once_that_answer_a_moment_later():
+    events = [event for i in range(120) for event in opens(1 + i / 100_000, ip(i % 30), 2000 + i, 40000 + i)]
+    assert names(alive(20) + events + opens(10, ip(31), 3000)) == []
+
+
+def test_questions_long_ago_do_not_excuse_a_reflection():
+    def answers(at):
+        return [pkt(at + i / 500, f"91.200.{i % 40 + 1}.53", ME, "UDP", 53, 40000, size=1500) for i in range(1000)]
+    asked = [pkt(1 + i / 100, ME, f"91.200.{i + 1}.53", "UDP", 40000, 53) for i in range(40)]
+    assert names(alive(10) + asked + answers(5)) == []
+    assert names(alive(125) + asked + answers(120)) == [("UDP_REFLECTION", "HIGH")]
+    again = [pkt(at + i / 100, ME, f"91.200.{i + 1}.53", "UDP", 40000, 53) for at in (1, 50, 100) for i in range(40)]
+    assert names(alive(125) + again + answers(120)) == []
+
+
+def test_a_transfer_that_begins_after_many_others_talked():
+    """Senders past the number followed one by one: their packets and the replies to them are both counted."""
+    first = [event for i in range(256) for event in (
+        pkt(1 + i / 1000, ip(i), ME, "UDP", 40000, 9000), pkt(1.0005 + i / 1000, ME, ip(i), "UDP", 9000, 40000))]
+    later = [event for i in range(30_000) for event in (
+        pkt(2 + i / 5000, PEER, ME, "UDP", 5000, 9000), pkt(2.0001 + i / 5000, ME, PEER, "UDP", 9000, 5000))]
+    assert names(first + later) == []
+    assert names(first + later[::2]) == [("UDP_FLOOD", "MEDIUM")]
+
+
 def test_a_multicast_stream_and_an_allowlisted_sender():
     stream = [pkt(i / 1000, PEER, "239.1.1.1", "UDP", 5000, 5000, size=1300) for i in range(20_000)]
     assert names(alive(20) + stream) == []
@@ -296,7 +327,7 @@ def test_a_hundred_thousand_addresses_stay_bounded():
 
 
 def test_an_event_that_is_not_kept_leaves_no_trace():
-    names_of = ("victims", "asked", "pings", "tcp_clock", "last_emitted", "lru", "speakers")
+    names_of = ("victims", "asked", "pings", "asked_slot", "last_emitted", "lru", "speakers")
     detector, rng = ThreatDetector(ThreatDetectionSettings(
         distributed_syn_flood_requests=100, udp_reflection_packets=50, udp_flood_packets=100,
         shared_scan_distinct_ports=20, distributed_brute_force_networks=10)), random.Random(3)
@@ -386,6 +417,7 @@ def test_guessing_seen_on_the_network_and_in_the_login_log_is_one_incident(tmp_p
     signals, _ = re_.auth_signals(report)
     seen = signal("DISTRIBUTED_BRUTE_FORCE", networks=60, service_port=22)
     state = {}
-    guards = re_.Guards(policy, state, now, protected={"203.0.113.5"} if own else {"203.0.113.6"})
+    guards = re_.Guards(policy, state, now, protected={"203.0.113.5", "203.0.113.6"},
+                        own={"203.0.113.5" if own else "203.0.113.6"})
     re_.decide(policy, state, [*signals, seen], now, guards=guards)
     assert len(state["incidents"]) == incidents
