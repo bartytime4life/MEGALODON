@@ -1127,7 +1127,10 @@ def _detection_signal(key, row):
     except (TypeError, ValueError):
         evidence = {}
     target = evidence.get('response_target') if isinstance(evidence, dict) else None
-    port = evidence.get('service_port') if isinstance(evidence, dict) else None
+    # The flood of connection requests names its TCP port `attacked_port`; so do the UDP rules, whose port is no TCP
+    # service and is left out.
+    named = 'attacked_port' if rule == 'DISTRIBUTED_SYN_FLOOD' else 'service_port'
+    port = evidence.get(named) if isinstance(evidence, dict) else None
     service = f'{_plain_address(dst)}:{port}' if type(port) is int and 0 < port < 65536 and _plain_address(dst) else ''
     if rule in SHARED_NETWORK_RULES:
         # Its senders are many or can be forged, and its target is the host attacked: none is an address to act on.

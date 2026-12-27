@@ -112,6 +112,35 @@ def test_a_web_log_flood_means_the_usual_web_ports_and_only_the_listed_one(p):
     assert limits(decision) == {"80": "port 80 is not listed in limit_ports", "443": "would_apply"}
 
 
+def test_what_the_detector_itself_reports_reaches_the_listed_port(p, monkeypatch):
+    """From captured packets, through the finding as the audit store keeps it, to the plan."""
+    from test_shared_network_attacks import ME, alive, ip, run, syn
+    monkeypatch.setattr(re_, "own_addresses", lambda root="/": {ME})
+    [found] = [f for f in run(alive(6) + [syn(i / 1000, ip(i), 443, 1024 + i, ME) for i in range(6000)])
+               if f.rule_id == "DISTRIBUTED_SYN_FLOOD"]
+    signal = re_._detection_signal("network:1", (1, re_._iso(re_._now()), found.rule_id, found.severity, found.src_ip,
+                                                 found.dst_ip, found.message, json.dumps(found.evidence)))
+    list_ports(p, [443])
+    [decision] = decide(p, signal)
+    assert limits(decision) == {"443": "would_apply"}
+
+
+def test_a_udp_flood_s_port_is_never_taken_for_a_tcp_service():
+    row = (1, re_._iso(re_._now()), "UDP_FLOOD", "HIGH", "198.51.100.1", OWN, "m", json.dumps({"attacked_port": 443}))
+    assert re_._detection_signal("network:1", row).service == ""
+
+
+def test_what_the_web_log_review_itself_reports_reaches_the_listed_port(p):
+    import test_web_load as web
+    list_ports(p, [443])
+    signals, _ = re_.web_signals(web.review(
+        web.quiet() + [web.ask(web.QUIET + i / 400, web.ip(i % 800), "/search") for i in range(20_000)]))
+    assert [s.rule_id for s in signals] == ["WEB_REQUEST_FLOOD"]
+    [decision] = decide(p, *signals, now=re_.datetime.fromisoformat(signals[0].observed_at.replace("Z", "+00:00"))
+                        + timedelta(minutes=1))
+    assert limits(decision)["443"] == "would_apply"
+
+
 @pytest.mark.parametrize("target", ["22", "0443", "443 ", "٤٤٣", "99999999999", "443; flush ruleset", ""])
 def test_only_a_listed_port_passes_the_guard(p, target):
     list_ports(p, [443])
