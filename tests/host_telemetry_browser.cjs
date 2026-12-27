@@ -4,6 +4,7 @@ let input='';process.stdin.on('data',chunk=>input+=chunk);
 process.stdin.on('end',async()=>{
   const {code, fixture}=JSON.parse(input), nodes=new Map(), listeners={}, timers=new Map();let seq=0, requests=[], payload=fixture, failure=false, oversized=false, hold=null;
   function element(tag='') {return {tag,textContent:'',children:[],attributes:{},dataset:{},events:{},value:'',hidden:false,disabled:false,
+    replaceChild(next,old){const i=this.children.indexOf(old);assert.ok(i>=0);this.children[i]=next;},
     setAttribute(k,v){this.attributes[k]=v;},append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;},
     addEventListener(name,fn){this.events[name]=fn;}};}
   const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
@@ -34,6 +35,30 @@ process.stdin.on('end',async()=>{
   assert.match(get('pc-process-coverage').textContent,/Visible process counters read/);
   assert.doesNotMatch(get('pc-process-coverage').textContent,/observation complete/);
   assert.equal(get('pc-apps-body').children.length,9);assert.equal(get('pc-apps-body').children[0].children[0].textContent,'MEGALODON');
+  // Reuse intact rows, but never skip freshness, name or I/O coverage changes.
+  const firstRows=[...get('pc-apps-body').children];
+  assert.match(get('pc-top-cpu').textContent,/^0% .*MEGALODON/);
+  assert.equal(get('pc-disk-coverage').textContent,'1 of 1');
+  await poll();
+  firstRows.forEach((row,i)=>assert.equal(get('pc-apps-body').children[i],row));
+  const apps=fixture.apps.map(app=>({...app}));
+  apps[1]={...apps[1],process_count:2,cpu_percent:3,rss_bytes:2048,read_bps:null,io_status:'unavailable'};
+  payload={...fixture,apps};await poll();
+  assert.equal(get('pc-apps-body').children[0],firstRows[0]);
+  assert.notEqual(get('pc-apps-body').children[1],firstRows[1]);
+  assert.match(get('pc-top-cpu').textContent,/^3% .*tshark/);
+  assert.match(get('pc-top-ram').textContent,/^2 KiB .*tshark/);
+  assert.equal(get('pc-disk-coverage').textContent,'1 of 2');
+  apps[1].cpu_percent=0;await poll();
+  assert.match(get('pc-top-cpu').textContent,/2 apps tied/);
+  payload={...fixture,apps:[]};await poll();
+  assert.equal(get('pc-top-cpu').textContent,'—');
+  assert.equal(get('pc-disk-coverage').textContent,'—');
+  assert.equal(get('pc-apps-body').children.length,1);
+  payload={...fixture,apps:[{...apps[1],cpu_percent:null,rss_bytes:null}]};await poll();
+  assert.equal(get('pc-top-cpu').textContent,'—');
+  assert.equal(get('pc-top-ram').textContent,'—');
+  assert.equal(get('pc-disk-coverage').textContent,'0 of 1');
   // A second measured interval yields distinct receive/send paths and a unit-bearing accessible label.
   payload=JSON.parse(JSON.stringify(fixture));payload.history[0].interfaces=payload.history[1].interfaces;await poll();
   const chart=get('pc-network-chart').children.find(n=>n.tag==='svg');assert.equal(chart.tag,'svg');assert.match(chart.attributes['aria-label'],/bytes per second/);assert.equal(chart.children.filter(n=>n.tag==='path').length,2);
@@ -72,10 +97,15 @@ process.stdin.on('end',async()=>{
   get('pc-interface').value='enp11s0';get('pc-interface').events.change();assert.equal(status(),'Unavailable','changing interface cannot revive failed readings');assert.equal(get('pc-rx').textContent,'—');
   get('ops-speed-unit').value='mbps';get('ops-speed-unit').events.change();
   assert.equal(get('ops-download').textContent,'—','unit change cannot revive failed readings');
-  failure=false;oversized=true;await poll();assert.equal(status(),'Unavailable');oversized=false;
+  assert.equal(get('pc-top-cpu').textContent,'—');
+  assert.equal(get('pc-disk-coverage').textContent,'—');
+  failure=false;await poll();
+  assert.equal(get('pc-apps-body').children.length,9,'rebuild identical data after a failed read');
+  assert.equal(get('pc-disk-coverage').textContent,'1 of 1');
+  oversized=true;await poll();assert.equal(status(),'Unavailable');oversized=false;
   payload={...payload,status:'partial',coverage:{processes:'partial'}};await poll();assert.equal(status(),'Partial readings');assert.match(get('pc-process-coverage').textContent,/Partial process visibility/);
   payload={...payload,status:'warming',suite:{...payload.suite,cpu_percent:null},network:{...payload.network,interfaces:payload.network.interfaces.map(i=>({...i,rx_bps:null,tx_bps:null}))}};await poll();assert.equal(status(),'Warming up');assert.equal(get('pc-suite-cpu').textContent,'—');assert.equal(get('pc-rx').textContent,'—');
-  payload={...payload,status:'ready',observed_at:'2026-09-30T18:03:19.460Z',history:[]};await poll();assert.equal(status(),'Stale');assert.equal(get('pc-suite-memory').textContent,'—');
+  payload={...payload,status:'ready',observed_at:'2026-09-30T18:03:19.460Z',history:[]};await poll();assert.equal(status(),'Stale');assert.equal(get('pc-top-ram').textContent,'—');assert.equal(get('pc-suite-memory').textContent,'—');
   payload={...payload,status:'unavailable',observed_at:null};await poll();assert.equal(status(),'Unavailable');
   payload={...fixture,system:{...fixture.system,cpu_percent:'oops'}};await poll();assert.equal(status(),'Unavailable','invalid value rejected');
   for(const invalid of ['badZ',fixture.history[1].observed_at,'2026-09-30T18:04:21.460Z']){

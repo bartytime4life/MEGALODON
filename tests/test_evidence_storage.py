@@ -649,3 +649,65 @@ def test_audit_readiness_does_not_expose_exceptions(monkeypatch, code, expected)
     result = audit_readiness(Settings())
     assert result["state"] == expected and result["schema_version"] is None
     assert "private-path" not in json.dumps(result)
+
+
+@pytest.mark.parametrize('order', ['oldest', 'newest'])
+@pytest.mark.parametrize('with_finding', [False, True])
+def test_packet_history_bounds_reads_per_page(manager, monkeypatch, order, with_finding):
+    """One event page and its run receipts, even when a cursor needs lookahead."""
+    from megalodon.models import ActionRecord, DetectionResult
+    from megalodon.storage import Store
+    stamp = datetime.fromtimestamp(manager.clock(), timezone.utc)
+    events = [PacketEvent(stamp, '192.0.2.1', '198.51.100.1', 'TCP', byte_count=i)
+              for i in range(1, 103)]
+
+    def bundle(event):
+        if not with_finding or event.byte_count != 51:
+            return event, [], []
+        finding = DetectionResult(stamp, 'TEST', 'LOW', event.src_ip, event.dst_ip, 'synthetic')
+        action = ActionRecord(stamp, 'alert', event.src_ip, 'not_attempted', 'synthetic')
+        return event, [finding], [action]
+
+    with Store(manager.settings.db_path) as db:
+        for batch in (events[:50], events[50:101]):
+            run = db.start_ingestion_run('jsonl')
+            db.record_event_bundles([bundle(event) for event in batch], run_id=run)
+            db.finish_ingestion_run(run, 'source_exhausted')
+        db.record_event(events[-1])
+    enable(manager)
+    selects = []
+    opened = manager._db
+
+    @contextmanager
+    def traced(entry):
+        with opened(entry) as db:
+            assert db.execute('PRAGMA query_only').fetchone()[0] == 1
+            def count(sql):
+                if sql.lstrip().upper().startswith('SELECT'):
+                    selects.append(1)
+            db.set_trace_callback(count)
+            yield db
+
+    monkeypatch.setattr(manager, '_db', traced)
+    page = manager.history(category='packets', limit=100, order=order)
+    assert not page['gaps'] and len(page['records']) == 100 and page['next_cursor']
+    # At most one extra lookup for the finding and one for its action.
+    assert len(selects) <= (4 if with_finding else 2)
+    tail = manager.history(category='packets', limit=100, order=order, cursor=page['next_cursor'])
+    assert not tail['gaps'] and tail['next_cursor'] is None
+    rows = [r['data'] for r in page['records'] + tail['records']]
+    if order == 'newest':
+        rows.reverse()
+    assert [r['byte_count'] for r in rows] == list(range(1, 103))
+    assert all(not r['findings_truncated'] for r in rows)
+    assert [r['byte_count'] for r in rows if r['findings']] == ([51] if with_finding else [])
+    if with_finding:
+        finding, = rows[50]['findings']
+        assert finding['qualified_event_id'] == rows[50]['qualified_id']
+        assert finding['actions'][0]['status'] == 'not_attempted'
+    assert [r['ingestion'][0]['processed_count'] for r in rows[:-1]] == [50]*50 + [51]*51
+    assert rows[-1]['ingestion'] == []
+    assert rows[0]['ingestion'][0]['qualified_id'].endswith(':run:1')
+    assert rows[50]['ingestion'][0]['qualified_id'].endswith(':run:2')
+    assert rows[0]['ingestion'][0] is not rows[1]['ingestion'][0]
+    assert 'linked_run' not in rows[0] and 'has_findings' not in rows[0]

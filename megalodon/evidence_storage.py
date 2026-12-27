@@ -1072,15 +1072,32 @@ class EvidenceStorage:
                 try:
                     with self._db(entry) as db:
                         if entry['kind']=='core':
-                            rows=db.execute(f'SELECT id,observed_at,src_ip,dst_ip,protocol,src_port,dst_port,byte_count,tcp_flags,dns_query_length,interface,metadata_json FROM events WHERE id {comparison} ? ORDER BY id {direction} LIMIT ? OFFSET ?',
-                                            (before if index==0 else boundary,take+1,skip)).fetchall()
+                            # The page includes at most one lookahead row (101 total).
+                            # Probe indexed links here instead of sending two extra
+                            # statements per event. Never prefetch finding bodies.
+                            rows = db.execute(
+                                f"""SELECT id,observed_at,src_ip,dst_ip,protocol,src_port,dst_port,
+                                           byte_count,tcp_flags,dns_query_length,interface,metadata_json,
+                                           EXISTS(SELECT 1 FROM detections WHERE event_id=events.id) AS has_findings,
+                                           (SELECT run_id FROM ingestion_run_events WHERE event_id=events.id LIMIT 1) AS linked_run
+                                    FROM events WHERE id {comparison} ? ORDER BY id {direction} LIMIT ? OFFSET ?""",
+                                (before if index==0 else boundary, take+1, skip),
+                            ).fetchall()
+                            run_ids = tuple(dict.fromkeys(row['linked_run'] for row in rows))
+                            receipts = {}
+                            if run_ids:
+                                placeholders = ','.join('?' for _ in run_ids)
+                                for run in db.execute(f'SELECT * FROM ingestion_runs WHERE id IN ({placeholders})', run_ids):
+                                    receipts[run['id']] = dict(run, qualified_id=entry['id']+':run:'+str(run['id']))
                             values=[dict(id=r['id'],observed_at=r['observed_at'],recorded_at=None,source='accepted packet metadata',data=dict(r)) for r in rows]
                             for v in values:
                                 raw=v['data'].pop('metadata_json')
                                 if len(raw)>32768:raise ValueError('Event metadata exceeds read bounds.')
                                 v['data']['metadata']=json.loads(raw)
                                 v['data']['qualified_id']=entry['id']+':'+str(v['id'])
-                                linked=db.execute('SELECT * FROM detections WHERE event_id=? LIMIT 33',(v['id'],)).fetchall()
+                                linked = []
+                                if v['data'].pop('has_findings'):
+                                    linked = db.execute('SELECT * FROM detections WHERE event_id=? LIMIT 33', (v['id'],)).fetchall()
                                 v['data']['findings_truncated']=len(linked)>32
                                 v['data']['findings']=[]
                                 for detection in linked[:32]:
@@ -1097,8 +1114,8 @@ class EvidenceStorage:
                                         item['details']=json.loads(raw);item['qualified_id']=entry['id']+':action:'+str(item['id'])
                                         finding['actions'].append(item)
                                     v['data']['findings'].append(finding)
-                                runs=db.execute('SELECT r.* FROM ingestion_runs r JOIN ingestion_run_events l ON l.run_id=r.id WHERE l.event_id=? LIMIT 1',(v['id'],)).fetchall()
-                                v['data']['ingestion']=[dict(r,qualified_id=entry['id']+':run:'+str(r['id'])) for r in runs]
+                                receipt = receipts.get(v['data'].pop('linked_run'))
+                                v['data']['ingestion'] = [receipt.copy()] if receipt is not None else []
                         elif entry['kind']=='receipt':
                             rows=db.execute(f'SELECT sequence,timestamp,receipt_id,payload_json,previous_hash,event_hash FROM ai_receipt_events WHERE sequence {comparison} ? ORDER BY sequence {direction} LIMIT ? OFFSET ?',
                                             (before if index==0 else boundary,take+1,skip)).fetchall()

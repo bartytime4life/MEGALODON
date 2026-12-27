@@ -402,6 +402,24 @@ Availability words are deliberately narrow:
   ClamAV is a manual companion; osquery and Nmap
   retain their separate limited or proposed paths.
 
+## When companion status refreshes
+
+Open **Evidence → Stored evidence, history and computer observations** to
+review the saved companion results. The local HUD reads the companion status
+on entry and waits 15 seconds after each completed read. Closing the section,
+switching workspaces or hiding the page stops its refresh timer. Reopening
+starts a fresh read. If a previous request is still finishing, the HUD discards
+its result and waits for it to finish before reading again. This affects only
+the status display. Collector settings, collection schedules and saved
+observations stay unchanged.
+
+The [offline regression](../tests/test_dashboard_companion_ui.py) advances a
+simulated clock five minutes with the review hidden. Before the change, 20
+timer callbacks woke up and skipped the read. Now none run. Opening the review
+100 ms before the old deadline produced two reads in that interval. Now it
+produces one. These are counts in a controlled replay. They do not measure
+workstation CPU or battery savings.
+
 ## Recognize unavailable, paused, and stale data
 
 A successful API fetch updates the last-success time. That time is not the age
