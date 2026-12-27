@@ -135,3 +135,15 @@ feature passes. Do not promote the capability catalog from `evaluation_only`
 until the native receipts
 above exist at one exact head and have independent review. Green hosted checks,
 a merged PR, or issue closure do not supply that review.
+
+### Windows maintenance inventory validation
+
+The existing inventory selector includes `tests/test_maintenance_snapshot.py`.
+On Windows its empty-set test loads the native API and enumerates an empty
+in-memory SetupAPI list. It never asks for the runner's devices. Synthetic
+records cover driver state, application views and output bounds. Neither
+test verifies a real workstation. For a separate authorized Windows 11 lab
+run, follow the [offline kit instructions](windows-maintenance-kit.md).
+Compare a sample of local versions with Installed apps and Device Manager.
+Record the commit, kit digest, elapsed time, reader outcomes and discrepancies
+privately. Do not attach inventory reports to CI or a pull request.

@@ -37,7 +37,15 @@ function read(report,size=1000){
     {...data,checks:{...data.checks,store:['PASS',[false,Array(129).fill(['Example.Demo_123456789abcd','1.0.0.0'])]]}}]){
     await read(bad);assert.match(status.textContent,/rejected/);assert.equal(results.children.length,0);
   }
-  await read(data,32769);assert.match(status.textContent,/rejected/);
+  const legacy=structuredClone(data);legacy.schema="megalodon-maintenance-1";
+  for(const key of ["memory","apps","devices"])delete legacy.checks[key];
+  await read(legacy);assert.match(status.textContent,/STALE/);
+  await read(legacy,32769);assert.match(status.textContent,/rejected/);
+  await read(data,262145);assert.match(status.textContent,/rejected/);
+  await read(data);assert.match(contents(results),/16.0 GiB.*Desktop software.*Present devices.*partial/);
+  const dup=structuredClone(data);dup.checks.apps[1][1].push(dup.checks.apps[1][1][0]);
+  await read(dup);assert.match(status.textContent,/rejected/);
+  data.checks.devices[1][1][0][5]="VERIFIED";await read(data);assert.match(status.textContent,/rejected/);
   let finish;
   file.files=[{size:512,text:()=>new Promise(resolve=>{finish=resolve;})}];
   const late=file.events.change();clear();finish(JSON.stringify(data));await late;
