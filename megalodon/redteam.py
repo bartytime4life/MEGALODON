@@ -29,12 +29,21 @@ class RedteamError(ValueError):
 SIMULATIONS = {
     'SYN_FLOOD': ('ready', 'A burst of SYN-only probes to one lab host, as lab_runner replays.'),
     'PORT_SCAN': ('ready', 'Connection attempts to many ports of one lab host, as lab_runner replays.'),
-    'HOST_SWEEP': ('planned', 'One lab host opens a connection to many others in the lab subnet.'),
+    'HOST_SWEEP': ('ready', 'One lab host opens a connection to many others in the lab subnet.'),
     'DNS_TUNNELING': ('ready', 'Over-long DNS names to the lab resolver, as lab_runner replays.'),
-    'BRUTE_FORCE': ('planned', 'Repeated sign-in attempts to a lab service that always refuses.'),
-    'DATA_EXFILTRATION': ('planned', 'A large upload from a lab host to another lab host, to scratch files only.'),
-    'BEACONING': ('planned', 'Evenly spaced small connections from a lab host to a lab collector.'),
+    'BRUTE_FORCE': ('ready', 'Repeated sign-in attempts to a lab service that always refuses; no word list, no login.'),
+    'DATA_EXFILTRATION': ('ready', 'Generated filler sent from a lab host to the lab "outside" host; never a real file.'),
+    'BEACONING': ('ready', 'Evenly spaced short connections from a lab host to the lab "outside" host.'),
+    'ICMP_TUNNEL': ('ready', 'Large pings between a lab host and the lab "outside" host.'),
+    'DISTRIBUTED_SYN_FLOOD': ('ready', 'SYN-only probes from many lab addresses the owner really owns to one lab host.'),
+    'UDP_REFLECTION': ('ready', 'Large unasked UDP answers from many lab addresses to one lab host.'),
+    'UDP_FLOOD': ('ready', 'A fast stream of UDP datagrams from a lab host to one lab host that does not answer.'),
+    'SHARED_PORT_SCAN': ('ready', 'Many lab addresses together try many closed ports of one lab host.'),
+    'DISTRIBUTED_BRUTE_FORCE': ('ready', 'Sign-in attempts spread across many lab networks the owner owns.'),
 }
+# These rules only fire when the senders number in the dozens, so the lab must own that many addresses (see the
+# scenario cases labelled lab_only). The single- and few-host simulations above run in a small three-host lab.
+MANY_SOURCE = frozenset({'DISTRIBUTED_SYN_FLOOD', 'UDP_REFLECTION', 'SHARED_PORT_SCAN', 'DISTRIBUTED_BRUTE_FORCE'})
 RISK = {'ready': 'low', 'planned': 'unbuilt'}
 
 

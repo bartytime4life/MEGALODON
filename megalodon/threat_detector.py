@@ -156,6 +156,22 @@ def _canonical(address: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
     return parsed
 
 
+class LabNetworks(tuple):
+    """Which networks count as inside when a labelled lab case is replayed, and the one that stands in for the outside.
+
+    Several rules look only at traffic between the inside and the internet, and a lab may not send to the internet.
+    Only accuracy_receipt builds one, from a corpus that declares its lab. No configuration key, command option or
+    environment variable reaches it, so a running service cannot be told that a private network is public.
+    """
+
+    outside: ipaddress.IPv4Network
+
+    def __new__(cls, inside, outside):
+        self = super().__new__(cls, inside)
+        self.outside = outside
+        return self
+
+
 def is_internal(address: str, extra: tuple = ()) -> bool:
     """Private, link-local, unique-local or carrier-grade NAT unicast space, or one of the owner's `extra` networks
     (threat_detection.internal_networks)."""
@@ -164,6 +180,8 @@ def is_internal(address: str, extra: tuple = ()) -> bool:
         return False
     if parsed == _LIMITED_BROADCAST:
         return False
+    if type(extra) is LabNetworks and parsed in extra.outside:
+        return False
     return any(parsed in network for network in (*_INTERNAL_NETWORKS, *extra)
                if network.version == parsed.version)
 
@@ -171,6 +189,8 @@ def is_internal(address: str, extra: tuple = ()) -> bool:
 def is_public(address: str, extra: tuple = ()) -> bool:
     """Global unicast space, except the owner's own `extra` networks, which are internal however they are numbered."""
     parsed = _canonical(address)
+    if type(extra) is LabNetworks and parsed in extra.outside:
+        return True
     if any(parsed in network for network in extra if network.version == parsed.version):
         return False
     return parsed.is_global and not parsed.is_multicast
@@ -722,6 +742,7 @@ class ThreatDetector:
         watchlist: "Watchlist | None" = None,
         *,
         fast_scan: tuple[int, int] = (5, 20),
+        lab_networks: LabNetworks | None = None,
     ) -> None:
         self.settings = settings or ThreatDetectionSettings()
         if self.settings.enabled and (self.settings.dns_names or self.settings.tls_fingerprints):
@@ -776,7 +797,8 @@ class ThreatDetector:
         self.routers: OrderedDict[str, int] = OrderedDict()
         self._ipv6_routers = frozenset(self.settings.ipv6_routers)
         self._dns_resolvers = frozenset(self.settings.dns_resolvers)
-        self._internal_networks = internal_networks(self.settings.internal_networks)
+        self._internal_networks = (internal_networks(self.settings.internal_networks) if lab_networks is None
+                                   else lab_networks)
         # Host -> what everybody sends it; (host, server, service) -> the half minute it asked in; (internal, public) -> pings.
         self.victims: dict[str, _Victim] = {}
         self.asked: dict[tuple[str, str, int], int] = {}

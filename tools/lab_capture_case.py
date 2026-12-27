@@ -139,6 +139,8 @@ def _event(at: datetime, packet: bytes, wire: int, interface: str) -> dict | Non
         sport, dport = struct.unpack("!HH", body[:4])
         row.update(protocol="TCP", src_port=sport, dst_port=dport,
                    tcp_flags=sorted(name for bit, name in FLAG_BITS if body[13] & bit))
+    elif proto == 1:
+        row["protocol"] = "ICMP"          # the detector's sweep and tunnel rules read ICMP, not a bare IP row
     elif proto == 17 and len(body) >= 8:
         sport, dport = struct.unpack("!HH", body[:4])
         row.update(protocol="UDP", src_port=sport, dst_port=dport)
@@ -174,8 +176,8 @@ def _window(run_dir: Path, labels: dict) -> tuple[datetime, datetime]:
         if len(entries) != count:
             _fail("RUN_INCOMPLETE")  # an interrupted source did not generate the labelled behaviour
         # A connection that never completed is not the handshake the scenario's labels describe.
-        if any(entry.get("outcome") not in ("sent", "connected") for entry in entries):
-            _fail("RUN_HAD_FAILED_SENDS")
+        if any(entry.get("outcome") not in ("sent", "connected", "refused") for entry in entries):
+            _fail("RUN_HAD_FAILED_SENDS")  # "refused" is the behaviour sweep/guessing cases describe; a timeout is not
     return min(times) - LEAD, max(times) + TAIL
 
 
@@ -190,6 +192,10 @@ def build_case(run_dir: Path, capture: bytes, config_bytes: bytes, labels_sha256
     if labels.get("lab_config_sha256") != lab_runner._sha256(config_bytes):
         _fail("LAB_CONFIG_CHANGED")
     config = lab_runner.load_config(config_bytes, require_authorization=True)
+    # The outside stand-in is a lab subnet too: its packets are part of the run, not traffic to drop.
+    lab_nets = list(config["nets"])
+    if config["outside_subnet"] is not None:
+        lab_nets.append(ipaddress.ip_network(config["outside_subnet"]))
     start, end = _window(run_dir, labels)
     interface = config["lab_id"][:64]
     rows, skipped = [], {"outside_window": 0, "outside_lab": 0, "not_ipv4": 0}
@@ -203,7 +209,7 @@ def build_case(run_dir: Path, capture: bytes, config_bytes: bytes, labels_sha256
         if row is None:
             skipped["not_ipv4"] += 1
             continue
-        if not all(any(ipaddress.ip_address(row[k]) in net for net in config["nets"]) for k in ("src_ip", "dst_ip")):
+        if not all(any(ipaddress.ip_address(row[k]) in net for net in lab_nets) for k in ("src_ip", "dst_ip")):
             skipped["outside_lab"] += 1
             continue
         if last is not None and at < last:
@@ -227,9 +233,12 @@ def build_case(run_dir: Path, capture: bytes, config_bytes: bytes, labels_sha256
             f"capture sha256 {hashlib.sha256(capture).hexdigest()}; window {_ts(start)} to {_ts(end)}; "
             f"skipped {skipped['outside_window']} outside window, {skipped['outside_lab']} outside lab, "
             f"{skipped['not_ipv4']} not IPv4; {clamped} timestamps clamped forward.")
+    view = labels.get("lab_view")
     return {"id": case_id, "file": f"{case_id}.jsonl", "body": body, "labels": labels["labels"], "note": note[:2000],
             "lab_id": config["lab_id"], "window_end": end, "rows": len(rows), "skipped": skipped,
-            "clamped": clamped}
+            "clamped": clamped,
+            **({"lab_view": {"inside": view["inside"], "outside": view["outside"], "lab_id": config["lab_id"],
+                             "lab_config_sha256": lab_runner._sha256(config_bytes)}} if view else {})}
 
 
 def add_to_corpus(corpus_dir: Path, case: dict, capture_loss: dict) -> dict:
@@ -238,6 +247,8 @@ def add_to_corpus(corpus_dir: Path, case: dict, capture_loss: dict) -> dict:
         manifest = json.loads(manifest_path.read_text())
         if manifest.get("origin") != "owner_authorized_real" or manifest.get("corpus_id") != _corpus_id(case):
             _fail("CORPUS_MISMATCH")
+        if manifest.get("lab_view") != case.get("lab_view"):
+            _fail("LAB_VIEW_MIXED")  # every case in one corpus must read its addresses the same way
         if any(existing["id"] == case["id"] for existing in manifest["cases"]):
             _fail("CASE_ALREADY_IN_CORPUS")
         if manifest["capture_loss"]["status"] != capture_loss["status"]:
@@ -256,6 +267,7 @@ def add_to_corpus(corpus_dir: Path, case: dict, capture_loss: dict) -> dict:
             "limitations": ["Lab traffic between the owner's own virtual machines; no household background.",
                             "Rates describe these runs only and are not population error rates."],
             "detector_profile": lab_scenarios.DETECTOR_PROFILE, "detector_clock": "", "capture_loss": {}, "cases": [],
+            **({"lab_view": case["lab_view"]} if "lab_view" in case else {}),
         }
     clock = max(filter(None, [manifest["detector_clock"], _ts(case["window_end"] + timedelta(days=1))]))
     manifest["detector_clock"] = clock

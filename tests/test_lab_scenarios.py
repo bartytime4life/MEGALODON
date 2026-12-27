@@ -98,3 +98,51 @@ def test_refuses_an_oversized_case_before_building_rows(tmp_path):
     path = _scenario(tmp_path, pattern)
     result = _run("compile", path, tmp_path / "o")
     assert result.returncode == 2 and "CASE_TOO_LARGE" in result.stderr
+
+
+REHEARSAL = ROOT / "contracts" / "lab-scenarios" / "v1" / "attack-rehearsal.json"
+
+
+def test_rehearsal_scenario_compiles_and_checks_against_itself(tmp_path):
+    # The rehearsal corpus is large (floods and 120 MiB uploads), so it is not checked in;
+    # it is compiled from the scenario file on demand. Compiling then checking proves they agree.
+    out = tmp_path / "rehearsal"
+    assert _run("compile", REHEARSAL, out).returncode == 0
+    assert _run("check", REHEARSAL, out).returncode == 0
+
+
+def test_rehearsal_declares_the_lab_only_outside_view_and_leaves_impossible_cases_to_a_real_lab(tmp_path):
+    out = tmp_path / "rehearsal"
+    assert _run("compile", REHEARSAL, out).returncode == 0
+    manifest = json.loads((out / "manifest.json").read_text())
+    # The lab-only "outside" network is recorded in the compiled corpus and carries forward into every receipt.
+    assert manifest["lab_view"] == {"inside": ["192.0.2.0/24", "198.51.100.0/24"], "outside": "203.0.113.0/24"}
+    # The 64-network case cannot be written with three documentation networks, so it is named, not compiled as a miss.
+    scenario_ids = {s["id"] for s in json.loads(REHEARSAL.read_text())["scenarios"]}
+    compiled_ids = {case["id"] for case in manifest["cases"]}
+    assert "shared-guessing-64-networks" in scenario_ids and "shared-guessing-64-networks" not in compiled_ids
+    assert any("shared-guessing-64-networks runs only on a lab" in line for line in manifest["limitations"])
+
+
+def test_every_built_attack_fires_and_its_honest_twins_show_as_misses_or_false_alarms(tmp_path):
+    out = tmp_path / "rehearsal"
+    assert _run("compile", REHEARSAL, out).returncode == 0
+    receipt = build_receipt(source_commit="a" * 40, source_tree="b" * 40, corpus=out)
+    rules = receipt["results"]["rules"]
+    # Every rule the rehearsal exercises as a lab can (the 64-network one is left out) catches its own attack.
+    for rule in ("SYN_FLOOD", "PORT_SCAN", "DNS_TUNNELING", "HOST_SWEEP", "BRUTE_FORCE", "DATA_EXFILTRATION",
+                 "BEACONING", "ICMP_TUNNEL", "DISTRIBUTED_SYN_FLOOD", "UDP_REFLECTION", "UDP_FLOOD",
+                 "SHARED_PORT_SCAN"):
+        assert rules[rule]["matrix"]["true_positive"] == 1, rule
+    # The twins that are the attack's own traffic with an honest purpose show up as false alarms, not a clean score.
+    assert rules["BRUTE_FORCE"]["cases_misclassified"] == ["twin-deploy-tool-20-sessions"]
+    assert rules["DATA_EXFILTRATION"]["cases_misclassified"] == ["twin-backup-120-mib-outside"]
+    assert rules["BEACONING"]["cases_misclassified"] == ["twin-update-check-every-45s"]
+    assert receipt["lab_view"]["outside"] == "203.0.113.0/24"
+    assert "No setting of a running MEGALODON does this" in receipt["lab_view"]["meaning"]
+
+
+def test_a_running_detector_can_never_be_told_a_private_network_is_public():
+    # The lab view is built only from a corpus by the accuracy receipt; the detector settings expose no such key.
+    from megalodon.threat_detector import ThreatDetectionSettings
+    assert not any("outside" in f.name for f in __import__("dataclasses").fields(ThreatDetectionSettings))

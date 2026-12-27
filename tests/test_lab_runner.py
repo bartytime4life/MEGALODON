@@ -198,3 +198,68 @@ def test_refuses_dns_names_shorter_than_the_lab_suffix_allows(tmp_path):
     scenario = json.dumps(doc).encode()
     with pytest.raises(lab_runner.LabRunError, match="DNS_LENGTH_TOO_SHORT"):
         lab_runner.plan(scenario, "s.json", _config(tmp_path), "short", tmp_path / "run")
+
+
+# ---- the rehearsal attacks: new send kinds, and the lab-only "outside" subnet (step 6) -----------------------
+REHEARSAL = ROOT / "contracts" / "lab-scenarios" / "v1" / "attack-rehearsal.json"
+EXAMPLE_LAB = ROOT / "docs" / "examples" / "redteam-lab.json"
+
+
+def _rehearsal_plan(tmp_path, case):
+    run = tmp_path / case
+    return lab_runner.plan(REHEARSAL.read_bytes(), REHEARSAL.name, EXAMPLE_LAB.read_bytes(), case, run), run
+
+
+def test_the_outside_subnet_is_only_read_from_a_lab_file_and_maps_the_documentation_internet(tmp_path):
+    config = lab_runner.load_config(EXAMPLE_LAB.read_bytes(), require_authorization=True)
+    assert config["outside_subnet"] == "10.10.9.0/24"
+    # Every address the compiler calls "outside" lands in the outside subnet, and the inside server does not.
+    assert config["map"]["203.0.113.200"].startswith("10.10.9.")
+    assert config["map"]["198.51.100.80"].startswith("10.10.0.")
+
+
+def test_an_outside_subnet_that_overlaps_the_lab_is_refused(tmp_path):
+    with pytest.raises(lab_runner.LabRunError, match="OUTSIDE_SUBNET_OVERLAPS_LAB"):
+        lab_runner.load_config(_config(tmp_path, outside_subnet="10.77.0.0/24"), require_authorization=False)
+
+
+@pytest.mark.parametrize("case,kind,count", [
+    ("password-guessing-30-tries", "attempt", 30),
+    ("upload-120-mib-outside", "upload", 120),
+    ("udp-flood-one-sender", "udp", 6300),
+    ("ping-tunnel-900-large-pings", "ping", 900),
+])
+def test_each_new_kind_plans_the_senders_own_actions_only(tmp_path, case, kind, count):
+    labels, run = _rehearsal_plan(tmp_path, case)
+    actions = [json.loads(line) for line in (run / "plan.jsonl").read_text().splitlines()]
+    assert labels["actions"] == count and len(actions) == count
+    assert {a["kind"] for a in actions} == {kind}      # replies and follow-ups are never planned as sends
+
+
+def test_a_refused_attempt_and_an_upload_send_and_log_their_outcome(tmp_path, monkeypatch):
+    monkeypatch.setattr(lab_runner.shutil, "which", lambda name: "/usr/sbin/hping3")
+    _, run = _rehearsal_plan(tmp_path, "password-guessing-30-tries")
+    digest = lab_runner._sha256((run / "labels.json").read_bytes())
+    start = "2027-01-15T08:00:10Z"
+    sent = []
+
+    def send(action, ident):
+        sent.append(action["kind"])
+        return "refused" if action["kind"] == "attempt" else "sent"
+    result = lab_runner.execute(run, EXAMPLE_LAB.read_bytes(), "10.10.9.10", True, digest, start,
+                                route_source=lambda dst: "10.10.9.10", send=send, sleep=lambda s: None,
+                                clock=lambda: 1_800_000_000.0)
+    assert result["actions"] == 30 and sent == ["attempt"] * 30
+    outcomes = {json.loads(line)["outcome"] for line in (run / "sent-10.10.9.10.jsonl").read_text().splitlines()}
+    assert outcomes == {"refused"}       # a refused sign-in is the behaviour, not a failed send
+
+
+def test_an_oversized_upload_is_refused_before_any_packet(tmp_path):
+    scenario = json.loads(REHEARSAL.read_text())
+    for case in scenario["scenarios"]:
+        if case["id"] == "upload-120-mib-outside":
+            case["patterns"][0]["bytes"] = lab_runner.lab_scenarios.MAX_UPLOAD + 1
+    bad = tmp_path / "s.json"
+    bad.write_text(json.dumps(scenario))
+    with pytest.raises(lab_runner.lab_scenarios.ScenarioError, match="INVALID_PATTERN"):
+        lab_runner.plan(bad.read_bytes(), "s.json", EXAMPLE_LAB.read_bytes(), "upload-120-mib-outside", tmp_path / "r")

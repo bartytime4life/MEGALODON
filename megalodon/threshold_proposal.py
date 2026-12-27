@@ -166,7 +166,10 @@ def return_level(fit: dict[str, object], probability: float, ordered: list[float
 def _corpus(corpus, bundled):
     root, kind = ar._corpus_root(corpus, bundled)
     raw = ar._read_limited(root.joinpath("manifest.json"), ar.MAX_MANIFEST_BYTES, "MANIFEST_UNREADABLE")
-    return root, kind, raw, ar.parse_manifest(raw)
+    manifest = ar.parse_manifest(raw)
+    if "lab_view" in manifest:      # a rehearsal is no sample of normal traffic, and its addresses mean something else
+        raise ar.AccuracyReceiptError("LAB_VIEW_NOT_SUPPORTED")
+    return root, kind, raw, manifest
 
 
 def _events(root, case, manifest) -> tuple[list, float, int]:

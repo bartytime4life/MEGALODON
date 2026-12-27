@@ -70,3 +70,21 @@ timer.
   no drill check yet.
 * **A passing drill is not proof of safety.** It shows the alarms can ring.
   It doesn't show that nothing has happened.
+
+## Break-in stories
+
+```bash
+megalodon drill --stories
+```
+
+`--stories` plays five made-up break-ins from start to finish: a guessed
+password, a web shell, ransomware, a stolen key moving between machines, and a
+flood that hides a sign-in. Each story's synthetic events pass through
+MEGALODON's own detectors, its findings become response-engine signals, the
+engine decides in a throwaway policy with nothing protected (so it only records
+what it *would* do), and every finding is placed on the attack timeline. Each
+story names the rules that must fire and the stage they belong to, and the drill
+fails (exit 1) if any rule stops firing or lands on another stage. It needs no
+lab and touches no real file, store or network; the ransomware story needs a
+live inotify watch and is skipped off Linux. `--stories`, `--fixtures-only` and
+`--alerts` are mutually exclusive.
