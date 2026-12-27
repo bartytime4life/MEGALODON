@@ -16,7 +16,7 @@ import pytest
 
 from megalodon import enforcement as en
 from megalodon import response_engine as re_
-from test_enforcement import enable, enforce, p  # noqa: F401
+from test_enforcement import enable, enforce, p
 
 OWN = "192.0.2.10"
 
