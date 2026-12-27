@@ -6,6 +6,7 @@ HOST_TELEMETRY_HTML = r'''
     <div class="pc-live-controls"><span class="pc-status" id="pc-status" data-state="waiting" role="status">Connecting</span><button type="button" id="pc-pause" aria-pressed="false">Pause live view</button></div>
   </header>
   <p class="pc-caption" id="pc-freshness">Waiting for the first local observation.</p>
+  <div class="pc-check"><strong>Reading quality</strong><span id="pc-quality">Waiting for counters.</span></div>
   <section class="pc-attribution" aria-labelledby="pc-attribution-title">
     <h4 id="pc-attribution-title">Load by active app</h4>
     <p>Recognized processes only, including companions opened separately. A gap can change the ranking.</p>
@@ -50,6 +51,9 @@ HOST_TELEMETRY_CSS = r'''
 .pc-live button { cursor:pointer; } .pc-live button:hover { background:#213f51; } .pc-live button:active { background:#2a5263; }
 .pc-live :is(button,select,summary,[tabindex]):focus-visible { outline:3px solid var(--pc-cyan); outline-offset:3px; }
 .pc-live select:disabled { opacity:.65; } .pc-live summary { cursor:pointer; padding:.7rem 0; min-height:44px; line-height:1.5; }
+.pc-check { display:flex; flex-wrap:wrap; gap:.35rem 1rem; padding:.75rem 1rem; background:#102b39; border-left:3px solid #55e7d2; border-radius:.35rem; font-size:.9rem; line-height:1.5; color:#dfedf9; }
+.pc-check strong { color:#8af2de; } .pc-check span { flex:1 1 18rem; overflow-wrap:anywhere; }
+.pc-check span[data-warning="true"] { color:#ffda93; }
 .pc-caption { font-size:.875rem; line-height:1.6; color:#b4c8d5; overflow-wrap:anywhere; } .pc-live > .pc-caption { margin:.5rem 0 1.25rem; }
 .pc-attribution { margin:1rem 0 1.5rem; }
 .pc-attribution p { margin:.35rem 0 .8rem; font-size:.875rem; color:#bdceda; }
@@ -158,6 +162,7 @@ HOST_TELEMETRY_JS = r'''
     if(el('ops-interface-label'))el('ops-interface-label').textContent=reading?state.selected+' · includes LAN':'Interface unavailable';
   }
   function clearCurrent() {
+    quality('Current counters unavailable. Check the observation time before comparing activity.',true);
     lastApps=null;
     for(const id of ['top-cpu','top-ram','disk-coverage','suite-cpu','suite-memory','system-cpu','system-memory','rx','tx','tcp','udp','established','listening','time-wait']) el('pc-'+id).textContent='—';
     gauge('pc-cpu-arc',null); gauge('pc-memory-arc',null);
@@ -168,14 +173,23 @@ HOST_TELEMETRY_JS = r'''
     el('pc-network-detail').textContent='Current interface readings unavailable.';strip();speeds();
   }
   function emptyChart(message) { el('pc-network-chart').replaceChildren(node('p',message,'pc-empty')); }
+  // Only the rendered SVG owns this key. Replacing it with a gap invalidates the key.
+  const plotted=new WeakMap();
   function trend(target,times,readings,series,width,height,grid,max,label,scale) {
     const start=times[0], duration=Math.max(1,times.at(-1)-start);
     const from=time(start), to=time(times.at(-1));
+    const description=label(from,to);
+    const prior=target.children[1];
+    const key=prior && plotted.get(prior);
+    const a=series[0][0], b=series[1][0];
+    if(key && key.description===description && key.times.length===times.length &&
+      times.every((t,i)=>t===key.times[i] && readings[i]?.[a]===key.left[i] &&
+        readings[i]?.[b]===key.right[i]))return;
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
     svg.setAttribute('preserveAspectRatio','none');
     svg.setAttribute('role','img');
-    svg.setAttribute('aria-label',label(from,to));
+    svg.setAttribute('aria-label',description);
     function shape(tag,attrs) {
       const item=document.createElementNS('http://www.w3.org/2000/svg',tag);
       for(const [key,value] of Object.entries(attrs)) item.setAttribute(key,String(value));
@@ -203,6 +217,7 @@ HOST_TELEMETRY_JS = r'''
     const axis=node('div','','pc-chart-axis');
     axis.append(node('span',from),node('span',to));
     const note=isolated?' · Dots are isolated readings; gaps stay blank.':'';
+    plotted.set(svg,{description,times,left:readings.map(r=>r?.[a]),right:readings.map(r=>r?.[b])});
     target.replaceChildren(node('p',scale+note,'pc-chart-scale'),svg,axis);
   }
   function plot(payload) {
@@ -241,6 +256,11 @@ HOST_TELEMETRY_JS = r'''
       'Scale: 0–100% of PC capacity');
   }
   details?.addEventListener('toggle',()=>cpuPlot(state.payload));
+  function quality(message,warning) {
+    const item=el('pc-quality');
+    item.textContent=message;
+    item.dataset.warning=String(warning);
+  }
   function interfaces(payload) {
     const options=payload.network.interfaces;
     if(!options.some(item=>item.name===state.selected)) state.selected=(options.find(item=>item.name!=='lo')||options[0])?.name||'';
@@ -251,6 +271,14 @@ HOST_TELEMETRY_JS = r'''
     const current=options.find(item=>item.name===state.selected);
     el('pc-rx').textContent=bytes(current?.rx_bps,true);el('pc-tx').textContent=bytes(current?.tx_bps,true);
     el('pc-network-detail').textContent=current?`${state.selected} · ${fmt(current.rx_pps)} receive / ${fmt(current.tx_pps)} send packets/s · since the previous observation: ${fmt(current.rx_errors)} receive / ${fmt(current.tx_errors)} send errors; ${fmt(current.rx_drops)} receive / ${fmt(current.tx_drops)} send drops.`:'No interface readings available.';
+    const issues=[];
+    if(payload.coverage.processes!=='complete')issues.push('Some processes may be missing.');
+    if(payload.sockets.status!=='ready')issues.push('Socket totals unavailable.');
+    const counters=[current?.rx_drops,current?.tx_drops];
+    if(counters.some(v=>number(v)&&v>0))issues.push('Interface drops recorded. Check the selected adapter below.');
+    if(!counters.every(number))issues.push('Drop counts incomplete.');
+    if(payload.network.status!=='ready')issues.push('Network coverage limited.');
+    if(!state.paused)quality(issues.join(' ') || 'No drops reported on the selected adapter this interval. Sensor health must be checked separately.',issues.length>0);
     speeds(current);plot(payload);
   }
   // Retain only the current bounded table. Never reuse a row after clearCurrent.
@@ -337,7 +365,7 @@ HOST_TELEMETRY_JS = r'''
   el('pc-pause').addEventListener('click',()=>{
     state.paused=!state.paused;state.revision++;clearTimeout(state.timer);state.controller?.abort();
     el('pc-pause').textContent=state.paused?'Resume live view':'Pause live view';el('pc-pause').setAttribute('aria-pressed',String(state.paused));
-    if(state.paused){if(el('ops-interface-label'))el('ops-interface-label').textContent=state.selected+' · paused snapshot';status('Paused','paused');el('pc-freshness').textContent='View paused. Displayed values are retained observations; collection continues locally.';}
+    if(state.paused){quality('Paused snapshot. Resume to check current counters.',true);if(el('ops-interface-label'))el('ops-interface-label').textContent=state.selected+' · paused snapshot';status('Paused','paused');el('pc-freshness').textContent='View paused. Displayed values are retained observations; collection continues locally.';}
     else {status('Connecting','waiting');clearCurrent();refresh();}
   });
   el('pc-interface').addEventListener('change',()=>{state.selected=el('pc-interface').value;if(state.payload){interfaces(state.payload);if(!state.paused)freshness(state.payload);else if(state.failed)clearCurrent();}});

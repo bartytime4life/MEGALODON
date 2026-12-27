@@ -76,6 +76,18 @@ process.stdin.on('end',async()=>{
   assert.equal(get('pc-cpu-chart').children[1],cpu);
   assert.match(get('pc-cpu-chart').children.find(n=>n.tag==='svg').attributes['aria-label'],/100 percent/);
   assert.equal(get('pc-cpu-chart').children.find(n=>n.tag==='svg').children.filter(n=>n.tag==='path').length,2);
+  await poll();
+  assert.equal(get('pc-network-chart').children[1],chart);
+  assert.equal(get('pc-cpu-chart').children[1],cpu);
+  payload.network.interfaces[1].rx_drops=3;
+  payload.history[0].interfaces.find(x=>x.name==='enp11s0').rx_bps=900;
+  await poll();
+  assert.match(get('pc-quality').textContent,/drops recorded/);
+  assert.notEqual(get('pc-network-chart').children[1],chart,'same timestamps can have revised values');
+  assert.equal(get('pc-cpu-chart').children[1],cpu);
+  payload.network.interfaces[1].rx_drops=null;
+  await poll();
+  assert.match(get('pc-quality').textContent,/incomplete/);
   details.open=false;details.events.toggle();
   payload.history[0].observed_at='2026-09-30T18:03:49.460Z';await poll();
   assert.equal(get('pc-cpu-chart').children[1],cpu,'closed chart is not rebuilt');
@@ -105,7 +117,7 @@ process.stdin.on('end',async()=>{
   oversized=true;await poll();assert.equal(status(),'Unavailable');oversized=false;
   payload={...payload,status:'partial',coverage:{processes:'partial'}};await poll();assert.equal(status(),'Partial readings');assert.match(get('pc-process-coverage').textContent,/Partial process visibility/);
   payload={...payload,status:'warming',suite:{...payload.suite,cpu_percent:null},network:{...payload.network,interfaces:payload.network.interfaces.map(i=>({...i,rx_bps:null,tx_bps:null}))}};await poll();assert.equal(status(),'Warming up');assert.equal(get('pc-suite-cpu').textContent,'—');assert.equal(get('pc-rx').textContent,'—');
-  payload={...payload,status:'ready',observed_at:'2026-09-30T18:03:19.460Z',history:[]};await poll();assert.equal(status(),'Stale');assert.equal(get('pc-top-ram').textContent,'—');assert.equal(get('pc-suite-memory').textContent,'—');
+  payload={...payload,status:'ready',observed_at:'2026-09-30T18:03:19.460Z',history:[]};await poll();assert.equal(status(),'Stale');assert.match(get('pc-quality').textContent,/unavailable/);assert.equal(get('pc-top-ram').textContent,'—');assert.equal(get('pc-suite-memory').textContent,'—');
   payload={...payload,status:'unavailable',observed_at:null};await poll();assert.equal(status(),'Unavailable');
   payload={...fixture,system:{...fixture.system,cpu_percent:'oops'}};await poll();assert.equal(status(),'Unavailable','invalid value rejected');
   for(const invalid of ['badZ',fixture.history[1].observed_at,'2026-09-30T18:04:21.460Z']){

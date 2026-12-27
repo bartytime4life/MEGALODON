@@ -2,6 +2,21 @@
 
 [Field guide](README.md) · [Engineering case studies](wiki/engineering-case-studies.md) · [Source history](wiki/project-history.md)
 
+## Performance and resource efficiency
+
+[Run a local comparison](workstation-validation.md#measure-one-process-over-time) · [Read the HUD](live-pc-telemetry.md) · [Resource matrix](resource-accountability.tsv)
+
+**Which workload improved?** When the same retained history arrives again, Live PC used to reconstruct the network and CPU charts on each poll. The revised panel checks the time axis, both plotted series and the accessible description, including the selected network interface. It retains the chart only when those inputs match. A missing chart or a correction at the same timestamp forces a new rendering. Freshness, errors, counters and sampling continue independently.
+
+| Linux Chromium 158 replay | Earlier median / p95 | Revised median / p95 | New charts per 81 reads |
+| --- | ---: | ---: | ---: |
+| Unchanged observations | 2.6 / 8.2 ms | 1.9 / 4.4 ms | 162 → 0 |
+| One app read rate changes | 3.3 / 8.8 ms | 2.9 / 4.8 ms | 162 → 0 |
+
+These synthetic measurements compare [the base revision](https://github.com/bartytime4life/MEGALODON/tree/f7b85ae889d6c0725bc27a8a610f01c4a62eb778) to this change. Run `PYTHONPATH=. python tools/benchmark_resource_view.py` from each source checkout with the revised benchmark and Playwright Chromium already available. Compare `draws`, `requests`, row counts and final table text. Three baseline trials preceded three revised trials. Each trial made 81 requests per case. The same final app tables were observed. Timings include forced layout after six warm-ups, pooled over 225 callbacks per revision and case. Workload and machine noise affect timings. New history can require both charts to change on every read.
+
+**Operational acceptance.** Record three matched pairs with a fixed build and workload per side. Compare median CPU, p95, RSS growth, storage deltas and sensor coverage. Investigate regressions in any pair. A gap, stale data presented as current, different detection results or failed recovery blocks acceptance regardless of speed. If chart reuse causes a mismatch, revert the panel change with its test. No database migration or collector change is involved. Removing the optional report tools has no effect on the running HUD.
+
 **Where does the work go?** Saving fewer bytes can make a history query slower. Sharing data between two monitors can cost more CPU than reading it twice. This lab separates those effects so you can decide which change is worth testing on your own machine.
 
 Source reviewed on December 27, 2026 at [69ce93a8](https://github.com/bartytime4life/MEGALODON/commit/69ce93a878e112974e4909e5ad736518ce90bc6d). All experiments below use finite synthetic input unless explicitly described as model trials. No owner-PC idle baseline is established here.

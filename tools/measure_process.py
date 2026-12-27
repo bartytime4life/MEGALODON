@@ -78,7 +78,7 @@ def _mac(pid):
 def _windows(pid):
     import ctypes as c
 
-    # Full checkout only. Use the same units and ABI as the desktop.
+    # Requires the bundled Windows reader. Use the same units and ABI as the desktop.
     from megalodon_windows.resources import process_counters
 
     kernel = c.WinDLL("kernel32.dll", winmode=0x800)
@@ -105,15 +105,12 @@ def _number(text, upper):
     return int(text)
 
 
-def measure(read, seconds, *, now=time.monotonic, wait=time.sleep):
-    """One foreground run, up to 720 five-second intervals. Reject counter resets."""
-    if type(seconds) is not int or not 5 <= seconds <= 3600 or seconds % 5:
+def observations(read, seconds, *, now=time.monotonic, wait=time.sleep):
+    """Yield bounded deltas for up to one day, excluding process identity."""
+    if type(seconds) is not int or not 5 <= seconds <= 86400 or seconds % 5:
         raise ValueError
-    rates = []
     known_io = {"read_bytes": True, "write_bytes": True}
-    peak = 0
     start = previous = 0.0
-    print("elapsed_s  CPU_s_since_start  resident_bytes  private_bytes  read_bytes  write_bytes")
     for step in range(seconds // 5 + 1):
         if step:
             wait(max(0, start + step * 5 - now()))
@@ -129,23 +126,42 @@ def measure(read, seconds, *, now=time.monotonic, wait=time.sleep):
             cpu = sample.cpu_seconds - last.cpu_seconds
             if sample.generation != first.generation or cpu < 0 or not 0 < interval <= 10:
                 raise ValueError
-            rates.append(100 * cpu / interval)
+
         previous = tick
-        peak = max(peak, sample.resident)
+
         io = []
         for field in known_io:
             value = getattr(sample, field)
             if value is None or value < 0 or value < (getattr(last, field) or 0):
                 known_io[field] = False
-            io.append(str(value - getattr(first, field)) if known_io[field] else "unknown")
+            io.append(value - getattr(first, field) if known_io[field] else None)
         last = sample
-        print(f"{tick-start:.2f}  {sample.cpu_seconds-first.cpu_seconds:.4f}  {sample.resident}  "
-              f"{sample.private if sample.private is not None else 'unknown'}  "
-              f"{io[0]}  {io[1]}", flush=True)
+        yield dict(elapsed_s=tick-start, cpu_s=sample.cpu_seconds-first.cpu_seconds,
+                   resident_bytes=sample.resident, private_bytes=sample.private,
+                   read_bytes=io[0], write_bytes=io[1])
 
-    elapsed = previous - start
-    growth = last.resident - first.resident
-    average = 100 * (last.cpu_seconds - first.cpu_seconds) / elapsed
+
+def measure(read, seconds, *, now=time.monotonic, wait=time.sleep):
+    """Keep the terminal-only sampler limited to one hour."""
+    if type(seconds) is not int or not 5 <= seconds <= 3600 or seconds % 5:
+        raise ValueError
+    rates = []
+    peak = 0
+    previous = None
+    print("elapsed_s  CPU_s_since_start  resident_bytes  private_bytes  read_bytes  write_bytes")
+    for row in observations(read, seconds, now=now, wait=wait):
+        elapsed, cpu = row["elapsed_s"], row["cpu_s"]
+        if previous is None:
+            initial = row["resident_bytes"]
+        else:
+            rates.append(100 * (cpu-previous["cpu_s"]) / (elapsed-previous["elapsed_s"]))
+        previous = row
+        peak = max(peak, row["resident_bytes"])
+        counters = ("resident_bytes", "private_bytes", "read_bytes", "write_bytes")
+        print(f"{elapsed:.2f}  {cpu:.4f}  " + "  ".join(
+            str(row[k]) if row[k] is not None else "unknown" for k in counters), flush=True)
+    growth = row["resident_bytes"] - initial
+    average = 100 * cpu / elapsed
     print(f"COMPLETE  {len(rates)} intervals over {elapsed:.2f} s. CPU as % of one core: "
           f"mean {average:.2f}, median {statistics.median(rates):.2f}, "
           f"p95 {sorted(rates)[math.ceil(.95 * len(rates))-1]:.2f}, peak {max(rates):.2f}.")

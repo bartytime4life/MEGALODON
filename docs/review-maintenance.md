@@ -2,6 +2,8 @@
 
 [Page review ledger](review-coverage.tsv) · [Structural checks](fieldbook-pages.tsv) · [Embedded material](embedded-inventory.tsv) · [Feature register](feature-evidence.tsv) · [Catalog](documentation-map.md)
 
+**Phase V follow-up.** The [base tree](https://github.com/bartytime4life/MEGALODON/tree/f7b85ae889d6c0725bc27a8a610f01c4a62eb778) still contains exactly the 358 Markdown paths in the ledger. Of the 152 previously pending pages, 16 now have a specific fixture check. Read the last scope note for each `LIMITED_FIXTURE` entry. It identifies the tested claim and remaining work. The earlier editorial and revision fields retain their original time basis. No whole-page approval is implied.
+
 **December 27 atlas edition.** The [review starting point](https://github.com/bartytime4life/MEGALODON/tree/a4fa661f33ae201f599558220e61e7e81708e8c5) is the previous head of #1782. The structural ledger compares the proposal with [main through #1781](https://github.com/bartytime4life/MEGALODON/tree/533b8a29dadea833624b48ac0406e5a0b4664cf8). The two change columns answer different questions. A retained page may already have changed earlier in this PR.
 
 ## Which pages need attention?
@@ -10,7 +12,8 @@ Every Markdown path has one row. Start with the technical check column. A row re
 
 | Primary check | Pages | What remains |
 | --- | ---: | --- |
-| Technical review pending | 152 | Identify the primary claim, implementation and independent test. Start with installation, recovery and operator decisions. |
+| Technical review pending | 136 | Identify the primary claim, implementation and independent test. Start with installation, recovery and operator decisions. |
+| Limited fixture | 16 | Compare the untested branches on an installed build. |
 | Example tested | 67 | The [87 registered examples](feature-evidence.tsv) include multiple examples per guide. Review the untested branches and platform assumptions. |
 | Revision located | 54 | Read the cited change and compare its scope with the prose. An object can exist without supporting the claim. |
 | Command names checked | 51 | Check flags, privileges, prerequisites and the result in a suitable fixture. |
@@ -56,7 +59,7 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -ra \
 
 ## Owner review queue
 
-- **First priority.** Collect comparable desktop and boot-monitor receipts before considering shared data. Keep existing monitoring intact. Use the [14-component matrix](resource-accountability.tsv) to prioritize measurements.
+- **First priority.** Collect comparable desktop and boot-monitor receipts before considering shared data. Keep existing monitoring intact. Use the [resource matrix](resource-accountability.tsv) to prioritize measurements.
 - **Next.** Check the launcher, first-run, failure and recovery states on owned Windows, Linux and Mac installations. Capture a failed and a successful result separately.
 - **Maintenance proposal.** A future validation tool could recompute the inventories, identify changed producers without updated examples and check immutable image revisions. Require offline fixtures for missing links, stale captures and duplicate paths before considering a CI change.
 - **Repository presentation proposal.** Use “Linux-first network monitoring and evidence review with a local dashboard, offline exercises and Windows and macOS evaluations.” as the description. Suggested topics include network-monitoring, defensive-security, sqlite and local-first. Review the [social preview](../assets/docs/fieldbook/social.jpg) separately. No repository setting changes are required for this guide.

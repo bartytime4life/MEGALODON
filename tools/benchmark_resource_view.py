@@ -24,6 +24,12 @@ x => {
   Date.now = () => Date.parse(x.observed_at);
   window.requests = 0;
   window.rows = 0;
+  window.draws = 0;
+  const add = document.createElementNS.bind(document);
+  document.createElementNS = (ns, tag) => {
+    if (tag === 'svg') draws++;
+    return add(ns, tag);
+  };
   window.poll = null;
   window.setTimeout = (fn, ms) => { if (ms === 2000) window.poll = fn; return 1; };
   window.fetch = async path => {
@@ -40,6 +46,7 @@ REPLAY = """
 async change => {
   const durations = [];
   requests = 0;
+  draws = 0;
   rows = 0;
   for (let i = 0; i < 81; i++) {
     if (change) fixture.apps[0].read_bps = 1024 * (1 + i % 2);
@@ -54,7 +61,7 @@ async change => {
     if (i >= 6) durations.push(elapsed);
   }
   if (requests !== 81) throw Error('Unexpected poll count');
-  return {durations, requests, rows, table:document.querySelector('#pc-apps-body').innerText};
+  return {durations, requests, rows, draws, table:document.querySelector('#pc-apps-body').innerText};
 }
 """
 
