@@ -718,7 +718,7 @@ class AuthReviewer:
         self._emit(
             "MAIL_LOGIN_GUESSING", address, when, address,
             f"{address} was refused {said}: guessing, or many people behind one address after a change of password.",
-            {"source": address, "failures": tries, "distinct_users": names,
+            {"source": address, "service": "mail", "failures": tries, "distinct_users": names,
              "threshold": settings.mail_failure_threshold, "distinct_users_threshold": settings.mail_distinct_users,
              "window_seconds": settings.failure_window_seconds, "usernames_tried": state.users_shown()})
 

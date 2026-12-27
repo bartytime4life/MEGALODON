@@ -287,6 +287,16 @@ def test_a_finding_of_many_sources_is_never_a_campaigns_address():
     assert not signal.entities.get("address") and signal.entities["account"] == {"andy"}
 
 
+@pytest.mark.parametrize("lines, service", [
+    ([dovecot(i, "45.9.9.9") for i in range(70)], ""),
+    ([postfix(i, "45.9.9.9") for i in range(70)], ""),
+    ([fail(i * 900, "45.9.9.9") for i in range(30)], "sshd"),
+])
+def test_mail_guessing_is_never_laid_at_sshds_door(lines, service):
+    signals, _ = re_.auth_signals(run(lines)[0])
+    assert {signal.service for signal in signals} == {service}
+
+
 def test_a_login_that_may_be_the_owners_never_counts_toward_a_campaign():
     report, _ = run([fail(i * 6, ip(i)) for i in range(60)] + [accept(400, "91.200.8.9")])
     signal = next(s for s in re_.auth_signals(report)[0] if s.rule_id == "AUTH_SUCCESS_DURING_GUESSING")

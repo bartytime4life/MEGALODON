@@ -1369,9 +1369,10 @@ def auth_signals(report, cursor=None, lures=None):
         return summary, _entities(address=[evidence.get('source')] if rule in ADDRESS_RULES else [],
                                   account=[evidence.get('user')] if rule in AUTH_ACCOUNT_RULES or accepted else [],
                                   file=files)
-    # The review names a `source` address only for what sshd wrote.
+    # The review names a `source` address for what sshd wrote, and for a mail server's refusals, which it marks with a
+    # `service`. Which program took those (dovecot, postfix) is not known by its listening name, so none is named.
     return _log_signals(report, cursor, 'auth', AuthReviewSettings().cooldown_seconds, describe,
-                        lambda evidence: 'sshd' if evidence.get('source') else '')
+                        lambda evidence: 'sshd' if evidence.get('source') and not evidence.get('service') else '')
 
 
 def web_signals(report, cursor=None, lures=None, path=None):
