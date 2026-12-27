@@ -251,3 +251,20 @@ def test_the_cli_reports_and_exits_one_on_findings(tmp_path):
     assert result.returncode == 1, result.stderr
     report = json.loads(result.stdout)
     assert "MAIL_REPLY_ELSEWHERE" in [f["rule_id"] for f in report["findings"]]
+
+
+def test_depth_limit_is_a_coverage_gap_even_without_findings(tmp_path):
+    m = email.message.EmailMessage()
+    m["Authentication-Results"] = "mx.example; spf=pass"
+    m.set_content("x")
+    nested = _zip({"notes.txt": b"example"})
+    for _ in range(mail_review.MAX_ARCHIVE_DEPTH + 1):
+        nested = _zip({"next.zip": nested})
+    m.add_attachment(nested, maintype="application", subtype="zip", filename="outer.zip")
+    result = subprocess.run([sys.executable, "-m", "megalodon", "mail", "check",
+                             str(_eml(tmp_path, m)), "--trusted-results", "mx.example"],
+                            capture_output=True, text=True)
+    report = json.loads(result.stdout)
+    assert report["findings"] == []
+    assert result.returncode == 2
+    assert any("depth limit" in gap for gap in report["gaps"])

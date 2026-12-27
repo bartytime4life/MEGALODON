@@ -3280,7 +3280,7 @@ def _mail(args: argparse.Namespace) -> int:
         print(f"megalodon: {args.file}: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, indent=2, sort_keys=True))
-    return 1 if report["findings"] else 0
+    return 1 if report["findings"] else (2 if report["gaps"] else 0)
 
 
 def _firmware(args: argparse.Namespace) -> int:
