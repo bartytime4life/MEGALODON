@@ -1,5 +1,7 @@
 # MEGALODON Documentation Wiki
 
+[Check fixture size before adding media](https://github.com/bartytime4life/MEGALODON/blob/main/docs/stage0-package-parity.md#fixture-size-preview)
+
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/mobile.jpg">
   <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/wiki.jpg" alt="MEGALODON field guide" width="1200">
