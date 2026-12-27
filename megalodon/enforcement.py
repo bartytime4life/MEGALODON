@@ -22,6 +22,9 @@ it takes to undo it, and can be undone with `megalodon enforce undo ID`:
   it by itself, with the same checks, even while enforcement is off.
 * block_address: a time-limited element in MEGALODON's own nftables table,
   which expires by itself. Undo: the element is deleted.
+* limit_service: a time-limited port in MEGALODON's second nftables table; new
+  connections to it are limited per source network, and open ones are never
+  touched. It expires by itself. Undo: the port is taken out.
 * quarantine_file: the file is moved into the quarantine folder with no
   permissions, after its hash, owner, mode and extended attributes (its ACL,
   file capabilities and security labels) are recorded. Undo: restored, and
@@ -66,7 +69,7 @@ DEFAULT_JOURNAL = '~/.local/state/megalodon/enforced.jsonl'
 DEFAULT_STATE = '~/.local/state/megalodon/enforce-state.json'
 DEFAULT_QUARANTINE = '~/.local/share/megalodon/quarantine'
 SUPPORTED = ('collect_evidence', 'notify', 'suspend_process', 'block_address', 'quarantine_file', 'lock_account',
-             'disable_persistence', 'block_device')
+             'disable_persistence', 'block_device', 'limit_service')
 # Units that fire something on their own: disabling them also stops them, or they fire until the next boot.
 ACTIVATING_UNITS = ('.timer', '.socket', '.path')
 # The system manager's unit folders. /etc/systemd/user holds units for every user's own manager.
@@ -113,6 +116,10 @@ class ProcessIdentityGone(EnforcementError):
 
 class ProcessIdentityUnavailable(EnforcementError):
     """Identity could not be verified; an existing pause still needs recovery."""
+
+
+class LimitNotInForce(EnforcementError):
+    """nftables refused the limit: it is loaded whole or not at all, so nothing is limited."""
 
 
 class SuspensionNotAttempted(EnforcementError):
@@ -252,6 +259,50 @@ def _write_all(fd, data):
         if written <= 0:
             raise OSError(errno.EIO, 'a write made no progress')
         remaining = remaining[written:]
+
+
+# MEGALODON's own table for limits, apart from the one for blocks. It is always loaded whole, in one transaction. Only a
+# port in `ports` is limited, and the kernel takes each out when its time is up. Only the first packet of a TCP
+# connection is looked at: every other packet of every connection is let past. At prerouting, before a container's
+# published port is rewritten to the container's own. A source network the full set has no room for is let past.
+LIMITS_TABLE = 'megalodon_limits'
+LIMITS_TEXT = """add table inet megalodon_limits
+delete table inet megalodon_limits
+table inet megalodon_limits {{
+    set ports {{
+        type inet_service
+        flags timeout
+        elements = {{ {ports} }}
+    }}
+    set sources_v4 {{
+        type ipv4_addr . inet_service
+        size 65535
+        flags dynamic,timeout
+        timeout 2m
+    }}
+    set sources_v6 {{
+        type ipv6_addr . inet_service
+        size 65535
+        flags dynamic,timeout
+        timeout 2m
+    }}
+    chain new_connections {{
+        type filter hook prerouting priority -150; policy accept;
+        iifname "lo" accept
+        tcp flags & (fin | syn | rst | ack) != syn accept
+        tcp dport != @ports accept
+        fib daddr type != local accept
+        ip saddr {{ {exempt_v4} }} accept
+        ip6 saddr {{ {exempt_v6} }} accept
+        update @sources_v4 {{ ip saddr & 255.255.255.0 . tcp dport limit rate over {rate}/minute burst {rate} packets }} counter drop
+        update @sources_v6 {{ ip6 saddr & ffff:ffff:ffff:ffff:: . tcp dport limit rate over {rate}/minute burst {rate} packets }} counter drop
+    }}
+}}
+"""
+# Never limited, whatever the policy says: this machine itself, and private, shared and link-local networks.
+LIMIT_EXEMPT = ('127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', '100.64.0.0/10',
+                '::1/128', 'fc00::/7', 'fe80::/10')
+_LIMITED = re.compile(r'\b([0-9]{1,5}) timeout [0-9a-z]+ expires ([0-9a-z]+)')
 
 
 class Executor:
@@ -405,6 +456,71 @@ class Executor:
             return
         seconds = max(1, int((until - _now()).total_seconds()) + 1)
         self._replace(prefix, undo['set'], undo.get('address', record['target']), seconds)
+
+    # --- ports
+    def _nft(self, argv, data=None):
+        try:
+            return self.run(['nft', *argv], data)
+        except subprocess.SubprocessError as exc:
+            raise EnforcementError(f'nft did not answer: {exc}') from None
+
+    def _limits(self):
+        """{port: whole seconds left} of the limits in force, or None when MEGALODON's table of limits is not there."""
+        listed = self._nft(['list', 'set', 'inet', LIMITS_TABLE, 'ports'])
+        if listed.returncode != 0:
+            why = (listed.stderr or listed.stdout or '').strip()
+            if 'No such file or directory' in why:
+                return None
+            raise EnforcementError(f'the limits in force could not be read: {why[:300]}')
+        return {int(port): _seconds(left) for port, left in _LIMITED.findall(listed.stdout or '')}
+
+    def limit_service(self, target, decision, *, rules, guards):
+        minutes = next((a.get('minutes') for a in decision['actions'] if a.get('action') == 'limit_service'
+                        and a.get('target') == target), 15) or 15
+        port, seconds = int(target), int(minutes) * 60
+        signed_in = engine.signed_in_addresses(guards.root)
+        if signed_in is None:
+            raise LimitNotInForce('who is signed in from elsewhere cannot be told, so your own session could be limited')
+        try:
+            limits = self._limits() or {}
+        except EnforcementError as exc:
+            raise LimitNotInForce(str(exc)) from None
+        # Limited already, by another decision: until the later of the two ends.
+        limits[port] = max(seconds, limits.get(port, 0))
+        networks = [ipaddress.ip_network(n) for n in (*LIMIT_EXEMPT, *guards.protected, *signed_in)]
+        networks += [*guards.networks, *(guards.internal or ())]
+        exempt = {version: ', '.join(map(str, ipaddress.collapse_addresses(n for n in networks if n.version == version)))
+                  for version in (4, 6)}
+        loaded = self._nft(['-f', '-'], LIMITS_TEXT.format(
+            ports=', '.join(f'{p} timeout {left}s' for p, left in sorted(limits.items())),
+            exempt_v4=exempt[4], exempt_v6=exempt[6], rate=rules.limit_new_per_minute))
+        if loaded.returncode != 0:
+            raise LimitNotInForce(f'nft failed: {(loaded.stderr or loaded.stdout or "").strip()[:300]}')
+        return dict(port=port, new_per_minute=rules.limit_new_per_minute, until=_iso(_now() + timedelta(seconds=seconds + 1)))
+
+    def undo_limit_service(self, record):
+        port = int(record['target'])
+        limits = self._limits()
+        if not limits or port not in limits:
+            return                            # its time ran out, or a restart took it away, or it never began
+        # The last one takes the table with it.
+        argv = (['delete', 'table', 'inet', LIMITS_TABLE] if len(limits) == 1 else
+                ['delete', 'element', 'inet', LIMITS_TABLE, 'ports', '{', str(port), '}'])
+        done = self._nft(argv)
+        if done.returncode != 0 and port in (self._limits() or {}):
+            raise EnforcementError(f'nft failed: {(done.stderr or done.stdout or "").strip()[:300]}')
+
+    def hold_limit_service(self, record, until):
+        """Undo one limit of a port another limit still holds: until the last of the others ends."""
+        port = int(record['target'])
+        if port not in (self._limits() or {}):
+            return
+        seconds = max(1, int((until - _now()).total_seconds()) + 1)
+        done = self._nft(['-f', '-'], f'add element inet {LIMITS_TABLE} ports {{ {port} }}\n'
+                                      f'delete element inet {LIMITS_TABLE} ports {{ {port} }}\n'
+                                      f'add element inet {LIMITS_TABLE} ports {{ {port} timeout {seconds}s }}\n')
+        if done.returncode != 0:
+            raise EnforcementError(f'nft failed: {(done.stderr or done.stdout or "").strip()[:300]}')
 
     # --- files
     @staticmethod
@@ -1049,7 +1165,11 @@ def _admit():
         raise EnforcementError('this process is in Stage 0: no effects are allowed') from None
 
 
-CONTAIN_FIRST = ('suspend_process', 'block_address')
+CONTAIN_FIRST = ('suspend_process', 'block_address', 'limit_service')
+# Actions written to the journal as pending before they are tried, so a crash halfway leaves an ID to undo; and, for
+# each, the error that proves the machine was not changed and what the failed record then says.
+AHEAD = {'suspend_process': (SuspensionNotAttempted, 'stop_attempted'),
+         'limit_service': (LimitNotInForce, 'limit_in_force')}
 
 
 def _in_order(plans):
@@ -1111,7 +1231,7 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
     hour_ago = now - timedelta(hours=1)
     # One written by a clock since set back is not of the last hour.
     recent = len({e['id'] for e in history if (e.get('status') == 'applied' or
-                  (e.get('status') == 'pending' and e.get('action') == 'suspend_process'))
+                  (e.get('status') == 'pending' and e.get('action') in AHEAD))
                   and e.get('action') not in ('collect_evidence', 'notify')
                   and hour_ago <= _parse(e['at']) <= now + timedelta(days=1)})
     applied, refused, records = [], [], []
@@ -1162,14 +1282,20 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
             if dry_run:
                 applied.append(dict(base, status='would_enforce'))
                 continue
-            suspension = plan['action'] == 'suspend_process'
-            if suspension:
+            ahead = plan['action'] in AHEAD
+            if ahead:
                 if records:
                     _journal(journal, records)
                     records.clear()
                 # A pending record means the stop may or may not have happened. It contains everything the
                 # existing identity-checked undo/expiry needs, and remains recoverable on any interruption.
-                _journal(journal, [dict(base, status='pending', reason='suspension outcome not yet recorded')])
+                intent = dict(base, status='pending', reason='suspension outcome not yet recorded')
+                if plan['action'] == 'limit_service':
+                    # Its end is known before it begins, a little late for the time nft may take: past it, the
+                    # kernel has dropped the port and nothing is left to undo.
+                    intent.update(reason='limit outcome not yet recorded', undo=dict(until=_iso(
+                        _now() + timedelta(minutes=int(plan.get('minutes') or 15), seconds=90))))
+                _journal(journal, [intent])
                 recent += 1
             applied_keys.add(key)
             # Locked already, by a decision whose lock is still in force: what the account was like before then is
@@ -1178,19 +1304,20 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
                 (r['undo'] for r in (*active(journal, now), *applied) if r['action'] == 'lock_account'
                  and r['target'] == plan['target'] and r.get('status') == 'applied'), None)
             try:
-                undo = getattr(executor, plan['action'])(plan.get('target'), decision)
+                more = dict(rules=rules, guards=guards) if plan['action'] == 'limit_service' else {}
+                undo = getattr(executor, plan['action'])(plan.get('target'), decision, **more)
                 if earlier:
                     undo = dict(earlier)
                 record = dict(base, status='applied', undo=undo)
-                if plan['action'] not in ('collect_evidence', 'notify') and not suspension:
+                if plan['action'] not in ('collect_evidence', 'notify') and not ahead:
                     recent += 1
                 applied.append(record)
             except (EnforcementError, OSError, ValueError) as exc:
                 record = dict(base, status='failed', reason=str(exc)[:500])
-                if suspension and isinstance(exc, SuspensionNotAttempted):
-                    record['stop_attempted'] = False
+                if ahead and isinstance(exc, AHEAD[plan['action']][0]):
+                    record[AHEAD[plan['action']][1]] = False
                 refused.append(record)
-            if suspension:
+            if ahead:
                 # Do not wait for another action in this batch. If writing the outcome fails, the durable
                 # pending record remains available to list, undo and timed recovery.
                 _journal(journal, [record])
@@ -1208,7 +1335,9 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
 
 # Actions that another applied action on the same target can still hold after one of them is undone.
 HELD = {'suspend_process': 'paused', 'block_address': 'blocked', 'lock_account': 'locked',
-        'block_device': 'blocked'}
+        'block_device': 'blocked', 'limit_service': 'limited'}
+# Actions the kernel ends by itself.
+TIMED = {'block_address': ('blocked', 'block'), 'limit_service': ('limited port', 'limit')}
 # One element of an nftables set as `nft list` shows it, with the time it has left: 203.0.113.9 timeout 1h
 # expires 59m59s996ms.
 _ELEMENT = re.compile(r'([0-9A-Fa-f:.]+) timeout [0-9a-z]+ expires ([0-9a-z]+)')
@@ -1223,15 +1352,20 @@ def _expires(listing, address):
                 continue
         except ValueError:
             continue
-        units = dict(d=86400, h=3600, m=60, s=1)
-        total = sum(int(n) * units[u] for n, u in re.findall(r'(\d+)(ms|d|h|m|s)', left) if u != 'ms')
-        return total + 1                  # the milliseconds, rounded up
+        return _seconds(left)
     return 0
 
 
+def _seconds(left):
+    """Whole seconds of a time as nft shows it (59m59s996ms), the milliseconds rounded up."""
+    units = dict(d=86400, h=3600, m=60, s=1)
+    return sum(int(n) * units[u] for n, u in re.findall(r'(\d+)(ms|d|h|m|s)', left) if u != 'ms') + 1
+
+
 def _block_ended(record, now):
-    """Whether an address block's time is up: its nftables element expired by itself, with nothing to undo."""
-    until = (record.get('undo') or {}).get('until') if record.get('action') == 'block_address' else None
+    """Whether the time of an address block or a port's limit is up: its nftables element expired by itself, with
+    nothing to undo."""
+    until = (record.get('undo') or {}).get('until') if record.get('action') in TIMED else None
     try:
         # The kernel counts the element's timeout from when it was added, whatever the clock said: a block written
         # by a clock since set back has ended too, and undoing another block of the address must not renew it.
@@ -1243,7 +1377,7 @@ def _block_ended(record, now):
 def active(journal=DEFAULT_JOURNAL, now=None):
     """Applied actions and uncertain suspension intents that have not been undone, nor ended by themselves."""
     records = _unresolved(journal)
-    if any(r['action'] == 'block_address' for r in records):
+    if any(r['action'] in TIMED for r in records):
         now = now or _now()
         records = [r for r in records if not _block_ended(r, now)]
     return records
@@ -1256,12 +1390,12 @@ def _unresolved(journal):
     for record in records:
         if record.get('status') == 'applied':
             actions[record['id']] = record
-        elif record.get('status') == 'pending' and record.get('action') == 'suspend_process':
+        elif record.get('status') == 'pending' and record.get('action') in AHEAD:
             # A later pending row must never hide an already confirmed application of the same action.
             if actions.get(record['id'], {}).get('status') != 'applied':
                 actions[record['id']] = record
-        elif record.get('status') == 'failed' and record.get('action') == 'suspend_process' \
-                and record.get('stop_attempted') is False and 'undo_of' not in record:
+        elif record.get('status') == 'failed' and record.get('action') in AHEAD \
+                and record.get(AHEAD[record['action']][1]) is False and 'undo_of' not in record:
             prior = actions.get(record['id'])
             if prior and prior.get('status') == 'pending' and all(
                     prior.get(key) == record.get(key) for key in ('target', 'decided_at', 'signal_key')):
@@ -1285,8 +1419,9 @@ def _undo(identifier, *, journal, executor, now):
     if record is None:
         ended = next((r for r in _unresolved(journal) if r['id'] == identifier), None)
         if ended is not None:
-            raise EnforcementError(f'{identifier} blocked {ended["target"]} until {ended["undo"]["until"]}: the '
-                                   'block ended by itself then, so nothing is left to undo')
+            did, what = TIMED[ended['action']]
+            raise EnforcementError(f'{identifier} {did} {ended["target"]} until {ended["undo"]["until"]}: the '
+                                   f'{what} ended by itself then, so nothing is left to undo')
         raise EnforcementError(f'no applied, not yet undone action has the ID {identifier}')
     executor = executor or Executor()
     others = [r for r in pending if record['action'] == r['action'] and r['action'] in HELD
@@ -1294,9 +1429,9 @@ def _undo(identifier, *, journal, executor, now):
     holding = [r['id'] for r in others]
     if not holding:
         getattr(executor, 'undo_' + record['action'])(record)
-    elif record['action'] == 'block_address':
-        # The address stays blocked for the other blocks, until the last of them ends.
-        executor.hold_block_address(record, max(_parse(r['undo']['until']) for r in others))
+    elif record['action'] in TIMED:
+        # The address stays blocked, or the port limited, for the others, until the last of them ends.
+        getattr(executor, 'hold_' + record['action'])(record, max(_parse(r['undo']['until']) for r in others))
     done = dict(schema=SCHEMA, id=secrets.token_hex(6), at=_iso(now), action=record['action'],
                 target=record['target'], status='undone', undo_of=identifier, incident=record.get('incident'))
     if holding:

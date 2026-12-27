@@ -240,7 +240,8 @@ its findings were read from the segment it was made from.
 3. **Match.** The first playbook whose `rules` include the finding's rule,
    at or above `min_severity`, applies. A playbook can also require
    particular `sources` or `categories`, or `require_corroboration`.
-   `block_minutes` sets how long its blocks last, and `suspend_minutes` (0 to
+   `block_minutes` sets how long its blocks last, `limit_minutes` (15 by
+   default) how long its limits last, and `suspend_minutes` (0 to
    10080, 0 by default) how long its pauses last; 0 means until undone.
 4. **Plan and guard.** The most severe new findings are planned first, as
    they share the hourly limit. Each of the playbook's actions is planned against the
@@ -326,6 +327,7 @@ moment without either losing the other's state.
 | `collect_evidence` | — | Save a hashed, read-only snapshot of the programs, sockets and files involved, before anything else: what [`megalodon evidence collect`](evidence-collection.md) does |
 | `notify` | — | Send a summary to the [off-machine alerts](off-machine-alerts.md) |
 | `block_address` | address | Drop traffic to and from the address for `block_minutes`. For a finding from a container (`ADDRESS@net:[ID]`), only inside that container's network namespace |
+| `limit_service` | a port in `limit_ports` | Slow down new connections from each network to this port for `limit_minutes`: [a brake for floods](enforcement.md#a-brake-for-floods). No port is listed by default, so it is refused |
 | `suspend_process` | process, or program | Pause (SIGSTOP) the process, keeping it for investigation; with `suspend_minutes`, only for that long |
 | `quarantine_file` | file | Move the file aside with no permissions, recording its hash |
 | `disable_persistence` | persistence entry | Disable a service, job or startup entry without deleting it. Refused for locations the [persistence watch](persistence-watch.md) does not cover, and for MEGALODON's own units |
@@ -338,6 +340,9 @@ Every action is designed to be reversible.
 
 Guards apply whatever the playbooks say:
 
+* **Ports.** Only a port in `limit_ports` is ever limited. A limit is also refused
+  when your own networks cannot be read, or when it cannot be told who is signed
+  in from elsewhere.
 * **Addresses.** Only public addresses are blocked. On a NAT64 network,
   `64:ff9b::a.b.c.d` is judged as the IPv4 address it reaches, and the retired
   IPv6 forms that carry an IPv4 address are never public. Attackers on the local
@@ -420,6 +425,7 @@ Guards apply whatever the playbooks say:
 | privilege-granted | HIGH `PRIVILEGE_GRANT`: an account added to `sudo`, `wheel`, `admin`, `root`, `adm`, `docker`, `lxd`, `libvirt`, `disk` or `shadow` | Notify only: it may be you or an installer |
 | attacker-at-the-door | HIGH `BRUTE_FORCE`, `DECOY_TOUCH`, `SYN_FLOOD`, `AUTH_FAILURE_BURST`, `PASSWORD_SPRAY` | Block the source for 30 minutes, notify. `PORT_SCAN`, `SLOW_SCAN` and `HOST_SWEEP` are listed too, but are always MEDIUM, so they are alerted, not acted on. So is `WEB_PATH_SCAN`: recorded in its incident and counted toward campaigns, not acted on |
 | web-attack-tries | HIGH [`WEB_ATTACK_SENT`](host-tripwires.md#attacks-in-the-address): one address sent the web server three kinds of attack within ten minutes | Notify only: the log shows what was tried, not whether it worked, and many people can share an address |
+| flood-brake | `DISTRIBUTED_SYN_FLOOD`, `WEB_REQUEST_FLOOD`, `WEB_UNFINISHED_REQUESTS`: a flood from many addresses | [Slow down new connections](enforcement.md#a-brake-for-floods) to a port in `limit_ports` for 15 minutes, notify, from MEDIUM. With no port listed, it only notifies |
 | spread-web-attack | `WEB_REQUEST_FLOOD`, `WEB_UNFINISHED_REQUESTS`, `WEB_SHARED_SCAN`, `WEB_SHARED_LOGIN_GUESSING`, `WEB_BULK_DOWNLOAD`, `WEB_UPLOAD_SCRIPT_ANSWERED`: a [flood or work shared between many addresses](host-tripwires.md#floods-and-work-shared-between-many-addresses), a large copy of the site, or a script answering from an upload folder | Notify only, from MEDIUM. Many visitors at once, or your own new device, can look the same |
 | spread-network-attack | `DISTRIBUTED_SYN_FLOOD`, `UDP_REFLECTION`, `UDP_FLOOD`, `SHARED_PORT_SCAN`, `DISTRIBUTED_BRUTE_FORCE`, `ICMP_TUNNEL`: [floods and work shared between many addresses](threat-detection.md#floods-and-work-shared-between-many-addresses) on the network, or data in pings | Notify only, from MEDIUM. The senders can be forged, and the address in the finding is the one attacked |
 | break-in-under-way | CRITICAL [`BREAKOUT`](attack-stages.md#breakout-from-trying-to-running-code-within-an-hour): one incident went from trying to get in to running code, or further, within an hour | Notify only: the finding names nothing an action could be aimed at |

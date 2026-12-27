@@ -286,8 +286,10 @@ def test_the_engine_never_repeats_a_scripts_name():
     assert "ignore" not in signal.summary and signal.entities["address"] == {ONE}
 
 
-def test_their_one_playbook_only_notifies_and_the_guardian_knows_them(tmp_path):
+def test_their_playbooks_block_nobody_and_the_guardian_knows_them(tmp_path):
     re_.write_default_policy(tmp_path / "policy.toml")
     books = [p for p in re_.load_policy(tmp_path / "policy.toml").playbooks if p.rules & NEW]
-    assert [(p.name, p.rules, tuple(p.actions)) for p in books] == [("spread-web-attack", NEW, ("notify",))]
+    assert [(p.name, tuple(p.actions)) for p in books] == [
+        ("flood-brake", ("limit_service", "notify")), ("spread-web-attack", ("notify",))]
+    assert books[1].rules == NEW and re_.load_policy(tmp_path / "policy.toml").limit_ports == frozenset()
     assert NEW <= set(advisor.SIGNS)
