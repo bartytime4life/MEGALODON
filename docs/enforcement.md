@@ -118,6 +118,7 @@ lock and temporary files beside `/etc/shadow`.
 | --- | --- | --- |
 | `suspend_process` | SIGSTOP to the one process named by PID and start time. It is sent through a pidfd after checking that the start time and program still match, so a reused PID is never signalled. Program-wide targets are never signalled, and neither is MEGALODON's own process, so a live watch that decides on its own findings keeps watching. The process is paused, not killed: its memory and files stay for [capture](memory-capture.md). With the playbook's `suspend_minutes`, the pause ends by itself: see below. | SIGCONT |
 | `block_address` | A time-limited element in MEGALODON's own nftables table (`inet megalodon`), dropping this machine's own traffic to and from the address. For a finding from a container or another network namespace (`ADDRESS@net:[ID]`), the same table and element are made inside that namespace, entered with `nsenter --net` through one of its own processes, checked to be there just before. Only that namespace loses the address. It expires by itself after the playbook's `block_minutes`. | The element is deleted, in that namespace for a namespace's block; a namespace that is gone took its block with it |
+| `limit_service` | New TCP connections to one port you listed are limited per source network, in MEGALODON's second nftables table (`inet megalodon_limits`). Open connections are never touched. It expires by itself after the playbook's `limit_minutes`. See [a brake for floods](#a-brake-for-floods). | The port is taken out of the table, and the table is removed with its last port |
 | `quarantine_file` | The file is copied into the quarantine folder with no permissions, checked to be the same file, and removed. It is removed only once the whole copy is written: a copy cut short, as by a full disk, is deleted and the file left in place. Its SHA-256, owner, mode and extended attributes (its ACL, file capabilities and security labels, up to 64 KiB in all; any past that are named in the record) are recorded. The path is opened one folder at a time without following symlinks, so a folder swapped for a symlink after the decision cannot lead outside the folders the guards checked. | Restored with its owner, mode (setuid and setgid bits included) and extended attributes, and without an access ACL taken from its folder's default ACL when it had none of its own, if the copy still matches its hash, nothing new is at that path, and no folder on the way is now a symlink. A file that cannot be written back whole is taken away again and the quarantined copy kept, so the undo can be run again |
 | `lock_account` | `usermod --lock --expiredate 1`. A locked password alone still lets SSH keys in; an expired account does not. Accounts with UID 0 are never locked. | Its previous expiry put back; the password is unlocked only if it was not already locked before |
 | `block_device` | `0` is written to the USB device's `authorized` file in `/sys`, after checking that the same plug-in (port, device number the kernel gave it, vendor, product and serial) is still there. Its drivers let go. The only keyboard attached is never cut off. | `1` is written back if the same plug-in is still there; unplugged since, there is nothing to let back |
@@ -166,6 +167,61 @@ and says `still locked by` or `still blocked by` with their IDs. Undoing the
 last puts back the password lock and expiry from before the first lock. Before
 this, undoing the first lock unlocked the account while the second still held,
 and undoing the second then locked and expired it again for good.
+
+## A brake for floods
+
+Blocking 800 addresses one at a time does not stop a flood, and a shared
+address belongs to real people. `limit_service` slows a flood down instead: it
+limits how fast each network (IPv4 /24, IPv6 /64) may open **new** connections
+to a port of this machine. It is off until you do all three of these:
+
+1. **List the port** in the response policy, and choose the rate if you like.
+   Then pin the policy again with `enforce init --replace`:
+
+   ```toml
+   [response]
+   limit_ports = [443]
+   limit_new_per_minute = 120
+   ```
+
+2. **List the action** `limit_service` in `enforce.toml`.
+3. **List the playbook** `flood-brake` in `enforce.toml`, with
+   `enabled = true`. An older response policy does not have this playbook:
+   `respond missing` shows it. Put it above `spread-web-attack` and
+   `spread-network-attack`, because the first playbook that lists a rule decides.
+
+`flood-brake` acts on `DISTRIBUTED_SYN_FLOOD`, `WEB_REQUEST_FLOOD` and
+`WEB_UNFINISHED_REQUESTS`. A network finding limits the attacked port, if it is
+one of this machine's own. A web log does not say which port was asked, so its
+findings mean ports 80 and 443, and only those you listed.
+
+**Never limited:** connections already open, this machine itself, private and
+link-local networks, your `internal_networks` and `never_touch_addresses`, the
+gateway and DNS servers, and the address of everyone signed in from elsewhere
+when the limit starts. If MEGALODON cannot tell who is signed in, or cannot
+read your own networks, it refuses the limit.
+
+**It ends by itself.** The kernel takes the port out after `limit_minutes` (15
+by default, and never more than `max_block_minutes`), even if MEGALODON has
+crashed or been removed. `enforce undo ID` ends it sooner. The table, its rules
+and the port are loaded in one step, all or nothing. A `pending` record is
+written first, so a crash halfway still leaves an ID to undo, and the same
+decision is not carried out twice. When nftables refuses the limit, the record
+says `limit_in_force = false` and there is nothing to undo.
+
+**What it cannot do:**
+
+* **It cannot help when your internet line itself is full.** The packets have
+  already used the line when they reach this machine. Call your provider, who
+  can stop them earlier.
+* A flood from thousands of networks that each open few connections stays under
+  the rate. So does one with forged addresses spread that widely.
+* Many requests over one open connection are not new connections.
+* UDP floods are not covered.
+* Many real visitors can share one network, such as a mobile provider's or a
+  large office's. During a limit they share its rate too, so do not set it low.
+* At most 65,535 networks of each kind are counted at once. One more is let
+  past, not dropped.
 
 ## Timed pauses and scheduled recovery
 

@@ -111,7 +111,7 @@ docs/document-alignment-2026-09-17.md	81a80096beecf92435d72408a11549345990dfa1	u
 docs/document-alignment-2026-09-20.md	45b12aa92fcb74f2beb7be13abcf0e5569b8ea9f	unchanged	8	0	4	6	0	compare claims with producer
 docs/document-alignment-2026-09-21.md	12bb1659041b77bb2ab513d5c14e4889092a9073	unchanged	4	0	4	9	0	compare claims with producer
 docs/document-review-2026-09-15.md	9fa0eae6c6b2939644cd552d4f610e9a2b055e91	unchanged	3	0	2	3	0	compare claims with producer
-docs/documentation-map.md	e6a3bd0c6b4040de5ff33868f94c82de382e3e01	edited	28	0	392	25	0	compare claims with producer
+docs/documentation-map.md	d421ab87583fcda4af055813d805e96bc3bd7816	edited	28	0	393	25	0	compare claims with producer
 docs/documentation-polish-2026-10-22.md	995808d5dcce56771fce039308f7dadd6eace1d6	unchanged	6	1	5	3	0	verify example prerequisites
 docs/documentation-refresh-2026-10-22.md	fa308c25150d85d9573753b58a31150921ae70e4	unchanged	5	1	23	6	0	preserve dated scope
 docs/documentation-refresh-2026-10-27.md	fb40335e1075b48735fb4949eebd9821997e248e	unchanged	5	2	1	7	0	preserve dated scope
@@ -130,7 +130,7 @@ docs/ebpf-watch.md	a7d35d75d7c99158c48903a36770146c20e474fa	unchanged	4	3	4	9	0	
 docs/efficient-recording-reports.md	55834b28e4c40da2b1e40da40b3cdbefadd82fcb	unchanged	12	1	8	28	0	verify example prerequisites
 docs/egress-watch.md	947ca688bb74ad0a90b916f66dd19a3955162c94	unchanged	8	5	10	14	0	verify example prerequisites
 docs/enforcement-recovery-acceptance.md	85892d60b40073e7947c0ce48c264f763e333dc1	unchanged	6	1	2	6	0	verify example prerequisites
-docs/enforcement.md	c4f28ec3a8a284abeffe25c4becc16ce632b3fe4	unchanged	8	5	15	40	0	verify example prerequisites
+docs/enforcement.md	60ac8e3c6e811537507304830f39b6f6dfefc9c4	unchanged	9	6	16	44	0	verify example prerequisites
 docs/engineering-atlas.md	new	new	7	3	54	6	0	verify example prerequisites
 docs/epss.md	db95ed1abde3552f83bd4c07d0efc6682f3eef44	unchanged	5	1	2	12	0	verify example prerequisites
 docs/evidence-alignment-review.md	275985093a0db9c5c39a2aa68ea89bee71a35263	unchanged	4	0	1	2	0	compare claims with producer
@@ -141,7 +141,7 @@ docs/exec-graph.md	9f33744c73c63b79c77b22adb1fafe9b14e6f227	unchanged	4	1	2	4	0	
 docs/exposed-secrets.md	07f0e6b421e7cff4a4557555f81ecfbce3137168	unchanged	5	4	3	10	0	verify example prerequisites
 docs/external-exchange-contract.md	6468585841a16d38dbfc6a94bb8dfbfd6e409df2	unchanged	5	0	5	7	0	compare claims with producer
 docs/field-review-2026-12-22.md	8bab6d17f146d821cdae68faf7e4a639ee69f4f6	unchanged	11	1	15	7	0	verify example prerequisites
-docs/fieldbook-review.md	new	new	6	0	25	4	0	compare claims with producer
+docs/fieldbook-review.md	new	new	6	0	26	4	0	compare claims with producer
 docs/file-inspection-independent-review-2026-11-04.md	9cda2c7b3f70022a0bc82c88d8e9fc165e4da547	unchanged	6	0	0	1	0	compare claims with producer
 docs/file-inspection.md	2ddfd7c27c508681ac12c7f7a225000f3271730d	unchanged	7	3	3	19	0	verify example prerequisites
 docs/findings-review.md	a0be85c41aaf56466f0ad80828d38a85e206a7b8	unchanged	19	2	10	71	0	verify example prerequisites
@@ -231,6 +231,7 @@ docs/parser-fuzzing.md	bdbb14f0a06f048aafcd8574a2195be9dca78337	unchanged	7	1	0	
 docs/pattern-evidence-provenance.md	ec7952702f3016a283f6343dcc203985406b9ac0	unchanged	3	1	1	4	0	verify example prerequisites
 docs/performance-lab.md	new	new	8	1	25	8	0	verify example prerequisites
 docs/persistence-watch.md	cecaa7d610261a0fd8c8ac191c3441629e57a4f7	unchanged	8	5	10	14	0	verify example prerequisites
+docs/plans/limit-service.md	41fe04ded1d3833901938f43820fb2dbed154efc	unchanged	8	0	1	2	0	compare claims with producer
 docs/platform-baseline.md	d7daf009132f931aac00f10264e1c9125cf27ab0	unchanged	10	5	11	32	0	verify example prerequisites
 docs/pressure-check.md	5bbe8d47d6421c972da35f9741dc69831cdb4696	unchanged	2	1	1	5	0	verify example prerequisites
 docs/proactive-assistant.md	284cccdaa4f7c1079d6db8f52455945c75289ee6	unchanged	11	0	3	4	0	compare claims with producer
@@ -266,7 +267,7 @@ docs/repository-review-2026-09-11.md	5b03d26248dfa3c7d55418d411f6e40c1a63164a	un
 docs/research-backed-integrations-2026-09-19.md	f4b88a7b490c39fee590944328aa198ac0ca4c43	unchanged	7	0	0	1	0	compare claims with producer
 docs/research/m4-pilot/README.md	4be3053d358aa7e138c059dca6bebfa4b5da6661	unchanged	5	0	7	4	0	compare claims with producer
 docs/resource-informed-advancement.md	c4e3de2c242aa9fe42c302390dfd20c0f2a6f70a	unchanged	6	0	3	3	0	compare claims with producer
-docs/response-engine.md	88eca11be8f4650fcd1f5b36800d8f23a1a6ada4	unchanged	9	7	53	45	0	verify example prerequisites
+docs/response-engine.md	11bfd209fe9dd34dd8b5c194162402019033e058	unchanged	9	7	55	45	0	verify example prerequisites
 docs/review-gate-canary.md	d6e194a169a27d74666fd4a90b63c41f32d393d4	unchanged	1	0	0	1	0	compare claims with producer
 docs/rhythm-check.md	accba11c3169ecaba3c1edfb493f9d6e1567a7c7	unchanged	8	2	0	11	0	verify example prerequisites
 docs/rollup-preview.md	b1711c8aebb875c00bac5ca05d0bc3b09000ac91	unchanged	3	1	0	4	0	verify example prerequisites
@@ -297,7 +298,7 @@ docs/switch-compatibility.md	59e196bb0c2ee0d53093599e83aa290e7919e0f2	unchanged	
 docs/system-opportunity-map.md	52938e157d4fc93a902bf62a5fc2bdde4a1a29a4	unchanged	4	0	6	3	0	compare claims with producer
 docs/tamper-detection.md	8809dea8654df181ef7ae01c4e0f009bd40d7ddc	unchanged	5	6	7	19	0	verify example prerequisites
 docs/threat-context-reader.md	c13f82b1fa6c82b65c36b49230ca4bbac5ab0bc2	unchanged	5	1	0	3	0	verify example prerequisites
-docs/threat-detection.md	13f994386dae7f3fae733976f84693c010a89a2e	unchanged	23	14	17	27	0	verify example prerequisites
+docs/threat-detection.md	fbbf18aebfa67a4b246158ebfd5cf332f29db4eb	unchanged	23	14	18	27	0	verify example prerequisites
 docs/threat-feeds.md	99c739aace616ef77902d371057c87af3937bbfb	unchanged	10	10	2	11	0	verify example prerequisites
 docs/tool-heartbeat.md	56dd41d19869174278347fb64383ea18576dd0a8	unchanged	10	1	4	22	0	verify example prerequisites
 docs/tool-readiness.md	7a0e283416b9bc8b19317fba4008393493d7917a	unchanged	6	2	5	10	0	verify example prerequisites

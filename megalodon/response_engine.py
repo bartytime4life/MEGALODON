@@ -66,6 +66,8 @@ SOURCE_MINUTES = {'binaries_manifest': 1440, 'secrets_manifest': 1440, 'hardenin
 RANK = {'LOW': 0, 'MEDIUM': 1, 'HIGH': 2, 'CRITICAL': 3}
 MAX_POLICY_BYTES = 256 * 1024
 MAX_PLAYBOOKS = 64
+MAX_LIMIT_PORTS = 16
+MAX_SESSIONS = 1_024                        # remote sessions looked at for the addresses signed in
 MAX_LEDGER_BYTES = 16 * 1024 * 1024
 # The state's own bounds (seen keys, incidents, recent actions) keep it far below this.
 MAX_STATE_BYTES = 64 * 1024 * 1024
@@ -84,6 +86,10 @@ ACTIONS = {
     'notify': dict(entity=None, effect='Send a summary to the off-machine alert destinations', reversible=True),
     'block_address': dict(entity='address', effect='Drop traffic to and from this address for a limited time',
                           reversible=True),
+    # The target is one TCP port of this machine that the owner listed in limit_ports.
+    'limit_service': dict(entity='port of this machine to limit',
+                          effect='Slow down new connections from each network to this port for a limited time; '
+                                 'connections already open are not touched', reversible=True),
     # Targets are processes ('pid@start:program'), so a shared program such as a shell is never paused
     # everywhere. A program-wide target is planned only for an unshared program outside system folders.
     'suspend_process': dict(entity='process', effect='Pause (SIGSTOP) this process, or the processes running this '
@@ -122,6 +128,8 @@ SPREAD_SSH = 'ssh sign-ins from many networks'
 GUARDIAN_PLAYBOOK = 'guardian-request'
 # Sources made from other findings, not sensors of their own: they never count as a second, independent source.
 DERIVED_SOURCES = frozenset({'campaign', 'breakout'})
+# Where a web server answers unless told otherwise: what a finding in its log is about.
+WEB_PORTS = ('80', '443')
 # Never acted on whatever a policy says: losing these cuts the machine off or breaks it.
 # Auth-review findings about a real local account: the account is linked. Failed logins name what was tried, not an
 # account of this machine's, so they are not.
@@ -180,6 +188,11 @@ max_block_minutes = 60
 never_touch_addresses = []
 never_touch_programs = []
 never_touch_accounts = []
+# The brake for floods (`limit_service`, playbook flood-brake): the TCP ports of this machine whose new connections may
+# be limited, such as [80, 443]. Empty: none ever is. Each network (IPv4 /24, IPv6 /64) may then open this many new
+# connections a minute. Your own networks and the addresses signed in here are never limited.
+limit_ports = []
+limit_new_per_minute = 120
 # Files outside these folders are never quarantined.
 quarantine_roots = ["/tmp/", "/var/tmp/", "/dev/shm/", "/home/", "/root/", "/srv/", "/opt/", "/var/www/"]
 
@@ -570,6 +583,16 @@ min_severity = "HIGH"
 actions = ["notify"]
 
 [[response.playbook]]
+name = "flood-brake"
+rules = ["DISTRIBUTED_SYN_FLOOD", "WEB_REQUEST_FLOOD", "WEB_UNFINISHED_REQUESTS"]
+min_severity = "MEDIUM"
+# A flood from many addresses: blocking them one by one does not stop it, and many can be real visitors. Only new
+# connections are slowed, per network, and only to a port in limit_ports. A full internet line needs your provider.
+# Keep this playbook above spread-web-attack and spread-network-attack: the first one that lists a rule decides.
+actions = ["limit_service", "notify"]
+limit_minutes = 15
+
+[[response.playbook]]
 name = "spread-web-attack"
 rules = ["WEB_REQUEST_FLOOD", "WEB_UNFINISHED_REQUESTS", "WEB_SHARED_SCAN", "WEB_SHARED_LOGIN_GUESSING",
          "WEB_BULK_DOWNLOAD", "WEB_UPLOAD_SCRIPT_ANSWERED"]
@@ -666,6 +689,7 @@ class Playbook:
     sources: frozenset = frozenset()
     categories: frozenset = frozenset()
     suspend_minutes: int = 0              # 0: a paused process stays paused until it is undone
+    limit_minutes: int = 15
 
 
 @dataclass(frozen=True)
@@ -684,6 +708,8 @@ class Policy:
     campaign: campaigns.Settings = field(default_factory=campaigns.Settings)
     source_minutes: dict = field(default_factory=lambda: dict(SOURCE_MINUTES))
     max_observation_age_minutes: int = 10
+    limit_ports: frozenset = frozenset()  # the TCP ports whose new connections may be limited
+    limit_new_per_minute: int = 120       # from each source network
 
 
 def _strings(value, name, limit=256):
@@ -702,7 +728,7 @@ def _integer(table, name, default, low, high):
 
 def _playbook(raw, index):
     known = {'name', 'rules', 'min_severity', 'actions', 'block_minutes', 'require_corroboration', 'sources',
-             'categories', 'suspend_minutes'}
+             'categories', 'suspend_minutes', 'limit_minutes'}
     if not isinstance(raw, dict):
         raise ResponseError(f'playbook {index} must be a table ([[response.playbook]])')
     if set(raw) - known:
@@ -733,9 +759,12 @@ def _playbook(raw, index):
     pause = raw.get('suspend_minutes', 0)
     if isinstance(pause, bool) or not isinstance(pause, int) or not 0 <= pause <= 10080:
         raise ResponseError(f'playbook {name} suspend_minutes must be 0 (until undone) to 10080 (a week)')
+    limit = raw.get('limit_minutes', 15)
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1440:
+        raise ResponseError(f'playbook {name} limit_minutes must be 1 to 1440')
     return Playbook(name, frozenset(rules), severity, tuple(dict.fromkeys(actions)), minutes, corroboration,
                     frozenset(sources), frozenset(_strings(raw.get('categories', []), f'playbook {name} categories')),
-                    pause)
+                    pause, limit)
 
 
 def _private_file(path, what, limit=MAX_POLICY_BYTES):
@@ -783,7 +812,8 @@ def _parse_policy(data, path):
     table = document['response']
     known = {'mode', 'correlation_minutes', 'max_actions_per_hour', 'max_actions_per_target_per_day',
              'max_block_minutes', 'never_touch_addresses', 'never_touch_programs', 'never_touch_accounts',
-             'quarantine_roots', 'sources', 'playbook', 'campaign', 'source_minutes', 'max_observation_age_minutes'}
+             'quarantine_roots', 'sources', 'playbook', 'campaign', 'source_minutes', 'max_observation_age_minutes',
+             'limit_ports', 'limit_new_per_minute'}
     if set(table) - known:
         raise ResponseError('response has unsupported settings: ' + ', '.join(sorted(set(table) - known)))
     mode = table.get('mode', 'shadow')
@@ -805,6 +835,10 @@ def _parse_policy(data, path):
                   for r in _strings(table.get('quarantine_roots', list(DEFAULT_QUARANTINE_ROOTS)), 'quarantine_roots'))
     if any(not r.startswith('/') for r in roots):
         raise ResponseError('quarantine_roots must be absolute folders')
+    ports = table.get('limit_ports', [])
+    if not isinstance(ports, list) or len(ports) > MAX_LIMIT_PORTS or any(
+            type(port) is not int or not 0 < port < 65536 for port in ports):
+        raise ResponseError(f'limit_ports must be a list of up to {MAX_LIMIT_PORTS} port numbers from 1 to 65535')
     sources = table.get('sources', {})
     allowed = {'audit_db', 'process_review', 'process_allow_file', 'ancestry_allow_file', 'rootkit_check', 'rootkit_ports',
                'listeners_manifest', 'persistence_manifest', 'binaries_manifest', 'logwatch_manifest',
@@ -841,7 +875,9 @@ def _parse_policy(data, path):
         never_touch_accounts=frozenset(_strings(table.get('never_touch_accounts', []), 'never_touch_accounts')),
         quarantine_roots=roots, sources=dict(sources), campaign=_campaign(table.get('campaign', {})),
         source_minutes=_source_minutes(table.get('source_minutes', {})),
-        max_observation_age_minutes=_integer(table, 'max_observation_age_minutes', 10, 1, 1440))
+        max_observation_age_minutes=_integer(table, 'max_observation_age_minutes', 10, 1, 1440),
+        limit_ports=frozenset(ports),
+        limit_new_per_minute=_integer(table, 'limit_new_per_minute', 120, 30, 100_000))
 
 
 def _source_minutes(table):
@@ -950,7 +986,8 @@ def missing_playbooks(path=DEFAULT_POLICY):
     data = _private_file(path, 'response policy')
     policy = _parse_policy(data, path)
     have = {playbook.name for playbook in policy.playbooks}
-    missing = [block for block in default_playbook_blocks() if block['name'] not in have]
+    defaults = default_playbook_blocks()
+    missing = [block for block in defaults if block['name'] not in have]
     room = MAX_PLAYBOOKS - len(policy.playbooks)
     toml = ''.join('\n' + block['toml'] for block in missing)
     refused = ''
@@ -962,6 +999,13 @@ def missing_playbooks(path=DEFAULT_POLICY):
             if missing else 'The policy has every default playbook by name.')
     if len(missing) > room:
         note += f' A policy holds at most {MAX_PLAYBOOKS} playbooks: {room} more fit in this one.'
+    # Appended, a playbook comes after those already there, and the first that lists a rule decides.
+    for index, block in enumerate(defaults):
+        below = {later['name'] for later in defaults[index + 1:]}
+        first = block['name'] not in have and next(
+            (p.name for p in policy.playbooks if p.name in below and p.rules & set(block['rules'])), None)
+        if first:
+            note += f' Put {block["name"]} above {first}, not at the end: the first playbook that lists a rule decides.'
     if refused:
         note += f' Appended all at once they would not load ({refused}): choose some, and add those by hand.'
     return dict(action='missing', policy=str(path), playbooks=len(policy.playbooks), room=room, missing=missing,
@@ -1083,7 +1127,10 @@ def _detection_signal(key, row):
     except (TypeError, ValueError):
         evidence = {}
     target = evidence.get('response_target') if isinstance(evidence, dict) else None
-    port = evidence.get('service_port') if isinstance(evidence, dict) else None
+    # The flood of connection requests names its TCP port `attacked_port`; so do the UDP rules, whose port is no TCP
+    # service and is left out.
+    named = 'attacked_port' if rule == 'DISTRIBUTED_SYN_FLOOD' else 'service_port'
+    port = evidence.get(named) if isinstance(evidence, dict) else None
     service = f'{_plain_address(dst)}:{port}' if type(port) is int and 0 < port < 65536 and _plain_address(dst) else ''
     if rule in SHARED_NETWORK_RULES:
         # Its senders are many or can be forged, and its target is the host attacked: none is an address to act on.
@@ -2054,6 +2101,50 @@ def owner_networks(path=OWNER_SETTINGS):
         return None
 
 
+def signed_in_addresses(root='/'):
+    """The addresses remote sessions of this machine are signed in from, or None when that cannot be told.
+
+    From systemd's session files, or else the login record (utmp). A session whose record holds a name in place of
+    an address also gives None: whose address it is cannot be told, and a guess could leave the owner out."""
+    hosts, folder = [], Path(root, 'run/systemd/sessions')
+    try:
+        names = sorted(os.listdir(folder))
+        if len(names) > MAX_SESSIONS * 2:                       # each session has a file and a .ref beside it
+            return None
+        for name in names:
+            if name.endswith('.ref'):
+                continue
+            try:
+                fd = os.open(folder / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+            except FileNotFoundError:
+                continue                                        # signed out since it was listed
+            with os.fdopen(fd, 'rb') as stream:
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
+                    continue
+                fields = dict(line.partition('=')[::2]
+                              for line in stream.read(65_536).decode('utf-8', 'replace').splitlines())
+            if fields.get('REMOTE') == '1':
+                hosts.append(fields.get('REMOTE_HOST', ''))
+    except FileNotFoundError:
+        from . import evidence
+        sessions, gaps = evidence.sessions(root)
+        if gaps or len(sessions) > MAX_SESSIONS:
+            return None
+        # A local screen (:0) and a terminal inside tmux or screen are not sign-ins from elsewhere.
+        hosts = [s['host'] for s in sessions if s['type'] == 'user' and s['host']
+                 and not s['host'].startswith(':') and '(' not in s['host']]
+    except OSError:
+        return None
+    found = set()
+    for host in hosts:
+        try:
+            address = ipaddress.ip_address((host.split() or [''])[0].split('%', 1)[0])
+        except ValueError:
+            return None
+        found.add(str(getattr(address, 'ipv4_mapped', None) or address))
+    return found
+
+
 class Guards:
     def __init__(self, policy, state, now, *, root='/', protected=None, own=None, internal=()):
         self.policy, self.state, self.now = policy, state, now
@@ -2093,6 +2184,13 @@ class Guards:
                 return 'this machine\'s gateway, DNS server or own address'
             if any(form in network for form in forms for network in self.networks):
                 return 'listed in never_touch_addresses'
+        elif action == 'limit_service':
+            if not re.fullmatch(r'[1-9][0-9]{0,4}', target) or int(target) not in policy.limit_ports:
+                return f'port {target[:8]} is not listed in limit_ports'
+            if self.internal is None:
+                return 'your own networks (internal_networks) could not be read from settings.toml'
+            if signed_in_addresses(self.root) is None:
+                return 'who is signed in from elsewhere cannot be told, so your own session could be limited'
         elif action == 'suspend_process':
             match = PROCESS_ID.fullmatch(target)
             program = match.group(3) if match else target
@@ -2251,10 +2349,15 @@ def correlate(state, signals, now, window_minutes, merges=None, *, exclude=froze
     return assigned
 
 
-def _targets(action, signal, incident):
+def _targets(action, signal, incident, own=frozenset()):
     entity = ACTIONS[action]['entity']
     if entity is None:
         return [None]
+    if action == 'limit_service':
+        if signal.source == 'web':
+            return list(WEB_PORTS)          # the web server's own log: it does not say which port was asked
+        host, _, port = signal.service.rpartition(':')
+        return [port] if signal.source == 'network' and port.isdecimal() and host in own else []
     if action == 'suspend_process' and signal.entities.get('process_id'):
         # The processes behind the finding, rather than every process running the same program.
         return sorted(signal.entities['process_id'])[:8]
@@ -2331,7 +2434,7 @@ def decide(policy, state, signals, now, *, guards=None, observations=None, incom
         corroborated = False
         plans = []
         for action in playbook.actions:
-            targets = _targets(action, signal, incident)
+            targets = _targets(action, signal, incident, guards.own)
             if not targets:
                 plans.append(dict(action=action, target=None, status='refused',
                                   guard=f'the finding names no {ACTIONS[action]["entity"]}'))
@@ -2341,6 +2444,8 @@ def decide(policy, state, signals, now, *, guards=None, observations=None, incom
                             reversible=ACTIONS[action]['reversible'])
                 if action == 'block_address':
                     plan['minutes'] = min(playbook.block_minutes, policy.max_block_minutes)
+                elif action == 'limit_service':
+                    plan['minutes'] = min(playbook.limit_minutes, policy.max_block_minutes)
                 elif action == 'suspend_process' and playbook.suspend_minutes:
                     plan['minutes'] = playbook.suspend_minutes     # resumed by enforcement when the time is up
                 reason = None

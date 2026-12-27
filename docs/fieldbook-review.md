@@ -8,6 +8,8 @@
 
 The [September–December chart](wiki/project-history.md) remains a dated snapshot of 1,378 commits. The [setup commands](../README.md#get-megalodon) still install December 22 source. Do not use this documentation update to infer a newer installation.
 
+**Publication check.** [PR #1781](https://github.com/bartytime4life/MEGALODON/pull/1781) subsequently added [one guide](plans/limit-service.md) and updated the response documentation at [533b8a29](https://github.com/bartytime4life/MEGALODON/commit/533b8a29dadea833624b48ac0406e5a0b4664cf8), main commit 1,380. The catalog and page ledger use this newer base. The 46-row register, screenshots and performance measurements retain their original revision. The additional control is off by default. Its presence in source cannot establish that an operator enabled it or that traffic was limited.
+
 ## Review by question
 
 | Question | Read first | Check independently |
