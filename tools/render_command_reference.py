@@ -43,7 +43,7 @@ FAMILIES = {
     "Check files and software": ("Malware, ransomware, packages and known flaws.", {
         "malware": "malware-check.md", "yara": "file-inspection.md", "ransomware": "ransomware-watch.md",
         "memory": "memory-capture.md", "vulns": "known-vulnerable-software.md", "packages": "package-sources.md",
-        "apk": "apk-review.md", "firmware": "firmware-keys.md"}),
+        "apk": "apk-review.md", "firmware": "firmware-keys.md", "mail": "mail-check.md"}),
     "Look things up": ("Reference data kept on this computer.", {
         "cve": "cve-records.md", "epss": "epss.md", "attack": "security-knowledge.md",
         "misp": "misp-export.md", "intel": "reference-manual.md#commands"}),

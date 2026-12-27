@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](../INSTALL.md) · [App suite](app-suite.md)
 
-MEGALODON has **83 commands** with 177 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **84 commands** with 178 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="../assets/docs/client/commands-narrow.svg">
@@ -128,6 +128,7 @@ Malware, ransomware, packages and known flaws.
 | [`packages`](package-sources.md) | Baseline and check package sources, signing keys and package manager hooks | `baseline`, `check`, `accept` |
 | [`apk`](apk-review.md) | Check Android app files offline for debug signing, backup, and open components (nothing is installed or run) | `check` |
 | [`firmware`](firmware-keys.md) | Look inside firmware images and update packages offline for private keys, and keys shared between files (nothing is run) | `keys` |
+| [`mail`](mail-check.md) | Check a saved email offline for phishing and malware marks (no link is opened, no attachment is run) | `check` |
 
 ## Look things up
 

@@ -6,6 +6,8 @@ No account, additional package, data upload, API key, or separate monitoring
 service is needed. The hosted Defense Console links to this local view; its
 optional private hosting sign-in is separate from running MEGALODON on the PC.
 
+**Reading quality** flags incomplete process, socket and adapter counters. Interface drops refer to the selected adapter over the last measured interval. Check the sensor's own drop counters separately. A paused view shows a snapshot. A stale or failed read clears current counters. The [earlier screenshots](#which-app-is-using-resources) predate this quality indicator. See the [chart comparison](performance-lab.md#performance-and-resource-efficiency) for the latest measurements.
+
 ## Which app is using resources?
 
 Open **Live PC resources** and compare the three cards with the app table.

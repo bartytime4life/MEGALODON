@@ -1,0 +1,230 @@
+{
+  "base": "8b1d78a9a4a4cc1903687d327ea10c0a1fe2c5fa",
+  "process": "Advancing synthetic panel. Timestamp and both charts advance, TCP total and peer counts change, notes toggle every seventh poll. 81 forced refreshes per scenario, including 6 warmups. Elapsed time includes forced layout without warmups. Mutation counts include warmups and cover childList, attributes and characterData on body subtree. No production data, network or native workstation measurements.",
+  "before": [
+    {
+      "browser": "158.0.8127.0",
+      "width_at_390": 390,
+      "stable": {
+        "requests": 81,
+        "rows": 0,
+        "draws": 162,
+        "mutations": 1968,
+        "median_ms": 2.400000000372529,
+        "p95_ms": 5.300000000745058,
+        "dom_sha256": "7678802d0f9515870a4c58629ed4a64ded20b2b37adddc52d34e284bc6e72776"
+      },
+      "one_rate": {
+        "requests": 81,
+        "rows": 80,
+        "draws": 162,
+        "mutations": 2288,
+        "median_ms": 2.200000001117587,
+        "p95_ms": 4.199999999254942,
+        "dom_sha256": "23af20358b3dde7e2ddb093f12cee62b805d103f92cacdada34d4023ae90fe35"
+      }
+    },
+    {
+      "browser": "158.0.8127.0",
+      "width_at_390": 390,
+      "stable": {
+        "requests": 81,
+        "rows": 0,
+        "draws": 162,
+        "mutations": 1968,
+        "median_ms": 1.800000000745058,
+        "p95_ms": 4.100000001490116,
+        "dom_sha256": "7678802d0f9515870a4c58629ed4a64ded20b2b37adddc52d34e284bc6e72776"
+      },
+      "one_rate": {
+        "requests": 81,
+        "rows": 80,
+        "draws": 162,
+        "mutations": 2288,
+        "median_ms": 3.099999999627471,
+        "p95_ms": 4.300000000745058,
+        "dom_sha256": "23af20358b3dde7e2ddb093f12cee62b805d103f92cacdada34d4023ae90fe35"
+      }
+    },
+    {
+      "browser": "158.0.8127.0",
+      "width_at_390": 390,
+      "stable": {
+        "requests": 81,
+        "rows": 0,
+        "draws": 162,
+        "mutations": 1968,
+        "median_ms": 2.099999999627471,
+        "p95_ms": 5.300000000745058,
+        "dom_sha256": "7678802d0f9515870a4c58629ed4a64ded20b2b37adddc52d34e284bc6e72776"
+      },
+      "one_rate": {
+        "requests": 81,
+        "rows": 80,
+        "draws": 162,
+        "mutations": 2288,
+        "median_ms": 2.299999998882413,
+        "p95_ms": 3.300000000745058,
+        "dom_sha256": "23af20358b3dde7e2ddb093f12cee62b805d103f92cacdada34d4023ae90fe35"
+      }
+    },
+    {
+      "browser": "158.0.8127.0",
+      "width_at_390": 390,
+      "stable": {
+        "requests": 81,
+        "rows": 0,
+        "draws": 162,
+        "mutations": 1968,
+        "median_ms": 1.700000001117587,
+        "p95_ms": 2.800000000745058,
+        "dom_sha256": "7678802d0f9515870a4c58629ed4a64ded20b2b37adddc52d34e284bc6e72776"
+      },
+      "one_rate": {
+        "requests": 81,
+        "rows": 80,
+        "draws": 162,
+        "mutations": 2288,
+        "median_ms": 2.300000000745058,
+        "p95_ms": 4.099999999627471,
+        "dom_sha256": "23af20358b3dde7e2ddb093f12cee62b805d103f92cacdada34d4023ae90fe35"
+      }
+    },
+    {
+      "browser": "158.0.8127.0",
+      "width_at_390": 390,
+      "stable": {
+        "requests": 81,
+        "rows": 0,
+        "draws": 162,
+        "mutations": 1968,
+        "median_ms": 2.100000001490116,
+        "p95_ms": 5.299999998882413,
+        "dom_sha256": "7678802d0f9515870a4c58629ed4a64ded20b2b37adddc52d34e284bc6e72776"
+      },
+      "one_rate": {
+        "requests": 81,
+        "rows": 80,
+        "draws": 162,
+        "mutations": 2288,
+        "median_ms": 2.100000001490116,
+        "p95_ms": 3.599999999627471,
+        "dom_sha256": "23af20358b3dde7e2ddb093f12cee62b805d103f92cacdada34d4023ae90fe35"
+      }
+    }
+  ],
+  "after": [
+    {
+      "browser": "158.0.8127.0",
+      "width_at_390": 390,
+      "stable": {
+        "requests": 81,
+        "rows": 0,
+        "draws": 162,
+        "mutations": 429,
+        "median_ms": 1.5,
+        "p95_ms": 3,
+        "dom_sha256": "7678802d0f9515870a4c58629ed4a64ded20b2b37adddc52d34e284bc6e72776"
+      },
+      "one_rate": {
+        "requests": 81,
+        "rows": 80,
+        "draws": 162,
+        "mutations": 508,
+        "median_ms": 1.900000000372529,
+        "p95_ms": 3.700000001117587,
+        "dom_sha256": "23af20358b3dde7e2ddb093f12cee62b805d103f92cacdada34d4023ae90fe35"
+      }
+    },
+    {
+      "browser": "158.0.8127.0",
+      "width_at_390": 390,
+      "stable": {
+        "requests": 81,
+        "rows": 0,
+        "draws": 162,
+        "mutations": 429,
+        "median_ms": 1.300000000745058,
+        "p95_ms": 2.599999999627471,
+        "dom_sha256": "7678802d0f9515870a4c58629ed4a64ded20b2b37adddc52d34e284bc6e72776"
+      },
+      "one_rate": {
+        "requests": 81,
+        "rows": 80,
+        "draws": 162,
+        "mutations": 508,
+        "median_ms": 2.099999999627471,
+        "p95_ms": 3.199999999254942,
+        "dom_sha256": "23af20358b3dde7e2ddb093f12cee62b805d103f92cacdada34d4023ae90fe35"
+      }
+    },
+    {
+      "browser": "158.0.8127.0",
+      "width_at_390": 390,
+      "stable": {
+        "requests": 81,
+        "rows": 0,
+        "draws": 162,
+        "mutations": 429,
+        "median_ms": 1.599999999627471,
+        "p95_ms": 2.700000001117587,
+        "dom_sha256": "7678802d0f9515870a4c58629ed4a64ded20b2b37adddc52d34e284bc6e72776"
+      },
+      "one_rate": {
+        "requests": 81,
+        "rows": 80,
+        "draws": 162,
+        "mutations": 508,
+        "median_ms": 1.699999999254942,
+        "p95_ms": 3.099999999627471,
+        "dom_sha256": "23af20358b3dde7e2ddb093f12cee62b805d103f92cacdada34d4023ae90fe35"
+      }
+    },
+    {
+      "browser": "158.0.8127.0",
+      "width_at_390": 390,
+      "stable": {
+        "requests": 81,
+        "rows": 0,
+        "draws": 162,
+        "mutations": 429,
+        "median_ms": 1.400000000372529,
+        "p95_ms": 2.400000000372529,
+        "dom_sha256": "7678802d0f9515870a4c58629ed4a64ded20b2b37adddc52d34e284bc6e72776"
+      },
+      "one_rate": {
+        "requests": 81,
+        "rows": 80,
+        "draws": 162,
+        "mutations": 508,
+        "median_ms": 1.599999999627471,
+        "p95_ms": 2.5,
+        "dom_sha256": "23af20358b3dde7e2ddb093f12cee62b805d103f92cacdada34d4023ae90fe35"
+      }
+    },
+    {
+      "browser": "158.0.8127.0",
+      "width_at_390": 390,
+      "stable": {
+        "requests": 81,
+        "rows": 0,
+        "draws": 162,
+        "mutations": 429,
+        "median_ms": 1.400000000372529,
+        "p95_ms": 2.400000000372529,
+        "dom_sha256": "7678802d0f9515870a4c58629ed4a64ded20b2b37adddc52d34e284bc6e72776"
+      },
+      "one_rate": {
+        "requests": 81,
+        "rows": 80,
+        "draws": 162,
+        "mutations": 508,
+        "median_ms": 1.599999999627471,
+        "p95_ms": 4.400000000372529,
+        "dom_sha256": "23af20358b3dde7e2ddb093f12cee62b805d103f92cacdada34d4023ae90fe35"
+      }
+    }
+  ],
+  "chromium": "158.0.8127.0",
+  "candidate_module_sha256": "7ceb025d14cb9537f74f939e23a15f967273fb42888ed4a379d1da55a2bd5c4a"
+}

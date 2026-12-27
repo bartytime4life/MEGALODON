@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](install.md) · [App suite](app-suite.md)
 
-MEGALODON has **83 commands** with 177 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **84 commands** with 178 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/commands-narrow.svg">
@@ -128,6 +128,7 @@ Malware, ransomware, packages and known flaws.
 | [`packages`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/package-sources.md) | Baseline and check package sources, signing keys and package manager hooks | `baseline`, `check`, `accept` |
 | [`apk`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/apk-review.md) | Check Android app files offline for debug signing, backup, and open components (nothing is installed or run) | `check` |
 | [`firmware`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/firmware-keys.md) | Look inside firmware images and update packages offline for private keys, and keys shared between files (nothing is run) | `keys` |
+| [`mail`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/mail-check.md) | Check a saved email offline for phishing and malware marks (no link is opened, no attachment is run) | `check` |
 
 ## Look things up
 
