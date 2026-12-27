@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **348 distinct Markdown paths**, 295 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **352 distinct Markdown paths**, 299 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -26,6 +26,17 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 | Reviewing evidence | [Dated results](current-state.md) | [Versioned contracts](#versioned-contract-documentation) |
 
 [Task guides](#task-guides-and-technical-references) · [Planning and acceptance](#planning-and-acceptance-material) · [Historical records](#preserved-historical-records) · [Wiki](#wiki-source) · [Visual assets](#visual-assets)
+
+## Field guide edition
+
+[Page checks](fieldbook-pages.tsv) · [Feature register](feature-evidence.tsv)
+
+| Guide | Repository path |
+| --- | --- |
+| [Engineering atlas](engineering-atlas.md) | `docs/engineering-atlas.md` |
+| [Performance lab](performance-lab.md) | `docs/performance-lab.md` |
+| [Decision lab](wiki/decision-lab.md) | `docs/wiki/decision-lab.md` |
+| [Field guide review](fieldbook-review.md) | `docs/fieldbook-review.md` |
 
 ## December 27 history and field guides
 

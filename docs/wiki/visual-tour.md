@@ -10,7 +10,36 @@ The new diagrams explain decisions. The dated screenshots below show earlier syn
 | --- | --- | --- |
 | [Saved packet](#follow-a-saved-packet) → [Timeline](#the-recorded-investigation-timeline) | [Coverage](#coverage-by-function) → [Storage tradeoff](engineering-case-studies.md) | [Architecture](technical-deep-dive.md#the-evidence-path) → [Authority](security-boundaries.md) |
 
+## Read one session five ways
+
+These are real Linux browser views from [December 27 source](https://github.com/bartytime4life/MEGALODON/commit/69ce93a878e112974e4909e5ad736518ce90bc6d) with invented records and locations. The map and status use simulated replies. The header can show a running capture in this exercise even though the browser is reading a fixture.
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/workspace-hud-mobile.jpg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/workspace-hud-desktop.jpg" alt="The simulated HUD counts six connections and cautions that coverage may be incomplete." width="1200">
+</picture>
+
+**1 · HUD.** The six map lines describe connections in the demonstration snapshot. A location is a display aid. It cannot identify a person. **2 · [Phone view](https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/workspace-hud-mobile.jpg).** Start with the coverage warning above the map. Scrolling past it can hide the reason an otherwise quiet map deserves a second look.
+
+### Why one selected finding and three findings can coexist
+
+![Findings shows a selected Port Scan and its supporting timeline.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/workspace-findings.jpg)
+
+**3 · Findings.** Read the selected rule, time window and evidence before interpreting the label. The selected item is only one item. To check for a response, look for a recorded action and its outcome in the [incident timeline](https://github.com/bartytime4life/MEGALODON/blob/main/docs/incident-timeline.md).
+
+![Network activity reports 1,594 packet records, three findings and 140 resource samples.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/workspace-reports.jpg)
+
+**4 · Reports.** Check the report dates before comparing counts. A packet record, a finding and a resource sample are different units. The resource series here was generated for illustration. It cannot measure the cost of the software.
+
+![The INTEL replay has 180 flows and three eligible hours.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/workspace-intel.jpg)
+
+**5 · INTEL.** Use the replay window to ask when evidence was available. Only three hours qualify in this example. A seven-day display does not imply seven days of observation. The fixture creates flow summaries and map connections separately. Dividing them cannot establish packets per connection.
+
+[Try the decision lab](decision-lab.md) · [Capture method and image inventory](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#field-guide-edition) · [Review the measurements](https://github.com/bartytime4life/MEGALODON/blob/main/docs/performance-lab.md)
+
 ## The workspace today
+
+**December 22 comparison.** The following screens preserve the earlier edition and its original revision.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-hud-mobile.png">

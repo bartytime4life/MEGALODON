@@ -1,17 +1,24 @@
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/client/hero-narrow.jpg">
-  <img src="assets/docs/client/hero.jpg" alt="MEGALODON. See what your computer is doing. Spot what looks wrong, trace it to the record behind it, and decide what happens next. The screen shows sample data." width="1200">
+  <source media="(max-width: 600px)" srcset="assets/docs/fieldbook/mobile.jpg">
+  <img src="assets/docs/fieldbook/cover.jpg" alt="MEGALODON · Local network defense" width="1200">
 </picture>
 
 # MEGALODON
 
 **Malware Elimination Gateway And Layered Operations Defense Online Network**
 
-MEGALODON helps you answer three questions about your computer. **What changed? What evidence supports the alert? Did anything actually get blocked?** Review network activity and system changes locally, then follow a finding back to the records behind it.
+**An alert appeared. What happened next?** MEGALODON brings network activity, changes on your computer and recorded responses into one local workspace. Follow a finding back to the observation that triggered it, check which sensors were running and see whether a response actually took place.
 
 The core runs without an account, a cloud service or an AI model. You decide what gets blocked, shared or sent.
 
 **[Try the offline exercises](docs/wiki/field-exercises.md)** · **[Install](#get-megalodon)** · **[Tour the screens](docs/wiki/visual-tour.md)** · **[Get help](docs/help-center.md)** · **[Wiki](https://github.com/bartytime4life/MEGALODON/wiki)**
+
+| If you want to… | Start here |
+| --- | --- |
+| Understand an alert at home | [Walk through the five screens](docs/wiki/visual-tour.md#read-one-session-five-ways) |
+| Compare reports for a team | [Evaluate coverage and cost](docs/performance-lab.md) |
+| Practice without installing anything | [Solve six cases](docs/wiki/decision-lab.md) |
+| Inspect the implementation | [Engineering atlas](docs/engineering-atlas.md) · [Feature evidence](docs/feature-evidence.tsv) |
 
 **Which build are you looking at?** The [setup commands](#get-megalodon) select December 22. The [December 27 source review](docs/current-state.md#december-27-source-review) covers 65 later commits. Check the running copy before following a newer guide.
 
@@ -26,16 +33,16 @@ The core runs without an account, a cloud service or an AI model. You decide wha
 
 **Reading an alert?** [Follow repeated SSH alerts](docs/ssh-incident-review.md) · [Check which sensors were running](docs/attack-stages.md) · [Distinguish decisions from actions](docs/incident-timeline.md)
 
-The Linux views below use synthetic records from the [December 22 capture](docs/wiki/visual-tour.md#the-workspace-today).
+**One synthetic session, three different counts.** The map shows six connections. INTEL summarizes 180 flows. Reports counts 1,594 packet records. [See what each number measures](docs/wiki/visual-tour.md#read-one-session-five-ways).
 
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/workspace-hud-mobile.png">
-  <img src="assets/docs/workspace-hud-desktop.png" alt="The Linux HUD with synthetic records. A globe shows six connections beside a local briefing that warns the network view may be incomplete." width="1200">
+  <source media="(max-width: 600px)" srcset="assets/docs/fieldbook/workspace-hud-mobile.jpg">
+  <img src="assets/docs/fieldbook/workspace-hud-desktop.jpg" alt="The Linux HUD with synthetic records. A globe shows six connections beside a local briefing that warns the network view may be incomplete." width="1200">
 </picture>
 
 | Findings | Reports | INTEL |
 | :--- | :--- | :--- |
-| [<img src="assets/docs/workspace-findings.png" alt="Findings with a synthetic port scan selected and its investigation timeline." width="380">](docs/findings-review.md) | [<img src="assets/docs/workspace-reports.png" alt="A synthetic day report with its coverage marked as limited." width="380">](docs/efficient-recording-reports.md) | [<img src="assets/docs/workspace-intel.png" alt="INTEL with a week of synthetic local evidence." width="380">](docs/cve-records.md) |
+| [<img src="assets/docs/fieldbook/workspace-findings.jpg" alt="Findings with a synthetic port scan selected and its investigation timeline." width="380">](docs/findings-review.md) | [<img src="assets/docs/fieldbook/workspace-reports.jpg" alt="Network activity with 1,594 synthetic packet records and three findings." width="380">](docs/efficient-recording-reports.md) | [<img src="assets/docs/fieldbook/workspace-intel.jpg" alt="INTEL shows 180 recorded flows and three eligible hours in the selected window." width="380">](docs/cve-records.md) |
 | What was seen, when, and what is missing. | A day of records you can hand to someone. | Look up a flaw, address or port on this PC. |
 
 <details>
@@ -47,7 +54,15 @@ The Linux views below use synthetic records from the [December 22 capture](docs/
 
 </details>
 
-Every screen shows sample data. The Linux screens were captured on December 22 from [`82c7c357`](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a) and the Windows screen on December 23 from [`59b5952`](https://github.com/bartytime4life/MEGALODON/commit/59b5952), drawn in a Linux browser. [How the pictures were made](assets/docs/README.md)
+Every screen shows sample data. The Linux screens were captured on December 27 from [`69ce93a8`](https://github.com/bartytime4life/MEGALODON/commit/69ce93a878e112974e4909e5ad736518ce90bc6d) and the Windows screen on December 23 from [`59b5952`](https://github.com/bartytime4life/MEGALODON/commit/59b5952), drawn in a Linux browser. [How the pictures were made](assets/docs/README.md)
+
+## Compare the platforms
+
+| Platform | What to evaluate | Evidence to check |
+| --- | --- | --- |
+| Linux | [Reference desktop](docs/gui-quick-start.md) | Confirm the selected data store, time window and sensor status. |
+| Windows | [Desktop and boot monitor](docs/windows-field-guide.md) | Identify the active shortcut. Check the boot monitor separately before comparing counts. |
+| macOS | [Readiness and setup](docs/macos-install-readiness.md) | A launcher check cannot confirm that every optional tool works. |
 
 ## How it works
 

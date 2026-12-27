@@ -1,5 +1,7 @@
 # Security Boundaries
 
+![Security boundaries](https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/trust.svg)
+
 **[Windows maintenance](windows.md)** · The installed ET Open refresher asks for administrator consent. Eligible desktop installations offer to build a specific GitHub revision under the ordinary account. Review the commit before accepting. Closing the window leaves boot protection running.
 
 **[Check the launch mode](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#check-the-process-mode)** · The filter state comes from the process that ran the status command.

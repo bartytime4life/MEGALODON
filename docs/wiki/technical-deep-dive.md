@@ -1,5 +1,9 @@
 # Technical Deep Dive
 
+[Read the engineering atlas](https://github.com/bartytime4life/MEGALODON/blob/main/docs/engineering-atlas.md) · [Trace features to tests](https://github.com/bartytime4life/MEGALODON/blob/main/docs/feature-evidence.tsv)
+
+![Engineering](https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/systems.svg)
+
 ## What a green indicator establishes
 
 A successful [store read](https://github.com/bartytime4life/MEGALODON/blob/main/docs/gui-quick-start.md#2-check-this-computer) establishes readability for that check. A [tool heartbeat](https://github.com/bartytime4life/MEGALODON/blob/main/docs/background-tools.md) records a process observation. A [model response](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ollama-response-test.md) covers one fixed exchange. To show that a particular sensor contributed evidence, follow a stored observation back to its source and time window. Keep a gap visible when that link is missing.

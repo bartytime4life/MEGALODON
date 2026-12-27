@@ -4,6 +4,15 @@
 
 **Using the [Windows monitor](windows.md)?** A grouped alert is a starting point. Record the signature, newest retained time and group size. Check the timeline for gaps before comparing it with a current socket. A listener observed now cannot establish what was open earlier.
 
+## Pick a question before opening the dashboard
+
+| If the question is… | First comparison | Practice offline |
+| --- | --- | --- |
+| Did a repeated alert trigger a block? | Compare the finding with its own action outcome. | [Alert counts](decision-lab.md#2-alerts) |
+| Do two records describe one connection? | Compare the source clocks and the fields both records retain. | [SSH retries](decision-lab.md#3-retries) |
+| Did the observation cover the whole incident? | Mark the first recorded read and any later gaps. | [Coverage timeline](decision-lab.md#4-coverage) |
+| Did an update resolve the issue? | Compare the operation result with a fresh inventory. | [Maintenance review](decision-lab.md#5-maintenance) |
+
 ## Read the evidence before closing a case
 
 | What you see | What to check next |
@@ -123,7 +132,7 @@ recovery and reference-library rollback are separately scoped capabilities.
 
 ## Carry a defensible conclusion forward
 
-A useful handoff names its source, observation window, recorded facts, gaps
+[Try a five-line handoff](decision-lab.md#handoff) before sharing any summary. A useful handoff names its source, observation window, recorded facts, gaps
 and interpretation. Review local exports for private data before sharing.
 An explanation, report or temporary containment preview is not evidence that
 an action succeeded; read the separate workflow result and readback.

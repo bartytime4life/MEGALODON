@@ -1,9 +1,11 @@
 # MEGALODON Documentation Wiki
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/hero-narrow.jpg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/hero.jpg" alt="MEGALODON. See what your computer is doing. Spot what looks wrong, trace it to the record behind it, and decide what happens next. The screen shows sample data." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/mobile.jpg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/wiki.jpg" alt="MEGALODON field guide" width="1200">
 </picture>
+
+**[See one session](visual-tour.md#read-one-session-five-ways)** · **[Solve a case](decision-lab.md)** · **[Read the engineering atlas](https://github.com/bartytime4life/MEGALODON/blob/main/docs/engineering-atlas.md)** · **[Compare measurements](https://github.com/bartytime4life/MEGALODON/blob/main/docs/performance-lab.md)**
 
 MEGALODON is a security workspace that runs on your own computer. It watches network activity and system changes, explains what stood out in plain words, and keeps the record behind every finding.
 
