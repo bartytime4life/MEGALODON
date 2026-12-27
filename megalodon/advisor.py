@@ -54,6 +54,14 @@ SIGNS.update({
     'WEB_REFUSAL_RUN': ('scan', 'One address tried many pages of a web server here that are shut, and was refused.'),
     'WEB_LOGIN_GUESSING': ('signin', 'Many sign-ins on a web site here were refused. If one was then let through, a '
                            'guessed password may have worked.'),
+    'WEB_REQUEST_FLOOD': ('scan', 'A web server here was asked for far more than usual. It may be a flood, or many '
+                          'visitors at once.'),
+    'WEB_UNFINISHED_REQUESTS': ('scan', 'Many requests to a web server here were started and never finished.'),
+    'WEB_SHARED_SCAN': ('scan', 'Many networks together asked a web server here for pages that do not exist.'),
+    'WEB_SHARED_LOGIN_GUESSING': ('signin', 'Many networks together were refused sign-ins on a web site here.'),
+    'WEB_BULK_DOWNLOAD': ('leaving', 'One address copied a very large part of a web site here. It may be a device of yours.'),
+    'WEB_UPLOAD_SCRIPT_ANSWERED': ('intrusion', 'A program answered from a folder of a web site here that is meant for '
+                                   'uploads.'),
     'WEB_TRIPWIRE': ('scan', 'Someone asked a web server here for a trap address you set.'),
     'AI_SURFACE_PROBE': ('scan', 'Someone looked for a local AI server on this web server.'),
     'AUTOMATED_CAMPAIGN': ('scan', 'One attacker tried many different kinds of attack within minutes.'),
