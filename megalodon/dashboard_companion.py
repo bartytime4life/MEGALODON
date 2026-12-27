@@ -9,7 +9,7 @@ if (typeof localHudLaunch !== 'undefined' && typeof document !== 'undefined') {
   const CHECKING = 'Checking local collection…';
   // A warning must not keep the initial "Checking" wording; a rendered result keeps its own text.
   const settle = (state, text) => { if (state && state.textContent === CHECKING) state.textContent = text; };
-  let inFlight = false;
+  let inFlight = false, superseded = false, timer = null;
   const workspace=document.getElementById('workspace-analysis'),history=document.getElementById('operations-history');
   const visible=()=>!document.hidden&&!(workspace&&workspace.hidden)&&!(history&&history.open===false);
   for (const id of ids) {
@@ -22,10 +22,12 @@ if (typeof localHudLaunch !== 'undefined' && typeof document !== 'undefined') {
   async function refreshCompanions() {
     if (!visible() || inFlight) return;
     inFlight = true;
+    superseded = false;
     try {
       const response = await fetch('/api/companions', {cache: 'no-store'});
       if (!response.ok) throw new Error('companion feed unavailable');
       const body = await response.text();
+      if (superseded) return;
       if (new TextEncoder().encode(body).byteLength > 16384) throw new Error('companion feed too large');
       const payload = JSON.parse(body);
       if (!payload || payload.schema !== 'megalodon-companion-automation-v1' ||
@@ -68,6 +70,7 @@ if (typeof localHudLaunch !== 'undefined' && typeof document !== 'undefined') {
         }
       }
     } catch (_) {
+      if (superseded) return;
       for (const id of ids) {
         const label = document.getElementById(prefix[id] + '-automation');
         const state = document.getElementById(prefix[id] + '-status');
@@ -77,15 +80,28 @@ if (typeof localHudLaunch !== 'undefined' && typeof document !== 'undefined') {
       }
     } finally {
       inFlight = false;
+      if (visible()) {
+        if (superseded) refreshCompanions();
+        else timer = setTimeout(() => { timer = null; refreshCompanions(); }, 15000);
+      }
     }
   }
-  async function pollCompanions() {
-    await refreshCompanions();
-    setTimeout(pollCompanions, 15000);
+  function syncCompanions() {
+    if (!visible()) {
+      if (timer != null) clearTimeout(timer);
+      timer = null;
+      // Discard an old response. If reopened while it drains, finally reads once.
+      if (inFlight) superseded = true;
+      return;
+    }
+    // One transition may deliver both a workspace mutation and a details toggle.
+    if (timer == null) refreshCompanions();
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshCompanions(); });
-  if(history&&typeof history.addEventListener==='function')history.addEventListener('toggle',()=>{if(visible())refreshCompanions();});
-  if(typeof MutationObserver!=='undefined'&&workspace)new MutationObserver(()=>{if(visible())refreshCompanions();}).observe(workspace,{attributes:true,attributeFilter:['hidden']});
-  pollCompanions();
+  document.addEventListener('visibilitychange', syncCompanions);
+  if (history?.addEventListener) history.addEventListener('toggle', syncCompanions);
+  if (typeof MutationObserver !== 'undefined' && workspace) {
+    new MutationObserver(syncCompanions).observe(workspace, {attributes:true, attributeFilter:['hidden']});
+  }
+  syncCompanions();
 }
 '''

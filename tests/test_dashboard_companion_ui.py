@@ -106,3 +106,89 @@ setImmediate(() => {
                             capture_output=True, timeout=5, check=False)
     assert result.returncode == 0, result.stderr
 
+
+
+def test_companion_poll_uses_one_visible_deadline_and_resumes_after_pending_read():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node unavailable")
+    harness = r'''
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const source = require('node:fs').readFileSync(0, 'utf8');
+let now = 0, ticks = 0, n = 0, toggle, changed, visibility, release;
+const timers = new Map(), reads = [], labels = [];
+const label = {set textContent(value) {labels.push(value);}};
+const history = {open:false, addEventListener(name, fn) { assert.equal(name,'toggle'); toggle=fn; }};
+const workspace = {hidden:true};
+const document = {
+  hidden:false, addEventListener(name, fn) {assert.equal(name,'visibilitychange'); visibility=fn;},
+  getElementById(id) {return {'operations-history':history, 'workspace-analysis':workspace,'osquery-automation':label}[id];}
+};
+const context = {
+  localHudLaunch:{}, document, TextEncoder,
+  MutationObserver:class {
+    constructor(fn) {changed=fn;}
+    observe(el) {assert.equal(el,workspace);}
+  },
+  setTimeout(fn, delay) {timers.set(++n, {fn, at:now+delay}); return n;},
+  clearTimeout(id) {timers.delete(id);},
+  async fetch(url) {
+    assert.equal(url,'/api/companions');
+    const started = now;
+    reads.push(now);
+    if (now === 330000) await new Promise(resolve => {release=resolve;});
+    return {ok:true, text:async () => JSON.stringify({
+      schema:'megalodon-companion-automation-v1',status:{osquery:String(started)},results:{},advisory:{}
+    })};
+  }
+};
+const settle = () => new Promise(resolve => setImmediate(resolve));
+async function until(end) {
+  await settle();
+  for (;;) {
+    const due = [...timers.entries()].sort((a,b)=>a[1].at-b[1].at)[0];
+    if (!due || due[1].at > end) break;
+    assert.ok(++ticks < 100);
+    timers.delete(due[0]); now=due[1].at; due[1].fn();
+    await settle();
+  }
+  now=end;
+}
+(async () => {
+  vm.runInNewContext(source, context);
+  await until(300000);
+  const idleTicks = ticks;
+  workspace.hidden=false; changed();
+  await until(314900);
+  history.open=true; toggle();
+  await until(315000);
+  console.log({idleTicks, reads});
+  assert.equal(idleTicks,0,'no timers should run behind the closed review');
+  assert.deepEqual(reads,[314900],'opening should replace the previous deadline');
+  changed(); // A second visibility notification must not reset the deadline.
+  await until(329900);
+  assert.deepEqual(reads,[314900,329900]);
+  document.hidden=true; visibility();
+  assert.equal(timers.size,0);
+  await until(330000);
+  document.hidden=false; visibility();
+  await settle();
+  assert.equal(timers.size,0,'wait for completion before scheduling another read');
+  workspace.hidden=true; changed();
+  workspace.hidden=false; changed();
+  await until(331000);
+  assert.equal(reads.length,3,'no overlap during the pending read');
+  release(); await settle();
+  assert.deepEqual(reads,[314900,329900,330000,331000],'one fresh read after return');
+  assert.deepEqual(labels,['Collector · 314900','Collector · 329900','Collector · 331000']);
+  assert.equal(timers.size,1);
+  history.open=false; toggle();
+  await until(631000);
+  assert.equal(timers.size,0);
+  assert.equal(reads.length,4);
+})().catch(error => {console.error(error); process.exitCode=1;});
+'''
+    result = subprocess.run([node, "-e", harness], input=COMPANION_JS, text=True,
+                            capture_output=True, timeout=5, check=False)
+    assert result.returncode == 0, result.stdout + result.stderr

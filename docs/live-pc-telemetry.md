@@ -6,6 +6,50 @@ No account, additional package, data upload, API key, or separate monitoring
 service is needed. The hosted Defense Console links to this local view; its
 optional private hosting sign-in is separate from running MEGALODON on the PC.
 
+## Which app is using resources?
+
+Open **Live PC resources** and compare the three cards with the app table.
+Only active, recognized processes with a reading compete for the CPU and
+resident memory cards. A tie shows the number of apps sharing the highest
+reading. Disk coverage counts active apps reporting both read and write
+rates. A dash means the value is unavailable. Check coverage before relying
+on a ranking. Companions can also run independently of MEGALODON.
+
+![Synthetic Live PC view showing MEGALODON using 96 MiB and disk readings for all three active apps](../assets/docs/performance/after.jpg)
+
+[Earlier desktop view](../assets/docs/performance/before.jpg) ·
+[390-pixel mobile view](../assets/docs/performance/mobile.jpg) ·
+[Measure one process](workstation-validation.md)
+
+These captures show a standalone panel with simulated values. For a workstation
+comparison, keep the build, visible panels, process identity and workload in
+your notes. Compare equal intervals and check sensor freshness and drop counts
+alongside resource use. If a reading goes stale, check the collector before
+interpreting a fall in CPU use.
+
+### Reproduce the rendering comparison
+
+From a source checkout with test dependencies and Playwright Chromium available,
+run `PYTHONPATH=. python tools/benchmark_resource_view.py`. To compare a prior
+checkout, run the same script there with that checkout's modules and fixture.
+The script supplies synthetic data, intercepts the timer and rejects network
+requests. No service needs to be running.
+
+| 81 refreshes per trial | New rows per trial | Median ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| Identical samples | 729 → 0 | 8.4 → 4.2 | 15.8 → 9.4 |
+| One read rate alternates | 729 → 80 | 9.1 → 4.1 | 28.4 → 8.4 |
+
+[Three trials per revision](benchmarks/resource-view.json) compared
+[533b8a29](https://github.com/bartytime4life/MEGALODON/commit/533b8a29dadea833624b48ac0406e5a0b4664cf8)
+with the revised panel in Chromium 158. All baseline trials ran first.
+Timings include the callback and forced layout at 1160 pixels, excluding
+six warm-ups per trial. The median and nearest-rank p95 pool 225 readings
+per case per revision. Each trial made all 81 requests per case and produced
+the same final table text across revisions. At 390 pixels the document width
+fell from 529 to 390 pixels. These timings depend on the test environment.
+They do not measure whole-dashboard performance or desktop CPU savings.
+
 ## What the graphs measure
 
 | View | Source and unit | What it tells you |

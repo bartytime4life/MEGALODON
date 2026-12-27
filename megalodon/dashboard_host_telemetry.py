@@ -6,6 +6,15 @@ HOST_TELEMETRY_HTML = r'''
     <div class="pc-live-controls"><span class="pc-status" id="pc-status" data-state="waiting" role="status">Connecting</span><button type="button" id="pc-pause" aria-pressed="false">Pause live view</button></div>
   </header>
   <p class="pc-caption" id="pc-freshness">Waiting for the first local observation.</p>
+  <section class="pc-attribution" aria-labelledby="pc-attribution-title">
+    <h4 id="pc-attribution-title">Load by active app</h4>
+    <p>Recognized processes only, including companions opened separately. A gap can change the ranking.</p>
+    <dl>
+      <div><dt>Highest visible CPU</dt><dd id="pc-top-cpu">—</dd></div>
+      <div><dt>Largest resident memory</dt><dd id="pc-top-ram">—</dd></div>
+      <div><dt>Apps with both disk rates</dt><dd id="pc-disk-coverage">—</dd></div>
+    </dl>
+  </section>
   <div class="pc-main-grid">
     <section class="pc-resources" aria-labelledby="pc-resources-title"><h4 id="pc-resources-title">MEGALODON + companions</h4>
       <div class="pc-gauges">
@@ -42,6 +51,13 @@ HOST_TELEMETRY_CSS = r'''
 .pc-live :is(button,select,summary,[tabindex]):focus-visible { outline:3px solid var(--pc-cyan); outline-offset:3px; }
 .pc-live select:disabled { opacity:.65; } .pc-live summary { cursor:pointer; padding:.7rem 0; min-height:44px; line-height:1.5; }
 .pc-caption { font-size:.875rem; line-height:1.6; color:#b4c8d5; overflow-wrap:anywhere; } .pc-live > .pc-caption { margin:.5rem 0 1.25rem; }
+.pc-attribution { margin:1rem 0 1.5rem; }
+.pc-attribution p { margin:.35rem 0 .8rem; font-size:.875rem; color:#bdceda; }
+.pc-attribution dl { display:grid; gap:.7rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); margin:0; }
+.pc-attribution dl div { min-width:0; padding:.8rem 1rem; background:#112938; border-left:3px solid var(--pc-cyan); border-radius:4px; }
+.pc-attribution dl div:last-child { border-color:var(--pc-amber); }
+.pc-attribution dt { color:#bfd0dc; font-size:.875rem; }
+.pc-attribution dd { margin:.35rem 0 0; overflow-wrap:anywhere; font-weight:650; font-variant-numeric:tabular-nums; }
 .pc-main-grid { display:grid; grid-template-columns:minmax(250px,.8fr) minmax(0,1.4fr); gap:1.5rem; }
 .pc-resources { padding-right:1.5rem; border-right:1px solid #2c4555; } .pc-gauges { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr)); gap:1rem; max-width:370px; margin:1.2rem auto .5rem; }
 .pc-gauge { position:relative; width:100%; aspect-ratio:1; } .pc-gauge svg { width:100%; height:100%; overflow:visible; transform:rotate(-90deg); }
@@ -66,7 +82,7 @@ HOST_TELEMETRY_CSS = r'''
 .pc-state-list { margin:0; font-size:.875rem; } .pc-state-list div { display:flex; justify-content:space-between; gap:1rem; padding:.5rem 0; border-bottom:1px solid #2c4555; } .pc-state-list dd { margin:0; font-variant-numeric:tabular-nums; }
 .pc-sockets summary { font-size:.875rem; } .pc-sockets ol { margin:0; padding-left:1.5rem; font-size:.875rem; overflow-wrap:anywhere; } .pc-sockets li { padding:.35rem 0; }
 .pc-scope { margin-top:1rem; border-top:1px solid #2c4555; } .pc-scope p,.pc-scope li { max-width:105ch; color:#baceDB; font-size:.875rem; line-height:1.6; }
-@media(max-width:980px) { .pc-main-grid,.pc-secondary-grid { grid-template-columns:1fr; } .pc-resources { border-right:0; border-bottom:1px solid #2c4555; padding:0 0 1rem; } .pc-machine { max-width:370px; margin:0 auto; } }
+@media(max-width:980px) { .pc-main-grid,.pc-secondary-grid { grid-template-columns:minmax(0,1fr); } .pc-resources { border-right:0; border-bottom:1px solid #2c4555; padding:0 0 1rem; } .pc-machine { max-width:370px; margin:0 auto; } }
 @media(max-width:480px) { .pc-live { padding:.9rem; } .pc-gauges { gap:.5rem; } .pc-gauge-label { padding:.5rem; } .pc-gauge-label span { font-size:.875rem; } .pc-live-controls { width:100%; } .pc-section-head label { width:100%; } .pc-section-head select { min-width:0; flex:1; } }
 @media(prefers-reduced-motion:reduce) { .pc-gauge-value { transition:none; } }
 '''
@@ -118,13 +134,17 @@ HOST_TELEMETRY_JS = r'''
     });
     return {...value,observed,times};
   }
-  const fmt = value => number(value) ? value.toLocaleString(undefined,{maximumFractionDigits:0}) : '—';
-  const pct = value => number(value) ? value.toLocaleString(undefined,{maximumFractionDigits:1})+'%' : '—';
+  // Reuse locale setup across cells and refreshes. Keep the same display precision.
+  const integer=new Intl.NumberFormat(undefined,{maximumFractionDigits:0});
+  const decimal=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
+  const speed=new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  const fmt = value => number(value) ? integer.format(value) : '—';
+  const pct = value => number(value) ? decimal.format(value)+'%' : '—';
   function bytes(value, rate=false) {
     if (!number(value)) return '—';
     const units = ['B','KiB','MiB','GiB','TiB']; let index = 0;
     while (value >= 1024 && index < units.length-1) { value /= 1024; index++; }
-    return value.toLocaleString(undefined,{maximumFractionDigits:index ? 1 : 0})+' '+units[index]+(rate?'/s':'');
+    return (index?decimal:integer).format(value)+' '+units[index]+(rate?'/s':'');
   }
   const time = value => new Date(value).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
   function node(tag, content, className='') { const item=document.createElement(tag); item.textContent=content; if(className)item.className=className; return item; }
@@ -132,13 +152,14 @@ HOST_TELEMETRY_JS = r'''
   function gauge(id, value) { el(id).setAttribute('stroke-dasharray',`${number(value)?Math.min(value,100):0} 100`); }
   function speeds(reading=null) {
     state.speedReading=reading;
-    const rate=value=>number(value)?state.unit==='bytes'?bytes(value,true):(value*8/1000000).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+' Mbps':'—';
+    const rate=value=>number(value)?state.unit==='bytes'?bytes(value,true):speed.format(value*8/1000000)+' Mbps':'—';
     if(el('ops-download'))el('ops-download').textContent=rate(reading?.rx_bps);
     if(el('ops-upload'))el('ops-upload').textContent=rate(reading?.tx_bps);
     if(el('ops-interface-label'))el('ops-interface-label').textContent=reading?state.selected+' · includes LAN':'Interface unavailable';
   }
   function clearCurrent() {
-    for(const id of ['suite-cpu','suite-memory','system-cpu','system-memory','rx','tx','tcp','udp','established','listening','time-wait']) el('pc-'+id).textContent='—';
+    lastApps=null;
+    for(const id of ['top-cpu','top-ram','disk-coverage','suite-cpu','suite-memory','system-cpu','system-memory','rx','tx','tcp','udp','established','listening','time-wait']) el('pc-'+id).textContent='—';
     gauge('pc-cpu-arc',null); gauge('pc-memory-arc',null);
     el('pc-suite-detail').textContent='Current resource readings unavailable.';
     el('pc-process-coverage').textContent='Current process coverage unavailable.';
@@ -232,14 +253,49 @@ HOST_TELEMETRY_JS = r'''
     el('pc-network-detail').textContent=current?`${state.selected} · ${fmt(current.rx_pps)} receive / ${fmt(current.tx_pps)} send packets/s · since the previous observation: ${fmt(current.rx_errors)} receive / ${fmt(current.tx_errors)} send errors; ${fmt(current.rx_drops)} receive / ${fmt(current.tx_drops)} send drops.`:'No interface readings available.';
     speeds(current);plot(payload);
   }
+  // Retain only the current bounded table. Never reuse a row after clearCurrent.
+  let lastApps=null;
+  const appFields=['id','name','process_count','cpu_percent','rss_bytes','read_bps','write_bps','io_status'];
+  function renderApps(apps) {
+    const table=el('pc-apps-body');
+    const unchanged=apps.map((app,i)=>lastApps?.[i] &&
+      appFields.every(key=>app[key]===lastApps[i][key]));
+    if(lastApps?.length===apps.length && unchanged.every(Boolean))return;
+    const active=apps.filter(app=>app.process_count>0);
+    function largest(key,format) {
+      const measured=active.filter(app=>number(app[key]));
+      if(!measured.length)return '—';
+      const peak=Math.max(...measured.map(app=>app[key]));
+      const tied=measured.filter(app=>app[key]===peak);
+      return format(peak)+' · '+(tied.length===1?tied[0].name:fmt(tied.length)+' apps tied');
+    }
+    el('pc-top-cpu').textContent=largest('cpu_percent',pct);
+    el('pc-top-ram').textContent=largest('rss_bytes',value=>bytes(value));
+    const disk=active.filter(app=>app.io_status==='ready' && number(app.read_bps) && number(app.write_bps));
+    el('pc-disk-coverage').textContent=active.length?fmt(disk.length)+' of '+fmt(active.length):'—';
+    const rows=apps.map((app,i)=>{
+      if(unchanged[i])return table.children[i];
+      const row=node('tr',''), name=node('th',app.name);
+      name.setAttribute('scope','row');
+      row.append(name,...[fmt(app.process_count),pct(app.cpu_percent),bytes(app.rss_bytes),
+        bytes(app.read_bps,true),bytes(app.write_bps,true)].map(value=>node('td',value)));
+      return row;
+    });
+    if(!rows.length) {
+      const row=node('tr',''),cell=node('td','No recognized app processes observed.');
+      cell.setAttribute('colspan','6'); row.append(cell); rows.push(row);
+    }
+    if(apps.length && lastApps?.length===apps.length){
+      rows.forEach((row,i)=>{if(!unchanged[i])table.replaceChild(row,table.children[i]);});
+    } else table.replaceChildren(...rows);
+    lastApps=apps;
+  }
   function render(payload) {
     el('pc-suite-cpu').textContent=pct(payload.suite.cpu_percent);el('pc-suite-memory').textContent=pct(payload.suite.memory_percent);
     gauge('pc-cpu-arc',payload.suite.cpu_percent);gauge('pc-memory-arc',payload.suite.memory_percent);
     el('pc-suite-detail').textContent=`${bytes(payload.suite.rss_bytes)} resident memory · ${fmt(payload.suite.process_count)} recognized processes`;
     el('pc-system-cpu').textContent=pct(payload.system.cpu_percent);el('pc-system-memory').textContent=`${pct(payload.system.memory_percent)} · ${bytes(payload.system.memory_used_bytes)} / ${bytes(payload.system.memory_total_bytes)}`;
-    const rows=payload.apps.map(app=>{const row=node('tr',''); const name=node('th',app.name); name.setAttribute('scope','row'); row.append(name,...[fmt(app.process_count),pct(app.cpu_percent),bytes(app.rss_bytes),bytes(app.read_bps,true),bytes(app.write_bps,true)].map(value=>node('td',value)));return row;});
-    if(!rows.length) {const row=node('tr',''),cell=node('td','No recognized app processes observed.');cell.setAttribute('colspan','6');row.append(cell);rows.push(row);}
-    el('pc-apps-body').replaceChildren(...rows);
+    renderApps(payload.apps);
     el('pc-process-coverage').textContent=(payload.coverage.processes==='complete'?'Visible process counters read.':'Partial process visibility; inaccessible or changing processes may be missing.')+' A dash means unavailable. Disk counters are not network traffic.';
     for(const [id,key] of [['tcp','tcp'],['udp','udp'],['established','established'],['listening','listening'],['time-wait','time_wait']]) el('pc-'+id).textContent=fmt(payload.sockets[key]);
     el('pc-peers').replaceChildren(...(payload.sockets.remote_peers.length?payload.sockets.remote_peers.map(peer=>node('li',`${peer.address} · ${fmt(peer.connections)} connections`)):[node('li',payload.sockets.status==='ready'?'No remote peer addresses observed.':'Remote peer addresses unavailable.')]));
