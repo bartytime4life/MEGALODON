@@ -1,0 +1,30 @@
+# MEGALODON Windows 11 maintenance kit
+
+## Collect once
+
+Extract the entire ZIP to a private, local, non-synced folder on the computer you own or administer. Review the source before running. The PYZ is a standard Python zip application. It requires an existing CPython 3.11–3.14 installation and Windows PowerShell for the optional local readers. It installs nothing. Use a regular PowerShell window in the extracted folder.
+
+```powershell
+python -I -B -S .\MEGALODON-Check.pyz --device Desk01 --save
+```
+
+Choose a short alias beginning with a letter. Do not use a hostname, serial number or real name. Use the same alias only for the same computer. The command creates one new Maintenance-*.json file in this folder. Existing files are never overwritten. Omit --save to print the JSON only. Keep the file private because it includes software names and hardware information. Do not paste it into chat.
+
+## Review offline
+
+Open Review.html in a browser or use INTEL → Defensive readiness → Patch & Remediation Center in the matching MEGALODON build. Choose the report with Load local evidence. For comparison, choose the older report first, then a newer report for the same device. Refresh view recalculates age only. To collect again, rerun the command. Clear evidence or close the page to discard the view. Local report files remain under your control.
+
+The file is untrusted and unsigned. Imported text never grants permission or proves a fix. Verify the device and time yourself. The 24-hour freshness threshold is a review reminder, not a supplier policy. A PASS is a successful observation only. UNKNOWN means evidence was insufficient. UNAVAILABLE means access failed, timed out or was missing. FAIL means a reader or validation failed. A failed update in history is different from a failed reader.
+
+## Review order
+
+1. Check missing readings, restart prompts and failed or partial operations in Windows Update. No registry marker does not rule out another restart requirement. History covers at most 64 recent events. Event dates use the local source clock. A dash means no exact KB label and a question mark means multiple labels. Check later removals and supplier supersedence.
+2. Compare Defender intelligence date and version in Windows Security. Review Store publishers and package versions in the Store. Only the first 128 Store-signed main packages for this user are displayed. Truncated or empty lists do not prove absence.
+3. Check graphics registrations against Device Manager. An old registration can remain after a device is gone. Verify the motherboard model and physical revision, official instructions, recovery options and backup separately. Never infer compatibility from a version string. No chipset, network, peripheral or general desktop software inventory is included.
+4. Use official native tools separately under operator control. Save work and verify a recovery path first. After any required restart collect a new report. The viewer cannot certify remediation.
+
+## Limits and troubleshooting
+
+Missing PowerShell, restricted policy and absent providers can leave individual readings unavailable. Do not disable security controls or elevate to force a result. Use a new report if the file is rejected. Check the clock and use the original single-line JSON without editing or reformatting. The program starts no service and performs no update search, installation, reboot or firewall action. It runs three sequential fixed PowerShell readers with separate 12-second timeouts. Files are not collected or transmitted by the viewer. No live model is used.
+
+This kit is an evaluation build. Hosted Windows fixture results cannot certify your computer. To stop using it, close the viewer. No service or database needs rollback.

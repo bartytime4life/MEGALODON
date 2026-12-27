@@ -42,7 +42,7 @@ EXPECTED_FEATURE_TESTS = {
         "tests/test_detector_acceptance.py",
     ),
     "windows-update-history": ("tests/test_windows_history.py", "tests/test_windows_history_powershell.py"),
-    "windows-maintenance-inventory": ("tests/test_windows_inventory.py",),
+    "windows-maintenance-inventory": ("tests/test_windows_inventory.py", "tests/test_maintenance_snapshot.py"),
     "sqlite-audit": (
         "tests/test_storage.py",
         "tests/test_storage_failures.py",

@@ -149,6 +149,14 @@ Only an explicit KB lookup launches the fixed, noninteractive Windows PowerShell
 
 Both helpers print one local JSON result with a UTC observation time. Exit 0 means an observation is available, including REVIEW_REQUIRED. Exit 1 means UNKNOWN or DENY. Stage 0 admission denies collection. Neither helper persists results or changes the manual history. Treat prior observations as historical whenever state may have changed.
 
+#### Import a Windows workstation report
+
+Follow the [Windows maintenance kit](windows-maintenance-kit.md) to create one local report. To build the kit from the repository root, run `python -m tools.build_maintenance_kit MEGALODON-Windows11.zip` with a new output name. The portable viewer and INTEL use the same DOM code. No local server is required for the kit.
+
+The operator starts `maintenance_snapshot.py` separately. It checks workstation type and build, reads each source once, and emits a compact report. The dashboard never launches it. The optional --save flag creates one new file exclusively. Keep report files out of source control. The reader requests display class registrations only, not an active hardware scan. A restart marker is positive evidence for review. Its absence cannot clear other restart requirements.
+
+The Windows v1 envelope uses exactly schema, platform, device alias, UTC observation time and checks. Each fixed check contains a reader outcome and a bounded value or null. `dashboard_maintenance_snapshot.py` accepts only original compact JSON up to 32 KiB, rejects extra fields, invalid dates, duplicate keys and oversized collections, and renders text without markup interpretation. It holds at most two consecutive reports for comparison. A newer selection cancels an older pending read. Clear evidence discards both reports. Neither manual notes nor file content can assign VERIFIED. A file may have been changed even if all format checks pass. Other platforms and supplier applicability are outside this envelope.
+
 #### Windows inventory checks
 
 Run one command at a time in PowerShell from the reviewed checkout root on an authorized Windows computer. No administrator window is needed. Each invocation prints one JSON observation. Keep the output private, especially the package list. There is no background collector or automatic dashboard import.
