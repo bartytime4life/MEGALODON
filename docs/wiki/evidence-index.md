@@ -1,5 +1,9 @@
 # Evidence Index
 
+## December 27 source
+
+[From the initial README to incident coverage](project-history.md) · [Compare the setup pin with #1777](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-27-source-review) · [Check the Git and Wiki records](https://github.com/bartytime4life/MEGALODON/blob/main/docs/history/2026-12-27/README.md). Match the revision first. An installer result from a previous revision cannot validate the later maintenance reader.
+
 [December 22 field review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/field-review-2026-12-22.md) separates the 0.2.0 setup pin, repository source at `d1ccd0d` and [local Windows evidence](windows.md#what-still-needs-proof). Use the revision when comparing reports from two installations.
 
 ## December 22 source

@@ -7,13 +7,13 @@
 
 **Malware Elimination Gateway And Layered Operations Defense Online Network**
 
-MEGALODON is a security workspace that runs on your own computer. It watches network activity and system changes, explains what stood out in plain words, and keeps the record behind every finding so you can check it.
+MEGALODON helps you answer three questions about your computer. **What changed? What evidence supports the alert? Did anything actually get blocked?** Review network activity and system changes locally, then follow a finding back to the records behind it.
 
-It needs no account, no cloud service and no AI model. You decide what gets blocked, shared or sent.
+The core runs without an account, a cloud service or an AI model. You decide what gets blocked, shared or sent.
 
-**Seeing repeated SSH alerts?** [Review the evidence](docs/ssh-incident-review.md) to compare timing, check application retries and tell what each sensor actually saw.
+**[Try the offline exercises](docs/wiki/field-exercises.md)** · **[Install](#get-megalodon)** · **[Tour the screens](docs/wiki/visual-tour.md)** · **[Get help](docs/help-center.md)** · **[Wiki](https://github.com/bartytime4life/MEGALODON/wiki)**
 
-**[Install](#get-megalodon)** · **[How it works](docs/how-it-works.md)** · **[Help center](docs/help-center.md)** · **[App suite](docs/app-suite.md)** · **[Evaluate it for your team](docs/client-brief.md)** · **[Wiki](https://github.com/bartytime4life/MEGALODON/wiki)**
+**Which build are you looking at?** The [setup commands](#get-megalodon) select December 22. The [December 27 source review](docs/current-state.md#december-27-source-review) covers 65 later commits. Check the running copy before following a newer guide.
 
 | 32 | 28 | 38 | 0 |
 | :---: | :---: | :---: | :---: |
@@ -23,6 +23,10 @@ It needs no account, no cloud service and no AI model. You decide what gets bloc
 > **Where it stands today.** Linux is the reference desktop. Windows and Mac are open for evaluation. This is source to evaluate, not a finished release: release is on **HOLD**, general AI analysis is **UNBOUND** (switched off), and Stage 0 stays offline. [See what has been shown to work](docs/client-brief.md#what-has-been-shown-to-work).
 
 ## See it
+
+**Reading an alert?** [Follow repeated SSH alerts](docs/ssh-incident-review.md) · [Check which sensors were running](docs/attack-stages.md) · [Distinguish decisions from actions](docs/incident-timeline.md)
+
+The Linux views below use synthetic records from the [December 22 capture](docs/wiki/visual-tour.md#the-workspace-today).
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/workspace-hud-mobile.png">
@@ -251,8 +255,19 @@ A finding is a reason to look, not proof of an attack. No findings does not mean
 | Report a security problem | [Security policy](SECURITY.md) |
 | Contribute | [Contributing](CONTRIBUTING.md) · [Every document](docs/documentation-map.md) |
 
+## From the first commit to the incident timeline
+
+The first README and the first Python source arrived on September 6, 2026. By December 27 a reviewer could trace an incident through findings, decisions and recorded actions, then check where monitoring had gaps.
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/2026-12-27/history-narrow.svg">
+  <img src="assets/docs/2026-12-27/history.svg" alt="Commits on main through December 27, 2026. September 393, October 234, November 254 and December 497. Total 1,378." width="1160">
+</picture>
+
+[Walk through the milestones](docs/wiki/project-history.md) · [Browse every main commit](docs/history/2026-12-27/main.tsv) · [Check the inventory](docs/history/2026-12-27/README.md)
+
 <details>
-<summary><strong>How the project got here</strong></summary>
+<summary><strong>Earlier weekly chart through December 22</strong></summary>
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/project-evolution-mobile.png">

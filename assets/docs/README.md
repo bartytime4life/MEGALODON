@@ -1,5 +1,14 @@
 # Documentation visual sources
 
+## December 27 history
+
+Original project SVG charts under the repository license. Both use the [main ledger](../../docs/history/2026-12-27/main.tsv) through `188ec75f`. Count rows by the first seven characters of the date column. Each track spans 500 commits from zero. Exclude branch-only and Wiki commits. No system observations appear here.
+
+| File | SHA-256 |
+| --- | --- |
+| [history-narrow.svg](2026-12-27/history-narrow.svg) | `37f3a82d7551441e091b28ff2412df7bdd6125a104bf49864e193e0ab197c6bb` |
+| [history.svg](2026-12-27/history.svg) | `a9de37d79e7b4ead4bcb80cd88c95f3e130d64673fc2b0ea35df3d9244c5f21a` |
+
 ## Client guide pictures
 
 Made on December 23, 2026 for the front page, the [client guides](../../docs/how-it-works.md) and the Wiki, from source [`59b5952`](https://github.com/bartytime4life/MEGALODON/commit/59b5952).

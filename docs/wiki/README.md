@@ -16,6 +16,17 @@ MEGALODON is a security workspace that runs on your own computer. It watches net
 
 > **Where it stands today.** Linux is the reference desktop. Windows and Mac are open for evaluation. This is source to evaluate, not a finished release: release is on **HOLD**, general AI analysis is **UNBOUND** (switched off), and Stage 0 stays offline.
 
+## Choose the guide for your build
+
+The setup commands install the December 22 revision. [Check the December 27 source differences](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-27-source-review) if the controls look different.
+
+| I want to… | Start here | Then check |
+| --- | --- | --- |
+| Understand repeated alerts | [SSH case study](engineering-case-studies.md#when-a-client-keeps-retrying-ssh) | [What was monitored](https://github.com/bartytime4life/MEGALODON/blob/main/docs/attack-stages.md) |
+| Learn without live traffic | [Field exercises](field-exercises.md) | [15 lessons](learning-path.md) |
+| Evaluate the engineering | [Technical guide](technical-deep-dive.md) | [Evidence index](evidence-index.md) |
+| Follow the project from day one | [Illustrated history](project-history.md) | [Complete catalog](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-map.md) |
+
 ## How it works
 
 <picture>
@@ -57,6 +68,15 @@ The Linux HUD, captured December 22 from [`82c7c357`](https://github.com/bartyti
 </picture>
 
 [Install](install.md) · [Uninstall](uninstall.md)
+
+## Four months of development
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/2d1bbc5b0415b734c6c73327e2f766e9e8bd1796/assets/docs/2026-12-27/history-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/2d1bbc5b0415b734c6c73327e2f766e9e8bd1796/assets/docs/2026-12-27/history.svg" alt="Commits on main through December 27, 2026. September 393, October 234, November 254 and December 497. Total 1,378." width="1160">
+</picture>
+
+[Explore the changes behind the numbers](project-history.md) · [How the charts were made](visual-assets.md)
 
 ## Go deeper
 

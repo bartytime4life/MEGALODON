@@ -1,5 +1,7 @@
 # MEGALODON field guide
 
+**Follow the project** · [First code to incident review](wiki/project-history.md) · [Which build am I reading?](current-state.md#december-27-source-review) · [Full documentation catalog](documentation-map.md) · [Source inventory](history/2026-12-27/README.md)
+
 **Most people need one of these** · [Help center](help-center.md) · [How it works](how-it-works.md) · [App suite](app-suite.md) · [Install](../INSTALL.md) · [Uninstall](../UNINSTALL.md) · [All commands](command-reference.md) · [Evaluation brief](client-brief.md) · [Reference manual](reference-manual.md)
 
 **First visit** · [Operator handbook](operator-guide.md) · [Feature boundaries](operator-guide.md#what-you-can-use-today) · [15 lessons](wiki/learning-path.md) · [Offline practice](operator-guide.md#offline-practice)
