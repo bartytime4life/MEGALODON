@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **343 distinct Markdown paths**, 290 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **344 distinct Markdown paths**, 291 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -327,6 +327,7 @@ or source basis.
 | [Exposed secrets: keys, tokens and passwords others can read](exposed-secrets.md) | `docs/exposed-secrets.md` |
 | [Security report and account coverage](security-report.md) | `docs/security-report.md` |
 | [One lookup: every local record of an address, program, package or CVE](lookup.md) | `docs/lookup.md` |
+| [Attack stages: did they get in?](attack-stages.md) | `docs/attack-stages.md` |
 | [Incident timeline: each incident's findings, decisions and actions in order](incident-timeline.md) | `docs/incident-timeline.md` |
 | [Command log: every started program, in a log that cannot be quietly rewritten](command-log.md) | `docs/command-log.md` |
 | [Evidence off the machine: the command log and evidence bundles copied to the fleet collector](evidence-shipping.md) | `docs/evidence-shipping.md` |

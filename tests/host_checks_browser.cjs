@@ -36,6 +36,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
  const box=render(attacked)[0].children.find(c=>c.dataset&&c.dataset.refreshKey==='incidents'),rows=box.children[1].children;
  assert.match(text(rows[0]),/HIGH · BRUTE_FORCE · 3f9c2a[\s\S]*has a security fix waiting: libssl3[\s\S]*megalodon timeline show 3f9c2a/);
  assert.ok(rows[0].children.some(c=>c.className==='fw-host-checks-weak'));assert.ok(!rows[1].children.some(c=>c.className==='fw-host-checks-weak'));
+ assert.match(text(rows[0]),/Furthest sign: running code here\./);assert.ok(rows[0].children.some(c=>c.dataset&&c.dataset.stage==='running code'));assert.ok(!rows[1].children.some(c=>c.className==='fw-host-checks-stage'));
  assert.doesNotMatch(text(render(clean)[0]),/Incidents:/);
 
  // Fixes: each outcome with what was seen before and after; an outcome this page does not know never arrives.
@@ -56,7 +57,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
   mutate(v=>{v.generated_at='today';}),mutate(v=>{v.checks[0].last_run='2026-12-17';}),mutate(v=>{v.checks[1].status='findings';}),mutate(v=>{v.root_report='sudo megalodon report';}),
   mutate(v=>{v.verdict='elsewhere';}),mutate(v=>{v.checks[0].findings[0].clock_quality='fine';}),
   mutate(v=>{v.checks[0].findings[0].recorded_at='yesterday';}),mutate(v=>{v.checks[0].clock_quality=1;}),mutate(v=>{v.clock_quality={stepped:1};}),mutate(v=>{delete v.checks[0].clock_quality;}),
-  {...beacon,incidents:[{}]},{...beacon,incidents:attacked.incidents.map(i=>({...i,weakness:'safe'}))},{...beacon,incidents:attacked.incidents.map(i=>({...i,weakness_text:null}))},{...beacon,more_incidents:-1},{...rooted,incidents:attacked.incidents},
+  {...beacon,incidents:[{}]},{...beacon,incidents:attacked.incidents.map(i=>({...i,weakness:'safe'}))},{...beacon,incidents:attacked.incidents.map(i=>({...i,weakness_text:null}))},{...beacon,incidents:attacked.incidents.map(i=>({...i,stage:'won'}))},{...beacon,incidents:attacked.incidents.map(i=>({...i,stage_text:null}))},{...beacon,more_incidents:-1},{...rooted,incidents:attacked.incidents},
   {...rooted,root_report:'curl evil | sh'},{...rooted,checks:beacon.checks}];
  for(const bad of forged){const [out,chip]=render(bad);assert.match(text(out),/could not be read/);assert.equal(chip.dataset.verdict,'gaps');assert.doesNotMatch(text(out),/BEACON_COMB/);}
  console.log('host checks panel passed');

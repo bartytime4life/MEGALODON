@@ -264,6 +264,29 @@ def _weaknesses(rows, grouped, now, vulns=None):
         row['weakness'] = known.of([e for e in grouped[row['incident']] if e['kind'] == 'finding'])
 
 
+def _stages(rows, grouped, every, now, paths):
+    """Give each incident how far its attack has got, and what was looking for the rest: for the reader only."""
+    from . import attack_stage
+    if not rows:
+        return
+    ledger = Path(paths.get('ledger') or engine.DEFAULT_LEDGER).expanduser()
+    watch = attack_stage.load(now, state_path=_state_path(ledger))
+    findings = [e for e in every if e['kind'] == 'finding']
+    try:
+        for row in rows:
+            row['stage'] = attack_stage.of([e for e in grouped[row['incident']] if e['kind'] == 'finding'], watch)
+            row['stage']['near'] = attack_stage.near(row['incident'], findings)
+    finally:
+        watch.close()
+
+
+def _state_path(ledger):
+    """The engine's state: beside the ledger, or its own default for the default ledger."""
+    default = Path(engine.DEFAULT_STATE).expanduser()
+    beside = ledger.with_name(default.name) if ledger.name else default
+    return beside if beside.exists() or ledger != Path(engine.DEFAULT_LEDGER).expanduser() else default
+
+
 def incidents(*, hours=168, now=None, clock=None, vulns=None, **paths):
     """Incidents with activity in the last `hours`, worst first; of one severity, those whose attacked service has a
     security fix waiting first, then the most recent. With `clock` (a function giving the clock quality at a recorded
@@ -271,8 +294,8 @@ def incidents(*, hours=168, now=None, clock=None, vulns=None, **paths):
     not given."""
     now = now or _now()
     cutoff = now - timedelta(hours=hours)
-    grouped = {}
-    for event in events(**paths):
+    grouped, every = {}, events(**paths)
+    for event in every:
         if event.get('incident'):
             grouped.setdefault(event['incident'], []).append(event)
     rows = [summarize(i, items) for i, items in grouped.items()]
@@ -282,6 +305,7 @@ def incidents(*, hours=168, now=None, clock=None, vulns=None, **paths):
         for row in rows:
             row['clock_quality'] = worst(clock(e.get('at')) for e in grouped[row['incident']])
     _weaknesses(rows, grouped, now, vulns)
+    _stages(rows, grouped, every, now, paths)
     from .attack_weakness import order
     rows.sort(key=lambda r: r['last'], reverse=True)
     rows.sort(key=lambda r: order(r['weakness']))
@@ -299,13 +323,11 @@ def watched(now, hours, **paths):
     written = (ledger, Path(paths.get('observations') or engine.observations_path(ledger)).expanduser(),
                state.expanduser(), ledger.with_name(state.name))
     recording = any(p.exists() or p.with_name(p.name + '.1').exists() for p in written)
-    return dict(recording=recording, **(_passes(ledger, state.expanduser(), now, hours) if recording else {}))
+    return dict(recording=recording, **(_passes(_state_path(ledger), now, hours) if recording else {}))
 
 
-def _passes(ledger, default, now, hours):
-    """How much of the last `hours` the engine looked at, from the state beside the ledger (its own by default)."""
-    beside = ledger.with_name(default.name)
-    path = beside if beside.exists() or ledger != Path(engine.DEFAULT_LEDGER).expanduser() else default
+def _passes(path, now, hours):
+    """How much of the last `hours` the engine looked at, from its state."""
     try:
         seen = response_passes.view(engine._read_state(path), now, hours)
     except (engine.ResponseError, OSError) as exc:
@@ -353,6 +375,7 @@ def show(incident=None, *, entity=None, now=None, **paths):
     grouped = {i: [e for e in chosen if e.get('incident') == i] for i in ids}
     rows = [summarize(i, items) for i, items in grouped.items()]
     _weaknesses(rows, grouped, now or _now())
+    _stages(rows, grouped, every, now or _now(), paths)
     return dict(schema=SCHEMA, action='show', incident=incident, entity=entity,
                 incidents=rows,
                 events=chosen, truncated=len(chosen) == MAX_EVENTS)
@@ -460,8 +483,8 @@ def text(result):
                          f"{_count(row['findings'], 'finding')} from {', '.join(row['sources']) or '-'}{where}; "
                          f"{_count(row['actions_applied'], 'action')} carried out"
                          + (f"; joined by {', '.join(row['linked_by'][:4])}" if row.get('linked_by') else ''))
-            if _weak(row):
-                lines.append(f'              {_weak(row)}')
+            for said in filter(None, (*_staged(row), _weak(row))):
+                lines.append(f'              {said}')
         lines += result.get('passes_note', ())
         return '\n'.join(lines) + '\n'
     for row in result['incidents']:
@@ -472,6 +495,8 @@ def text(result):
                          + (f" (joined by {', '.join(row['linked_by'])})" if row.get('linked_by') else ''))
         for kind, values in row['entities'].items():
             lines.append(f"  {kind}: {', '.join(values)}")
+        for said in _staged(row):
+            lines.append(f'  stage: {said}')
         if _weak(row):
             lines.append(f'  weakness: {_weak(row)}')
     lines.append('')
@@ -486,6 +511,12 @@ def _weak(row):
     """What is known of the attacked service's waiting fixes, or None when no finding names such a service (or the
     incident is a fleet's, joined from machines whose results are not here)."""
     return (row.get('weakness') or {}).get('text')
+
+
+def _staged(row):
+    """How far the attack has got, in sentences; nothing for a fleet's incident, whose sensors are elsewhere."""
+    stage = row.get('stage') or {}
+    return [text for text in (stage.get('text'), *(n['text'] for n in stage.get('near', ()))) if text]
 
 
 def _clock(event):
@@ -506,7 +537,7 @@ def page(result):
                    f"<td>{e(ev.get('severity', ''))}</td><td>{e(_line(ev) + _clock(ev))}</td></tr>" for ev in result['events'])
     heads = ''.join(f"<li><b>{e(r['incident'])}</b> {e(r['severity'])}, {e(str(r['first']))} to {e(str(r['last']))}: "
                     f"{_count(r['findings'], 'finding')} from {e(', '.join(r['sources']))}; {_count(r['actions_applied'], 'action')} "
-                    f"carried out" + (f"<br>{e(_weak(r))}" if _weak(r) else '') + '</li>' for r in result['incidents'])
+                    f"carried out" + "".join(f"<br>{e(said)}" for said in (*_staged(r), _weak(r)) if said) + '</li>' for r in result['incidents'])
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">

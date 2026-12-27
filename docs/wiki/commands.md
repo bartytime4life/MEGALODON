@@ -2,11 +2,11 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](install.md) · [App suite](app-suite.md)
 
-MEGALODON has **82 commands** with 176 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **83 commands** with 177 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/ce24df0c1cf34d2f32bbb135dc692bbbafc73752/assets/docs/client/commands-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/ce24df0c1cf34d2f32bbb135dc692bbbafc73752/assets/docs/client/commands.svg" alt="All commands, grouped into ten families by purpose." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/commands-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/commands.svg" alt="All commands, grouped into ten families by purpose." width="1200">
 </picture>
 
 ## Before you type one
@@ -50,6 +50,7 @@ Open the workspace, check this copy and try it safely.
 | [`review`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/security-report.md) | Go through the report's findings one at a time and choose what to do; a command runs only after you confirm it | — |
 | [`lookup`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/lookup.md) | Every record kept on this machine of one address, program, package or CVE | — |
 | [`timeline`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/incident-timeline.md) | Each incident's findings, decisions and actions in order, from every check | `push`, `list`, `show` |
+| [`defense`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/attack-stages.md) | Which stages of an attack are being watched for here, and what is off | `status` |
 | [`readiness`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/tool-readiness.md) | Print a bounded local executable-presence receipt without running tools | — |
 | [`capabilities`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/platform-baseline.md) | Print the static platform and free-software catalog | — |
 | [`posture`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-posture.md) | Print a bounded package-level posture receipt without probing the host | — |

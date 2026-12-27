@@ -57,6 +57,12 @@ megalodon timeline show 3f9c2a --format html --output incident.html
 * **`--output FILE`** writes the result mode 600. A timeline names addresses,
   programs, files and accounts, so keep exports where only you can read them.
 
+## How far it got
+
+Each incident says the furthest stage of an attack its findings are a sign of,
+the finding that shows it, and whether what would show the later stages was
+running: see [attack stages](attack-stages.md).
+
 ## When the attacked service has a fix waiting
 
 An attack on a service with a known, unfixed flaw matters more than the same
