@@ -12,19 +12,19 @@ acceptance before release.
 
 ## Double-click setup
 
-Both command launchers request a process-specific script policy. If your
-administrator requires the existing policy, skip these launchers and use
-only an approved installation method. Ignore any launcher suggestion to
-remove download protections after a signature error.
+Use a reviewed copy under your ordinary Windows account. The two launchers
+and the setup scripts they invoke leave the existing PowerShell execution
+policy in effect. A missing signature or policy refusal means **stop**.
+Leave the ZIP and extracted files protected. Ask the administrator for an
+approved copy and verify its source and revision before trying again.
 
-For an approved launcher, open the MEGALODON folder and double-click **Start-MEGALODON-Windows.cmd**. It
-opens the installed app. On a PC without it, setup runs first: type **1** for
-the app with protection or **2** for the app alone, then press Enter.
-**Setup-MEGALODON-Windows.cmd** always shows those choices. Both run the same
-installer as the command below. If Windows refuses a script or reports a missing
-signature, stop. Leave file protections and execution policy intact. Ask
-the administrator for an approved copy and verify its source and revision
-before trying again.
+- **Start-MEGALODON-Windows.cmd** opens the installed desktop. If it cannot
+  update itself, you can decline setup to open it. A first launch offers setup.
+- **Setup-MEGALODON-Windows.cmd** opens setup directly. Choose **2** for
+  the app alone, **1** for the app with protection or **3** to cancel.
+
+The protection option has additional requirements below. A successful
+launch alone cannot establish that background tasks run.
 
 A downloaded ZIP has no Git history, so a copy installed from it cannot use
 **Update now**. Setup offers to download current `main` from GitHub instead and
