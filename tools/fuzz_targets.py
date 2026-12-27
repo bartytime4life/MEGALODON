@@ -27,7 +27,7 @@ from megalodon import apk_review, crypto_inventory, domain_signals, epss, firmwa
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
 from megalodon import cve_records, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
 from megalodon import block_codecs, rsa_weakness, web_attack, web_review  # noqa: E402
-from megalodon import dex_strings, misp_feed, misp_share_guard, squashfs_reader, threat_feeds, ubuntu_notices  # noqa: E402
+from megalodon import dex_strings, mail_review, misp_feed, misp_share_guard, squashfs_reader, threat_feeds, ubuntu_notices  # noqa: E402
 
 from parser_fuzz import Target  # noqa: E402
 import public_pcap_case  # noqa: E402
@@ -574,6 +574,27 @@ def _zeek(data):
     public_zeek_case.cut(_ZEEK_PLAN, io.BytesIO(data))
 
 
+def _mail_seeds():
+    import email.message
+    import email.policy
+    zbuf = io.BytesIO()
+    with zipfile.ZipFile(zbuf, 'w') as archive:
+        archive.writestr('invoice.pdf.exe', b'MZ')
+    plain = b'From: a@example.com\r\nTo: b@example.org\r\nSubject: hi\r\n\r\nbody\r\n'
+    phish = email.message.EmailMessage()
+    phish['From'] = '"Support paypal.com" <alerts@paypa1.com>'
+    phish['Reply-To'] = 'x@other.example'
+    phish['Authentication-Results'] = 'attacker.example; dmarc=fail'
+    phish.set_content('text')
+    phish.add_alternative('<a href="http://evil.example/go">your-bank.example</a>', subtype='html')
+    phish.add_attachment(zbuf.getvalue(), maintype='application', subtype='zip', filename='d.zip')
+    return [plain, b'', b'From: broken', phish.as_bytes(policy=email.policy.default)]
+
+
+def _mail_file(data):
+    mail_review.check(_scratch('fuzz.eml', data), protected=('paypal.com',), trusted_authserv=('mx.google.com',))
+
+
 TARGETS = {t.name: t for t in (
     Target('tpm-event-log', _tpm, (), _tpm_seeds, 'parse() keeps what it read and names the error itself.'),
     Target('apk-manifest', apk_review.parse_manifest, (apk_review.ApkError,), _manifest_seeds),
@@ -620,4 +641,6 @@ TARGETS = {t.name: t for t in (
            'A downloaded MISP feed manifest or event file.'),
     Target('misp-share', _share, (misp_share_guard.ShareGuardError,), _misp_feed_seeds,
            'A MISP event file `megalodon misp share-check` reads before sharing.'),
+    Target('mail-file', _mail_file, (mail_review.MailError,), _mail_seeds,
+           'The whole `megalodon mail check` on one saved .eml file.'),
 )}

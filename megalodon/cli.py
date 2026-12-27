@@ -696,6 +696,18 @@ def build_parser() -> argparse.ArgumentParser:
     command = apk_sub.add_parser("check", help="report risky settings in each APK (exit 1 on findings)")
     command.add_argument("files", nargs="+", type=Path, metavar="FILE.apk")
 
+    mail = sub.add_parser("mail", help="check a saved email offline for phishing and malware marks "
+                                       "(no link is opened, no attachment is run)")
+    mail_sub = mail.add_subparsers(dest="mail_command", required=True)
+    mail_check = mail_sub.add_parser("check", help="report suspicious signs in one .eml file (exit 1 on findings)")
+    mail_check.add_argument("file", type=Path, metavar="FILE.eml")
+    mail_check.add_argument("--trusted-results", action="append", default=[], metavar="AUTHSERV-ID",
+                            help="an Authentication-Results authserv-id your mail provider stamps (e.g. "
+                                 "mx.google.com); repeat for several. Only results from these are believed, "
+                                 "because a sender can write their own.")
+    mail_check.add_argument("--config", help="config file whose threat_detection.lookalike_domains names the "
+                                             "domains to check senders and links against")
+
     firmware = sub.add_parser("firmware", help="look inside firmware images and update packages offline for "
                                                 "private keys, and keys shared between files (nothing is run)")
     firmware_sub = firmware.add_subparsers(dest="firmware_command", required=True)
@@ -3254,6 +3266,23 @@ def _apk(args: argparse.Namespace) -> int:
     return 1 if any(r["findings"] for r in results) else 0
 
 
+def _mail(args: argparse.Namespace) -> int:
+    from . import mail_review
+
+    try:
+        protected = _load(args.config).threat.lookalike_domains
+    except ValueError as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    try:
+        report = mail_review.check(args.file, protected=protected, trusted_authserv=args.trusted_results)
+    except (mail_review.MailError, OSError) as exc:
+        print(f"megalodon: {args.file}: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 1 if report["findings"] else 0
+
+
 def _firmware(args: argparse.Namespace) -> int:
     from . import firmware_keys
 
@@ -5769,6 +5798,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _rootkit(args)
     elif args.command == "apk":
         code = _apk(args)
+    elif args.command == "mail":
+        code = _mail(args)
     elif args.command == "firmware":
         code = _firmware(args)
     elif args.command == "rhythm":
