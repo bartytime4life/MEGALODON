@@ -15,7 +15,7 @@ It needs no account, no cloud service and no AI model. You decide what gets bloc
 
 **[Install](#get-megalodon)** · **[How it works](docs/how-it-works.md)** · **[Help center](docs/help-center.md)** · **[App suite](docs/app-suite.md)** · **[Evaluate it for your team](docs/client-brief.md)** · **[Wiki](https://github.com/bartytime4life/MEGALODON/wiki)**
 
-| 26 | 28 | 38 | 0 |
+| 32 | 28 | 38 | 0 |
 | :---: | :---: | :---: | :---: |
 | network patterns explained in plain words | computer checks in one report | jobs you can schedule | Python packages needed by the core |
 
@@ -58,7 +58,7 @@ Every screen shows sample data. The Linux screens were captured on December 22 f
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/client/network-rules-narrow.svg">
-  <img src="assets/docs/client/network-rules.svg" alt="Twenty-six network patterns in five groups: looking around, getting in, pretending, calling out and taking data." width="1200">
+  <img src="assets/docs/client/network-rules.svg" alt="Thirty-two network patterns in five groups: looking around, getting in, pretending, calling out and taking data." width="1200">
 </picture>
 
 It also checks the computer itself: startup entries, open services, sign-ins, exposed secrets, waiting security fixes, malware, certificates and more. [All 28 checks](docs/how-it-works.md#checks-on-this-computer)
@@ -230,7 +230,7 @@ An assistant may ask for one listed action. Only your approval of that exact req
 | Shown to work | Still open |
 | --- | --- |
 | Install, uninstall and reinstall on Linux, with saved data kept. [December 23 run](docs/client-brief.md#install-and-removal-run) | A clean Windows 11 installation has no recorded result |
-| All 26 network rules fire on their own synthetic example. [Detector receipts](docs/detector-acceptance.md) | Accuracy on real networks has not been measured |
+| All 32 network rules fire on their own synthetic example. [Detector receipts](docs/detector-acceptance.md) | Accuracy on real networks has not been measured |
 | 15 of 36 tracked security outcomes are implemented. [Coverage ledger](docs/cybersecurity-coverage.md) | 15 are partial or held and 6 are proposed |
 
 A finding is a reason to look, not proof of an attack. No findings does not mean the computer is clean. [Where the rules miss](docs/how-it-works.md#where-the-rules-miss)

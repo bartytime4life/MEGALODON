@@ -55,6 +55,17 @@ beacon_min_intervals = 8
 beacon_min_interval_seconds = 5
 beacon_max_interval_seconds = 3600
 beacon_jitter_percent = 10
+# Floods and work shared between many addresses, counted by the host attacked: connection requests to one port in 10
+# seconds, large UDP answers nobody asked for in 10 seconds, UDP packets from one address in 10 seconds with almost no
+# reply, distinct closed ports tried in 5 minutes, networks opening one sign-in service in 10 minutes.
+distributed_syn_flood_requests = 1000
+udp_reflection_packets = 500
+udp_flood_packets = 2000
+shared_scan_distinct_ports = 100
+distributed_brute_force_networks = 60
+# ICMP_TUNNEL: KiB above ordinary pings, or pings one way, between an internal and a public address in 10 minutes.
+icmp_tunnel_kib = 1024
+icmp_tunnel_pings = 2400
 alert_cooldown_seconds = 600
 max_tracked_keys = 8192
 # Optional owner-private IP/CIDR indicator file; empty disables IOC_MATCH.

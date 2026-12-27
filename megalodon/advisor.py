@@ -36,12 +36,14 @@ MAX_FINDINGS = 12
 OTHER = 'OTHER_FINDING'
 
 # ---------------------------------------------------------------- what a finding is about
-SCANNING = ('PORT_SCAN', 'SLOW_SCAN', 'SEQUENTIAL_SCAN', 'HOST_SWEEP')
-GUESSING = ('BRUTE_FORCE', 'SLOW_BRUTE_FORCE')
-LEAVING = ('DATA_EXFILTRATION', 'SLOW_EXFILTRATION', 'DNS_TUNNELING', 'DNS_TUNNEL_CHURN', 'DNS_TUNNEL_VOLUME')
+SCANNING = ('PORT_SCAN', 'SLOW_SCAN', 'SEQUENTIAL_SCAN', 'HOST_SWEEP', 'SHARED_PORT_SCAN')
+FLOODS = ('SYN_FLOOD', 'DISTRIBUTED_SYN_FLOOD', 'UDP_REFLECTION', 'UDP_FLOOD')
+GUESSING = ('BRUTE_FORCE', 'SLOW_BRUTE_FORCE', 'DISTRIBUTED_BRUTE_FORCE')
+LEAVING = ('DATA_EXFILTRATION', 'SLOW_EXFILTRATION', 'DNS_TUNNELING', 'DNS_TUNNEL_CHURN', 'DNS_TUNNEL_VOLUME',
+           'ICMP_TUNNEL')
 LOCAL_NETWORK = ('ARP_SPOOFING', 'ROGUE_DHCP', 'NDP_SPOOFING', 'ROGUE_IPV6_ROUTER')
 _AREA = {**dict.fromkeys(SCANNING, 'scan'), **dict.fromkeys(GUESSING, 'signin'), **dict.fromkeys(LEAVING, 'leaving'),
-         **dict.fromkeys(LOCAL_NETWORK, 'network'), 'DECOY_TOUCH': 'trap', 'SYN_FLOOD': 'scan',
+         **dict.fromkeys(LOCAL_NETWORK, 'network'), **dict.fromkeys(FLOODS, 'scan'), 'DECOY_TOUCH': 'trap',
          'OAST_CALLBACK': 'scan', 'LATERAL_NEW_EDGE': 'intrusion', 'IOC_MATCH': 'leaving'}
 # rule: (area, what was seen). The network rules keep the catalog's own words.
 SIGNS = {rule: (_AREA.get(rule, 'app'), words[0]) for rule, words in PLAIN_WORDS.items()}
@@ -62,6 +64,11 @@ SIGNS.update({
     'WEB_BULK_DOWNLOAD': ('leaving', 'One address copied a very large part of a web site here. It may be a device of yours.'),
     'WEB_UPLOAD_SCRIPT_ANSWERED': ('intrusion', 'A program answered from a folder of a web site here that is meant for '
                                    'uploads.'),
+    'PRESSURE_SYN_QUEUE': ('scan', 'This machine was asked for more connections than it could remember. It may be a '
+                           'flood, or a very busy hour.'),
+    'PRESSURE_ACCEPT_QUEUE': ('app', 'A program here could not take connections as fast as they came.'),
+    'PRESSURE_UDP_DROPPED': ('app', 'Packets came faster than a program here read them.'),
+    'PRESSURE_CPU_DROPPED': ('app', 'This machine lost packets before any program saw them.'),
     'WEB_TRIPWIRE': ('scan', 'Someone asked a web server here for a trap address you set.'),
     'AI_SURFACE_PROBE': ('scan', 'Someone looked for a local AI server on this web server.'),
     'AUTOMATED_CAMPAIGN': ('scan', 'One attacker tried many different kinds of attack within minutes.'),

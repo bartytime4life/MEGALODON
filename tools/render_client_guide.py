@@ -206,9 +206,11 @@ def how(f):
 RULE_FAMILIES = [
     ("Looking around", "search", TEAL, [("PORT_SCAN", "Many doors, one device"), ("SLOW_SCAN", "The same, slowly"),
                                         ("HOST_SWEEP", "Many devices contacted"), ("SEQUENTIAL_SCAN", "A string of dead ends"),
-                                        ("DECOY_TOUCH", "A decoy was touched")]),
+                                        ("DECOY_TOUCH", "A decoy was touched"), ("SHARED_PORT_SCAN", "Many share one scan")]),
     ("Getting in", "key", AMBER, [("BRUTE_FORCE", "Rapid sign-in attempts"), ("SLOW_BRUTE_FORCE", "Patient sign-in attempts"),
-                                  ("LATERAL_NEW_EDGE", "A first remote link inside"), ("SYN_FLOOD", "A flood of requests")]),
+                                  ("LATERAL_NEW_EDGE", "A first remote link inside"), ("DISTRIBUTED_BRUTE_FORCE", "Tries from all over"),
+                                  ("SYN_FLOOD", "A flood of requests"), ("DISTRIBUTED_SYN_FLOOD", "The same, from many"),
+                                  ("UDP_REFLECTION", "Answers never asked for"), ("UDP_FLOOD", "Packets with no reply")]),
     ("Pretending", "person", PURPLE, [("ARP_SPOOFING", "Two share one address"), ("NDP_SPOOFING", "The same, on IPv6"),
                                       ("ROGUE_DHCP", "Unknown address giver"), ("ROGUE_IPV6_ROUTER", "An unknown router"),
                                       ("LOOKALIKE_DOMAIN", "A name copying yours")]),
@@ -218,7 +220,7 @@ RULE_FAMILIES = [
                                     ("DNS_BYPASS", "Name service skipped")]),
     ("Taking data", "up", BLUE, [("DATA_EXFILTRATION", "A large, fast upload"), ("SLOW_EXFILTRATION", "A long, steady upload"),
                                  ("DNS_TUNNELING", "Data in one long name"), ("DNS_TUNNEL_CHURN", "Many odd names, fast"),
-                                 ("DNS_TUNNEL_VOLUME", "Too much in lookups")]),
+                                 ("DNS_TUNNEL_VOLUME", "Too much in lookups"), ("ICMP_TUNNEL", "Data hidden in pings")]),
 ]
 
 
@@ -244,7 +246,7 @@ def rules(f):
                 y += h + 14
             return y + 14
         w, gap = 212, 13
-        h = 82 + 7 * 47
+        h = 82 + max(len(group) for *_, group in RULE_FAMILIES) * 47
         for c, (name, icon, color, group) in enumerate(RULE_FAMILIES):
             x = 48 + c * (w + gap)
             a.box(x, y, w, h)

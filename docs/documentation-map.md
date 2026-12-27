@@ -350,6 +350,7 @@ or source basis.
 | [Firmware key check: private keys inside images and packages](firmware-keys.md) | `docs/firmware-keys.md` |
 | [Boot integrity: kernels, initramfs, bootloader and boot-time protections](boot-integrity.md) | `docs/boot-integrity.md` |
 | [Measured boot: the event log replayed against the PCRs](measured-boot.md) | `docs/measured-boot.md` |
+| [Pressure check: more than this machine can take](pressure-check.md) | `docs/pressure-check.md` |
 | [Clock quality: synchronized, stepped or unknown](clock-quality.md) | `docs/clock-quality.md` |
 | [Crypto inventory: what the host relies on, and its IR 8547 era](crypto-inventory.md) | `docs/crypto-inventory.md` |
 | [Login watch: successful logins that do not fit](login-watch.md) | `docs/login-watch.md` |

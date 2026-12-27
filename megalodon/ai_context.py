@@ -40,6 +40,8 @@ RULES = frozenset({
     "NDP_SPOOFING", "ROGUE_IPV6_ROUTER", "DNS_BYPASS", "SLOW_SCAN",
     "OAST_CALLBACK", "SEQUENTIAL_SCAN", "SLOW_EXFILTRATION", "DNS_TUNNEL_VOLUME",
     "LATERAL_NEW_EDGE", "DIRECT_IP_CONNECT", "LOOKALIKE_DOMAIN", "SLOW_BRUTE_FORCE",
+    "DISTRIBUTED_SYN_FLOOD", "UDP_REFLECTION", "UDP_FLOOD", "SHARED_PORT_SCAN", "DISTRIBUTED_BRUTE_FORCE",
+    "ICMP_TUNNEL",
 })
 FACTS = frozenset({"protocol", "src_port", "dst_port", "tcp_flags", "findings"})
 MISSING_REASONS = frozenset({"not_collected", "not_qualified", "not_applicable"})

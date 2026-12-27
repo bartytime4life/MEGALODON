@@ -30,12 +30,12 @@ def render():
             d.ellipse((x, y, x+1, y+1), fill="#17313e")
     d.rectangle((44, 40, 50, 149), fill=CYAN)
     d.text((72, 40), "MEGALODON / THE SIGNAL PATH", font=font(18, True), fill=CYAN)
-    d.text((1156, 42), "SOURCE c430a545 / 21 DEC 2026", font=font(14), fill=MUTED, anchor='ra')
+    d.text((1156, 42), "RULE COUNT UPDATED 27 DEC 2026", font=font(14), fill=MUTED, anchor='ra')
     d.text((72, 77), "How a record reaches the HUD", font=font(34, True), fill=INK)
     d.text((72, 130), "Follow one record through validation, analysis, storage and review.", font=font(21), fill=MUTED)
     stages = [
         ("01 / ADMIT", "Validate", ["Typed metadata", "Reviewed fields", "Bounded inputs"]),
-        ("02 / ANALYZE", "Match a pattern", ["26 catalog rule IDs", "Per-source windows", "Reviewable findings"]),
+        ("02 / ANALYZE", "Match a pattern", ["32 catalog rule IDs", "Bounded windows", "Reviewable findings"]),
         ("03 / RETAIN", "Keep the evidence", ["Private SQLite", "Event + finding links", "Ingestion receipts"]),
         ("04 / REVIEW", "Inspect evidence", ["Finding inspector", "History and reports", "Source and time scope"]),
     ]
@@ -90,7 +90,8 @@ def main():
         "schema": 1,
         "kind": "explanatory-metadata-schematic",
         "source_basis": "c430a545d643f5200def2ae86b3c301e20ebe116",
-        "rendered_on": "2026-12-21",
+        "rendered_on": "2026-12-27",
+        "rule_count_updated": "2026-12-27",
         "motion": "One 4.8-second play; no loop extension; final still retained.",
         "limits": ["Not an application recording", "Not network routes or measured throughput",
                    "No host, model, sensor or private data read"],

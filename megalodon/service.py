@@ -12,6 +12,7 @@ from .config import Settings
 from .detector import Detector
 from .firewall import FirewallError, NftablesFirewall
 from .models import ActionRecord, DetectionResult, PacketEvent
+from .rule_catalog import BY_ID
 from .storage import Store
 from .threat_detector import ThreatDetector
 from .validation import ValidationError
@@ -143,6 +144,16 @@ class MegalodonService:
                 target=target,
                 status="suppressed",
                 reason=detection.suppressed_reason,
+            )
+
+        rule = BY_ID.get(detection.rule_id)
+        if rule is not None and rule.response_party == "none":
+            return self._action(
+                action="block",
+                target=target,
+                status="not_attempted",
+                reason="this finding names no address to block: its senders are many or can be forged, and "
+                       "the address given is the one attacked",
             )
 
         minimum = self.settings.blocking.auto_block_min_severity

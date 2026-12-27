@@ -26,7 +26,7 @@ exclude old connection starts from a newly processed hour.
 | Family | Existing signals |
 | --- | --- |
 | Discovery | `PORT_SCAN`, `HOST_FANOUT` |
-| Traffic volume | `SYN_FLOOD` |
+| Traffic volume | `SYN_FLOOD`, `DISTRIBUTED_SYN_FLOOD`, `UDP_REFLECTION`, `UDP_FLOOD` |
 | DNS-related observations | `DNS_TUNNELING`, `PORT_53_BURST` |
 | Cadence | `REGULAR_INTERVAL` |
 | Baseline change | `NEW_DESTINATION_PORT`, `PROTOCOL_SHIFT`, `SERVICE_SHIFT`, `VOLUME_SPIKE`, `VOLUME_DROP`, `VOLUME_SHIFT`, `DESTINATION_DRIFT` |

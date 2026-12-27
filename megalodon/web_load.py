@@ -123,29 +123,32 @@ class _Networks:
 
 
 class _Rate:
-    """About how many times each address did one thing within the last window: the count of the present window, and
-    the share of the one before that is still inside it."""
+    """How many times each address did one thing within the last window, counted in tenths of it. A tenth that is only
+    partly inside counts whole, so the count is never too low and at most a tenth of a window too old."""
+
+    TENTHS = 10
 
     def __init__(self) -> None:
-        self.counts: OrderedDict[str, tuple[int, int, int]] = OrderedDict()
-
-    def _at(self, address: str, now: int) -> tuple[int, int, int]:
-        number, count, before = self.counts.get(address, (now, 0, 0))
-        if now <= number:                   # the same window, or a line that comes late
-            return number, count, before
-        return now, 0, count if now == number + 1 else 0
+        self.counts: OrderedDict[str, deque[list[int]]] = OrderedDict()     # [tenth, count], in order
 
     def add(self, address: str, when: datetime, window: int) -> None:
-        number, count, before = self._at(address, int(when.timestamp()) // window)
-        self.counts[address] = (number, count + 1, before)
+        now = int(when.timestamp() * self.TENTHS // window)
+        tenths = self.counts.get(address)
+        if tenths is None:
+            tenths = self.counts[address] = deque(maxlen=self.TENTHS + 1)
+        if tenths and now < tenths[-1][0] - self.TENTHS:
+            tenths.clear()                              # a line with a wrong clock came before, or another file
+        if tenths and now <= tenths[-1][0]:             # the same tenth, or a line that comes late
+            tenths[-1][1] += 1
+        else:
+            tenths.append([now, 1])
         self.counts.move_to_end(address)
         if len(self.counts) > MAX_ADDRESSES:
             self.counts.popitem(last=False)
 
-    def count(self, address: str, when: datetime, window: int) -> float:
-        now, into = divmod(when.timestamp(), window)
-        _, count, before = self._at(address, int(now))
-        return count + before * (1 - into / window)
+    def count(self, address: str, when: datetime, window: int) -> int:
+        first = int((when.timestamp() - window) * self.TENTHS // window)
+        return sum(count for tenth, count in self.counts.get(address, ()) if tenth >= first)
 
 
 class Load:

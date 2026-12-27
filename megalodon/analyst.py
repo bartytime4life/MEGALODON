@@ -123,7 +123,8 @@ MAX_NOTES, MAX_PATTERNS = 5, 3
 # Said about the whole case, so that a model does not have to infer it and get it wrong. A finding that is in neither
 # list below, such as a new program or a sign-in from a new place, leaves the question open.
 INSIDE = ('intrusion', 'malware', 'ransomware', 'trap', 'trap_changed')
-OUTSIDE = ('scan', 'door', 'exposed', 'outdated', 'BRUTE_FORCE', 'SLOW_BRUTE_FORCE', 'AUTH_FAILURE_BURST',
+OUTSIDE = ('scan', 'door', 'exposed', 'outdated', 'BRUTE_FORCE', 'SLOW_BRUTE_FORCE', 'DISTRIBUTED_BRUTE_FORCE',
+           'AUTH_FAILURE_BURST',
            'PASSWORD_SPRAY', 'LOCAL_LOGIN_FAILURES', 'AUTH_DISTRIBUTED_GUESSING', 'AUTH_SLOW_GUESSING',
            'MAIL_LOGIN_GUESSING')
 STANDING = dict(inside='At least one finding is a sign that someone or something may already be inside.',
