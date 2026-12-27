@@ -7,7 +7,9 @@
 
 **Malware Elimination Gateway And Layered Operations Defense Online Network**
 
-**An alert appeared. What happened next?** MEGALODON brings network activity, changes on your computer and recorded responses into one local workspace. Follow a finding back to the observation that triggered it, check which sensors were running and see whether a response actually took place.
+**An alert appeared. What happened next?** Follow a finding from a network observation to the local audit trail. See which sensors were reporting, what triggered the alert and whether a response succeeded.
+
+**[Read a finding](#read-an-alert)** · **[Trace the evidence](docs/engineering-atlas.md#from-observation-to-outcome)** · **[Explore the project history](docs/wiki/project-history.md#after-the-last-chart-point)**
 
 The core runs without an account, a cloud service or an AI model. You decide what gets blocked, shared or sent.
 
@@ -21,7 +23,7 @@ The core runs without an account, a cloud service or an AI model. You decide wha
 | Practice without installing anything | [Solve six cases](docs/wiki/decision-lab.md) |
 | Inspect the implementation | [Engineering atlas](docs/engineering-atlas.md) · [Feature evidence](docs/feature-evidence.tsv) · [Fixture size](docs/stage0-package-parity.md#fixture-size-preview) |
 
-**Which build are you looking at?** The [setup commands](#get-megalodon) select December 22. The [December 27 source review](docs/current-state.md#december-27-source-review) covers 65 later commits. Check the running copy before following a newer guide.
+**Which build are you looking at?** The [setup commands](#get-megalodon) select December 22. The [source review](docs/current-state.md#december-27-source-review) covers 65 later commits through #1777. [Five more changes through #1783](docs/wiki/project-history.md#after-the-last-chart-point) bring that difference to 70. Check the running copy before following a newer guide.
 
 | 32 | 28 | 38 | 0 |
 | :---: | :---: | :---: | :---: |
@@ -29,6 +31,18 @@ The core runs without an account, a cloud service or an AI model. You decide wha
 
 > [!NOTE]
 > **Where it stands today.** Linux is the reference desktop. Windows and Mac are open for evaluation. This is source to evaluate, not a finished release: release is on **HOLD**, general AI analysis is **UNBOUND** (switched off), and Stage 0 stays offline. [See what has been shown to work](docs/client-brief.md#what-has-been-shown-to-work).
+
+## Read an alert
+
+**Practice case · 12 alerts, zero recorded blocks.** Start with one alert and follow its time window. A count alone cannot tell you whether anyone tried to block a connection.
+
+| Look at | Ask | If evidence is missing |
+| --- | --- | --- |
+| Sensor | Was it reporting during that interval? | Mark coverage unknown. |
+| Finding | Which observation matched the rule? | Keep the alert open for review. |
+| Response | Does a matching record show an attempt and its outcome? | Leave the outcome unknown. |
+
+[Work through a case](docs/wiki/decision-lab.md) · [Read the audit trail](docs/engineering-atlas.md#read-the-audit-trail)
 
 ## See it
 
@@ -173,6 +187,8 @@ Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
 ```
 
 #### Windows PowerShell
+
+**If Windows rejects a script**, stop and keep the file blocked. Record the exact message and check the [Windows guide](docs/windows-field-guide.md) with the workstation owner. Leave signing policy in place.
 
 **Want the desktop window?** Use the [Windows setup file](docs/windows-field-guide.md#desktop-only-setup) instead: press **2** for the app alone, or **1** to add [protection](windows/WINDOWS-MONITOR.md#one-installation-command). A clean Windows 11 installation has no recorded result yet.
 
