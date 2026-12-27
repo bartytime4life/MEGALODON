@@ -25,6 +25,7 @@ EXPECTED_FEATURE_STATUSES = {
     "sample-jsonl-processing": "synthetic_reusable",
     "fixed-detections": "synthetic_reusable",
     "windows-update-history": "synthetic_reusable",
+    "windows-maintenance-inventory": "synthetic_reusable",
     "sqlite-audit": "native_receipt_required",
     "loopback-dashboard": "native_receipt_required",
     "private-ntfs-storage": "native_receipt_required",
@@ -41,6 +42,7 @@ EXPECTED_FEATURE_TESTS = {
         "tests/test_detector_acceptance.py",
     ),
     "windows-update-history": ("tests/test_windows_history.py", "tests/test_windows_history_powershell.py"),
+    "windows-maintenance-inventory": ("tests/test_windows_inventory.py",),
     "sqlite-audit": (
         "tests/test_storage.py",
         "tests/test_storage_failures.py",

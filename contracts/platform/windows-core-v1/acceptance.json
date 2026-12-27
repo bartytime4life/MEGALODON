@@ -36,6 +36,11 @@
       "tests": ["tests/test_windows_history.py", "tests/test_windows_history_powershell.py"]
     },
     {
+      "id": "windows-maintenance-inventory",
+      "status": "synthetic_reusable",
+      "tests": ["tests/test_windows_inventory.py"]
+    },
+    {
       "id": "sqlite-audit",
       "status": "native_receipt_required",
       "tests": ["tests/test_storage.py", "tests/test_storage_failures.py"]

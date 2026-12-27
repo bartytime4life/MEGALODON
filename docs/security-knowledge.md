@@ -149,6 +149,30 @@ Only an explicit KB lookup launches the fixed, noninteractive Windows PowerShell
 
 Both helpers print one local JSON result with a UTC observation time. Exit 0 means an observation is available, including REVIEW_REQUIRED. Exit 1 means UNKNOWN or DENY. Stage 0 admission denies collection. Neither helper persists results or changes the manual history. Treat prior observations as historical whenever state may have changed.
 
+#### Windows inventory checks
+
+Run one command at a time in PowerShell from the reviewed checkout root on an authorized Windows computer. No administrator window is needed. Each invocation prints one JSON observation. Keep the output private, especially the package list. There is no background collector or automatic dashboard import.
+
+```powershell
+py -B -m megalodon.maintenance_check windows --defender
+py -B -m megalodon.maintenance_check windows --store
+py -B -m megalodon.maintenance_check windows --board
+```
+
+- **Defender** reads the antivirus signature version and last update time from [Get-MpComputerStatus](https://learn.microsoft.com/en-us/powershell/module/defender/get-mpcomputerstatus). Age is elapsed whole hours according to the local clock. A missing or future time fails closed. No policy, event history, exclusion or threat list is collected. Compare the version and date with Protection updates. Recheck after maintenance.
+- **Store** reads current-user main packages with [Get-AppxPackage](https://learn.microsoft.com/en-us/powershell/module/appx/get-appxpackage) and keeps only [Store signatures](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.packagesignaturekind). The reader uses one lookahead row to detect truncation beyond 128. Only family and version appear for each package. A Store signature cannot establish the installation channel, ownership or update availability. An empty or partial list cannot establish absence.
+- **Motherboard** reads only the BaseBoardManufacturer, BaseBoardProduct and BaseBoardVersion registry values. This identifies the reported board, not the complete computer, installed firmware or a peripheral. Missing values and common placeholder strings prevent a match. Do not substitute the PC’s marketing name for the board model.
+
+For a comparison, manually transcribe the manufacturer, model and exact board revision from the reviewed supplier document. Assign a short reference to that document. Replace the synthetic values below. Never include a serial number, path, URL or key.
+
+```powershell
+py -B -m megalodon.maintenance_check windows --compare-board "Demo Systems" "Model 100" "Rev 1.2" Guide-1
+```
+
+The record contains observed identity, expected identity, operator reference and comparison. Stop on MISMATCH, AMBIGUOUS or UNKNOWN. A revision such as `Rev 1.xx` cannot establish an exact hardware revision. EXACT_TEXT_MATCH means all three strings match exactly. It cannot authenticate the supplier record or authorize a driver or firmware installation. Verify the physical revision and vendor requirements separately.
+
+The two PowerShell readers use fixed local commands and the existing 12-second timeout. They request no online update search. The board reader uses read-only registry access. Each result is point-in-time evidence. Neither an available update nor successful remediation is inferred.
+
 ### Maintenance evidence boundary
 
 `dashboard_intelligence.py` owns validation and file replacement. `dashboard_maintenance.py` builds a selector on demand from those same rows (10 notices × 40 source rows maximum). It adds no polling, storage, model call, service, command, device access or automated request. Changing the Stories list only changes name matches. Manual notes are independent of those matches. The time is browser entry time, not a supplier retrieval or installation timestamp.

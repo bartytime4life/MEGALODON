@@ -56,12 +56,17 @@ def _system_directory():
     return Path(buffer.value)
 
 
-def _read():
+def _read(channel="history"):
     execution_boundary.require_effects_allowed()
+    script = _HISTORY
+    if channel != "history":
+        from .windows_inventory import _DEFENDER, _STORE
+
+        script = {"defender": _DEFENDER, "store": _STORE}[channel]
     system = _system_directory()
     program = system / "WindowsPowerShell" / "v1.0" / "powershell.exe"
     result = subprocess.run(
-        [str(program), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", _HISTORY],
+        [str(program), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
         cwd=system, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         timeout=12, check=True, creationflags=subprocess.CREATE_NO_WINDOW,
     )
