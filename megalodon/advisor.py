@@ -60,6 +60,11 @@ SIGNS.update({
     'SSH_SCAN': ('scan', 'Traffic matched the SSH rule on TCP port 22. Automatic retries can repeat this warning. '
                  'Check the source process and login records. The alert alone cannot identify an app or prove a login.'),
     'AUTH_FAILURE_BURST': ('signin', 'Many sign-ins failed in a short time.'),
+    'AUTH_DISTRIBUTED_GUESSING': ('signin', 'Many different networks tried passwords on one account here.'),
+    'AUTH_SLOW_GUESSING': ('signin', 'One address kept trying passwords for hours, slowly.'),
+    'AUTH_SUCCESS_DURING_GUESSING': ('signin', 'Someone signed in from a new place while many networks were guessing '
+                                     'that account. It may be you, or a guessed password may have worked.'),
+    'MAIL_LOGIN_GUESSING': ('signin', 'One address was refused many mail sign-ins.'),
     'PASSWORD_SPRAY': ('signin', 'One source tried passwords on many accounts.'),
     'AUTH_SUCCESS_AFTER_FAILURES': ('intrusion', 'A sign-in worked after many failed ones, as a guessed password does.'),
     'LOCAL_LOGIN_FAILURES': ('signin', 'Sign-ins at this machine failed several times.'),

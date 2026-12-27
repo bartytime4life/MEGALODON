@@ -15,6 +15,9 @@ ISO-8601 high-precision form. Recognized events:
   (``gdm-password``, ``login``, ``lightdm``, ``sddm``), with no remote host, and libpam's
   ``PAM N more authentication failures`` from the same process, for each account, when a login program retries on
   one PAM handle (the same program, where the log gives no process id);
+* a mail server's refused sign-ins, usually in ``/var/log/mail.log`` or ``/var/log/maillog``: Dovecot's
+  ``(auth failed, N attempts in S secs)`` (as 2.3.21 and 2.4.1 write it) and Postfix's
+  ``SASL METHOD authentication failed``;
 * ``useradd`` new accounts, and ``usermod``/``gpasswd`` additions to
   privileged groups (sudo, wheel, admin, root and root-equivalent groups).
 
@@ -26,6 +29,11 @@ Findings (all heuristics for review, never a verdict):
 ``PASSWORD_SPRAY``              HIGH      one address tried many usernames;
 ``SUDO_DENIED``                 HIGH      a user not in sudoers tried sudo;
 ``PRIVILEGE_GRANT``             HIGH      an account joined a privileged group;
+``AUTH_SUCCESS_DURING_GUESSING`` HIGH     a password login to an account that many networks were guessing at, from a
+                                          network that had not signed in to it before;
+``AUTH_DISTRIBUTED_GUESSING``   MEDIUM    many networks were each refused a password for one account of this machine;
+``AUTH_SLOW_GUESSING``          MEDIUM    one address kept being refused for hours, too slowly for a burst;
+``MAIL_LOGIN_GUESSING``         MEDIUM    one address was refused many mail sign-ins, or tried many mail accounts;
 ``SUDO_FAILURES``               MEDIUM    repeated wrong sudo passwords;
 ``LOCAL_LOGIN_FAILURES``        MEDIUM    repeated wrong passwords at the login screen or a text console;
 ``ACCOUNT_CREATED``             MEDIUM    a new local account appeared;
@@ -46,6 +54,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import ipaddress
 import itertools
+import math
 import os
 import re
 import stat
@@ -58,6 +67,12 @@ SCHEMA = "megalodon-auth-review-v1"
 MAX_INPUT_BYTES = 64 * 1024 * 1024
 MAX_LINE_BYTES = 4096
 MAX_TRACKED_KEYS = 50_000
+# Accounts watched for guessing from many networks, and the networks kept for each: the longest quiet goes first.
+MAX_GUESSED_ACCOUNTS = 1024
+MAX_NETWORKS_PER_ACCOUNT = 4096
+MAX_KNOWN_NETWORKS = 256        # networks one account signed in from
+# How long one address must have kept failing before it is slow guessing: a bad minute is not.
+SLOW_MIN_SECONDS = 3600
 EARLIEST = datetime(1970, 1, 1, tzinfo=timezone.utc)
 # A sudo try's PAM refusals and classic sudo's own summary of it: sudo waits at most 5 minutes for each of its 3
 # prompts by default.
@@ -118,11 +133,16 @@ SEVERITY = {
     "AUTH_SUCCESS_AFTER_FAILURES": "CRITICAL", "AUTH_FAILURE_BURST": "HIGH",
     "PASSWORD_SPRAY": "HIGH", "SUDO_DENIED": "HIGH", "PRIVILEGE_GRANT": "HIGH",
     "SUDO_FAILURES": "MEDIUM", "ACCOUNT_CREATED": "MEDIUM", "LURE_FOLLOWED": "CRITICAL", "LURE_USED": "CRITICAL",
-    "LOCAL_LOGIN_FAILURES": "MEDIUM",
+    "LOCAL_LOGIN_FAILURES": "MEDIUM", "AUTH_SUCCESS_DURING_GUESSING": "HIGH", "AUTH_DISTRIBUTED_GUESSING": "MEDIUM",
+    "AUTH_SLOW_GUESSING": "MEDIUM", "MAIL_LOGIN_GUESSING": "MEDIUM",
 }
 _RANK = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
 NETWORK_RULES = frozenset({"AUTH_FAILURE_BURST", "PASSWORD_SPRAY", "AUTH_SUCCESS_AFTER_FAILURES", "LURE_FOLLOWED",
                            "LURE_USED"})
+# Findings the response engine links to the address behind them, which counts them toward an automated campaign. The
+# two not in NETWORK_RULES can be a phone with an old password, so they are never put on the watchlist of attacking
+# addresses. AUTH_SUCCESS_DURING_GUESSING is in neither: its address may be the owner's own, somewhere new.
+ADDRESS_RULES = NETWORK_RULES | {"AUTH_SLOW_GUESSING", "MAIL_LOGIN_GUESSING"}
 # A login tried as a lure's account: an agent lure's (a note of instructions), or a plain lure's (facts).
 LURE_RULES = ("LURE_FOLLOWED", "LURE_USED")
 ATTACK = {
@@ -131,7 +151,9 @@ ATTACK = {
     "SUDO_FAILURES": ["T1548.003"], "PRIVILEGE_GRANT": ["T1098"],
     "ACCOUNT_CREATED": ["T1136.001"], "LURE_FOLLOWED": ["T1078", "T1552.001"],
     "LURE_USED": ["T1078", "T1552.001"],
-    "LOCAL_LOGIN_FAILURES": ["T1110.001"],
+    "LOCAL_LOGIN_FAILURES": ["T1110.001"], "AUTH_SUCCESS_DURING_GUESSING": ["T1110", "T1078"],
+    "AUTH_DISTRIBUTED_GUESSING": ["T1110.001"], "AUTH_SLOW_GUESSING": ["T1110.001"],
+    "MAIL_LOGIN_GUESSING": ["T1110"],
 }
 # PAM services of this machine's own login screens and text console: someone at the keyboard (or at the lock screen,
 # which GNOME unlocks through `gdm-password`). sshd, sudo and su have their own rules or none.
@@ -160,6 +182,18 @@ _FAILED = re.compile(
 _INVALID = re.compile(r"Invalid user (?P<user>.*) from " + _IP + r"(?: port \d+)?$")
 _ACCEPTED = re.compile(
     r"Accepted (?P<method>[\w/-]+) for (?P<user>\S+) from " + _IP + r" port \d+")
+# Dovecot's login processes: `REASON (auth failed, N attempts in S secs): user=<NAME>, method=M, rip=ADDRESS, lip=...`
+# (src/login-common, 2.3.21 and 2.4.1; 2.4 adds `(auth_failed)` before the colon). The name is what the client sent, so
+# it is taken to run up to the last `>, [method=M, ]rip=ADDRESS, lip=`, which Dovecot writes after it.
+_DOVECOT_WHO = r"user=<(?P<user>.*)>, (?:method=[^\s,]*, )?rip=" + _IP + r", lip="
+_DOVECOT_FAILED = re.compile(r"[a-z0-9]+-login: (?:Info: )?[^<>]*?\(auth failed, (?P<n>\d{1,6}) attempts in \d+ secs\)"
+                             r"(?: \([a-z_]+\))?: " + _DOVECOT_WHO)
+_DOVECOT_ACCEPTED = re.compile(r"[a-z0-9]+-login: (?:Info: )?(?:Login|Logged in): " + _DOVECOT_WHO)
+# Postfix: `warning: HOST[ADDRESS]: SASL METHOD authentication failed: REASON[, sasl_username=NAME]`
+# (src/smtpd/smtpd_sasl_glue.c). Its own trouble reaching the login service is nobody's wrong password.
+_POSTFIX_FAILED = re.compile(r"warning: [^\s\[\]]+\[" + _IP + r"\](?::\d+)?: SASL \S+ authentication failed:(?P<rest>.*)$")
+_POSTFIX_TROUBLE = ("Connection lost to authentication server", "Can't connect to authentication server",
+                    "Temporary authentication failure", "Authentication backend error")
 _PAM_AUTH_FAILURE = re.compile(r"pam_unix\((?P<service>[\w.\-]{1,64}):auth\): authentication failure;(?P<fields>.*)$")
 # libpam's count of the refusals after the first on one handle, logged when the handle ends: it names no service, so
 # it is joined to the process's own `pam_unix(SERVICE:auth)` line.
@@ -184,6 +218,17 @@ class AuthReviewSettings:
     sudo_failure_threshold: int = 3
     local_window_seconds: int = 600
     local_failure_threshold: int = 3
+    # AUTH_DISTRIBUTED_GUESSING: different networks (/24, or IPv6 /64) refused a password for one account.
+    distributed_window_seconds: int = 3600
+    distributed_networks: int = 20
+    # AUTH_SLOW_GUESSING: SLOW_BRUTE_FORCE's sequential test, on refused passwords instead of connections. At one every
+    # two hours against four an hour and 20 nats, a try every 15 minutes is reported after about 4 hours.
+    slow_normal_per_day: int = 12
+    slow_attack_per_day: int = 96
+    slow_threshold: int = 20
+    # MAIL_LOGIN_GUESSING. High on purpose: a phone with an old password tries the same mailbox all day.
+    mail_failure_threshold: int = 60
+    mail_distinct_users: int = 10
     cooldown_seconds: int = 3600
 
     def __post_init__(self) -> None:
@@ -193,6 +238,14 @@ class AuthReviewSettings:
                 raise ValueError(f"auth review {name} must be an integer from 1 to 86400")
         if self.failure_threshold < 2 or self.spray_distinct_users < 2 or self.local_failure_threshold < 2:
             raise ValueError("auth review thresholds must be at least 2")
+        if min(self.distributed_networks, self.mail_failure_threshold, self.mail_distinct_users) < 2:
+            raise ValueError("auth review thresholds must be at least 2")
+        if self.mail_failure_threshold > MAX_PER_SOURCE or self.mail_distinct_users > MAX_PER_SOURCE:
+            raise ValueError(f"auth review mail thresholds must be at most {MAX_PER_SOURCE}")
+        if self.distributed_networks > MAX_NETWORKS_PER_ACCOUNT:
+            raise ValueError(f"auth review distributed_networks must be at most {MAX_NETWORKS_PER_ACCOUNT}")
+        if self.slow_attack_per_day <= self.slow_normal_per_day:
+            raise ValueError("auth review slow_attack_per_day must exceed slow_normal_per_day")
 
 
 def _clean_user(value: str) -> str:
@@ -241,6 +294,45 @@ def _address(text: str) -> str | None:
     return str(parsed)
 
 
+def _network(address: str) -> str:
+    """The network one visitor's address is in: a /24, or an IPv6 /64."""
+    if ":" not in address:
+        return address.rpartition(".")[0] + ".0/24"      # an address in standard form, as _address gives it
+    return str(ipaddress.ip_network(f"{address}/64", strict=False))
+
+
+def _near(address: str) -> bool:
+    """This machine itself or its local network."""
+    from .threat_detector import is_internal
+    return ipaddress.ip_address(address).is_loopback or is_internal(address)
+
+
+def _password(method: str) -> bool:
+    """A method that checks a typed password. A refused key says only that the client offered the wrong one."""
+    return method == "password" or method.startswith("keyboard-interactive")
+
+
+class _GuessedAccount:
+    """The networks refused a password for one account, longest quiet first, and when they were last too many."""
+
+    __slots__ = ("networks", "failures", "crowded")
+
+    def __init__(self) -> None:
+        self.networks: OrderedDict[str, datetime] = OrderedDict()
+        self.failures: deque[datetime] = deque(maxlen=MAX_PER_SOURCE)
+        self.crowded: datetime | None = None
+
+    def add(self, when: datetime, network: str, seconds: int) -> None:
+        self.networks[network] = when
+        self.networks.move_to_end(network)
+        self.failures.append(when)
+        cutoff = when - timedelta(seconds=seconds)
+        while next(iter(self.networks.values())) < cutoff or len(self.networks) > MAX_NETWORKS_PER_ACCOUNT:
+            self.networks.popitem(last=False)
+        while self.failures[0] < cutoff:
+            self.failures.popleft()
+
+
 class _SourceState:
     """Three independently pruned windows; every structure is capped."""
 
@@ -254,6 +346,9 @@ class _SourceState:
     def add(self, when: datetime, user: str) -> None:
         self.burst.append(when)
         self.recent.append(when)
+        self.add_user(when, user)
+
+    def add_user(self, when: datetime, user: str) -> None:
         self.users.pop(user, None)
         self.users[user] = when
         while len(self.users) > MAX_PER_SOURCE:
@@ -339,6 +434,14 @@ class AuthReviewer:
         self.clock = _Clock(reference.astimezone(zone) if zone else reference.astimezone(), zone)
         # Per source: burst-window stamps, lookback-window stamps, user -> last seen.
         self.failures: OrderedDict[str, _SourceState] = OrderedDict()
+        # Accounts of this machine (and mailboxes that signed in) -> the networks refused a password for each.
+        self.guessed: OrderedDict[str, _GuessedAccount] = OrderedDict()
+        # Account -> the networks it signed in from.
+        self.signed_in: OrderedDict[str, OrderedDict[str, None]] = OrderedDict()
+        # Address -> (evidence in nats, last refusal, the run's first refusal, refusals in the run).
+        self.slow: OrderedDict[str, tuple[float, datetime, datetime, int]] = OrderedDict()
+        self.mail: OrderedDict[str, _SourceState] = OrderedDict()
+        self.mailboxes: OrderedDict[str, None] = OrderedDict()
         self.sudo: OrderedDict[str, deque[datetime]] = OrderedDict()
         # (program, pid, "") or, where the log has no pid, (program, "", user) -> (the times of the wrong sudo passwords
         # counted from PAM's refusals, the account PAM named): classic sudo's own summary of the same try then adds only
@@ -404,6 +507,10 @@ class AuthReviewer:
             self._pam(when, program, pid, message)
         if program.startswith("sshd"):
             self._sshd(when, pid, message)
+        elif program == "dovecot":
+            self._dovecot(when, message)
+        elif program == "smtpd" and match["prog"].startswith("postfix"):
+            self._postfix(when, message)
         elif program == "sudo":
             self._sudo(when, program, pid, message)
         elif program in {"useradd", "adduser"}:
@@ -435,6 +542,11 @@ class AuthReviewer:
             if found["invalid"] and pending == (user, address):
                 return  # already counted from the matching "Invalid user" line
             self._failure(when, address, user)
+            if found["invalid"]:
+                self.stats["failures_for_unknown_names"] += 1
+            elif _password(found["method"]):
+                self._guess(when, address, user)
+                self._slow_guess(when, address)
             return
         found = _INVALID.match(message)
         if found:
@@ -447,6 +559,7 @@ class AuthReviewer:
                 while len(self.pending_invalid) > MAX_PENDING_INVALID:
                     self.pending_invalid.popitem(last=False)
             self._failure(when, address, user)
+            self.stats["failures_for_unknown_names"] += 1
             return
         found = _ACCEPTED.match(message)
         if found:
@@ -460,12 +573,25 @@ class AuthReviewer:
         # Accepted as a lure's account: the account exists after all, and someone has it.
         self._lure(when, address, user, accepted=True)
         settings = self.settings
+        networks = self.signed_in.pop(user, None) or OrderedDict()
+        self.signed_in[user] = networks
+        while len(self.signed_in) > MAX_TRACKED_KEYS:
+            self.signed_in.popitem(last=False)
+        network = _network(address)
+        known = network in networks
+        networks[network] = None
+        networks.move_to_end(network)
+        while len(networks) > MAX_KNOWN_NETWORKS:
+            networks.popitem(last=False)
         state = self.failures.get(address)
-        if state is None:
-            return
-        state.prune(when, settings)
-        prior = len(state.recent)
-        if prior >= settings.success_min_failures:
+        prior = 0
+        if state is not None:
+            state.prune(when, settings)
+            prior = len(state.recent)
+        if prior < settings.success_min_failures:
+            if _password(method) and not known and not _near(address):
+                self._success_during_guessing(when, address, user, method)
+        else:
             self._emit(
                 "AUTH_SUCCESS_AFTER_FAILURES", f"{address}:{user}", when, address,
                 f"Login as {user} via {method} succeeded from {address} after "
@@ -474,6 +600,127 @@ class AuthReviewer:
                 {"source": address, "user": user, "method": method,
                  "prior_failures": prior, "usernames_tried": state.users_shown()},
             )
+
+    # ------------------------------------------------- guessing that is spread out, slow, or at a mail server
+    def _guess(self, when: datetime, address: str, user: str) -> None:
+        """A password refused for an account that exists. Each network counts once, however often it tries.
+
+        `root` exists everywhere and is guessed at everywhere, all day: its refusals are counted as background and only
+        a password login to it is judged."""
+        settings = self.settings
+        state = self.guessed.pop(user, None) or _GuessedAccount()
+        self.guessed[user] = state
+        while len(self.guessed) > MAX_GUESSED_ACCOUNTS:
+            self.guessed.popitem(last=False)
+        state.add(when, _network(address), settings.distributed_window_seconds)
+        if user == "root":
+            self.stats["failures_for_root"] += 1
+        if len(state.networks) < settings.distributed_networks:
+            return
+        state.crowded = when
+        if user == "root":
+            return
+        self._emit(
+            "AUTH_DISTRIBUTED_GUESSING", user, when, user,
+            f"{len(state.networks)} different networks were refused a password for {user} within "
+            f"{settings.distributed_window_seconds}s: one attacker using many addresses, or several at once.",
+            {"user": user, "networks": len(state.networks), "failures": len(state.failures),
+             "threshold": settings.distributed_networks, "window_seconds": settings.distributed_window_seconds})
+
+    def _success_during_guessing(self, when: datetime, address: str, user: str, method: str) -> None:
+        settings = self.settings
+        state = self.guessed.get(user)
+        if (state is None or state.crowded is None
+                or when - state.crowded > timedelta(seconds=settings.success_lookback_seconds)):
+            return
+        self._emit(
+            "AUTH_SUCCESS_DURING_GUESSING", f"{address}:{user}", when, address,
+            f"Login as {user} via {method} succeeded from {address}, a network with no earlier login to it in this "
+            f"log, while many networks were guessing its password. A guessed password may have worked, or it is "
+            f"{user} somewhere new.",
+            {"source": address, "user": user, "method": method, "networks_guessing": len(state.networks),
+             "window_seconds": settings.success_lookback_seconds})
+
+    def _slow_guess(self, when: datetime, address: str) -> None:
+        """SLOW_BRUTE_FORCE's sequential test (threat_detector) on refused passwords, at a person's far lower rate."""
+        settings = self.settings
+        normal, attack = settings.slow_normal_per_day / 86400, settings.slow_attack_per_day / 86400
+        score, last, started, count = self.slow.pop(address, (0.0, when, when, 0))
+        score -= (attack - normal) * (when - last).total_seconds()
+        if score <= 0:
+            score, started, count = 0.0, when, 0
+        score, count = score + math.log(attack / normal), count + 1
+        burst = self.emitted.get(("AUTH_FAILURE_BURST", address))
+        due = (score >= settings.slow_threshold and when - started >= timedelta(seconds=SLOW_MIN_SECONDS)
+               and (burst is None or burst < started))           # a run the burst rule reported is its own
+        self.slow[address] = (0.0, when, when, 0) if due else (score, when, started, count)
+        while len(self.slow) > MAX_TRACKED_KEYS:
+            self.slow.popitem(last=False)
+        if due:
+            span = int((when - started).total_seconds())
+            self._emit(
+                "AUTH_SLOW_GUESSING", address, when, address,
+                f"{address} was refused a password {count} times over {span}s, too slowly for a burst but far more "
+                "often than a person mistypes: slow guessing, or a program that still has an old password.",
+                {"source": address, "failures": count, "span_seconds": span, "evidence_nats": round(score, 1),
+                 "threshold": settings.slow_threshold, "normal_per_day": settings.slow_normal_per_day,
+                 "attack_per_day": settings.slow_attack_per_day})
+
+    def _dovecot(self, when: datetime, message: str) -> None:
+        found = _DOVECOT_FAILED.match(message)
+        if found:
+            address = _address(found["ip"])
+            if address is not None:
+                self._mail_failure(when, address, found["user"], min(max(int(found["n"]), 1), 100))
+            return
+        found = _DOVECOT_ACCEPTED.match(message)
+        if found:
+            self.stats["mail_logins"] += 1
+            user = _clean_user(found["user"])
+            self.mailboxes[user] = None         # a mailbox that is here: only its own guesses are judged
+            self.mailboxes.move_to_end(user)
+            while len(self.mailboxes) > MAX_TRACKED_KEYS:
+                self.mailboxes.popitem(last=False)
+
+    def _postfix(self, when: datetime, message: str) -> None:
+        found = _POSTFIX_FAILED.match(message)
+        if not found:
+            return
+        reason, _, user = found["rest"].strip().partition(", sasl_username=")
+        address = _address(found["ip"])
+        if address is None or reason.startswith(_POSTFIX_TROUBLE):
+            return
+        self._mail_failure(when, address, "" if user == "(unavailable)" else user, 1)
+
+    def _mail_failure(self, when: datetime, address: str, name: str, attempts: int) -> None:
+        settings = self.settings
+        self.stats["mail_failures"] += attempts
+        user = _clean_user(name) if name else ""
+        if user and user in self.mailboxes:
+            self._guess(when, address, user)
+        if ipaddress.ip_address(address).is_loopback:
+            return          # webmail on this machine: every visitor of it is this one address
+        state = self.mail.pop(address, None) or _SourceState()
+        self.mail[address] = state
+        while len(self.mail) > MAX_TRACKED_KEYS:
+            self.mail.popitem(last=False)
+        for _ in range(attempts):
+            state.burst.append(when)
+        if user:
+            state.add_user(when, user)
+        state.prune(when, settings)
+        tries, names = len(state.burst), len(state.users)
+        if tries < settings.mail_failure_threshold and names < settings.mail_distinct_users:
+            return
+        said = (f"{names} different mail accounts within {settings.spray_window_seconds}s"
+                if names >= settings.mail_distinct_users else
+                f"{tries} mail sign-ins within {settings.failure_window_seconds}s")
+        self._emit(
+            "MAIL_LOGIN_GUESSING", address, when, address,
+            f"{address} was refused {said}: guessing, or many people behind one address after a change of password.",
+            {"source": address, "service": "mail", "failures": tries, "distinct_users": names,
+             "threshold": settings.mail_failure_threshold, "distinct_users_threshold": settings.mail_distinct_users,
+             "window_seconds": settings.failure_window_seconds, "usernames_tried": state.users_shown()})
 
     def _lure(self, when: datetime, address: str, user: str, *, accepted: bool) -> None:
         if user.casefold() in self.lure_users:
@@ -753,6 +1000,9 @@ class AuthReviewer:
             "observed": {key: self.stats[key] for key in (
                 "failed_logins", "successful_logins", "sudo_failures", "sudo_denied",
                 "local_login_failures", "accounts_created", "privilege_grants")},
+            "mail": {"failed_logins": self.stats["mail_failures"], "successful_logins": self.stats["mail_logins"]},
+            # Guessing every machine on the internet sees: names that are not here, and root. Counted, never a finding.
+            "background": {key: self.stats[key] for key in ("failures_for_unknown_names", "failures_for_root")},
             "top_failing_sources": [
                 {"source": address, "failures": count}
                 for address, count in self.failures_by_source.most_common(10)
@@ -767,6 +1017,11 @@ class AuthReviewer:
                 "Classic syslog lines carry no year or zone; local time and the current year are assumed.",
                 "A failure count is not proof of an attack, and a quiet log is not proof of safety.",
                 "Usernames are attacker-supplied text and are shown only as bounded data.",
+                "Guessing at root from many networks is counted, not reported; a guesser slower than about two tries an "
+                "hour per address, or using fewer networks than the threshold, is not seen.",
+                "Mail sign-ins are read in Dovecot's and Postfix's own wording only. A mailbox guessed from many "
+                "networks is reported only after it signed in somewhere in this log, and a login to a mailbox during "
+                "guessing is not judged: phones change networks all day.",
             ],
             "network_access_performed": False,
             "action_status": "not_attempted",

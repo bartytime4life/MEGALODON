@@ -124,7 +124,8 @@ MAX_NOTES, MAX_PATTERNS = 5, 3
 # list below, such as a new program or a sign-in from a new place, leaves the question open.
 INSIDE = ('intrusion', 'malware', 'ransomware', 'trap', 'trap_changed')
 OUTSIDE = ('scan', 'door', 'exposed', 'outdated', 'BRUTE_FORCE', 'SLOW_BRUTE_FORCE', 'AUTH_FAILURE_BURST',
-           'PASSWORD_SPRAY', 'LOCAL_LOGIN_FAILURES')
+           'PASSWORD_SPRAY', 'LOCAL_LOGIN_FAILURES', 'AUTH_DISTRIBUTED_GUESSING', 'AUTH_SLOW_GUESSING',
+           'MAIL_LOGIN_GUESSING')
 STANDING = dict(inside='At least one finding is a sign that someone or something may already be inside.',
                 unclear='Nothing here settles whether someone got in. At least one finding could be ordinary use or the '
                         'work of someone who did.',

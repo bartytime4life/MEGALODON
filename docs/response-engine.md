@@ -138,6 +138,9 @@ its findings were read from the segment it was made from.
      [hardening drift](hardening-drift.md), [package sources](package-sources.md) and
      [exposed secrets](exposed-secrets.md) checks, and
      canaries;
+   * the mail server's log (`mail_log`, which `respond init` sets to `/var/log/mail.log` or `/var/log/maillog` when
+     one is there): refused Dovecot and Postfix sign-ins, read by the same login review. A policy written before it
+     needs `mail_log` added under `[response.sources]`;
    * the auth log (`auth_log`, which `respond init` sets to `/var/log/auth.log` or
      `/var/log/secure` when the system keeps one, or else to `"journal"` when journald runs: the systemd
      journal's auth and authpriv messages, read with `journalctl`, from a day before the last finding read and
@@ -411,6 +414,7 @@ Guards apply whatever the playbooks say:
 | automated-campaign | [`AUTOMATED_CAMPAIGN`](automated-campaigns.md): one address, many different kinds of attack within minutes | Collect evidence, block the address for 60 minutes, notify |
 | lure-followed | `LURE_FOLLOWED`: a login was tried as the account an [agent lure](host-tripwires.md#agent-lures-catching-an-ai-agent-at-work) names, or its page was asked for. `LURE_USED`: the same of a [plain lure](host-tripwires.md#plain-lures-for-agents-that-take-what-they-read-as-data) | Collect evidence, block the address for 60 minutes, notify. Needs `canary_manifest`, and `auth_log` or `web_log`. A policy written before plain lures needs `LURE_USED` added to this playbook's `rules` |
 | guessed-login | `AUTH_SUCCESS_AFTER_FAILURES`: a login succeeded from an address that had just failed many times | Collect evidence, block the address for 60 minutes, notify. The account is a real person's, so it is not locked: change its password |
+| spread-login-guessing | `AUTH_DISTRIBUTED_GUESSING`, `AUTH_SLOW_GUESSING`, `MAIL_LOGIN_GUESSING`: passwords guessed from many networks, slowly, or at the mail server; `AUTH_SUCCESS_DURING_GUESSING`: a login from somewhere new while that went on | Notify only. The address can be a phone with an old password, or you on a journey |
 | login-screen-guessing | `LOCAL_LOGIN_FAILURES`: wrong passwords typed again and again for one account at this machine's own login screen or console | Notify only. There is no address to block, and it may be you |
 | sudo-misuse | `SUDO_FAILURES`: wrong sudo passwords again and again by one user; HIGH `SUDO_DENIED`: sudo tried by an account not in sudoers | Notify only. There is no address to block, the account is a real person's, and it may be you |
 | privilege-granted | HIGH `PRIVILEGE_GRANT`: an account added to `sudo`, `wheel`, `admin`, `root`, `adm`, `docker`, `lxd`, `libvirt`, `disk` or `shadow` | Notify only: it may be you or an installer |
