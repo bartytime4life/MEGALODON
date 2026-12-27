@@ -66,3 +66,39 @@ def test_invalid_selection_does_not_create_files(tmp_path):
         with pytest.raises(ValueError):
             run(tmp_path, *args)
     assert not list(tmp_path.iterdir())
+
+
+def test_coverage_missing_middle_is_not_a_complete_trend(tmp_path):
+    timer = [0]
+
+    def read():
+        t = timer[0]
+        return rs.meter.Sample(3, t, 4000, private=2000, threads=2,
+                               descriptors=None if t == 100 else 4+t)
+
+    def wait(delay):
+        timer[0] += delay
+
+    folder = rs.record(read, 5, 'idle', tmp_path, now=lambda: timer[0], wait=wait)
+    data = json.loads((folder/'report.json').read_text())
+    assert data['counters']['threads']['samples'] == 61
+    assert data['counters']['descriptors'] == dict(first=4, last=304, samples=60, peak=304)
+    assert data['counters']['handles']['samples'] == 0
+    assert data['summary']['cpu_p95'] == 100
+    html = (folder/'index.html').read_text()
+    assert '60/61' in html and 'change +300' not in html and 'Peak 304' in html
+    assert 'Peak 2,000' in html
+    assert 'Unknown' in html
+
+
+def test_summary_keeps_only_last_row_and_numeric_series():
+    session = rs.Session()
+    for i in range(61):
+        session.add(dict(elapsed_s=i*5, cpu_s=i*i, resident_bytes=i+1,
+                         threads=None, descriptors=None, handles=None,
+                         private_bytes=None, read_bytes=None, write_bytes=None))
+    assert session.summary()['cpu_median'] == 1200
+    assert session.summary()['cpu_p95'] == 2260
+    assert session.summary()['rss_change'] == 60
+    assert session.rates.itemsize == session.memory.itemsize == 8
+    assert len(session.rates) == 60 and len(session.memory) == 61

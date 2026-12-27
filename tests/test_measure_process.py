@@ -112,7 +112,25 @@ def test_windows_uses_only_limited_handle_and_closes_it(monkeypatch):
     module = SimpleNamespace(process_counters=counters)
     monkeypatch.setitem(sys.modules, "megalodon_windows.resources", module)
     assert meter._windows(21) == meter.Sample(25, 1.25, 120, 45)
+    def handle_count(handle, out):
+        out._obj.value = 14
+        return True
+
+    kernel.GetProcessHandleCount = handle_count
+    assert meter._windows(21).handles == 14
     module.process_counters = lambda h: (None, None, None)
     with pytest.raises(OSError):
         meter._windows(21)
-    assert closed == [300, 300]
+    assert closed == [300, 300, 300]
+
+
+def test_file_descriptor_limit_and_inaccessible(monkeypatch, tmp_path):
+    from contextlib import nullcontext
+
+    assert meter._descriptor_count(tmp_path/'missing') is None
+    assert meter._descriptor_count(tmp_path) == 0
+    with monkeypatch.context() as patch:
+        patch.setattr(meter.os, 'scandir', lambda _: nullcontext(iter(range(4096))))
+        assert meter._descriptor_count(tmp_path) == 4096
+        patch.setattr(meter.os, 'scandir', lambda _: nullcontext(iter(range(4097))))
+        assert meter._descriptor_count(tmp_path) is None

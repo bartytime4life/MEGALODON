@@ -1,12 +1,12 @@
 """Local resource report for one operator-identified process. Python 3.11+."""
 import argparse
+from array import array
 import csv
 from datetime import datetime, timezone
 import json
 import math
 import os
 from pathlib import Path
-import statistics
 import subprocess
 import sys
 import tempfile
@@ -28,16 +28,40 @@ SCHEMA = "megalodon-resource-session-v1"
 MIB = 1048576
 
 
-def summarize(rows):
-    rates = [100*(b["cpu_s"]-a["cpu_s"])/(b["elapsed_s"]-a["elapsed_s"])
-             for a, b in zip(rows, rows[1:], strict=False)]
-    last = rows[-1]
-    return dict(cpu_mean=100*last["cpu_s"]/last["elapsed_s"],
-                cpu_p95=sorted(rates)[math.ceil(.95*len(rates))-1],
-                cpu_median=statistics.median(rates), cpu_peak=max(rates),
-                rss_peak=max(r["resident_bytes"] for r in rows),
-                rss_change=last["resident_bytes"]-rows[0]["resident_bytes"],
-                read_bytes=last["read_bytes"], write_bytes=last["write_bytes"]), rates
+class Session:
+    """Keep only the two numeric series needed for charts and exact percentiles."""
+    def __init__(self):
+        self.rates = array("d")
+        self.memory = array("Q")
+        self.previous = None
+        self.coverage = {key: dict(samples=0, first=None, last=None, peak=None)
+                         for key in ("threads", "descriptors", "handles", "private_bytes")}
+
+    def add(self, row):
+        prev = self.previous
+        if prev is not None:
+            self.rates.append(100*(row["cpu_s"]-prev["cpu_s"])/(row["elapsed_s"]-prev["elapsed_s"]))
+        self.memory.append(row["resident_bytes"])
+        for key, stats in self.coverage.items():
+            v = row[key]
+            if v is not None:
+                if not stats["samples"]:
+                    stats["first"] = v
+                stats["samples"] += 1
+                stats["last"] = v
+                stats["peak"] = max(v, stats["peak"] or 0)
+        self.previous = row
+
+    def summary(self):
+        last = self.previous
+        ordered = sorted(self.rates)
+        mid = len(ordered)//2
+        median = ordered[mid] if len(ordered)%2 else (ordered[mid-1]+ordered[mid])/2
+        return dict(cpu_mean=100*last["cpu_s"]/last["elapsed_s"],
+                    cpu_p95=ordered[math.ceil(.95*len(ordered))-1],
+                    cpu_median=median, cpu_peak=ordered[-1],
+                    rss_peak=max(self.memory), rss_change=self.memory[-1]-self.memory[0],
+                    read_bytes=last["read_bytes"], write_bytes=last["write_bytes"])
 
 
 def comparison(path, report):
@@ -66,10 +90,10 @@ def comparison(path, report):
             "Confirm the same device, process role and workload before interpreting changes.")
 
 
-def chart(values, unit):
+def chart(values, unit, divisor=1):
     # Preserve short spikes even for a full day of five-second intervals.
     step = math.ceil(len(values)/300)
-    peaks = [max(values[i:i+step]) for i in range(0, len(values), step)]
+    peaks = [max(values[i:i+step])/divisor for i in range(0, len(values), step)]
     top = max(max(peaks), .01)
     points = " ".join(f"{i*600/max(1,len(peaks)-1):.2f},{116-110*v/top:.2f}"
                       for i, v in enumerate(peaks))
@@ -79,7 +103,17 @@ def chart(values, unit):
     <small>Start → finish · 0 to {top:.2f} {unit} · peak per {step*5} seconds</small>"""
 
 
-def page(report, rates, rows, compare):
+def page(report, session, compare):
+    def coverage(key, label):
+        counters = session.coverage[key]
+        n = counters["samples"]
+        detail = "Unknown"
+        if n:
+            peak = counters["peak"]
+            detail = f"Peak {peak:,}"
+            if n == report["samples"]:
+                detail += f" · change {counters['last']-counters['first']:+,}"
+        return f"<tr><th>{label}</th><td>{detail}</td><td>{n}/{report['samples']}</td></tr>"
     s = report["summary"]
     def volume(key):
         return "Unknown" if s[key] is None else f"{s[key]/MIB:,.2f} MiB"
@@ -95,17 +129,25 @@ b,svg{{color:#62e9d6}}small,p{{color:#c4d7e2}}main{{display:grid;gap:16px;grid-t
 section{{background:#102838;border:1px solid #284958;border-radius:16px;padding:20px;overflow-wrap:anywhere}}
 strong{{display:block;font-size:32px}}section+section svg{{color:#ffca83}}svg{{width:100%;margin:22px 0 0}}
 aside{{margin:18px 0;padding:12px 16px;border-left:3px solid #ffca83;background:#142835}}
+table{{width:100%;text-align:left;border-collapse:collapse;margin:16px 0 26px}}
+th,td{{border-bottom:1px solid #375264;padding:10px 6px;overflow-wrap:anywhere}}
+@media(max-width:510px){{table{{font-size:13px;table-layout:fixed}}}}
 h2{{font-size:18px;margin:0}}footer{{border-top:1px solid #355160;margin-top:24px;padding-top:16px}}
 </style><header><b>MEGALODON &nbsp; / &nbsp; LOCAL MEASUREMENTS</b>
 <h1>One process over {report['minutes']} minutes</h1>
 <p>{report['workload']} · operator label &nbsp; / &nbsp; {report['platform']} · {report['started_utc']}<br>
-Complete · {report['samples']} observations · {rows[-1]['elapsed_s']:.1f} seconds</p></header>
+Complete · {report['samples']} observations · {session.previous['elapsed_s']:.1f} seconds</p></header>
 <main><section><h2>Average CPU · one core</h2><strong>{s['cpu_mean']:.2f}%</strong>
 <small>Median {s['cpu_median']:.2f}% · p95 {s['cpu_p95']:.2f}% · peak {s['cpu_peak']:.2f}%</small>
-{chart(rates,'%')}</section><section><h2>Peak resident memory</h2><strong>{s['rss_peak']/MIB:,.2f} MiB</strong>
+{chart(session.rates,'%')}</section><section><h2>Peak resident memory</h2><strong>{s['rss_peak']/MIB:,.2f} MiB</strong>
 <small>Change since start {s['rss_change']/MIB:+,.2f} MiB</small>
-{chart([r['resident_bytes']/MIB for r in rows],'MiB')}</section></main>
-<aside>{compare}</aside><h2>Process storage counters</h2>
+{chart(session.memory,'MiB',MIB)}</section></main>
+<aside>{compare}</aside><h2>Counter coverage</h2>
+<table><thead><tr><th>Counter</th><th>Observed values</th><th>Samples</th></tr></thead><tbody>
+{coverage('threads','Threads')}{coverage('descriptors','File descriptors')}
+{coverage('handles','Windows handles')}{coverage('private_bytes','Private bytes')}</tbody></table>
+<p>Change requires complete coverage. A rising count needs repeat measurements.
+Unknown means unsupported, inaccessible or outside the counter limit.</p><h2>Process storage counters</h2>
 <p>Read {volume('read_bytes')} · Written {volume('write_bytes')}. Missing or reset counters stay unknown.
 The CSV includes private committed bytes when available.</p>
 <footer>CPU can exceed 100% with multiple threads. Samples exclude child processes.
@@ -118,7 +160,7 @@ def record(read, minutes, mode, parent, previous=None, *, now=None, wait=None):
     output = Path(tempfile.mkdtemp(prefix="MEGALODON-session-", dir=parent))
     print(f"Local report folder: {output}", flush=True)
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    rows = []
+    session = Session()
     timing = {} if now is None else dict(now=now, wait=wait)
     partial = output/"partial.csv"
     with partial.open("x", newline="", encoding="utf-8") as stream:
@@ -128,19 +170,19 @@ def record(read, minutes, mode, parent, previous=None, *, now=None, wait=None):
                 writer.writeheader()
             writer.writerow(row)
             stream.flush()
-            rows.append(row)
+            session.add(row)
             if i % 6 == 0:
                 print(f"{i*5:>5} / {minutes*60} seconds · {row['resident_bytes']/MIB:.1f} MiB", flush=True)
-    if len(rows) != minutes*12+1 or abs(rows[-1]["elapsed_s"]-minutes*60) > 5:
+    if len(session.memory) != minutes*12+1 or abs(session.previous["elapsed_s"]-minutes*60) > 5:
         raise ValueError
-    summary, rates = summarize(rows)
+    summary = session.summary()
     report = dict(schema=SCHEMA, platform=sys.platform, status="complete", workload=mode,
-                  started_utc=started, minutes=minutes, samples=len(rows), summary=summary)
+                  started_utc=started, minutes=minutes, samples=len(session.memory), summary=summary, counters=session.coverage)
     try:
         compare = comparison(previous, report)
     except (OSError, ValueError, RecursionError):
         compare = "Comparison skipped. Check the earlier report, platform, workload and duration."
-    html = page(report, rates, rows, compare)
+    html = page(report, session, compare)
     (output/"index.html").write_text(html, encoding="utf-8")
     partial.rename(output/"samples.csv")
     (output/"report.json").write_text(json.dumps(report, allow_nan=False, indent=2)+"\n", encoding="utf-8")

@@ -47,6 +47,16 @@ Comparison requires matching platform, schema, duration, workload, sample count 
 
 [Performance and resource efficiency](performance-lab.md#performance-and-resource-efficiency) · [Live PC](live-pc-telemetry.md) · [Component matrix](resource-accountability.tsv)
 
+## Read counter coverage
+
+The session report counts available samples for each counter. Linux reports thread and file descriptor counts. Only the number of entries is retained. More than 4,096 descriptors or denied access yields a missing count. Windows attempts a handle count and private committed bytes using the same limited process handle. macOS provides CPU and resident memory through the existing reader. Unsupported counters stay unknown.
+
+Read the sample fraction before interpreting a peak. The report shows a change only for uninterrupted coverage. A growing handle count can reflect normal activity, so repeat the same operation and include a quiet recovery interval before diagnosing a leak. An unknown value never counts as zero. Keep the desktop and boot monitor measurements separate. A matching timestamp cannot establish that either monitor can replace the other.
+
+**Source review.** From the repository root, run `python -IB tools/resource_inventory.py` to list source locations for possible workers, delays, timers, subprocesses, schedules, storage operations, requests and logging. It reads tracked source text and does not enumerate host processes. Comments and inactive branches can match. Indirect calls can be missed. Pair the results with the [resource matrix](resource-accountability.tsv) and confirm activation on an authorized workstation.
+
+**Hardware notes.** On the Ryzen 9 workstation compare the same process and workload with the same power profile. On the older development PC select an existing private DATA14TB directory and watch memory pressure before longer runs. On Apple Silicon record whether the interpreter runs natively. Keep Windows and macOS results in separate cohorts. These tools do not collect GPU utilization or attribute system traffic to a PID.
+
 ## Measure a running MEGALODON process
 
 Use a **reviewed source checkout** and an existing Python 3.11 or later. Open a normal, non-administrator terminal at the repository root. Verify the running copy and select its process ID in System Monitor, Activity Monitor or Task Manager → Details. If you cannot distinguish two Python processes, stop and confirm which one owns the desktop. The sampler trusts your selection. It cannot authenticate the executable or infer the installed revision.
