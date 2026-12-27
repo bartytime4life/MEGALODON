@@ -182,6 +182,9 @@ BASELINES = {'logins': 'megalodon logins learn', 'persistence': 'megalodon persi
              'listeners': 'megalodon listeners baseline', 'binaries': 'megalodon binaries baseline',
              'webroot': 'megalodon webroot baseline', 'logwatch': 'megalodon logwatch baseline',
              'tamper': 'megalodon tamper baseline', 'canary': 'megalodon canary plant --dir FOLDER'}
+# The engine runs these only when the policy names a file; the others it runs with their default when it does not.
+NAMED_ONLY = {'persistence_manifest', 'listeners_manifest', 'binaries_manifest', 'webroot_manifest', 'logwatch_manifest',
+              'tamper_manifest'}
 SCOPE = ('Loopback-only sockets are left out.',)      # said on every run: a limit, not something that went wrong
 NO_BASELINE = 'it is not set up yet'
 AFTER = timedelta(hours=1)          # how long after an incident's last finding a later stage is looked for
@@ -200,9 +203,10 @@ class Watch:
         name, setting, default, *_ = watcher
         if self.policy is None:
             return UNKNOWN, self.why or 'there is no response policy to read'
-        value = self.policy.sources.get(setting, default)
+        value = self.policy.sources.get(setting, '' if setting in NAMED_ONLY else default)
         if not value:
-            return OFF, 'it is turned off' if type(default) is bool or default else 'no log or file is named for it'
+            emptied = setting in self.policy.sources and default
+            return OFF, 'it is turned off' if type(default) is bool or emptied else 'no log or file is named for it'
         if name == 'web' and self.policy.sources.get('web_scan') is not True:
             return OFF, 'web_scan is turned off'
         if name in BASELINES and isinstance(value, str):
@@ -233,14 +237,17 @@ class Watch:
         return UNKNOWN, 'it was off or could not read everything for part of that time'
 
     def _read(self, name, first, end):
-        """Whether one unbroken run of passes read this source from `first` to `end`, give or take a pause."""
+        """Whether one unbroken run of passes read this source from `first` to `end`. A pause is allowed only before
+        the engine's first pass and after its last: never where a pass is on record that did not read the source."""
         from . import response_passes
         pause = response_passes._allowed(response_passes.EVERY)
         try:
-            return any(response_passes._moment(t['from']) - pause <= first
-                       and response_passes._moment(t['to']) >= min(end, self.now - pause)
+            begun = {p['from'] for p in self.state['passes']}
+            latest = self.state['passes'][-1]['to']
+            return any(response_passes._moment(t['from']) - (pause if t['from'] in begun else timedelta(0)) <= first
+                       and response_passes._moment(t['to']) >= (min(end, self.now - pause) if t['to'] == latest else end)
                        for t in self.state.get('read', {}).get(name, ()))
-        except (AttributeError, KeyError, TypeError):
+        except (AttributeError, IndexError, KeyError, TypeError):
             return False
 
     def current(self, name):
