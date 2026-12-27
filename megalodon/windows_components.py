@@ -173,3 +173,66 @@ def devices():
         return [True, sorted(rows)]
     finally:
         destroy(handle)
+
+
+# Optional one-shot projections. Never serialize provider objects or error text.
+_HARDWARE = r"""
+$ErrorActionPreference = 'Stop'
+$ram = @(CimCmdlets\Get-CimInstance -ClassName Win32_PhysicalMemory -Property Capacity,ConfiguredClockSpeed |
+    Select-Object -First 33)
+$disks = @(CimCmdlets\Get-CimInstance -Namespace root\Microsoft\Windows\Storage -ClassName MSFT_PhysicalDisk -Property Size,BusType,MediaType |
+    Select-Object -First 33)
+[Console]::WriteLine(('{0}|{1}' -f $ram.Count,$disks.Count))
+foreach ($r in $ram) {
+    [Console]::WriteLine(('{0}|{1}' -f [uint64]$r.Capacity,[uint32]$r.ConfiguredClockSpeed))
+}
+foreach ($d in $disks) {
+    [Console]::WriteLine(('{0}|{1}|{2}' -f [uint64]$d.Size,[uint16]$d.BusType,[uint16]$d.MediaType))
+}
+"""
+
+
+def hardware(raw):
+    if len(raw) > 4096:
+        raise ValueError
+    header, *lines = raw.decode("ascii").splitlines()
+    if not re.fullmatch(r"[0-9]{1,2}\|[0-9]{1,2}", header):
+        raise ValueError
+    modules, disks = map(int, header.split("|"))
+    if max(modules, disks) > 33 or len(lines) != modules + disks:
+        raise ValueError
+    rows = []
+    for i, line in enumerate(lines):
+        if not re.fullmatch(r"[0-9]{1,16}\|[0-9]{1,5}" + (r"\|[0-9]{1,5}" if i >= modules else ""), line):
+            raise ValueError
+        size, *fields = map(int, line.split("|"))
+        if size >= 2**53 or max(fields) > 65535:
+            raise ValueError
+        rows.append([size, *fields])
+    return [max(modules, disks) > 32, rows[:min(32, modules)], rows[modules:modules + 32]]
+
+
+def firmware():
+    execution_boundary.require_effects_allowed()
+    kind = _D()
+    if _bind(_library("kernel32.dll"), "GetFirmwareType", _D, _P)(ct.byref(kind)):
+        return {1: ["BIOS"], 2: ["UEFI"]}.get(kind.value)
+    return None
+
+
+def process_sample():
+    """Current Python process only. No process list or file names."""
+    execution_boundary.require_effects_allowed()
+    kernel = _library("kernel32.dll")
+    process = _bind(kernel, "GetCurrentProcess", _P)()
+    io = (ct.c_uint64 * 6)()
+
+    class Memory(ct.Structure):
+        _fields_ = [("size", _D), ("faults", _D), ("peak", ct.c_size_t), ("rest", ct.c_size_t * 7)]
+
+    mem = Memory(ct.sizeof(Memory))
+    if not _bind(kernel, "GetProcessIoCounters", _D, _P, _P)(process, ct.byref(io)):
+        return None
+    if not _bind(kernel, "K32GetProcessMemoryInfo", _D, _P, _P, _D)(process, ct.byref(mem), mem.size):
+        return None
+    return io[3], io[4], mem.peak

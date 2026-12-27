@@ -1,6 +1,7 @@
 """Deterministic Windows observations without reading a test host."""
 
 import json
+import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -13,7 +14,7 @@ from megalodon import maintenance_snapshot as snap
 def machine(monkeypatch):
     monkeypatch.setattr(snap.execution_boundary, "require_effects_allowed", lambda: None)
     version = SimpleNamespace(product_type=1, build=22631)
-    monkeypatch.setattr(snap, "sys", SimpleNamespace(platform="win32", getwindowsversion=lambda: version))
+    monkeypatch.setattr(snap, "sys", SimpleNamespace(platform="win32", stderr=sys.stderr, getwindowsversion=lambda: version))
     monkeypatch.setattr(snap, "_stamp", lambda: "2026-01-02T02:03:04Z")
     monkeypatch.setattr(snap.maintenance_check, "windows", lambda: {"build": "22631.1234"})
     monkeypatch.setattr(snap.platform, "machine", lambda: "AMD64")
@@ -91,7 +92,6 @@ def test_basic_skips_inventory(machine, monkeypatch):
 
 
 def test_app_views_bounds_and_minimization(monkeypatch):
-    import sys
     from contextlib import nullcontext
 
     w = snap.windows_components
@@ -119,7 +119,6 @@ def test_app_views_bounds_and_minimization(monkeypatch):
 
 
 def test_devices_minimized_and_closed(monkeypatch):
-    import sys
 
     w = snap.windows_components
     monkeypatch.setattr(w.execution_boundary, "require_effects_allowed", lambda: None)
@@ -147,7 +146,6 @@ def test_devices_minimized_and_closed(monkeypatch):
 
 
 def test_windows_empty_native_set(monkeypatch):
-    import sys
 
     if sys.platform != "win32":
         pytest.skip("Windows native ABI only")
@@ -158,3 +156,82 @@ def test_windows_empty_native_set(monkeypatch):
     monkeypatch.setattr(w, "_bindings", lambda: (lambda *args: empty(None, None), *bindings))
     assert w.devices() == [False, []]
     assert w.ct.sizeof(w._Info) == (32 if w.ct.sizeof(w._P) == 8 else 28)
+
+
+def test_guided_private_receipt(machine, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(snap.sys, "stderr", sys.stderr)
+    monkeypatch.chdir(tmp_path)
+    answers = iter(["PrivateAlias", "y", "y"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    monkeypatch.setattr(snap, "_sample", MagicMock(side_effect=[(10, 5, 100), (18, 7, 120)]))
+    monkeypatch.setattr(snap.windows_components, "firmware", lambda: ["UEFI"])
+    snap.windows_history._read.side_effect = [b"0\n", b"1|1\n17179869184|3200\n512000000000|17|4\n"]
+    assert snap.main(["--guided"]) == 0
+    path, = tmp_path.iterdir()
+    report = json.loads(path.read_bytes())
+    assert report["schema"] == "megalodon-maintenance-3"
+    assert report["checks"]["hardware"] == ["PASS", [False, [[17179869184, 3200]], [[512000000000, 17, 4]]]]
+    raw = capsys.readouterr().err
+    assert "PrivateAlias" not in raw and "Example" not in raw and "17179869184" not in raw
+    receipt = json.loads(raw)
+    assert receipt["python_read_bytes"] == 8 and receipt["python_write_bytes"] == 2
+    assert receipt["python_peak_rss_bytes"] == 120 and receipt["readers"]["hardware"] == "PASS"
+
+
+def test_guided_cancel(machine, monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    answers = iter(["Desk", "y", ""])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    assert snap.main(["--guided"]) == 0
+    snap.windows_history._read.assert_not_called()
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("raw", [b"0|0\nprivate", b"1|0\n", b"0|1\n1|17|4|serial", b"0|1\n1|-1|2",
+                                 b"34|0\n", b"1|0\n9007199254740992|1", b"1|0\n1|65536", b"x" * 4097])
+def test_hardware_rejects_invalid(raw):
+    with pytest.raises(ValueError):
+        snap.windows_components.hardware(raw)
+
+
+def test_hardware_truncation():
+    data = b"33|1\n" + 33 * b"1024|0\n" + b"2048|11|3\n"
+    truncated, modules, disks = snap.windows_components.hardware(data)
+    assert truncated and len(modules) == 32 and disks == [[2048, 11, 3]]
+
+
+def test_windows_projection_only(monkeypatch):
+    if sys.platform != "win32":
+        pytest.skip("Windows native projection only")
+    w = snap.windows_components
+    monkeypatch.setattr(w.execution_boundary, "require_effects_allowed", lambda: None)
+    program = w._HARDWARE
+    for name, fixture in (("ram", "Capacity=4096;ConfiguredClockSpeed=3200"), ("disks", "Size=8192;BusType=17;MediaType=4")):
+        start = program.index("$" + name + " = @(")
+        end = program.index(" |", start)
+        program = program[:start] + "$" + name + " = @([pscustomobject]@{" + fixture + "}" + program[end:]
+    assert "Get-CimInstance" not in program
+    monkeypatch.setattr(w, "_HARDWARE", program)
+    assert w.hardware(snap.windows_history._read("hardware")) == [False, [[4096, 3200]], [[8192, 17, 4]]]
+    assert w.process_sample()[2] > 0
+
+
+def test_windows_launcher_missing_runtime(tmp_path):
+    """Exercise the actual batch file with empty, isolated interpreter roots."""
+    if sys.platform != "win32":
+        pytest.skip("Windows command processor only")
+    import os
+    from pathlib import Path
+    import subprocess
+
+    launcher = Path(__file__).resolve().parents[1] / "tools" / "Start-Maintenance.cmd"
+    (tmp_path / "Start-Maintenance.cmd").write_bytes(launcher.read_bytes())
+    for name in ["MEGALODON-Check.pyz", "Review.html"]:
+        (tmp_path / name).touch()
+    env = dict(os.environ)
+    env.update(LOCALAPPDATA=str(tmp_path), PROGRAMFILES=str(tmp_path))
+    result = subprocess.run([str(snap.windows_history._system_directory() / "cmd.exe"),
+                             "/d", "/c", "Start-Maintenance.cmd"], cwd=tmp_path, env=env,
+                            input=b"\r\n", capture_output=True, timeout=10)
+    assert result.returncode == 1 and b"No supported Python" in result.stdout
+    assert not list(tmp_path.glob("*.json"))

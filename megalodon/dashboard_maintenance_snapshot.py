@@ -47,6 +47,8 @@ SNAPSHOT_JS = r'''
    store:['Store packages','Current user · Store-signed main packages','Compare publishers and versions in Microsoft Store. Missing apps may be outside this list.'],
    history:['Update history','Local Windows Update Agent','Review the operation and result together. A historical success does not prove current installation.'],
    memory:['Installed memory','Windows firmware memory total','Usable memory can differ. Check System → About.'],
+   firmware:['Boot mode','Windows firmware type','Boot mode alone cannot establish Secure Boot or firmware compatibility.'],
+   hardware:['Memory modules and storage','Local Windows memory and storage providers','Compare counts and sizes in Task Manager and Storage settings. Unknown values need manual review.'],
    apps:['Desktop software','Machine and current-user registrations','Search by title, publisher, version or registry view. Confirm in Installed apps.'],
    devices:['Present devices','Windows Plug and Play · selected classes','Check driver details in Device Manager. Virtual devices can appear.'],
    restart:['Restart marker','Windows Update registry','Check the current restart prompt before scheduling downtime.']
@@ -62,6 +64,11 @@ SNAPSHOT_JS = r'''
  function valid(k,v,stamp){
    if(!Array.isArray(v))return false;
    switch(k){
+     case 'firmware':return tuple(v,1)&&['BIOS','UEFI'].includes(v[0]);
+     case 'hardware':return tuple(v,3)&&typeof v[0]==='boolean'&&
+       v.slice(1).every((rows,i)=>Array.isArray(rows)&&rows.length<=32&&rows.every(r=>
+         tuple(r,2+i)&&r.every((n,j)=>Number.isSafeInteger(n)&&n>=0&&(!j||n<=65535))))&&
+       (!v[0]||v[1].length===32||v[2].length===32);
      case 'memory':return tuple(v,1)&&Number.isSafeInteger(v[0])&&v[0]>0;
      case 'devices':case 'apps':{
        const app=k==='apps',limits=app?[80,48,32]:[32,80,48,32,16];
@@ -89,11 +96,13 @@ SNAPSHOT_JS = r'''
    }
    return false;
  }
- const keysFor=d=>Object.keys(labels).filter(k=>d.schema==='megalodon-maintenance-2'||!['memory','devices','apps'].includes(k));
+ const formats=['megalodon-maintenance-1','megalodon-maintenance-2','megalodon-maintenance-3'];
+ const keysFor=d=>Object.keys(labels).filter(k=>formats.indexOf(d.schema)>=
+   (['hardware','firmware'].includes(k)?2:['memory','devices','apps'].includes(k)?1:0));
  function parse(raw,size){
    const s=raw.trim(),d=JSON.parse(s);
-   if(Math.max(size,raw.length)>(d.schema==='megalodon-maintenance-2'?262144:32768)||JSON.stringify(d)!==s||Object.keys(d).sort().join()!=='checks,device,observed,platform,schema'||
-      !['megalodon-maintenance-1','megalodon-maintenance-2'].includes(d.schema)||d.platform!=='windows'||!text(d.device,/^[A-Za-z][A-Za-z0-9_-]{0,31}$/)||
+   if(Math.max(size,raw.length)>(d.schema===formats[0]?32768:262144)||JSON.stringify(d)!==s||Object.keys(d).sort().join()!=='checks,device,observed,platform,schema'||
+      !formats.includes(d.schema)||d.platform!=='windows'||!text(d.device,/^[A-Za-z][A-Za-z0-9_-]{0,31}$/)||
       !date(d.observed)||Date.parse(d.observed)>Date.now()||Object.keys(d.checks).length!==keysFor(d).length)throw Error();
    for(const k of keysFor(d)){
      const row=d.checks[k];
@@ -104,6 +113,7 @@ SNAPSHOT_JS = r'''
  }
  function summary(k,v){
    if(!v)return 'No reliable reading';
+   if(k==='hardware')return v[1].length+' module records · '+v[2].length+' drive records'+(v[0]?' · partial':'');
    if(k==='memory')return (v[0]/1048576).toFixed(1)+' GiB';
    if(k==='devices'||k==='apps')return v[1].length+' records'+(v[0]?' · partial':'')+
      (k==='devices'?' · '+v[1].filter(r=>r[0]==='Display').length+' display':'');
@@ -137,12 +147,30 @@ SNAPSHOT_JS = r'''
      show();
    });
  }
+ function hardwareList(card,v,total){
+   const buses={3:'ATA',7:'USB',10:'SAS',11:'SATA',12:'SD',13:'MMC',17:'NVMe'};
+   const media={3:'HDD',4:'SSD',5:'Storage class memory'};
+   const size=n=>n?(n/1073741824).toFixed(1)+' GiB':'Unknown size';
+   const rows=make('ol','');rows.tabIndex=0;rows.setAttribute('aria-label','Module and drive records');
+   for(const [bytes,clock] of v[1])rows.append(make('li','RAM · '+size(bytes)+' · Configured clock '+(clock||'unknown')));
+   for(const [bytes,bus,type] of v[2])rows.append(make('li',(media[type]||'Unknown medium')+' · '+(buses[bus]||'Other or unknown bus')+' · '+size(bytes)));
+   const sum=v[1].reduce((n,r)=>n+r[0],0);
+   const compare=!total||v[0]||!v[1].length||v[1].some(r=>!r[0])||!Number.isSafeInteger(sum)?'Memory comparison unavailable':
+     sum/1024===total[0]?'Module total agrees with installed memory':'Memory totals differ. Check the module configuration.';
+   card.append(make('p',compare),rows);
+ }
+ function graphics(card,display,nodes){
+   const present=nodes[1].filter(r=>r[0]==='Display');
+   const count=display.filter(([name,version])=>present.some(r=>r[1]===name&&r[3]===version)).length;
+   card.append(make('p',count+' of '+display.length+' registrations match a present description and driver version.'+
+     (nodes[0]?' Device list is partial.':'')+' Text matches cannot establish device identity or active use.'));
+ }
  function render(){
    results.replaceChildren();
    const age=Date.now()-Date.parse(current.observed),stale=age>86400000||age<0;
    const data=current.checks,keys=keysFor(current);
    const missing=keys.filter(k=>data[k][0]!=='PASS');
-   const partial=k=>['devices','apps','store'].includes(k)&&data[k][1]?.[0]===true;
+   const partial=k=>['devices','apps','store','hardware'].includes(k)&&data[k][1]?.[0]===true;
    const restart=data.restart[1]?.[0]==='PRESENT';
    const failed=data.history[1]?.[1].some(r=>['FAILED','PARTIAL','ABORTED'].includes(r[3]));
    const priority=stale?'Check the clock and collect a fresh report. This reading is outside the last 24 hours.':
@@ -160,6 +188,8 @@ SNAPSHOT_JS = r'''
      const heading=make('summary',title+' · '+(state==='PASS'?'Observed':state)+' · '+summary(k,v));
      if(!v||partial(k)||(k==='board'&&v[3]==='AMBIGUOUS')||(k==='history'&&failed)||(k==='restart'&&restart))heading.className='snap-alert';
      card.append(heading,make('small',source+' · '+next));
+     if(k==='hardware'&&v)hardwareList(card,v,data.memory[1]);
+     if(k==='display'&&v&&data.devices?.[1])graphics(card,v,data.devices[1]);
      if(prior?.checks[k]){
        const before=prior.checks[k];
        card.append(make('p','Earlier · '+before[0]+' · '+summary(k,before[1])));

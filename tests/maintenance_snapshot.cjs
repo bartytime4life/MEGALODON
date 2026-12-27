@@ -43,6 +43,13 @@ function read(report,size=1000){
   await read(legacy,32769);assert.match(status.textContent,/rejected/);
   await read(data,262145);assert.match(status.textContent,/rejected/);
   await read(data);assert.match(contents(results),/16.0 GiB.*Desktop software.*Present devices.*partial/);
+  const full=structuredClone(data);full.schema='megalodon-maintenance-3';
+  full.checks.firmware=['PASS',['UEFI']];
+  full.checks.hardware=['PASS',[false,[[17179869184,3200]],[[512000000000,17,4]]]];
+  await read(full);assert.match(contents(results),/Module total agrees.*SSD.*NVMe/);
+  assert.match(contents(results),/0 of 1 registrations match/);
+  full.checks.hardware[1][1][0][0]=4096;await read(full);assert.match(contents(results),/Memory totals differ/);
+  full.checks.hardware[1][2][0].push('serial');await read(full);assert.match(status.textContent,/rejected/);
   const dup=structuredClone(data);dup.checks.apps[1][1].push(dup.checks.apps[1][1][0]);
   await read(dup);assert.match(status.textContent,/rejected/);
   data.checks.devices[1][1][0][5]="VERIFIED";await read(data);assert.match(status.textContent,/rejected/);

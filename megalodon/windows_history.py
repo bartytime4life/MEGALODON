@@ -62,7 +62,9 @@ def _read(channel="history"):
     if channel != "history":
         from .windows_inventory import _DEFENDER, _STORE
 
-        script = {"defender": _DEFENDER, "store": _STORE}[channel]
+        from .windows_components import _HARDWARE
+
+        script = {"defender": _DEFENDER, "store": _STORE, "hardware": _HARDWARE}[channel]
     system = _system_directory()
     program = system / "WindowsPowerShell" / "v1.0" / "powershell.exe"
     result = subprocess.run(

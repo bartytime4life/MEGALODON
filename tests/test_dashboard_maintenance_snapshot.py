@@ -43,5 +43,6 @@ def test_snapshot_picker_and_portable_viewer():
         page = files.read("Review.html").decode()
         assert usable(page) and SNAPSHOT_JS in page and "default-src 'none'" in page
         with ZipFile(BytesIO(files.read("MEGALODON-Check.pyz"))) as app:
+            assert b"--guided" in files.read("Start-Maintenance.cmd")
             assert "megalodon/maintenance_snapshot.py" in app.namelist()
             assert "__main__.py" in app.namelist()

@@ -2,7 +2,9 @@
 
 ## Collect once
 
-Extract the entire ZIP to a private, local, non-synced folder on the computer you own or administer. Review the source before running. The PYZ is a standard Python zip application. It requires an existing CPython 3.11–3.14 installation and Windows PowerShell for the optional local readers. It installs nothing. Use a regular PowerShell window in the extracted folder.
+Extract the entire ZIP to a private, local, non-synced folder on the computer you own or administer. Review the source before running. The PYZ is a standard Python zip application. It requires an existing CPython 3.11–3.14 installation and Windows PowerShell for the optional local readers. It installs nothing. Double-click **Start-Maintenance.cmd** in the extracted folder. The launcher looks for existing Python 3.11–3.14 installations in common local folders. Enter a private alias, choose whether to include the additional hardware reader, then confirm the collection and new file. Leave the alias blank or decline the last question to cancel. Open Review.html yourself to view the result. If your policy blocks the launcher, leave that policy in place.
+
+For a trusted Python installation elsewhere, use a regular PowerShell window in the extracted folder.
 
 ```powershell
 python -I -B -S .\MEGALODON-Check.pyz --device Desk01 --save
@@ -31,8 +33,22 @@ The default v2 report adds installed memory, desktop registrations and present d
 - Present devices covers up to 256 rows from the first 1,024 local Plug and Play nodes. Classes include graphics, networking, storage, system, sound, USB and input devices. Multiple identical devices can appear. A system entry does not identify a chipset package. Confirm ambiguous descriptions and dates in Device Manager.
 - Both loops check a two-second budget between entries. Individual Windows calls can take longer. The kit adds no new worker or polling. Names outside the supported character and length limits may be omitted. Names and versions remain private even after filtering.
 
+## Optional hardware and diagnostics
+
+For a command-line v3 report with additional read-only checks, run
+
+```powershell
+python -I -B -S .\MEGALODON-Check.pyz --device Desk01 --hardware --diagnostics --save
+```
+
+The extra checks read boot mode and use a single Windows PowerShell process for local module capacity, configured clock, drive size, bus and medium. Each list stops at 32 reported entries with a partial flag if a 33rd is seen. Missing provider access can leave the combined reading unavailable. No module or drive serial, volume label or drive path is requested. Bus and medium are separate observations. Unknown types stay unknown. Compare with Task Manager and Storage settings. Boot mode cannot determine whether Secure Boot is enabled.
+
+The graphics card section compares registered driver names and versions with present display records. A missing match can mean different labels, stale registrations or incomplete records. Check Device Manager before acting. Compare RAM totals with the installed memory reading. Never use a match to approve firmware.
+
+Guided mode and --diagnostics print one compact JSON receipt on the error stream. It includes UTC, reader outcomes, wall time, Python CPU time, lifetime peak working set and process I/O byte deltas. Unavailable counters are null. I/O can include pipes and cached operations. Counters exclude child process costs and report saving. The receipt omits the alias and inventory values. Keep it private. It cannot certify successful maintenance.
+
 ## Limits and troubleshooting
 
-Missing PowerShell, restricted policy and absent providers can leave individual readings unavailable. Do not disable security controls or elevate to force a result. Use a new report if the file is rejected. Check the clock and use the original single-line JSON without editing or reformatting. The program starts no service and performs no update search, installation, reboot or firewall action. It runs three sequential fixed PowerShell readers with separate 12-second timeouts. Files are not collected or transmitted by the viewer. No live model is used.
+Missing PowerShell, restricted policy and absent providers can leave individual readings unavailable. Do not disable security controls or elevate to force a result. Use a new report if the file is rejected. Check the clock and use the original single-line JSON without editing or reformatting. The program starts no service and performs no update search, installation, reboot or firewall action. It runs three sequential fixed PowerShell readers by default, four with --hardware, with separate 12-second timeouts. Files are not collected or transmitted by the viewer. No live model is used.
 
 This kit is an evaluation build. Hosted Windows fixture results cannot certify your computer. To stop using it, close the viewer. No service or database needs rollback.

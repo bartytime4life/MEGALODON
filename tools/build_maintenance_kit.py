@@ -41,7 +41,8 @@ def build():
     for name in MODULES:
         path = f"megalodon/{name}.py"
         files[path] = (ROOT / path).read_bytes()
-    return archive({"MEGALODON-Check.pyz": archive(files), "Review.html": viewer(),
+    launcher = (ROOT / "tools/Start-Maintenance.cmd").read_text(encoding="ascii").replace("\n", "\r\n")
+    return archive({"Start-Maintenance.cmd": launcher, "MEGALODON-Check.pyz": archive(files), "Review.html": viewer(),
                     "README.txt": (ROOT / "docs/windows-maintenance-kit.md").read_bytes(),
                     "LICENSE": (ROOT / "LICENSE").read_bytes(), "NOTICE": (ROOT / "NOTICE").read_bytes()})
 

@@ -7,6 +7,7 @@ import platform
 import re
 import subprocess
 import sys
+import time
 
 from . import execution_boundary, maintenance_check, windows_components, windows_history, windows_inventory
 
@@ -106,7 +107,9 @@ def _observe(read, extended=False):
         return ["FAIL", None]
 
 
-def snapshot(device, *, basic=False):
+def snapshot(device, *, basic=False, hardware=False):
+    if basic and hardware:
+        raise ValueError("Conflicting formats")
     if not re.fullmatch("[A-Za-z][A-Za-z0-9_-]{0,31}", device):
         raise ValueError("Use a short device alias")
     execution_boundary.require_effects_allowed()
@@ -126,21 +129,75 @@ def snapshot(device, *, basic=False):
     if not basic:
         checks.update(memory=windows_components.memory, apps=windows_components.applications,
                       devices=windows_components.devices)
+    if hardware:
+        checks.update(firmware=windows_components.firmware,
+                      hardware=lambda: windows_components.hardware(windows_history._read("hardware")))
     observed = {name: _observe(read, name in ("apps", "devices")) for name, read in checks.items()}
-    return dict(schema="megalodon-maintenance-1" if basic else "megalodon-maintenance-2", platform="windows", device=device, observed=_stamp(), checks=observed)
+    version = 3 if hardware else 1 if basic else 2
+    return dict(schema=f"megalodon-maintenance-{version}", platform="windows", device=device,
+                observed=_stamp(), checks=observed)
+
+
+def _sample():
+    execution_boundary.require_effects_allowed()
+    if sys.platform == "win32":
+        try:
+            return windows_components.process_sample()
+        except (OSError, AttributeError):
+            pass
+    return None
+
+
+def _receipt(result, start, cpu, before):
+    after = _sample()
+    receipt = dict(schema="maintenance-diagnostics-1", observed=result["observed"],
+                   readers={key: row[0] for key, row in result["checks"].items()},
+                   elapsed_ms=round((time.perf_counter() - start) * 1000),
+                   python_cpu_ms=round((time.process_time() - cpu) * 1000),
+                   python_peak_rss_bytes=None, python_read_bytes=None, python_write_bytes=None)
+    if before and after and after[0] >= before[0] and after[1] >= before[1]:
+        receipt.update(python_peak_rss_bytes=after[2], python_read_bytes=after[0] - before[0],
+                       python_write_bytes=after[1] - before[1])
+    return receipt
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--device", required=True, help="Short alias, never a hostname or serial")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--device", help="Short alias, never a hostname or serial")
+    mode.add_argument("--guided", action="store_true", help="Ask before collecting or saving a local report")
     parser.add_argument("--save", action="store_true", help="Create one new timestamped report in the current folder")
-    parser.add_argument("--basic", action="store_true", help="Skip extended inventory and emit a legacy v1 report")
+    parser.add_argument("--diagnostics", action="store_true", help="Write a minimal collection receipt to stderr")
+    depth = parser.add_mutually_exclusive_group()
+    depth.add_argument("--basic", action="store_true", help="Skip extended inventory and emit a legacy v1 report")
+    depth.add_argument("--hardware", action="store_true", help="Also read boot mode, RAM modules and storage (v3)")
     args = parser.parse_args(argv)
     try:
-        result = snapshot(args.device, basic=args.basic)
+        execution_boundary.require_effects_allowed()
+        if args.guided:
+            if args.save or args.basic or args.hardware:
+                parser.error("Guided mode selects its own report options.")
+            if sys.platform != "win32" or sys.getwindowsversion().product_type != 1 or sys.getwindowsversion().build < 22000:
+                parser.exit(1, "Use Windows 11 on a workstation. No report created.\n")
+            print("Local Windows 11 inventory. No updates or uploads. Keep the report private.")
+            print("Use a short alias such as Desk01. Leave blank to cancel.")
+            args.device = input("Device alias > ").strip()
+            if not args.device:
+                return 0
+            args.hardware = input("Include RAM modules and storage using one extra local reader? [y/N] ").lower() == "y"
+            if input("Read inventory and save one NEW private JSON in this folder? [y/N] ").lower() != "y":
+                return 0
+            args.save = args.diagnostics = True
+        if not re.fullmatch("[A-Za-z][A-Za-z0-9_-]{0,31}", args.device):
+            parser.exit(1, "Use a short alias starting with a letter. Only letters, digits, _ and - are allowed.\n")
+        before = _sample() if args.diagnostics else None
+        start, cpu = time.perf_counter(), time.process_time()
+        result = snapshot(args.device, basic=args.basic, hardware=args.hardware)
         data = json.dumps(result, separators=(",", ":"), allow_nan=False).encode("ascii")
         if len(data) > (32768 if args.basic else 262144):
             raise ValueError
+        if args.diagnostics:
+            print(json.dumps(_receipt(result, start, cpu, before), separators=(",", ":")), file=sys.stderr)
         if args.save:
             name = "Maintenance-" + result["observed"].replace(":", "") + ".json"
             with open(name, "xb") as stream:
@@ -148,11 +205,18 @@ def main(argv=None):
             print("Saved", name)
             for key, (status, _) in result["checks"].items():
                 print(key.ljust(12), status)
-            print("PASS means data was read. Review the report locally. Patch status remains unknown.")
+            print("PASS means data was read. Open Review.html and select this file. Patch status remains unknown.")
+            if any(result["checks"][k][0] != "PASS" for k in ("defender", "store", "history", "hardware")
+                   if k in result["checks"]):
+                print("Check Windows PowerShell and local provider availability. Do not elevate or relax policy.")
         else:
             print(data.decode("ascii"))
     except execution_boundary.Stage0Denied:
         parser.exit(1, "DENY: Stage 0 blocks collection.\n")
+    except FileExistsError:
+        parser.exit(1, "Report already exists. Wait a second and try again. Existing files are preserved.\n")
+    except (EOFError, KeyboardInterrupt):
+        parser.exit(1, "Cancelled. Discard any incomplete output.\n")
     except (OSError, ValueError):
         parser.exit(1, "No usable report. Check Windows 11, device alias and output folder. Existing files are preserved.\n")
     return 0
