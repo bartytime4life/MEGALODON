@@ -177,6 +177,69 @@ def test_a_malformed_header_becomes_a_gap_not_a_crash(tmp_path):
     assert report["schema"] == "megalodon-mail-review-v1"
 
 
+def test_a_lookalike_link_target_is_checked_even_with_an_ordinary_label(tmp_path):
+    # The link text names no domain, so there is no text/target mismatch, but the target itself is a look-alike.
+    m = email.message.EmailMessage()
+    m["From"] = "a@sender.example"
+    m.set_content("x")
+    m.add_alternative('<a href="http://examp1e.com/go">Click here</a>', subtype="html")
+    report = mail_review.check(_eml(tmp_path, m), protected=("example.com",))
+    assert "MAIL_LOOKALIKE_DOMAIN" in _rules(report)
+    assert "MAIL_LINK_MISMATCH" not in _rules(report)
+
+
+def test_return_path_is_not_treated_as_a_reply_destination(tmp_path):
+    # A mailing service commonly bounces from another domain; that is not a reply leaving elsewhere.
+    m = email.message.EmailMessage()
+    m["From"] = "news@shop.example"
+    m["Return-Path"] = "<bounce@mailer.test>"
+    m.set_content("x")
+    report = mail_review.check(_eml(tmp_path, m))
+    assert "MAIL_REPLY_ELSEWHERE" not in _rules(report)
+
+
+def test_a_dotted_local_part_is_not_reported_as_a_display_name_domain(tmp_path):
+    m = email.message.EmailMessage()
+    m["From"] = "first.last@example.com"
+    m.set_content("x")
+    report = mail_review.check(_eml(tmp_path, m), protected=("example.com",))
+    assert "MAIL_FROM_NAME_MISMATCH" not in _rules(report)
+    assert "first.last" not in json.dumps(report)
+
+
+def test_a_corrupt_nested_archive_gap_names_no_file(tmp_path):
+    m = email.message.EmailMessage()
+    m["From"] = "a@sender.example"
+    m.set_content("x")
+    inner = _zip({"SECRETNAME.zip": b"not a real zip at all"})
+    m.add_attachment(inner, maintype="application", subtype="zip", filename="outer.zip")
+    report = mail_review.check(_eml(tmp_path, m))
+    assert "SECRETNAME" not in json.dumps(report)
+    assert any("could not be read" in g for g in report["gaps"])
+
+
+def test_a_blank_authentication_service_id_does_not_crash(tmp_path):
+    m = email.message.EmailMessage()
+    m["From"] = "a@sender.example"
+    m["Authentication-Results"] = "; dkim=pass; spf=pass"
+    m.set_content("x")
+    # No crash whether or not a provider is named; the header is believed from neither.
+    assert mail_review.check(_eml(tmp_path, m))["schema"] == "megalodon-mail-review-v1"
+    report = mail_review.check(_eml(tmp_path, m, "t.eml"), trusted_authserv=("mx.google.com",))
+    assert "MAIL_SENDER_CHECK_UNVERIFIED" in _rules(report)
+
+
+def test_an_archive_beyond_the_depth_limit_is_recorded_as_a_gap(tmp_path):
+    # Four zip layers: the attachment, one opened at depth 0, one at depth 1, and a fourth seen at the depth limit.
+    nest = _zip({"a.zip": _zip({"b.zip": _zip({"c.zip": _zip({"anything.txt": b"x"})})})})
+    m = email.message.EmailMessage()
+    m["From"] = "a@sender.example"
+    m.set_content("x")
+    m.add_attachment(nest, maintype="application", subtype="zip", filename="deep.zip")
+    report = mail_review.check(_eml(tmp_path, m))
+    assert any("depth limit" in g for g in report["gaps"])
+
+
 def test_the_cli_reports_and_exits_one_on_findings(tmp_path):
     m = email.message.EmailMessage()
     m["From"] = "a@sender.example"
