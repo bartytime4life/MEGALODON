@@ -5,8 +5,8 @@
 MEGALODON has **83 commands** with 177 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/ce24df0c1cf34d2f32bbb135dc692bbbafc73752/assets/docs/client/commands-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/ce24df0c1cf34d2f32bbb135dc692bbbafc73752/assets/docs/client/commands.svg" alt="All commands, grouped into ten families by purpose." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/commands-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/commands.svg" alt="All commands, grouped into ten families by purpose." width="1200">
 </picture>
 
 ## Before you type one
