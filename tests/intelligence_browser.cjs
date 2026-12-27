@@ -83,6 +83,23 @@ process.stdin.on('end', async () => {
     m('after').value='12345.678';m('report').value='USER_REPORTED_INSTALLED';add();
     assert.match(m('history').textContent,/Windows Update.*KB1234567.*USER REPORTED INSTALLED.*12345.678.*Supersedence/);
     assert.doesNotMatch(m('history').textContent,/Ubuntu|VERIFIED|Published/);
+    for(const [kind,title] of [['defender','Microsoft Defender'],['store','Microsoft Store'],
+                               ['driver','Manufacturer driver'],['firmware','BIOS and firmware']]){
+      m('channel').value=kind;m('channel').events.change();
+      assert.ok(m('os').hidden&&!m(kind).hidden);
+      assert.equal(m('kb').value+m('after').value+m('component').value,'');
+      m('device').value='Lab';m('after').value='2.0.1';
+      if(kind!=='defender'){
+        const count=m('history').children.length;
+        m('component').value='private/path';add();
+        assert.equal(m('history').children.length,count);
+        m('component').value='Example';
+      }
+      add();
+      assert.ok(m('history').children[0].textContent.includes(title));
+      assert.doesNotMatch(m('history').children[0].textContent,/KB1234567|Supersedence|VERIFIED/);
+    }
+    assert.match(m('count').textContent,/5 current reviews/);
     m('clear').events.click();
     m('platform').value='ubuntu';m('platform').events.change();
     assert.ok(m('windows').hidden&&m('entry').hidden);

@@ -104,6 +104,18 @@ In **INTEL → Defensive readiness → Patch readiness · Ubuntu**, use **Choose
 
 Open **Patch & Remediation Center → Maintenance platform → Windows**. No Ubuntu file is needed. Compare the matching KB in Windows Update history with the edition and OS build in System → About. Record the KB, optional before and after builds, restart prompt and outcome. Switching platforms keeps recorded entries and resets unfinished inputs. **Clear session notes** and replacing the Ubuntu file clear both platforms. Microsoft timeline entries are release metadata only. A missing KB can reflect supersedence. The [Microsoft Update Guide](https://msrc.microsoft.com/update-guide/) is an optional external reference.
 
+Choose **Update channel** before recording a Windows observation. Each channel keeps separate records within the same 32-entry limit. Changing channels clears unfinished fields. Review the provider locally and use a short alias for each app or component. Never enter credentials, recovery keys, serial numbers or paths.
+
+| Channel | What to check before and after maintenance |
+| --- | --- |
+| Windows Update | Compare the KB number, OS build and restart status. Only this channel uses the optional KB history check below. |
+| Microsoft Defender | Compare the security intelligence version and time in [Windows Security](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/virus-and-threat-protection-in-the-windows-security-app.). Keep engine and platform versions separate. A failed refresh warrants review with the administrator or supplier. |
+| Microsoft Store | Match the publisher and app in the [Store](https://support.microsoft.com/en-us/accounts-billing/get-updates-for-apps-and-games-in-microsoft-store). Back up local data, then check the app version and reopen it after maintenance. |
+| Manufacturer driver | Compare the provider, date and version in [Device Manager](https://support.microsoft.com/en-us/windows/hardware/drivers/update-drivers-through-device-manager-in-windows) with the official hardware maker’s guidance for the exact Windows release and architecture. |
+| BIOS and firmware | Stop on any model or revision uncertainty. Review reliable power, backup, recovery access and vendor instructions. Only generic preparation guidance is available. |
+
+These are manual observations. Nothing queries Defender, the Store or a manufacturer, checks for downloads or infers applicability. Documentation links are optional external references.
+
 The optional terminal checks run separately, once, from the root of a reviewed checkout on an authorized computer. They need no elevation. The browser never invokes them, accepts their output as proof or sends inventory anywhere. Do not run a command copied from an untrusted advisory.
 
 **Ubuntu** — use the following argument order, replacing each uppercase label. Use the reviewed codename, source and published source version from the notice. Identify the corresponding binary package and architecture separately in local package inventory. Stop if the mapping is uncertain.
