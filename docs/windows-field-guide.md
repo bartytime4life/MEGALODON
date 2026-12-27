@@ -109,12 +109,14 @@ If the folder is elsewhere, use `cd /d "D:\Reviewed source\MEGALODON"` with your
 
 ## Desktop-only setup
 
-The simplest route is to double-click **Start-MEGALODON-Windows.cmd** in the source folder, type **2** and press Enter. Answer **N** to install this folder, or **Y** to install current `main` from GitHub. Later, the same file or the [desktop icon](../windows/WINDOWS-MONITOR.md#starting-megalodon-and-its-support-apps) opens the app.
+From a reviewed source folder, double-click **Setup-MEGALODON-Windows.cmd**, type **2** and press Enter. A ZIP installation asks whether to fetch current `main` from GitHub. Answer **N** to use the reviewed folder. A Git checkout uses the local copy directly. Later, **Start-MEGALODON-Windows.cmd** or the [desktop icon](../windows/WINDOWS-MONITOR.md#starting-megalodon-and-its-support-apps) opens the app.
+
+If Windows refuses a script, stop. Leave download protections and script policy intact. Ask the workstation owner for an approved copy. The command below is an alternative entry point for an approved installation, subject to the same signing requirements.
 
 For a first desktop evaluation, review the installer and open ordinary Windows PowerShell in the same source folder. The command downloads dependencies and creates a per-user installation.
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\Install-MEGALODON.ps1
+powershell.exe -NoProfile -File .\windows\Install-MEGALODON.ps1
 ```
 
 Start **MEGALODON** from Start. Confirm Demo opens, close it and reopen it. Record any differing behavior before adding optional components. On an existing protected machine, desktop-only setup keeps Live and moves both shortcuts to the new copy. Setup files from before this change could switch the main shortcut to Demo. Record both targets before changing anything.

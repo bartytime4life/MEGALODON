@@ -1,9 +1,11 @@
 # Red, blue, and purple security practice
 
-> **Status:** Defensive process guide. MEGALODON currently has no AI model,
-> model API, training or fine-tuning pipeline, retrieval/embedding store, or
-> autonomous agent. The AI risks below are gates for a future proposal, not
-> implemented capabilities or permission to deploy them.
+> **Status.** MEGALODON currently has no AI model authorized for general
+> operational generation. [General AI remains UNBOUND](current-state.md).
+> [Guardian advice](guardian-advice.md) can use an operator-selected local
+> model for bounded suggestions. Advice grants no action authority.
+> The controls below describe review requirements for additional capabilities.
+> They grant no permission to deploy them.
 
 ## Purpose and authority boundary
 

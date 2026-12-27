@@ -2,6 +2,95 @@
 
 [Page review ledger](review-coverage.tsv) · [Structural checks](fieldbook-pages.tsv) · [Embedded material](embedded-inventory.tsv) · [Feature register](feature-evidence.tsv) · [Catalog](documentation-map.md)
 
+## Phase VIII · What changed in the last 16 reviews
+
+At the [Phase VII head](https://github.com/bartytime4life/MEGALODON/tree/8b1d78a9a4a4cc1903687d327ea10c0a1fe2c5fa), 16 pages still lacked a scoped check. Seven now have historical source evidence and six have an offline example. **Three remain pending.** Neither category approves a whole page. The editorial columns still describe the earlier atlas pass.
+
+### When the historical record disagrees
+
+The [review canary](review-gate-canary.md) called for its PR to remain unmerged. Yet the [canary change](https://github.com/bartytime4life/MEGALODON/commit/ef11f5a4f5997f8f9d146d8d629b71e256ad8b2b) is an ancestor of [the reviewed main](https://github.com/bartytime4life/MEGALODON/commit/f7b85ae889d6c0725bc27a8a610f01c4a62eb778). Its only change added the canary and the file bytes still match. Preserve this discrepancy. Git history alone cannot establish who approved the change, what the rules required or why it landed.
+
+### Recheck the seven historical comparisons
+
+Each `HISTORICAL_SOURCE` row gives a full commit in the receipt column. From a complete checkout inspect the changed paths, then read the stated source at that revision. For the retired gate inspect its parent for the removed files. Missing objects in shallow clones mean the comparison is unavailable.
+
+| Record | Check in the pinned history |
+| --- | --- |
+| [September 20 alignment](document-alignment-2026-09-20.md) | #307 added the launcher and changed the Wiki sources. Hosted publication needs separate evidence. |
+| [Local readiness](local-pc-readiness-review.md) | The same launcher changes directory to the checkout and checks Python compatibility. |
+| [September 21 alignment](document-alignment-2026-09-21.md) | #323 added the Linux installer before the cited September 21 revision. |
+| [Retired gate](exact-head-owner-lifecycle.md) | The #1392 diff removed the owner workflow and both tests. Live rules require fresh GitHub readback. |
+| [November review](repo-app-review-2026-11-17.md) | The #779 tree matches the stated tree ID and pins Playwright 1.65.2 in the Linux constraint. |
+| [Canary](review-gate-canary.md) | Check ancestry and the single added file as described above. |
+| [Site receipt](site-source-alignment.md) | #589 changed two guides. This gives no evidence for the deployed artifact or its audience. |
+
+```sh
+git diff-tree --no-commit-id --name-status -r f3bf5d6a
+git show f3bf5d6a:scripts/start-local.sh
+git merge-base --is-ancestor 16742fed bdddd427
+git show bdddd427:scripts/install-local.sh
+git diff-tree --no-commit-id --name-status -r a8f8614d
+git rev-parse 'dee4027a^{tree}'
+git show dee4027a:constraints/browser-linux-cp311.txt
+git merge-base --is-ancestor ef11f5a4 f7b85ae8
+git diff-tree --no-commit-id --name-status -r ef11f5a4
+git diff --exit-code ef11f5a4 f7b85ae8 -- docs/review-gate-canary.md
+git diff-tree --no-commit-id --name-status -r e48e857a
+```
+
+### Replay the six offline examples
+
+Run from a reviewed checkout on Linux with the test dependencies, Node.js and a private temporary directory. Six examples passed. The provider and connection checks use synthetic data. The export examples use temporary local files. The other two compare a schema fixture and a proposal label. No host, service or publication was accepted.
+
+```sh
+TMPDIR=/dev/shm PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -B -m pytest -ra -p no:cacheprovider \
+  tests/test_operations.py::test_only_observed_local_counterparts_establish_device_relationships \
+  tests/test_provider_containment.py::test_wildcard_listener_breaks_loopback_only \
+  tests/test_historical_guide_alignment.py::test_expansion_prompt_preserves_proposal_status \
+  tests/test_suricata_contract.py::test_no_action_upgrade_or_label_retention \
+  tests/test_misp_export.py::test_the_file_is_new_private_json_and_an_existing_file_is_never_replaced \
+  tests/test_hud_snapshot.py::test_export_projection_roundtrip_and_privacy
+```
+
+### Remaining evidence
+
+- `docs/misp-security-fixes-review.md` needs independent evidence for the upstream history and scope of the original review.
+- `docs/parser-fuzzing.md` and `docs/redteam.md` need separate specialist review. This pass records no assurance about their methods, results or operating boundaries.
+
+## Phase VII · What the offline review established
+
+Starting with [the Phase VI tree](https://github.com/bartytime4life/MEGALODON/tree/bee813811bc7368611798e422810a3fcc7cb56cc), 63 of the 79 pending pages gained a limited check. The ledger separates **52 focused replays** from **11 static contract comparisons**. Each scope note identifies the single claim checked. For dated reviews a replay checks today's corresponding behavior only. It does not reproduce the earlier build, the original environment or a hosted publication.
+
+- **Windows.** The [monitor fixture](../windows/tests/test_monitor.py) distinguishes a current listener from a retained alert. The [desktop check](../windows/InstalledDesktopCheck.md) agrees with the PowerShell source about its 12-second wait and no-overwrite safeguard. Only the Python fixture ran. Both desktop checks still require an authorized Windows installation.
+- **Everyday decisions.** Examples include separating retained alerts from outcomes, reviewing follow-ups, interpreting a failed audit write and identifying incomplete evidence. A passing example does not establish sensor health.
+- **Governance.** [Static comparisons](../tests/test_guide_alignment.py) cover issue intake, the proposed badge vocabulary, ADR state, reviewer instructions and interim reporting routes. The maintainers still need to choose contacts. No report was sent.
+- **Queue at Phase VII.** Sixteen records still needed original receipts, owner decisions, upstream evidence or a separate review at that point. Keep hosted parity, release acceptance and native behavior open.
+
+### Replay Phase VII
+
+From the updated checkout root on Linux with Python, pytest and Node.js installed, inspect the selected test identifiers before running them. The 48 distinct selections produced **147 passing cases** including parameter variants. Reused tests count once. Use a writable temporary directory with enough free space.
+
+```sh
+TMPDIR=/dev/shm PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -B - <<'PYTEST'
+import csv
+import subprocess
+import sys
+
+with open("docs/review-coverage.tsv", encoding="utf-8") as stream:
+    rows = csv.DictReader(stream, delimiter="\t")
+    tests = sorted({row["test_or_receipt"] for row in rows
+                    if row["technical_check"] in {"FOCUSED_REPLAY", "CONTRACT_ALIGNMENT"}})
+allowed = ("tests/test_", "windows/tests/test_monitor.py::",
+           "examples/suricata-netmask/test_fixture.py::")
+if len(tests) != 48 or not all(t.startswith(allowed) and "::" in t for t in tests):
+    raise SystemExit("Check the reviewed fixture list before replay.")
+raise SystemExit(subprocess.call([sys.executable, "-B", "-m", "pytest", "-ra",
+                                  "-p", "no:cacheprovider", *tests]))
+PYTEST
+```
+
+## Earlier review checkpoints
+
 **Phase VI follow-up.** The [tested checkout](https://github.com/bartytime4life/MEGALODON/tree/cd024cb22001fb7e49840e935a95789f470d86c5) contains the same 358 Markdown paths. This pass matched 57 of the 136 pending guides to specific source or contract paths and individual pytest cases. The cases cover such questions as whether an invalid revision can start an upgrade, whether a preview can write files and whether the HUD distinguishes retained alerts from outcomes. A shared example can support more than one guide. Each scope note limits the finding to one claim. Native installations, live service behavior and unrelated claims remain outside those checks.
 
 On Linux with a private temporary directory, the 55 distinct test selections yielded 158 passing cases including parameter variants. To replay from the root of a checkout containing this updated ledger and the Phase V tools, use the following command. It selects only the Phase VI fixture rows and passes each test identifier as a separate argument.
@@ -24,7 +113,7 @@ raise SystemExit(subprocess.call([sys.executable, "-B", "-m", "pytest", "-ra",
 PYTEST
 ```
 
-Use a writable temporary filesystem with more than 2 GiB free. The remaining queue consists of the 79 rows marked `TECHNICAL_REVIEW_PENDING`. Prioritize the Windows monitor and installed desktop checks with a reviewed Windows build.
+Use a writable temporary filesystem with more than 2 GiB free. At the end of Phase VI, 79 rows were marked `TECHNICAL_REVIEW_PENDING`. Prioritize the Windows monitor and installed desktop checks with a reviewed Windows build.
 
 **Phase V follow-up.** The [base tree](https://github.com/bartytime4life/MEGALODON/tree/f7b85ae889d6c0725bc27a8a610f01c4a62eb778) still contains exactly the 358 Markdown paths in the ledger. Of the 152 previously pending pages, 16 now have a specific fixture check. Read the last scope note for each `LIMITED_FIXTURE` entry. It identifies the tested claim and remaining work. The earlier editorial and revision fields retain their original time basis. No whole-page approval is implied.
 
@@ -36,7 +125,11 @@ Every Markdown path has one row. Start with the technical check column. A row re
 
 | Primary check | Pages | What remains |
 | --- | ---: | --- |
-| Technical review pending | 79 | Identify the primary claim, implementation and independent test. Start with installation, recovery and operator decisions. |
+| Historical source | 7 | Compare dated claims against the pinned Git objects. |
+| Offline example | 6 | Review operating conditions and other claims separately. |
+| Technical review pending | 3 | Identify the original evidence or arrange a scoped review. |
+| Focused replay | 52 | Verify untested branches and native behavior separately. |
+| Contract alignment | 11 | Confirm owner decisions and runtime enforcement independently. |
 | Limited fixture | 73 | Compare the untested branches on an installed build. |
 | Example tested | 67 | The [87 registered examples](feature-evidence.tsv) include multiple examples per guide. Review the untested branches and platform assumptions. |
 | Revision located | 54 | Read the cited change and compare its scope with the prose. An object can exist without supporting the claim. |

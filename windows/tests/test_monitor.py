@@ -44,6 +44,30 @@ class Simulated:
         return snap
 
 
+class SetupPolicyTests(unittest.TestCase):
+    """Check the checkout without launching PowerShell or changing a workstation."""
+
+    def test_setup_uses_existing_policy(self):
+        root = Path(__file__).resolve().parents[2]
+        for name, suffix in (("Start", ""), ("Setup", " -Setup")):
+            with self.subTest(name=name):
+                cmd = (root / f"{name}-MEGALODON-Windows.cmd").read_text(encoding="ascii")
+                calls = [line for line in cmd.splitlines() if "powershell.exe" in line.lower()]
+                self.assertEqual(calls, [
+                    r'"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile '
+                    r'-File "windows\Start-MEGALODON.ps1"' + suffix])
+                self.assertNotRegex(cmd.lower(), r"unblock|executionpolicy")
+                self.assertIn("leave download protections and execution policy intact", cmd.lower())
+                self.assertIn('if "%RESULT%"=="0" exit /b 0', cmd)
+                self.assertTrue(cmd.rstrip().endswith("exit /b %RESULT%"))
+        for relative in ("windows/Start-MEGALODON.ps1", "windows/Install-MEGALODON.ps1",
+                         "windows/WINDOWS-MONITOR.md", "docs/windows-field-guide.md"):
+            with self.subTest(path=relative):
+                text = (root / relative).read_text(encoding="utf-8").lower()
+                self.assertIn("-noprofile -file", text)
+                self.assertNotRegex(text.replace("get-executionpolicy", ""), r"executionpolicy|unblock-file\b|\s-ep\b")
+
+
 class UpdateTests(unittest.TestCase):
     def setUp(self):
         from megalodon_windows import updates

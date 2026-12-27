@@ -6,6 +6,7 @@ dependencies plus Playwright Chromium. Results describe this panel only.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -43,13 +44,24 @@ x => {
 """
 
 REPLAY = """
-async change => {
+async ({change, advance}) => {
   const durations = [];
+  let mutations = 0;
+  const observer = new MutationObserver(batch => mutations += batch.length);
+  observer.observe(document.body, {subtree:true, childList:true, attributes:true, characterData:true});
   requests = 0;
   draws = 0;
   rows = 0;
   for (let i = 0; i < 81; i++) {
     if (change) fixture.apps[0].read_bps = 1024 * (1 + i % 2);
+    if (advance) {
+      fixture.observed_at = new Date(Date.parse(fixture.observed_at)+2000).toISOString();
+      fixture.history.shift();
+      fixture.history.push({...fixture.history.at(-1), observed_at:fixture.observed_at, system_cpu_percent:18+i%3});
+      fixture.sockets.tcp = i%4;
+      fixture.sockets.remote_peers[0].connections = 2+i%3;
+      fixture.notes = i%7===0 ? ['Sample note'] : [];
+    }
     const callback = poll;
     poll = null;
     const start = performance.now();
@@ -61,7 +73,9 @@ async change => {
     if (i >= 6) durations.push(elapsed);
   }
   if (requests !== 81) throw Error('Unexpected poll count');
-  return {durations, requests, rows, draws, table:document.querySelector('#pc-apps-body').innerText};
+  observer.disconnect();
+  return {durations, requests, rows, draws, mutations, markup:document.body.innerHTML,
+          table:document.querySelector('#pc-apps-body').innerText};
 }
 """
 
@@ -84,7 +98,7 @@ def reading():
     return data
 
 
-def replay(browser):
+def replay(browser, *, advance=False):
     page = browser.new_page(viewport={'width': 1160, 'height': 1100})
     page.route('**/*', lambda route: route.abort())
     try:
@@ -100,7 +114,8 @@ def replay(browser):
         result = {'browser': browser.version, 'width_at_390': page.evaluate('document.documentElement.scrollWidth')}
         page.set_viewport_size({'width': 1160, 'height': 1100})
         for name, change in [('stable', False), ('one_rate', True)]:
-            run = page.evaluate(REPLAY, change)
+            run = page.evaluate(REPLAY, dict(change=change, advance=advance))
+            run['dom_sha256'] = hashlib.sha256(run.pop('markup').encode()).hexdigest()
             samples = run['durations']
             result[name] = dict(run, median_ms=statistics.median(samples),
                                 p95_ms=sorted(samples)[math.ceil(.95 * len(samples))-1])
@@ -110,8 +125,13 @@ def replay(browser):
 
 
 if __name__ == '__main__':
+    import argparse
     from playwright.sync_api import sync_playwright
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--advance', action='store_true', help='Advance time, chart points and socket counts')
+    args = parser.parse_args()
 
     with sync_playwright() as driver:
         with driver.chromium.launch() as browser:
-            print(json.dumps(replay(browser), allow_nan=False))
+            print(json.dumps(replay(browser, advance=args.advance), allow_nan=False))

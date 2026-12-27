@@ -5,7 +5,7 @@ process.stdin.on('end',async()=>{
   const {code, fixture}=JSON.parse(input), nodes=new Map(), listeners={}, timers=new Map();let seq=0, requests=[], payload=fixture, failure=false, oversized=false, hold=null;
   function element(tag='') {return {tag,textContent:'',children:[],attributes:{},dataset:{},events:{},value:'',hidden:false,disabled:false,
     replaceChild(next,old){const i=this.children.indexOf(old);assert.ok(i>=0);this.children[i]=next;},
-    setAttribute(k,v){this.attributes[k]=v;},append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;},
+    getAttribute(k){return this.attributes[k];},setAttribute(k,v){this.attributes[k]=v;},append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;},
     addEventListener(name,fn){this.events[name]=fn;}};}
   const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
   const details=element('details');
@@ -24,6 +24,7 @@ process.stdin.on('end',async()=>{
   const settled=()=>new Promise(resolve=>setImmediate(resolve));
   const poll=async()=>{const next=[...timers.entries()].find(([,v])=>v.ms===2000);assert.ok(next,'poll scheduled');timers.delete(next[0]);await next[1].fn();await settled();};
   const status=()=>get('pc-status').textContent;
+  const history=id=>get('pc-'+id+'-history').textContent;
   vm.runInNewContext(code,context);await settled();
   assert.equal(get('pc-cpu-chart').children.length,0,'no hidden CPU plot at startup');
   assert.equal(parses,fixture.history.length+1,'parse each timestamp once');
@@ -32,6 +33,9 @@ process.stdin.on('end',async()=>{
   assert.doesNotMatch(get('pc-network-detail').textContent,/cumulative/);
   assert.equal(get('pc-interface').value,'enp11s0','first non-loopback selected');assert.equal(get('pc-suite-cpu').textContent,'0%','measured zero remains zero');
   assert.match(get('pc-network-chart').children[0].textContent,/Collecting/,'only one valid rate does not fabricate a trend');
+  assert.match(history('network'),/Download 1\/2 · Upload 1\/2/);
+  assert.match(history('network'),/No adjacent readings/);
+  assert.equal(history('cpu'),'','closed CPU panel does no coverage work');
   assert.match(get('pc-process-coverage').textContent,/Visible process counters read/);
   assert.doesNotMatch(get('pc-process-coverage').textContent,/observation complete/);
   assert.equal(get('pc-apps-body').children.length,9);assert.equal(get('pc-apps-body').children[0].children[0].textContent,'MEGALODON');
@@ -41,6 +45,32 @@ process.stdin.on('end',async()=>{
   assert.equal(get('pc-disk-coverage').textContent,'1 of 1');
   await poll();
   firstRows.forEach((row,i)=>assert.equal(get('pc-apps-body').children[i],row));
+  // Preserve unchanged socket text and list items without skipping later readings.
+  const peer=get('pc-peers').children[0], tcp=get('pc-tcp');
+  let writes=0, counter=tcp.textContent;
+  Object.defineProperty(tcp,'textContent',{get:()=>counter,set:v=>{writes++;counter=v;}});
+  await poll();
+  assert.equal(get('pc-peers').children[0],peer);
+  assert.equal(writes,0);
+  payload={...fixture,sockets:{...fixture.sockets,tcp:0,remote_peers:[{address:'::1',connections:3}]},notes:['Partial view']};
+  await poll();
+  assert.equal(writes,1);
+  assert.equal(counter,'0');
+  assert.equal(peer.textContent,'::1 · 3 connections');
+  const note=get('pc-notes').children[0];
+  await poll();
+  assert.equal(get('pc-notes').children[0],note);
+  assert.equal(writes,1);
+  payload.notes=['Changed'];
+  payload.sockets.tcp=null;
+  await poll();
+  assert.equal(note.textContent,'Changed');
+  assert.equal(counter,'—');
+  payload=fixture;
+  await poll();
+  assert.equal(get('pc-notes').children.length,0);
+  assert.equal(peer.textContent,'127.0.0.1 · 1 connections');
+  assert.equal(counter,'245');
   const apps=fixture.apps.map(app=>({...app}));
   apps[1]={...apps[1],process_count:2,cpu_percent:3,rss_bytes:2048,read_bps:null,io_status:'unavailable'};
   payload={...fixture,apps};await poll();
@@ -66,6 +96,9 @@ process.stdin.on('end',async()=>{
   const beforeToggle=requests.length;
   details.open=true;details.events.toggle();
   assert.equal(requests.length,beforeToggle,'opening the panel uses retained history');
+  assert.match(history('cpu'),/Suite 2\/2 · Whole PC 2\/2/,'zero CPU values count as readings');
+  assert.match(history('network'),/Download 2\/2 · Upload 2\/2/);
+  assert.equal(get('pc-network-history').dataset.warning,'false');
   const cpu=get('pc-cpu-chart').children.find(n=>n.tag==='svg');
   assert.deepEqual(cpu.children.filter(n=>n.tag==='path').map(n=>n.attributes.d),
     ['M5.00 80.10 L355.00 80.10 ','M5.00 85.00 L355.00 85.00 ']);
@@ -99,7 +132,22 @@ process.stdin.on('end',async()=>{
     assert.ok(sparse.children.filter(n=>n.tag==='path').every(n=>!n.attributes.d.includes('L')),'coverage gaps remain unconnected');
     assert.match(get(id).children[0].textContent,/Dots are isolated readings/);
   }
+  for(const id of ['cpu','network']){
+    assert.match(history(id),/1 gap over 6 s/);
+    assert.match(history(id),/No adjacent readings/);
+    assert.equal(get('pc-'+id+'-history').dataset.warning,'true');
+  }
+  // An absent counter is distinct from a timed gap. Do not conflate the two.
+  payload.history[0]={...payload.history[0],observed_at:'2026-09-30T18:04:13.460Z',
+    interfaces:[{name:'enp11s0',rx_bps:0,tx_bps:null},{name:'lo',rx_bps:null,tx_bps:0}],suite_cpu_percent:null};
+  await poll();
+  assert.match(history('network'),/Download 2\/2 · Upload 1\/2/);
+  assert.match(history('cpu'),/Suite 1\/2 · Whole PC 2\/2/);
+  assert.doesNotMatch(history('network'),/gap over|No adjacent readings/);
+  const beforeSwitch=requests.length;
   get('pc-interface').value='lo';get('pc-interface').events.change();assert.match(get('pc-network-chart').children.find(n=>n.tag==='svg').attributes['aria-label'],/^lo receive/);
+  assert.match(history('network'),/Download 1\/2 · Upload 2\/2/);
+  assert.equal(requests.length,beforeSwitch);
   // Pausing prevents polls and labels retained values, then resumes without a second poll chain.
   get('pc-pause').events.click();assert.equal(status(),'Paused');assert.match(get('ops-interface-label').textContent,/paused snapshot/);assert.equal(get('pc-pause').attributes['aria-pressed'],'true');assert.equal([...timers.values()].filter(t=>t.ms===2000).length,0);
   get('pc-pause').events.click();await settled();assert.equal(status(),'Live');assert.equal([...timers.values()].filter(t=>t.ms===2000).length,1);
@@ -118,6 +166,8 @@ process.stdin.on('end',async()=>{
   payload={...payload,status:'partial',coverage:{processes:'partial'}};await poll();assert.equal(status(),'Partial readings');assert.match(get('pc-process-coverage').textContent,/Partial process visibility/);
   payload={...payload,status:'warming',suite:{...payload.suite,cpu_percent:null},network:{...payload.network,interfaces:payload.network.interfaces.map(i=>({...i,rx_bps:null,tx_bps:null}))}};await poll();assert.equal(status(),'Warming up');assert.equal(get('pc-suite-cpu').textContent,'—');assert.equal(get('pc-rx').textContent,'—');
   payload={...payload,status:'ready',observed_at:'2026-09-30T18:03:19.460Z',history:[]};await poll();assert.equal(status(),'Stale');assert.match(get('pc-quality').textContent,/unavailable/);assert.equal(get('pc-top-ram').textContent,'—');assert.equal(get('pc-suite-memory').textContent,'—');
+  assert.match(history('cpu'),/No retained samples/);
+  assert.match(history('network'),/No retained samples/);
   payload={...payload,status:'unavailable',observed_at:null};await poll();assert.equal(status(),'Unavailable');
   payload={...fixture,system:{...fixture.system,cpu_percent:'oops'}};await poll();assert.equal(status(),'Unavailable','invalid value rejected');
   for(const invalid of ['badZ',fixture.history[1].observed_at,'2026-09-30T18:04:21.460Z']){
@@ -129,6 +179,7 @@ process.stdin.on('end',async()=>{
   payload={...fixture,history:full};
   parses=0;await poll();
   assert.equal(status(),'Live');
+  assert.match(history('network'),/Download 300\/300 · Upload 300\/300/);
   assert.equal(parses,301,'both charts reuse the same validated timeline');
   const prior=get('pc-network-chart').children[1];
   get('ops-speed-unit').value='bytes';get('ops-speed-unit').events.change();

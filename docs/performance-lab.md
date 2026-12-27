@@ -6,6 +6,19 @@
 
 [Run a local comparison](workstation-validation.md#measure-one-process-over-time) · [Read the HUD](live-pc-telemetry.md) · [Resource matrix](resource-accountability.tsv)
 
+### When the clock advances
+
+A refresh used to rewrite labels, meter attributes and lists even when their displayed values stayed the same. Live PC now updates changed fields while continuing to validate each reading. The [synthetic comparison](benchmarks/advancing-panel.json) pins the candidate module by digest and compares it with [the previous panel](https://github.com/bartytime4life/MEGALODON/tree/8b1d78a9a4a4cc1903687d327ea10c0a1fe2c5fa).
+
+| App activity with advancing time | Median refresh before → after | DOM mutations before → after |
+| --- | --- | --- |
+| Stable app counters | 2.1 → 1.4 ms | 1,968 → 429 |
+| One changing read rate | 2.3 → 1.7 ms | 2,288 → 508 |
+
+On Linux with Chromium 158.0.8127.0, each scenario advanced the clock by two seconds per poll, updated both charts, varied socket and peer counts and toggled notes. Each side retained 81 polls, 162 chart draws and identical final markup per scenario. Mutation totals include six warmups. Times include forced layout and exclude the warmups. The table gives the median of five run medians per side. It measures a standalone browser panel. Installed CPU, overall memory and sensor coverage require separate measurements.
+
+From the checkout root with the test dependencies and Playwright Chromium already installed, run `PYTHONPATH=. python -B tools/benchmark_resource_view.py --advance`. For a paired replay use this same harness in two trusted disposable checkouts with the matching panel modules. Alternate which checkout goes first. Compare request counts, draws and final markup hashes before comparing timings. Remove the flag to repeat the frozen-clock scenario. Earlier receipts reflect their original harness.
+
 ### Long process reports
 
 The earlier writer held every CSV row in memory until the report was finished. The revised writer flushes each row and keeps the last reading, numeric CPU and memory series, and coverage counters. Retaining the two series preserves exact percentiles and visible peaks.

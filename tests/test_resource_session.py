@@ -25,6 +25,7 @@ def test_duration_and_outputs(tmp_path, minutes):
     folder = run(tmp_path, minutes)
     report = json.loads((folder/"report.json").read_text())
     assert report["samples"] == minutes*12+1 and report["status"] == "complete"
+    assert rs.verified(folder/"report.json") == report
     assert report["summary"]["cpu_mean"] == report["summary"]["cpu_p95"] == 50
     assert report["summary"]["rss_change"] == minutes*60
     assert report["summary"]["write_bytes"] is None
@@ -102,3 +103,90 @@ def test_summary_keeps_only_last_row_and_numeric_series():
     assert session.summary()['rss_change'] == 60
     assert session.rates.itemsize == session.memory.itemsize == 8
     assert len(session.rates) == 60 and len(session.memory) == 61
+
+
+@pytest.mark.parametrize("changed", [*rs.COMPLETE, rs.MANIFEST])
+def test_modified_or_missing_reference_prevents_comparison(tmp_path, changed):
+    folder = run(tmp_path)
+    old = folder/"report.json"
+    assert rs.verified(old)["samples"] == 61
+    path = folder/changed
+    original = path.read_bytes()
+    path.write_bytes(original+b" ")
+    with pytest.raises(ValueError):
+        rs.verified(old)
+    other = run(tmp_path, previous=old)
+    assert "Comparison skipped" in (other/"index.html").read_text()
+    assert rs.verified(other/"report.json")["samples"] == 61
+    path.unlink()
+    with pytest.raises(ValueError):
+        rs.verified(old)
+
+
+def test_recalculated_summary_and_storage_coverage(tmp_path):
+    folder = run(tmp_path)
+    old = folder/"report.json"
+    other = run(tmp_path, previous=old)
+    html = (other/"index.html").read_text()
+    assert "<th>Earlier</th><th>Current</th>" in html
+    assert "<th>Written (MiB)</th><td>Unknown</td><td>Unknown</td><td>Unknown</td>" in html
+    summary = json.loads(old.read_text())
+    summary["summary"]["cpu_mean"] = 0
+    old.write_text(json.dumps(summary))
+    (folder/rs.MANIFEST).unlink()
+    rs.manifest(folder, rs.COMPLETE)
+    with pytest.raises(ValueError):
+        rs.verified(old)
+
+
+def test_interruption_recovery_is_separate_partial_and_read_only(tmp_path, monkeypatch, capsys):
+    clock = [0]
+
+    def wait(delay):
+        if clock[0] >= 15:
+            raise KeyboardInterrupt
+        clock[0] += delay
+
+    with pytest.raises(KeyboardInterrupt):
+        rs.record(lambda: rs.meter.Sample(2, clock[0], 64), 5, "visible", tmp_path,
+                  now=lambda: clock[0], wait=wait)
+    source, = tmp_path.iterdir()
+    path = source/"partial.csv"
+    original = path.read_bytes()
+    monkeypatch.setattr(rs.sys, "argv", ["resource_session.py", "--recover", str(path), "--out", str(tmp_path)])
+    assert rs.main() == 0
+    assert "Partial only" in capsys.readouterr().out
+    folder, = tmp_path.glob("MEGALODON-partial-*")
+    report = json.loads((folder/"partial.json").read_text())
+    assert report["samples"] == 4 and report["status"] == "partial"
+    assert report["elapsed_s"] == 15 and report["summary"]["cpu_mean"] == 100
+    assert report["source_csv_sha256"] == rs.digest(path)
+    assert "Partial session" in (folder/"index.html").read_text()
+    assert not (folder/"report.json").exists()
+    assert path.read_bytes() == original and list(source.iterdir()) == [path]
+    with pytest.raises(ValueError):
+        rs.verified(folder/"partial.json")
+
+
+@pytest.mark.parametrize("bad", [
+    b"5,1,64,,,,,,", b"0,0,10,,,,,,\n", b"5,-1,64,,,,,,\n", b"5,NaN,64,,,,,,\n",
+    b"5,1,64,=1,,,,,\n", b"12,1,64,,,,,,\n", b"5,1,64,,,,,,extra,\n", b"x"*321+b"\n",
+    b"5,1,64,,5,,,,\n", b"5,2,64,,,,,,\n10,1,64,,,,,,\n", b"5,3,64,,,,,,\n10,4,64,,0,,,,\n"
+])
+def test_bad_partial_data_never_creates_a_report(tmp_path, bad):
+    path = tmp_path/"partial.csv"
+    path.write_bytes((",".join(rs.FIELDS)+"\n0,0,64,,,,,,\n").encode()+bad)
+    with pytest.raises(ValueError):
+        rs.recover(path, tmp_path)
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_symlink_input_refused(tmp_path):
+    original = run(tmp_path)/"samples.csv"
+    other = tmp_path/"partial.csv"
+    try:
+        other.symlink_to(original)
+    except OSError:
+        pytest.skip("Symlinks unavailable")
+    with pytest.raises(ValueError):
+        rs.recover(other, tmp_path)
