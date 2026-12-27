@@ -125,8 +125,8 @@ A ready status identifies this user's managed desktop app. If typing `megalodon`
 ### What setup adds
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/8d68708cc3c75361c6c82cc68c97eb8526c16acd/assets/docs/client/install-footprint-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/8d68708cc3c75361c6c82cc68c97eb8526c16acd/assets/docs/client/install-footprint.svg" alt="What install adds, what update swaps, what uninstall removes and what uninstall keeps on a Linux desktop." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/ce24df0c1cf34d2f32bbb135dc692bbbafc73752/assets/docs/client/install-footprint-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/ce24df0c1cf34d2f32bbb135dc692bbbafc73752/assets/docs/client/install-footprint.svg" alt="What install adds, what update swaps, what uninstall removes and what uninstall keeps on a Linux desktop." width="1200">
 </picture>
 
 | Added | Where | Who can read it |

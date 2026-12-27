@@ -36,15 +36,17 @@ before. The scorer also accepts the scheduled rhythm check `BEACON_COMB`.
 
 ### Reading the coverage boundary
 
-The current catalog has 23 threat rules. Nine have a scoring path in this receipt.
-The other 14 are outside the accepted label set. The parser refuses them with
+The current catalog has 29 threat rules. Nine have a scoring path in this receipt.
+The other 20 are outside the accepted label set. The parser refuses them with
 `INVALID_LABELS`, even if a case writer supplies a negative label. Their counts
 and accuracy remain unknown. The three core rules and the rhythm check are
-separate from the 23 threat rules.
+separate from the 29 threat rules.
 
 | Input to review before expanding coverage | Unscored catalog entries |
 | --- | --- |
 | Connection activity and service context | `BRUTE_FORCE`, `SLOW_BRUTE_FORCE`, `HOST_SWEEP` |
+| Work shared between many addresses | `DISTRIBUTED_SYN_FLOOD`, `UDP_REFLECTION`, `UDP_FLOOD`, `SHARED_PORT_SCAN`, `DISTRIBUTED_BRUTE_FORCE` |
+| Size and pace of pings | `ICMP_TUNNEL` |
 | Name resolution and TLS metadata | `DGA_DOMAIN`, `DNS_BYPASS`, `LOOKALIKE_DOMAIN`, `OAST_CALLBACK`, `TLS_WITHOUT_SNI` |
 | Configured indicators and decoys | `IOC_MATCH`, `DECOY_TOUCH` |
 | Local network observations | `ARP_SPOOFING`, `NDP_SPOOFING`, `ROGUE_DHCP`, `ROGUE_IPV6_ROUTER` |

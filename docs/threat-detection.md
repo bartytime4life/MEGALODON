@@ -3,12 +3,18 @@
 MEGALODON's three **core specification rules** (`SYN_FLOOD`, `PORT_SCAN`,
 `DNS_TUNNELING`) are a published, corpus-qualified contract and are unchanged.
 The **threat-signal layer** runs beside them on every accepted `PacketEvent` and
-adds the five detections a defender most often expects from a network sensor:
+adds the detections a defender most often expects from a network sensor:
 
 | Rule | Default trigger | Severity | Response party | ATT&CK |
 | --- | --- | --- | --- | --- |
 | `BRUTE_FORCE` | 15 connection attempts from one source to **one host's authentication service** within 60 s | HIGH | source | T1110 |
 | `SLOW_BRUTE_FORCE` | a sequential test finds connection starts from one source to **one host's authentication service** coming faster than 6 an hour for long enough (one a minute: 14 tries), paced below `BRUTE_FORCE` | MEDIUM | source | T1110 |
+| `DISTRIBUTED_BRUTE_FORCE` | 60 different networks open **one sign-in service of one host** within 600 s (not mail or directory services) | MEDIUM | none | T1110 |
+| `DISTRIBUTED_SYN_FLOOD` | 1,000 connection requests to **one port of one host** within 10 s, from 10 addresses or more, at least 80 % of those followed never finished | HIGH | none | T1498.001, T1499.001 |
+| `UDP_REFLECTION` | 500 UDP packets of 200 bytes or more within 10 s from 20 or more DNS, NTP, SSDP, memcached and similar servers to a host that **asked none of them** | HIGH | none | T1498.002 |
+| `UDP_FLOOD` | 2,000 UDP packets from one address to one host within 10 s, or 10,000 from many, with less than 1 % sent back | MEDIUM | none | T1498.001 |
+| `SHARED_PORT_SCAN` | 20 or more addresses together try 100 distinct ports of **one host** within 300 s that do not open, none more than a quarter of them | MEDIUM | none | T1046, T1595.001 |
+| `ICMP_TUNNEL` | pings between an internal host and one public address carry 1 MiB more than ordinary pings one way within 600 s, or number 2,400 one way, in at least 5 of those minutes | MEDIUM | none | T1095, T1572 |
 | `HOST_SWEEP` | one source contacts 24 distinct **internal** hosts within 15 s | MEDIUM | source | T1018, T1046 |
 | `SLOW_SCAN` | one source tries 40 distinct ports on **one host** within 1800 s, too slowly for the core `PORT_SCAN` rule | MEDIUM | source | T1046 |
 | `SEQUENTIAL_SCAN` | one source's first contacts to hosts and TCP ports are refused or unanswered 8 more times than they are answered, at any pace (threshold random walk) | MEDIUM | source | T1046, T1018 |
@@ -37,6 +43,12 @@ Findings view shows next to the finding:
 
 * `BRUTE_FORCE` — reconnecting clients, health checks, configuration-management runs.
 * `SLOW_BRUTE_FORCE` — a mail client or backup job that reconnects every minute or two, another mail server delivering to port 25, a monitoring probe of the SSH port.
+* `DISTRIBUTED_BRUTE_FORCE` — a code, file or remote-desktop server that many people use from many places.
+* `DISTRIBUTED_SYN_FLOOD` — a service that crashed or stopped answering while many people use it.
+* `UDP_REFLECTION` — a name or time server whose own questions the capture does not show.
+* `UDP_FLOOD` — a one-way video or radio stream, some cameras and VPNs.
+* `SHARED_PORT_SCAN` — unrelated scanners trying a host that is open to the whole internet, or peers trying the old ports of a peer-to-peer program.
+* `ICMP_TUNNEL` — a line test with large packets, or a monitor that pings several times a second.
 * `HOST_SWEEP` — inventory scanners, backup agents, printer/NAS discovery.
 * `SLOW_SCAN` — file-transfer data connections (FTP), service monitors, some peer-to-peer and game software.
 * `SEQUENTIAL_SCAN` — software still looking for a service that moved or stopped, a misconfigured client, network discovery that tries closed ports.
@@ -586,6 +598,55 @@ sees traffic, not the server's log (`megalodon logins` reads that). Clients
 that reconnect every minute look the same; allow-list them or raise
 `slow_brute_force_normal_per_hour`.
 
+## Floods and work shared between many addresses
+
+Most rules above count what one sender does. An attack sent from a thousand
+addresses, or with forged ones, gives each of them too little to count. Five
+rules count by the **host attacked** instead:
+
+* **`DISTRIBUTED_SYN_FLOOD`** asks whether connections are finished, not only
+  how many are asked for. It follows up to 512 requests per port for three
+  seconds each. A page that goes viral is asked for just as fast, but its
+  visitors finish their connections.
+* **`UDP_REFLECTION`** remembers for 30 to 60 seconds which servers each host
+  asked, so the answers a busy name server gets are not counted.
+* **`UDP_FLOOD`** compares what a host receives with what it sends back. A
+  video call, a game, a VPN and a fast download all send something back.
+* **`SHARED_PORT_SCAN`** leaves out ports that open, gives a port three seconds
+  to answer unless it refuses, and leaves out what one address does
+  mostly by itself, which the other scan rules report.
+* **`DISTRIBUTED_BRUTE_FORCE`** counts networks (an IPv4 /24, an IPv6 /64). The
+  network does not show whether a password was refused. When the same guessing is
+  in this machine's login log
+  ([`AUTH_DISTRIBUTED_GUESSING`](host-tripwires.md)), the response engine puts
+  both in one incident.
+
+`ICMP_TUNNEL` watches pings between one internal host and one public address
+for data hidden in them, by size and number. It never reads what they hold.
+
+**No address to block.** Senders can be forged, or be misused servers, and the
+address in the finding is the host attacked. So the response party is `none`: automatic
+block planning passes these findings over, the response engine only notifies
+(playbook `spread-network-attack`), and they never count toward an automated
+campaign. Having the attacked host on your allowlist does not hide the finding.
+
+**When only one direction is captured,** a missing answer proves nothing. What
+counts is whether the attacked host itself was seen sending anything. If not, the
+finding is then LOW and says it is undecided.
+
+**A break-in behind a flood.** Forged senders would fill the detector's memory
+and push out what it knows of everybody else. Once a port is crowded, a
+sender that only ever sent connection requests gets no memory of its own, so
+the other rules go on working. A sender that completes a connection is watched
+as before. Packets the capture tool dropped are counted and shown with the
+capture in the HUD; [`megalodon pressure check`](pressure-check.md) shows the same from the
+kernel's side.
+
+**Not seen:** a flood below these rates, a flood of TCP packets that are not
+connection requests, a flood of pings, a UDP flood that the service answers, a shared
+scan over UDP or slower than 100 ports in 5 minutes, and guessing from fewer
+than 60 networks in 10 minutes. The rules were tried on synthetic packets only.
+
 ## Look-alike domains (opt-in)
 
 `LOOKALIKE_DOMAIN` needs `dns_names` or `tls_fingerprints`, plus a list of
@@ -683,7 +744,9 @@ The layer uses the same staged `prepare → commit / rollback` protocol as the c
 detector. If the event's audit bundle does not commit, an undo journal restores
 every window, byte total and cooldown exactly. Each key holds at most its own
 threshold of entries (e.g. 15 attempt timestamps, 24 hosts, 40 ports, ≤
-window-seconds byte buckets), and one LRU (`max_tracked_keys`, default 8192)
+window-seconds byte buckets). What is counted by the host attacked is held in
+tables of fixed size (at most 1,024 entries each, and 8,192 questions asked),
+however many addresses take part. One LRU (`max_tracked_keys`, default 8192)
 caps all keys.
 
 ## Response planning
@@ -691,7 +754,8 @@ caps all keys.
 Automatic block planning (still **plan-only** in this release) targets the
 *response party* recorded as `evidence.response_target`: the attacking source
 for brute force and sweeps, the remote public peer for exfiltration, beaconing
-and destination watchlist hits. A finding whose response target is allowlisted
+and destination watchlist hits. A finding whose response party is `none` is
+never planned against: it names the host attacked, not an attacker. A finding whose response target is allowlisted
 is still recorded, with `suppressed_reason` `source_allowlisted` or
 `target_allowlisted`.
 
@@ -720,6 +784,13 @@ beacon_min_intervals = 8
 beacon_min_interval_seconds = 5
 beacon_max_interval_seconds = 3600
 beacon_jitter_percent = 10
+distributed_syn_flood_requests = 1000  # to one port in 10 s, 100 to 10000000
+udp_reflection_packets = 500         # in 10 s, 50 to 10000000
+udp_flood_packets = 2000             # from one address in 10 s, 100 to 10000000
+shared_scan_distinct_ports = 100     # in 5 minutes, 20 to 1000
+distributed_brute_force_networks = 60  # in 10 minutes, 10 to 1000
+icmp_tunnel_kib = 1024               # above ordinary pings in 10 minutes, 16 to 1048576
+icmp_tunnel_pings = 2400             # one way in 10 minutes, 600 to 1000000
 alert_cooldown_seconds = 600
 max_tracked_keys = 8192
 # Optional owner-private indicator file; empty disables IOC_MATCH.

@@ -13,20 +13,20 @@ Made on December 23, 2026 for the front page, the [client guides](../../docs/how
 | --- | --- | --- |
 | [app-suite-narrow.svg](client/app-suite-narrow.svg) | 600 × 1928 | `8ed41cb2234dfe3e0ee918a4c0fd4059176150f879b97bd2561580a95c63b387` |
 | [app-suite.svg](client/app-suite.svg) | 1200 × 631 | `991b58608d5cb441863d5dc6f285127b7307c63c2393957ec7f5cae1f87d4f1a` |
-| [commands-narrow.svg](client/commands-narrow.svg) | 600 × 2177 | `c29f5f081ff4fde7f510e0e13c7ebeabe46479bebd5c9e018e56656f69a40d82` |
-| [commands.svg](client/commands.svg) | 1200 × 945 | `c4084f723f3743a3da9335485b091c9684ad910e25d6d502436bb43fd67b7a16` |
+| [commands-narrow.svg](client/commands-narrow.svg) | 600 × 2177 | `9e37abac0793e6d71bca13a5dfc068fce31927b66ed6466f8812d119c4b9bd00` |
+| [commands.svg](client/commands.svg) | 1200 × 945 | `fd8b2e45eab703de9a73d326334b68663ec4392f6acbc13e80e589f68895bbc4` |
 | [day-of-checks-narrow.svg](client/day-of-checks-narrow.svg) | 600 × 1445 | `7ccf5076c3664c9e29ae37ce5046a4488c12450ae84352737704bda041843b42` |
 | [day-of-checks.svg](client/day-of-checks.svg) | 1200 × 756 | `d0fcf3293cd61ca909c76ba831a5f86136b1826408ce2422b10bb708d706dd42` |
 | [hard-cases-narrow.svg](client/hard-cases-narrow.svg) | 600 × 1196 | `cc03fa4a4d44447260d0f2e45b5df5e25d02d65b80731a6380ad2be41760dc17` |
 | [hard-cases.svg](client/hard-cases.svg) | 1200 × 679 | `f93a605aa53aa71198a58a4f38c7bc2e4d6e3dae4933a1fd43f4a59104fd7bfe` |
 | [hero-narrow.jpg](client/hero-narrow.jpg) | 1200 × 1720 | `306ab0d690784a631d14d11e722a6cdcdef94d11cae50b0c653d19c3bc6d9544` |
 | [hero.jpg](client/hero.jpg) | 2400 × 1280 | `9f9168e9d97922affbdb6fd55bb549ad68d2cd377b32880c9a440520d22a7b70` |
-| [how-it-works-narrow.svg](client/how-it-works-narrow.svg) | 600 × 1465 | `da79572b94e9a0347aaaf6e2eb3be6e005a9351c32e3825a6af704c6969794f4` |
-| [how-it-works.svg](client/how-it-works.svg) | 1200 × 687 | `08030f3991652c103ef87f1be5b43a9759ddd0258d73a93c773d21a5072b8048` |
+| [how-it-works-narrow.svg](client/how-it-works-narrow.svg) | 600 × 1465 | `7e9011168b0b23c3b2a201ebd6dab6857d4c159b8fe715290b2605df56abb150` |
+| [how-it-works.svg](client/how-it-works.svg) | 1200 × 687 | `42fa3f7079305b647fe58d9cdc167bf881997d3b1e03d01c4d3230c13310d501` |
 | [install-footprint-narrow.svg](client/install-footprint-narrow.svg) | 600 × 1696 | `f019b0dc51748ec35d6f55b885dc0b9cc3b015b8396047757b9074f0ddb02d3a` |
 | [install-footprint.svg](client/install-footprint.svg) | 1200 × 567 | `1fa51093e8320e83e84b064428d78a923cfec37d0fc74cb6242e16a588b12ea7` |
-| [network-rules-narrow.svg](client/network-rules-narrow.svg) | 600 × 1552 | `24f1e617c58cf6a889123355642a73a769ca820a9e4ea5c94e0dec5e0fcdd9f4` |
-| [network-rules.svg](client/network-rules.svg) | 1200 × 590 | `c18af4563e616c62a1c8a6a66ba52453b160cdacf7cec0e0cc7985dd932e1846` |
+| [network-rules-narrow.svg](client/network-rules-narrow.svg) | 600 × 1750 | `c8f645c13645029f7206ecba4ddb69331d362cd14732672931530989f0487f48` |
+| [network-rules.svg](client/network-rules.svg) | 1200 × 637 | `f55bdb23f243009ab4695193b599160ac62634a8aa3d8cf4c3664c46851e9e10` |
 | [windows-findings.jpg](client/windows-findings.jpg) | 1800 × 1110 | `a390b34384e1ec6784814f79e9c4d7eecb5f6e90b2a7ea31bce86b556088cae9` |
 | [windows-help.jpg](client/windows-help.jpg) | 1800 × 1200 | `275e03f04eba671b5aad6dd6cc2ead2b4ed4771d798984ed46aa77ca5b9d2378` |
 | [windows-hud.jpg](client/windows-hud.jpg) | 1800 × 1200 | `821473df822329930b47b8acefad8eba8fd70b27ec39a8fad9d9e90a62394788` |
