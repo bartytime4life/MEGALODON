@@ -148,6 +148,22 @@ def test_a_program_that_asks_one_page_often_on_a_bad_line(before):
     assert found(rows) == []
 
 
+@pytest.mark.parametrize("start", range(0, 600, 50))
+def test_a_burst_of_served_requests_counts_for_the_whole_window(start):
+    burst = [ask(QUIET + start + i / 10, ONE, f"/article/b{i}") for i in range(30)]
+    rows = quiet() + burst + [ask(QUIET + start + 310 + i, ONE, "/", 408, size=0) for i in range(60)]
+    assert found(rows) == []
+    late = quiet() + burst + [ask(QUIET + start + 700 + i, ONE, "/", 408, size=0) for i in range(60)]
+    assert found(late) == [("WEB_UNFINISHED_REQUESTS", "MEDIUM")]
+
+
+def test_a_wrong_clock_does_not_hold_the_served_count():
+    rate = web_load._Rate()
+    rate.add("one", START + timedelta(days=30), 600)
+    rate.add("one", START, 600)
+    assert rate.count("one", START, 600) == 1 and rate.count("one", START + timedelta(seconds=700), 600) == 0
+
+
 def test_the_tables_stay_bounded():
     networks, rate = web_load._Networks(), web_load._Rate()
     for i in range(100_000):
