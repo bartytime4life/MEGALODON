@@ -83,8 +83,8 @@ def _full_title(code):
     return f"{name} (name only; no starter text)" if name else "Absent from starter"
 
 
-ARCHIVE_REVISION = "b2dae7fc0989551dcf59ed23350e96654f471109"
-ARCHIVE_SHA256 = "ab195907b27f17286848d58ac8c54cb87340f21d2eaca02feeaae5306ef19587"
+ARCHIVE_REVISION = "ce24df0c1cf34d2f32bbb135dc692bbbafc73752"
+ARCHIVE_SHA256 = "e126204ed9a73d06579d15ec634458713b6f9afd31678b0fae3c4f4ba86d4645"
 
 
 def _archive_available():

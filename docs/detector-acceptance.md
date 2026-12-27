@@ -52,11 +52,14 @@ The initial archive recorded two matching runs on
 before the formatter, with ledger SHA-256
 `73b38fdf49e91c7276b2b536ddcd6f05b0cd9b0cbfd4417a729aef557c66396c`.
 
-The current archive was produced on December 20, 2026 when `SLOW_BRUTE_FORCE` was added: a run and a
-matching `--compare --archive` rerun on
-[`b2dae7fc0989551dcf59ed23350e96654f471109`](https://github.com/bartytime4life/MEGALODON/commit/b2dae7fc0989551dcf59ed23350e96654f471109),
-26 of 26 synthetic examples passed. Its bytes are in `megalodon/matrix_archive.py`; their SHA-256 is
-`ab195907b27f17286848d58ac8c54cb87340f21d2eaca02feeaae5306ef19587`. Earlier archives: 25 of 25 on
+The current archive was produced on December 27, 2026 when the six rules for floods, scans and
+guessing shared between many addresses were added: a run and a matching `--compare --archive` rerun on
+[`ce24df0c1cf34d2f32bbb135dc692bbbafc73752`](https://github.com/bartytime4life/MEGALODON/commit/ce24df0c1cf34d2f32bbb135dc692bbbafc73752),
+32 of 32 synthetic examples passed. Its bytes are in `megalodon/matrix_archive.py`; their SHA-256 is
+`e126204ed9a73d06579d15ec634458713b6f9afd31678b0fae3c4f4ba86d4645`. Earlier archives: 26 of 26 on
+[`b2dae7fc0989551dcf59ed23350e96654f471109`](https://github.com/bartytime4life/MEGALODON/commit/b2dae7fc0989551dcf59ed23350e96654f471109)
+when `SLOW_BRUTE_FORCE` was added (SHA-256
+`ab195907b27f17286848d58ac8c54cb87340f21d2eaca02feeaae5306ef19587`), 25 of 25 on
 [`a68ea548e1fb7cdebf28e1234548a0f3ae6fc3d4`](https://github.com/bartytime4life/MEGALODON/commit/a68ea548e1fb7cdebf28e1234548a0f3ae6fc3d4)
 when `LOOKALIKE_DOMAIN` was added (SHA-256
 `e42d3bc6078854e94f7d2dde329317bb00fd146fd40b00842da70b94b8b78cba`), 24 of 24 on
