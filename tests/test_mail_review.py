@@ -268,3 +268,55 @@ def test_depth_limit_is_a_coverage_gap_even_without_findings(tmp_path):
     assert report["findings"] == []
     assert result.returncode == 2
     assert any("depth limit" in gap for gap in report["gaps"])
+
+
+@pytest.mark.parametrize("suffix", ["?ref=private", "#private"])
+def test_query_and_fragment_do_not_hide_host(tmp_path, suffix):
+    m = email.message.EmailMessage()
+    m.set_content(f'<a href="https://other.test{suffix}">example.com</a>', subtype="html")
+    report = mail_review.check(_eml(tmp_path, m))
+    assert "MAIL_LINK_MISMATCH" in _rules(report)
+    assert "private" not in json.dumps(report)
+
+
+@pytest.mark.parametrize("source", ["sender", "link"])
+def test_full_hosts_compared_but_not_exposed(tmp_path, source):
+    m = email.message.EmailMessage()
+    host = "private.example.com.other.test"
+    if source == "sender":
+        m["From"] = "test@" + host
+        m.set_content("x")
+    else:
+        m.set_content(f'<a href="https://{host}/">Details</a>', subtype="html")
+    report = mail_review.check(_eml(tmp_path, m), protected=("example.com",))
+    assert any(f.get("kind") == "subdomain" for f in report["findings"])
+    assert "private" not in json.dumps(report)
+
+
+def test_link_limit_spans_html_parts(tmp_path, monkeypatch):
+    monkeypatch.setattr(mail_review, "MAX_LINKS", 1)
+    m = email.message.EmailMessage()
+    m.set_content('<a href="https://example.com">Details</a>', subtype="html")
+    m.add_alternative('<a href="https://other.test">example.com</a>', subtype="html")
+    report = mail_review.check(_eml(tmp_path, m))
+    assert any("link limit" in gap for gap in report["gaps"])
+    assert "MAIL_LINK_MISMATCH" not in _rules(report)
+
+
+@pytest.mark.parametrize("codec", ["zlib", "lzma"])
+def test_codec_failure_preserves_findings(tmp_path, monkeypatch, codec):
+    import lzma
+    import zlib
+
+    def fail(*args):
+        raise (zlib.error if codec == "zlib" else lzma.LZMAError)("private")
+
+    m = email.message.EmailMessage()
+    m["From"] = "a@example.com"
+    m["Reply-To"] = "b@other.test"
+    m.set_content("x")
+    m.add_attachment(_zip({"nested.zip": b"x"}), maintype="application", subtype="zip", filename="outer.zip")
+    monkeypatch.setattr(zipfile.ZipFile, "read", fail)
+    report = mail_review.check(_eml(tmp_path, m))
+    assert "MAIL_REPLY_ELSEWHERE" in _rules(report)
+    assert report["gaps"] and "private" not in json.dumps(report)
