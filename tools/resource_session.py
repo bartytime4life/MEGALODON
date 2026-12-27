@@ -142,7 +142,7 @@ def replay(path):
                     raise ValueError
             else:
                 interval = row["elapsed_s"]-prev["elapsed_s"]
-                if not 0 < interval <= 10 or abs(row["elapsed_s"]-5*i) > 5:
+                if not 0 < interval <= 10:
                     raise ValueError
                 for key in ("cpu_s", "read_bytes", "write_bytes"):
                     if row[key] is not None and (prev[key] is None or row[key] < prev[key]):
@@ -172,6 +172,7 @@ def verified(path):
             or old.get("platform") not in ("linux", "win32", "darwin")
             or type(old.get("minutes")) is not int or old["minutes"] not in MINUTES
             or old.get("samples") != len(session.memory) or old["samples"] != old["minutes"]*12+1
+            or abs(session.previous["elapsed_s"] - old["minutes"]*60) > 5
             or old.get("counters") != session.coverage or old.get("summary") != session.summary()):
         raise ValueError
     # Use recomputed numbers, never display strings supplied in the input.
@@ -203,12 +204,19 @@ def comparison(path, report):
             "build and workload before interpreting changes. Check sensor coverage separately.")
 
 
+def report_parent(parent):
+    folder = Path(parent).resolve(strict=True)
+    if folder.is_relative_to(Path(__file__).resolve().parents[1]):
+        raise ValueError
+    return folder
+
+
 def recover(path, parent):
     """Summarize an interrupted capture separately. Never resume or certify it."""
     if path.name != "partial.csv":
         raise ValueError
     session, csv_hash = replay(path)
-    output = Path(tempfile.mkdtemp(prefix="MEGALODON-partial-", dir=parent))
+    output = Path(tempfile.mkdtemp(prefix="MEGALODON-partial-", dir=report_parent(parent)))
     report = dict(schema=SCHEMA, status="partial", samples=len(session.memory),
                   elapsed_s=session.previous["elapsed_s"], source_csv_sha256=csv_hash,
                   summary=session.summary(), counters=session.coverage)
@@ -289,7 +297,7 @@ This run cannot establish sensor coverage, detection quality, disk wear or host 
 def record(read, minutes, mode, parent, previous=None, *, now=None, wait=None):
     if minutes not in MINUTES or mode not in MODES:
         raise ValueError
-    output = Path(tempfile.mkdtemp(prefix="MEGALODON-session-", dir=parent))
+    output = Path(tempfile.mkdtemp(prefix="MEGALODON-session-", dir=report_parent(parent)))
     print(f"Local report folder: {output}", flush=True)
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     session = Session()
@@ -363,7 +371,12 @@ def main():
         pid = meter._number(args.pid or input("Verified MEGALODON process ID: ").strip(), 2**31-1)
         minutes = args.minutes or meter._number(input("Minutes 5, 15, 60, 240, 480, 1440 [5]: ").strip() or "5", 1440)
         mode = args.workload or input("Workload " + ", ".join(MODES) + " [visible]: ").strip() or "visible"
-        parent = args.out or Path(input("Existing local report folder [current folder]: ").strip() or ".")
+        parent = args.out
+        if parent is None:
+            selected = input("Existing private local folder outside the checkout: ").strip()
+            if not selected:
+                raise ValueError
+            parent = Path(selected)
         output = record(lambda: reader(pid), minutes, mode, parent, args.previous)
         print(f"Complete. Open {output/'index.html'}")
         return 0

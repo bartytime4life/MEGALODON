@@ -190,3 +190,41 @@ def test_symlink_input_refused(tmp_path):
         pytest.skip("Symlinks unavailable")
     with pytest.raises(ValueError):
         rs.recover(other, tmp_path)
+
+
+def test_delayed_samples_that_catch_up_can_be_verified(tmp_path):
+    clock = [0]
+    ticks = iter([8, 16, 16.1, *range(20, 301, 5)])
+
+    def wait(delay):
+        clock[0] = next(ticks)
+
+    folder = rs.record(lambda: rs.meter.Sample(1, clock[0], 64), 5, "synthetic", tmp_path,
+                       now=lambda: clock[0], wait=wait)
+    assert rs.verified(folder/"report.json")["samples"] == 61
+
+
+def test_report_destination_rejects_checkout(tmp_path, monkeypatch):
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    monkeypatch.setattr(rs, "__file__", str(checkout / "tools" / "resource_session.py"))
+    with pytest.raises(ValueError):
+        run(checkout)
+    assert not list(checkout.iterdir())
+
+
+def test_final_duration_still_bound_on_replay(tmp_path):
+    folder = run(tmp_path)
+    path = folder / "samples.csv"
+    rows = path.read_text().splitlines()
+    for i in range(1, len(rows)):
+        rows[i] = str((i - 1) * 4) + "," + rows[i].split(",", 1)[1]
+    path.write_text("\n".join(rows) + "\n")
+    session, _ = rs.replay(path)
+    report = json.loads((folder / "report.json").read_text())
+    report["summary"] = session.summary()
+    (folder / "report.json").write_text(json.dumps(report))
+    (folder / rs.MANIFEST).unlink()
+    rs.manifest(folder, rs.COMPLETE)
+    with pytest.raises(ValueError):
+        rs.verified(folder / "report.json")

@@ -16,7 +16,7 @@ For Windows, a heartbeat aged 45 seconds or more is stale in the reviewed deskto
 
 ## Measure one process over time
 
-**Start here if the desktop feels slow.** Use a reviewed checkout, Python 3.11 or newer and an ordinary account. Choose an existing private folder on the data volume. Keep the folder local and out of the repository. The foreground sampler reads one selected process every five seconds. No external packages, service launch or model request are needed.
+**Start here if the desktop feels slow.** Use a reviewed checkout, Python 3.11 or newer and an ordinary account. Choose an existing private folder on the data volume. Keep the folder local and out of the repository. Recording requires an explicit destination. Recording and recovery reject paths inside the tool checkout, including paths resolved through symlinks. The foreground sampler reads one selected process every five seconds. No external packages, service launch or model request are needed.
 
 1. Identify the running build and process using Task Manager → Details, System Monitor or Activity Monitor. If you cannot distinguish two Python processes, stop. The tool cannot authenticate the selected build.
 2. On Windows open `tools/resource-session.cmd`. On macOS open `tools/resource-session.command`. On Linux use `sh tools/resource-session.command` from the checkout. If a launcher is blocked by OS policy, keep that policy in place. Use the reviewed Python entry point only where permitted.
@@ -57,7 +57,7 @@ Run these commands in a reviewed checkout or an extracted kit, using your own pr
 python3 -IB tools/resource_session.py --verify /path/to/session/report.json
 ```
 
-Keep `report.json`, `samples.csv`, `index.html` and `SHA256SUMS.txt` together. Verification compares the three file digests and recalculates the summary and counter coverage from the numeric CSV. Only fixed filenames are read. These checks can detect changes relative to the manifest. They cannot establish who produced the measurements, authenticate a machine or prevent a replacement of the entire folder. Use only your own trusted folders. Earlier sessions without a manifest remain readable as historical evidence. Run a new baseline for the verified comparison.
+Keep `report.json`, `samples.csv`, `index.html` and `SHA256SUMS.txt` together. Intervals must be positive and no longer than ten seconds. A temporary scheduling delay can be recovered if the sample count is exact and the final duration is within five seconds of the requested duration. Verification compares the three file digests and recalculates the summary and counter coverage from the numeric CSV. Only fixed filenames are read. These checks can detect changes relative to the manifest. They cannot establish who produced the measurements, authenticate a machine or prevent a replacement of the entire folder. Use only your own trusted folders. Earlier sessions without a manifest remain readable as historical evidence. Run a new baseline for the verified comparison.
 
 **Recover a stopped run** only after the sampler exits. Select its original `partial.csv` and an existing private local output directory.
 

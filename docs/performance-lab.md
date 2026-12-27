@@ -184,3 +184,27 @@ For a comparable CPU reading, divide the change in process CPU seconds by elapse
 4. **Defer shared inspection.** First demonstrate equivalent timestamps, fields, sender identity, independent outage handling and gap reporting. Then compare transport, parsing and failure recovery together. Retain the independent paths until both evidence and resource gates pass.
 
 Keep the previous reviewed build available. If a comparison fails, discard the candidate results as a basis for promotion and retain the failure measurements. Changing monitoring, installation or enforcement requires a separate decision.
+
+### Session replay regression check (December 27, 2026)
+
+Synthetic Linux, CPython 3.12.16, one run per revision of
+`python tools/benchmark_session_memory.py` against the focused source files.
+Baseline: `d5e1fb3c2d`. Candidate: the replay and destination checks in this change.
+
+| Writer only | Baseline | Candidate |
+| --- | ---: | ---: |
+| Simulated observations | 17,281 | 17,281 |
+| Untraced process CPU (seconds) | 0.16114 | 0.14867 |
+| Peak traced Python bytes | 983,053 | 983,164 |
+
+All four traced/untraced runs agreed on the six numeric columns:
+`24e19794372a8ae14f982e5c6e73bfc9fbc3dea923057d85d8529c15270c2d37`.
+This is a consistency check, not a speedup claim. The simulated clock does not
+measure desktop polling, RSS, physical disk traffic or sensor coverage.
+
+For native acceptance use the [workstation procedure](workstation-validation.md)
+on Windows, Linux and macOS. Compare idle, visible, minimized, background and
+AI-disabled sessions separately, keeping the same process role and duration.
+Record missing counters as unknown. Test delayed replay and interrupted recovery
+using synthetic fixtures first. If replay fails, retain the original files,
+stop using comparisons and revert the session change as a unit before retesting.
