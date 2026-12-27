@@ -37,9 +37,12 @@ from email import policy
 from email.utils import getaddresses
 from html.parser import HTMLParser
 import io
+import lzma
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 import zipfile
+import zlib
 
 from . import lookalike, public_suffix
 
@@ -127,27 +130,55 @@ def _address_domain(value):
     return _registrable(host)
 
 
-def _domains_in_text(text):
-    """Registrable domains named by domain- or address-looking tokens in a short text, de-duplicated."""
+def _hostnames_in_text(text):
+    """Full hostnames (not reduced to the registrable domain) named by tokens in a short text, de-duplicated.
+
+    The look-alike check needs the whole hostname: a protected domain spelled out in front of another registrable
+    domain (``paypal.com.attacker.test``) is only seen when the subdomain labels are kept."""
     found = []
     for match in _DOMAIN.finditer(text or ''):
-        registrable = _registrable(match.group(0))
-        if registrable and registrable not in found:
-            found.append(registrable)
+        host = match.group(0).strip('.').lower()
+        if host and host not in found and _registrable(host):
+            found.append(host)
         if len(found) >= 32:
             break
     return found
 
 
+def _link_target(href):
+    """The hostname an anchor points at, lower-cased, or None for a host-less or non-web link.
+
+    A URL parser is used so a target with a query or fragment but no path slash (``http://evil.test?x=1``) still
+    yields its host, and a scheme other than http(s) (``mailto:``, ``tel:``, ``javascript:``) is ignored."""
+    href = (href or '').strip()
+    low = href.lower()
+    if low.startswith(('http://', 'https://', '//')):
+        probe = href
+    elif ':' in href.split('/', 1)[0]:
+        return None                       # another scheme, not a web link
+    else:
+        probe = '//' + href               # a bare host or a relative reference
+    try:
+        host = urlsplit(probe).hostname
+    except ValueError:
+        return None
+    return host.lower() if host else None
+
+
 class _Links(HTMLParser):
-    """Collect (visible-text registrable domain, href registrable domain) pairs from anchors, nothing else."""
+    """From anchors only: (visible-text, target) registrable-domain mismatch pairs, and every full target and
+    visible-text hostname for the look-alike check."""
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.pairs = []
-        self.targets = []            # every link's target registrable domain, for the look-alike check
+        self.hosts = []              # full hostnames (link targets and visible-text domains), for look-alikes
         self._href = None
         self._text = []
+
+    def _add_host(self, host):
+        if host and host not in self.hosts and len(self.hosts) < MAX_LINKS:
+            self.hosts.append(host)
 
     def handle_starttag(self, tag, attrs):
         if tag == 'a' and len(self.pairs) < MAX_LINKS:
@@ -160,11 +191,13 @@ class _Links(HTMLParser):
 
     def handle_endtag(self, tag):
         if tag == 'a' and self._href is not None:
-            target = _registrable((self._href.split('://', 1)[-1].split('/', 1)[0]).split('@')[-1].split(':')[0])
-            if target and target not in self.targets and len(self.targets) < MAX_LINKS:
-                self.targets.append(target)
-            for shown in _domains_in_text(''.join(self._text)):
-                if target and shown != target:
+            target_host = _link_target(self._href)
+            self._add_host(target_host)
+            target = _registrable(target_host)
+            for shown_host in _hostnames_in_text(''.join(self._text)):
+                self._add_host(shown_host)
+                shown = _registrable(shown_host)
+                if target and shown and shown != target:
                     self.pairs.append((shown, target))
             self._href = None
             self._text = []
@@ -200,7 +233,8 @@ def _archive_names(data, depth, budget):
                     continue
                 try:
                     inner = archive.read(member)                 # bounded by file_size checks above
-                except (zipfile.BadZipFile, OSError, RuntimeError, ValueError) as exc:
+                except (zipfile.BadZipFile, OSError, RuntimeError, ValueError,
+                        zlib.error, lzma.LZMAError, EOFError) as exc:
                     gaps.append(f'a nested archive could not be read ({type(exc).__name__})')
                     continue
                 budget[0] -= len(inner)
@@ -211,13 +245,14 @@ def _archive_names(data, depth, budget):
 
 
 def _header_domains(message, raw_message, header, gaps):
-    """(address domains, display-name domains, other raw-header domains) for an address header, each capped.
+    """(address registrable domains, display-name registrable domains, full hostnames) for an address header.
 
-    Display-name domains are those inside a parsed address's own display name, so they alone can say the name shows
-    a domain. ``raw_message`` is a compat32 parse (the unmodified header bytes): its domain tokens that are neither
-    an address domain nor a display-name domain become *other* domains -- checked for a look-alike so a malformed
-    header is still covered, but never reported as a display name. Every ``local-part@`` is stripped before that
-    scan, so an address local part (a dotted one can read like a domain) is never surfaced."""
+    The registrable domains drive the name/reply comparisons; the full hostnames are the look-alike candidates
+    (the look-alike check needs the whole hostname). Display-name domains are those inside a parsed address's own
+    display name, so they alone can say the name shows a domain. ``raw_message`` is a compat32 parse (the unmodified
+    header bytes): its hostnames that are not an address or display-name domain are still look-alike candidates, so
+    a malformed header is covered, but are never reported as a display name. Every ``local-part@`` is stripped
+    before that scan, so an address local part (a dotted one can read like a domain) is never surfaced."""
     raw = message.get_all(header) or []
     raw_text = ' '.join(str(v) for v in (raw_message.get_all(header) or []))
     try:
@@ -225,19 +260,29 @@ def _header_domains(message, raw_message, header, gaps):
     except (ValueError, IndexError):
         pairs = []
         gaps.append(f'the {header} header could not be parsed as addresses')
-    addr_domains, name_domains = [], []
+    addr_domains, name_domains, hostnames = [], [], []
+
+    def add_host(host):
+        if host and host not in hostnames and len(hostnames) < 64:
+            hostnames.append(host)
+
     for name, addr in pairs:
         _, _, host = addr.rpartition('@')
+        host = host.strip().strip('.').lower()
         registrable = _registrable(host)
-        if registrable and registrable not in addr_domains:
-            addr_domains.append(registrable)
-        for shown in _domains_in_text(name):
-            if shown not in name_domains:
+        if registrable:
+            add_host(host)
+            if registrable not in addr_domains:
+                addr_domains.append(registrable)
+        for shown_host in _hostnames_in_text(name):
+            add_host(shown_host)
+            shown = _registrable(shown_host)
+            if shown and shown not in name_domains:
                 name_domains.append(shown)
     without_locals = re.sub(r'[^\s<>()@,;:"]+@', ' ', raw_text)
-    other_domains = [d for d in _domains_in_text(without_locals)
-                     if d not in addr_domains and d not in name_domains]
-    return addr_domains, name_domains, other_domains
+    for shown_host in _hostnames_in_text(without_locals):
+        add_host(shown_host)
+    return addr_domains, name_domains, hostnames
 
 
 def _authentication(message, trusted):
@@ -280,13 +325,12 @@ def check(path, protected=(), trusted_authserv=()):
     except Exception as exc:   # the email package raises a range of errors on malformed input; none should abort
         raise MailError(f'{path.name} could not be parsed as an email: {type(exc).__name__}') from None
 
-    findings, gaps, checked, candidate_domains = [], [], [], []
+    findings, gaps, checked, candidate_hosts = [], [], [], []
 
-    from_addr, from_name, from_other = _header_domains(message, raw_message, 'From', gaps)
-    reply_addr, reply_name, reply_other = _header_domains(message, raw_message, 'Reply-To', gaps)
-    return_addr, return_name, return_other = _header_domains(message, raw_message, 'Return-Path', gaps)
-    candidate_domains += (from_addr + from_name + from_other + reply_addr + reply_name + reply_other
-                          + return_addr + return_name + return_other)
+    from_addr, from_name, from_hosts = _header_domains(message, raw_message, 'From', gaps)
+    reply_addr, _reply_name, reply_hosts = _header_domains(message, raw_message, 'Reply-To', gaps)
+    _return_addr, _return_name, return_hosts = _header_domains(message, raw_message, 'Return-Path', gaps)
+    candidate_hosts += from_hosts + reply_hosts + return_hosts
     checked.append('the From, Reply-To and Return-Path domains')
 
     from_domain = from_addr[0] if from_addr else None
@@ -337,10 +381,9 @@ def check(path, protected=(), trusted_authserv=()):
                 parser.feed(html)
             except (ValueError, AssertionError):
                 gaps.append('an HTML part could not be parsed')
-            candidate_domains += parser.targets      # every link target, so the look-alike check covers them all
+            candidate_hosts += parser.hosts          # every link target and text host, for the look-alike check
             for shown, target in parser.pairs:
                 links += 1
-                candidate_domains.append(shown)
                 findings.append(_finding('MAIL_LINK_MISMATCH', f'a link reads {shown} but points at {target}',
                                          text_domain=shown, target_domain=target))
         elif disposition == 'attachment' or filename:
@@ -375,8 +418,8 @@ def check(path, protected=(), trusted_authserv=()):
     protected = lookalike.protected_domains(tuple(protected)) if not isinstance(protected, tuple) else protected
     if protected:
         seen = []
-        for domain in candidate_domains:
-            hit = lookalike.match(domain, protected)
+        for host in candidate_hosts:
+            hit = lookalike.match(host, protected)
             if hit and (hit['registrable_domain'], hit['protected']) not in seen:
                 seen.append((hit['registrable_domain'], hit['protected']))
                 findings.append(_finding('MAIL_LOOKALIKE_DOMAIN',

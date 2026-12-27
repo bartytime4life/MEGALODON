@@ -240,6 +240,46 @@ def test_an_archive_beyond_the_depth_limit_is_recorded_as_a_gap(tmp_path):
     assert any("depth limit" in g for g in report["gaps"])
 
 
+def test_a_link_target_with_a_query_and_no_path_is_still_inspected(tmp_path):
+    # http://examp1e.com?track=1 has no slash before the query; the host must still be parsed out.
+    m = email.message.EmailMessage()
+    m["From"] = "a@sender.example"
+    m.set_content("x")
+    m.add_alternative('<a href="http://examp1e.com?track=1">Click</a>', subtype="html")
+    report = mail_review.check(_eml(tmp_path, m), protected=("example.com",))
+    assert "MAIL_LOOKALIKE_DOMAIN" in _rules(report)
+
+
+def test_a_protected_domain_used_as_a_subdomain_is_caught(tmp_path):
+    # paypal.com.attacker.test reduces to the registrable attacker.test; the full hostname is needed to see it.
+    m = email.message.EmailMessage()
+    m["From"] = "a@sender.example"
+    m.set_content("x")
+    m.add_alternative('<a href="http://paypal.com.attacker.test/login">your account</a>', subtype="html")
+    report = mail_review.check(_eml(tmp_path, m), protected=("paypal.com",))
+    hits = [f for f in report["findings"] if f["rule_id"] == "MAIL_LOOKALIKE_DOMAIN"]
+    assert hits and hits[0]["kind"] == "subdomain"
+
+
+def test_a_decompressor_error_in_a_nested_archive_is_a_gap(tmp_path, monkeypatch):
+    import zlib
+    m = email.message.EmailMessage()
+    m["From"] = "a@sender.example"
+    m.set_content("x")
+    m.add_attachment(_zip({"SECRETNAME.zip": _zip({"x.txt": b"y"})}),
+                     maintype="application", subtype="zip", filename="outer.zip")
+    real_read = zipfile.ZipFile.read
+
+    def boom(self, name):
+        real_read(self, name)
+        raise zlib.error("corrupt compressed stream")
+
+    monkeypatch.setattr(zipfile.ZipFile, "read", boom)
+    report = mail_review.check(_eml(tmp_path, m))      # a decompressor error must not abort the review
+    assert "SECRETNAME" not in json.dumps(report)
+    assert any("could not be read" in g for g in report["gaps"])
+
+
 def test_the_cli_reports_and_exits_one_on_findings(tmp_path):
     m = email.message.EmailMessage()
     m["From"] = "a@sender.example"
