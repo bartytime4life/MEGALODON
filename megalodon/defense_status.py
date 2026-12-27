@@ -49,6 +49,13 @@ HOW = {'auth': 'auth_log = "/var/log/auth.log" (or "journal")', 'mail': 'mail_lo
        'memory': 'memory_sweep = true', 'rootkit': 'rootkit_check = true'}
 
 
+def _there(path):
+    try:
+        return bool(path) and Path(path).expanduser().exists()
+    except (OSError, RuntimeError):
+        return False
+
+
 def _response(watch, now):
     """Each thing the response engine reads, as it is now."""
     rows = []
@@ -72,7 +79,9 @@ def _response(watch, now):
                         baseline += ' --manifest ' + shlex.quote(path)
                     else:
                         baseline = f'Review {setting} in the response policy before creating a baseline.'
-            if name == 'canary' and '--manifest' not in baseline and watch.policy and not watch.policy.sources.get(setting):
+            elif baseline and _there(default):
+                baseline = None                 # made already: only the policy leaves it out
+            if name == 'canary' and baseline and '--manifest' not in baseline and watch.policy and not watch.policy.sources.get(setting):
                 baseline += ' --manifest ~/.config/megalodon/canary.json'
             how = '; then: '.join(part for part in (line, baseline) if part)
         rows.append(dict(id=name, name=what, stages=list(stages), state=state, why=why, records=records, setting=how))

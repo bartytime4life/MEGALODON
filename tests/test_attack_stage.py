@@ -282,6 +282,53 @@ def test_a_check_is_running_only_where_the_record_says_it_read(home):
     assert then(T0 + day * 1.5, T0 + 2 * day) == (stage.UNKNOWN, "when it was on is not on record")
 
 
+def test_a_pause_is_no_cover_for_a_pass_that_failed(home):
+    rootkit = next(w for w in stage.WATCHERS if w[0] == "rootkit")
+    minute, broken = timedelta(minutes=1), ["rootkit: /proc cannot be read"]
+
+    def at(when, now):
+        watch = stage.load(now)
+        try:
+            return watch.during(rootkit, when, when)[0]
+        finally:
+            watch.close()
+    passes(T0 - 5 * minute, T0, unread=broken)
+    passes(T0 + 5 * minute, T0 + 30 * minute)
+    # A pass that failed just before the first good one, and the engine's own pause after its last pass.
+    assert at(T0, T0 + 35 * minute) == "unknown" and at(T0 + 6 * minute, T0 + 35 * minute) == "running"
+    passes(T0 + 35 * minute, T0 + 35 * minute, unread=broken)
+    assert at(T0 + 6 * minute, T0 + 35 * minute) == "unknown"
+
+
+def test_what_the_policy_leaves_out_counts_only_where_the_engine_runs_it_anyway(home, monkeypatch):
+    """A baseline at its default place does not mean that the engine reads it. Compared with what it does run."""
+    import importlib
+    for _, key, default, *_ in stage.WATCHERS:
+        setting(rf"^{key} = .*\n", "")
+        if isinstance(default, str) and default.startswith("~"):
+            path = Path(default).expanduser()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("{}")
+    policy, ran = engine.load_policy(), set()
+    assert not {key for _, key, *_ in stage.WATCHERS} & policy.sources.keys()
+    modules = dict(persistence="persistence_watch", listeners="listener_watch", binaries="binary_integrity",
+                   webroot="webroot_watch", logwatch="log_integrity", tamper="tamper", ancestry="process_ancestry",
+                   credentials="credential_watch", rootkit="rootkit_check", canary="canary", memory="memory_capture")
+    for name, file in modules.items():
+        module = importlib.import_module(f"megalodon.{file}")
+        for call in {"check", "sweep"} & vars(module).keys():
+            monkeypatch.setattr(module, call, lambda *a, _name=name, **k: ran.add(_name) or dict(findings=[], gaps=[]))
+    _, gaps = engine.collect(policy, {}, T0)
+    read = stage.reading(policy, T0, [], ())["read"]
+    assert read & modules.keys() == ran == {"ancestry", "credentials", "rootkit"}, gaps
+    rows = {w["id"]: w for s in defense_status.build(now=T0)["stages"] for w in s["watchers"]}
+    assert rows["listeners"]["state"] == "off" and rows["listeners"]["setting"] == (
+        'listeners_manifest = "~/.config/megalodon/listeners.json" under [response.sources] in the response policy')
+    Path("~/.config/megalodon/listeners.json").expanduser().unlink()
+    rows = {w["id"]: w for s in defense_status.build(now=T0)["stages"] for w in s["watchers"]}
+    assert rows["listeners"]["setting"].endswith("; then: megalodon listeners baseline")
+
+
 def test_a_check_not_due_yet_keeps_its_record_and_one_never_read_gets_none(home):
     state = {}
     for n, (read, resting) in enumerate([(["memory"], ["webroot"]), ([], ["memory", "webroot"]), ([], ["memory"]), ([], []),
