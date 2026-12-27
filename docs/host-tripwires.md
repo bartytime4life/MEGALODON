@@ -218,6 +218,10 @@ megalodon auth-review --input /var/log/auth.log
 ```
 
 ```bash
+megalodon auth-review --input /var/log/mail.log
+```
+
+```bash
 megalodon auth-review --journal --hours 24
 ```
 
@@ -240,10 +244,21 @@ line, and checks that the first two are read, in this format and in UTC, and the
 | `PRIVILEGE_GRANT` | HIGH | An account joined `sudo`, `wheel`, `admin`, `root`, `adm`, `docker`, `lxd`, `libvirt`, `disk` or `shadow` |
 | `SUDO_FAILURES` | MEDIUM | ≥ 3 wrong sudo passwords by one user within 10 minutes. PAM's `pam_unix(sudo:auth)` refusals count (and `sudo-i`'s, which `sudo -i` uses on Debian and Ubuntu), and classic sudo's `N incorrect password attempts` adds only what the same process's refusal did not. A refusal counts for the user who ran sudo, PAM's requesting user (`ruser=`), which classic sudo and sudo-rs both set: under `rootpw` or `targetpw`, PAM's `user=` is the account whose password was checked (`root`, or the target). A line with no `ruser=` counts for `user=`, and there, where the log gives a pid, classic sudo's summary moves the try's refusal to the user it names, at its own time. sudo-rs logs no line of its own for a wrong password and ends its PAM handle silently, so there one failed try counts once however many passwords it took |
 | `LOCAL_LOGIN_FAILURES` | MEDIUM | ≥ 3 wrong passwords for one account at this machine's own login screen or text console (`gdm-password`, `login`, `lightdm`, `sddm`, none from another host) within 10 minutes; a login program's retries on one PAM handle count too, from libpam's `PAM N more authentication failures` line of the same process for that account (of the same program, where the log gives no process id, as `/var/log/auth.log` does for a program that logs without one), when its last refusal for the account was through a local login service (they count towards the 10 minutes only when the handle's first refusal and its end both fall within them); the response engine only notifies |
+| `AUTH_SUCCESS_DURING_GUESSING` | HIGH | A password login to an account that ≥ 20 networks were guessing at, during it or up to an hour after, from a network with no earlier login to it in this log. A key login, and one from this machine or its local network, never count. It may be you somewhere new |
+| `AUTH_DISTRIBUTED_GUESSING` | MEDIUM | ≥ 20 networks (a /24, or an IPv6 /64) were each refused a password for one account of this machine within an hour. A mailbox counts once it has signed in somewhere in the log |
+| `AUTH_SLOW_GUESSING` | MEDIUM | One address kept being refused passwords for accounts that exist, over an hour or more, too slowly for a burst: a try every 15 minutes is reported after about 4 hours, every 30 minutes after more than a day |
+| `MAIL_LOGIN_GUESSING` | MEDIUM | One address was refused ≥ 60 mail sign-ins within 10 minutes, or tried ≥ 10 mail accounts within an hour (Dovecot, Postfix) |
 | `ACCOUNT_CREATED` | MEDIUM | A new local account appeared |
 
 `AUTH_SUCCESS_AFTER_FAILURES` is the signal to act on first: a guessed
 password that worked.
+
+The four guessing findings above only tell you. A refused key is not a wrong password and is not counted by
+them. Guessing at `root` and at names this machine does not have goes on all day on any machine the internet can
+reach: from many networks it is counted under `background` in the report and is not a finding. What ends password
+guessing over SSH is signing in with keys and setting `PasswordAuthentication no`. OpenSSH 9.8 and later also turns
+away addresses that keep failing (`PerSourcePenalties`, [on by
+default](https://www.openwall.com/lists/oss-security/2024/07/01/1)), which slows one address, not many.
 
 Each finding repeats at most once per hour for the same subject. The command
 exits **1** when any HIGH or CRITICAL finding exists, so it can drive
@@ -262,6 +277,11 @@ count toward an [automated campaign](automated-campaigns.md) from the same addre
 screen go to `login-screen-guessing`, wrong sudo passwords and sudo by a non-sudoer to `sudo-misuse`, and an account
 added to a privileged group to `privilege-granted`: each only notifies. A new account alone is not decided. See the
 [response engine](response-engine.md).
+
+With `mail_log` set (`megalodon respond init` sets it to `/var/log/mail.log` or `/var/log/maillog` when one is there),
+every pass reads the mail server's log the same way. The four guessing findings go to `spread-login-guessing`, which
+only notifies. `AUTH_SLOW_GUESSING` and `MAIL_LOGIN_GUESSING` count toward a campaign, as any other guessing from one
+address does; a login during guessing does not, since its address may be yours.
 
 ### Feed attackers into the network watchlist
 
@@ -283,6 +303,8 @@ connection to or from those addresses raises `IOC_MATCH` in the network view.
   `--utc` when the log was written in UTC.
 - **Counting:** one connection that logs both `Invalid user X` and `Failed password for invalid user X` counts once. Repeated password guesses on one connection each count.
 - **Untrusted usernames:** attackers choose them, so they are bounded to 64 printable characters and only reported as data. sshd logs the name a client asked for as it was sent, spaces included, so a name can read like another message: `Invalid user Accepted password for root from 10.9.9.9 port 1 from 203.0.113.5 port 4242`. Each sshd and PAM message is read from its start, and the address is the one sshd writes after the name, at the end of the line; a name is never read as a login, a refusal or an address.
+- **Mail sign-ins:** Dovecot's and Postfix's own wording is read, as Dovecot 2.3.21 and 2.4.1 and Postfix's `smtpd` write it, tested on made-up lines only. Mail kept only in the systemd journal is not read. Webmail on this machine signs everyone in from loopback, so loopback is not judged as one guesser. Postfix's own trouble reaching its login service is not counted. A login to a mailbox during guessing is not judged: phones change networks all day.
+- **What spread or slow guessing still gets past:** fewer than 20 networks an hour on one account, and an address slower than about two tries an hour.
 - **Link-local clients:** sshd writes a client on a link-local IPv6 address
   with the interface it came in on: `from fe80::1%eth0 port 4242`. The
   address is counted and reported without the interface, as connections,

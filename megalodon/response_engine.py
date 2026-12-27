@@ -119,7 +119,8 @@ DERIVED_SOURCES = frozenset({'campaign'})
 # Auth-review findings about a real local account: the account is linked. Failed logins name what was tried, not an
 # account of this machine's, so they are not.
 AUTH_ACCOUNT_RULES = frozenset({'AUTH_SUCCESS_AFTER_FAILURES', 'SUDO_DENIED', 'SUDO_FAILURES', 'PRIVILEGE_GRANT',
-                                'ACCOUNT_CREATED', 'LOCAL_LOGIN_FAILURES'})
+                                'ACCOUNT_CREATED', 'LOCAL_LOGIN_FAILURES', 'AUTH_DISTRIBUTED_GUESSING',
+                                'AUTH_SUCCESS_DURING_GUESSING'})
 # From OpenSSH 9.8 each connection runs sshd-session (and from 10.0, sshd-auth), from the folder the
 # distribution keeps helper programs in, where before it ran sshd itself: Debian and Ubuntu, Fedora and RHEL,
 # Arch and Alpine, openSUSE. Arch, and Fedora from 42, keep sshd in /usr/bin.
@@ -133,6 +134,8 @@ SYSTEM_FOLDERS = ('/usr/', '/bin/', '/sbin/', '/lib/', '/lib64/', '/etc/', '/boo
                   '/sys/', '/dev/')
 DEFAULT_QUARANTINE_ROOTS = ('/tmp/', '/var/tmp/', '/dev/shm/', '/home/', '/root/', '/srv/', '/opt/', '/var/www/')
 AUTH_LOGS = ('/var/log/auth.log', '/var/log/secure')
+# Where Dovecot and Postfix log: Debian and Ubuntu, and the RHEL family.
+MAIL_LOGS = ('/var/log/mail.log', '/var/log/maillog')
 # The first pass over an auth log looks back this far: a week of old log is history, not news.
 AUTH_FIRST_HOURS = 24
 # `auth_log = "journal"`: the systemd journal's auth and authpriv messages, which /var/log/auth.log holds where kept.
@@ -220,6 +223,9 @@ canary_manifest = ""
 # "journal" reads the systemd journal instead, for systems that keep logins only there. Reading either usually
 # needs membership in the adm group (the journal: adm or systemd-journal).
 auth_log = ""
+# The mail server's log, read for refused Dovecot and Postfix sign-ins (MAIL_LOGIN_GUESSING). `respond init` writes the
+# one this system keeps, if any; "" turns it off.
+mail_log = ""
 # The web server's access log (nginx's or Apache's), read for requests for the page a lure names (that needs
 # canary_manifest with a lure) and, with web_scan, for scans. `respond init` writes the log of the server running
 # here outside a container, or else the first of those logs this system keeps, if any; "" turns it off. One log is
@@ -498,6 +504,14 @@ actions = ["collect_evidence", "block_address", "notify"]
 block_minutes = 60
 
 [[response.playbook]]
+name = "spread-login-guessing"
+rules = ["AUTH_DISTRIBUTED_GUESSING", "AUTH_SUCCESS_DURING_GUESSING", "AUTH_SLOW_GUESSING", "MAIL_LOGIN_GUESSING"]
+min_severity = "MEDIUM"
+# Passwords guessed from many networks, slowly, or at the mail server; or a login while that went on. The address can be
+# a phone with an old password, or you on a journey: only tell the owner.
+actions = ["notify"]
+
+[[response.playbook]]
 name = "login-screen-guessing"
 rules = ["LOCAL_LOGIN_FAILURES"]
 min_severity = "MEDIUM"
@@ -763,7 +777,7 @@ def _parse_policy(data, path):
                'devices_manifest', 'webroot_manifest', 'tamper_manifest', 'egress_manifest',
                'credential_allow_file', 'logins_manifest', 'boot_manifest', 'ebpf_manifest', 'containers_manifest',
                'hardening_manifest', 'packages_manifest', 'secrets_manifest', 'memory_sweep',
-               'canary_manifest', 'auth_log', 'web_log', 'web_scan', 'web_known', 'web_tripwires', 'ai_assistants'}
+               'canary_manifest', 'auth_log', 'mail_log', 'web_log', 'web_scan', 'web_known', 'web_tripwires', 'ai_assistants'}
     # web_scan left out is off: a policy written before it existed reads the web log for a lure's page alone. So is
     # ai_assistants.
     switches = ('process_review', 'rootkit_check', 'rootkit_ports', 'memory_sweep', 'web_scan', 'ai_assistants')
@@ -867,6 +881,8 @@ def write_default_policy(path=DEFAULT_POLICY, *, replace=False):
         from .auth_review import JOURNALCTL
         log = JOURNAL if any(os.path.isfile(program) for program in JOURNALCTL) else ''
     text = text.replace('auth_log = ""', f'auth_log = {_toml_string(log)}', 1)
+    text = text.replace('mail_log = ""',
+                        f'mail_log = {_toml_string(next((log for log in MAIL_LOGS if os.path.isfile(log)), ""))}', 1)
     # The access log of the web server running here; or else the first known log this system keeps. A log outlives
     # its server, so the first file found may be one nothing writes any more.
     from . import web_review
@@ -1335,7 +1351,7 @@ def auth_signals(report, cursor=None, lures=None):
     An address the attacker used is linked; the usernames it tried are not, since every attacker tries `root`, and
     linking on them would join unrelated attackers into one incident. A real local account is linked.
     """
-    from .auth_review import NETWORK_RULES, AuthReviewSettings
+    from .auth_review import ADDRESS_RULES, AuthReviewSettings
 
     def describe(rule, f, evidence, at):
         summary, files = str(f.get('message', ''))[:300], []
@@ -1350,7 +1366,7 @@ def auth_signals(report, cursor=None, lures=None):
         accepted = rule in LURE_RULES and evidence.get('accepted') is True
         if accepted:
             summary = summary[:300 - len(LURE_ACCEPTED)] + LURE_ACCEPTED
-        return summary, _entities(address=[evidence.get('source')] if rule in NETWORK_RULES else [],
+        return summary, _entities(address=[evidence.get('source')] if rule in ADDRESS_RULES else [],
                                   account=[evidence.get('user')] if rule in AUTH_ACCOUNT_RULES or accepted else [],
                                   file=files)
     # The review names a `source` address only for what sshd wrote.
@@ -1832,6 +1848,19 @@ def collect(policy, state, now, *, root='/'):
             signals += found
         except (ValidationError, OSError) as exc:
             gaps.append(f'auth: {exc}')
+    if sources.get('mail_log'):
+        from . import auth_review
+        from .validation import ValidationError
+        try:
+            cursor = _log_cursor(state, 'mail_cursor', now)
+            path = str(Path(sources['mail_log']).expanduser())
+            fresh = []
+            auth_review.review(auth_review.read_lines(path), source=path,
+                               on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
+            found, state['mail_cursor'] = auth_signals(dict(findings=fresh), cursor)
+            signals += found
+        except (ValidationError, OSError) as exc:
+            gaps.append(f'mail: {exc}')
     scan = sources.get('web_scan') is True
     traps = sources.get('web_tripwires') or []
     if sources.get('web_log') and (pages or scan or traps):
@@ -2313,7 +2342,7 @@ def _state_kept(state):
             type(value.get('keys') or []) is list and type(value.get('recent') or {}) is dict)
     return (all(times(state[key]) for key in ('seen', 'source_checked') if key in state)
             and all(books(state[key]) for key in ('campaigns', 'campaign_networks') if key in state)
-            and all(cursor(state.get(key)) for key in ('auth_cursor', 'web_cursor'))
+            and all(cursor(state.get(key)) for key in ('auth_cursor', 'mail_cursor', 'web_cursor'))
             and type(state.get('incidents', [])) is list
             and all(type(i) is dict and _moment(i.get('last_seen'))
                     and all(type(i.get(key)) is list for key in ('entities', 'sources', 'signals'))
@@ -2454,7 +2483,8 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
         state = _read_state(state_path)
         _finish_unwritten(state, ledger)
         # How far the network store and the logs were read, and when each slow check last ran.
-        for cursor in ('cursor', 'managed_cursor', 'auth_cursor', 'web_cursor', 'logins_cursor', 'source_checked',
+        for cursor in ('cursor', 'managed_cursor', 'auth_cursor', 'mail_cursor', 'web_cursor', 'logins_cursor',
+                       'source_checked',
                        'program_hashes'):
             if cursor in collected:
                 state[cursor] = collected[cursor]

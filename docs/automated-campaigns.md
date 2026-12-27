@@ -165,7 +165,7 @@ discarded by an older version cannot be recovered. An address with nothing new f
 * **A scanner you run yourself is a campaign too,** unless its address or network is in `ignore_addresses`, or in
   the network detector's allow list, whose findings never reach the response engine.
 * **It sees what the sensors report.** It counts the network detections, failed logins and password spraying from
-  the auth log (with `auth_log` set), and the findings of the host checks that name an address, such as logins.
+  the auth log (with `auth_log` set), slow and mail password guessing (with `mail_log` set for mail), and the findings of the host checks that name an address, such as logins.
   Suricata's alerts are not counted: they are stored as external evidence that this project has qualified on
   fixtures only, not on a deployed sensor, and so never drive a response. The web server's access log (`web_log`) is
   read for a lure's page and, with `web_scan`, for one address asking for many pages that are not there
