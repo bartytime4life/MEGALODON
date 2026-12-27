@@ -518,6 +518,7 @@ def test_dashboard_ui_has_accessible_read_only_states():
         ("ki-cisco-file", ".csv,text/csv", False),
         ("ki-ms-file", ".json,application/json", False),
         ("ki-usn-file", ".json,application/json", False),
+        ("msnap-board-file", ".json,application/json", True),
         ("msnap-file", ".json,application/json", False),
         ("release-pick", ".json,application/json", False),
     ]

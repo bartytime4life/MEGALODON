@@ -14,7 +14,7 @@ Choose a short alias beginning with a letter. Do not use a hostname, serial numb
 
 ## Review offline
 
-Open Review.html in a browser or use INTEL → Defensive readiness → Patch & Remediation Center in the matching MEGALODON build. Choose the report with Load local evidence. For comparison, choose the older report first, then a newer report for the same device. Refresh view recalculates age only. To collect again, rerun the command. Clear evidence or close the page to discard the view. Local report files remain under your control.
+Open Review.html in a browser or use INTEL → Defensive readiness → Patch & Remediation Center in the matching MEGALODON build. Choose the report with Load local evidence. For comparison, choose the older report first, then a newer report for the same device. Refresh view checks evidence ages. To collect again, rerun the command. Clear evidence or close the page to discard the view. Local report files remain under your control.
 
 The file is untrusted and unsigned. Imported text never grants permission or proves a fix. Verify the device and time yourself. The 24-hour freshness threshold is a review reminder, not a supplier policy. A PASS is a successful observation only. UNKNOWN means evidence was insufficient. UNAVAILABLE means access failed, timed out or was missing. FAIL means a reader or validation failed. A failed update in history is different from a failed reader.
 
@@ -46,6 +46,24 @@ The extra checks read boot mode and use a single Windows PowerShell process for 
 The graphics card section compares registered driver names and versions with present display records. A missing match can mean different labels, stale registrations or incomplete records. Check Device Manager before acting. Compare RAM totals with the installed memory reading. Never use a match to approve firmware.
 
 Guided mode and --diagnostics print one compact JSON receipt on the error stream. It includes UTC, reader outcomes, wall time, Python CPU time, lifetime peak working set and process I/O byte deltas. Unavailable counters are null. I/O can include pipes and cached operations. Counters exclude child process costs and report saving. The receipt omits the alias and inventory values. Keep it private. It cannot certify successful maintenance.
+
+## Compare published records offline
+
+Load your Maintenance JSON first. The cards use a small, dated set of release facts. You can read them offline. Selecting a supplier link opens an external website in your browser. The viewer never sends the report or builds links from file contents.
+
+- Windows checks the edition, build and exact KB label together. A matching build and one successful install entry still leave installation unverified. Multiple entries, a removal, an inconsistent date or missing history require review. A different build can contain a replacement update. Check Settings → Windows Update and the official article. Save work and confirm a backup before any separately planned restart. Afterward, compare a fresh reading with System → About.
+- For a board, check the printed revision before using any supplier documentation. GIGABYTE's reviewed listing covers X870E AORUS ELITE WIFI7 revisions 1.0 and 1.1. The ASUS ProArt X870E-CREATOR WIFI model listing leaves revision compatibility unresolved. No version here is an instruction to install, downgrade or flash firmware. Verify power, backups, recovery options and supplier restrictions independently.
+- Refresh view checks the inventory age (24 hours) and the supplier review age (30 days). These are local review reminders. Expired evidence requires fresh review. The kit never refreshes a supplier record over the network.
+
+### Optional board reference
+
+Open Compare a board reference after selecting a report. Use one compact JSON object up to 2 KiB. Transcribe the exact manufacturer, model and revision from a document you have reviewed. Use UTC dates and a short document reference. Example using fictional data only
+
+```json
+{"schema":"megalodon-board-reference-1","manufacturer":"Example Boards","model":"Lab Board","revision":"1.0","reference":"Example-1","published":"2026-12-05T00:00:00Z","retrieved":"2026-12-27T00:00:00Z"}
+```
+
+Use whole seconds. If exact dates or the physical revision are unavailable, leave the comparison empty. Extra fields, duplicate keys and ambiguous revisions are rejected. This file is untrusted and cannot authorize an action or override the reviewed records. A mismatch means stop. A text match still needs a physical check. Changing the report or clearing evidence discards the comparison.
 
 ## Limits and troubleshooting
 

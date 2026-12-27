@@ -85,20 +85,22 @@ def _inventory(channel):
     return [record["manufacturer"], record["model"], record["revision"], record["comparison"]]
 
 
-def _bounded(value, extended=False):
+def _bounded(value, extended=False, board=False):
     if isinstance(value, str):
+        if board:
+            return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .(),+_/-]{0,79}", value))
         if extended:
             return value == "?" or bool(windows_components._safe(value, 80))
         return bool(re.fullmatch(r"[A-Za-z0-9 ._+()/:?-]{1,96}", value))
     if isinstance(value, list):
-        return len(value) <= (512 if extended else 128) and all(_bounded(item, extended) for item in value)
+        return len(value) <= (512 if extended else 128) and all(_bounded(item, extended, board) for item in value)
     return type(value) in (bool, int)
 
 
-def _observe(read, extended=False):
+def _observe(read, extended=False, board=False):
     try:
         value = read()
-        return ["PASS", value] if value is not None and _bounded(value, extended) else ["UNKNOWN", None]
+        return ["PASS", value] if value is not None and _bounded(value, extended, board) else ["UNKNOWN", None]
     except execution_boundary.Stage0Denied:
         raise
     except (OSError, ImportError, subprocess.TimeoutExpired):
@@ -132,7 +134,8 @@ def snapshot(device, *, basic=False, hardware=False):
     if hardware:
         checks.update(firmware=windows_components.firmware,
                       hardware=lambda: windows_components.hardware(windows_history._read("hardware")))
-    observed = {name: _observe(read, name in ("apps", "devices")) for name, read in checks.items()}
+    observed = {name: _observe(read, name in ("apps", "devices"), name == "board" and not basic)
+                for name, read in checks.items()}
     version = 3 if hardware else 1 if basic else 2
     return dict(schema=f"megalodon-maintenance-{version}", platform="windows", device=device,
                 observed=_stamp(), checks=observed)

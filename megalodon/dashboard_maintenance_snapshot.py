@@ -11,6 +11,12 @@ SNAPSHOT_HTML = '''
  </div>
  <p id="msnap-status" role="status">No report selected. Collection and patch status unknown.</p>
  <div id="msnap-results"></div>
+ <details id="msnap-compare">
+  <summary>Compare a board reference</summary>
+  <p>Use a local JSON reference from a document you reviewed. This checks exact text only. No upload or firmware approval.</p>
+  <label>Board reference · up to 2 KiB<input type="file" id="msnap-board-file" accept=".json,application/json" disabled></label>
+  <div id="msnap-board-result" role="status"></div>
+ </details>
  <small>Imported file · Unverified. PASS means a reader returned data. It cannot confirm authenticity, protection, available updates or successful maintenance.</small>
 </div>
 '''
@@ -29,6 +35,12 @@ SNAPSHOT_CSS = '''
 #msnap summary{cursor:pointer;font-weight:600;padding:.75rem 0}
 #msnap small{display:block;color:#bbd3df;line-height:1.55}
 #msnap ol{max-height:18rem;overflow:auto;padding-left:1.6rem}
+#msnap .snap-sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:.7rem;margin-bottom:.8rem}
+#msnap .snap-sources article{background:#0c2a39;border:1px solid #31596d;border-radius:9px;padding:.85rem;min-width:0}
+#msnap .snap-sources p{line-height:1.45;margin:.55rem 0}
+#msnap .snap-sources a{color:#9ce6ff;text-decoration:underline;display:inline-block;padding:.4rem 0}
+#msnap .snap-sources strong{color:#95eadc}
+#msnap .snap-sources .snap-warn{color:#ffcf91}
 #msnap li{margin-bottom:.45rem}
 '''
 
@@ -57,6 +69,8 @@ SNAPSHOT_JS = r'''
  const make=(tag,value)=>{const n=document.createElement(tag);n.textContent=value;return n;};
  const text=(s,r)=>typeof s==='string'&&r.test(s);
  const label=v=>text(v,/^[A-Za-z0-9 ._+()/:?-]{1,96}$/);
+ const identity=s=>text(s,/^[A-Za-z0-9][A-Za-z0-9 .(),+_/-]{0,79}$/)&&s===s.trim()&&
+   !/^(unknown|none|defaultstring|systemproductname|tobefilledbyoem|na|notapplicable|unspecified|notavailable|oem|default|null)$/i.test(s.replace(/[^a-z0-9]/gi,''));
  const tuple=(v,n)=>Array.isArray(v)&&v.length===n;
  const date=s=>text(s,/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/)&&new Date(s).toISOString()===s.slice(0,-1)+'.000Z';
  const version=v=>text(v,/^\d{1,5}(?:\.\d{1,5}){3}$/);
@@ -83,7 +97,7 @@ SNAPSHOT_JS = r'''
      case 'system':return tuple(v,4)&&v.every(label)&&/^\d{4,6}\.\d{1,10}$/.test(v[0]);
      case 'cpu':case 'bios':return tuple(v,1)&&label(v[0]);
      case 'display':return v.length>0&&pairs(v,8);
-     case 'board':return tuple(v,4)&&v.every(label)&&['AMBIGUOUS','NOT_COMPARED'].includes(v[3]);
+     case 'board':return tuple(v,4)&&v.slice(0,3).every(identity)&&['AMBIGUOUS','NOT_COMPARED'].includes(v[3]);
      case 'defender':return tuple(v,2)&&version(v[0])&&date(v[1])&&v[1]<=stamp;
      case 'restart':return tuple(v,1)&&['PRESENT','NOT_SEEN'].includes(v[0]);
      case 'store':return tuple(v,2)&&typeof v[0]==='boolean'&&pairs(v[1],128)&&(!v[0]||v[1].length===128)&&
@@ -165,9 +179,112 @@ SNAPSHOT_JS = r'''
    card.append(make('p',count+' of '+display.length+' registrations match a present description and driver version.'+
      (nodes[0]?' Device list is partial.':'')+' Text matches cannot establish device identity or active use.'));
  }
+ // Curated release facts. No host or URL ever comes from the selected files.
+ const kb='KB5135566',reviewed='2026-12-27',day=86400000;
+ const releases=new Map([['26100','24H2'],['26200','25H2'],['26300','26H2']]);
+ const boardModel='ProArt X870E-CREATOR WIFI';
+ const sources={
+   windows:['Microsoft · '+kb,'2026-12-08','https://support.microsoft.com/en-au/servicing/os/windows-11/2026/12/kb5135566-windows-11-24h2-25h2-26h2-security-update'],
+   gigabyte:['GIGABYTE · X870E AORUS ELITE WIFI7','2026-12-07','https://www.gigabyte.com/Motherboard/X870E-AORUS-ELITE-WIFI7-rev-10-11/support'],
+   asus:['ASUS · '+boardModel,'2026-11-26','https://www.asus.com/us/supportonly/proart%20x870e-creator%20wifi/helpdesk_bios/']
+ };
+ const boardFile=get('board-file'),boardResult=get('board-result');
+ let reference=null,boardTicket=0,ageState=null;
+ function fresh(stamp,days){
+   const age=Date.now()-Date.parse(stamp);
+   return age>=0&&age<=days*day;
+ }
+ function exactRevision(s){
+   return text(s,/^(?:Rev(?:ision)?[. ]*)?[A-WYZ]?\d{1,4}(?:[.-]\d{1,4}){0,3}[A-WYZ]?$/i);
+ }
+ function boardReview(){
+   boardResult.replaceChildren();
+   if(!current||!reference)return;
+   const r=reference,b=current.checks.board[1];
+   const info=make('p','Operator reference · '+r.reference+' · '+r.manufacturer+' · '+r.model+' · '+r.revision);
+   const reason=!fresh(current.observed,1)||!fresh(r.retrieved,30)?'Stale evidence. Refresh both records.':
+     !b||b[3]!=='NOT_COMPARED'||!exactRevision(b[2])?'Board identity unresolved. Confirm the physical revision.':
+     b[0]!==r.manufacturer||b[1]!==r.model||b[2]!==r.revision?'Mismatch. Stop and check the manufacturer, model and exact revision.':
+     'Exact text match only. Confirm the physical revision and supplier restrictions independently.';
+   boardResult.append(info,make('small','Published '+r.published+' · Retrieved '+r.retrieved),
+     make('p',reason+' Firmware compatibility remains unknown.'));
+ }
+ function resetBoard(){
+   ++boardTicket;reference=null;boardFile.value='';boardFile.disabled=!current;
+   boardResult.replaceChildren();
+ }
+ boardFile.addEventListener('change',async()=>{
+   const file=boardFile.files?.[0];resetBoard();
+   if(!file||!current)return;
+   const id=boardTicket;
+   try{
+     if(!Number.isInteger(file.size)||file.size<1||file.size>2048)throw Error();
+     const raw=(await file.text()).trim();
+     if(id!==boardTicket)return;
+     const r=JSON.parse(raw);
+     if(raw.length>2048||JSON.stringify(r)!==raw||
+        Object.keys(r).sort().join()!=='manufacturer,model,published,reference,retrieved,revision,schema'||
+        r.schema!=='megalodon-board-reference-1'||!text(r.reference,/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/)||
+        ![r.manufacturer,r.model].every(identity)||
+        !exactRevision(r.revision)||!date(r.published)||!date(r.retrieved)||
+        r.published>r.retrieved||Date.parse(r.retrieved)>Date.now())throw Error();
+     reference=r;boardReview();
+   }catch(_){
+     if(id===boardTicket)boardResult.append(make('p','Reference rejected. Check the format, dates and exact revision.'));
+   }
+ });
+ function releaseCard(key,title,detail,warning){
+   const [supplier,published,url]=sources[key],box=make('article','');
+   const heading=make('strong',title);
+   if(warning)heading.className='snap-warn';
+   const link=make('a',supplier+' ↗');
+   link.href=url;link.rel='noopener noreferrer';link.target='_blank';
+   box.append(heading,make('p',detail),link,make('small','Published '+published+' · Reviewed '+reviewed));
+   return box;
+ }
+ function supplierReview(data){
+   const box=make('div','');box.className='snap-sources';
+   const system=data.system[1],board=data.board[1],build=system?.[0],branch=build?.split('.')[0];
+   const stale=!fresh(current.observed,1)||!fresh(reviewed,30);
+   const edition=system?.[1],release=releases.get(branch);
+   const scope=release&&['Core','CoreSingleLanguage','Professional','ProfessionalWorkstation','Education','Enterprise','ProfessionalEducation'].includes(edition)&&
+      (branch!=='26100'||['Enterprise','Education'].includes(edition));
+   const expected=branch+'.10248',events=data.history[1]?.[1].filter(row=>row[1]===kb)||[];
+   const latest=events[0];
+   // History uses the local source clock. Do not infer ordering within a day.
+   const disputed=latest&&(latest[0].slice(0,10)<sources.windows[1]||
+     latest[0].slice(0,10)>current.observed.slice(0,10));
+   const history=disputed?'History date needs review.':events.length>1?'Multiple history entries. Check for removals.':latest?'Latest label in history · '+latest[2]+' / '+latest[3]+'.':
+     'No exact history label available.';
+   const agrees=scope&&!disputed&&build===expected&&events.length===1&&latest?.[2]==='INSTALL'&&latest[3]==='SUCCEEDED';
+   const title=stale?'Windows · Stale evidence':!scope?'Windows · Scope unresolved':
+     agrees?'Windows · Build and history agree':build===expected?'Windows · Build text matches':'Windows · Review build';
+   const detail=stale?'Refresh the inventory and check the publication again.':
+     !scope?'Confirm Windows edition and release. This record covers 24H2 Enterprise or Education, and 25H2 or 26H2.':
+     release+' · Observed '+build+' · Published '+expected+'. '+history;
+   box.append(releaseCard('windows',title,detail+' Check Windows Update for replacements and restart status. Installation remains unverified.',stale||!agrees));
+   if(board&&['ASUSTeK COMPUTER INC.','ASUS'].includes(board[0])&&board[1]===boardModel){
+     box.append(releaseCard('asus',stale?'ASUS · Stale evidence':'ASUS · Revision required',
+       'BIOS reading · '+(data.bios[1]?.[0]||'unknown')+'. The model listing does not establish an exact revision. Stop before choosing firmware.',true));
+   }
+   if(board&&['Gigabyte Technology Co., Ltd.','Gigabyte Technology Co. Ltd.','GIGABYTE'].includes(board[0])&&
+      board[1]==='X870E AORUS ELITE WIFI7'){
+     const bios=data.bios[1]?.[0];
+     if(!stale&&board[3]==='NOT_COMPARED'&&['1.0','1.1'].includes(board[2])&&text(bios,/^F[0-9]{1,3}[a-z]?$/)){
+       box.append(releaseCard('gigabyte','GIGABYTE · Revision in scope',
+         'Revision '+board[2]+' · Observed '+bios+' · Published F13. '+(bios==='F13'?'Version text matches. ':'Versions differ. ')+
+         'Confirm the printed revision, backup, power and recovery procedure. Compatibility and update need remain unknown.',true));
+     }else{
+       box.append(make('article','GIGABYTE · Stop. Confirm the exact physical revision, BIOS reading and evidence date before choosing firmware.'));
+     }
+   }
+   return box;
+ }
  function render(){
-   results.replaceChildren();
-   const age=Date.now()-Date.parse(current.observed),stale=age>86400000||age<0;
+   const stale=!fresh(current.observed,1),ageKey=Number(stale)+2*Number(fresh(reviewed,30));
+   // An age refresh normally leaves every card, filter and focus position intact.
+   if(ageState===ageKey){boardReview();return;}
+   ageState=ageKey;results.replaceChildren();
    const data=current.checks,keys=keysFor(current);
    const missing=keys.filter(k=>data[k][0]!=='PASS');
    const partial=k=>['devices','apps','store','hardware'].includes(k)&&data[k][1]?.[0]===true;
@@ -182,6 +299,7 @@ SNAPSHOT_JS = r'''
    status.textContent=current.device+' · '+current.observed+' · '+(stale?'STALE':'Within 24 hours at last view')+
      ' · '+(keys.length-missing.length)+' of '+keys.length+' readers returned data';
    const note=make('p',priority);note.className='snap-focus';results.append(note);
+   results.append(supplierReview(data));boardFile.disabled=false;boardReview();
    if(prior)results.append(make('p','Compared with '+prior.observed+' · Same alias only. Confirm both reports belong to the same PC.'));
    for(const k of keys.sort((a,b)=>Number(missing.includes(b))-Number(missing.includes(a)))){
      const [state,v]=data[k],[title,source,next]=labels[k],card=document.createElement('details');
@@ -195,22 +313,27 @@ SNAPSHOT_JS = r'''
        card.append(make('p','Earlier · '+before[0]+' · '+summary(k,before[1])));
      }
      if(v&&(k==='apps'||k==='devices'))inventory(card,k,v[1],title);
-     if(v&&(k==='store'||k==='history')){
+     if(v&&(k==='store'||k==='history'))card.addEventListener('toggle',()=>{
+       if(!card.open||card.dataset.loaded||!current)return;
+       card.dataset.loaded='yes';
        const list=document.createElement('ol');list.tabIndex=0;
        list.setAttribute('aria-label',title+' records');
-       const old=prior?.checks.store[1]?.[1];
+       const old=new Map();
+       if(k==='store')for(const [family,version] of prior?.checks.store[1]?.[1]||[]){
+         old.set(family,old.has(family)?null:version);
+       }
        for(const r of v[1]){
-         const prev=k==='store'&&old?old.filter(p=>p[0]===r[0]):[];
-         list.append(make('li',r.join(' · ')+(prev.length===1&&prev[0][1]!==r[1]?' · Earlier '+prev[0][1]:'')));
+         const prev=old.get(r[0]);
+         list.append(make('li',r.join(' · ')+(prev&&prev!==r[1]?' · Earlier '+prev:'')));
        }
        card.append(list);
-     }
+     });
      results.append(card);
    }
-   results.append(make('small','Coverage varies. Portable apps, other users and supplier availability remain unknown. Refresh view recalculates age only.'));
+   results.append(make('small','Coverage varies. Portable apps, other users and supplier availability remain unknown. Refresh view rechecks evidence age. External links open only when selected.'));
  }
  function clear(){
-   ++ticket;current=prior=null;file.value='';refresh.disabled=true;results.replaceChildren();
+   ++ticket;ageState=null;current=prior=null;resetBoard();get('compare').open=false;file.value='';refresh.disabled=true;results.replaceChildren();
    status.textContent='Evidence cleared. No report selected.';
  }
  get('clear').addEventListener('click',clear);

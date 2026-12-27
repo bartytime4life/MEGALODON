@@ -235,3 +235,11 @@ def test_windows_launcher_missing_runtime(tmp_path):
                             input=b"\r\n", capture_output=True, timeout=10)
     assert result.returncode == 1 and b"No supported Python" in result.stdout
     assert not list(tmp_path.glob("*.json"))
+
+
+def test_board_manufacturer_punctuation_is_preserved(machine):
+    machine["board"]["manufacturer"] = "Gigabyte Technology Co., Ltd."
+    assert snap.snapshot("Lab")["checks"]["board"][1][0] == "Gigabyte Technology Co., Ltd."
+    assert snap.snapshot("Lab", basic=True)["checks"]["board"] == ["UNKNOWN", None]
+    machine["board"]["manufacturer"] = "Untrusted<markup>"
+    assert snap.snapshot("Lab")["checks"]["board"] == ["UNKNOWN", None]

@@ -161,6 +161,20 @@ The v2 extension in `windows_components.py` reads installed KiB, fixed applicati
 
 Optional v3 adds boot firmware type and two lists of bounded numeric fields from local Win32_PhysicalMemory and MSFT_PhysicalDisk. The paired hardware projection is a single fixed reader under the existing timeout and Stage 0 fence. An inaccessible provider does not invalidate other channels. The desktop viewer and offline kit compare memory totals and display registration text only. These comparisons grant no authority. The optional diagnostic stream contains status, time and process counters separately from the private inventory.
 
+#### Windows supplier evidence and review limits
+
+The dashboard and standalone kit share the same local report reducer and reviewed links in `dashboard_maintenance_snapshot.py`. The following source facts were retrieved and reviewed 2026-12-27 UTC. Only factual identifiers, dates and links are retained. No supplier binaries, article text or redistribution rights are included. Changes require a new source check, negative controls and repository review. No service contacts these sites.
+
+| Supplier record | Local comparison | Limit |
+| --- | --- | --- |
+| [Microsoft KB5135566](https://support.microsoft.com/en-au/servicing/os/windows-11/2026/12/kb5135566-windows-11-24h2-25h2-26h2-security-update), 2026-12-08 | Windows 11 24H2 build 26100.10248 for Enterprise or Education, 25H2 build 26200.10248 and 26H2 build 26300.10248 for recognized editions | A single exact successful install entry can corroborate build text. Missing, repeated, time-inconsistent or uninstall evidence cannot. No numeric or supersedence inference. |
+| [GIGABYTE X870E AORUS ELITE WIFI7](https://www.gigabyte.com/Motherboard/X870E-AORUS-ELITE-WIFI7-rev-10-11/support), 2026-12-07 | F13 publication for literal revisions 1.0 and 1.1, recognized maker, exact model and a readable BIOS version | No cross-revision matching, component support decision or claim that this is the latest release. |
+| [ASUS ProArt X870E-CREATOR WIFI](https://www.asus.com/us/supportonly/proart%20x870e-creator%20wifi/helpdesk_bios/), 2026-11-26 | Model listing only | The reviewed entry lacks a physical revision constraint. Withhold the firmware target. |
+
+Inventory over 24 hours old or a source review over 30 days old suppresses release comparisons. These are review limits, not supplier policies. Refresh checks ages on demand. Store and history rows are created only on expansion. One map groups prior Store versions, with ambiguous families withheld.
+
+The [optional board reference](windows-maintenance-kit.md#optional-board-reference) accepts one 2 KiB operator transcription. It is kept separately from signed or curated evidence, cannot supply a URL or target version, and cannot establish compatibility. The session cancels pending reads on replacement or clear. The dashboard remains loopback-only and requires no model.
+
 #### Windows inventory checks
 
 Run one command at a time in PowerShell from the reviewed checkout root on an authorized Windows computer. No administrator window is needed. Each invocation prints one JSON observation. Keep the output private, especially the package list. There is no background collector or automatic dashboard import.

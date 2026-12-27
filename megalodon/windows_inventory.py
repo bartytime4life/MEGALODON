@@ -69,7 +69,7 @@ def _store(raw):
 
 
 def _identity(value):
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()+_/-]{0,79}", value) or value != value.strip():
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .(),+_/-]{0,79}", value) or value != value.strip():
         raise ValueError
     compact = re.sub("[^a-z0-9]", "", value.lower())
     if compact in {"unknown", "none", "na", "notapplicable", "defaultstring", "systemproductname",
