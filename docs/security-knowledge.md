@@ -120,7 +120,20 @@ The helper checks Ubuntu identity in a bounded local OS release record, then rea
 py -B -m megalodon.maintenance_check windows
 ```
 
-The Windows helper reads only CurrentBuildNumber and UBR in the 64-bit CurrentVersion registry view and checks the build against the running OS. A consistent result is REVIEW_REQUIRED. It cannot verify a KB, Defender signatures, drivers or firmware. Check history and restart status separately. Rerun after a required restart.
+The default Windows check still reads only CurrentBuildNumber and UBR in the 64-bit CurrentVersion registry view and compares the build with the running OS. It starts no history reader. Use the following optional commands from a reviewed checkout on your own Windows computer. Replace these **synthetic** KB labels and build with reviewed values.
+
+```powershell
+py -B -m megalodon.maintenance_check windows --kb KB1234567
+py -B -m megalodon.maintenance_check windows --kb KB1234567 --replacement KB2345678 --expected-build 12345.678
+```
+
+1. Find the original KB in the relevant supplier release history. For a cumulative replacement, first verify the documented relationship, product, edition, release, architecture and exact resulting OS build. Omit the replacement pair when uncertain. Neither numeric order nor a newer build proves coverage.
+2. Read `requested` and, if supplied, `replacement`. The newest matching operation controls. An INSTALL with SUCCEEDED records a historical success. UNINSTALL with SUCCEEDED records a removal. Partial success, failure, cancellation and unfinished operations remain distinct. Multiple update identities for one label, conflicting labels for one identity or tied latest events are ambiguous.
+3. Check `examined`, `truncated` and `unlabelled`. The helper reads up to 64 recent operations, including unrelated updates. The KB label comes from a single exact token in an event title. A missing label, cleared history or truncated window cannot establish absence. The event date is shown as supplied by the local reader, without an inferred time zone.
+4. `BUILD_AND_INSTALL_HISTORY_MATCH` means the candidate has a successful install event, later than the original event if present, and the current build matches the operator-supplied value exactly. The relationship remains operator supplied. A different build or conflicting evidence leaves the comparison INCONCLUSIVE. No supersedence chain is inferred. Both outcomes require review.
+5. Confirm the current servicing state and restart prompt separately. Recheck after a required restart. The history helper never marks the PC remediated, a KB currently installed, or dashboard notes verified.
+
+Only an explicit KB lookup launches the fixed, noninteractive Windows PowerShell reader. It uses the local [Windows Update Agent history](https://learn.microsoft.com/en-us/windows/win32/api/wuapi/nf-wuapi-iupdatesearcher-queryhistory) with online search disabled. No update search, download, installation, elevation, scheduled task or network request is requested. The KB arguments stay in Python. The reader returns only operation dates, update IDs and revisions, [operations](https://learn.microsoft.com/en-us/windows/win32/api/wuapi/ne-wuapi-updateoperation), [results](https://learn.microsoft.com/en-us/windows/win32/api/wuapi/ne-wuapi-operationresultcode) and bounded KB labels. Titles and descriptions are never printed. Timeout (12 seconds), inconsistent counts, malformed output or an unavailable reader leave history UNKNOWN. No third-party runtime package is required.
 
 Both helpers print one local JSON result with a UTC observation time. Exit 0 means an observation is available, including REVIEW_REQUIRED. Exit 1 means UNKNOWN or DENY. Stage 0 admission denies collection. Neither helper persists results or changes the manual history. Treat prior observations as historical whenever state may have changed.
 
