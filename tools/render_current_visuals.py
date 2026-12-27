@@ -33,6 +33,8 @@ CAPTURES = {"workspace-hud-desktop", "workspace-hud-mobile", "workspace-findings
 # Added or redrawn in this edition, with their own source.
 UPDATE_SOURCE = "0a23b800bffc484f646acb30cefed652ba1e1716"
 REFRESHED = {"project-evolution", "project-evolution-mobile", "guardian-request", "guardian-request-mobile"}
+# Redrawn December 27, 2026 for the 32-rule catalog. The rest of the edition is unchanged.
+UPDATED = {"evidence-flow", "signal-path"}
 # Drawn on December 21, except the guardian pair. The same renderers still reproduce these exact bytes.
 DIAGRAMS = {
     "cybersecurity-coverage", "cybersecurity-coverage-mobile", "packet-review-workflow",
@@ -184,9 +186,10 @@ def build_manifest():
             if path.suffix not in {".png", ".gif"}:
                 continue
             assets[str(path.relative_to(ROOT))] = {
-                "kind": classify(path), "disposition": "refreshed" if path.stem in REFRESHED else "retained",
+                "kind": classify(path), "disposition": "refreshed" if path.stem in REFRESHED else
+                "updated" if path.stem in UPDATED else "retained",
                 "bytes": path.stat().st_size, "sha256": digest(path), **image_metadata(path)}
-    return {"schema": "megalodon-public-visuals-v1", "source_basis": SOURCE, "update_source": UPDATE_SOURCE, "rendered_on": "2026-12-22",
+    return {"schema": "megalodon-public-visuals-v1", "source_basis": SOURCE, "update_source": UPDATE_SOURCE, "rendered_on": "2026-12-22", "rule_count_updated_on": "2026-12-27",
             "interface_captured_on": "2026-12-22", "interface_source": CAPTURE_SOURCE,
             "coverage_assessed_on": "2026-12-17", "coverage_assessed_source": "4f368b5e55eac02da049a1a2930e9e554f62beb7",
             "coverage_counts": dict(Counter(row["status"] for row in outcomes)),

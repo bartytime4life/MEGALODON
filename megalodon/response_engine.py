@@ -43,6 +43,7 @@ import tomllib
 from . import campaign as campaigns
 from . import response_passes
 from . import response_support as support
+from .rule_catalog import RULES
 from .validation import is_public_address, reached_ipv4
 
 SCHEMA = 'megalodon-response-decision-v2'
@@ -111,6 +112,11 @@ SOURCES = ('network', 'process_review', 'ancestry', 'rootkit', 'listeners', 'per
            'devices', 'webroot', 'tamper', 'egress', 'credentials', 'logins', 'boot', 'ebpf', 'containers', 'hardening',
            'packages', 'secrets', 'memory', 'canary', 'ingest', 'campaign', 'auth', 'web', 'malware',
            'assistants')
+# Network findings that name no address to act on, only the host attacked.
+SHARED_NETWORK_RULES = frozenset(r.rule_id for r in RULES if r.response_party == 'none')
+# Links password guessing over SSH from many networks as the network shows it with the same guessing as the login log
+# shows it: one attack, one incident.
+SPREAD_SSH = 'ssh sign-ins from many networks'
 # The playbook for requests the owner approves one by one (`megalodon guardian`). No finding ever matches it.
 GUARDIAN_PLAYBOOK = 'guardian-request'
 # Sources made from other findings, not sensors of their own: they never count as a second, independent source.
@@ -569,6 +575,15 @@ rules = ["WEB_REQUEST_FLOOD", "WEB_UNFINISHED_REQUESTS", "WEB_SHARED_SCAN", "WEB
 min_severity = "MEDIUM"
 # A flood, a scan or password guessing shared between many addresses, a large copy of the site, or a script answering
 # from an upload folder. Many visitors at once, or your own new device, can look the same: only tell the owner.
+actions = ["notify"]
+
+[[response.playbook]]
+name = "spread-network-attack"
+rules = ["DISTRIBUTED_SYN_FLOOD", "UDP_REFLECTION", "UDP_FLOOD", "SHARED_PORT_SCAN", "DISTRIBUTED_BRUTE_FORCE",
+         "ICMP_TUNNEL"]
+min_severity = "MEDIUM"
+# A flood, a scan or password guessing shared between many addresses, or data hidden in pings. The senders can be
+# forged or are misused servers, and blocking them helps nobody: only tell the owner.
 actions = ["notify"]
 
 [[response.playbook]]
@@ -1061,6 +1076,11 @@ def _detection_signal(key, row):
     target = evidence.get('response_target') if isinstance(evidence, dict) else None
     port = evidence.get('service_port') if isinstance(evidence, dict) else None
     service = f'{_plain_address(dst)}:{port}' if type(port) is int and 0 < port < 65536 and _plain_address(dst) else ''
+    if rule in SHARED_NETWORK_RULES:
+        # Its senders are many or can be forged, and its target is the host attacked: none is an address to act on.
+        one = isinstance(evidence, dict) and evidence.get('sources_at_least', 1) == 1 and 'networks' not in evidence
+        return Signal(key, 'network', rule, _severity(severity), detected_at, message,
+                      _entities(peer=[src, dst] if one else [dst]), service=service)
     return Signal(key, 'network', rule, _severity(severity), detected_at, message,
                   _entities(address=[target or src], peer=[src, dst]), service=service)
 
@@ -1378,6 +1398,7 @@ def auth_signals(report, cursor=None, lures=None):
             summary = summary[:300 - len(LURE_ACCEPTED)] + LURE_ACCEPTED
         return summary, _entities(address=[evidence.get('source')] if rule in ADDRESS_RULES else [],
                                   account=[evidence.get('user')] if rule in AUTH_ACCOUNT_RULES or accepted else [],
+                                  port=[SPREAD_SSH] if rule == 'AUTH_DISTRIBUTED_GUESSING' else [],
                                   file=files)
     # The review names a `source` address for what sshd wrote, and for a mail server's refusals, which it marks with a
     # `service`. Which program took those (dovecot, postfix) is not known by its listening name, so none is named.
@@ -2253,6 +2274,10 @@ def decide(policy, state, signals, now, *, guards=None, observations=None, incom
                 if not cutoff <= datetime.fromisoformat(at.replace('Z', '+00:00')) <= ahead]:
         del seen[key]
     current = list({s.key: s for s in signals}.values())
+    for signal in current:
+        host, _, port = signal.service.rpartition(':')
+        if signal.rule_id == 'DISTRIBUTED_BRUTE_FORCE' and port in ('22', '2222') and host in guards.protected:
+            signal.entities['port'].add(SPREAD_SSH)     # this machine's own: its login log tells the other half
     # One address trying many kinds of attack at machine speed is a campaign: raised from the new findings, it joins
     # their incident through the address and is decided like any other finding.
     current += campaigns.observe(state, [s for s in current if s.key not in seen], now, policy.campaign,

@@ -25,6 +25,11 @@ module adds five review signals a defender expects from a network sensor:
     A lookup of a name under a public out-of-band testing service. Scanners
     and attack payloads make a target look up a unique name there to prove
     that a blind injection, SSRF or prompt injection ran.
+``DISTRIBUTED_SYN_FLOOD``, ``UDP_REFLECTION``, ``UDP_FLOOD``, ``SHARED_PORT_SCAN``, ``DISTRIBUTED_BRUTE_FORCE``
+    One host attacked from many addresses, or flooded. These count by the host attacked, since no sender alone does
+    much, and name no address to block: a sender's address can be forged, and the host is the one attacked.
+``ICMP_TUNNEL``
+    Pings between an internal host and one public address that carry far more than a ping does, minute after minute.
 
 Every rule is a heuristic finding for human review, never a malware verdict.
 State is bounded by each rule's own threshold plus one global LRU key cap, and
@@ -101,6 +106,38 @@ _DHCP_REPLIES = frozenset({2, 5})
 _DHCPV6_REPLIES = frozenset({2, 7})
 
 
+# ---- attacks counted by the host attacked
+FLOOD_SECONDS = 10
+# A reply to a connection request comes within this time, or the request is judged never finished.
+HANDSHAKE_US = 3 * _US
+FLOOD_SOURCES = 10                      # from fewer, one of them is a SYN_FLOOD by itself
+FLOOD_JUDGED = 100                      # requests followed to their end before a flood is called one
+FLOOD_UNFINISHED_PERCENT = 80
+MAX_HANDSHAKES = 512                    # followed at once for one port; with no room a request is counted, not judged
+MAX_FLOOD_SOURCES = 256
+MAX_FLOOD_PORTS = 16
+MAX_FLOOD_REGULARS = 1024
+# Services over UDP that answer a short question with a long answer, to whatever address the question claimed to
+# come from: QOTD, CharGEN, DNS, TFTP, portmapper, NTP, NetBIOS, SNMP, CLDAP, SLP, RIP, SSDP, Apple Remote Desktop,
+# WS-Discovery, mDNS, CoAP, Ubiquiti discovery, memcached.
+AMPLIFIERS = frozenset({17, 19, 53, 69, 111, 123, 137, 161, 389, 427, 520, 1900, 3283, 3702, 5353, 5683, 10001, 11211})
+REFLECTED_BYTES = 200                   # an ordinary NTP answer is 76 bytes, one sent to flood somebody 468
+REFLECTORS = 20
+ASKED_US = 60 * _US
+MAX_ASKED = 8192
+MAX_UDP_SENDERS = 256
+UDP_REPLY_PERCENT = 1
+SHARED_SCAN_US = 300 * _US
+SHARED_SCAN_SOURCES = 20
+MAX_SHARED_PROBES = 1024
+# Sign-in services an owner uses and few others do. Mail and directory services have many users by design.
+GUESSED_SERVICES = frozenset({21, 22, 23, 445, 1433, 1521, 2222, 3306, 3389, 5432, 5900, 5985, 5986, 6379, 8291, 27017})
+SHARED_LOGIN_US = 600 * _US
+MAX_LOGIN_NETWORKS = 1024
+VISIBLE_US = 600 * _US                  # a host heard sending this lately: its answers would be seen here
+PING_BYTES = 128                        # an ordinary ping is 84 to 100 bytes
+PING_MINUTES = 10
+PING_BUSY_MINUTES = 5
 # RFC 6052's well-known NAT64 prefix: the low 32 bits are the IPv4 host. The local-use 64:ff9b:1::/48 places it
 # where its operator chose, so it is not unwrapped.
 _NAT64_WELL_KNOWN = ipaddress.ip_network("64:ff9b::/96")
@@ -242,6 +279,37 @@ def _densest_ports(items: list[tuple[int, int]], width: int) -> int:
     return most
 
 
+@dataclass
+class _Port:
+    """Connection requests to one port of one host, while there are many."""
+    counts: deque = field(default_factory=deque)            # (second, requests, judged, never finished, answered)
+    # (source, its port) -> (when, how it ended so far).
+    followed: OrderedDict = field(default_factory=OrderedDict)
+    sources: OrderedDict = field(default_factory=OrderedDict)
+    # When it was last crowded, half way to a flood, and the sources that then sent more than a request: real clients,
+    # or guessers, that the other rules go on reviewing.
+    crowded: int | None = None
+    regulars: OrderedDict = field(default_factory=OrderedDict)
+    flooded: int | None = None                              # when it was last under a flood
+
+
+@dataclass
+class _Victim:
+    """What is sent to one host by everybody together. Every table in it has a fixed limit."""
+    last: int
+    spoke: int | None = None                                # when the capture last saw it send anything
+    requests: deque = field(default_factory=deque)          # (second, connection requests), to every port
+    ports: dict[int, _Port] = field(default_factory=dict)
+    reflected: deque = field(default_factory=deque)         # (second, packets, bytes)
+    reflectors: OrderedDict = field(default_factory=OrderedDict)
+    reflecting: int | None = None
+    slot: int | None = None                                 # the present ten seconds, for UDP
+    udp: dict[str, tuple[int, int]] = field(default_factory=dict)       # sender -> (packets from it, packets to it)
+    udp_all: tuple[int, int] = (0, 0)
+    probes: OrderedDict = field(default_factory=OrderedDict)            # port -> (when, who asked first, answered)
+    logins: dict[int, OrderedDict] = field(default_factory=dict)        # sign-in port -> networks
+
+
 @dataclass(frozen=True)
 class ThreatDetectionSettings:
     enabled: bool = True
@@ -354,6 +422,19 @@ class ThreatDetectionSettings:
     # count as internal and never as public: the beacon, upload, lateral-movement and direct-address rules
     # otherwise skip them, or treat them as outside destinations.
     internal_networks: tuple[str, ...] = ()
+    # Attacks shared between many addresses, and floods, counted by the host attacked. DISTRIBUTED_SYN_FLOOD:
+    # connection requests to one port in 10 seconds, most of them never finished. UDP_REFLECTION: large answers
+    # nobody asked for in 10 seconds. UDP_FLOOD: packets from one address in 10 seconds with almost no reply (five
+    # times as many from many addresses). SHARED_PORT_SCAN: different ports that did not answer, in 5 minutes.
+    # DISTRIBUTED_BRUTE_FORCE: networks that opened one sign-in service in 10 minutes. ICMP_TUNNEL: what pings to
+    # or from one public address carry beyond an ordinary ping in 10 minutes, or how many pings each way.
+    distributed_syn_flood_requests: int = 1000
+    udp_reflection_packets: int = 500
+    udp_flood_packets: int = 2000
+    shared_scan_distinct_ports: int = 100
+    distributed_brute_force_networks: int = 60
+    icmp_tunnel_kib: int = 1024
+    icmp_tunnel_pings: int = 2400
 
     def __post_init__(self) -> None:
         self._validate_decoys()
@@ -440,6 +521,13 @@ class ThreatDetectionSettings:
             ("arp_rebind_seconds", 10, 86400),
             ("dhcp_window_seconds", 60, 86400),
             ("router_window_seconds", 60, 86400),
+            ("distributed_syn_flood_requests", 100, 10_000_000),
+            ("udp_reflection_packets", 50, 10_000_000),
+            ("udp_flood_packets", 100, 10_000_000),
+            ("shared_scan_distinct_ports", 20, 1000),
+            ("distributed_brute_force_networks", 10, 1000),
+            ("icmp_tunnel_kib", 16, 1_048_576),
+            ("icmp_tunnel_pings", 600, 1_000_000),
         ):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int):
@@ -537,6 +625,47 @@ class _Journal:
             self.undo.append(lambda: mapping.pop(key, None))
         else:
             self.undo.append(lambda: mapping.__setitem__(key, previous))
+
+    def set_field(self, target: Any, name: str, value: Any) -> None:
+        previous = getattr(target, name)
+        setattr(target, name, value)
+        self.undo.append(lambda: setattr(target, name, previous))
+
+    def drop(self, mapping: dict, key: Any) -> Any:
+        """Remove one key of a plain dict, whose order says nothing."""
+        value = mapping.pop(key)
+        self.undo.append(lambda: mapping.__setitem__(key, value))
+        return value
+
+    def drop_first(self, mapping: OrderedDict) -> Any:
+        key, value = mapping.popitem(last=False)
+
+        def restore() -> None:
+            mapping[key] = value
+            mapping.move_to_end(key, last=False)
+
+        self.undo.append(restore)
+        return value
+
+    def count(self, buckets: deque, step: int, amounts: tuple[int, ...], width: int) -> None:
+        """Add `amounts` to the bucket of `step`, the newest of `width` steps kept."""
+        if buckets and buckets[-1][0] >= step:
+            previous = buckets[-1]
+            buckets[-1] = (previous[0], *(a + b for a, b in zip(previous[1:], amounts, strict=True)))
+            self.undo.append(lambda: buckets.__setitem__(-1, previous))
+        else:
+            self.append(buckets, (step, *amounts))
+        while buckets[0][0] <= buckets[-1][0] - width:
+            self.popleft(buckets)
+
+    def admit(self, table: OrderedDict, key: Any, value: tuple, window: int, limit: int) -> bool:
+        """Remember `key` from its first sight in a window, `value[0]` being when, if there is room."""
+        while table and next(iter(table.values()))[0] < value[0] - window:
+            self.drop_first(table)
+        if key in table or len(table) >= limit:
+            return False
+        self.set_item(table, key, value)
+        return True
 
     def snapshot_ordered(self, mapping: OrderedDict) -> None:
         """For small threshold-bounded ordered maps, restore the whole order."""
@@ -646,6 +775,12 @@ class ThreatDetector:
         self._ipv6_routers = frozenset(self.settings.ipv6_routers)
         self._dns_resolvers = frozenset(self.settings.dns_resolvers)
         self._internal_networks = internal_networks(self.settings.internal_networks)
+        # Host -> what everybody sends it; (host, server, service) -> when it asked; (internal, public) -> pings.
+        self.victims: dict[str, _Victim] = {}
+        self.asked: OrderedDict[tuple[str, str, int], tuple[int]] = OrderedDict()
+        self.pings: dict[tuple[str, str], deque] = {}
+        # When this capture last held any TCP packet but a request: without one, no request is seen to finish.
+        self.tcp_clock: dict[str, int] = {}
         self.last_emitted: dict[tuple[str, Any], int] = {}
         self.lru: OrderedDict[tuple[str, Any], None] = OrderedDict()
         # (token, journal) while a preparation is unresolved.
@@ -727,6 +862,12 @@ class ThreatDetector:
                 rules = [self._decoy, self._ioc, self._brute_force, self._slow_brute_force, self._host_sweep,
                          self._slow_scan, self._scan_walk, self._exfiltration, self._slow_exfiltration,
                          self._beaconing, self._lateral_edge]
+                if event.arp_opcode is None:
+                    if self._flooding(event, src, dst, now):
+                        # One more request of a flood: a table entry for each forged sender would push out what is
+                        # remembered of everybody else, and hide a break-in behind the flood.
+                        rules = [self._decoy, self._ioc]
+                    rules += self._shared_rules(event, src, dst, now, journal, touched)
                 if event.arp_opcode is not None:
                     # An ARP frame is not traffic between hosts: only binding
                     # checks, and decoys for ARP scans of unassigned addresses.
@@ -1831,6 +1972,307 @@ class ThreatDetector:
             },
         )
 
+    # ------------------------------------------------- by the host attacked
+    def _shared_rules(self, event, src, dst, now, journal, touched):
+        """Take down what this event says about the hosts at both ends, and the rules that can now judge it."""
+        protocol, flags = event.protocol, event.tcp_flags
+        udp = protocol in {"UDP", "DNS"} and not flags
+        self._sent(event, src, dst, now, udp, journal)
+        if protocol in {"ICMP", "ICMPV6"}:
+            return [self._icmp_tunnel]
+        request = protocol == "TCP" and "SYN" in flags and "ACK" not in flags
+        if protocol == "TCP" and flags and not request and now - self.tcp_clock.get("seen", -_US) >= _US:
+            journal.set_item(self.tcp_clock, "seen", now)
+        if event.dst_port is None or src == dst or not (udp or request):
+            return []
+        address = _canonical(dst)
+        if address.is_multicast or address == _LIMITED_BROADCAST or address.is_loopback:
+            return []
+        inside = is_internal(src, self._internal_networks)
+        if udp:
+            if event.dst_port in AMPLIFIERS:
+                journal.admit(self.asked, (src, dst, event.dst_port), (now,), ASKED_US, MAX_ASKED)
+            if inside:
+                return []
+        elif inside and is_public(dst, self._internal_networks):
+            return []
+        if self.allowlist and self._allowlisted(src):
+            return []
+        victim = self.victims.get(dst)
+        if victim is None or now < victim.last - 60 * _US:
+            # A line far back in time follows one with a wrong clock: its counts would all fall into one second.
+            victim = _Victim(now)
+            journal.set_item(self.victims, dst, victim)
+        elif now > victim.last:
+            journal.set_field(victim, "last", now)
+        touched.append(("victim", dst))
+        if udp:
+            return [self._udp_reflection, self._udp_flood]
+        rules = [self._distributed_syn_flood, self._shared_port_scan]
+        if event.dst_port in GUESSED_SERVICES:
+            rules.append(self._distributed_brute_force)
+        return rules
+
+    def _sent(self, event, src, dst, now, udp, journal):
+        """What a host under watch sends: an answer to a request, a reply to UDP, or only a sign that it is heard."""
+        port = event.dst_port
+        victim = self.victims.get(src)
+        if victim is not None:
+            if victim.spoke is None or now - victim.spoke >= _US:
+                journal.set_field(victim, "spoke", now)
+            if udp and dst in victim.udp:
+                received, replied = victim.udp[dst]
+                journal.set_item(victim.udp, dst, (received, replied + 1))
+                journal.set_field(victim, "udp_all", (victim.udp_all[0], victim.udp_all[1] + 1))
+            elif event.protocol == "TCP" and event.tcp_flags.intersection({"SYN", "RST"}):
+                flags = event.tcp_flags
+                opened = "SYN" in flags and "ACK" in flags
+                if opened and event.src_port in victim.probes:
+                    when, first, _ = victim.probes[event.src_port]
+                    journal.set_item(victim.probes, event.src_port, (when, first, True))
+                watched = victim.ports.get(event.src_port)
+                if watched is not None and (opened or "RST" in flags):
+                    self._handshake(watched, (dst, port), "answered" if opened else "refused", journal)
+        victim = self.victims.get(dst)
+        if victim is not None and event.protocol == "TCP" and "ACK" in event.tcp_flags and "RST" not in event.tcp_flags:
+            watched = victim.ports.get(port)
+            if watched is not None:
+                self._handshake(watched, (src, event.src_port), "finished", journal)
+                if watched.crowded is not None:
+                    journal.admit(watched.regulars, src, (now,), SHARED_LOGIN_US, MAX_FLOOD_REGULARS)
+
+    @staticmethod
+    def _handshake(watched, client, outcome, journal):
+        entry = watched.followed.get(client)
+        if entry is not None and entry[1] in {"asked", "answered"} and entry[1] != outcome:
+            journal.set_item(watched.followed, client, (entry[0], outcome))
+
+    def _flooding(self, event, src, dst, now):
+        """Whether this event is one more of a crowd: a request to a crowded port from a source that only ever sent
+        requests, an answer reflected at a flooded host, or UDP from more senders than are counted."""
+        victim = self.victims.get(dst)
+        if victim is None:
+            return False
+        if event.protocol in {"UDP", "DNS"}:
+            if victim.reflecting is not None and now - victim.reflecting <= FLOOD_SECONDS * _US \
+                    and event.src_port in AMPLIFIERS:
+                return True
+            return (victim.slot == now // (FLOOD_SECONDS * _US) and len(victim.udp) >= MAX_UDP_SENDERS
+                    and victim.udp_all[0] >= self.settings.udp_flood_packets and src not in victim.udp)
+        if event.protocol != "TCP" or "SYN" not in event.tcp_flags or "ACK" in event.tcp_flags:
+            return False
+        watched = victim.ports.get(event.dst_port)
+        return (watched is not None and watched.crowded is not None
+                and now - watched.crowded <= FLOOD_SECONDS * _US and src not in watched.regulars)
+
+    def _heard(self, victim, host, now):
+        """Whether this capture lately held packets the host sent: only then does a missing reply mean anything."""
+        when = max(victim.spoke or 0, self.speakers.get(host, 0))
+        return when > 0 and now - when <= VISIBLE_US
+
+    def _emit_shared(self, event, rule, target, subject, seen, now, journal, touched, message, evidence, *,
+                     attacked=True):
+        """Report `rule` for `subject` once per cooldown; LOW and undecided when this capture shows one direction."""
+        key = (rule, (subject, seen))
+        touched.append(key)
+        if not self._can_emit(key, now, journal):
+            return None
+        if not seen:
+            message += "; undecided, because this capture shows nothing sent back"
+        return self._result(event, rule, target, message, {**evidence, "undecided": not seen},
+                            severity=None if seen else "LOW", attacked=attacked)
+
+    def _distributed_syn_flood(self, event, src, dst, now, journal, touched):
+        victim, port, threshold = self.victims[dst], event.dst_port, self.settings.distributed_syn_flood_requests
+        now = victim.last
+        second = now // _US
+        journal.count(victim.requests, second, (1,), FLOOD_SECONDS)
+        watched = victim.ports.get(port)
+        if watched is None:
+            # A port is watched only once its host is busy: a scan of 65,535 ports is no 65,535 tables.
+            if 4 * sum(n for _, n in victim.requests) < threshold:
+                return None
+            if len(victim.ports) >= MAX_FLOOD_PORTS:
+                def weight(item):
+                    return sum(n[1] for n in item[1].counts if n[0] > second - FLOOD_SECONDS)
+                journal.drop(victim.ports, min(victim.ports.items(), key=weight)[0])
+            watched = _Port()
+            journal.set_item(victim.ports, port, watched)
+        judged = unfinished = answered = 0
+        while watched.followed and next(iter(watched.followed.values()))[0] < now - HANDSHAKE_US:
+            outcome = journal.drop_first(watched.followed)[1]
+            judged += 1
+            unfinished += outcome in {"asked", "answered"}
+            answered += outcome == "answered"
+        journal.admit(watched.sources, src, (now,), FLOOD_SECONDS * _US, MAX_FLOOD_SOURCES)
+        journal.admit(watched.followed, (src, event.src_port), (now, "asked"), HANDSHAKE_US, MAX_HANDSHAKES)
+        journal.count(watched.counts, second, (1, judged, unfinished, answered), FLOOD_SECONDS)
+        requests = sum(bucket[1] for bucket in watched.counts)
+        if 4 * requests >= threshold and watched.crowded != now:
+            journal.set_field(watched, "crowded", now)
+        if requests < threshold:
+            return None
+        judged, unfinished, answered = (sum(b[i] for b in watched.counts) for i in range(2, 5))
+        if (len(watched.sources) < FLOOD_SOURCES or judged < FLOOD_JUDGED
+                or 100 * unfinished < FLOOD_UNFINISHED_PERCENT * judged):
+            return None
+        if watched.flooded != now:
+            journal.set_field(watched, "flooded", now)
+        seen = now - self.tcp_clock.get("seen", -VISIBLE_US) < VISIBLE_US
+        more = " or more" if len(watched.sources) >= MAX_FLOOD_SOURCES else ""
+        return self._emit_shared(
+            event, "DISTRIBUTED_SYN_FLOOD", dst, (dst, port), seen, now, journal, touched,
+            f"{requests} connection requests from {len(watched.sources)}{more} addresses reached {dst} port {port} "
+            f"within {FLOOD_SECONDS}s, and {100 * unfinished // judged}% of those followed were never finished: a "
+            "flood of forged requests, or a service that stopped answering",
+            {"count": requests, "threshold": threshold, "window_seconds": FLOOD_SECONDS,
+             "sources_at_least": len(watched.sources), "followed": judged, "never_finished": unfinished,
+             "answered_by_host": answered, "attacked_port": port})
+
+    def _udp_reflection(self, event, src, dst, now, journal, touched):
+        port = event.src_port
+        if (port not in AMPLIFIERS or event.byte_count < REFLECTED_BYTES
+                or (dst, src, port) in self.asked):
+            return None
+        victim, threshold = self.victims[dst], self.settings.udp_reflection_packets
+        now = victim.last
+        journal.count(victim.reflected, now // _US, (1, event.byte_count), FLOOD_SECONDS)
+        journal.admit(victim.reflectors, src, (now, port), FLOOD_SECONDS * _US, MAX_FLOOD_SOURCES)
+        packets = sum(bucket[1] for bucket in victim.reflected)
+        if packets < threshold or len(victim.reflectors) < REFLECTORS:
+            return None
+        if victim.reflecting != now:
+            journal.set_field(victim, "reflecting", now)
+        seen = self._heard(victim, dst, now)
+        services = sorted({used for _, used in victim.reflectors.values()})
+        more = " or more" if len(victim.reflectors) >= MAX_FLOOD_SOURCES else ""
+        return self._emit_shared(
+            event, "UDP_REFLECTION", dst, dst, seen, now, journal, touched,
+            f"{packets} large answers from {len(victim.reflectors)}{more} servers (UDP port "
+            f"{', '.join(map(str, services))}) reached {dst} within {FLOOD_SECONDS}s, and it asked none of them: "
+            "somebody sends questions in its name to flood it",
+            {"packets": packets, "threshold": threshold, "window_seconds": FLOOD_SECONDS,
+             "bytes": str(sum(bucket[2] for bucket in victim.reflected)),
+             "sources_at_least": len(victim.reflectors), "service_ports": services})
+
+    def _udp_flood(self, event, src, dst, now, journal, touched):
+        victim, threshold = self.victims[dst], self.settings.udp_flood_packets
+        now = victim.last
+        slot = now // (FLOOD_SECONDS * _US)
+        if victim.slot != slot:
+            journal.set_field(victim, "slot", slot)
+            journal.set_field(victim, "udp", {})
+            journal.set_field(victim, "udp_all", (0, 0))
+        received = replied = 0
+        if src in victim.udp or len(victim.udp) < MAX_UDP_SENDERS:
+            received, replied = victim.udp.get(src, (0, 0))
+            received += 1
+            journal.set_item(victim.udp, src, (received, replied))
+        everything, answers = victim.udp_all
+        if event.src_port not in AMPLIFIERS:        # answers nobody asked for are UDP_REFLECTION's to count
+            everything += 1
+            journal.set_field(victim, "udp_all", (everything, answers))
+        seen = self._heard(victim, dst, now)
+        if received >= threshold and 100 * replied < UDP_REPLY_PERCENT * received:
+            return self._emit_shared(
+                event, "UDP_FLOOD", src, (src, dst), seen, now, journal, touched,
+                f"{received} UDP packets from {src} reached {dst} within {FLOOD_SECONDS}s, and it sent {replied} back",
+                {"packets": received, "replies": replied, "threshold": threshold, "window_seconds": FLOOD_SECONDS,
+                 "sources_at_least": 1, "attacked_port": event.dst_port}, attacked=False)
+        if (everything >= 5 * threshold and len(victim.udp) >= REFLECTORS
+                and 100 * answers < UDP_REPLY_PERCENT * everything):
+            more = " or more" if len(victim.udp) >= MAX_UDP_SENDERS else ""
+            return self._emit_shared(
+                event, "UDP_FLOOD", dst, ("many", dst), seen, now, journal, touched,
+                f"{everything} UDP packets from {len(victim.udp)}{more} addresses reached {dst} within "
+                f"{FLOOD_SECONDS}s, and it sent {answers} back",
+                {"packets": everything, "replies": answers, "threshold": 5 * threshold,
+                 "window_seconds": FLOOD_SECONDS, "sources_at_least": len(victim.udp),
+                 "attacked_port": event.dst_port})
+        return None
+
+    def _shared_port_scan(self, event, src, dst, now, journal, touched):
+        victim, threshold = self.victims[dst], self.settings.shared_scan_distinct_ports
+        now = victim.last
+        if not journal.admit(victim.probes, event.dst_port, (now, src, False), SHARED_SCAN_US, MAX_SHARED_PROBES):
+            return None
+        seen = self._heard(victim, dst, now)
+        held = self.last_emitted.get(("SHARED_PORT_SCAN", (dst, seen)))
+        if len(victim.probes) < threshold or (
+                held is not None and now - held < self.settings.alert_cooldown_seconds * _US):
+            return None
+        closed = [first for _, first, answered in victim.probes.values() if not answered]
+        shares: dict[str, int] = {}
+        for first in closed:
+            shares[first] = shares.get(first, 0) + 1
+        # What one address does by itself is PORT_SCAN's, SLOW_SCAN's or SEQUENTIAL_SCAN's to report.
+        if len(closed) < threshold or len(shares) < SHARED_SCAN_SOURCES or 4 * max(shares.values()) > len(closed):
+            return None
+        return self._emit_shared(
+            event, "SHARED_PORT_SCAN", dst, dst, seen, now, journal, touched,
+            f"{len(shares)} addresses together tried {len(closed)} different ports of {dst} within "
+            f"{SHARED_SCAN_US // _US}s that did not open, none of them many: one scan shared between them",
+            {"distinct_ports": len(closed), "threshold": threshold, "window_seconds": SHARED_SCAN_US // _US,
+             "sources_at_least": len(shares), "most_by_one": max(shares.values())})
+
+    def _distributed_brute_force(self, event, src, dst, now, journal, touched):
+        if is_internal(src, self._internal_networks):
+            return None
+        victim, port, threshold = self.victims[dst], event.dst_port, self.settings.distributed_brute_force_networks
+        now = victim.last
+        networks = journal.get_or_create(victim.logins, port, OrderedDict)
+        parsed = _canonical(src)
+        network = int(parsed) >> (8 if parsed.version == 4 else 64)
+        journal.admit(networks, (parsed.version, network), (now,), SHARED_LOGIN_US, MAX_LOGIN_NETWORKS)
+        # Within the first seconds a flood of forged requests to this port looks the same: wait until it would show.
+        if len(networks) < threshold or now - next(iter(networks.values()))[0] < FLOOD_SECONDS * _US:
+            return None
+        watched = victim.ports.get(port)
+        if watched is not None and watched.flooded is not None and now - watched.flooded <= SHARED_LOGIN_US:
+            return None
+        service = AUTH_SERVICES[port]
+        more = " or more" if len(networks) >= MAX_LOGIN_NETWORKS else ""
+        return self._emit_shared(
+            event, "DISTRIBUTED_BRUTE_FORCE", dst, (dst, port), True, now, journal, touched,
+            f"{len(networks)}{more} different networks opened {service}/{port} on {dst} within "
+            f"{SHARED_LOGIN_US // _US}s: passwords guessed from many addresses, or a service many people use",
+            {"networks": len(networks), "threshold": threshold, "window_seconds": SHARED_LOGIN_US // _US,
+             "service": service, "service_port": port})
+
+    def _icmp_tunnel(self, event, src, dst, now, journal, touched):
+        extra = self._internal_networks
+        if is_internal(src, extra) and is_public(dst, extra):
+            key, way = (src, dst), 0
+        elif is_public(src, extra) and is_internal(dst, extra):
+            key, way = (dst, src), 2
+        else:
+            return None
+        settings, (inside, outside) = self.settings, key
+        touched.append(("ping", key))
+        minutes = journal.get_or_create(self.pings, key, deque)
+        minute = now // (60 * _US)
+        if minutes and minute < minutes[-1][0] - 1:
+            minutes = deque()                       # it follows a line with a wrong clock
+            journal.set_item(self.pings, key, minutes)
+        amounts = [0, 0, 0, 0]
+        amounts[way], amounts[way + 1] = 1, max(0, event.byte_count - PING_BYTES)
+        journal.count(minutes, minute, tuple(amounts), PING_MINUTES)
+        if len(minutes) < PING_BUSY_MINUTES:
+            return None
+        out, out_bytes, into, into_bytes = (sum(b[i] for b in minutes) for i in range(1, 5))
+        pings, carried = max(out, into), max(out_bytes, into_bytes)
+        if carried < settings.icmp_tunnel_kib * 1024 and pings < settings.icmp_tunnel_pings:
+            return None
+        kib = carried // 1024
+        return self._emit_shared(
+            event, "ICMP_TUNNEL", outside, key, True, now, journal, touched,
+            f"{out} pings from internal {inside} to public {outside} and {into} back within "
+            f"{60 * PING_MINUTES}s, one way carrying {kib} KiB more than ordinary pings do: data hidden in pings, or "
+            "a line test left running",
+            {"pings": pings, "threshold": settings.icmp_tunnel_pings, "carried_kib": kib,
+             "threshold_kib": settings.icmp_tunnel_kib, "window_seconds": 60 * PING_MINUTES,
+             "pings_out": out, "pings_in": into, "minutes": len(minutes)}, attacked=False)
+
     # -------------------------------------------------------------- helpers
     def _can_emit(self, key: tuple[str, Any], now: int, journal: _Journal) -> bool:
         previous = self.last_emitted.get(key)
@@ -1850,7 +2292,8 @@ class ThreatDetector:
         return any(form in network for form in forms for network in self.allowlist
                    if network.version == form.version)
 
-    def _result(self, event, rule_id, target, message, evidence, *, severity=None):
+    def _result(self, event, rule_id, target, message, evidence, *, severity=None, attacked=False):
+        """`attacked`: the target is the host under attack, so having it on the allowlist hides nothing."""
         description = BY_ID[rule_id]
         evidence = dict(evidence)
         # Record the event's own spelling so it compares equal to src_ip/dst_ip.
@@ -1858,7 +2301,7 @@ class ThreatDetector:
         evidence["response_target"] = event.src_ip if is_source else event.dst_ip
         evidence["detector_layer"] = description.layer
         suppressed = None
-        if self._allowlisted(target):
+        if not attacked and self._allowlisted(target):
             suppressed = "source_allowlisted" if is_source else "target_allowlisted"
         return DetectionResult(
             detected_at=event.observed_at,
@@ -1875,7 +2318,7 @@ class ThreatDetector:
     _STATE_MAPS: ClassVar[dict] = {"brute": "brute", "sweep": "sweep", "slow": "slow", "exfil": "exfil", "beacon": "beacon",
                    "churn": "churn", "arp": "arp", "nd": "nd", "trickle": "trickle", "walk": "walk",
                    "speaker": "speakers", "carried": "carried", "edge": "edges", "admin": "admins", "guess": "guess",
-                   "answered": "answered", "querier": "queriers"}
+                   "answered": "answered", "querier": "queriers", "victim": "victims", "ping": "pings"}
 
     def _touch(self, item: tuple[str, Any]) -> None:
         lru = self.lru
@@ -1900,6 +2343,7 @@ class ThreatDetector:
         return (len(self.brute) + len(self.sweep) + len(self.slow) + len(self.exfil) + len(self.beacon)
                 + len(self.churn) + len(self.trickle) + len(self.guess) + len(self.walk) + len(self.speakers) + len(self.carried)
                 + len(self.edges) + len(self.admins) + len(self.answered) + len(self.queriers) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
+                + len(self.victims) + len(self.pings)
                 + len(self.last_emitted))
 
 

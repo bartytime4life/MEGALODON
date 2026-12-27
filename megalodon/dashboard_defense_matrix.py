@@ -37,6 +37,12 @@ CASES = {
     "DIRECT_IP_CONNECT": "direct_ip.py::test_a_connection_to_an_address_no_answer_named_is_reported",
     "LOOKALIKE_DOMAIN": "lookalike_domain.py::test_a_lookup_of_a_look_alike_domain_is_reported",
     "SLOW_BRUTE_FORCE": "slow_brute_force.py::test_one_guess_a_minute_adds_up_to_a_slow_brute_force",
+    "DISTRIBUTED_SYN_FLOOD": "shared_network_attacks.py::test_forged_requests_from_many_addresses_are_one_flood",
+    "UDP_REFLECTION": "shared_network_attacks.py::test_large_answers_nobody_asked_for_are_a_reflection",
+    "UDP_FLOOD": "shared_network_attacks.py::test_a_udp_flood_from_many_addresses",
+    "SHARED_PORT_SCAN": "shared_network_attacks.py::test_many_addresses_trying_a_few_ports_each_are_one_scan",
+    "DISTRIBUTED_BRUTE_FORCE": "shared_network_attacks.py::test_one_sign_in_service_opened_from_many_networks",
+    "ICMP_TUNNEL": "shared_network_attacks.py::test_large_pings_for_minutes_can_carry_data",
 }
 
 

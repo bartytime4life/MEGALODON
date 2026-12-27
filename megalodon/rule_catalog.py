@@ -205,6 +205,47 @@ RULES: tuple[RuleDescription, ...] = (
         "and monitors that check a login service, add up the same way.",
         ("T1110",), "credential_access", "source",
     ),
+    # A response party of "none": the finding names no address to act on. Its senders are many, or can be forged, and
+    # the host it is about is the one attacked.
+    RuleDescription(
+        "DISTRIBUTED_SYN_FLOOD", THREAT_LAYER, "HIGH", "count", "SYN events", True,
+        "Many addresses together sent one service far more connection requests than it can hold open, and most were "
+        "never finished.",
+        "A service that crashed or stopped answering leaves its real visitors' requests unfinished too.",
+        ("T1498.001", "T1499.001"), "traffic_volume", "none",
+    ),
+    RuleDescription(
+        "UDP_REFLECTION", THREAT_LAYER, "HIGH", "packets", "large UDP answers nobody asked for", True,
+        "Many servers sent one host large UDP answers to questions it never asked.",
+        "A name server or time server whose own questions this capture does not show receives such answers too.",
+        ("T1498.002",), "traffic_volume", "none",
+    ),
+    RuleDescription(
+        "UDP_FLOOD", THREAT_LAYER, "MEDIUM", "packets", "UDP packets", True,
+        "One host received very many UDP packets and sent almost nothing back.",
+        "A one-way video or radio stream, and some VPN and camera traffic, is hardly answered either.",
+        ("T1498.001",), "traffic_volume", "none",
+    ),
+    RuleDescription(
+        "SHARED_PORT_SCAN", THREAT_LAYER, "MEDIUM", "distinct_ports", "distinct destination ports", True,
+        "Many addresses each tried a few ports of one host, and together a great many that did not open.",
+        "A host open to the whole internet is tried by unrelated scanners all day, and a peer-to-peer program that "
+        "stopped leaves others trying its old ports.",
+        ("T1046", "T1595.001"), "discovery", "none",
+    ),
+    RuleDescription(
+        "DISTRIBUTED_BRUTE_FORCE", THREAT_LAYER, "MEDIUM", "networks", "different networks", True,
+        "Many different networks opened one sign-in service of one host within minutes.",
+        "A code server, file server or remote desktop that many people use from many places looks the same.",
+        ("T1110",), "credential_access", "none",
+    ),
+    RuleDescription(
+        "ICMP_TUNNEL", THREAT_LAYER, "MEDIUM", "pings", "pings one way", True,
+        "Pings between an internal host and one public address were so large or so frequent, minute after minute, "
+        "that they could carry data.",
+        "A line test with large packets, and a monitor that pings several times a second, look the same.",
+        ("T1095", "T1572"), "command_and_control", "none",
+    ),
 )
 
 BY_ID: dict[str, RuleDescription] = {rule.rule_id: rule for rule in RULES}
@@ -258,6 +299,13 @@ RULED_OUT_BY: dict[str, str] = {
                         "person mistyped the name and the lookup went nowhere.",
     "DIRECT_IP_CONNECT": "The host's browser or app uses DNS over HTTPS, or the app is known to connect to "
                          "built-in addresses, or the name was looked up before capture began.",
+    "DISTRIBUTED_SYN_FLOOD": "The service was down or restarting at that time, and its own log or the operator says "
+                             "why.",
+    "UDP_REFLECTION": "The host is a name server or time server you run, and its own log shows it asked those servers.",
+    "UDP_FLOOD": "The sender is a stream, camera, call or VPN the host was using at that time.",
+    "SHARED_PORT_SCAN": "The host ran a peer-to-peer or file-transfer program that used those ports shortly before.",
+    "DISTRIBUTED_BRUTE_FORCE": "The service's own log shows those networks signing in as people who use it.",
+    "ICMP_TUNNEL": "The address is one you or a monitoring tool pings on purpose, with that size and pace.",
 }
 
 # The same finding for a home or small-office owner: what happened, in everyday words, and the first thing to do.
@@ -316,6 +364,20 @@ PLAIN_WORDS: dict[str, tuple[str, str]] = {
                          "Be careful with links or messages that led there, and find which app made the lookup."),
     "SLOW_BRUTE_FORCE": ("One computer kept connecting to a sign-in service, slowly, over a long time.",
                          "Make sure that service uses a strong password or a key, and that you know the sender."),
+    "DISTRIBUTED_SYN_FLOOD": ("Many computers together started connections to one of your services and never finished "
+                              "them, which can make it stop answering.",
+                              "Check whether the service still works. If it does not, ask your internet provider or "
+                              "host for help with a flood."),
+    "UDP_REFLECTION": ("Many servers on the internet sent one of your devices large answers it never asked for.",
+                       "Your device did nothing wrong. If your connection is slow, tell your internet provider."),
+    "UDP_FLOOD": ("One of your devices received a great many packets and hardly answered any.",
+                  "Check whether a stream, call or VPN was running. If not, tell your internet provider."),
+    "SHARED_PORT_SCAN": ("Many computers together checked the doors (ports) of one of your devices.",
+                         "Check that only the services you need are open to the internet."),
+    "DISTRIBUTED_BRUTE_FORCE": ("Many different networks connected to one of your sign-in services within minutes.",
+                                "Use a key instead of a password there, and check for sign-ins you do not know."),
+    "ICMP_TUNNEL": ("One of your devices exchanged unusually many or large pings with one internet address.",
+                    "Find the program that sends them. A line test left running can do this."),
 }
 
 CORE_RULE_IDS: tuple[str, ...] = tuple(r.rule_id for r in RULES if r.layer == CORE_LAYER)

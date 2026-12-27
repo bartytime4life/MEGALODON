@@ -36,11 +36,11 @@ Some features you start yourself do handle contents: a Wireshark capture holds p
 
 <picture>
   <source media="(max-width: 600px)" srcset="../assets/docs/client/network-rules-narrow.svg">
-  <img src="../assets/docs/client/network-rules.svg" alt="Twenty-six network patterns in five groups: looking around, getting in, pretending, calling out and taking data." width="1200">
+  <img src="../assets/docs/client/network-rules.svg" alt="Thirty-two network patterns in five groups: looking around, getting in, pretending, calling out and taking data." width="1200">
 </picture>
 
 <details>
-<summary><strong>All 26 rules, with a first step for each</strong></summary>
+<summary><strong>All 32 rules, with a first step for each</strong></summary>
 
 | Group | Rule | What it means | What to check first |
 | --- | --- | --- | --- |
@@ -49,10 +49,15 @@ Some features you start yourself do handle contents: a Wireshark capture holds p
 | **Looking around** | `HOST_SWEEP` | One computer contacted many of your devices in a short time, looking for what is there. | Check whether the sender is a tool you run, such as a network scanner or a backup app. |
 | **Looking around** | `SEQUENTIAL_SCAN` | A computer kept trying places on your network that did not answer, like someone searching in the dark. | If you do not know the sender, find it; a stale setting can also do this. |
 | **Looking around** | `DECOY_TOUCH` | Something touched a decoy you set up that nothing should use. | Treat it as worth a look now: find the device that touched it. |
+| **Looking around** | `SHARED_PORT_SCAN` | Many computers together checked the doors (ports) of one of your devices. | Check that only the services you need are open to the internet. |
 | **Getting in** | `BRUTE_FORCE` | One computer connected to a sign-in service many times in a row, as password guessing does. | Make sure that service uses a strong password or a key, and that you know the sender. |
 | **Getting in** | `SLOW_BRUTE_FORCE` | One computer kept connecting to a sign-in service, slowly, over a long time. | Make sure that service uses a strong password or a key, and that you know the sender. |
 | **Getting in** | `LATERAL_NEW_EDGE` | One of your devices connected to another for remote control for the first time. | Check whether you or an app you trust started that remote connection. |
+| **Getting in** | `DISTRIBUTED_BRUTE_FORCE` | Many different networks connected to one of your sign-in services within minutes. | Use a key instead of a password there, and check for sign-ins you do not know. |
 | **Getting in** | `SYN_FLOOD` | One computer sent a flood of connection requests, enough to slow a service down. | Check whether a service was slow at that time and whether the sender is a device you know. |
+| **Getting in** | `DISTRIBUTED_SYN_FLOOD` | Many computers together started connections to one of your services and never finished them, which can make it stop answering. | Check whether the service still works. If it does not, ask your internet provider or host for help with a flood. |
+| **Getting in** | `UDP_REFLECTION` | Many servers on the internet sent one of your devices large answers it never asked for. | Your device did nothing wrong. If your connection is slow, tell your internet provider. |
+| **Getting in** | `UDP_FLOOD` | One of your devices received a great many packets and hardly answered any. | Check whether a stream, call or VPN was running. If not, tell your internet provider. |
 | **Pretending** | `ARP_SPOOFING` | Two devices claimed the same local address, which can let one listen to another. | Check both devices; a router swap or a virtual machine can also do this. |
 | **Pretending** | `NDP_SPOOFING` | Two devices claimed the same local IPv6 address, which can let one listen to another. | Check both devices; a router swap or a virtual machine can also do this. |
 | **Pretending** | `ROGUE_DHCP` | A device you have not approved offered network settings to others. | Find it: a new router, mesh point or phone hotspot can do this. |
@@ -70,6 +75,7 @@ Some features you start yourself do handle contents: a Wireshark capture holds p
 | **Taking data** | `DNS_TUNNELING` | A device asked for an unusually long internet name, a way data can be hidden in lookups. | Find which app on that device made the lookup and whether you trust it. |
 | **Taking data** | `DNS_TUNNEL_CHURN` | A device looked up many different names under one domain in a minute. | Check whether that domain belongs to a security, telemetry or content service. |
 | **Taking data** | `DNS_TUNNEL_VOLUME` | A device sent a lot of information through name lookups to one domain. | Check whether that domain belongs to a security, telemetry or content service. |
+| **Taking data** | `ICMP_TUNNEL` | One of your devices exchanged unusually many or large pings with one internet address. | Find the program that sends them. A line test left running can do this. |
 
 </details>
 

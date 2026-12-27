@@ -503,6 +503,19 @@ def build_parser() -> argparse.ArgumentParser:
                                                      "~/.local/state/megalodon/commands.jsonl)")
             command.add_argument("--root", type=Path, default=Path("/"), help=argparse.SUPPRESS)
 
+    pressure = sub.add_parser(
+        "pressure", help="whether this machine is asked for more connections or packets than it can take, from Linux's "
+                         "own counters")
+    pressure_check = pressure.add_subparsers(dest="pressure_command", required=True).add_parser(
+        "check", help="name what rose since the last run (exit 1 on findings); no packet capture and no root needed")
+    pressure_check.add_argument("--state", type=Path,
+                                help="where the last run is kept (default ~/.local/state/megalodon/pressure.json)")
+    pressure_check.add_argument("--no-record", action="store_true",
+                                help="compare only; the next run compares with the same earlier one")
+    pressure_check.add_argument("--alert", action="store_true",
+                                help="also send findings to the [alerts] destinations in the settings file")
+    pressure_check.add_argument("--config", type=Path,
+                                help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
     trust = sub.add_parser(
         "trust", help="baseline and check trusted root certificates, browser certificate databases and certificate "
                       "overrides")
@@ -3367,6 +3380,23 @@ def _clock(args: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def _pressure(args: argparse.Namespace) -> int:
+    from . import pressure
+
+    try:
+        result = pressure.check(args.state or pressure.DEFAULT_STATE, record=not args.no_record)
+    except (pressure.PressureError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    findings = result["findings"]
+    if args.alert and findings and _host_alert(args, findings, "pressure finding",
+                                               "This machine was asked for more than it could take: a flood, a very "
+                                               "busy time, or a program that hangs.") is _ALERTS_UNAVAILABLE:
+        return 2
+    return 1 if findings else 0
+
+
 def _tpm(args: argparse.Namespace) -> int:
     from . import measured_boot as mb
 
@@ -5752,6 +5782,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _hardening(args)
     elif args.command == "packages":
         code = _packages(args)
+    elif args.command == "pressure":
+        code = _pressure(args)
     elif args.command == "trust":
         code = _trust(args)
     elif args.command == "exec-graph":
