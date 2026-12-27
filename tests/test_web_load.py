@@ -125,6 +125,40 @@ def test_a_crowd_that_loads_images_too_is_low_and_the_same_crowd_without_is_not(
     assert crowd(2) == [("WEB_REQUEST_FLOOD", "LOW")] and crowd(0) == [("WEB_REQUEST_FLOOD", "MEDIUM")]
 
 
+@pytest.mark.parametrize("first", ["read", "missing"])
+def test_visitors_who_read_a_page_and_follow_a_broken_link_are_no_scan(first):
+    rows = quiet()
+    for i in range(200):
+        pair = [("/article", 200), (f"/old/{i}", 404)][::1 if first == "read" else -1]
+        rows += [ask(QUIET + i + n / 2, ip(i), page, status) for n, (page, status) in enumerate(pair)]
+    assert found(rows) == []
+
+
+def test_missing_pages_age_even_while_their_network_stays_busy():
+    # Unique missing pages at the start, then one dead link that everybody checks every five minutes.
+    rows = [ask(i / 10, ip(i), f"/old/{i}", 404) for i in range(59)]
+    rows += [ask(at + i / 10, ip(i), "/dead", 404) for at in (300, 600, 900) for i in range(59)]
+    assert found(rows + [ask(1000 + i, ip(100 + i), "/dead", 404) for i in range(20)]) == []
+
+
+@pytest.mark.parametrize("before", [0, 580])
+def test_a_program_that_asks_one_page_often_on_a_bad_line(before):
+    rows = quiet() + [ask(QUIET + before + i, ONE, "/status") for i in range(600)]
+    rows += [ask(QUIET + before + 0.5 + i * 10, ONE, "/status", 408, size=0) for i in range(60)]
+    assert found(rows) == []
+
+
+def test_the_tables_stay_bounded():
+    networks, rate = web_load._Networks(), web_load._Rate()
+    for i in range(100_000):
+        networks.add(i.to_bytes(4, "big"), i, START, 600)
+        networks.add(b"one", i, START, 600)
+        rate.add(str(i), START, 600)
+    assert len(networks.seen) == len(rate.counts) == web_load.MAX_ADDRESSES
+    assert max(len(networks.times), len(networks.values)) < web_load.MAX_ADDRESSES + web_load.MAX_VALUES
+    assert networks.within(START + timedelta(seconds=601), 600) == 0 == len(networks.values) == len(networks.times)
+
+
 def test_an_office_of_sixty_behind_one_address():
     rows = quiet()
     for person in range(60):
@@ -197,10 +231,11 @@ def test_a_hundred_thousand_addresses_stay_bounded(monkeypatch):
     _, reviewer = web_review.review([line for _, line in rows], source="synthetic", reference=START + timedelta(days=2))
     load = reviewer.load
     for table in (load.all_by_address, load.by_address, load.networks, load.unfinished, load.missing.seen,
-                  load.refused.seen, load.let_in.seen, load.taken, load.scripts):
+                  load.refused.seen, load.let_in.seen, load.readers.seen, load.finished.counts, load.taken,
+                  load.scripts):
         assert len(table) <= 200
     assert len(load.missing.values) <= 200 * web_load.MAX_VALUES and len(load.before) <= web_load.KEPT_SLICES
-    assert sum(load.missing.values.values()) == sum(len(values) for _, values in load.missing.seen.values())
+    assert sum(load.missing.values.values()) == sum(map(len, load.missing.seen.values())) == len(load.missing.times)
 
 
 def test_a_line_with_a_wrong_clock_makes_no_flood():
@@ -222,7 +257,7 @@ def test_sizes_are_read_and_lines_without_one_still_are():
 
 def test_the_engine_links_no_address_for_many_networks_or_a_copy_of_the_site():
     rows = quiet() + [ask(QUIET + i / 400, ip(i % 800), "/search") for i in range(20_000)]
-    rows += [ask(QUIET + 100 + i, ip(i), f"/old/{i}.zip", 404) for i in range(400)]
+    rows += [ask(QUIET + 100 + i, ip(1000 + i), f"/old/{i}.zip", 404) for i in range(400)]
     rows += [ask(QUIET + 600 + i, ip(i), "/login", 401, method="POST") for i in range(400)]
     rows += [ask(QUIET + 1100 + i, ONE, f"/files/{i}.zip", size=50_000_000) for i in range(400)]
     signals, _ = re_.web_signals(review(rows))

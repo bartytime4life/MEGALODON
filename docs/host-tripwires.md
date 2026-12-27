@@ -334,10 +334,9 @@ server's own access log shows what was asked for. `web-review` reads it for thes
 | `WEB_UPSTREAM_FAILING` | MEDIUM, or LOW in an outage | One address got 15 failed-backend answers (502, 503, 504) in a row on at least two pages, after normal answers. LOW, and said so, when two or more other addresses got them in the same minute. |
 | `WEB_ATTACK_SENT` | MEDIUM, or HIGH for several | One address asked for an address with a known attack in its path or query: a database command, a way out of a folder, a system command, a script, Log4Shell and its like. HIGH when it sent three kinds in three different requests within ten minutes. |
 | `AI_SURFACE_PROBE` | LOW | One address asked for a local AI server's API path (`/api/tags`, `/v1/models`, `/v1/messages`, `/mcp`...) that this site does not serve or refuses. Once an hour per address. |
-
 | `WEB_REQUEST_FLOOD` | MEDIUM, or LOW from many that load images and styles too | At least 300 pages asked for within ten seconds by one address, or 1,000 by 20 networks or more, and ten times what this log usually holds. |
-| `WEB_UNFINISHED_REQUESTS` | MEDIUM | 60 requests that one address began and never finished (408) within ten minutes, or 240 from 20 networks or more. |
-| `WEB_SHARED_SCAN` | MEDIUM | 60 networks asked for 40 or more different missing pages within ten minutes, and were served nothing. |
+| `WEB_UNFINISHED_REQUESTS` | MEDIUM | 60 requests that one address began and never finished (408) within ten minutes, at least three times the requests it was served, or 240 from 20 networks or more. |
+| `WEB_SHARED_SCAN` | MEDIUM | 60 networks asked for 40 or more different missing pages within ten minutes, and were served nothing in that time. |
 | `WEB_SHARED_LOGIN_GUESSING` | MEDIUM | 60 networks were refused a sign-in within ten minutes, three times as many as were let in. |
 | `WEB_BULK_DOWNLOAD` | LOW, or MEDIUM for more | One address took 1 GiB from 50 pages within an hour. MEDIUM from 10 GiB and 100 pages, except on your own network. |
 | `WEB_UPLOAD_SCRIPT_ANSWERED` | HIGH, or LOW where it may be the site's own | A script inside a folder for uploads (`/uploads/a.php`) was asked for and answered 2xx. |

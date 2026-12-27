@@ -583,8 +583,7 @@ class WebReviewer:
         self.severity_totals: Counter[str] = Counter()
         self.truncated = False
         self.load = None if self.scan is None else web_load.Load(
-            self.scan, held=self._held, known=self._known, found=self._found, ordinary=self._reads,
-            served=lambda address, when: self.served.count(address, when, self.scan.window_seconds))
+            self.scan, held=self._held, known=self._known, found=self._found, ordinary=self._reads)
         self.first: datetime | None = None
         self.last: datetime | None = None
 
