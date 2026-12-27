@@ -237,7 +237,8 @@ web_log = ""
 # WEB_PARAM_SCAN (40 different query parameter names asked of one page) and WEB_ID_WALK (40 object numbers in order
 # under one path), probing of pages that exist, and AI_SURFACE_PROBE (a request for a local AI server's API path
 # this site does not serve), and WEB_ATTACK_SENT (a known attack, such as a database command, in the address asked for),
-# WEB_REFUSAL_RUN (refused at 25 pages) and WEB_LOGIN_GUESSING (25 sign-ins refused).
+# WEB_REFUSAL_RUN (refused at 25 pages) and WEB_LOGIN_GUESSING (25 sign-ins refused), and what the spread-web-attack
+# playbook lists: floods, scans and password guessing shared between many addresses, and bulk downloads.
 web_scan = true
 # A file, or a folder of files, with the addresses of search engines or of a scanner you ordered, as they publish them
 # (JSON with prefixes, or one network a line). Their scans are LOW. "" knows none.
@@ -559,6 +560,15 @@ rules = ["WEB_LOGIN_GUESSING", "WEB_REFUSAL_RUN"]
 min_severity = "HIGH"
 # One address was refused many sign-ins on this machine's web site, and then one was let through. It may have worked,
 # or be a colleague's behind the same address: only tell the owner.
+actions = ["notify"]
+
+[[response.playbook]]
+name = "spread-web-attack"
+rules = ["WEB_REQUEST_FLOOD", "WEB_UNFINISHED_REQUESTS", "WEB_SHARED_SCAN", "WEB_SHARED_LOGIN_GUESSING",
+         "WEB_BULK_DOWNLOAD", "WEB_UPLOAD_SCRIPT_ANSWERED"]
+min_severity = "MEDIUM"
+# A flood, a scan or password guessing shared between many addresses, a large copy of the site, or a script answering
+# from an upload folder. Many visitors at once, or your own new device, can look the same: only tell the owner.
 actions = ["notify"]
 
 [[response.playbook]]
@@ -1380,6 +1390,7 @@ def web_signals(report, cursor=None, lures=None, path=None):
     `cursor`, and the new cursor. The address that asked is linked, and so is a lure's file: its read and the
     request are one incident. The server is named when the log is the one a known server writes."""
     from .web_attack import KINDS
+    from .web_load import BULK_RULE, MANY, RULES as LOAD_RULES, UPLOAD_RULE
     from .web_review import (AI_PATHS, AI_RULE, ATTACK_RULE, COOLDOWN_SECONDS, FAIL_RULE, ID_RULE, LOGIN_RULE,
                              PARAM_RULE, RACE_RULE, REFUSAL_RULE, SCAN_RULE, TRIPWIRE_RULE, WEB_SERVERS)
     server = next((name for name, log in WEB_SERVERS if log == path), '')
@@ -1450,6 +1461,17 @@ def web_signals(report, cursor=None, lures=None, path=None):
             many = f"{count} requests" if type(count) is int and count > 1 else 'a request'
             return (f"{evidence.get('source')} sent this site {many} with an attack in the address: {words}."[:240]
                     + ' The log does not show whether it worked.', _entities(address=[evidence.get('source')]))
+        if rule in LOAD_RULES:
+            # The review's own words and counts. A script's name is the sender's words, and stays in the review.
+            who = evidence.get('source')
+            if rule == UPLOAD_RULE:
+                return (f"{who} was answered by a script in a folder for uploads on this site. If you did not put it "
+                        "there, somebody's upload may be running: megalodon webroot check."[:300],
+                        _entities(address=[who]))
+            # Many networks are no one address, and who copies a lot may be the owner's own new device: neither is
+            # linked, so neither counts toward a campaign, whose playbook blocks.
+            linked = who and rule != BULK_RULE and f.get('subject') != MANY
+            return str(f.get('message', ''))[:300], _entities(address=[who] if linked else [])
         if rule not in LURE_RULES:
             # A rule with no words of its own here is never told as a followed lure.
             return (f"{evidence.get('source')} was reported by the web log review ({str(rule)[:64]})."[:300],

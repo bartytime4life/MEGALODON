@@ -55,6 +55,9 @@ kinds in three different requests within ten minutes are HIGH. Only the kinds, t
 kept, never what was sent. A link in a mail or a picture on a page can make an ordinary visitor's browser send one,
 and no answer in a log shows whether it worked.
 
+How much is asked of the site at once, and what many networks do together (floods, unfinished requests, shared scans
+and shared password guessing, bulk downloads, a script answering from an upload folder), is in ``web_load``.
+
 The owner can name trap addresses that nothing on the site leads to any more (``/old-admin/``, ``/export.csv``). Any
 request for one is ``WEB_TRIPWIRE`` (MEDIUM), once an hour per address and trap, whatever the answer. Unlike a lure's
 random page, a scanner can guess one, so it says nothing of who asked.
@@ -90,7 +93,7 @@ import sys
 from typing import Any, BinaryIO, Iterable
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-from . import web_attack
+from . import web_attack, web_load
 from .validation import ValidationError
 
 SCHEMA = "megalodon-web-review-v1"
@@ -111,7 +114,7 @@ MAX_TRIPWIRE_CHARS = 256
 IN_USE_NETWORKS = 3                 # visitors of so many networks were served a trap address: it may still be in use
 TRIPWIRE_ATTACK = ["T1595"]         # Active Scanning
 PROBE_RULES = (SCAN_RULE, PARAM_RULE, ID_RULE, AI_RULE, RACE_RULE, FAIL_RULE, ATTACK_RULE, REFUSAL_RULE, LOGIN_RULE,
-               TRIPWIRE_RULE)
+               TRIPWIRE_RULE, *web_load.RULES)
 # Who is looking for something, and who is a visitor of a site with dead links: somebody served widely is a visitor.
 # Pages an address is turned away at count only once they are this many times the pages it was served.
 TIMES_SERVED = 3
@@ -232,7 +235,7 @@ _LINE = re.compile(
     r'(?P<ip>[0-9A-Fa-f:.]+) \S+ .+? '
     r'\[(?P<day>\d{2})/(?P<mon>[A-Z][a-z]{2})/(?P<year>\d{4}):(?P<hms>\d{2}:\d{2}:\d{2}) (?P<zone>[+-]\d{4})\] '
     r'"(?P<method>[A-Z]{1,16}) (?P<target>(?:[^ "\\]|\\[^ ])+)(?: (?:[^"\\]|\\.)*)?"'
-    r'(?: (?P<status>[1-5]\d{2})(?= |$))?')
+    r'(?: (?P<status>[1-5]\d{2})(?= |$)(?: (?P<size>\d{1,15})(?= |$))?)?')
 
 
 @dataclass(frozen=True)
@@ -248,12 +251,20 @@ class ScanSettings:
     failure_pages: int = 2
     refused_pages: int = 25
     refused_sign_ins: int = 25
+    # Of `web_load`: requests for pages within ten seconds from one address, and from all, that can be a flood; and
+    # within the window, requests one address never finished, and networks that share a scan or guess passwords.
+    flood_requests: int = 300
+    shared_flood_requests: int = 1000
+    unfinished_requests: int = 60
+    shared_networks: int = 60
 
     def __post_init__(self) -> None:
         for name, low, high in (("window_seconds", 10, 86400), ("distinct_paths", 5, 1000),
                                 ("distinct_params", 5, 1000), ("distinct_ids", 5, 1000), ("race_requests", 3, 1000),
                                 ("failure_streak", 5, 1000), ("failure_pages", 1, 50),
-                                ("refused_pages", 5, 1000), ("refused_sign_ins", 5, 1000)):
+                                ("refused_pages", 5, 1000), ("refused_sign_ins", 5, 1000),
+                                ("flood_requests", 50, 100_000), ("shared_flood_requests", 100, 1_000_000),
+                                ("unfinished_requests", 5, 1000), ("shared_networks", 10, 4096)):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
                 raise ValidationError(f"web scan {name} must be an integer from {low} to {high}")
@@ -571,6 +582,9 @@ class WebReviewer:
         self.findings: list[dict[str, Any]] = []
         self.severity_totals: Counter[str] = Counter()
         self.truncated = False
+        self.load = None if self.scan is None else web_load.Load(
+            self.scan, held=self._held, known=self._known, found=self._found, ordinary=self._reads,
+            served=lambda address, when: self.served.count(address, when, self.scan.window_seconds))
         self.first: datetime | None = None
         self.last: datetime | None = None
 
@@ -597,7 +611,8 @@ class WebReviewer:
             self.first = min(self.first, when) if self.first else when
             self.last = max(self.last, when) if self.last else when
             self._request(when, address, match["method"], match["target"],
-                          int(match["status"]) if match["status"] else None)
+                          int(match["status"]) if match["status"] else None,
+                          int(match["size"]) if match["size"] else None)
 
     def _held(self, key: tuple[str, str], when: datetime) -> bool:
         """Whether `key` was reported within the hour before `when`; if not, it is now."""
@@ -623,7 +638,8 @@ class WebReviewer:
             return SCAN_SEVERITY, "", {}
         return "LOW", f" It is on your list of known addresses {name}.", {"known_as": name}
 
-    def _request(self, when: datetime, address: str, method: str, target: str, status: int | None = None) -> None:
+    def _request(self, when: datetime, address: str, method: str, target: str, status: int | None = None,
+                 size: int | None = None) -> None:
         self.stats["requests"] += 1
         path = _page(target)
         page = next((p for p in self.lure_pages if path == p or path.startswith(p + "/")), None)
@@ -633,10 +649,15 @@ class WebReviewer:
             if self.scan is not None:
                 if status in NOT_FOUND:
                     self.stats["not_found"] += 1
-                if not (_address(address) or ("", False))[1]:
+                loopback, network = (_address(address) or ("", False))[1], _network(address)
+                part = _A_PART.search(path) is not None
+                self.load.count(when, address, network, part, loopback)
+                if not loopback:
                     # This machine's own requests, or every visitor of a proxy on it, are no one address to name.
                     if status is not None:
                         self._judged(when, address, method, path, target, status)
+                        page_asked = path.rstrip("/") or "/"
+                        self.load.answered(when, address, network, page_asked, status, size, part, hash(page_asked))
                     self._probed(when, address, path, target)
                     self._tricked(when, address, method, target, status)
                     if method in MUTATING:
@@ -692,6 +713,7 @@ class WebReviewer:
         if method == "POST" and _SIGN_IN.search(page):
             if served or 300 <= status < 400 or status in SIGN_IN_REFUSED:
                 self._signed_in(when, address, status)
+                self.load.signed_in(when, _network(address), status in SIGN_IN_REFUSED)
             return
         if served:
             if not _A_PART.search(page):
@@ -716,15 +738,17 @@ class WebReviewer:
         if len(state[which]) <= MAX_NETWORK_PAGES:
             state[which].add(mark)
 
+    def _reads(self, network: bytes) -> bool:
+        """Whether a network's visitors read this site: served a few pages, and no fewer than they were refused."""
+        state = self.networks.get(network)
+        return state is not None and len(state[1]) >= ORDINARY_SERVED and len(state[1]) >= len(state[2]) \
+            and len(state[2]) <= MAX_NETWORK_PAGES
+
     def _ordinary(self, digest: bytes, own: bytes, when: datetime) -> bool:
         """Whether the site turns everybody away at a page: visitors of enough other networks were, too."""
         count = 0
         for network, at in self.turned.get(digest, {}).items():
-            state = self.networks.get(network)
-            if network == own or state is None or abs(when - at) > ORDINARY_FOR:
-                continue
-            count += (len(state[1]) >= ORDINARY_SERVED and len(state[1]) >= len(state[2])
-                      and len(state[2]) <= MAX_NETWORK_PAGES)
+            count += network != own and abs(when - at) <= ORDINARY_FOR and self._reads(network)
         return count >= ORDINARY_NETWORKS
 
     def _turned_away(self, table: _Distinct, when: datetime, address: str, page: str, shown: str, least: int,
@@ -1089,6 +1113,7 @@ class WebReviewer:
                 "requests_not_read_for_attacks": self.stats["requests_not_read_for_attacks"],
                 "last_not_read_for_attacks":
                     None if self.attack_unread_at is None else self.attack_unread_at.isoformat()},
+            "load": {"enabled": False} if self.load is None else {"enabled": True, **self.load.report()},
             # Every finding made, including those past the limit that `findings` does not hold.
             "severity_counts": {severity: self.severity_totals[severity] for severity in SEVERITIES},
             "findings": self.findings, "truncated": self.truncated,
@@ -1122,6 +1147,11 @@ class WebReviewer:
                 "tell the two apart.",
                 "A site that answers a missing page with its front page, a redirect or a login page shows no "
                 "page as not there: a scan of it is not seen.",
+                "A flood and a page that became popular can look alike in a log, as can a shared scan and visitors "
+                "following old links, shared password guessing and a sign-in that is broken for everybody, and a bulk "
+                "download and a new device fetching its files. A flood is judged against the hour of log before it, "
+                "and not at all with less than five minutes (load.last_flood_not_judged). Requests a client never "
+                "finished are counted only once the server gave up on them (408).",
                 "Only nginx's and Apache's combined and common formats are read; other lines are skipped.",
                 "The address is the one the server logged: behind a proxy, it is the proxy's, unless the server "
                 "takes the client's from that proxy alone (nginx real_ip, Apache mod_remoteip). Every visitor's "

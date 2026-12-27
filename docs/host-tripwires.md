@@ -335,6 +335,13 @@ server's own access log shows what was asked for. `web-review` reads it for thes
 | `WEB_ATTACK_SENT` | MEDIUM, or HIGH for several | One address asked for an address with a known attack in its path or query: a database command, a way out of a folder, a system command, a script, Log4Shell and its like. HIGH when it sent three kinds in three different requests within ten minutes. |
 | `AI_SURFACE_PROBE` | LOW | One address asked for a local AI server's API path (`/api/tags`, `/v1/models`, `/v1/messages`, `/mcp`...) that this site does not serve or refuses. Once an hour per address. |
 
+| `WEB_REQUEST_FLOOD` | MEDIUM, or LOW from many that load images and styles too | At least 300 pages asked for within ten seconds by one address, or 1,000 by 20 networks or more, and ten times what this log usually holds. |
+| `WEB_UNFINISHED_REQUESTS` | MEDIUM | 60 requests that one address began and never finished (408) within ten minutes, or 240 from 20 networks or more. |
+| `WEB_SHARED_SCAN` | MEDIUM | 60 networks asked for 40 or more different missing pages within ten minutes, and were served nothing. |
+| `WEB_SHARED_LOGIN_GUESSING` | MEDIUM | 60 networks were refused a sign-in within ten minutes, three times as many as were let in. |
+| `WEB_BULK_DOWNLOAD` | LOW, or MEDIUM for more | One address took 1 GiB from 50 pages within an hour. MEDIUM from 10 GiB and 100 pages, except on your own network. |
+| `WEB_UPLOAD_SCRIPT_ANSWERED` | HIGH, or LOW where it may be the site's own | A script inside a folder for uploads (`/uploads/a.php`) was asked for and answered 2xx. |
+
 A person follows links, and links lead to pages that exist. A scanner works through a list of paths and is told
 "not found" for nearly all of them: a content scanner (ffuf, gobuster, dirsearch) looking for hidden folders and
 backups, or a vulnerability scanner (nuclei, nikto) asking for each product's known files. `WEB_PATH_SCAN` counts
@@ -416,6 +423,28 @@ web_tripwires = ["/old-admin/", "/export.csv"]
 * **Addresses for tokens and sessions are left out** (`/oauth/token`): an app whose sign-in ran out asks there by
   itself.
 * The `web-login-guessing` playbook only notifies, and only for HIGH.
+
+### Floods, and work shared between many addresses
+
+The last six findings in the table look at the site as a whole. A network is a /24, or an IPv6 /64. They go to the
+`spread-web-attack` playbook, which only notifies. Those about many networks name no address, so none is blocked or
+followed for one, and neither is an address that copied a lot, which may be a new device of yours.
+
+* **A log cannot tell a flood from a page that became popular.** Browsers also load a page's images and styles, so a
+  crowd that does is LOW. A site that keeps its images elsewhere shows no such sign, and the finding says so.
+* **A flood is judged against the hour of log before it.** With less than five minutes of log there is nothing to
+  compare with: no finding is made, and `load.last_flood_not_judged` in the report says when. This can happen just
+  after the log is rotated. A site whose every visitor arrives as one proxy's address is its own normal.
+* **Unfinished requests are what the server gave up on.** Tried on December 27, 2026 with nginx 1.24.0 and Apache
+  2.4.58: both log 408 when a client stalls in the headers or the body, only after their own timeout. A connection on
+  which nothing was sent is not logged. Apache logs one that stalls in the request line as `"-" 408`, as it can a
+  browser's spare connection, and that is not counted. A client that hangs up is logged as 400, and not counted either.
+* **A shared scan can also be visitors following old links** after a site was changed, and shared guessing can be a
+  sign-in that is broken for everybody. A network that was served anything is left out of a shared scan, so a scanner
+  that reads the front page first is not seen. Neither is work spread thinner than 60 networks in ten minutes.
+* **A script answering from an upload folder** is LOW in folders where sites keep programs of their own (`/images/`,
+  `/media/`, `/files/`, `/cache/`), when ordinary visitors of three networks are served it too, and when the answer is as
+  long as the front page. The log holds what was asked for, not whether the file is there: `megalodon webroot check` looks.
 
 ### Attacks in the address
 
@@ -575,7 +604,8 @@ are listed in the `attacker-at-the-door` playbook beside `PORT_SCAN`, but they a
 starts at HIGH. `WEB_ATTACK_SENT` and `WEB_LOGIN_GUESSING` can be HIGH, and have playbooks of their own
 (`web-attack-tries`, `web-login-guessing`) that only notify. `WEB_REFUSAL_RUN` is listed in the second. `WEB_TRIPWIRE` is MEDIUM, and the `web-tripwire` playbook
 notifies you of it, since you chose the address.
-`web_scan = true` turns on all nine. The engine's summary is made from the review's counts; the pages asked for are the
+`web_scan = true` turns on all of these, and the six about
+[floods and shared work](#floods-and-work-shared-between-many-addresses). The engine's summary is made from the review's counts; the pages asked for are the
 scanner's own words and stay in `web-review`'s output.
 
 ### Which log is watched
