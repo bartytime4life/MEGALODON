@@ -20,6 +20,9 @@ class Sample:
     private: int | None = None
     read_bytes: int | None = None
     write_bytes: int | None = None
+    threads: int | None = None
+    descriptors: int | None = None
+    handles: int | None = None
 
 
 def _linux_stat(data: bytes) -> tuple[int, int, int]:
@@ -30,6 +33,19 @@ def _linux_stat(data: bytes) -> tuple[int, int, int]:
         raise ValueError
     # Tail begins with field 3. Do not include CPU time of waited-for children.
     return int(fields[19]), int(fields[11]) + int(fields[12]), int(fields[21])
+
+
+def _descriptor_count(directory):
+    """Count entries only. Never follow descriptors or retain names."""
+    try:
+        with os.scandir(directory) as entries:
+            count = 0
+            for count, _ in enumerate(entries, 1):
+                if count > 4096:
+                    return None
+            return count
+    except OSError:
+        return None
 
 
 def _linux(pid):
@@ -46,11 +62,15 @@ def _linux(pid):
                 io[key] = int(value)
     except OSError:
         pass  # Restricted kernels can omit process I/O counters.
-    generation, ticks, pages = _linux_stat(stat.read_bytes())
+    descriptors = _descriptor_count(directory/"fd")
+    raw = stat.read_bytes()
+    generation, ticks, pages = _linux_stat(raw)
+    threads = int(raw.rpartition(b") ")[2].split()[17])  # /proc stat field 20
     if generation != start:
         raise ValueError
     return Sample(start, ticks / os.sysconf("SC_CLK_TCK"), pages * os.sysconf("SC_PAGE_SIZE"),
-                  read_bytes=io.get(b"read_bytes"), write_bytes=io.get(b"write_bytes"))
+                  read_bytes=io.get(b"read_bytes"), write_bytes=io.get(b"write_bytes"),
+                  threads=threads if threads > 0 else None, descriptors=descriptors)
 
 
 def _mac_row(data, uid):
@@ -94,7 +114,11 @@ def _windows(pid):
             raise OSError
         if exited.value or cpu is None or resident is None:
             raise OSError
-        return Sample(created.value, cpu, resident, private)
+        handles = c.c_uint32()
+        count = getattr(kernel, "GetProcessHandleCount", None)
+        available = count and count(c.c_void_p(handle), c.byref(handles))
+        return Sample(created.value, cpu, resident, private,
+                      handles=handles.value if available else None)
     finally:
         kernel.CloseHandle(c.c_void_p(handle))
 
@@ -138,7 +162,8 @@ def observations(read, seconds, *, now=time.monotonic, wait=time.sleep):
         last = sample
         yield dict(elapsed_s=tick-start, cpu_s=sample.cpu_seconds-first.cpu_seconds,
                    resident_bytes=sample.resident, private_bytes=sample.private,
-                   read_bytes=io[0], write_bytes=io[1])
+                   read_bytes=io[0], write_bytes=io[1], threads=sample.threads,
+                   descriptors=sample.descriptors, handles=sample.handles)
 
 
 def measure(read, seconds, *, now=time.monotonic, wait=time.sleep):

@@ -2,6 +2,30 @@
 
 [Page review ledger](review-coverage.tsv) · [Structural checks](fieldbook-pages.tsv) · [Embedded material](embedded-inventory.tsv) · [Feature register](feature-evidence.tsv) · [Catalog](documentation-map.md)
 
+**Phase VI follow-up.** The [tested checkout](https://github.com/bartytime4life/MEGALODON/tree/cd024cb22001fb7e49840e935a95789f470d86c5) contains the same 358 Markdown paths. This pass matched 57 of the 136 pending guides to specific source or contract paths and individual pytest cases. The cases cover such questions as whether an invalid revision can start an upgrade, whether a preview can write files and whether the HUD distinguishes retained alerts from outcomes. A shared example can support more than one guide. Each scope note limits the finding to one claim. Native installations, live service behavior and unrelated claims remain outside those checks.
+
+On Linux with a private temporary directory, the 55 distinct test selections yielded 158 passing cases including parameter variants. To replay from the root of a checkout containing this updated ledger and the Phase V tools, use the following command. It selects only the Phase VI fixture rows and passes each test identifier as a separate argument.
+
+```sh
+TMPDIR=/dev/shm PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -B - <<'PYTEST'
+import csv
+import subprocess
+import sys
+
+with open("docs/review-coverage.tsv", encoding="utf-8") as stream:
+    rows = csv.DictReader(stream, delimiter="\t")
+    tests = sorted({row["test_or_receipt"] for row in rows
+                    if row["technical_check"] == "LIMITED_FIXTURE"
+                    and "::" in row["test_or_receipt"]})
+if not tests or not all(t.startswith("tests/test_") for t in tests):
+    raise SystemExit("Check the reviewed fixture list before replay.")
+raise SystemExit(subprocess.call([sys.executable, "-B", "-m", "pytest", "-ra",
+                                  "-p", "no:cacheprovider", *tests]))
+PYTEST
+```
+
+Use a writable temporary filesystem with more than 2 GiB free. The remaining queue consists of the 79 rows marked `TECHNICAL_REVIEW_PENDING`. Prioritize the Windows monitor and installed desktop checks with a reviewed Windows build.
+
 **Phase V follow-up.** The [base tree](https://github.com/bartytime4life/MEGALODON/tree/f7b85ae889d6c0725bc27a8a610f01c4a62eb778) still contains exactly the 358 Markdown paths in the ledger. Of the 152 previously pending pages, 16 now have a specific fixture check. Read the last scope note for each `LIMITED_FIXTURE` entry. It identifies the tested claim and remaining work. The earlier editorial and revision fields retain their original time basis. No whole-page approval is implied.
 
 **December 27 atlas edition.** The [review starting point](https://github.com/bartytime4life/MEGALODON/tree/a4fa661f33ae201f599558220e61e7e81708e8c5) is the previous head of #1782. The structural ledger compares the proposal with [main through #1781](https://github.com/bartytime4life/MEGALODON/tree/533b8a29dadea833624b48ac0406e5a0b4664cf8). The two change columns answer different questions. A retained page may already have changed earlier in this PR.
@@ -12,8 +36,8 @@ Every Markdown path has one row. Start with the technical check column. A row re
 
 | Primary check | Pages | What remains |
 | --- | ---: | --- |
-| Technical review pending | 136 | Identify the primary claim, implementation and independent test. Start with installation, recovery and operator decisions. |
-| Limited fixture | 16 | Compare the untested branches on an installed build. |
+| Technical review pending | 79 | Identify the primary claim, implementation and independent test. Start with installation, recovery and operator decisions. |
+| Limited fixture | 73 | Compare the untested branches on an installed build. |
 | Example tested | 67 | The [87 registered examples](feature-evidence.tsv) include multiple examples per guide. Review the untested branches and platform assumptions. |
 | Revision located | 54 | Read the cited change and compare its scope with the prose. An object can exist without supporting the claim. |
 | Command names checked | 51 | Check flags, privileges, prerequisites and the result in a suitable fixture. |

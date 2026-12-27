@@ -1,0 +1,111 @@
+{
+  "base": "cd024cb22001fb7e49840e935a95789f470d86c5",
+  "candidate_files": {
+    "tools/measure_process.py": "744dba93233b3097d6b0a587c9cb6e13b5d213b190f391c77592fd8ef4aa014f",
+    "tools/resource_session.py": "2b81f7998cef628dba682669a119c330cb419d7ecd17cf9e557310a904057128",
+    "tools/benchmark_session_memory.py": "9ee114ce54131cc80b3e9ddcd6466926a616dc77f23235bbbf161cc834802a2a"
+  },
+  "scope": "Synthetic 24h clock. Each pair runs baseline then candidate. Separate traced and untraced runs. Hash covers the first six numeric CSV columns only.",
+  "trials": {
+    "phase5": [
+      {
+        "python": "3.12.16",
+        "platform": "linux",
+        "memory": {
+          "peak_python_bytes": 8792517,
+          "cpu_seconds": 1.36227,
+          "samples": 17281,
+          "numeric_columns_sha256": "24e19794372a8ae14f982e5c6e73bfc9fbc3dea923057d85d8529c15270c2d37"
+        },
+        "cpu": {
+          "peak_python_bytes": null,
+          "cpu_seconds": 0.22922,
+          "samples": 17281,
+          "numeric_columns_sha256": "24e19794372a8ae14f982e5c6e73bfc9fbc3dea923057d85d8529c15270c2d37"
+        }
+      },
+      {
+        "python": "3.12.16",
+        "platform": "linux",
+        "memory": {
+          "peak_python_bytes": 8792517,
+          "cpu_seconds": 1.05231,
+          "samples": 17281,
+          "numeric_columns_sha256": "24e19794372a8ae14f982e5c6e73bfc9fbc3dea923057d85d8529c15270c2d37"
+        },
+        "cpu": {
+          "peak_python_bytes": null,
+          "cpu_seconds": 0.28858,
+          "samples": 17281,
+          "numeric_columns_sha256": "24e19794372a8ae14f982e5c6e73bfc9fbc3dea923057d85d8529c15270c2d37"
+        }
+      },
+      {
+        "python": "3.12.16",
+        "platform": "linux",
+        "memory": {
+          "peak_python_bytes": 8792517,
+          "cpu_seconds": 1.03622,
+          "samples": 17281,
+          "numeric_columns_sha256": "24e19794372a8ae14f982e5c6e73bfc9fbc3dea923057d85d8529c15270c2d37"
+        },
+        "cpu": {
+          "peak_python_bytes": null,
+          "cpu_seconds": 0.30829,
+          "samples": 17281,
+          "numeric_columns_sha256": "24e19794372a8ae14f982e5c6e73bfc9fbc3dea923057d85d8529c15270c2d37"
+        }
+      }
+    ],
+    "v6": [
+      {
+        "python": "3.12.16",
+        "platform": "linux",
+        "memory": {
+          "peak_python_bytes": 983145,
+          "cpu_seconds": 1.8686,
+          "samples": 17281,
+          "numeric_columns_sha256": "24e19794372a8ae14f982e5c6e73bfc9fbc3dea923057d85d8529c15270c2d37"
+        },
+        "cpu": {
+          "peak_python_bytes": null,
+          "cpu_seconds": 0.31027,
+          "samples": 17281,
+          "numeric_columns_sha256": "24e19794372a8ae14f982e5c6e73bfc9fbc3dea923057d85d8529c15270c2d37"
+        }
+      },
+      {
+        "python": "3.12.16",
+        "platform": "linux",
+        "memory": {
+          "peak_python_bytes": 983145,
+          "cpu_seconds": 1.06755,
+          "samples": 17281,
+          "numeric_columns_sha256": "24e19794372a8ae14f982e5c6e73bfc9fbc3dea923057d85d8529c15270c2d37"
+        },
+        "cpu": {
+          "peak_python_bytes": null,
+          "cpu_seconds": 0.20108,
+          "samples": 17281,
+          "numeric_columns_sha256": "24e19794372a8ae14f982e5c6e73bfc9fbc3dea923057d85d8529c15270c2d37"
+        }
+      },
+      {
+        "python": "3.12.16",
+        "platform": "linux",
+        "memory": {
+          "peak_python_bytes": 983145,
+          "cpu_seconds": 1.18269,
+          "samples": 17281,
+          "numeric_columns_sha256": "24e19794372a8ae14f982e5c6e73bfc9fbc3dea923057d85d8529c15270c2d37"
+        },
+        "cpu": {
+          "peak_python_bytes": null,
+          "cpu_seconds": 0.16546,
+          "samples": 17281,
+          "numeric_columns_sha256": "24e19794372a8ae14f982e5c6e73bfc9fbc3dea923057d85d8529c15270c2d37"
+        }
+      }
+    ]
+  }
+}

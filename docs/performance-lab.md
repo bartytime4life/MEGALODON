@@ -6,6 +6,21 @@
 
 [Run a local comparison](workstation-validation.md#measure-one-process-over-time) · [Read the HUD](live-pc-telemetry.md) · [Resource matrix](resource-accountability.tsv)
 
+### Long process reports
+
+The earlier writer held every CSV row in memory until the report was finished. The revised writer flushes each row and keeps the last reading, numeric CPU and memory series, and coverage counters. Retaining the two series preserves exact percentiles and visible peaks.
+
+| Simulated day · 17,281 observations | Earlier | Revised |
+| --- | ---: | ---: |
+| Median peak traced Python allocation | 8,792,517 bytes | 983,145 bytes |
+| Median writer CPU without tracing | 0.289 s | 0.201 s |
+
+[Three alternating pairs](benchmarks/session-writer.json) ran on shared Linux, CPython 3.12.16, with a RAM-backed temporary folder. All six original numeric columns matched across all runs. CPU times varied and the first pair was slower on the revised writer. Extra counters and tracing have their own cost. This experiment measures report creation with a simulated clock. It cannot establish a reduction in the desktop's resident memory, CPU use or energy consumption.
+
+From a trusted checkout run `python -B tools/benchmark_session_memory.py`. Use the same script in both trees. The script runs separate traced memory and untraced CPU trials. Compare the emitted numeric digests and sample counts before comparing medians. Revert the writer and reader together if the session drops a row, loses a peak or accepts interrupted data as complete.
+
+### Repeated chart work
+
 **Which workload improved?** When the same retained history arrives again, Live PC used to reconstruct the network and CPU charts on each poll. The revised panel checks the time axis, both plotted series and the accessible description, including the selected network interface. It retains the chart only when those inputs match. A missing chart or a correction at the same timestamp forces a new rendering. Freshness, errors, counters and sampling continue independently.
 
 | Linux Chromium 158 replay | Earlier median / p95 | Revised median / p95 | New charts per 81 reads |
