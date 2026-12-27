@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 480" width="620" height="480" role="img" aria-labelledby="t d">
+<title id="t">History on main · 6 September to 27 December 2026</title>
+<desc id="d">1,378 commits grouped by recorded committer month. September 393, October 234, November 254, December 497.</desc>
+<defs>
+<linearGradient id="sea" x2="1" y2="1"><stop stop-color="#102f47"/><stop offset="1" stop-color="#06131f"/></linearGradient>
+<linearGradient id="bar"><stop stop-color="#299fde"/><stop offset="1" stop-color="#56f5d7"/></linearGradient>
+</defs>
+<rect width="100%" height="100%" rx="22" fill="url(#sea)"/>
+<g fill="none" stroke="#48e1db" stroke-opacity=".10">
+<circle cx="35" cy="528" r="80"/>
+<circle cx="35" cy="528" r="102"/>
+<circle cx="35" cy="528" r="124"/>
+<circle cx="35" cy="528" r="146"/>
+<circle cx="35" cy="528" r="168"/>
+<circle cx="35" cy="528" r="190"/>
+<circle cx="35" cy="528" r="212"/>
+<circle cx="35" cy="528" r="234"/>
+<circle cx="35" cy="528" r="256"/>
+<circle cx="35" cy="528" r="278"/>
+<circle cx="35" cy="528" r="300"/>
+<circle cx="35" cy="528" r="322"/>
+</g><g font-family="DejaVu Sans, sans-serif" fill="#ecf8ff">
+<text x="46" y="48" fill="#68efdc" font-size="21" font-weight="700">06 SEP  —  27 DEC 2026</text>
+<text x="40" y="131" fill="#f4fbff" font-size="86" font-weight="700">1,378</text>
+<text x="336" y="126" fill="#ecf8ff" font-size="24" font-weight="400">commits on main</text>
+<text x="48" y="213" fill="#d4eaf7" font-size="26" font-weight="700">Sep</text>
+<rect x="128" y="192" width="372.0" height="22" rx="6" fill="#244358"/><rect x="128" y="192" width="292.4" height="22" rx="6" fill="url(#bar)"/>
+<text x="523" y="213" fill="#83f6df" font-size="26" font-weight="700">393</text>
+<text x="48" y="278" fill="#d4eaf7" font-size="26" font-weight="700">Oct</text>
+<rect x="128" y="257" width="372.0" height="22" rx="6" fill="#244358"/><rect x="128" y="257" width="174.1" height="22" rx="6" fill="url(#bar)"/>
+<text x="523" y="278" fill="#83f6df" font-size="26" font-weight="700">234</text>
+<text x="48" y="343" fill="#d4eaf7" font-size="26" font-weight="700">Nov</text>
+<rect x="128" y="322" width="372.0" height="22" rx="6" fill="#244358"/><rect x="128" y="322" width="189.0" height="22" rx="6" fill="url(#bar)"/>
+<text x="523" y="343" fill="#83f6df" font-size="26" font-weight="700">254</text>
+<text x="48" y="408" fill="#d4eaf7" font-size="26" font-weight="700">Dec</text>
+<rect x="128" y="387" width="372.0" height="22" rx="6" fill="#244358"/><rect x="128" y="387" width="369.8" height="22" rx="6" fill="url(#bar)"/>
+<text x="523" y="408" fill="#83f6df" font-size="26" font-weight="700">497</text>
+</g></svg>
