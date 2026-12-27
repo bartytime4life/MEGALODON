@@ -7,7 +7,7 @@ and reports what it finds. It never opens a link, loads a picture, runs an
 attachment or sends the message anywhere.
 
 ```bash
-megalodon mail check ~/Downloads/suspicious.eml   # exit 1 on findings, 0 if none, 2 if the file cannot be read
+megalodon mail check ~/Downloads/suspicious.eml   # exit 1 for findings, 2 for unreadable input or gaps alone, 0 otherwise
 megalodon mail check m.eml --trusted-results mx.google.com   # believe sender checks only from this provider
 megalodon mail check m.eml --config ~/.config/megalodon/policy.toml   # use the config's look-alike list
 ```
@@ -17,9 +17,10 @@ megalodon mail check m.eml --config ~/.config/megalodon/policy.toml   # use the 
 * **The sender and reply addresses.** A display name that names a domain other
   than the sending address (`"Service paypal.com" <alerts@grabber.test>`) is
   reported as `MAIL_FROM_NAME_MISMATCH`. A `Reply-To` on a different registrable
-  domain from the `From` is `MAIL_REPLY_ELSEWHERE`. The header is parsed both
-  strictly and leniently, so a domain hidden in a malformed address is still
-  seen.
+  domain from the `From` is `MAIL_REPLY_ELSEWHERE`. The envelope
+  bounce address in `Return-Path` does not redirect replies. The fallback
+  considers raw address hosts for look-alikes. Only a parsed display name
+  can trigger the name mismatch.
 * **The `Authentication-Results` header.** This header records whether SPF,
   DKIM and DMARC passed, but *a sender can write their own*, so it is believed
   only when it was added by a provider you name with `--trusted-results`. From
@@ -31,12 +32,13 @@ megalodon mail check m.eml --config ~/.config/megalodon/policy.toml   # use the 
 * **The links in an HTML part.** A link whose visible text names one domain
   while its target points at another (`<a href="http://evil.test">bank.example</a>`)
   is `MAIL_LINK_MISMATCH`. Only the domains are kept, never the link text.
-* **Look-alike domains.** Every domain in the sender, reply and link targets is
+* **Look-alike domains.** Each parsed sender, reply and link target domain is
   compared against your protected domains (the policy's `lookalike_domains`)
   using the same `megalodon lookalike` check used elsewhere. A near-miss
   (`paypa1.com` for `paypal.com`) is `MAIL_LOOKALIKE_DOMAIN`. With no protected
   domains set, look-alikes cannot be judged and none is reported; the `checked`
-  list says so.
+  list says so. The check includes ordinary link labels and image-only
+  anchors with a target host.
 * **The attachments.** A file whose extension can run code or carry a macro
   (`.exe`, `.scr`, `.js`, `.lnk`, `.docm`, `.iso` and the like) is
   `MAIL_RISKY_ATTACHMENT`, HIGH for a program, MEDIUM for a macro document or
@@ -56,6 +58,7 @@ read (a part too large, a malformed header, an archive past its caps).
 ## Caps
 
 The file is capped at 32 MiB, parts at 2000, HTML at 8 MiB and links at 5000
-per message. An archive is read at most two levels deep, 10000 entries, within
+per message. The outer archive starts at depth zero. Up to two nested levels and
+10000 entries per ZIP can be read within
 a 64 MiB expansion budget. Anything beyond a cap becomes a gap, not a crash.
 The parser is exercised by the `mail-file` fuzz target in `tools/fuzz_targets.py`.

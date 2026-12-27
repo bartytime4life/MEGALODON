@@ -188,3 +188,95 @@ def test_the_cli_reports_and_exits_one_on_findings(tmp_path):
     assert result.returncode == 1, result.stderr
     report = json.loads(result.stdout)
     assert "MAIL_REPLY_ELSEWHERE" in [f["rule_id"] for f in report["findings"]]
+
+
+@pytest.mark.parametrize("label", ["More information", "<img>", "paypa1.com"])
+def test_lookalike_target_without_a_mismatch(tmp_path, label):
+    m = email.message.EmailMessage()
+    m.set_content(f'<a href="https://paypa1.com/?a=b">{label}</a>', subtype="html")
+    report = mail_review.check(_eml(tmp_path, m), protected=("paypal.com",))
+    assert "MAIL_LOOKALIKE_DOMAIN" in _rules(report)
+    assert "MAIL_LINK_MISMATCH" not in _rules(report)
+    assert any(line.startswith("1 link") for line in report["checked"])
+
+
+def test_link_limit_counts_all_anchors_across_parts(tmp_path, monkeypatch):
+    monkeypatch.setattr(mail_review, "MAX_LINKS", 1)
+    m = email.message.EmailMessage()
+    m.set_content('<a href="https://example.com">Menu</a>', subtype="html")
+    m.add_alternative('<a href="https://example.org">Item</a>', subtype="html")
+    report = mail_review.check(_eml(tmp_path, m))
+    assert any("link limit" in gap for gap in report["gaps"])
+
+
+def test_bounce_domain_is_not_a_reply_or_a_sender_display_name(tmp_path):
+    m = email.message.EmailMessage()
+    m["From"] = "first.last@example.com"
+    m["Return-Path"] = "<bounce@mailer.example>"
+    m["Authentication-Results"] = "mail.example; spf=pass"
+    m.set_content("x")
+    report = mail_review.check(_eml(tmp_path, m), trusted_authserv=("mail.example",))
+    assert report["findings"] == []
+    assert "first.last" not in json.dumps(report)
+
+
+def test_missing_authentication_identifier_preserves_other_findings(tmp_path):
+    m = email.message.EmailMessage()
+    m["From"] = "first.last@example.com"
+    m["Reply-To"] = "person@example.org"
+    m["Authentication-Results"] = " ; spf=fail"
+    m.set_content("x")
+    report = mail_review.check(_eml(tmp_path, m), trusted_authserv=("mx.example",))
+    assert _rules(report) == ["MAIL_REPLY_ELSEWHERE", "MAIL_SENDER_CHECK_UNVERIFIED"]
+
+
+def test_nested_read_failure_is_redacted(tmp_path, monkeypatch):
+    def fail(*args):
+        raise RuntimeError("cannot read private-member.zip")
+
+    m = email.message.EmailMessage()
+    m.set_content("x")
+    m.add_attachment(_zip({"private-member.zip": b""}), maintype="application",
+                     subtype="zip", filename="outer.zip")
+    monkeypatch.setattr(zipfile.ZipFile, "read", fail)
+    report = mail_review.check(_eml(tmp_path, m))
+    assert report["gaps"] == ["a nested archive could not be read"]
+    assert "private-member" not in json.dumps(report)
+
+
+def test_depth_limit_is_a_coverage_gap_even_without_findings(tmp_path):
+    m = email.message.EmailMessage()
+    m["Authentication-Results"] = "mx.example; spf=pass"
+    m.set_content("x")
+    nested = _zip({"notes.txt": b"example"})
+    for _ in range(mail_review.MAX_ARCHIVE_DEPTH + 1):
+        nested = _zip({"next.zip": nested})
+    m.add_attachment(nested, maintype="application", subtype="zip", filename="outer.zip")
+    result = subprocess.run([sys.executable, "-m", "megalodon", "mail", "check",
+                             str(_eml(tmp_path, m)), "--trusted-results", "mx.example"],
+                            capture_output=True, text=True)
+    report = json.loads(result.stdout)
+    assert report["findings"] == []
+    assert result.returncode == 2
+    assert any("depth limit" in gap for gap in report["gaps"])
+
+
+def test_size_enforced_on_open_handle_and_actual_read(tmp_path, monkeypatch):
+    path = tmp_path / "example.eml"
+    path.write_bytes(b"From: a@example.org\r\n\r\n")
+    monkeypatch.setattr(mail_review, "MAX_EML_BYTES", 64)
+    calls = []
+
+    class GrowingInput(io.BytesIO):
+        def fileno(self):
+            return handle.fileno()
+
+        def read(self, size=-1):
+            calls.append(size)
+            return super().read(size)
+
+    with path.open("rb") as handle:
+        monkeypatch.setattr(type(path), "open", lambda *_: GrowingInput(b"x" * 100))
+        with pytest.raises(mail_review.MailError, match="larger than"):
+            mail_review.check(path)
+    assert calls == [65]
