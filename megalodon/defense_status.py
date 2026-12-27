@@ -64,7 +64,7 @@ def _response(watch, now):
             value = HOW.get(name) or f'{setting} = "{default}"'
             line = f'{value} under [response.sources] in the response policy'
             if why == attack_stage.NO_BASELINE:
-                line = None
+                line = None                     # named already: only the baseline is missing
                 configured = watch.policy.sources.get(setting, default)
                 if configured != default:
                     path = str(Path(configured).expanduser())
@@ -72,6 +72,8 @@ def _response(watch, now):
                         baseline += ' --manifest ' + shlex.quote(path)
                     else:
                         baseline = f'Review {setting} in the response policy before creating a baseline.'
+            if name == 'canary' and '--manifest' not in baseline and watch.policy and not watch.policy.sources.get(setting):
+                baseline += ' --manifest ~/.config/megalodon/canary.json'
             how = '; then: '.join(part for part in (line, baseline) if part)
         rows.append(dict(id=name, name=what, stages=list(stages), state=state, why=why, records=records, setting=how))
     return rows
@@ -84,6 +86,8 @@ def _now(watch, watcher, now):
     if unread := watch.unread(watcher[0]):
         from .security_report import clean
         return UNKNOWN, f'its last run could not read everything ({clean(unread[0].partition(": ")[2], 200)})'
+    if not watch.current(watcher[-1] if len(watcher) == 2 else watcher[0]):
+        return UNKNOWN, 'no pass is on record that read it since it was turned on'
     return watch.recorded(now - RECENT, now) if watcher[0] == 'network' else (RUNNING, None)
 
 
@@ -121,7 +125,7 @@ def _traps(watch, now):
     state = OFF if watch.missing else UNKNOWN if watch.policy is None else RUNNING if on and log else OFF
     why = None
     if state == RUNNING:         # set up: whether the last pass read the log, with or without web_scan
-        state, why = _now(watch, ('web',), now)
+        state, why = _now(watch, ('web', 'web_tripwires'), now)
     return dict(id='web_tripwires', name='trap addresses on your web site', stages=['looking'], state=state,
                 why=watch.why if watch.policy is None else why if state != OFF else
                 'it needs web_log as well' if on else 'it is off until you turn it on',

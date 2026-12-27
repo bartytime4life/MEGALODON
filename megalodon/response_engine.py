@@ -2571,7 +2571,8 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
                            observations=observed,
                            incomplete_sources=incomplete_sources, notes=gaps, history=lambda: _recorded(ledger, gaps))
         if full:            # signals handed over by a live watch say nothing about the other sources
-            response_passes.note(state, now, gaps, deferred=collected.get('deferred', ()), every=every)
+            response_passes.note(state, now, gaps, deferred=collected.get('deferred', ()), every=every,
+                                 **attack_stage.reading(policy, now, gaps, collected.get('deferred', ())))
         # A pass that wrote its lines is never taken back: enforcement may already have read and carried out a decision,
         # and it follows the ledger by its size. So the state, with what the pass decided, is saved first together
         # with the lines it is about to write, and saved again once they are written. A pass stopped in between (a

@@ -181,7 +181,7 @@ RUNNING, OFF, UNKNOWN = 'running', 'off', 'unknown'
 BASELINES = {'logins': 'megalodon logins learn', 'persistence': 'megalodon persistence baseline',
              'listeners': 'megalodon listeners baseline', 'binaries': 'megalodon binaries baseline',
              'webroot': 'megalodon webroot baseline', 'logwatch': 'megalodon logwatch baseline',
-             'tamper': 'megalodon tamper baseline', 'canary': 'megalodon canary plant'}
+             'tamper': 'megalodon tamper baseline', 'canary': 'megalodon canary plant --dir FOLDER'}
 SCOPE = ('Loopback-only sockets are left out.',)      # said on every run: a limit, not something that went wrong
 NO_BASELINE = 'it is not set up yet'
 AFTER = timedelta(hours=1)          # how long after an incident's last finding a later stage is looked for
@@ -214,24 +214,41 @@ class Watch:
         return RUNNING, None
 
     def during(self, watcher, first, last):
-        """The same for the time from `first` to an hour after `last`, as far as it is on record."""
+        """The same for the time from `first` to an hour after `last`, as far as it is on record. The policy and the
+        gaps of today say nothing of that time: only the record of when each source was read does."""
         if first > last or last > self.now:
             return UNKNOWN, 'the incident time cannot be confirmed'
-        end = min(last + AFTER, self.now)
-        if missed := self._missed(first, end, whole=True):
-            return UNKNOWN, missed
-        # Pass spans have no source configuration history. A later successful
-        # read also clears that source's earlier gaps from the current state.
-        if first < self.now:
-            return UNKNOWN, 'source coverage for that time is not on record'
         state, why = self.on(watcher)
+        end = min(last + AFTER, self.now)
+        if self._read(watcher[0], first, end) and (state == RUNNING or watcher[0] != 'network'):
+            return self.recorded(first, end) if watcher[0] == 'network' else (RUNNING, None)
         if state != RUNNING:
             return state, why
+        if missed := self._missed(first, end, whole=True):
+            return UNKNOWN, missed
         if self.unread(watcher[0]):
             return UNKNOWN, 'its last run could not read everything'
-        if watcher[0] == 'network':
-            return self.recorded(first, end)
-        return RUNNING, None
+        if 'read' not in self.state:
+            return UNKNOWN, 'when it was on is not on record'
+        return UNKNOWN, 'it was off or could not read everything for part of that time'
+
+    def _read(self, name, first, end):
+        """Whether one unbroken run of passes read this source from `first` to `end`, give or take a pause."""
+        from . import response_passes
+        pause = response_passes._allowed(response_passes.EVERY)
+        try:
+            return any(response_passes._moment(t['from']) - pause <= first
+                       and response_passes._moment(t['to']) >= min(end, self.now - pause)
+                       for t in self.state.get('read', {}).get(name, ()))
+        except (AttributeError, KeyError, TypeError):
+            return False
+
+    def current(self, name):
+        """Whether the last pass on record read this source, or left it out because it was not due yet."""
+        try:
+            return self.state['read'][name][-1]['to'] == self.state['passes'][-1]['to']
+        except (KeyError, IndexError, TypeError):
+            return False
 
     def unread(self, name):
         """What the last pass said it could not read of this source, without what it never means to read."""
@@ -291,6 +308,18 @@ class Watch:
         if self._db is not None:
             self._db.close()
             self._db = None
+
+
+def reading(policy, now, gaps, deferred):
+    """Which sources a pass read in full and which it left out as not due yet, for the record of its passes."""
+    watch = Watch(now, policy=policy, state=dict(unread={}))
+    for gap in gaps:
+        watch.state['unread'].setdefault(gap.partition(':')[0], dict(gaps=[]))['gaps'].append(gap)
+    on = {name: setting for name, setting, *_ in (w for w in WATCHERS if watch.on(w)[0] == RUNNING)
+          if not watch.unread(name)}
+    if policy.sources.get('web_log') and policy.sources.get('web_tripwires') and not watch.unread('web'):
+        on['web_tripwires'] = 'web_tripwires'
+    return dict(read={n for n, s in on.items() if s not in deferred}, resting={n for n, s in on.items() if s in deferred})
 
 
 def _second(when):

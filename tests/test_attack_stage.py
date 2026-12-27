@@ -71,7 +71,7 @@ def passes(first, last, unread=()):
     state = json.loads(path.read_text()) if path.exists() else {}
     at = first
     while at <= last:
-        response_passes.note(state, at, list(unread))
+        response_passes.note(state, at, list(unread), **stage.reading(engine.load_policy(), at, unread, ()))
         at += timedelta(minutes=5)
     path.parent.mkdir(parents=True, exist_ok=True)
     engine._atomic_write(path, json.dumps(state).encode())
@@ -149,7 +149,7 @@ def test_the_owners_first_question_is_answered_in_the_timeline_the_report_and_th
     assert found["text"].startswith(
         "Trying to get in from 2026-12-27 02:10 UTC. Furthest sign, at 02:14: running code here. A command prompt is "
         "connected to another machine, as remote control is. An installer, an update or your own script can look the same.")
-    assert "No sign of taking data, but this could be missed: network recording, the check of who opens password and key files and decoy files (not known: source coverage" \
+    assert "No sign of taking data, but this could be missed: network recording (off: there is no recording at the place" \
         in found["text"]
     assert [r["stage"] for r in found["reached"]] == ["trying", "running code"]
 
@@ -182,25 +182,26 @@ def test_each_later_stage_says_whether_its_sensor_was_running_off_or_unknown(hom
     passes(T0 - timedelta(minutes=10), now)
     found = look()
     assert found["furthest"] == "trying"
-    assert sensors(found, "taking") == dict(network="unknown", credentials="unknown", canary="unknown")
-    assert sensors(found, "running code") == dict(network="unknown", process_review="unknown", ancestry="unknown", memory="unknown")
+    assert sensors(found, "taking") == dict(network="running", credentials="off", canary="off")
+    assert sensors(found, "running code") == dict(network="running", process_review="running", ancestry="running", memory="off")
     assert "the check of who opens password and key files" in found["text"]
     # Recording that stopped before the attack is not known to have been off: a quiet network looks the same.
     with sqlite3.connect(db) as connection:
         connection.execute("UPDATE events SET observed_at = ?", ((T0 - timedelta(hours=3)).isoformat(),))
     assert sensors(look(), "taking")["network"] == "unknown"
-    # What the last pass could not read is not counted as looked at.
-    passes(now, now, ["process_review: 3 programs could not be read"])
+    # What a pass at that time could not read is not counted as looked at. A later one that failed takes nothing back.
+    passes(now + timedelta(minutes=5), now + timedelta(minutes=5), ["process_review: 3 programs could not be read"])
+    assert sensors(look(), "running code")["process_review"] == "running"
+
+    def again(gap):
+        path = Path(engine.DEFAULT_STATE).expanduser()
+        path.write_text(json.dumps({k: v for k, v in json.loads(path.read_text()).items() if k not in ("passes", "read")}))
+        passes(T0 - timedelta(minutes=10), now, [gap])
+    again("process_review: 3 programs could not be read")
     assert sensors(look(), "running code")["process_review"] == "unknown"
-    # Recovery cannot retroactively fill the earlier gap.
-    passes(now, now, ["process_review: Loopback-only sockets are left out."])
-    assert sensors(look(), "running code")["process_review"] == "unknown"
-    watch = stage.load(now)
-    try:
-        watcher = next(w for w in stage.WATCHERS if w[0] == "process_review")
-        assert watch.during(watcher, now, now) == (stage.RUNNING, None)
-    finally:
-        watch.close()
+    # A limit that is said on every run is no failure.
+    again("process_review: Loopback-only sockets are left out.")
+    assert sensors(look(), "running code")["process_review"] == "running"
 
 
 def test_a_pause_of_the_engine_after_the_attack_is_not_a_clean_result(home):
@@ -245,6 +246,63 @@ def test_trap_addresses_are_on_only_when_the_last_pass_read_the_web_log(home):
     passes(T0 + timedelta(minutes=5), T0 + timedelta(minutes=5), unread=["web: the log cannot be read"])
     failed = traps(T0 + timedelta(minutes=5))
     assert failed["state"] == "unknown" and "could not read" in failed["why"]
+
+
+def test_a_check_is_running_only_where_the_record_says_it_read(home):
+    """Turned on after the attack, or able to read again since: today's policy and last pass say nothing of then."""
+    rootkit = next(w for w in stage.WATCHERS if w[0] == "rootkit")
+    day = timedelta(days=1)
+
+    def then(at, now):
+        watch = stage.load(now)
+        try:
+            return watch.during(rootkit, at, at)
+        finally:
+            watch.close()
+    lost = (stage.UNKNOWN, "it was off or could not read everything for part of that time")
+    setting(r"^rootkit_check = true$", "rootkit_check = false")
+    passes(T0 - day, T0)
+    assert then(T0 - day / 2, T0) == (stage.OFF, "it is turned off")
+    setting(r"^rootkit_check = false$", "rootkit_check = true")
+    passes(T0 + timedelta(minutes=5), T0 + day)
+    assert then(T0 - day / 2, T0 + day) == lost and then(T0 + day / 2, T0 + day) == (stage.RUNNING, None)
+    passes(T0 + day + timedelta(minutes=5), T0 + day + timedelta(hours=3), unread=["rootkit: /proc cannot be read"])
+    passes(T0 + day + timedelta(hours=3, minutes=5), T0 + 2 * day)
+    assert then(T0 + day + timedelta(hours=1), T0 + 2 * day) == lost
+    assert then(T0 + day * 1.5, T0 + 2 * day) == (stage.RUNNING, None)
+    # Off again today, and it did run then.
+    setting(r"^rootkit_check = true$", "rootkit_check = false")
+    assert then(T0 + day * 1.5, T0 + 2 * day) == (stage.RUNNING, None)
+    # A state written before this was recorded.
+    path = Path(engine.DEFAULT_STATE).expanduser()
+    state = json.loads(path.read_text())
+    del state["read"]
+    path.write_text(json.dumps(state))
+    setting(r"^rootkit_check = false$", "rootkit_check = true")
+    assert then(T0 + day * 1.5, T0 + 2 * day) == (stage.UNKNOWN, "when it was on is not on record")
+
+
+def test_a_check_not_due_yet_keeps_its_record_and_one_never_read_gets_none(home):
+    state = {}
+    for n, (read, resting) in enumerate([(["memory"], ["webroot"]), ([], ["memory", "webroot"]), ([], ["memory"]), ([], []),
+                                         (["memory"], [])]):
+        response_passes.note(state, T0 + timedelta(minutes=5 * n), [], read=read, resting=resting)
+    assert state["read"] == {"memory": [{"from": stamp(T0), "to": stamp(T0 + timedelta(minutes=10))},
+                                        {"from": stamp(T0 + timedelta(minutes=20)), "to": stamp(T0 + timedelta(minutes=20))}]}
+    assert response_passes.kept(state) and not response_passes.kept(dict(state, read={"memory": [{"from": 1}]}))
+    for n in range(0, 100, 2):
+        response_passes.note(state, T0 + timedelta(hours=n + 1), [], read=["memory"])
+    assert len(state["read"]["memory"]) == response_passes.MAX_READ_SPANS
+
+
+def test_a_real_pass_records_what_it_read(home, monkeypatch):
+    def collect(policy, state, now, *, root="/"):
+        state["deferred"] = ["process_review"]
+        return [], ["rootkit: /proc cannot be read"]
+    monkeypatch.setattr(engine, "collect", collect)
+    engine.run(now=T0, protected={HOST}, internal=())
+    read = json.loads(Path(engine.DEFAULT_STATE).expanduser().read_text())["read"]
+    assert "ancestry" in read and not {"rootkit", "process_review", "persistence", "canary"} & read.keys()
 
 
 def test_no_words_of_an_attacker_reach_the_stage(home):
@@ -445,7 +503,8 @@ def test_defense_status_lists_each_stage_what_is_off_and_the_exact_setting(home,
     for name in ("dns_names", "tls_fingerprints", "lan_integrity", "dns_bypass", "decoy_addresses"):
         assert rows[name]["state"] == "off" and rows[name]["setting"].startswith(f"{name} = ")
         assert "[threat_detection]" in rows[name]["setting"] and rows[name]["records"]
-    assert rows["web_tripwires"]["setting"] and rows["canary"]["setting"].endswith("then: megalodon canary plant")
+    assert rows["web_tripwires"]["setting"] and rows["canary"]["setting"].endswith(
+        "then: megalodon canary plant --dir FOLDER --manifest ~/.config/megalodon/canary.json")
     assert rows["lookalike_domains"]["why"] == "it needs dns_names = true as well"
     assert rows["auth"] == dict(id="auth", name="the sign-in log", state="running", why=None, setting=None,
                                 records=rows["auth"]["records"])
