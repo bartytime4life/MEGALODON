@@ -14,6 +14,37 @@ Use the [acceptance worksheet](wiki/field-exercises.md#record-a-workstation-visi
 
 For Windows, a heartbeat aged 45 seconds or more is stale in the reviewed desktop reader. Capture drops, firewall rules and observed enforcement are separate fields. If the generation changes or counters decrease, begin a new interval. Never use a real interruption or firewall change to complete this worksheet.
 
+## Measure a running MEGALODON process
+
+Use a **reviewed source checkout** and an existing Python 3.11 or later. Open a normal, non-administrator terminal at the repository root. Verify the running copy and select its process ID in System Monitor, Activity Monitor or Task Manager → Details. If you cannot distinguish two Python processes, stop and confirm which one owns the desktop. The sampler trusts your selection. It cannot authenticate the executable or infer the installed revision.
+
+**Linux and macOS**
+
+```sh
+sh tools/measure-process.command
+```
+
+**Windows PowerShell** with `python.exe` available
+
+```powershell
+.\tools\measure-process.ps1
+```
+
+Enter the PID when prompted. The default run takes 30 seconds. For a longer comparison, append the PID and seconds to the command instead of waiting for the prompt. Durations must be multiples of five between 5 and 3,600 seconds. For example, with a verified PID of 12345, `sh tools/measure-process.command 12345 300` samples for five minutes. Ctrl+C cancels. Leave execution policies and permissions intact if access is denied.
+
+The [counter reader](../tools/measure_process.py) runs in the foreground. It does not launch MEGALODON, inspect command lines, scan for processes, contact an endpoint or create a results file. It writes numeric observations and a summary to your terminal. Keep a local copy of the rows and record the build, workload and OS separately if you want a comparison. Use your chosen data volume for retained reports.
+
+| Readout | Interpretation |
+| --- | --- |
+| CPU seconds | Process CPU time since the first sample. 100% means one fully occupied logical core. Multiple threads can exceed 100%. The summary uses actual elapsed time for the mean and five-second interval readings for median, nearest-rank p95 and peak. |
+| Resident bytes | Current resident memory or Windows working set. The peak covers sample times only. Shared pages may count toward more than one process. Windows also reports private committed bytes when available. |
+| Read and write bytes | Linux process I/O deltas since the first sample, when permitted. Missing or reset counters remain unknown. These are not physical device measurements. |
+| COMPLETE | The selected process returned a continuous sample series. This says nothing about protection, sensor coverage or the identity of a future process with the same PID. |
+
+Repeat after warm-up with matching five-minute quiet and active windows. Then compare 15, 30 and 60 minutes under the same workload. Record the sample count alongside p95. A six-interval run is too short to establish tail behavior. Measure the desktop and an authorized worker **separately**. The process total excludes child processes, other applications and the sampler. Compare sensor freshness and evidence counts independently. A quieter process with lost observations is a regression.
+
+Discard partial runs after exit, start-time change, CPU reset, unavailable required counters or an interval over ten seconds. Start times have finite resolution, especially the one-second macOS display. Recheck the process if it restarts. Windows uses the [desktop counter reader](../windows/megalodon_windows/resources.py) through a limited query handle. Linux reads selected procfs counters. macOS uses a fixed local `/bin/ps` query. The separate validation and endurance profiles below exercise the **runner**, not the selected application process.
+
 ## Locate the first failing check
 
 On a recent Linux desktop, open [Setup → Overview → System Health Center](gui-quick-start.md#2-check-this-computer). Use **Check now** and record the UTC check time and the active release. Results can be reused for five seconds.
