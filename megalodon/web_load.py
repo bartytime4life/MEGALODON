@@ -76,51 +76,86 @@ def upload_script(page: str) -> tuple[str, bool] | None:
 
 class _Networks:
     """The networks that did one thing within a window, longest ago first, each with the last few values it did it
-    with, and how many networks hold each value."""
+    with, and how many networks hold each value. Every value ages by itself, however busy its network stays."""
 
     def __init__(self) -> None:
-        self.seen: OrderedDict[bytes, tuple[datetime, deque[Hashable]]] = OrderedDict()
+        self.seen: OrderedDict[bytes, OrderedDict[Hashable, None]] = OrderedDict()
         self.values: Counter[Hashable] = Counter()
+        self.times: OrderedDict[tuple[bytes, Hashable], datetime] = OrderedDict()
 
     def add(self, network: bytes, value: Hashable, when: datetime, window: int) -> None:
-        values = self.seen[network][1] if network in self.seen else deque()
+        values = self.seen.setdefault(network, OrderedDict())
         if value not in values:
-            values.append(value)
+            values[value] = None
             self.values[value] += 1
-            if len(values) > MAX_VALUES:
-                self._less(values.popleft())
-        self.seen[network] = (when, values)
+        values.move_to_end(value)
         self.seen.move_to_end(network)
-        cutoff = when - timedelta(seconds=window)
-        while next(iter(self.seen.values()))[0] < cutoff or len(self.seen) > MAX_ADDRESSES:
+        self.times[network, value] = when
+        self.times.move_to_end((network, value))
+        if len(values) > MAX_VALUES:
+            self._less(network, next(iter(values)))
+        self.within(when, window)
+        while len(self.seen) > MAX_ADDRESSES:
             self.drop(next(iter(self.seen)))
 
     def drop(self, network: bytes) -> None:
-        for value in self.seen.pop(network, (None, ()))[1]:
-            self._less(value)
+        for value in list(self.seen.get(network, ())):
+            self._less(network, value)
 
     def within(self, when: datetime, window: int) -> int:
         cutoff = when - timedelta(seconds=window)
-        while self.seen and next(iter(self.seen.values()))[0] < cutoff:
-            self.drop(next(iter(self.seen)))
+        while self.times:
+            (network, value), at = next(iter(self.times.items()))
+            if at >= cutoff:
+                break
+            self._less(network, value)
         return len(self.seen)
 
-    def _less(self, value: Hashable) -> None:
+    def _less(self, network: bytes, value: Hashable) -> None:
+        del self.times[network, value]
+        values = self.seen[network]
+        del values[value]
+        if not values:
+            del self.seen[network]
         self.values[value] -= 1
         if self.values[value] <= 0:
             del self.values[value]
 
 
+class _Rate:
+    """About how many times each address did one thing within the last window: the count of the present window, and
+    the share of the one before that is still inside it."""
+
+    def __init__(self) -> None:
+        self.counts: OrderedDict[str, tuple[int, int, int]] = OrderedDict()
+
+    def _at(self, address: str, now: int) -> tuple[int, int, int]:
+        number, count, before = self.counts.get(address, (now, 0, 0))
+        if now <= number:                   # the same window, or a line that comes late
+            return number, count, before
+        return now, 0, count if now == number + 1 else 0
+
+    def add(self, address: str, when: datetime, window: int) -> None:
+        number, count, before = self._at(address, int(when.timestamp()) // window)
+        self.counts[address] = (number, count + 1, before)
+        self.counts.move_to_end(address)
+        if len(self.counts) > MAX_ADDRESSES:
+            self.counts.popitem(last=False)
+
+    def count(self, address: str, when: datetime, window: int) -> float:
+        now, into = divmod(when.timestamp(), window)
+        _, count, before = self._at(address, int(now))
+        return count + before * (1 - into / window)
+
+
 class Load:
     """Fed every request of a log, in its order. `held(key, when)` says whether a finding was made within the hour,
     `known(address)` gives the severity, words and evidence for an address on the owner's lists, `found` takes a
-    finding, `ordinary(network)` says whether a network's visitors read this site, and `served(address, when)` how many
-    pages an address was served within the window."""
+    finding, and `ordinary(network)` says whether a network's visitors read this site."""
 
     def __init__(self, settings: Any, *, held: Callable, known: Callable, found: Callable,
-                 ordinary: Callable[[bytes], bool], served: Callable[[str, datetime], int]) -> None:
+                 ordinary: Callable[[bytes], bool]) -> None:
         self.settings, self.held, self.known, self.found, self.ordinary = settings, held, known, found, ordinary
-        self.served = served
         # The present slice: its number, its pages, its requests, and those of each address and network in it.
         self.slice: int | None = None
         self.before: deque[int] = deque(maxlen=KEPT_SLICES)     # pages in each slice before it
@@ -129,6 +164,8 @@ class Load:
         self.unfinished: OrderedDict[str, deque[datetime]] = OrderedDict()
         self.unfinished_all: deque[tuple[datetime, bytes]] = deque(maxlen=20 * settings.unfinished_requests)
         self.missing, self.refused, self.let_in = _Networks(), _Networks(), _Networks()
+        self.readers = _Networks()                              # networks that were served anything
+        self.finished = _Rate()                                 # requests of each address that were served
         # For each address since when it is counted, the bytes it took, and the pages, up to the most needed.
         self.taken: OrderedDict[str, list[Any]] = OrderedDict()
         self.front: deque[int] = deque(maxlen=8)                # how many bytes the front page was, the last times
@@ -236,7 +273,10 @@ class Load:
         """One answered request of an address that is not this machine's own."""
         served = 200 <= status < 300 or status == 304
         if served:
-            self.missing.drop(network)          # it reads the site: a visitor, whatever else it asked for
+            # It reads the site: a visitor, whatever else it asked for or will ask for within the window.
+            self.missing.drop(network)
+            self.readers.add(network, None, when, self.settings.window_seconds)
+            self.finished.add(address, when, self.settings.window_seconds)
             if page == "/" and size:
                 self.front.append(size)
             if not part:
@@ -261,7 +301,8 @@ class Load:
         times.append(when)
         while times[0] < cutoff:
             times.popleft()
-        if len(times) >= settings.unfinished_requests and len(times) >= TIMES_LET_IN * self.served(address, when):
+        if len(times) >= settings.unfinished_requests \
+                and len(times) >= TIMES_LET_IN * self.finished.count(address, when, settings.window_seconds):
             if not self.held((address, UNFINISHED_RULE), when):
                 self._report(UNFINISHED_RULE, "MEDIUM", when, address,
                              f"{address} began {len(times)} requests within {settings.window_seconds} s that it "
@@ -290,6 +331,9 @@ class Load:
 
     def _shared_scan(self, when: datetime, network: bytes, digest: int) -> None:
         settings = self.settings
+        self.readers.within(when, settings.window_seconds)
+        if network in self.readers.seen:
+            return
         self.missing.add(network, digest, when, settings.window_seconds)
         networks, pages = len(self.missing.seen), len(self.missing.values)
         if networks < settings.shared_networks or pages < MANY_PAGES or self.held((MANY, SHARED_SCAN_RULE), when):
