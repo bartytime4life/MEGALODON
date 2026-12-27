@@ -626,9 +626,11 @@ for data hidden in them, by size and number. It never reads what they hold.
 
 **No address to block.** Senders can be forged, or be misused servers, and the
 address in the finding is the host attacked. So the response party is `none`: automatic
-block planning passes these findings over, the response engine only notifies
-(playbook `spread-network-attack`), and they never count toward an automated
-campaign. Having the attacked host on your allowlist does not hide the finding.
+block planning passes these findings over, the response engine blocks nobody
+(playbooks `flood-brake` and `spread-network-attack`), and they never count toward an automated
+campaign. For a flood of connection requests you can turn on
+[a brake](enforcement.md#a-brake-for-floods) that slows new connections to a port
+you list. Having the attacked host on your allowlist does not hide the finding.
 
 **When only one direction is captured,** a missing answer proves nothing. What
 counts is whether the attacked host itself was seen sending anything. If not, the

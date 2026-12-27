@@ -384,16 +384,20 @@ def test_no_finding_gives_the_engine_an_address_to_act_on(rule):
     assert campaign._actors(found) == []
 
 
-def test_their_one_playbook_only_notifies(tmp_path):
+def test_their_playbooks_block_nobody_and_limit_only_a_listed_port(tmp_path):
     re_.write_default_policy(tmp_path / "policy.toml")
     policy = re_.load_policy(tmp_path / "policy.toml")
     books = [p for p in policy.playbooks if p.rules & NEW]
-    assert [(p.name, p.rules, tuple(p.actions)) for p in books] == [("spread-network-attack", NEW, ("notify",))]
+    assert [(p.name, p.rules, tuple(p.actions)) for p in books] == [
+        ("flood-brake", frozenset({"DISTRIBUTED_SYN_FLOOD", "WEB_REQUEST_FLOOD", "WEB_UNFINISHED_REQUESTS"}),
+         ("limit_service", "notify")),
+        ("spread-network-attack", NEW, ("notify",))]
     now = datetime(2026, 12, 26, 12, 1, tzinfo=timezone.utc)
     state = {}
     guards = re_.Guards(policy, state, now, protected={"203.0.113.5"})
     [decision] = re_.decide(policy, state, [signal("DISTRIBUTED_SYN_FLOOD", sources_at_least=256)], now, guards=guards)
-    assert [plan["action"] for plan in decision["actions"]] == ["notify"]
+    assert [(plan["action"], plan["status"]) for plan in decision["actions"]] == [
+        ("limit_service", "refused"), ("notify", "would_apply")]
 
 
 def test_automatic_block_planning_leaves_the_host_attacked_alone():
