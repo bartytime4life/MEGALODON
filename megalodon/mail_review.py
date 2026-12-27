@@ -244,11 +244,12 @@ def _header_domains(message, raw_message, header, gaps, hosts):
     an address domain nor a display-name domain become *other* domains -- checked for a look-alike so a malformed
     header is still covered, but never reported as a display name. Every ``local-part@`` is stripped before that
     scan, so an address local part (a dotted one can read like a domain) is never surfaced."""
-    raw = message.get_all(header) or []
     raw_text = ' '.join(str(v) for v in (raw_message.get_all(header) or []))
     try:
+        # The email package parses structured headers lazily during lookup.
+        raw = message.get_all(header) or []
         pairs = getaddresses([str(v) for v in raw])[:MAX_HEADER_ADDRESSES]
-    except (ValueError, IndexError):
+    except (ValueError, IndexError, AttributeError):
         pairs = []
         gaps.append(f'the {header} header could not be parsed as addresses')
     addr_domains, name_domains = [], []

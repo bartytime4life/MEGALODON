@@ -32,6 +32,23 @@ def _zip(members):
     return buf.getvalue()
 
 
+def test_lazy_address_error_keeps_other_checks_and_marks_gap(tmp_path, monkeypatch):
+    original = email.message.EmailMessage.get_all
+
+    def read_header(self, name, failobj=None):
+        if name == "From":
+            raise AttributeError("private parser detail")
+        return original(self, name, failobj)
+
+    path = tmp_path / "message.eml"
+    path.write_bytes(b"From: Dana <dana@example.com>\nAuthentication-Results: mx.example; spf=fail\n\nHello")
+    monkeypatch.setattr(email.message.EmailMessage, "get_all", read_header)
+    report = mail_review.check(path, trusted_authserv=("mx.example",))
+    assert "the From header could not be parsed as addresses" in report["gaps"]
+    assert any("spf=fail" in finding["detail"] for finding in report["findings"])
+    assert "private parser detail" not in json.dumps(report)
+
+
 def test_a_plain_honest_message_has_no_findings(tmp_path):
     m = email.message.EmailMessage()
     m["From"] = "Dana <dana@example.com>"
