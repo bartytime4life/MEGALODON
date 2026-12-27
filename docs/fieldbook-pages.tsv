@@ -5,7 +5,7 @@ path	baseline_blob	change	headings	fences	local_links	inbound	structural_errors	
 AGENTS.md	b74989ec7d40367f23687259a24c48a1cd89a6ab	unchanged	6	2	5	5	0	verify example prerequisites
 CLAUDE.md	bd728507dbf7c5386307cfeeed3c10322b14a1af	unchanged	1	0	0	1	0	compare claims with producer
 CODE_OF_CONDUCT.md	bf54d7e8923e496e8e45cca41d2571f61447b227	unchanged	8	0	0	1	0	compare claims with producer
-CONTRIBUTING.md	b0900ddde3780084496412c122068faa3ae348b5	unchanged	16	8	27	14	0	verify example prerequisites
+CONTRIBUTING.md	b0900ddde3780084496412c122068faa3ae348b5	unchanged	16	8	27	15	0	verify example prerequisites
 INSTALL.md	ffc9aaea1ebc1323f1cdf45d5b87d0503c5ab6a9	unchanged	12	12	69	48	0	verify example prerequisites
 README.md	c0248589cb5903c116cc4ffab68e9f2b8a7fa749	edited	18	5	107	53	0	verify example prerequisites
 SECURITY.md	617932345649dd361b604821589838f12a30970f	unchanged	8	0	5	7	0	compare claims with producer
@@ -44,9 +44,9 @@ contracts/suricata-eve/v1/reader/README.md	9ea4378de5a3fe3fe92b89148c6b294d75fcd
 contracts/suricata-eve/v1/reconciliation/README.md	3eddf00f3509969b101c9092e76460fedba14822	unchanged	4	0	0	4	0	compare with schema and fixture
 contracts/ubuntu-candidate-coverage/v1/README.md	0474de73bb0a28637bb9314546072352aca808bc	unchanged	1	0	0	1	0	compare with schema and fixture
 contracts/zeek-conn-log/v1/producer/README.md	0d6192baa17d67e42920627e4d5f9dfb3c68c376	unchanged	5	1	5	9	0	compare with schema and fixture
-contracts/zeek-conn-log/v1/qualification/README.md	fae68ae0dd508c6120dcc1311d18a3f9546858c9	unchanged	4	2	4	5	0	compare with schema and fixture
+contracts/zeek-conn-log/v1/qualification/README.md	fae68ae0dd508c6120dcc1311d18a3f9546858c9	edited	4	2	4	6	0	compare with schema and fixture
 design-qa.md	5806200100e65f5c86710914ac97a548c9180586	unchanged	7	0	0	1	0	compare claims with producer
-docs/README.md	40d735e6eedb5922176ced91d585a9912929e3c2	edited	4	1	168	11	0	verify example prerequisites
+docs/README.md	40d735e6eedb5922176ced91d585a9912929e3c2	edited	4	1	168	12	0	verify example prerequisites
 docs/abyss.md	ae5567d8647ea25ba9168ba82335a2905b0e2fb3	unchanged	3	0	1	3	0	compare claims with producer
 docs/adapter-count-receipts-design.md	b1e4bed845b7878b1a189e9f58a0942181edc9c5	unchanged	9	0	5	2	0	compare claims with producer
 docs/address-location-map.md	cbf897d8ab3b0d37275b968a121966d79f4cdba0	unchanged	2	0	1	3	0	compare claims with producer
@@ -134,14 +134,14 @@ docs/enforcement.md	c4f28ec3a8a284abeffe25c4becc16ce632b3fe4	unchanged	8	5	15	40
 docs/engineering-atlas.md	new	new	7	3	54	6	0	verify example prerequisites
 docs/epss.md	db95ed1abde3552f83bd4c07d0efc6682f3eef44	unchanged	5	1	2	12	0	verify example prerequisites
 docs/evidence-alignment-review.md	275985093a0db9c5c39a2aa68ea89bee71a35263	unchanged	4	0	1	2	0	compare claims with producer
-docs/evidence-collection.md	2492dff8154458df593a07c1c248b0e0b529a684	unchanged	4	2	6	13	0	verify example prerequisites
+docs/evidence-collection.md	2492dff8154458df593a07c1c248b0e0b529a684	edited	4	2	6	14	0	verify example prerequisites
 docs/evidence-shipping.md	71b0b0ea27bd121f1f45263832aefb52d94d6c6b	unchanged	5	3	7	10	0	verify example prerequisites
 docs/exact-head-owner-lifecycle.md	cdd4747b45697f52343050632e435752a03de3a9	unchanged	3	2	0	10	0	verify example prerequisites
 docs/exec-graph.md	9f33744c73c63b79c77b22adb1fafe9b14e6f227	unchanged	4	1	2	4	0	verify example prerequisites
 docs/exposed-secrets.md	07f0e6b421e7cff4a4557555f81ecfbce3137168	unchanged	5	4	3	10	0	verify example prerequisites
 docs/external-exchange-contract.md	6468585841a16d38dbfc6a94bb8dfbfd6e409df2	unchanged	5	0	5	7	0	compare claims with producer
 docs/field-review-2026-12-22.md	8bab6d17f146d821cdae68faf7e4a639ee69f4f6	unchanged	11	1	15	7	0	verify example prerequisites
-docs/fieldbook-review.md	new	new	5	0	19	4	0	compare claims with producer
+docs/fieldbook-review.md	new	new	6	0	25	4	0	compare claims with producer
 docs/file-inspection-independent-review-2026-11-04.md	9cda2c7b3f70022a0bc82c88d8e9fc165e4da547	unchanged	6	0	0	1	0	compare claims with producer
 docs/file-inspection.md	2ddfd7c27c508681ac12c7f7a225000f3271730d	unchanged	7	3	3	19	0	verify example prerequisites
 docs/findings-review.md	a0be85c41aaf56466f0ad80828d38a85e206a7b8	unchanged	19	2	10	71	0	verify example prerequisites
@@ -159,7 +159,7 @@ docs/history/2026-12-27/README.md	8d45ae16b3b89c4e592db74853a01cf5f1dd5e61	uncha
 docs/horizon.md	06c7b353a334d25fc753aa74fbf5375b921ff345	unchanged	5	0	1	19	0	compare claims with producer
 docs/host-backup-evidence.md	703c0640f9ac39c8950921d35a46c31a9b5fda4c	unchanged	7	2	0	21	0	verify example prerequisites
 docs/host-protection.md	a1648bc1a27b259d7258fda385188db02be0acfb	unchanged	7	1	0	11	0	verify example prerequisites
-docs/host-security.md	a670243a56775a53c79ef1d3c7db2010fc7cfc7e	unchanged	13	1	1	27	0	verify example prerequisites
+docs/host-security.md	a670243a56775a53c79ef1d3c7db2010fc7cfc7e	edited	13	1	5	27	0	verify example prerequisites
 docs/host-tripwires.md	ade03e9b3d76251550996b4e05b2281572ffacc3	unchanged	22	17	17	59	0	verify example prerequisites
 docs/how-it-works.md	6530e0caf78b5531703d946f8d1a18f64ba826fa	unchanged	9	1	64	18	0	verify example prerequisites
 docs/hud-connectivity-review.md	a254f45bef7f821c5f7550f929032dfbd733a99e	unchanged	5	0	1	1	0	compare claims with producer
@@ -248,7 +248,7 @@ docs/qwen-m4-research.md	648edfd8814e8266b2cff59af32c1409f11f2d97	unchanged	5	1	
 docs/qwen-offline-corpus.md	f9c88e0838b66772d044bf0e8cffd49cae5b7b80	unchanged	6	3	4	4	0	verify example prerequisites
 docs/qwen-profile-lab.md	00a503720235df4b0e1bd9af5d806e4f6edc6aa2	unchanged	6	1	2	3	0	verify example prerequisites
 docs/qwen-provider-binding-plan.md	26cb26f433fbc157fff5ca02e9980faae03aea8a	unchanged	7	0	12	3	0	compare claims with producer
-docs/qwen-provider-hardening.md	53d8428e9243102f9d66ec50ce74bb4e7b5637ac	unchanged	15	4	4	9	0	verify example prerequisites
+docs/qwen-provider-hardening.md	53d8428e9243102f9d66ec50ce74bb4e7b5637ac	edited	15	4	4	10	0	verify example prerequisites
 docs/qwen-runtime-unbound.md	8822560914214313c4e2e8401bcf0984ab74ffca	unchanged	6	3	12	57	0	verify example prerequisites
 docs/ransomware-watch.md	fc435f9279ce170a587ca98e0dfb3ea0223ef4fa	unchanged	6	7	9	7	0	verify example prerequisites
 docs/red-blue-security-guide.md	084df2c110c0a598087544498cac02e4ad198f24	unchanged	7	0	2	4	0	compare claims with producer
@@ -277,7 +277,7 @@ docs/science-and-math.md	ad4b2aadc7e97810c7b45300b4631341315d9100	unchanged	7	4	
 docs/security-knowledge-acceptance.md	6a733cd8e2472779981ec631673351ae2987fad0	unchanged	8	0	0	2	0	compare claims with producer
 docs/security-knowledge.md	d93f0e51b1f4951300fa369be59ba4b648cfdaaf	unchanged	26	7	17	27	0	verify example prerequisites
 docs/security-report.md	b2d17cb5cb5262fc50d0e8e6cc3a89c09a73fb7a	unchanged	7	4	11	28	0	verify example prerequisites
-docs/security-scan-receipt.md	9091eef6e611b363c3f5bfcd03a8b3247cd9d2a6	unchanged	1	1	0	1	0	verify example prerequisites
+docs/security-scan-receipt.md	9091eef6e611b363c3f5bfcd03a8b3247cd9d2a6	edited	1	1	0	2	0	verify example prerequisites
 docs/security-science-lab.md	ef5bd80570531f2ecc42f484f038f08f4adfd4f7	unchanged	9	1	4	10	0	verify example prerequisites
 docs/self-test-drill.md	6fe22b65bf1e02883f7b1e57aae35701bc2f2ea0	unchanged	4	3	1	7	0	verify example prerequisites
 docs/setup-console.md	940f9a8b7267746f70a7d91d2eda1a92b108ca6d	unchanged	4	0	7	8	0	compare claims with producer
@@ -302,7 +302,7 @@ docs/threat-feeds.md	99c739aace616ef77902d371057c87af3937bbfb	unchanged	10	10	2	
 docs/tool-heartbeat.md	56dd41d19869174278347fb64383ea18576dd0a8	unchanged	10	1	4	22	0	verify example prerequisites
 docs/tool-readiness.md	7a0e283416b9bc8b19317fba4008393493d7917a	unchanged	6	2	5	10	0	verify example prerequisites
 docs/trust-store.md	6346de716f030652293f6f158682741caaa0904c	unchanged	5	1	1	8	0	verify example prerequisites
-docs/ubuntu-candidate-coverage.md	6f4ce1e2a612251fa2a08cb9ea5ca194c0a2e89b	unchanged	1	2	0	2	0	verify example prerequisites
+docs/ubuntu-candidate-coverage.md	6f4ce1e2a612251fa2a08cb9ea5ca194c0a2e89b	edited	1	2	0	3	0	verify example prerequisites
 docs/ubuntu-release-evidence.md	19afbdc52b597b0121f5675e75aea57932445ef8	unchanged	8	7	10	22	0	verify example prerequisites
 docs/unified-roadmap-currentness.md	379ea27ca70c305f55e012f691594cabc8622c99	unchanged	18	1	103	9	0	verify example prerequisites
 docs/updating.md	06a00c70016bf7ad942824174807d2addd13dbab	unchanged	14	22	42	102	0	verify example prerequisites

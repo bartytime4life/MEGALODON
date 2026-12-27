@@ -23,6 +23,12 @@ The [page ledger](fieldbook-pages.tsv) is a structural check of Markdown source 
 
 A zero inbound count is a navigation lead. GitHub surfaces some files automatically. A structural pass cannot certify the technical truth of a document, an external URL or a command on a real workstation. For the 46 selected subsystems, [feature evidence](feature-evidence.tsv) names actual source and test paths. A file creation date alone cannot establish when a particular feature shipped.
 
+## Example checks
+
+The field guide pass parsed 585 Bash blocks and 10 sh blocks with the corresponding shell's syntax-only mode, and 18 JSON blocks with a JSON parser. It did not run the embedded commands. Five examples previously treated placeholder brackets as shell redirections. The [evidence](evidence-collection.md), [receipt](security-scan-receipt.md), [Ubuntu index](ubuntu-candidate-coverage.md) and [local provider](qwen-provider-hardening.md) examples now require named inputs. The [Zeek qualification example](../contracts/zeek-conn-log/v1/qualification/README.md) now shows a complete JSON object around the selected field.
+
+All 46 example test names in the [feature register](feature-evidence.tsv) were selected explicitly on Linux. Parameter expansion produced 61 passing cases and seven passing subtests. This checks the examples referenced by the register. Operating-system acceptance, field deployment and the full test suite remain separate.
+
 ## Next review gates
 
 1. Recheck changed commands in their documented environments. Keep operating-system acceptance separate from Linux fixtures. No live firewall, real network capture or model access is needed for the lessons.

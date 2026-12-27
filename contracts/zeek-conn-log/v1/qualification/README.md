@@ -64,13 +64,15 @@ TSV's close marker detects some truncation; it does not attest that earlier rows
 were never removed. Numeric intervals inside permitted bounds cannot reveal
 their producer's intended units.
 
-Successful Zeek CLI summaries and offline-run-v1 manifests therefore expose:
+Successful Zeek CLI summaries and offline-run-v1 manifests therefore include this field (other fields omitted).
 
 ```json
-"source_quality": {
-  "status": "unverified",
-  "producer_profile": "not_qualified",
-  "completeness": "not_attested"
+{
+  "source_quality": {
+    "status": "unverified",
+    "producer_profile": "not_qualified",
+    "completeness": "not_attested"
+  }
 }
 ```
 

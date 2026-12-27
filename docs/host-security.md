@@ -557,16 +557,11 @@ it is not a reputation verdict.
 
 ## Placement, compatibility and rollback
 
-Implementation stays in the existing `megalodon/` package; behavior tests stay
-under `tests/`; this guide stays under `docs/`. This follows the responsibility
-and existing-root placement principle in KFM's canonical
-`docs/doctrine/directory-rules.md`; the legacy architecture path redirects there.
-MEGALODON's actual package and runtime conventions govern these non-KFM files.
-No KFM root, canonical policy, contract registry or publication lane is created.
+Use the [MEGALODON contribution guide](../CONTRIBUTING.md) for changes. Keep implementation in [megalodon](../megalodon/), behavior checks in [tests](../tests/) and operator guidance in [docs](README.md).
 
 Runtime files are private local working context under the existing support
 area, `~/.local/share/megalodon/support/host-security`. They are not promoted into
-MEGALODON's admitted alert store or KFM's governed evidence lifecycle. Reports
+MEGALODON's admitted alert store. Reports
 and baseline persist through app restarts. The active/previous feed cache and
 latest downloads are fixed-name replacements, not an accumulating archive.
 
