@@ -291,8 +291,10 @@ def _send(action: dict, ident: int) -> str:
         except OSError:
             return "no_connection"
     if action["kind"] == "udp":
+        # Bind to this host's own lab address, not every interface, to keep the scenario's source port.
+        local = _route_source(action["dst"])
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
-            udp.bind(("", action["src_port"]))
+            udp.bind((local, action["src_port"]))
             udp.sendto(b"\0" * action["bytes"], (action["dst"], action["dst_port"]))
         return "sent"
     if action["kind"] == "ping":
