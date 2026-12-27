@@ -1,7 +1,5 @@
 # MEGALODON Documentation Wiki
 
-[Check fixture size before adding media](https://github.com/bartytime4life/MEGALODON/blob/main/docs/stage0-package-parity.md#fixture-size-preview)
-
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/mobile.jpg">
   <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6e9a01ae52dbecbafe8f545ac7b6c8ca68a01520/assets/docs/fieldbook/wiki.jpg" alt="MEGALODON field guide" width="1200">
@@ -9,7 +7,11 @@
 
 **[See one session](visual-tour.md#read-one-session-five-ways)** · **[Solve a case](decision-lab.md)** · **[Read the engineering atlas](https://github.com/bartytime4life/MEGALODON/blob/main/docs/engineering-atlas.md)** · **[Compare measurements](https://github.com/bartytime4life/MEGALODON/blob/main/docs/performance-lab.md)**
 
-MEGALODON is a security workspace that runs on your own computer. It watches network activity and system changes, explains what stood out in plain words, and keeps the record behind every finding.
+**Start with one question.** MEGALODON runs locally. Use the time window, the reporting sensor and the recorded outcome to understand what happened.
+
+- **I saw an alert.** [Follow one finding](help-center.md#read-a-finding) and check the [response record](https://github.com/bartytime4life/MEGALODON/blob/main/docs/engineering-atlas.md#from-observation-to-outcome).
+- **My numbers disagree.** [Compare connections, flows and packet records](visual-tour.md#read-one-session-five-ways) from one synthetic session.
+- **My installed screens look different.** [Check the setup revision and later changes](project-history.md#after-the-last-chart-point) before updating.
 
 | **Decide** | **Set up** | **Use** |
 | :--- | :--- | :--- |
@@ -87,6 +89,8 @@ The Linux HUD, captured December 22 from [`82c7c357`](https://github.com/bartyti
 [Explore the changes behind the numbers](project-history.md) · [How the charts were made](visual-assets.md)
 
 ## Go deeper
+
+[Check fixture size before adding media](https://github.com/bartytime4life/MEGALODON/blob/main/docs/stage0-package-parity.md#fixture-size-preview)
 
 | Learn | Check | Build |
 | :--- | :--- | :--- |

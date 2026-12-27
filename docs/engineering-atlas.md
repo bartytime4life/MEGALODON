@@ -6,6 +6,34 @@
 
 The paths below describe [source at a4fa661f](https://github.com/bartytime4life/MEGALODON/tree/a4fa661f33ae201f599558220e61e7e81708e8c5), December 27, 2026. The [setup revision](release-notes-v0.2.0.md) is older. Identify the [running copy](updating.md) first. Stage 0 stays offline, general AI remains UNBOUND and release remains on HOLD.
 
+## From observation to outcome
+
+Read this as a map of evidence. The dashboard reads stored records. The diagram grants no permission to apply a plan.
+
+```mermaid
+flowchart TD
+    A["Bounded metadata"] --> B["Fixed detection rules"]
+    A --> C["SQLite audit trail"]
+    B --> D["Matching finding"]
+    D --> C
+    E["Recorded decision"] --> C
+    F["Action result if present"] --> C
+    C --> G["Read-only local view"]
+    G --> H["Check time and sensor coverage"]
+    G --> I["Match the outcome to the decision"]
+```
+
+| Recorded state | What the reviewer can say |
+| --- | --- |
+| `not_attempted` | No attempt was recorded for this decision. |
+| `suppressed` | The recorded reason explains why the action was withheld. |
+| `planned` | A proposed action exists. Application is unconfirmed. |
+| `applied` | The record reports execution. Verify target, time and expiry before describing current state. |
+| `failed` | The recorded attempt failed. Inspect its reason. |
+| Missing or stale | The current outcome is unknown. Preserve the last observed time. |
+
+Use the [source relationships](#read-the-audit-trail) to check identity and scope. A similar timestamp alone cannot join two events.
+
 ## Ten routes through the engineering manual
 
 Choose a question. Start with the operating contract, then compare the record or implementation in the final column. These routes link to the maintained guides so a change to a command or schema only needs one authoritative edit.
