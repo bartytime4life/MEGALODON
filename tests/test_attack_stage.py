@@ -149,7 +149,7 @@ def test_the_owners_first_question_is_answered_in_the_timeline_the_report_and_th
     assert found["text"].startswith(
         "Trying to get in from 2026-12-27 02:10 UTC. Furthest sign, at 02:14: running code here. A command prompt is "
         "connected to another machine, as remote control is. An installer, an update or your own script can look the same.")
-    assert "No sign of taking data, but this could be missed: network recording (off: there is no recording at the place" \
+    assert "No sign of taking data, but this could be missed: network recording, the check of who opens password and key files and decoy files (not known: source coverage" \
         in found["text"]
     assert [r["stage"] for r in found["reached"]] == ["trying", "running code"]
 
@@ -182,8 +182,8 @@ def test_each_later_stage_says_whether_its_sensor_was_running_off_or_unknown(hom
     passes(T0 - timedelta(minutes=10), now)
     found = look()
     assert found["furthest"] == "trying"
-    assert sensors(found, "taking") == dict(network="running", credentials="off", canary="off")
-    assert sensors(found, "running code") == dict(network="running", process_review="running", ancestry="running", memory="off")
+    assert sensors(found, "taking") == dict(network="unknown", credentials="unknown", canary="unknown")
+    assert sensors(found, "running code") == dict(network="unknown", process_review="unknown", ancestry="unknown", memory="unknown")
     assert "the check of who opens password and key files" in found["text"]
     # Recording that stopped before the attack is not known to have been off: a quiet network looks the same.
     with sqlite3.connect(db) as connection:
@@ -192,9 +192,15 @@ def test_each_later_stage_says_whether_its_sensor_was_running_off_or_unknown(hom
     # What the last pass could not read is not counted as looked at.
     passes(now, now, ["process_review: 3 programs could not be read"])
     assert sensors(look(), "running code")["process_review"] == "unknown"
-    # A limit that is said on every run is no failure.
+    # Recovery cannot retroactively fill the earlier gap.
     passes(now, now, ["process_review: Loopback-only sockets are left out."])
-    assert sensors(look(), "running code")["process_review"] == "running"
+    assert sensors(look(), "running code")["process_review"] == "unknown"
+    watch = stage.load(now)
+    try:
+        watcher = next(w for w in stage.WATCHERS if w[0] == "process_review")
+        assert watch.during(watcher, now, now) == (stage.RUNNING, None)
+    finally:
+        watch.close()
 
 
 def test_a_pause_of_the_engine_after_the_attack_is_not_a_clean_result(home):
@@ -505,3 +511,31 @@ def test_the_recording_of_the_installed_hud_is_read_from_its_catalog_only(tmp_pa
     (folder / "catalog.json").write_text(json.dumps(dict(version=1, entries=entries)))
     (folder / "catalog.json").chmod(0o600)
     assert managed_detections.recorded() == [(T0, T0 + timedelta(hours=1))]
+
+
+def test_custom_baseline_guidance(home):
+    import shlex
+
+    custom = home / "team's baseline.json"
+    setting(r"^persistence_manifest = .*$", f'persistence_manifest = "{custom}"')
+    now = datetime.now(timezone.utc)
+    watch = stage.load(now)
+    try:
+        row = next(r for r in defense_status._response(watch, now) if r["id"] == "persistence")
+        assert shlex.split(row["setting"]) == ["megalodon", "persistence", "baseline", "--manifest", str(custom)]
+        assert not custom.exists()
+    finally:
+        watch.close()
+
+
+def test_nearby_one_pass_distinct_results(monkeypatch):
+    events = [dict(rule_id="WEB_ATTACK_SENT", incident="a", at=stamp(T0), service="web")]
+    for name in ("a", "b", "b", "c", "d", "e"):
+        events.append(dict(rule_id="SERVICE_SPAWNED_SHELL", incident=name,
+                           at=stamp(T0 + timedelta(hours=1)), service="web"))
+    calls = []
+    moment = stage.moment
+    monkeypatch.setattr(stage, "moment", lambda e: calls.append(e) or moment(e))
+    hints = stage.nearby(iter(events))
+    assert [r["incident"] for r in hints["a"]] == ["b", "c", "d"]
+    assert len(calls) == len(events)

@@ -215,12 +215,18 @@ class Watch:
 
     def during(self, watcher, first, last):
         """The same for the time from `first` to an hour after `last`, as far as it is on record."""
-        state, why = self.on(watcher)
-        if state != RUNNING:
-            return state, why
+        if first > last or last > self.now:
+            return UNKNOWN, 'the incident time cannot be confirmed'
         end = min(last + AFTER, self.now)
         if missed := self._missed(first, end, whole=True):
             return UNKNOWN, missed
+        # Pass spans have no source configuration history. A later successful
+        # read also clears that source's earlier gaps from the current state.
+        if first < self.now:
+            return UNKNOWN, 'source coverage for that time is not on record'
+        state, why = self.on(watcher)
+        if state != RUNNING:
+            return state, why
         if self.unread(watcher[0]):
             return UNKNOWN, 'its last run could not read everything'
         if watcher[0] == 'network':
@@ -412,24 +418,57 @@ def _name(event):
     return '' if ':' in name else name
 
 
+def nearby(events):
+    """Index by service and walk backwards in time, with later stages first at ties.
+
+    Each attempt needs at most MAX_NEAR distinct later incidents plus its
+    own. Older candidates displace newer ones as we move backwards. Keep
+    original input order as the tie breaker for simultaneous observations.
+    """
+    services = {}
+    for pos, event in enumerate(events):
+        name, other = _name(event), event.get('incident')
+        if not name or not other:
+            continue
+        stage = stage_of(event)
+        later = index(stage) >= index('running code')
+        if not later and stage != 'trying':
+            continue
+        at = moment(event)
+        if at:
+            services.setdefault(name, []).append((at, later, pos, other, event))
+
+    matches = {}
+    for name, series in services.items():
+        upcoming = {}
+        for at, later, pos, other, event in sorted(series, reverse=True):
+            if later:
+                upcoming[other] = (at, pos, event, name)
+                if len(upcoming) > MAX_NEAR + 1:
+                    del upcoming[max(upcoming, key=lambda key: upcoming[key][:2])]
+                continue
+            for target, candidate in upcoming.items():
+                if target == other or candidate[0] - at > WITHIN:
+                    continue
+                found = matches.setdefault(other, {})
+                if target not in found or candidate[:2] < found[target][:2]:
+                    found[target] = candidate
+                if len(found) > MAX_NEAR:
+                    del found[max(found, key=lambda key: found[key][:2])]
+    return {source: [_hint(target, data) for target, data in sorted(found.items(), key=lambda item: item[1][:2])]
+            for source, found in matches.items()}
+
+
+def _hint(other, data):
+    at, _, event, name = data
+    return dict(incident=other, rule_id=event['rule_id'], at=_second(at) + 'Z',
+                text=f'Incident {other} may be the same attack: at {at:%H:%M} UTC, on the same service ({name[:64]}): '
+                     f'{meaning(event["rule_id"])} Nothing but the service and the time links the two.')
+
+
 def near(identifier, events):
-    """Other incidents about the same service that continue this one's attack within an hour: a web attack names the
-    visitor's address, a shell the server started names a program, and nothing joins the two. Said, never joined."""
-    mine = [(moment(e), index(stage_of(e)), _name(e)) for e in events if e.get('incident') == identifier]
-    tries = [(at, name) for at, stage, name in mine if at and name and stage == index('trying')]
-    if not tries:
-        return []
-    found = {}
-    for event in events:
-        name, stage, at, other = _name(event), stage_of(event), moment(event), event.get('incident')
-        if (other and other != identifier and name and at and index(stage) >= index('running code')
-                and any(name == tried and timedelta(0) <= at - when <= WITHIN for when, tried in tries)
-                and (other not in found or at < found[other][0])):
-            found[other] = at, event, name
-    return [dict(incident=other, rule_id=event['rule_id'], at=_second(at) + 'Z',
-                 text=f'Incident {other} may be the same attack: at {at:%H:%M} UTC, on the same service ({name[:64]}): '
-                      f'{meaning(event["rule_id"])} Nothing but the service and the time links the two.')
-            for other, (at, event, name) in sorted(found.items(), key=lambda item: item[1][0])[:MAX_NEAR]]
+    """Single-incident lookup. For a whole timeline use nearby once."""
+    return nearby(events).get(identifier, [])
 
 
 # ------------------------------------------------------------------ BREAKOUT

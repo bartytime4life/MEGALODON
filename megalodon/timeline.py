@@ -271,11 +271,11 @@ def _stages(rows, grouped, every, now, paths):
         return
     ledger = Path(paths.get('ledger') or engine.DEFAULT_LEDGER).expanduser()
     watch = attack_stage.load(now, state_path=_state_path(ledger))
-    findings = [e for e in every if e['kind'] == 'finding']
     try:
+        nearby = attack_stage.nearby(e for e in every if e['kind'] == 'finding')
         for row in rows:
             row['stage'] = attack_stage.of([e for e in grouped[row['incident']] if e['kind'] == 'finding'], watch)
-            row['stage']['near'] = attack_stage.near(row['incident'], findings)
+            row['stage']['near'] = nearby.get(row['incident'], [])
     finally:
         watch.close()
 

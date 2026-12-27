@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import shlex
 
 from . import attack_stage
 from .attack_stage import OFF, RUNNING, STAGES, UNKNOWN, WATCHERS
@@ -63,7 +64,14 @@ def _response(watch, now):
             value = HOW.get(name) or f'{setting} = "{default}"'
             line = f'{value} under [response.sources] in the response policy'
             if why == attack_stage.NO_BASELINE:
-                line = None                     # named already: only the baseline is missing
+                line = None
+                configured = watch.policy.sources.get(setting, default)
+                if configured != default:
+                    path = str(Path(configured).expanduser())
+                    if path.isprintable() and Path(path).is_absolute():
+                        baseline += ' --manifest ' + shlex.quote(path)
+                    else:
+                        baseline = f'Review {setting} in the response policy before creating a baseline.'
             how = '; then: '.join(part for part in (line, baseline) if part)
         rows.append(dict(id=name, name=what, stages=list(stages), state=state, why=why, records=records, setting=how))
     return rows

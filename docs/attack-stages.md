@@ -24,19 +24,17 @@ HUD's **Findings, Host checks** say it in plain words:
 ```text
 Trying to get in from 2026-12-27 02:10 UTC. Furthest sign, at 02:14: running
 code here. A command prompt is connected to another machine, as remote control
-is. An installer, an update or your own script can look the same. No sign of
-settling in to stay; the checks that look for it were running. No sign of taking
-data, but this could be missed: network recording (not known: no traffic is on
-record for that time) and decoy files (off: no log or file is named for it).
+is. An installer, an update or your own script can look the same.
 ```
 
-**Read the end.** For every later stage with no finding, it says whether what
-would show that stage was running, off or not known, from the incident's first
-finding to an hour after its last. "Off" is what the policy says today. "Not
-known" is said when the response engine did not run all of that time or has no
-pass on record from its start, when its last pass could not read everything, or
-when no traffic is on record, which a quiet network and a stopped recording both
-cause.
+**Read the end.** For each later stage without a finding the report names
+what could have missed it. The window starts at the first finding and ends
+an hour after the last, capped at the present. A gap in full passes is a
+reason for uncertainty. Continuous full passes alone cannot tell us whether
+a particular source was enabled and readable throughout that window. The
+current policy and the latest read result cannot reconstruct earlier coverage.
+Historical source coverage therefore stays unknown. Use `megalodon defense
+status` for the current settings and recent check results.
 
 A web attack names the visitor's address, and a shell the web server started
 names a program, so the engine does not join the two. When both name the same
