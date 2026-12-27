@@ -1,8 +1,11 @@
 """Session-only guidance embedded inside the existing INTEL notice review."""
 
+from .dashboard_maintenance_snapshot import SNAPSHOT_CSS, SNAPSHOT_HTML, SNAPSHOT_JS
+
 MAINTENANCE_HTML = '''
 <details id="maint">
  <summary>Patch &amp; Remediation Center · Ubuntu and Windows</summary>
+ ''' + SNAPSHOT_HTML + '''
  <label>Maintenance platform<select id="maint-platform">
   <option value="ubuntu">Ubuntu</option><option value="windows">Windows</option>
  </select></label>
@@ -103,7 +106,7 @@ MAINTENANCE_HTML = '''
 </details>
 '''
 
-MAINTENANCE_CSS = '''
+MAINTENANCE_CSS = SNAPSHOT_CSS + '''
 #maint{border-top:1px solid #416071;margin-top:1rem;overflow-wrap:anywhere}
 #maint code{white-space:normal;overflow-wrap:anywhere}
 #maint label:not([hidden]){display:grid;gap:.3rem;min-width:0;color:#c7dfed}
@@ -116,7 +119,7 @@ MAINTENANCE_CSS = '''
 '''
 
 # Runs inside KNOWLEDGE_JS with its validated selection, DOM helpers and link policy.
-MAINTENANCE_JS = r'''
+MAINTENANCE_JS = SNAPSHOT_JS + r'''
  function maintenanceReview(){
    const field=name=>el('maint-'+name),panel=el('maint');
    const target=field('target'),filter=field('filter'),status=field('status');

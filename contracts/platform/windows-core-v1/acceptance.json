@@ -38,7 +38,7 @@
     {
       "id": "windows-maintenance-inventory",
       "status": "synthetic_reusable",
-      "tests": ["tests/test_windows_inventory.py"]
+      "tests": ["tests/test_windows_inventory.py", "tests/test_maintenance_snapshot.py"]
     },
     {
       "id": "sqlite-audit",
