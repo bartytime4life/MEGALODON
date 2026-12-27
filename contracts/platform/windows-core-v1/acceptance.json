@@ -31,6 +31,11 @@
       "tests": ["tests/test_detector.py", "tests/test_detector_acceptance.py"]
     },
     {
+      "id": "windows-update-history",
+      "status": "synthetic_reusable",
+      "tests": ["tests/test_windows_history.py", "tests/test_windows_history_powershell.py"]
+    },
+    {
       "id": "sqlite-audit",
       "status": "native_receipt_required",
       "tests": ["tests/test_storage.py", "tests/test_storage_failures.py"]
