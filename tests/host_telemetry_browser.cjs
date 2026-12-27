@@ -5,7 +5,7 @@ process.stdin.on('end',async()=>{
   const {code, fixture}=JSON.parse(input), nodes=new Map(), listeners={}, timers=new Map();let seq=0, requests=[], payload=fixture, failure=false, oversized=false, hold=null;
   function element(tag='') {return {tag,textContent:'',children:[],attributes:{},dataset:{},events:{},value:'',hidden:false,disabled:false,
     replaceChild(next,old){const i=this.children.indexOf(old);assert.ok(i>=0);this.children[i]=next;},
-    setAttribute(k,v){this.attributes[k]=v;},append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;},
+    getAttribute(k){return this.attributes[k];},setAttribute(k,v){this.attributes[k]=v;},append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;},
     addEventListener(name,fn){this.events[name]=fn;}};}
   const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
   const details=element('details');
@@ -45,6 +45,32 @@ process.stdin.on('end',async()=>{
   assert.equal(get('pc-disk-coverage').textContent,'1 of 1');
   await poll();
   firstRows.forEach((row,i)=>assert.equal(get('pc-apps-body').children[i],row));
+  // Preserve unchanged socket text and list items without skipping later readings.
+  const peer=get('pc-peers').children[0], tcp=get('pc-tcp');
+  let writes=0, counter=tcp.textContent;
+  Object.defineProperty(tcp,'textContent',{get:()=>counter,set:v=>{writes++;counter=v;}});
+  await poll();
+  assert.equal(get('pc-peers').children[0],peer);
+  assert.equal(writes,0);
+  payload={...fixture,sockets:{...fixture.sockets,tcp:0,remote_peers:[{address:'::1',connections:3}]},notes:['Partial view']};
+  await poll();
+  assert.equal(writes,1);
+  assert.equal(counter,'0');
+  assert.equal(peer.textContent,'::1 · 3 connections');
+  const note=get('pc-notes').children[0];
+  await poll();
+  assert.equal(get('pc-notes').children[0],note);
+  assert.equal(writes,1);
+  payload.notes=['Changed'];
+  payload.sockets.tcp=null;
+  await poll();
+  assert.equal(note.textContent,'Changed');
+  assert.equal(counter,'—');
+  payload=fixture;
+  await poll();
+  assert.equal(get('pc-notes').children.length,0);
+  assert.equal(peer.textContent,'127.0.0.1 · 1 connections');
+  assert.equal(counter,'245');
   const apps=fixture.apps.map(app=>({...app}));
   apps[1]={...apps[1],process_count:2,cpu_percent:3,rss_bytes:2048,read_bps:null,io_status:'unavailable'};
   payload={...fixture,apps};await poll();

@@ -99,9 +99,41 @@ HOST_TELEMETRY_JS = r'''
 (() => {
   if (typeof localHudLaunch === 'undefined' || !document.getElementById('pc-live')) return;
   const el = id => document.getElementById(id);
+  // Validate every reading. Only mutate visible leaves that actually changed.
+  function display(id, value) {
+    const item=el(id);
+    if(item && item.textContent!==value)item.textContent=value;
+  }
+  function attribute(item,key,value) {
+    if(item.getAttribute(key)!==value)item.setAttribute(key,value);
+  }
+  function list(id, values) {
+    const item=el(id);
+    if(item.children.length!==values.length) {
+      item.replaceChildren(...values.map(value=>node('li',value)));
+      return;
+    }
+    values.forEach((value,i)=>{
+      if(item.children[i].textContent!==value)item.children[i].textContent=value;
+    });
+  }
   const workspace=el('workspace-live');
   const visible=()=>!document.hidden&&!(workspace&&workspace.hidden);
-  const strip=()=>{for(const [target,source]of [['ops-cpu','pc-suite-cpu'],['ops-memory','pc-suite-memory'],['ops-pc-cpu','pc-system-cpu'],['ops-pc-memory','pc-system-memory']])if(el(target)){const value=el(source).textContent;el(target).textContent=value;const meter=el(target+'-meter');if(meter){const numeric=parseFloat(value);meter.value=Number.isFinite(numeric)?Math.min(100,Math.max(0,numeric)):0;meter.setAttribute('aria-valuetext',value==='—'?'Unavailable':value);}}};
+  function strip() {
+    for(const [target,source] of [['ops-cpu','pc-suite-cpu'],['ops-memory','pc-suite-memory'],
+                                  ['ops-pc-cpu','pc-system-cpu'],['ops-pc-memory','pc-system-memory']]) {
+      if(!el(target))continue;
+      const value=el(source).textContent;
+      display(target,value);
+      const meter=el(target+'-meter');
+      if(meter) {
+        const numeric=parseFloat(value);
+        const fill=Number.isFinite(numeric)?Math.min(100,Math.max(0,numeric)):0;
+        if(meter.value!==fill)meter.value=fill;
+        attribute(meter,'aria-valuetext',value==='—'?'Unavailable':value);
+      }
+    }
+  }
   const state = {paused:false, pending:false, payload:null, speedReading:null, selected:'', unit:'mbps', timer:null, controller:null, revision:0, failed:false};
   const number = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
   const metric = value => value === null || number(value);
@@ -156,25 +188,25 @@ HOST_TELEMETRY_JS = r'''
   }
   const time = value => new Date(value).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
   function node(tag, content, className='') { const item=document.createElement(tag); item.textContent=content; if(className)item.className=className; return item; }
-  function status(label, kind) { el('pc-status').textContent=label; el('pc-status').setAttribute('data-state',kind); }
-  function gauge(id, value) { el(id).setAttribute('stroke-dasharray',`${number(value)?Math.min(value,100):0} 100`); }
+  function status(label, kind) { display('pc-status',label); attribute(el('pc-status'),'data-state',kind); }
+  function gauge(id, value) { attribute(el(id),'stroke-dasharray',`${number(value)?Math.min(value,100):0} 100`); }
   function speeds(reading=null) {
     state.speedReading=reading;
     const rate=value=>number(value)?state.unit==='bytes'?bytes(value,true):speed.format(value*8/1000000)+' Mbps':'—';
-    if(el('ops-download'))el('ops-download').textContent=rate(reading?.rx_bps);
-    if(el('ops-upload'))el('ops-upload').textContent=rate(reading?.tx_bps);
-    if(el('ops-interface-label'))el('ops-interface-label').textContent=reading?state.selected+' · includes LAN':'Interface unavailable';
+    display('ops-download',rate(reading?.rx_bps));
+    display('ops-upload',rate(reading?.tx_bps));
+    display('ops-interface-label',reading?state.selected+' · includes LAN':'Interface unavailable');
   }
   function clearCurrent() {
     quality('Current counters unavailable. Check the observation time before comparing activity.',true);
     lastApps=null;
-    for(const id of ['top-cpu','top-ram','disk-coverage','suite-cpu','suite-memory','system-cpu','system-memory','rx','tx','tcp','udp','established','listening','time-wait']) el('pc-'+id).textContent='—';
+    for(const id of ['top-cpu','top-ram','disk-coverage','suite-cpu','suite-memory','system-cpu','system-memory','rx','tx','tcp','udp','established','listening','time-wait']) display('pc-'+id,'—');
     gauge('pc-cpu-arc',null); gauge('pc-memory-arc',null);
-    el('pc-suite-detail').textContent='Current resource readings unavailable.';
-    el('pc-process-coverage').textContent='Current process coverage unavailable.';
+    display('pc-suite-detail','Current resource readings unavailable.');
+    display('pc-process-coverage','Current process coverage unavailable.');
     el('pc-apps-body').replaceChildren(); const row=node('tr',''), cell=node('td','Current app readings unavailable.'); cell.setAttribute('colspan','6'); row.append(cell); el('pc-apps-body').append(row);
     el('pc-peers').replaceChildren(node('li','Current socket readings unavailable.'));
-    el('pc-network-detail').textContent='Current interface readings unavailable.';strip();speeds();
+    display('pc-network-detail','Current interface readings unavailable.');strip();speeds();
   }
   const maxJoinMs=6000;
   function historySummary(target,times,readings) {
@@ -294,8 +326,8 @@ HOST_TELEMETRY_JS = r'''
   details?.addEventListener('toggle',()=>cpuPlot(state.payload));
   function quality(message,warning) {
     const item=el('pc-quality');
-    item.textContent=message;
-    item.dataset.warning=String(warning);
+    display('pc-quality',message);
+    if(item.dataset.warning!==String(warning))item.dataset.warning=String(warning);
   }
   function interfaces(payload) {
     const options=payload.network.interfaces;
@@ -303,10 +335,11 @@ HOST_TELEMETRY_JS = r'''
     const select=el('pc-interface');
     const names=options.map(item=>item.name).join('\n');
     if(select.dataset.interfaces!==names) { select.replaceChildren(...options.map(item=>{const option=node('option',item.name);option.value=item.name;return option;})); select.dataset.interfaces=names; }
-    select.value=state.selected;select.disabled=!options.length;
+    if(select.value!==state.selected)select.value=state.selected;
+    if(select.disabled!==!options.length)select.disabled=!options.length;
     const current=options.find(item=>item.name===state.selected);
-    el('pc-rx').textContent=bytes(current?.rx_bps,true);el('pc-tx').textContent=bytes(current?.tx_bps,true);
-    el('pc-network-detail').textContent=current?`${state.selected} · ${fmt(current.rx_pps)} receive / ${fmt(current.tx_pps)} send packets/s · since the previous observation: ${fmt(current.rx_errors)} receive / ${fmt(current.tx_errors)} send errors; ${fmt(current.rx_drops)} receive / ${fmt(current.tx_drops)} send drops.`:'No interface readings available.';
+    display('pc-rx',bytes(current?.rx_bps,true));display('pc-tx',bytes(current?.tx_bps,true));
+    display('pc-network-detail',current?`${state.selected} · ${fmt(current.rx_pps)} receive / ${fmt(current.tx_pps)} send packets/s · since the previous observation: ${fmt(current.rx_errors)} receive / ${fmt(current.tx_errors)} send errors; ${fmt(current.rx_drops)} receive / ${fmt(current.tx_drops)} send drops.`:'No interface readings available.');
     const issues=[];
     if(payload.coverage.processes!=='complete')issues.push('Some processes may be missing.');
     if(payload.sockets.status!=='ready')issues.push('Socket totals unavailable.');
@@ -333,10 +366,10 @@ HOST_TELEMETRY_JS = r'''
       const tied=measured.filter(app=>app[key]===peak);
       return format(peak)+' · '+(tied.length===1?tied[0].name:fmt(tied.length)+' apps tied');
     }
-    el('pc-top-cpu').textContent=largest('cpu_percent',pct);
-    el('pc-top-ram').textContent=largest('rss_bytes',value=>bytes(value));
+    display('pc-top-cpu',largest('cpu_percent',pct));
+    display('pc-top-ram',largest('rss_bytes',value=>bytes(value)));
     const disk=active.filter(app=>app.io_status==='ready' && number(app.read_bps) && number(app.write_bps));
-    el('pc-disk-coverage').textContent=active.length?fmt(disk.length)+' of '+fmt(active.length):'—';
+    display('pc-disk-coverage',active.length?fmt(disk.length)+' of '+fmt(active.length):'—');
     const rows=apps.map((app,i)=>{
       if(unchanged[i])return table.children[i];
       const row=node('tr',''), name=node('th',app.name);
@@ -355,24 +388,26 @@ HOST_TELEMETRY_JS = r'''
     lastApps=apps;
   }
   function render(payload) {
-    el('pc-suite-cpu').textContent=pct(payload.suite.cpu_percent);el('pc-suite-memory').textContent=pct(payload.suite.memory_percent);
+    display('pc-suite-cpu',pct(payload.suite.cpu_percent));display('pc-suite-memory',pct(payload.suite.memory_percent));
     gauge('pc-cpu-arc',payload.suite.cpu_percent);gauge('pc-memory-arc',payload.suite.memory_percent);
-    el('pc-suite-detail').textContent=`${bytes(payload.suite.rss_bytes)} resident memory · ${fmt(payload.suite.process_count)} recognized processes`;
-    el('pc-system-cpu').textContent=pct(payload.system.cpu_percent);el('pc-system-memory').textContent=`${pct(payload.system.memory_percent)} · ${bytes(payload.system.memory_used_bytes)} / ${bytes(payload.system.memory_total_bytes)}`;
+    display('pc-suite-detail',`${bytes(payload.suite.rss_bytes)} resident memory · ${fmt(payload.suite.process_count)} recognized processes`);
+    display('pc-system-cpu',pct(payload.system.cpu_percent));display('pc-system-memory',`${pct(payload.system.memory_percent)} · ${bytes(payload.system.memory_used_bytes)} / ${bytes(payload.system.memory_total_bytes)}`);
     renderApps(payload.apps);
-    el('pc-process-coverage').textContent=(payload.coverage.processes==='complete'?'Visible process counters read.':'Partial process visibility; inaccessible or changing processes may be missing.')+' A dash means unavailable. Disk counters are not network traffic.';
-    for(const [id,key] of [['tcp','tcp'],['udp','udp'],['established','established'],['listening','listening'],['time-wait','time_wait']]) el('pc-'+id).textContent=fmt(payload.sockets[key]);
-    el('pc-peers').replaceChildren(...(payload.sockets.remote_peers.length?payload.sockets.remote_peers.map(peer=>node('li',`${peer.address} · ${fmt(peer.connections)} connections`)):[node('li',payload.sockets.status==='ready'?'No remote peer addresses observed.':'Remote peer addresses unavailable.')]));
-    el('pc-notes').replaceChildren(...payload.notes.map(note=>node('li',note)));
+    display('pc-process-coverage',(payload.coverage.processes==='complete'?'Visible process counters read.':'Partial process visibility; inaccessible or changing processes may be missing.')+' A dash means unavailable. Disk counters are not network traffic.');
+    for(const [id,key] of [['tcp','tcp'],['udp','udp'],['established','established'],['listening','listening'],['time-wait','time_wait']]) display('pc-'+id,fmt(payload.sockets[key]));
+    list('pc-peers',payload.sockets.remote_peers.length
+      ?payload.sockets.remote_peers.map(peer=>`${peer.address} · ${fmt(peer.connections)} connections`)
+      :[payload.sockets.status==='ready'?'No remote peer addresses observed.':'Remote peer addresses unavailable.']);
+    list('pc-notes',payload.notes);
     interfaces(payload);cpuPlot(payload);strip();
   }
   function freshness(payload) {
-    if(state.failed || payload.status==='unavailable') {status('Unavailable','unavailable');clearCurrent();el('pc-freshness').textContent='Local readings are unavailable. Any trend is retained history; retrying automatically.';return;}
+    if(state.failed || payload.status==='unavailable') {status('Unavailable','unavailable');clearCurrent();display('pc-freshness','Local readings are unavailable. Any trend is retained history; retrying automatically.');return;}
     const age=payload.observed===null?Infinity:Date.now()-payload.observed;
-    if (age>10000 || age< -5000) { status('Stale','stale'); clearCurrent(); el('pc-freshness').textContent='Latest observation is outside the live window. Any trend is retained history.'; return; }
+    if (age>10000 || age< -5000) { status('Stale','stale'); clearCurrent(); display('pc-freshness','Latest observation is outside the live window. Any trend is retained history.'); return; }
     const warming=payload.status==='warming';
     status(warming?'Warming up':payload.status==='ready'?'Live':'Partial readings',warming?'waiting':payload.status==='ready'?'live':'waiting');
-    el('pc-freshness').textContent=`Observed ${time(payload.observed_at)} · refreshes every 2 seconds · trend holds up to 10 minutes${warming?' · rate measurements need another sample':''}.`;
+    display('pc-freshness',`Observed ${time(payload.observed_at)} · refreshes every 2 seconds · trend holds up to 10 minutes${warming?' · rate measurements need another sample':''}.`);
   }
   function schedule() { clearTimeout(state.timer); if(!state.paused && visible())state.timer=setTimeout(refresh,2000); }
   async function readBounded(response) {
