@@ -3,7 +3,7 @@
 SNAPSHOT_HTML = '''
 <div id="msnap" role="group" aria-labelledby="msnap-title">
  <h3 id="msnap-title">Windows 11 · Local evidence</h3>
- <p>Choose a private Maintenance JSON report, up to 32 KiB. Select a newer report for the same alias to compare readings. No upload or installation.</p>
+ <p>Choose a private Maintenance JSON report, up to 256 KiB (32 KiB for v1). Select a newer report for the same alias to compare readings. No upload or installation.</p>
  <div class="snap-controls">
   <label>Load local evidence <input type="file" id="msnap-file" accept=".json,application/json"></label>
   <button type="button" id="msnap-refresh" disabled>Refresh view</button>
@@ -46,6 +46,9 @@ SNAPSHOT_JS = r'''
    defender:['Defender intelligence','Get-MpComputerStatus','Check the signature time in Windows Security. Protection status remains unknown.'],
    store:['Store packages','Current user · Store-signed main packages','Compare publishers and versions in Microsoft Store. Missing apps may be outside this list.'],
    history:['Update history','Local Windows Update Agent','Review the operation and result together. A historical success does not prove current installation.'],
+   memory:['Installed memory','Windows firmware memory total','Usable memory can differ. Check System → About.'],
+   apps:['Desktop software','Machine and current-user registrations','Search by title, publisher, version or registry view. Confirm in Installed apps.'],
+   devices:['Present devices','Windows Plug and Play · selected classes','Check driver details in Device Manager. Virtual devices can appear.'],
    restart:['Restart marker','Windows Update registry','Check the current restart prompt before scheduling downtime.']
  };
  let current=null,prior=null,ticket=0;
@@ -59,6 +62,17 @@ SNAPSHOT_JS = r'''
  function valid(k,v,stamp){
    if(!Array.isArray(v))return false;
    switch(k){
+     case 'memory':return tuple(v,1)&&Number.isSafeInteger(v[0])&&v[0]>0;
+     case 'devices':case 'apps':{
+       const app=k==='apps',limits=app?[80,48,32]:[32,80,48,32,16];
+       const classes='Display System Net Bluetooth SCSIAdapter HDC DiskDrive MEDIA USB USBDevice HIDClass Keyboard Mouse Camera Monitor Processor Firmware Battery SecurityDevices'.split(' ');
+       return tuple(v,2)&&typeof v[0]==='boolean'&&Array.isArray(v[1])&&v[1].length<=(app?512:256)&&
+        v[1].every(r=>tuple(r,app?5:6)&&limits.every((n,i)=>r[i]==='?'||
+          (text(r[i],/^[A-Za-z0-9 ._+()&,\/-]+$/)&&r[i].length<=n&&!/\/\/|[A-Fa-f0-9]{16,}/.test(r[i])))&&
+          (app?r[0]!=='?'&&((r[3]==='Machine'&&['32','64'].includes(r[4]))||(r[3]==='User'&&r[4]==='Shared')):
+            classes.includes(r[0])&&['UNKNOWN','PRESENT','DISABLED','STARTED','PROBLEM'].includes(r[5])))&&
+        (!app||new Set(v[1].map(r=>r.join('|').toLowerCase())).size===v[1].length);
+     }
      case 'system':return tuple(v,4)&&v.every(label)&&/^\d{4,6}\.\d{1,10}$/.test(v[0]);
      case 'cpu':case 'bios':return tuple(v,1)&&label(v[0]);
      case 'display':return v.length>0&&pairs(v,8);
@@ -75,12 +89,13 @@ SNAPSHOT_JS = r'''
    }
    return false;
  }
- function parse(raw){
+ const keysFor=d=>Object.keys(labels).filter(k=>d.schema==='megalodon-maintenance-2'||!['memory','devices','apps'].includes(k));
+ function parse(raw,size){
    const s=raw.trim(),d=JSON.parse(s);
-   if(s.length>32768||JSON.stringify(d)!==s||Object.keys(d).sort().join()!=='checks,device,observed,platform,schema'||
-      d.schema!=='megalodon-maintenance-1'||d.platform!=='windows'||!text(d.device,/^[A-Za-z][A-Za-z0-9_-]{0,31}$/)||
-      !date(d.observed)||Date.parse(d.observed)>Date.now()||Object.keys(d.checks).length!==Object.keys(labels).length)throw Error();
-   for(const k of Object.keys(labels)){
+   if(Math.max(size,raw.length)>(d.schema==='megalodon-maintenance-2'?262144:32768)||JSON.stringify(d)!==s||Object.keys(d).sort().join()!=='checks,device,observed,platform,schema'||
+      !['megalodon-maintenance-1','megalodon-maintenance-2'].includes(d.schema)||d.platform!=='windows'||!text(d.device,/^[A-Za-z][A-Za-z0-9_-]{0,31}$/)||
+      !date(d.observed)||Date.parse(d.observed)>Date.now()||Object.keys(d.checks).length!==keysFor(d).length)throw Error();
+   for(const k of keysFor(d)){
      const row=d.checks[k];
      if(!tuple(row,2)||(row[0]==='PASS'?!valid(k,row[1],d.observed):
         !['UNKNOWN','FAIL','UNAVAILABLE'].includes(row[0])||row[1]!==null))throw Error();
@@ -89,23 +104,52 @@ SNAPSHOT_JS = r'''
  }
  function summary(k,v){
    if(!v)return 'No reliable reading';
+   if(k==='memory')return (v[0]/1048576).toFixed(1)+' GiB';
+   if(k==='devices'||k==='apps')return v[1].length+' records'+(v[0]?' · partial':'')+
+     (k==='devices'?' · '+v[1].filter(r=>r[0]==='Display').length+' display':'');
    if(k==='restart')return v[0]==='PRESENT'?'Restart marker present':'No marker seen · restart unknown';
    if(k==='store')return v[1].length+' packages'+(v[0]?' · truncated':'');
    if(k==='history')return v[1].length+' of '+v[0]+' events · '+v[1].filter(r=>['FAILED','PARTIAL','ABORTED'].includes(r[3])).length+' incomplete or failed';
    if(k==='display')return v.map(r=>r.join(' · ')).join(' / ');
    return v.join(' · ');
  }
+ function inventory(card,k,rows,title){
+   card.addEventListener('toggle',()=>{
+     if(!card.open||card.dataset.loaded)return;
+     card.dataset.loaded='yes';
+     const field=make('input',''),label=make('label','Filter '+title.toLowerCase()),list=make('ol','');
+     field.type='search';field.maxLength=80;field.autocomplete='off';label.append(field);
+     const count=make('small',''),prev=make('button','Previous'),next=make('button','Next');
+     prev.type=next.type='button';count.setAttribute('role','status');list.tabIndex=0;
+     list.setAttribute('aria-label',title);
+     let pos=0;
+     function show(){
+       const q=field.value.trim().toLowerCase(),matches=rows.filter(r=>r.join(' ').toLowerCase().includes(q));
+       list.replaceChildren();list.start=pos+1;
+       for(const row of matches.slice(pos,pos+20))list.append(make('li',row.join(' · ')));
+       count.textContent=matches.length?(pos+1)+'–'+Math.min(pos+20,matches.length)+' of '+matches.length:'No matching records';
+       prev.disabled=!pos;next.disabled=pos+20>=matches.length;
+     }
+     field.addEventListener('input',()=>{pos=0;show();});
+     prev.addEventListener('click',()=>{pos=Math.max(0,pos-20);show();});
+     next.addEventListener('click',()=>{pos+=20;show();});
+     card.append(label,make('small',(k==='apps'?'Title · Publisher · Version · Scope · Registry view':'Class · Description · Driver provider · Version · Date · State')+' · ? means unknown'),count,list,prev,next);
+     show();
+   });
+ }
  function render(){
    results.replaceChildren();
    const age=Date.now()-Date.parse(current.observed),stale=age>86400000||age<0;
-   const data=current.checks,keys=Object.keys(labels);
+   const data=current.checks,keys=keysFor(current);
    const missing=keys.filter(k=>data[k][0]!=='PASS');
+   const partial=k=>['devices','apps','store'].includes(k)&&data[k][1]?.[0]===true;
    const restart=data.restart[1]?.[0]==='PRESENT';
    const failed=data.history[1]?.[1].some(r=>['FAILED','PARTIAL','ABORTED'].includes(r[3]));
    const priority=stale?'Check the clock and collect a fresh report. This reading is outside the last 24 hours.':
      restart?'Check Windows Update for a restart prompt. Save work before scheduling downtime.':
      failed?'Review incomplete or failed operations in update history and check later events.':
      missing.length?'Review missing evidence first. Do not assume missing components are current.':
+     keys.some(partial)?'Some lists are partial. Confirm missing records in Windows before making decisions.':
      'Compare the observations with current supplier guidance before planning work.';
    status.textContent=current.device+' · '+current.observed+' · '+(stale?'STALE':'Within 24 hours at last view')+
      ' · '+(keys.length-missing.length)+' of '+keys.length+' readers returned data';
@@ -114,12 +158,13 @@ SNAPSHOT_JS = r'''
    for(const k of keys.sort((a,b)=>Number(missing.includes(b))-Number(missing.includes(a)))){
      const [state,v]=data[k],[title,source,next]=labels[k],card=document.createElement('details');
      const heading=make('summary',title+' · '+(state==='PASS'?'Observed':state)+' · '+summary(k,v));
-     if(!v||(k==='board'&&v[3]==='AMBIGUOUS')||(k==='history'&&failed)||(k==='restart'&&restart))heading.className='snap-alert';
+     if(!v||partial(k)||(k==='board'&&v[3]==='AMBIGUOUS')||(k==='history'&&failed)||(k==='restart'&&restart))heading.className='snap-alert';
      card.append(heading,make('small',source+' · '+next));
-     if(prior){
+     if(prior?.checks[k]){
        const before=prior.checks[k];
        card.append(make('p','Earlier · '+before[0]+' · '+summary(k,before[1])));
      }
+     if(v&&(k==='apps'||k==='devices'))inventory(card,k,v[1],title);
      if(v&&(k==='store'||k==='history')){
        const list=document.createElement('ol');list.tabIndex=0;
        list.setAttribute('aria-label',title+' records');
@@ -132,7 +177,7 @@ SNAPSHOT_JS = r'''
      }
      results.append(card);
    }
-   results.append(make('small','Not collected · chipset, network and peripheral driver versions, other desktop software and supplier availability. Refresh view recalculates age only.'));
+   results.append(make('small','Coverage varies. Portable apps, other users and supplier availability remain unknown. Refresh view recalculates age only.'));
  }
  function clear(){
    ++ticket;current=prior=null;file.value='';refresh.disabled=true;results.replaceChildren();
@@ -145,10 +190,10 @@ SNAPSHOT_JS = r'''
    if(!f)return;
    const id=ticket;
    try{
-     if(!Number.isInteger(f.size)||f.size<1||f.size>32768)throw Error();
+     if(!Number.isInteger(f.size)||f.size<1||f.size>262144)throw Error();
      const raw=await f.text();
      if(id!==ticket)return;
-     current=parse(raw);
+     current=parse(raw,f.size);
      if(previous&&previous.device===current.device&&previous.observed<current.observed)prior=previous;
      refresh.disabled=false;render();
    }catch(_){

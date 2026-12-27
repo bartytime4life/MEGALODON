@@ -8,7 +8,7 @@ Extract the entire ZIP to a private, local, non-synced folder on the computer yo
 python -I -B -S .\MEGALODON-Check.pyz --device Desk01 --save
 ```
 
-Choose a short alias beginning with a letter. Do not use a hostname, serial number or real name. Use the same alias only for the same computer. The command creates one new Maintenance-*.json file in this folder. Existing files are never overwritten. Omit --save to print the JSON only. Keep the file private because it includes software names and hardware information. Do not paste it into chat.
+Choose a short alias beginning with a letter. Do not use a hostname, serial number or real name. Use the same alias only for the same computer. The command creates one new Maintenance-*.json file in this folder. Existing files are never overwritten. Omit --save to print the JSON only. Add --basic to skip extended inventory and produce a smaller v1 report compatible with older viewers. Keep the file private because it includes software names and hardware information. Do not paste it into chat.
 
 ## Review offline
 
@@ -20,8 +20,16 @@ The file is untrusted and unsigned. Imported text never grants permission or pro
 
 1. Check missing readings, restart prompts and failed or partial operations in Windows Update. No registry marker does not rule out another restart requirement. History covers at most 64 recent events. Event dates use the local source clock. A dash means no exact KB label and a question mark means multiple labels. Check later removals and supplier supersedence.
 2. Compare Defender intelligence date and version in Windows Security. Review Store publishers and package versions in the Store. Only the first 128 Store-signed main packages for this user are displayed. Truncated or empty lists do not prove absence.
-3. Check graphics registrations against Device Manager. An old registration can remain after a device is gone. Verify the motherboard model and physical revision, official instructions, recovery options and backup separately. Never infer compatibility from a version string. No chipset, network, peripheral or general desktop software inventory is included.
+3. Check graphics registrations against Device Manager. An old registration can remain after a device is gone. Verify the motherboard model and physical revision, official instructions, recovery options and backup separately. Never infer compatibility from a version string. Expand Present devices to search selected device classes. STARTED describes a driver node. A virtual adapter can appear here. A PROBLEM or DISABLED state calls for manual review, never automatic replacement.
 4. Use official native tools separately under operator control. Save work and verify a recovery path first. After any required restart collect a new report. The viewer cannot certify remediation.
+
+## Inventory coverage
+
+The default v2 report adds installed memory, desktop registrations and present devices. Expand a section to search its records and use Previous or Next for pages of 20. A question mark means unknown. Partial means some records could be missing. Comparing counts does not identify a specific device or establish installation or removal.
+
+- Desktop software covers machine 32-bit and 64-bit registry views and the current user. The view does not establish program architecture. Hidden components and old registrations can appear. Other profiles, portable apps and unregistered tools can be absent. The reader keeps up to 512 distinct rows and checks at most 1,024 entries per view.
+- Present devices covers up to 256 rows from the first 1,024 local Plug and Play nodes. Classes include graphics, networking, storage, system, sound, USB and input devices. Multiple identical devices can appear. A system entry does not identify a chipset package. Confirm ambiguous descriptions and dates in Device Manager.
+- Both loops check a two-second budget between entries. Individual Windows calls can take longer. The kit adds no new worker or polling. Names outside the supported character and length limits may be omitted. Names and versions remain private even after filtering.
 
 ## Limits and troubleshooting
 

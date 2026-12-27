@@ -9,7 +9,7 @@ from megalodon.dashboard_maintenance_snapshot import SNAPSHOT_CSS, SNAPSHOT_HTML
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ("__init__", "execution_boundary", "maintenance_check", "windows_history",
-           "windows_inventory", "maintenance_snapshot")
+           "windows_inventory", "windows_components", "maintenance_snapshot")
 
 
 def archive(entries):

@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 
-from . import execution_boundary, maintenance_check, windows_history, windows_inventory
+from . import execution_boundary, maintenance_check, windows_components, windows_history, windows_inventory
 
 
 def _stamp():
@@ -84,18 +84,20 @@ def _inventory(channel):
     return [record["manufacturer"], record["model"], record["revision"], record["comparison"]]
 
 
-def _bounded(value):
+def _bounded(value, extended=False):
     if isinstance(value, str):
+        if extended:
+            return value == "?" or bool(windows_components._safe(value, 80))
         return bool(re.fullmatch(r"[A-Za-z0-9 ._+()/:?-]{1,96}", value))
     if isinstance(value, list):
-        return len(value) <= 128 and all(_bounded(item) for item in value)
+        return len(value) <= (512 if extended else 128) and all(_bounded(item, extended) for item in value)
     return type(value) in (bool, int)
 
 
-def _observe(read):
+def _observe(read, extended=False):
     try:
         value = read()
-        return ["PASS", value] if value is not None and _bounded(value) else ["UNKNOWN", None]
+        return ["PASS", value] if value is not None and _bounded(value, extended) else ["UNKNOWN", None]
     except execution_boundary.Stage0Denied:
         raise
     except (OSError, ImportError, subprocess.TimeoutExpired):
@@ -104,7 +106,7 @@ def _observe(read):
         return ["FAIL", None]
 
 
-def snapshot(device):
+def snapshot(device, *, basic=False):
     if not re.fullmatch("[A-Za-z][A-Za-z0-9_-]{0,31}", device):
         raise ValueError("Use a short device alias")
     execution_boundary.require_effects_allowed()
@@ -121,19 +123,23 @@ def snapshot(device):
         "history": _history,
         "restart": _restart,
     }
-    observed = {name: _observe(read) for name, read in checks.items()}
-    return dict(schema="megalodon-maintenance-1", platform="windows", device=device, observed=_stamp(), checks=observed)
+    if not basic:
+        checks.update(memory=windows_components.memory, apps=windows_components.applications,
+                      devices=windows_components.devices)
+    observed = {name: _observe(read, name in ("apps", "devices")) for name, read in checks.items()}
+    return dict(schema="megalodon-maintenance-1" if basic else "megalodon-maintenance-2", platform="windows", device=device, observed=_stamp(), checks=observed)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--device", required=True, help="Short alias, never a hostname or serial")
     parser.add_argument("--save", action="store_true", help="Create one new timestamped report in the current folder")
+    parser.add_argument("--basic", action="store_true", help="Skip extended inventory and emit a legacy v1 report")
     args = parser.parse_args(argv)
     try:
-        result = snapshot(args.device)
+        result = snapshot(args.device, basic=args.basic)
         data = json.dumps(result, separators=(",", ":"), allow_nan=False).encode("ascii")
-        if len(data) > 32768:
+        if len(data) > (32768 if args.basic else 262144):
             raise ValueError
         if args.save:
             name = "Maintenance-" + result["observed"].replace(":", "") + ".json"
