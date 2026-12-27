@@ -62,7 +62,7 @@ def ubuntu(release, binary, arch, source, version):
             "binary_version": fields[5]}
 
 
-def windows():
+def windows(kb=None, replacement=None, expected_build=None):
     """Compare the running build with read-only Windows version metadata."""
     execution_boundary.require_effects_allowed()
     if sys.platform != "win32":
@@ -76,6 +76,12 @@ def windows():
     if (kind != winreg.REG_SZ or revision_kind != winreg.REG_DWORD or type(revision) is not int
             or not 0 <= revision <= 4294967295 or build != str(sys.getwindowsversion().build)):
         return {"state": "UNKNOWN", "reason": "Build or revision not confirmed"}
+    if any(value is not None for value in (kb, replacement, expected_build)):
+        if kb is None:
+            return {"state": "UNKNOWN", "reason": "Specify the original KB"}
+        from .windows_history import review
+
+        return review(f"{build}.{revision}", kb, replacement, expected_build)
     return {"state": "REVIEW_REQUIRED", "evidence": "Windows CurrentVersion",
             "scope": "OS build only, no KB or servicing conclusion", "build": f"{build}.{revision}"}
 
@@ -86,10 +92,13 @@ def main(argv=None):
     check = commands.add_parser("ubuntu", help="Check one binary against a reviewed Ubuntu source row")
     for key in ("release", "binary", "arch", "source", "version"):
         check.add_argument(key)
-    commands.add_parser("windows", help="Read OS build and registry revision only")
+    win = commands.add_parser("windows", allow_abbrev=False, help="Read OS build and optionally inspect local update history")
+    win.add_argument("--kb", help="Exact KB label to look for in recent history")
+    win.add_argument("--replacement", help="Supplier-documented cumulative replacement KB to compare")
+    win.add_argument("--expected-build", help="Exact build.revision for the proposed replacement")
     args = parser.parse_args(argv)
     try:
-        result = (windows() if args.platform == "windows" else
+        result = (windows(args.kb, args.replacement, args.expected_build) if args.platform == "windows" else
                   ubuntu(args.release, args.binary, args.arch, args.source, args.version))
     except execution_boundary.Stage0Denied:
         result = {"state": "DENY", "reason": "Stage 0 prohibits local collection"}

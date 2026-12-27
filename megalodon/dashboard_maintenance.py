@@ -36,6 +36,8 @@ MAINTENANCE_HTML = '''
   <p>2 · Save work and verify your backup and recovery options before maintenance. Plan for downtime. If an update fails, keep the error locally and review Windows recovery options before retrying.</p>
   <details><summary>Check the build and other update channels</summary>
    <p>From the reviewed checkout on Windows, read the build with <code>py -B -m megalodon.maintenance_check windows</code>. Recheck after a required restart. A cumulative update may supersede an older KB.</p>
+   <p>For recent local events, add <code>--kb KB_NUMBER</code> using the exact KB label including KB. The check reads at most 64 events. Check the latest operation and result together. A successful removal is different from a successful installation.</p>
+   <p>If Microsoft documents a replacement for your release and architecture, also supply <code>--replacement NEW_KB --expected-build BUILD.REVISION</code>. A match supports further review only. Missing history does not mean an update is needed.</p>
    <p>Use the <a href="#ki-timeline">Microsoft publisher timeline</a> for release dates only. Confirm applicability separately in the <a href="https://msrc.microsoft.com/update-guide/" rel="noopener noreferrer" target="_blank">Microsoft Update Guide (external)</a>.</p>
    <p>Check Store apps in the Store library and Defender intelligence in Windows Security. Keep WinGet and manufacturer driver records separate. For firmware, stop unless the model and hardware revision match exactly.</p>
   </details>
