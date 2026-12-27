@@ -54,7 +54,8 @@ def views(tmp_path, monkeypatch):
     said = "The attacked service, /usr/sbin/nginx (listening on 0.0.0.0:443), has a security fix waiting: libssl3."
     attacked = dict(clean, incident_gap=None, incidents=[
         dict(incident="3f9c2a", severity="HIGH", rules=["BRUTE_FORCE", "bad rule"], last=NOW,
-             weakness=dict(state="fix_waiting", text=said), choices=[dict(command="megalodon timeline show 3f9c2a")]),
+             weakness=dict(state="fix_waiting", text=said), choices=[dict(command="megalodon timeline show 3f9c2a")],
+             stage=dict(furthest="running code", text=["Furthest sign: running code here.", "Incident 4a0d1b may be the same."])),
         dict(incident="4a0d1b", severity="HIGH", rules=["BRUTE_FORCE"], last=NOW, choices=[],
              weakness=dict(state="not_named", text=None))])
     fixes = dict(counts=dict(still_present=3, cannot_tell=0, fixed=1), more=0, waiting="Not installed yet: curl, vim.", items=[
@@ -110,6 +111,12 @@ def test_projection_carries_incidents_in_the_reports_order_with_the_weakness(vie
     assert first["incident"] == "3f9c2a" and first["rules"] == ["BRUTE_FORCE"]
     assert first["weakness"] == "fix_waiting" and "libssl3" in first["weakness_text"]
     assert (second["weakness"], second["weakness_text"], second["command"]) == ("not_named", None, None)
+    assert (first["stage"], first["stage_text"]) == (
+        "running code", "Furthest sign: running code here. Incident 4a0d1b may be the same.")
+    assert (second["stage"], second["stage_text"]) == (None, None)
+    for forged in (dict(furthest="won", text=["x"]), dict(furthest="taking"), dict(furthest="taking", text="x"), 7):
+        [shown] = host_checks_view.project(dict(incidents=[dict(incident="3f9c2a", stage=forged)]))["incidents"]
+        assert shown["stage"] is None
     # Context: the verdict and counts are the report's own.
     assert views["attacked"]["verdict"] == views["clean"]["verdict"]
     assert views["attacked"]["counts"] == views["clean"]["counts"]

@@ -516,6 +516,17 @@ def build_parser() -> argparse.ArgumentParser:
                                 help="also send findings to the [alerts] destinations in the settings file")
     pressure_check.add_argument("--config", type=Path,
                                 help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
+    defense_status = sub.add_parser(
+        "defense", help="which stages of an attack are being watched for here, and what is off"
+    ).add_subparsers(dest="defense_command", required=True).add_parser(
+        "status", help="for each stage: what watches for it, what is off, what turning it on would record, and the "
+                       "exact setting; changes nothing")
+    defense_status.add_argument("--config", default="~/.config/megalodon/settings.toml",
+                                help="the settings file network recording uses (default "
+                                     "~/.config/megalodon/settings.toml)")
+    defense_status.add_argument("--policy", type=Path, help="response policy (default "
+                                                            "~/.config/megalodon/response-policy.toml)")
+    defense_status.add_argument("--json", action="store_true", help="print the whole result as JSON")
     trust = sub.add_parser(
         "trust", help="baseline and check trusted root certificates, browser certificate databases and certificate "
                       "overrides")
@@ -3380,6 +3391,14 @@ def _clock(args: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def _defense(args: argparse.Namespace) -> int:
+    from . import defense_status
+    result = defense_status.build(config=args.config, policy=args.policy)
+    print(json.dumps(result, indent=2, sort_keys=True) if args.json else defense_status.text(result),
+          end="\n" if args.json else "")
+    return 0
+
+
 def _pressure(args: argparse.Namespace) -> int:
     from . import pressure
 
@@ -5782,6 +5801,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _hardening(args)
     elif args.command == "packages":
         code = _packages(args)
+    elif args.command == "defense":
+        code = _defense(args)
     elif args.command == "pressure":
         code = _pressure(args)
     elif args.command == "trust":

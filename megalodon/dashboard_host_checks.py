@@ -6,7 +6,8 @@ nothing in this panel runs, accepts or changes anything.
 """
 import json
 
-from .host_checks_view import (CLOCK_QUALITIES, FIX_OUTCOMES, MAX_CHECKS, MAX_FINDINGS, MAX_FIXES, MAX_INCIDENTS, RANK, SCHEMA, STATUSES,
+from .attack_stage import STAGES
+from .host_checks_view import (CLOCK_QUALITIES, FIX_OUTCOMES, MAX_CHECKS, MAX_FINDINGS, MAX_FIXES, MAX_INCIDENTS, MAX_STAGE_TEXT, RANK, SCHEMA, STATUSES,
                                VERDICTS, WEAKNESS)
 
 HOST_CHECKS_HTML = r'''
@@ -72,11 +73,12 @@ function validHostChecks(p) {
     &&typeof c.stale==='boolean'&&typeof c.live==='boolean'&&clock(c.clock_quality)&&count(c.finding_count)&&levels(c.severities)
     &&Array.isArray(c.findings)&&c.findings.length<=__MAX_FINDINGS__&&c.findings.every(finding)
     &&(c.status==='findings')===(c.findings.length>0)&&c.finding_count>=c.findings.length&&(c.fixes===null||fixes(c.fixes))&&maybe(c.next,300);
-  const incident=i=>keys(i,['incident','severity','rules','last','weakness','weakness_text','command'])
+  const incident=i=>keys(i,['incident','severity','rules','last','weakness','weakness_text','stage','stage_text','command'])
     &&typeof i.incident==='string'&&/^[0-9a-f]{4,40}$/.test(i.incident)&&rank.includes(i.severity)
     &&Array.isArray(i.rules)&&i.rules.length<=6&&i.rules.every(r=>typeof r==='string'&&/^[A-Za-z0-9_.:-]{1,80}$/.test(r))
     &&(i.last===null||stamp(i.last))&&__WEAKNESS__.includes(i.weakness)
-    &&(i.weakness==='not_named'?i.weakness_text===null:text(i.weakness_text,700))&&maybe(i.command,300);
+    &&(i.weakness==='not_named'?i.weakness_text===null:text(i.weakness_text,700))
+    &&(i.stage===null||(__STAGES__.includes(i.stage)&&i.stage_text!==null))&&maybe(i.stage_text,__MAX_STAGE_TEXT__)&&maybe(i.command,300);
   const coverage=o=>keys(o,['checks','ran','never_run','errors','stale'])&&Object.values(o).every(count);
   return keys(p,['schema','state','action_authority','generated_at','verdict','headline','counts','coverage','clock_quality','checks','more_checks','incidents','more_incidents','incident_gap','full_report','root_report'])
     &&p.schema===__SCHEMA__&&p.state==='ready'&&p.action_authority==='none'&&stamp(p.generated_at)
@@ -121,6 +123,7 @@ function renderHostChecks(panel, state, payload) {
       const row=document.createElement('li');row.dataset.weakness=i.weakness;
       row.append(node('strong',`${i.severity} · ${i.rules.join(', ')||'incident'} · ${i.incident}`));
       if(i.last)row.append(node('span',`Last seen ${when(i.last)}.`));
+      if(i.stage_text!==null){const p=node('p',i.stage_text);p.className='fw-host-checks-stage';if(i.stage!==null)p.dataset.stage=i.stage;row.append(p);}
       if(i.weakness_text!==null){const p=node('p',i.weakness_text);if(i.weakness==='fix_waiting')p.className='fw-host-checks-weak';row.append(p);}
       if(i.command){const p=node('p','To look: ');p.append(node('code',i.command));row.append(p);}
       list.append(row);
@@ -217,5 +220,6 @@ for _name, _value in (('__SCHEMA__', SCHEMA), ('__RANK__', list(RANK)), ('__STAT
                       ('__VERDICTS__', list(VERDICTS)), ('__MAX_FINDINGS__', MAX_FINDINGS),
                       ('__MAX_CHECKS__', MAX_CHECKS), ('__MAX_INCIDENTS__', MAX_INCIDENTS),
                       ('__MAX_FIXES__', MAX_FIXES), ('__FIX_OUTCOMES__', list(FIX_OUTCOMES)),
-                      ('__WEAKNESS__', list(WEAKNESS)), ('__CLOCKS__', list(CLOCK_QUALITIES))):
+                      ('__WEAKNESS__', list(WEAKNESS)), ('__STAGES__', list(STAGES)),
+                      ('__MAX_STAGE_TEXT__', MAX_STAGE_TEXT), ('__CLOCKS__', list(CLOCK_QUALITIES))):
     HOST_CHECKS_JS = HOST_CHECKS_JS.replace(_name, json.dumps(_value))

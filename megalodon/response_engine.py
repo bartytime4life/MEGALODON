@@ -40,6 +40,7 @@ import stat
 import tempfile
 import tomllib
 
+from . import attack_stage
 from . import campaign as campaigns
 from . import response_passes
 from . import response_support as support
@@ -111,7 +112,7 @@ PROCESS_ID = re.compile(r'([0-9]{1,10})@([0-9]{1,20}):(/.{0,4095})', re.S)
 SOURCES = ('network', 'process_review', 'ancestry', 'rootkit', 'listeners', 'persistence', 'binaries', 'logwatch',
            'devices', 'webroot', 'tamper', 'egress', 'credentials', 'logins', 'boot', 'ebpf', 'containers', 'hardening',
            'packages', 'secrets', 'memory', 'canary', 'ingest', 'campaign', 'auth', 'web', 'malware',
-           'assistants')
+           'assistants', 'breakout')
 # Network findings that name no address to act on, only the host attacked.
 SHARED_NETWORK_RULES = frozenset(r.rule_id for r in RULES if r.response_party == 'none')
 # Links password guessing over SSH from many networks as the network shows it with the same guessing as the login log
@@ -120,7 +121,7 @@ SPREAD_SSH = 'ssh sign-ins from many networks'
 # The playbook for requests the owner approves one by one (`megalodon guardian`). No finding ever matches it.
 GUARDIAN_PLAYBOOK = 'guardian-request'
 # Sources made from other findings, not sensors of their own: they never count as a second, independent source.
-DERIVED_SOURCES = frozenset({'campaign'})
+DERIVED_SOURCES = frozenset({'campaign', 'breakout'})
 # Never acted on whatever a policy says: losing these cuts the machine off or breaks it.
 # Auth-review findings about a real local account: the account is linked. Failed logins name what was tried, not an
 # account of this machine's, so they are not.
@@ -584,6 +585,14 @@ rules = ["DISTRIBUTED_SYN_FLOOD", "UDP_REFLECTION", "UDP_FLOOD", "SHARED_PORT_SC
 min_severity = "MEDIUM"
 # A flood, a scan or password guessing shared between many addresses, or data hidden in pings. The senders can be
 # forged or are misused servers, and blocking them helps nobody: only tell the owner.
+actions = ["notify"]
+
+[[response.playbook]]
+name = "break-in-under-way"
+rules = ["BREAKOUT"]
+min_severity = "CRITICAL"
+# Somebody was trying to get in, and within an hour a finding of the same incident is a sign that code runs here, or
+# worse. It names the incident, not an address or a program, so no action has a target: only tell the owner.
 actions = ["notify"]
 
 [[response.playbook]]
@@ -2261,11 +2270,18 @@ def _campaign_signal(key, severity, observed_at, summary, addresses):
     return Signal(key, campaigns.SOURCE, campaigns.RULE_ID, severity, observed_at, summary, _entities(address=addresses))
 
 
-def decide(policy, state, signals, now, *, guards=None, observations=None, incomplete_sources=(), notes=None):
+def _breakout_signal(key, severity, observed_at, summary):
+    """An incident that went from trying to running code: it names no entity, so no action has a target."""
+    return Signal(key, attack_stage.SOURCE, attack_stage.RULE_ID, severity, observed_at, summary, _entities())
+
+
+def decide(policy, state, signals, now, *, guards=None, observations=None, incomplete_sources=(), notes=None,
+           history=None):
     """Shadow decisions for the signals not decided in the last day, the most severe first: they share one hourly limit.
 
     With an `observations` list, every new signal is added to it with its incident, and so is every merge, so the
-    timeline can tell the whole story, not only the findings a playbook decided on.
+    timeline can tell the whole story, not only the findings a playbook decided on. `history` gives the observations
+    already recorded, for BREAKOUT, which needs the times of an incident's earlier findings.
     """
     guards = guards or Guards(policy, state, now)
     seen = state.setdefault('seen', {})
@@ -2290,6 +2306,12 @@ def decide(policy, state, signals, now, *, guards=None, observations=None, incom
     assigned = correlate(state, current, now, policy.correlation_minutes, merges, exclude=guards.protected,
                          notes=notes)
     fresh = [s for s in current if s.key not in seen]
+    for found, incident in attack_stage.breakouts([(s, assigned[s.key]) for s in fresh], history or list, now,
+                                                  _breakout_signal, merges):
+        # Added after the incidents are made: it names nothing, joins nothing and is no source of its incident.
+        if found.key not in seen:
+            assigned[found.key] = incident
+            fresh.append(found)
     if observations is not None:
         observations += [dict(schema=OBSERVATION_SCHEMA, kind='merge', at=_iso(now), incident=kept, merged=merged)
                          for kept, merged in merges]
@@ -2547,7 +2569,7 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
                            guards=Guards(policy, state, now, root=root, protected=protected,
                                          internal=owner_networks() if internal is None else internal),
                            observations=observed,
-                           incomplete_sources=incomplete_sources, notes=gaps)
+                           incomplete_sources=incomplete_sources, notes=gaps, history=lambda: _recorded(ledger, gaps))
         if full:            # signals handed over by a live watch say nothing about the other sources
             response_passes.note(state, now, gaps, deferred=collected.get('deferred', ()), every=every)
         # A pass that wrote its lines is never taken back: enforcement may already have read and carried out a decision,
@@ -2564,6 +2586,16 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
         _atomic_write(state_file, json.dumps(state, sort_keys=True).encode())
     return _summary(decisions, signals, gaps, policy, dict(deferred=collected.get('deferred', []),
                                                            allowed=collected.get('allowed', [])))
+
+
+def _recorded(ledger, notes):
+    """The observations recorded by earlier passes. Unreadable, they are said to be: BREAKOUT then sees this pass only."""
+    from . import timeline
+    try:
+        return timeline._records(observations_path(ledger))
+    except (ResponseError, OSError) as exc:
+        notes.append(f'breakout: earlier findings cannot be read: {exc}')
+        return []
 
 
 def ingest(lines, **options):

@@ -92,6 +92,7 @@ SIGNS.update({
     'LOGIN_ROOT_REMOTE': ('intrusion', 'The administrator account signed in from another machine.'),
     'LOGIN_SERVICE_ACCOUNT': ('intrusion', 'An account that no person uses signed in.'),
     'LOGIN_UNUSUAL_HOUR': ('signin', 'An account signed in at an hour it does not usually.'),
+    'BREAKOUT': ('intrusion', 'Within an hour of tries to get in, there was a sign that one of them worked.'),
     'ACCOUNT_CREATED': ('intrusion', 'A new account was made.'),
     'PRIVILEGE_GRANT': ('intrusion', 'An account was given more rights.'),
     'STDIO_SHELL_ON_NETWORK': ('intrusion', 'A command prompt is connected to another machine, as remote control is.'),

@@ -17,6 +17,7 @@ import re
 from threading import Lock, Thread
 import time
 
+from .attack_stage import STAGES
 from .clock_quality import WORST as CLOCK_QUALITIES
 
 SCHEMA = 'megalodon-host-checks-v1'
@@ -25,6 +26,7 @@ MAX_CHECKS = 48
 MAX_FINDINGS = 3
 MAX_INCIDENTS = 5
 MAX_FIXES = 6
+MAX_STAGE_TEXT = 1200
 FIX_OUTCOMES = ('still_present', 'cannot_tell', 'fixed')                    # fix_proof's outcomes
 WEAKNESS = ('fix_waiting', 'none_waiting', 'unknown', 'not_named')      # attack_weakness's states
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO')
@@ -124,11 +126,16 @@ def _incident(item):
     state, text = known.get('state'), _text(known.get('text'), 700)
     if state not in WEAKNESS or (state != 'not_named') != bool(text):
         state, text = 'not_named', None
+    known = item.get('stage') if isinstance(item.get('stage'), dict) else {}
+    said = known.get('text') if isinstance(known.get('text'), list) else []
+    said = _text(' '.join(t for t in said if isinstance(t, str)), MAX_STAGE_TEXT)
+    stage = known.get('furthest') if known.get('furthest') in STAGES and said else None
     rules = [r for r in item.get('rules') or [] if isinstance(r, str) and _RULE.match(r)]
     choices = item.get('choices') if isinstance(item.get('choices'), list) else []
     first = choices[0] if choices and isinstance(choices[0], dict) else {}
     return dict(incident=item['incident'], severity=item.get('severity') if item.get('severity') in RANK else 'INFO',
                 rules=rules[:6], last=_stamp(item.get('last')), weakness=state, weakness_text=text,
+                stage=stage, stage_text=said,
                 command=_text(first.get('command'), 300))
 
 

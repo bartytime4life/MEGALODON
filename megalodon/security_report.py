@@ -1055,7 +1055,7 @@ AI_CAMPAIGN_MEANING = ('An AI-driven attack: one address tried many different ki
                        'followed a note planted for automated agents, trying the account or the page it names. '
                        '`megalodon timeline show` lists each attempt, in order.')
 # What an incident is, listed before the findings it was made of, so the six shown never cut it off.
-LEAD_RULES = ('AUTOMATED_CAMPAIGN', 'LURE_FOLLOWED', 'LURE_USED')
+LEAD_RULES = ('BREAKOUT', 'AUTOMATED_CAMPAIGN', 'LURE_FOLLOWED', 'LURE_USED')
 
 
 def _incident_meaning(rules):
@@ -1071,6 +1071,9 @@ def _incident_meaning(rules):
     if used and (campaign or lured):
         meaning += LURE_USED_TOO
     return meaning + (LOGIN_IN_CAMPAIGN if any(r in LOGIN_RULES for r in rules) else '')
+
+
+STAGE_TEXT = 2400     # an incident's stage with every later stage's sensors named
 
 
 def _incidents(hours, now, clock=None, vulns=None):
@@ -1094,6 +1097,8 @@ def _incidents(hours, now, clock=None, vulns=None):
                          weakness=dict(state=weakness.get('state', 'not_named'), text=clean(weakness['text'], 700)
                                        if weakness.get('text') else None, checked_at=weakness.get('checked_at'),
                                        exploited=weakness.get('exploited') is True),
+                         stage=dict(furthest=(item.get('stage') or {}).get('furthest'),
+                                    text=[clean(t, STAGE_TEXT) for t in timeline._staged(item)]),
                          actions_applied=item.get('actions_applied', 0), undone=item.get('undone', 0),
                          choices=[_choice('look', 'See what happened, in order', 'megalodon', 'timeline', 'show',
                                           item['incident']),
@@ -1468,6 +1473,7 @@ def text(report):
                        f'(seen by {", ".join(item["checks"])}){done}{_clock_note(item)}')
             if item.get('meaning'):
                 out.append(f'           {item["meaning"]}')
+            out += [f'           {said}' for said in item['stage']['text']]
             if item['weakness']['text']:
                 out.append(f'           {item["weakness"]["text"]}')
             for choice in item['choices']:
@@ -1583,6 +1589,7 @@ def page(report):
             f'<span class="soft">— seen by {_e(", ".join(i["checks"]))}, {_e(i["first"])} to {_e(i["last"])}'
             + (f', {count(i["actions_applied"], "action")} carried out' if i['actions_applied'] else '') + _e(_clock_note(i)) + '</span>'
             + (f'<p>{_e(i["meaning"])}</p>' if i.get('meaning') else '')
+            + ''.join(f'<p>{_e(said)}</p>' for said in i['stage']['text'])
             + (f'<p>{_e(i["weakness"]["text"])}</p>' if i['weakness']['text'] else '')
             + ''.join(_choice_html(c) for c in i['choices']) + '</div></div>' for i in report['incidents'])
         gap = f'<p class="soft">{_e(report["incident_gap"])}</p>' if report['incident_gap'] else ''
