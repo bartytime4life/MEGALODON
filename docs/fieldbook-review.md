@@ -2,6 +2,10 @@
 
 [Read the source history](history/2026-12-27/README.md) · [Browse the catalog](documentation-map.md) · [Review individual pages](fieldbook-pages.tsv) · [See the pictures](../assets/docs/README.md#field-guide-edition)
 
+## Atlas follow-up
+
+The [expanded register](feature-evidence.tsv) covers 87 named examples. Linux selection produced 142 passing cases and seven passing subtests. The earlier 46-entry references below link to the previous edition. [Review progress and remaining checks](review-maintenance.md) · [Research index](research-library.md) · [Resource measurements](resource-accountability.tsv).
+
 ## What changed since the history edition?
 
 [PR #1780](https://github.com/bartytime4life/MEGALODON/pull/1780) added a single documentation commit after [the ledger cutoff](https://github.com/bartytime4life/MEGALODON/commit/188ec75f759dcaa4953812032f5a2ad2946b9d1d). The [new baseline](https://github.com/bartytime4life/MEGALODON/tree/69ce93a878e112974e4909e5ad736518ce90bc6d) has 1,379 commits and 2,260 tracked paths. Its tree is identical to the reviewed PR tree. The Wiki reached revision `1fe0d5676eebe1161b98b3bf2de8e63857b40f48`, its 91st commit. That checkout has 27 content pages plus a generated sidebar and footer. It names the same main revision.
@@ -23,13 +27,13 @@ The [September–December chart](wiki/project-history.md) remains a dated snapsh
 
 The [page ledger](fieldbook-pages.tsv) is a structural check of Markdown source in this edition. Each row carries the baseline blob identifier or `new`, edit status, heading and fenced-block counts, parsed links, incoming links from other Markdown files and an editorial follow-up. The baseline identifier lets a reviewer recover the earlier file. Generated editions should be changed at their source. The ledger does not hash itself.
 
-A zero inbound count is a navigation lead. GitHub surfaces some files automatically. A structural pass cannot certify the technical truth of a document, an external URL or a command on a real workstation. For the 46 selected subsystems, [feature evidence](feature-evidence.tsv) names actual source and test paths. A file creation date alone cannot establish when a particular feature shipped.
+A zero inbound count is a navigation lead. GitHub surfaces some files automatically. A structural pass cannot certify the technical truth of a document, an external URL or a command on a real workstation. For the 46 selected subsystems, [feature evidence](https://github.com/bartytime4life/MEGALODON/blob/a4fa661f33ae201f599558220e61e7e81708e8c5/docs/feature-evidence.tsv) names actual source and test paths. A file creation date alone cannot establish when a particular feature shipped.
 
 ## Example checks
 
 The field guide pass parsed 585 Bash blocks and 10 sh blocks with the corresponding shell's syntax-only mode, and 18 JSON blocks with a JSON parser. It did not run the embedded commands. Five examples previously treated placeholder brackets as shell redirections. The [evidence](evidence-collection.md), [receipt](security-scan-receipt.md), [Ubuntu index](ubuntu-candidate-coverage.md) and [local provider](qwen-provider-hardening.md) examples now require named inputs. The [Zeek qualification example](../contracts/zeek-conn-log/v1/qualification/README.md) now shows a complete JSON object around the selected field.
 
-All 46 example test names in the [feature register](feature-evidence.tsv) were selected explicitly on Linux. Parameter expansion produced 61 passing cases and seven passing subtests. This checks the examples referenced by the register. Operating-system acceptance, field deployment and the full test suite remain separate.
+All 46 example test names in the [feature register](https://github.com/bartytime4life/MEGALODON/blob/a4fa661f33ae201f599558220e61e7e81708e8c5/docs/feature-evidence.tsv) were selected explicitly on Linux. Parameter expansion produced 61 passing cases and seven passing subtests. This checks the examples referenced by the register. Operating-system acceptance, field deployment and the full test suite remain separate.
 
 ## Next review gates
 

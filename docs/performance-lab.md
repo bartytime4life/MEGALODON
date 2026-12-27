@@ -103,3 +103,39 @@ Record the build, hardware, power profile, runtime, storage and sensor health fi
 Record startup and installation duration separately. Measure CPU time per minute, memory trend, disk byte deltas, request frequency, background process count, query p95 and first usable dashboard paint. Check retained evidence, alert parity, missed events, cancellation and recovery alongside speed. Reject a saving that loses evidence or leaves stale findings. Stop if coverage becomes uncertain. Keep the previous reviewed build available and follow the [update guide](updating.md).
 
 No full-machine savings, 24-hour stability or protection improvement are established by these runs. The [HUD load procedure](../AGENTS.md#optional-linux-hud-load-comparison) is a separate loopback test. It includes client and server costs and cannot establish browser heap behavior.
+
+## Resource accountability
+
+[Component matrix](resource-accountability.tsv) · [Twenty review cases](wiki/case-library.md) · [Recording and coverage](efficient-recording-reports.md)
+
+The matrix identifies 14 places to measure, including one test fixture. It uses repository paths for code and paths relative to this guide for saved measurements. Probe columns describe what to collect. No reading means **unknown**. Timers are source observations at [a4fa661f](https://github.com/bartytime4life/MEGALODON/commit/a4fa661f33ae201f599558220e61e7e81708e8c5), not measurements of sustained request rates.
+
+| When a screen is quiet | What should happen | What to measure |
+| --- | --- | --- |
+| [Findings](../megalodon/dashboard_findings.py) loses visibility | The pending timer is cleared. A read from an earlier visit cannot restart it. | Distinguish an already running request from a new one. On return, check the first result and count active timers. |
+| [Network panel](../megalodon/dashboard_network.py) is idle | The usual delay is five seconds after a read. A state change can bring the next read forward. | Split ordinary refreshes from changes in selection. Check the retained selection after switching views. |
+| [Heartbeat](../megalodon/dashboard_heartbeat.py) is visible | Ordinary delay is one minute. During installation it is two seconds. Failure retries vary. The [server cache](../megalodon/tool_heartbeat.py) lasts five seconds. | Count client requests and actual probes separately. Do not start an installation merely to measure this. |
+
+**Second offline observation, December 27.** At the revision above, the four feed fixture tests passed under Linux x86-64 with Python 3.12.16. The same 250 synthetic alerts produced a 7,298-byte batch. Median process CPU was **11.008 ms** parsing twice, **15.643 ms** with the binary batch and **9.481 ms** for the same-process control. Peak traced bytes were 332,856, 369,982 and 335,226 respectively. The binary path cost more in both observations. The absolute times differ markedly between sessions. With no controlled host comparison, the difference cannot be assigned to a revision. Neither run priced interprocess transport or validated live sensor interchangeability.
+
+### Native comparison queue
+
+These are candidate machines from prior planning. Confirm actual hardware, OS build, power mode and application revision before assigning a result. None of these rows is a completed native benchmark.
+
+| Target to confirm | First comparison | What is still missing |
+| --- | --- | --- |
+| Windows, Ryzen 9 9950X and RTX 5080 | Compare the same protected idle interval with the window visible and minimized. | Boot, desktop, inspection and browser CPU seconds and working sets on one clock, plus disk deltas and missed intervals. |
+| Linux development workstation | Repeat the same retained report, cold and warm, with identical storage and recording mode. | Physical disk counters, query p95, backlog and the first usable paint. RAM-backed trials cannot supply disk evidence. |
+| Older Linux workstation, RTX 2080 Ti | Replay the same bounded input and track the final drain. | CPU saturation, peak memory, drops and storage headroom. Confirm whether any process used the GPU. |
+| Apple Silicon Mac | Separate Finder launch, readiness check and browser opening. | Native process architecture, memory pressure, time to first useful result and clean shutdown. The earlier model pilot measures a different workload. |
+
+For a comparable CPU reading, divide the change in process CPU seconds by elapsed wall seconds. A ratio of 1 uses one logical processor on average. For whole-machine capacity, divide again by the number of available logical processors. A process restart invalidates the interval. Report shared memory separately where possible. Adding process working sets can count shared pages twice.
+
+### Engineering priorities for a separate change
+
+1. **Establish attribution.** Repeat three equal windows per condition. Keep the raw trial values, coverage, source revision and missing counters. Compare the same sensor inputs and power profile. A gap in collection invalidates a savings claim.
+2. **Look for avoidable UI work.** Compare 30 identical view changes and a ten-minute hidden interval. Investigate any newly scheduled hidden Findings polls. Reject a candidate that loses keyboard focus, starts duplicate timers or displays stale results as current.
+3. **Price storage together with read latency.** Repeat the paired workload on approved storage with equal reader pressure. Compare write bytes, p95 and retained records. Reject any candidate with unexpected loss, query errors or a missing coverage warning.
+4. **Defer shared inspection.** First demonstrate equivalent timestamps, fields, sender identity, independent outage handling and gap reporting. Then compare transport, parsing and failure recovery together. Retain the independent paths until both evidence and resource gates pass.
+
+Keep the previous reviewed build available. If a comparison fails, discard the candidate results as a basis for promotion and retain the failure measurements. Changing monitoring, installation or enforcement requires a separate decision.

@@ -8,6 +8,24 @@ On September 6, MEGALODON could record a network observation and show it on a lo
 
 [Read the technical guide](technical-deep-dive.md) · [See dated screens](visual-tour.md) · [Browse the source records](https://github.com/bartytime4life/MEGALODON/blob/main/docs/history/2026-12-27/README.md)
 
+## How the tree changed
+
+![Sunday snapshots of Markdown, package Python files and Python test modules through December 27.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/3a3b2d6a7411a780d6c8e5ef533c8abdf949bf6d/assets/docs/atlas/growth.svg)
+
+| Checkpoint | Commits | Markdown | Package Python | Test modules |
+| --- | ---: | ---: | ---: | ---: |
+| First readable source, September 6 | 4 | 3 | 12 | 4 |
+| September 27 | 367 | 129 | 91 | 153 |
+| October 25 | 604 | 172 | 176 | 243 |
+| November 29 | 868 | 235 | 263 | 405 |
+| December 27, through #1781 | 1,380 | 349 | 401 | 634 |
+
+[All 19 trees and full SHAs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/history/atlas/checkpoints.tsv) include the root and first readable source, then the last main commit on or before each Sunday by recorded committer date. November 15 carries November 12 forward. A checkpoint describes what was present by that date. It does not imply work occurred every Sunday.
+
+The December tree contains 2,262 paths. Count Markdown throughout the tree, Python files under `megalodon/`, and `test_*.py` under `tests/` and `windows/tests/`. Test modules are files, not executed tests. Of 1,380 subjects, 1,376 end with a PR number in parentheses. This naming convention is a cross-check only. Use the [PR destination ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/history/2026-12-27/reviews.tsv) for the older cutoff.
+
+The largest weekly jump in test modules here was December 13–20, from 467 to 577. To study the tradeoffs hidden by file counts, compare [the recording measurements](https://github.com/bartytime4life/MEGALODON/blob/main/docs/performance-lab.md) with [earlier screens](visual-tour.md#historical-desktop-and-mobile-walkthrough).
+
 ## September · A record you can replay
 
 The [root commit](https://github.com/bartytime4life/MEGALODON/commit/c56bd46f347bed995251dc17ce078c0a72abd52c) contained only a README. An [archive upload](https://github.com/bartytime4life/MEGALODON/commit/31d7d2773f41a6558d055df5b920c7a81524dc44) followed and was [removed](https://github.com/bartytime4life/MEGALODON/commit/b4e34e46f152be0d455a0d9159e32e05a0ff3a14) 19 seconds later. The [first directly readable source](https://github.com/bartytime4life/MEGALODON/tree/b73fe227e4eedfbc0312cddbf1f0596418bcc147) put the CLI, capture, rules, SQLite audit trail and local dashboard beside the specification and security review. The archive contents were not evaluated.

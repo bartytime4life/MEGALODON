@@ -1,5 +1,23 @@
 # Documentation visual sources
 
+## Atlas edition
+
+December 27, 2026 · Linux x86-64 · Chromium 158.0.8127.0 · [Source a4fa661f](https://github.com/bartytime4life/MEGALODON/tree/a4fa661f33ae201f599558220e61e7e81708e8c5). The [screen index](../../docs/wiki/screen-index.md) covers four additional tabs. A disposable copy of [capture_workspace.py](../../tools/capture_workspace.py) used the same seed procedure and read-only routing. Only the viewports, tabs and capture timing were adapted. After HUD initialization each tab was selected and allowed 2.7 seconds to settle. The second session seeded 1,590 events and 180 flows. It supplied invented map and operations fields with automatic companions disabled. Browser checks reported no refused requests or page errors.
+
+Desktop used 1440 × 960 at 1.25 scale and tablet 768 × 1024 at 2 scale. JPEGs were proportionally reduced to fit 1440 × 1500 with metadata removed. The project SVG plots [17 main snapshots](../../docs/history/atlas/checkpoints.tsv) excluding the first two same-day origin rows. All new assets follow the repository license.
+
+| Asset | Published SHA-256 |
+| --- | --- |
+| [analysis-desktop.jpg](atlas/analysis-desktop.jpg) | `1011deb5d0b46e9f7fa441c3b1ac0e3284f6f09d1a850a7b547f40dbcc1565b5` |
+| [analysis-tablet.jpg](atlas/analysis-tablet.jpg) | `96350ce92b7ca9474e688edb1d0bc0d3fc338e1251e84d4617b66512f21a6081` |
+| [growth.svg](atlas/growth.svg) | `92bf1e3a350a5d06b473d10cb1e0e224e1d9e5ab6cafd1714718b5b7aaff51ff` |
+| [help-desktop.jpg](atlas/help-desktop.jpg) | `4510e3659ba55dbd81fd96902d7f8e231d10b9e5d80da5b6580a901491d6b731` |
+| [help-tablet.jpg](atlas/help-tablet.jpg) | `b314e07327ea136cafc984e342c6f642703dcbfbeb13ff9c108137db337e3ec5` |
+| [interfaces-desktop.jpg](atlas/interfaces-desktop.jpg) | `c3692826a8c4fcdee77991768dc6a59cae8fcec632d641b7e63f2707151faffb` |
+| [interfaces-tablet.jpg](atlas/interfaces-tablet.jpg) | `9c15e779580d853b0294c8b706da4c10b5d55fd3870f5026b7f2694623f41108` |
+| [setup-desktop.jpg](atlas/setup-desktop.jpg) | `61a885e79ed6fabd9c7fe3a60093155938edc05ea3924b2aaec6e6350520fb6a` |
+| [setup-tablet.jpg](atlas/setup-tablet.jpg) | `3cd952f234755b9fb1602dd4763517005563e03d3463993d12f2ce0f819e6121` |
+
 ## Field guide edition
 
 [Screen tour](../../docs/wiki/visual-tour.md#read-one-session-five-ways) · [Recording measurements](../../docs/performance-lab.md) · [Review method](../../docs/fieldbook-review.md)

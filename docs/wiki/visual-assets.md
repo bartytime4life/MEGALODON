@@ -1,5 +1,7 @@
 # Visual assets and provenance
 
+**Eight additional views** · [Screen index](screen-index.md) · [Capture and chart provenance](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#atlas-edition) · [Historical growth](project-history.md#how-the-tree-changed).
+
 **December 27 field guide** · [Artwork and capture ledger](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#field-guide-edition) · [Read one session five ways](visual-tour.md#read-one-session-five-ways). The shark is illustrative artwork. The five workspace images come from the synthetic capture tool.
 
 **December 27 history charts** · [Wide and narrow sources, digests and counting method](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#december-27-history). The [history](project-history.md) uses commit dates. These figures measure repository activity only.

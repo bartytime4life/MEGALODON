@@ -56,6 +56,8 @@ The core runs without an account, a cloud service or an AI model. You decide wha
 
 Every screen shows sample data. The Linux screens were captured on December 27 from [`69ce93a8`](https://github.com/bartytime4life/MEGALODON/commit/69ce93a878e112974e4909e5ad736518ce90bc6d) and the Windows screen on December 23 from [`59b5952`](https://github.com/bartytime4life/MEGALODON/commit/59b5952), drawn in a Linux browser. [How the pictures were made](assets/docs/README.md)
 
+[Explore all eight tabs](docs/wiki/screen-index.md) · [Read the case library](docs/wiki/case-library.md) · [Practice with records](docs/wiki/advanced-practice.md) · [Browse research sources](docs/research-library.md)
+
 ## Compare the platforms
 
 | Platform | What to evaluate | Evidence to check |

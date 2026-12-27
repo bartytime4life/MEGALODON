@@ -18,6 +18,10 @@ MEGALODON is a security workspace that runs on your own computer. It watches net
 
 > **Where it stands today.** Linux is the reference desktop. Windows and Mac are open for evaluation. This is source to evaluate, not a finished release: release is on **HOLD**, general AI analysis is **UNBOUND** (switched off), and Stage 0 stays offline.
 
+## Pick a question
+
+[Which of the eight screens should I use?](screen-index.md) · [How did the project grow?](project-history.md#how-the-tree-changed) · [What can I learn from a case?](case-library.md) · [Where do external claims come from?](https://github.com/bartytime4life/MEGALODON/blob/main/docs/research-library.md)
+
 ## Choose the guide for your build
 
 The setup commands install the December 22 revision. [Check the December 27 source differences](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-27-source-review) if the controls look different.

@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **353 distinct Markdown paths**, 300 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **358 distinct Markdown paths**, 305 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -26,6 +26,18 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 | Reviewing evidence | [Dated results](current-state.md) | [Versioned contracts](#versioned-contract-documentation) |
 
 [Task guides](#task-guides-and-technical-references) · [Planning and acceptance](#planning-and-acceptance-material) · [Historical records](#preserved-historical-records) · [Wiki](#wiki-source) · [Visual assets](#visual-assets)
+
+## Atlas edition
+
+[Review ledger](review-coverage.tsv) · [Resource matrix](resource-accountability.tsv) · [Historical checkpoints](history/atlas/checkpoints.tsv)
+
+| Guide | Repository path |
+| --- | --- |
+| [Four additional screens](wiki/screen-index.md) | `docs/wiki/screen-index.md` |
+| [Twenty cases](wiki/case-library.md) | `docs/wiki/case-library.md` |
+| [Advanced practice](wiki/advanced-practice.md) | `docs/wiki/advanced-practice.md` |
+| [Research library](research-library.md) | `docs/research-library.md` |
+| [Review and maintenance](review-maintenance.md) | `docs/review-maintenance.md` |
 
 ## Field guide edition
 

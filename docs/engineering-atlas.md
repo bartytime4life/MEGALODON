@@ -1,10 +1,27 @@
 # Engineering atlas
 
-[Field guide](README.md) · [46 source and test pairs](feature-evidence.tsv) · [Reference manual](reference-manual.md) · [Project history](wiki/project-history.md)
+[Field guide](README.md) · [87 source and test pairs](feature-evidence.tsv) · [Reference manual](reference-manual.md) · [Project history](wiki/project-history.md)
 
 **Question for a reviewer.** A run processed 200 observations, raised two findings and recorded two actions. How many connections did it block? Those totals cannot answer the question. Start at the decision that created each action, then check the recorded outcome.
 
-The paths below describe [source at 69ce93a8](https://github.com/bartytime4life/MEGALODON/tree/69ce93a878e112974e4909e5ad736518ce90bc6d), December 27, 2026. The [setup revision](release-notes-v0.2.0.md) is older. Identify the [running copy](updating.md) first. Stage 0 stays offline, general AI remains UNBOUND and release remains on HOLD.
+The paths below describe [source at a4fa661f](https://github.com/bartytime4life/MEGALODON/tree/a4fa661f33ae201f599558220e61e7e81708e8c5), December 27, 2026. The [setup revision](release-notes-v0.2.0.md) is older. Identify the [running copy](updating.md) first. Stage 0 stays offline, general AI remains UNBOUND and release remains on HOLD.
+
+## Ten routes through the engineering manual
+
+Choose a question. Start with the operating contract, then compare the record or implementation in the final column. These routes link to the maintained guides so a change to a command or schema only needs one authoritative edit.
+
+| Volume | Question | Start here | Inspect next |
+| --- | --- | --- | --- |
+| I · Foundations | What can the application do on its own? | [Specification](../SPECIFICATION.md) | [Security review](../SECURITY_REVIEW.md) · [Configuration preflight](config-preflight.md) |
+| II · Telemetry | What arrived, from which source and when? | [Managed evidence](managed-evidence.md) | [Clock quality](clock-quality.md) · [Sensor overlap](ssh-incident-review.md) |
+| III · Detection | How much of a rule's behavior was measured? | [Rule catalog](threat-detection.md) | [Labelled cases](detector-accuracy-receipts.md) · [Expected workload](alert-workload-lab.md) |
+| IV · Storage | Can the original observation still be recovered? | [Audit relationships](#read-the-audit-trail) | [Compaction](compact-history.md) · [Restore contract](sqlite-recovery-contract.md) |
+| V · Platforms | Which copy starts at sign-in? | [Installed version](updating.md) | [Linux startup](startup-and-model-preferences.md) · [Windows](windows-field-guide.md) · [Mac](macos-install-readiness.md) |
+| VI · Interface | Why do the counters disagree? | [Five views](wiki/visual-tour.md#read-one-session-five-ways) | [Reporting path](#from-flow-updates-to-one-saved-report) · [HTTP contract](dashboard-http-contract.md) |
+| VII · Local AI | What does a recorded model response establish? | [Model identity](ollama-identity-intake.md) | [Reply check](ollama-response-test.md) · [Role binding](local-model-binding.md) |
+| VIII · Maintenance | Does a notice apply to this build? | [Supplier records](cve-records.md) | [Ubuntu comparison](known-vulnerable-software.md) · [Windows inventory](windows-maintenance-kit.md) |
+| IX · Performance | What was saved and what got slower? | [Performance lab](performance-lab.md) | [Query budget](dashboard-query-budget.md) · [Storage capacity](managed-evidence-capacity.md) |
+| X · Delivery | Which revision did the check cover? | [Contributor guide](../CONTRIBUTING.md) | [Installation evidence](installer-lifecycle-evidence.md) · [Release provenance](release-provenance.md) |
 
 ## Follow one observation
 
@@ -67,6 +84,31 @@ In the detection service, `_action_for_detection` can call [`plan_block`](../meg
 
 [Batch tests](../tests/test_buffered_recording.py) cover early flush, failure and sudden exit. [Recording comparisons](efficient-recording-reports.md) explain the tradeoff. For older data, [compaction](compact-history.md) can change available detail. Compare equal intervals and retention modes before interpreting a drop in counts.
 
+## From flow updates to one saved report
+
+Suppose a sensor sends two cumulative updates for the same flow. The first shows 100 bytes sent and the second shows 140. How many bytes should the report show?
+
+```mermaid
+flowchart TD
+  P[Primary flow source] --> I[Checkpointed import]
+  A[Optional sensor alerts] --> I
+  I --> F[Retained flow summaries]
+  I --> S[Retained sensor findings]
+  F --> G{Valid producer labels?}
+  G -->|Yes| C[Group cumulative counters]
+  G -->|No| M[Record a coverage gap]
+  S --> N[Count sensor findings]
+  C --> R[Saved report]
+  M --> R
+  N --> R
+```
+
+**140 bytes sent** if the source, interface, sensor name, source record ID, first-seen time and byte basis all match. The [report service](../megalodon/reporting.py) keeps the greatest available value in each direction for that key. Adding 100 and 140 would count part of the flow twice. A different producer or byte basis creates a separate group. Combining groups does not establish a unique network total.
+
+1. **Check freshness separately.** [FlowIngestor](../megalodon/flow_ingestion.py) keeps primary status and optional Suricata alert intake status separately. A recent flow update cannot fill an alert gap. The [intake tests](../tests/test_flow_ingestion.py) exercise this distinction.
+2. **Read the time window.** [RetainedEvidenceReader](../megalodon/retained_history.py) supplies records across segments. The [aggregation tests](../tests/test_reporting.py) cover repeated counters and malformed producer labels. Invalid labels leave a gap even if other flows are usable.
+3. **Read the chart's units.** The [resource view](../megalodon/report_lenses.py) uses the saved aggregates. A tick under a bar means a measurement exists, even when it is zero. An empty interval carries no such evidence. [Rendering tests](../tests/test_report_lenses.py) exercise both cases.
+
 ## Trace a screen back to evidence
 
 | Screen or question | Source route | Boundary |
@@ -95,4 +137,6 @@ For a new feature, pair a positive test with the case where evidence is missing.
 
 [Download the tab-separated register](feature-evidence.tsv). Each row names a question area, source, test file, example test, companion guide and limitation. Paths start at the repository root. The gate names the review context. Core means shared logic, optional means configuration or a separate producer matters, desktop requires a particular installation, and AI requires independent acceptance. Platform names indicate where to seek native evidence.
 
-The first and latest dates and SHAs come from the ends of `git log --format='%cs %H %s' 69ce93a8 -- <path>` at the named source path, without following renames. The PR column uses only an explicit final PR number in the last change subject. A dash leaves the association open. These dates describe the file, which may predate the feature. An example test is a starting point for inspection. The register does not certify execution, release, installation or owner acceptance. For retired paths and earlier changes use the [historical inventory](history/2026-12-27/README.md).
+**December 27 offline check.** On Linux with Python 3.12.16, selecting the 87 named test functions at the reviewed source yielded 142 passing cases after parameter expansion, plus seven passing subtests. The original 46 pairs are joined by 41 more, including clock quality, separate import status, report grouping, model freshness, backup evidence and desktop readiness. The list is selective. A test against a temporary directory or a simulated service cannot establish what ran on an installed machine.
+
+The first and latest dates and SHAs come from the ends of `git log --format='%cs %H %s' a4fa661f -- <path>` at the named source path, without following renames. The PR column uses only an explicit final PR number in the last change subject. A dash leaves the association open. These dates describe the file, which may predate the feature. An example test is a starting point for inspection. The register does not certify execution, release, installation or owner acceptance. For retired paths and earlier changes use the [historical inventory](history/2026-12-27/README.md).

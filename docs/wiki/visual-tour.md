@@ -1,5 +1,7 @@
 # Visual Tour
 
+[Browse all eight tabs](screen-index.md) · [Review a case](case-library.md)
+
 **Read the diagram first** · [Two update results](windows.md) · [Twenty retained observations](field-exercises.md) · [How these illustrations were made](visual-assets.md)
 
 The new diagrams explain decisions. The dated screenshots below show earlier synthetic sessions. [Try the offline worksheet](https://github.com/bartytime4life/MEGALODON/blob/main/docs/operator-guide.md#offline-practice) to record your own comparison.
