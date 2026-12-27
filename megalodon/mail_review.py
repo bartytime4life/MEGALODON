@@ -10,8 +10,9 @@ It reports:
 * ``MAIL_FROM_NAME_MISMATCH`` (MEDIUM): the From display name shows a domain of its own that is not the domain the
   message is actually from -- the old trick of putting ``service@yourbank.com`` in the name and a stranger in the
   address.
-* ``MAIL_REPLY_ELSEWHERE`` (MEDIUM): a Reply-To on a different registrable domain than From, so a
-  reply leaves for somewhere the sender did not appear to be.
+* ``MAIL_REPLY_ELSEWHERE`` (MEDIUM): a Reply-To on a different registrable domain than From, so a reply leaves for
+  somewhere the sender did not appear to be. Return-Path (the envelope bounce address, not where a reply goes) is
+  not used for this: a legitimate message sent through a mailing service often has a different bounce domain.
 * ``MAIL_SENDER_CHECK_FAILED`` (HIGH): an Authentication-Results header *added by a provider the owner named*
   reports SPF, DKIM or DMARC fail or softfail.
 * ``MAIL_SENDER_CHECK_UNVERIFIED`` (LOW): sender authentication cannot be trusted here -- either there is no
@@ -36,10 +37,8 @@ from email import policy
 from email.utils import getaddresses
 from html.parser import HTMLParser
 import io
-import os
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
 import zipfile
 
 from . import lookalike, public_suffix
@@ -51,7 +50,7 @@ MAX_HTML_BYTES = 8 * 1024 * 1024
 MAX_LINKS = 5000
 MAX_ATTACHMENT_BYTES = 64 * 1024 * 1024       # an attached archive larger than this is noted, not read
 MAX_ARCHIVE_ENTRIES = 10_000
-MAX_ARCHIVE_DEPTH = 2                          # outer archive at depth zero
+MAX_ARCHIVE_DEPTH = 2                          # a zip, and one level of zip inside it
 MAX_INNER_BYTES = 4 * 1024 * 1024             # the largest nested archive entry decompressed to read its names
 MAX_ARCHIVE_BUDGET = 64 * 1024 * 1024         # total bytes decompressed across one attachment's nested archives
 
@@ -132,8 +131,6 @@ def _domains_in_text(text):
     """Registrable domains named by domain- or address-looking tokens in a short text, de-duplicated."""
     found = []
     for match in _DOMAIN.finditer(text or ''):
-        if text[match.end():match.end()+1] == '@':
-            continue
         registrable = _registrable(match.group(0))
         if registrable and registrable not in found:
             found.append(registrable)
@@ -143,37 +140,19 @@ def _domains_in_text(text):
 
 
 class _Links(HTMLParser):
-    """Count hrefs once. Keep target domains even when there is no text mismatch."""
+    """Collect (visible-text registrable domain, href registrable domain) pairs from anchors, nothing else."""
 
-    def __init__(self, remaining):
+    def __init__(self):
         super().__init__(convert_charrefs=True)
         self.pairs = []
-        self.targets = []
-        self.remaining = remaining
-        self.count = 0
-        self.truncated = False
+        self.targets = []            # every link's target registrable domain, for the look-alike check
         self._href = None
         self._text = []
 
     def handle_starttag(self, tag, attrs):
-        if tag != 'a':
-            return
-        self._href = None
-        self._text = []
-        href = next((v for k, v in attrs if k == 'href'), None)
-        if not href:
-            return
-        if self.count >= self.remaining:
-            self.truncated = True
-            return
-        self.count += 1
-        try:
-            host = urlsplit(href).hostname
-        except ValueError:
-            return
-        self._href = _registrable(host)
-        if self._href:
-            self.targets.append(self._href)
+        if tag == 'a' and len(self.pairs) < MAX_LINKS:
+            self._href = next((v for k, v in attrs if k == 'href'), None)
+            self._text = []
 
     def handle_data(self, data):
         if self._href is not None and sum(len(t) for t in self._text) < 4096:
@@ -181,9 +160,11 @@ class _Links(HTMLParser):
 
     def handle_endtag(self, tag):
         if tag == 'a' and self._href is not None:
-            target = self._href
+            target = _registrable((self._href.split('://', 1)[-1].split('/', 1)[0]).split('@')[-1].split(':')[0])
+            if target and target not in self.targets and len(self.targets) < MAX_LINKS:
+                self.targets.append(target)
             for shown in _domains_in_text(''.join(self._text)):
-                if shown != target and len(self.pairs) < MAX_LINKS:
+                if target and shown != target:
                     self.pairs.append((shown, target))
             self._href = None
             self._text = []
@@ -197,8 +178,8 @@ def _archive_names(data, depth, budget):
     findings, gaps = [], []
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
-    except (zipfile.BadZipFile, OSError, NotImplementedError, ValueError):
-        return findings, ['an attached archive could not be read']
+    except (zipfile.BadZipFile, OSError, NotImplementedError, ValueError) as exc:
+        return findings, [f'an attached archive could not be read ({type(exc).__name__})']
     with archive:
         members = archive.infolist()
         if len(members) > MAX_ARCHIVE_ENTRIES:
@@ -212,15 +193,15 @@ def _archive_names(data, depth, budget):
                 findings.append((ext, reason, severity, True))
             elif ext in ARCHIVE_EXTENSIONS:
                 if depth >= MAX_ARCHIVE_DEPTH:
-                    gaps.append('a nested archive was not read at the archive depth limit')
+                    gaps.append('a nested archive beyond the depth limit was not opened')
                     continue
                 if member.file_size > MAX_INNER_BYTES or member.file_size > budget[0]:
                     gaps.append('a nested archive was too large to read within the budget')
                     continue
                 try:
                     inner = archive.read(member)                 # bounded by file_size checks above
-                except (zipfile.BadZipFile, OSError, RuntimeError, ValueError):
-                    gaps.append('a nested archive could not be read')
+                except (zipfile.BadZipFile, OSError, RuntimeError, ValueError) as exc:
+                    gaps.append(f'a nested archive could not be read ({type(exc).__name__})')
                     continue
                 budget[0] -= len(inner)
                 nested, nested_gaps = _archive_names(inner, depth + 1, budget)
@@ -230,10 +211,13 @@ def _archive_names(data, depth, budget):
 
 
 def _header_domains(message, raw_message, header, gaps):
-    """Every registrable domain in an address header, display names included, capped.
+    """(address domains, display-name domains, other raw-header domains) for an address header, each capped.
 
-    ``raw_message`` is a compat32 parse: its header values are the unmodified bytes, so a malformed header the
-    structured parser re-folds or drops is still scanned for domains here."""
+    Display-name domains are those inside a parsed address's own display name, so they alone can say the name shows
+    a domain. ``raw_message`` is a compat32 parse (the unmodified header bytes): its domain tokens that are neither
+    an address domain nor a display-name domain become *other* domains -- checked for a look-alike so a malformed
+    header is still covered, but never reported as a display name. Every ``local-part@`` is stripped before that
+    scan, so an address local part (a dotted one can read like a domain) is never surfaced."""
     raw = message.get_all(header) or []
     raw_text = ' '.join(str(v) for v in (raw_message.get_all(header) or []))
     try:
@@ -250,16 +234,10 @@ def _header_domains(message, raw_message, header, gaps):
         for shown in _domains_in_text(name):
             if shown not in name_domains:
                 name_domains.append(shown)
-    # Only raw address hosts are fallback candidates. Do not attribute a fallback
-    # token to a display name or expose the address local part as a domain.
-    fallback = []
-    for match in re.finditer(r'@\s*(' + _DOMAIN.pattern + r')', raw_text):
-        host = _registrable(match.group(1))
-        if host and host not in fallback and host not in addr_domains:
-            fallback.append(host)
-        if len(fallback) >= 32:
-            break
-    return addr_domains, name_domains, fallback
+    without_locals = re.sub(r'[^\s<>()@,;:"]+@', ' ', raw_text)
+    other_domains = [d for d in _domains_in_text(without_locals)
+                     if d not in addr_domains and d not in name_domains]
+    return addr_domains, name_domains, other_domains
 
 
 def _authentication(message, trusted):
@@ -267,10 +245,8 @@ def _authentication(message, trusted):
     seen_trusted = False
     for raw in message.get_all('Authentication-Results') or []:
         text = str(raw)
-        identifier = text.partition(';')[0].split()
-        if not identifier:
-            continue
-        authserv = identifier[0].lower()
+        head = text.split(';', 1)[0].strip().split()
+        authserv = head[0].lower() if head else ''
         if authserv not in trusted:
             continue
         seen_trusted = True
@@ -285,11 +261,11 @@ def check(path, protected=(), trusted_authserv=()):
     """Review one .eml file. Returns a report dict; raises MailError if it cannot be read within the limits."""
     path = Path(path).expanduser()
     trusted = {a.strip().lower() for a in trusted_authserv if a and a.strip()}
+    # Read the one handle and bound the read itself: a size checked by stat before a separate read can be beaten by
+    # the file growing or being replaced in between, and read_bytes() would read to EOF without a limit.
     try:
-        with path.open('rb') as source:
-            if os.fstat(source.fileno()).st_size > MAX_EML_BYTES:
-                raise MailError(f'{path} is larger than {MAX_EML_BYTES // 1024 ** 2} MiB')
-            raw = source.read(MAX_EML_BYTES + 1)
+        with open(path, 'rb') as handle:
+            raw = handle.read(MAX_EML_BYTES + 1)
     except OSError as exc:
         raise MailError(f'{path} cannot be read: {exc.strerror}') from None
     if len(raw) > MAX_EML_BYTES:
@@ -306,10 +282,11 @@ def check(path, protected=(), trusted_authserv=()):
 
     findings, gaps, checked, candidate_domains = [], [], [], []
 
-    from_addr, from_name, from_raw = _header_domains(message, raw_message, 'From', gaps)
-    reply_addr, _reply_name, reply_raw = _header_domains(message, raw_message, 'Reply-To', gaps)
-    return_addr, _return_name, return_raw = _header_domains(message, raw_message, 'Return-Path', gaps)
-    candidate_domains += from_addr + from_name + reply_addr + return_addr + from_raw + reply_raw + return_raw
+    from_addr, from_name, from_other = _header_domains(message, raw_message, 'From', gaps)
+    reply_addr, reply_name, reply_other = _header_domains(message, raw_message, 'Reply-To', gaps)
+    return_addr, return_name, return_other = _header_domains(message, raw_message, 'Return-Path', gaps)
+    candidate_domains += (from_addr + from_name + from_other + reply_addr + reply_name + reply_other
+                          + return_addr + return_name + return_other)
     checked.append('the From, Reply-To and Return-Path domains')
 
     from_domain = from_addr[0] if from_addr else None
@@ -318,6 +295,7 @@ def check(path, protected=(), trusted_authserv=()):
             findings.append(_finding('MAIL_FROM_NAME_MISMATCH',
                                      f'the From name shows {shown} but the message is from {from_domain}',
                                      name_domain=shown, from_domain=from_domain))
+    # Reply-To only: Return-Path is the envelope bounce address, not where a human reply goes.
     reply_elsewhere = [d for d in reply_addr if from_domain and d != from_domain]
     for other in reply_elsewhere:
         findings.append(_finding('MAIL_REPLY_ELSEWHERE',
@@ -354,17 +332,14 @@ def check(path, protected=(), trusted_authserv=()):
                 gaps.append('an HTML part was too large to read' if isinstance(html, str) else
                             'an HTML part could not be decoded')
                 continue
-            parser = _Links(MAX_LINKS - links)
+            parser = _Links()
             try:
                 parser.feed(html)
-                parser.close()
             except (ValueError, AssertionError):
                 gaps.append('an HTML part could not be parsed')
-            links += parser.count
-            candidate_domains.extend(parser.targets)
-            if parser.truncated:
-                gaps.append('the message link limit was reached and additional links were not inspected')
+            candidate_domains += parser.targets      # every link target, so the look-alike check covers them all
             for shown, target in parser.pairs:
+                links += 1
                 candidate_domains.append(shown)
                 findings.append(_finding('MAIL_LINK_MISMATCH', f'a link reads {shown} but points at {target}',
                                          text_domain=shown, target_domain=target))
@@ -407,7 +382,7 @@ def check(path, protected=(), trusted_authserv=()):
                 findings.append(_finding('MAIL_LOOKALIKE_DOMAIN',
                                          f'{hit["registrable_domain"]} imitates your {hit["protected"]} '
                                          f'({hit["kind"]})', **hit))
-        checked.append(f'parsed sender and link domains against your {len(protected)} protected domain(s)')
+        checked.append(f'every sender and link domain against your {len(protected)} protected domain(s)')
     else:
         checked.append('no protected domains are set, so look-alikes were not checked '
                        '(threat_detection.lookalike_domains)')

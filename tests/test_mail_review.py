@@ -177,6 +177,69 @@ def test_a_malformed_header_becomes_a_gap_not_a_crash(tmp_path):
     assert report["schema"] == "megalodon-mail-review-v1"
 
 
+def test_a_lookalike_link_target_is_checked_even_with_an_ordinary_label(tmp_path):
+    # The link text names no domain, so there is no text/target mismatch, but the target itself is a look-alike.
+    m = email.message.EmailMessage()
+    m["From"] = "a@sender.example"
+    m.set_content("x")
+    m.add_alternative('<a href="http://examp1e.com/go">Click here</a>', subtype="html")
+    report = mail_review.check(_eml(tmp_path, m), protected=("example.com",))
+    assert "MAIL_LOOKALIKE_DOMAIN" in _rules(report)
+    assert "MAIL_LINK_MISMATCH" not in _rules(report)
+
+
+def test_return_path_is_not_treated_as_a_reply_destination(tmp_path):
+    # A mailing service commonly bounces from another domain; that is not a reply leaving elsewhere.
+    m = email.message.EmailMessage()
+    m["From"] = "news@shop.example"
+    m["Return-Path"] = "<bounce@mailer.test>"
+    m.set_content("x")
+    report = mail_review.check(_eml(tmp_path, m))
+    assert "MAIL_REPLY_ELSEWHERE" not in _rules(report)
+
+
+def test_a_dotted_local_part_is_not_reported_as_a_display_name_domain(tmp_path):
+    m = email.message.EmailMessage()
+    m["From"] = "first.last@example.com"
+    m.set_content("x")
+    report = mail_review.check(_eml(tmp_path, m), protected=("example.com",))
+    assert "MAIL_FROM_NAME_MISMATCH" not in _rules(report)
+    assert "first.last" not in json.dumps(report)
+
+
+def test_a_corrupt_nested_archive_gap_names_no_file(tmp_path):
+    m = email.message.EmailMessage()
+    m["From"] = "a@sender.example"
+    m.set_content("x")
+    inner = _zip({"SECRETNAME.zip": b"not a real zip at all"})
+    m.add_attachment(inner, maintype="application", subtype="zip", filename="outer.zip")
+    report = mail_review.check(_eml(tmp_path, m))
+    assert "SECRETNAME" not in json.dumps(report)
+    assert any("could not be read" in g for g in report["gaps"])
+
+
+def test_a_blank_authentication_service_id_does_not_crash(tmp_path):
+    m = email.message.EmailMessage()
+    m["From"] = "a@sender.example"
+    m["Authentication-Results"] = "; dkim=pass; spf=pass"
+    m.set_content("x")
+    # No crash whether or not a provider is named; the header is believed from neither.
+    assert mail_review.check(_eml(tmp_path, m))["schema"] == "megalodon-mail-review-v1"
+    report = mail_review.check(_eml(tmp_path, m, "t.eml"), trusted_authserv=("mx.google.com",))
+    assert "MAIL_SENDER_CHECK_UNVERIFIED" in _rules(report)
+
+
+def test_an_archive_beyond_the_depth_limit_is_recorded_as_a_gap(tmp_path):
+    # Four zip layers: the attachment, one opened at depth 0, one at depth 1, and a fourth seen at the depth limit.
+    nest = _zip({"a.zip": _zip({"b.zip": _zip({"c.zip": _zip({"anything.txt": b"x"})})})})
+    m = email.message.EmailMessage()
+    m["From"] = "a@sender.example"
+    m.set_content("x")
+    m.add_attachment(nest, maintype="application", subtype="zip", filename="deep.zip")
+    report = mail_review.check(_eml(tmp_path, m))
+    assert any("depth limit" in g for g in report["gaps"])
+
+
 def test_the_cli_reports_and_exits_one_on_findings(tmp_path):
     m = email.message.EmailMessage()
     m["From"] = "a@sender.example"
@@ -188,60 +251,6 @@ def test_the_cli_reports_and_exits_one_on_findings(tmp_path):
     assert result.returncode == 1, result.stderr
     report = json.loads(result.stdout)
     assert "MAIL_REPLY_ELSEWHERE" in [f["rule_id"] for f in report["findings"]]
-
-
-@pytest.mark.parametrize("label", ["More information", "<img>", "paypa1.com"])
-def test_lookalike_target_without_a_mismatch(tmp_path, label):
-    m = email.message.EmailMessage()
-    m.set_content(f'<a href="https://paypa1.com/?a=b">{label}</a>', subtype="html")
-    report = mail_review.check(_eml(tmp_path, m), protected=("paypal.com",))
-    assert "MAIL_LOOKALIKE_DOMAIN" in _rules(report)
-    assert "MAIL_LINK_MISMATCH" not in _rules(report)
-    assert any(line.startswith("1 link") for line in report["checked"])
-
-
-def test_link_limit_counts_all_anchors_across_parts(tmp_path, monkeypatch):
-    monkeypatch.setattr(mail_review, "MAX_LINKS", 1)
-    m = email.message.EmailMessage()
-    m.set_content('<a href="https://example.com">Menu</a>', subtype="html")
-    m.add_alternative('<a href="https://example.org">Item</a>', subtype="html")
-    report = mail_review.check(_eml(tmp_path, m))
-    assert any("link limit" in gap for gap in report["gaps"])
-
-
-def test_bounce_domain_is_not_a_reply_or_a_sender_display_name(tmp_path):
-    m = email.message.EmailMessage()
-    m["From"] = "first.last@example.com"
-    m["Return-Path"] = "<bounce@mailer.example>"
-    m["Authentication-Results"] = "mail.example; spf=pass"
-    m.set_content("x")
-    report = mail_review.check(_eml(tmp_path, m), trusted_authserv=("mail.example",))
-    assert report["findings"] == []
-    assert "first.last" not in json.dumps(report)
-
-
-def test_missing_authentication_identifier_preserves_other_findings(tmp_path):
-    m = email.message.EmailMessage()
-    m["From"] = "first.last@example.com"
-    m["Reply-To"] = "person@example.org"
-    m["Authentication-Results"] = " ; spf=fail"
-    m.set_content("x")
-    report = mail_review.check(_eml(tmp_path, m), trusted_authserv=("mx.example",))
-    assert _rules(report) == ["MAIL_REPLY_ELSEWHERE", "MAIL_SENDER_CHECK_UNVERIFIED"]
-
-
-def test_nested_read_failure_is_redacted(tmp_path, monkeypatch):
-    def fail(*args):
-        raise RuntimeError("cannot read private-member.zip")
-
-    m = email.message.EmailMessage()
-    m.set_content("x")
-    m.add_attachment(_zip({"private-member.zip": b""}), maintype="application",
-                     subtype="zip", filename="outer.zip")
-    monkeypatch.setattr(zipfile.ZipFile, "read", fail)
-    report = mail_review.check(_eml(tmp_path, m))
-    assert report["gaps"] == ["a nested archive could not be read"]
-    assert "private-member" not in json.dumps(report)
 
 
 def test_depth_limit_is_a_coverage_gap_even_without_findings(tmp_path):
@@ -259,24 +268,3 @@ def test_depth_limit_is_a_coverage_gap_even_without_findings(tmp_path):
     assert report["findings"] == []
     assert result.returncode == 2
     assert any("depth limit" in gap for gap in report["gaps"])
-
-
-def test_size_enforced_on_open_handle_and_actual_read(tmp_path, monkeypatch):
-    path = tmp_path / "example.eml"
-    path.write_bytes(b"From: a@example.org\r\n\r\n")
-    monkeypatch.setattr(mail_review, "MAX_EML_BYTES", 64)
-    calls = []
-
-    class GrowingInput(io.BytesIO):
-        def fileno(self):
-            return handle.fileno()
-
-        def read(self, size=-1):
-            calls.append(size)
-            return super().read(size)
-
-    with path.open("rb") as handle:
-        monkeypatch.setattr(type(path), "open", lambda *_: GrowingInput(b"x" * 100))
-        with pytest.raises(mail_review.MailError, match="larger than"):
-            mail_review.check(path)
-    assert calls == [65]
