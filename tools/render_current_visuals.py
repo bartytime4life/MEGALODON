@@ -15,7 +15,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "c430a545d643f5200def2ae86b3c301e20ebe116"
-MANIFEST = "assets/docs/visual-provenance-20261222-part-2.json"
+MANIFEST = "assets/docs/visual-provenance-20261227-storage.json"
+REENCODED = {"workspace-reel.gif", "finding-walkthrough.gif"}
 RENDERERS = (
     "tools/render_security_coverage.py", "tools/render_documentation_motion.py",
     "tools/render_field_guide.py", "tools/render_signal_path.py",
@@ -187,9 +188,10 @@ def build_manifest():
                 continue
             assets[str(path.relative_to(ROOT))] = {
                 "kind": classify(path), "disposition": "refreshed" if path.stem in REFRESHED else
-                "updated" if path.stem in UPDATED else "retained",
+                "reencoded" if path.name in REENCODED else "updated" if path.stem in UPDATED else "retained",
                 "bytes": path.stat().st_size, "sha256": digest(path), **image_metadata(path)}
     return {"schema": "megalodon-public-visuals-v1", "source_basis": SOURCE, "update_source": UPDATE_SOURCE, "rendered_on": "2026-12-22", "rule_count_updated_on": "2026-12-27",
+            "storage_source": "f7b85ae889d6c0725bc27a8a610f01c4a62eb778",
             "interface_captured_on": "2026-12-22", "interface_source": CAPTURE_SOURCE,
             "coverage_assessed_on": "2026-12-17", "coverage_assessed_source": "4f368b5e55eac02da049a1a2930e9e554f62beb7",
             "coverage_counts": dict(Counter(row["status"] for row in outcomes)),

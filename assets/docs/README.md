@@ -1,5 +1,16 @@
 # Documentation visual sources
 
+## Storage edition
+
+The [December 27 inventory](visual-provenance-20261227-storage.json) records two smaller GIFs. The original [files and receipts](https://github.com/bartytime4life/MEGALODON/tree/f7b85ae889d6c0725bc27a8a610f01c4a62eb778/assets/docs) remain the reference for the workspace reel and finding walkthrough. The historical reel generator recreates the earlier edition. Run it in a disposable checkout.
+
+Only the storage of unchanged pixels changed. We encoded repeated pixels as transparent over the preceding frame using giflib. The original and smaller files gave the same individual delays and the same SHA-256 over all decoded frames with ImageMagick. Check each file with `identify -format '%T,' FILE` and `convert FILE -coalesce -depth 8 rgba:- | sha256sum`.
+
+| Animation | Decoded RGBA digest |
+|---|---|
+| workspace-reel.gif | `029e59de89b457b11bd5be70765857bae0479fe3d05c32660e504ac1161b7049` |
+| finding-walkthrough.gif | `f9cf2a491b9853de04c855d8a2f65030c9071b303a3f2bb698dd8f2bb192ec44` |
+
 ## Atlas edition
 
 December 27, 2026 · Linux x86-64 · Chromium 158.0.8127.0 · [Source a4fa661f](https://github.com/bartytime4life/MEGALODON/tree/a4fa661f33ae201f599558220e61e7e81708e8c5). The [screen index](../../docs/wiki/screen-index.md) covers four additional tabs. A disposable copy of [capture_workspace.py](../../tools/capture_workspace.py) used the same seed procedure and read-only routing. Only the viewports, tabs and capture timing were adapted. After HUD initialization each tab was selected and allowed 2.7 seconds to settle. The second session seeded 1,590 events and 180 flows. It supplied invented map and operations fields with automatic companions disabled. Browser checks reported no refused requests or page errors.
@@ -123,7 +134,7 @@ These hand-authored SVGs include accessible titles and descriptions. They are ex
 
 ## December 22 guardian diagram
 
-The [December 22 part 2 manifest](visual-provenance-20261222-part-2.json) is the current edition. It covers 34 PNG and GIF files: four refreshed (the two guardian images here and the two timeline charts) and 30 unchanged.
+The [December 22 part 2 manifest](visual-provenance-20261222-part-2.json) records an earlier edition. It covers 34 PNG and GIF files: four refreshed (the two guardian images here and the two timeline charts) and 30 unchanged.
 
 | Asset | View | SHA-256 |
 | --- | --- | --- |

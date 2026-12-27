@@ -172,3 +172,16 @@ Run the inert comparator tests with:
 ```bash
 python -I -B -m unittest discover -s tests -p test_stage0_fixture_parity.py
 ```
+
+## Fixture size preview
+
+From the repository root, inspect a local Git tree before adding an asset.
+
+```sh
+python -IB tools/fixture_budget.py --ref HEAD --add-bytes 250000 --add-bytes 80000
+python -IB tools/fixture_budget.py --base "$(git rev-parse origin/main)" --ref "$(git write-tree)"
+```
+
+The first example models two extra files. The second compares the staged tree with the last fetched main. Unstaged files are omitted. Each tracked path outside `megalodon/` counts, including repeated blobs. The runtime has its own checks. The delta excludes hypothetical additions. The free space includes them. Exit 2 means invalid input or a breached limit. Check bytes, slots and largest file independently.
+
+The snapshot limit is 32 MiB across 2,048 inputs. Keep original captures and receipts. Prefer links to pinned material and lossless encoding with decoded comparisons. Recheck the combined tree when multiple PRs are open. This preview cannot validate paths, installed parity or a workflow result. Run the existing fixture preparation and parity checks separately.
