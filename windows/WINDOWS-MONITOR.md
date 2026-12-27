@@ -12,13 +12,19 @@ acceptance before release.
 
 ## Double-click setup
 
-Open the MEGALODON folder and double-click **Start-MEGALODON-Windows.cmd**. It
+Both command launchers request a process-specific script policy. If your
+administrator requires the existing policy, skip these launchers and use
+only an approved installation method. Ignore any launcher suggestion to
+remove download protections after a signature error.
+
+For an approved launcher, open the MEGALODON folder and double-click **Start-MEGALODON-Windows.cmd**. It
 opens the installed app. On a PC without it, setup runs first: type **1** for
 the app with protection or **2** for the app alone, then press Enter.
 **Setup-MEGALODON-Windows.cmd** always shows those choices. Both run the same
-installer as the command below. If Windows says a script is not digitally
-signed, right-click the downloaded ZIP, choose Properties, tick Unblock and
-extract it again.
+installer as the command below. If Windows refuses a script or reports a missing
+signature, stop. Leave file protections and execution policy intact. Ask
+the administrator for an approved copy and verify its source and revision
+before trying again.
 
 A downloaded ZIP has no Git history, so a copy installed from it cannot use
 **Update now**. Setup offers to download current `main` from GitHub instead and
@@ -47,7 +53,7 @@ From a complete reviewed checkout or extracted GitHub source archive, open
 ordinary 64-bit Windows PowerShell in the repository root and run:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\Install-MEGALODON.ps1 -EnableProtection
+powershell.exe -NoProfile -File .\windows\Install-MEGALODON.ps1 -EnableProtection
 ```
 
 The installer uses the signed, hash-pinned standalone CPython 3.14.11 x64
@@ -56,8 +62,7 @@ runtime without requiring WinGet or changing the existing Python 3.13 core
 evaluation. It creates a private environment, installs the current checked-out MEGALODON core,
 checks the dependencies and sample monitor, and creates Start menu shortcuts.
 No Git installation is needed when using an extracted source archive.
-RemoteSigned applies to the reviewed local installer processes only. Windows
-policy and signature requirements still govern scripts obtained from the Internet.
+Windows policy and signature requirements apply to every script.
 
 **EnableProtection** explicitly requests the signed, hash-pinned Suricata 8.0.9
 and Npcap 1.90 installers, a boot monitoring task, daily ET Open updates,
@@ -230,7 +235,7 @@ ten minutes into the future are cleared.
 From administrator PowerShell in the repository root:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\Stop-Protection.ps1
+powershell.exe -NoProfile -File .\windows\Stop-Protection.ps1
 ```
 
 This disables only the three MEGALODON tasks and removes the product's own
@@ -248,7 +253,7 @@ project's installed test environment:
 python -I -B .\windows\tests\test_monitor.py
 python -I -B .\windows\tests\test_inspection.py
 python -I -B .\windows\tests\test_window.py
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\tests\Test-BootPolicy.ps1
+powershell.exe -NoProfile -File .\windows\tests\Test-BootPolicy.ps1
 ```
 
 The desktop-only staging test creates two temporary Python environments.

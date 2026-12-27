@@ -3,9 +3,11 @@ import argparse
 from array import array
 import csv
 from datetime import datetime, timezone
+import hashlib
 import json
 import math
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -64,30 +66,157 @@ class Session:
                     read_bytes=last["read_bytes"], write_bytes=last["write_bytes"])
 
 
+FIELDS = ("elapsed_s", "cpu_s", "resident_bytes", "private_bytes", "read_bytes",
+          "write_bytes", "threads", "descriptors", "handles")
+MANIFEST = "SHA256SUMS.txt"
+COMPLETE = ("report.json", "samples.csv", "index.html")
+
+
+def local_file(path):
+    # Only regular files selected from the user's own session folder.
+    if path.is_symlink() or not path.is_file():
+        raise ValueError
+    if os.name == "posix" and path.stat().st_uid != os.geteuid():
+        raise ValueError
+    return path.open("rb")
+
+
+def bounded(path, limit):
+    with local_file(path) as source:
+        data = source.read(limit+1)
+    if len(data) > limit:
+        raise ValueError
+    return data
+
+
+def digest(path):
+    value = hashlib.sha256()
+    with local_file(path) as source:
+        for _ in range(129):
+            block = source.read(65536)
+            if not block:
+                return value.hexdigest()
+            value.update(block)
+    raise ValueError
+
+
+def manifest(output, files):
+    lines = "".join(f"{digest(output/name)}  {name}\n" for name in files)
+    with (output/MANIFEST).open("xb") as stream:
+        stream.write(lines.encode("ascii"))
+
+
+def replay(path):
+    """Read the original numeric format only. Limit both rows and line sizes."""
+    session = Session()
+    value = hashlib.sha256()
+    with local_file(path) as source:
+        header = source.readline(320)
+        if header not in ((",".join(FIELDS)+end).encode() for end in ("\n", "\r\n")):
+            raise ValueError
+        value.update(header)
+        while line := source.readline(320):
+            i = len(session.memory)
+            if i > 17280 or not line.endswith(b"\n"):
+                raise ValueError
+            value.update(line)
+            columns = line.removesuffix(b"\n").removesuffix(b"\r").split(b",")
+            row = {}
+            for key, raw in zip(FIELDS, columns, strict=True):
+                if key in ("elapsed_s", "cpu_s"):
+                    if not re.fullmatch(rb"[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", raw):
+                        raise ValueError
+                    item = float(raw)
+                elif not raw and key != "resident_bytes":
+                    item = None
+                else:
+                    if not raw.isdigit():
+                        raise ValueError
+                    item = int(raw)
+                if item is not None and not 0 <= item <= 2**64-1:
+                    raise ValueError
+                row[key] = item
+            prev = session.previous
+            if prev is None:
+                if row["elapsed_s"] or row["cpu_s"] or row["read_bytes"] or row["write_bytes"]:
+                    raise ValueError
+            else:
+                interval = row["elapsed_s"]-prev["elapsed_s"]
+                if not 0 < interval <= 10 or abs(row["elapsed_s"]-5*i) > 5:
+                    raise ValueError
+                for key in ("cpu_s", "read_bytes", "write_bytes"):
+                    if row[key] is not None and (prev[key] is None or row[key] < prev[key]):
+                        raise ValueError
+                if not math.isfinite(100*(row["cpu_s"]-prev["cpu_s"])/interval):
+                    raise ValueError
+            session.add(row)
+    if not session.rates:
+        raise ValueError
+    return session, value.hexdigest()
+
+
+def verified(path):
+    """Check fixed output names and recompute metrics. No file names from the manifest."""
+    if path.name != "report.json":
+        raise ValueError
+    folder = path.parent
+    raw = bounded(path, 16384)
+    session, csv_hash = replay(folder/"samples.csv")
+    hashes = (hashlib.sha256(raw).hexdigest(), csv_hash, digest(folder/"index.html"))
+    expected = "".join(f"{h}  {name}\n" for name, h in zip(COMPLETE, hashes, strict=True))
+    if bounded(folder/MANIFEST, 512) != expected.encode("ascii"):
+        raise ValueError
+    old = json.loads(raw)
+    if (not isinstance(old, dict) or old.get("schema") != SCHEMA
+            or old.get("status") != "complete" or old.get("workload") not in MODES
+            or old.get("platform") not in ("linux", "win32", "darwin")
+            or type(old.get("minutes")) is not int or old["minutes"] not in MINUTES
+            or old.get("samples") != len(session.memory) or old["samples"] != old["minutes"]*12+1
+            or old.get("counters") != session.coverage or old.get("summary") != session.summary()):
+        raise ValueError
+    # Use recomputed numbers, never display strings supplied in the input.
+    old["summary"] = session.summary()
+    return old
+
+
 def comparison(path, report):
     if not path:
         return "No earlier report selected."
-    if not path.is_file() or path.is_symlink():
+    old = verified(path)
+    if any(old[k] != report[k] for k in ("platform", "workload", "minutes", "samples")):
         raise ValueError
-    with path.open("rb") as source:
-        data = source.read(16385)
-    if len(data) > 16384:
+    stats, new = old["summary"], report["summary"]
+    rows = []
+    for label, key, divisor in (
+            ("Mean CPU (%)", "cpu_mean", 1), ("p95 CPU (%)", "cpu_p95", 1),
+            ("Peak RAM (MiB)", "rss_peak", MIB), ("Read (MiB)", "read_bytes", MIB),
+            ("Written (MiB)", "write_bytes", MIB)):
+        a, b = stats[key], new[key]
+        left = "Unknown" if a is None else f"{a/divisor:,.2f}"
+        right = "Unknown" if b is None else f"{b/divisor:,.2f}"
+        delta = "Unknown" if a is None or b is None else f"{(b-a)/divisor:+,.2f}"
+        rows.append(f"<tr><th>{label}</th><td>{left}</td><td>{right}</td><td>{delta}</td></tr>")
+    return (f"<h2>CPU {new['cpu_mean']-stats['cpu_mean']:+.2f} percentage points</h2>"
+            "<table><thead><tr><th>Measure</th><th>Earlier</th><th>Current</th><th>Change</th>"
+            "</tr></thead><tbody>"+"".join(rows)+"</tbody></table>"
+            "Earlier checksums and sampled metrics agree. Confirm the same device, process role, "
+            "build and workload before interpreting changes. Check sensor coverage separately.")
+
+
+def recover(path, parent):
+    """Summarize an interrupted capture separately. Never resume or certify it."""
+    if path.name != "partial.csv":
         raise ValueError
-    old = json.loads(data)
-    if not isinstance(old, dict) or any(old.get(k) != report[k] for k in
-                                       ("schema", "platform", "workload", "minutes", "samples", "status")):
-        raise ValueError
-    stats = old.get("summary")
-    if not isinstance(stats, dict):
-        raise ValueError
-    for k in ("cpu_mean", "rss_peak"):
-        v = stats.get(k)
-        if type(v) not in (int, float) or not 0 <= v <= 2**63:
-            raise ValueError
-    new = report["summary"]
-    return (f"Against the selected report · CPU {new['cpu_mean']-stats['cpu_mean']:+.2f} "
-            f"percentage points · peak RAM {(new['rss_peak']-stats['rss_peak'])/MIB:+.2f} MiB. "
-            "Confirm the same device, process role and workload before interpreting changes.")
+    session, csv_hash = replay(path)
+    output = Path(tempfile.mkdtemp(prefix="MEGALODON-partial-", dir=parent))
+    report = dict(schema=SCHEMA, status="partial", samples=len(session.memory),
+                  elapsed_s=session.previous["elapsed_s"], source_csv_sha256=csv_hash,
+                  summary=session.summary(), counters=session.coverage)
+    (output/"partial.json").write_text(json.dumps(report, allow_nan=False, indent=2)+"\n", encoding="utf-8")
+    (output/"index.html").write_text(page(report, session, "Partial only. Start a fresh session for comparison."),
+                                    encoding="utf-8")
+    manifest(output, ("partial.json", "index.html"))
+    return output
 
 
 def chart(values, unit, divisor=1):
@@ -104,6 +233,10 @@ def chart(values, unit, divisor=1):
 
 
 def page(report, session, compare):
+    complete = report["status"] == "complete"
+    title = f"One process over {report['minutes']} minutes" if complete else "Partial session"
+    scope = (f"{report['workload']} · operator label &nbsp; / &nbsp; {report['platform']} · "
+             f"{report['started_utc']}<br>Complete" if complete else "Interrupted · identity and workload unknown")
     def coverage(key, label):
         counters = session.coverage[key]
         n = counters["samples"]
@@ -134,9 +267,8 @@ th,td{{border-bottom:1px solid #375264;padding:10px 6px;overflow-wrap:anywhere}}
 @media(max-width:510px){{table{{font-size:13px;table-layout:fixed}}}}
 h2{{font-size:18px;margin:0}}footer{{border-top:1px solid #355160;margin-top:24px;padding-top:16px}}
 </style><header><b>MEGALODON &nbsp; / &nbsp; LOCAL MEASUREMENTS</b>
-<h1>One process over {report['minutes']} minutes</h1>
-<p>{report['workload']} · operator label &nbsp; / &nbsp; {report['platform']} · {report['started_utc']}<br>
-Complete · {report['samples']} observations · {session.previous['elapsed_s']:.1f} seconds</p></header>
+<h1>{title}</h1>
+<p>{scope} · {report['samples']} observations · {session.previous['elapsed_s']:.1f} seconds</p></header>
 <main><section><h2>Average CPU · one core</h2><strong>{s['cpu_mean']:.2f}%</strong>
 <small>Median {s['cpu_median']:.2f}% · p95 {s['cpu_p95']:.2f}% · peak {s['cpu_peak']:.2f}%</small>
 {chart(session.rates,'%')}</section><section><h2>Peak resident memory</h2><strong>{s['rss_peak']/MIB:,.2f} MiB</strong>
@@ -180,12 +312,13 @@ def record(read, minutes, mode, parent, previous=None, *, now=None, wait=None):
                   started_utc=started, minutes=minutes, samples=len(session.memory), summary=summary, counters=session.coverage)
     try:
         compare = comparison(previous, report)
-    except (OSError, ValueError, RecursionError):
-        compare = "Comparison skipped. Check the earlier report, platform, workload and duration."
+    except (OSError, ValueError, RecursionError, OverflowError):
+        compare = "Comparison skipped. Check the earlier folder, checksums, platform, workload and duration."
     html = page(report, session, compare)
     (output/"index.html").write_text(html, encoding="utf-8")
     partial.rename(output/"samples.csv")
     (output/"report.json").write_text(json.dumps(report, allow_nan=False, indent=2)+"\n", encoding="utf-8")
+    manifest(output, COMPLETE)
     return output
 
 
@@ -196,7 +329,14 @@ def main():
     parser.add_argument("--workload", choices=MODES)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--previous", type=Path)
+    offline = parser.add_mutually_exclusive_group()
+    offline.add_argument("--recover", type=Path, help="summarize an interrupted partial.csv without resuming")
+    offline.add_argument("--verify", type=Path, help="check the local folder containing report.json")
     args = parser.parse_args()
+    if (args.recover or args.verify) and (args.pid or args.minutes or args.workload or args.previous):
+        parser.error("Offline inspection cannot be combined with a live session.")
+    if args.recover and not args.out:
+        parser.error("Select an existing local folder with --out.")
     try:
         if os.name == "posix" and os.geteuid() == 0:
             sys.exit("Use an ordinary account.")
@@ -204,6 +344,18 @@ def main():
             import ctypes
             if ctypes.WinDLL("shell32.dll", winmode=0x800).IsUserAnAdmin():
                 sys.exit("Use an ordinary session without administrator rights.")
+        if args.verify or args.recover:
+            try:
+                if args.verify:
+                    verified(args.verify)
+                    print("Local checksums and sampled metrics agree. Device identity remains unverified.")
+                else:
+                    folder = recover(args.recover, args.out)
+                    print(f"Partial only. Open {folder/'index.html'}")
+                return 0
+            except (OSError, ValueError, RecursionError, OverflowError):
+                print("Cannot confirm the selected local session. Check its format, files and counters.")
+                return 2
         reader = {"linux": meter._linux, "win32": meter._windows, "darwin": meter._mac}.get(sys.platform)
         if reader is None:
             sys.exit("This platform has no reader.")

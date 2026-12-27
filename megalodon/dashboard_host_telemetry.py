@@ -25,10 +25,12 @@ HOST_TELEMETRY_HTML = r'''
       <p class="pc-resource-total" id="pc-suite-detail">Resource readings unavailable.</p>
       <div class="pc-machine"><span>Whole PC CPU</span><strong id="pc-system-cpu">—</strong><span>Whole PC RAM</span><strong id="pc-system-memory">—</strong></div>
       <div class="pc-cpu-trend-head"><h5>CPU over time</h5><p><span class="pc-legend-rx">MEGALODON + companions</span> · <span class="pc-legend-tx">Whole PC</span></p></div><div id="pc-cpu-chart" class="pc-chart pc-chart-compact"><p class="pc-empty">Waiting for two CPU observations.</p></div>
+      <p id="pc-cpu-history" class="pc-history">Waiting for CPU history.</p>
     </section>
     <section class="pc-network" id="pc-network-panel" aria-labelledby="pc-network-title"><div class="pc-section-head"><h4 id="pc-network-title">Upload &amp; download</h4><label for="pc-interface">Interface <select id="pc-interface" disabled><option value="">Waiting</option></select></label></div>
       <div class="pc-network-rates"><div><span class="pc-legend-rx">↓ Download</span><strong id="pc-rx">—</strong></div><div><span class="pc-legend-tx">↑ Upload</span><strong id="pc-tx">—</strong></div></div>
       <div id="pc-network-chart" class="pc-chart"><p class="pc-empty">Waiting for two rate observations to draw a trend.</p></div>
+      <p id="pc-network-history" class="pc-history">Waiting for interface history.</p>
       <p class="pc-caption" id="pc-network-detail">Rates are measured for one interface at a time.</p>
     </section>
   </div>
@@ -36,7 +38,7 @@ HOST_TELEMETRY_HTML = r'''
     <section class="pc-apps" aria-labelledby="pc-apps-title"><h4 id="pc-apps-title">What is using resources?</h4><div class="pc-table-scroll" tabindex="0" role="region" aria-label="Per-app CPU, memory and disk activity"><table><thead><tr><th scope="col">App</th><th scope="col">Processes</th><th scope="col">CPU</th><th scope="col">RAM</th><th scope="col">Disk read / s</th><th scope="col">Disk write / s</th></tr></thead><tbody id="pc-apps-body"><tr><td colspan="6">Waiting for process observations.</td></tr></tbody></table></div><p class="pc-caption" id="pc-process-coverage">Process visibility is being checked.</p></section>
     <section class="pc-sockets" aria-labelledby="pc-sockets-title"><h4 id="pc-sockets-title">Connections on this PC</h4><div class="pc-socket-totals"><div><strong id="pc-tcp">—</strong><span>TCP sockets</span></div><div><strong id="pc-udp">—</strong><span>UDP sockets</span></div></div><dl class="pc-state-list"><div><dt>Established TCP</dt><dd id="pc-established">—</dd></div><div><dt>Listening TCP</dt><dd id="pc-listening">—</dd></div><div><dt>TCP time wait</dt><dd id="pc-time-wait">—</dd></div></dl><details><summary>Most connected remote addresses</summary><ol id="pc-peers"><li>No observation yet.</li></ol></details></section>
   </div>
-  <details class="pc-scope"><summary>What these readings tell you</summary><p>Read-only Linux measurements every 2 seconds, with up to 10 minutes of history held in memory. CPU percentages use whole-PC capacity. RAM is resident memory; shared pages can appear in multiple processes. Companion rows include all recognized instances on this PC.</p><p>Receive and send rates belong to the selected interface. Bridges and VPNs can count the same traffic again. Socket counts describe connections, not the protocol share of captured bytes. Comparing resource and network activity can help investigate load; it does not prove traffic caused it. GPU use and network bytes per app are not measured.</p><p>Pause stops this view’s refresh. Local collection continues while the HUD runs. Traffic metadata and detection charts below use their own saved evidence and selected time range.</p><ul id="pc-notes"></ul></details>
+  <details class="pc-scope"><summary>What these readings tell you</summary><p>Read-only Linux measurements every 2 seconds, with up to 10 minutes of history held in memory. CPU percentages use whole-PC capacity. RAM is resident memory; shared pages can appear in multiple processes. Companion rows include all recognized instances on this PC.</p><p>Receive and send rates belong to the selected interface. Bridges and VPNs can count the same traffic again. Socket counts describe connections, not the protocol share of captured bytes. Comparing resource and network activity can help investigate load; it does not prove traffic caused it. GPU use and network bytes per app are not measured.</p><p>Chart counts show measured values out of the retained samples. Suite means MEGALODON and recognized companions. Missing values break the line, while measured zeros count. Times more than six seconds apart also break the line. These counts cannot establish uninterrupted monitoring or the number of packets lost.</p><p>Pause stops this view’s refresh. Local collection continues while the HUD runs. Traffic metadata and detection charts below use their own saved evidence and selected time range.</p><ul id="pc-notes"></ul></details>
 </section>
 '''
 
@@ -55,6 +57,8 @@ HOST_TELEMETRY_CSS = r'''
 .pc-check strong { color:#8af2de; } .pc-check span { flex:1 1 18rem; overflow-wrap:anywhere; }
 .pc-check span[data-warning="true"] { color:#ffda93; }
 .pc-caption { font-size:.875rem; line-height:1.6; color:#b4c8d5; overflow-wrap:anywhere; } .pc-live > .pc-caption { margin:.5rem 0 1.25rem; }
+.pc-history { margin:.85rem 0 0; padding:.65rem .85rem; font-size:.875rem; line-height:1.5; font-variant-numeric:tabular-nums; border-radius:.35rem; background:#102b39; color:#b4ece9; overflow-wrap:anywhere; }
+.pc-history[data-warning="true"] { color:#ffda93; background:#302821; }
 .pc-attribution { margin:1rem 0 1.5rem; }
 .pc-attribution p { margin:.35rem 0 .8rem; font-size:.875rem; color:#bdceda; }
 .pc-attribution dl { display:grid; gap:.7rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); margin:0; }
@@ -172,6 +176,33 @@ HOST_TELEMETRY_JS = r'''
     el('pc-peers').replaceChildren(node('li','Current socket readings unavailable.'));
     el('pc-network-detail').textContent='Current interface readings unavailable.';strip();speeds();
   }
+  const maxJoinMs=6000;
+  function historySummary(target,times,readings) {
+    const cpu=target===cpuTarget;
+    const item=el(cpu?'pc-cpu-history':'pc-network-history');
+    const a=cpu?'suite_cpu_percent':'rx_bps', b=cpu?'system_cpu_percent':'tx_bps';
+    const total=times.length;
+    let left=0,right=0,gaps=0,joined=false;
+    for(let i=0;i<total;i++) {
+      const hasA=number(readings[i]?.[a]), hasB=number(readings[i]?.[b]);
+      if(hasA)left++;
+      if(hasB)right++;
+      if(!i)continue;
+      if(times[i]-times[i-1]>maxJoinMs)gaps++;
+      else if((hasA&&number(readings[i-1]?.[a]))||(hasB&&number(readings[i-1]?.[b])))joined=true;
+    }
+    let caption='No retained samples.';
+    if(total) {
+      caption='Retained samples · '+(cpu?'Suite ':'Download ')+left+'/'+total+
+        (cpu?' · Whole PC ':' · Upload ')+right+'/'+total;
+      if(gaps)caption+=' · '+gaps+(gaps===1?' gap':' gaps')+' over '+maxJoinMs/1000+' s';
+      if(!joined)caption+=' · No adjacent readings to connect.';
+    }
+    if(item.textContent!==caption) {
+      item.textContent=caption;
+      item.dataset.warning=String(!joined||gaps>0||left<total||right<total);
+    }
+  }
   function emptyChart(message) { el('pc-network-chart').replaceChildren(node('p',message,'pc-empty')); }
   // Only the rendered SVG owns this key. Replacing it with a gap invalidates the key.
   const plotted=new WeakMap();
@@ -185,6 +216,7 @@ HOST_TELEMETRY_JS = r'''
     if(key && key.description===description && key.times.length===times.length &&
       times.every((t,i)=>t===key.times[i] && readings[i]?.[a]===key.left[i] &&
         readings[i]?.[b]===key.right[i]))return;
+    historySummary(target,times,readings);
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
     svg.setAttribute('preserveAspectRatio','none');
@@ -204,8 +236,8 @@ HOST_TELEMETRY_JS = r'''
         if(!number(value)){previous=null;continue;}
         const at=times[i], x=5+(at-start)/duration*(width-10);
         const y=grid[2]-Math.min(max,value)/max*(grid[2]-grid[0]);
-        const connected=previous!==null && at-previous<=6000;
-        if(!connected && !(number(readings[i+1]?.[key]) && times[i+1]-at<=6000)) {
+        const connected=previous!==null && at-previous<=maxJoinMs;
+        if(!connected && !(number(readings[i+1]?.[key]) && times[i+1]-at<=maxJoinMs)) {
           shape('circle',{cx:x,cy:y,r:3,class:'pc-chart-'+kind});
           isolated++;
         }
@@ -230,7 +262,10 @@ HOST_TELEMETRY_JS = r'''
       }
       return row;
     });
-    if(count<2) return emptyChart('Collecting rate observations. The trend appears after two measured intervals.');
+    if(count<2) {
+      historySummary(el('pc-network-chart'),payload.times,readings);
+      return emptyChart('Collecting rate observations. The trend appears after two measured intervals.');
+    }
     const limit=bytes(max,true);
     trend(el('pc-network-chart'),payload.times,readings,[['rx_bps','rx'],['tx_bps','tx']],
       600,150,[20,80,140],max,
@@ -247,6 +282,7 @@ HOST_TELEMETRY_JS = r'''
       if(count===2)break;
     }
     if(count<2) {
+      historySummary(cpuTarget,payload.times,payload.history);
       cpuTarget.replaceChildren(node('p','Collecting CPU observations. The trend appears after two measured intervals.','pc-empty'));
       return;
     }
