@@ -111,6 +111,26 @@ def _rows(directory: int, root: Path, entry: dict[str, Any], after: int, limit: 
         return connection.execute(_QUERY, (after, limit)).fetchall()
 
 
+def recorded(home: str | os.PathLike | None = None) -> list[tuple[datetime, datetime]]:
+    """The first and last packet time of each packet segment the catalog lists, the one being written included, as the
+    HUD last saved it. Only the catalog is read. Raises ManagedError when there is none, or it cannot be used."""
+    from .storage import StorageSchemaError, _open_private_directory
+    root = folder(home)
+    if os.name != "posix":
+        raise ManagedError("managed evidence is kept by the Linux HUD only")
+    try:
+        directory = _open_private_directory(root, create=False, prefix="EVIDENCE")
+    except StorageSchemaError as exc:
+        raise ManagedError(f"no managed evidence could be opened at {root} ({exc})") from None
+    try:
+        entries = _catalog(directory, root)
+    finally:
+        os.close(directory)
+    times = [(_when(entry.get("first_at")), _when(entry.get("last_at"))) for entry in entries
+             if type(entry) is dict and entry.get("category") == "packets"]
+    return [(first, last) for first, last in times if first and last]
+
+
 @contextmanager
 def sealed(directory: int, root: Path, entry: dict[str, Any]) -> Iterator[sqlite3.Connection]:
     """One sealed segment, open to read. Raises ManagedError when the file is not the one the catalog registered, or

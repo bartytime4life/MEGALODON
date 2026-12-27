@@ -270,11 +270,11 @@ has a no-motion alternative. [Asset record](https://github.com/bartytime4life/ME
 ## The signal path in motion
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/ce24df0c1cf34d2f32bbb135dc692bbbafc73752/assets/docs/signal-path.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/ce24df0c1cf34d2f32bbb135dc692bbbafc73752/assets/docs/signal-path.gif" alt="Explanatory direction of metadata through admission, fixed heuristics, private evidence and review; invalid input is refused and source authenticity remains separate." width="1200">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/signal-path.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/signal-path.gif" alt="Explanatory direction of metadata through admission, fixed heuristics, private evidence and review; invalid input is refused and source authenticity remains separate." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/ce24df0c1cf34d2f32bbb135dc692bbbafc73752/assets/docs/signal-path.png). Motion plays once for 4.8 seconds.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/signal-path.png). Motion plays once for 4.8 seconds.
 This is a technical schematic, not a traffic replay or throughput measurement.
 Typed metadata enters bounded analysis, then retained evidence supports local
 inspection. The default triggers shown are 100 SYN events in 10 seconds,

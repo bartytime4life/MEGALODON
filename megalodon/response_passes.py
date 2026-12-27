@@ -15,6 +15,7 @@ EVERY = 300                  # seconds between passes, as scheduled and as `resp
 MISSED = 3                   # passes missed in a row before the time between two counts as one nothing looked at
 MAX_SPANS = 400
 MAX_GAPS, MAX_GAP_TEXT, MAX_SOURCES = 5, 300, 64
+MAX_READ_SPANS = 20          # times one source was read without a break; the oldest go first
 SHOWN = 3
 
 
@@ -33,10 +34,13 @@ def _moment(text):
 
 def kept(state):
     """Whether what the state holds of earlier passes can be read back."""
-    spans, unread = state.get('passes', []), state.get('unread', {})
+    spans, unread, read = state.get('passes', []), state.get('unread', {}), state.get('read', {})
     return (type(spans) is list
             and all(type(s) is dict and type(s.get('every')) is int and s['every'] > 0
                     and _moment(s.get('from')) and _moment(s.get('to')) for s in spans)
+            and type(read) is dict
+            and all(type(times) is list and all(type(t) is dict and _moment(t.get('from')) and _moment(t.get('to'))
+                                                for t in times) for times in read.values())
             and type(unread) is dict
             and all(type(u) is dict and _moment(u.get('since')) and type(u.get('gaps')) is list
                     and all(type(g) is str for g in u['gaps']) for u in unread.values()))
@@ -46,16 +50,31 @@ def _allowed(every):
     return timedelta(seconds=MISSED * every)
 
 
-def note(state, now, gaps, *, deferred=(), every=EVERY):
-    """Add the pass that ran at `now` to the state. A source it left out on purpose keeps what was last said of it."""
+def _note_read(state, at, before, read, resting):
+    """Since when each source has been read without a break: today's policy and last gaps say nothing of last week."""
+    known = state.setdefault('read', {})
+    for name in sorted({*read, *resting}):
+        times = known.get(name, [])
+        if times and before is not None and times[-1]['to'] == before:
+            times[-1]['to'] = at
+        elif name in read and (times or len(known) < MAX_SOURCES):      # one at rest that was not read stays unknown
+            known[name] = [*times, {'from': at, 'to': at}][-MAX_READ_SPANS:]
+
+
+def note(state, now, gaps, *, deferred=(), every=EVERY, read=(), resting=()):
+    """Add the pass that ran at `now` to the state. A source it left out on purpose keeps what was last said of it.
+    `read` names the sources it read in full, and `resting` those that are on and were not due yet."""
     at, spans = _stamp(now), state.setdefault('passes', [])
     last = spans[-1] if spans else None
     # A clock set back starts a new span: the time it repeats is not time added to the last one.
     if last and _moment(last['from']) <= now <= _moment(last['to']) + _allowed(max(every, last['every'])):
+        before_this = last['to']
         last.update(to=max(last['to'], at, key=_moment), every=every)
     else:
+        before_this = None
         spans.append({'from': at, 'to': at, 'every': every})
         del spans[:-MAX_SPANS]
+    _note_read(state, spans[-1]['to'], before_this, read, resting)
     before, unread = state.get('unread', {}), {}
     left_out = {setting.removesuffix('_manifest') for setting in deferred}
     for gap in gaps:

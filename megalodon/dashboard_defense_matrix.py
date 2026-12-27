@@ -6,6 +6,7 @@ from importlib.resources import files
 import json
 
 from .accuracy_receipt import _wilson95
+from .attack_stage import NOT_PLACED, STAGE_OF
 from .rule_catalog import PLAIN_WORDS, RULED_OUT_BY, RULES
 
 
@@ -189,6 +190,11 @@ def _accuracy_panel():
 </section>"""
 
 
+def _stage(rule):
+    stage = STAGE_OF.get(rule, NOT_PLACED)
+    return "Fits no single stage" if stage == NOT_PLACED else stage.capitalize()
+
+
 def matrix_html():
     titles = _references(files("megalodon.reference").joinpath("security-v1"))
     mapped = {code for rule in RULES for code in rule.attack}
@@ -223,6 +229,7 @@ def matrix_html():
           <p><b>In plain words</b> · {escape(PLAIN_WORDS[rule.rule_id][0])}
             First step: {escape(PLAIN_WORDS[rule.rule_id][1])}</p>
           <p>{escape(rule.summary)}</p><ul>{refs}</ul>
+          <p><b>Stage of an attack</b> · {escape(_stage(rule.rule_id))}</p>
           <p><b>Measurement</b> · {escape(rule.unit)}</p>
           <p><b>Other explanations</b> · {escape(rule.lookalikes)}</p>
           <p><b>What would prove it wrong</b> · {escape(RULED_OUT_BY[rule.rule_id])}</p>
@@ -235,6 +242,8 @@ def matrix_html():
       <h3 id="defense-matrix" tabindex="-1">Defense Matrix</h3>
       <p>Explore {len(RULES)} rules. Each mapping suggests a possible explanation for a finding.
       Counts cover distinct technique IDs in the packaged starter. Your updated library may differ.</p>
+      <p>To see what watches each stage of an attack on this machine, and what is off, run
+      <samp>megalodon defense status</samp>.</p>
       <dl><div><dt>References included</dt><dd>{total}</dd></div>
       <div><dt>Recording status</dt><dd id="dm-recording">Unknown</dd></div>
       <div><dt>Detection validation</dt><dd>Unassessed</dd></div>

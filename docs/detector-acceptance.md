@@ -54,7 +54,7 @@ before the formatter, with ledger SHA-256
 
 The current archive was produced on December 27, 2026 when the six rules for floods, scans and
 guessing shared between many addresses were added: a run and a matching `--compare --archive` rerun on
-[`ce24df0c1cf34d2f32bbb135dc692bbbafc73752`](https://github.com/bartytime4life/MEGALODON/commit/ce24df0c1cf34d2f32bbb135dc692bbbafc73752),
+[`4e2912834eb0ff739e469d684182bd05e8530317`](https://github.com/bartytime4life/MEGALODON/commit/4e2912834eb0ff739e469d684182bd05e8530317),
 32 of 32 synthetic examples passed. Its bytes are in `megalodon/matrix_archive.py`; their SHA-256 is
 `e126204ed9a73d06579d15ec634458713b6f9afd31678b0fae3c4f4ba86d4645`. Earlier archives: 26 of 26 on
 [`b2dae7fc0989551dcf59ed23350e96654f471109`](https://github.com/bartytime4life/MEGALODON/commit/b2dae7fc0989551dcf59ed23350e96654f471109)

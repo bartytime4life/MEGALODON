@@ -149,6 +149,56 @@ Only an explicit KB lookup launches the fixed, noninteractive Windows PowerShell
 
 Both helpers print one local JSON result with a UTC observation time. Exit 0 means an observation is available, including REVIEW_REQUIRED. Exit 1 means UNKNOWN or DENY. Stage 0 admission denies collection. Neither helper persists results or changes the manual history. Treat prior observations as historical whenever state may have changed.
 
+#### Import a Windows workstation report
+
+Follow the [Windows maintenance kit](windows-maintenance-kit.md) to create one local report. To build the kit from the repository root, run `python -m tools.build_maintenance_kit MEGALODON-Windows11.zip` with a new output name. The portable viewer and INTEL use the same DOM code. No local server is required for the kit.
+
+The operator starts `maintenance_snapshot.py` separately. It checks workstation type and build, reads each source once, and emits a compact report. The dashboard never launches it. The optional --save flag creates one new file exclusively. Keep report files out of source control. The display reader lists registrations. A separate v2 reader requests present Windows device nodes without initiating a hardware rescan. A restart marker is positive evidence for review. Its absence cannot clear other restart requirements.
+
+The Windows v1, v2 and v3 envelopes use exactly schema, platform, device alias, UTC observation time and checks. Each fixed check contains a reader outcome and a bounded value or null. `dashboard_maintenance_snapshot.py` accepts only original compact JSON up to 32 KiB for v1 or 256 KiB for v2 and v3, rejects extra fields, invalid dates, duplicate keys and oversized collections, and renders text without markup interpretation. It holds at most two consecutive reports for comparison. A newer selection cancels an older pending read. Clear evidence discards both reports. Neither manual notes nor file content can assign VERIFIED. A file may have been changed even if all format checks pass. Other platforms and supplier applicability are outside this envelope.
+
+The v2 extension in `windows_components.py` reads installed KiB, fixed application registration values and selected Plug and Play classes with driver metadata. It omits device identifiers, installation paths and uninstall commands. Names can still contain private information. Treat the entire report as private. The viewer validates row shapes, caps and state labels before display. Lists render on expansion in pages of 20. Use `--basic` to skip all three new readers. See the [kit instructions](windows-maintenance-kit.md) for limits.
+
+Optional v3 adds boot firmware type and two lists of bounded numeric fields from local Win32_PhysicalMemory and MSFT_PhysicalDisk. The paired hardware projection is a single fixed reader under the existing timeout and Stage 0 fence. An inaccessible provider does not invalidate other channels. The desktop viewer and offline kit compare memory totals and display registration text only. These comparisons grant no authority. The optional diagnostic stream contains status, time and process counters separately from the private inventory.
+
+#### Windows supplier evidence and review limits
+
+The dashboard and standalone kit share the same local report reducer and reviewed links in `dashboard_maintenance_snapshot.py`. The following source facts were retrieved and reviewed 2026-12-27 UTC. Only factual identifiers, dates and links are retained. No supplier binaries, article text or redistribution rights are included. Changes require a new source check, negative controls and repository review. No service contacts these sites.
+
+| Supplier record | Local comparison | Limit |
+| --- | --- | --- |
+| [Microsoft KB5135566](https://support.microsoft.com/en-au/servicing/os/windows-11/2026/12/kb5135566-windows-11-24h2-25h2-26h2-security-update), 2026-12-08 | Windows 11 24H2 build 26100.10248 for Enterprise or Education, 25H2 build 26200.10248 and 26H2 build 26300.10248 for recognized editions | A single exact successful install entry can corroborate build text. Missing, repeated, time-inconsistent or uninstall evidence cannot. No numeric or supersedence inference. |
+| [GIGABYTE X870E AORUS ELITE WIFI7](https://www.gigabyte.com/Motherboard/X870E-AORUS-ELITE-WIFI7-rev-10-11/support), 2026-12-07 | F13 publication for literal revisions 1.0 and 1.1, recognized maker, exact model and a readable BIOS version | No cross-revision matching, component support decision or claim that this is the latest release. |
+| [ASUS ProArt X870E-CREATOR WIFI](https://www.asus.com/us/supportonly/proart%20x870e-creator%20wifi/helpdesk_bios/), 2026-11-26 | Model listing only | The reviewed entry lacks a physical revision constraint. Withhold the firmware target. |
+
+Inventory over 24 hours old or a source review over 30 days old suppresses release comparisons. These are review limits, not supplier policies. Refresh checks ages on demand. Store and history rows are created only on expansion. One map groups prior Store versions, with ambiguous families withheld.
+
+The [optional board reference](windows-maintenance-kit.md#optional-board-reference) accepts one 2 KiB operator transcription. It is kept separately from signed or curated evidence, cannot supply a URL or target version, and cannot establish compatibility. The session cancels pending reads on replacement or clear. The dashboard remains loopback-only and requires no model.
+
+#### Windows inventory checks
+
+Run one command at a time in PowerShell from the reviewed checkout root on an authorized Windows computer. No administrator window is needed. Each invocation prints one JSON observation. Keep the output private, especially the package list. There is no background collector or automatic dashboard import.
+
+```powershell
+py -B -m megalodon.maintenance_check windows --defender
+py -B -m megalodon.maintenance_check windows --store
+py -B -m megalodon.maintenance_check windows --board
+```
+
+- **Defender** reads the antivirus signature version and last update time from [Get-MpComputerStatus](https://learn.microsoft.com/en-us/powershell/module/defender/get-mpcomputerstatus). Age is elapsed whole hours according to the local clock. A missing or future time fails closed. No policy, event history, exclusion or threat list is collected. Compare the version and date with Protection updates. Recheck after maintenance.
+- **Store** reads current-user main packages with [Get-AppxPackage](https://learn.microsoft.com/en-us/powershell/module/appx/get-appxpackage) and keeps only [Store signatures](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.packagesignaturekind). The reader uses one lookahead row to detect truncation beyond 128. Only family and version appear for each package. A Store signature cannot establish the installation channel, ownership or update availability. An empty or partial list cannot establish absence.
+- **Motherboard** reads only the BaseBoardManufacturer, BaseBoardProduct and BaseBoardVersion registry values. This identifies the reported board, not the complete computer, installed firmware or a peripheral. Missing values and common placeholder strings prevent a match. Do not substitute the PC’s marketing name for the board model.
+
+For a comparison, manually transcribe the manufacturer, model and exact board revision from the reviewed supplier document. Assign a short reference to that document. Replace the synthetic values below. Never include a serial number, path, URL or key.
+
+```powershell
+py -B -m megalodon.maintenance_check windows --compare-board "Demo Systems" "Model 100" "Rev 1.2" Guide-1
+```
+
+The record contains observed identity, expected identity, operator reference and comparison. Stop on MISMATCH, AMBIGUOUS or UNKNOWN. A revision such as `Rev 1.xx` cannot establish an exact hardware revision. EXACT_TEXT_MATCH means all three strings match exactly. It cannot authenticate the supplier record or authorize a driver or firmware installation. Verify the physical revision and vendor requirements separately.
+
+The two PowerShell readers use fixed local commands and the existing 12-second timeout. They request no online update search. The board reader uses read-only registry access. Each result is point-in-time evidence. Neither an available update nor successful remediation is inferred.
+
 ### Maintenance evidence boundary
 
 `dashboard_intelligence.py` owns validation and file replacement. `dashboard_maintenance.py` builds a selector on demand from those same rows (10 notices × 40 source rows maximum). It adds no polling, storage, model call, service, command, device access or automated request. Changing the Stories list only changes name matches. Manual notes are independent of those matches. The time is browser entry time, not a supplier retrieval or installation timestamp.

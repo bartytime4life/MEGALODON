@@ -93,13 +93,28 @@ def main(argv=None):
     for key in ("release", "binary", "arch", "source", "version"):
         check.add_argument(key)
     win = commands.add_parser("windows", allow_abbrev=False, help="Read OS build and optionally inspect local update history")
-    win.add_argument("--kb", help="Exact KB label to look for in recent history")
+    mode = win.add_mutually_exclusive_group()
+    mode.add_argument("--defender", action="store_true", help="Read security intelligence version and time")
+    mode.add_argument("--store", action="store_true", help="List up to 128 current-user Store-signed packages")
+    mode.add_argument("--board", action="store_true", help="Read board maker, model and revision")
+    mode.add_argument("--compare-board", nargs=4, metavar=("MAKER", "MODEL", "REVISION", "REF"),
+                      help="Compare board identity with a manually reviewed supplier record")
+    mode.add_argument("--kb", help="Exact KB label to look for in recent history")
     win.add_argument("--replacement", help="Supplier-documented cumulative replacement KB to compare")
     win.add_argument("--expected-build", help="Exact build.revision for the proposed replacement")
     args = parser.parse_args(argv)
     try:
-        result = (windows(args.kb, args.replacement, args.expected_build) if args.platform == "windows" else
-                  ubuntu(args.release, args.binary, args.arch, args.source, args.version))
+        if args.platform == "ubuntu":
+            result = ubuntu(args.release, args.binary, args.arch, args.source, args.version)
+        elif args.defender or args.store or args.board or args.compare_board:
+            if args.replacement is not None or args.expected_build is not None:
+                parser.error("replacement options require --kb")
+            from .windows_inventory import collect
+
+            channel = "defender" if args.defender else "store" if args.store else "board"
+            result = collect(channel, args.compare_board)
+        else:
+            result = windows(args.kb, args.replacement, args.expected_build)
     except execution_boundary.Stage0Denied:
         result = {"state": "DENY", "reason": "Stage 0 prohibits local collection"}
     except (OSError, UnicodeError, subprocess.SubprocessError, ImportError):

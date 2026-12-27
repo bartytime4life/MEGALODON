@@ -1,8 +1,11 @@
 """Session-only guidance embedded inside the existing INTEL notice review."""
 
+from .dashboard_maintenance_snapshot import SNAPSHOT_CSS, SNAPSHOT_HTML, SNAPSHOT_JS
+
 MAINTENANCE_HTML = '''
 <details id="maint">
  <summary>Patch &amp; Remediation Center · Ubuntu and Windows</summary>
+ ''' + SNAPSHOT_HTML + '''
  <label>Maintenance platform<select id="maint-platform">
   <option value="ubuntu">Ubuntu</option><option value="windows">Windows</option>
  </select></label>
@@ -52,10 +55,16 @@ MAINTENANCE_HTML = '''
   <p>Enter OS builds below as build.revision. This records a manual report only.</p>
   </div>
   <div id="maint-defender" hidden>
+   <details><summary>Read the local intelligence version</summary>
+    <p>From a reviewed checkout on Windows, run <code>py -B -m megalodon.maintenance_check windows --defender</code>. Compare the UTC timestamp and age in hours. Age alone cannot establish protection or update availability.</p>
+   </details>
    <p>In Windows Security → Virus &amp; threat protection → Protection updates, review the security intelligence version and last update time. This helps you check whether threat definitions are being refreshed.</p>
    <p>Record the intelligence version only. Engine and platform versions are separate. Reopen the same view after maintenance. If protection is managed, unavailable or still out of date, consult your administrator or Microsoft support. Leave protection enabled.</p>
   </div>
   <div id="maint-store" hidden>
+   <details><summary>List Store-signed packages locally</summary>
+    <p>From a reviewed checkout on Windows, run <code>py -B -m megalodon.maintenance_check windows --store</code>. Keep the list private. Only the current user’s first 128 Store-signed main package records are shown. Check the truncation flag and record a short alias here.</p>
+   </details>
    <p>Open Microsoft Store → Library or Downloads. Match the app and publisher, then compare its installed version in Settings → Apps or the app’s About screen. An empty list does not prove the app is current.</p>
    <p>Save work and back up local app data before maintenance. The app may close. Reopen it and check its version and data afterward. If it fails, consult the publisher before resetting or removing anything.</p>
   </div>
@@ -64,6 +73,9 @@ MAINTENANCE_HTML = '''
    <p>For graphics, chipset or network drivers, check the PC maker’s compatibility notes. Save work and prepare recovery media before maintenance. Expect possible display or network interruption and a restart. Recheck the driver and device function afterward. Consult the manufacturer about recovery if it fails.</p>
   </div>
   <div id="maint-firmware" hidden>
+   <details><summary>Compare the motherboard identity</summary>
+    <p>From a reviewed checkout on Windows, run <code>py -B -m megalodon.maintenance_check windows --board</code>. For a supplier comparison, replace <code>--board</code> with <code>--compare-board "MAKER" "MODEL" "REVISION" REF</code> using manually reviewed values and a short document reference. Even an exact text match leaves firmware compatibility unknown.</p>
+   </details>
    <p>Stop if the manufacturer, model or hardware revision is unknown or differs from the supplier documentation. A similar name is insufficient. This panel cannot establish compatibility.</p>
    <p>Review the official recovery procedure, verified backup, reliable power, downtime and access to any required recovery key. Never paste the key here. Compare the version in the manufacturer’s own interface after maintenance. Seek supplier help if recovery is uncertain.</p>
   </div>
@@ -94,7 +106,7 @@ MAINTENANCE_HTML = '''
 </details>
 '''
 
-MAINTENANCE_CSS = '''
+MAINTENANCE_CSS = SNAPSHOT_CSS + '''
 #maint{border-top:1px solid #416071;margin-top:1rem;overflow-wrap:anywhere}
 #maint code{white-space:normal;overflow-wrap:anywhere}
 #maint label:not([hidden]){display:grid;gap:.3rem;min-width:0;color:#c7dfed}
@@ -107,7 +119,7 @@ MAINTENANCE_CSS = '''
 '''
 
 # Runs inside KNOWLEDGE_JS with its validated selection, DOM helpers and link policy.
-MAINTENANCE_JS = r'''
+MAINTENANCE_JS = SNAPSHOT_JS + r'''
  function maintenanceReview(){
    const field=name=>el('maint-'+name),panel=el('maint');
    const target=field('target'),filter=field('filter'),status=field('status');

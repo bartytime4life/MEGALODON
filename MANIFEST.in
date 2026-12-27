@@ -44,6 +44,7 @@ include tests/fixtures/public_suffix_test_psl.txt
 include tests/fixtures/nacre-02/nacre-02-replay.csv tests/fixtures/nacre-02/README.md
 recursive-include tests/fixtures/parser-fuzz *.bin
 recursive-include tools *.py
+include tools/Start-Maintenance.cmd
 include tools/run_python_compatibility.sh
 include scripts/install-local.sh
 include scripts/update-megalodon.sh

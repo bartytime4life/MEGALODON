@@ -35,6 +35,7 @@ boundary that Linux execution or platform monkeypatching cannot settle.
 | Metadata validation and bounded JSONL/sample processing | Portable-looking deterministic tests; no native result | Standard CPython 3.13 on maintained Windows 11 x64; exact-head selected tests and CLI sample/JSONL receipts | May be called tested only for the recorded OS/build/interpreter |
 | Fixed detectors | Deterministic synthetic acceptance fixtures | Same fixtures on native W1 with exact counts and no blanket skips | Does not establish real-world detection accuracy |
 | Windows Update history | Synthetic events, Python result checks and a Windows PowerShell 5.1 fixture replacing COM activation | Exercise the fixed reader on Windows against the fixture, then review an authorized machine separately | Hosted fixture results cannot verify live COM, an installed KB or supplier applicability |
+| Windows maintenance inventory | Synthetic Defender and Store objects through Windows PowerShell and a simulated read-only board registry | Confirm fields, privacy and incomplete results on an authorized Windows system | Fixtures cannot prove live provider availability or hardware compatibility |
 | SQLite audit | Linux transaction/failure tests | Local non-synced NTFS database plus WAL/SHM behavior, transaction tests, reopen/integrity result and ACL inventory | Temporary-directory success or POSIX modes do not certify privacy |
 | Read-only dashboard | Linux DOM/API/bind tests | Numeric loopback listener readback and real native browser/API flow, including error recovery and no mutation endpoints | No remote bind, proxy, tunnel, or authentication claim |
 | Private storage | Documentation only | Reviewed owner/access entries for checkout, database, WAL/SHM and any receipts; reject redirected/shared locations | Displaying an ACL is not remediation or approval |
@@ -134,3 +135,15 @@ feature passes. Do not promote the capability catalog from `evaluation_only`
 until the native receipts
 above exist at one exact head and have independent review. Green hosted checks,
 a merged PR, or issue closure do not supply that review.
+
+### Windows maintenance inventory validation
+
+The existing inventory selector includes `tests/test_maintenance_snapshot.py`.
+On Windows its empty-set test loads the native API and enumerates an empty
+in-memory SetupAPI list. It never asks for the runner's devices. Synthetic
+records cover driver state, application views and output bounds. Neither
+test verifies a real workstation. For a separate authorized Windows 11 lab
+run, follow the [offline kit instructions](windows-maintenance-kit.md).
+Compare a sample of local versions with Installed apps and Device Manager.
+Record the commit, kit digest, elapsed time, reader outcomes and discrepancies
+privately. Do not attach inventory reports to CI or a pull request.
