@@ -36,9 +36,13 @@ sys.path.insert(0, str(_ROOT))
 import lab_runner                                                   # noqa: E402
 from megalodon import redteam                                       # noqa: E402
 
-DEFAULT_SCENARIO = _ROOT / 'contracts/lab-scenarios/v1/edge-sweep.json'
-# One positive case per built simulation. Each trips exactly one of the ready rules, so a clean run detects all three.
-DEFAULT_CASES = ('syn-rate-120-per-10s', 'scan-30-ports-every-1s', 'dns-tunnel-length-64')
+DEFAULT_SCENARIO = _ROOT / 'contracts/lab-scenarios/v1/attack-rehearsal.json'
+# One positive case per built simulation a small three-host lab can run. Each trips one rule, so a clean run detects
+# all of them. The many-source attacks (distributed flood, reflection, shared scan and shared guessing) and the
+# 64-network case need a lab that owns dozens of addresses; add them with --case when your lab has the hosts.
+DEFAULT_CASES = ('syn-flood-200-per-10s', 'port-scan-30-ports', 'dns-tunnel-length-64', 'host-sweep-30-hosts',
+                 'password-guessing-30-tries', 'upload-120-mib-outside', 'beacon-every-30s',
+                 'udp-flood-one-sender', 'ping-tunnel-900-large-pings')
 
 
 def _observed(path: Path):

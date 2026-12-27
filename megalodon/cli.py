@@ -262,6 +262,9 @@ def build_parser() -> argparse.ArgumentParser:
                                help="also send one labeled test notice to each configured alert destination")
     drill_profile.add_argument("--fixtures-only", action="store_true",
                                help="run only the four synthetic fixture checks with no listener, worker or alerts")
+    drill_profile.add_argument("--stories", action="store_true",
+                               help="play five made-up break-ins end to end through the detectors, the response "
+                                    "engine and the timeline (needs no lab; exit 1 if one is not read as expected)")
     drill.add_argument("--config", type=Path,
                        help="settings file for --alerts (default ~/.config/megalodon/settings.toml)")
 
@@ -2346,6 +2349,19 @@ def _drill(args: argparse.Namespace) -> int:
     from . import drill
     from .validation import ValidationError
 
+    if args.stories:
+        from . import drill_stories
+        report = drill_stories.run()
+        for story in report["stories"]:
+            miss = ""
+            if story["status"] == "failed":
+                parts = story["missing"] + story["on_the_wrong_stage"]
+                miss = f" ({'; '.join(parts)})" if parts else ""
+            would = f"  would: {', '.join(story['would_do'])}" if story["would_do"] else "  would: notify only"
+            print(f"{story['status'].upper():8} {story['name']:20} {story['headline']}{miss}", file=sys.stderr)
+            print(f"         {would}", file=sys.stderr)
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 1 if report["failed"] else 0
     alert_settings = None
     if args.alerts:
         from .config import load_settings

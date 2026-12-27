@@ -10,7 +10,7 @@ import sys
 import pytest
 
 from megalodon import evaluation
-from megalodon.accuracy_receipt import CHECK_RULES, THREAT_RULES, AccuracyReceiptError, build_receipt
+from megalodon.accuracy_receipt import CHECK_RULES, LAB_RULES, THREAT_RULES, AccuracyReceiptError, build_receipt
 from megalodon.rule_catalog import THREAT_RULE_IDS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,10 +93,10 @@ def test_a_core_only_corpus_gives_the_same_receipt_as_before():
 
 
 def test_every_labelled_threat_rule_is_a_catalogued_threat_rule():
-    assert set(THREAT_RULES) <= set(THREAT_RULE_IDS)
+    assert set(THREAT_RULES + LAB_RULES) <= set(THREAT_RULE_IDS)
 
 
-@pytest.mark.parametrize("rule", sorted(set(THREAT_RULE_IDS) - set(THREAT_RULES)))
+@pytest.mark.parametrize("rule", sorted(set(THREAT_RULE_IDS) - set(THREAT_RULES + LAB_RULES)))
 def test_a_threat_rule_without_a_row_test_is_refused_as_a_label(tmp_path, rule):
     target = _copy(tmp_path)
     _rewrite(target, lambda m: m["cases"][0]["labels"].update({rule: "negative"}))

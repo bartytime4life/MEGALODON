@@ -167,3 +167,35 @@ def test_a_full_corpus_is_left_scoreable(run, tmp_path, monkeypatch):
     with pytest.raises(lab_capture_case.CaseError, match="CORPUS_FULL"):
         lab_capture_case.add_to_corpus(corpus, case, {"status": "not_recorded"})
     assert (corpus / "manifest.json").read_bytes() == before and not (corpus / "second.jsonl").exists()
+
+
+def _icmp(src, dst, filler):
+    body = struct.pack("!BBHHH", 8, 0, 0, 1, 1) + b"\0" * filler
+    return b"\x52\x54\x00\x00\x00\x02\x52\x54\x00\x00\x00\x01\x08\x00" + _checksum_free_ipv4(src, dst, 1, body)
+
+
+def test_an_icmp_packet_becomes_an_icmp_row_the_tunnel_rule_can_read():
+    # The real capture builder must name ICMP so the sweep and tunnel rules see it, not leave it a bare IP row.
+    row = lab_capture_case._event(T0, _icmp("10.77.0.10", "10.88.0.200", 300)[14:], 342, "lab")
+    assert row["protocol"] == "ICMP" and "src_port" not in row and "dst_port" not in row
+
+
+def test_the_outside_view_is_carried_into_an_owner_authorized_corpus(tmp_path):
+    # A minimal real case that declares the lab-only outside view; the corpus and receipt must carry it.
+    body = (json.dumps({"byte_count": 1500, "dst_ip": "10.88.0.200", "interface": "lab", "metadata": {},
+                        "observed_at": T0.isoformat().replace("+00:00", "Z"), "protocol": "TCP",
+                        "src_ip": "10.77.0.20", "src_port": 40000, "dst_port": 443,
+                        "tcp_flags": ["ACK", "PSH"]}) + "\n").encode()
+    view = {"inside": ["10.77.0.0/24"], "outside": "10.88.0.0/24", "lab_id": "lab",
+            "lab_config_sha256": "a" * 64}
+    case = {"id": "exfil-1", "file": "exfil-1.jsonl", "body": body, "labels": {"DATA_EXFILTRATION": "positive"},
+            "note": "n", "lab_id": "lab", "window_end": T0, "rows": 1, "skipped": {}, "clamped": 0, "lab_view": view}
+    corpus = tmp_path / "corpus"
+    manifest = lab_capture_case.add_to_corpus(corpus, case, {"status": "not_recorded"})
+    assert manifest["lab_view"] == view
+    receipt = build_receipt(source_commit="a" * 40, source_tree="b" * 40, corpus=corpus)
+    assert receipt["lab_view"]["outside"] == "10.88.0.0/24"
+    # With the outside view in effect, the inside->outside upload is a row the exfiltration rule examines; without
+    # it the lab-to-lab packet would be two inside hosts and never looked at.
+    case_scored = receipt["results"]["cases"][0]
+    assert case_scored["rows_replayed"] == 1 and case_scored["rows_examined"]["DATA_EXFILTRATION"] == 1

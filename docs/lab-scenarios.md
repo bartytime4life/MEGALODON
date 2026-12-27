@@ -109,6 +109,17 @@ python tools/lab_capture_case.py runs/scan-1s run.pcap lab.json ~/lab-corpus \
   --labels-sha256 DIGEST_PRINTED_BY_PLAN --dropped 0 --drop-basis "tcpdump: 0 packets dropped by kernel"
 ```
 
+## Rehearsing the attacks (the red team's suite)
+
+`contracts/lab-scenarios/v1/attack-rehearsal.json` is a second scenario file:
+thirteen attacks a lab can rehearse, each beside one or two ordinary twins that
+look like it, and the lab-only "outside" network that lets the internet-only
+rules fire in an isolated lab. See the [red-team guide](redteam.md) for how
+`tools/redteam_exercise.py` drives it end to end. New traffic kinds the runner
+can send for it: `attempt` (a connection a lab service refuses, for sweeps and
+sign-in guessing; no word list, no login), `upload` (generated filler, never a
+real file), `udp` and `ping`.
+
 ## Adopting a threshold
 
 **Status: proposals only; no tool adopts thresholds.** A sweep shows where

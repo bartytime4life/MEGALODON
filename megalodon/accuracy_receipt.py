@@ -1,7 +1,8 @@
 """Labelled offline accuracy receipts per detector rule (issue #1418).
 
 The three fixed core rules are always scored. A corpus may also label the
-slow-attack and beacon rules of the threat detector (THREAT_RULES), and the
+slow-attack and beacon rules of the threat detector (THREAT_RULES), the rules a
+lab rehearsal exercises (LAB_RULES), and the
 scheduled rhythm check's BEACON_COMB (CHECK_RULES, fitted once per case over its
 contact starts); those are scored only when at least one case labels them, so a
 corpus written for the core rules gives the same receipt as before.
@@ -36,6 +37,7 @@ from collections import Counter
 from dataclasses import asdict, fields, replace
 from datetime import datetime, timezone
 import hashlib
+import ipaddress
 import math
 from importlib import resources
 import json
@@ -50,7 +52,8 @@ from .config import DetectionSettings
 from .detector import EMITTING_RULES, Detector
 from .detector_registry import registry_sha256
 from .threat_detector import (
-    ThreatDetectionSettings, ThreatDetector, _connection_start, _port_probe, is_internal, is_public,
+    AMPLIFIERS, AUTH_SERVICES, GUESSED_SERVICES, LabNetworks, ThreatDetectionSettings, ThreatDetector,
+    _connection_start, _port_probe, is_internal, is_public,
 )
 from .validation import ValidationError, parse_timestamp
 
@@ -71,7 +74,12 @@ THREAT_RULES = (
 )
 # Scheduled checks that read stored contacts rather than one event at a time: fitted once per case.
 CHECK_RULES = ("BEACON_COMB",)
-LABELLED_RULES = RULES + THREAT_RULES + CHECK_RULES
+# Threat rules the lab rehearsals label (tools/lab_scenarios.py): sweeps, guessing, and attacks shared between senders.
+LAB_RULES = (
+    "HOST_SWEEP", "BRUTE_FORCE", "DISTRIBUTED_SYN_FLOOD", "UDP_REFLECTION", "UDP_FLOOD", "SHARED_PORT_SCAN",
+    "DISTRIBUTED_BRUTE_FORCE", "ICMP_TUNNEL",
+)
+LABELLED_RULES = RULES + THREAT_RULES + LAB_RULES + CHECK_RULES
 
 MAX_MANIFEST_BYTES = 262_144
 MAX_CASES = 1_000
@@ -86,6 +94,8 @@ _ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,95}")
 _FILE = re.compile(r"[a-z0-9][a-z0-9._-]{0,95}\.jsonl(?:\.bz2)?")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _HEX40 = re.compile(r"[0-9a-f]{40}")
+_DOCUMENTATION = tuple(map(ipaddress.ip_network, ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")))
+_PRIVATE = tuple(map(ipaddress.ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 _HTTPS = re.compile(r"https://[!-~]{1,2040}")
 
 
@@ -156,6 +166,43 @@ def _threat_profile(value) -> ThreatDetectionSettings:
         return ThreatDetectionSettings(**value)
     except ValueError:
         _fail("INVALID_THREAT_PROFILE")
+
+
+def _lab_network(text, origin: str) -> ipaddress.IPv4Network:
+    """A documentation network in a written corpus, or a private one no wider than /16 in the owner's lab corpus."""
+    try:
+        network = ipaddress.ip_network(text, strict=True) if type(text) is str else None
+    except ValueError:
+        network = None
+    if network is None or network.version != 4:
+        _fail("INVALID_LAB_VIEW")
+    if origin == "synthetic":
+        if network not in _DOCUMENTATION:
+            _fail("INVALID_LAB_VIEW")
+    elif network.prefixlen < 16 or not any(network.subnet_of(private) for private in _PRIVATE):
+        _fail("INVALID_LAB_VIEW")
+    return network
+
+
+def _lab_view(value, origin: str) -> dict[str, object]:
+    """The networks a lab corpus counts as inside, and the one that stands in for the outside.
+
+    Never for third-party data, whose addresses are what they are. A real lab names the lab file it was sent from."""
+    if origin not in ("synthetic", "owner_authorized_real"):
+        _fail("LAB_VIEW_NOT_ALLOWED")
+    lab = {"lab_id", "lab_config_sha256"} if origin == "owner_authorized_real" else set()
+    _exact_keys(value, {"inside", "outside"} | lab, set(), "INVALID_LAB_VIEW")
+    if type(value["inside"]) is not list or not 1 <= len(value["inside"]) <= 8:
+        _fail("INVALID_LAB_VIEW")
+    inside = [_lab_network(item, origin) for item in value["inside"]]
+    outside = _lab_network(value["outside"], origin)
+    if any(outside.overlaps(network) for network in inside) or len(set(inside)) != len(inside):
+        _fail("INVALID_LAB_VIEW")
+    if lab:
+        _text(value["lab_id"], "INVALID_LAB_VIEW", 200)
+        if type(value["lab_config_sha256"]) is not str or not _HEX64.fullmatch(value["lab_config_sha256"]):
+            _fail("INVALID_LAB_VIEW")
+    return {**value, "inside": [str(network) for network in inside], "outside": str(outside)}
 
 
 def _capture_loss(value) -> dict[str, object]:
@@ -243,7 +290,7 @@ def parse_manifest(data: bytes) -> dict[str, object]:
     _exact_keys(raw, {
         "schema", "corpus_id", "origin", "population", "labelling_rules", "labeller",
         "detector_profile", "detector_clock", "capture_loss", "cases",
-    }, {"limitations", "source", "threat_profile"}, "INVALID_MANIFEST")
+    }, {"limitations", "source", "threat_profile", "lab_view"}, "INVALID_MANIFEST")
     if raw["schema"] != CORPUS_SCHEMA:
         _fail("UNSUPPORTED_CORPUS_SCHEMA")
     if type(raw["corpus_id"]) is not str or not _ID.fullmatch(raw["corpus_id"]):
@@ -283,6 +330,7 @@ def parse_manifest(data: bytes) -> dict[str, object]:
         "cases": [_case(item, seen_ids, seen_files, seen_digests) for item in cases],
         **({"source": source} if source else {}),
         **({"threat_profile": _threat_profile(raw["threat_profile"])} if "threat_profile" in raw else {}),
+        **({"lab_view": _lab_view(raw["lab_view"], raw["origin"])} if "lab_view" in raw else {}),
     }
 
 
@@ -330,43 +378,68 @@ def _corpus_root(directory: str | os.PathLike | None, bundled: str | None = None
 # Detector.analyze. A negative case with none of these rows cannot produce a
 # false alarm, so it is also reported apart from the overall false-positive rate.
 _EXAMINES = {
-    "SYN_FLOOD": lambda event: event.protocol == "TCP" and "SYN" in event.tcp_flags
+    "SYN_FLOOD": lambda event, nets=(): event.protocol == "TCP" and "SYN" in event.tcp_flags
     and "ACK" not in event.tcp_flags,
-    "PORT_SCAN": lambda event: event.protocol == "TCP" and event.dst_port is not None
+    "PORT_SCAN": lambda event, nets=(): event.protocol == "TCP" and event.dst_port is not None
     and not event.tcp_flags.intersection({"ACK", "RST"}),
-    "DNS_TUNNELING": lambda event: event.protocol in {"DNS", "UDP"}
+    "DNS_TUNNELING": lambda event, nets=(): event.protocol in {"DNS", "UDP"}
     and event.dns_query_length is not None,
     # Threat rules, mirroring each rule's own input check in ThreatDetector.
-    "SEQUENTIAL_SCAN": lambda event: event.protocol == "TCP" and bool(event.tcp_flags),
-    "SLOW_SCAN": lambda event: event.src_ip != event.dst_ip and _port_probe(event),
-    "DATA_EXFILTRATION": lambda event: _upload(event),
-    "SLOW_EXFILTRATION": lambda event: _upload(event),
-    "BEACONING": lambda event: event.dst_port is not None and _connection_start(event)
-    and is_internal(str(event.src_ip)) and is_public(str(event.dst_ip)),
-    "DNS_TUNNEL_CHURN": lambda event: bool(event.dns_query_name),
-    "DNS_TUNNEL_VOLUME": lambda event: bool(event.dns_query_name),
+    "SEQUENTIAL_SCAN": lambda event, nets=(): event.protocol == "TCP" and bool(event.tcp_flags),
+    "SLOW_SCAN": lambda event, nets=(): event.src_ip != event.dst_ip and _port_probe(event),
+    "DATA_EXFILTRATION": lambda event, nets=(): _upload(event, nets),
+    "SLOW_EXFILTRATION": lambda event, nets=(): _upload(event, nets),
+    "BEACONING": lambda event, nets=(): event.dst_port is not None and _connection_start(event)
+    and is_internal(str(event.src_ip), nets) and is_public(str(event.dst_ip), nets),
+    "DNS_TUNNEL_CHURN": lambda event, nets=(): bool(event.dns_query_name),
+    "DNS_TUNNEL_VOLUME": lambda event, nets=(): bool(event.dns_query_name),
     # A corpus cannot override the port list (a threat_profile holds numbers and switches only).
-    "LATERAL_NEW_EDGE": lambda event: event.dst_port in _LATERAL_PORTS and _connection_start(event)
-    and event.src_ip != event.dst_ip and is_internal(str(event.src_ip)) and is_internal(str(event.dst_ip)),
-    "DIRECT_IP_CONNECT": lambda event: event.dst_port is not None and bool(event.tcp_flags)
-    and _connection_start(event) and is_internal(str(event.src_ip)) and is_public(str(event.dst_ip)),
+    "LATERAL_NEW_EDGE": lambda event, nets=(): event.dst_port in _LATERAL_PORTS and _connection_start(event)
+    and event.src_ip != event.dst_ip and is_internal(str(event.src_ip), nets) and is_internal(str(event.dst_ip), nets),
+    "DIRECT_IP_CONNECT": lambda event, nets=(): event.dst_port is not None and bool(event.tcp_flags)
+    and _connection_start(event) and is_internal(str(event.src_ip), nets) and is_public(str(event.dst_ip), nets),
     # The rhythm check groups contact starts from internal sources only, and reports a rhythm only to a public address.
-    "BEACON_COMB": lambda event: event.dst_port is not None and is_internal(str(event.src_ip))
-    and is_public(str(event.dst_ip))
+    "BEACON_COMB": lambda event, nets=(): event.dst_port is not None and is_internal(str(event.src_ip), nets)
+    and is_public(str(event.dst_ip), nets)
     and rhythm_check.is_contact_start(event.protocol, event.tcp_flags),
+    # Rules a lab rehearsal labels.
+    "HOST_SWEEP": lambda event, nets=(): event.src_ip != event.dst_ip and is_internal(str(event.dst_ip), nets)
+    and (event.protocol in {"UDP", "ICMP"} or _connection_start(event)),
+    "BRUTE_FORCE": lambda event, nets=(): event.dst_port in AUTH_SERVICES and _connection_start(event),
+    "DISTRIBUTED_SYN_FLOOD": lambda event, nets=(): _request(event) and _from_a_stranger(event, nets),
+    "SHARED_PORT_SCAN": lambda event, nets=(): _request(event) and _from_a_stranger(event, nets),
+    "DISTRIBUTED_BRUTE_FORCE": lambda event, nets=(): event.dst_port in GUESSED_SERVICES and _request(event)
+    and not is_internal(str(event.src_ip), nets),
+    "UDP_FLOOD": lambda event, nets=(): event.protocol in {"UDP", "DNS"} and event.dst_port is not None
+    and not is_internal(str(event.src_ip), nets),
+    "UDP_REFLECTION": lambda event, nets=(): event.protocol in {"UDP", "DNS"} and event.src_port in AMPLIFIERS
+    and not is_internal(str(event.src_ip), nets),
+    "ICMP_TUNNEL": lambda event, nets=(): event.protocol == "ICMP" and (
+        (is_internal(str(event.src_ip), nets) and is_public(str(event.dst_ip), nets))
+        or (is_public(str(event.src_ip), nets) and is_internal(str(event.dst_ip), nets))),
 }
+
+
+def _request(event) -> bool:
+    return event.protocol == "TCP" and "SYN" in event.tcp_flags and "ACK" not in event.tcp_flags
+
+
+def _from_a_stranger(event, nets) -> bool:
+    """What leaves for the outside is not counted against the host it goes to."""
+    return not (is_internal(str(event.src_ip), nets) and is_public(str(event.dst_ip), nets))
 
 
 _LATERAL_PORTS = frozenset(ThreatDetectionSettings().lateral_ports)
 _DNS_NAME_RULES = frozenset({"DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME", "DIRECT_IP_CONNECT"})   # run only with dns_names
 
 
-def _upload(event) -> bool:
-    return event.byte_count > 0 and is_internal(str(event.src_ip)) and is_public(str(event.dst_ip))
+def _upload(event, nets) -> bool:
+    return event.byte_count > 0 and is_internal(str(event.src_ip), nets) and is_public(str(event.dst_ip), nets)
 
 
 def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, clock: datetime,
-            scored: tuple[str, ...] = RULES, threat: ThreatDetectionSettings | None = None):
+            scored: tuple[str, ...] = RULES, threat: ThreatDetectionSettings | None = None,
+            lab: LabNetworks | None = None):
     if _sha256(data) != case["sha256"]:
         _fail("CASE_DIGEST_MISMATCH")
     lines = data.split(b"\n")
@@ -377,8 +450,10 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
     detector = Detector(profile, clock=lambda: clock)
     # A fresh threat detector per case too; it reads time from each row, not from the clock.
     # The core scan window and threshold, as the service passes them: SLOW_SCAN leaves what PORT_SCAN reports.
-    threats = (ThreatDetector(threat, fast_scan=(profile.port_scan_window_seconds, profile.port_scan_distinct_ports))
+    threats = (ThreatDetector(threat, fast_scan=(profile.port_scan_window_seconds, profile.port_scan_distinct_ports),
+                              lab_networks=lab)
                if threat is not None else None)
+    nets = () if lab is None else lab
     # A rule the threat settings switch off examines nothing, so its negatives cannot count as relevant traffic.
     live = {rule for rule in scored if rule in RULES or rule in CHECK_RULES or (
         threat is not None and threat.enabled and (rule not in _DNS_NAME_RULES or threat.dns_names))}
@@ -404,7 +479,7 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
                 refused.append({"line": number, "stage": stage})
             continue
         admitted += 1
-        examined.update(rule for rule in live if _EXAMINES[rule](event))
+        examined.update(rule for rule in live if _EXAMINES[rule](event, nets))
         for result in results:
             if result.rule_id in scored and result.suppressed_reason is None:
                 fired[result.rule_id] += 1
@@ -612,16 +687,21 @@ def build_receipt(
     manifest_bytes = _read_limited(root.joinpath("manifest.json"), MAX_MANIFEST_BYTES, "MANIFEST_UNREADABLE")
     manifest = parse_manifest(manifest_bytes)
     labelled = {rule for case in manifest["cases"] for rule in case["labels"]}
-    scored = RULES + tuple(rule for rule in THREAT_RULES + CHECK_RULES if rule in labelled)
+    scored = RULES + tuple(rule for rule in THREAT_RULES + LAB_RULES + CHECK_RULES if rule in labelled)
     threat = manifest.get("threat_profile")
-    if threat is None and any(rule in THREAT_RULES for rule in scored):
+    if threat is None and any(rule in THREAT_RULES + LAB_RULES for rule in scored):
         threat = ThreatDetectionSettings()
+    view, lab = manifest.get("lab_view"), None
+    if view is not None:
+        if any(rule in CHECK_RULES for rule in scored):
+            _fail("LAB_VIEW_NOT_SUPPORTED")     # the scheduled checks read addresses as they are
+        lab = LabNetworks(map(ipaddress.ip_network, view["inside"]), ipaddress.ip_network(view["outside"]))
     if settings_overrides:
         manifest["detector_profile"], threat = _override(manifest["detector_profile"], threat, settings_overrides)
     replayed = []
     for case in manifest["cases"]:
         data = _read_case(root, case["file"])
-        outcome = _replay(case, data, manifest["detector_profile"], manifest["detector_clock"], scored, threat)
+        outcome = _replay(case, data, manifest["detector_profile"], manifest["detector_clock"], scored, threat, lab)
         replayed.append({**case, **outcome})
     rules = {rule: _matrix(rule, replayed) for rule in scored}
     loss = {
@@ -673,6 +753,8 @@ def build_receipt(
         "effective_settings": asdict(manifest["detector_profile"]),
         **({"effective_threat_settings": asdict(threat)} if threat is not None else {}),
         **({"settings_overrides": dict(sorted(settings_overrides.items()))} if settings_overrides else {}),
+        **({"lab_view": {**view, "meaning": "In this replay only, the outside network stood in for the internet. No "
+                         "setting of a running MEGALODON does this."}} if view is not None else {}),
         "detector_clock": manifest["detector_clock"].isoformat().replace("+00:00", "Z"),
         "results": results,
         "results_sha256": results_sha256,

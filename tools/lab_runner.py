@@ -46,6 +46,7 @@ MAX_DURATION_MS = 2 * 60 * 60 * 1000
 MIN_DNS_LENGTH = len("a.lab.test")
 MAX_START_DELAY_S = 24 * 60 * 60
 MAX_RATE = 1_000  # actions per second, averaged over any one second of the plan
+MAX_FILLER = 4 * 1024 * 1024
 
 
 class LabRunError(ValueError):
@@ -80,22 +81,34 @@ def load_config(data: bytes, require_authorization: bool) -> dict:
         raw = json.loads(data.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         _fail("INVALID_LAB_CONFIG")
+    allowed = {"schema", "lab_id", "lab_subnets", "address_map", "resolver", "owner_authorization", "outside_subnet"}
     if type(raw) is not dict or not {"schema", "lab_id", "lab_subnets", "address_map", "resolver"} <= raw.keys() \
-            or not raw.keys() <= {"schema", "lab_id", "lab_subnets", "address_map", "resolver", "owner_authorization"}:
+            or not raw.keys() <= allowed:
         _fail("INVALID_LAB_CONFIG")
     if raw["schema"] != CONFIG_SCHEMA:
         _fail("UNSUPPORTED_LAB_CONFIG")
     if type(raw["lab_subnets"]) is not list or not 1 <= len(raw["lab_subnets"]) <= 8:
         _fail("INVALID_LAB_SUBNET")
     nets = [_private_net(n) for n in raw["lab_subnets"]]
+    # A lab-only stand-in for the internet. Several rules only watch traffic between the inside and the internet, which
+    # an isolated lab never reaches; this names one private lab subnet to play the outside. It is only ever in a lab
+    # file the owner wrote and authorized: no command option, settings key or environment variable can set it on a
+    # running MEGALODON, so a live sensor can never be told that a private network is public. It is shown in the run
+    # labels and in every receipt built from the run.
+    outside = None
+    if "outside_subnet" in raw:
+        outside = _private_net(raw["outside_subnet"])
+        if any(outside.overlaps(net) for net in nets):
+            _fail("OUTSIDE_SUBNET_OVERLAPS_LAB")
 
     def lab_address(text):
         try:
             address = ipaddress.ip_address(text)
         except (TypeError, ValueError):
             _fail("INVALID_LAB_ADDRESS")
-        if not any(address in net for net in nets) or address in {n.network_address for n in nets} \
-                or address in {n.broadcast_address for n in nets}:
+        pool = nets if outside is None else [*nets, outside]
+        if not any(address in net for net in pool) or address in {n.network_address for n in pool} \
+                or address in {n.broadcast_address for n in pool}:
             _fail("LAB_ADDRESS_OUTSIDE_SUBNET")
         return str(address)
 
@@ -111,14 +124,38 @@ def load_config(data: bytes, require_authorization: bool) -> dict:
         if type(auth) is not dict or set(auth) != {"by", "date", "statement"} \
                 or not all(type(v) is str and v.strip() for v in auth.values()):
             _fail("OWNER_AUTHORIZATION_NOT_RECORDED")
-    return {"lab_id": raw["lab_id"], "nets": nets, "map": mapping, "authorization": auth}
+    out_map = {doc: lab for doc, lab in mapping.items()
+               if outside is not None and ipaddress.ip_address(lab) in outside}
+    return {"lab_id": raw["lab_id"], "nets": nets, "map": mapping, "authorization": auth,
+            "outside_subnet": str(outside) if outside is not None else None, "outside_map": out_map}
 
 
 def _actions(rows: list[dict], mapping: dict) -> list[dict]:
-    """Only what a source host itself sends: SYN-only probes, connection opens and DNS queries."""
+    """Only what a source host itself sends. Older cases carry no ``_send``: a SYN-only probe, a handshake it opens, or
+    a DNS query. Rehearsal cases mark the one sent row of each step with ``_send`` (a refused attempt, an upload, a
+    datagram or a ping); the rows that follow from it carry ``_send``: None and are the lab's own replies."""
     actions = []
     start = None
+
+    def offset(row):
+        nonlocal start
+        at = datetime.fromisoformat(row["observed_at"].replace("Z", "+00:00"))
+        start = start or at
+        return round((at - start).total_seconds() * 1000)
+
     for row in rows:
+        if "_send" in row:
+            send = row["_send"]
+            if send is None:
+                continue
+            if row["src_ip"] not in mapping or row["dst_ip"] not in mapping:
+                _fail("ADDRESS_NOT_MAPPED")
+            if send["kind"] == "upload" and not 1 <= send["bytes"] <= MAX_FILLER:
+                _fail("UPLOAD_TOO_LARGE")
+            actions.append({"at_ms": offset(row), "kind": send["kind"], "src": mapping[row["src_ip"]],
+                            "dst": mapping[row["dst_ip"]], "dst_port": row.get("dst_port"),
+                            "src_port": send["src_port"], "bytes": send["bytes"]})
+            continue
         flags = row["tcp_flags"]
         if row["protocol"] == "DNS":
             kind = "dns"
@@ -130,10 +167,8 @@ def _actions(rows: list[dict], mapping: dict) -> list[dict]:
             _fail("UNSUPPORTED_ROW")
         if row["src_ip"] not in mapping or row["dst_ip"] not in mapping:
             _fail("ADDRESS_NOT_MAPPED")
-        at = datetime.fromisoformat(row["observed_at"].replace("Z", "+00:00"))
-        start = start or at
-        actions.append({"at_ms": round((at - start).total_seconds() * 1000), "kind": kind,
-                        "src": mapping[row["src_ip"]], "dst": mapping[row["dst_ip"]], "dst_port": row["dst_port"],
+        actions.append({"at_ms": offset(row), "kind": kind, "src": mapping[row["src_ip"]],
+                        "dst": mapping[row["dst_ip"]], "dst_port": row["dst_port"],
                         "src_port": row["src_port"], "length": row.get("dns_query_length")})
     return actions
 
@@ -181,6 +216,8 @@ def plan(scenario_bytes: bytes, scenario_name: str, config_bytes: bytes, case_id
         "lab_config_sha256": _sha256(config_bytes),
         "plan_sha256": _sha256(plan_bytes),
         "actions": len(actions), "sources": sorted({a["src"] for a in actions}),
+        **({"lab_view": {"inside": [str(n) for n in config["nets"]], "outside": config["outside_subnet"]}}
+           if config["outside_subnet"] is not None else {}),
         "labelled_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
     }
     run_dir.mkdir(parents=True)
@@ -210,11 +247,59 @@ def _dns_query(name_length: int, ident: int) -> bytes:
     return ident.to_bytes(2, "big") + b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00" + wire + b"\x00\x01\x00\x01"
 
 
+def _icmp_echo(ident: int, filler: int) -> bytes:
+    header = b"\x08\x00\x00\x00" + (ident % 65536).to_bytes(2, "big") + b"\x00\x01"
+    payload = b"\0" * max(0, filler)
+    packet = header + payload
+    checksum = _ones_complement(packet)
+    return packet[:2] + checksum.to_bytes(2, "big") + packet[4:]
+
+
+def _ones_complement(data: bytes) -> int:
+    if len(data) % 2:
+        data += b"\0"
+    total = sum(int.from_bytes(data[i:i + 2], "big") for i in range(0, len(data), 2))
+    while total >> 16:
+        total = (total & 0xFFFF) + (total >> 16)
+    return (~total) & 0xFFFF
+
+
 def _send(action: dict, ident: int) -> str:
     if action["kind"] == "connect":
         try:
             with socket.create_connection((action["dst"], action["dst_port"]), timeout=1):
                 return "connected"
+        except OSError:
+            return "no_connection"
+    if action["kind"] == "attempt":
+        # A refused connection is the behaviour the sweep and guessing cases describe, so a refusal is a success here.
+        try:
+            with socket.create_connection((action["dst"], action["dst_port"]), timeout=1):
+                return "connected"
+        except ConnectionRefusedError:
+            return "refused"
+        except OSError:
+            return "no_connection"
+    if action["kind"] == "upload":
+        # Generated filler, never a file from the machine. The connection must be accepted for the bytes to be sent.
+        try:
+            with socket.create_connection((action["dst"], action["dst_port"]), timeout=1) as conn:
+                sent, chunk = 0, b"\0" * 65536
+                while sent < action["bytes"]:
+                    sent += conn.send(chunk[:action["bytes"] - sent])
+            return "connected"
+        except OSError:
+            return "no_connection"
+    if action["kind"] == "udp":
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+            udp.bind(("", action["src_port"]))
+            udp.sendto(b"\0" * action["bytes"], (action["dst"], action["dst_port"]))
+        return "sent"
+    if action["kind"] == "ping":
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP) as raw:
+                raw.sendto(_icmp_echo(ident, action["bytes"]), (action["dst"], 0))
+            return "sent"
         except OSError:
             return "no_connection"
     if action["kind"] == "dns":

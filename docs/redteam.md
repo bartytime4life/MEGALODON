@@ -41,10 +41,38 @@ be private and non-documentation, every address must sit inside them, and the
 `owner_authorization` block must be filled. Without it, nothing is declared and
 nothing runs.
 
-Three simulations are built today, because `tools/lab_runner.py` already
-produces them against a declared lab: `SYN_FLOOD`, `PORT_SCAN` and
-`DNS_TUNNELING`. The rest are in the catalog as `planned`, so coverage is honest
-about the gap.
+The simulations `tools/lab_runner.py` can produce against a declared lab are
+marked `ready` in the catalog. A small three-host lab runs the single- and
+few-host attacks: `SYN_FLOOD`, `PORT_SCAN`, `DNS_TUNNELING`, `HOST_SWEEP`,
+`BRUTE_FORCE`, `DATA_EXFILTRATION`, `BEACONING`, `ICMP_TUNNEL` and the one-sender
+`UDP_FLOOD`. The many-source attacks (`DISTRIBUTED_SYN_FLOOD`, `UDP_REFLECTION`,
+`SHARED_PORT_SCAN`, `DISTRIBUTED_BRUTE_FORCE`) are `ready` too, but only fire when
+the senders number in the dozens, so your lab must own that many addresses (add
+their cases with `--case`).
+
+### The lab-only "outside" network
+
+`DATA_EXFILTRATION`, `BEACONING` and `ICMP_TUNNEL` only fire toward the internet,
+`HOST_SWEEP` needs many internal hosts, and the shared attacks count by the host
+they hit, not by their source. An isolated lab never reaches the internet, so a
+scenario file names one documentation network (`203.0.113.0/24`) as "outside",
+and your lab config gives one **private** lab subnet to stand in for it
+(`outside_subnet`). Traffic to and from that subnet is judged as traffic with the
+internet, for that replay only. This is read **only** from a lab file you wrote
+and authorized: no command option, settings key or environment variable can set
+it on a running MEGALODON, so a live sensor can never be told that a private
+network is public. It is shown in the run labels and in every receipt built from
+the run.
+
+### Ordinary twins
+
+Each attack case ships beside one or two ordinary activities that look like it: a
+backup for the upload, an update check for the beacon, a deploy tool for the
+sign-in guessing, a busy site for the flood. The accuracy receipt scores them as
+false alarms when a timing or volume rule cannot tell them apart, so the score
+shows **misses and false alarms**, not a clean sheet. After each exercise, read
+the receipt's `cases_misclassified` and the exercise's `missed` list as the
+worklist the next change can work through.
 
 ## Running an exercise (the suite)
 
@@ -95,10 +123,6 @@ accuracy.
 
 ## What is not built yet
 
-- Simulations for the `planned` techniques (host sweep, brute force, data
-  exfiltration, beaconing). The exercise driver runs only the three built ones;
-  the rest stay honest `planned` rows until each simulation is added to
-  `tools/lab_runner.py`.
 - Choosing techniques with a local model. That reuses the advisory guardian's
   closed-case pattern: the model sees technique names and results, never your
   real data.

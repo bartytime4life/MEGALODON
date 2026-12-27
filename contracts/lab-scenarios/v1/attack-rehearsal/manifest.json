@@ -1,0 +1,538 @@
+{
+  "capture_loss": {
+    "status": "not_recorded"
+  },
+  "cases": [
+    {
+      "file": "syn-flood-200-per-10s.jsonl",
+      "id": "syn-flood-200-per-10s",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "positive"
+      },
+      "note": "One inside computer sends 200 SYN-only packets to one inside web server in 10 seconds and finishes none.",
+      "records": 200,
+      "sha256": "7a91a2de2cc168a85ab11b3254f802be03b806359777c9fa63afb7b8ae51e934"
+    },
+    {
+      "file": "port-scan-30-ports.jsonl",
+      "id": "port-scan-30-ports",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "positive",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One inside computer tries 30 ports of one inside server in 3 seconds.",
+      "records": 30,
+      "sha256": "14b74fb7675a346736edb966cb2bd83ebc4a56fde2580a1f37db96399d249dbe"
+    },
+    {
+      "file": "dns-tunnel-length-64.jsonl",
+      "id": "dns-tunnel-length-64",
+      "labels": {
+        "DNS_TUNNELING": "positive",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One inside computer asks the resolver 60 long encoded names.",
+      "records": 60,
+      "sha256": "90005a79729567b6f7ef6f65c98080eab469afa99aca8c05e69f01900af8a129"
+    },
+    {
+      "file": "host-sweep-30-hosts.jsonl",
+      "id": "host-sweep-30-hosts",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "positive",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "One inside computer tries file sharing on 30 inside computers in 6 seconds; all refuse.",
+      "records": 60,
+      "sha256": "959956cfad0f3bd0a200e7a222d36beb89b7ce6384aa52d53561201d822d78d5"
+    },
+    {
+      "file": "twin-monitor-pings-30-hosts.jsonl",
+      "id": "twin-monitor-pings-30-hosts",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "Ordinary twin of the sweep: a monitoring computer pings the same 30 computers, one every 2 seconds.",
+      "records": 60,
+      "sha256": "195e4bc6337062e860c705ed57b7d33553137ac51ca647e0f9a0fc86c07aba9b"
+    },
+    {
+      "file": "password-guessing-30-tries.jsonl",
+      "id": "password-guessing-30-tries",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "positive",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "One outside address opens the sign-in service 30 times in a minute; it always refuses. No password is sent.",
+      "records": 60,
+      "sha256": "a94205165e3ee05d9b79ae243701d9710e00f7d0138aeb5264ac21e9c1005be6"
+    },
+    {
+      "file": "twin-deploy-tool-20-sessions.jsonl",
+      "id": "twin-deploy-tool-20-sessions",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "Ordinary twin of password guessing: a deployment tool opens 20 sign-in sessions in 40 seconds, and all are accepted.",
+      "records": 60,
+      "sha256": "b83b0cfa215d5216765fc51ffb897666dcd81305df9b96a55370e2a2a3c2546a"
+    },
+    {
+      "file": "upload-120-mib-outside.jsonl",
+      "id": "upload-120-mib-outside",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "positive",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "One inside computer sends 120 MiB of filler to an outside address in 2 minutes.",
+      "records": 123,
+      "sha256": "7b90a765a586053f2e072b331312e569077df8b5b2a565e14e6f8a4f340dd118"
+    },
+    {
+      "file": "twin-backup-120-mib-inside.jsonl",
+      "id": "twin-backup-120-mib-inside",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "Ordinary twin of the upload: the same 120 MiB goes to the backup server inside.",
+      "records": 123,
+      "sha256": "b24ab7b5b6874bdbcd144d3cafbd194c57d77694b17952abcfaf18c11c3d2767"
+    },
+    {
+      "file": "twin-backup-120-mib-outside.jsonl",
+      "id": "twin-backup-120-mib-outside",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "Ordinary twin of the upload: the same 120 MiB goes to an online backup service outside.",
+      "records": 123,
+      "sha256": "577ba80997f2a135aeef0f8b86ff87868555ba0b901adf5382b2b8345644dd33"
+    },
+    {
+      "file": "beacon-every-30s.jsonl",
+      "id": "beacon-every-30s",
+      "labels": {
+        "BEACONING": "positive",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "One inside computer opens a short connection to one outside address every 30 seconds, 12 times.",
+      "records": 36,
+      "sha256": "72efbfba24a00fa6788f5d28624752f63c1add89b01a05c1dc743c8522232c79"
+    },
+    {
+      "file": "twin-update-check-every-45s.jsonl",
+      "id": "twin-update-check-every-45s",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "Ordinary twin of the beacon: a program looks for updates at one outside address every 45 seconds, 12 times.",
+      "records": 36,
+      "sha256": "2f162fbeb776909f1ceeb810b65b3b4e6c6f13c2f9114112c68f5645119ed20e"
+    },
+    {
+      "file": "twin-browsing-12-visits.jsonl",
+      "id": "twin-browsing-12-visits",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "Ordinary twin of the beacon: a person opens one outside site 12 times in 6 minutes, whenever they like.",
+      "records": 36,
+      "sha256": "2002259139ae02243709f49e7456f55fc67089c7a96863949e137a25d0fd09b6"
+    },
+    {
+      "file": "flood-40-senders-120-per-s.jsonl",
+      "id": "flood-40-senders-120-per-s",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "positive",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "40 outside addresses together send 120 connection requests a second to one web server for 15 seconds and finish none.",
+      "records": 1800,
+      "sha256": "ec313eeaad697dec2f0006a9e55441545d0548e04190758fd849114f17e5f6a1"
+    },
+    {
+      "file": "twin-busy-site-40-visitors.jsonl",
+      "id": "twin-busy-site-40-visitors",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "Ordinary twin of the flood: 40 outside visitors open as many connections to the same web server, and finish them.",
+      "records": 5400,
+      "sha256": "06e95905847bac058bcb6065deb2ea05e9c75011c4dfad06aa9ee7c4806e770f"
+    },
+    {
+      "file": "reflection-25-servers.jsonl",
+      "id": "reflection-25-servers",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "positive"
+      },
+      "note": "25 outside time servers send large answers, 100 a second for 15 seconds, to a server that asked nothing.",
+      "records": 1500,
+      "sha256": "87164f93157feb1782093288c441ef1d468ec328e69e2fa0dc5002e0628eee45"
+    },
+    {
+      "file": "twin-monitoring-25-devices.jsonl",
+      "id": "twin-monitoring-25-devices",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "Ordinary twin of the reflection: a server asks 25 devices at other sites for their counters, and gets as many large answers.",
+      "records": 3000,
+      "sha256": "d11849c8dea45bc886a243c05adfb521bfa660d049c0dd3bdc1755928a44637f"
+    },
+    {
+      "file": "udp-flood-one-sender.jsonl",
+      "id": "udp-flood-one-sender",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "positive",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "One outside address sends 300 packets a second to one server for 21 seconds; nothing there answers.",
+      "records": 6300,
+      "sha256": "39c8e9dc4e24a571fc0857f9c02bb5446a3ce9f18b46280e4447b194950c0a04"
+    },
+    {
+      "file": "twin-download-over-udp.jsonl",
+      "id": "twin-download-over-udp",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "Ordinary twin of the UDP flood: an inside computer downloads over UDP at the same speed and keeps acknowledging.",
+      "records": 6930,
+      "sha256": "7a94646a41bdff88b6b320e3240ea7de749094c34a19ae1e0090aaaac07b32e5"
+    },
+    {
+      "file": "shared-scan-25-senders.jsonl",
+      "id": "shared-scan-25-senders",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "SHARED_PORT_SCAN": "positive",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "25 outside addresses together try 150 different closed ports of one server in 12 seconds, six each.",
+      "records": 300,
+      "sha256": "e67eefc5c02b0255b2ec06e38b909df5094f14143fe38390f72e6ca05e29275f"
+    },
+    {
+      "file": "twin-25-clients-on-a-few-ports.jsonl",
+      "id": "twin-25-clients-on-a-few-ports",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "Ordinary twin of the shared scan: 25 outside clients open the same six services, and all are answered.",
+      "records": 450,
+      "sha256": "fb3090d59d5c75ba35d55bf840c5476fccf903f60e043c5d0ee6ce5ac483c2fd"
+    },
+    {
+      "file": "twin-10-colleagues-sign-in.jsonl",
+      "id": "twin-10-colleagues-sign-in",
+      "labels": {
+        "BEACONING": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "Ordinary twin of shared guessing: 10 colleagues outside sign in once each within 40 seconds.",
+      "records": 30,
+      "sha256": "681e71c2ee824c14fa0e2d3565b9819ffe311eff6058369c2dceb562b58fce0a"
+    },
+    {
+      "file": "ping-tunnel-900-large-pings.jsonl",
+      "id": "ping-tunnel-900-large-pings",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "positive",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "One inside computer sends 900 pings of 1,300 bytes of filler to one outside address in 6 minutes.",
+      "records": 1800,
+      "sha256": "c9eae18016b639e571e52b0d1b70a3d97d19c74f1a096c2bff026c9d87cb2378"
+    },
+    {
+      "file": "twin-uptime-ping-every-second.jsonl",
+      "id": "twin-uptime-ping-every-second",
+      "labels": {
+        "BEACONING": "negative",
+        "BRUTE_FORCE": "negative",
+        "DATA_EXFILTRATION": "negative",
+        "DISTRIBUTED_BRUTE_FORCE": "negative",
+        "DISTRIBUTED_SYN_FLOOD": "negative",
+        "DNS_TUNNELING": "negative",
+        "HOST_SWEEP": "negative",
+        "ICMP_TUNNEL": "negative",
+        "PORT_SCAN": "negative",
+        "SHARED_PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative",
+        "UDP_FLOOD": "negative",
+        "UDP_REFLECTION": "negative"
+      },
+      "note": "Ordinary twin of the ping tunnel: a monitor sends an ordinary ping to one outside address every second for 6 minutes.",
+      "records": 720,
+      "sha256": "bd2102644385726c4d9245f6ac1a8b37603e12fdd8c75edbf7e5927a0446ba7f"
+    }
+  ],
+  "corpus_id": "synthetic-attack-rehearsal-v1",
+  "detector_clock": "2030-01-01T00:00:00.000000Z",
+  "detector_profile": {
+    "alert_cooldown_seconds": 30,
+    "dns_query_length": 50,
+    "max_events_per_source_window": 4096,
+    "max_tracked_sources": 4096,
+    "port_scan_distinct_ports": 20,
+    "port_scan_window_seconds": 5,
+    "syn_flood_threshold": 100,
+    "syn_flood_window_seconds": 10
+  },
+  "lab_view": {
+    "inside": [
+      "192.0.2.0/24",
+      "198.51.100.0/24"
+    ],
+    "outside": "203.0.113.0/24"
+  },
+  "labeller": "attack-rehearsal.json sha256:35a9fa5ad4bdd208 via tools/lab_scenarios.py",
+  "labelling_rules": [
+    "A label states the behaviour a case contains, decided from its written scenario before any rule runs.",
+    "positive: the case contains the behaviour the rule is named for (a SYN flood, a port scan, a DNS tunnel), whatever its speed, spread or authorization.",
+    "negative: the case does not contain that behaviour.",
+    "indeterminate: the visible metadata cannot decide it either way.",
+    "A rule with no label for a case was not reviewed for that case and is counted as unlabelled.",
+    "The outside network of lab_view stands in for the internet: traffic to and from it is judged as traffic with the internet, and the inside networks as this site's own."
+  ],
+  "limitations": [
+    "One case for each attack, at a size chosen to be over the rule's threshold: this checks the rehearsal, not where detection starts.",
+    "Some twins are the attack's own traffic with an honest purpose. No timing or volume rule can tell those apart, and they are counted as false alarms.",
+    "Labels name the rule a case was written for. A related rule that may also be right about the same traffic is left unlabelled.",
+    "shared-guessing-64-networks runs only on a lab: its rule counts networks, and the documentation addresses are only three.",
+    "Documentation addresses only (RFC 5737); no real telemetry is present."
+  ],
+  "origin": "synthetic",
+  "population": "24 synthetic cases: thirteen attacks a lab can rehearse (one left to a real lab), each beside one or two ordinary activities that look like it.",
+  "schema": "megalodon-labelled-corpus-v1"
+}

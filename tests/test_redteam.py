@@ -36,8 +36,13 @@ def test_the_catalog_joins_every_rule_to_attack(catalog):
         assert status in ("ready", "planned")
         if attack_id:
             assert attack_name == table[attack_id.split(".")[0]][0]       # titled from the offline ATT&CK table
-    # Every "ready" rule is one tools/lab_runner.py can actually produce.
-    assert {r for r, (s, _) in redteam.SIMULATIONS.items() if s == "ready"} == {"SYN_FLOOD", "PORT_SCAN", "DNS_TUNNELING"}
+    # Every "ready" rule is one tools/lab_runner.py can actually produce (the rehearsal scenario sends it).
+    assert {r for r, (s, _) in redteam.SIMULATIONS.items() if s == "ready"} == {
+        "SYN_FLOOD", "PORT_SCAN", "DNS_TUNNELING", "HOST_SWEEP", "BRUTE_FORCE", "DATA_EXFILTRATION", "BEACONING",
+        "ICMP_TUNNEL", "DISTRIBUTED_SYN_FLOOD", "UDP_REFLECTION", "UDP_FLOOD", "SHARED_PORT_SCAN",
+        "DISTRIBUTED_BRUTE_FORCE"}
+    # The many-source attacks are ready but need a lab that owns dozens of addresses.
+    assert redteam.MANY_SOURCE <= {r for r, (s, _) in redteam.SIMULATIONS.items() if s == "ready"}
 
 
 def test_building_twice_needs_overwrite(catalog):
@@ -50,8 +55,9 @@ def test_building_twice_needs_overwrite(catalog):
 def test_score_only_counts_built_simulations(catalog):
     result = redteam.score(catalog, ["PORT_SCAN", "DNS_TUNNELING", "SOMETHING_ELSE"])
     assert result["detected"] == ["DNS_TUNNELING", "PORT_SCAN"]
-    assert result["missed"] == ["SYN_FLOOD"]
-    assert set(result["simulated"]) == {"SYN_FLOOD", "PORT_SCAN", "DNS_TUNNELING"}
+    assert "SYN_FLOOD" in result["missed"] and "SOMETHING_ELSE" not in result["missed"]
+    assert set(result["detected"]) & set(result["missed"]) == set()
+    assert set(result["simulated"]) == set(result["detected"]) | set(result["missed"])
     assert "not real-world accuracy" in result["note"]
     assert redteam.score(catalog, [])["detected"] == []
 
@@ -128,7 +134,7 @@ def test_an_exercise_needs_a_declared_lab_and_built_rules(catalog):
     exercise_id = redteam.start_exercise(catalog, lab_id, ["SYN_FLOOD"], note="cases: x")
     assert exercise_id.startswith(lab_id)
     with pytest.raises(redteam.RedteamError, match="no built simulation"):
-        redteam.start_exercise(catalog, lab_id, ["HOST_SWEEP"])       # a planned, not-built rule
+        redteam.start_exercise(catalog, lab_id, ["IOC_MATCH"])        # a catalog rule with no simulation
 
 
 def test_recording_results_scores_the_exercise_rules(catalog):
@@ -168,7 +174,11 @@ def test_the_default_suite_covers_every_built_simulation():
     _sys.path.insert(0, str(_ROOT / "tools"))
     driver = importlib.import_module("redteam_exercise")
     expected = driver._positive_rules(Path(driver.DEFAULT_SCENARIO).read_bytes(), driver.DEFAULT_CASES)
-    assert expected == ["DNS_TUNNELING", "PORT_SCAN", "SYN_FLOOD"]
+    assert expected == ["BEACONING", "BRUTE_FORCE", "DATA_EXFILTRATION", "DNS_TUNNELING", "HOST_SWEEP",
+                        "ICMP_TUNNEL", "PORT_SCAN", "SYN_FLOOD", "UDP_FLOOD"]
+    # Every rule the default suite expects has a built simulation, so a clean run detects all of them.
+    ready = {r for r, (s, _) in redteam.SIMULATIONS.items() if s == "ready"}
+    assert set(expected) <= ready
 
 
 def test_the_exercise_driver_plans_without_a_socket(catalog, tmp_path, capsys, monkeypatch):
@@ -189,7 +199,7 @@ def test_the_exercise_driver_plans_without_a_socket(catalog, tmp_path, capsys, m
     assert "No packet was sent." in out
     assert "--i-own-this-lab" in out                               # the live send stays the owner's own step
     assert "START MEGALODON capture" in out                        # capture must run before the send, not after
-    assert "This suite should trip: DNS_TUNNELING, PORT_SCAN, SYN_FLOOD." in out
+    assert "This suite should trip: BEACONING, BRUTE_FORCE, DATA_EXFILTRATION, DNS_TUNNELING, HOST_SWEEP, ICMP_TUNNEL, PORT_SCAN, SYN_FLOOD, UDP_FLOOD." in out
     # Each default case produced a frozen plan and labels on disk, and nothing was sent.
     exercise_id = redteam.exercises(catalog)[0]["id"]
     for case in driver.DEFAULT_CASES:
