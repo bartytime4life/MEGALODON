@@ -101,15 +101,20 @@ def test_refuses_an_oversized_case_before_building_rows(tmp_path):
 
 
 REHEARSAL = ROOT / "contracts" / "lab-scenarios" / "v1" / "attack-rehearsal.json"
-REHEARSAL_CORPUS = ROOT / "contracts" / "lab-scenarios" / "v1" / "attack-rehearsal"
 
 
-def test_checked_in_rehearsal_corpus_matches_its_scenario_file():
-    assert _run("check", REHEARSAL, REHEARSAL_CORPUS).returncode == 0
+def test_rehearsal_scenario_compiles_and_checks_against_itself(tmp_path):
+    # The rehearsal corpus is large (floods and 120 MiB uploads), so it is not checked in;
+    # it is compiled from the scenario file on demand. Compiling then checking proves they agree.
+    out = tmp_path / "rehearsal"
+    assert _run("compile", REHEARSAL, out).returncode == 0
+    assert _run("check", REHEARSAL, out).returncode == 0
 
 
-def test_rehearsal_declares_the_lab_only_outside_view_and_leaves_impossible_cases_to_a_real_lab():
-    manifest = json.loads((REHEARSAL_CORPUS / "manifest.json").read_text())
+def test_rehearsal_declares_the_lab_only_outside_view_and_leaves_impossible_cases_to_a_real_lab(tmp_path):
+    out = tmp_path / "rehearsal"
+    assert _run("compile", REHEARSAL, out).returncode == 0
+    manifest = json.loads((out / "manifest.json").read_text())
     # The lab-only "outside" network is recorded in the compiled corpus and carries forward into every receipt.
     assert manifest["lab_view"] == {"inside": ["192.0.2.0/24", "198.51.100.0/24"], "outside": "203.0.113.0/24"}
     # The 64-network case cannot be written with three documentation networks, so it is named, not compiled as a miss.
