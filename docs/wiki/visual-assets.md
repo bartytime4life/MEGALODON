@@ -1,5 +1,7 @@
 # Visual assets and provenance
 
+The [storage edition](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#storage-edition) preserves playback of two animations. Historical links and hashes below refer to their original editions. [Check fixture size before adding media](https://github.com/bartytime4life/MEGALODON/blob/main/docs/stage0-package-parity.md#fixture-size-preview)
+
 **Eight additional views** · [Screen index](screen-index.md) · [Capture and chart provenance](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#atlas-edition) · [Historical growth](project-history.md#how-the-tree-changed).
 
 **December 27 field guide** · [Artwork and capture ledger](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#field-guide-edition) · [Read one session five ways](visual-tour.md#read-one-session-five-ways). The shark is illustrative artwork. The five workspace images come from the synthetic capture tool.

@@ -18,7 +18,7 @@ The core runs without an account, a cloud service or an AI model. You decide wha
 | Understand an alert at home | [Walk through the five screens](docs/wiki/visual-tour.md#read-one-session-five-ways) |
 | Compare reports for a team | [Evaluate coverage and cost](docs/performance-lab.md) |
 | Practice without installing anything | [Solve six cases](docs/wiki/decision-lab.md) |
-| Inspect the implementation | [Engineering atlas](docs/engineering-atlas.md) · [Feature evidence](docs/feature-evidence.tsv) |
+| Inspect the implementation | [Engineering atlas](docs/engineering-atlas.md) · [Feature evidence](docs/feature-evidence.tsv) · [Fixture size](docs/stage0-package-parity.md#fixture-size-preview) |
 
 **Which build are you looking at?** The [setup commands](#get-megalodon) select December 22. The [December 27 source review](docs/current-state.md#december-27-source-review) covers 65 later commits. Check the running copy before following a newer guide.
 

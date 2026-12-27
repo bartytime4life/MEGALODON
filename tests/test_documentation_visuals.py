@@ -38,6 +38,19 @@ class DocumentationDistributionBoundary(unittest.TestCase):
 @unittest.skipIf(SDIST and (ROOT / "PKG-INFO").is_file(),
                  "explicit extracted source-distribution job; public visual assets excluded")
 class DocumentationVisuals(unittest.TestCase):
+    def test_storage_edition_keeps_playback_and_capture_bytes(self):
+        old = json.loads((ROOT / "assets/docs/visual-provenance-20261222-part-2.json").read_text())
+        current = visuals.validate()["assets"]
+        for name, before in old["assets"].items():
+            after = current[name]
+            if Path(name).name in visuals.REENCODED:
+                self.assertLess(after["bytes"], before["bytes"])
+                self.assertEqual(after["disposition"], "reencoded")
+                for field in before.keys() - {"bytes", "sha256", "disposition"}:
+                    self.assertEqual(after[field], before[field], name)
+            elif Path(name).stem in visuals.CAPTURES:
+                self.assertEqual(after["sha256"], before["sha256"], name)
+
     def test_full_manifest_matches_actual_inputs_and_images(self):
         data = visuals.validate()
         self.assertEqual(sum(r["disposition"] == "refreshed" for r in data["assets"].values()), 4)
