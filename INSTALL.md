@@ -6,6 +6,8 @@
 
 **The quick way:** copy one block from the [front page](README.md#get-megalodon). This page explains what it does, covers other routes and helps when something stops.
 
+For offline reporting keep the [diagnostic files](docs/workstation-validation.md#measure-one-process-over-time) together. A missing helper calls for a fresh complete extraction in a separate folder. Keep prior copies and reports. On Windows verify [the selected installation](windows/InstalledDesktopCheck.md) before comparing application and rule update outcomes.
+
 ## Choose one route
 
 | Starting point | Open | Success looks like |

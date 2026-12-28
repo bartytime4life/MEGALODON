@@ -6,6 +6,12 @@
 
 [Run a local comparison](workstation-validation.md#measure-one-process-over-time) · [Read the HUD](live-pc-telemetry.md) · [Resource matrix](resource-accountability.tsv)
 
+### Comparing two long sessions
+
+December 28, synthetic Linux Python 3.12.16 replay against [4c2b99d5](https://github.com/bartytime4life/MEGALODON/commit/4c2b99d530d96dfc2d604c271e9367b5f982df5d). The first session's chart series remained allocated while the second was replayed, although only the second is charted. Keep its validated summary and memory statistics, release its arrays before replaying the second session, compile the decimal pattern once and calculate each summary and interval rate once.
+
+Compare two 1,440-minute inputs from the resource-session test helper, visible then minimized, with 17,281 samples each. Time only `compare_saved` using process CPU. Alternate revision order for seven pairs and measure peak allocations separately with tracemalloc. Median CPU fell from 156.68 to 127.30 ms and peak traced Python memory from 1,127,138 to 845,546 bytes. The output manifests matched byte for byte. CPU timing varied across trials. This says nothing about idle usage or a native 24-hour run.
+
 ### Stale refresh comparison
 
 December 28 · Synthetic Chromium 133.0.6943.0 on Linux. Base [04122507](https://github.com/bartytime4life/MEGALODON/commit/04122507f73fc4f1cac4b8a141c0431e096bc851). The old refresh rebuilt current values before clearing them. The candidate checks freshness first and reuses empty rows while keeping history selectable.

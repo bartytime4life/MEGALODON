@@ -6,6 +6,8 @@
 
 Choose the row that describes what is already on your screen. You can complete the first investigation with sample data and no AI. Stay in Demo or the core sample if you have no authority to inspect a live host.
 
+**Multiple processes in Live PC** can be legitimate workers. Compare the active installation, launch source and role before treating them as duplicates. Check current CPU, RAM and disk coverage together. For a slow report, try diagnostic 13 on invented data. For a device snapshot, 14 requires permission. Use the built-in Findings explanation first. A running Ollama process alone cannot demonstrate a useful explanation.
+
 ## Review a suggested update
 
 In Patch Center, match the local product, build and platform to the saved supplier advisory. Record when both were observed. A missing version, stale inventory or unclear affected range leaves applicability unknown. Record a recommendation separately from approval. Confirm an update with a fresh local version reading and a matching supplier fix range. Track rule versions independently. Never infer installation from a link, download or completed request.

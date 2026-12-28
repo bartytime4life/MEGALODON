@@ -34,6 +34,12 @@ For Windows, a heartbeat aged 45 seconds or more is stale in the reviewed deskto
 | 8 | Visible → minimized | 5 min each |
 | 9 | Desktop → boot | 5 min each |
 
+**13 · Synthetic SQLite recovery.** Use a private output folder with at least 512 MiB free. The existing control writes 100 invented rows in a temporary database, interrupts an uncommitted child transaction and checks the retained rows, page, integrity and checkpoint. Review insert and read latency, database bytes and pre-checkpoint WAL bytes separately. This does not access your installation.
+
+**14 · Hardware snapshot.** Type `MEASURE` only with local permission. Review logical CPU count, free space, Python SQLite and command availability. Linux may expose a short system CPU sample, RAM and GPU or VRAM counters. Windows and macOS skip Linux counters. Missing counters remain unknown. A PATH match for Ollama cannot establish a running runtime, Qwen identity or a completed inference. Confirm device details independently before attributing any readings.
+
+Both checks create a separate folder with `index.html`, `check.json` and `SHA256SUMS.txt`. These are point checks. Menu 11 and session comparisons require full process sessions. Keep the tool folder intact, including `workstation_soak.py`, `workstation_hardware.py` and the Windows reader where applicable.
+
 For 7–9 choose A or B on separate visits. Press Enter at the side prompt to compare saved A and B folders. Use **10** for two runs with the same label, earlier first. Match device, build, interval length and background conditions. Reject mixed roles except the explicit desktop/boot pairing. Charts show the second session. The table subtracts the first from the second. Keep both source folders with the separate comparison and its manifest. A difference cannot establish causality. Sequential desktop and boot measurements cannot prove total simultaneous cost.
 
 The CLI also accepts 240 and 1440 minutes. The legacy CLI label `synthetic` still samples a real selected process handling synthetic work. Only the menu demo supplies invented counters. Only label an already authorized existing workload. Do not enable a service or load a model to fill a row. An inaccessible boot process remains unmeasured. Sleep may invalidate a run or extend its elapsed wall time. Keep an independent note of interruptions.

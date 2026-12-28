@@ -86,12 +86,14 @@ process.stdin.on('end',async()=>{
   assert.match(get('pc-top-cpu').textContent,/^3% .*tshark/);
   assert.match(get('pc-top-ram').textContent,/^2 KiB .*tshark/);
   assert.equal(get('pc-disk-coverage').textContent,'1 of 2');
+  assert.match(get('pc-process-coverage').textContent,/tshark × 2.*before assuming a duplicate/);
   apps[1].cpu_percent=0;await poll();
   assert.match(get('pc-top-cpu').textContent,/2 apps tied/);
   payload={...fixture,apps:[]};await poll();
   assert.equal(get('pc-top-cpu').textContent,'—');
   assert.equal(get('pc-disk-coverage').textContent,'—');
   assert.equal(get('pc-apps-body').children.length,1);
+  assert.doesNotMatch(get('pc-process-coverage').textContent,/Multiple processes/);
   payload={...fixture,apps:[{...apps[1],cpu_percent:null,rss_bytes:null}]};await poll();
   assert.equal(get('pc-top-cpu').textContent,'—');
   assert.equal(get('pc-top-ram').textContent,'—');

@@ -304,3 +304,58 @@ def test_explicit_profile_selection(tmp_path, monkeypatch, choice, side, mode, m
     answers = [choice, side] if side else [choice]
     assert choose(monkeypatch, *answers, "MEASURE", "1234", tmp_path) == 0
     assert calls == [(minutes, mode, tmp_path)]
+
+
+def test_comparison_discards_earlier_charts(tmp_path, monkeypatch):
+    import gc
+    import weakref
+
+    refs = []
+    first, second = run(tmp_path, mode="desktop"), run(tmp_path, mode="boot")
+    inspect = rs.inspect_session
+
+    def check(path):
+        gc.collect()
+        assert not any(ref() is not None for ref in refs)
+        report, series, digest = inspect(path)
+        refs.append(weakref.ref(series))
+        return report, series, digest
+
+    monkeypatch.setattr(rs, "inspect_session", check)
+    output = rs.compare_saved(first, second, tmp_path, "9")
+    data = json.loads((output/"comparison.json").read_text())
+    assert len(refs) == 2
+    assert [row["resident"]["mean_bytes"] for row in data["sessions"]] == [5150, 5150]
+
+
+def test_snapshot_authority_and_unknowns(tmp_path, monkeypatch):
+    from tools import workstation_hardware as hw
+
+    calls = []
+
+    def inventory(folder):
+        calls.append(folder)
+        return [dict(check="GPU", state="SKIP", detail="Missing <counter>"),
+                dict(check="CPU", state="PASS", detail="Logical", metrics=dict(logical_cpus=8))]
+
+    monkeypatch.setattr(hw, "run", inventory)
+    assert choose(monkeypatch, "14", "") == 2
+    assert not calls and not list(tmp_path.iterdir())
+    assert choose(monkeypatch, "14", "MEASURE", tmp_path) == 0
+    assert calls == [tmp_path.resolve()]
+    output, = tmp_path.iterdir()
+    data = json.loads((output/"check.json").read_text())
+    assert data["kind"] == "hardware" and "metrics" not in data["checks"][0]
+    assert "Missing &lt;counter&gt;" in (output/"index.html").read_text()
+    assert rs.digest(output/"check.json") in (output/rs.MANIFEST).read_text()
+
+
+@pytest.mark.parametrize("state, result", [("BLOCKED", 2), ("PASS", 0), ("FAIL", 2)])
+def test_sqlite_stays_separate_from_process_sessions(tmp_path, monkeypatch, state, result):
+    from tools import workstation_soak as soak
+
+    monkeypatch.setattr(soak, "sqlite_control", lambda _: [dict(check="SQLite", state=state, detail="Test")])
+    assert choose(monkeypatch, "13", tmp_path) == result
+    output, = tmp_path.iterdir()
+    assert not (output/"report.json").exists()
+    assert json.loads((output/"check.json").read_text())["kind"] == "sqlite-control"

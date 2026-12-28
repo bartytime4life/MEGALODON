@@ -15,6 +15,8 @@ December 28 · [#1793](https://github.com/bartytime4life/MEGALODON/pull/1793) at
 | [Diagnostic menu](workstation-validation.md#measure-one-process-over-time) | Candidate, simulated clock, paired reports, history and recovery | Synthetic reporting works on Linux. Native resource and coverage claims remain open. |
 | [Live PC](performance-lab.md#stale-refresh-comparison) | Candidate, stale and fresh browser replay | Panel only. Verify real collection and long-running behavior separately. |
 
+**Candidate update for #1796.** [Local diagnostics](workstation-validation.md#measure-one-process-over-time) now includes a synthetic SQLite recovery check and an independent permission-gated snapshot. Synthetic tests verify menu routing, skipped counters, failure status and retirement of earlier chart arrays. Live PC points out groups with multiple processes. Confirm duplicate roles and startup sources manually. P1 remains open for native sampling, service coordination, application database growth and per-process GPU attribution.
+
 ### Qualification checklist
 
 - **P0** Recheck [macOS CI](https://github.com/bartytime4life/MEGALODON/actions/runs/52335270309). Queue time supplies no application verdict. Preserve evidence on failed update, restore and restart. Test recovery only on disposable approved installations.

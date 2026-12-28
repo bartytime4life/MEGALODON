@@ -360,7 +360,7 @@ HOST_TELEMETRY_JS = r'''
     speeds(current);plot(payload);
   }
   // Retain only the current bounded table. Never reuse a row after clearCurrent.
-  let lastApps=null;
+  let lastApps=null, processHint='';
   const appFields=['id','name','process_count','cpu_percent','rss_bytes','read_bps','write_bps','io_status'];
   function renderApps(apps) {
     const table=el('pc-apps-body');
@@ -368,6 +368,8 @@ HOST_TELEMETRY_JS = r'''
       appFields.every(key=>app[key]===lastApps[i][key]));
     if(lastApps?.length===apps.length && unchanged.every(Boolean))return;
     const active=apps.filter(app=>app.process_count>0);
+    const groups=active.filter(app=>app.process_count>1);
+    processHint=groups.length?' Multiple processes: '+groups.map(app=>app.name+' × '+fmt(app.process_count)).join(', ')+'. Check launchers and service roles before assuming a duplicate.':'';
     function largest(key,format) {
       const measured=active.filter(app=>number(app[key]));
       if(!measured.length)return '—';
@@ -402,7 +404,7 @@ HOST_TELEMETRY_JS = r'''
     display('pc-suite-detail',`${bytes(payload.suite.rss_bytes)} resident memory · ${fmt(payload.suite.process_count)} recognized processes`);
     display('pc-system-cpu',pct(payload.system.cpu_percent));display('pc-system-memory',`${pct(payload.system.memory_percent)} · ${bytes(payload.system.memory_used_bytes)} / ${bytes(payload.system.memory_total_bytes)}`);
     renderApps(payload.apps);
-    display('pc-process-coverage',(payload.coverage.processes==='complete'?'Visible process counters read.':'Partial process visibility; inaccessible or changing processes may be missing.')+' A dash means unavailable. Disk counters are not network traffic.');
+    display('pc-process-coverage',(payload.coverage.processes==='complete'?'Visible process counters read.':'Partial process visibility; inaccessible or changing processes may be missing.')+' A dash means unavailable. Disk counters are not network traffic.'+processHint);
     for(const [id,key] of [['tcp','tcp'],['udp','udp'],['established','established'],['listening','listening'],['time-wait','time_wait']]) display('pc-'+id,fmt(payload.sockets[key]));
     list('pc-peers',payload.sockets.remote_peers.length
       ?payload.sockets.remote_peers.map(peer=>`${peer.address} · ${fmt(peer.connections)} connections`)
