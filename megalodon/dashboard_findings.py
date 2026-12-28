@@ -26,10 +26,13 @@ FINDINGS_HTML = r'''
  <p id="fw-sensor-counts">Waiting for a current page.</p>
  <p>A repeat is another shown sensor alert with the same source label, title and known source address.
  Multiple retries can trigger the same rule. Matching labels alone cannot identify one incident or prove a login.</p>
- <p><strong>Zero blocks?</strong> Observation alone can generate alerts. Check the same time range and monitor,
- then look for a matching action receipt. A plan awaits a decision. A suppressed action was withheld.
- A failed request leaves the outcome uncertain. An applied action may already have expired.</p>
- <p>Without a matching receipt the response is unknown. Check Range &amp; coverage for missing intervals.</p>
+ <p><strong>Zero blocks?</strong> Hundreds of alerts can come from observation alone. Look for a matching action receipt
+ from the same monitor and time range. Check Range &amp; coverage for gaps.</p>
+ <ul>
+  <li><strong>Not attempted</strong> means no action was tried. <strong>Suppressed</strong> means it was withheld.</li>
+  <li><strong>Planned</strong> means proposed. <strong>Applied</strong> records an action that may have expired.</li>
+  <li><strong>Failed</strong> means the attempt failed. Without a receipt, the outcome is unknown.</li>
+ </ul>
 </details>
 
 ''' + GUARDIAN_HTML + HOST_CHECKS_HTML + INTRUSION_HTML + r'''
