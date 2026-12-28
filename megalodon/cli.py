@@ -325,6 +325,16 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    exposure = sub.add_parser(
+        "exposure", help="rank which internet-facing service to close first, as context (changes nothing)")
+    exposure_sub = exposure.add_subparsers(dest="exposure_command", required=True)
+    command = exposure_sub.add_parser(
+        "rank", help="rank exposed services from the last doors and vulns checks and recent attacks (exit 1 if any)")
+    command.add_argument("--hours", type=_bounded_cli_integer("hours", 1, MAX_HOURS), default=168,
+                         help="how far back to count attacks on a service (default 168)")
+    command.add_argument("--results-dir", type=Path,
+                         help="where kept check results are (default ~/.local/state/megalodon/results)")
+
     listeners = sub.add_parser(
         "listeners", help="baseline and check which programs listen for connections (exit 1 on changes, Linux)")
     listeners_sub = listeners.add_subparsers(dest="listeners_command", required=True)
@@ -2481,6 +2491,26 @@ def _extensions(args: argparse.Namespace) -> int:
                 tuple(sorted({f['technique'] for f in findings}))[:8],
                 "A browser or editor extension was added or gained permissions since the reviewed baseline.")])
     return 1 if findings else 0
+
+
+def _exposure(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import exposure, results
+
+    folder = getattr(args, "results_dir", None)
+    try:
+        now = datetime.now(timezone.utc)
+        doors_record = results.last("doors", folder=folder)
+        vulns_record = results.last("vulns", folder=folder)
+        targeted = exposure.recent_targets(now, hours=args.hours)
+        report = exposure.rank(doors_record, vulns_record, targeted_ports=targeted, now=now, hours=args.hours)
+    except (results.ResultError, OSError, ValueError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2, sort_keys=True))
+    _keep(args, report)
+    return 1 if report["services"] else 0
 
 
 def _listeners(args: argparse.Namespace) -> int:
@@ -5846,6 +5876,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _persistence(args)
     elif args.command == "extensions":
         code = _extensions(args)
+    elif args.command == "exposure":
+        code = _exposure(args)
     elif args.command == "listeners":
         code = _listeners(args)
     elif args.command == "respond":

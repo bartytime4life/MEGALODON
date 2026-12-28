@@ -26,6 +26,7 @@ FAMILIES = {
         "hub-plan": "integration-hub.md", "automation-preview": "automation-contract.md"}),
     "Watch the network": ("Who is listening, what connects out and what keeps a rhythm.", {
         "listeners": "listener-watch.md", "egress": "egress-watch.md", "doors": "open-doors.md",
+        "exposure": "exposure-rank.md",
         "assistants": "ai-assistants.md", "pressure": "pressure-check.md",
         "rhythm": "rhythm-check.md", "watchlist": "threat-detection.md", "feeds": "threat-feeds.md",
         "sigma": "sigma-rules.md", "web-exposure": "web-exposure.md", "web-review": "host-tripwires.md",

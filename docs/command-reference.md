@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](../INSTALL.md) · [App suite](app-suite.md)
 
-MEGALODON has **85 commands** with 182 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **86 commands** with 183 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="../assets/docs/client/commands-narrow.svg">
@@ -68,6 +68,7 @@ Who is listening, what connects out and what keeps a rhythm.
 | [`listeners`](listener-watch.md) | Baseline and check which programs listen for connections (exit 1 on changes, Linux) | `baseline`, `check`, `watch`, `accept` |
 | [`egress`](egress-watch.md) | Learn which programs connect out, and report new ones and dropped tools phoning home | `learn`, `check`, `watch`, `allow` |
 | [`doors`](open-doors.md) | Network services that let anyone in with no password: notebook servers, container APIs, debuggers, databases, remote desktops | `check`, `allow` |
+| [`exposure`](exposure-rank.md) | Rank which internet-facing service to close first, as context (changes nothing) | `rank` |
 | [`assistants`](ai-assistants.md) | AI assistants here (ChatGPT's Codex, Claude, Gemini, Grok) that another device can steer (Linux) | `check`, `allow` |
 | [`pressure`](pressure-check.md) | Whether this machine is asked for more connections or packets than it can take, from Linux's own counters | `check` |
 | [`rhythm`](rhythm-check.md) | Fit a Dirac comb to outbound contacts: beacons the interval rule misses, and expected rhythms that went silent (read-only) | `check` |
