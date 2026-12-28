@@ -46,8 +46,9 @@ sudo megalodon schedule remove --yes
 * **`remove --yes`** disables and deletes MEGALODON's units, and only those:
   each unit it writes carries a marker line.
 
-Four jobs are optional: `assets` ([your asset register](fleet.md#check-it-every-hour)), `recovery`
-([recovery objectives](host-backup-evidence.md#recovery-objectives)), `malware`
+Five jobs are optional: `assets` ([your asset register](fleet.md#check-it-every-hour)), `recovery`
+([recovery objectives](host-backup-evidence.md#recovery-objectives)), `extensions`
+([browser and editor extensions](extensions-check.md)), `malware`
 ([the daily malware check](malware-check.md#run-it-every-day)) and `guardian-notify`
 ([a notice when an assistant asks](guardian.md#hear-about-a-request)). Each starts from a file you write, or
 for the last one from `megalodon guardian enable`. Until it
@@ -155,6 +156,7 @@ reports any that point to a checkout owned by another account.
 | assistants | hourly | `assistants check --alert`; a remote mode in a terminal you can see is kept for the report and not sent ([AI assistants](ai-assistants.md)) |
 | guardian-notify | every minute, once you turn guardian requests on | `guardian notify`: tells your alert destinations that an assistant's request waits for your answer. It answers nothing itself ([hear about a request](guardian.md#hear-about-a-request)) |
 | malware | daily at 05:07, once you save its folders | `malware check --alert`: ClamAV and your YARA rules over the folders you chose. It alerts only and acts on nothing ([malware check](malware-check.md#run-it-every-day)) |
+| extensions | hourly, once you record a baseline | `extensions check --alert`: browser and editor extensions added or given new permissions since the baseline you reviewed. It alerts only and changes nothing ([extensions check](extensions-check.md)) |
 | binaries | daily at 03:17 | `binaries check --alert` |
 | ancestry | always running (root) | `ancestry watch --alert --respond --trace-execs`: each service starting a shell or tool is decided at once, and the process paused if the enforcement policy allows; a command gone before it is read is judged from the exec trace ([process ancestry](process-ancestry.md)) |
 | commands | always running (root) | `commands record --trace-execs`, after `megalodon commands init --key-file ...`; a program gone at once keeps its arguments ([command log](command-log.md)) |

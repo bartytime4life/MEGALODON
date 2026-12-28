@@ -166,6 +166,11 @@ JOBS = (
         manifest='~/.config/megalodon/recovery-targets.json',
         setup='megalodon recovery set --rpo-hours 24 --rto-minutes 240', cron='19 * * * *', interval=3600,
         opt_in=True),
+    # Browser and editor extensions compared with the baseline the owner reviewed. Alert only; reads local profile
+    # metadata, opens no network, and changes nothing. Left out until the owner records a baseline.
+    Job('extensions', 'MEGALODON browser and editor extension check', ('extensions', 'check', '--alert'), 'hourly',
+        manifest='~/.config/megalodon/extensions.json', setup='megalodon extensions baseline', cron='31 * * * *',
+        interval=3600, opt_in=True),
     # ClamAV and the owner's YARA rules over the folders the owner saved. It reads whole files: daily, at low priority.
     # It alerts and never answers: no --respond, so no finding reaches the response engine from here.
     Job('malware', 'MEGALODON malware check', ('malware', 'check', '--alert'), '*-*-* 05:07:00',

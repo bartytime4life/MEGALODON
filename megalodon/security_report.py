@@ -146,6 +146,10 @@ CHECKS = {
     'devices': dict(title='New devices', group='Break-ins and backdoors', live=True,
                     why='USB keyboards, network adapters and other devices plugged in since the baseline.',
                     accept=('devices', 'accept')),
+    'extensions': dict(title='Browser and editor extensions', group='Break-ins and backdoors', opt_in=True,
+                       why='Browser or editor extensions added, or given new permissions by a silent update, since '
+                           'the baseline you reviewed: code that runs with your sessions and files.',
+                       accept=('extensions', 'accept')),
     'binaries': dict(title='System programs changed', group='Tampering and integrity',
                      why="Installed programs that no longer match their packages: trojaned tools.",
                      accept=('binaries', 'accept')),
@@ -253,7 +257,8 @@ _MODULES = dict(devices='device_watch', webroot='webroot_watch', ebpf='ebpf_watc
                 egress='egress_watch', credentials='credential_watch', tamper='tamper', ancestry='process_ancestry',
                 clock='clock_quality', tpm='measured_boot', rhythm='rhythm_check',
                 trust='trust_store', assets='asset_register', recovery='recovery_objectives',
-                malware='malware_check', assistants='ai_assistants', **{'web-crashes': 'web_crash_review'})
+                malware='malware_check', assistants='ai_assistants', extensions='extension_watch',
+                **{'web-crashes': 'web_crash_review'})
 
 
 def readable(value, limit=300):

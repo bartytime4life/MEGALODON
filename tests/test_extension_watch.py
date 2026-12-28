@@ -34,7 +34,7 @@ def _vscode(home, installed, *, family='.vscode'):
 
 
 def _rules(findings):
-    return [f['rule'] for f in findings]
+    return [f['rule_id'] for f in findings]
 
 
 def test_baseline_then_no_change_has_no_findings(tmp_path):
