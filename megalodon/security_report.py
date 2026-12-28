@@ -594,6 +594,10 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
     result = record.get('result') if isinstance(record.get('result'), dict) else {}
     gaps = result.get('gaps') if isinstance(result.get('gaps'), list) else []
     view['gaps'] = [readable(g) for g in gaps[:10]]
+    # A check may also name what it structurally never reads (its `coverage_scope`): shown so coverage stays honest,
+    # but kept out of the stored `gaps` so it does not, on its own, make every run look incomplete.
+    scope = result.get('coverage_scope') if isinstance(result.get('coverage_scope'), list) else []
+    view['gaps'] += [readable(s) for s in scope[:5] if readable(s)]
     if check == 'vulns' and record.get('ran') and record.get('exit_code') in (0, 1):
         _fixes(view, result.get('fixes'), shown)
         gaps = view['gaps']

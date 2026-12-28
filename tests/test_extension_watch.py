@@ -230,7 +230,11 @@ def test_non_json_baseline_raises(tmp_path):
 
 def test_gaps_always_name_what_is_not_seen(tmp_path):
     report = ew.baseline(tmp_path / 'base.json', home=tmp_path / 'home')
-    assert any('managed or policy-installed' in g for g in report['gaps'])
+    # The standing caveat is a structural scope statement, not a per-run coverage loss, so it is reported under
+    # `coverage_scope`. Keeping it out of `gaps` lets a run that read everything it can read count as complete, so a
+    # settled finding clears, while a run with an unreadable source stays incomplete and keeps an earlier finding open.
+    assert any('managed or policy-installed' in s for s in report['coverage_scope'])
+    assert not any('managed or policy-installed' in g for g in report['gaps'])
 
 
 def test_cli_exit_codes(tmp_path, monkeypatch):
@@ -326,6 +330,41 @@ def test_a_truly_removed_extension_is_still_reported(tmp_path):
     _vscode(home, [])                         # still a valid inventory, now empty
     report = ew.check(manifest, home=home)
     assert _rules(report['findings']) == ['EXTENSION_REMOVED']
+
+
+def test_a_flagged_extension_is_not_silently_lost_when_its_source_becomes_unreadable(tmp_path):
+    # Codex's scenario: an extension reported as added is still open, but on the next run its inventory cannot be
+    # read, so `check` cannot re-emit the finding and instead names the coverage gap. The kept result must keep the
+    # earlier finding open (carried), not let it vanish as if it had been resolved.
+    from megalodon import results
+
+    home = tmp_path / 'home'
+    manifest = tmp_path / 'base.json'
+    kept = tmp_path / 'results'
+    ew.baseline(manifest, home=home)
+    # A broad extension appears and is flagged on the first run.
+    folder = _chromium(home, 'Default', ID_A, '1.0',
+                       {'name': 'Spy', 'version': '1.0', 'permissions': ['cookies'],
+                        'host_permissions': ['<all_urls>']})
+    first = ew.check(manifest, home=home)
+    assert 'BROWSER_EXTENSION_ADDED' in _rules(first['findings'])
+    results.keep('extensions', first, 1, folder=kept)
+
+    # Next run: that extension's manifest can no longer be read, so `check` cannot re-emit the finding and names a
+    # gap instead. It is a coverage loss, not a removal.
+    (folder / 'manifest.json').write_text('{ not json')
+    second = ew.check(manifest, home=home)
+    assert 'BROWSER_EXTENSION_ADDED' not in _rules(second['findings'])
+    assert any('could not be read' in g and 'not checked' in g for g in second['gaps'])
+    # An unreadable source is a per-run coverage loss, so this run is not complete and the finding cannot settle.
+    assert results.complete(second, 1) is False
+
+    record = results.keep('extensions', second, 1, folder=kept)
+    assert record
+    saved = results.last('extensions', folder=kept)
+    carried = saved.get('carried') or {}
+    carried_rules = [e['finding'].get('rule_id') for e in carried.get('findings', [])]
+    assert 'BROWSER_EXTENSION_ADDED' in carried_rules, 'the flagged extension must stay open, not vanish silently'
 
 
 def test_oversize_baseline_is_refused_and_the_old_one_is_kept(tmp_path, monkeypatch):

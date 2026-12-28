@@ -333,16 +333,21 @@ def snapshot(*, home=None):
     _read_firefox(home, entries, gaps, unreadable)
     for source, subpath in EDITOR_FAMILIES:
         _read_editor(home, source, subpath, entries, gaps, unreadable)
+    # Scope: what this check structurally never reads, on every machine or wherever these installs exist. It is not a
+    # per-run coverage loss, so it is kept apart from `gaps`: a run that read everything it can read still counts as
+    # complete, so a settled finding clears, while a run with an unreadable source (a real `gaps` entry) stays
+    # incomplete and keeps an earlier finding open.
+    coverage_scope = ['managed or policy-installed extensions, disabled profiles and other accounts are not read']
     # Snap and Flatpak browsers keep profiles elsewhere; say so rather than imply they were seen.
     for flagged, where in (('firefox', '.var/app/org.mozilla.firefox'), ('firefox', 'snap/firefox')):
         if (home / where).exists():
-            gaps.append(f'{flagged}: a {where.split("/")[0]} install keeps profiles elsewhere and was not read')
+            coverage_scope.append(f'{flagged}: a {where.split("/")[0]} install keeps profiles elsewhere and was not read')
     if len(entries) > MAX_EXTENSIONS:
         kept = dict(sorted(entries.items())[:MAX_EXTENSIONS])
         gaps.append(f'more than {MAX_EXTENSIONS} extensions installed; only the first {MAX_EXTENSIONS} are recorded')
         entries = kept
-    gaps.append('managed or policy-installed extensions, disabled profiles and other accounts are not read')
-    return dict(entries=entries, gaps=sorted(set(gaps)), unreadable=sorted(set(unreadable)))
+    return dict(entries=entries, gaps=sorted(set(gaps)), unreadable=sorted(set(unreadable)),
+                coverage_scope=sorted(set(coverage_scope)))
 
 
 def _write(path, value):
@@ -451,7 +456,8 @@ def baseline(manifest=DEFAULT_MANIFEST, *, replace=False, home=None):
     counts = _kind_counts(state['entries'])
     return dict(schema=REPORT_SCHEMA, action='baseline', manifest=str(path),
                 extensions=len(state['entries']), browser=counts['browser'], editor=counts['editor'],
-                gaps=state['gaps'], note='Review the list; accept records the reviewed state. Nothing was changed.')
+                gaps=state['gaps'], coverage_scope=state.get('coverage_scope', []),
+                note='Review the list; accept records the reviewed state. Nothing was changed.')
 
 
 def check(manifest=DEFAULT_MANIFEST, *, home=None):
@@ -462,6 +468,7 @@ def check(manifest=DEFAULT_MANIFEST, *, home=None):
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()),
                 baseline_recorded_at=old.get('recorded_at'), checked_at=_now(), findings=findings,
                 severity_counts=counts, extensions=len(state['entries']), gaps=state['gaps'],
+                coverage_scope=state.get('coverage_scope', []),
                 note='Review each change; accept records the reviewed state. Nothing was changed.')
 
 
