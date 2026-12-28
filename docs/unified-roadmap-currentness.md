@@ -1,5 +1,28 @@
 # Unified roadmap: repository reconciliation
 
+## Operational qualification
+
+December 28 · [#1793](https://github.com/bartytime4life/MEGALODON/pull/1793) at 72272f52 preceded [#1795](https://github.com/bartytime4life/MEGALODON/pull/1795) at [04122507](https://github.com/bartytime4life/MEGALODON/tree/04122507f73fc4f1cac4b8a141c0431e096bc851). Between those revisions, [#1794](https://github.com/bartytime4life/MEGALODON/pull/1794) at 3de44d03 added the first four capabilities below. #1795 retains the earlier work and adds desktop checks and stale-view handling. The table distinguishes fixture tests from operational acceptance. Stage 0 remains offline, general AI UNBOUND and release HOLD.
+
+| Capability | Implemented and tested with fixtures | Operational status or next gate |
+| --- | --- | --- |
+| [Extensions](extensions-check.md) | Baseline and changes in supported inventories | Experimental. Verify consent, scope and gaps on each device. A permission change alone cannot establish misuse. |
+| [Fleet](fleet.md) | Advice from existing sightings | Advisory only. Device identity, freshness and coverage require independent confirmation. |
+| [Exposure](exposure-rank.md) | Prioritizes supplied records | Experimental. Ranking cannot establish current reachability or compromise. |
+| [Web evidence](web-session-label.md) | Classification with supplied opaque labels | Unknown without authorized structured logs. Shared addresses and travel can confound labels. Keep credentials out. |
+| [Response](response-engine.md) | Shadow decisions and refusals | Shadow receipts prove no enforcement. Separate enforcement paths remain outside qualification. |
+| [Local AI](local-model-readiness.md) | Readiness, identity and diagnostic contracts | Blocked on authorized runtime and hardware evidence. Use Findings explanations without a model first. |
+| [Diagnostic menu](workstation-validation.md#measure-one-process-over-time) | Candidate, simulated clock, paired reports, history and recovery | Synthetic reporting works on Linux. Native resource and coverage claims remain open. |
+| [Live PC](performance-lab.md#stale-refresh-comparison) | Candidate, stale and fresh browser replay | Panel only. Verify real collection and long-running behavior separately. |
+
+### Qualification checklist
+
+- **P0** Recheck [macOS CI](https://github.com/bartytime4life/MEGALODON/actions/runs/52335270309). Queue time supplies no application verdict. Preserve evidence on failed update, restore and restart. Test recovery only on disposable approved installations.
+- **P1** Verify CPU, GPU, OS, RAM and revision locally before assigning results. Expected machines are the Windows 11 9950X/5080, Ubuntu i7-3770K/2080 Ti and Apple silicon Mac. On Windows use [PowerShell 5.1 desktop checks](../windows/InstalledDesktopCheck.md) for #1728, confirm both shortcuts and distinguish app and rule updates for #1701. On Ubuntu confirm manager and interpreter. On Mac reopen the Finder sample and receipt. On each verify dependencies, second launch, shutdown and restart. Leave uninstall and rollback pending until a disposable copy preserves data.
+- **P1** Run three matched pairs and an overnight session. Compare [process costs and coverage](performance-lab.md), duplicate workers, database size, gaps and refresh cadence. Proposed targets are 25% lower idle CPU and 30% less unnecessary dashboard work with unchanged evidence. GPU, VRAM, SQLite growth, sensor loss and whole-system costs require separate measurements. Preserve independent monitors.
+- **P2** For #1729 review keyboard navigation, scaling, offline Help and published Wiki parity. Check saved supplier guidance against local version evidence. Distinguish repeated alerts, proposed actions and confirmed outcomes.
+- **P3** Record runtime installation, reachability, configured model presence, identity, explicit diagnostic, grounded explanation, resource measurements and operator acceptance independently. Compare fixed synthetic cases against deterministic help. Measure cold and warm latency, CPU, RAM, VRAM, correct citations, abstentions and cancellation. Never load a model to populate an empty result.
+
 **December 22 review** · [Issue-by-issue next steps](field-review-2026-12-22.md#six-milestones) and [downloadable table](field-review-2026-12-22.tsv). M05 now separates native core receipts from desktop update and recovery. Earlier reviews below retain their original scope.
 
 > **Earlier orientation · December 16, 2026.** See [status and evidence](current-state.md#december-16-status-and-evidence), the [December 15 source delta](documentation-refresh-2026-12-15.md) and [coverage ledger](cybersecurity-coverage.md). The earlier dispositions retain their evidence basis. M06, Zeek, Stage 0 and model activation each have separate acceptance gates.

@@ -1,5 +1,7 @@
 # Install MEGALODON
 
+**Check the extracted tools.** Run the [quick synthetic check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/workstation-validation.md#measure-one-process-over-time) from a complete reviewed checkout. It tests local reporting. Check the actual installed build separately before sampling.
+
 [Project home](https://github.com/bartytime4life/MEGALODON/blob/main/README.md) · [Update](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) · [Uninstall](uninstall.md) · [App suite](app-suite.md) · [Help center](help-center.md)
 
 **The quick way:** copy one block from the [front page](https://github.com/bartytime4life/MEGALODON/blob/main/README.md#get-megalodon). This page explains what it does, covers other routes and helps when something stops.

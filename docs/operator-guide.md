@@ -1,8 +1,14 @@
 # MEGALODON operator handbook
 
+**If MEGALODON feels slow**, open [local diagnostics](workstation-validation.md#measure-one-process-over-time). The default tests the report pipeline. To attribute cost, verify the installation and choose a process explicitly. Compare equivalent sessions and check sensor freshness alongside each result.
+
 [Install](../INSTALL.md) · [Update](updating.md) · [Troubleshoot](#when-something-looks-wrong) · [Practice offline](#offline-practice) · [Learn in 15 steps](wiki/learning-path.md)
 
 Choose the row that describes what is already on your screen. You can complete the first investigation with sample data and no AI. Stay in Demo or the core sample if you have no authority to inspect a live host.
+
+## Review a suggested update
+
+In Patch Center, match the local product, build and platform to the saved supplier advisory. Record when both were observed. A missing version, stale inventory or unclear affected range leaves applicability unknown. Record a recommendation separately from approval. Confirm an update with a fresh local version reading and a matching supplier fix range. Track rule versions independently. Never infer installation from a link, download or completed request.
 
 ## Find your starting point
 

@@ -18,21 +18,25 @@ For Windows, a heartbeat aged 45 seconds or more is stale in the reviewed deskto
 
 **Start here if the desktop feels slow.** Use a reviewed checkout, Python 3.11 or newer and an ordinary account. Choose an existing private folder on the data volume. Keep the folder local and out of the repository. Recording requires an explicit destination. Recording and recovery reject paths inside the tool checkout, including paths resolved through symlinks. The foreground sampler reads one selected process every five seconds. No external packages, service launch or model request are needed.
 
-1. Identify the running build and process using Task Manager → Details, System Monitor or Activity Monitor. If you cannot distinguish two Python processes, stop. The tool cannot authenticate the selected build.
-2. On Windows open `tools/resource-session.cmd`. On macOS open `tools/resource-session.command`. On Linux use `sh tools/resource-session.command` from the checkout. If a launcher is blocked by OS policy, keep that policy in place. Use the reviewed Python entry point only where permitted.
-3. Enter the PID, duration in minutes, workload and an existing local output folder. The first two defaults after PID are five minutes and `visible`. Use an absolute path without surrounding quotes. Keep the terminal open.
-4. Open `index.html` in the new session folder once the final `SHA256SUMS.txt` is present. Retain `samples.csv` for individual observations. An interrupted sample run can leave a partial CSV. Start a new run after a gap, restart or reset. Do not combine partial runs to claim completion.
+1. Open `tools/resource-session.cmd` on Windows or `tools/resource-session.command` in Finder. On Ubuntu run `sh tools/resource-session.command` from the reviewed checkout. Keep OS policy intact. Use the full folder with both Python files alongside the launcher.
+2. Press Enter for **1 · Quick synthetic check**. Enter an existing private local output folder as an absolute path without quotes. Five minutes of invented readings replay immediately. This checks file creation, charts, checksums and counter replay. It says nothing about the installed desktop or actual performance.
+3. Open your own new `index.html`. Keep the folder with `report.json`, `samples.csv` and `SHA256SUMS.txt`. Choose **11** to verify a session folder. For interrupted captures with at least two valid rows in `partial.csv`, choose **12** to save a separate partial summary. Retain the original. Start fresh after a restart, gap or reset.
+4. Only for authorized native work, identify the build and PID in Task Manager → Details, System Monitor or Activity Monitor. Stop if ambiguous. Choose a profile, type `MEASURE`, give the PID and destination, and keep the terminal open. The tool cannot verify the device or PID's role.
 
-| Minutes | Purpose |
-| ---: | --- |
-| 5 | Confirm access, process selection and files |
-| 15 | Establish a repeatable baseline |
-| 60 | Observe a normal session |
-| 240 | Check for sustained growth |
-| 480 | Review an entire shift |
-| 1440 | Check a day of uninterrupted operation |
+| Menu | Workload | Duration |
+| --- | --- | --- |
+| 2 | Idle | 5 min |
+| 3 | Normal | 15 min |
+| 4 | Active | 30 min |
+| 5 | Endurance | 60 min |
+| 6 | Overnight | 480 min |
+| 7 | AI off → AI on | 5 min each |
+| 8 | Visible → minimized | 5 min each |
+| 9 | Desktop → boot | 5 min each |
 
-Labels describe the operator's workload. They never initiate it. Choose `idle`, `visible`, `minimized`, `background`, `boot`, `history`, `ai-off`, `ai-on` or `synthetic`. Only label an already authorized existing workload. Do not enable a service or load a model to fill a row. An inaccessible boot process remains unmeasured. Sleep may invalidate a run or extend its elapsed wall time. Keep an independent note of interruptions.
+For 7–9 choose A or B on separate visits. Press Enter at the side prompt to compare saved A and B folders. Use **10** for two runs with the same label, earlier first. Match device, build, interval length and background conditions. Reject mixed roles except the explicit desktop/boot pairing. Charts show the second session. The table subtracts the first from the second. Keep both source folders with the separate comparison and its manifest. A difference cannot establish causality. Sequential desktop and boot measurements cannot prove total simultaneous cost.
+
+The CLI also accepts 240 and 1440 minutes. The legacy CLI label `synthetic` still samples a real selected process handling synthetic work. Only the menu demo supplies invented counters. Only label an already authorized existing workload. Do not enable a service or load a model to fill a row. An inaccessible boot process remains unmeasured. Sleep may invalidate a run or extend its elapsed wall time. Keep an independent note of interruptions.
 
 **Compare two runs.** From the source root, substitute your verified PID, local data directory and trusted previous report. On Windows use the installed Python 3.11+ interpreter in place of `python3`.
 

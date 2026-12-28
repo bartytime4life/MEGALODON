@@ -1,5 +1,7 @@
 # Field exercises and acceptance
 
+**Practice without a device.** Choose 1 in [local diagnostics](https://github.com/bartytime4life/MEGALODON/blob/main/docs/workstation-validation.md#measure-one-process-over-time), then 11 with the resulting folder. Identify the simulated peak and one unknown counter. Record only the reporting exercise as complete.
+
 [Learning path](learning-path.md) · [Setup](quick-start.md) · [Validation](development-and-validation.md) · [Evidence index](evidence-index.md)
 
 Use the worked numbers below as a teaching example. They carry no host identity or release approval. For a browser exercise open the [local worksheet](https://github.com/bartytime4life/MEGALODON/blob/main/docs/operator-lab.html) from a reviewed checkout.
