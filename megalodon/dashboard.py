@@ -1287,6 +1287,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "invalid request host"}, status=400)
             return
         if not self.maintenance_lock.acquire(blocking=False):
+            self._take_waiting_body()
             self._send_json({'error':'A local operation is in progress; retry shortly.'},status=409)
             return
         # Hold the response until the lock is released, so a client that sends
@@ -1755,6 +1756,18 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except (ValueError, OSError, RuntimeError) as exc:
             self._send_json({"schema": "megalodon-ai-answer-v1", "state": "failed",
                              "error_code": getattr(exc, "code", "AI_UNAVAILABLE")}, status=503)
+
+    def _take_waiting_body(self) -> None:
+        """Read a small request body before refusing it: closing with bytes unread resets the connection, and the
+        reply can be lost. One bounded read, so a slow client cannot hold the thread."""
+        lengths = self.headers.get_all("Content-Length", [])
+        if (len(lengths) == 1 and lengths[0].isascii() and lengths[0].isdigit() and len(lengths[0]) <= 4
+                and int(lengths[0])):
+            try:
+                self.connection.settimeout(2)
+                self.rfile.read1(int(lengths[0]))
+            except OSError:
+                pass
 
     def _support_config_action(self) -> None:
         if not _admit_dashboard_request(self):

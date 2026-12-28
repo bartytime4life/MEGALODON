@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](install.md) · [App suite](app-suite.md)
 
-MEGALODON has **86 commands** with 183 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **86 commands** with 184 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/commands-narrow.svg">
@@ -170,7 +170,7 @@ Schedules, several machines and proof that the watch is still on.
 | [`heartbeat`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/tamper-detection.md) | Send a signed heartbeat off the machine, and check received ones for silence or forgery | `init`, `add-url`, `remove-url`, `send`, `monitor` |
 | [`tamper`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/tamper-detection.md) | Notice when MEGALODON's code, schedule or configuration is changed or switched off | `baseline`, `check`, `accept` |
 | [`assets`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/fleet.md) | Check the asset register at ~/.config/megalodon/assets.json against enrolled machines and stored traffic (see `fleet assets` to try or draft one) | `check` |
-| [`recovery`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/host-backup-evidence.md) | Check recovery point and time objectives against verified backup evidence (read-only) | `objectives`, `set`, `check` |
+| [`recovery`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/host-backup-evidence.md) | Check recovery targets against verified backup evidence, and restore named files to a new folder | `objectives`, `set`, `check`, `files` |
 
 ## Look after saved data
 

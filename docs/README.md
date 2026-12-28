@@ -72,7 +72,7 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | Understand the interface | [Visual tour](wiki/visual-tour.md) | [Three investigation journeys](wiki/investigation-journeys.md) |
 | Review a saved packet or linked conversation | [HUD packet inspector](hud-workflow.md) | [Findings and recorded conversation](findings-review.md) |
 | Trace a finding to its evidence | [Findings and inspector](control-room-contract.md#qualified-finding-evidence-inspector) | [Control room contract](control-room-contract.md) |
-| Assess host recovery preparation | [Recovery readiness and external receipts](host-backup-evidence.md) | [Host-security limits](host-security.md#recovery-readiness-in-setup) |
+| Assess host recovery preparation | [Recovery readiness and external receipts](host-backup-evidence.md) | [Restore named files to a new folder](file-restore.md) · [Host-security limits](host-security.md#recovery-readiness-in-setup) |
 | Explore useful applications | [Practical walkthroughs](wiki/practical-applications.md) | [Technical deep dive](wiki/technical-deep-dive.md) |
 | Audit configuration or file changes | [Host security](host-security.md) | [Background tools](background-tools.md) |
 | Understand local AI | [Integrations and local AI](wiki/integrations-and-qwen.md) | [Model selection](local-model-selection.md) |
