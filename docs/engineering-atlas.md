@@ -1,5 +1,7 @@
 # Engineering atlas
 
+**December 28 addendum.** See [operational qualification](unified-roadmap-currentness.md#operational-qualification) and the [stale refresh comparison](performance-lab.md#stale-refresh-comparison) for the later review. The source map below retains its original date.
+
 [Field guide](README.md) · [87 source and test pairs](feature-evidence.tsv) · [Reference manual](reference-manual.md) · [Project history](wiki/project-history.md)
 
 **Question for a reviewer.** A run processed 200 observations, raised two findings and recorded two actions. How many connections did it block? Those totals cannot answer the question. Start at the decision that created each action, then check the recorded outcome.

@@ -258,3 +258,134 @@ def test_final_duration_still_bound_on_replay(tmp_path):
     rs.manifest(folder, rs.COMPLETE)
     with pytest.raises(ValueError):
         rs.verified(folder / "report.json")
+
+
+def choose(monkeypatch, *answers):
+    it = iter(answers)
+    monkeypatch.setattr("builtins.input", lambda _: str(next(it)))
+    return rs.center()
+
+
+def test_default_checks_reporting_without_sampling(tmp_path, monkeypatch):
+    for reader in ("_linux", "_windows", "_mac"):
+        monkeypatch.setattr(rs.meter, reader, lambda *_: pytest.fail("live sampling"))
+    assert choose(monkeypatch, "", tmp_path) == 0
+    first, = tmp_path.iterdir()
+    second = rs.demo(tmp_path)
+    assert (first/rs.MANIFEST).read_bytes() == (second/rs.MANIFEST).read_bytes()
+    data = rs.verified(first/"report.json")
+    assert data["workload"] == "demo" and data["started_utc"] is None
+    assert data["resident"]["last_bytes"] == 58*rs.MIB
+    assert "no device sampled" in (first/"index.html").read_text()
+    assert choose(monkeypatch, "11", first) == 0
+    assert choose(monkeypatch, "4", "") == 2
+    assert choose(monkeypatch, "7", "A", "no") == 2
+
+
+@pytest.mark.parametrize("key", list(rs.PAIRS))
+def test_directional_comparisons(tmp_path, key, monkeypatch):
+    a, b = rs.PAIRS[key]
+    left, right = run(tmp_path, mode=a), run(tmp_path, mode=b)
+    assert choose(monkeypatch, key, "", left, right, tmp_path) == 0
+    folder, = tmp_path.glob("MEGALODON-comparison-*")
+    data = json.loads((folder/"comparison.json").read_text())
+    assert [r["workload"] for r in data["sessions"]] == [a, b]
+    assert "Unknown" in (folder/"index.html").read_text()
+    for first, second, kind in [(right, left, key), (left, right, "10"),
+                                (left, run(tmp_path, 15, b), key), (rs.demo(tmp_path), right, key)]:
+        with pytest.raises(ValueError):
+            rs.compare_saved(first, second, tmp_path, kind)
+    (right/"samples.csv").write_bytes(b"bad")
+    with pytest.raises(ValueError):
+        rs.compare_saved(left, right, tmp_path, key)
+
+
+def test_history_rebuilds_from_checked_values(tmp_path):
+    a, b = run(tmp_path, 30, "active"), run(tmp_path, 30, "active")
+    original = json.loads((b/"report.json").read_text())
+    original["started_utc"] = "<script>untrusted</script>"
+    (b/"report.json").write_text(json.dumps(original))
+    hashes = "".join(f"{rs.digest(b/name)}  {name}\n" for name in rs.COMPLETE)
+    (b/rs.MANIFEST).write_bytes(hashes.encode())
+    folder = rs.compare_saved(a, b, tmp_path, "10")
+    assert "untrusted" not in (folder/"index.html").read_text()
+    assert "untrusted" not in (folder/"comparison.json").read_text()
+    original["resident"]["mean_bytes"] = 0
+    (b/"report.json").write_text(json.dumps(original))
+    hashes = "".join(f"{rs.digest(b/name)}  {name}\n" for name in rs.COMPLETE)
+    (b/rs.MANIFEST).write_bytes(hashes.encode())
+    with pytest.raises(ValueError):
+        rs.compare_saved(a, b, tmp_path, "10")
+
+
+@pytest.mark.parametrize("choice, side, mode, minutes", [
+    ("2", "", "idle", 5), ("3", "", "normal", 15), ("4", "", "active", 30),
+    ("5", "", "endurance", 60), ("6", "", "overnight", 480),
+    ("7", "A", "ai-off", 5), ("8", "B", "minimized", 5), ("9", "B", "boot", 5),
+])
+def test_explicit_profile_selection(tmp_path, monkeypatch, choice, side, mode, minutes):
+    calls = []
+
+    def capture(read, duration, label, parent):
+        calls.append((duration, label, parent))
+        return parent
+
+    monkeypatch.setattr(rs, "record", capture)
+    answers = [choice, side] if side else [choice]
+    assert choose(monkeypatch, *answers, "MEASURE", "1234", tmp_path) == 0
+    assert calls == [(minutes, mode, tmp_path)]
+
+
+def test_comparison_discards_earlier_charts(tmp_path, monkeypatch):
+    import gc
+    import weakref
+
+    refs = []
+    first, second = run(tmp_path, mode="desktop"), run(tmp_path, mode="boot")
+    inspect = rs.inspect_session
+
+    def check(path):
+        gc.collect()
+        assert not any(ref() is not None for ref in refs)
+        report, series, digest = inspect(path)
+        refs.append(weakref.ref(series))
+        return report, series, digest
+
+    monkeypatch.setattr(rs, "inspect_session", check)
+    output = rs.compare_saved(first, second, tmp_path, "9")
+    data = json.loads((output/"comparison.json").read_text())
+    assert len(refs) == 2
+    assert [row["resident"]["mean_bytes"] for row in data["sessions"]] == [5150, 5150]
+
+
+def test_snapshot_authority_and_unknowns(tmp_path, monkeypatch):
+    from tools import workstation_hardware as hw
+
+    calls = []
+
+    def inventory(folder):
+        calls.append(folder)
+        return [dict(check="GPU", state="SKIP", detail="Missing <counter>"),
+                dict(check="CPU", state="PASS", detail="Logical", metrics=dict(logical_cpus=8))]
+
+    monkeypatch.setattr(hw, "run", inventory)
+    assert choose(monkeypatch, "14", "") == 2
+    assert not calls and not list(tmp_path.iterdir())
+    assert choose(monkeypatch, "14", "MEASURE", tmp_path) == 0
+    assert calls == [tmp_path.resolve()]
+    output, = tmp_path.iterdir()
+    data = json.loads((output/"check.json").read_text())
+    assert data["kind"] == "hardware" and "metrics" not in data["checks"][0]
+    assert "Missing &lt;counter&gt;" in (output/"index.html").read_text()
+    assert rs.digest(output/"check.json") in (output/rs.MANIFEST).read_text()
+
+
+@pytest.mark.parametrize("state, result", [("BLOCKED", 2), ("PASS", 0), ("FAIL", 2)])
+def test_sqlite_stays_separate_from_process_sessions(tmp_path, monkeypatch, state, result):
+    from tools import workstation_soak as soak
+
+    monkeypatch.setattr(soak, "sqlite_control", lambda _: [dict(check="SQLite", state=state, detail="Test")])
+    assert choose(monkeypatch, "13", tmp_path) == result
+    output, = tmp_path.iterdir()
+    assert not (output/"report.json").exists()
+    assert json.loads((output/"check.json").read_text())["kind"] == "sqlite-control"

@@ -1,5 +1,7 @@
 # MEGALODON MVP specification and proposed platform extension
 
+**Local diagnostic contract.** The [resource session](docs/workstation-validation.md#measure-one-process-over-time) menu defaults to simulated time and invented counters. Native sampling requires operator selection of one PID. Only complete sessions of matching duration, platform and sample count qualify for comparison. History requires identical labels. Paired profiles require the ordered labels specified by the menu. This tool grants no monitoring or response rights.
+
 **Repeated SSH evidence.** The [review contract](docs/ssh-incident-review.md#implementation-and-limits) groups eligible SID 2001219 observations by revision and ordered endpoints within one Windows inspection window or one Linux publication. Boot receipts stay independent. Preserve source rows, flag unreliable chronology and withhold automatic closure. No cross-device identity, model permission or response authority follows from grouping.
 
 > **December 20 source review** · [Platform capabilities and limits](docs/current-state.md#december-20-defense-platform). The telemetry MVP defines the core contract. Research and evaluated extensions do not expand runtime permissions.

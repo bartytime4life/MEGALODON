@@ -44,7 +44,7 @@ x => {
 """
 
 REPLAY = """
-async ({change, advance}) => {
+async ({change, advance, stale}) => {
   const durations = [];
   let mutations = 0;
   const observer = new MutationObserver(batch => mutations += batch.length);
@@ -68,7 +68,7 @@ async ({change, advance}) => {
     await callback();
     const height = document.body.offsetHeight;
     const elapsed = performance.now() - start;
-    if (!height || document.querySelector('#pc-status').textContent !== 'Live' || !poll)
+    if (!height || document.querySelector('#pc-status').textContent !== (stale ? 'Stale' : 'Live') || !poll)
       throw Error('Panel unavailable');
     if (i >= 6) durations.push(elapsed);
   }
@@ -98,7 +98,7 @@ def reading():
     return data
 
 
-def replay(browser, *, advance=False):
+def replay(browser, *, advance=False, stale=False):
     page = browser.new_page(viewport={'width': 1160, 'height': 1100})
     page.route('**/*', lambda route: route.abort())
     try:
@@ -108,13 +108,15 @@ def replay(browser, *, advance=False):
                          '<summary>Local resources · synthetic example</summary>' +
                          HOST_TELEMETRY_HTML + '</details>')
         page.evaluate(SETUP, reading())
+        if stale:
+            page.evaluate("Date.now = () => Date.parse(fixture.observed_at) + 15000")
         page.add_script_tag(content=HOST_TELEMETRY_JS)
         page.wait_for_function('window.poll !== null', timeout=5000)
         page.set_viewport_size({'width': 390, 'height': 844})
         result = {'browser': browser.version, 'width_at_390': page.evaluate('document.documentElement.scrollWidth')}
         page.set_viewport_size({'width': 1160, 'height': 1100})
         for name, change in [('stable', False), ('one_rate', True)]:
-            run = page.evaluate(REPLAY, dict(change=change, advance=advance))
+            run = page.evaluate(REPLAY, dict(change=change, advance=advance, stale=stale))
             run['dom_sha256'] = hashlib.sha256(run.pop('markup').encode()).hexdigest()
             samples = run['durations']
             result[name] = dict(run, median_ms=statistics.median(samples),
@@ -129,9 +131,11 @@ if __name__ == '__main__':
     from playwright.sync_api import sync_playwright
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--advance', action='store_true', help='Advance time, chart points and socket counts')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--stale', action='store_true', help='Replay fifteen-second-old snapshots')
+    modes.add_argument('--advance', action='store_true', help='Advance time, chart points and socket counts')
     args = parser.parse_args()
 
     with sync_playwright() as driver:
         with driver.chromium.launch() as browser:
-            print(json.dumps(replay(browser, advance=args.advance), allow_nan=False))
+            print(json.dumps(replay(browser, advance=args.advance, stale=args.stale), allow_nan=False))

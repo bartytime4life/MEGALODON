@@ -103,6 +103,8 @@ def test_sensor_counts_explain_alerts_without_claiming_blocks_or_incident_identi
                 fixture=fixture, sensorCounts=True)
     assert 'Why can alerts outnumber blocks?' in FINDINGS_HTML
     assert 'matching action receipt' in FINDINGS_HTML
+    assert '557 alerts and zero recorded blocks' in FINDINGS_HTML
+    assert 'Check the expiry and current status' in FINDINGS_HTML
     guide = FINDINGS_HTML.split('id="fw-count-guide"', 1)[1].split('</details>', 1)[0]
     for state in ('Not attempted', 'Suppressed', 'Planned', 'Applied', 'Failed'):
         assert f'<strong>{state}</strong>' in guide
