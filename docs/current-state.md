@@ -1,5 +1,21 @@
 # Current state and evidence boundaries
 
+## December 28 source
+
+**Review basis** · [Main at 061cd22e](https://github.com/bartytime4life/MEGALODON/tree/061cd22e), with CI green on that commit · Stage 0 · UNBOUND / HOLD.
+
+`main` gained nine first-parent merges after the December 27 review basis at [`188ec75f`](https://github.com/bartytime4life/MEGALODON/tree/188ec75f759dcaa4953812032f5a2ad2946b9d1d). All evidence below is synthetic, hosted or browser-based unless a row says otherwise; no result comes from an owner's installed machine.
+
+| Added | Evidence so far | Still needed |
+| --- | --- | --- |
+| [Lab attack rehearsal and break-in stories](redteam.md) ([#1783](https://github.com/bartytime4life/MEGALODON/pull/1783)) | Synthetic rehearsal verified in two network namespaces. `megalodon drill --stories` runs five break-ins through the real detectors with a shadow response pass that writes nothing. | A real lab run is gated on the owner declaring lab targets. One lab's counts are not an accuracy rate. |
+| [Offline mail check](mail-check.md) ([#1793](https://github.com/bartytime4life/MEGALODON/pull/1793), [#1794](https://github.com/bartytime4life/MEGALODON/pull/1794)) | Tests with synthetic `.eml` files. Reads one saved message offline and reports phishing and malware marks without opening a link, loading a picture, running an attachment or sending anything. It never says a message is safe. | A check on real mail on the owner's machine. |
+| Extension inventory, exposure rank, [cross-host advice](fleet.md) and a traveled-session web rule ([#1794](https://github.com/bartytime4life/MEGALODON/pull/1794)) | Synthetic tests. `extensions` is a kept scheduled check; `exposure rank` shows in the HUD; `fleet advise` offers an on-demand cross-host suggestion that sends nothing; `WEB_SESSION_TRAVELED` (MEDIUM) reports a session label seen from a new place. | An owner run on an installed machine. |
+| HUD, scheduling and Live-PC capture guards ([#1795](https://github.com/bartytime4life/MEGALODON/pull/1795), [#1796](https://github.com/bartytime4life/MEGALODON/pull/1796), [#1797](https://github.com/bartytime4life/MEGALODON/pull/1797)) | Synthetic and browser checks: stale counters cleared on adapter changes, redundant dashboard updates skipped, the extension check scheduled, and Live-PC capture and verify guarded. | A check on the owner's desktop. |
+| [Coverage claim-check guard](cybersecurity-coverage.md) ([#1798](https://github.com/bartytime4life/MEGALODON/pull/1798)) | A report-only check that surfaces a proposed coverage row still citing a producing test or source file, for a human re-read. It never fails `--check` or rewrites a status. | Tooling only; no capability claim. |
+
+The [coverage ledger](cybersecurity-coverage.md) was last assessed at `4f368b5e` and credits none of these. One row, ID-06 (whole-organization asset ownership and observation gaps), is built (`megalodon fleet assets`) but still reads proposed; its correction is pending an owner edit. These are source observations. Stage 0 stays offline, general AI remains UNBOUND and release remains on HOLD.
+
 ## December 27 source review
 
 The [December 22 setup pin](release-notes-v0.2.0.md) precedes [65 changes through #1777](https://github.com/bartytime4life/MEGALODON/compare/0a23b800bffc484f646acb30cefed652ba1e1716...188ec75f759dcaa4953812032f5a2ad2946b9d1d). An installed shortcut can still open an older copy. [Identify the running build](updating.md) before comparing its controls with this table.
