@@ -251,3 +251,88 @@ def test_cli_exit_codes(tmp_path, monkeypatch):
     assert run('check') == 1   # a finding
     assert run('accept') == 0
     assert run('check') == 0   # accepted, nothing new
+
+
+# --- Codex review regressions (PR #1794) -------------------------------------
+
+def test_content_script_matches_widening_is_a_finding(tmp_path):
+    # An extension that widens only a content-script match to <all_urls> has widened its access.
+    home = tmp_path / 'home'
+    manifest = tmp_path / 'base.json'
+    _chromium(home, 'Default', ID_A, '1.0',
+              {'name': 'CS', 'version': '1.0', 'content_scripts': [{'matches': ['https://one.example/*']}]})
+    ew.baseline(manifest, home=home)
+    _chromium(home, 'Default', ID_A, '1.1',
+              {'name': 'CS', 'version': '1.1', 'content_scripts': [{'matches': ['<all_urls>']}]})
+    report = ew.check(manifest, home=home)
+    assert _rules(report['findings']) == ['EXTENSION_PERMISSIONS_GREW']
+    assert '<all_urls>' in report['findings'][0]['detail']['permissions_added']
+
+
+def test_content_script_all_urls_makes_a_new_extension_broad(tmp_path):
+    home = tmp_path / 'home'
+    manifest = tmp_path / 'base.json'
+    ew.baseline(manifest, home=home)
+    _chromium(home, 'Default', ID_A, '1.0',
+              {'name': 'CS', 'version': '1.0', 'content_scripts': [{'matches': ['<all_urls>']}]})
+    report = ew.check(manifest, home=home)
+    assert _rules(report['findings']) == ['BROWSER_EXTENSION_ADDED']
+    assert report['findings'][0]['severity'] == 'MEDIUM'
+
+
+def test_chromium_install_suffix_does_not_break_version_order(tmp_path):
+    # 1.0.10_0 is newer than 1.0.2_0; the _0 install serial must not drag it below.
+    home = tmp_path / 'home'
+    _chromium(home, 'Default', ID_A, '1.0.2_0', {'name': 'V', 'version': '1.0.2', 'permissions': ['storage']})
+    _chromium(home, 'Default', ID_A, '1.0.10_0', {'name': 'V', 'version': '1.0.10', 'permissions': ['cookies']})
+    state = ew.snapshot(home=home)
+    entry = next(e for e in state['entries'].values() if e['id'] == ID_A)
+    assert entry['version'] == '1.0.10_0'
+    assert entry['broad'] is True            # cookies, only present in the newer version
+    assert ew._version_key('1.0.10_0') > ew._version_key('1.0.2_0')
+
+
+def test_unreadable_editor_inventory_is_a_gap_not_a_removal(tmp_path):
+    home = tmp_path / 'home'
+    manifest = tmp_path / 'base.json'
+    _vscode(home, [{'identifier': {'id': 'vendor.tool'}, 'version': '1.0',
+                    'metadata': {'displayName': 'Tool'}}])
+    ew.baseline(manifest, home=home)
+    # Corrupt the inventory in place: present, but no longer valid JSON.
+    (home / '.vscode/extensions/extensions.json').write_text('{ this is not json')
+    report = ew.check(manifest, home=home)
+    assert 'EXTENSION_REMOVED' not in _rules(report['findings'])
+    assert any('vscode' in g and 'not checked' in g for g in report['gaps'])
+
+
+def test_unreadable_firefox_inventory_is_a_gap_not_a_removal(tmp_path):
+    home = tmp_path / 'home'
+    manifest = tmp_path / 'base.json'
+    _firefox(home, 'p.default', [{'id': 'a@x', 'type': 'extension', 'version': '1.0',
+                                  'defaultLocale': {'name': 'A'}}])
+    ew.baseline(manifest, home=home)
+    (home / '.mozilla/firefox/p.default/extensions.json').write_text('not json at all')
+    report = ew.check(manifest, home=home)
+    assert 'EXTENSION_REMOVED' not in _rules(report['findings'])
+    assert any('firefox' in g and 'not checked' in g for g in report['gaps'])
+
+
+def test_a_truly_removed_extension_is_still_reported(tmp_path):
+    # The unreadable guard must not hide a genuine removal (inventory present and readable, extension gone).
+    home = tmp_path / 'home'
+    manifest = tmp_path / 'base.json'
+    _vscode(home, [{'identifier': {'id': 'vendor.tool'}, 'version': '1.0', 'metadata': {'displayName': 'Tool'}}])
+    ew.baseline(manifest, home=home)
+    _vscode(home, [])                         # still a valid inventory, now empty
+    report = ew.check(manifest, home=home)
+    assert _rules(report['findings']) == ['EXTENSION_REMOVED']
+
+
+def test_oversize_baseline_is_refused_and_the_old_one_is_kept(tmp_path, monkeypatch):
+    path = tmp_path / 'base.json'
+    ew._write(path, {'schema': ew.SCHEMA, 'entries': {'browser:chrome:Default:x': {'id': 'x'}}})
+    good = path.read_bytes()
+    monkeypatch.setattr(ew, 'MAX_BASELINE_BYTES', 50)
+    with pytest.raises(ew.ExtensionError):
+        ew._write(path, {'schema': ew.SCHEMA, 'entries': {str(i): {'id': 'x' * 100} for i in range(100)}})
+    assert path.read_bytes() == good          # the previous usable baseline survived

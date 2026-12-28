@@ -153,6 +153,14 @@ def _resolve_name(name, version_dir):
     return name
 
 
+def _version_key(dir_name):
+    """The version a Chromium extension directory holds, as a comparable tuple. A directory is
+    ``<version>_<serial>`` (the ``_0`` is Chromium's install serial, not part of the version), so the serial is
+    stripped before the dotted version is read: ``1.0.10_0`` sorts above ``1.0.2_0``, not below it."""
+    version = dir_name.rpartition('_')[0] or dir_name
+    return tuple(int(p) if p.isdigit() else -1 for p in version.split('.')[:8])
+
+
 def _highest_version_dir(ext_dir):
     """The version subdirectory a Chromium extension is loaded from (the greatest by version order)."""
     best, best_key = None, None
@@ -163,7 +171,7 @@ def _highest_version_dir(ext_dir):
     for child in children:
         if not child.is_dir():
             continue
-        parts = tuple(int(p) if p.isdigit() else -1 for p in child.name.split('.')[:8])
+        parts = _version_key(child.name)
         if best_key is None or parts > best_key:
             best, best_key = child, parts
     return best
@@ -182,7 +190,7 @@ def _chromium_profiles(root):
     return profiles[:MAX_PROFILES]
 
 
-def _read_chromium(home, source, subpath, entries, gaps):
+def _read_chromium(home, source, subpath, entries, gaps, unreadable):
     root = home / subpath
     if not root.exists():
         return
@@ -192,7 +200,11 @@ def _read_chromium(home, source, subpath, entries, gaps):
         try:
             ids = sorted(p.name for p in extensions_dir.iterdir() if p.is_dir())
         except OSError:
-            gaps.append(f'{source} profile {profile}: extensions folder could not be read')
+            # The folder is there (the profile was listed because it holds one) but cannot be read: its extensions
+            # are unknown now, not removed.
+            gaps.append(f'{source} profile {profile}: extensions folder could not be read, so its extensions '
+                        'are not checked')
+            unreadable.append(f'browser:{source}:{profile}:')
             continue
         for ext_id in ids:
             if ext_id == 'Temp' or not _CHROME_ID.match(ext_id):
@@ -200,21 +212,31 @@ def _read_chromium(home, source, subpath, entries, gaps):
             version_dir = _highest_version_dir(extensions_dir / ext_id)
             if version_dir is None:
                 continue
+            key = f'browser:{source}:{profile}:{ext_id}'
             manifest = _read_json(version_dir / 'manifest.json', MAX_MANIFEST_READ)
             if not isinstance(manifest, dict):
-                gaps.append(f'{source} profile {profile}: an extension manifest could not be read')
+                gaps.append(f'{source} profile {profile}: an extension manifest could not be read, so that '
+                            'extension is not checked')
+                unreadable.append(key)   # this one extension is unknown now, not removed
                 continue
             permissions = []
             for field in ('permissions', 'optional_permissions', 'host_permissions', 'optional_host_permissions'):
                 value = manifest.get(field)
                 if isinstance(value, list):
                     permissions.extend(value)
+            # A content script's `matches` authorize injection into those sites with no host permission, so an
+            # extension that widens one match to `<all_urls>` has widened its access: count these patterns too.
+            scripts = manifest.get('content_scripts')
+            if isinstance(scripts, list):
+                for script in scripts:
+                    matches = script.get('matches') if isinstance(script, dict) else None
+                    if isinstance(matches, list):
+                        permissions.extend(pattern for pattern in matches if isinstance(pattern, str))
             name = _resolve_name(manifest.get('name'), version_dir)
-            key = f'browser:{source}:{profile}:{ext_id}'
             entries[key] = _entry('browser', source, profile, ext_id, name, version_dir.name, permissions)
 
 
-def _read_firefox(home, entries, gaps):
+def _read_firefox(home, entries, gaps, unreadable):
     for sub in FIREFOX_ROOTS:
         root = home / sub
         if not root.exists():
@@ -222,14 +244,20 @@ def _read_firefox(home, entries, gaps):
         try:
             profiles = sorted(p for p in root.iterdir() if p.is_dir())
         except OSError:
-            gaps.append('firefox: the profiles folder could not be read')
+            gaps.append('firefox: the profiles folder could not be read, so its extensions are not checked')
+            unreadable.append('browser:firefox:')
             continue
         for profile_dir in profiles[:MAX_PROFILES]:
-            inventory = _read_json(profile_dir / 'extensions.json', MAX_INVENTORY_READ)
-            if not isinstance(inventory, dict):
-                continue
-            addons = inventory.get('addons')
+            inventory_path = profile_dir / 'extensions.json'
+            if not inventory_path.exists():
+                continue                                  # no inventory here: nothing installed, not unreadable
+            inventory = _read_json(inventory_path, MAX_INVENTORY_READ)
+            addons = inventory.get('addons') if isinstance(inventory, dict) else None
             if not isinstance(addons, list):
+                # The inventory is there but cannot be read or parsed: its extensions are unknown now, not removed.
+                gaps.append(f'firefox profile {profile_dir.name}: the extensions inventory could not be read, so '
+                            'its extensions are not checked')
+                unreadable.append(f'browser:firefox:{profile_dir.name}:')
                 continue
             for addon in addons:
                 if not isinstance(addon, dict):
@@ -257,13 +285,15 @@ def _read_firefox(home, entries, gaps):
                 entries[key] = _entry('browser', 'firefox', profile, ext_id, name, addon.get('version'), permissions)
 
 
-def _read_editor(home, source, subpath, entries, gaps):
-    root = home / subpath
-    inventory = _read_json(root / 'extensions.json', MAX_INVENTORY_READ)
-    if inventory is None:
-        return
+def _read_editor(home, source, subpath, entries, gaps, unreadable):
+    inventory_path = home / subpath / 'extensions.json'
+    if not inventory_path.exists():
+        return                                            # editor not installed, or no extensions: not unreadable
+    inventory = _read_json(inventory_path, MAX_INVENTORY_READ)
     if not isinstance(inventory, list):
-        gaps.append(f'{source}: the extensions inventory could not be read')
+        # The inventory is there but cannot be read or parsed: its extensions are unknown now, not removed.
+        gaps.append(f'{source}: the extensions inventory could not be read, so its extensions are not checked')
+        unreadable.append(f'editor:{source}:')
         return
     for installed in inventory:
         if not isinstance(installed, dict):
@@ -286,11 +316,14 @@ def snapshot(*, home=None):
     home = Path(home).expanduser() if home is not None else Path.home()
     entries: dict = {}
     gaps: list = []
+    # Key prefixes (and exact keys) whose source was present but could not be read: its extensions are unknown this
+    # run, so `compare` must not report them removed.
+    unreadable: list = []
     for source, subpath in CHROMIUM_FAMILIES:
-        _read_chromium(home, source, subpath, entries, gaps)
-    _read_firefox(home, entries, gaps)
+        _read_chromium(home, source, subpath, entries, gaps, unreadable)
+    _read_firefox(home, entries, gaps, unreadable)
     for source, subpath in EDITOR_FAMILIES:
-        _read_editor(home, source, subpath, entries, gaps)
+        _read_editor(home, source, subpath, entries, gaps, unreadable)
     # Snap and Flatpak browsers keep profiles elsewhere; say so rather than imply they were seen.
     for flagged, where in (('firefox', '.var/app/org.mozilla.firefox'), ('firefox', 'snap/firefox')):
         if (home / where).exists():
@@ -300,7 +333,7 @@ def snapshot(*, home=None):
         gaps.append(f'more than {MAX_EXTENSIONS} extensions installed; only the first {MAX_EXTENSIONS} are recorded')
         entries = kept
     gaps.append('managed or policy-installed extensions, disabled profiles and other accounts are not read')
-    return dict(entries=entries, gaps=sorted(set(gaps)))
+    return dict(entries=entries, gaps=sorted(set(gaps)), unreadable=sorted(set(unreadable)))
 
 
 def _write(path, value):
@@ -313,6 +346,11 @@ def _write(path, value):
             json.dump(value, stream, sort_keys=True, separators=(',', ':'))
             stream.flush()
             os.fsync(stream.fileno())
+        # Check the written size before replacing: an inventory within the collection limits can still serialize
+        # past what `_read` will accept. If it does, keep the existing baseline rather than leave an unreadable one.
+        if os.path.getsize(temporary) > MAX_BASELINE_BYTES:
+            raise ExtensionError('the extensions installed serialize to more than the baseline size limit; '
+                                 'the baseline was left unchanged')
         os.replace(temporary, path)
     except BaseException:
         if os.path.exists(temporary):
@@ -363,7 +401,7 @@ def _finding(rule, severity, technique, entry, detail=None):
     return item
 
 
-def compare(old_entries, new_entries):
+def compare(old_entries, new_entries, unreadable=()):
     findings = []
     for key in sorted(set(old_entries) | set(new_entries)):
         old = old_entries.get(key)
@@ -376,6 +414,8 @@ def compare(old_entries, new_entries):
                 detail = {'broad_permissions': broad[:40]}
             findings.append(_finding(head['rule'], head['severity'], head['technique'], new, detail))
         elif new is None:
+            if any(key.startswith(prefix) for prefix in unreadable):
+                continue        # its source was present but unreadable this run: coverage unknown, not a removal
             findings.append(_finding('EXTENSION_REMOVED', 'LOW',
                                      'T1176.002' if old['kind'] == 'editor' else 'T1176', old))
         elif new['kind'] == 'browser':
@@ -406,7 +446,7 @@ def baseline(manifest=DEFAULT_MANIFEST, *, replace=False, home=None):
 def check(manifest=DEFAULT_MANIFEST, *, home=None):
     old = _read(manifest)
     state = snapshot(home=home)
-    findings = compare(old.get('entries', {}), state['entries'])
+    findings = compare(old.get('entries', {}), state['entries'], state.get('unreadable', ()))
     counts = {level: sum(1 for f in findings if f['severity'] == level) for level in RANK}
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()),
                 baseline_recorded_at=old.get('recorded_at'), checked_at=_now(), findings=findings,
