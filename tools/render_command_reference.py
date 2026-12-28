@@ -31,7 +31,8 @@ FAMILIES = {
         "sigma": "sigma-rules.md", "web-exposure": "web-exposure.md", "web-review": "host-tripwires.md",
         "web-crashes": "host-tripwires.md"}),
     "Watch this computer": ("Changes to startup, programs, logs, devices and settings.", {
-        "persistence": "persistence-watch.md", "logwatch": "log-integrity.md", "binaries": "binary-integrity.md",
+        "persistence": "persistence-watch.md", "extensions": "extensions-check.md",
+        "logwatch": "log-integrity.md", "binaries": "binary-integrity.md",
         "rootkit": "rootkit-check.md", "ebpf": "ebpf-watch.md", "ancestry": "process-ancestry.md",
         "exec-graph": "exec-graph.md", "commands": "command-log.md", "devices": "device-watch.md",
         "webroot": "webroot-watch.md", "containers": "container-watch.md", "hardening": "hardening-drift.md",

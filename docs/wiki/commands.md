@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](install.md) · [App suite](app-suite.md)
 
-MEGALODON has **84 commands** with 178 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **85 commands** with 181 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/commands-narrow.svg">
@@ -85,6 +85,7 @@ Changes to startup, programs, logs, devices and settings.
 | Command | What it does | Actions |
 | --- | --- | --- |
 | [`persistence`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/persistence-watch.md) | Baseline and check where attackers hide to survive reboots (exit 1 on changes) | `baseline`, `check`, `accept`, `scan` |
+| [`extensions`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/extensions-check.md) | Baseline and check installed browser and editor extensions (exit 1 on changes) | `baseline`, `check`, `accept` |
 | [`logwatch`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/log-integrity.md) | Baseline and check system logs for wiping, truncation or rewriting (exit 1 on findings) | `baseline`, `check`, `accept` |
 | [`binaries`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/binary-integrity.md) | Detect trojaned system programs and libraries (exit 1 on findings) | `verify`, `baseline`, `check`, `accept` |
 | [`rootkit`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/rootkit-check.md) | Cross-check processes, kernel modules, ports and folders for hidden ones (Linux) | `check` |

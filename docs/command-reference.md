@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](../INSTALL.md) · [App suite](app-suite.md)
 
-MEGALODON has **84 commands** with 178 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **85 commands** with 181 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="../assets/docs/client/commands-narrow.svg">
@@ -85,6 +85,7 @@ Changes to startup, programs, logs, devices and settings.
 | Command | What it does | Actions |
 | --- | --- | --- |
 | [`persistence`](persistence-watch.md) | Baseline and check where attackers hide to survive reboots (exit 1 on changes) | `baseline`, `check`, `accept`, `scan` |
+| [`extensions`](extensions-check.md) | Baseline and check installed browser and editor extensions (exit 1 on changes) | `baseline`, `check`, `accept` |
 | [`logwatch`](log-integrity.md) | Baseline and check system logs for wiping, truncation or rewriting (exit 1 on findings) | `baseline`, `check`, `accept` |
 | [`binaries`](binary-integrity.md) | Detect trojaned system programs and libraries (exit 1 on findings) | `verify`, `baseline`, `check`, `accept` |
 | [`rootkit`](rootkit-check.md) | Cross-check processes, kernel modules, ports and folders for hidden ones (Linux) | `check` |

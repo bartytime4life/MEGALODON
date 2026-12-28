@@ -308,6 +308,23 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    extensions = sub.add_parser(
+        "extensions", help="baseline and check installed browser and editor extensions (exit 1 on changes)")
+    extensions_sub = extensions.add_subparsers(dest="extensions_command", required=True)
+    for name, text in (("baseline", "record every browser and editor extension installed now"),
+                       ("check", "report extensions added, those that gained permissions, and those removed"),
+                       ("accept", "after review, record the current extensions as the new baseline")):
+        command = extensions_sub.add_parser(name, help=text)
+        command.add_argument("--manifest", type=Path,
+                             help="baseline file (default ~/.config/megalodon/extensions.json)")
+        if name == "baseline":
+            command.add_argument("--replace", action="store_true", help="overwrite an existing baseline")
+        if name == "check":
+            command.add_argument("--alert", action="store_true",
+                                 help="also send a summary to the [alerts] destinations in the settings file")
+            command.add_argument("--config", type=Path,
+                                 help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
+
     listeners = sub.add_parser(
         "listeners", help="baseline and check which programs listen for connections (exit 1 on changes, Linux)")
     listeners_sub = listeners.add_subparsers(dest="listeners_command", required=True)
@@ -2425,6 +2442,41 @@ def _persistence(args: argparse.Namespace) -> int:
                 tuple(sorted({f['technique'] for f in findings}))[:8],
                 "A place attackers use to survive reboots changed since the reviewed baseline.")])
     return 1 if findings or result.get("suspicious") else 0
+
+
+def _extensions(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import extension_watch as watch
+
+    manifest = getattr(args, "manifest", None) or Path(watch.DEFAULT_MANIFEST).expanduser()
+    try:
+        if args.extensions_command == "baseline":
+            result = watch.baseline(manifest, replace=args.replace)
+        elif args.extensions_command == "accept":
+            result = watch.accept(manifest)
+        else:
+            result = watch.check(manifest)
+    except (watch.ExtensionError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    _keep(args, result)
+    findings = result.get("findings", [])
+    if args.extensions_command == "check" and args.alert and findings:
+        from .alerts import HostNotice
+        dispatcher = _alert_dispatcher(args)
+        if dispatcher is _ALERTS_UNAVAILABLE:
+            return 2
+        if dispatcher is not None:
+            top = findings[0]
+            listed = "; ".join(f"{f['rule']} {f['source']} {f['name']}" for f in findings[:5])
+            dispatcher.submit([HostNotice(
+                "EXTENSION_CHANGE", top["severity"], datetime.now(timezone.utc),
+                f"{_count(len(findings), 'extension change')} since the baseline: {listed}",
+                tuple(sorted({f['technique'] for f in findings}))[:8],
+                "A browser or editor extension was added or gained permissions since the reviewed baseline.")])
+    return 1 if findings else 0
 
 
 def _listeners(args: argparse.Namespace) -> int:
@@ -5784,6 +5836,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _ransomware(args)
     elif args.command == "persistence":
         code = _persistence(args)
+    elif args.command == "extensions":
+        code = _extensions(args)
     elif args.command == "listeners":
         code = _listeners(args)
     elif args.command == "respond":

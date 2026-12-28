@@ -343,6 +343,7 @@ or source basis.
 | [Off-machine alerts: webhooks and syslog](off-machine-alerts.md) | `docs/off-machine-alerts.md` |
 | [Ransomware watch: live file-encryption alarm](ransomware-watch.md) | `docs/ransomware-watch.md` |
 | [Persistence watch: services, jobs, keys and startup files](persistence-watch.md) | `docs/persistence-watch.md` |
+| [Extensions check: browser and editor add-ons, baselined and watched](extensions-check.md) | `docs/extensions-check.md` |
 | [Listener watch: new listening ports and bind shells](listener-watch.md) | `docs/listener-watch.md` |
 | [Program integrity: trojaned programs and libraries](binary-integrity.md) | `docs/binary-integrity.md` |
 | [Process ancestry watch: web shells and exploited services](process-ancestry.md) | `docs/process-ancestry.md` |

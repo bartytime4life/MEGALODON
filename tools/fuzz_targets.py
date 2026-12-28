@@ -14,6 +14,7 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+import shutil
 import struct
 import sys
 import tempfile
@@ -27,7 +28,7 @@ from megalodon import apk_review, crypto_inventory, domain_signals, epss, firmwa
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
 from megalodon import cve_records, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
 from megalodon import block_codecs, rsa_weakness, web_attack, web_review  # noqa: E402
-from megalodon import dex_strings, mail_review, misp_feed, misp_share_guard, squashfs_reader, threat_feeds, ubuntu_notices  # noqa: E402
+from megalodon import dex_strings, extension_watch, mail_review, misp_feed, misp_share_guard, squashfs_reader, threat_feeds, ubuntu_notices  # noqa: E402
 
 from parser_fuzz import Target  # noqa: E402
 import public_pcap_case  # noqa: E402
@@ -595,6 +596,27 @@ def _mail_file(data):
     mail_review.check(_scratch('fuzz.eml', data), protected=('paypal.com',), trusted_authserv=('mx.google.com',))
 
 
+def _extension_seeds():
+    import json
+    broad = json.dumps({'name': 'X', 'version': '1.0', 'permissions': ['cookies'],
+                        'host_permissions': ['<all_urls>']}).encode()
+    localized = json.dumps({'name': '__MSG_appName__', 'version': '2'}).encode()
+    return [broad, localized, b'{}', b'', b'[1,2,3]', b'not json', b'{"permissions":"not a list"}']
+
+
+def _extension_manifest(data):
+    """A Chromium extension manifest.json, as `megalodon extensions` reads it. snapshot never raises."""
+    import tempfile
+    home = Path(tempfile.mkdtemp(prefix='fuzz-ext-'))
+    try:
+        folder = home / '.config/google-chrome/Default/Extensions' / ('a' * 32) / '1.0'
+        folder.mkdir(parents=True)
+        (folder / 'manifest.json').write_bytes(data)
+        extension_watch.snapshot(home=home)
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
 TARGETS = {t.name: t for t in (
     Target('tpm-event-log', _tpm, (), _tpm_seeds, 'parse() keeps what it read and names the error itself.'),
     Target('apk-manifest', apk_review.parse_manifest, (apk_review.ApkError,), _manifest_seeds),
@@ -643,4 +665,6 @@ TARGETS = {t.name: t for t in (
            'A MISP event file `megalodon misp share-check` reads before sharing.'),
     Target('mail-file', _mail_file, (mail_review.MailError,), _mail_seeds,
            'The whole `megalodon mail check` on one saved .eml file.'),
+    Target('extension-manifest', _extension_manifest, (), _extension_seeds,
+           'A browser extension manifest.json that `megalodon extensions` reads; snapshot never raises.'),
 )}
