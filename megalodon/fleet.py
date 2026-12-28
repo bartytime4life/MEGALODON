@@ -448,6 +448,95 @@ def fleet_timeline(*, data=DEFAULT_DATA, hours=168, now=None):
     return dict(schema=TIMELINE_SCHEMA, action='list', scope='fleet', hours=hours, incidents=rows)
 
 
+ADVICE_SCHEMA = 'megalodon-fleet-advice-v1'
+ADVISE_FROM = ('CRITICAL', 'HIGH', 'MEDIUM')     # a sighting this serious justifies telling the other machines
+MAX_ADVICE = 500
+
+# Ranges a machine's own, or shared by many real people, so an address in them is never suggested for blocking.
+# Documentation ranges (203.0.113.0/24 and the like) are left in: synthetic examples use them as a public attacker.
+_NEVER_ADVISE = tuple(ipaddress.ip_network(n) for n in (
+    '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', '127.0.0.0/8', '100.64.0.0/10',
+    '::1/128', 'fe80::/10', 'fc00::/7'))
+
+
+def _advisable_address(value):
+    """A public attacker address worth telling other machines about. A private, loopback, link-local, unique-local
+    or shared-NAT (CGNAT) address is each site's own or could be a real person, so it is never suggested."""
+    try:
+        parsed = ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    parsed = getattr(parsed, 'ipv4_mapped', None) or parsed
+    if parsed.is_loopback or parsed.is_link_local or parsed.is_multicast or parsed.is_unspecified:
+        return False
+    return not any(parsed.version == net.version and parsed in net for net in _NEVER_ADVISE)
+
+
+def _suggestion(kind, value):
+    """What the owner would do on a machine that has not seen this indicator. A suggestion, never run here."""
+    if kind == 'address':
+        return (f'On that machine, add {value} to its threat watchlist (the watchlist_path in its settings), '
+                f'then `megalodon watchlist match --address {value} --path <watchlist>` to confirm. '
+                'Block it only through that machine\'s own enforcement policy, which you turn on and review.')
+    if kind == 'name':
+        return (f'On that machine, add the name {value} to its threat watchlist (the watchlist_path in its '
+                'settings), so its DNS and connections to it are flagged. Blocking stays that machine\'s decision.')
+    return (f'On that machine, check whether {value} exists and scan it with `megalodon malware check {value}` '
+            'and `megalodon persistence check`. Remove it only after you have reviewed it.')
+
+
+def advise(*, data=DEFAULT_DATA, hours=LINK_HOURS * 7, now=None):
+    """Indicators one machine saw at MEDIUM or worse that other enrolled machines have no sign of yet.
+
+    A suggestion for the owner only: the collector sends nothing to any machine, and nothing is blocked here. Each
+    target machine's owner runs the step themselves. Loopback, private, link-local and shared-NAT addresses are
+    never suggested; a shared address may belong to a real person, so every suggestion is the owner's to weigh."""
+    from .timeline import _entity_keys
+    enrolled = set(machines(data=data))
+    now = now or _now()
+    cutoff = now - timedelta(hours=hours)
+    seen_by: dict = {}          # link key -> machines with any event for it in the window
+    sources: dict = {}          # link key -> {machine: (worst severity, latest at)}
+    kinds: dict = {}            # link key -> (kind, value) for the report
+    for event in fleet_events(data=data):
+        moment = _parse(event.get('at'))
+        if moment is None or moment < cutoff:
+            continue
+        machine, severity = event['machine'], event.get('severity')
+        for raw in _entity_keys(event.get('entities')):
+            link = _link_key(raw)
+            if link is None:
+                continue
+            kind, _, value = link.partition(':')
+            if kind == 'address' and not _advisable_address(value):
+                continue
+            kinds[link] = (kind, value)
+            seen_by.setdefault(link, set()).add(machine)
+            if severity in ADVISE_FROM:
+                worst, latest = sources.get(link, {}).get(machine, (None, None))
+                if worst is None or ADVISE_FROM.index(severity) < ADVISE_FROM.index(worst):
+                    worst = severity
+                latest = max(latest or moment, moment)
+                sources.setdefault(link, {})[machine] = (worst, latest)
+    findings = []
+    for link, by_machine in sources.items():
+        advise_to = sorted(enrolled - seen_by.get(link, set()))
+        if not advise_to:
+            continue
+        kind, value = kinds[link]
+        worst = min((worst for worst, _ in by_machine.values()), key=ADVISE_FROM.index)
+        seen_on = sorted(({'machine': m, 'severity': s, 'at': at.strftime('%Y-%m-%dT%H:%M:%SZ')}
+                          for m, (s, at) in by_machine.items()), key=lambda s: s['machine'])
+        findings.append(dict(rule='FLEET_ATTACKER_SEEN_ELSEWHERE', severity=worst,
+                             indicator=dict(kind=kind, value=value), seen_on=seen_on, advise_to=advise_to,
+                             suggestion=_suggestion(kind, value)))
+    findings.sort(key=lambda f: (ADVISE_FROM.index(f['severity']), f['indicator']['kind'], f['indicator']['value']))
+    return dict(schema=ADVICE_SCHEMA, action='advise', checked_at=now.strftime('%Y-%m-%dT%H:%M:%SZ'),
+                hours=hours, machines=sorted(enrolled), findings=findings[:MAX_ADVICE],
+                note='Suggestions only. The collector sends nothing to any machine and blocks nothing; run the step '
+                     'on each machine yourself after reviewing it. A shared address may belong to a real person.')
+
+
 def fleet_show(incident=None, *, entity=None, data=DEFAULT_DATA):
     """One fleet incident in order, or every event across machines that involved an entity."""
     from .timeline import SCHEMA as TIMELINE_SCHEMA, TimelineError, _matches, entity_key, summarize

@@ -1154,6 +1154,10 @@ def build_parser() -> argparse.ArgumentParser:
                          help="the command log key from `commands init`, to check the copy of the log with")
     command.add_argument("--from-sequence", type=_bounded_cli_integer("from-sequence", 1, 2**62), default=1,
                          help="check the log from this line: only for lines you let go of on purpose (default 1)")
+    command = fleet_sub.add_parser("advise", help="suggest, for the owner, which attacker one machine saw that the "
+                                                  "others have no sign of yet (changes nothing; exit 1 if any)")
+    command.add_argument("--hours", type=_bounded_cli_integer("hours", 1, MAX_HOURS), default=168,
+                         help="consider sightings from this many hours (default 168)")
     command = fleet_sub.add_parser("assets", help="compare your asset register (owners, addresses, expected "
                                                   "sensors) with enrolled machines and stored traffic (exit 1 on "
                                                   "medium or high findings)")
@@ -4433,6 +4437,10 @@ def _fleet(args: argparse.Namespace) -> int:
             return 0
         elif args.fleet_command == "assets":
             return _fleet_assets(args, data)
+        elif args.fleet_command == "advise":
+            result = fleet.advise(data=data, hours=args.hours)
+            print(json.dumps(result, indent=2, sort_keys=True))
+            return 1 if result["findings"] else 0
         elif args.fleet_command == "evidence":
             from . import evidence_shipping as shipping
             names = [args.machine] if args.machine else sorted(fleet.machines(data))
