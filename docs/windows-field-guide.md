@@ -40,6 +40,10 @@ These pictures show Demo mode from source [`59b5952`](https://github.com/bartyti
 | Use optional protection | Review [requirements and consent](../windows/WINDOWS-MONITOR.md#one-installation-command) before choosing this route | Optional Suricata 8.0.9, Npcap 1.90, boot monitoring, daily ET Open checks, scoped containment and Defender configuration have separate effects. |
 | Review an existing installation | Start menu → MEGALODON → Live → Sensors | Check the feed, validation result and alert history separately. Opening Live reads host information. Use Demo for synthetic practice. |
 
+## Repeat app-only setup
+
+If you choose GitHub from an extracted ZIP and a build receipt exists, setup checks main first. On a match choose N to avoid downloading the checkout or Y for an intentional rebuild. If the downloaded source no longer matches the checked revision, leave the existing copy in place and review main before retrying. Matching text cannot certify the installed files. The updater and protection setup retain their own checks.
+
 ## Check both shortcuts
 
 Use ordinary **Windows PowerShell** in any folder. This reads the current user's Start shortcuts and local receipt. It launches nothing. Compare the two rows locally. Paths can contain your username.
