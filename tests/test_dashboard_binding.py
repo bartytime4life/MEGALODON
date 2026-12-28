@@ -11,6 +11,7 @@ from http.server import ThreadingHTTPServer
 import json
 import os
 import re
+import select
 import socket
 import sys
 from threading import Event, Thread
@@ -753,6 +754,23 @@ def test_basic_credentials_share_the_sign_in_throttle_before_verification():
         assert _host_request(server, (host,), authorizations=(right,))[:2] == (200, {"events": 1})
         assert handler.login_failures == 0
     finally:
+        _stop(server, thread)
+
+
+def test_a_busy_refusal_waits_for_the_request_body_so_the_reply_is_not_lost():
+    handler = type("BusyDashboardHandler", (dashboard.DashboardHandler,), {"maintenance_lock": dashboard.Lock()})
+    server, thread = _serve(handler)
+    handler.maintenance_lock.acquire()
+    try:
+        host = f"127.0.0.1:{server.server_port}"
+        with socket.create_connection(("127.0.0.1", server.server_port), timeout=5) as connection:
+            connection.sendall(f"POST /api/ai/ask HTTP/1.1\r\nHost: {host}\r\nContent-Length: 2\r\n\r\n".encode())
+            # Replying and closing now would reset the connection when the body arrives.
+            assert select.select([connection], [], [], 0.3)[0] == []
+            connection.sendall(b"{}")
+            assert b" 409 " in connection.recv(65536).split(b"\r\n")[0]
+    finally:
+        handler.maintenance_lock.release()
         _stop(server, thread)
 
 
