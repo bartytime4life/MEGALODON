@@ -76,13 +76,22 @@ function Compare-MonitorSummary($First, $Second, $Now) {
     }
 }
 
-function Get-DesktopChecks($Root, $Programs, $Running) {
+function Get-DesktopChecks($Root, $Programs, $Running, $StartView=$null) {
+    # A setup without protection can publish only the Demo shortcut.
+    $demo=$false
+    $optional=$false
     $selected = @()
     foreach ($name in 'MEGALODON','MEGALODON - Inspect packets') {
         $expected = if ($name -eq 'MEGALODON') { '( --live)?' } else { ' --inspect' }
         try {
             $path = Join-Path $Programs "$name.lnk"
-            if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw 'Missing' }
+            try { Test-OrdinaryItem $path $false }
+            catch [System.Management.Automation.ItemNotFoundException] {
+                if (!$demo -or $name -eq 'MEGALODON') { throw }
+                $optional=$true
+                New-CheckResult $name 'Optional' 'Demo shortcut only' 'Inspection shortcut absent. Coverage unverified.'
+                continue
+            }
             $link = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
             $target = $link.TargetPath
             $pattern = '^' + [regex]::Escape($Root) + '\\(windows-core\.[a-f0-9]{32})\\\.venv\\Scripts\\pythonw\.exe$'
@@ -92,6 +101,7 @@ function Get-DesktopChecks($Root, $Programs, $Running) {
                 continue
             }
             if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw 'Missing' }
+            if ($name -eq 'MEGALODON') { $demo=($link.Arguments -ceq '-I -B -m megalodon_windows') }
             $selected += $target
             New-CheckResult $name 'Pass' 'Installer target and mode' $link.Arguments
         } catch { New-CheckResult $name 'Blocked' 'Readable shortcut and executable' 'Missing or inaccessible' }
@@ -104,11 +114,17 @@ function Get-DesktopChecks($Root, $Programs, $Running) {
         New-CheckResult 'Local copies' $state 'Identify other copies and rollback references' "copies=$copies backups=$backups"
     } catch { New-CheckResult 'Local copies' 'Blocked' 'Readable folder' 'Unavailable' }
     $revision = $null
-    if ($selected.Count -eq 2 -and $selected[0] -eq $selected[1]) {
+    if ($optional -or ($selected.Count -eq 2 -and $selected[0] -eq $selected[1])) {
+        if ($null -ne $StartView) {
+            # Local handoff only. Never serialize absolute shortcut paths.
+            $StartView.target=$selected[0]
+            $StartView.linkCount=$selected.Count
+        }
         try {
             $envDir = Split-Path (Split-Path $selected[0])
             $revision = Read-BuildReceipt (Split-Path $envDir)
-            New-CheckResult 'Selected build' 'Pass' 'Shared target and revision receipt' $revision
+            $basis=if ($optional) { 'Demo target and revision receipt' } else { 'Shared target and revision receipt' }
+            New-CheckResult 'Selected build' 'Pass' $basis $revision
         } catch { New-CheckResult 'Selected build' 'Blocked' 'Revision receipt' 'Missing or invalid' }
     } else { New-CheckResult 'Selected build' 'Review' 'Two matching targets' 'Incomplete or different' }
     if (!$revision -or $Running -cnotmatch '^[a-f0-9]{40}$') {
@@ -207,7 +223,7 @@ function Get-EntryPointStatus($Folder) {
       catch { return 'Unknown' }
 }
 
-function Get-CopyLedger($Root, $Programs) {
+function Get-CopyLedger($Root, $Programs, $StartView=$null) {
     Test-OrdinaryItem $Root $true
     $folders = @(Get-ChildItem -LiteralPath $Root -Directory -Force |
         Where-Object Name -Match '^(windows-core|desktop-backup)\.[a-f0-9]{32}$' | Select-Object -First 129)
@@ -216,7 +232,12 @@ function Get-CopyLedger($Root, $Programs) {
     $unknown = 0
     $shell = New-Object -ComObject WScript.Shell
     $backup = @($folders | Where-Object Name -Like 'desktop-backup.*')
-    $sources = @($Programs) + @($backup | ForEach-Object { $_.FullName })
+    $sources = @($backup | ForEach-Object { $_.FullName })
+    if ($StartView -and $StartView.target) {
+        $links[$StartView.target] = @('Start') * $StartView.linkCount
+    } else {
+        $sources = @($Programs) + $sources
+    }
     foreach ($source in $sources) {
         foreach ($name in 'MEGALODON.lnk','MEGALODON - Inspect packets.lnk') {
             try {
@@ -490,7 +511,7 @@ Supporting tools can serve other applications.</p>
 <table><tr><th>Component</th><th>CPU intervals</th><th>Mean / p95 CPU %</th><th>Peak MiB</th></tr>$costs</table></section>
 <section tabindex="0"><h2>Installation history</h2>
 <p>Backup folders $(Format-Cell $Report.inventory.backups) &middot; unresolved references $(Format-Cell $Report.inventory.unresolved).
-Check both Start links and the interpreter and desktop entry points before a rebuild. Matching revision labels do not certify identical files. Keep all copies until recovery is proven.</p>
+Check the required Start links and the interpreter and desktop entry points before a rebuild. Matching revision labels do not certify identical files. Keep all copies until recovery is proven.</p>
 <table><tr><th>Copy</th><th>Revision</th><th>Entry points</th><th>Start / backup links</th><th>File bytes</th><th>Repeated revision</th></tr>$builds</table></section>
 <section tabindex="0"><h2>Checks and evidence</h2><table><tr><th>Check</th><th>Status</th><th>Expected</th><th>Observed</th></tr>$rows</table></section></main></html>
 "@
@@ -545,11 +566,15 @@ function Invoke-WorkstationVisit($Parent,$Profile,$Running,$Synthetic) {
         $root=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'MEGALODON'
         $programs=[Environment]::GetFolderPath('Programs')
         $statusFile=Join-Path $env:ProgramFiles 'MEGALODON Boot Monitor\status.json'
-        $checks+=Get-DesktopChecks $root $programs $Running
-        try { $inventory=Get-CopyLedger $root $programs }
+        $startView=@{}
+        $checks+=Get-DesktopChecks $root $programs $Running $startView
+        try { $inventory=Get-CopyLedger $root $programs $startView }
         catch { $checks+=New-CheckResult 'Installation history' 'Blocked' 'Readable bounded folder' 'Inventory unavailable' }
         if ($inventory) {
-            $selectedCopies=@($inventory.copies | Where-Object startLinks -eq 2)
+            $selectedCopies=@()
+            if ($startView.target) {
+                $selectedCopies=@($inventory.copies | Where-Object startLinks -eq $startView.linkCount)
+            }
             $entryStatus=if ($selectedCopies.Count -eq 1) { $selectedCopies[0].entryPoints } else { 'No shared Start target' }
             $entryResult=if ($entryStatus -eq 'Present') { 'Pass' } elseif ($entryStatus -eq 'Unknown') { 'Blocked' } else { 'Review' }
             $checks+=New-CheckResult 'Start target files' $entryResult 'Two interpreters and desktop module present. Check dependencies separately.' $entryStatus

@@ -35,6 +35,7 @@ def endpoint_rows(snap, locate):
     # Share only immutable display values within this reading. Never cache a
     # device, owner, connection state or location across samples.
     peers = {}
+    local_scopes = {}
     for ep in snap.endpoints[:MAX_ROWS]:
         app = snap.programs.get(ep.pid) or ("Unknown" if ep.pid else "Unassigned")
         remote = shown(ep.remote, ep.peer_port)
@@ -47,7 +48,13 @@ def endpoint_rows(snap, locate):
                     peers[ep.remote] = peer
             host, reach = peer
         else:
-            reach = scope(ep.host)
+            # Many listeners and UDP bindings share a wildcard or loopback host.
+            # Only reuse its label, never the endpoint, owner or port.
+            reach = local_scopes.get(ep.host)
+            if reach is None:
+                reach = scope(ep.host)
+                if len(local_scopes) < 64:
+                    local_scopes[ep.host] = reach
         row = dict(app=app, pid=ep.pid, type=ep.proto, local=shown(ep.host, ep.port), port=ep.port,
                    remote=remote, state=ep.state, scope=reach)
         if ep.remote:
@@ -55,7 +62,7 @@ def endpoint_rows(snap, locate):
             if ep.state == "Established" and reach == "Public":
                 row["place"] = locate(row["host"])
         result[TABS.get(ep.state, "connections")].append(row)
-    del peers
+    del peers, local_scopes
     for rows in result.values():
         rows.sort(key=lambda r: (r["state"] != "Established", r["scope"] == "Loopback",
                                  r["app"].casefold(), r["remote"], r["local"]))

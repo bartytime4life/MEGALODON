@@ -1,5 +1,19 @@
 # Performance lab
 
+## Windows desktop address labels and setup
+
+Base b49ca9f6480745ee8254bb8c276595f0196fe736. The Windows endpoint table now reuses up to 64 local address scope labels during one refresh. Each endpoint still gets a separate row. No label survives the call. See the [row tests](../windows/tests/test_window.py) for new owners, distinct ports and overflow.
+
+Offline Linux Python 3.12.16 replay, median process CPU milliseconds per endpoint table. Alternate the order for 21 measured pairs after one warmup pair, ten calls per trial. Compare serialized output before timing. Each snapshot has 1,200 rows.
+
+| Synthetic input | Base | Candidate |
+| --- | ---: | ---: |
+| 400 IPv4 Time wait rows, 800 listeners and UDP bindings rotating through four wildcard and loopback addresses | 3.221 | 1.186 |
+| 1,200 unique IPv6 bindings | 10.969 | 10.079 |
+| 1,200 IPv4 Time wait rows with one repeated peer | 1.066 | 1.084 |
+
+The mixed case removed 796 repeated classifications. The connection-only control was slightly slower here. This excludes capture, browser rendering and native desktop CPU. The separate app-only ZIP setup fixture requests one main ref lookup and zero clones on a declined repeat. The previous launcher cloned before checking. A changed build or deliberate repair adds one lookup ahead of the normal clone.
+
 ## Windows visit overhead
 
 Linux x86-64, PowerShell 7.4.19, synthetic fixtures against 656f895d2585aae19a8ba7b76e8379aa9aaae9f9. One warmup pair followed by seven pairs alternating order. The table gives elapsed milliseconds from Stopwatch. Exclude process discovery, report generation and real sensor activity.
