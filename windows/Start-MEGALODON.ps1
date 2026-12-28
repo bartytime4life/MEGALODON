@@ -20,6 +20,12 @@ function Get-InstalledDesktop([string]$Link, [string]$Root) {
     [pscustomobject]@{ Link=$Link; Revision=$revision }
 }
 
+function Test-RepeatedSetup($Installed, [string]$Revision, [bool]$Protection) {
+    # A matching receipt can avoid another build. It cannot establish installation health.
+    return (!$Protection -and $Revision -cmatch '^[a-f0-9]{40}$' -and $Installed -and
+        $Installed.Revision -ceq $Revision)
+}
+
 function Read-Choice([string]$Question, [string[]]$Allowed) {
     foreach ($try in 1..3) {
         $answer = ([string](Read-Host $Question)).Trim().ToUpperInvariant()
@@ -102,6 +108,18 @@ try {
     }
     $source = Get-SetupSource $here
     try {
+        if ($installed -and $installed.Revision -and !$extra.Count) {
+            . (Join-Path $PSScriptRoot 'megalodon_windows\DesktopPackage.ps1')
+            $sourceRevision = Get-DesktopRevision $source
+            if (Test-RepeatedSetup $installed $sourceRevision $false) {
+                Write-Host "  The Start shortcut already selects $sourceRevision."
+                Write-Host '  Matching receipts do not verify file integrity. Rebuild to repair a damaged installation.'
+                if ((Read-Choice '  Create another copy anyway? Y to rebuild, N to stop' @('Y','N')) -ne 'Y') {
+                    Write-Host '  No new installation created. Existing files retained.'
+                    exit 0
+                }
+            }
+        }
         $ps = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
         & $ps -NoProfile -File (Join-Path $source 'windows\Install-MEGALODON.ps1') @extra | Out-Host
         if ($LASTEXITCODE) { throw 'Setup did not finish. The message above says why. Any earlier copy still works.' }
