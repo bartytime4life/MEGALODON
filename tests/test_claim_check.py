@@ -59,3 +59,27 @@ def test_drift_is_unknown_without_the_assessed_commit():
 
 def test_assessed_commit_is_read_from_the_coverage_page():
     assert claim_check.assessed_commit() == "819deb8e"
+
+
+def test_a_proposed_row_that_cites_producing_code_is_flagged():
+    rows = [
+        # Built and tested, yet still marked proposed: a candidate the guard surfaces for a human re-read.
+        {"id": "AA-01", "function": "Identify", "status": "Should have", "outcome": "o",
+         "source": "docs/fleet.md", "evidence": "tests/test_fleet.py", "limit": "was not found"},
+        # Proposed and document-only: genuinely not built, not flagged.
+        {"id": "AA-02", "function": "Identify", "status": "Should have", "outcome": "o",
+         "source": "docs/fleet.md", "evidence": "docs/completeness-vision.md", "limit": "proposed"},
+        # Partial / held legitimately cites a synthetic test while its installed proof stays open: not flagged.
+        {"id": "AA-03", "function": "Respond", "status": "Partial / held", "outcome": "o",
+         "source": "docs/response-engine.md", "evidence": "tests/test_response_engine.py",
+         "limit": "no complete installed run"},
+    ]
+    report = claim_check.check(rows, None)
+    assert report["proposed_with_producing_code"] == ["AA-01"]
+    assert report["errors"] == []
+
+
+@needs_ledger
+def test_current_ledger_has_no_built_but_still_proposed_rows():
+    report = claim_check.check(claim_check.read_ledger(), None)
+    assert report["proposed_with_producing_code"] == []

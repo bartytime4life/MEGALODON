@@ -7,10 +7,15 @@ a source and one piece of evidence. This tool reads every row and reports:
 * what kind of evidence backs the claim: a test, a hosted run, source code, a
   pull request, an issue, or a document only;
 * whether any cited local file has changed since the assessed commit, which
-  means the row needs re-reading before the next assessment repeats it.
+  means the row needs re-reading before the next assessment repeats it;
+* whether a row still marked `Should have` (proposed) already cites a test or
+  source file, which can mean a built capability is reading as missing — worth a
+  human re-read, since the cited test might instead prove the outcome is refused
+  or not yet done. Reported for review; never used to fail `--check`.
 
-It changes no status. A claim whose evidence moved is reported for review, not
-downgraded: the ledger's classifications stay a human decision.
+It changes no status. A claim whose evidence moved, or whose proposed status
+sits beside a test or source citation, is reported for review, not rewritten:
+the ledger's classifications stay a human decision.
 
     python tools/claim_check.py            # readable report
     python tools/claim_check.py --json     # machine-readable report
@@ -120,6 +125,13 @@ def check(rows: list[dict[str, str]], commit: str | None) -> dict[str, object]:
     for claim in claims:
         by_kind.setdefault(claim["status"], {}).setdefault(claim["evidence_kind"], 0)
         by_kind[claim["status"]][claim["evidence_kind"]] += 1
+    # A proposed outcome that cites a test or source file is worth a human re-read: a built capability may be reading
+    # as missing. It is only a candidate, not proof -- the cited test might instead assert the outcome is refused or
+    # not yet done -- so this is reported, never used to fail --check or rewrite a status. Only `Should have` is
+    # looked at; a `Partial / held` row legitimately cites a synthetic test while its owner-side proof stays open.
+    proposed_with_code = [row["id"] for row in rows if row["status"] == "Should have"
+                          and ({evidence_kind(row["source"]), evidence_kind(row["evidence"])}
+                               & {"test", "source code"})]
     return {
         "schema": "megalodon-claim-check-v1",
         "ledger": str(LEDGER.relative_to(ROOT)),
@@ -131,6 +143,7 @@ def check(rows: list[dict[str, str]], commit: str | None) -> dict[str, object]:
         "needs_rereading": [c["id"] for c in claims if c["changed_since_assessment"]],
         "has_without_test_or_run": [c["id"] for c in claims if c["status"] == "Has"
                                     and c["evidence_kind"] not in ("test", "hosted run")],
+        "proposed_with_producing_code": proposed_with_code,
         "claims": claims,
     }
 
@@ -147,6 +160,8 @@ def render(report: dict[str, object]) -> str:
     lines.append("")
     lines.append("'Has' backed by something other than a test or hosted run: "
                  + (", ".join(report["has_without_test_or_run"]) or "none"))
+    lines.append("'Should have' that cites a test or source file (re-read, may be built): "
+                 + (", ".join(report["proposed_with_producing_code"]) or "none"))
     lines.append(f"Cited files changed since the assessment ({report['drift_basis']}):")
     moved = [c for c in report["claims"] if c["changed_since_assessment"]]
     lines += [f"  {c['id']} ({c['status']}): {', '.join(c['changed_since_assessment'])}" for c in moved]
