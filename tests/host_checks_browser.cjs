@@ -1,11 +1,25 @@
 const assert=require('node:assert/strict'),vm=require('node:vm');let input='';process.stdin.on('data',x=>input+=x);process.stdin.on('end',()=>{
- const {code,repaired,attacked,beacon,clean,rooted,uncertain,pending}=JSON.parse(input);
+ const {code,repaired,attacked,beacon,clean,rooted,uncertain,pending,exposed}=JSON.parse(input);
  function element(tag=''){const n={tag,textContent:'',children:[],dataset:{},open:false,className:'',append(...x){this.children.push(...x);},replaceChildren(...x){this.children=x;}};Object.defineProperty(n,'innerHTML',{set(){throw Error('unsafe HTML sink')}});return n;}
  // No fetch in this context: the loader stays idle and only the renderer runs.
  const context={document:{createElement:element}};vm.runInNewContext(code,context);
  const text=n=>n.textContent+' '+n.children.map(text).join(' ');
  const render=value=>{const panel=element('div'),state=element('span');context.renderHostChecks(panel,state,value);return [panel,state];};
- for(const value of [repaired,attacked,beacon,clean,rooted,uncertain])assert.equal(context.validHostChecks(value),true,JSON.stringify(value).slice(0,400));
+ for(const value of [repaired,attacked,beacon,clean,rooted,uncertain,exposed])assert.equal(context.validHostChecks(value),true,JSON.stringify(value).slice(0,400));
+
+ // Exposure: a read-only "close these first" block, ranked from doors/vulns; partial names what to run, and the
+ // rank is never shown under a root schedule.
+ const expo=render(exposed)[0].children.find(c=>c.dataset&&c.dataset.refreshKey==='exposure');
+ assert.match(text(expo),/Close these first: internet-facing services, worst first/);
+ assert.match(text(expo),/HIGH · Jupyter:8888 · attacked recently/);
+ assert.match(text(expo),/seen by: doors, vulns/);
+ assert.match(text(expo),/Close it: +Require a token/);
+ assert.match(text(expo),/Partial — run to complete the rank: vulns \(run `megalodon vulns check`\)\./);
+ assert.ok(!render(beacon)[0].children.some(c=>c.dataset&&c.dataset.refreshKey==='exposure'),'no block when exposure is null');
+ assert.ok(!render(rooted)[0].children.some(c=>c.dataset&&c.dataset.refreshKey==='exposure'),'root hides the rank');
+ for(const change of [o=>{o.services[0].severity='SEVERE';},o=>{o.services[0].sources=['listeners'];},o=>{o.services[0].port=70000;},
+   o=>{o.extra=1;},o=>{o.services=Array(9).fill(o.services[0]);},o=>{o.partial='yes';}]){
+  const bad=JSON.parse(JSON.stringify(exposed));change(bad.exposure);assert.equal(context.validHostChecks(bad),false,JSON.stringify(bad.exposure).slice(0,200));}
 
  const [panel,state]=render(beacon),body=text(panel);
  assert.equal(state.textContent,'Review');assert.equal(state.dataset.verdict,'review');

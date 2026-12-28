@@ -7,8 +7,8 @@ nothing in this panel runs, accepts or changes anything.
 import json
 
 from .attack_stage import STAGES
-from .host_checks_view import (CLOCK_QUALITIES, FIX_OUTCOMES, MAX_CHECKS, MAX_FINDINGS, MAX_FIXES, MAX_INCIDENTS, MAX_STAGE_TEXT, RANK, SCHEMA, STATUSES,
-                               VERDICTS, WEAKNESS)
+from .host_checks_view import (CLOCK_QUALITIES, EXPOSURE_SOURCES, FIX_OUTCOMES, MAX_CHECKS, MAX_EXPOSURE, MAX_FINDINGS, MAX_FIXES, MAX_INCIDENTS,
+                               MAX_MISSING, MAX_REASONS, MAX_STAGE_TEXT, RANK, SCHEMA, STATUSES, VERDICTS, WEAKNESS)
 
 HOST_CHECKS_HTML = r'''
 <section id="fw-host-checks" class="fw-host-checks" aria-labelledby="fw-host-checks-title">
@@ -43,6 +43,11 @@ HOST_CHECKS_CSS = r'''
 #fw-host-checks .fw-host-checks-fixes li[data-outcome="still_present"] { border-left-color:#b0544a; }
 #fw-host-checks .fw-host-checks-fixes li[data-outcome="fixed"] { border-left-color:#427c71; }
 #fw-host-checks .fw-host-checks-clock { color:#f2ce8b; }
+#fw-host-checks .fw-host-checks-exposure { border-top:1px solid #28424e; padding:.4rem 0; }
+#fw-host-checks .fw-host-checks-exposure h4 { margin:.5rem 0; }
+#fw-host-checks .fw-host-checks-exposure li { border-left:3px solid #647888; padding-left:.6rem; }
+#fw-host-checks .fw-host-checks-exposure li[data-severity="CRITICAL"],#fw-host-checks .fw-host-checks-exposure li[data-severity="HIGH"] { border-left-color:#b0544a; }
+#fw-host-checks .fw-host-checks-exposure li[data-targeted="true"] { border-left-color:#f2ce8b; }
 #fw-host-checks .fw-host-checks-quiet > summary { color:#b0c5cf; font-weight:400; }
 '''
 
@@ -80,14 +85,22 @@ function validHostChecks(p) {
     &&(i.weakness==='not_named'?i.weakness_text===null:text(i.weakness_text,700))
     &&(i.stage===null||(__STAGES__.includes(i.stage)&&i.stage_text!==null))&&maybe(i.stage_text,__MAX_STAGE_TEXT__)&&maybe(i.command,300);
   const coverage=o=>keys(o,['checks','ran','never_run','errors','stale'])&&Object.values(o).every(count);
-  return keys(p,['schema','state','action_authority','generated_at','verdict','headline','counts','coverage','clock_quality','checks','more_checks','incidents','more_incidents','incident_gap','full_report','root_report'])
+  const sources=__EXPOSURE_SOURCES__;
+  const expoService=s=>keys(s,['service','port','severity','sources','targeted','close','reasons'])
+    &&text(s.service,128)&&(s.port===null||(count(s.port)&&s.port<=65535))&&rank.includes(s.severity)
+    &&Array.isArray(s.sources)&&s.sources.every(x=>sources.includes(x))&&typeof s.targeted==='boolean'
+    &&maybe(s.close,300)&&Array.isArray(s.reasons)&&s.reasons.length<=__MAX_REASONS__&&s.reasons.every(r=>text(r,200));
+  const exposure=o=>o===null||(keys(o,['services','more','partial','missing','note'])
+    &&Array.isArray(o.services)&&o.services.length<=__MAX_EXPOSURE__&&o.services.every(expoService)&&count(o.more)
+    &&typeof o.partial==='boolean'&&Array.isArray(o.missing)&&o.missing.length<=__MAX_MISSING__&&o.missing.every(m=>text(m,200))&&maybe(o.note,400));
+  return keys(p,['schema','state','action_authority','generated_at','verdict','headline','counts','coverage','clock_quality','checks','more_checks','incidents','more_incidents','incident_gap','full_report','root_report','exposure'])
     &&p.schema===__SCHEMA__&&p.state==='ready'&&p.action_authority==='none'&&stamp(p.generated_at)
     &&verdicts.includes(p.verdict)&&text(p.headline,300)&&levels(p.counts)&&coverage(p.coverage)
     &&(p.clock_quality===null||(keys(p.clock_quality,clocks)&&clocks.every(k=>count(p.clock_quality[k]))))
     &&Array.isArray(p.checks)&&p.checks.length<=__MAX_CHECKS__&&p.checks.every(check)
     &&new Set(p.checks.map(c=>c.check)).size===p.checks.length&&count(p.more_checks)
     &&Array.isArray(p.incidents)&&p.incidents.length<=__MAX_INCIDENTS__&&p.incidents.every(incident)&&count(p.more_incidents)&&maybe(p.incident_gap,300)
-    &&p.full_report==='megalodon report'
+    &&p.full_report==='megalodon report'&&exposure(p.exposure)&&(p.root_report===null||p.exposure===null)
     &&(p.root_report===null?p.verdict!=='elsewhere':(p.verdict==='elsewhere'&&p.checks.length===0&&p.incidents.length===0&&text(p.root_report,400)&&/^(sudo )?\S*megalodon report$/.test(p.root_report)));
 }
 function renderHostChecks(panel, state, payload) {
@@ -130,6 +143,29 @@ function renderHostChecks(panel, state, payload) {
     }
     box.append(list);
     if(payload.more_incidents)box.append(node('p',`${payload.more_incidents} more: run megalodon report.`));
+    children.push(box);
+  }
+  if(payload.exposure!==null){
+    // Context only: a read-only "what to close first", ranked from the doors and vulns the checks already found.
+    const e=payload.exposure,box=document.createElement('section');box.className='fw-host-checks-exposure';box.dataset.refreshKey='exposure';
+    box.append(node('h4','Close these first: internet-facing services, worst first'));
+    if(e.note)box.append(node('p',e.note));
+    if(e.partial&&e.missing.length)box.append(node('p',`Partial — run to complete the rank: ${e.missing.join('; ')}.`));
+    if(e.services.length){
+      const list=document.createElement('ul');
+      for(const s of e.services){
+        const row=document.createElement('li');row.dataset.severity=s.severity;if(s.targeted)row.dataset.targeted='true';
+        row.append(node('strong',`${s.severity} · ${s.service}${s.port===null?'':':'+s.port}${s.targeted?' · attacked recently':''}`));
+        if(s.sources.length)row.append(node('span',`seen by: ${s.sources.join(', ')}`));
+        for(const r of s.reasons)row.append(node('p',r));
+        if(s.close){const p=node('p','Close it: ');p.append(node('span',s.close));row.append(p);}
+        list.append(row);
+      }
+      box.append(list);
+      if(e.more)box.append(node('p',`${e.more} more: run megalodon exposure rank.`));
+    }else if(!e.partial){
+      box.append(node('p','No internet-facing services to close were found, and every feed was read.'));
+    }
     children.push(box);
   }
   const never=payload.checks.filter(item=>item.status==='never_run');
@@ -221,5 +257,7 @@ for _name, _value in (('__SCHEMA__', SCHEMA), ('__RANK__', list(RANK)), ('__STAT
                       ('__MAX_CHECKS__', MAX_CHECKS), ('__MAX_INCIDENTS__', MAX_INCIDENTS),
                       ('__MAX_FIXES__', MAX_FIXES), ('__FIX_OUTCOMES__', list(FIX_OUTCOMES)),
                       ('__WEAKNESS__', list(WEAKNESS)), ('__STAGES__', list(STAGES)),
-                      ('__MAX_STAGE_TEXT__', MAX_STAGE_TEXT), ('__CLOCKS__', list(CLOCK_QUALITIES))):
+                      ('__MAX_STAGE_TEXT__', MAX_STAGE_TEXT), ('__CLOCKS__', list(CLOCK_QUALITIES)),
+                      ('__EXPOSURE_SOURCES__', list(EXPOSURE_SOURCES)), ('__MAX_EXPOSURE__', MAX_EXPOSURE),
+                      ('__MAX_REASONS__', MAX_REASONS), ('__MAX_MISSING__', MAX_MISSING)):
     HOST_CHECKS_JS = HOST_CHECKS_JS.replace(_name, json.dumps(_value))
