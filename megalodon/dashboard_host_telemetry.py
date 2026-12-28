@@ -198,6 +198,7 @@ HOST_TELEMETRY_JS = r'''
     display('ops-upload',rate(reading?.tx_bps));
     display('ops-interface-label',reading?state.selected+(state.paused?' · paused snapshot':' · includes LAN'):'Interface unavailable');
   }
+  let blankRow=null;
   function clearCurrent() {
     quality('Current counters unavailable. Check the observation time before comparing activity.',true);
     lastApps=null;
@@ -205,8 +206,14 @@ HOST_TELEMETRY_JS = r'''
     gauge('pc-cpu-arc',null); gauge('pc-memory-arc',null);
     display('pc-suite-detail','Current resource readings unavailable.');
     display('pc-process-coverage','Current process coverage unavailable.');
-    el('pc-apps-body').replaceChildren(); const row=node('tr',''), cell=node('td','Current app readings unavailable.'); cell.setAttribute('colspan','6'); row.append(cell); el('pc-apps-body').append(row);
-    el('pc-peers').replaceChildren(node('li','Current socket readings unavailable.'));
+    const table=el('pc-apps-body');
+    if(table.children[0]!==blankRow) {
+      const cell=node('td','Current app readings unavailable.');
+      cell.setAttribute('colspan','6');
+      blankRow=node('tr','');blankRow.append(cell);
+      table.replaceChildren(blankRow);
+    }
+    list('pc-peers',['Current socket readings unavailable.']);
     display('pc-network-detail','Current interface readings unavailable.');strip();speeds();
   }
   const maxJoinMs=6000;
@@ -330,7 +337,7 @@ HOST_TELEMETRY_JS = r'''
     display('pc-quality',message);
     if(item.dataset.warning!==String(warning))item.dataset.warning=String(warning);
   }
-  function interfaces(payload) {
+  function interfaces(payload, historyOnly=false) {
     const options=payload.network.interfaces;
     if(!options.some(item=>item.name===state.selected)) state.selected=(options.find(item=>item.name!=='lo')||options[0])?.name||'';
     const select=el('pc-interface');
@@ -338,6 +345,7 @@ HOST_TELEMETRY_JS = r'''
     if(select.dataset.interfaces!==names) { select.replaceChildren(...options.map(item=>{const option=node('option',item.name);option.value=item.name;return option;})); select.dataset.interfaces=names; }
     if(select.value!==state.selected)select.value=state.selected;
     if(select.disabled!==!options.length)select.disabled=!options.length;
+    if(historyOnly){plot(payload);return;}
     const current=options.find(item=>item.name===state.selected);
     display('pc-rx',bytes(current?.rx_bps,true));display('pc-tx',bytes(current?.tx_bps,true));
     display('pc-network-detail',current?`${state.selected} · ${fmt(current.rx_pps)} receive / ${fmt(current.tx_pps)} send packets/s · since the previous observation: ${fmt(current.rx_errors)} receive / ${fmt(current.tx_errors)} send errors; ${fmt(current.rx_drops)} receive / ${fmt(current.tx_drops)} send drops.`:'No interface readings available.');
@@ -352,7 +360,7 @@ HOST_TELEMETRY_JS = r'''
     speeds(current);plot(payload);
   }
   // Retain only the current bounded table. Never reuse a row after clearCurrent.
-  let lastApps=null;
+  let lastApps=null, processHint='';
   const appFields=['id','name','process_count','cpu_percent','rss_bytes','read_bps','write_bps','io_status'];
   function renderApps(apps) {
     const table=el('pc-apps-body');
@@ -360,6 +368,8 @@ HOST_TELEMETRY_JS = r'''
       appFields.every(key=>app[key]===lastApps[i][key]));
     if(lastApps?.length===apps.length && unchanged.every(Boolean))return;
     const active=apps.filter(app=>app.process_count>0);
+    const groups=active.filter(app=>app.process_count>1);
+    processHint=groups.length?' Multiple processes: '+groups.map(app=>app.name+' × '+fmt(app.process_count)).join(', ')+'. Check launchers and service roles before assuming a duplicate.':'';
     function largest(key,format) {
       const measured=active.filter(app=>number(app[key]));
       if(!measured.length)return '—';
@@ -394,7 +404,7 @@ HOST_TELEMETRY_JS = r'''
     display('pc-suite-detail',`${bytes(payload.suite.rss_bytes)} resident memory · ${fmt(payload.suite.process_count)} recognized processes`);
     display('pc-system-cpu',pct(payload.system.cpu_percent));display('pc-system-memory',`${pct(payload.system.memory_percent)} · ${bytes(payload.system.memory_used_bytes)} / ${bytes(payload.system.memory_total_bytes)}`);
     renderApps(payload.apps);
-    display('pc-process-coverage',(payload.coverage.processes==='complete'?'Visible process counters read.':'Partial process visibility; inaccessible or changing processes may be missing.')+' A dash means unavailable. Disk counters are not network traffic.');
+    display('pc-process-coverage',(payload.coverage.processes==='complete'?'Visible process counters read.':'Partial process visibility; inaccessible or changing processes may be missing.')+' A dash means unavailable. Disk counters are not network traffic.'+processHint);
     for(const [id,key] of [['tcp','tcp'],['udp','udp'],['established','established'],['listening','listening'],['time-wait','time_wait']]) display('pc-'+id,fmt(payload.sockets[key]));
     list('pc-peers',payload.sockets.remote_peers.length
       ?payload.sockets.remote_peers.map(peer=>`${peer.address} · ${fmt(peer.connections)} connections`)
@@ -409,6 +419,7 @@ HOST_TELEMETRY_JS = r'''
     const warming=payload.status==='warming';
     status(warming?'Warming up':payload.status==='ready'?'Live':'Partial readings',warming?'waiting':payload.status==='ready'?'live':'waiting');
     display('pc-freshness',`Observed ${payload.formatTime(payload.observed)} · refreshes every 2 seconds · trend holds up to 10 minutes${warming?' · rate measurements need another sample':''}.`);
+    return true;
   }
   function schedule() { clearTimeout(state.timer); if(!state.paused && visible())state.timer=setTimeout(refresh,2000); }
   async function readBounded(response) {
@@ -427,7 +438,10 @@ HOST_TELEMETRY_JS = r'''
       if(!response.ok)throw Error('Local reading unavailable');
       const payload=checked(await readBounded(response));
       if(revision!==state.revision || state.paused || !visible())return;
-      state.failed=false;state.payload=payload;render(payload);freshness(payload);
+      state.failed=false;state.payload=payload;
+      // Keep the history selectable without publishing stale counters first.
+      if(freshness(payload))render(payload);
+      else {list('pc-notes',payload.notes);interfaces(payload,true);cpuPlot(payload);}
     } catch(_) {
       if(revision!==state.revision || state.paused || !visible())return;
       state.failed=true;status('Unavailable','unavailable');clearCurrent();el('pc-freshness').textContent='Local readings could not refresh. Any trend is retained history; retrying automatically.';
@@ -445,8 +459,7 @@ HOST_TELEMETRY_JS = r'''
     if(!state.payload)return;
     // A paused view may still have history after clearCurrent removed the counters.
     if(state.paused && !state.speedReading){plot(state.payload);return;}
-    interfaces(state.payload);
-    if(!state.paused)freshness(state.payload);
+    interfaces(state.payload,!state.paused && !freshness(state.payload));
   });
   el('ops-speed-unit')?.addEventListener('change',()=>{
     state.unit=el('ops-speed-unit').value==='bytes'?'bytes':'mbps';

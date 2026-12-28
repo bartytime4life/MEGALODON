@@ -1,8 +1,12 @@
 # Install MEGALODON
 
+**Check the extracted tools.** Run the [quick synthetic check](docs/workstation-validation.md#measure-one-process-over-time) from a complete reviewed checkout. It tests local reporting. Check the actual installed build separately before sampling.
+
 [Project home](README.md) · [Update](docs/updating.md) · [Uninstall](UNINSTALL.md) · [App suite](docs/app-suite.md) · [Help center](docs/help-center.md)
 
 **The quick way:** copy one block from the [front page](README.md#get-megalodon). This page explains what it does, covers other routes and helps when something stops.
+
+For offline reporting keep the [diagnostic files](docs/workstation-validation.md#measure-one-process-over-time) together. A missing helper calls for a fresh complete extraction in a separate folder. Keep prior copies and reports. On Windows verify [the selected installation](windows/InstalledDesktopCheck.md) before comparing application and rule update outcomes.
 
 ## Choose one route
 

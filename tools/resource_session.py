@@ -4,6 +4,8 @@ from array import array
 import csv
 from datetime import datetime, timezone
 import hashlib
+from html import escape
+import sqlite3
 import json
 import math
 import os
@@ -23,9 +25,12 @@ if __name__ == "__main__":
 else:
     from tools import measure_process as meter
 
-MINUTES = (5, 15, 60, 240, 480, 1440)
+MINUTES = (5, 15, 30, 60, 240, 480, 1440)
 MODES = ("idle", "visible", "minimized", "background", "boot", "history", "ai-off",
-         "ai-on", "synthetic")
+         "ai-on", "synthetic", "normal", "active", "endurance", "overnight", "desktop")
+PROFILES = {"2": ("idle", 5), "3": ("normal", 15), "4": ("active", 30),
+            "5": ("endurance", 60), "6": ("overnight", 480)}
+PAIRS = {"7": ("ai-off", "ai-on"), "8": ("visible", "minimized"), "9": ("desktop", "boot")}
 SCHEMA = "megalodon-resource-session-v1"
 MIB = 1048576
 
@@ -42,7 +47,10 @@ class Session:
     def add(self, row):
         prev = self.previous
         if prev is not None:
-            self.rates.append(100*(row["cpu_s"]-prev["cpu_s"])/(row["elapsed_s"]-prev["elapsed_s"]))
+            rate = 100*(row["cpu_s"]-prev["cpu_s"])/(row["elapsed_s"]-prev["elapsed_s"])
+            if not math.isfinite(rate):
+                raise ValueError
+            self.rates.append(rate)
         self.memory.append(row["resident_bytes"])
         for key, stats in self.coverage.items():
             v = row[key]
@@ -106,6 +114,9 @@ def manifest(output, files):
         stream.write(lines.encode("ascii"))
 
 
+DECIMAL = re.compile(rb"[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
+
+
 def replay(path):
     """Read the original numeric format only. Limit both rows and line sizes."""
     session = Session()
@@ -124,7 +135,7 @@ def replay(path):
             row = {}
             for key, raw in zip(FIELDS, columns, strict=True):
                 if key in ("elapsed_s", "cpu_s"):
-                    if not re.fullmatch(rb"[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", raw):
+                    if not DECIMAL.fullmatch(raw):
                         raise ValueError
                     item = float(raw)
                 elif not raw and key != "resident_bytes":
@@ -147,15 +158,21 @@ def replay(path):
                 for key in ("cpu_s", "read_bytes", "write_bytes"):
                     if row[key] is not None and (prev[key] is None or row[key] < prev[key]):
                         raise ValueError
-                if not math.isfinite(100*(row["cpu_s"]-prev["cpu_s"])/interval):
-                    raise ValueError
             session.add(row)
     if not session.rates:
         raise ValueError
     return session, value.hexdigest()
 
 
+def resident(session):
+    return dict(last_bytes=session.memory[-1], mean_bytes=sum(session.memory)/len(session.memory))
+
+
 def verified(path):
+    return inspect_session(path)[0]
+
+
+def inspect_session(path):
     """Check fixed output names and recompute metrics. No file names from the manifest."""
     if path.name != "report.json":
         raise ValueError
@@ -167,17 +184,20 @@ def verified(path):
     if bounded(folder/MANIFEST, 512) != expected.encode("ascii"):
         raise ValueError
     old = json.loads(raw)
+    summary = session.summary()
     if (not isinstance(old, dict) or old.get("schema") != SCHEMA
-            or old.get("status") != "complete" or old.get("workload") not in MODES
+            or old.get("status") != "complete" or old.get("workload") not in (*MODES, "demo")
             or old.get("platform") not in ("linux", "win32", "darwin")
             or type(old.get("minutes")) is not int or old["minutes"] not in MINUTES
-            or old.get("samples") != len(session.memory) or old["samples"] != old["minutes"]*12+1
+            or type(old.get("samples")) is not int or old.get("samples") != len(session.memory) or old["samples"] != old["minutes"]*12+1
             or abs(session.previous["elapsed_s"] - old["minutes"]*60) > 5
-            or old.get("counters") != session.coverage or old.get("summary") != session.summary()):
+            or old.get("counters") != session.coverage or old.get("summary") != summary):
         raise ValueError
     # Use recomputed numbers, never display strings supplied in the input.
-    old["summary"] = session.summary()
-    return old
+    old["summary"] = summary
+    if "resident" in old and old["resident"] != resident(session):
+        raise ValueError
+    return old, session, hashlib.sha256(expected.encode("ascii")).hexdigest()
 
 
 def comparison(path, report):
@@ -186,11 +206,14 @@ def comparison(path, report):
     old = verified(path)
     if any(old[k] != report[k] for k in ("platform", "workload", "minutes", "samples")):
         raise ValueError
-    stats, new = old["summary"], report["summary"]
+    return metric_table(old["summary"], report["summary"], "Earlier", "Current")
+
+
+def metric_table(stats, new, first, second):
     rows = []
     for label, key, divisor in (
             ("Mean CPU (%)", "cpu_mean", 1), ("p95 CPU (%)", "cpu_p95", 1),
-            ("Peak RAM (MiB)", "rss_peak", MIB), ("Read (MiB)", "read_bytes", MIB),
+            ("RAM change (MiB)", "rss_change", MIB), ("Peak RAM (MiB)", "rss_peak", MIB), ("Read (MiB)", "read_bytes", MIB),
             ("Written (MiB)", "write_bytes", MIB)):
         a, b = stats[key], new[key]
         left = "Unknown" if a is None else f"{a/divisor:,.2f}"
@@ -198,9 +221,9 @@ def comparison(path, report):
         delta = "Unknown" if a is None or b is None else f"{(b-a)/divisor:+,.2f}"
         rows.append(f"<tr><th>{label}</th><td>{left}</td><td>{right}</td><td>{delta}</td></tr>")
     return (f"<h2>CPU {new['cpu_mean']-stats['cpu_mean']:+.2f} percentage points</h2>"
-            "<table><thead><tr><th>Measure</th><th>Earlier</th><th>Current</th><th>Change</th>"
+            f"<table><thead><tr><th>Measure</th><th>{first}</th><th>{second}</th><th>Change</th>"
             "</tr></thead><tbody>"+"".join(rows)+"</tbody></table>"
-            "Earlier checksums and sampled metrics agree. Confirm the same device, process role, "
+            "Checksums and sampled metrics agree. Confirm device, process roles, "
             "build and workload before interpreting changes. Check sensor coverage separately.")
 
 
@@ -245,6 +268,13 @@ def page(report, session, compare):
     title = f"One process over {report['minutes']} minutes" if complete else "Partial session"
     scope = (f"{report['workload']} · operator label &nbsp; / &nbsp; {report['platform']} · "
              f"{report['started_utc']}<br>Complete" if complete else "Interrupted · identity and workload unknown")
+    if report.get("workload") == "demo":
+        title = "Synthetic check · no device sampled"
+        scope = "Simulated five-minute example"
+    if report.get("comparison"):
+        title = "Compare two sessions"
+        scope = (f"{report['comparison']} · {report['minutes']} minutes each · {report['platform']}<br>"
+                 "Charts and counter coverage show the second session")
     def coverage(key, label):
         counters = session.coverage[key]
         n = counters["samples"]
@@ -280,7 +310,8 @@ h2{{font-size:18px;margin:0}}footer{{border-top:1px solid #355160;margin-top:24p
 <main><section><h2>Average CPU · one core</h2><strong>{s['cpu_mean']:.2f}%</strong>
 <small>Median {s['cpu_median']:.2f}% · p95 {s['cpu_p95']:.2f}% · peak {s['cpu_peak']:.2f}%</small>
 {chart(session.rates,'%')}</section><section><h2>Peak resident memory</h2><strong>{s['rss_peak']/MIB:,.2f} MiB</strong>
-<small>Change since start {s['rss_change']/MIB:+,.2f} MiB</small>
+<small>Last {session.memory[-1]/MIB:,.2f} · mean {resident(session)['mean_bytes']/MIB:,.2f} MiB<br>
+Change since start {s['rss_change']/MIB:+,.2f} MiB</small>
 {chart(session.memory,'MiB',MIB)}</section></main>
 <aside>{compare}</aside><h2>Counter coverage</h2>
 <table><thead><tr><th>Counter</th><th>Observed values</th><th>Samples</th></tr></thead><tbody>
@@ -290,12 +321,15 @@ h2{{font-size:18px;margin:0}}footer{{border-top:1px solid #355160;margin-top:24p
 Unknown means unsupported, inaccessible or outside the counter limit.</p><h2>Process storage counters</h2>
 <p>Read {volume('read_bytes')} · Written {volume('write_bytes')}. Missing or reset counters stay unknown.
 The CSV includes private committed bytes when available.</p>
+<details><summary>What remains unknown?</summary>
+GPU, VRAM, database growth, duplicate services, model readiness and dropped observations
+require separate evidence. Compare the same workload and check sensor freshness before tuning.</details>
 <footer>CPU can exceed 100% with multiple threads. Samples exclude child processes.
 This run cannot establish sensor coverage, detection quality, disk wear or host safety.</footer></html>"""
 
 
 def record(read, minutes, mode, parent, previous=None, *, now=None, wait=None):
-    if minutes not in MINUTES or mode not in MODES:
+    if minutes not in MINUTES or (mode not in MODES and not (mode == "demo" and now is not None)):
         raise ValueError
     output = Path(tempfile.mkdtemp(prefix="MEGALODON-session-", dir=report_parent(parent)))
     print(f"Local report folder: {output}", flush=True)
@@ -317,7 +351,8 @@ def record(read, minutes, mode, parent, previous=None, *, now=None, wait=None):
         raise ValueError
     summary = session.summary()
     report = dict(schema=SCHEMA, platform=sys.platform, status="complete", workload=mode,
-                  started_utc=started, minutes=minutes, samples=len(session.memory), summary=summary, counters=session.coverage)
+                  started_utc=None if mode == "demo" else started, resident=resident(session),
+                  minutes=minutes, samples=len(session.memory), summary=summary, counters=session.coverage)
     try:
         compare = comparison(previous, report)
     except (OSError, ValueError, RecursionError, OverflowError):
@@ -328,6 +363,168 @@ def record(read, minutes, mode, parent, previous=None, *, now=None, wait=None):
     (output/"report.json").write_text(json.dumps(report, allow_nan=False, indent=2)+"\n", encoding="utf-8")
     manifest(output, COMPLETE)
     return output
+
+
+def demo(parent):
+    clock = [0]
+
+    def wait(seconds):
+        clock[0] += seconds
+
+    def read():
+        t = clock[0]
+        return meter.Sample(1, t/64 + t//60, (48 + t//30 + (t//5)%4)*MIB, threads=2)
+
+    output = record(read, 5, "demo", parent, now=lambda: clock[0], wait=wait)
+    verified(output/"report.json")
+    return output
+
+
+def compare_saved(first, second, parent, kind):
+    # Only the second session is charted. Drop the first series before replaying the next.
+    a, earlier, first_hash = inspect_session(first/"report.json")
+    first_memory = resident(earlier)
+    del earlier
+    b, current, second_hash = inspect_session(second/"report.json")
+    labels = a["workload"], b["workload"]
+    if (any(a[k] != b[k] for k in ("platform", "minutes", "samples"))
+            or (labels[0] != labels[1] if kind == "10" else PAIRS.get(kind) != labels)):
+        raise ValueError
+    history = kind == "10"
+    if first_hash == second_hash:
+        raise ValueError
+    table = metric_table(a["summary"], b["summary"], *(("Earlier", "Current") if history else labels))
+    # Rebuild from checked numbers and closed labels. Never import prior HTML or timestamps.
+    report = {k: b[k] for k in ("minutes", "samples", "platform", "status", "workload", "summary")}
+    report["started_utc"] = ""
+    report["comparison"] = ("Synthetic examples only" if labels[0] == "demo" else
+                            f"{labels[0]} → {labels[1]} · operator labels")
+    html = page(report, current, table)
+    receipt = dict(schema="megalodon-resource-comparison-v1", minutes=b["minutes"],
+                   platform=b["platform"], samples=b["samples"], sessions=[
+                       dict(workload=r["workload"], manifest_sha256=h, summary=r["summary"],
+                            resident=memory) for r, memory, h in (
+                                (a, first_memory, first_hash), (b, resident(current), second_hash))])
+    output = Path(tempfile.mkdtemp(prefix="MEGALODON-comparison-", dir=report_parent(parent)))
+    (output/"comparison.json").write_text(json.dumps(receipt, allow_nan=False, indent=2)+"\n", encoding="utf-8")
+    (output/"index.html").write_text(html, encoding="utf-8")
+    manifest(output, ("comparison.json", "index.html"))
+    return output
+
+
+def select_folder(prompt="Existing private local output folder outside the checkout: "):
+    value = input(prompt).strip()
+    if not value:
+        raise ValueError
+    return Path(value)
+
+
+def snapshot(parent, *, hardware=False):
+    """Separate short checks from timed process reports and their comparison schema."""
+    folder = report_parent(parent)
+    if hardware:
+        if __name__ == "__main__":
+            import workstation_hardware as inventory
+        else:
+            from tools import workstation_hardware as inventory
+        checks = inventory.run(folder)
+        title = "Local hardware snapshot"
+        scope = ("System totals cover the entire machine. A command on PATH does not verify a "
+                 "running service, installed model, completed inference or protection. "
+                 "Confirm the exact hardware separately. Missing GPU counters remain unknown.")
+    else:
+        if __name__ == "__main__":
+            import workstation_soak as soak
+        else:
+            from tools import workstation_soak as soak
+        checks = soak.sqlite_control(folder)
+        title = "Synthetic SQLite check"
+        scope = ("Only a temporary 100-row fixture was exercised. The database and write-ahead log "
+                 "have different measurement times. Neither measures your installed service.")
+    output = Path(tempfile.mkdtemp(prefix="MEGALODON-check-", dir=folder))
+    report = dict(schema="megalodon-local-check-v1", platform=sys.platform,
+                  kind="hardware" if hardware else "sqlite-control",
+                  started_by="operator", checks=checks)
+    cards = []
+    for row in checks:
+        print(row["state"], row["check"], row["detail"])
+        metrics = "".join(f"<li>{escape(k.replace('_', ' '))} <b>{v:,}</b></li>"
+                          for k, v in row.get("metrics", {}).items())
+        cards.append(f"<section><h2>{escape(row['check'])} · {escape(row['state'])}</h2>"
+                     f"<p>{escape(row['detail'])}</p><ul>{metrics}</ul></section>")
+    html = f"""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'">
+<title>MEGALODON · {title}</title>
+<style>body{{background:#071622;color:#edf6fc;font:16px/1.55 system-ui;max-width:900px;
+margin:auto;padding:20px;overflow-wrap:anywhere}}h2{{font-size:19px;color:#62e9d6}}
+section{{border:1px solid #375264;border-radius:14px;background:#102838;padding:0 18px;margin:12px 0}}
+b{{color:#ffca83}}</style><main><h1>{title}</h1><p>{scope}</p>
+<p>PASS covers that check only. SKIP or BLOCKED leaves the result unknown.</p>
+{''.join(cards)}</main></html>"""
+    (output/"index.html").write_text(html, encoding="utf-8")
+    (output/"check.json").write_text(json.dumps(report, allow_nan=False, indent=2)+"\n", encoding="utf-8")
+    manifest(output, ("check.json", "index.html"))
+    print(f"Open {output/'index.html'}")
+    return 0 if checks and all(row["state"] in ("PASS", "SKIP") for row in checks) else 2
+
+
+def center():
+    print("""MEGALODON · local diagnostics
+ 1  Quick synthetic check (default, no device sampling)
+ 2  Idle 5 min      3  Normal 15 min     4  Active 30 min
+ 5  Endurance 60 min                     6  Overnight 8 hours
+ 7  AI off / on     8  Visible / minimized     9  Desktop / boot
+10  Compare history     11  Verify report     12  Recover partial
+13  Synthetic SQLite recovery check     14  Local hardware snapshot (permission required)
+Workload labels describe your setup. This tool never starts or stops services.""")
+    choice = input("Choice [1]: ").strip() or "1"
+    if choice == "1":
+        print("Simulated readings only. Checking reporting and replay.")
+        output = demo(select_folder())
+    elif choice in ("13", "14"):
+        if choice == "14":
+            print("Check CPU, disk capacity, command availability and supported Linux RAM/GPU counters.")
+            if input("Type MEASURE to authorize a system snapshot: ").strip() != "MEASURE":
+                print("Cancelled without sampling.")
+                return 2
+        return snapshot(select_folder(), hardware=choice == "14")
+    elif choice == "11":
+        verified(select_folder("Session folder: ")/"report.json")
+        print("Checksums and sampled metrics agree. Device identity remains unverified.")
+        return 0
+    elif choice == "12":
+        output = recover(select_folder("Interrupted session folder: ")/"partial.csv", select_folder())
+        print("Partial only. Excluded from comparisons.")
+    else:
+        if choice in PAIRS or choice == "10":
+            a, b = PAIRS.get(choice, ("earlier", "current"))
+            side = "" if choice == "10" else input(
+                f"Record A ({a}) or B ({b}) for 5 min, or press Enter to compare saved folders: "
+            ).strip().upper()
+            if not side:
+                output = compare_saved(select_folder(f"{a} folder: "), select_folder(f"{b} folder: "),
+                                       select_folder(), choice)
+                print(f"Comparison saved. Open {output/'index.html'}")
+                return 0
+            if side not in ("A", "B"):
+                raise ValueError
+            mode, minutes = (a if side == "A" else b), 5
+        elif choice in PROFILES:
+            mode, minutes = PROFILES[choice]
+        else:
+            raise ValueError
+        print(f"Sample one running process every five seconds for {minutes} minutes ({mode}).")
+        if input("Type MEASURE to authorize local process counters: ").strip() != "MEASURE":
+            print("Cancelled without sampling.")
+            return 2
+        reader = {"linux": meter._linux, "win32": meter._windows, "darwin": meter._mac}.get(sys.platform)
+        pid = meter._number(input("Verified MEGALODON process ID: ").strip(), 2**31-1)
+        if reader is None or not pid:
+            raise ValueError
+        output = record(lambda: reader(pid), minutes, mode, select_folder())
+    print(f"Open {output/'index.html'}")
+    return 0
 
 
 def main():
@@ -352,6 +549,18 @@ def main():
             import ctypes
             if ctypes.WinDLL("shell32.dll", winmode=0x800).IsUserAnAdmin():
                 sys.exit("Use an ordinary session without administrator rights.")
+        if len(sys.argv) == 1:
+            try:
+                return center()
+            except (sqlite3.Error, subprocess.SubprocessError, ImportError) as exc:
+                print(f"Check incomplete ({type(exc).__name__}). Verify the extracted tools and local "
+                      "SQLite support. Keep any existing evidence and do not elevate.")
+                return 2
+            except (ValueError, OSError, RecursionError, OverflowError):
+                print("Check the selected profile, PID and folders. Comparisons require distinct complete "
+                      "sessions, matching platform and duration, ordered labels and intact checksums. "
+                      "A process restart or sampling gap interrupts capture. Do not elevate.")
+                return 2
         if args.verify or args.recover:
             try:
                 if args.verify:
@@ -369,8 +578,10 @@ def main():
             sys.exit("This platform has no reader.")
         print("MEGALODON · one running process · local files only. No monitoring settings will change.")
         pid = meter._number(args.pid or input("Verified MEGALODON process ID: ").strip(), 2**31-1)
-        minutes = args.minutes or meter._number(input("Minutes 5, 15, 60, 240, 480, 1440 [5]: ").strip() or "5", 1440)
+        minutes = args.minutes or meter._number(input("Minutes 5, 15, 30, 60, 240, 480, 1440 [5]: ").strip() or "5", 1440)
         mode = args.workload or input("Workload " + ", ".join(MODES) + " [visible]: ").strip() or "visible"
+        if mode not in MODES or not pid:
+            raise ValueError
         parent = args.out
         if parent is None:
             selected = input("Existing private local folder outside the checkout: ").strip()

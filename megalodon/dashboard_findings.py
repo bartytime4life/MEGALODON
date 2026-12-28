@@ -28,6 +28,10 @@ FINDINGS_HTML = r'''
  Multiple retries can trigger the same rule. Matching labels alone cannot identify one incident or prove a login.</p>
  <p><strong>Zero blocks?</strong> Hundreds of alerts can come from observation alone. Look for a matching action receipt
  from the same monitor and time range. Check Range &amp; coverage for gaps.</p>
+ <p>For example, 557 alerts and zero recorded blocks count two different things.
+ A rule can match repeatedly in observe-only mode. A recommendation does not start an action.
+ Check the expiry and current status before counting a past action as active.
+ Alerts alone cannot establish compromise. Silence cannot establish safety.</p>
  <ul>
   <li><strong>Not attempted</strong> means no action was tried. <strong>Suppressed</strong> means it was withheld.</li>
   <li><strong>Planned</strong> means proposed. <strong>Applied</strong> records an action that may have expired.</li>

@@ -86,12 +86,14 @@ process.stdin.on('end',async()=>{
   assert.match(get('pc-top-cpu').textContent,/^3% .*tshark/);
   assert.match(get('pc-top-ram').textContent,/^2 KiB .*tshark/);
   assert.equal(get('pc-disk-coverage').textContent,'1 of 2');
+  assert.match(get('pc-process-coverage').textContent,/tshark × 2.*before assuming a duplicate/);
   apps[1].cpu_percent=0;await poll();
   assert.match(get('pc-top-cpu').textContent,/2 apps tied/);
   payload={...fixture,apps:[]};await poll();
   assert.equal(get('pc-top-cpu').textContent,'—');
   assert.equal(get('pc-disk-coverage').textContent,'—');
   assert.equal(get('pc-apps-body').children.length,1);
+  assert.doesNotMatch(get('pc-process-coverage').textContent,/Multiple processes/);
   payload={...fixture,apps:[{...apps[1],cpu_percent:null,rss_bytes:null}]};await poll();
   assert.equal(get('pc-top-cpu').textContent,'—');
   assert.equal(get('pc-top-ram').textContent,'—');
@@ -176,6 +178,10 @@ process.stdin.on('end',async()=>{
   payload={...payload,status:'partial',coverage:{processes:'partial'}};await poll();assert.equal(status(),'Partial readings');assert.match(get('pc-process-coverage').textContent,/Partial process visibility/);
   payload={...payload,status:'warming',suite:{...payload.suite,cpu_percent:null},network:{...payload.network,interfaces:payload.network.interfaces.map(i=>({...i,rx_bps:null,tx_bps:null}))}};await poll();assert.equal(status(),'Warming up');assert.equal(get('pc-suite-cpu').textContent,'—');assert.equal(get('pc-rx').textContent,'—');
   payload={...fixture,status:'ready',observed_at:'2026-09-30T18:03:19.460Z',history:[]};await poll();assert.equal(status(),'Stale');assert.match(get('pc-quality').textContent,/unavailable/);assert.equal(get('pc-top-ram').textContent,'—');assert.equal(get('pc-suite-memory').textContent,'—');
+  const staleRow=get('pc-apps-body').children[0], stalePeer=get('pc-peers').children[0];
+  await poll();
+  assert.equal(get('pc-apps-body').children[0],staleRow,'stale poll reused the blank table');
+  assert.equal(get('pc-peers').children[0],stalePeer,'stale poll reused the blank peer list');
   assert.match(history('cpu'),/No retained samples/);
   assert.match(history('network'),/No retained samples/);
   get('pc-pause').events.click();
