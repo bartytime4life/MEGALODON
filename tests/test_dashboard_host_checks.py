@@ -64,8 +64,14 @@ def views(tmp_path, monkeypatch):
         dict(outcome="fixed", name="wget", cves=None, reason="wget 2 installed", before="wget 1 (a)", after="wget 2 (b)"),
         dict(outcome="safe", name="x", reason="x", before="x", after="x")])
     repaired = dict(clean, checks=[dict(c, fixes=fixes) if c["check"] == "rhythm" else c for c in clean["checks"]])
+    rank = dict(services=[
+        dict(service="Jupyter", port=8888, severity="HIGH", sources=["doors", "vulns"], targeted_this_week=True,
+             reasons=["lets a stranger in without a password", "attackers reached or tried this service recently"],
+             close="Require a token, or bind it to localhost")],
+        partial=True, missing=["vulns (run `megalodon vulns check`)"],
+        note="Context only: this ranks what the doors and vulns checks already found. It blocks nothing.")
     return dict(repaired=host_checks_view.project(repaired), attacked=host_checks_view.project(attacked), uncertain=host_checks_view.project(uncertain), beacon=host_checks_view.project(beacon), clean=host_checks_view.project(clean),
-                rooted=host_checks_view.project(rooted))
+                rooted=host_checks_view.project(rooted), exposed=host_checks_view.project(clean, exposure=rank))
 
 
 def test_projection_lists_the_rhythm_finding_first_and_stays_bounded(views):

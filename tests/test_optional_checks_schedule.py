@@ -86,6 +86,23 @@ def test_neither_job_is_planned_or_reported_until_its_file_exists(host, tmp_path
     assert reported()["assets"] == reported()["recovery"] == "never_run"
 
 
+def test_extensions_is_opt_in_until_a_baseline_is_recorded(host, tmp_path):
+    def planned():
+        plan = sc.plan(system=False, directory=tmp_path / "units", launcher=["megalodon"])
+        return {r["job"] for r in plan["jobs"]}, {r["job"]: r["reason"] for r in plan["skipped"]}
+
+    def reported():
+        return {c["check"]: c["status"] for c in sr.build()["checks"]}
+
+    jobs, skipped = planned()
+    assert "extensions" not in jobs and "extensions baseline" in skipped["extensions"]
+    assert "extensions" not in set(reported()), "a machine with no baseline stays silent on extensions"
+    assert host.run("extensions", "baseline") == 0
+    jobs, skipped = planned()
+    assert "extensions" in jobs and "extensions" not in skipped
+    assert reported()["extensions"] == "never_run"
+
+
 def test_naming_an_optional_job_without_its_file_says_what_to_do(host, tmp_path):
     with pytest.raises(sc.ScheduleError, match="recovery: megalodon recovery set"):
         sc.install(system=False, only=["recovery"], directory=tmp_path / "units", launcher=["megalodon"],

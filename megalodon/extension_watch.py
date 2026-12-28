@@ -46,6 +46,15 @@ MAX_FINDINGS = 2000
 
 RANK = {'LOW': 0, 'MEDIUM': 1, 'HIGH': 2, 'CRITICAL': 3}
 
+# Plain meanings for `megalodon report` and the Host checks panel (security_report._MODULES points here).
+RULES = {
+    'BROWSER_EXTENSION_ADDED': 'A browser extension is installed that was not in the reviewed baseline.',
+    'EDITOR_EXTENSION_ADDED': 'An editor (IDE) extension is installed that was not in the reviewed baseline.',
+    'EXTENSION_PERMISSIONS_GREW': 'An extension already installed now declares permissions it did not before, '
+                                  'which a silent update can do.',
+    'EXTENSION_REMOVED': 'An extension in the reviewed baseline is no longer installed.',
+}
+
 # Chromium family: directory under ~/.config, and whether it is Chromium-shaped.
 CHROMIUM_FAMILIES = (
     ('chrome', '.config/google-chrome'),
@@ -324,16 +333,21 @@ def snapshot(*, home=None):
     _read_firefox(home, entries, gaps, unreadable)
     for source, subpath in EDITOR_FAMILIES:
         _read_editor(home, source, subpath, entries, gaps, unreadable)
+    # Scope: what this check structurally never reads, on every machine or wherever these installs exist. It is not a
+    # per-run coverage loss, so it is kept apart from `gaps`: a run that read everything it can read still counts as
+    # complete, so a settled finding clears, while a run with an unreadable source (a real `gaps` entry) stays
+    # incomplete and keeps an earlier finding open.
+    coverage_scope = ['managed or policy-installed extensions, disabled profiles and other accounts are not read']
     # Snap and Flatpak browsers keep profiles elsewhere; say so rather than imply they were seen.
     for flagged, where in (('firefox', '.var/app/org.mozilla.firefox'), ('firefox', 'snap/firefox')):
         if (home / where).exists():
-            gaps.append(f'{flagged}: a {where.split("/")[0]} install keeps profiles elsewhere and was not read')
+            coverage_scope.append(f'{flagged}: a {where.split("/")[0]} install keeps profiles elsewhere and was not read')
     if len(entries) > MAX_EXTENSIONS:
         kept = dict(sorted(entries.items())[:MAX_EXTENSIONS])
         gaps.append(f'more than {MAX_EXTENSIONS} extensions installed; only the first {MAX_EXTENSIONS} are recorded')
         entries = kept
-    gaps.append('managed or policy-installed extensions, disabled profiles and other accounts are not read')
-    return dict(entries=entries, gaps=sorted(set(gaps)), unreadable=sorted(set(unreadable)))
+    return dict(entries=entries, gaps=sorted(set(gaps)), unreadable=sorted(set(unreadable)),
+                coverage_scope=sorted(set(coverage_scope)))
 
 
 def _write(path, value):
@@ -386,14 +400,16 @@ def _read(path):
 
 def _added_finding(entry):
     if entry['kind'] == 'editor':
-        return dict(rule='EDITOR_EXTENSION_ADDED', severity='LOW', technique='T1176.002')
+        return dict(rule_id='EDITOR_EXTENSION_ADDED', severity='LOW', technique='T1176.002')
     severity = 'MEDIUM' if entry.get('broad') else 'LOW'
-    return dict(rule='BROWSER_EXTENSION_ADDED', severity=severity, technique='T1176')
+    return dict(rule_id='BROWSER_EXTENSION_ADDED', severity=severity, technique='T1176')
 
 
 def _finding(rule, severity, technique, entry, detail=None):
-    item = dict(rule=rule, severity=severity, technique=technique, kind=entry['kind'], source=entry['source'],
-                id=entry['id'], name=entry['name'], version=entry.get('version', ''))
+    where = entry['source'] + (f" profile {entry['profile']}" if entry.get('profile') else '')
+    item = dict(rule_id=rule, severity=severity, technique=technique, kind=entry['kind'], source=entry['source'],
+                id=entry['id'], name=entry['name'], version=entry.get('version', ''),
+                subject=f"{entry['name']} ({where})")
     if entry.get('profile'):
         item['profile'] = entry['profile']
     if detail:
@@ -412,7 +428,7 @@ def compare(old_entries, new_entries, unreadable=()):
             if new['kind'] == 'browser' and new.get('broad'):
                 broad = sorted(p for p in new.get('permissions', []) if p in BROWSER_BROAD_PERMISSIONS or _BROAD_HOST.search(p))
                 detail = {'broad_permissions': broad[:40]}
-            findings.append(_finding(head['rule'], head['severity'], head['technique'], new, detail))
+            findings.append(_finding(head['rule_id'], head['severity'], head['technique'], new, detail))
         elif new is None:
             if any(key.startswith(prefix) for prefix in unreadable):
                 continue        # its source was present but unreadable this run: coverage unknown, not a removal
@@ -440,7 +456,8 @@ def baseline(manifest=DEFAULT_MANIFEST, *, replace=False, home=None):
     counts = _kind_counts(state['entries'])
     return dict(schema=REPORT_SCHEMA, action='baseline', manifest=str(path),
                 extensions=len(state['entries']), browser=counts['browser'], editor=counts['editor'],
-                gaps=state['gaps'], note='Review the list; accept records the reviewed state. Nothing was changed.')
+                gaps=state['gaps'], coverage_scope=state.get('coverage_scope', []),
+                note='Review the list; accept records the reviewed state. Nothing was changed.')
 
 
 def check(manifest=DEFAULT_MANIFEST, *, home=None):
@@ -451,6 +468,7 @@ def check(manifest=DEFAULT_MANIFEST, *, home=None):
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()),
                 baseline_recorded_at=old.get('recorded_at'), checked_at=_now(), findings=findings,
                 severity_counts=counts, extensions=len(state['entries']), gaps=state['gaps'],
+                coverage_scope=state.get('coverage_scope', []),
                 note='Review each change; accept records the reviewed state. Nothing was changed.')
 
 

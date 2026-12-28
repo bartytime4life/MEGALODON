@@ -2484,7 +2484,7 @@ def _extensions(args: argparse.Namespace) -> int:
             return 2
         if dispatcher is not None:
             top = findings[0]
-            listed = "; ".join(f"{f['rule']} {f['source']} {f['name']}" for f in findings[:5])
+            listed = "; ".join(f"{f['rule_id']} {f['source']} {f['name']}" for f in findings[:5])
             dispatcher.submit([HostNotice(
                 "EXTENSION_CHANGE", top["severity"], datetime.now(timezone.utc),
                 f"{_count(len(findings), 'extension change')} since the baseline: {listed}",

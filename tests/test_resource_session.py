@@ -213,6 +213,36 @@ def test_report_destination_rejects_checkout(tmp_path, monkeypatch):
     assert not list(checkout.iterdir())
 
 
+def test_capture_and_verify_agree_on_an_over_long_interval(tmp_path):
+    # A scheduling stall that pushes one sample interval past the 0 < interval <= 10 s bound must be refused the
+    # same way on both paths, so a report never saves and then fails its own verification. The capture path refuses
+    # it while recording (meter.observations enforces the bound, so record() writes no report.json)...
+    capture = tmp_path / "capture"
+    capture.mkdir()
+    with pytest.raises(ValueError):
+        run(capture, gap=True)                         # every interval is 12 s
+    folder, = capture.iterdir()
+    assert [p.name for p in folder.iterdir()] == ["partial.csv"], "the refused capture certified no report"
+
+    # ...and the verify path refuses a samples.csv holding the same over-long interval. Start from a good capture
+    # (all intervals within the bound) and push the tail ahead by 12 s, so exactly one interval exceeds 10 s.
+    verify = tmp_path / "verify"
+    verify.mkdir()
+    good = run(verify)
+    path = good / "samples.csv"
+    rows = path.read_text().splitlines()
+    for i in range(3, len(rows)):
+        first, rest = rows[i].split(",", 1)
+        rows[i] = f"{float(first) + 12:g},{rest}"
+    path.write_text("\n".join(rows) + "\n")
+    with pytest.raises(ValueError):
+        rs.replay(path)
+    (good / rs.MANIFEST).unlink()
+    rs.manifest(good, rs.COMPLETE)
+    with pytest.raises(ValueError):
+        rs.verified(good / "report.json")
+
+
 def test_final_duration_still_bound_on_replay(tmp_path):
     folder = run(tmp_path)
     path = folder / "samples.csv"

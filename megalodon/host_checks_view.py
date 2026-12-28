@@ -27,7 +27,11 @@ MAX_FINDINGS = 3
 MAX_INCIDENTS = 5
 MAX_FIXES = 6
 MAX_STAGE_TEXT = 1200
+MAX_EXPOSURE = 8                                                            # ranked services shown; the rest is a count
+MAX_REASONS = 4                                                            # why a service is ranked, per service
+MAX_MISSING = 6                                                            # feeds named as missing when the rank is partial
 FIX_OUTCOMES = ('still_present', 'cannot_tell', 'fixed')                    # fix_proof's outcomes
+EXPOSURE_SOURCES = ('doors', 'vulns')                                      # readers exposure.rank draws on
 WEAKNESS = ('fix_waiting', 'none_waiting', 'unknown', 'not_named')      # attack_weakness's states
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO')
 STATUSES = ('findings', 'error', 'never_run', 'watching', 'clean')
@@ -145,7 +149,32 @@ def _order(check):
             not check['stale'], check['title'])
 
 
-def project(report: dict, *, generated_at: str | None = None) -> dict:
+def _port(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 65535 else None
+
+
+def _exposure(rank) -> dict | None:
+    """`exposure rank` as a small, read-only "close these first" block, or None when it could not be built. Context
+    only: this ranks what the doors and vulns checks already found; it is never a detection source and blocks
+    nothing. A missing feed keeps `partial` true and names what to run, so an empty list never reads as "nothing
+    to close"."""
+    if not isinstance(rank, dict):
+        return None
+    source = [s for s in rank.get('services') or [] if isinstance(s, dict)]
+    services = []
+    for s in source[:MAX_EXPOSURE]:
+        services.append(dict(
+            service=_text(s.get('service'), 128) or 'a service', port=_port(s.get('port')),
+            severity=s.get('severity') if s.get('severity') in RANK else 'INFO',
+            sources=[x for x in (s.get('sources') or []) if x in EXPOSURE_SOURCES],
+            targeted=s.get('targeted_this_week') is True, close=_text(s.get('close'), 300),
+            reasons=[r for r in (_text(x, 200) for x in (s.get('reasons') or [])) if r][:MAX_REASONS]))
+    missing = [m for m in (_text(x, 200) for x in (rank.get('missing') or [])) if m][:MAX_MISSING]
+    return dict(services=services, more=max(0, len(source) - len(services)),
+                partial=rank.get('partial') is True, missing=missing, note=_text(rank.get('note'), 400))
+
+
+def project(report: dict, *, generated_at: str | None = None, exposure=None) -> dict:
     """The HUD's bounded view of a `security_report.build()` result."""
     root = report.get('root_schedule') if isinstance(report.get('root_schedule'), dict) else None
     # Root runs this machine's checks and keeps their results where this account cannot read them. This account's
@@ -174,12 +203,26 @@ def project(report: dict, *, generated_at: str | None = None) -> dict:
         incident_gap=None if root else _text(report.get('incident_gap'), 300),
         full_report='megalodon report',
         root_report=(_text(root.get('command'), 400) or 'sudo megalodon report') if root else None,
+        # Context only, and this account's own: under a root schedule this account's doors/vulns are older, so the
+        # rank is left out just as the checks above are.
+        exposure=None if root else _exposure(exposure),
     )
+
+
+def _rank():
+    """exposure.rank over this account's kept doors/vulns results and recently targeted ports, or None if it cannot
+    be built. Isolated so a reader that fails never takes down the host-checks view."""
+    from . import exposure, results
+    try:
+        return exposure.rank(results.last('doors'), results.last('vulns'),
+                             targeted_ports=exposure.recent_targets())
+    except (OSError, ValueError, TypeError, KeyError, results.ResultError):
+        return None
 
 
 def _build():
     from . import security_report
-    return project(security_report.build())
+    return project(security_report.build(), exposure=_rank())
 
 
 class HostChecks:
