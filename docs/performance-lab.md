@@ -6,6 +6,27 @@
 
 [Run a local comparison](workstation-validation.md#measure-one-process-over-time) · [Read the HUD](live-pc-telemetry.md) · [Resource matrix](resource-accountability.tsv)
 
+### Comparing two long sessions
+
+December 28, synthetic Linux Python 3.12.16 replay against [4c2b99d5](https://github.com/bartytime4life/MEGALODON/commit/4c2b99d530d96dfc2d604c271e9367b5f982df5d). The first session's chart series remained allocated while the second was replayed, although only the second is charted. Keep its validated summary and memory statistics, release its arrays before replaying the second session, compile the decimal pattern once and calculate each summary and interval rate once.
+
+Compare two 1,440-minute inputs from the resource-session test helper, visible then minimized, with 17,281 samples each. Time only `compare_saved` using process CPU. Alternate revision order for seven pairs and measure peak allocations separately with tracemalloc. Median CPU fell from 156.68 to 127.30 ms and peak traced Python memory from 1,127,138 to 845,546 bytes. The output manifests matched byte for byte. CPU timing varied across trials. This says nothing about idle usage or a native 24-hour run.
+
+### Stale refresh comparison
+
+December 28 · Synthetic Chromium 133.0.6943.0 on Linux. Base [04122507](https://github.com/bartytime4life/MEGALODON/commit/04122507f73fc4f1cac4b8a141c0431e096bc851). The old refresh rebuilt current values before clearing them. The candidate checks freshness first and reuses empty rows while keeping history selectable.
+
+| Snapshot | Median ms before → after | p95 ms before → after | DOM mutations before → after |
+| --- | ---: | ---: | ---: |
+| 15 s old, stable | 2.0 → 0.4 | 5.2 → 1.0 | 3,807 → 0 |
+| 15 s old, one rate changing | 2.2 → 0.3 | 5.1 → 0.8 | 3,807 → 0 |
+| Fresh, stable | 0.5 → 0.4 | 1.2 → 1.3 | 0 → 0 |
+| Fresh, one rate changing | 0.8 → 0.7 | 2.9 → 2.1 | 80 → 80 |
+
+From the source root with Playwright Chromium installed, use `PYTHONPATH=. python3 tools/benchmark_resource_view.py --stale` and repeat without the flag. Use the same harness with each revision's panel. Five alternating paired trials per case, median of trial statistics, 81 simulated refreshes per trial including six timing warmups. Mutation counts cover all 81. Final DOM hashes matched per case and every trial made 81 fixture requests. Fresh stable p95 increased by 0.1 ms. These timings include forced layout and exclude the full HUD and real collection. No native CPU saving is established.
+
+The same base's `python3 -B windows/tests/test_sensor_feed.py --bench` on Linux used 250 synthetic alerts. Dual parsing, binary transfer and same-process projection respectively took 3.471, 5.104 and 3.019 ms median process CPU with 332,856, 369,982 and 335,226 peak traced bytes. Keep independent monitors. Projection assumes a shared process and does not test independent failure recovery.
+
 ### December 28 · Live PC and the local clock
 
 A full reading formatted four chart endpoints and the observation time separately. The candidate uses one local clock formatter per validated reading. The next poll picks up time-zone changes. Pausing after a stale reading and changing adapters previously restored an old 1.2 MiB/s fixture value. That sequence now keeps the dash and permits history review without a request.
