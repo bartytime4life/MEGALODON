@@ -1183,7 +1183,8 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--data", type=Path, help="collector folder (default ~/.local/share/megalodon/fleet)")
 
     recovery = sub.add_parser(
-        "recovery", help="check recovery point and time objectives against verified backup evidence (read-only)")
+        "recovery", help="check recovery targets against verified backup evidence, and restore named files to a new "
+                         "folder")
     recovery_sub = recovery.add_subparsers(dest="recovery_command", required=True)
     command = recovery_sub.add_parser(
         "objectives", help="compare the verified backup's age and restore-test time with your targets (exit 1 "
@@ -1202,6 +1203,31 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--alert", action="store_true",
                          help="also send findings the previous kept check did not have to the [alerts] destinations")
     command.add_argument("--config", help="explicit TOML settings file (for --alert)")
+
+    files = recovery_sub.add_parser(
+        "files", help="restore files you name from a verified backup into a new private folder, and check them "
+                      "(never replaces a live file)")
+    files_sub = files.add_subparsers(dest="files_command", required=True)
+    command = files_sub.add_parser(
+        "plan", help="list exactly what would come back and print the plan's SHA-256; restores nothing")
+    command.add_argument("archive", type=Path, help="the tar backup named in the verified evidence")
+    command.add_argument("--file", action="append", required=True, metavar="PATH", dest="names",
+                         help="a file to bring back, such as /etc/ssh/sshd_config (repeat for more)")
+    command.add_argument("--plan", type=Path, required=True, help="new file for the plan, in a private folder")
+    command = files_sub.add_parser(
+        "restore", help="write an approved plan's files to a new folder and read them back")
+    command.add_argument("archive", type=Path, help="the same tar backup")
+    command.add_argument("--plan", type=Path, required=True, help="the plan you reviewed")
+    command.add_argument("--approve", required=True, metavar="PLAN_SHA256",
+                         help="the SHA-256 `plan` printed: your approval of exactly that plan")
+    command.add_argument("--to", type=Path, required=True, metavar="NEW_FOLDER",
+                         help="folder to create, inside a private folder")
+    command = files_sub.add_parser(
+        "verify", help="compare files with an approved plan, read-only (exit 1 when any differs)")
+    command.add_argument("--plan", type=Path, required=True, help="the approved plan")
+    command.add_argument("--plan-sha256", required=True, help="the SHA-256 `plan` printed")
+    command.add_argument("--root", type=Path, required=True,
+                         help="folder the files sit below: the restored copy, or / for the running system")
 
     assets = sub.add_parser(
         "assets", help="check the asset register at ~/.config/megalodon/assets.json against enrolled machines and "
@@ -4300,7 +4326,36 @@ def _malware_saved(args, paths) -> int:
     return 0
 
 
+def _recovery_files(args: argparse.Namespace) -> int:
+    from . import file_restore
+
+    try:
+        if args.files_command == "plan":
+            plan = file_restore.make_plan(args.archive.absolute(), args.names, home=Path.home())
+            digest = file_restore.save_plan(plan, args.plan.absolute())
+            print(json.dumps(dict(
+                schema=plan["schema"], plan=str(args.plan.absolute()), plan_sha256=digest,
+                backup_id=plan["backup_id"],
+                files=[{key: row[key] for key in ("name", "size", "mode", "uid", "gid")} for row in plan["files"]],
+                note="Nothing was restored. To approve exactly this plan, give plan_sha256 to "
+                     "`megalodon recovery files restore --approve`."), indent=2, sort_keys=True))
+            return 0
+        if args.files_command == "restore":
+            receipt = file_restore.restore(args.archive.absolute(), args.plan.absolute(), args.approve,
+                                           args.to.absolute(), home=Path.home())
+            print(json.dumps(receipt, indent=2, sort_keys=True))
+            return 0 if receipt["status"] == "completed" else 2
+        report = file_restore.verify(args.plan.absolute(), args.plan_sha256, args.root.absolute())
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 0 if report["all_match"] else 1
+    except (ValueError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+
+
 def _recovery(args: argparse.Namespace) -> int:
+    if args.recovery_command == "files":
+        return _recovery_files(args)
     from . import backup_evidence, recovery_objectives
 
     saved = Path(recovery_objectives.DEFAULT_TARGETS).expanduser()

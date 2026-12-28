@@ -7,6 +7,10 @@ currently reachable, applicable to this running host, or safe to restore. A
 separately authorized design and operator decision are required before adding
 any host-changing recovery capability.
 
+A separate command, [`megalodon recovery files`](file-restore.md), uses this
+evidence to copy files you name out of the verified archive into a new private
+folder. It replaces no live file, and `restore_eligible` stays false.
+
 ## Trust and meaning
 
 An operator must independently review the backup producer's receipt and a

@@ -898,6 +898,18 @@ failure paths without promoting them to operational acceptance. Native
 power-loss, physical disk-full, concurrent high-write WAL, Windows ACL, and
 operator recovery evidence remain separate gates.
 
+### Host-file restore to a new destination
+
+[`megalodon recovery files`](docs/file-restore.md) copies files the owner names
+from a tar archive into a new, owner-private folder. It requires currently
+verified [backup evidence](docs/host-backup-evidence.md), an archive whose
+SHA-256 is the one in that evidence, and the owner's approval of the exact plan
+by its SHA-256. Every copy is read back and compared before a completed receipt.
+It replaces no live file, deletes nothing, and has no dashboard, scheduler,
+response-engine, network or model path. `restore_eligible` stays false.
+In-place host restoration remains held. Tests are synthetic; an owner restore
+from a real backup remains a separate gate.
+
 External feed lookups, automatic IP geolocation, and cloud analytics are not enabled.
 The local HUD can display an optional operator-selected CSV of exact IP-to-region
 coordinates in browser memory. It rounds coordinates to about five degrees,

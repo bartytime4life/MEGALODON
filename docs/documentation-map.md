@@ -297,6 +297,7 @@ or source basis.
 | [Workspace audit and desktop and phone evidence](gui-revamp-audit.md) | `docs/gui-revamp-audit.md` |
 | [Start with the visual workspace](gui-quick-start.md) | `docs/gui-quick-start.md` |
 | [Read-only host-backup evidence admission](host-backup-evidence.md) | `docs/host-backup-evidence.md` |
+| [Restore files from a verified backup](file-restore.md) | `docs/file-restore.md` |
 | [Local host security and dated threat context](host-security.md) | `docs/host-security.md` |
 | [Visual HUD and companion setup](hud-workflow.md) | `docs/hud-workflow.md` |
 | [Ingestion integrity and reconciliation](ingestion-integrity.md) | `docs/ingestion-integrity.md` |
