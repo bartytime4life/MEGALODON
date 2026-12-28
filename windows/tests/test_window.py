@@ -100,6 +100,31 @@ def advice(folder, **options):
 
 
 class EndpointRowsTests(unittest.TestCase):
+    def test_local_scope_is_shared_only_within_one_reading(self):
+        endpoints = [Endpoint("UDPv4", "0.0.0.0", 5000 + i, "", 0, "Bound", i % 2)
+                     for i in range(100)]
+        endpoints.append(Endpoint("TCPv4", "0.0.0.0", 5000, "", 0, "Listening", 1))
+        snap = Snapshot(endpoints, {1: "one.exe"}, [])
+        with mock.patch.object(service, "scope", wraps=service.scope) as classify:
+            rows = service.endpoint_rows(snap, no_network)
+            self.assertEqual(classify.call_count, 1)
+            snap.programs[1] = "two.exe"
+            updated = service.endpoint_rows(snap, no_network)
+            self.assertEqual(classify.call_count, 2)
+        self.assertEqual(rows["listeners"][0]["app"], "one.exe")
+        self.assertEqual(updated["listeners"][0]["app"], "two.exe")
+        self.assertEqual({(row["port"], row["pid"], row["scope"]) for row in rows["udp"]},
+                         {(5000 + i, i % 2, "All addresses") for i in range(100)})
+
+    def test_local_scope_limit_does_not_discard_bindings(self):
+        endpoints = [Endpoint("UDPv6", f"2001:db8::{i:x}", 1234, "", 0, "Bound", 1)
+                     for i in range(1, 66)]
+        with mock.patch.object(service, "scope", wraps=service.scope) as classify:
+            rows = service.endpoint_rows(Snapshot(endpoints * 2, {}, []), no_network)
+            self.assertEqual(classify.call_count, 66)
+        self.assertEqual(len(rows["udp"]), 130)
+        self.assertEqual(len({r["local"] for r in rows["udp"]}), 65)
+
     def test_repeated_ssh_rows_keep_distinct_ports_owners_and_states(self):
         remote = "::ffff:192.0.2.12"
         snap = Snapshot([

@@ -51,6 +51,38 @@ New-Item -ItemType File -Path $target | Out-Null
 $revision = 'b' * 40
 Set-Content -LiteralPath (Join-Path $package 'desktop-revision.txt') -Value $revision
 $shell = New-Object -ComObject WScript.Shell
+foreach ($launchMode in 'Demo','Live') {
+    $menu=Join-Path $folder $launchMode
+    New-Item -ItemType Directory -Path $menu | Out-Null
+    $main=$shell.CreateShortcut((Join-Path $menu 'MEGALODON.lnk'))
+    $main.TargetPath=$target
+    $main.Arguments=if ($launchMode -eq 'Demo') { '-I -B -m megalodon_windows' } else { '-I -B -m megalodon_windows --live' }
+    $main.Save()
+    $view=@{}
+    $single=@(Get-DesktopChecks $folder $menu $revision $view)
+    $history=Get-CopyLedger $folder $menu $view
+    if ($launchMode -eq 'Demo') {
+        if (($single.status -join ',') -ne 'Pass,Optional,Pass,Pass,Pass' -or $view.linkCount -ne 1 -or
+            $history.unresolved -or $history.copies[0].startLinks -ne 1) { throw 'Demo selection' }
+        if ((Get-DesktopChecks $folder $menu ('c'*40))[-1].status -ne 'Fail') { throw 'Demo mismatch' }
+        function Test-DeniedInspection {
+            function Test-OrdinaryItem($Path,$Directory) {
+                if ($Path -like '*Inspect packets.lnk') { throw [UnauthorizedAccessException]::new() }
+            }
+            $denied=@(Get-DesktopChecks $folder $menu $revision)
+            if ($denied[1].status -ne 'Blocked' -or $denied[-1].status -ne 'Blocked') { throw 'Denied inspection' }
+        }
+        Test-DeniedInspection
+        $bad=$shell.CreateShortcut((Join-Path $menu 'MEGALODON - Inspect packets.lnk'))
+        $bad.TargetPath=$target
+        $bad.Arguments='-I -B -m megalodon_windows --live'
+        $bad.Save()
+        $unexpected=@(Get-DesktopChecks $folder $menu $revision)
+        if ($unexpected[1].status -ne 'Fail' -or $unexpected[-1].status -ne 'Blocked') { throw 'Invalid inspection mode' }
+    } elseif ($single[1].status -ne 'Blocked' -or $single[-1].status -ne 'Blocked' -or $view.target -or
+              $history.unresolved -ne 1) { throw 'Incomplete Live selection' }
+    if ((@($single,$history) | ConvertTo-Json -Depth 6).Contains('windows-core.')) { throw 'Target leaked' }
+}
 foreach ($name in 'MEGALODON','MEGALODON - Inspect packets') {
     $link = $shell.CreateShortcut((Join-Path $folder "$name.lnk"))
     $link.TargetPath = $target
@@ -177,3 +209,42 @@ if ((Get-NextVisitSlot 1 5007 60) -ne 1) { throw 'Ordinary timer jitter' }
 if ((Get-NextVisitSlot 1 10000 60) -ne 2) { throw 'Boundary on next interval' }
 if ((Get-NextVisitSlot 1 67500 60) -ne 14) { throw 'Missed intervals must not be replayed' }
 if ((Get-NextVisitSlot 1 900000 60) -ne 61) { throw 'Visit ended during suspension' }
+
+# No Git, network, installer, environment changes or launch. Count requested operations.
+function Test-SetupOffer {
+    $git='Invoke-FixtureGit'
+    $LASTEXITCODE=0
+    $seen=@{queries=0;clones=0;prompts=0}
+    $answer='N'
+    $line=('d'*40)+"`trefs/heads/main"
+    function Invoke-FixtureGit {
+        if ($args[0] -eq 'ls-remote') { $seen.queries++; return $line }
+        if ($args[0] -eq 'clone') { $seen.clones++; return }
+        throw 'Unexpected Git call'
+    }
+    function Read-Choice { $seen.prompts++; return $answer }
+    $offer=@{}
+    $installed=[pscustomobject]@{Revision=('d'*40)}
+    if ((Get-RemoteSetupSource $installed $false $offer) -or $seen.clones -or $seen.queries -ne 1 -or
+        $seen.prompts -ne 1) { throw 'Declined repeat downloaded source' }
+    $answer='Y'
+    if (!(Get-RemoteSetupSource $installed $false $offer) -or $seen.clones -ne 1 -or
+        !(Confirm-SetupSource $installed ('d'*40) $offer) -or $seen.prompts -ne 2) { throw 'Intentional rebuild' }
+    try { $null=Confirm-SetupSource $installed ('e'*40) $offer; throw 'Drift accepted' }
+    catch { if ($_.Exception.Message -notlike 'The downloaded revision*') { throw } }
+    $line=('e'*40)+"`trefs/heads/main"
+    $changed=@{}
+    if (!(Get-RemoteSetupSource $installed $false $changed) -or $seen.clones -ne 2 -or
+        !(Confirm-SetupSource $installed ('e'*40) $changed) -or $seen.prompts -ne 2) { throw 'Changed main' }
+    $line='invalid'
+    try { $null=Get-RemoteSetupSource $installed $false @{}; throw 'Malformed offer accepted' }
+    catch { if ($_.Exception.Message -notlike 'Could not verify*') { throw } }
+    if ($seen.clones -ne 2) { throw 'Clone after invalid offer' }
+    $null=Get-RemoteSetupSource $installed $true @{}
+    $null=Get-RemoteSetupSource $null $false @{}
+    if ($seen.clones -ne 4 -or $seen.queries -ne 4 -or $seen.prompts -ne 2) { throw 'First or protection setup' }
+    $answer='N'
+    if (Confirm-SetupSource $installed ('d'*40) @{}) { throw 'Local repeat ignored' }
+}
+Test-SetupOffer
+Write-Output 'PASS setup offer, repeat, repair, changed main and malformed response'

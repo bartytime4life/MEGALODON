@@ -26,6 +26,33 @@ function Test-RepeatedSetup($Installed, [string]$Revision, [bool]$Protection) {
         $Installed.Revision -ceq $Revision)
 }
 
+function Confirm-DesktopRebuild([string]$Revision) {
+    Write-Host "  The Start shortcut already selects $Revision."
+    Write-Host '  Matching receipts do not verify file integrity. Rebuild to repair a damaged installation.'
+    if ((Read-Choice '  Create another copy anyway? Y to rebuild, N to stop' @('Y','N')) -eq 'Y') { return $true }
+    Write-Host '  No new installation created. Existing files retained.'
+    return $false
+}
+
+function Get-SetupHead {
+    $lines = @(& $git ls-remote --exit-code $origin refs/heads/main)
+    if ($LASTEXITCODE -or $lines.Count -ne 1 -or $lines[0] -cnotmatch '^([a-f0-9]{40})\s+refs/heads/main$') {
+        throw 'Could not verify the GitHub main revision. Setup stopped before download.'
+    }
+    return $Matches[1]
+}
+
+function Confirm-SetupSource($Installed, [string]$Revision, $Offer) {
+    if ($Offer.revision) {
+        if ($Revision -cne $Offer.revision) {
+            throw 'The downloaded revision could not be verified against the offer. Restart setup.'
+        }
+    } elseif (Test-RepeatedSetup $Installed $Revision $false) {
+        return Confirm-DesktopRebuild $Revision
+    }
+    return $true
+}
+
 function Read-Choice([string]$Question, [string[]]$Allowed) {
     foreach ($try in 1..3) {
         $answer = ([string](Read-Host $Question)).Trim().ToUpperInvariant()
@@ -36,7 +63,7 @@ function Read-Choice([string]$Question, [string[]]$Allowed) {
 }
 
 # Only a clean Git copy of main can use Update now later. A downloaded ZIP has no Git history.
-function Get-SetupSource([string]$Here) {
+function Get-SetupSource([string]$Here, $Installed, [bool]$Protection, $Offer) {
     if (Test-Path -LiteralPath (Join-Path $Here '.git')) { return $Here }
     Write-Host ''
     Write-Host '  The newest version can come straight from GitHub. That copy can update itself later.'
@@ -57,6 +84,16 @@ function Get-SetupSource([string]$Here) {
     $env:GIT_CONFIG_GLOBAL = 'NUL'
     $env:GIT_TERMINAL_PROMPT = '0'
     $env:GIT_ALLOW_PROTOCOL = 'https'
+    Get-RemoteSetupSource $Installed $Protection $Offer
+}
+
+function Get-RemoteSetupSource($Installed, [bool]$Protection, $Offer) {
+    if (!$Protection -and $Installed.Revision) {
+        # Only after the operator chose GitHub. A declined repeat needs no checkout.
+        $Offer.revision = Get-SetupHead
+        if ((Test-RepeatedSetup $Installed $Offer.revision $false) -and
+            !(Confirm-DesktopRebuild $Offer.revision)) { return }
+    }
     $source = Join-Path ([IO.Path]::GetTempPath()) ('megalodon-source.' + [guid]::NewGuid().ToString('N'))
     Write-Host '  Downloading the newest version...'
     & $git clone --quiet --depth 1 --single-branch --branch main --no-tags $origin $source | Out-Host
@@ -106,19 +143,14 @@ try {
         if ($pick -notin @('1','2')) { Write-Host '  Nothing was changed.'; exit 1 }
         if ($pick -eq '1') { $extra = @('-EnableProtection') }
     }
-    $source = Get-SetupSource $here
+    $offer = @{}
+    $source = Get-SetupSource $here $installed ($extra.Count -gt 0) $offer
+    if (!$source) { exit 0 }
     try {
         if ($installed -and $installed.Revision -and !$extra.Count) {
             . (Join-Path $PSScriptRoot 'megalodon_windows\DesktopPackage.ps1')
             $sourceRevision = Get-DesktopRevision $source
-            if (Test-RepeatedSetup $installed $sourceRevision $false) {
-                Write-Host "  The Start shortcut already selects $sourceRevision."
-                Write-Host '  Matching receipts do not verify file integrity. Rebuild to repair a damaged installation.'
-                if ((Read-Choice '  Create another copy anyway? Y to rebuild, N to stop' @('Y','N')) -ne 'Y') {
-                    Write-Host '  No new installation created. Existing files retained.'
-                    exit 0
-                }
-            }
+            if (!(Confirm-SetupSource $installed $sourceRevision $offer)) { exit 0 }
         }
         $ps = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
         & $ps -NoProfile -File (Join-Path $source 'windows\Install-MEGALODON.ps1') @extra | Out-Host

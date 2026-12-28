@@ -1,6 +1,6 @@
 # Install MEGALODON
 
-**Repeated Windows setup.** App-only setup offers to stop when the Start receipt matches the clean source revision. Choose N to preserve the current selection without another build. Choose Y only for an intentional rebuild. Protection setup follows its own path. Check both shortcuts and the running build using the [workstation visit](windows/InstalledDesktopCheck.md#multi-component-workstation-visit).
+**Repeated Windows setup.** App-only setup offers to stop when the Start receipt matches the clean source revision. For an extracted ZIP, if you choose GitHub and have a recorded build, setup checks the main revision before cloning. Choose N on a matching build to avoid the download and rebuild. A changed or unverifiable checkout stops setup. Choose Y only for an intentional rebuild. Protection setup follows its own path. Check the Demo shortcut or both Live shortcuts and the running build using the [workstation visit](windows/InstalledDesktopCheck.md#multi-component-workstation-visit).
 
 **Check the extracted tools.** Run the [quick synthetic check](docs/workstation-validation.md#measure-one-process-over-time) from a complete reviewed checkout. It tests local reporting. Check the actual installed build separately before sampling.
 
