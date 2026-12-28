@@ -71,6 +71,7 @@ SIGNS.update({
     'PRESSURE_ACCEPT_QUEUE': ('app', 'A program here could not take connections as fast as they came.'),
     'PRESSURE_UDP_DROPPED': ('app', 'Packets came faster than a program here read them.'),
     'PRESSURE_CPU_DROPPED': ('app', 'This machine lost packets before any program saw them.'),
+    'TRAP_TRAIL_FOLLOWED': ('scan', 'Someone read the error page of a trap on a web site here and used what it says.'),
     'WEB_TRIPWIRE': ('scan', 'Someone asked a web server here for a trap address you set.'),
     'AI_SURFACE_PROBE': ('scan', 'Someone looked for a local AI server on this web server.'),
     'AUTOMATED_CAMPAIGN': ('scan', 'One attacker tried many different kinds of attack within minutes.'),

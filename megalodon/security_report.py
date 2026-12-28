@@ -943,7 +943,7 @@ def _web_log():
         return None
     owner, other, log = idle
     # Read now: for scans or trap addresses, or for the page a planted lure names. Otherwise it is a setting waiting to be wrong.
-    read = sources.get('web_scan') is True or bool(sources.get('web_tripwires'))
+    read = sources.get('web_scan') is True or bool(sources.get('web_tripwires') or sources.get('web_trails'))
     if not read and sources.get('canary_manifest'):
         try:
             manifest = str(Path(sources['canary_manifest']).expanduser())

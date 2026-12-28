@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](install.md) · [App suite](app-suite.md)
 
-MEGALODON has **86 commands** with 184 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **87 commands** with 185 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/commands-narrow.svg">
@@ -115,6 +115,7 @@ Sign-ins, credentials, certificates and keys.
 | [`trust`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/trust-store.md) | Baseline and check trusted root certificates, browser certificate databases and certificate overrides | `baseline`, `check`, `accept` |
 | [`crypto`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/crypto-inventory.md) | Inventory host cryptography and label each item's NIST IR 8547 transition era (read-only) | `inventory`, `keys` |
 | [`canary`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/host-tripwires.md) | Plant and check bait files that reveal reading, change or deletion | `plant`, `check`, `rearm` |
+| [`trap`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/trap-trail.md) | Make a trail of traps for a web site of yours: a hidden link, an error page and a made-up token | `new` |
 
 ## Check files and software
 

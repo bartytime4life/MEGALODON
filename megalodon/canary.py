@@ -255,26 +255,31 @@ def _write_manifest(path: str, manifest: dict[str, Any], *, replace: bool) -> No
         raise
 
 
-def load_manifest(path: str) -> dict[str, Any]:
+def read_private_json(path: str, what: str) -> Any:
+    """The JSON of a manifest this account owns and no one else can change; `what` names it when it is refused."""
     try:
         descriptor = _open_regular(path, os.O_RDONLY)
     except OSError as exc:
-        raise ValidationError(f"canary manifest cannot be opened: {exc.strerror}") from None
+        raise ValidationError(f"{what} cannot be opened: {exc.strerror}") from None
     try:
         info = os.fstat(descriptor)
         if info.st_uid != os.geteuid():
-            raise ValidationError("canary manifest must be owned by the current user")
+            raise ValidationError(f"{what} must be owned by the current user")
         if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
-            raise ValidationError("canary manifest must not be group- or world-writable")
+            raise ValidationError(f"{what} must not be group- or world-writable")
         raw = os.read(descriptor, MAX_MANIFEST_BYTES + 1)
     finally:
         os.close(descriptor)
     if len(raw) > MAX_MANIFEST_BYTES:
-        raise ValidationError("canary manifest exceeds its size limit")
+        raise ValidationError(f"{what} exceeds its size limit")
     try:
-        manifest = json.loads(raw.decode("utf-8"))
+        return json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError, RecursionError):
-        raise ValidationError("canary manifest is not valid JSON") from None
+        raise ValidationError(f"{what} is not valid JSON") from None
+
+
+def load_manifest(path: str) -> dict[str, Any]:
+    manifest = read_private_json(path, "canary manifest")
     entries = manifest.get("canaries") if isinstance(manifest, dict) else None
     if (not isinstance(manifest, dict) or manifest.get("schema") != SCHEMA
             or not isinstance(entries, list) or not 1 <= len(entries) <= MAX_CANARIES

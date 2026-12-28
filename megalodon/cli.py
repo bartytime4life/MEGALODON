@@ -226,6 +226,17 @@ def build_parser() -> argparse.ArgumentParser:
         command = canary_sub.add_parser(name, help=text)
         command.add_argument("--manifest", type=Path, required=True)
 
+    trap = sub.add_parser(
+        "trap", help="make a trail of traps for a web site of yours: a hidden link, an error page and a made-up token")
+    trap_sub = trap.add_subparsers(dest="trap_command", required=True)
+    trap_new = trap_sub.add_parser(
+        "new", help="write the trail's files and its private manifest; contacts nothing and changes no site")
+    trap_new.add_argument("--site", required=True, help="the site's name, such as example.com")
+    trap_new.add_argument("--out", type=Path, required=True, help="folder for what the site needs (created if missing)")
+    trap_new.add_argument("--manifest", type=Path, required=True,
+                          help="private manifest path outside that folder, for `megalodon web-review --trail`")
+    trap_new.add_argument("--replace", action="store_true", help="make a new trail in place of the one there")
+
     yara = sub.add_parser(
         "yara", help="your own YARA rules for the optional file inspector"
     )
@@ -1445,6 +1456,9 @@ def build_parser() -> argparse.ArgumentParser:
     web.add_argument("--tripwire", action="append", default=[], metavar="PATH",
                      help="a trap address: a path nothing on your site leads to any more, such as /export.csv, or "
                           "/old-admin/ for everything below it; any request for it is WEB_TRIPWIRE (repeatable)")
+    web.add_argument("--trail", type=Path, action="append", default=[], metavar="MANIFEST",
+                     help="a trap trail's private manifest (`megalodon trap new`): whoever uses what its error page "
+                          "says is TRAP_TRAIL_FOLLOWED (repeatable)")
     web.add_argument("--known", type=Path, action="append", default=[], metavar="FILE",
                      help="a file, or a folder of files, with a search engine's or your own scanner's addresses "
                           "(JSON with prefixes, or one network a line); their scans are LOW (repeatable)")
@@ -2288,6 +2302,19 @@ def _canary(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
     return 1 if result.get("tripped") else 0
+
+
+def _trap(args: argparse.Namespace) -> int:
+    from . import trap_trail
+    from .validation import ValidationError
+
+    try:
+        result = trap_trail.create(args.site, args.out, args.manifest, replace=args.replace)
+    except (ValidationError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
 
 
 def _yara(args: argparse.Namespace) -> int:
@@ -4935,6 +4962,7 @@ def _auth_review(args: argparse.Namespace) -> int:
 def _web_review(args: argparse.Namespace) -> int:
     from .canary import web_lures
     from .validation import ValidationError
+    from .trap_trail import load_all
     from .web_review import KnownAddresses, read_lines, review
 
     try:
@@ -4947,6 +4975,7 @@ def _web_review(args: argparse.Namespace) -> int:
         report, _ = review(read_lines(args.input), source=args.input, lure_pages=pages,
                            **(dict(known=KnownAddresses(args.known)) if args.known else {}),
                            **(dict(traps=args.tripwire) if args.tripwire else {}),
+                           **(dict(trails=load_all(args.trail)) if args.trail else {}),
                            **(dict(plain_lure_pages=plain_pages) if plain_pages else {}))
     except (ValidationError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
@@ -5913,6 +5942,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _run(args)
     elif args.command == "canary":
         code = _canary(args)
+    elif args.command == "trap":
+        code = _trap(args)
     elif args.command == "auth-review":
         code = _auth_review(args)
     elif args.command == "web-review":
