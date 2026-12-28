@@ -21,7 +21,10 @@ Open **Help** (F1) and find **App build** in the running desktop. In the
 classic window, select **App build** directly. If it shows a full startup
 revision, supply it with `-RunningRevision`. This is a comparison of
 local receipts only. Never substitute the shortcut receipt. A single Demo
-shortcut can be intentional. Missing inspection coverage stays unresolved.
+shortcut can be intentional. If its target and arguments are valid, an absent
+inspection shortcut is marked Optional and the Demo receipt can be compared.
+A missing Live companion, unreadable shortcut or conflicting target blocks
+comparison. Inspection coverage stays unresolved.
 Folder counts include possible older copies and backup directories. They
 cannot establish that a rollback will work.
 
@@ -52,11 +55,11 @@ Quick takes about 30 seconds after inventory. Other labels are idle (5 minutes),
 
 ### Check for interrupted setup
 
-The Entry points column checks for nonempty files at `.venv\Scripts\python.exe`, `.venv\Scripts\pythonw.exe` and `.venv\Lib\site-packages\megalodon_windows\__main__.py` in each copy without launching anything. **Present** confirms only those files. A revision receipt can survive an incomplete install. If either Start target is missing, the two links disagree, or the selected copy has missing or empty files, retain the reports and verify the intended build before a reviewed repair. **Unknown** includes denied access or a redirected path. Keep backups even if they have no visible references.
+The Entry points column checks for nonempty files at `.venv\Scripts\python.exe`, `.venv\Scripts\pythonw.exe` and `.venv\Lib\site-packages\megalodon_windows\__main__.py` in each copy without launching anything. **Present** confirms only those files. A revision receipt can survive an incomplete install. If a required Start target is missing, the two links disagree, or the selected copy has missing or empty files, retain the reports and verify the intended build before a reviewed repair. **Unknown** includes denied access or a redirected path. Keep backups even if they have no visible references.
 
 ### Read the results
 
-1. Confirm Windows, CPU, RAM and adapters first. F1 is an operator observation. Compare both Start links with the receipt. A mismatch can mean a still-running prior desktop. Record it before separately approved reopening. A repeated receipt shows shared revision text only. File sizes are logical bytes with a shared 100,000-entry and 30-second budget. Missing receipts, unknown sizes and unresolved backup links require review. Keep all copies, databases, rules and rollback materials.
+1. Confirm Windows, CPU, RAM and adapters first. F1 is an operator observation. Compare the required Start links with the receipt. A mismatch can mean a still-running prior desktop. Record it before separately approved reopening. A repeated receipt shows shared revision text only. File sizes are logical bytes with a shared 100,000-entry and 30-second budget. Missing receipts, unknown sizes and unresolved backup links require review. Keep all copies, databases, rules and rollback materials.
 2. Check task visibility, state, action match and scheduler result separately. A running task can report a nonzero in-progress code. Check the expected startup monitor, startup plus minute expiry maintenance and startup plus daily 03:00 update in Task Scheduler when visible. If denied or absent from this view, request authorized confirmation from the administrator. Avoid reinstallation based on visibility alone. Desktop updates do not establish the version or integrity of these tasks.
 3. Review the first monitor pair, then the count of 15-second windows needing attention. Check feed dates separately. A heartbeat can advance while capture is incomplete. A generation change, drop, reset, counter gap or clock anomaly warrants review. Rule additions do not count packets prevented.
 4. Compare the number of usable CPU intervals with the requested total. Process CPU is normalized by logical processors. A delay of at least one full interval skips overdue slots and resets the comparison. Look for skippedSlots in report.json and gaps in sample numbers. Repeat an interrupted workload before comparing performance. The CSV gives working set and private commit in bytes, threads, handles and process transfer deltas every five seconds. Transfers can include non-disk I/O. Shared pages can occur in several working sets. Do not sum them as unique physical RAM. Read database and WAL lengths independently.
