@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **358 distinct Markdown paths**, 305 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **359 distinct Markdown paths**, 306 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -343,6 +343,7 @@ or source basis.
 | [Off-machine alerts: webhooks and syslog](off-machine-alerts.md) | `docs/off-machine-alerts.md` |
 | [Ransomware watch: live file-encryption alarm](ransomware-watch.md) | `docs/ransomware-watch.md` |
 | [Persistence watch: services, jobs, keys and startup files](persistence-watch.md) | `docs/persistence-watch.md` |
+| [Extensions check: browser and editor add-ons, baselined and watched](extensions-check.md) | `docs/extensions-check.md` |
 | [Listener watch: new listening ports and bind shells](listener-watch.md) | `docs/listener-watch.md` |
 | [Program integrity: trojaned programs and libraries](binary-integrity.md) | `docs/binary-integrity.md` |
 | [Process ancestry watch: web shells and exploited services](process-ancestry.md) | `docs/process-ancestry.md` |
@@ -379,6 +380,8 @@ or source basis.
 | [MISP's Dec 2026 security fixes, checked against the HUD](misp-security-fixes-review.md) | `docs/misp-security-fixes-review.md` |
 | [Text an attacker writes into the evidence: parsers reviewed](attacker-written-fields-review.md) | `docs/attacker-written-fields-review.md` |
 | [Open doors: services that let anyone in with no password](open-doors.md) | `docs/open-doors.md` |
+| [Exposure rank: which internet-facing service to close first](exposure-rank.md) | `docs/exposure-rank.md` |
+| [Web session label: spot a signed-in session used from two places](web-session-label.md) | `docs/web-session-label.md` |
 | [AI assistants another device can steer](ai-assistants.md) | `docs/ai-assistants.md` |
 | [Rhythm check: beacons the interval rule misses, and rhythms that went silent](rhythm-check.md) | `docs/rhythm-check.md` |
 | [APK review: Android app files checked offline](apk-review.md) | `docs/apk-review.md` |

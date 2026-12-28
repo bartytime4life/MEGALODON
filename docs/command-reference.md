@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](../INSTALL.md) · [App suite](app-suite.md)
 
-MEGALODON has **84 commands** with 178 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **86 commands** with 183 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="../assets/docs/client/commands-narrow.svg">
@@ -68,6 +68,7 @@ Who is listening, what connects out and what keeps a rhythm.
 | [`listeners`](listener-watch.md) | Baseline and check which programs listen for connections (exit 1 on changes, Linux) | `baseline`, `check`, `watch`, `accept` |
 | [`egress`](egress-watch.md) | Learn which programs connect out, and report new ones and dropped tools phoning home | `learn`, `check`, `watch`, `allow` |
 | [`doors`](open-doors.md) | Network services that let anyone in with no password: notebook servers, container APIs, debuggers, databases, remote desktops | `check`, `allow` |
+| [`exposure`](exposure-rank.md) | Rank which internet-facing service to close first, as context (changes nothing) | `rank` |
 | [`assistants`](ai-assistants.md) | AI assistants here (ChatGPT's Codex, Claude, Gemini, Grok) that another device can steer (Linux) | `check`, `allow` |
 | [`pressure`](pressure-check.md) | Whether this machine is asked for more connections or packets than it can take, from Linux's own counters | `check` |
 | [`rhythm`](rhythm-check.md) | Fit a Dirac comb to outbound contacts: beacons the interval rule misses, and expected rhythms that went silent (read-only) | `check` |
@@ -85,6 +86,7 @@ Changes to startup, programs, logs, devices and settings.
 | Command | What it does | Actions |
 | --- | --- | --- |
 | [`persistence`](persistence-watch.md) | Baseline and check where attackers hide to survive reboots (exit 1 on changes) | `baseline`, `check`, `accept`, `scan` |
+| [`extensions`](extensions-check.md) | Baseline and check installed browser and editor extensions (exit 1 on changes) | `baseline`, `check`, `accept` |
 | [`logwatch`](log-integrity.md) | Baseline and check system logs for wiping, truncation or rewriting (exit 1 on findings) | `baseline`, `check`, `accept` |
 | [`binaries`](binary-integrity.md) | Detect trojaned system programs and libraries (exit 1 on findings) | `verify`, `baseline`, `check`, `accept` |
 | [`rootkit`](rootkit-check.md) | Cross-check processes, kernel modules, ports and folders for hidden ones (Linux) | `check` |
@@ -164,7 +166,7 @@ Schedules, several machines and proof that the watch is still on.
 | Command | What it does | Actions |
 | --- | --- | --- |
 | [`schedule`](scheduling.md) | Run every host watch on a schedule with alerts (systemd timers; plan first) | `plan`, `install`, `remove` |
-| [`fleet`](fleet.md) | Collect every machine's heartbeats and alerts in one place, and show them together | `enroll`, `remove`, `serve`, `status`, `timeline`, `evidence`, `assets` |
+| [`fleet`](fleet.md) | Collect every machine's heartbeats and alerts in one place, and show them together | `enroll`, `remove`, `serve`, `status`, `timeline`, `evidence`, `advise`, `assets` |
 | [`heartbeat`](tamper-detection.md) | Send a signed heartbeat off the machine, and check received ones for silence or forgery | `init`, `add-url`, `remove-url`, `send`, `monitor` |
 | [`tamper`](tamper-detection.md) | Notice when MEGALODON's code, schedule or configuration is changed or switched off | `baseline`, `check`, `accept` |
 | [`assets`](fleet.md) | Check the asset register at ~/.config/megalodon/assets.json against enrolled machines and stored traffic (see `fleet assets` to try or draft one) | `check` |
