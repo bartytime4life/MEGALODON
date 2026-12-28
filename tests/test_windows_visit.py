@@ -148,3 +148,56 @@ def test_duplicate_member_and_mismatched_summary_rejected(tmp_path):
         (tmp_path/name).write_bytes(content)
     with pytest.raises(ValueError):
         visit.review(tmp_path, rs.bounded)
+
+
+def test_one_start_link_and_missing_resident_reading(tmp_path):
+    report, raw = fixture()
+    report.update(mode="Local observation", utc="2026-12-28T10:01:02Z")
+    report["inventory"]["copies"] = [dict(startLinks=1, duplicate=False, entryPoints="Present")]
+    raw = raw.replace('"42991616"', '""')
+    result = visit.review(bundle(tmp_path, files(report, raw)), rs.bounded)
+    assert "Only one Start shortcut" in result and "Review Start" in result
+    assert "46.00 MiB (5/6)" in result and "Partial coverage" in result
+    assert "read 300 B (6/6)" in result and "write unknown (0/6)" in result
+
+
+def test_io_coverage_independent_of_cpu_and_database_growth(tmp_path):
+    report, raw = fixture()
+    report.update(mode="Local observation", utc="2026-12-28T10:01:02Z")
+    report["checks"] = [dict(name="Database before and after", status="Review", observed=[
+        dict(databaseBytes=12288, walBytes=None), dict(databaseBytes=8192, walBytes=4096)])]
+    raw = raw.replace('"50",', ',"0"', 1)
+    report["components"][0].update(comparable=5)
+    raw = raw.replace('"1.25"', '""', 1)
+    result = visit.review(bundle(tmp_path, files(report, raw)), rs.bounded)
+    assert "read 250 B (5/6)" in result and "write 0 B (1/6)" in result
+    assert "database -4096 B" in result and "WAL unknown" in result
+
+
+@pytest.mark.parametrize("issue", ["extra-link", "invalid-duration", "bad-size"])
+def test_contradictory_installation_or_io(tmp_path, issue):
+    report, raw = fixture()
+    if issue == "extra-link":
+        report["inventory"]["copies"].append(dict(startLinks=1, duplicate=False))
+    if issue == "invalid-duration":
+        raw = raw.replace('"5","42991616"', '"12","42991616"').replace('"1.25"', '""')
+        report["components"][0].update(comparable=0, meanCPU=None)
+    if issue == "bad-size":
+        report["checks"] = [dict(name="Database before and after", status="Review", observed=[
+            dict(databaseBytes=True), dict(databaseBytes=1)])]
+    with pytest.raises(ValueError):
+        visit.review(bundle(tmp_path, files(report, raw)), rs.bounded)
+
+
+def test_io_exact_integers_and_separate_wal(tmp_path):
+    report, raw = fixture()
+    report.update(mode="Local observation", utc="2026-12-28T10:01:02Z")
+    report["checks"] = [dict(name="Database before and after", status="Review", observed=[
+        dict(databaseBytes=1024, walBytes=0), dict(databaseBytes=1024, walBytes=1024)])]
+    raw = raw.replace('"50"', '"9007199254740993"', 1)
+    result = visit.review(bundle(tmp_path, files(report, raw)), rs.bounded)
+    assert "read 9007199254741243 B" in result and "database +0 B | WAL +1024 B" in result
+    for name, value in files(report, raw.replace('"50"', '"0.3"')).items():
+        (tmp_path/name).write_bytes(value)
+    with pytest.raises(ValueError):
+        visit.review(tmp_path, rs.bounded)

@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import csv
+from functools import lru_cache
+from decimal import Decimal
 import hashlib
 import io
 import json
@@ -74,6 +76,16 @@ def _number(text):
     return value
 
 
+def _bytes(value, parse):
+    number = parse(value)
+    if isinstance(number, int):
+        return number
+    exact = Decimal(value.replace(",", "."))
+    if exact != int(exact) or exact >= 2**64:
+        raise ValueError
+    return int(exact)
+
+
 @dataclass
 class Reading:
     last: int = 0
@@ -81,17 +93,35 @@ class Reading:
     comparable: int = 0
     total: float = 0
     peak: float | None = None
+    resident: int = 0
+    reads: int = 0
+    writes: int = 0
+    read_slots: int = 0
+    write_slots: int = 0
 
-    def add(self, slot, seconds, row):
-        if slot <= self.last or not 1 <= _number(row[2]) <= 512 or not row[2].isdigit():
+    def add(self, slot, seconds, row, parse):
+        if slot <= self.last or not 1 <= parse(row[2]) <= 512 or not row[2].isdigit():
             raise ValueError
         self.last = slot
         self.samples += 1
-        rss, _, _, _, cpu, _, _ = [_number(value) if value else None for value in row[4:]]
+        if not 0 < seconds <= 10 and (row[8] or row[9] or row[10]):
+            raise ValueError
+        for value in row[5:8]:
+            if value:
+                parse(value)
+        rss = parse(row[4]) if row[4] else None
+        cpu = parse(row[8]) if row[8] else None
+        if row[9]:
+            self.reads += _bytes(row[9], parse)
+            self.read_slots += 1
+        if row[10]:
+            self.writes += _bytes(row[10], parse)
+            self.write_slots += 1
         if rss is not None:
+            self.resident += 1
             self.peak = max(self.peak or 0, rss/1048576)
         if cpu is not None:
-            if not 0 < seconds <= 10 or cpu > 100:
+            if cpu > 100:
                 raise ValueError
             self.total += cpu
             self.comparable += 1
@@ -107,11 +137,13 @@ def _replay(raw, slots, skipped):
         raise ValueError
     groups = {}
     last = observed = 0
+    # Repeated process counts, frame durations and counters. Never share cache across visits.
+    parse = lru_cache(maxsize=256)(_number)
     duration = None
     for row in rows:
-        if len(row) != len(HEADER) or row[1] not in LABELS or not re.fullmatch("[0-9]{1,4}", row[0]):
+        if len(row) != len(HEADER) or row[1] not in LABELS or not (len(row[0]) <= 4 and row[0].isascii() and row[0].isdecimal()):
             raise ValueError
-        slot, seconds = int(row[0]), _number(row[3])
+        slot, seconds = int(row[0]), parse(row[3])
         if not 1 <= slot <= slots or slot < last or (slot == last and seconds != duration):
             raise ValueError
         if slot != last:
@@ -119,7 +151,7 @@ def _replay(raw, slots, skipped):
             last, duration = slot, seconds
         if row[1] not in groups:
             groups[row[1]] = Reading()
-        groups[row[1]].add(slot, seconds, row)
+        groups[row[1]].add(slot, seconds, row, parse)
     if observed + skipped > slots:
         raise ValueError
     return groups, observed
@@ -156,9 +188,12 @@ def _installation(report):
         raise ValueError
     backups = _count(inventory["backups"], 128)
     unresolved = _count(inventory["unresolved"], 258)
-    targets = repeated = unknown = 0
+    links = targets = repeated = unknown = 0
     for copy in copies:
-        targets += int(_count(copy["startLinks"], 2) > 0)
+        links += _count(copy["startLinks"], 2)
+        if links > 2:
+            raise ValueError
+        targets += int(copy["startLinks"] > 0)
         if type(copy["duplicate"]) is not bool:
             raise ValueError
         repeated += int(copy["duplicate"])
@@ -167,11 +202,28 @@ def _installation(report):
              f"Copies with repeated revision labels {repeated} | entry points unconfirmed {unknown}"]
     if report["mode"] == "Synthetic example only":
         lines.append("Simulated installation. No repair or cleanup decision can be made.")
-    elif targets != 1 or unresolved or unknown:
+    elif links != 2 or targets != 1 or unresolved or unknown:
         lines.append("Review Start selection, entry points and backup links. Preserve all copies.")
+    if links == 1 and report["mode"] == "Local observation":
+        lines.append("Only one Start shortcut matched a recorded copy. Verify the other shortcut.")
     if targets > 1 and report["mode"] == "Local observation":
         lines.append("Start shortcuts point to different installations. Check both before updating.")
     return "\n".join(lines)
+
+
+def _growth(pair, field):
+    if not isinstance(pair, list) or len(pair) != 2:
+        return "unknown"
+    sizes = []
+    for snapshot in pair:
+        if snapshot is None:
+            return "unknown"
+        if not isinstance(snapshot, dict):
+            raise ValueError
+        if snapshot.get(field) is None:
+            return "unknown"
+        sizes.append(_count(snapshot[field], 2**63-1))
+    return f"{sizes[1]-sizes[0]:+d} B"
 
 
 def _status(report):
@@ -183,15 +235,21 @@ def _status(report):
     if not isinstance(checks, list) or len(checks) > 128:
         raise ValueError
     results = {}
+    storage = []
     for check in checks:
         name = check["name"]
+        if name == "Database before and after":
+            if storage:
+                raise ValueError
+            pair = check.get("observed") if check["status"] == "Review" else None
+            storage.append(f"SQLite size change | database {_growth(pair, 'databaseBytes')} | WAL {_growth(pair, 'walBytes')}")
         if name in names:
             if name in results or check["status"] not in ("Pass", "Fail", "Blocked", "Review", "Not run"):
                 raise ValueError
             results[name] = check["status"]
     if not results:
-        return ["No task or build checks reported."]
-    return ["Reported check results. Blocked means evidence unavailable."] + [
+        return storage + ["No task or build checks reported."]
+    return storage + ["Reported check results. Blocked means evidence unavailable."] + [
         f"  {name} | {results[name]}" for name in names if name in results
     ]
 
@@ -223,13 +281,17 @@ def _review(files):
              "Device identity, origin, installation and protection remain unverified."]
     lines.append(_installation(report))
     lines.extend(_status(report))
-    if observed < slots or not groups or any(item.comparable != slots for item in groups.values()):
+    if observed < slots or not groups or any(item.comparable != slots or item.resident != slots for item in groups.values()):
         lines.append("Partial coverage. Missing rates are unknown. Repeat before comparing workloads.")
     for label in sorted(groups, key=lambda k: groups[k].mean if groups[k].mean is not None else -1, reverse=True):
         item = groups[label]
         cpu = "unknown" if item.mean is None else f"{item.mean:.4f}%"
         peak = "unknown" if item.peak is None else f"{item.peak:.2f} MiB"
-        lines.append(f"{label} | mean CPU {cpu} ({item.comparable}/{slots}) | peak resident {peak}")
+        lines.append(f"{label} | mean CPU {cpu} ({item.comparable}/{slots}) | peak resident {peak} ({item.resident}/{slots})")
+        read = f"{item.reads} B" if item.read_slots else "unknown"
+        write = f"{item.writes} B" if item.write_slots else "unknown"
+        lines.append(f"  I/O read {read} ({item.read_slots}/{slots}) | write {write} ({item.write_slots}/{slots})")
+    lines.append("Process I/O totals cover measured intervals only and can include non-disk transfers.")
     lines.append("Absent components have unknown cost. Shared processes may serve other apps.")
     return "\n".join(lines)
 
