@@ -1,5 +1,11 @@
 # Performance lab
 
+## Windows process panel
+
+Offline Chromium replay against fba33442182f926b185f98f8f10309ca07a032b9. At both 390 and 1120 CSS pixels, send an initial live-shaped synthetic snapshot, then alternate desktop CPU between 3.1% and 3.2% for 60 events with the process disclosure closed. Count child and text mutations inside the process container. Each width went from 60 records to zero. Enter exposed the latest reading. Simulated stream loss previously retained 3.2% and now shows unavailable. Reconnection restored readings. This measures one hidden panel only. Sensor sampling and total idle CPU were outside the comparison.
+
+The same Linux session repeated the 250-alert feed benchmark. Median process CPU was 5.423 ms for two parses, 7.738 ms for the binary path and 4.815 ms for local projection. Keep independent readers. Five single-revision runs of the existing 17,281-row paired comparison yielded median process CPU 183.00 ms and a separate traced peak of 845,610 bytes. Timing across sessions cannot establish a regression or native savings.
+
 [Field guide](README.md) · [Engineering case studies](wiki/engineering-case-studies.md) · [Source history](wiki/project-history.md)
 
 ## Performance and resource efficiency

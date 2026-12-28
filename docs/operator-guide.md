@@ -1,5 +1,7 @@
 # MEGALODON operator handbook
 
+**Reading 18 alerts and zero temporary rules added.** Several alerts can describe one event. Review the time window, sensor gaps, policy eligibility and response receipt. Separate a recommendation, suppression or plan from an attempt. Check failures, confirmed application and expiry independently. Without outcome evidence the effect remains unknown. Alerts alone establish neither compromise nor safety. See the [Windows workstation visit](../windows/InstalledDesktopCheck.md#multi-component-workstation-visit).
+
 **If MEGALODON feels slow**, open [local diagnostics](workstation-validation.md#measure-one-process-over-time). The default tests the report pipeline. To attribute cost, verify the installation and choose a process explicitly. Compare equivalent sessions and check sensor freshness alongside each result.
 
 [Install](../INSTALL.md) · [Update](updating.md) · [Troubleshoot](#when-something-looks-wrong) · [Practice offline](#offline-practice) · [Learn in 15 steps](wiki/learning-path.md)

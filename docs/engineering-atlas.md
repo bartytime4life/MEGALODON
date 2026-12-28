@@ -1,5 +1,7 @@
 # Engineering atlas
 
+The [Windows workstation visit](../windows/InstalledDesktopCheck.md#multi-component-workstation-visit) joins shortcut receipts, task visibility, monitor windows and sampled component cost. Its independent output format keeps missing attribution visible. See the [benchmark](performance-lab.md#windows-process-panel).
+
 **December 28 addendum.** See [operational qualification](unified-roadmap-currentness.md#operational-qualification) and the [stale refresh comparison](performance-lab.md#stale-refresh-comparison) for the later review. The source map below retains its original date.
 
 [Field guide](README.md) · [87 source and test pairs](feature-evidence.tsv) · [Reference manual](reference-manual.md) · [Project history](wiki/project-history.md)

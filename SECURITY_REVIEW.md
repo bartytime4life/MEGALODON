@@ -1,5 +1,7 @@
 # MEGALODON architecture security review
 
+The Windows visit classifies process arguments and task actions locally. Keep reports private even though they omit raw arguments and addresses. Review the destination and its parents for redirection and synchronization before collection. Task visibility, installer action matching and a successful scheduler result cannot prove code integrity or capture continuity.
+
 **Resource reports.** Keep [local session folders](docs/workstation-validation.md#check-or-recover-local-measurements) private. Checksums can detect accidental changes. Anyone able to replace the files can recompute them. Verification cannot authenticate the operator, build, machine, workload or HTML. Compare using the local tool, which rebuilds from bounded numeric samples and fixed labels. Never open an untrusted report just because its manifest agrees.
 
 **SSH review boundary.** The [bounded projections](docs/ssh-incident-review.md#implementation-and-limits) inherit untrusted sensor input. A shared signature, regular timing or known address cannot establish a common event or benign intent. Endpoint metadata stays in the existing local view. The optional advisor question gains fixed wording only. No new listener, remote query, allowlist, persistent store or firewall action is introduced.

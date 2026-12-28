@@ -1,5 +1,7 @@
 # Install MEGALODON
 
+**Repeated Windows setup.** App-only setup offers to stop when the Start receipt matches the clean source revision. Choose N to preserve the current selection without another build. Choose Y only for an intentional rebuild. Protection setup follows its own path. Check both shortcuts and the running build using the [workstation visit](https://github.com/bartytime4life/MEGALODON/blob/main/windows/InstalledDesktopCheck.md#multi-component-workstation-visit).
+
 **Check the extracted tools.** Run the [quick synthetic check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/workstation-validation.md#measure-one-process-over-time) from a complete reviewed checkout. It tests local reporting. Check the actual installed build separately before sampling.
 
 [Project home](https://github.com/bartytime4life/MEGALODON/blob/main/README.md) · [Update](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) · [Uninstall](uninstall.md) · [App suite](app-suite.md) · [Help center](help-center.md)

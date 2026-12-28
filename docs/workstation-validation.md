@@ -1,5 +1,7 @@
 # Validate your installed MEGALODON
 
+For multiple Windows processes use the [Windows workstation visit](../windows/InstalledDesktopCheck.md#multi-component-workstation-visit). Begin with the example. Use the single-process route below for matched cross-platform sessions and recovery.
+
 ## Record each visit separately
 
 Use the [acceptance worksheet](wiki/field-exercises.md#record-a-workstation-visit) or [browser practice page](operator-guide.md#offline-practice). Start with a reviewed sample. Record the platform, UTC offset, revision, selected source, expected result, actual result and remaining gap.
