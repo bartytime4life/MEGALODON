@@ -14,6 +14,69 @@ Use the [acceptance worksheet](wiki/field-exercises.md#record-a-workstation-visi
 
 For Windows, a heartbeat aged 45 seconds or more is stale in the reviewed desktop reader. Capture drops, firewall rules and observed enforcement are separate fields. If the generation changes or counters decrease, begin a new interval. Never use a real interruption or firewall change to complete this worksheet.
 
+## Measure one process over time
+
+**Start here if the desktop feels slow.** Use a reviewed checkout, Python 3.11 or newer and an ordinary account. Choose an existing private folder on the data volume. Keep the folder local and out of the repository. Recording requires an explicit destination. Recording and recovery reject paths inside the tool checkout, including paths resolved through symlinks. The foreground sampler reads one selected process every five seconds. No external packages, service launch or model request are needed.
+
+1. Identify the running build and process using Task Manager → Details, System Monitor or Activity Monitor. If you cannot distinguish two Python processes, stop. The tool cannot authenticate the selected build.
+2. On Windows open `tools/resource-session.cmd`. On macOS open `tools/resource-session.command`. On Linux use `sh tools/resource-session.command` from the checkout. If a launcher is blocked by OS policy, keep that policy in place. Use the reviewed Python entry point only where permitted.
+3. Enter the PID, duration in minutes, workload and an existing local output folder. The first two defaults after PID are five minutes and `visible`. Use an absolute path without surrounding quotes. Keep the terminal open.
+4. Open `index.html` in the new session folder once the final `SHA256SUMS.txt` is present. Retain `samples.csv` for individual observations. An interrupted sample run can leave a partial CSV. Start a new run after a gap, restart or reset. Do not combine partial runs to claim completion.
+
+| Minutes | Purpose |
+| ---: | --- |
+| 5 | Confirm access, process selection and files |
+| 15 | Establish a repeatable baseline |
+| 60 | Observe a normal session |
+| 240 | Check for sustained growth |
+| 480 | Review an entire shift |
+| 1440 | Check a day of uninterrupted operation |
+
+Labels describe the operator's workload. They never initiate it. Choose `idle`, `visible`, `minimized`, `background`, `boot`, `history`, `ai-off`, `ai-on` or `synthetic`. Only label an already authorized existing workload. Do not enable a service or load a model to fill a row. An inaccessible boot process remains unmeasured. Sleep may invalidate a run or extend its elapsed wall time. Keep an independent note of interruptions.
+
+**Compare two runs.** From the source root, substitute your verified PID, local data directory and trusted previous report. On Windows use the installed Python 3.11+ interpreter in place of `python3`.
+
+```sh
+python3 -IB tools/resource_session.py --pid 12345 --minutes 15 --workload visible \
+  --out /path/to/data --previous /path/to/earlier/report.json
+```
+
+The comparison table shows CPU mean and p95, peak resident memory and storage deltas side by side. A positive change means a higher measured value. An unavailable counter on either side leaves the delta unknown. If the earlier folder fails verification, the new report stays available and marks the comparison skipped. Comparison requires matching platform, schema, duration, workload, sample count and complete status. The comparison file is a user-supplied reference. It cannot establish device, version or process identity. Check them separately. Match the same workload on both revisions. Record sensor freshness, observed drops and detection counts beside the report. Reject a speedup if any evidence disappears.
+
+**What the results mean.** CPU measures one process in units of one logical core. Windows private bytes and Linux storage deltas appear where readable. Missing counters stay blank in CSV and unknown in the summary. Storage counters do not establish physical disk wear. Graphs group peaks for long sessions. RSS may include shared pages. Child processes, network bytes, database growth, detection value and machine-wide activity need separate evidence. Reports omit PIDs, addresses and command lines. They still reveal local activity times and should remain private.
+
+[Performance and resource efficiency](performance-lab.md#performance-and-resource-efficiency) · [Live PC](live-pc-telemetry.md) · [Component matrix](resource-accountability.tsv)
+
+## Check or recover local measurements
+
+Run these commands in a reviewed checkout or an extracted kit, using your own private local data directory. On Windows substitute your Python 3.11+ interpreter for `python3`. Both commands work offline and exit without sampling a process.
+
+**Verify a finished session** before comparing it or opening a copied report.
+
+```sh
+python3 -IB tools/resource_session.py --verify /path/to/session/report.json
+```
+
+Keep `report.json`, `samples.csv`, `index.html` and `SHA256SUMS.txt` together. Intervals must be positive and no longer than ten seconds. A temporary scheduling delay can be recovered if the sample count is exact and the final duration is within five seconds of the requested duration. Verification compares the three file digests and recalculates the summary and counter coverage from the numeric CSV. Only fixed filenames are read. These checks can detect changes relative to the manifest. They cannot establish who produced the measurements, authenticate a machine or prevent a replacement of the entire folder. Use only your own trusted folders. Earlier sessions without a manifest remain readable as historical evidence. Run a new baseline for the verified comparison.
+
+**Recover a stopped run** only after the sampler exits. Select its original `partial.csv` and an existing private local output directory.
+
+```sh
+python3 -IB tools/resource_session.py --recover /path/to/session/partial.csv --out /path/to/data
+```
+
+Recovery validates the numeric format, clock intervals and counter continuity, then creates a separate `MEGALODON-partial-` folder with `partial.json`, `index.html` and their checksums. It records the original CSV digest. The source stays untouched. At least two complete observations are required. A truncated line, malformed field, sampling gap or counter reset prevents recovery. The partial report omits the original process identity, platform and workload because those details cannot be recovered from the CSV. A partial report never qualifies as a completed baseline, even if it contains the expected number of rows. Restart with a fresh session to measure the whole duration.
+
+## Read counter coverage
+
+The session report counts available samples for each counter. Linux reports thread and file descriptor counts. Only the number of entries is retained. More than 4,096 descriptors or denied access yields a missing count. Windows attempts a handle count and private committed bytes using the same limited process handle. macOS provides CPU and resident memory through the existing reader. Unsupported counters stay unknown.
+
+Read the sample fraction before interpreting a peak. The report shows a change only for uninterrupted coverage. A growing handle count can reflect normal activity, so repeat the same operation and include a quiet recovery interval before diagnosing a leak. An unknown value never counts as zero. Keep the desktop and boot monitor measurements separate. A matching timestamp cannot establish that either monitor can replace the other.
+
+**Source review.** From the repository root, run `python -IB tools/resource_inventory.py` to list source locations for possible workers, delays, timers, subprocesses, schedules, storage operations, requests and logging. It reads tracked source text and does not enumerate host processes. Comments and inactive branches can match. Indirect calls can be missed. Pair the results with the [resource matrix](resource-accountability.tsv) and confirm activation on an authorized workstation.
+
+**Hardware notes.** On the Ryzen 9 workstation compare the same process and workload with the same power profile. On the older development PC select an existing private DATA14TB directory and watch memory pressure before longer runs. On Apple Silicon record whether the interpreter runs natively. Keep Windows and macOS results in separate cohorts. These tools do not collect GPU utilization or attribute system traffic to a PID.
+
 ## Measure a running MEGALODON process
 
 Use a **reviewed source checkout** and an existing Python 3.11 or later. Open a normal, non-administrator terminal at the repository root. Verify the running copy and select its process ID in System Monitor, Activity Monitor or Task Manager → Details. If you cannot distinguish two Python processes, stop and confirm which one owns the desktop. The sampler trusts your selection. It cannot authenticate the executable or infer the installed revision.

@@ -79,3 +79,7 @@ secrets*.json
 *.jks
 /MEGALODON.app/
 /.macos-support/
+
+# Private process measurements, including interrupted recordings
+MEGALODON-session-*/
+MEGALODON-partial-*/

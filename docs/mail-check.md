@@ -31,13 +31,13 @@ megalodon mail check m.eml --config ~/.config/megalodon/policy.toml   # use the 
   sender passed.
 * **The links in an HTML part.** A link whose visible text names one domain
   while its target points at another (`<a href="http://evil.test">bank.example</a>`)
-  is `MAIL_LINK_MISMATCH`. Only the domains are kept, never the link text.
+  is `MAIL_LINK_MISMATCH`. Queries and fragments are excluded from hostname parsing. Only registrable domains are reported, never the link text.
 * **Look-alike domains.** Each parsed sender, reply and link target domain is
   compared against your protected domains (the policy's `lookalike_domains`)
   using the same `megalodon lookalike` check used elsewhere. A near-miss
   (`paypa1.com` for `paypal.com`) is `MAIL_LOOKALIKE_DOMAIN`. With no protected
   domains set, look-alikes cannot be judged and none is reported; the `checked`
-  list says so. The check includes ordinary link labels and image-only
+  list says so. The check uses full normalized sender and link hosts internally for subdomain matching. It includes ordinary link labels and image-only
   anchors with a target host.
 * **The attachments.** A file whose extension can run code or carry a macro
   (`.exe`, `.scr`, `.js`, `.lnk`, `.docm`, `.iso` and the like) is
@@ -58,7 +58,7 @@ read (a part too large, a malformed header, an archive past its caps).
 ## Caps
 
 The file is capped at 32 MiB, parts at 2000, HTML at 8 MiB and links at 5000
-per message. The outer archive starts at depth zero. Up to two nested levels and
+across all HTML parts per message. Extra links and nested decompression failures are recorded as gaps without discarding earlier findings. The outer archive starts at depth zero. Up to two nested levels and
 10000 entries per ZIP can be read within
 a 64 MiB expansion budget. Anything beyond a cap becomes a gap, not a crash.
 The parser is exercised by the `mail-file` fuzz target in `tools/fuzz_targets.py`.

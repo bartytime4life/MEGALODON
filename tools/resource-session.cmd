@@ -1,0 +1,13 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+where py.exe >nul 2>nul
+if errorlevel 1 (
+  python.exe -IB resource_session.py
+) else (
+  py.exe -3 -IB resource_session.py
+)
+set "result=%errorlevel%"
+if not "%result%"=="0" echo Check Python 3.11 or newer and run as a standard user.
+pause
+exit /b %result%

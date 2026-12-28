@@ -32,6 +32,23 @@ def _zip(members):
     return buf.getvalue()
 
 
+def test_lazy_address_error_keeps_other_checks_and_marks_gap(tmp_path, monkeypatch):
+    original = email.message.EmailMessage.get_all
+
+    def read_header(self, name, failobj=None):
+        if name == "From":
+            raise AttributeError("private parser detail")
+        return original(self, name, failobj)
+
+    path = tmp_path / "message.eml"
+    path.write_bytes(b"From: Dana <dana@example.com>\nAuthentication-Results: mx.example; spf=fail\n\nHello")
+    monkeypatch.setattr(email.message.EmailMessage, "get_all", read_header)
+    report = mail_review.check(path, trusted_authserv=("mx.example",))
+    assert "the From header could not be parsed as addresses" in report["gaps"]
+    assert any("spf=fail" in finding["detail"] for finding in report["findings"])
+    assert "private parser detail" not in json.dumps(report)
+
+
 def test_a_plain_honest_message_has_no_findings(tmp_path):
     m = email.message.EmailMessage()
     m["From"] = "Dana <dana@example.com>"
@@ -240,46 +257,6 @@ def test_an_archive_beyond_the_depth_limit_is_recorded_as_a_gap(tmp_path):
     assert any("depth limit" in g for g in report["gaps"])
 
 
-def test_a_link_target_with_a_query_and_no_path_is_still_inspected(tmp_path):
-    # http://examp1e.com?track=1 has no slash before the query; the host must still be parsed out.
-    m = email.message.EmailMessage()
-    m["From"] = "a@sender.example"
-    m.set_content("x")
-    m.add_alternative('<a href="http://examp1e.com?track=1">Click</a>', subtype="html")
-    report = mail_review.check(_eml(tmp_path, m), protected=("example.com",))
-    assert "MAIL_LOOKALIKE_DOMAIN" in _rules(report)
-
-
-def test_a_protected_domain_used_as_a_subdomain_is_caught(tmp_path):
-    # paypal.com.attacker.test reduces to the registrable attacker.test; the full hostname is needed to see it.
-    m = email.message.EmailMessage()
-    m["From"] = "a@sender.example"
-    m.set_content("x")
-    m.add_alternative('<a href="http://paypal.com.attacker.test/login">your account</a>', subtype="html")
-    report = mail_review.check(_eml(tmp_path, m), protected=("paypal.com",))
-    hits = [f for f in report["findings"] if f["rule_id"] == "MAIL_LOOKALIKE_DOMAIN"]
-    assert hits and hits[0]["kind"] == "subdomain"
-
-
-def test_a_decompressor_error_in_a_nested_archive_is_a_gap(tmp_path, monkeypatch):
-    import zlib
-    m = email.message.EmailMessage()
-    m["From"] = "a@sender.example"
-    m.set_content("x")
-    m.add_attachment(_zip({"SECRETNAME.zip": _zip({"x.txt": b"y"})}),
-                     maintype="application", subtype="zip", filename="outer.zip")
-    real_read = zipfile.ZipFile.read
-
-    def boom(self, name):
-        real_read(self, name)
-        raise zlib.error("corrupt compressed stream")
-
-    monkeypatch.setattr(zipfile.ZipFile, "read", boom)
-    report = mail_review.check(_eml(tmp_path, m))      # a decompressor error must not abort the review
-    assert "SECRETNAME" not in json.dumps(report)
-    assert any("could not be read" in g for g in report["gaps"])
-
-
 def test_the_cli_reports_and_exits_one_on_findings(tmp_path):
     m = email.message.EmailMessage()
     m["From"] = "a@sender.example"
@@ -308,3 +285,55 @@ def test_depth_limit_is_a_coverage_gap_even_without_findings(tmp_path):
     assert report["findings"] == []
     assert result.returncode == 2
     assert any("depth limit" in gap for gap in report["gaps"])
+
+
+@pytest.mark.parametrize("suffix", ["?ref=private", "#private"])
+def test_query_and_fragment_do_not_hide_host(tmp_path, suffix):
+    m = email.message.EmailMessage()
+    m.set_content(f'<a href="https://other.test{suffix}">example.com</a>', subtype="html")
+    report = mail_review.check(_eml(tmp_path, m))
+    assert "MAIL_LINK_MISMATCH" in _rules(report)
+    assert "private" not in json.dumps(report)
+
+
+@pytest.mark.parametrize("source", ["sender", "link"])
+def test_full_hosts_compared_but_not_exposed(tmp_path, source):
+    m = email.message.EmailMessage()
+    host = "private.example.com.other.test"
+    if source == "sender":
+        m["From"] = "test@" + host
+        m.set_content("x")
+    else:
+        m.set_content(f'<a href="https://{host}/">Details</a>', subtype="html")
+    report = mail_review.check(_eml(tmp_path, m), protected=("example.com",))
+    assert any(f.get("kind") == "subdomain" for f in report["findings"])
+    assert "private" not in json.dumps(report)
+
+
+def test_link_limit_spans_html_parts(tmp_path, monkeypatch):
+    monkeypatch.setattr(mail_review, "MAX_LINKS", 1)
+    m = email.message.EmailMessage()
+    m.set_content('<a href="https://example.com">Details</a>', subtype="html")
+    m.add_alternative('<a href="https://other.test">example.com</a>', subtype="html")
+    report = mail_review.check(_eml(tmp_path, m))
+    assert any("link limit" in gap for gap in report["gaps"])
+    assert "MAIL_LINK_MISMATCH" not in _rules(report)
+
+
+@pytest.mark.parametrize("codec", ["zlib", "lzma"])
+def test_codec_failure_preserves_findings(tmp_path, monkeypatch, codec):
+    import lzma
+    import zlib
+
+    def fail(*args):
+        raise (zlib.error if codec == "zlib" else lzma.LZMAError)("private")
+
+    m = email.message.EmailMessage()
+    m["From"] = "a@example.com"
+    m["Reply-To"] = "b@other.test"
+    m.set_content("x")
+    m.add_attachment(_zip({"nested.zip": b"x"}), maintype="application", subtype="zip", filename="outer.zip")
+    monkeypatch.setattr(zipfile.ZipFile, "read", fail)
+    report = mail_review.check(_eml(tmp_path, m))
+    assert "MAIL_REPLY_ELSEWHERE" in _rules(report)
+    assert report["gaps"] and "private" not in json.dumps(report)

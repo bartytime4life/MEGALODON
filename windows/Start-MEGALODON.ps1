@@ -103,7 +103,7 @@ try {
     $source = Get-SetupSource $here
     try {
         $ps = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
-        & $ps -NoProfile -ExecutionPolicy RemoteSigned -File (Join-Path $source 'windows\Install-MEGALODON.ps1') @extra | Out-Host
+        & $ps -NoProfile -File (Join-Path $source 'windows\Install-MEGALODON.ps1') @extra | Out-Host
         if ($LASTEXITCODE) { throw 'Setup did not finish. The message above says why. Any earlier copy still works.' }
     } finally {
         if ($source -ne $here) { Remove-SetupSource $source }

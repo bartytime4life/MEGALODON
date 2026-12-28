@@ -2,6 +2,51 @@
 
 [Field guide](README.md) · [Engineering case studies](wiki/engineering-case-studies.md) · [Source history](wiki/project-history.md)
 
+## Performance and resource efficiency
+
+[Run a local comparison](workstation-validation.md#measure-one-process-over-time) · [Read the HUD](live-pc-telemetry.md) · [Resource matrix](resource-accountability.tsv)
+
+### When the clock advances
+
+A refresh used to rewrite labels, meter attributes and lists even when their displayed values stayed the same. Live PC now updates changed fields while continuing to validate each reading. The [synthetic comparison](benchmarks/advancing-panel.json) pins the candidate module by digest and compares it with [the previous panel](https://github.com/bartytime4life/MEGALODON/tree/8b1d78a9a4a4cc1903687d327ea10c0a1fe2c5fa).
+
+| App activity with advancing time | Median refresh before → after | DOM mutations before → after |
+| --- | --- | --- |
+| Stable app counters | 2.1 → 1.4 ms | 1,968 → 429 |
+| One changing read rate | 2.3 → 1.7 ms | 2,288 → 508 |
+
+On Linux with Chromium 158.0.8127.0, each scenario advanced the clock by two seconds per poll, updated both charts, varied socket and peer counts and toggled notes. Each side retained 81 polls, 162 chart draws and identical final markup per scenario. Mutation totals include six warmups. Times include forced layout and exclude the warmups. The table gives the median of five run medians per side. It measures a standalone browser panel. Installed CPU, overall memory and sensor coverage require separate measurements.
+
+From the checkout root with the test dependencies and Playwright Chromium already installed, run `PYTHONPATH=. python -B tools/benchmark_resource_view.py --advance`. For a paired replay use this same harness in two trusted disposable checkouts with the matching panel modules. Alternate which checkout goes first. Compare request counts, draws and final markup hashes before comparing timings. Remove the flag to repeat the frozen-clock scenario. Earlier receipts reflect their original harness.
+
+### Long process reports
+
+The earlier writer held every CSV row in memory until the report was finished. The revised writer flushes each row and keeps the last reading, numeric CPU and memory series, and coverage counters. Retaining the two series preserves exact percentiles and visible peaks.
+
+| Simulated day · 17,281 observations | Earlier | Revised |
+| --- | ---: | ---: |
+| Median peak traced Python allocation | 8,792,517 bytes | 983,145 bytes |
+| Median writer CPU without tracing | 0.289 s | 0.201 s |
+
+[Three alternating pairs](benchmarks/session-writer.json) ran on shared Linux, CPython 3.12.16, with a RAM-backed temporary folder. All six original numeric columns matched across all runs. CPU times varied and the first pair was slower on the revised writer. Extra counters and tracing have their own cost. This experiment measures report creation with a simulated clock. It cannot establish a reduction in the desktop's resident memory, CPU use or energy consumption.
+
+From a trusted checkout run `python -B tools/benchmark_session_memory.py`. Use the same script in both trees. The script runs separate traced memory and untraced CPU trials. Compare the emitted numeric digests and sample counts before comparing medians. Revert the writer and reader together if the session drops a row, loses a peak or accepts interrupted data as complete.
+
+### Repeated chart work
+
+**Which workload improved?** When the same retained history arrives again, Live PC used to reconstruct the network and CPU charts on each poll. The revised panel checks the time axis, both plotted series and the accessible description, including the selected network interface. It retains the chart only when those inputs match. A missing chart or a correction at the same timestamp forces a new rendering. Freshness, errors, counters and sampling continue independently.
+
+| Linux Chromium 158 replay | Earlier median / p95 | Revised median / p95 | New charts per 81 reads |
+| --- | ---: | ---: | ---: |
+| Unchanged observations | 2.6 / 8.2 ms | 1.9 / 4.4 ms | 162 → 0 |
+| One app read rate changes | 3.3 / 8.8 ms | 2.9 / 4.8 ms | 162 → 0 |
+
+The [six original chart trials](benchmarks/resource-charts.json) retain the counts, callback times and final table digests. The [earlier app-row comparison](benchmarks/resource-view.json) covers a separate revision. Recompute the chart table with `python -m pytest -q tests/test_resource_chart_receipt.py`.
+
+These synthetic measurements compare [the base revision](https://github.com/bartytime4life/MEGALODON/tree/f7b85ae889d6c0725bc27a8a610f01c4a62eb778) to [the measured panel](https://github.com/bartytime4life/MEGALODON/tree/43eaf48b4c06d5fc48a1710d46329ab2152efa4e). Run `PYTHONPATH=. python tools/benchmark_resource_view.py` from each source checkout with the revised benchmark and Playwright Chromium already available. Compare `draws`, `requests`, row counts and final table text. Three baseline trials preceded three revised trials. Each trial made 81 requests per case. The same final app tables were observed. Timings include forced layout after six warm-ups, pooled over 225 callbacks per revision and case. Workload and machine noise affect timings. New history can require both charts to change on every read.
+
+**Operational acceptance.** Record three matched pairs with a fixed build and workload per side. Compare median CPU, p95, RSS growth, storage deltas and sensor coverage. Investigate regressions in any pair. A gap, stale data presented as current, different detection results or failed recovery blocks acceptance regardless of speed. If chart reuse causes a mismatch, revert the panel change with its test. No database migration or collector change is involved. Removing the optional report tools has no effect on the running HUD.
+
 **Where does the work go?** Saving fewer bytes can make a history query slower. Sharing data between two monitors can cost more CPU than reading it twice. This lab separates those effects so you can decide which change is worth testing on your own machine.
 
 Source reviewed on December 27, 2026 at [69ce93a8](https://github.com/bartytime4life/MEGALODON/commit/69ce93a878e112974e4909e5ad736518ce90bc6d). All experiments below use finite synthetic input unless explicitly described as model trials. No owner-PC idle baseline is established here.
@@ -139,3 +184,27 @@ For a comparable CPU reading, divide the change in process CPU seconds by elapse
 4. **Defer shared inspection.** First demonstrate equivalent timestamps, fields, sender identity, independent outage handling and gap reporting. Then compare transport, parsing and failure recovery together. Retain the independent paths until both evidence and resource gates pass.
 
 Keep the previous reviewed build available. If a comparison fails, discard the candidate results as a basis for promotion and retain the failure measurements. Changing monitoring, installation or enforcement requires a separate decision.
+
+### Session replay regression check (December 27, 2026)
+
+Synthetic Linux, CPython 3.12.16, one run per revision of
+`python tools/benchmark_session_memory.py` against the focused source files.
+Baseline: `d5e1fb3c2d`. Candidate: the replay and destination checks in this change.
+
+| Writer only | Baseline | Candidate |
+| --- | ---: | ---: |
+| Simulated observations | 17,281 | 17,281 |
+| Untraced process CPU (seconds) | 0.16114 | 0.14867 |
+| Peak traced Python bytes | 983,053 | 983,164 |
+
+All four traced/untraced runs agreed on the six numeric columns:
+`24e19794372a8ae14f982e5c6e73bfc9fbc3dea923057d85d8529c15270c2d37`.
+This is a consistency check, not a speedup claim. The simulated clock does not
+measure desktop polling, RSS, physical disk traffic or sensor coverage.
+
+For native acceptance use the [workstation procedure](workstation-validation.md)
+on Windows, Linux and macOS. Compare idle, visible, minimized, background and
+AI-disabled sessions separately, keeping the same process role and duration.
+Record missing counters as unknown. Test delayed replay and interrupted recovery
+using synthetic fixtures first. If replay fails, retain the original files,
+stop using comparisons and revert the session change as a unit before retesting.

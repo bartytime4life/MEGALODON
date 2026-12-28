@@ -21,6 +21,16 @@ FINDINGS_HTML = r'''
 <label>Severity<select id="fw-severity"><option value="all">All recorded labels</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option><option value="unknown">Unknown</option></select></label><button type="submit" id="fw-update">Update view</button>
 </form></details>
 <div class="fw-status-line"><div id="fw-status" class="fw-status" role="status" aria-live="polite">Reading retained findings…</div><details class="fw-scope-details"><summary>Range &amp; coverage</summary><p id="fw-window"></p><ul id="fw-coverage"></ul><p>Returned observations only. Unavailable sources and intervals remain unknown.</p></details></div>
+<details id="fw-count-guide">
+ <summary>Why can alerts outnumber blocks?</summary>
+ <p id="fw-sensor-counts">Waiting for a current page.</p>
+ <p>A repeat is another shown sensor alert with the same source label, title and known source address.
+ Multiple retries can trigger the same rule. Matching labels alone cannot identify one incident or prove a login.</p>
+ <p><strong>Zero blocks?</strong> Observation alone can generate alerts. Check the same time range and monitor,
+ then look for a matching action receipt. A plan awaits a decision. A suppressed action was withheld.
+ A failed request leaves the outcome uncertain. An applied action may already have expired.</p>
+ <p>Without a matching receipt the response is unknown. Check Range &amp; coverage for missing intervals.</p>
+</details>
 
 ''' + GUARDIAN_HTML + HOST_CHECKS_HTML + INTRUSION_HTML + r'''
 <section id="fw-desk" aria-labelledby="fw-desk-title">
@@ -253,6 +263,10 @@ body:has(#workspace-findings:not([hidden])) .room-chrome{display:none}
 #fw-file-list div{min-width:0}
 #fw-file textarea{display:block;width:100%;box-sizing:border-box;background:#091c2a;color:#e2f5ff}
 #fw-file button,#fw-file select{min-height:44px;max-width:100%;white-space:normal;margin:4px 0}
+#fw-count-guide{margin:0 0 1rem;padding:0 .85rem;border:1px solid #315463;border-radius:10px;background:#0b202c;color:#c6dce5}
+#fw-count-guide summary{display:list-item;cursor:pointer;min-height:44px;box-sizing:border-box;padding:.75rem 0;color:#9de9db;font-weight:650;overflow-wrap:anywhere}
+#findings-workbench #fw-count-guide p{font-size:.9rem;margin:0 0 .8rem;max-width:80ch}
+#fw-sensor-counts{color:#f9d192;font-variant-numeric:tabular-nums}
 #fw-brief{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 32px;align-items:center;border:1px solid #325563;border-left:4px solid var(--level,#74cdbe);border-radius:10px;padding:15px 18px;background:#0c2330;margin:0 0 16px;overflow-wrap:anywhere}
 #fw-brief[hidden],#fw-open-priority[hidden],#findings-workbench #fw-analyze[hidden]{display:none!important}
 #fw-brief[data-level="critical"],#fw-brief [data-level="critical"]{--level:#ff9297}
@@ -771,8 +785,35 @@ FINDINGS_JS = r'''
  function canBrief(){
    return fresh()&&visible()&&!S.navigating&&!S.packetHandoff&&['available','partial'].includes(S.feed.state);
  }
+ // The defense snapshot covers a different scope. Never infer a block count
+ // or incident identity by matching it to this filtered page.
+ function sensorCounts(rows){
+   const field=el('fw-sensor-counts');
+   let copy='No current rows to compare. Check the filters and coverage.';
+   if(rows.length){
+     let alerts=0,repeats=0;
+     const labels=new Set();
+     for(const row of rows){
+       if(row.kind!=='sensor')continue;
+       alerts++;
+       if(!row.subject)continue;
+       const key=JSON.stringify([row.source,row.title,row.subject]);
+       if(labels.has(key))repeats++;
+       labels.add(key);
+     }
+     copy=alerts+' sensor alert'+(alerts===1?'':'s')+' shown on this page · '+repeats+' repeat'+(repeats===1?'':'s')+
+       (partialCoverage(S.feed)?' · Partial coverage':'');
+   }
+   if(field.textContent!==copy)field.textContent=copy;
+ }
+ const countGuide=el('fw-count-guide');
+ countGuide.addEventListener('toggle',()=>{
+   if(countGuide.open)sensorCounts(canBrief()?S.feed.items.filter(queueMatches):[]);
+   else el('fw-sensor-counts').textContent='';
+ });
  function pageBrief(items){
    const rows=canBrief()?items.filter(queueMatches):[];
+   if(countGuide.open)sensorCounts(rows);
    if(typeof deskLenses!=='undefined')deskLenses.findings(rows,S.selected,S.pending,id=>{
      if(canBrief()&&!S.pending&&S.feed.items.some(r=>r.id===id&&queueMatches(r)))select(id,true);
    });

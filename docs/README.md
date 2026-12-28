@@ -1,5 +1,7 @@
 # MEGALODON field guide
 
+**Operator checks** · [Explain alert counts](wiki/field-exercises.md#explain-the-visible-alert-count) · [Check resource coverage](workstation-validation.md#read-counter-coverage) · [Compare report costs](performance-lab.md#long-process-reports)
+
 **Atlas edition** · [All eight tabs](wiki/screen-index.md) · [20 cases](wiki/case-library.md) · [Advanced exercises](wiki/advanced-practice.md) · [Research](research-library.md) · [Review and maintenance](review-maintenance.md)
 
 **December 27 field guide** · [Engineering atlas](engineering-atlas.md) · [Performance lab](performance-lab.md) · [Decision lab](wiki/decision-lab.md) · [Screen guide](wiki/visual-tour.md#read-one-session-five-ways) · [Review record](fieldbook-review.md)

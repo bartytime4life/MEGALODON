@@ -4,6 +4,12 @@
 
 Use the worked numbers below as a teaching example. They carry no host identity or release approval. For a browser exercise open the [local worksheet](https://github.com/bartytime4life/MEGALODON/blob/main/docs/operator-lab.html) from a reviewed checkout.
 
+## Explain the visible alert count
+
+In **Findings**, expand **Why can alerts outnumber blocks?** The count covers sensor rows on the current filtered page. Three rows with the same source label, title and known source address count as three alerts and two repeats. Rows without an address stay in the alert count but cannot establish a repeat. Check **Range & coverage** before comparing pages. A repeated label cannot establish the number of incidents.
+
+Look for an action receipt from the same monitor and interval. An observation may require no action. A plan awaits a decision, a suppressed action was withheld, and a failed request cannot confirm the resulting state. An applied action may have expired. If the receipt is missing, record the outcome as unknown. Do not change policy merely to increase a counter.
+
 ## Case 1 · A full alert window
 
 ![564 total alerts, 20 retained and zero temporary rule additions.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/9ea3bbf34cceff98ed9bbe69b8c40df341e7689f/assets/docs/2026-12-23/evidence.svg)

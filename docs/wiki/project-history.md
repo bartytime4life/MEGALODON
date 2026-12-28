@@ -8,6 +8,20 @@ On September 6, MEGALODON could record a network observation and show it on a lo
 
 [Read the technical guide](technical-deep-dive.md) · [See dated screens](visual-tour.md) · [Browse the source records](https://github.com/bartytime4life/MEGALODON/blob/main/docs/history/2026-12-27/README.md)
 
+## After the last chart point
+
+The [first commit](https://github.com/bartytime4life/MEGALODON/commit/c56bd46f347bed995251dc17ce078c0a72abd52c) contained one README. The chart ends at #1781. This separate reading list follows merge order through [commit 1,383](https://github.com/bartytime4life/MEGALODON/commit/f7b85ae889d6c0725bc27a8a610f01c4a62eb778) on December 27. The [setup revision](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716) predates these changes.
+
+| Commit on main | What changed | What to check |
+| --- | --- | --- |
+| [1,379 · #1780](https://github.com/bartytime4life/MEGALODON/pull/1780) | First-source history and navigation | Each historical claim has a cutoff. |
+| [1,380 · #1781](https://github.com/bartytime4life/MEGALODON/pull/1781) | Optional flood control | Configuration determines whether it is active. |
+| [1,381 · #1784](https://github.com/bartytime4life/MEGALODON/pull/1784) | HUD refresh and history reads | Compare like workloads before estimating savings. |
+| [1,382 · #1782](https://github.com/bartytime4life/MEGALODON/pull/1782) | Field guide, captured views and lessons | Screens use synthetic examples. |
+| [1,383 · #1783](https://github.com/bartytime4life/MEGALODON/pull/1783) | Lab rehearsals and incident stories | A rehearsal cannot establish installed behavior. |
+
+[Compare all 70 changes since setup](https://github.com/bartytime4life/MEGALODON/compare/0a23b800bffc484f646acb30cefed652ba1e1716...f7b85ae889d6c0725bc27a8a610f01c4a62eb778). A later PR belongs in this table only after its destination commit is verified.
+
 ## How the tree changed
 
 ![Sunday snapshots of Markdown, package Python files and Python test modules through December 27.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/3a3b2d6a7411a780d6c8e5ef533c8abdf949bf6d/assets/docs/atlas/growth.svg)
