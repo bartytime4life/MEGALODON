@@ -1,5 +1,16 @@
 # Performance lab
 
+## Windows visit overhead
+
+Linux x86-64, PowerShell 7.4.19, synthetic fixtures against 656f895d2585aae19a8ba7b76e8379aa9aaae9f9. One warmup pair followed by seven pairs alternating order. The table gives elapsed milliseconds from Stopwatch. Exclude process discovery, report generation and real sensor activity.
+
+| Isolated operation | Before, seven trials | After, seven trials | Median |
+| --- | --- | --- | --- |
+| 60 calls to Measure-Frame | 1065, 725, 523, 495, 457, 340, 297 | 55, 33, 32, 28, 28, 35, 30 | 495 → 32 ms |
+| Get-CopyBytes on a warm disposable tree | 67, 70, 90, 98, 71, 60, 38 | 61, 55, 50, 47, 51, 54, 52 | 70 → 52 ms |
+
+Use two snapshots of 48 stable process keys, 41 Dashboard workers and one each for Boot, Desktop, Suricata, Ollama, Expiry, osquery and Rule update. Use five seconds and 32 logical processors. Compare serialized component rows before timing. The checker indexes each snapshot once instead of filtering both per component. For file enumeration use 50 directories each holding 100 four-byte files. Both versions returned 20,000 bytes and charged 5,050 entries to the budget. The revised walk reuses directory entry metadata. Trial times varied, especially during warmup. These measurements cannot establish Windows CPU savings, total visit duration or protection quality.
+
 ## Windows process panel
 
 Offline Chromium replay against fba33442182f926b185f98f8f10309ca07a032b9. At both 390 and 1120 CSS pixels, send an initial live-shaped synthetic snapshot, then alternate desktop CPU between 3.1% and 3.2% for 60 events with the process disclosure closed. Count child and text mutations inside the process container. Each width went from 60 records to zero. Enter exposed the latest reading. Simulated stream loss previously retained 3.2% and now shows unavailable. Reconnection restored readings. This measures one hidden panel only. Sensor sampling and total idle CPU were outside the comparison.

@@ -139,3 +139,41 @@ function Test-Attribution {
     if (($mocked | ConvertTo-Json -Depth 6) -match 'CommandLine|Boot-Monitor|pythonw') { throw 'Private arguments' }
 }
 Test-Attribution
+
+# A receipt can outlive its interpreter. Only inspect synthetic files.
+$partial=Join-Path $folder 'partial'
+$bin=Join-Path $partial '.venv\Scripts'
+$module=Join-Path $partial '.venv\Lib\site-packages\megalodon_windows'
+New-Item -ItemType Directory -Path $bin,$module | Out-Null
+Set-Content -LiteralPath (Join-Path $module 'desktop-revision.txt') -Value ('e'*40)
+if ((Read-BuildReceipt $partial) -ne ('e'*40) -or (Get-EntryPointStatus $partial) -ne 'Missing file or folder') { throw 'Incomplete copy' }
+foreach ($name in 'python.exe','pythonw.exe') { Set-Content -LiteralPath (Join-Path $bin $name) -Value 'fixture' }
+$mainFile=Join-Path $module '__main__.py'
+New-Item -ItemType File -Path $mainFile | Out-Null
+if ((Get-EntryPointStatus $partial) -ne 'Empty desktop module') { throw 'Empty module' }
+Add-Content -LiteralPath $mainFile -Value '# fixture'
+if ((Get-EntryPointStatus $partial) -ne 'Present') { throw 'Entry point presence' }
+$budget=@{clock=[Diagnostics.Stopwatch]::StartNew();left=1}
+try { $null=Get-CopyBytes $partial $budget; throw 'Partial byte count accepted' }
+catch { if ($_.Exception.Message -ne 'Inventory limit') { throw } }
+$budget.left=50
+$expectedSize=(Get-ChildItem -LiteralPath $partial -Force -Recurse -File | Measure-Object Length -Sum).Sum
+if ((Get-CopyBytes $partial $budget) -ne $expectedSize) { throw 'Tree size' }
+
+# Missing workers invalidate only that component's rates. Gauges remain usable.
+$worker=[pscustomobject]@{component='Dashboard';rss=31;cpu=0.5;reads=80;writes=30}
+$priorWorker=[pscustomobject]@{component='Dashboard';rss=30;cpu=0.2;reads=50;writes=10}
+$firstFrame=@{a=$priorWorker;b=$priorWorker;c=$prior}
+$nextFrame=@{a=$worker;b=$worker;c=$proc}
+$multi=@(Measure-Frame $firstFrame $nextFrame 5 4 1)
+if (($multi.component -join ',') -ne 'Dashboard,Desktop' -or $multi[0].cpu -ne 3 -or
+    $multi[0].rss -ne 62 -or $multi[0].reads -ne 60 -or $multi[1].cpu -ne 5) { throw 'Component totals' }
+$lostFrame=@(Measure-Frame $firstFrame @{a=$worker;c=$proc} 5 4 2)
+if ($null -ne $lostFrame[0].cpu -or $lostFrame[0].rss -ne 31 -or $lostFrame[1].cpu -ne 5) { throw 'Worker exit' }
+if (@(Measure-Frame $firstFrame @{} 5 4 3).Count) { throw 'Unobserved frame' }
+Write-Output 'PASS partial copies, bounded bytes, component attribution and worker exit'
+
+if ((Get-NextVisitSlot 1 5007 60) -ne 1) { throw 'Ordinary timer jitter' }
+if ((Get-NextVisitSlot 1 10000 60) -ne 2) { throw 'Boundary on next interval' }
+if ((Get-NextVisitSlot 1 67500 60) -ne 14) { throw 'Missed intervals must not be replayed' }
+if ((Get-NextVisitSlot 1 900000 60) -ne 61) { throw 'Visit ended during suspension' }

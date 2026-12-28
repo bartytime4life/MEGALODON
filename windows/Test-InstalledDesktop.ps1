@@ -169,16 +169,42 @@ function Get-CopyBytes($Folder, $Budget) {
     while ($queue.Count) {
         $dir = $queue.Dequeue()
         Test-OrdinaryItem $dir $true
-        foreach ($path in [IO.Directory]::EnumerateFileSystemEntries($dir)) {
+        foreach ($entry in [IO.DirectoryInfo]::new($dir).EnumerateFileSystemInfos()) {
             $Budget.left--
             if ($Budget.left -lt 0 -or $Budget.clock.Elapsed.TotalSeconds -gt 30) { throw 'Inventory limit' }
-            $attributes = [IO.File]::GetAttributes($path)
+            $attributes = $entry.Attributes
             if ($attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Redirected entry' }
-            if ($attributes -band [IO.FileAttributes]::Directory) { $queue.Enqueue($path) }
-            else { $bytes += [IO.FileInfo]::new($path).Length }
+            if ($attributes -band [IO.FileAttributes]::Directory) { $queue.Enqueue($entry.FullName) }
+            else { $bytes += $entry.Length }
         }
     }
     return $bytes
+}
+
+function Get-EntryPointStatus($Folder) {
+    # This is a presence check, never an import, launch or integrity attestation.
+    try {
+        Test-OrdinaryItem $Folder $true
+        $venv=Join-Path $Folder '.venv'
+        Test-OrdinaryItem $venv $true
+        $scripts=Join-Path $venv 'Scripts'
+        Test-OrdinaryItem $scripts $true
+        foreach ($name in 'python.exe','pythonw.exe') {
+            $path=Join-Path $scripts $name
+            Test-OrdinaryItem $path $false
+            if ((Get-Item -LiteralPath $path).Length -eq 0) { return 'Empty interpreter' }
+        }
+        $module=$venv
+        foreach ($part in 'Lib','site-packages','megalodon_windows') {
+            $module=Join-Path $module $part
+            Test-OrdinaryItem $module $true
+        }
+        $path=Join-Path $module '__main__.py'
+        Test-OrdinaryItem $path $false
+        if ((Get-Item -LiteralPath $path).Length -eq 0) { return 'Empty desktop module' }
+        return 'Present'
+    } catch [System.Management.Automation.ItemNotFoundException] { return 'Missing file or folder' }
+      catch { return 'Unknown' }
 }
 
 function Get-CopyLedger($Root, $Programs) {
@@ -228,7 +254,7 @@ function Get-CopyLedger($Root, $Programs) {
             } catch { $version=$null }
         }
         $copies += [pscustomobject]@{
-            packageVersionHint=$version
+            packageVersionHint=$version; entryPoints=(Get-EntryPointStatus $dir.FullName)
             copy=($copies.Count+1); revision=$revision; bytes=$bytes
             startLinks=@($refs -eq 'Start').Count; backupLinks=@($refs -eq 'Backup').Count
             duplicate=$false
@@ -320,10 +346,21 @@ function Get-UsageFrame($Root) {
 }
 
 function Measure-Frame($Before,$After,$Seconds,$Cores,$Tick) {
-    foreach ($group in @($After.Values | Group-Object component)) {
-        $ids = @($After.Keys | Where-Object { $After[$_].component -eq $group.Name })
-        $oldCount = @($Before.Values | Where-Object { $_.component -eq $group.Name }).Count
-        $row = [ordered]@{sample=$Tick; component=$group.Name; processes=$ids.Count; seconds=$Seconds}
+    # Index both snapshots once. Keep the previous sorted component order for CSV.
+    $counts=@{}
+    foreach ($prior in $Before.Values) { $counts[$prior.component]++ }
+    $groups=@{}
+    foreach ($key in $After.Keys) {
+        $label=$After[$key].component
+        if (!$groups.ContainsKey($label)) { $groups[$label]=[Collections.Generic.List[string]]::new() }
+        $groups[$label].Add($key)
+    }
+    $labels=[string[]]@($groups.Keys)
+    [array]::Sort($labels,[StringComparer]::CurrentCultureIgnoreCase)
+    foreach ($label in $labels) {
+        $ids=$groups[$label]
+        $oldCount=$counts[$label]
+        $row = [ordered]@{sample=$Tick; component=$label; processes=$ids.Count; seconds=$Seconds}
         foreach ($field in 'rss','private','threads','handles','cpu','reads','writes') {
             $delta = $field -in 'cpu','reads','writes'
             $sum = 0.0
@@ -332,7 +369,7 @@ function Measure-Frame($Before,$After,$Seconds,$Cores,$Tick) {
                 if ($null -eq $v) { $sum=$null; break }
                 if ($delta) {
                     $prior = $Before[$key]
-                    if ($oldCount -ne $ids.Count -or !$prior -or $prior.component -ne $group.Name -or
+                    if ($oldCount -ne $ids.Count -or !$prior -or $prior.component -ne $label -or
                         $null -eq $prior.$field -or $v -lt $prior.$field -or $Seconds -le 0 -or $Seconds -gt 10) {
                         $sum=$null; break
                     }
@@ -432,7 +469,7 @@ function Save-Acceptance($Parent,$Report,$Samples) {
         "<tr><th>$(Format-Cell $r.component)</th><td>$($r.comparable)/$($Report.intervals)</td><td>$(Format-Cell $r.meanCPU) / $(Format-Cell $r.p95CPU)</td><td>$(Format-Cell $r.peakMiB) $bar</td></tr>"
     }
     $builds = foreach ($r in $Report.inventory.copies) {
-        "<tr><th>$($r.copy)</th><td>$(Format-Cell $r.revision)<br>Package $(Format-Cell $r.packageVersionHint)</td><td>$($r.startLinks) / $($r.backupLinks)</td><td>$(Format-Cell $r.bytes)</td><td>$($r.duplicate)</td></tr>"
+        "<tr><th>$($r.copy)</th><td>$(Format-Cell $r.revision)<br>Package $(Format-Cell $r.packageVersionHint)</td><td>$(Format-Cell $r.entryPoints)</td><td>$($r.startLinks) / $($r.backupLinks)</td><td>$(Format-Cell $r.bytes)</td><td>$($r.duplicate)</td></tr>"
     }
     $html = @"
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -453,8 +490,8 @@ Supporting tools can serve other applications.</p>
 <table><tr><th>Component</th><th>CPU intervals</th><th>Mean / p95 CPU %</th><th>Peak MiB</th></tr>$costs</table></section>
 <section tabindex="0"><h2>Installation history</h2>
 <p>Backup folders $(Format-Cell $Report.inventory.backups) &middot; unresolved references $(Format-Cell $Report.inventory.unresolved).
-Matching revision labels do not certify identical files. Keep all copies until recovery is proven.</p>
-<table><tr><th>Copy</th><th>Revision</th><th>Start / backup links</th><th>File bytes</th><th>Repeated revision</th></tr>$builds</table></section>
+Check both Start links and the interpreter and desktop entry points before a rebuild. Matching revision labels do not certify identical files. Keep all copies until recovery is proven.</p>
+<table><tr><th>Copy</th><th>Revision</th><th>Entry points</th><th>Start / backup links</th><th>File bytes</th><th>Repeated revision</th></tr>$builds</table></section>
 <section tabindex="0"><h2>Checks and evidence</h2><table><tr><th>Check</th><th>Status</th><th>Expected</th><th>Observed</th></tr>$rows</table></section></main></html>
 "@
     $html | Out-File -LiteralPath "$out/index.html" -Encoding UTF8 -NoClobber -NoNewline
@@ -472,10 +509,17 @@ Matching revision labels do not certify identical files. Keep all copies until r
     return $out
 }
 
+function Get-NextVisitSlot($Slot, $ElapsedMs, $LastSlot) {
+    # Ignore normal timer jitter. A missed interval cannot be sampled retroactively.
+    if ($ElapsedMs -lt 5000*($Slot+1)) { return $Slot }
+    return [int][math]::Min([double]($LastSlot+1), [math]::Ceiling($ElapsedMs/5000.0))
+}
+
 function Invoke-WorkstationVisit($Parent,$Profile,$Running,$Synthetic) {
     $intervals = @{quick=6; idle=60; normal=180; active=360; endurance=720; overnight=5760
         visible=60; minimized=60; 'ai-off'=60; 'ai-on'=60; desktop=60; boot=60}
     $checks=@()
+    $skipped=0
     $inventory=$null
     $samples=[Collections.Generic.List[object]]::new()
     $started=[DateTimeOffset]::UtcNow.ToString('o')
@@ -504,6 +548,12 @@ function Invoke-WorkstationVisit($Parent,$Profile,$Running,$Synthetic) {
         $checks+=Get-DesktopChecks $root $programs $Running
         try { $inventory=Get-CopyLedger $root $programs }
         catch { $checks+=New-CheckResult 'Installation history' 'Blocked' 'Readable bounded folder' 'Inventory unavailable' }
+        if ($inventory) {
+            $selectedCopies=@($inventory.copies | Where-Object startLinks -eq 2)
+            $entryStatus=if ($selectedCopies.Count -eq 1) { $selectedCopies[0].entryPoints } else { 'No shared Start target' }
+            $entryResult=if ($entryStatus -eq 'Present') { 'Pass' } elseif ($entryStatus -eq 'Unknown') { 'Blocked' } else { 'Review' }
+            $checks+=New-CheckResult 'Start target files' $entryResult 'Two interpreters and desktop module present. Check dependencies separately.' $entryStatus
+        }
         $checks+=Get-MachineChecks
         foreach ($name in 'MEGALODON Boot Monitor','MEGALODON Firewall Expiry','MEGALODON Daily Rule Updates') {
             $checks+=Get-TaskEvidence $name
@@ -525,10 +575,19 @@ function Invoke-WorkstationVisit($Parent,$Profile,$Running,$Synthetic) {
         $windows=0
         $unverified=0
         $dropWindows=0
-        foreach ($i in 0..$intervals[$Profile]) {
+        $lastSlot=$intervals[$Profile]
+        for ($i=0; $i -le $lastSlot; $i++) {
             if ($i) {
                 $delay=5000*$i-$clock.ElapsedMilliseconds
                 if ($delay -gt 0) { Start-Sleep -Milliseconds ([int]$delay) }
+                $next=Get-NextVisitSlot $i $clock.ElapsedMilliseconds $lastSlot
+                if ($next -gt $i) {
+                    $skipped+=($next-$i)
+                    $old=@{}
+                    $first='Missed interval'
+                    $i=$next-1
+                    continue
+                }
             }
             try {
                 $frame=Get-UsageFrame $root
@@ -558,7 +617,7 @@ function Invoke-WorkstationVisit($Parent,$Profile,$Running,$Synthetic) {
         if ($first -isnot [string]) {
             $checks+=New-CheckResult 'Rule feed UTC' 'Review' 'Confirm latest publication separately' ($first | Select-Object feedChecked,feedPublished,ruleCount,active,monitorState)
         }
-        $checks+=New-CheckResult 'Sample coverage' 'Review' 'Check inaccessible processes and cadence' "Failed frames $missing, hidden command lines up to $hidden, timing gaps $gaps"
+        $checks+=New-CheckResult 'Sample coverage' 'Review' 'Check inaccessible processes and cadence' "Failed frames $missing, hidden command lines up to $hidden, timing gaps $gaps, skipped slots $skipped"
         $db2=Get-DatabaseBytes $root
         $checks+=New-CheckResult 'Database before and after' 'Review' 'Compare database and WAL separately' @($db1,$db2)
         $checks+=New-CheckResult 'Ollama and Qwen' 'Not run' 'Identity, completion and grounding require separate approval' 'Process counters only. No model invoked.'
@@ -574,7 +633,7 @@ function Invoke-WorkstationVisit($Parent,$Profile,$Running,$Synthetic) {
     }
     $scale=($summary | Measure-Object peakMiB -Maximum).Maximum
     $report=[ordered]@{schema='megalodon-visit-v1'; utc=$started; mode=$mode; profile=$Profile; intervals=$intervals[$Profile]
-        inventory=$inventory; components=$summary; scale=[math]::Max(1.0,[double]$scale); checks=$checks}
+        skippedSlots=$skipped; inventory=$inventory; components=$summary; scale=[math]::Max(1.0,[double]$scale); checks=$checks}
     Save-Acceptance $Parent $report $samples
 }
 
