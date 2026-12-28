@@ -63,7 +63,7 @@ def test_assessed_commit_is_read_from_the_coverage_page():
 
 def test_a_proposed_row_that_cites_producing_code_is_flagged():
     rows = [
-        # Built and tested, yet still marked proposed: the contradiction the guard catches.
+        # Built and tested, yet still marked proposed: a candidate the guard surfaces for a human re-read.
         {"id": "AA-01", "function": "Identify", "status": "Should have", "outcome": "o",
          "source": "docs/fleet.md", "evidence": "tests/test_fleet.py", "limit": "was not found"},
         # Proposed and document-only: genuinely not built, not flagged.
