@@ -179,7 +179,7 @@ def _check_summary(summaries, groups):
             raise ValueError
 
 
-def _installation(report):
+def _installation(report, demo):
     inventory = report.get("inventory")
     if inventory is None:
         return "Installation inventory unavailable."
@@ -202,9 +202,13 @@ def _installation(report):
              f"Copies with repeated revision labels {repeated} | entry points unconfirmed {unknown}"]
     if report["mode"] == "Synthetic example only":
         lines.append("Simulated installation. No repair or cleanup decision can be made.")
-    elif links != 2 or targets != 1 or unresolved or unknown:
+    elif demo and links == 1:
+        lines.append("Reported Demo launcher only. Inspection is optional and coverage remains unverified.")
+        if unresolved or unknown:
+            lines.append("Review entry points and backup links. Preserve all copies.")
+    elif links != 2 or targets != 1 or unresolved or unknown or demo:
         lines.append("Review Start selection, entry points and backup links. Preserve all copies.")
-    if links == 1 and report["mode"] == "Local observation":
+    if links == 1 and not demo and report["mode"] == "Local observation":
         lines.append("Only one Start shortcut matched a recorded copy. Verify the other shortcut.")
     if targets > 1 and report["mode"] == "Local observation":
         lines.append("Start shortcuts point to different installations. Check both before updating.")
@@ -234,10 +238,15 @@ def _status(report):
     checks = report["checks"]
     if not isinstance(checks, list) or len(checks) > 128:
         raise ValueError
+    shortcuts = {}
     results = {}
     storage = []
     for check in checks:
         name = check["name"]
+        if name in ("MEGALODON", "MEGALODON - Inspect packets"):
+            if name in shortcuts:
+                raise ValueError
+            shortcuts[name] = check
         if name == "Database before and after":
             if storage:
                 raise ValueError
@@ -247,9 +256,17 @@ def _status(report):
             if name in results or check["status"] not in ("Pass", "Fail", "Blocked", "Review", "Not run"):
                 raise ValueError
             results[name] = check["status"]
+            reason = check.get("observed")
+            if (name.startswith("MEGALODON ") and check["status"] == "Blocked"
+                    and reason in ("Access denied", "Not found in this account view", "Task visibility unknown")):
+                results[name] += f" ({reason})"
+    launcher = shortcuts.get("MEGALODON", {})
+    demo = (launcher.get("status") == "Pass" and launcher.get("observed") == "-I -B -m megalodon_windows"
+            and shortcuts.get("MEGALODON - Inspect packets", {}).get("status") == "Optional")
+    lines = [_installation(report, demo), *storage]
     if not results:
-        return storage + ["No task or build checks reported."]
-    return storage + ["Reported check results. Blocked means evidence unavailable."] + [
+        return lines + ["No task or build checks reported."]
+    return lines + ["Reported check results. Blocked means evidence unavailable."] + [
         f"  {name} | {results[name]}" for name in names if name in results
     ]
 
@@ -279,7 +296,6 @@ def _review(files):
     lines = [f"{source} | {profile} | {observed}/{slots} intervals with rows",
              "Checksums, component counts, mean CPU and peak resident memory agree.",
              "Device identity, origin, installation and protection remain unverified."]
-    lines.append(_installation(report))
     lines.extend(_status(report))
     if observed < slots or not groups or any(item.comparable != slots or item.resident != slots for item in groups.values()):
         lines.append("Partial coverage. Missing rates are unknown. Repeat before comparing workloads.")

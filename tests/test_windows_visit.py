@@ -201,3 +201,22 @@ def test_io_exact_integers_and_separate_wal(tmp_path):
         (tmp_path/name).write_bytes(value)
     with pytest.raises(ValueError):
         visit.review(tmp_path, rs.bounded)
+
+
+@pytest.mark.parametrize("mode", ["demo", "live", "unknown"])
+def test_optional_inspection_requires_reported_demo(tmp_path, mode):
+    report, raw = fixture()
+    report.update(mode="Local observation", utc="2026-12-28T10:01:02Z")
+    report["inventory"]["copies"] = [dict(startLinks=1, duplicate=False, entryPoints="Present")]
+    report["checks"] = [
+        dict(name="MEGALODON", status="Pass", observed={"demo": "-I -B -m megalodon_windows",
+             "live": "-I -B -m megalodon_windows --live", "unknown": "private marker"}[mode]),
+        dict(name="MEGALODON - Inspect packets", status="Optional"),
+        dict(name="MEGALODON Boot Monitor", status="Blocked", observed="Access denied"),
+        dict(name="MEGALODON Firewall Expiry", status="Blocked", observed="Not found in this account view"),
+    ]
+    result = visit.review(bundle(tmp_path, files(report, raw)), rs.bounded)
+    assert ("Review Start" not in result) == (mode == "demo")
+    assert ("Demo launcher" in result) == (mode == "demo")
+    assert "Access denied" in result and "Not found in this account view" in result
+    assert "private marker" not in result
