@@ -7,10 +7,14 @@ a source and one piece of evidence. This tool reads every row and reports:
 * what kind of evidence backs the claim: a test, a hosted run, source code, a
   pull request, an issue, or a document only;
 * whether any cited local file has changed since the assessed commit, which
-  means the row needs re-reading before the next assessment repeats it.
+  means the row needs re-reading before the next assessment repeats it;
+* whether a row still marked `Should have` (proposed) already cites a producing
+  test or source file, which means a built, tested capability is reading as
+  missing and the row needs a human to re-classify it (`--check` fails on this).
 
-It changes no status. A claim whose evidence moved is reported for review, not
-downgraded: the ledger's classifications stay a human decision.
+It changes no status. A claim whose evidence moved, or whose proposed status
+contradicts its own producing-code citation, is reported for review, not
+rewritten: the ledger's classifications stay a human decision.
 
     python tools/claim_check.py            # readable report
     python tools/claim_check.py --json     # machine-readable report
@@ -120,6 +124,13 @@ def check(rows: list[dict[str, str]], commit: str | None) -> dict[str, object]:
     for claim in claims:
         by_kind.setdefault(claim["status"], {}).setdefault(claim["evidence_kind"], 0)
         by_kind[claim["status"]][claim["evidence_kind"]] += 1
+    # A proposed outcome that cites its own producing test or source file is a contradiction: the capability is built
+    # and tested, so the row should no longer read as missing. Flagged for a human to re-classify, never rewritten.
+    # Only `Should have` is checked, because a `Partial / held` row legitimately cites a synthetic test while the
+    # installed or owner-side proof it names is still open.
+    proposed_with_code = [row["id"] for row in rows if row["status"] == "Should have"
+                          and ({evidence_kind(row["source"]), evidence_kind(row["evidence"])}
+                               & {"test", "source code"})]
     return {
         "schema": "megalodon-claim-check-v1",
         "ledger": str(LEDGER.relative_to(ROOT)),
@@ -131,6 +142,7 @@ def check(rows: list[dict[str, str]], commit: str | None) -> dict[str, object]:
         "needs_rereading": [c["id"] for c in claims if c["changed_since_assessment"]],
         "has_without_test_or_run": [c["id"] for c in claims if c["status"] == "Has"
                                     and c["evidence_kind"] not in ("test", "hosted run")],
+        "proposed_with_producing_code": proposed_with_code,
         "claims": claims,
     }
 
@@ -147,6 +159,8 @@ def render(report: dict[str, object]) -> str:
     lines.append("")
     lines.append("'Has' backed by something other than a test or hosted run: "
                  + (", ".join(report["has_without_test_or_run"]) or "none"))
+    lines.append("'Should have' that already cites producing code or a test (re-classify): "
+                 + (", ".join(report["proposed_with_producing_code"]) or "none"))
     lines.append(f"Cited files changed since the assessment ({report['drift_basis']}):")
     moved = [c for c in report["claims"] if c["changed_since_assessment"]]
     lines += [f"  {c['id']} ({c['status']}): {', '.join(c['changed_since_assessment'])}" for c in moved]
@@ -165,7 +179,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.check:
         for item in report["errors"]:
             print(item, file=sys.stderr)
-        return 1 if report["errors"] else 0
+        for row_id in report["proposed_with_producing_code"]:
+            print(f"{row_id}: marked 'Should have' but cites a producing test or source file; re-classify it",
+                  file=sys.stderr)
+        return 1 if report["errors"] or report["proposed_with_producing_code"] else 0
     print(json.dumps(report, indent=2, sort_keys=True) if args.json else render(report))
     return 0
 
