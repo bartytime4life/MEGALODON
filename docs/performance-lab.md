@@ -275,3 +275,9 @@ AI-disabled sessions separately, keeping the same process role and duration.
 Record missing counters as unknown. Test delayed replay and interrupted recovery
 using synthetic fixtures first. If replay fails, retain the original files,
 stop using comparisons and revert the session change as a unit before retesting.
+
+## Offline Windows visit review
+
+The single-process verifier on b49ca9f6 rejected the multi-component synthetic example. The [Windows visit reader](workstation-validation.md#review-an-existing-windows-visit) independently checked all six Desktop intervals from the PowerShell example and its ZIP. The original single-process checks remain separate.
+
+Synthetic stress test on Linux, Python 3.12.16. Generate 5,760 five-second intervals with nine components each, 0.5% CPU, 1 MiB working set and fixed counters. Read a DEFLATE ZIP locally. Alternate the first draft and the revised numeric reader, discarding one warmup pair. For 51,840 CSV rows, median process CPU across nine measured pairs was 561.65 ms in the draft and 253.30 ms after parsing once and handling short decimal integers directly. A separate tracemalloc run peaked at 9,607,370 bytes for each. These are implementation comparisons within the candidate. No overnight workstation measurement or native resource savings are established.
