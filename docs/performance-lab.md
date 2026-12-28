@@ -6,6 +6,35 @@
 
 [Run a local comparison](workstation-validation.md#measure-one-process-over-time) · [Read the HUD](live-pc-telemetry.md) · [Resource matrix](resource-accountability.tsv)
 
+### December 28 · Live PC and the local clock
+
+A full reading formatted four chart endpoints and the observation time separately. The candidate uses one local clock formatter per validated reading. The next poll picks up time-zone changes. Pausing after a stale reading and changing adapters previously restored an old 1.2 MiB/s fixture value. That sequence now keeps the dash and permits history review without a request.
+
+| Clock | App counters | Median refresh, ms | 95th percentile, ms |
+| --- | --- | ---: | ---: |
+| Fixed | Stable | 0.75 → 0.45 | 2.95 → 2.20 |
+| Fixed | One changing rate | 1.15 → 0.85 | 4.20 → 4.55 |
+| Advancing | Stable | 1.40 → 1.35 | 4.40 → 3.70 |
+| Advancing | One changing rate | 2.30 → 1.50 | 5.65 → 3.75 |
+
+**Synthetic replay.** Compare [the base](https://github.com/bartytime4life/MEGALODON/tree/72272f52e0f50104ce16a184f0b1173d3144be29) with the candidate whose dashboard_host_telemetry.py SHA-256 is `26ee724649bf3a58a114884710111b4223b93870bd3eb864f090c88d8f463b0e`. In a reviewed source checkout with pytest and Playwright, use `PYTHONPATH=. python tools/benchmark_resource_view.py` and repeat with `--advance`. Six paired trials alternated which side ran first, using the same Chromium 133.0.6943.0 process on Debian x86-64 with Python 3.12.16. Each cell compares medians of six trial statistics. Per scenario, both sides made 81 simulated requests including six warmups, drew 0 fixed or 162 advancing charts and produced identical final markup. The fixed-clock changing-rate tail got slower in this sample. Repeat under matched host load before claiming a general speedup.
+
+**Memory and startup.** A separate isolated panel replay measured 9.8 → 8.4 ms from script injection to first live layout (median of seven warm starts). Across ten batches of 81 advancing refreshes per side, the post-GC JS heap grew from 996,344 to 1,131,212 bytes on the base and 999,244 to 1,130,996 on the candidate. Both held 412 DOM nodes after each batch. This short replay cannot establish all-day memory stability or full HUD launch latency.
+
+**Storage baseline.** The synthetic runner in [workstation_soak.py](../tools/workstation_soak.py) used 0.0025 CPU seconds during a five-second idle sample. Six cycles over 125 seconds used 0.3189 CPU seconds, including waits and excluding child CPU. Sampled RSS rose from 16,830,464 to a peak of 17,031,168 bytes. One runner thread was observed. The database grew from 98,304 to 114,688 bytes, retaining 100 of 600 rows after scheduled purges. One interrupted transaction recovered. Linux process I/O counters changed by 0 read bytes and 4,096 written bytes across the active interval. Temporary storage and logging affect these counters, so physical disk throughput remains unknown.
+
+**Loopback load.** On [92b0cbb](https://github.com/bartytime4life/MEGALODON/commit/92b0cbb359e8fa6dd831397b0f7fac41e7c556ae), the [HUD load comparison](../AGENTS.md#optional-linux-hud-load-comparison) completed 25 cycles with 300 reads each. All 25 delayed model replies were synthetic. Cancellation won each time and binding stayed UNBOUND. Median cycle p50 was 5.00 ms, median cycle p95 9.22 ms and the slowest request 207.24 ms. Combined client and server RSS went from 60,100 to 63,132 KiB with a process peak of 63,132 KiB. Every end-of-cycle sample had two threads and eight descriptors. Python 3.12.16 on Linux used default allocator settings and no virtual memory limit. Five expensive snapshots were stubbed. This measures request handling and cancellation, leaving inference cost unknown.
+
+**Sensor sharing.** Repeating the 250-alert fixture on that revision took 4.505 ms median process CPU for two parses, 6.310 ms with binary transfer and 3.608 ms for a same-process projection. The last option assumes a shared process. Retain independent collection until a cross-process design demonstrates equivalent evidence and outage isolation at lower cost.
+
+### Stabilization checklist
+
+- **P0 · Fixture verified.** Pause after a stale read, switch adapters and resume. Check that counters remain absent until a fresh reading. Check each alert against the same monitor and interval using [the field exercises](wiki/field-exercises.md#explain-the-visible-alert-count).
+- **P1 · Native evidence pending.** Use [the Windows desktop check](../windows/InstalledDesktopCheck.md) for #1728. Compare both shortcuts, selected and running revisions, generation and counters. Preserve old copies. Rehearse [Linux rollback](installer-lifecycle-evidence.md) separately. Confirm the Finder sample on a Mac. Review duplicate processes and scheduled copies before changing startup.
+- **P1 · Measurement pending.** Follow [the workstation comparison](workstation-validation.md#measure-one-process-over-time) for idle, active, minimized and overnight sessions. Compare polling with [the inventory](resource-accountability.tsv). Keep the two monitors independent until shared data preserves coverage during failure and lowers end-to-end cost.
+- **P2 · Handbook and Help.** For #1729, verify the published Wiki, Windows F1 in both modes and display scaling. In the [worksheet](operator-lab.html), changing routes clears five visit answers while retaining the practice choice. Keep manual answers separate from receipts.
+- **P3 · Local model acceptance.** [An explicit diagnostic](ollama-response-test.md) tests one saved selection. Model availability, cold and warm costs, citation quality and actual owner-device replies remain unknown. Keep general AI UNBOUND, Stage 0 offline and release HOLD.
+
 ### When the clock advances
 
 A refresh used to rewrite labels, meter attributes and lists even when their displayed values stayed the same. Live PC now updates changed fields while continuing to validate each reading. The [synthetic comparison](benchmarks/advancing-panel.json) pins the candidate module by digest and compares it with [the previous panel](https://github.com/bartytime4life/MEGALODON/tree/8b1d78a9a4a4cc1903687d327ea10c0a1fe2c5fa).
@@ -153,7 +182,7 @@ No full-machine savings, 24-hour stability or protection improvement are establi
 
 [Component matrix](resource-accountability.tsv) · [Twenty review cases](wiki/case-library.md) · [Recording and coverage](efficient-recording-reports.md)
 
-The matrix identifies 14 places to measure, including one test fixture. It uses repository paths for code and paths relative to this guide for saved measurements. Probe columns describe what to collect. No reading means **unknown**. Timers are source observations at [a4fa661f](https://github.com/bartytime4life/MEGALODON/commit/a4fa661f33ae201f599558220e61e7e81708e8c5), not measurements of sustained request rates.
+The matrix lists 19 measurement targets, including the sensor feed fixture. It uses repository paths for code and paths relative to this guide for saved measurements. Probe columns describe what to collect. No reading means **unknown**. The [earlier inventory](https://github.com/bartytime4life/MEGALODON/blob/4aa251f8b7ea17d6f8e1165a8231e1e249b11730/docs/resource-accountability.tsv) covered 14 targets. The current table includes Live PC, its sampler, companion status, the history reader and process reports. Timer settings alone cannot establish sustained request rates.
 
 | When a screen is quiet | What should happen | What to measure |
 | --- | --- | --- |

@@ -172,7 +172,9 @@ HOST_TELEMETRY_JS = r'''
       previous=at;
       return at;
     });
-    return {...value,observed,times};
+    // Share locale setup within a reading. Pick up time-zone changes on the next poll.
+    const formatTime=new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'}).format;
+    return {...value,observed,times,formatTime};
   }
   // Reuse locale setup across cells and refreshes. Keep the same display precision.
   const integer=new Intl.NumberFormat(undefined,{maximumFractionDigits:0});
@@ -186,7 +188,6 @@ HOST_TELEMETRY_JS = r'''
     while (value >= 1024 && index < units.length-1) { value /= 1024; index++; }
     return (index?decimal:integer).format(value)+' '+units[index]+(rate?'/s':'');
   }
-  const time = value => new Date(value).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
   function node(tag, content, className='') { const item=document.createElement(tag); item.textContent=content; if(className)item.className=className; return item; }
   function status(label, kind) { display('pc-status',label); attribute(el('pc-status'),'data-state',kind); }
   function gauge(id, value) { attribute(el(id),'stroke-dasharray',`${number(value)?Math.min(value,100):0} 100`); }
@@ -195,7 +196,7 @@ HOST_TELEMETRY_JS = r'''
     const rate=value=>number(value)?state.unit==='bytes'?bytes(value,true):speed.format(value*8/1000000)+' Mbps':'—';
     display('ops-download',rate(reading?.rx_bps));
     display('ops-upload',rate(reading?.tx_bps));
-    display('ops-interface-label',reading?state.selected+' · includes LAN':'Interface unavailable');
+    display('ops-interface-label',reading?state.selected+(state.paused?' · paused snapshot':' · includes LAN'):'Interface unavailable');
   }
   function clearCurrent() {
     quality('Current counters unavailable. Check the observation time before comparing activity.',true);
@@ -238,9 +239,9 @@ HOST_TELEMETRY_JS = r'''
   function emptyChart(message) { el('pc-network-chart').replaceChildren(node('p',message,'pc-empty')); }
   // Only the rendered SVG owns this key. Replacing it with a gap invalidates the key.
   const plotted=new WeakMap();
-  function trend(target,times,readings,series,width,height,grid,max,label,scale) {
+  function trend(target,{times,formatTime},readings,series,width,height,grid,max,label,scale) {
     const start=times[0], duration=Math.max(1,times.at(-1)-start);
-    const from=time(start), to=time(times.at(-1));
+    const from=formatTime(start), to=formatTime(times.at(-1));
     const description=label(from,to);
     const prior=target.children[1];
     const key=prior && plotted.get(prior);
@@ -299,7 +300,7 @@ HOST_TELEMETRY_JS = r'''
       return emptyChart('Collecting rate observations. The trend appears after two measured intervals.');
     }
     const limit=bytes(max,true);
-    trend(el('pc-network-chart'),payload.times,readings,[['rx_bps','rx'],['tx_bps','tx']],
+    trend(el('pc-network-chart'),payload,readings,[['rx_bps','rx'],['tx_bps','tx']],
       600,150,[20,80,140],max,
       (from,to)=>`${state.selected} receive and send rates in bytes per second, ${from} to ${to}. Scale 0 to ${limit}. Gaps indicate unavailable measurements.`,
       'Scale: 0–'+limit);
@@ -318,7 +319,7 @@ HOST_TELEMETRY_JS = r'''
       cpuTarget.replaceChildren(node('p','Collecting CPU observations. The trend appears after two measured intervals.','pc-empty'));
       return;
     }
-    trend(cpuTarget,payload.times,payload.history,[['system_cpu_percent','tx'],['suite_cpu_percent','rx']],
+    trend(cpuTarget,payload,payload.history,[['system_cpu_percent','tx'],['suite_cpu_percent','rx']],
       360,100,[15,50,85],100,
       (from,to)=>`CPU use from ${from} to ${to}. Cyan: MEGALODON and companions. Dashed amber: whole PC. Scale 0 to 100 percent of whole-PC capacity. Gaps are unavailable.`,
       'Scale: 0–100% of PC capacity');
@@ -407,7 +408,7 @@ HOST_TELEMETRY_JS = r'''
     if (age>10000 || age< -5000) { status('Stale','stale'); clearCurrent(); display('pc-freshness','Latest observation is outside the live window. Any trend is retained history.'); return; }
     const warming=payload.status==='warming';
     status(warming?'Warming up':payload.status==='ready'?'Live':'Partial readings',warming?'waiting':payload.status==='ready'?'live':'waiting');
-    display('pc-freshness',`Observed ${time(payload.observed_at)} · refreshes every 2 seconds · trend holds up to 10 minutes${warming?' · rate measurements need another sample':''}.`);
+    display('pc-freshness',`Observed ${payload.formatTime(payload.observed)} · refreshes every 2 seconds · trend holds up to 10 minutes${warming?' · rate measurements need another sample':''}.`);
   }
   function schedule() { clearTimeout(state.timer); if(!state.paused && visible())state.timer=setTimeout(refresh,2000); }
   async function readBounded(response) {
@@ -439,13 +440,19 @@ HOST_TELEMETRY_JS = r'''
     if(state.paused){quality('Paused snapshot. Resume to check current counters.',true);if(el('ops-interface-label'))el('ops-interface-label').textContent=state.selected+' · paused snapshot';status('Paused','paused');el('pc-freshness').textContent='View paused. Displayed values are retained observations; collection continues locally.';}
     else {status('Connecting','waiting');clearCurrent();refresh();}
   });
-  el('pc-interface').addEventListener('change',()=>{state.selected=el('pc-interface').value;if(state.payload){interfaces(state.payload);if(!state.paused)freshness(state.payload);else if(state.failed)clearCurrent();}});
+  el('pc-interface').addEventListener('change',()=>{
+    state.selected=el('pc-interface').value;
+    if(!state.payload)return;
+    // A paused view may still have history after clearCurrent removed the counters.
+    if(state.paused && !state.speedReading){plot(state.payload);return;}
+    interfaces(state.payload);
+    if(!state.paused)freshness(state.payload);
+  });
   el('ops-speed-unit')?.addEventListener('change',()=>{
     state.unit=el('ops-speed-unit').value==='bytes'?'bytes':'mbps';
     if(!state.speedReading)return;
     speeds(state.speedReading);
     if(!state.paused)freshness(state.payload);
-    else if(el('ops-interface-label'))el('ops-interface-label').textContent=state.selected+' · paused snapshot';
   });
   const syncVisibility=()=>{
     state.revision++;clearTimeout(state.timer);state.controller?.abort();

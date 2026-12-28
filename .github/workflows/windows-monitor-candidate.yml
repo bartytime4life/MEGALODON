@@ -64,6 +64,11 @@ jobs:
           path: ${{ runner.temp }}/window/*.png
           if-no-files-found: ignore
           retention-days: 14
+      - name: Verify desktop shortcuts, monitor samples and report readback with fixtures
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\windows\tests\Test-InstalledDesktop.ps1
       - name: Windows PowerShell 5.1 syntax and policy checks
         shell: powershell
         run: |

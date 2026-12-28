@@ -13,12 +13,16 @@ process.stdin.on('end',async()=>{
   get('pc-cpu-chart').closest=selector=>selector==='details.ops-resource-detail'?details:null;
   const document={hidden:false,getElementById:get,createElement:element,createElementNS:(_ns,tag)=>element(tag),addEventListener:(name,fn)=>listeners[name]=fn};
   const current=new Date('2026-09-30T18:04:19.460Z').getTime();
-  let parses=0;
+  let parses=0, clockSetups=0;
+  class TimeFormat extends Intl.DateTimeFormat {
+    constructor(...args){super(...args);clockSetups++;}
+  }
   class Clock extends Date {
+    toLocaleTimeString(...args){clockSetups++;return super.toLocaleTimeString(...args);}
     static now(){return current;}
     static parse(value){parses++;return super.parse(value);}
   }
-  const context={localHudLaunch:{},document,Date:Clock,TextEncoder,TextDecoder,AbortController,
+  const context={localHudLaunch:{},document,Date:Clock,Intl:{NumberFormat:Intl.NumberFormat,DateTimeFormat:TimeFormat},TextEncoder,TextDecoder,AbortController,
     setTimeout(fn,ms){const id=++seq;timers.set(id,{fn,ms});return id;},clearTimeout(id){timers.delete(id);},
     fetch:async(path,opts)=>{requests.push({path,opts});if(hold)await hold;if(failure)throw Error('offline');return {ok:true,headers:{get:()=>oversized?'3000000':null},text:async()=>JSON.stringify(payload)};}};
   const settled=()=>new Promise(resolve=>setImmediate(resolve));
@@ -27,6 +31,9 @@ process.stdin.on('end',async()=>{
   const history=id=>get('pc-'+id+'-history').textContent;
   vm.runInNewContext(code,context);await settled();
   assert.equal(get('pc-cpu-chart').children.length,0,'no hidden CPU plot at startup');
+  assert.equal(clockSetups,1,'share one local clock formatter across labels per reading');
+  assert.ok(get('pc-freshness').textContent.includes(new Date(fixture.observed_at).toLocaleTimeString(
+    undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'})));
   assert.equal(parses,fixture.history.length+1,'parse each timestamp once');
   assert.equal(status(),'Live');assert.equal(requests[0].path,'/api/host-telemetry');assert.equal(get('ops-download').textContent,'10.13 Mbps');assert.equal(get('ops-upload').textContent,'0.46 Mbps');assert.match(get('ops-interface-label').textContent,/enp11s0.*includes LAN/);get('ops-speed-unit').value='bytes';get('ops-speed-unit').events.change();assert.equal(get('ops-download').textContent,'1.2 MiB/s');assert.equal(requests.length,1,'unit changes reuse the same measured sample');get('ops-speed-unit').value='mbps';get('ops-speed-unit').events.change();assert.equal(requests[0].opts.headers['X-Megalodon-Check'],'1');
   assert.match(get('pc-network-detail').textContent,/since the previous observation:/);
@@ -150,6 +157,9 @@ process.stdin.on('end',async()=>{
   assert.equal(requests.length,beforeSwitch);
   // Pausing prevents polls and labels retained values, then resumes without a second poll chain.
   get('pc-pause').events.click();assert.equal(status(),'Paused');assert.match(get('ops-interface-label').textContent,/paused snapshot/);assert.equal(get('pc-pause').attributes['aria-pressed'],'true');assert.equal([...timers.values()].filter(t=>t.ms===2000).length,0);
+  get('pc-interface').value='enp11s0';get('pc-interface').events.change();
+  assert.match(get('ops-interface-label').textContent,/enp11s0.*paused snapshot/);
+  assert.notEqual(get('pc-rx').textContent,'—','a paused valid snapshot remains available');
   get('pc-pause').events.click();await settled();assert.equal(status(),'Live');assert.equal([...timers.values()].filter(t=>t.ms===2000).length,1);
   document.hidden=true;listeners.visibilitychange();assert.equal(status(),'Hidden tab');assert.equal([...timers.values()].filter(t=>t.ms===2000).length,0);
   document.hidden=false;listeners.visibilitychange();await settled();assert.equal(status(),'Live');
@@ -165,9 +175,16 @@ process.stdin.on('end',async()=>{
   oversized=true;await poll();assert.equal(status(),'Unavailable');oversized=false;
   payload={...payload,status:'partial',coverage:{processes:'partial'}};await poll();assert.equal(status(),'Partial readings');assert.match(get('pc-process-coverage').textContent,/Partial process visibility/);
   payload={...payload,status:'warming',suite:{...payload.suite,cpu_percent:null},network:{...payload.network,interfaces:payload.network.interfaces.map(i=>({...i,rx_bps:null,tx_bps:null}))}};await poll();assert.equal(status(),'Warming up');assert.equal(get('pc-suite-cpu').textContent,'—');assert.equal(get('pc-rx').textContent,'—');
-  payload={...payload,status:'ready',observed_at:'2026-09-30T18:03:19.460Z',history:[]};await poll();assert.equal(status(),'Stale');assert.match(get('pc-quality').textContent,/unavailable/);assert.equal(get('pc-top-ram').textContent,'—');assert.equal(get('pc-suite-memory').textContent,'—');
+  payload={...fixture,status:'ready',observed_at:'2026-09-30T18:03:19.460Z',history:[]};await poll();assert.equal(status(),'Stale');assert.match(get('pc-quality').textContent,/unavailable/);assert.equal(get('pc-top-ram').textContent,'—');assert.equal(get('pc-suite-memory').textContent,'—');
   assert.match(history('cpu'),/No retained samples/);
   assert.match(history('network'),/No retained samples/);
+  get('pc-pause').events.click();
+  const pausedRequests=requests.length;
+  get('pc-interface').value='lo';get('pc-interface').events.change();
+  assert.equal(get('pc-rx').textContent,'—','paused adapter switch cannot revive stale counters');
+  assert.equal(get('ops-download').textContent,'—');
+  assert.equal(requests.length,pausedRequests);
+  get('pc-pause').events.click();await settled();assert.equal(status(),'Stale');
   payload={...payload,status:'unavailable',observed_at:null};await poll();assert.equal(status(),'Unavailable');
   payload={...fixture,system:{...fixture.system,cpu_percent:'oops'}};await poll();assert.equal(status(),'Unavailable','invalid value rejected');
   for(const invalid of ['badZ',fixture.history[1].observed_at,'2026-09-30T18:04:21.460Z']){
@@ -177,7 +194,8 @@ process.stdin.on('end',async()=>{
   const end=Date.parse(fixture.observed_at);
   const full=Array.from({length:300},(_,i)=>({...fixture.history[1],observed_at:new Date(end-2000*(299-i)).toISOString()}));
   payload={...fixture,history:full};
-  parses=0;await poll();
+  parses=0;clockSetups=0;await poll();
+  assert.equal(clockSetups,1,'format chart endpoints and freshness with one setup');
   assert.equal(status(),'Live');
   assert.match(history('network'),/Download 300\/300 · Upload 300\/300/);
   assert.equal(parses,301,'both charts reuse the same validated timeline');
