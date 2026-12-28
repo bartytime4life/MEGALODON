@@ -1,5 +1,18 @@
 # Unified roadmap: repository reconciliation
 
+## Windows acceptance checkpoint
+
+Base fba33442182f926b185f98f8f10309ca07a032b9 includes #1796 through #1800. The Windows subtree matches ddf90c9b at that base. Repository inclusion cannot demonstrate installation. Keep #1701, #1728 and #1729 open for native evidence.
+
+| Priority | Candidate evidence | Remaining gate |
+| --- | --- | --- |
+| P0 | Disconnected process readings withheld in replay. Monitor pairs reject stale or mixed observations. | Confirm actual task visibility, sensor continuity across ordinary restarts and independent failure recovery. |
+| P1 | Local visit, installation ledger and optional stop before repeated app-only setup. | Check real shortcut targets, running revision, task actions and service ownership. Repeat equal workload windows. |
+| P2 | Keyboard-accessible process meters and offline report. | Verify native scaling, dashboard startup, desktop links outside Start, GPU attribution and dependency state. |
+| P3 | Independent sensor readers retained. | Consider reuse only with equivalent coverage, timing, failure isolation and lower measured total cost. |
+
+Linux and Apple Silicon still require separate native visits using the [platform guide](workstation-validation.md). Keep Stage 0 offline, general AI UNBOUND and release HOLD.
+
 ## Operational qualification
 
 December 28 · [#1793](https://github.com/bartytime4life/MEGALODON/pull/1793) at 72272f52 preceded [#1795](https://github.com/bartytime4life/MEGALODON/pull/1795) at [04122507](https://github.com/bartytime4life/MEGALODON/tree/04122507f73fc4f1cac4b8a141c0431e096bc851). Between those revisions, [#1794](https://github.com/bartytime4life/MEGALODON/pull/1794) at 3de44d03 added the first four capabilities below. #1795 retains the earlier work and adds desktop checks and stale-view handling. The table distinguishes fixture tests from operational acceptance. Stage 0 remains offline, general AI UNBOUND and release HOLD.

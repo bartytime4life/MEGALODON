@@ -11,6 +11,8 @@
 
 **[Read a finding](#read-an-alert)** · **[Trace the evidence](docs/engineering-atlas.md#from-observation-to-outcome)** · **[Explore the project history](docs/wiki/project-history.md#after-the-last-chart-point)**
 
+For a slow Windows desktop, begin with a [synthetic workstation visit](windows/InstalledDesktopCheck.md#multi-component-workstation-visit). Native sampling requires explicit consent.
+
 The core runs without an account, a cloud service or an AI model. You decide what gets blocked, shared or sent.
 
 **[Try the offline exercises](docs/wiki/field-exercises.md)** · **[Install](#get-megalodon)** · **[Tour the screens](docs/wiki/visual-tour.md)** · **[Get help](docs/help-center.md)** · **[Wiki](https://github.com/bartytime4life/MEGALODON/wiki)**

@@ -254,6 +254,34 @@ class ServerTests(unittest.TestCase):
             self.reading(lambda s: "rows" in s)
             self.assertEqual(self.press(name, value)[0], 409, name)
 
+    def test_process_panel_defers_hidden_updates_and_invalidates_stale_readings(self):
+        import shutil
+        import subprocess
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node needed for isolated DOM fixture")
+        source = (PAGE / "app.js").read_text(encoding="utf-8")
+        panel = source[source.index("  function drawProcessUsage()"):source.index("  function drawHud()")]
+        fixture = """
+const assert = require('node:assert/strict');
+let lost = false, updates = 0, output, toggle;
+const state = {processes:{desktop:{cpu:1}}};
+const profile = {open:false, addEventListener:(_,f)=>{toggle=f}};
+const el = ()=>profile, live = ()=>true, h = (...a)=>a, size = x=>x;
+function part(id,key,build) { updates++; output = JSON.stringify(build()); }
+"""
+        checks = """
+for (let i=0; i<60; i++) {state.processes.desktop.cpu=i; drawProcessUsage();}
+assert.equal(updates,0);
+profile.open=true; toggle(); assert.match(output,/59% CPU/);
+lost=true; drawProcessUsage(); assert.doesNotMatch(output,/59% CPU/);
+lost=false; state.error='failed'; drawProcessUsage(); assert.match(output,/unavailable/);
+state.error=null; state.paused=true; drawProcessUsage(); assert.match(output,/paused/);
+state.paused=false; drawProcessUsage(); assert.match(output,/59% CPU/);
+"""
+        subprocess.run([node, "-"], input=fixture + panel + checks, text=True, check=True, timeout=10)
+
     def test_page_has_no_inline_code_and_every_part(self):
         status, body, headers = self.ask("GET", "/")
         self.assertEqual(status, 200)

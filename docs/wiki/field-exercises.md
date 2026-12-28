@@ -1,5 +1,7 @@
 # Field exercises and acceptance
 
+Try the [Windows visit](https://github.com/bartytime4life/MEGALODON/blob/main/windows/InstalledDesktopCheck.md#multi-component-workstation-visit) with synthetic counters. Explain why an unavailable write counter and a zero measurement require different conclusions.
+
 **Practice without a device.** Choose 1 in [local diagnostics](https://github.com/bartytime4life/MEGALODON/blob/main/docs/workstation-validation.md#measure-one-process-over-time), then 11 with the resulting folder. Identify the simulated peak and one unknown counter. Record only the reporting exercise as complete.
 
 [Learning path](learning-path.md) · [Setup](quick-start.md) · [Validation](development-and-validation.md) · [Evidence index](evidence-index.md)

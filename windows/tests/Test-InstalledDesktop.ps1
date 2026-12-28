@@ -69,6 +69,9 @@ if (($checks.status -join ',') -ne 'Pass,Pass,Pass,Pass,Pass') {
     }
     throw 'Matching targets'
 }
+$ledger = Get-CopyLedger $folder $folder
+if ($ledger.copies.Count -ne 1 -or $ledger.copies[0].startLinks -ne 2 -or
+    $ledger.copies[0].revision -ne $revision -or $ledger.unresolved) { throw 'Reference ledger' }
 if ((Get-DesktopChecks $folder $folder ('c'*40))[-1].status -ne 'Fail') { throw 'Build mismatch' }
 $secondScripts = Join-Path $folder ('windows-core.' + ('c' * 32) + '\.venv\Scripts')
 New-Item -ItemType Directory -Path $secondScripts | Out-Null
@@ -86,3 +89,91 @@ if ($paths.Count -ne 2 -or (Select-String -LiteralPath $paths -Pattern 'private'
 $report = Get-Content -LiteralPath $paths[0] -Raw | ConvertFrom-Json
 if ($report.checks[0].observed[0].retained -ne 1) { throw 'Retention' }
 Write-Output 'PASS synthetic monitor, missing shortcuts and reopened reports'
+
+# Acceptance output is independent of a real installation and contains no process identities.
+$visit = Invoke-WorkstationVisit $folder 'quick' '' $true
+$record = Get-Content -LiteralPath "$visit/report.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($record.components[0].meanCPU -ne 1.25 -or $record.components[0].changeMiB -ne 5) { throw 'Synthetic rates' }
+if (@(Import-Csv -LiteralPath "$visit/samples.csv").Count -ne 6) { throw 'Sample count' }
+foreach ($entry in (Get-Content -LiteralPath "$visit/SHA256SUMS.txt")) {
+    $hash,$fileName = $entry -split '  '
+    if ($hash -ne (Get-FileHash -LiteralPath (Join-Path $visit $fileName)).Hash) { throw 'Manifest' }
+}
+if ((Format-Cell '<bad>') -ne '&lt;bad&gt;') { throw 'Unescaped label' }
+$proc = [pscustomobject]@{component='Desktop';cpu=2;rss=5;reads=20;writes=$null}
+$prior = [pscustomobject]@{component='Desktop';cpu=1;rss=3;reads=30;writes=$null}
+$frame = Measure-Frame @{a=$prior} @{a=$proc} 5 4 1
+if ($frame.cpu -ne 5 -or $null -ne $frame.reads -or $null -ne $frame.writes) { throw 'Counter resets' }
+if ($null -ne (Measure-Frame @{a=$prior} @{b=$proc} 5 4 1).cpu) { throw 'Process replaced' }
+if ($null -ne (Measure-Frame @{a=$prior} @{a=$proc} 12 4 1).cpu) { throw 'Gap' }
+function Test-TaskDenial {
+    function Get-ScheduledTask { throw [UnauthorizedAccessException]::new() }
+    if ((Get-TaskEvidence 'Fixture').observed -ne 'Access denied') { throw 'Task denied' }
+}
+Test-TaskDenial
+. (Join-Path $PSScriptRoot '..\Start-MEGALODON.ps1') -Library
+$receipt = [pscustomobject]@{Revision=('d'*40)}
+if (!(Test-RepeatedSetup $receipt ('d'*40) $false)) { throw 'Same receipt missed' }
+if ((Test-RepeatedSetup $receipt ('d'*40) $true) -or (Test-RepeatedSetup $receipt '' $false) -or
+    (Test-RepeatedSetup $receipt ('c'*40) $false)) { throw 'Unexpected setup shortcut' }
+Write-Output 'PASS acceptance, continuity, and repeated setup controls'
+
+function Test-Attribution {
+    function Get-CimInstance {
+        param($ClassName,$Filter,$OperationTimeoutSec,$ErrorAction)
+        foreach ($id in 90001,90002,90003,90004) {
+            $cmd = switch ($id) {
+                90001 { 'pythonw.exe -I -B -m megalodon_windows --live' }
+                90002 { 'pythonw.exe other' }
+                90003 { 'powershell.exe -File Boot-Monitor.ps1 -Cleanup' }
+                90004 { 'powershell.exe -File Boot-Monitor.ps1' }
+            }
+            [pscustomobject]@{ ProcessId=$id; CreationDate=[datetime]::UtcNow
+                Name=$cmd.Split(' ')[0]; CommandLine=$cmd; UserModeTime=2500000; KernelModeTime=0 }
+        }
+    }
+    $mocked=Get-UsageFrame $folder
+    if ($mocked.values.Count -ne 3 -or (($mocked.values.Values.component | Sort-Object) -join ',') -ne 'Boot,Desktop,Expiry') {
+        throw 'Attribution'
+    }
+    if (($mocked | ConvertTo-Json -Depth 6) -match 'CommandLine|Boot-Monitor|pythonw') { throw 'Private arguments' }
+}
+Test-Attribution
+
+# A receipt can outlive its interpreter. Only inspect synthetic files.
+$partial=Join-Path $folder 'partial'
+$bin=Join-Path $partial '.venv\Scripts'
+$module=Join-Path $partial '.venv\Lib\site-packages\megalodon_windows'
+New-Item -ItemType Directory -Path $bin,$module | Out-Null
+Set-Content -LiteralPath (Join-Path $module 'desktop-revision.txt') -Value ('e'*40)
+if ((Read-BuildReceipt $partial) -ne ('e'*40) -or (Get-EntryPointStatus $partial) -ne 'Missing file or folder') { throw 'Incomplete copy' }
+foreach ($name in 'python.exe','pythonw.exe') { Set-Content -LiteralPath (Join-Path $bin $name) -Value 'fixture' }
+$mainFile=Join-Path $module '__main__.py'
+New-Item -ItemType File -Path $mainFile | Out-Null
+if ((Get-EntryPointStatus $partial) -ne 'Empty desktop module') { throw 'Empty module' }
+Add-Content -LiteralPath $mainFile -Value '# fixture'
+if ((Get-EntryPointStatus $partial) -ne 'Present') { throw 'Entry point presence' }
+$budget=@{clock=[Diagnostics.Stopwatch]::StartNew();left=1}
+try { $null=Get-CopyBytes $partial $budget; throw 'Partial byte count accepted' }
+catch { if ($_.Exception.Message -ne 'Inventory limit') { throw } }
+$budget.left=50
+$expectedSize=(Get-ChildItem -LiteralPath $partial -Force -Recurse -File | Measure-Object Length -Sum).Sum
+if ((Get-CopyBytes $partial $budget) -ne $expectedSize) { throw 'Tree size' }
+
+# Missing workers invalidate only that component's rates. Gauges remain usable.
+$worker=[pscustomobject]@{component='Dashboard';rss=31;cpu=0.5;reads=80;writes=30}
+$priorWorker=[pscustomobject]@{component='Dashboard';rss=30;cpu=0.2;reads=50;writes=10}
+$firstFrame=@{a=$priorWorker;b=$priorWorker;c=$prior}
+$nextFrame=@{a=$worker;b=$worker;c=$proc}
+$multi=@(Measure-Frame $firstFrame $nextFrame 5 4 1)
+if (($multi.component -join ',') -ne 'Dashboard,Desktop' -or $multi[0].cpu -ne 3 -or
+    $multi[0].rss -ne 62 -or $multi[0].reads -ne 60 -or $multi[1].cpu -ne 5) { throw 'Component totals' }
+$lostFrame=@(Measure-Frame $firstFrame @{a=$worker;c=$proc} 5 4 2)
+if ($null -ne $lostFrame[0].cpu -or $lostFrame[0].rss -ne 31 -or $lostFrame[1].cpu -ne 5) { throw 'Worker exit' }
+if (@(Measure-Frame $firstFrame @{} 5 4 3).Count) { throw 'Unobserved frame' }
+Write-Output 'PASS partial copies, bounded bytes, component attribution and worker exit'
+
+if ((Get-NextVisitSlot 1 5007 60) -ne 1) { throw 'Ordinary timer jitter' }
+if ((Get-NextVisitSlot 1 10000 60) -ne 2) { throw 'Boundary on next interval' }
+if ((Get-NextVisitSlot 1 67500 60) -ne 14) { throw 'Missed intervals must not be replayed' }
+if ((Get-NextVisitSlot 1 900000 60) -ne 61) { throw 'Visit ended during suspension' }

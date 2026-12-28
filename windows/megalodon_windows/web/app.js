@@ -392,10 +392,35 @@
   if (typeof ResizeObserver === 'function') new ResizeObserver(drawChart).observe(chart);
 
   // ---- HUD ----------------------------------------------------------------
+  function drawProcessUsage() {
+    const profile = el('w-profile');
+    profile.hidden = !live();
+    if (!live() || !profile.open) return;
+    const processes = state.processes || {};
+    part('w-processes', lost ? 'lost' : state.error ? 'error' : state.paused ? 'paused' : [processes, state.inspect?.active], () => {
+      if (lost) return h('p', {}, 'Disconnected. Current process readings unavailable.');
+      if (state.error) return h('p', {}, 'Readings failed. Current process readings unavailable.');
+      if (state.paused) return h('p', {}, 'Readings paused');
+      return [['desktop', 'Desktop'], ['inspection', 'Desktop inspection']].map(([key, label]) => {
+        const row = processes[key];
+        const title = h('strong', {}, label);
+        if (key === 'inspection' && !state.inspect?.active) return h('div', {}, title, 'Off in desktop. Check Sensors for boot monitoring.');
+        if (!row) return h('div', {}, title, 'Waiting for a process reading');
+        const measured = Number.isFinite(row.cpu) && row.cpu >= 0 && row.cpu <= 100;
+        return h('div', {}, title,
+          h('b', {}, measured ? row.cpu + '% CPU' : 'CPU unavailable'),
+          measured ? h('meter', {min:0, max:100, value:row.cpu, 'aria-label':label + ' CPU percent'}) : null,
+          h('span', {}, 'Logical cores ' + (row.cores ?? '—')),
+          h('span', {}, 'Resident ' + size(row.resident)),
+          h('span', {}, 'Private commit ' + size(row.private)));
+      });
+    });
+  }
+  el('w-profile').addEventListener('toggle', () => { if (state) drawProcessUsage(); });
   function drawHud() {
     const list = findings(), look = worth(list), p = state.protection || {}, n = state.counts || {};
-    const guard = !live() ? 'Sample' : !state.setup ? 'Not set up' : p.boot?.fresh ? 'On' : 'Not reporting';
-    const band = live() ? [[count(look.length), 'Worth a look', '#findings'], [count(n.established), 'Connections', '#evidence/connections'], [count(n.listening), 'Listeners', '#evidence/listeners'], [guard, 'Protection', '#sensors']]
+    const guard = !live() ? 'Sample' : lost || state.error || state.paused ? 'Unknown' : !state.setup ? 'Not set up' : p.boot?.fresh ? 'Fresh' : 'Not reporting';
+    const band = live() ? [[count(look.length), 'Worth a look', '#findings'], [count(n.established), 'Connections', '#evidence/connections'], [count(n.listening), 'Listeners', '#evidence/listeners'], [guard, 'Boot heartbeat', '#sensors']]
       : [[count(list.length), 'Sample findings', '#findings'], [count(state.demo.events.length), 'Sample events', '#evidence/events']];
     part('w-band', band, () => band.map(b => h('a', {href:b[2], 'data-key':b[2]}, h('strong', {}, b[0]), h('span', {}, b[1]), h('b', {'aria-hidden':'true'}, '↗'))));
     const last = (state.rates || []).at(-1) || [null, null];
@@ -410,20 +435,7 @@
     el('w-adapter').disabled = !adapters.length || state.paused || state.inspect?.active;
     drawChart();
     const use = state.usage || {}, fw = Object.entries(state.firewall || {}), off = fw.filter(e => e[1] === false), known = fw.length && fw.every(e => e[1] !== null);
-    const profile = el('w-profile');
-    profile.hidden = !live();
-    const processes = state.processes || {};
-    part('w-processes', [state.paused, processes, state.inspect?.active], () => {
-      if (state.paused) return h('p', {}, 'Readings paused');
-      return [['desktop', 'Desktop'], ['inspection', 'Desktop inspection']].map(([key, label]) => {
-        const row = processes[key];
-        if (key === 'inspection' && !state.inspect?.active) return h('p', {}, label + ' · Off');
-        if (!row) return h('p', {}, label + ' · No reading yet or unavailable');
-        const cpu = row.cpu == null ? '—' : row.cpu + '%';
-        return h('p', {}, h('strong', {}, label), ' · CPU ' + cpu + ' · Logical cores ' +
-          (row.cores ?? '—') + ' · Resident ' + size(row.resident) + ' · Private commit ' + size(row.private));
-      });
-    });
+    drawProcessUsage();
     const share = use.memory_total ? 100 * use.memory_used / use.memory_total : null;
     const inside = rows('connections').filter(r => r.state === 'Established' && r.scope === 'Loopback').length;
     const tiles = live() ? [['Established TCP', count(n.established), inside ? plural(inside, 'of them is', 'of them are') + ' inside this PC' : 'Open connections right now', '#evidence/connections'], ['Listening TCP', count(n.listening), 'Apps waiting for a connection', '#evidence/listeners'],
@@ -481,6 +493,12 @@
   function drawSensors() {
     const p = state.protection || {}, i = state.inspect || {}, u = state.update, boot = p.boot, rules = p.rules, def = p.defender, fw = Object.entries(state.firewall || {});
     const demo = !live(), stale = rules?.published && days(rules.published) > 7, n = state.counts || {}, st = state.startup || {};
+    if (!demo && (lost || state.error || state.paused)) {
+      part('w-sensors', ['unavailable', lost, Boolean(state.error)], () => card('Sensor status', 'Unknown', 'warn',
+        lost ? 'Connection interrupted' : state.error ? 'Desktop reading failed' : 'Desktop readings paused', [],
+        'Current coverage and action status are unavailable. Check again after the desktop resumes reporting.'));
+      return;
+    }
     const key = [demo, lost, p.receipt_issue, state.paused, state.setup, boot && {...boot, at:Math.floor(boot.at / 15)}, rules, def, p.defender_text, i, u, fw, n, state.gaps, state.build, st];
     part('w-sensors', key, () => demo ? card('Demo', 'Sample data', 'warn', 'No sensor is read in Demo', [], 'Switch to Live to read this PC. Protection that runs in the background is not affected.', button('Switch to Live', 'live', undefined, true)) : [
       card('Windows connections', state.paused ? 'Paused' : !state.rows ? 'Starting' : state.gaps?.length ? 'Partly read' : 'Reading', state.paused || state.gaps?.length ? 'warn' : 'good', plural(n.established, 'open connection'),
@@ -488,7 +506,7 @@
       card('Observation coverage', demo || state.paused || lost || p.receipt_issue || i.ssh?.some(g => g.clock) ? 'Check evidence' : 'Host only', 'warn', '',
         [['Desktop', i.active ? 'Selected adapter' : 'Inspection off'], ['Boot receipts', p.receipt_issue ? 'Invalid or unordered' : boot?.fresh && !state.paused && !lost ? 'Recent status' : 'Unknown'],
          ['Household traffic', 'Unverified']], 'Traffic between other devices may bypass this PC. Encrypted content and remote applications are outside this view. Matching rules can overlap across sensors.'),
-      card('Background monitor', !state.setup ? 'Not set up' : boot?.fresh ? 'Running' : 'Not reporting', boot?.fresh ? 'good' : 'warn', boot?.fresh ? boot.state : boot ? 'Last report at ' + time(boot.at) : 'No report',
+      card('Background monitor', !state.setup ? 'Not set up' : boot?.fresh ? 'Reporting' : 'Not reporting', boot?.fresh ? 'good' : 'warn', boot?.fresh ? boot.state : boot ? 'Last report at ' + time(boot.at) : 'No report',
         boot?.fresh ? [['Packets checked', count(boot.packets)], ['Capture drops', count(boot.dropped)],
           ['Alerts', count(boot.alerts)], ['Temporary rules added', count(boot.blocks)], ['Last report', ago(boot.at)]] : [],
         !boot?.fresh && st.message || 'Boot totals cover all rules. An alert alone does not trigger containment. A rule addition does not prove a packet was blocked.', !state.setup && link('Set it up', '#setup'),
@@ -842,6 +860,6 @@
   }
   const stream = new EventSource('/stream');
   stream.onmessage = event => { lost = false; state = JSON.parse(event.data); draw(); };
-  stream.onerror = () => { lost = true; if (state?.update?.reopen) window.close(); if (state) { drawFrame(); if (room === 'findings') drawFindings(); if (room === 'sensors') drawSensors(); } else el('w-link').textContent = 'Not connected'; };
+  stream.onerror = () => { lost = true; if (state?.update?.reopen) window.close(); if (state) { drawFrame(); if (room === 'hud') drawHud(); if (room === 'findings') drawFindings(); if (room === 'sensors') drawSensors(); } else el('w-link').textContent = 'Not connected'; };
   go();
 })();
