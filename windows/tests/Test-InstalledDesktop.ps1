@@ -1,6 +1,9 @@
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '..\Test-InstalledDesktop.ps1') -Library
-$folder = Join-Path $env:TEMP ('desktop checks ' + [guid]::NewGuid().ToString('N'))
+# Keep the synthetic shortcut target under the runner's dedicated work volume.
+# A user TEMP path can contain an 8.3 alias that the shell expands on readback.
+$fixtureRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
+$folder = Join-Path $fixtureRoot ('desktop checks ' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $folder | Out-Null
 $file = Join-Path $folder 'status.json'
 if ((Read-MonitorSummary $file) -ne 'Absent') { throw 'Absent' }
@@ -56,7 +59,16 @@ foreach ($name in 'MEGALODON','MEGALODON - Inspect packets') {
     $link.Save()
 }
 $checks = @(Get-DesktopChecks $folder $folder $revision)
-if (($checks.status -join ',') -ne 'Pass,Pass,Pass,Pass,Pass') { throw 'Matching targets' }
+if (($checks.status -join ',') -ne 'Pass,Pass,Pass,Pass,Pass') {
+    foreach ($check in $checks) {
+        Write-Host "$($check.name) = $($check.status)"
+    }
+    foreach ($name in 'MEGALODON','MEGALODON - Inspect packets') {
+        $saved = $shell.CreateShortcut((Join-Path $folder "$name.lnk"))
+        Write-Host "$name target matches = $($saved.TargetPath -eq $target)"
+    }
+    throw 'Matching targets'
+}
 if ((Get-DesktopChecks $folder $folder ('c'*40))[-1].status -ne 'Fail') { throw 'Build mismatch' }
 $secondScripts = Join-Path $folder ('windows-core.' + ('c' * 32) + '\.venv\Scripts')
 New-Item -ItemType Directory -Path $secondScripts | Out-Null

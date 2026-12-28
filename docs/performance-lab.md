@@ -23,6 +23,10 @@ A full reading formatted four chart endpoints and the observation time separatel
 
 **Storage baseline.** The synthetic runner in [workstation_soak.py](../tools/workstation_soak.py) used 0.0025 CPU seconds during a five-second idle sample. Six cycles over 125 seconds used 0.3189 CPU seconds, including waits and excluding child CPU. Sampled RSS rose from 16,830,464 to a peak of 17,031,168 bytes. One runner thread was observed. The database grew from 98,304 to 114,688 bytes, retaining 100 of 600 rows after scheduled purges. One interrupted transaction recovered. Linux process I/O counters changed by 0 read bytes and 4,096 written bytes across the active interval. Temporary storage and logging affect these counters, so physical disk throughput remains unknown.
 
+**Loopback load.** On [92b0cbb](https://github.com/bartytime4life/MEGALODON/commit/92b0cbb359e8fa6dd831397b0f7fac41e7c556ae), the [HUD load comparison](../AGENTS.md#optional-linux-hud-load-comparison) completed 25 cycles with 300 reads each. All 25 delayed model replies were synthetic. Cancellation won each time and binding stayed UNBOUND. Median cycle p50 was 5.00 ms, median cycle p95 9.22 ms and the slowest request 207.24 ms. Combined client and server RSS went from 60,100 to 63,132 KiB with a process peak of 63,132 KiB. Every end-of-cycle sample had two threads and eight descriptors. Python 3.12.16 on Linux used default allocator settings and no virtual memory limit. Five expensive snapshots were stubbed. This measures request handling and cancellation, leaving inference cost unknown.
+
+**Sensor sharing.** Repeating the 250-alert fixture on that revision took 4.505 ms median process CPU for two parses, 6.310 ms with binary transfer and 3.608 ms for a same-process projection. The last option assumes a shared process. Retain independent collection until a cross-process design demonstrates equivalent evidence and outage isolation at lower cost.
+
 ### Stabilization checklist
 
 - **P0 · Fixture verified.** Pause after a stale read, switch adapters and resume. Check that counters remain absent until a fresh reading. Check each alert against the same monitor and interval using [the field exercises](wiki/field-exercises.md#explain-the-visible-alert-count).
@@ -178,7 +182,7 @@ No full-machine savings, 24-hour stability or protection improvement are establi
 
 [Component matrix](resource-accountability.tsv) · [Twenty review cases](wiki/case-library.md) · [Recording and coverage](efficient-recording-reports.md)
 
-The matrix identifies 14 places to measure, including one test fixture. It uses repository paths for code and paths relative to this guide for saved measurements. Probe columns describe what to collect. No reading means **unknown**. Timers are source observations at [a4fa661f](https://github.com/bartytime4life/MEGALODON/commit/a4fa661f33ae201f599558220e61e7e81708e8c5), not measurements of sustained request rates.
+The matrix lists 19 measurement targets, including the sensor feed fixture. It uses repository paths for code and paths relative to this guide for saved measurements. Probe columns describe what to collect. No reading means **unknown**. The [earlier inventory](https://github.com/bartytime4life/MEGALODON/blob/4aa251f8b7ea17d6f8e1165a8231e1e249b11730/docs/resource-accountability.tsv) covered 14 targets. The current table includes Live PC, its sampler, companion status, the history reader and process reports. Timer settings alone cannot establish sustained request rates.
 
 | When a screen is quiet | What should happen | What to measure |
 | --- | --- | --- |
