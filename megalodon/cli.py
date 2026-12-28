@@ -308,6 +308,33 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    extensions = sub.add_parser(
+        "extensions", help="baseline and check installed browser and editor extensions (exit 1 on changes)")
+    extensions_sub = extensions.add_subparsers(dest="extensions_command", required=True)
+    for name, text in (("baseline", "record every browser and editor extension installed now"),
+                       ("check", "report extensions added, those that gained permissions, and those removed"),
+                       ("accept", "after review, record the current extensions as the new baseline")):
+        command = extensions_sub.add_parser(name, help=text)
+        command.add_argument("--manifest", type=Path,
+                             help="baseline file (default ~/.config/megalodon/extensions.json)")
+        if name == "baseline":
+            command.add_argument("--replace", action="store_true", help="overwrite an existing baseline")
+        if name == "check":
+            command.add_argument("--alert", action="store_true",
+                                 help="also send a summary to the [alerts] destinations in the settings file")
+            command.add_argument("--config", type=Path,
+                                 help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
+
+    exposure = sub.add_parser(
+        "exposure", help="rank which internet-facing service to close first, as context (changes nothing)")
+    exposure_sub = exposure.add_subparsers(dest="exposure_command", required=True)
+    command = exposure_sub.add_parser(
+        "rank", help="rank exposed services from the last doors and vulns checks and recent attacks (exit 1 if any)")
+    command.add_argument("--hours", type=_bounded_cli_integer("hours", 1, MAX_HOURS), default=168,
+                         help="how far back to count attacks on a service (default 168)")
+    command.add_argument("--results-dir", type=Path,
+                         help="where kept check results are (default ~/.local/state/megalodon/results)")
+
     listeners = sub.add_parser(
         "listeners", help="baseline and check which programs listen for connections (exit 1 on changes, Linux)")
     listeners_sub = listeners.add_subparsers(dest="listeners_command", required=True)
@@ -1137,6 +1164,10 @@ def build_parser() -> argparse.ArgumentParser:
                          help="the command log key from `commands init`, to check the copy of the log with")
     command.add_argument("--from-sequence", type=_bounded_cli_integer("from-sequence", 1, 2**62), default=1,
                          help="check the log from this line: only for lines you let go of on purpose (default 1)")
+    command = fleet_sub.add_parser("advise", help="suggest, for the owner, which attacker one machine saw that the "
+                                                  "others have no sign of yet (changes nothing; exit 1 if any)")
+    command.add_argument("--hours", type=_bounded_cli_integer("hours", 1, MAX_HOURS), default=168,
+                         help="consider sightings from this many hours (default 168)")
     command = fleet_sub.add_parser("assets", help="compare your asset register (owners, addresses, expected "
                                                   "sensors) with enrolled machines and stored traffic (exit 1 on "
                                                   "medium or high findings)")
@@ -2425,6 +2456,61 @@ def _persistence(args: argparse.Namespace) -> int:
                 tuple(sorted({f['technique'] for f in findings}))[:8],
                 "A place attackers use to survive reboots changed since the reviewed baseline.")])
     return 1 if findings or result.get("suspicious") else 0
+
+
+def _extensions(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import extension_watch as watch
+
+    manifest = getattr(args, "manifest", None) or Path(watch.DEFAULT_MANIFEST).expanduser()
+    try:
+        if args.extensions_command == "baseline":
+            result = watch.baseline(manifest, replace=args.replace)
+        elif args.extensions_command == "accept":
+            result = watch.accept(manifest)
+        else:
+            result = watch.check(manifest)
+    except (watch.ExtensionError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    _keep(args, result)
+    findings = result.get("findings", [])
+    if args.extensions_command == "check" and args.alert and findings:
+        from .alerts import HostNotice
+        dispatcher = _alert_dispatcher(args)
+        if dispatcher is _ALERTS_UNAVAILABLE:
+            return 2
+        if dispatcher is not None:
+            top = findings[0]
+            listed = "; ".join(f"{f['rule']} {f['source']} {f['name']}" for f in findings[:5])
+            dispatcher.submit([HostNotice(
+                "EXTENSION_CHANGE", top["severity"], datetime.now(timezone.utc),
+                f"{_count(len(findings), 'extension change')} since the baseline: {listed}",
+                tuple(sorted({f['technique'] for f in findings}))[:8],
+                "A browser or editor extension was added or gained permissions since the reviewed baseline.")])
+    return 1 if findings else 0
+
+
+def _exposure(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import exposure, results
+
+    folder = getattr(args, "results_dir", None)
+    try:
+        now = datetime.now(timezone.utc)
+        doors_record = results.last("doors", folder=folder)
+        vulns_record = results.last("vulns", folder=folder)
+        targeted = exposure.recent_targets(now, hours=args.hours)
+        report = exposure.rank(doors_record, vulns_record, targeted_ports=targeted, now=now, hours=args.hours)
+    except (results.ResultError, OSError, ValueError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2, sort_keys=True))
+    _keep(args, report)
+    return 1 if report["services"] else 0
 
 
 def _listeners(args: argparse.Namespace) -> int:
@@ -4381,6 +4467,10 @@ def _fleet(args: argparse.Namespace) -> int:
             return 0
         elif args.fleet_command == "assets":
             return _fleet_assets(args, data)
+        elif args.fleet_command == "advise":
+            result = fleet.advise(data=data, hours=args.hours)
+            print(json.dumps(result, indent=2, sort_keys=True))
+            return 1 if result["findings"] else 0
         elif args.fleet_command == "evidence":
             from . import evidence_shipping as shipping
             names = [args.machine] if args.machine else sorted(fleet.machines(data))
@@ -5784,6 +5874,10 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _ransomware(args)
     elif args.command == "persistence":
         code = _persistence(args)
+    elif args.command == "extensions":
+        code = _extensions(args)
+    elif args.command == "exposure":
+        code = _exposure(args)
     elif args.command == "listeners":
         code = _listeners(args)
     elif args.command == "respond":

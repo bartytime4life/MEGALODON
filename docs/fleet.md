@@ -272,6 +272,32 @@ megalodon fleet timeline --entity address:203.0.113.9
 
   Like the rest of the view, these are on the loopback listener only.
 
+## Advising the other machines
+
+When one machine reports an attacker, the others often have no sign of it yet.
+`megalodon fleet advise` turns that into a suggestion for you:
+
+```bash
+megalodon fleet advise             # exit 1 if there is anything to suggest
+megalodon fleet advise --hours 72  # only sightings from the last 72 hours
+```
+
+For each indicator one machine saw at MEDIUM or worse — a public attacker
+address, a watchlisted or generated-looking domain name, or a tool dropped in a
+temporary folder — it lists the other enrolled machines that have no sign of it
+yet, and the exact step you would run on each to watch it. For an address or a
+name that is adding it to that machine's threat watchlist; for a dropped file it
+is checking whether the file is there and scanning it.
+
+**The collector still sends nothing to any machine, and blocks nothing.** The
+output is advice for you; you run the step on each machine yourself, after
+weighing it. A private, loopback, link-local, unique-local or shared-NAT (CGNAT)
+address is never suggested: it is each machine's own, or it could belong to a
+real person behind one carrier address. A shared address can belong to a real
+person too, so every suggestion is yours to judge. The finding is
+`FLEET_ATTACKER_SEEN_ELSEWHERE`; it is raised on the collector's own view and is
+never written back into any machine's response-engine state.
+
 ## Your asset register
 
 The collector knows which machines send heartbeats. It does not know which
