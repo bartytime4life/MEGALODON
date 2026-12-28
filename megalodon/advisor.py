@@ -56,6 +56,8 @@ SIGNS.update({
     'WEB_REFUSAL_RUN': ('scan', 'One address tried many pages of a web server here that are shut, and was refused.'),
     'WEB_LOGIN_GUESSING': ('signin', 'Many sign-ins on a web site here were refused. If one was then let through, a '
                            'guessed password may have worked.'),
+    'WEB_SESSION_TRAVELED': ('signin', 'One signed-in session on a web site here was used from two far-apart networks '
+                             'at once. It may be a shared or roaming session, or someone else using it.'),
     'WEB_REQUEST_FLOOD': ('scan', 'A web server here was asked for far more than usual. It may be a flood, or many '
                           'visitors at once.'),
     'WEB_UNFINISHED_REQUESTS': ('scan', 'Many requests to a web server here were started and never finished.'),

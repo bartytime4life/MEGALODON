@@ -109,12 +109,23 @@ ATTACK_RULE = "WEB_ATTACK_SENT"
 REFUSAL_RULE = "WEB_REFUSAL_RUN"
 LOGIN_RULE = "WEB_LOGIN_GUESSING"
 TRIPWIRE_RULE = "WEB_TRIPWIRE"
+SESSION_RULE = "WEB_SESSION_TRAVELED"
+SESSION_SEVERITY = "MEDIUM"
+SESSION_ATTACK = ["T1550.004"]      # Use Alternate Authentication Material: Web Session Cookie
+# One session label (see docs/web-session-label.md) seen from two networks far enough apart to be two places at once,
+# and back again within this window: concurrent use the owner should look at, not a one-way move between networks.
+SESSION_WINDOW_SECONDS = 180
+MAX_SESSION_LABELS = 20_000         # session labels tracked at once, the most recently seen kept
+MAX_SESSION_SIGHTINGS = 16          # sightings kept for one label, the most recent
+# An opaque session label as the log carries it: a short run of hex (a salted hash of the cookie; never the cookie
+# itself). Strict so an ordinary last field of the line (a dash, a quoted user agent's last word) is not taken for one.
+_SESSION_LABEL = re.compile(r"[0-9a-f]{16,64}")
 MAX_TRIPWIRES = 64
 MAX_TRIPWIRE_CHARS = 256
 IN_USE_NETWORKS = 3                 # visitors of so many networks were served a trap address: it may still be in use
 TRIPWIRE_ATTACK = ["T1595"]         # Active Scanning
 PROBE_RULES = (SCAN_RULE, PARAM_RULE, ID_RULE, AI_RULE, RACE_RULE, FAIL_RULE, ATTACK_RULE, REFUSAL_RULE, LOGIN_RULE,
-               TRIPWIRE_RULE, *web_load.RULES)
+               TRIPWIRE_RULE, SESSION_RULE, *web_load.RULES)
 # Who is looking for something, and who is a visitor of a site with dead links: somebody served widely is a visitor.
 # Pages an address is turned away at count only once they are this many times the pages it was served.
 TIMES_SERVED = 3
@@ -416,6 +427,22 @@ def _network(address: str) -> bytes:
     return packed[:3] if len(packed) == 4 else packed[:8]
 
 
+@lru_cache(maxsize=65536)
+def _far(address: str) -> bytes:
+    """A wider block the address is in, a weak stand-in for where it is with no map here: a /16 of IPv4, a /32 of
+    IPv6. Two addresses in different blocks are treated as far enough apart to be two places, not one visitor's two
+    egresses in the same block. It cannot measure real distance."""
+    packed = ipaddress.ip_address(address).packed
+    return packed[:2] if len(packed) == 4 else packed[:4]
+
+
+def _shown_net(prefix: bytes) -> str:
+    """A network as a finding names it, from the prefix bytes `_network` keeps: a /24 of IPv4, a /64 of IPv6."""
+    if len(prefix) == 3:
+        return f"{ipaddress.IPv4Address(prefix + bytes(1))}/24"
+    return f"{ipaddress.IPv6Address(prefix + bytes(8))}/64"
+
+
 class KnownAddresses:
     """The owner's lists of addresses that ask for many pages and are welcome: search engines, a scanner they ordered.
 
@@ -533,7 +560,7 @@ class WebReviewer:
     def __init__(self, lure_pages: Iterable[str] = (), *, on_finding=None,
                  plain_lure_pages: Iterable[str] = (), scan: bool | ScanSettings = True,
                  reference: datetime | None = None, known: KnownAddresses | None = None,
-                 traps: Iterable[str] = ()) -> None:
+                 traps: Iterable[str] = (), session_label: bool = False) -> None:
         def cleaned(pages):
             return {str(page).casefold().rstrip("/") for page in pages if page}
         # Each watched page with its rule: an agent lure's page first, should one path ever be given as both.
@@ -586,6 +613,13 @@ class WebReviewer:
             self.scan, held=self._held, known=self._known, found=self._found, ordinary=self._reads)
         self.first: datetime | None = None
         self.last: datetime | None = None
+        # Opt-in: whether the log carries an opaque session label as its last field, to be read (docs/web-session-label
+        # .md). When off, sessions are not checked at all, and the report says so rather than that none travelled.
+        self.session_label = bool(session_label)
+        # For each session label, its recent sightings within the window: the /24-or-/64 network, the wider block
+        # (for "far apart"), and when. Keyed by the opaque label; the label never leaves this map or reaches a finding.
+        self.sessions: OrderedDict[str, deque[tuple[bytes, bytes, datetime]]] = OrderedDict()
+        self.session_window = SESSION_WINDOW_SECONDS
 
     def feed(self, lines: Iterable[bytes]) -> None:
         for raw in lines:
@@ -594,6 +628,7 @@ class WebReviewer:
                 self.stats["oversized_lines"] += 1
                 continue
             text = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+            label = self._label(text) if self.session_label else None
             match = _LINE.match(text)
             if match is None:
                 self.stats["unrecognized_lines"] += 1
@@ -609,9 +644,75 @@ class WebReviewer:
             address = named[0]
             self.first = min(self.first, when) if self.first else when
             self.last = max(self.last, when) if self.last else when
+            if label is not None:
+                self._session(when, address, label)
             self._request(when, address, match["method"], match["target"],
                           int(match["status"]) if match["status"] else None,
                           int(match["size"]) if match["size"] else None)
+
+    def _label(self, text: str) -> str | None:
+        """The opaque session label appended as the line's last field, or None where there is none to read. A whole
+        match is required so an ordinary trailing field (a `-`, a quoted user agent's last word) is not taken for one."""
+        _head, sep, token = text.rpartition(" ")
+        if not sep:
+            return None
+        if _SESSION_LABEL.fullmatch(token):
+            self.stats["session_labels"] += 1
+            return token
+        self.stats["session_requests_unlabelled"] += 1
+        return None
+
+    def _session(self, when: datetime, address: str, label: str) -> None:
+        """WEB_SESSION_TRAVELED: one session label used from two networks far enough apart to be two places, and back
+        again within the window. A one-way move (wifi to cellular, a VPN that dropped) never fires: only a return, which
+        says the session was in use from both at once. Privacy-rotated IPv6 within one /64 is one network, so it does
+        not fire either. The label is used to group sightings and is never kept in a finding."""
+        try:
+            net, far = _network(address), _far(address)
+        except ValueError:
+            return
+        sightings = self.sessions.get(label)
+        if sightings is None:
+            sightings = self.sessions[label] = deque()
+        else:
+            self.sessions.move_to_end(label)
+        cutoff = when - timedelta(seconds=self.session_window)
+        while sightings and sightings[0][2] < cutoff:
+            sightings.popleft()
+        # A return: this network must have an earlier sighting within the window, and between it and now a sighting
+        # from a block far enough apart. Walk back from newest; the far-apart one before the earlier same-network
+        # sighting is the "there". A one-way move never returns, so it has no earlier same-network sighting and does
+        # not fire.
+        other: bytes | None = None
+        returned = False
+        for seen_net, seen_far, _ in reversed(sightings):
+            if seen_net == net:
+                returned = True
+                break
+            if seen_far != far:
+                other = seen_net
+        sightings.append((net, far, when))
+        while len(sightings) > MAX_SESSION_SIGHTINGS:
+            sightings.popleft()
+        while len(self.sessions) > MAX_SESSION_LABELS:
+            self.sessions.popitem(last=False)
+        if returned and other is not None:
+            self._traveled(when, address, net, other)
+
+    def _traveled(self, when: datetime, address: str, net: bytes, other: bytes) -> None:
+        here, there = sorted((_shown_net(net), _shown_net(other)))
+        if self._held((f"{here}|{there}", SESSION_RULE), when):
+            return
+        self._found({
+            "rule_id": SESSION_RULE, "severity": SESSION_SEVERITY, "observed_at": when.isoformat(), "subject": here,
+            "message": (f"One signed-in session on this site was used from {here} and {there}, two networks far enough "
+                        "apart to be two places, and back again within "
+                        f"{self.session_window} s: it may be in use from both at once. The log cannot rule out one "
+                        "device on two networks at once, a load balancer's own two egresses, or a shared session, so "
+                        "look before you act."),
+            "evidence": {"source": address, "networks": [here, there], "window_seconds": self.session_window},
+            "attack": SESSION_ATTACK, "identity": f"session:{here}:{there}",
+        })
 
     def _held(self, key: tuple[str, str], when: datetime) -> bool:
         """Whether `key` was reported within the hour before `when`; if not, it is now."""
@@ -1113,6 +1214,10 @@ class WebReviewer:
                 "last_not_read_for_attacks":
                     None if self.attack_unread_at is None else self.attack_unread_at.isoformat()},
             "load": {"enabled": False} if self.load is None else {"enabled": True, **self.load.report()},
+            "sessions": {"enabled": False} if not self.session_label else {
+                "enabled": True, "window_seconds": self.session_window,
+                "labels_seen": self.stats["session_labels"],
+                "requests_unlabelled": self.stats["session_requests_unlabelled"]},
             # Every finding made, including those past the limit that `findings` does not hold.
             "severity_counts": {severity: self.severity_totals[severity] for severity in SEVERITIES},
             "findings": self.findings, "truncated": self.truncated,
@@ -1151,6 +1256,14 @@ class WebReviewer:
                 "download and a new device fetching its files. A flood is judged against the hour of log before it, "
                 "and not at all with less than five minutes (load.last_flood_not_judged). Requests a client never "
                 "finished are counted only once the server gave up on them (408).",
+                "A session is read only where the log carries an opaque session label as its last field "
+                "(docs/web-session-label.md); without it, sessions are not checked at all, which is never a sign that "
+                "none travelled. A travelled session is one label used from two networks far enough apart to be two "
+                "places (a different /16 of IPv4 or /32 of IPv6) and back within the window: a lead to look at, not "
+                "proof. A one-way move (home wifi to cellular, a VPN that dropped) does not count, since it never "
+                "returns; one device on two networks at once, a load balancer's own egresses, or a session shared on "
+                "purpose look the same. A label grouping two people's requests would tie them together wrongly: the "
+                "label must be unguessable and per session, never a user id.",
                 "Only nginx's and Apache's combined and common formats are read; other lines are skipped.",
                 "The address is the one the server logged: behind a proxy, it is the proxy's, unless the server "
                 "takes the client's from that proxy alone (nginx real_ip, Apache mod_remoteip). Every visitor's "
@@ -1269,8 +1382,8 @@ def review(lines: Iterable[bytes], *, source: str, lure_pages: Iterable[str] = (
            on_finding=None, plain_lure_pages: Iterable[str] = (),
            scan: bool | ScanSettings = True, reference: datetime | None = None,
            known: KnownAddresses | None = None,
-           traps: Iterable[str] = ()) -> tuple[dict[str, Any], WebReviewer]:
+           traps: Iterable[str] = (), session_label: bool = False) -> tuple[dict[str, Any], WebReviewer]:
     reviewer = WebReviewer(lure_pages, on_finding=on_finding, plain_lure_pages=plain_lure_pages, scan=scan,
-                           reference=reference, known=known, traps=traps)
+                           reference=reference, known=known, traps=traps, session_label=session_label)
     reviewer.feed(lines)
     return reviewer.report(source), reviewer

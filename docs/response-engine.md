@@ -163,7 +163,9 @@ its findings were read from the segment it was made from.
      names (that needs `canary_manifest` with a lure) and, with `web_scan = true`, for
      [path scans, attacks and guessed passwords](host-tripwires.md#web-log-review-web-review). `web_known` names your lists of
      [addresses that are welcome](host-tripwires.md#who-is-looking-and-who-is-only-a-visitor), and `web_tripwires` your
-     [trap addresses](host-tripwires.md#trap-addresses-you-choose), watched with `web_scan` off too. A policy without `web_scan` reads it for a lure's
+     [trap addresses](host-tripwires.md#trap-addresses-you-choose), watched with `web_scan` off too. `web_session_label = true`
+     reads an [opaque session label](web-session-label.md) from the end of each line to spot a session used from two
+     far-apart networks at once. A policy without `web_scan` reads it for a lure's
      page alone. Read like the auth log: whole, each pass, deciding only what is new, and holding back the same
      address asking again within an hour.
 

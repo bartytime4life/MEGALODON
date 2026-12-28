@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **358 distinct Markdown paths**, 305 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **359 distinct Markdown paths**, 306 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -381,6 +381,7 @@ or source basis.
 | [Text an attacker writes into the evidence: parsers reviewed](attacker-written-fields-review.md) | `docs/attacker-written-fields-review.md` |
 | [Open doors: services that let anyone in with no password](open-doors.md) | `docs/open-doors.md` |
 | [Exposure rank: which internet-facing service to close first](exposure-rank.md) | `docs/exposure-rank.md` |
+| [Web session label: spot a signed-in session used from two places](web-session-label.md) | `docs/web-session-label.md` |
 | [AI assistants another device can steer](ai-assistants.md) | `docs/ai-assistants.md` |
 | [Rhythm check: beacons the interval rule misses, and rhythms that went silent](rhythm-check.md) | `docs/rhythm-check.md` |
 | [APK review: Android app files checked offline](apk-review.md) | `docs/apk-review.md` |

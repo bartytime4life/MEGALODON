@@ -498,7 +498,8 @@ def _access(data):
     reviewer = web_review.WebReviewer(lure_pages=['/lure-page'],
                                       scan=web_review.ScanSettings(distinct_paths=5, distinct_params=5, distinct_ids=5,
                                                                    race_requests=3, failure_streak=5),
-                                      reference=datetime(2026, 12, 19, tzinfo=timezone.utc))
+                                      reference=datetime(2026, 12, 19, tzinfo=timezone.utc),
+                                      session_label=True)
     reviewer.feed(data.splitlines(keepends=True))
     reviewer.report('fuzz')
 

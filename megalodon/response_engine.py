@@ -266,6 +266,10 @@ web_known = ""
 # Trap addresses: paths nothing on the site leads to any more, such as "/old-admin/" (everything below it) or
 # "/export.csv". Any request for one is WEB_TRIPWIRE (MEDIUM). These work with web_scan off too.
 web_tripwires = []
+# Read an opaque session label from the end of each log line, and tell you (WEB_SESSION_TRAVELED, MEDIUM) when one
+# signed-in session is used from two far-apart networks and back within minutes. Needs your web server set up to write
+# that label and never the cookie itself: see docs/web-session-label.md. Off until you have done that.
+web_session_label = false
 # AI assistants here that another device can steer (`megalodon assistants check`). For the incident's record and the
 # guardian's advice only: these findings name nothing an action could be aimed at.
 ai_assistants = true
@@ -627,6 +631,15 @@ min_severity = "MEDIUM"
 actions = ["notify"]
 
 [[response.playbook]]
+name = "web-session-traveled"
+rules = ["WEB_SESSION_TRAVELED"]
+min_severity = "MEDIUM"
+# One signed-in session on your web site (web_session_label) was used from two far-apart networks and back within
+# minutes. It may be a session in use from two places at once, but a shared or roaming session, a load balancer's own
+# egresses, or one device on two networks can look the same, and the address may be a bystander: only tell the owner.
+actions = ["notify"]
+
+[[response.playbook]]
 name = "command-and-control-or-exfiltration"
 rules = ["BEACONING", "DATA_EXFILTRATION", "IOC_MATCH", "DGA_DOMAIN", "DNS_TUNNELING", "DNS_TUNNEL_CHURN",
          "OAST_CALLBACK", "SLOW_EXFILTRATION", "DNS_TUNNEL_VOLUME", "DIRECT_IP_CONNECT", "LOOKALIKE_DOMAIN"]
@@ -845,10 +858,12 @@ def _parse_policy(data, path):
                'devices_manifest', 'webroot_manifest', 'tamper_manifest', 'egress_manifest',
                'credential_allow_file', 'logins_manifest', 'boot_manifest', 'ebpf_manifest', 'containers_manifest',
                'hardening_manifest', 'packages_manifest', 'secrets_manifest', 'memory_sweep',
-               'canary_manifest', 'auth_log', 'mail_log', 'web_log', 'web_scan', 'web_known', 'web_tripwires', 'ai_assistants'}
+               'canary_manifest', 'auth_log', 'mail_log', 'web_log', 'web_scan', 'web_known', 'web_tripwires',
+               'web_session_label', 'ai_assistants'}
     # web_scan left out is off: a policy written before it existed reads the web log for a lure's page alone. So is
-    # ai_assistants.
-    switches = ('process_review', 'rootkit_check', 'rootkit_ports', 'memory_sweep', 'web_scan', 'ai_assistants')
+    # ai_assistants and web_session_label.
+    switches = ('process_review', 'rootkit_check', 'rootkit_ports', 'memory_sweep', 'web_scan', 'web_session_label',
+                'ai_assistants')
     if not isinstance(sources, dict) or set(sources) - allowed:
         raise ResponseError('response.sources has unsupported settings')
     for name, value in sources.items():
@@ -1469,7 +1484,7 @@ def web_signals(report, cursor=None, lures=None, path=None):
     from .web_attack import KINDS
     from .web_load import BULK_RULE, MANY, RULES as LOAD_RULES, UPLOAD_RULE
     from .web_review import (AI_PATHS, AI_RULE, ATTACK_RULE, COOLDOWN_SECONDS, FAIL_RULE, ID_RULE, LOGIN_RULE,
-                             PARAM_RULE, RACE_RULE, REFUSAL_RULE, SCAN_RULE, TRIPWIRE_RULE, WEB_SERVERS)
+                             PARAM_RULE, RACE_RULE, REFUSAL_RULE, SCAN_RULE, SESSION_RULE, TRIPWIRE_RULE, WEB_SERVERS)
     server = next((name for name, log in WEB_SERVERS if log == path), '')
 
     def describe(rule, f, evidence, at):
@@ -1549,6 +1564,15 @@ def web_signals(report, cursor=None, lures=None, path=None):
             # linked, so neither counts toward a campaign, whose playbook blocks.
             linked = who and rule != BULK_RULE and f.get('subject') != MANY
             return str(f.get('message', ''))[:300], _entities(address=[who] if linked else [])
+        if rule == SESSION_RULE:
+            # The two networks from the review's own words, never the session label, which it never reports. The
+            # address below is the one that asked last; the finding names both networks.
+            nets = evidence.get('networks') if isinstance(evidence.get('networks'), list) else []
+            pair = ' and '.join(str(n)[:64] for n in nets[:2]) or 'two networks'
+            return (f"A signed-in session on this site was used from {pair}, far apart, and back within "
+                    f"{evidence.get('window_seconds')} s: in use from both at once, or a shared or roaming session. "
+                    "Look before you act."[:300],
+                    _entities(address=[evidence.get('source')]))
         if rule not in LURE_RULES:
             # A rule with no words of its own here is never told as a followed lure.
             return (f"{evidence.get('source')} was reported by the web log review ({str(rule)[:64]})."[:300],
@@ -1963,7 +1987,8 @@ def collect(policy, state, now, *, root='/'):
             gaps.append(f'mail: {exc}')
     scan = sources.get('web_scan') is True
     traps = sources.get('web_tripwires') or []
-    if sources.get('web_log') and (pages or scan or traps):
+    session = sources.get('web_session_label') is True
+    if sources.get('web_log') and (pages or scan or traps or session):
         from . import web_review
         from .validation import ValidationError
         path = str(Path(sources['web_log']).expanduser())
@@ -1981,6 +2006,7 @@ def collect(policy, state, now, *, root='/'):
                               lure_pages=[p for p, lure in pages.items() if not lure['plain']],
                               **(dict(plain_lure_pages=plain) if plain else {}), **({} if scan else dict(scan=False)),
                               reference=now, **known, **(dict(traps=traps) if traps else {}),
+                              **(dict(session_label=True) if session else {}),
                               on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
             used = report.get('tripwires', {}).get('may_be_in_use')
             if used:
