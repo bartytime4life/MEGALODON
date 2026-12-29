@@ -60,8 +60,13 @@ and with made-up logs. No row is a result from an owner's machine.
 Package managers that `packages` does not read (XBPS, Portage, opkg, eopkg, urpmi, swupd, Nix and Guix) are named as a
 gap, and so is a system where no package manager was recognized.
 
-Hosted jobs run on Ubuntu 24.04, Windows and macOS. No hosted job runs on Fedora, openSUSE, Arch, Alpine or 64-bit ARM
-Linux. For Windows and macOS see the [Windows field guide](windows-field-guide.md) and
+The [weekly job](../.github/workflows/distribution-checks.yml) runs `binaries`, `packages`, `trust`, `vulns` and the
+inventory in stock Fedora, openSUSE, Arch and Alpine images without a network. Then it damages the container and needs
+`binaries` and `packages` to find it. It also runs Fedora, Alpine and the test suite on 64-bit ARM. **It has not run on
+GitHub yet**: the four x86-64 images passed on December 29, 2026 in a cloud container, and nothing has run on ARM. It is
+not a required check. To run one image yourself, with Docker: `tools/run_distribution_checks.sh fedora`.
+
+Every other hosted job runs on Ubuntu 24.04, Windows or macOS. For Windows and macOS see the [Windows field guide](windows-field-guide.md) and
 [Mac readiness](macos-install-readiness.md); for the selected baselines, the [platform baseline](platform-baseline.md).
 
 ## Files for other programs
