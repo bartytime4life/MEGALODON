@@ -352,9 +352,43 @@ def test_one_full_walk_from_the_hidden_link_to_a_forged_token(tmp_path, capsys):
     report = json.loads(capsys.readouterr().out)
     assert found(report) == [("HIGH", ONE, ["followed", "forged"])] and len(report["findings"]) == 1
     assert (report["trails"]["opened"], report["trails"]["replayed"], report["trails"]["records_rejected"]) == (2, 1, 0)
-    # Nothing that was sent is in the log or the report. A page's own made-up name can hold the word.
-    for kept in (log.read_text(), json.dumps(report)):
-        assert given not in kept and "admin" not in kept.replace(first.strip("/"), "")
+    _assert_private_output(log.read_text(), json.dumps(report), given, (first, second))
+
+
+def _assert_private_output(log, report, marker, paths):
+    # Public request paths can contain "admin". Only exempt the exact expected
+    # request target in a complete fixture line and the one public finding ID.
+    assert marker not in log and marker not in report
+    parsed = json.loads(report)
+    findings = parsed.get("findings", [])
+    if findings:
+        assert len(findings) == 1
+        expected = f"{ONE}:trail:{paths[0].removesuffix('/')}"
+        assert findings[0].pop("identity") == expected
+    assert "admin" not in json.dumps(parsed)
+    for line in log.splitlines():
+        match = re.fullmatch(r'[^ ]+ - - \[[^\]]+\] "GET (\S+) HTTP/1\.1" 403 [0-9]+ "-" "-"', line)
+        outside = line
+        if match and match[1] in paths:
+            outside = line[:match.start(1)] + line[match.end(1):]
+        assert "admin" not in outside
+
+
+def test_public_path_does_not_mask_private_output():
+    path = "/portal-admin-abcdefghjk/"
+    line = f'{ONE} - - [29/Dec/2026:01:17:35 +0000] "GET {path} HTTP/1.1" 403 552 "-" "-"'
+    identity = f"{ONE}:trail:{path[:-1]}"
+    public = json.dumps({"findings": [{"identity": identity}]})
+    _assert_private_output(line, public, "private-marker", (path,))
+    for finding in ({"identity": identity + "/admin"}, {"identity": identity, "role": "admin"},
+                    {"identity": identity, "message": identity}, {"identity": identity, "note": "private-marker"}):
+        with pytest.raises(AssertionError):
+            _assert_private_output(line, json.dumps({"findings": [finding]}), "private-marker", (path,))
+    for log, report in ((line + "\nrole=admin", "{}"), (line, '{"role":"admin"}'),
+                        (line.replace(path, "/other-admin/"), "{}"), (line, "private-marker"),
+                        (line + "\nprivate-marker", "{}"), (line, json.dumps({"path": path}))):
+        with pytest.raises(AssertionError):
+            _assert_private_output(log, report, "private-marker", (path,))
 
 
 def test_the_command_refuses_a_bad_name_and_a_missing_manifest(tmp_path, capsys):
