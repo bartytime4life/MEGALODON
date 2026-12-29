@@ -1,6 +1,7 @@
 """Resource reports use invented readings and simulated time in the test suite."""
 import csv
 import json
+from pathlib import Path
 
 import pytest
 
@@ -389,3 +390,35 @@ def test_sqlite_stays_separate_from_process_sessions(tmp_path, monkeypatch, stat
     output, = tmp_path.iterdir()
     assert not (output/"report.json").exists()
     assert json.loads((output/"check.json").read_text())["kind"] == "sqlite-control"
+
+@pytest.mark.parametrize("failure", ["report.json", "SHA256SUMS.txt", "rename"])
+def test_finalization_error_keeps_recoverable_csv(tmp_path, monkeypatch, failure):
+    original = Path.open
+    rename = Path.rename
+
+    def opened(path, *args, **kwargs):
+        if path.name == failure:
+            raise OSError("fixture write failed")
+        return original(path, *args, **kwargs)
+
+    def renamed(path, *args, **kwargs):
+        if failure == "rename":
+            raise OSError("fixture rename failed")
+        return rename(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "open", opened)
+        patch.setattr(Path, "rename", renamed)
+        with pytest.raises(OSError, match="fixture"):
+            run(tmp_path)
+    folder, = tmp_path.iterdir()
+    partial = folder/"partial.csv"
+    before = partial.read_bytes()
+    assert not (folder/"samples.csv").exists()
+    with pytest.raises((OSError, ValueError)):
+        rs.verified(folder/"report.json")
+    recovered = rs.recover(partial, tmp_path)
+    report = json.loads((recovered/"partial.json").read_text())
+    assert report["status"] == "partial" and report["samples"] == 61
+    assert partial.read_bytes() == before
+    assert rs.verified(run(tmp_path)/"report.json")["samples"] == 61

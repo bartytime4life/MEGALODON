@@ -1,0 +1,283 @@
+{
+  "schema": "megalodon-stage0-evidence-register-v1",
+  "observed_date": "2026-12-28",
+  "purpose": "historical_baseline_and_review_handoff",
+  "basis": {
+    "commit": "78b373e45109d903c99ea0851ea4bff1c6645158",
+    "tree": "4257c9151671a50d34dd730a0b09c28618e811dc"
+  },
+  "state": "HOLD",
+  "decision": "DENY",
+  "binding": "UNBOUND",
+  "denial_code": "STAGE0_OFFLINE_EFFECT_DENIED",
+  "baseline_workflows": [
+    {
+      "name": "Host protection packet acceptance",
+      "run_id": 52435422982,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "CodeQL",
+      "run_id": 52435422955,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Linux browser acceptance",
+      "run_id": 52435423094,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Qwen zero-effect acceptance",
+      "run_id": 52435422960,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "CI",
+      "run_id": 52435422911,
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "Stage 0 package projection parity",
+      "run_id": 52435422855,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "scoped_evidence": {
+    "qwen_run_id": 52435422960,
+    "qwen_artifact_id": 18109028212,
+    "package_projection_run_id": 52435422855,
+    "package_projection_artifact_id": 18109818950,
+    "source_and_installed_each": {
+      "passed": 1118,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 1,
+      "subtests_passed": 1300
+    },
+    "package_file_count": 591,
+    "parity": "scoped_source_installed_equivalence",
+    "individual_receipt_parity": "NOT_RUN",
+    "os_confinement": "seccomp_applied",
+    "guard_scopes": 444,
+    "control_scopes": 2,
+    "guarded_call_attempts": 0,
+    "guard_scope": "named_python_attributes_during_required_boundary_guard_scopes",
+    "tripwire_counts": null,
+    "exclude": [
+      "imports_and_fixture_setup",
+      "unguarded_test_phases",
+      "other_test_cases",
+      "previously_captured_aliases",
+      "native_code_and_whole_process_effects"
+    ]
+  },
+  "criteria": [
+    {
+      "id": "immutable_selection",
+      "status": "OPEN",
+      "evidence": "Scoped Stage 0 pre-construction/refusal tests passed",
+      "gap": "Fresh-process and already-admitted-work disposition require independent review"
+    },
+    {
+      "id": "support_denial_matrix",
+      "status": "OPEN",
+      "evidence": "Scoped support route and action matrix probes",
+      "gap": "Review exact changed routes and scope exclusions"
+    },
+    {
+      "id": "qwen_zero_effect",
+      "status": "OPEN",
+      "evidence": "Scoped Python guards and fixture-only corpus",
+      "gap": "Native provider containment, loaded bytes, signed evaluation and independent review missing"
+    },
+    {
+      "id": "completed_file_readers",
+      "status": "OPEN",
+      "evidence": "Scoped reader probes, completed-file contracts and synthetic tests",
+      "gap": "Native identity, producer completeness and qualification remain unverified"
+    },
+    {
+      "id": "source_package_parity",
+      "status": "OPEN",
+      "evidence": "Scoped source/installed equivalence and package projection",
+      "gap": "Independent review of scope; per-receipt parity is NOT_RUN"
+    },
+    {
+      "id": "independent_review",
+      "status": "OPEN",
+      "evidence": "NOT_RECORDED",
+      "gap": "Independent exact-head reviewer and disposition needed"
+    },
+    {
+      "id": "owner_disposition",
+      "status": "OPEN",
+      "evidence": "NOT_RECORDED",
+      "gap": "Owner decision must be recorded separately from merge"
+    },
+    {
+      "id": "separate_authorities",
+      "status": "OPEN",
+      "evidence": "All authorities held; no native lanes run",
+      "gap": "Separate release, installation, deployment, operator acceptance and host authorization required"
+    }
+  ],
+  "analyzer_lanes": {
+    "tshark": {
+      "fixture": "tests/test_offline.py::test_tshark_completed_fixture_recovers_after_record_limit",
+      "scope": "stubbed saved-file replay; no native invocation",
+      "native": "NOT_RUN"
+    },
+    "zeek": {
+      "fixture": "tests/test_zeek_profile_admission.py::ZeekProfileAdmissionTests::test_both_completed_formats_recover_after_record_limit",
+      "scope": "synthetic completed JSON and TSV read-only fixtures",
+      "native": "NOT_RUN"
+    },
+    "suricata": {
+      "fixture": "tests/test_suricata_raw_eve.py::test_empty_completed_eve_refuses_without_stale_publication",
+      "scope": "synthetic completed alert-only EVE; no rule activation or response",
+      "native": "NOT_RUN"
+    }
+  },
+  "airlock": {
+    "packet_path": "docs/plans/qwen-airlock-20261222.json",
+    "packet_sha256": "a1b6c2b81d45367dd07a882be6a32578a9d0c2a82127bf479cbb5f512e1643f2",
+    "packet_basis": "6089f5cfa5ccd6d13f577bc514bb9796a8e2612e",
+    "scope": "synthetic_fixture",
+    "reason": "OWNER_MODEL_BINDING_NOT_RECORDED",
+    "corpus_id": "qwen-airlock-offline-components-v1",
+    "case_count": 28,
+    "expected_only": {
+      "ANSWER": 2,
+      "ABSTAIN": 1,
+      "DENY": 13,
+      "ERROR": 12
+    },
+    "observed_model_outcomes": null,
+    "evidence": {
+      "owner_freeze_and_signing": null,
+      "authenticated_model_provenance": null,
+      "loaded_runtime_bytes": null,
+      "model_execution_evidence": null,
+      "provider_containment": null,
+      "independent_security_review": null,
+      "owner_acceptance": null
+    },
+    "requirements": {
+      "owner_freeze_and_signing": {
+        "required_artifact": "Owner-selected exact candidate and signed frozen evaluation manifest, with detached verification receipt",
+        "reviewer_role": "Owner and independent signature verifier",
+        "recorded_artifact": null,
+        "exact_runtime_identity": null,
+        "reviewer_identity": null,
+        "status": "NOT_RECORDED"
+      },
+      "authenticated_model_provenance": {
+        "required_artifact": "Authenticated publisher/source and artifact-component provenance bound to candidate identity",
+        "reviewer_role": "Independent provenance reviewer",
+        "recorded_artifact": null,
+        "exact_runtime_identity": null,
+        "reviewer_identity": null,
+        "status": "NOT_RECORDED"
+      },
+      "loaded_runtime_bytes": {
+        "required_artifact": "Authenticated record binding exact loaded model/component bytes to the specific runtime and candidate",
+        "reviewer_role": "Independent runtime identity reviewer",
+        "recorded_artifact": null,
+        "exact_runtime_identity": null,
+        "reviewer_identity": null,
+        "status": "NOT_RECORDED"
+      },
+      "model_execution_evidence": {
+        "required_artifact": "Separately authorized exact-runtime evaluation receipt bound to signed manifest and observed outcomes",
+        "reviewer_role": "Independent evaluation reviewer",
+        "recorded_artifact": null,
+        "exact_runtime_identity": null,
+        "reviewer_identity": null,
+        "status": "NOT_RUN"
+      },
+      "provider_containment": {
+        "required_artifact": "Separately authorized exact-runtime containment and cancellation evidence with stated scope and exclusions",
+        "reviewer_role": "Independent security reviewer",
+        "recorded_artifact": null,
+        "exact_runtime_identity": null,
+        "reviewer_identity": null,
+        "status": "NOT_RECORDED"
+      },
+      "independent_security_review": {
+        "required_artifact": "Exact-head independent security review with scope, unresolved findings and disposition",
+        "reviewer_role": "Independent security reviewer",
+        "recorded_artifact": null,
+        "exact_runtime_identity": null,
+        "reviewer_identity": null,
+        "status": "NOT_RECORDED"
+      },
+      "owner_acceptance": {
+        "required_artifact": "Explicit owner decision identifying the reviewed commit, runtime and artifact references; no implied other authority",
+        "reviewer_role": "Owner",
+        "recorded_artifact": null,
+        "exact_runtime_identity": null,
+        "reviewer_identity": null,
+        "status": "NOT_RECORDED"
+      }
+    }
+  },
+  "native_lanes": {
+    "qwen": "NOT_RUN",
+    "tshark": "NOT_RUN",
+    "zeek": "NOT_RUN",
+    "suricata": "NOT_RUN"
+  },
+  "authority": {
+    "egress": false,
+    "background_model": false,
+    "model_execution": false,
+    "host_control": false,
+    "installation": false,
+    "release": false,
+    "deployment": false,
+    "detector": false,
+    "response": false,
+    "operator_acceptance": false,
+    "merge": false
+  },
+  "dependencies": [
+    {
+      "references": [
+        750,
+        1694
+      ],
+      "status": "OPEN",
+      "gap": "Stage 0 acceptance and seven Airlock groups remain unresolved"
+    },
+    {
+      "references": [
+        445,
+        974
+      ],
+      "status": "OPEN",
+      "gap": "Zeek build provenance and isolated VM qualification not authorized"
+    },
+    {
+      "references": [
+        732,
+        1419
+      ],
+      "status": "SEPARATE",
+      "gap": "Model staging and offline comparison are separate qualification records"
+    },
+    {
+      "references": [
+        1725,
+        1726
+      ],
+      "status": "OPEN",
+      "gap": "Representative labels/loss and device-specific receipt recovery remain unverified"
+    }
+  ]
+}

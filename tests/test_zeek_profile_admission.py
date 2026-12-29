@@ -244,6 +244,20 @@ class ZeekProfileAdmissionTests(unittest.TestCase):
             with self.assertRaisesRegex(OfflineError, '^TIMEOUT$'):
                 self.read(self.data(admission), admission)
 
+    def test_both_completed_formats_recover_after_record_limit(self):
+        for admission in ADMISSIONS:
+            with self.subTest(format=admission['format']):
+                raw = self.data(admission)
+                count = admission['expected_records']
+                first = self.read(raw, admission, Limits(records=count))
+                self.assertEqual(first[0].scanned, count)
+                for _ in range(2):
+                    with self.assertRaisesRegex(OfflineError, '^RECORD_LIMIT$'):
+                        self.read(raw, {**admission, 'expected_records': count - 1},
+                                  Limits(records=count - 1))
+                self.assertEqual(self.read(raw, admission, Limits(records=count)), first)
+                self.assertEqual({p.name for p in self.root.iterdir()}, {'conn.log'})
+
     def test_source_change_after_digest_check_cannot_return_a_batch(self):
         admission = ADMISSIONS[0]
         self.source.write_bytes(self.data(admission))

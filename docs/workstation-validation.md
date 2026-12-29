@@ -18,6 +18,8 @@ For Windows, a heartbeat aged 45 seconds or more is stale in the reviewed deskto
 
 ## Measure one process over time
 
+If a recording stops while writing its report or checksums, keep the entire new folder. A remaining `partial.csv` means the capture is incomplete even if HTML or JSON exists. Use option **12** on that CSV and save the partial summary separately. A normal recording publishes `samples.csv` last. Check the complete folder with **11** before comparison.
+
 **Start here if the desktop feels slow.** Use a reviewed checkout, Python 3.11 or newer and an ordinary account. Choose an existing private folder on the data volume. Keep the folder local and out of the repository. Recording requires an explicit destination. Recording and recovery reject paths inside the tool checkout, including paths resolved through symlinks. The foreground sampler reads one selected process every five seconds. No external packages, service launch or model request are needed.
 
 1. Open `tools/resource-session.cmd` on Windows or `tools/resource-session.command` in Finder. On Ubuntu run `sh tools/resource-session.command` from the reviewed checkout. Keep OS policy intact. Use the full folder with both Python files alongside the launcher.
@@ -54,6 +56,8 @@ The Windows checker writes `megalodon-visit-v1`. Option 15 checks the SHA-256 ma
 
 - Check the mode first. A synthetic quick visit should show six invented Desktop samples, 1.2500% mean CPU and 46 MiB peak resident memory. A local observation label and UTC timestamp alone cannot confirm device identity.
 - Check the denominator before comparing rates. The ranking uses available CPU intervals. Unseen workers and blank counters stay unknown. Shared pages and workers make a combined total unreliable. Repeat interrupted or partial runs before drawing performance conclusions.
+- Use peak processes and the number of intervals with multiple workers to check for overlap. The denominator counts intervals with a row for that component, even if its CPU counter is blank. The reader calculates these values from older CSVs too. It checks any supplied worker and resident counts against the CSV. Multiple workers cannot establish duplicate capture or justify stopping a monitor.
+- Installation labels count copies by matched Start and backup shortcuts. Missing backup counts stay unknown. The logical file subtotal excludes unmeasured copies and backup folders. Check the measured fraction before comparing visits. Keep all copies until recovery is independently established.
 - Read and write byte totals cover only the displayed intervals for each direction. Windows process I/O includes non-disk transfers. A missing counter is unknown even when CPU coverage is complete. Resident memory also has its own sample count.
 - SQLite size changes compare the recorded endpoints of the database and write-ahead log (WAL) separately. An unavailable endpoint stays unknown. A shrinking file does not establish how many bytes were written.
 - Review reported shortcut, build and scheduler states separately. A single Demo launcher is expected when the main shortcut passes in Demo mode and inspection is explicitly optional. Otherwise check an unmatched second shortcut before updating. Access denied and not found in this account view are distinct visibility limits. A blocked result can reflect visibility limits. If targets differ or entry points remain unconfirmed, retain all copies and review the original receipt before repair. A heartbeat cannot certify continuous inspection.

@@ -1,5 +1,24 @@
 # Performance lab
 
+## Windows Evidence history refresh
+
+Synthetic Chromium replay on Linux against `a04bfb7b2842be4124f9a1500e880cf51d2d83b5`. In an offline Windows dashboard fixture, open Evidence → History with 2,881 rows spaced 30 seconds apart. Focus Show more. Deliver the same local event 11 times. Measure synchronous message handling with performance.now and discard the first timing. This includes JSON parsing and dashboard updates but excludes paint, capture and native Windows operation.
+
+| Viewport width | Median before | Median after |
+| --- | ---: | ---: |
+| 1,120 px | 808.45 ms | 7.85 ms |
+| 390 px | 621.65 ms | 7.90 ms |
+
+The old refresh projected the history twice and formatted each timestamp separately. The revised view projects once with one local date formatter per refresh. Visible text matched in both widths. Replacements of the count and Show more control fell from 11 to zero over 11 identical updates, preserving keyboard focus. Recheck the offline browser test in `windows/tests/test_window.py` for changed rows, filtering, export and unavailable storage. Results depend on the browser and locale.
+
+### Evidence row updates and measured zeros
+
+Offline Linux Chromium replay against `63982709d6465de372af19fd10e5a98c76091902` at 1,120 px. With the same 2,881 readings, increment only the newest established TCP count before each of 1,200 accelerated updates. Keep 300 rows visible and Show more focused. Collect garbage and sample DOM counters and JavaScript heap every 100 updates. The median of the twelve batch medians for synchronous message handling fell from 13.10 to 8.80 ms. This workload changes data, unlike the identical refreshes above.
+
+Two table handlers replaced two handlers per row. Total page listeners fell from 773 to 175, with 4,293 DOM nodes at each sample. Final sampled heap was 3,397,836 versus 3,362,164 bytes. The small heap difference does not establish memory savings. Row reuse requires the same position, timestamp, formatted time and all three counts. A shifted history may rebuild all rows. No native CPU, paint or overnight claim follows from this replay.
+
+The offline History check in `windows/tests/test_window.py` exercises cell clicks, Enter after sorting and filtering, row reuse, changed readings and CSV output. Detail views retain a measured zero and use a dash for missing counts.
+
 ## Windows desktop address labels and setup
 
 Base b49ca9f6480745ee8254bb8c276595f0196fe736. The Windows endpoint table now reuses up to 64 local address scope labels during one refresh. Each endpoint still gets a separate row. No label survives the call. See the [row tests](../windows/tests/test_window.py) for new owners, distinct ports and overflow.
@@ -24,6 +43,17 @@ Linux x86-64, PowerShell 7.4.19, synthetic fixtures against 656f895d2585aae19a8b
 | Get-CopyBytes on a warm disposable tree | 67, 70, 90, 98, 71, 60, 38 | 61, 55, 50, 47, 51, 54, 52 | 70 → 52 ms |
 
 Use two snapshots of 48 stable process keys, 41 Dashboard workers and one each for Boot, Desktop, Suricata, Ollama, Expiry, osquery and Rule update. Use five seconds and 32 logical processors. Compare serialized component rows before timing. The checker indexes each snapshot once instead of filtering both per component. For file enumeration use 50 directories each holding 100 four-byte files. Both versions returned 20,000 bytes and charged 5,050 entries to the budget. The revised walk reuses directory entry metadata. Trial times varied, especially during warmup. These measurements cannot establish Windows CPU savings, total visit duration or protection quality.
+
+### Windows visit summary
+
+Linux x86-64 with PowerShell 7.4.19, synthetic rows against `6ed19740649c69d211e0468b526d256a1164c648`. Measure only `Get-UsageSummary` with process TotalProcessorTime and Stopwatch. Alternate call order after one warmup pair. The revised function groups rows by component and sorts only the CPU values within each group.
+
+| Measure | Original trials (ms) | Revised trials (ms) | Median (ms) |
+| --- | --- | --- | --- |
+| Process CPU | 2480, 1620, 1760, 1570, 1950 | 130, 120, 120, 100, 100 | 1760 → 120 |
+| Elapsed | 1727, 1490, 1658, 1576, 1883 | 113, 113, 105, 87, 87 | 1658 → 105 |
+
+Use slots 1 through 5760 with the nine Windows visit component labels per slot. Set processes to 1 + slot modulo 3, CPU to (slot modulo 97) × 0.0001 and RSS to 1 MiB + slot × 4096 bytes. Except for Desktop, omit CPU at multiples of 61 and RSS at multiples of 111. All ten original summary fields matched across nine components in every pair. The 51,840 rows simulate an overnight visit. This excludes sensor work, collection, output files and the eight-hour wait. Windows resource savings remain unmeasured.
 
 ## Windows process panel
 
@@ -172,6 +202,19 @@ The separate [rolling review](benchmarks/rolling-review-20261111.json) covered 2
 
 **Observed, December 13.** On a 32 GB M4 MacBook Air, the [six-question low-reasoning comparison](qwen-m4-research.md) took about 84 seconds per model. Qwen4 generated more tokens per second but returned four exact objects to Qwen3.8 MLX's six. Read the [larger pilot](research/m4-pilot/README.md) separately. General AI remains UNBOUND.
 
+## Linux HUD socket readings and gaps
+
+Offline Linux Python 3.12.16 against `0e86aa59c931a369e44c6e149f353d1d458f2109`. Median process CPU milliseconds for one `_sockets` call over nine alternating pairs after comparing outputs. Use a temporary net directory with four header lines, one per table. Append established TCP rows with remote port 443 to tcp only. Cycle evenly through the indicated number of distinct non-loopback IPv4 peers.
+
+| Rows | Peers | Before | After |
+| ---: | ---: | ---: | ---: |
+| 100 | 10 | 0.605 | 0.323 |
+| 4,000 | 10 | 15.981 | 3.170 |
+| 4,000 | 4,000 | 16.615 | 16.198 |
+| 10,000 | 10 | 39.138 | 7.764 |
+
+Only the first 256 distinct decoded labels can be reused during a single reading. Every socket is still counted. The distinct-peer control shows little change. No native CPU claim follows. A separate replay matched all 150 mixed TCP and UDP projections including 30 malformed cases. An empty file now withholds totals. A header alone still represents a readable table with zero rows. The sample interval, application findings, monitoring services and evidence storage are unchanged.
+
 ## Dashboard · which work did we remove?
 
 | Change | User benefit to test | Evidence still needed |
@@ -297,3 +340,19 @@ The single-process verifier on b49ca9f6 rejected the multi-component synthetic e
 Synthetic stress test on Linux, Python 3.12.16. Generate 5,760 five-second intervals with nine components each, 0.5% CPU, 1 MiB working set and fixed counters. Read a DEFLATE ZIP locally. Alternate the first draft and the revised numeric reader, discarding one warmup pair. For 51,840 CSV rows, median process CPU across nine measured pairs was 561.65 ms in the draft and 253.30 ms after parsing once and handling short decimal integers directly. A separate tracemalloc run peaked at 9,607,370 bytes for each. These are implementation comparisons within the candidate. No overnight workstation measurement or native resource savings are established.
 
 Follow-up against `aea995a7` using the same nine-pair protocol and a 256-entry numeric cache scoped to one report. With fixed counters the median CPU time fell from 291.49 to 186.69 ms. With private bytes set to 200000 + slot, reads to 7 × slot and writes to 11 × slot, it fell from 296.37 to 215.35 ms. Traced peaks were unchanged within each pair of implementations (9,607,370 and 10,050,530 bytes respectively). These synthetic replays include independent read, write and resident coverage in the revised reader. Compare within each run because machine load varies.
+
+## Windows live sample and count history
+
+Offline Linux Python 3.12.16, synthetic in-memory source, compared with `632ad7c1ae0b6a6655612daea4d01d84c1a8d430`. Measure process CPU per `Live.sample()` including listener review and counts. Alternate order over nine pairs, warm each model once before each batch, report the median in milliseconds. Excludes Windows collection, storage, serialization, the browser and sensor processes.
+
+| Snapshot | Calls per batch | Before | After |
+| --- | ---: | ---: | ---: |
+| 100 rows, loopback | 100 | 0.143 | 0.050 |
+| 4,000 rows, loopback | 8 | 3.855 | 0.586 |
+| 4,000 rows, repeated IPv4 peers | 8 | 3.907 | 0.681 |
+| 4,000 rows, distinct IPv6 peers | 8 | 6.669 | 6.089 |
+| 16,000 rows, loopback | 2 | 15.031 | 2.189 |
+
+To replay, rotate through Established, Bound, Time wait, Established and Listening. Use one fixture owner, no adapters or gaps, local loopback ports 8000–8004. For established rows use loopback, 198.51.100.1–20 by row index modulo 20, or a unique address from 2001:db8::/32. The first 256 distinct peer classifications can be reused within a reading. Further peers are still reviewed. An offline comparison across 150 changing snapshots matched counts, review items, baseline, active findings and seen programs. The endpoint and gap tests in `windows/tests/test_monitor.py` cover both sides of the display limit. Do not infer workstation CPU savings from these timings.
+
+A separate local SQLite replay read 2,881 saved rows with a timestamp every 30 seconds, one increasing count, one zero and one missing value. Median CPU across 31 reads rose from 1.272 to 1.819 ms. The check keeps malformed cell values out of the published state. A malformed history disables optional saving with an error while live readings continue. Existing saved rows are not automatically repaired. See `test_invalid_saved_counts_do_not_stop_publication` in `windows/tests/test_window.py`.
