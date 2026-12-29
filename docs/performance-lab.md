@@ -25,19 +25,6 @@ Linux x86-64, PowerShell 7.4.19, synthetic fixtures against 656f895d2585aae19a8b
 
 Use two snapshots of 48 stable process keys, 41 Dashboard workers and one each for Boot, Desktop, Suricata, Ollama, Expiry, osquery and Rule update. Use five seconds and 32 logical processors. Compare serialized component rows before timing. The checker indexes each snapshot once instead of filtering both per component. For file enumeration use 50 directories each holding 100 four-byte files. Both versions returned 20,000 bytes and charged 5,050 entries to the budget. The revised walk reuses directory entry metadata. Trial times varied, especially during warmup. These measurements cannot establish Windows CPU savings, total visit duration or protection quality.
 
-## Linux HUD socket readings and gaps
-
-Offline Linux Python 3.12.16 against `0e86aa59c931a369e44c6e149f353d1d458f2109`. Median process CPU milliseconds for one `_sockets` call over nine alternating pairs after comparing outputs. Use a temporary net directory with four header lines, one per table. Append established TCP rows with remote port 443 to tcp only. Cycle evenly through the indicated number of distinct non-loopback IPv4 peers.
-
-| Rows | Peers | Before | After |
-| ---: | ---: | ---: | ---: |
-| 100 | 10 | 0.605 | 0.323 |
-| 4,000 | 10 | 15.981 | 3.170 |
-| 4,000 | 4,000 | 16.615 | 16.198 |
-| 10,000 | 10 | 39.138 | 7.764 |
-
-Only the first 256 distinct decoded labels can be reused during a single reading. Every socket is still counted. The distinct-peer control shows little change. No native CPU claim follows. A separate replay matched all 150 mixed TCP and UDP projections including 30 malformed cases. An empty file now withholds totals. A header alone still represents a readable table with zero rows. The sample interval, application findings, monitoring services and evidence storage are unchanged.
-
 ## Windows process panel
 
 Offline Chromium replay against fba33442182f926b185f98f8f10309ca07a032b9. At both 390 and 1120 CSS pixels, send an initial live-shaped synthetic snapshot, then alternate desktop CPU between 3.1% and 3.2% for 60 events with the process disclosure closed. Count child and text mutations inside the process container. Each width went from 60 records to zero. Enter exposed the latest reading. Simulated stream loss previously retained 3.2% and now shows unavailable. Reconnection restored readings. This measures one hidden panel only. Sensor sampling and total idle CPU were outside the comparison.
@@ -184,6 +171,19 @@ Burst runs drained existing files. The paced run included source generation, wor
 The separate [rolling review](benchmarks/rolling-review-20261111.json) covered 25 cases, including five excluded as indeterminate. Keep detection quality and runtime measurements separate. A fast result can still miss a case.
 
 **Observed, December 13.** On a 32 GB M4 MacBook Air, the [six-question low-reasoning comparison](qwen-m4-research.md) took about 84 seconds per model. Qwen4 generated more tokens per second but returned four exact objects to Qwen3.8 MLX's six. Read the [larger pilot](research/m4-pilot/README.md) separately. General AI remains UNBOUND.
+
+## Linux HUD socket readings and gaps
+
+Offline Linux Python 3.12.16 against `0e86aa59c931a369e44c6e149f353d1d458f2109`. Median process CPU milliseconds for one `_sockets` call over nine alternating pairs after comparing outputs. Use a temporary net directory with four header lines, one per table. Append established TCP rows with remote port 443 to tcp only. Cycle evenly through the indicated number of distinct non-loopback IPv4 peers.
+
+| Rows | Peers | Before | After |
+| ---: | ---: | ---: | ---: |
+| 100 | 10 | 0.605 | 0.323 |
+| 4,000 | 10 | 15.981 | 3.170 |
+| 4,000 | 4,000 | 16.615 | 16.198 |
+| 10,000 | 10 | 39.138 | 7.764 |
+
+Only the first 256 distinct decoded labels can be reused during a single reading. Every socket is still counted. The distinct-peer control shows little change. No native CPU claim follows. A separate replay matched all 150 mixed TCP and UDP projections including 30 malformed cases. An empty file now withholds totals. A header alone still represents a readable table with zero rows. The sample interval, application findings, monitoring services and evidence storage are unchanged.
 
 ## Dashboard · which work did we remove?
 
