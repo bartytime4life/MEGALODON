@@ -6,11 +6,11 @@ What changed on `main`, newest first, in plain words. Each entry says what you c
 - **"Works" means tested with made-up data** unless an entry says otherwise. Most changes have not been proven on a real person's computer yet. Each guide says what is still unproven.
 - **Your copy may be older.** The setup commands in the [README](README.md) install the December 22 source (`0a23b800`). Every change listed below is newer than that. [Find out which copy you have](docs/updating.md).
 
-Covers `main` through commit `e25f95d4a194dfec7a2a0bf4b2381c790e51b34c`.
+Covers `main` through commit `3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc`.
 
-That line is the cutoff. From December 22 to the cutoff, 89 changes were merged and every one is listed below. To see what has merged since, run `python tools/changelog_gap.py`. Days are in UTC.
+That line is the cutoff. From December 22 to the cutoff, 90 changes were merged and every one is listed below. To see what has merged since, run `python tools/changelog_gap.py`. Days are in UTC.
 
-## December 29, 2026 · through `e25f95d4` · 8 merges
+## December 29, 2026 · through `3cf3ba68` · 9 merges
 
 ### Added
 
@@ -24,7 +24,7 @@ That line is the cutoff. From December 22 to the cutoff, 89 changes were merged 
 
 ### Changed
 
-- **Unread logs are now a warning.** When most lines of a web or SSH log cannot be read, the check says so. Before, that could look like a quiet day. [#1810], [#1824] · [Guide](docs/supported-systems.md)
+- **Unread logs are now a warning.** When most lines of a web or SSH log cannot be read, the check says so. Before, that could look like a quiet day. This includes Caddy and Traefik logs set up to leave out the request method. [#1810], [#1824], [#1826] · [Guide](docs/supported-systems.md)
 - **Hardware snapshots name the processor and GeForce model** when you agree to take one, so two computers are easier to tell apart. [#1808] · [Guide](docs/workstation-validation.md)
 - **The Windows visit report is quicker** and shows when several copies of a program ran at once. In a test with 51,840 made-up rows, processor time for the summary fell from 1.76 to 0.12 seconds. [#1806] · [Benchmark](docs/performance-lab.md)
 
@@ -348,3 +348,4 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1822]: https://github.com/bartytime4life/MEGALODON/pull/1822
 [#1824]: https://github.com/bartytime4life/MEGALODON/pull/1824
 [#1825]: https://github.com/bartytime4life/MEGALODON/pull/1825
+[#1826]: https://github.com/bartytime4life/MEGALODON/pull/1826

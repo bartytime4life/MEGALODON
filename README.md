@@ -25,7 +25,7 @@ The core runs without an account, a cloud service or an AI model. You decide wha
 | Practice without installing anything | [Solve six cases](docs/wiki/decision-lab.md) |
 | Inspect the implementation | [Engineering atlas](docs/engineering-atlas.md) · [Feature evidence](docs/feature-evidence.tsv) · [Fixture size](docs/stage0-package-parity.md#fixture-size-preview) |
 
-**Which build are you looking at?** The [setup commands](#get-megalodon) install the source from December 22. `main` had 89 newer changes on December 29. [Read what changed](CHANGELOG.md) · [See the evidence for the newest ones](docs/current-state.md#december-29-source). Check the running copy before following a newer guide.
+**Which build are you looking at?** The [setup commands](#get-megalodon) install the source from December 22. `main` had 90 newer changes on December 29. [Read what changed](CHANGELOG.md) · [See the evidence for the newest ones](docs/current-state.md#december-29-source). Check the running copy before following a newer guide.
 
 | 32 | 30 | 40 | 0 |
 | :---: | :---: | :---: | :---: |

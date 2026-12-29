@@ -4,7 +4,7 @@
 
 ## Where each ledger stops
 
-Refreshed December 29, 2026. "Today" means [main at e25f95d4](https://github.com/bartytime4life/MEGALODON/tree/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c), which has 369 Markdown files.
+Refreshed December 29, 2026. "Today" means [main at e25f95d4](https://github.com/bartytime4life/MEGALODON/tree/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c), which has 369 Markdown files. One more change, [#1826](https://github.com/bartytime4life/MEGALODON/pull/1826), landed while this was written. The [changelog](../CHANGELOG.md) covers it and these tables do not.
 
 | Ledger | Earlier cutoff | Now | What makes it | What reads it |
 | --- | --- | --- | --- | --- |

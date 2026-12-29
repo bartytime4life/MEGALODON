@@ -6,7 +6,7 @@ lists where that was tested, where it was not, and where the answer is known to 
 **Basis** · First measured on December 28, 2026, against
 [`main@6ed19740`](https://github.com/bartytime4life/MEGALODON/tree/6ed19740), in stock container images without a network
 and with made-up logs. Read again on December 29 against
-[`main@e25f95d4`](https://github.com/bartytime4life/MEGALODON/tree/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c). No row is a result from an owner's machine.
+[`main@3cf3ba68`](https://github.com/bartytime4life/MEGALODON/tree/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc). No row is a result from an owner's machine.
 
 | Word | Means |
 | --- | --- |
@@ -32,7 +32,7 @@ and with made-up logs. Read again on December 29 against
 | HAProxy's default and TCP logs | Reports a gap: they hold no request | [`test_log_not_understood.py`](../tests/test_log_not_understood.py) |
 | IIS W3C | Works on lines made from Microsoft's description. No IIS server was run | [`test_log_formats.py`](../tests/test_log_formats.py) |
 | IIS W3C without its `#Fields:` line or without `c-ip` | Reports a gap | [`test_log_formats.py`](../tests/test_log_formats.py) |
-| JSON lines that hold an address and a page but no request method | **Wrong today.** Every line is counted as unread, but no warning is given and the command ends with 0. [#1826](https://github.com/bartytime4life/MEGALODON/pull/1826) proposes the warning | Run on 30 made-up lines, December 29 |
+| Caddy or Traefik JSON set up to leave out the request method or the page | Reports a gap | [`test_log_formats.py`](../tests/test_log_formats.py) |
 | Any other format | Reports a gap when it is most of the log's end | The rule is about form, not a list of servers |
 
 ## Login logs
