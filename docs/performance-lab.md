@@ -327,3 +327,19 @@ The single-process verifier on b49ca9f6 rejected the multi-component synthetic e
 Synthetic stress test on Linux, Python 3.12.16. Generate 5,760 five-second intervals with nine components each, 0.5% CPU, 1 MiB working set and fixed counters. Read a DEFLATE ZIP locally. Alternate the first draft and the revised numeric reader, discarding one warmup pair. For 51,840 CSV rows, median process CPU across nine measured pairs was 561.65 ms in the draft and 253.30 ms after parsing once and handling short decimal integers directly. A separate tracemalloc run peaked at 9,607,370 bytes for each. These are implementation comparisons within the candidate. No overnight workstation measurement or native resource savings are established.
 
 Follow-up against `aea995a7` using the same nine-pair protocol and a 256-entry numeric cache scoped to one report. With fixed counters the median CPU time fell from 291.49 to 186.69 ms. With private bytes set to 200000 + slot, reads to 7 × slot and writes to 11 × slot, it fell from 296.37 to 215.35 ms. Traced peaks were unchanged within each pair of implementations (9,607,370 and 10,050,530 bytes respectively). These synthetic replays include independent read, write and resident coverage in the revised reader. Compare within each run because machine load varies.
+
+## Windows live sample and count history
+
+Offline Linux Python 3.12.16, synthetic in-memory source, compared with `632ad7c1ae0b6a6655612daea4d01d84c1a8d430`. Measure process CPU per `Live.sample()` including listener review and counts. Alternate order over nine pairs, warm each model once before each batch, report the median in milliseconds. Excludes Windows collection, storage, serialization, the browser and sensor processes.
+
+| Snapshot | Calls per batch | Before | After |
+| --- | ---: | ---: | ---: |
+| 100 rows, loopback | 100 | 0.143 | 0.050 |
+| 4,000 rows, loopback | 8 | 3.855 | 0.586 |
+| 4,000 rows, repeated IPv4 peers | 8 | 3.907 | 0.681 |
+| 4,000 rows, distinct IPv6 peers | 8 | 6.669 | 6.089 |
+| 16,000 rows, loopback | 2 | 15.031 | 2.189 |
+
+To replay, rotate through Established, Bound, Time wait, Established and Listening. Use one fixture owner, no adapters or gaps, local loopback ports 8000–8004. For established rows use loopback, 198.51.100.1–20 by row index modulo 20, or a unique address from 2001:db8::/32. The first 256 distinct peer classifications can be reused within a reading. Further peers are still reviewed. An offline comparison across 150 changing snapshots matched counts, review items, baseline, active findings and seen programs. The endpoint and gap tests in `windows/tests/test_monitor.py` cover both sides of the display limit. Do not infer workstation CPU savings from these timings.
+
+A separate local SQLite replay read 2,881 saved rows with a timestamp every 30 seconds, one increasing count, one zero and one missing value. Median CPU across 31 reads rose from 1.272 to 1.819 ms. The check keeps malformed cell values out of the published state. A malformed history disables optional saving with an error while live readings continue. Existing saved rows are not automatically repaired. See `test_invalid_saved_counts_do_not_stop_publication` in `windows/tests/test_window.py`.

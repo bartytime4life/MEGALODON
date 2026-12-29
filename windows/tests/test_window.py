@@ -398,6 +398,31 @@ state.paused=false; drawProcessUsage(); assert.match(output,/59% CPU/);
         demo = self.reading(lambda s: s["mode"] == "demo")
         self.assertEqual(sum(f["count"] for f in demo["guardian"]["advice"]["findings"]), 6)
 
+    def test_invalid_saved_counts_do_not_stop_publication(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = desktop(folder)
+            app.model.sample()
+            db = service.Totals(Path(folder) / "counts.sqlite3")
+            try:
+                db.record(app.model.timestamp - 30, (b"invalid", 0, None))
+            finally:
+                db.close()
+            with self.assertRaisesRegex(ValueError, "Saving is off"):
+                app.save(True)
+            app.publish()
+            state = json.loads(app.text)
+            self.assertFalse(state["saving"])
+            self.assertEqual(state["history"], [])
+            self.assertIn("Saving is off", state["storage_note"])
+            self.assertEqual(state["counts"]["established"], 2)
+            self.assertFalse(state["paused"])
+            db = service.Totals(Path(folder) / "counts.sqlite3")
+            try:
+                self.assertEqual(db.con.execute("SELECT established FROM totals ORDER BY at LIMIT 1").fetchone(),
+                                 (b"invalid",))
+            finally:
+                db.close()
+
     def test_saved_counts_are_optional_and_counts_only(self):
         self.reading(lambda s: "rows" in s)
         self.assertFalse((Path(self.folder) / "counts.sqlite3").exists())
