@@ -5081,6 +5081,8 @@ def _web_crashes(args: argparse.Namespace) -> int:
     except (ValidationError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
+    if report["not_understood"]:
+        print(f"megalodon: {args.input}: {report['not_understood']}", file=sys.stderr)
     print(json.dumps(report, indent=2, sort_keys=True))
     return 1 if report["severity_counts"]["CRITICAL"] or report["severity_counts"]["HIGH"] else 0
 

@@ -27,6 +27,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 90 cha
 - **A replaced findings database is now reported.** If the database that `megalodon run` writes is started again or restored, the response engine cannot see the findings in it. Each pass now says so instead of looking quiet. [#1830] · [Guide](docs/response-engine.md#how-a-decision-is-made)
 - **`megalodon respond report` says when there is nothing to read.** With no record of decisions it now says so, instead of only showing 0. It also counts decisions set aside in the older of the two record files. [#1830] · [Guide](docs/response-engine.md)
 - **An empty fleet no longer looks like a quiet one.** With no computer enrolled, `megalodon fleet status`, `timeline`, `evidence` and `advise` now say that nothing was looked at. [#1830] · [Guide](docs/fleet.md)
+- **The web crash check says when a file is not an error log.** Pointed at an access log or any other file, `megalodon web-crashes` used to report no crashes and no problem. [#1830] · [Guide](docs/host-tripwires.md#web-worker-crashes-web-crashes)
 
 ## December 29, 2026 · through `3cf3ba68` · 9 merges
 

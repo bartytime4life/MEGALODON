@@ -768,7 +768,8 @@ fault (11)` and the kernel's `nginx[N]: segfault at ...` and `traps: httpd[N] ge
 an error log, `kern.log` or `journalctl -k`. One crash logged by both nginx and the kernel counts once. Signals 9
 (killed, often by the out-of-memory killer) and 15 (asked to stop) are not faults and are not reported. It exits
 **1** on `WEB_CRASH_REPEAT`, like `web-review`. Input is bounded like the access log review: 64 MiB, 8 KiB lines,
-500 findings.
+500 findings. A file with no line in the form of such a log (an access log, say) is not a quiet server: the review says
+so in `not_understood`, and the scheduled check lists it under `gaps`.
 
 ### Scheduled: `megalodon web-crashes check`
 
