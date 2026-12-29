@@ -14,7 +14,7 @@ out a decision only when all of these hold:
   allows it.
 
 Each action is carried out once, written to an owner-only journal with what
-it takes to undo it, and can be undone with `megalodon enforce undo ID`:
+it takes to undo it before the machine is changed, and can be undone with `megalodon enforce undo ID`:
 
 * suspend_process: SIGSTOP to the one process named by PID and start time,
   checked through a pidfd, so a reused PID is never signalled. Undo: SIGCONT.
@@ -82,6 +82,10 @@ MAX_XATTR_BYTES = 64 * 1024
 ACCESS_ACL = 'system.posix_acl_access'
 MAX_APPLIED_KEYS = 50_000
 MAX_JOURNAL_BYTES = 64 * 1024 * 1024
+# Kept free when an action is announced, so that its outcome and later undos still fit in a nearly full journal.
+JOURNAL_RESERVE = 1024 * 1024
+# Room for MAX_APPLIED_KEYS keys of 64 characters.
+MAX_STATE_BYTES = 8 * 1024 * 1024
 
 POLICY_TEXT = '''# MEGALODON enforcement. Off until you turn it on.
 # Each response action listed here is carried out when the response engine decides it (`would_apply`),
@@ -120,6 +124,10 @@ class ProcessIdentityUnavailable(EnforcementError):
 
 class LimitNotInForce(EnforcementError):
     """nftables refused the limit: it is loaded whole or not at all, so nothing is limited."""
+
+
+class OutcomeUnknown(EnforcementError):
+    """The step may or may not have changed the machine, such as a command that did not answer in time."""
 
 
 class SuspensionNotAttempted(EnforcementError):
@@ -321,8 +329,19 @@ class Executor:
         self.run = run or (lambda argv, data=None: subprocess.run(argv, input=data, capture_output=True, text=True,
                                                                   timeout=30, check=False))
 
+    @staticmethod
+    def intend(undo):
+        """Called with what it takes to undo an action, right before the machine is changed. A run sets this to write
+        it to the journal; if that fails, it raises and nothing is changed."""
+
+    def _run(self, argv, data=None):
+        try:
+            return self.run(argv, data)
+        except subprocess.SubprocessError as exc:
+            raise OutcomeUnknown(f'{argv[0]} did not answer: {exc}'[:300]) from None
+
     def _command(self, argv, data=None):
-        result = self.run(argv, data)
+        result = self._run(argv, data)
         if result.returncode != 0:
             raise EnforcementError(f'{argv[0]} failed: {(result.stderr or result.stdout or "").strip()[:300]}')
 
@@ -412,12 +431,15 @@ class Executor:
             if prefix is None:
                 raise EnforcementError(f'network namespace {namespace} is gone: no process is left in it')
         # MEGALODON's own table, created once: loading it again would add its rules again.
-        listed = self.run([*prefix, 'nft', 'list', 'table', 'inet', 'megalodon'])
+        listed = self._run([*prefix, 'nft', 'list', 'table', 'inet', 'megalodon'])
         seconds, left = int(minutes) * 60, 0
         if listed.returncode != 0:
             self._command([*prefix, 'nft', '-f', '-'], NFTABLES_TABLE)
         else:
             left = _expires(listed.stdout, plan.target)
+        inside_of = dict(address=address, namespace=namespace) if namespace else {}
+        # A little late, for the time nft may take: past it the kernel has dropped the address.
+        self.intend(dict(set=plan.command[5], until=_iso(_now() + timedelta(seconds=seconds + 90)), **inside_of))
         if left:
             # Blocked already, by another decision: the address stays blocked until the later of the two ends, and
             # this block's own end is still its own.
@@ -426,10 +448,7 @@ class Executor:
             self._command([*prefix, *plan.command])
         # The element's timeout runs from when it was added, after the table and namespace steps above, which can
         # take a while: the end is read from the clock now, a second up for the rounding, never before the kernel's.
-        undo = dict(set=plan.command[5], until=_iso(_now() + timedelta(seconds=seconds + 1)))
-        if namespace:
-            undo.update(address=address, namespace=namespace)
-        return undo
+        return dict(set=plan.command[5], until=_iso(_now() + timedelta(seconds=seconds + 1)), **inside_of)
 
     def _block_prefix(self, undo):
         """The nft prefix for a block's namespace, or None when the namespace is gone, and its block with it."""
@@ -444,8 +463,17 @@ class Executor:
             self._command([*prefix, 'nft', 'delete', 'element', 'inet', 'megalodon', undo['set'],
                            '{', undo.get('address', record['target']), '}'])
         except EnforcementError:
-            if not _block_ended(record, _now()):
-                raise                         # otherwise its time ran out first: the kernel already dropped it
+            if _block_ended(record, _now()):
+                return                        # its time ran out first: the kernel already dropped it
+            # A block whose outcome was never recorded may not have been made: then there is nothing to take out.
+            if record.get('status') != 'pending' or self._blocked(prefix, undo.get('address', record['target'])):
+                raise
+
+    def _blocked(self, prefix, address):
+        listed = self._run([*prefix, 'nft', 'list', 'table', 'inet', 'megalodon'])
+        if listed.returncode != 0:
+            return 'No such file or directory' not in (listed.stderr or listed.stdout or '')
+        return bool(_expires(listed.stdout, address))
 
     def hold_block_address(self, record, until):
         """Undo one block of an address another block still holds: the address stays blocked until `until`, when
@@ -549,8 +577,10 @@ class Executor:
     def quarantine_file(self, target, decision):
         return self._move_aside(target)
 
-    def _move_aside(self, target, *, links=False):
-        """Move a file into the quarantine folder, or with `links`, remove a symlink and record where it led."""
+    def _move_aside(self, target, *, links=False, **more):
+        """Move a file into the quarantine folder, or with `links`, remove a symlink and record where it led.
+
+        `more` is what the caller's undo needs besides, for the record written before anything is removed."""
         parent, name = self._folder(target)
         try:
             if links:
@@ -559,9 +589,11 @@ class Executor:
                 except FileNotFoundError:
                     raise EnforcementError(f'{target} is no longer there') from None
                 if stat.S_ISLNK(info.st_mode):
-                    pointed = os.readlink(name, dir_fd=parent)
+                    undo = dict(kind='link', link_target=os.readlink(name, dir_fd=parent), uid=info.st_uid,
+                                gid=info.st_gid)
+                    self.intend(dict(undo, **more))
                     os.unlink(name, dir_fd=parent)
-                    return dict(kind='link', link_target=pointed, uid=info.st_uid, gid=info.st_gid)
+                    return undo
             fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=parent)
             try:
                 info = os.fstat(fd)
@@ -592,20 +624,27 @@ class Executor:
                                            f'place: {exc.strerror or exc}') from None
             finally:
                 os.close(fd)
-            now = os.stat(name, dir_fd=parent, follow_symlinks=False)
-            if (now.st_dev, now.st_ino) != (info.st_dev, info.st_ino):
-                shutil.rmtree(folder)
-                raise EnforcementError(f'{target} was replaced while it was being quarantined')
-            os.unlink(name, dir_fd=parent)
+            undo = dict(kind='file', kept=str(kept), sha256=digest.hexdigest(), mode=stat.S_IMODE(info.st_mode),
+                        uid=info.st_uid, gid=info.st_gid, xattrs=attributes,
+                        **({'xattrs_left_out': left_out} if left_out else {}))
+            try:
+                os.chmod(kept, 0)
+                self.intend(dict(undo, **more))
+                now = os.stat(name, dir_fd=parent, follow_symlinks=False)
+                if (now.st_dev, now.st_ino) != (info.st_dev, info.st_ino):
+                    raise EnforcementError(f'{target} was replaced while it was being quarantined')
+                os.unlink(name, dir_fd=parent)
+            except (EnforcementError, OSError):
+                # The file is still where it was, so its copy is not needed.
+                shutil.rmtree(folder, ignore_errors=True)
+                raise
         finally:
             os.close(parent)
-        os.chmod(kept, 0)
-        return dict(kind='file', kept=str(kept), sha256=digest.hexdigest(), mode=stat.S_IMODE(info.st_mode),
-                    uid=info.st_uid, gid=info.st_gid, xattrs=attributes,
-                    **({'xattrs_left_out': left_out} if left_out else {}))
+        return undo
 
     def undo_quarantine_file(self, record):
-        self._put_back(record['target'], record['undo'])
+        # A move whose outcome was never recorded may have stopped before the file was removed.
+        self._put_back(record['target'], record['undo'], resume=record.get('status') == 'pending')
 
     @staticmethod
     def _restored(parent, name, info, undo):
@@ -631,6 +670,9 @@ class Executor:
             try:
                 info = os.stat(name, dir_fd=parent, follow_symlinks=False)
                 if resume and self._restored(parent, name, info, undo):
+                    if undo.get('kept'):
+                        # The original is there, and once this undo is recorded nothing names the copy any more.
+                        shutil.rmtree(Path(undo['kept']).parent, ignore_errors=True)
                     return
                 kept = f'; the quarantined copy is left at {undo["kept"]}' if undo.get('kept') else ''
                 raise EnforcementError(f'{target} exists again{kept}')
@@ -716,7 +758,8 @@ class Executor:
         # Only units in the system manager's folders are the system manager's: /etc/systemd/user and the
         # ~/.config ones belong to each user's manager, which `systemctl` without --user never reaches.
         system_unit = category == 'systemd' and location.startswith(SYSTEM_UNIT_FOLDERS)
-        moved = self._move_aside(path, links=True)
+        entry = dict(path=path, category=category, system_unit=system_unit)
+        moved = self._move_aside(path, links=True, unit=None, **entry)
         unit = None
         try:
             if system_unit:
@@ -728,9 +771,10 @@ class Executor:
                 name = os.path.basename(path)
                 if name.endswith(ACTIVATING_UNITS):
                     active = self.run(['systemctl', 'is-active', '--quiet', name]).returncode == 0
-                    if active:
-                        self._command(['systemctl', 'stop', name])
                     unit = dict(name=name, was_active=active)
+                    if active:
+                        self.intend(dict(moved, unit=unit, **entry))
+                        self._command(['systemctl', 'stop', name])
         except (EnforcementError, OSError, subprocess.SubprocessError) as exc:
             # All or nothing: an entry moved aside with no record of it could never be put back by undo.
             try:
@@ -739,9 +783,9 @@ class Executor:
                     self.run(['systemctl', 'daemon-reload'])
             except (EnforcementError, OSError, subprocess.SubprocessError) as again:
                 kept = moved.get('kept') or f"a link to {moved.get('link_target')}"
-                raise EnforcementError(f'{exc}; putting {path} back also failed ({again}): it is {kept}') from None
+                raise OutcomeUnknown(f'{exc}; putting {path} back also failed ({again}): it is {kept}') from None
             raise EnforcementError(f'{exc}; {path} was put back as it was') from None
-        return dict(moved, path=path, category=category, unit=unit, system_unit=system_unit)
+        return dict(moved, unit=unit, **entry)
 
     def undo_disable_persistence(self, record):
         undo = record['undo']
@@ -783,8 +827,10 @@ class Executor:
         if device_watch._keyboard(dict(interfaces=interfaces)) and not device_watch.keyboards(self.sysfs, besides=port):
             # A new keyboard with no other keyboard left could be the one you have just plugged in to work with.
             raise EnforcementError('it is the only keyboard attached: cutting it off could lock you out')
+        undo = dict(port=port, interfaces=interfaces)
+        self.intend(undo)
         self._authorize(port, b'0')
-        return dict(port=port, interfaces=interfaces)
+        return undo
 
     def undo_block_device(self, record):
         try:
@@ -817,9 +863,11 @@ class Executor:
         except KeyError:
             raise EnforcementError(f'no account named {target}') from None
         locked, previous = self._shadow(target)
+        undo = dict(previous_expiry=previous, password_was_locked=locked)
+        self.intend(undo)
         # A locked password alone still lets SSH keys in; an expired account does not.
         self._command(['usermod', '--lock', '--expiredate', '1', target])
-        return dict(previous_expiry=previous, password_was_locked=locked)
+        return undo
 
     def undo_lock_account(self, record):
         expiry = record['undo'].get('previous_expiry') or ''
@@ -883,7 +931,8 @@ def _journal(path, records):
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
             raise EnforcementError(f'{target} must be a regular mode-600 file owned by you')
-        if info.st_size + sum(map(len, encoded)) > MAX_JOURNAL_BYTES:
+        reserve = JOURNAL_RESERVE if any(record.get('status') == 'pending' for record in records) else 0
+        if info.st_size + sum(map(len, encoded)) + reserve > MAX_JOURNAL_BYTES:
             raise EnforcementError(f'{target} has no journal capacity; no record was appended')
         if info.st_size and os.pread(fd, 1, info.st_size - 1) != b'\n':
             # Never concatenate a new intent onto a torn record: it would disappear when the reader skips
@@ -925,7 +974,7 @@ def _state(path):
     if not target.exists():
         return dict(offset=0, inode=None, applied=[])
     try:
-        state = json.loads(engine._private_file(target, 'enforcement state'))
+        state = json.loads(engine._private_file(target, 'enforcement state', MAX_STATE_BYTES))
     except (ValueError, RecursionError):
         raise EnforcementError(f'{target} is not valid JSON') from None
     # Where the last run stopped in the ledger, and what it already did: a state changed by hand or by someone else
@@ -1172,6 +1221,17 @@ AHEAD = {'suspend_process': (SuspensionNotAttempted, 'stop_attempted'),
          'limit_service': (LimitNotInForce, 'limit_in_force')}
 
 
+def _announced(record):
+    """Whether a pending record holds what it takes to undo an action that may have been carried out."""
+    return record.get('action') in AHEAD or isinstance(record.get('undo'), dict)
+
+
+def _unchanged(record):
+    """Whether a failed record says that the machine was not changed."""
+    return record.get('changed') is False or (
+        record.get('action') in AHEAD and record.get(AHEAD[record['action']][1]) is False)
+
+
 def _in_order(plans):
     """A decision's plans with containment first, each group in the playbook's order."""
     return sorted(plans, key=lambda plan: plan.get('action') not in CONTAIN_FIRST)
@@ -1221,7 +1281,7 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
     history = entries(journal)
     # The journal, unlike the cursor, is written before a suspension can take effect. A restart after the
     # intent, the stop, or its applied record must never send SIGSTOP for that same decision a second time.
-    # Every other action is journaled once carried out (or tried): if the state that records it could not be saved
+    # So is every other action that changes the machine, with what undoes it. If the state could not be saved
     # afterwards (a full disk), the next run reads the same decisions again and must not carry it out twice.
     for entry in history:
         if entry.get('status') in ('pending', 'applied', 'failed') and 'undo_of' not in entry \
@@ -1229,9 +1289,11 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
             applied_keys.add(hashlib.sha256(json.dumps([entry['decided_at'], entry['signal_key'], entry['action'],
                                                        entry.get('target')]).encode()).hexdigest())
     hour_ago = now - timedelta(hours=1)
+    # One that certainly changed nothing does not count, in this run or a later one.
+    unchanged = {e.get('id') for e in history if e.get('status') == 'failed' and e.get('changed') is False}
     # One written by a clock since set back is not of the last hour.
     recent = len({e['id'] for e in history if (e.get('status') == 'applied' or
-                  (e.get('status') == 'pending' and e.get('action') in AHEAD))
+                  (e.get('status') == 'pending' and _announced(e) and e['id'] not in unchanged))
                   and e.get('action') not in ('collect_evidence', 'notify')
                   and hour_ago <= _parse(e['at']) <= now + timedelta(days=1)})
     applied, refused, records = [], [], []
@@ -1302,7 +1364,18 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
             # what this lock's undo, if it is the last one undone, has to put back, not the lock found now.
             earlier = plan['action'] == 'lock_account' and next(
                 (r['undo'] for r in (*active(journal, now), *applied) if r['action'] == 'lock_account'
-                 and r['target'] == plan['target'] and r.get('status') == 'applied'), None)
+                 and r['target'] == plan['target'] and r.get('undo')), None)
+            announced = []
+
+            def intend(undo):
+                # What undoes it is on disk before the machine is changed, whatever happens next.
+                _journal(journal, [*records, dict(base, status='pending', reason='outcome not yet recorded',
+                                                  undo=dict(earlier or undo))])
+                records.clear()
+                announced.append(True)
+
+            if not ahead:
+                executor.intend = intend
             try:
                 more = dict(rules=rules, guards=guards) if plan['action'] == 'limit_service' else {}
                 undo = getattr(executor, plan['action'])(plan.get('target'), decision, **more)
@@ -1312,17 +1385,20 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
                 if plan['action'] not in ('collect_evidence', 'notify') and not ahead:
                     recent += 1
                 applied.append(record)
-            except (EnforcementError, OSError, ValueError) as exc:
+            except (EnforcementError, OSError, ValueError, subprocess.SubprocessError) as exc:
                 record = dict(base, status='failed', reason=str(exc)[:500])
                 if ahead and isinstance(exc, AHEAD[plan['action']][0]):
                     record[AHEAD[plan['action']][1]] = False
+                elif announced and isinstance(exc, OutcomeUnknown):
+                    recent += 1
+                    record['note'] = f'it may have taken effect: undo it with `megalodon enforce undo {base["id"]}`'
+                elif announced:
+                    record['changed'] = False
                 refused.append(record)
-            if ahead:
-                # Do not wait for another action in this batch. If writing the outcome fails, the durable
-                # pending record remains available to list, undo and timed recovery.
-                _journal(journal, [record])
-            else:
-                records.append(record)
+            # Do not wait for another action in this batch. If writing the outcome fails, the durable pending
+            # record remains available to list, undo and timed recovery.
+            _journal(journal, [*records, record])
+            records.clear()
     if records:
         _journal(journal, records)
     if not dry_run:
@@ -1375,7 +1451,7 @@ def _block_ended(record, now):
 
 
 def active(journal=DEFAULT_JOURNAL, now=None):
-    """Applied actions and uncertain suspension intents that have not been undone, nor ended by themselves."""
+    """Applied actions and those of unknown outcome that have not been undone, nor ended by themselves."""
     records = _unresolved(journal)
     if any(r['action'] in TIMED for r in records):
         now = now or _now()
@@ -1390,16 +1466,15 @@ def _unresolved(journal):
     for record in records:
         if record.get('status') == 'applied':
             actions[record['id']] = record
-        elif record.get('status') == 'pending' and record.get('action') in AHEAD:
+        elif record.get('status') == 'pending' and _announced(record):
             # A later pending row must never hide an already confirmed application of the same action.
             if actions.get(record['id'], {}).get('status') != 'applied':
                 actions[record['id']] = record
-        elif record.get('status') == 'failed' and record.get('action') in AHEAD \
-                and record.get(AHEAD[record['action']][1]) is False and 'undo_of' not in record:
+        elif record.get('status') == 'failed' and _unchanged(record) and 'undo_of' not in record:
             prior = actions.get(record['id'])
             if prior and prior.get('status') == 'pending' and all(
                     prior.get(key) == record.get(key) for key in ('target', 'decided_at', 'signal_key')):
-                # Only a durable, matching proof that the initial SIGSTOP was never invoked cancels an
+                # Only a durable, matching record that nothing was changed (SIGSTOP never invoked) cancels an
                 # intent. Missing flags, failed recovery, and ambiguous after-signal errors retain it.
                 del actions[record['id']]
     return [r for r in actions.values() if r['id'] not in undone

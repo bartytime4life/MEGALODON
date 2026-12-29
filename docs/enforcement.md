@@ -90,6 +90,9 @@ A decision is carried out only when every check passes:
 Each action is carried out once, and recorded in
 `~/.local/state/megalodon/enforced.jsonl` (mode 600). The record holds what
 was done, to what, for which finding and incident, and what undoing it takes.
+What undoes it is written before the machine is changed. If that cannot be
+written, as with a full disk or a damaged journal, nothing is changed and the
+run says why.
 The [incident timeline](incident-timeline.md) shows each one in its incident. A refused
 decision is reported with its reason. A failed one is recorded, and makes
 `run` exit 1. It is not tried again. The record is what keeps it to once: a
@@ -321,6 +324,15 @@ recovery. A complete matching line can affect the active view even if a later
 sync fails; reading it does not establish durability.
 The signal boundary also refuses to suspend the enforcing process itself.
 
+Every other action that changes the machine is announced the same way, with
+its whole undo record, right before the change. If a run is interrupted there,
+or a command such as `nft` or `usermod` does not answer within 30 seconds, the
+action may or may not have happened. It stays in `enforce list` as `pending`,
+and `enforce undo ID` puts things back either way. A step that certainly
+changed nothing is recorded as failed with `changed = false`, and is not
+listed. One hung command never costs the records of the other actions in the
+same run.
+
 When an expiry outcome cannot be appended, the command reports `status =
 "failed"`, `journal_error`, and the original `recovery_status`. Other readable
 due records are still attempted, and no new enforcement action is admitted in
@@ -329,7 +341,8 @@ failure, and still triggers notice submission. Command output does not prove
 the result was durably recorded: a complete line may be readable even if its
 sync failed.
 
-The journal retains its 64 MiB read limit. New appends refuse to cross that
+The journal retains its 64 MiB read limit. The last 1 MiB is kept for outcomes
+and undos: no new action is announced in it. New appends refuse to cross the
 limit or follow an incomplete trailing record; enforcement does not silently
 truncate or repair it. Complete records before a torn tail remain readable,
 but an unreadable or oversized journal can prevent recovery entirely. Resolve
