@@ -130,6 +130,27 @@ def test_replay_retains_holds_and_does_not_emit_synthetic_attack_text(monkeypatc
         assert forbidden not in rendered
 
 
+@pytest.mark.parametrize("variant", ["empty", "missing", "duplicate", "reordered", "relabelled", "wrong_type"])
+def test_partial_or_changed_corpus_cannot_produce_a_component_receipt(monkeypatch, variant):
+    cases = deepcopy(CASES)
+    if variant == "empty":
+        cases.clear()
+    elif variant == "missing":
+        cases.pop()
+    elif variant == "duplicate":
+        cases[-1] = cases[0]
+    elif variant == "reordered":
+        cases.reverse()
+    elif variant == "relabelled":
+        cases[-1]["case_id"] = "unreviewed"
+    else:
+        cases[-1]["unknown_evidence_id"] = int(cases[-1]["unknown_evidence_id"])
+
+    monkeypatch.setattr(corpus, "replay_case", lambda *_: pytest.fail("partial replay"))
+    with no_effects(monkeypatch), pytest.raises(ModelEvaluationError, match=r"^CORPUS_CASE_MISMATCH$"):
+        corpus.replay(cases, SOURCES)
+
+
 def test_cli_is_reproducible_across_hash_seeds_and_read_only():
     outputs = []
     before = {name: (corpus.CORPUS_DIR / name).read_bytes() for name in ARTIFACTS}

@@ -261,6 +261,18 @@ def replay_case(case: dict, sources: dict) -> tuple[str, str]:
 def replay(cases: list[dict], sources: dict) -> dict:
     if local_model_runtime.binding_failure() != "OWNER_MODEL_BINDING_NOT_RECORDED":
         raise ModelEvaluationError("CORPUS_REQUIRES_UNBOUND")
+    # A component receipt describes the entire ordered synthetic corpus.
+    # Individual fixtures can still be exercised through replay_case.
+    expected = build_cases(sources)
+    if type(cases) is not list or len(cases) != len(expected):
+        raise ModelEvaluationError("CORPUS_CASE_MISMATCH")
+    for actual, reference in zip(cases, expected, strict=True):
+        try:
+            matches = type(actual) is dict and actual == reference and encode(actual) == encode(reference)
+        except (TypeError, ValueError, RecursionError):
+            matches = False
+        if not matches:
+            raise ModelEvaluationError("CORPUS_CASE_MISMATCH")
     totals = dict.fromkeys(CATEGORIES, 0)
     for case in cases:
         if replay_case(case, sources) != (case["expected_outcome"], case["expected_reason"]):
