@@ -4641,13 +4641,14 @@ def _fleet(args: argparse.Namespace) -> int:
                         raise fleet.FleetError("a command log key belongs to one machine: name it")
                     checked = [shipping.verify(data, n, key_hex=key, from_sequence=args.from_sequence)
                                for n in names]
-                    result = dict(schema=shipping.SCHEMA, action="verify", machines=checked)
+                    result = dict(schema=shipping.SCHEMA, action="verify", machines=checked, gaps=fleet.unwatched(data))
                     print(json.dumps(result, indent=2, sort_keys=True))
                     return 1 if any(c["findings"] for c in checked) else 0
             except (shipping.ShippingError, ValueError) as exc:
                 print(f"megalodon: {exc}", file=sys.stderr)
                 return 2
-            result = dict(schema=shipping.SCHEMA, action="list", machines=[shipping.held(data, n) for n in names])
+            result = dict(schema=shipping.SCHEMA, action="list", machines=[shipping.held(data, n) for n in names],
+                          gaps=fleet.unwatched(data))
             print(json.dumps(result, indent=2, sort_keys=True))
             return 1 if any(m["findings"] for m in result["machines"]) else 0
         elif args.fleet_command == "timeline":

@@ -429,6 +429,14 @@ def fleet_groups(*, data=DEFAULT_DATA):
     return named
 
 
+def unwatched(data=DEFAULT_DATA):
+    """What an empty fleet answer must say when nothing is enrolled: no machine was looked at."""
+    if machines(data):
+        return []
+    return [f'no computer is enrolled in {data}, so there was nothing to look at: '
+            'add one with `megalodon fleet enroll`']
+
+
 def fleet_timeline(*, data=DEFAULT_DATA, hours=168, now=None):
     """Incidents across every machine with activity in the last `hours`, worst and most recent first."""
     from .timeline import RANK as LEVELS, SCHEMA as TIMELINE_SCHEMA, summarize
@@ -445,7 +453,7 @@ def fleet_timeline(*, data=DEFAULT_DATA, hours=168, now=None):
         rows.append(row)
     rows.sort(key=lambda r: r['last'], reverse=True)
     rows.sort(key=lambda r: LEVELS.index(r['severity']))
-    return dict(schema=TIMELINE_SCHEMA, action='list', scope='fleet', hours=hours, incidents=rows)
+    return dict(schema=TIMELINE_SCHEMA, action='list', scope='fleet', hours=hours, incidents=rows, gaps=unwatched(data))
 
 
 ADVICE_SCHEMA = 'megalodon-fleet-advice-v1'
@@ -533,6 +541,7 @@ def advise(*, data=DEFAULT_DATA, hours=LINK_HOURS * 7, now=None):
     findings.sort(key=lambda f: (ADVISE_FROM.index(f['severity']), f['indicator']['kind'], f['indicator']['value']))
     return dict(schema=ADVICE_SCHEMA, action='advise', checked_at=now.strftime('%Y-%m-%dT%H:%M:%SZ'),
                 hours=hours, machines=sorted(enrolled), findings=findings[:MAX_ADVICE],
+                gaps=unwatched(data),
                 note='Suggestions only. The collector sends nothing to any machine and blocks nothing; run the step '
                      'on each machine yourself after reviewing it. A shared address may belong to a real person.')
 
@@ -602,7 +611,7 @@ def status(*, data=DEFAULT_DATA, max_gap=900, hours=WINDOW_HOURS, now=None):
                                  for a in sorted(alerts, key=lambda a: a['received_at'], reverse=True)[:5]]))
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['subject']))
     return dict(schema=REPORT_SCHEMA, action='status', checked_at=_iso(now), window_hours=hours, machines=rows,
-                findings=findings,
+                findings=findings, gaps=unwatched(data),
                 summary={s: sum(r['state'] == s for r in rows) for s in ('ok', 'attention', 'silent')})
 
 
@@ -620,7 +629,7 @@ def page(report):
                     f"<td>{e(row['last_heartbeat'] or 'never')}</td>"
                     f"<td>{e(', '.join(row['heartbeat_findings']) or '-')}</td><td>{e(alerts)}</td>"
                     f"<td>{recent or '-'}</td></tr>")
-    summary = ', '.join(f'{n} {s}' for s, n in report['summary'].items())
+    summary = '; '.join([', '.join(f'{n} {s}' for s, n in report['summary'].items()), *report['gaps']])
     shown = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta http-equiv="refresh" content="60"><title>MEGALODON fleet</title>'

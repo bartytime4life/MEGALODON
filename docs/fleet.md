@@ -159,6 +159,9 @@ It exits 1 when any machine is not `ok`, and `--alert` sends the heartbeat
 findings through the collector's own alerts. Schedule it on the collector to
 be told when a machine goes quiet.
 
+With no machine enrolled, `status`, `timeline`, `evidence` and `advise` still
+exit 0, and say so under `gaps`: nothing was looked at.
+
 `fleet serve` also shows the same view on a **separate listener**,
 `--view 127.0.0.1:8651` by default, which binds to loopback only:
 - at `/status`, as JSON;
