@@ -167,6 +167,11 @@ _MONTHS = {m: i for i, m in enumerate(
 # A service tag alone (for example a reload or listener notice) is not a login.
 _LOGIN_TAG = re.compile(r"(?:^|\s)(?:sshd(?:-session)?|dropbear)(?:\[\d+\])?(?::|\s)")
 _LOGIN_OUTCOME = re.compile(r"\b(?:failed|accepted|invalid user|bad password|auth succeeded|login failed)\b", re.I)
+_RFC5424 = re.compile(
+    r"^<\d{1,3}>1 (?P<stamp>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)) "
+    r"\S{1,255} (?P<prog>sshd(?:-session)?|dropbear) (?P<pid>\d{1,10}|-) \S{1,32} - (?P<msg>.*)$")
+_DROP = re.compile(r"Bad password attempt for '(?P<user>[^'\r\n]{1,128})' from "
+                   r"(?P<ip>[0-9A-Fa-f:.]+):(?P<port>[0-9]{1,5})$")
 _CLASSIC = re.compile(
     r"(?P<mon>[A-Z][a-z]{2}) {1,2}(?P<day>\d{1,2}) (?P<time>\d{2}:\d{2}:\d{2}) "
     r"(?P<host>\S+) (?P<prog>[\w.\-/()]+?\]?)(?:\[(?P<pid>\d+)\])?: (?P<msg>.*)")
@@ -471,6 +476,7 @@ class AuthReviewer:
         self.sources: OrderedDict[str, str] = OrderedDict()
         self.truncated = False
         self.stats = Counter()
+        self.formats = Counter()
         self.failures_by_source: Counter[str] = Counter()
         self.first: datetime | None = None
         self.last: datetime | None = None
@@ -489,7 +495,8 @@ class AuthReviewer:
             self._line(text)
 
     def _line(self, text: str) -> None:
-        match = _ISO.match(text)
+        rfc = _RFC5424.match(text)
+        match = rfc or _ISO.match(text)
         if match:
             when = self.clock.iso(match["stamp"])
         else:
@@ -509,6 +516,18 @@ class AuthReviewer:
         self.last = when
         program = match["prog"].rsplit("/", 1)[-1].rstrip("]")
         message, pid = match["msg"], match["pid"] or ""
+        if pid == "-":
+            pid = ""
+        self.formats["rfc5424" if rfc else "syslog"] += 1
+        if program == "dropbear":
+            event = _DROP.fullmatch(message)
+            if event and 0 < int(event["port"]) <= 65535:
+                address = _address(event["ip"])
+                if address is not None:
+                    self.formats["dropbear"] += 1
+                    self.stats["login_read"] += 1
+                    self._remote_failure(when, address, _clean_user(event["user"]), False, "password")
+            return
         if "pam_unix(" in message or message.startswith("PAM "):
             self._pam(when, program, pid, message)
         if program.startswith("sshd"):
@@ -537,6 +556,14 @@ class AuthReviewer:
                            {"user": user, "group": group})
 
     # ---------------------------------------------------------------- sshd
+    def _remote_failure(self, when, address, user, invalid, method):
+        self._failure(when, address, user)
+        if invalid:
+            self.stats["failures_for_unknown_names"] += 1
+        elif _password(method):
+            self._guess(when, address, user)
+            self._slow_guess(when, address)
+
     def _sshd(self, when: datetime, pid: str, message: str) -> None:
         found = _FAILED.match(message)
         if found:
@@ -548,12 +575,7 @@ class AuthReviewer:
             pending = self.pending_invalid.pop(pid, None) if pid else None
             if found["invalid"] and pending == (user, address):
                 return  # already counted from the matching "Invalid user" line
-            self._failure(when, address, user)
-            if found["invalid"]:
-                self.stats["failures_for_unknown_names"] += 1
-            elif _password(found["method"]):
-                self._guess(when, address, user)
-                self._slow_guess(when, address)
+            self._remote_failure(when, address, user, bool(found["invalid"]), found["method"])
             return
         found = _INVALID.match(message)
         if found:
@@ -1138,6 +1160,7 @@ def review(lines: Iterable[bytes], *, source: str, settings: AuthReviewSettings 
                             plain_lure_users=plain_lure_users)
     reviewer.feed(lines)
     report = reviewer.report(source)
+    report["formats"] = dict(reviewer.formats)
     if reviewer.stats["login_candidates"] > 2 * reviewer.stats["login_read"]:
         report["gaps"] = ["Login log not understood for most apparent SSH outcomes. "
                           "Check the service and supply supported OpenSSH syslog records."]

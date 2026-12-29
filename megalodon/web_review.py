@@ -70,7 +70,7 @@ What was sent in a form, a header or a cookie is not in an access log, and guess
 password with 200 or a redirect is not seen: this is not a web application firewall.
 
 Reads nginx's and Apache's default access log formats (``combined`` and ``common``): the client address first, the
-time in brackets, the quoted request, then the status the server answered. Lines in other formats are counted as
+time in brackets, the quoted request, then the status the server answered. Additional layouts appear in docs/supported-systems.md. Unknown lines are counted as
 unrecognized and skipped.
 
 Read only, bounded like the auth log review: input up to 64 MiB, lines up to 8 KiB, at most 500 findings, and the
@@ -97,7 +97,7 @@ import sys
 from typing import Any, BinaryIO, Iterable
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-from . import trap_trail, web_attack, web_load
+from . import trap_trail, web_attack, web_load, web_log_formats
 from .validation import ValidationError
 
 SCHEMA = "megalodon-web-review-v1"
@@ -585,6 +585,8 @@ class WebReviewer:
         # on from the latest finding it took, so one dated years ahead would hide every real one after it.
         self.latest = (reference or datetime.now(timezone.utc)) + timedelta(days=1)
         self.stats: Counter[str] = Counter()
+        self.formats = Counter()
+        self.iis_fields = ()
         self.emitted: OrderedDict[tuple[str, str], datetime] = OrderedDict()
         self.known = known or KnownAddresses()
         # For each address, the pages it asked for that are missing, those it was refused, and those it was served.
@@ -646,16 +648,40 @@ class WebReviewer:
             if self.trails and text.startswith(trap_trail.MARKER):
                 self._record(text)
                 continue
-            label = self._label(text) if self.session_label else None
-            match = _LINE.match(text)
-            if match is None:
-                self.stats["unrecognized_lines"] += 1
+            if text.startswith("#Fields:"):
+                fields = text[8:].lower().split()
+                self.iis_fields = ()
+                if (len(fields) <= 128 and len(fields) == len(set(fields))
+                        and {"date", "time", "c-ip", "cs-method", "cs-uri-stem", "sc-status"} <= set(fields)):
+                    self.iis_fields = fields
+                else:
+                    self.stats["unrecognized_lines"] += 1
                 continue
-            when = _when(match)
-            if when is None or when > self.latest:
+            if text.startswith(("#Software:", "#Version:", "#Date:")):
+                continue
+            kind = "combined"
+            match = _LINE.match(text)
+            if match is None and re.match(r"^[\w.-]{1,253}:\d{1,5} ", text):
+                match = _LINE.match(text.partition(" ")[2])
+                kind = "vhost-combined"
+            label = None
+            if match is not None:
+                when = _when(match)
+                logged, method, target = match["ip"], match["method"], match["target"]
+                status = int(match["status"]) if match["status"] else None
+                size = int(match["size"]) if match["size"] else None
+                if self.session_label:
+                    label = self._label(text)
+            else:
+                extra = web_log_formats.extra_request(text, self.iis_fields)
+                if extra is None:
+                    self.stats["unrecognized_lines"] += 1
+                    continue
+                kind, when, logged, method, target, status, size = extra
+            if when is None or when < EARLIEST or when > self.latest:
                 self.stats["invalid_timestamps"] += 1
                 continue
-            named = _address(match["ip"])
+            named = _address(logged)
             if named is None:
                 self.stats["unrecognized_lines"] += 1
                 continue
@@ -664,9 +690,8 @@ class WebReviewer:
             self.last = max(self.last, when) if self.last else when
             if label is not None:
                 self._session(when, address, label)
-            self._request(when, address, match["method"], match["target"],
-                          int(match["status"]) if match["status"] else None,
-                          int(match["size"]) if match["size"] else None)
+            self.formats[kind] += 1
+            self._request(when, address, method, target, status, size)
 
     def _record(self, text: str) -> None:
         """One line the site itself wrote when a trail was touched. Only a record in the exact form counts, and only
@@ -860,7 +885,7 @@ class WebReviewer:
         self._found({
             "rule_id": rule, "severity": SEVERITY, "observed_at": when.isoformat(), "subject": address,
             "message": f"{address} asked this site for {page}, the page {named} ({method}).",
-            "evidence": {"source": address, "page": page, "method": method, "requested": target[:256]},
+            "evidence": {"source": address, "page": page, "method": method, "requested": target.partition("?")[0][:256]},
             "attack": ATTACK, "identity": f"{address}:{page}",
         })
 
@@ -1357,7 +1382,7 @@ class WebReviewer:
                 "returns; one device on two networks at once, a load balancer's own egresses, or a session shared on "
                 "purpose look the same. A label grouping two people's requests would tie them together wrongly: the "
                 "label must be unguessable and per session, never a user id.",
-                "Only nginx's and Apache's combined and common formats are read; other lines are skipped.",
+                "See formats for recognized records. Unsupported lines are skipped.",
                 "The address is the one the server logged: behind a proxy, it is the proxy's, unless the server "
                 "takes the client's from that proxy alone (nginx real_ip, Apache mod_remoteip). Every visitor's "
                 "missing pages then count as that one address's, and can look like a scan.",
@@ -1481,6 +1506,7 @@ def review(lines: Iterable[bytes], *, source: str, lure_pages: Iterable[str] = (
                            reference=reference, known=known, traps=traps, session_label=session_label, trails=trails)
     reviewer.feed(lines)
     report = reviewer.report(source)
+    report["formats"] = dict(reviewer.formats)
     stats = reviewer.stats
     unread = stats["unrecognized_lines"] + stats["oversized_lines"] + stats["invalid_timestamps"]
     if unread - stats["blank_lines"] > stats["requests"]:
