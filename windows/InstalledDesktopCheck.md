@@ -59,6 +59,10 @@ The Entry points column checks for nonempty files at `.venv\Scripts\python.exe`,
 
 ### Read the results
 
+Start only, Backup only, Start and backup, and No matched link describe the shortcuts matched to each copy during this visit. A split pair can point to two copies. Check the selected build and F1 before drawing conclusions. No matched link never authorizes cleanup.
+
+The Processes column shows the maximum workers observed together and how many observed intervals had more than one. For example, 2/3 with multiple means two intervals had several workers and one had a single worker. Missing intervals stay outside that denominator. For Suricata, compare the workload with desktop inspection activity before investigating overlap. Keep both sensors enabled. The resident reading count uses all requested intervals so a partial memory peak is visible.
+
 1. Confirm Windows, CPU, RAM and adapters first. F1 is an operator observation. Compare the required Start links with the receipt. A mismatch can mean a still-running prior desktop. Record it before separately approved reopening. A repeated receipt shows shared revision text only. File sizes are logical bytes with a shared 100,000-entry and 30-second budget. Missing receipts, unknown sizes and unresolved backup links require review. Keep all copies, databases, rules and rollback materials.
 2. Check task visibility, state, action match and scheduler result separately. A running task can report a nonzero in-progress code. Check the expected startup monitor, startup plus minute expiry maintenance and startup plus daily 03:00 update in Task Scheduler when visible. If denied or absent from this view, request authorized confirmation from the administrator. Avoid reinstallation based on visibility alone. Desktop updates do not establish the version or integrity of these tasks.
 3. Review the first monitor pair, then the count of 15-second windows needing attention. Check feed dates separately. A heartbeat can advance while capture is incomplete. A generation change, drop, reset, counter gap or clock anomaly warrants review. Rule additions do not count packets prevented.

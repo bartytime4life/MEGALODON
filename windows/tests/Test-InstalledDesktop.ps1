@@ -126,6 +126,11 @@ Write-Output 'PASS synthetic monitor, missing shortcuts and reopened reports'
 $visit = Invoke-WorkstationVisit $folder 'quick' '' $true
 $record = Get-Content -LiteralPath "$visit/report.json" -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($record.components[0].meanCPU -ne 1.25 -or $record.components[0].changeMiB -ne 5) { throw 'Synthetic rates' }
+$page=Get-Content -LiteralPath "$visit/index.html" -Raw -Encoding UTF8
+if ($record.components[0].peakProcesses -ne 1 -or $record.components[0].multiProcessSamples -ne 0 -or
+    $page -notmatch '6/6 readings' -or $page -notmatch '0/6 with multiple' -or $page -notmatch 'Start only') {
+    throw 'Visit coverage or reference label'
+}
 if (@(Import-Csv -LiteralPath "$visit/samples.csv").Count -ne 6) { throw 'Sample count' }
 foreach ($entry in (Get-Content -LiteralPath "$visit/SHA256SUMS.txt")) {
     $hash,$fileName = $entry -split '  '
@@ -248,3 +253,30 @@ function Test-SetupOffer {
 }
 Test-SetupOffer
 Write-Output 'PASS setup offer, repeat, repair, changed main and malformed response'
+
+# Use the same bounded fields as Measure-Frame. A worker count cannot establish ownership.
+$series=@(
+    [pscustomobject]@{component='Suricata';sample=1;cpu=4.0;rss=1MB;processes=1}
+    [pscustomobject]@{component='Suricata';sample=2;cpu=$null;rss=2MB;processes=2}
+    [pscustomobject]@{component='Suricata';sample=4;cpu=0.0;rss=$null;processes=2}
+    [pscustomobject]@{component='Boot';sample=1;cpu=$null;rss=$null;processes=1}
+)
+$summary=@(Get-UsageSummary $series)
+if (($summary.component -join ',') -ne 'Boot,Suricata' -or $null -ne $summary[0].meanCPU -or
+    $null -ne $summary[0].peakMiB -or $summary[0].residentSamples -ne 0) { throw 'Missing gauges or order' }
+$s=$summary[1]
+if ($s.peakProcesses -ne 2 -or $s.multiProcessSamples -ne 2 -or $s.samples -ne 3 -or
+    $s.comparable -ne 2 -or $s.residentSamples -ne 2 -or $s.meanMiB -ne 1.5 -or $s.peakMiB -ne 2 -or
+    $s.medianCPU -ne 2 -or $s.p95CPU -ne 4 -or $null -ne $s.changeMiB) { throw 'Partial worker history' }
+if (@(Get-UsageSummary @()).Count) { throw 'Empty sample set' }
+$series[1].cpu=1.5
+$series[2].rss=3MB
+$s=@(Get-UsageSummary $series)[1]
+if ($null -ne $s.changeMiB -or $s.medianCPU -ne 1.5) { throw 'Noncontiguous samples' }
+$series[2].sample=3
+if (@(Get-UsageSummary $series)[1].changeMiB -ne 2) { throw 'Contiguous samples' }
+if ((Get-CopyReference 1 1) -ne 'Start and backup' -or (Get-CopyReference 0 2) -ne 'Backup only' -or
+    (Get-CopyReference 2 0) -ne 'Start only' -or (Get-CopyReference 0 0) -ne 'No matched link') {
+    throw 'Installation references'
+}
+Write-Output 'PASS process overlap, incomplete samples and installation links'
