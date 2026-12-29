@@ -22,6 +22,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 90 cha
 - **This changelog, and guides that match the code again.** The front pages, counts and records were brought up to December 29. [#1827] · [Current state](docs/current-state.md)
 - **Pictures of the newer features.** Seven diagrams and three screens with made-up data, each beside its guide. [#1828] · [How they were made](assets/docs/README.md#new-feature-pictures)
 - **Two coverage rows caught up with the code.** Tracking who owns each machine is now marked as built, and file restore as partly built. The owner approved both. [#1829] · [Coverage ledger](docs/cybersecurity-coverage.md)
+- **Repeated wrong SSH passwords are counted on Ubuntu.** Ubuntu's log writer folds equal lines into "message repeated 5 times". The sign-in review skipped those, so six wrong passwords and then a sign-in could show as one failure and no finding. [#1830] · [Guide](docs/host-tripwires.md)
 
 ## December 29, 2026 · through `3cf3ba68` · 9 merges
 
@@ -365,3 +366,4 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1827]: https://github.com/bartytime4life/MEGALODON/pull/1827
 [#1828]: https://github.com/bartytime4life/MEGALODON/pull/1828
 [#1829]: https://github.com/bartytime4life/MEGALODON/pull/1829
+[#1830]: https://github.com/bartytime4life/MEGALODON/pull/1830

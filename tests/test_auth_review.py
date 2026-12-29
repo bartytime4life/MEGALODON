@@ -815,3 +815,31 @@ def test_a_typed_name_cannot_make_a_remote_failure_look_local():
 def test_another_programs_ruser_text_cannot_hide_the_remote_host():
     report, reviewer = run([pam_line(s, "root", rhost=ATTACKER, ruser="a rhost=") for s in (0, 20, 40)])
     assert "LOCAL_LOGIN_FAILURES" not in rules(report) and reviewer.stats["local_login_failures"] == 0
+
+
+def test_rsyslogs_repeated_messages_are_counted_each_time():
+    """Ubuntu's rsyslog.conf sets `$RepeatedMsgReduction on`: tries on one connection are the same text, so it writes
+    the first and a count. These three lines are what rsyslogd 8.2312.0 (Ubuntu 24.04) wrote for six refusals."""
+    text = """\
+Dec 29 17:57:25 vm sshd[4321]: Failed password for root from 203.0.113.5 port 4000 ssh2
+Dec 29 17:57:25 vm sshd[4321]: message repeated 5 times: [ Failed password for root from 203.0.113.5 port 4000 ssh2]
+Dec 29 17:57:26 vm sshd[4322]: Accepted password for root from 203.0.113.5 port 4001 ssh2
+"""
+    report, _ = review(text.encode().splitlines(keepends=True), source="t", zone=timezone.utc,
+                       reference=datetime(2026, 12, 29, 18, tzinfo=timezone.utc))
+    assert report["observed"]["failed_logins"] == 6 and report["observed"]["successful_logins"] == 1
+    assert {f["rule_id"] for f in report["findings"]} == {"AUTH_FAILURE_BURST", "AUTH_SUCCESS_AFTER_FAILURES"}
+    assert report["input"]["lines"] == 3
+
+
+def test_a_repeat_count_is_bounded_and_a_name_cannot_make_one():
+    head = "Dec 29 17:57:25 vm sshd[1]: "
+    refused = "Failed password for root from 203.0.113.5 port 4000 ssh2"
+    reference = datetime(2026, 12, 29, 18, tzinfo=timezone.utc)
+    report, _ = review([f"{head}message repeated 999999999 times: [ {refused}]\n".encode()], source="t",
+                       zone=timezone.utc, reference=reference)
+    assert report["observed"]["failed_logins"] == 1000
+    typed = f"Invalid user message repeated 50 times: [ {refused}] from 198.51.100.9 port 5"
+    report, _ = review([f"{head}{typed}\n".encode()], source="t", zone=timezone.utc, reference=reference)
+    assert report["observed"]["failed_logins"] == 1
+    assert report["top_failing_sources"] == [{"source": "198.51.100.9", "failures": 1}]

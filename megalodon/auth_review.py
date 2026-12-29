@@ -5,6 +5,7 @@ Accepted input is syslog text from ``/var/log/auth.log`` (Debian/Ubuntu),
 either the classic ``Nov 17 22:01:02 host prog[pid]: message`` form (BusyBox's
 syslogd adds ``auth.info`` before the program), the ISO-8601 high-precision
 form or RFC 5424's (``<38>1 2026-12-28T11:00:00Z host prog pid - - message``).
+rsyslog's ``message repeated N times: [ message]`` counts N more of that message.
 Recognized events:
 
 * sshd ``Failed <method> for [invalid user] U from IP``, ``Invalid user U from IP``
@@ -223,6 +224,10 @@ _PAM_MORE = re.compile(r"^PAM (?P<count>\d{1,4}) more authentication failures?;(
 _PAM_FIELD = re.compile(r"(?:^|\s)(?P<name>tty|rhost|ruser|user)=(?P<value>\S*)")
 _SUDO_WRONG = re.compile(r"^\s*(?P<user>\S+) : (?:(?P<n>\d+) )?incorrect password attempts?")
 _SUDO_DENIED = re.compile(r"^\s*(?P<user>\S+) : (?:user )?NOT in sudoers")
+# rsyslog with `$RepeatedMsgReduction on` (Ubuntu's rsyslog.conf sets it) writes the first of several equal messages, then
+# `message repeated N times: [ MESSAGE]` for the rest. Tries on one SSH connection are equal: same process, same port.
+_REPEATED = re.compile(r"message repeated (?P<count>\d{1,9}) times: \[ ?(?P<message>.*)\]$")
+MAX_REPEATS = 1000          # counted from one such line
 FORMATS = "classic syslog, syslog with ISO 8601 times, or RFC 5424"
 # Programs that let people sign in from elsewhere and write it in words of their own, which no rule here reads. Seen in
 # a log, they are named: their refused and accepted logins are not in the counts. Not every program is listed that
@@ -583,6 +588,14 @@ class AuthReviewer:
             when = self.last
         self.first = self.first or when
         self.last = when
+        repeated = _REPEATED.match(message)
+        if repeated is None:
+            self._message(when, name, pid, message)
+            return
+        for _ in range(min(int(repeated["count"]), MAX_REPEATS)):
+            self._message(when, name, pid, repeated["message"])
+
+    def _message(self, when: datetime, name: str, pid: str, message: str) -> None:
         program = name.rsplit("/", 1)[-1].rstrip("]")
         if "pam_unix(" in message or message.startswith("PAM "):
             self._pam(when, program, pid, message)
