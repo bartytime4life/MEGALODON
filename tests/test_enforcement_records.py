@@ -89,6 +89,7 @@ def test_a_move_that_stopped_before_the_file_was_removed_can_be_undone(p, tmp_pa
     [record] = en.active(p["journal"])
     en.undo(record["id"], journal=p["journal"], executor=en.Executor(quarantine=p["quarantine"]))
     assert target.exists() and en.active(p["journal"]) == []
+    assert not list(p["quarantine"].glob("*")), "a copy no record names any more"
 
 
 class Table(Nft):
@@ -239,3 +240,19 @@ def test_no_new_action_uses_the_room_kept_for_undos(p, tmp_path, monkeypatch):
     [failed] = enforce(p)["refused"]
     assert "no journal capacity" in failed["reason"] and target.exists()
     en._journal(p["journal"], [dict(status="undone", undo_of="x")])
+
+
+def test_an_action_that_changed_nothing_does_not_use_up_the_hourly_limit(p):
+    blocks(p, ADDRESSES[:1])
+    p["enforce"].write_text(p["enforce"].read_text().replace("max_actions_per_hour = 5", "max_actions_per_hour = 1"))
+
+    def refuses(argv, data=None):
+        return SimpleNamespace(returncode=1 if "element" in argv else 0, stdout="", stderr="Error: refused")
+
+    assert enforce(p, executor=en.Executor(run=refuses))["refused"][0]["changed"] is False
+    signal = dict(rule_id="OUTBOUND_FROM_TEMPORARY", severity="HIGH", program="/tmp/y", port=443, protocol="tcp",
+                  detail="a dropped tool", evidence=dict(processes=[]))
+    for address, unknown in ((ADDRESSES[1], True), ("93.184.216.252", False)):
+        decide(p, re_.egress_signals(dict(checked_at=en._iso(en._now()), findings=[dict(signal, address=address)])))
+        result = enforce(p, executor=en.Executor(run=Hangs()))
+        assert ("did not answer" if unknown else "rate limit") in result["refused"][0]["reason"]

@@ -670,6 +670,9 @@ class Executor:
             try:
                 info = os.stat(name, dir_fd=parent, follow_symlinks=False)
                 if resume and self._restored(parent, name, info, undo):
+                    if undo.get('kept'):
+                        # The original is there, and once this undo is recorded nothing names the copy any more.
+                        shutil.rmtree(Path(undo['kept']).parent, ignore_errors=True)
                     return
                 kept = f'; the quarantined copy is left at {undo["kept"]}' if undo.get('kept') else ''
                 raise EnforcementError(f'{target} exists again{kept}')
@@ -1286,9 +1289,11 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
             applied_keys.add(hashlib.sha256(json.dumps([entry['decided_at'], entry['signal_key'], entry['action'],
                                                        entry.get('target')]).encode()).hexdigest())
     hour_ago = now - timedelta(hours=1)
+    # One that certainly changed nothing does not count, in this run or a later one.
+    unchanged = {e.get('id') for e in history if e.get('status') == 'failed' and e.get('changed') is False}
     # One written by a clock since set back is not of the last hour.
     recent = len({e['id'] for e in history if (e.get('status') == 'applied' or
-                  (e.get('status') == 'pending' and _announced(e)))
+                  (e.get('status') == 'pending' and _announced(e) and e['id'] not in unchanged))
                   and e.get('action') not in ('collect_evidence', 'notify')
                   and hour_ago <= _parse(e['at']) <= now + timedelta(days=1)})
     applied, refused, records = [], [], []
