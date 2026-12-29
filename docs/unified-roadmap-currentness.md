@@ -497,3 +497,14 @@ automatic retention, or live-response authority is created by this roadmap.
 Before adopting any later source-document stage, resolve its contradictions and
 pin it again against current code. A blank approval appendix stays blank until
 the actual owner makes that decision.
+
+## Saved workstation visits
+
+Follow-up to #1801 at b49ca9f6, tracking #1701, #1728 and #1729. The independent review path accepts existing Windows evidence without running a collector.
+
+| Priority | Evidence | Remaining gate |
+| --- | --- | --- |
+| P0 | Reject mismatched checksums, repeated component slots and inconsistent means. | Confirm native capture timing, installed revision and monitor continuity separately. |
+| P1 | Menu 15 ranks measured components, flags missing intervals and summarizes installation references. | Obtain matched authorized workstation visits before changing sampling or startup. |
+| P2 | Handbook and Wiki exercise separate the two formats. | Verify published material and ordinary-user launch on each OS. |
+| P3 | Cross-visit comparison remains proposed. | Establish matching machine, revision, workload and complete coverage first. |
