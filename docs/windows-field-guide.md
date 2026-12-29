@@ -2,6 +2,8 @@
 
 If setup keeps adding copies or tasks are invisible, run the [Windows workstation visit](../windows/InstalledDesktopCheck.md#multi-component-workstation-visit) with consent. Review backup links, installation receipts and scheduler visibility before considering repairs. Leave scheduled tasks alone.
 
+**Unknown installed build** means the launcher could not establish a revision. A missing, empty, malformed or oversized build receipt cannot confirm a repeated setup. Preserve the installation and compare the running F1 build with the selected shortcut. If an update has locked the receipt, let it finish before retrying. Never edit a receipt to make a version match.
+
 **Missing script or duplicate download?** Use [the desktop check instructions](../windows/InstalledDesktopCheck.md) to verify the selected copy before interpreting its activity. For [diagnostics](workstation-validation.md#measure-one-process-over-time), compare the displayed tools folder to that checkout. Extract all files together. If policy blocks a script, stop and retain the policy and all copies.
 
 In **Findings**, search for **2001219**. Open **Sensor records** in a desktop SSH group to inspect each retained match. If timing is uncertain, follow the [clock and recovery checks](ssh-incident-review.md) before comparing intervals.

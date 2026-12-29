@@ -108,8 +108,11 @@ def digest(path):
     raise ValueError
 
 
-def manifest(output, files):
-    lines = "".join(f"{digest(output/name)}  {name}\n" for name in files)
+def manifest(output, files, *, pending_samples=False):
+    def source(name):
+        return output / ("partial.csv" if pending_samples and name == "samples.csv" else name)
+
+    lines = "".join(f"{digest(source(name))}  {name}\n" for name in files)
     with (output/MANIFEST).open("xb") as stream:
         stream.write(lines.encode("ascii"))
 
@@ -359,9 +362,11 @@ def record(read, minutes, mode, parent, previous=None, *, now=None, wait=None):
         compare = "Comparison skipped. Check the earlier folder, checksums, platform, workload and duration."
     html = page(report, session, compare)
     (output/"index.html").write_text(html, encoding="utf-8")
-    partial.rename(output/"samples.csv")
     (output/"report.json").write_text(json.dumps(report, allow_nan=False, indent=2)+"\n", encoding="utf-8")
-    manifest(output, COMPLETE)
+    # Keep option 12 usable through every fallible report and checksum write.
+    # Verification requires samples.csv, so publish that name last.
+    manifest(output, COMPLETE, pending_samples=True)
+    partial.rename(output/"samples.csv")
     return output
 
 

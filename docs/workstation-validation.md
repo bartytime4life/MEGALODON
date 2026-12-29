@@ -18,6 +18,8 @@ For Windows, a heartbeat aged 45 seconds or more is stale in the reviewed deskto
 
 ## Measure one process over time
 
+If a recording stops while writing its report or checksums, keep the entire new folder. A remaining `partial.csv` means the capture is incomplete even if HTML or JSON exists. Use option **12** on that CSV and save the partial summary separately. A normal recording publishes `samples.csv` last. Check the complete folder with **11** before comparison.
+
 **Start here if the desktop feels slow.** Use a reviewed checkout, Python 3.11 or newer and an ordinary account. Choose an existing private folder on the data volume. Keep the folder local and out of the repository. Recording requires an explicit destination. Recording and recovery reject paths inside the tool checkout, including paths resolved through symlinks. The foreground sampler reads one selected process every five seconds. No external packages, service launch or model request are needed.
 
 1. Open `tools/resource-session.cmd` on Windows or `tools/resource-session.command` in Finder. On Ubuntu run `sh tools/resource-session.command` from the reviewed checkout. Keep OS policy intact. Use the full folder with both Python files alongside the launcher.

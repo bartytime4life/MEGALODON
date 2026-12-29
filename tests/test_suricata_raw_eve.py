@@ -192,6 +192,29 @@ def test_replaced_eve_requires_current_digest_and_never_returns_stale_alerts(tmp
     assert path.read_bytes() == before
 
 
+def test_empty_completed_eve_refuses_without_stale_publication(tmp_path, monkeypatch):
+    def denied(*_args, **_kwargs):
+        pytest.fail("completed EVE import must stay offline")
+
+    monkeypatch.setattr(socket, "socket", denied)
+    monkeypatch.setattr(subprocess, "Popen", denied)
+    monkeypatch.setattr(sqlite3, "connect", denied)
+    path, original = _source(tmp_path)
+    first = _read(path, original)
+    replacement, empty_digest = _source(tmp_path, raw=b"")
+    assert replacement == path and original != empty_digest
+    for _ in range(2):
+        with pytest.raises(RawEveError) as caught:
+            _read(path, empty_digest)
+        assert caught.value.code == "EMPTY_INPUT"
+        assert path.read_bytes() == b""
+    restored, restored_digest = _source(tmp_path)
+    assert restored == path and restored_digest == original
+    assert _read(restored, restored_digest) == first
+    assert first[1]["record_count"] == 1
+    assert first[1]["action_status"] == first[1]["durable_write_status"] == "not_attempted"
+
+
 def test_digest_and_version_are_checked_before_publication(tmp_path) -> None:
     path, digest = _source(tmp_path)
     with pytest.raises(RawEveError) as caught:

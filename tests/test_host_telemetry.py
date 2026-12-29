@@ -354,3 +354,47 @@ def test_an_omitted_interface_name_makes_network_coverage_partial(tmp_path):
     assert [row['name'] for row in value['network']['interfaces']] == ['eth0']
     assert value['network']['status'] == 'partial' and value['status'] == 'partial'
 
+
+
+def test_socket_label_reuse_is_bounded_to_a_reading(tmp_path, monkeypatch):
+    from megalodon import host_telemetry as host
+
+    write_proc(tmp_path)
+    original = host._address
+    calls = []
+
+    def counted(raw):
+        calls.append(raw)
+        return original(raw)
+
+    monkeypatch.setattr(host, "_address", counted)
+    row = ' 0: 0100007F:1000 010200C0:01BB 01 0 0 0 0\n'
+    (tmp_path / 'net/tcp').write_text('header\n' + row * 100)
+    (tmp_path / 'net/udp').write_text('header\n' + row)
+    expected = [{'address': '192.0.2.1', 'connections': 101}]
+    for i in (1, 2):
+        value = host._sockets(tmp_path)
+        assert value['remote_peers'] == expected and value['established'] == 100 and value['udp'] == 1
+        assert len(calls) == i
+
+    # A frequent peer beyond the label limit still contributes every observation.
+    distinct = ''.join(row.replace('010200C0', f'{i:04X}00C0') for i in range(1, 257))
+    (tmp_path / 'net/tcp').write_text('header\n' + distinct + row * 12)
+    value = host._sockets(tmp_path)
+    assert value['tcp'] == 268 and value['remote_peers'][0]['connections'] == 13
+
+
+@pytest.mark.parametrize('bad', ['', '   \n', 'header\nshort\n', 'header\n' + ' 0: 0100007F:1000 00000000:0000 07\n' * 10001],
+                         ids=['empty', 'blank', 'malformed', 'too-many'])
+def test_socket_table_failure_withholds_totals_then_recovers(tmp_path, bad):
+    write_proc(tmp_path)
+    sampler = HostTelemetry(tmp_path, own_pid=42)
+    sampler.sample(10)
+    write_proc(tmp_path, total=1200, idle=900)
+    (tmp_path / 'net/udp').write_text(bad)
+    failed = sampler.sample(12)
+    assert failed['status'] == 'partial'
+    assert failed['sockets']['status'] == 'unavailable' and failed['sockets']['tcp'] is None
+    assert failed['sockets']['remote_peers'] == []
+    write_proc(tmp_path, total=1400, idle=1000)
+    assert sampler.sample(14)['sockets']['tcp'] == 1
