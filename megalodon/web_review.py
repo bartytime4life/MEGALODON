@@ -592,6 +592,7 @@ class WebReviewer:
         # on from the latest finding it took, so one dated years ahead would hide every real one after it.
         self.latest = (reference or datetime.now(timezone.utc)) + timedelta(days=1)
         self.stats: Counter[str] = Counter()
+        self.iis_fields = ()
         self.emitted: OrderedDict[tuple[str, str], datetime] = OrderedDict()
         self.known = known or KnownAddresses()
         # For each address, the pages it asked for that are missing, those it was refused, and those it was served.
@@ -655,6 +656,8 @@ class WebReviewer:
                     self.form.add(False)
                 continue
             text = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+            if not text.strip():
+                self.stats["blank_lines"] += 1
             if self.trails and text.startswith(trap_trail.MARKER):
                 self._record(text)
                 continue

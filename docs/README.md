@@ -1,6 +1,6 @@
 # MEGALODON field guide
 
-**Operator checks** · [Explain alert counts](wiki/field-exercises.md#explain-the-visible-alert-count) · [Check resource coverage](workstation-validation.md#read-counter-coverage) · [Compare report costs](performance-lab.md#long-process-reports)
+**Operator checks** · [Supported systems](supported-systems.md) · [Explain alert counts](wiki/field-exercises.md#explain-the-visible-alert-count) · [Check resource coverage](workstation-validation.md#read-counter-coverage) · [Compare report costs](performance-lab.md#long-process-reports)
 
 **Atlas edition** · [All eight tabs](wiki/screen-index.md) · [20 cases](wiki/case-library.md) · [Advanced exercises](wiki/advanced-practice.md) · [Research](research-library.md) · [Review and maintenance](review-maintenance.md)
 
