@@ -41,7 +41,7 @@ FAMILIES = {
     "Protect accounts and secrets": ("Sign-ins, credentials, certificates and keys.", {
         "logins": "login-watch.md", "auth-review": "host-tripwires.md", "credentials": "credential-watch.md",
         "secrets": "exposed-secrets.md", "trust": "trust-store.md", "crypto": "crypto-inventory.md",
-        "canary": "host-tripwires.md"}),
+        "canary": "host-tripwires.md", "trap": "trap-trail.md"}),
     "Check files and software": ("Malware, ransomware, packages and known flaws.", {
         "malware": "malware-check.md", "yara": "file-inspection.md", "ransomware": "ransomware-watch.md",
         "memory": "memory-capture.md", "vulns": "known-vulnerable-software.md", "packages": "package-sources.md",

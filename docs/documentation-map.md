@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **359 distinct Markdown paths**, 306 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **360 distinct Markdown paths**, 307 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -387,6 +387,7 @@ or source basis.
 | [Rhythm check: beacons the interval rule misses, and rhythms that went silent](rhythm-check.md) | `docs/rhythm-check.md` |
 | [APK review: Android app files checked offline](apk-review.md) | `docs/apk-review.md` |
 | [Firmware key check: private keys inside images and packages](firmware-keys.md) | `docs/firmware-keys.md` |
+| [Trap trail for a web site](trap-trail.md) | `docs/trap-trail.md` |
 | [Mail check: one saved message read offline for phishing marks](mail-check.md) | `docs/mail-check.md` |
 | [Boot integrity: kernels, initramfs, bootloader and boot-time protections](boot-integrity.md) | `docs/boot-integrity.md` |
 | [Measured boot: the event log replayed against the PCRs](measured-boot.md) | `docs/measured-boot.md` |

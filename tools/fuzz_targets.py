@@ -27,7 +27,7 @@ if str(ROOT) not in sys.path:
 from megalodon import apk_review, crypto_inventory, domain_signals, epss, firmware_keys, incident_atlas  # noqa: E402
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
 from megalodon import cve_records, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
-from megalodon import block_codecs, rsa_weakness, web_attack, web_review  # noqa: E402
+from megalodon import block_codecs, rsa_weakness, trap_trail, web_attack, web_review  # noqa: E402
 from megalodon import dex_strings, extension_watch, mail_review, misp_feed, misp_share_guard, squashfs_reader, threat_feeds, ubuntu_notices  # noqa: E402
 
 from parser_fuzz import Target  # noqa: E402
@@ -485,13 +485,29 @@ def _cve(data):
     cve_records.summarize('CVE-2026-0001', data)
 
 
+FUZZ_TRAIL = trap_trail.Trail('site.example', 'a' * 20, '/staff-aaaaaaaaaa', '/console-bbbbbbbbbb')
+FUZZ_TOKEN = trap_trail.sign_token({'jti': 'made-up', 'role': 'viewer'}, 'secret')
+
+
 def _access_seeds():
     stamp = '[19/Dec/2026:12:00:00 +0000]'
     lines = [f'203.0.113.5 - - {stamp} "GET / HTTP/1.1" 200 5 "-" "-"']
     lines += [f'203.0.113.5 - - {stamp} "POST /redeem HTTP/1.1" 200 5'] * 10
     lines += [f'203.0.113.5 - - {stamp} "GET /p{n % 2}?a=1&b=2 HTTP/1.1" 503 0' for n in range(15)]
     lines += [f'::ffff:198.51.100.2 - - {stamp} "GET /api/orders/{n} HTTP/1.1" 404 0' for n in range(5)]
+    lines += [f'203.0.113.5 - - {stamp} "GET {FUZZ_TRAIL.second}/ HTTP/1.1" 403 0',
+              trap_trail.format_record(datetime(2026, 12, 19, 12, tzinfo=timezone.utc), '203.0.113.5',
+                                       FUZZ_TRAIL.id, 'forged')]
     return [('\n'.join(lines) + '\n').encode()]
+
+
+def _trap_token_seeds():
+    changed = trap_trail.sign_token({'jti': 'made-up', 'role': 'admin'}, 'secret')
+    return [FUZZ_TOKEN.encode(), changed.encode(), (changed.rpartition('.')[0] + '.').encode()]
+
+
+def _trap_token(data):
+    trap_trail.classify_token(data.decode('utf-8', 'replace'), FUZZ_TOKEN, 'secret')
 
 
 def _access(data):
@@ -499,7 +515,7 @@ def _access(data):
                                       scan=web_review.ScanSettings(distinct_paths=5, distinct_params=5, distinct_ids=5,
                                                                    race_requests=3, failure_streak=5),
                                       reference=datetime(2026, 12, 19, tzinfo=timezone.utc),
-                                      session_label=True)
+                                      session_label=True, trails=[FUZZ_TRAIL])
     reviewer.feed(data.splitlines(keepends=True))
     reviewer.report('fuzz')
 
@@ -638,6 +654,7 @@ TARGETS = {t.name: t for t in (
     Target('wtmp', _wtmp, (login_watch.LoginError,), _wtmp_seeds),
     Target('auth-log', _auth, (), _auth_seeds),
     Target('web-access-log', _access, (), _access_seeds, 'What `megalodon web-review` reads.'),
+    Target('trap-token', _trap_token, (), _trap_token_seeds, 'A token sent back to a trap trail.'),
     Target('journal-header', journal_integrity.header, (), _journal_seeds),
     Target('epss-scores', epss.parse, (epss.EpssError,), _epss_seeds, 'A downloaded or imported daily scores file.'),
     Target('ubuntu-notice', _notice, (ubuntu_notices.NoticeError,), _notice_seeds,

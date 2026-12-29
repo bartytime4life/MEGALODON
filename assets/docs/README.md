@@ -84,8 +84,8 @@ Made on December 23, 2026 for the front page, the [client guides](../../docs/how
 | --- | --- | --- |
 | [app-suite-narrow.svg](client/app-suite-narrow.svg) | 600 × 1928 | `8ed41cb2234dfe3e0ee918a4c0fd4059176150f879b97bd2561580a95c63b387` |
 | [app-suite.svg](client/app-suite.svg) | 1200 × 631 | `991b58608d5cb441863d5dc6f285127b7307c63c2393957ec7f5cae1f87d4f1a` |
-| [commands-narrow.svg](client/commands-narrow.svg) | 600 × 2221 | `12b999d1a583edb8de9eafb464b2fe497b24ba15731236ab1bebf358b630526a` |
-| [commands.svg](client/commands.svg) | 1200 × 980 | `504b458b720d27197cf72a04b3dfd02f01d7a1a8f7ebd68d5614787290a7102a` |
+| [commands-narrow.svg](client/commands-narrow.svg) | 600 × 2221 | `2fec78a4e0f8cdf0bffc338da1d941fb8c9bcc2163ed46ea81b3c6f28a4c739a` |
+| [commands.svg](client/commands.svg) | 1200 × 980 | `8d532176893fe200aba8095b09e5a7cc008a954a94a7e2a7f34e81ad4e6c5d13` |
 | [day-of-checks-narrow.svg](client/day-of-checks-narrow.svg) | 600 × 1445 | `4e5722893bdf462b958a85746e965a2ddc19b8f7a6b39a8887cc3e2186db14f9` |
 | [day-of-checks.svg](client/day-of-checks.svg) | 1200 × 756 | `dc2d6408c3d44ce350137fd80512e98819dfa902fe7ea53d1e01883cbbefbf58` |
 | [hard-cases-narrow.svg](client/hard-cases-narrow.svg) | 600 × 1196 | `cc03fa4a4d44447260d0f2e45b5df5e25d02d65b80731a6380ad2be41760dc17` |
