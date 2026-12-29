@@ -260,13 +260,11 @@ def exposure_view():
     """The exposure rank as MEGALODON works it out from made-up check results, over an otherwise empty report."""
     from megalodon import exposure, host_checks_view, open_doors
 
-    now = datetime.now(timezone.utc)
-
     def door(rule, service, port):
         return dict(rule_id=rule, severity=open_doors.RULES[rule][0], service=service, port=port)
 
     def kept(*findings):
-        return dict(ran=True, at=now.strftime("%Y-%m-%dT%H:%M:%SZ"), error=None, result=dict(findings=list(findings)))
+        return dict(ran=True, error=None, result=dict(findings=list(findings)))
     rank = exposure.rank(
         kept(door("OPEN_CODE_RUNNER", "Jupyter", 8888),
              door("OPEN_DATA_STORE", "Redis", 6379)),
