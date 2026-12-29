@@ -117,6 +117,8 @@ def remember(state, signals, now, max_age, digest, *, blocked=()):
         if not isinstance(signal.key, str) or not 0 < len(signal.key) <= 512:
             continue
         for kind in sorted(KINDS):
+            if group == 'network' and kind == 'file':
+                continue        # a bait note a decoy touch is linked to: packets are no witness of a file
             values = sorted(signal.entities.get(kind, ()))[:MAX_VALUES]
             for value in values:
                 target = canonical(kind, value)

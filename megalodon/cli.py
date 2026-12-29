@@ -217,6 +217,12 @@ def build_parser() -> argparse.ArgumentParser:
                               help="also plant a plain lure: a handover note that states an account that does not "
                                    "exist as a fact, for AI agents that refuse instructions found in files; a "
                                    "login tried as it is LURE_USED. Not in folders your own AI tools use")
+    canary_plant.add_argument("--decoy-address", metavar="ADDRESS",
+                              help="with --plain-lure: the note also names a made-up server at this address, one of "
+                                   "your decoy_addresses; a touch after the note was read is told as one incident")
+    canary_plant.add_argument("--config", type=Path,
+                              help="settings file that lists decoy_addresses (default "
+                                   "~/.config/megalodon/settings.toml)")
     canary_plant.add_argument("--web-readable", action="store_true",
                               help="with --lure or --plain-lure: make a lure's note readable by others (mode "
                                    "644), so a web server running as another user can serve it from a folder it "
@@ -2290,9 +2296,18 @@ def _canary(args: argparse.Namespace) -> int:
 
     try:
         if args.canary_command == "plant":
+            decoy = {}
+            if args.decoy_address is not None:
+                from .config import load_settings
+                from .response_engine import _protected_addresses
+                threat = load_settings(args.config or Path.home() / ".config/megalodon/settings.toml").threat
+                if not threat.enabled:
+                    raise ValidationError("[threat_detection] is off in your settings, so a decoy address is not watched")
+                decoy = dict(decoy_address=args.decoy_address, decoy_addresses=threat.decoy_addresses,
+                             own_addresses=_protected_addresses())
             result = canary.plant(str(args.dir), str(args.manifest), count=args.count,
                                   replace=args.replace, lure=args.lure, web_readable=args.web_readable,
-                                  plain_lure=args.plain_lure)
+                                  plain_lure=args.plain_lure, **decoy)
         elif args.canary_command == "check":
             result = canary.check(str(args.manifest))
         else:

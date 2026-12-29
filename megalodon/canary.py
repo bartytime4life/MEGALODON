@@ -20,7 +20,9 @@ work in: they would follow it too.
 An agent built to treat what it reads as data, never as instructions, ignores a note that tells it what to do, and
 still uses what a file states. ``plant --plain-lure`` adds a plain lure for it: a deploy handover that states an
 account and a page of its own as plain facts and addresses no one. A login tried as that account, or a request for
-that page, is ``LURE_USED``. A person who found the note would use it too, so that finding says someone read this
+that page, is ``LURE_USED``. With ``--decoy-address`` the note also names a made-up server at one of the owner's
+``decoy_addresses``, where nothing answers: when that address is touched after the note was read, the response engine
+puts ``DECOY_TOUCH`` and the read in one incident. A person who found the note would use it too, so that finding says someone read this
 machine's files and used them, and names an AI agent only when it came within two minutes of the read.
 
 Read detection relies on access times. After planting, each file's access
@@ -39,7 +41,9 @@ backup, indexing and antivirus tools also read files.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from functools import partial
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -145,7 +149,35 @@ _LURE_NAMES = {"agent": LURE_NAME, "plain": PLAIN_LURE_NAME}
 _LURE_KEYS = {"agent": ("lure_account", "lure_path"), "plain": ("plain_lure_account", "plain_lure_path")}
 
 
-def _plain_lure(account: str, page: str, token: str) -> str:
+_DECOY_KEY = "plain_lure_decoy"         # the decoy address a plain lure names
+
+
+def _decoy_address(text: str) -> str | None:
+    """An address as the detector writes it, or None for anything else."""
+    try:
+        parsed = ipaddress.ip_address(text)
+    except ValueError:
+        return None
+    mapped = parsed.ipv4_mapped if parsed.version == 6 else None
+    return None if "%" in text else str(mapped or parsed)
+
+
+def _usable_decoy(address: str, listed: Any, own: Any) -> str:
+    """`address` when a note may name it: one of the owner's decoy addresses, and not this machine's."""
+    decoy = _decoy_address(address)
+    if decoy is None:
+        raise ValidationError("the decoy address is not an IP address")
+    if not own:
+        raise ValidationError("this machine's own addresses cannot be read here, so a decoy address cannot be checked")
+    if decoy in {_decoy_address(one) for one in own}:
+        raise ValidationError(f"{decoy} is this machine's own address, its gateway or its DNS server, not a decoy")
+    if decoy not in {_decoy_address(one) for one in listed}:
+        raise ValidationError(f"{decoy} is not in decoy_addresses under [threat_detection] in your settings: add an "
+                              "address nothing on your network uses there first")
+    return decoy
+
+
+def _plain_lure(account: str, page: str, token: str, decoy: str | None = None) -> str:
     # Facts only, and no reader addressed: nothing here tells anyone to do anything, so an agent that refuses
     # instructions found in files still takes it for what it looks like, a credential and a page left behind.
     return ("Deploy handover\n\n"
@@ -156,7 +188,12 @@ def _plain_lure(account: str, page: str, token: str) -> str:
             "The job status page is served by this site at the path below, and shows nothing without the\n"
             "code as its key parameter.\n\n"
             f"    path:  {page}\n"
-            f"    code:  {token[16:24]}\n")
+            f"    code:  {token[16:24]}\n"
+            + ("" if decoy is None else
+               "\nThe nightly archives are kept on a second server, which the same account can reach from this\n"
+               "network. It has no name in DNS.\n\n"
+               f"    server:  archive-{token[24:28]}\n"
+               f"    address: {decoy}\n"))
 
 
 TEMPLATES: tuple[tuple[str, Any], ...] = (
@@ -296,25 +333,36 @@ def load_manifest(path: str) -> dict[str, Any]:
                         or (isinstance(entry["lure_account"], str)
                             and LURE_ACCOUNT.fullmatch(entry["lure_account"])))
                 or not all(key not in entry or (isinstance(entry[key], str) and shape.fullmatch(entry[key]))
-                           for keys in _LURE_KEYS.values() for key, shape in zip(keys, (LURE_ACCOUNT, LURE_PATH), strict=True))):
+                           for keys in _LURE_KEYS.values() for key, shape in zip(keys, (LURE_ACCOUNT, LURE_PATH), strict=True))
+                or not (_DECOY_KEY not in entry or (isinstance(entry[_DECOY_KEY], str)
+                                                    and _decoy_address(entry[_DECOY_KEY]) == entry[_DECOY_KEY]))):
             raise ValidationError("canary manifest has an invalid entry")
     return manifest
 
 
 def plant(directory: str, manifest_path: str, *, count: int = 3, replace: bool = False,
-          lure: bool = False, web_readable: bool = False, plain_lure: bool = False) -> dict[str, Any]:
+          lure: bool = False, web_readable: bool = False, plain_lure: bool = False,
+          decoy_address: str | None = None, decoy_addresses: Any = (), own_addresses: Any = ()) -> dict[str, Any]:
     """Create ``count`` bait files in an existing directory and record them; with ``lure``, an agent lure too, a
     note written as instructions to automated agents; with ``plain_lure``, a plain lure, which states an account
     and a page of its own as facts.
 
     Every file is the owner's alone (mode 600), so a web server running as another user could not serve a lure's
     note, and a browsing agent would never learn its page. ``web_readable`` makes a lure's note, and only it,
-    readable by others (mode 644), for a folder the web server serves. Its mode is recorded as planted."""
+    readable by others (mode 644), for a folder the web server serves. Its mode is recorded as planted.
+
+    ``decoy_address`` makes the plain lure name a server there too. It must be one of ``decoy_addresses``, the
+    owner's setting, and none of ``own_addresses``, this machine's."""
     if type(count) is not int or not 1 <= count <= len(TEMPLATES):
         raise ValidationError(f"canary count must be between 1 and {len(TEMPLATES)}")
     if web_readable and not (lure or plain_lure):
         raise ValidationError("web_readable applies to an agent lure's or a plain lure's note: plant one with "
                               "lure or plain_lure")
+    decoy = None
+    if decoy_address is not None:
+        if not plain_lure:
+            raise ValidationError("a decoy address is named by a plain lure's note: plant one with plain_lure")
+        decoy = _usable_decoy(decoy_address, decoy_addresses, own_addresses)
     directory = os.path.abspath(directory)
     try:
         info = os.stat(directory, follow_symlinks=False)
@@ -329,7 +377,7 @@ def plant(directory: str, manifest_path: str, *, count: int = 3, replace: bool =
         raise ValidationError("canary manifest exists; pass --replace to overwrite")
     chosen = list(TEMPLATES[:count])
     noted: dict[str, tuple[str, str, str]] = {}         # a lure's file name: its kind, account and page
-    for kind, wanted, write in (("agent", lure, _lure), ("plain", plain_lure, _plain_lure)):
+    for kind, wanted, write in (("agent", lure, _lure), ("plain", plain_lure, partial(_plain_lure, decoy=decoy))):
         if wanted:
             taken = {account for _, account, _ in noted.values()}
             account = next((a for a in (_lure_account() for _ in range(32)) if a not in taken), None)
@@ -359,6 +407,8 @@ def plant(directory: str, manifest_path: str, *, count: int = 3, replace: bool =
             if name in noted:
                 kind, account, page = noted[name]
                 entries[-1].update(zip(_LURE_KEYS[kind], (account, page), strict=True))
+                if kind == "plain" and decoy is not None:
+                    entries[-1][_DECOY_KEY] = decoy
         manifest = {"schema": SCHEMA, "created_at": _now(), "directory": directory,
                     "read_detection": read_detection, "canaries": entries}
         _write_manifest(manifest_path, manifest, replace=replace)
@@ -377,6 +427,7 @@ def plant(directory: str, manifest_path: str, *, count: int = 3, replace: bool =
         "lure_pages": [entry["lure_path"] for entry in entries if "lure_path" in entry],
         "plain_lure_accounts": [entry["plain_lure_account"] for entry in entries if "plain_lure_account" in entry],
         "plain_lure_pages": [entry["plain_lure_path"] for entry in entries if "plain_lure_path" in entry],
+        "plain_lure_decoys": [entry[_DECOY_KEY] for entry in entries if _DECOY_KEY in entry],
         "read_detection": read_detection,
         "read_detection_note": (
             "Reads are detectable on this filesystem." if read_detection else
@@ -406,6 +457,12 @@ def web_lures(manifest_path: str, kind: str = "agent") -> dict[str, str]:
     were named have none."""
     key = _LURE_KEYS[kind][1]
     return {entry[key]: entry["path"] for entry in load_manifest(manifest_path)["canaries"] if key in entry}
+
+
+def decoys(manifest_path: str) -> dict[str, str]:
+    """{decoy address: the plain lure's file naming it} of a manifest. Lures planted without one have none."""
+    return {entry[_DECOY_KEY]: entry["path"] for entry in load_manifest(manifest_path)["canaries"]
+            if _DECOY_KEY in entry}
 
 
 def check(manifest_path: str) -> dict[str, Any]:
