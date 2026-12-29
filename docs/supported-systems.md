@@ -42,13 +42,13 @@ and with made-up logs. No row is a result from an owner's machine.
 
 | Check | Debian, Ubuntu | Fedora 43 | openSUSE Leap 15.6 | Arch | Alpine |
 | --- | --- | --- | --- | --- | --- |
-| Package sources (`packages`) | Works | Works for dnf | **Wrong today:** nothing read, no gap | **Wrong today:** nothing read, no gap | **Wrong today:** a planted source is not seen |
+| Package sources (`packages`) | Works | Works for dnf | Works for zypper ([test](../tests/test_package_managers.py)) | Works for pacman ([test](../tests/test_package_managers.py)) | Works for apk ([test](../tests/test_package_managers.py)) |
 | Trusted certificates (`trust`) | Works | Works ([test](../tests/test_trust_store.py)) | Works ([test](../tests/test_trust_store.py)) | Works ([test](../tests/test_trust_store.py)) | A stock image gives no finding; an added root was not tested |
 | Waiting updates (`vulns check`) | Works | dnf is read; not tried on a real cache here | Reports a gap | Reports a gap | Reports a gap |
 | Packaged programs (`binaries`) | Works | Reports a gap | Reports a gap | Reports a gap | Reports a gap |
 
-The rows marked wrong are measured faults with planned fixes, listed here so that nobody reads an empty result there as
-a clean one. Until they are fixed, do not rely on those checks on those systems.
+Package managers that `packages` does not read (XBPS, Portage, opkg, eopkg, urpmi, swupd, Nix and Guix) are named as a
+gap, and so is a system where no package manager was recognized.
 
 Hosted jobs run on Ubuntu 24.04, Windows and macOS. No hosted job runs on Fedora, openSUSE, Arch, Alpine or 64-bit ARM
 Linux. For Windows and macOS see the [Windows field guide](windows-field-guide.md) and
