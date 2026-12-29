@@ -257,3 +257,45 @@ def test_cli_check_exit_codes(root, tmp_path, monkeypatch, capsys):
     put(root, 'home/alice/.curlrc', '-k\n')
     assert code('trust', 'check', '--manifest', str(manifest)) == 1
     assert json.loads(capsys.readouterr().out)['findings'][0]['rule_id'] == 'TLS_VERIFY_OFF'
+
+
+@pytest.mark.parametrize("catalog,anchors", [
+    ("usr/share/pki/ca-trust-source/ca-bundle.trust.p11-kit", "etc/pki/ca-trust/source/anchors"),
+    ("usr/share/pki/trust/ca-certificates-mozilla.trust.p11-kit", "etc/pki/trust/anchors"),
+    ("usr/share/ca-certificates/trust-source/mozilla.trust.p11-kit", "etc/ca-certificates/trust-source/anchors"),
+])
+def test_packaged_pem_and_one_local_root(tmp_path, catalog, anchors):
+    base = tmp_path / "tree"
+    source = put(base, catalog, "[p11-kit-object-v1]\nclass: certificate\n" + PKG + "\n")
+    bundle = put(base, "etc/ssl/certs/ca-certificates.crt", PKG + "\n")
+    assert not trust_store.baseline(tmp_path / "stock.json", root=str(base))["findings"]
+    put(base, anchors + "/office.pem", LOCAL)
+    bundle.write_text(PKG + "\n" + LOCAL + "\n")
+    added = trust_store.baseline(tmp_path / "local.json", root=str(base))
+    assert rules(added) == [("TRUST_LOCAL_ROOT_PRESENT", "MEDIUM")]
+    assert added["local_roots"] == 1 and not added["gaps"]
+    source.write_text("not readable as a certificate catalog")
+    broken = trust_store.baseline(tmp_path / "broken.json", root=str(base))
+    assert len(broken["gaps"]) == 1 and broken["unknown_roots"] == 1
+    assert rules(broken) == [("TRUST_LOCAL_ROOT_PRESENT", "MEDIUM")]
+
+
+def test_catalog_failure_does_not_permanently_hide_an_unmatched_root(tmp_path):
+    base = tmp_path / "tree"
+    catalog = put(base, trust_store.P11_CATALOGS[0], "[p11-kit-object-v1]\n" + PKG + "\n")
+    put(base, "etc/ssl/certs/ca-certificates.crt", PKG + "\n" + EDIT + "\n")
+    manifest = tmp_path / "baseline.json"
+    with pytest.MonkeyPatch.context() as patch:
+        read = trust_store._read
+
+        def denied(root, path, gaps, *args):
+            if path == trust_store.P11_CATALOGS[0]:
+                raise PermissionError
+            return read(root, path, gaps, *args)
+
+        patch.setattr(trust_store, "_read", denied)
+        result = trust_store.baseline(manifest, root=str(base))
+    assert len(result["gaps"]) == 1 and result["unknown_roots"] == 2
+    assert not result["findings"] and catalog.is_file()
+    restored = trust_store.check(manifest)
+    assert not restored["gaps"] and rules(restored) == [("TRUST_LOCAL_ROOT_PRESENT", "HIGH")]

@@ -1,5 +1,7 @@
 # Trusted certificates: roots added, bundles redirected, checks turned off
 
+For Fedora, openSUSE and Arch, the reader checks three known distribution p11-kit catalogs for PEM certificate blocks, up to 8 MiB and 4,096 certificates per file. This identifies matching bytes in a catalog. It does not authenticate package ownership or interpret trust policy. A local anchor takes precedence. If a present catalog is unreadable or malformed, unmatched origins stay unknown and a gap replaces unsupported origin claims. Review the gap before accepting a baseline. A missing catalog on an unidentified distribution remains ambiguous. See the [file-tree fixtures](../tests/test_trust_store.py).
+
 Whoever can add a root certificate to what a machine trusts can read and
 change its HTTPS traffic without a warning: an interception proxy signs a
 certificate for every site with its own root (ATT&CK T1553.004, Install Root

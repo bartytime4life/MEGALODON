@@ -53,7 +53,10 @@ RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 BUNDLES = ('etc/ssl/certs/ca-certificates.crt', 'etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem',
            'etc/pki/tls/certs/ca-bundle.crt', 'etc/ssl/ca-bundle.pem', 'etc/ssl/cert.pem')
 PACKAGE_FOLDERS = ('usr/share/ca-certificates', 'usr/share/pki/ca-trust-source/anchors')
-LOCAL_FOLDERS = ('usr/local/share/ca-certificates', 'etc/pki/ca-trust/source/anchors', 'etc/ca-certificates/trust-source/anchors')
+P11_CATALOGS = ("usr/share/pki/ca-trust-source/ca-bundle.trust.p11-kit",
+                "usr/share/pki/trust/ca-certificates-mozilla.trust.p11-kit",
+                "usr/share/ca-certificates/trust-source/mozilla.trust.p11-kit")
+LOCAL_FOLDERS = ('usr/local/share/ca-certificates', 'etc/pki/trust/anchors', 'etc/pki/ca-trust/source/anchors', 'etc/ca-certificates/trust-source/anchors')
 SYSTEM_ENVIRONMENT = ('etc/environment', 'etc/profile', 'etc/bash.bashrc', 'etc/zsh/zshenv', 'etc/zshenv',
                       'etc/systemd/system.conf', 'etc/systemd/user.conf', 'etc/security/pam_env.conf')
 SYSTEM_ENVIRONMENT_FOLDERS = ('etc/profile.d', 'etc/environment.d', 'etc/systemd/system.conf.d',
@@ -235,8 +238,37 @@ def _fingerprints(root, folders, gaps):
     return found
 
 
+def _package_catalogs(root, packaged, gaps):
+    """Use only the three distribution catalogs, never arbitrary local policy files."""
+    incomplete = False
+    for path in P11_CATALOGS:
+        try:
+            info = os.lstat(_under(root, path))
+        except FileNotFoundError:
+            continue
+        except OSError:
+            info = None
+        raw = None
+        if info and stat.S_ISREG(info.st_mode):
+            try:
+                raw = _read(root, path, [])
+            except OSError:
+                pass
+        certs = certificates(raw) if raw and b"[p11-kit-object-v1]" in raw else []
+        if (not certs or len(certs) != raw.count(b"-----BEGIN CERTIFICATE-----")
+                or any(describe(der)["subject"] == "(certificate could not be parsed)" for der in certs)):
+            gaps.append(f"/{path}: packaged root list unreadable or incomplete. "
+                        "Unmatched bundle origins are unknown. Check the distribution certificate files.")
+            incomplete = True
+            continue
+        for der in certs:
+            packaged.setdefault(hashlib.sha256(der).hexdigest(), "/" + path)
+    return incomplete
+
+
 def _system_roots(root, gaps):
     packaged = _fingerprints(root, PACKAGE_FOLDERS, gaps)
+    incomplete = _package_catalogs(root, packaged, gaps)
     local = _fingerprints(root, LOCAL_FOLDERS, gaps)
     roots, bundles = {}, []
     for bundle in BUNDLES:
@@ -252,6 +284,8 @@ def _system_roots(root, gaps):
     for fingerprint, entry in roots.items():
         entry['origin'] = 'local' if fingerprint in local else 'package' if fingerprint in packaged else 'unknown'
         entry['source'] = local.get(fingerprint) or packaged.get(fingerprint)
+        if incomplete and entry['origin'] == 'unknown':
+            entry['catalog_incomplete'] = True
     # A local root not yet copied into a bundle (update-ca-certificates not run) is still recorded.
     pending = {f: p for f, p in local.items() if f not in roots}
     if not bundles:
@@ -509,7 +543,9 @@ def compare(old, new):
     old = old or dict(roots={}, pending={}, browser={}, settings={}, writable={})
     for fingerprint, entry in sorted(new['roots'].items()):
         label = f"{entry['subject'] or '(no subject)'} sha256:{fingerprint[:16]}…"
-        if first:
+        if entry.get('catalog_incomplete'):
+            continue  # The catalog gap cannot establish a local origin.
+        if first or old['roots'].get(fingerprint, {}).get('catalog_incomplete'):
             if entry['origin'] in ('local', 'unknown'):
                 where = f"from {entry['source']}" if entry['source'] else 'found in no source folder: the bundle was edited'
                 findings.append(_finding('TRUST_LOCAL_ROOT_PRESENT', f'root:{fingerprint}', f'{label} {where}',
