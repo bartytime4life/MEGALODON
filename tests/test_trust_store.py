@@ -350,12 +350,78 @@ def test_a_blocklisted_certificate_is_no_local_root(system, tmp_path):
     assert first(base, tmp_path)['findings'] == []
 
 
+# OpenSSL's settings behind a certificate: a list of trusted purposes (server authentication), a rejected one, a name.
+SERVER_AUTH = bytes.fromhex('300c300a06082b06010505070301')
+SERVER_REJECT = bytes.fromhex('300ca00a06082b06010505070301')
+NAME_ONLY = b'\x30\x03\x0c\x01x'
+
+
+def openssl_trusted(pem, settings):
+    return ('-----BEGIN TRUSTED CERTIFICATE-----\n' + base64.b64encode(der(pem) + settings).decode()
+            + '\n-----END TRUSTED CERTIFICATE-----\n')
+
+
+# (file, trusted directly in the source folder, trusted in its anchors folder), as `trust extract` answered for the same
+# files in the stock images fedora:43, opensuse/leap:15.6 and archlinux on December 29, 2026; all three agreed.
+P11_KIT_ANSWERS = {
+    'plain': (LOCAL, 0, 1),
+    'openssl, nothing behind': (openssl_trusted(LOCAL, b''), 0, 1),
+    'openssl, a name only': (openssl_trusted(LOCAL, NAME_ONLY), 0, 0),
+    'openssl, empty': (openssl_trusted(LOCAL, b'\x30\x00'), 0, 0),
+    'openssl, trusted': (openssl_trusted(LOCAL, SERVER_AUTH), 1, 1),
+    'openssl, rejected': (openssl_trusted(LOCAL, SERVER_REJECT), 0, 0),
+    'object, trusted': (p11(LOCAL), 1, 1),
+    'object, not trusted': (p11(LOCAL, trusted='false'), 0, 1),
+    'object, silent': (p11(LOCAL).replace('trusted: true\n', ''), 0, 1),
+    'object, distrusted': (p11(LOCAL, trusted='false', extra='x-distrusted: true\n'), 0, 0),
+    'object, both': (p11(LOCAL, extra='x-distrusted: true\n'), 0, 0),
+}
+
+
+@pytest.mark.parametrize('kind', sorted(P11_KIT_ANSWERS))
+def test_a_file_is_a_local_root_where_p11_kit_itself_trusts_it(system, tmp_path, kind):
+    base, _, anchors, _ = system
+    text, top, anchored = P11_KIT_ANSWERS[kind]
+    for number, (folder, expected) in enumerate(((anchors.rpartition('/')[0], top), (anchors, anchored))):
+        path = put(base, f'{folder}/one', text)
+        result = first(base, tmp_path, f'{number}.json')
+        assert rules(result) == [('TRUST_LOCAL_ROOT_PRESENT', 'MEDIUM')] * expected and result['gaps'] == []
+        path.unlink()
+
+
+@pytest.mark.parametrize('how', [dict(trusted='false'), dict(extra='x-distrusted: true\n')])
+def test_a_file_that_only_refuses_roots_was_read(system, tmp_path, how):
+    base, shipped, _, bundle = system
+    put(base, f'{shipped.rpartition("/")[0]}/refused.p11-kit', p11(LOCAL, **how))
+    put(base, bundle, '\n'.join((PKG, BROWSER, EDIT)))
+    result = first(base, tmp_path)
+    assert rules(result) == [('TRUST_LOCAL_ROOT_PRESENT', 'HIGH')] and result['gaps'] == []
+
+
+def test_a_trusted_root_that_cannot_be_decoded_leaves_the_set_unread(system, tmp_path):
+    base, shipped, _, bundle = system
+    put(base, shipped, p11(PKG, BROWSER) + p11('-----BEGIN CERTIFICATE-----\nA\n-----END CERTIFICATE-----'))
+    put(base, bundle, '\n'.join((PKG, BROWSER, EDIT)))
+    result = first(base, tmp_path)
+    assert result['findings'] == [] and result['unverified_roots'] == 1
+
+
+@pytest.mark.parametrize('source, bundled', [(True, True), (True, False), (False, True)])
+def test_openssls_trusted_form_and_the_plain_one_are_the_same_root(tmp_path, source, bundled):
+    base, trusted = tmp_path / 'debian', openssl_trusted(LOCAL, SERVER_AUTH)
+    put(base, 'usr/share/ca-certificates/example.crt', trusted if source else LOCAL)
+    put(base, 'etc/ssl/certs/ca-certificates.crt', trusted if bundled else LOCAL)
+    result = first(base, tmp_path)
+    assert result['findings'] == [] and result['unknown_roots'] == 0
+    # A baseline names a root by all its bytes, as earlier releases did, so an upgrade reports nothing new.
+    raw = der(LOCAL) + (SERVER_AUTH if bundled else b'')
+    assert list(json.loads((tmp_path / 'trust.json').read_text())['roots']) == [hashlib.sha256(raw).hexdigest()]
+
+
 def test_a_local_p11_file_and_openssls_trusted_form_are_read(system, tmp_path):
     base, _, anchors, bundle = system
-    aux = base64.b64encode(der(LOCAL) + b'\x30\x03\x0c\x01x').decode()
     put(base, f'{anchors}/one.p11-kit', p11(EDIT))
-    put(base, f'{anchors.rpartition("/")[0]}/two', f'-----BEGIN TRUSTED CERTIFICATE-----\n{aux}\n'
-                                                   '-----END TRUSTED CERTIFICATE-----\n')
+    put(base, f'{anchors.rpartition("/")[0]}/two', openssl_trusted(LOCAL, SERVER_AUTH))
     put(base, bundle, '\n'.join((PKG, BROWSER, LOCAL, EDIT)))
     result = first(base, tmp_path)
     assert result['local_roots'] == 2 and result['unknown_roots'] == 0

@@ -352,9 +352,9 @@ def test_one_full_walk_from_the_hidden_link_to_a_forged_token(tmp_path, capsys):
     report = json.loads(capsys.readouterr().out)
     assert found(report) == [("HIGH", ONE, ["followed", "forged"])] and len(report["findings"]) == 1
     assert (report["trails"]["opened"], report["trails"]["replayed"], report["trails"]["records_rejected"]) == (2, 1, 0)
-    # Nothing that was sent is in the log or the report.
+    # Nothing that was sent is in the log or the report. A page's own made-up name can hold the word.
     for kept in (log.read_text(), json.dumps(report)):
-        assert given not in kept and "admin" not in kept
+        assert given not in kept and "admin" not in kept.replace(first.strip("/"), "")
 
 
 def test_the_command_refuses_a_bad_name_and_a_missing_manifest(tmp_path, capsys):
