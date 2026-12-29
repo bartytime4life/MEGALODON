@@ -52,6 +52,13 @@ containment, independent security review and owner acceptance. All remain
 null. Keep #732 staging and #1419 offline comparison separate. Do not bind
 the candidate as a consequence of this draft or successful CI.
 
+The register maps every missing group to the required artifact and reviewer
+role. Actual artifact references, exact runtime identity and reviewer identity
+are all null; the model-execution group is NOT_RUN and the other groups are
+NOT_RECORDED. This is a qualification handoff, not permission to collect
+those observations. Native or provider-related work needs a separately
+authorized plan.
+
 ## Dependency and performance review
 
 - #1806/#1807 overlap Windows session/history work. #1809 covers interrupted

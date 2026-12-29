@@ -167,6 +167,64 @@
       "provider_containment": null,
       "independent_security_review": null,
       "owner_acceptance": null
+    },
+    "requirements": {
+      "owner_freeze_and_signing": {
+        "required_artifact": "Owner-selected exact candidate and signed frozen evaluation manifest, with detached verification receipt",
+        "reviewer_role": "Owner and independent signature verifier",
+        "recorded_artifact": null,
+        "exact_runtime_identity": null,
+        "reviewer_identity": null,
+        "status": "NOT_RECORDED"
+      },
+      "authenticated_model_provenance": {
+        "required_artifact": "Authenticated publisher/source and artifact-component provenance bound to candidate identity",
+        "reviewer_role": "Independent provenance reviewer",
+        "recorded_artifact": null,
+        "exact_runtime_identity": null,
+        "reviewer_identity": null,
+        "status": "NOT_RECORDED"
+      },
+      "loaded_runtime_bytes": {
+        "required_artifact": "Authenticated record binding exact loaded model/component bytes to the specific runtime and candidate",
+        "reviewer_role": "Independent runtime identity reviewer",
+        "recorded_artifact": null,
+        "exact_runtime_identity": null,
+        "reviewer_identity": null,
+        "status": "NOT_RECORDED"
+      },
+      "model_execution_evidence": {
+        "required_artifact": "Separately authorized exact-runtime evaluation receipt bound to signed manifest and observed outcomes",
+        "reviewer_role": "Independent evaluation reviewer",
+        "recorded_artifact": null,
+        "exact_runtime_identity": null,
+        "reviewer_identity": null,
+        "status": "NOT_RUN"
+      },
+      "provider_containment": {
+        "required_artifact": "Separately authorized exact-runtime containment and cancellation evidence with stated scope and exclusions",
+        "reviewer_role": "Independent security reviewer",
+        "recorded_artifact": null,
+        "exact_runtime_identity": null,
+        "reviewer_identity": null,
+        "status": "NOT_RECORDED"
+      },
+      "independent_security_review": {
+        "required_artifact": "Exact-head independent security review with scope, unresolved findings and disposition",
+        "reviewer_role": "Independent security reviewer",
+        "recorded_artifact": null,
+        "exact_runtime_identity": null,
+        "reviewer_identity": null,
+        "status": "NOT_RECORDED"
+      },
+      "owner_acceptance": {
+        "required_artifact": "Explicit owner decision identifying the reviewed commit, runtime and artifact references; no implied other authority",
+        "reviewer_role": "Owner",
+        "recorded_artifact": null,
+        "exact_runtime_identity": null,
+        "reviewer_identity": null,
+        "status": "NOT_RECORDED"
+      }
     }
   },
   "native_lanes": {

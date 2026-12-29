@@ -28,6 +28,13 @@ class Stage0EvidenceRegisterTests(unittest.TestCase):
         self.assertEqual(sum(airlock["expected_only"].values()), airlock["case_count"])
         self.assertEqual(len(airlock["evidence"]), 7)
         self.assertTrue(all(item is None for item in airlock["evidence"].values()))
+        self.assertEqual(set(airlock["requirements"]), set(airlock["evidence"]))
+        for key, requirement in airlock["requirements"].items():
+            self.assertTrue(requirement["required_artifact"])
+            self.assertTrue(requirement["reviewer_role"])
+            self.assertEqual(requirement["status"], "NOT_RUN" if key == "model_execution_evidence" else "NOT_RECORDED")
+            for field in ("recorded_artifact", "exact_runtime_identity", "reviewer_identity"):
+                self.assertIsNone(requirement[field])
 
     def test_held_authority_and_scoped_evidence(self):
         value = self.register
