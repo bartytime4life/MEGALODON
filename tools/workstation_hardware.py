@@ -60,6 +60,33 @@ def _memory():
     return {"ram_total_kib": total, "ram_available_kib": available, "swap_used_kib": swap - free}
 
 
+def _cpu_model():
+    # Only a recognized processor label, never a raw cpuinfo record or serial.
+    match = re.search(r"^model name[ \t]*:[ \t]*([^\r\n]{1,128})\n", _read("/proc/cpuinfo"), re.MULTILINE)
+    if not match:
+        raise ValueError
+    label = " ".join(match[1].split())
+    if not re.fullmatch(r"AMD Ryzen [3579] [0-9]{4}[A-Z0-9]{0,5}(?: [0-9]{1,3}-Core Processor)?"
+                        r"|Intel\(R\) Core\(TM\) i[3579]-[0-9]{4,5}[A-Z]{0,3}(?: CPU)?(?: @ [0-9]\.[0-9]{2}GHz)?",
+                        label):
+        raise ValueError
+    return f"First reported CPU model: {label}.", {}
+
+
+def _nvidia_label(base):
+    # Match the same PCI device. Never include its bus address, UUID or serial.
+    try:
+        slot = base.resolve(strict=True).name
+        if not re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]", slot):
+            return ""
+        with (Path("/proc/driver/nvidia/gpus") / slot / "information").open("rb") as stream:
+            line = stream.readline(160).decode("ascii")
+    except (OSError, RuntimeError, ValueError):
+        return ""
+    model = re.fullmatch(r"Model:[ \t]+NVIDIA GeForce (RTX [0-9]{4}(?: Ti)?(?: SUPER)?(?: Laptop GPU)?)\n", line)
+    return f" GeForce {model[1]}" if model else ""
+
+
 def _gpu():
     cards = []
     metrics = {}
@@ -72,6 +99,8 @@ def _gpu():
         if not all(re.fullmatch("0x[0-9a-f]{4}", v) for v in (vendor, device)):
             raise ValueError
         brand = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}.get(vendor, vendor)
+        if vendor == "0x10de":
+            brand += _nvidia_label(base)
         cards.append(f"card{n} {brand} {device}")
         for key in ("mem_info_vram_total", "mem_info_vram_used", "gpu_busy_percent"):
             try:
@@ -118,6 +147,7 @@ def run(directory: Path):
     else:
         checks.append(dict(check="CPU inventory", state="SKIP", detail="CPU count unavailable."))
     if sys.platform.startswith("linux"):
+        record("CPU model", _cpu_model)
         record("System CPU", lambda: ("Quarter-second system sample excluding idle and I/O wait.", _cpu()))
         record("System memory", lambda: ("Kernel snapshot, not a process or container budget.", _memory()))
         record("Graphics inventory", _gpu)
