@@ -31,10 +31,10 @@ At [`b707c30e`](https://github.com/bartytime4life/MEGALODON/tree/b707c30efc4d723
 
 <picture>
   <source media="(max-width: 600px)" srcset="../assets/docs/cybersecurity-coverage-mobile.png">
-  <img src="../assets/docs/cybersecurity-coverage.png" alt="Coverage by cybersecurity function. Of 36 equally weighted outcomes, 15 are implemented, 15 partial or held, and 6 proposed." width="1200">
+  <img src="../assets/docs/cybersecurity-coverage.png" alt="Coverage by cybersecurity function. Of 36 equally weighted outcomes, 16 are implemented, 16 partial or held, and 4 proposed." width="1200">
 </picture>
 
-The [December 6 coverage ledger](cybersecurity-coverage.md) was reviewed at `819deb8e`, including the [rules-based Evidence assistant](findings-review.md#ask-for-another-perspective). For example, **RS-01** covers packet-to-finding review, while **RC-02** still needs owner-installed recovery evidence. The [function totals](cybersecurity-coverage.md#outcome-counts) are also available as text.
+The [December 6 coverage ledger](cybersecurity-coverage.md) was reviewed at `819deb8e`, including the [rules-based Evidence assistant](findings-review.md#ask-for-another-perspective). For example, **RS-01** covers packet-to-finding review, while **RC-02** still needs owner-installed recovery evidence. Two rows, **ID-06** and **RC-04**, were updated on December 29. The [function totals](cybersecurity-coverage.md#outcome-counts) are also available as text.
 
 | Capability | Implemented behavior | Meaningful boundary |
 | --- | --- | --- |

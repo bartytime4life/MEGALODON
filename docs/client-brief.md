@@ -65,7 +65,7 @@ Each row names where the result came from. A hosted or made-up test is not a res
 | Version the README installs | CI, Linux installer, browser and Windows checks passed on `0a23b800` | [Hosted runs, December 22](release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin) |
 | Network rules | 32 of 32 fired on their own example | [Synthetic run, December 27](detector-acceptance.md) |
 | Hard cases | 21 caught, 21 missed, 3 false alarms and 62 rightly quiet | [Synthetic run, December 23](how-it-works.md#where-the-rules-miss) |
-| Security outcomes | 15 of 36 implemented, 15 partial or held, 6 proposed | [Coverage ledger, reviewed December 17](cybersecurity-coverage.md) |
+| Security outcomes | 16 of 36 implemented, 16 partial or held, 4 proposed | [Coverage ledger, two rows updated December 29](cybersecurity-coverage.md) |
 | Newer features | [File restore](file-restore.md), [exposure rank](exposure-rank.md), the [extension check](extensions-check.md), the [mail check](mail-check.md), the [trap trail](trap-trail.md) and [SIEM export](siem-export.md) pass their own tests. None has been tried on a customer's computer, and the version the README installs does not have them | [Synthetic tests, December 27 to 29](current-state.md#december-29-source) |
 | Efficient recording | 98.1% fewer bytes written by the system for 10,000 made-up records. History queries got slower: 27.06 ms against 4.21 ms at the 95th percentile | [October 1 benchmark](efficient-recording-reports.md) |
 

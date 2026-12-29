@@ -289,7 +289,7 @@ An assistant may ask for one listed action. Only your approval of that exact req
 | --- | --- |
 | Install, uninstall and reinstall on Linux, with saved data kept. [December 23 run](docs/client-brief.md#install-and-removal-run) | A clean Windows 11 installation has no recorded result |
 | All 32 network rules fire on their own synthetic example. [Detector receipts](docs/detector-acceptance.md) | Accuracy on real networks has not been measured |
-| 15 of 36 tracked security outcomes are implemented. [Coverage ledger](docs/cybersecurity-coverage.md) | 15 are partial or held and 6 are proposed |
+| 16 of 36 tracked security outcomes are implemented. [Coverage ledger](docs/cybersecurity-coverage.md) | 16 are partial or held and 4 are proposed |
 
 A finding is a reason to look, not proof of an attack. No findings does not mean the computer is clean. [Where the rules miss](docs/how-it-works.md#where-the-rules-miss)
 

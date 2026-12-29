@@ -41,7 +41,8 @@ UPDATE_SOURCE = "0a23b800bffc484f646acb30cefed652ba1e1716"
 TIMELINE_SOURCE = "e25f95d4a194dfec7a2a0bf4b2381c790e51b34c"
 REFRESHED = {"project-evolution", "project-evolution-mobile", "guardian-request", "guardian-request-mobile"}
 # Redrawn December 27, 2026 for the 32-rule catalog. The rest of the edition is unchanged.
-UPDATED = {"evidence-flow", "signal-path"}
+# The coverage pair was redrawn December 29, after the owner approved two status changes.
+UPDATED = {"evidence-flow", "signal-path", "cybersecurity-coverage", "cybersecurity-coverage-mobile"}
 # Drawn on December 21, except the guardian pair. The same renderers still reproduce these exact bytes.
 DIAGRAMS = {
     "cybersecurity-coverage", "cybersecurity-coverage-mobile", "packet-review-workflow",
@@ -203,7 +204,9 @@ def build_manifest():
     return {"schema": "megalodon-public-visuals-v1", "source_basis": SOURCE, "update_source": UPDATE_SOURCE, "timeline_source": TIMELINE_SOURCE, "timeline_rendered_on": "2026-12-29", "rendered_on": "2026-12-22", "rule_count_updated_on": "2026-12-27",
             "storage_source": "f7b85ae889d6c0725bc27a8a610f01c4a62eb778",
             "interface_captured_on": "2026-12-22", "interface_source": CAPTURE_SOURCE,
-            "coverage_assessed_on": "2026-12-17", "coverage_assessed_source": "4f368b5e55eac02da049a1a2930e9e554f62beb7",
+            "coverage_assessed_on": "2026-12-29", "coverage_assessed_source": "3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc",
+            "coverage_rows_assessed": ["ID-06", "RC-04"],
+            "coverage_other_rows_assessed_on": "2026-12-17", "coverage_other_rows_source": "4f368b5e55eac02da049a1a2930e9e554f62beb7",
             "coverage_counts": dict(Counter(row["status"] for row in outcomes)),
             "benchmark_observed_on": "2026-10-01", "benchmark_rerun": False,
             "inputs": {name: digest(ROOT / name) for name in INPUTS}, "assets": assets, "archived": archived,

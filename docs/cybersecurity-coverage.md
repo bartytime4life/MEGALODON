@@ -1,20 +1,26 @@
 # MEGALODON cybersecurity coverage
 
+**December 29 update** · The owner approved two status changes, read against [`3cf3ba68`](https://github.com/bartytime4life/MEGALODON/commit/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc). The totals are now **16 implemented, 16 partial or held, and 4 proposed**. The other 34 rows were not read again.
 
-**Visual refresh:** rendered December 17, 2026. Two limit notes (DE-01, DE-04) were updated the same day against source `4f368b5e`; every classification is unchanged, and the full review below keeps its December 6 basis. [Visual provenance](wiki/visual-assets.md).
+- **ID-06 · Proposed to Implemented.** `megalodon fleet assets` compares your own asset list with enrolled machines and stored traffic. It is only as complete as the list you give it. [Fleet guide](fleet.md)
+- **RC-04 · Proposed to Partial / held.** `megalodon recovery files` copies files you name from a backup into a new folder. It never replaces a file in use. Nobody has restored from a real backup with it yet. [File restore guide](file-restore.md)
+
+Both rest on tests with made-up data.
+
+**December 17 update** · Two limit notes (DE-01, DE-04) were updated against source `4f368b5e`; every classification stayed the same then, and the full review below kept its December 6 basis. [Visual provenance](wiki/visual-assets.md).
 
 **December 14 evidence update** · [#1427](https://github.com/bartytime4life/MEGALODON/pull/1427) revised GV-04 after the [owner workflow retirement](exact-head-owner-lifecycle.md#the-owner-lifecycle-gate-retired). The row remains partial. [#1480](https://github.com/bartytime4life/MEGALODON/pull/1480) added per-rule [synthetic review receipts](reference-data.md). DE-06 stays open because representative accuracy and capture loss remain unmeasured. The 36 classifications and dated artwork are unchanged.
 
-Reviewed December 6, 2026 (Central), against [`main@819deb8e`](https://github.com/bartytime4life/MEGALODON/commit/819deb8e30d4cd7526e63b5be2de2990967d016a). The same 36 outcomes were assessed on [December 4](https://github.com/bartytime4life/MEGALODON/blob/e45816423510ac5a6fb9117a0c165d20ca557cdb/docs/cybersecurity-coverage.md). The totals hold at **15 implemented, 15 partial or held, and 6 proposed**. [Source change log](documentation-refresh-2026-12-06.md).
+Reviewed December 6, 2026 (Central), against [`main@819deb8e`](https://github.com/bartytime4life/MEGALODON/commit/819deb8e30d4cd7526e63b5be2de2990967d016a). The same 36 outcomes were assessed on [December 4](https://github.com/bartytime4life/MEGALODON/blob/e45816423510ac5a6fb9117a0c165d20ca557cdb/docs/cybersecurity-coverage.md). The totals held at 15 implemented, 15 partial or held, and 6 proposed. [Source change log](documentation-refresh-2026-12-06.md).
 
 <picture>
   <source media="(max-width: 600px)" srcset="../assets/docs/cybersecurity-coverage-mobile.png">
-  <img src="../assets/docs/cybersecurity-coverage.png" alt="Coverage by cybersecurity function. Of 36 equally weighted outcomes, 15 are implemented, 15 partial or held, and 6 proposed." width="1200">
+  <img src="../assets/docs/cybersecurity-coverage.png" alt="Coverage by cybersecurity function. Of 36 equally weighted outcomes, 16 are implemented, 16 partial or held, and 4 proposed." width="1200">
 </picture>
 
 [Read the counts as a table](#outcome-counts) · [Open the full-size chart](../assets/docs/cybersecurity-coverage.png).
 
-Four rows show what changed inside the existing classifications.
+These four rows changed inside their classifications on December 6.
 
 - **GV-03 · Partial / held.** The Evidence assistant can explain a selected finding using fixed questions and returned facts. General model-generated reviews still require an approved binding. [Findings guide](findings-review.md#ask-for-another-perspective)
 - **RS-01 · Implemented.** Saved packet review already met this outcome. The browser now exercises the linked conversation, investigation timeline and evidence quality at desktop and narrow widths. [Browser job](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/job/146330286364)
@@ -41,12 +47,12 @@ denominator before comparing percentages with an earlier report.
 | Function | Has | Partial / held | Should have | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Govern | 2 | 4 | 0 | 6 |
-| Identify | 4 | 1 | 1 | 6 |
+| Identify | 5 | 1 | 0 | 6 |
 | Protect | 3 | 2 | 1 | 6 |
 | Detect | 2 | 3 | 1 | 6 |
 | Respond | 2 | 3 | 1 | 6 |
-| Recover | 2 | 2 | 2 | 6 |
-| All outcomes | 15 | 15 | 6 | 36 |
+| Recover | 2 | 3 | 1 | 6 |
+| All outcomes | 16 | 16 | 4 | 36 |
 
 ## Govern
 
@@ -68,7 +74,7 @@ denominator before comparing percentages with an earlier report.
 | ID-03 Review pending package security updates and stale running software | Has | [Source](../docs/known-vulnerable-software.md), [Check or record](../megalodon/vuln_check.py) | Reads existing apt or dnf information. Package-index freshness and ecosystems outside the supported sources limit the result. |
 | ID-04 Review exposure of recognized local service listeners | Has | [Source](../docs/open-doors.md), [Check or record](../tests/test_open_doors.py) | Recognized services and local observation only. Since December 15, local AI model and vector servers and Android debugging that listen on every interface are named by program, or by port alone at lower severity. Unknown services and broader reachability remain unverified. |
 | ID-05 Equivalent native endpoint visibility on Windows and macOS | Partial / held | [Source](../docs/platform-baseline.md), [Check or record](../docs/source-evaluation-setup.md) | Windows x64 and macOS Intel/Apple Silicon offer guided Python core evaluation. Native endpoint visibility and parity with Linux still need platform-specific evidence. |
-| ID-06 Track asset ownership and observation gaps for a whole organization | Should have | [Source](../docs/fleet.md), [Check or record](../docs/completeness-vision.md) | Proposed extension. The fleet view summarizes enrolled sources. A reconciled inventory with owner and completeness evidence was not found. |
+| ID-06 Track asset ownership and observation gaps for a whole organization | Has | [Source](../docs/fleet.md), [Check or record](../tests/test_asset_register.py) | megalodon fleet assets compares the owner's asset register with enrolled machines and stored traffic. It reports assets with no owner, silent or missing sensors and unknown addresses, with completeness figures. Tests are synthetic. Whole-organization completeness depends on the owner supplying a full asset list. |
 
 ## Protect
 
@@ -110,7 +116,7 @@ denominator before comparing percentages with an earlier report.
 | RC-01 Back up SQLite evidence and restore to a new destination | Has | [Source](../docs/sqlite-recovery-contract.md), [Check or record](../tests/test_sqlite_recovery_engine.py) | Scoped database recovery is tested. The restore destination is separate from the live catalog. Host files have their own recovery gate. |
 | RC-02 Accept installed application rollback with protected evidence intact | Partial / held | [Source](../docs/installed-recovery-evidence.md), [Check or record](https://github.com/bartytime4life/MEGALODON/actions/runs/47722974576) | A disposable Ubuntu installer rehearsal passed replacement, repair, rollback and uninstall with synthetic settings and data. Owner-installed cross-version recovery still needs its own receipt. |
 | RC-03 Verify pinned external backup and restore-test receipts | Has | [Source](../docs/host-backup-evidence.md), [Check or record](../tests/test_backup_evidence.py) | Verification binds supplied records and scope. It cannot independently perform or confirm a host-file restore. |
-| RC-04 Restore owner-approved host files and verify integrity after recovery | Should have | [Source](../docs/host-backup-evidence.md), [Check or record](../docs/completeness-vision.md) | The host-file restore branch remains held and restore eligibility remains false. A recovery workflow with real backup evidence is needed. |
+| RC-04 Restore owner-approved host files and verify integrity after recovery | Partial / held | [Source](../docs/file-restore.md), [Check or record](../tests/test_file_restore.py) | megalodon recovery files copies named files from a verified backup into a new private folder after the owner approves the exact plan, and checks each copy. Tests are synthetic. Restoring over live files stays held and restore eligibility stays false. A restore from an owner's real backup has not been recorded. |
 | RC-05 Independently retain evidence and rehearse collector interruption | Partial / held | [Source](../docs/evidence-shipping.md), [Check or record](../tests/test_two_collectors.py) | Synthetic multi-collector evidence exists. Exact real-machine failover, backfill, continuity and recovery remain unverified. |
 | RC-06 Exercise whole-host recovery against recovery-time and recovery-point targets | Should have | [Source](../docs/completeness-vision.md), [Check or record](../docs/enforcement-recovery-acceptance.md) | Proposed acceptance milestone. Database recovery and per-action undo do not establish whole-host recovery objectives. |
 <!-- coverage:end -->
