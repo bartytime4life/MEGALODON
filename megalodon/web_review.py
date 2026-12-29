@@ -709,12 +709,12 @@ class WebReviewer:
         line = read.line
         if line is None:
             if not text.startswith("#"):        # a W3C log's own headings say nothing of the lines under them
-                self.form.add(True)
+                self.form.add(read.form == "HAProxy httplog")
                 self.stats["unrecognized_lines"] += 1
             return
         usable = line.when is not None and EARLIEST <= line.when <= self.latest
-        self.form.add(usable)
         named = _address(line.address)
+        self.form.add(usable and named is not None)
         if not usable:
             self.stats["invalid_timestamps"] += 1
         elif named is None:
@@ -914,7 +914,7 @@ class WebReviewer:
         self._found({
             "rule_id": rule, "severity": SEVERITY, "observed_at": when.isoformat(), "subject": address,
             "message": f"{address} asked this site for {page}, the page {named} ({method}).",
-            "evidence": {"source": address, "page": page, "method": method, "requested": target[:256]},
+            "evidence": {"source": address, "page": page, "method": method, "requested": target.partition("?")[0][:256]},
             "attack": ATTACK, "identity": f"{address}:{page}",
         })
 
@@ -1332,7 +1332,10 @@ class WebReviewer:
         if self.stats["server_messages"] and not self.form.known and not self.form.unknown:
             return (f"this log was not understood: its {self.stats['server_messages']} lines are the server's own "
                     "messages and none is a request, so no visit was reviewed")
-        return self.form.unread(FORMATS)
+        warning = self.form.unread(FORMATS)
+        if not warning and self.form.unknown > self.form.known:
+            return "this log was not understood for most request lines. Check the format and timestamps"
+        return warning
 
     def report(self, source: str) -> dict[str, Any]:
         return {

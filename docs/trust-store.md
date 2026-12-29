@@ -38,6 +38,9 @@ megalodon trust accept        # after review, record the current state
 * **When the distribution's own set cannot be read,** the report has one gap
   and counts the roots as `unverified_roots`. It does not accuse the bundle of
   being edited. A root that appears later is still reported.
+  After the catalog becomes readable, previously unverified roots are checked
+  again. A matching package root stays quiet. An unmatched or local root is
+  reported for review even if its bytes were already in the baseline.
 * **Browser roots.** NSS certificate databases (`~/.pki/nssdb/cert9.db` for
   Chrome and Chromium, Firefox profiles, including snap and Flatpak ones) are
   opened read-only through SQLite. A certificate counts when its trust record

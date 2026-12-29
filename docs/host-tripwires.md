@@ -412,13 +412,18 @@ a HIGH or CRITICAL finding, as `auth-review` does, so a scan alone exits 0.
 
 #### Other web server formats
 
+A short web log with more unread than recognized records gets a coverage warning.
+Login review also warns when more apparent SSH outcomes are unreadable than recognized,
+even with readable syslog headers. Routine service messages do not count as login outcomes.
+These checks complement the recent-format warning. Findings remain visible with a warning.
+
 The format is worked out from each line, and `formats` in the report counts the requests read in each. The rules are
 the same for all of them.
 
 | Server | What to log | Address used |
 | --- | --- | --- |
 | Apache | `vhost_combined` | Its first field after the site |
-| Caddy | JSON, its default | `client_ip`, or `remote_ip` in older versions |
+| Caddy | JSON, its default | `remote_ip` (direct peer, possibly a proxy). Missing peers leave a coverage gap |
 | nginx | JSON with these names | `remote_addr` |
 | Traefik | `format: json` | `ClientAddr` |
 | HAProxy | `option httplog` | The client at the start of the line |

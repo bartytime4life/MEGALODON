@@ -561,6 +561,7 @@ class AuthReviewer:
             self.stats["lines"] += 1
             if len(raw) > MAX_LINE_BYTES:
                 self.stats["oversized_lines"] += 1
+                self.form.add(False)
                 continue
             text = raw.decode("utf-8", errors="replace").rstrip("\r\n")
             self._line(text)
@@ -585,10 +586,19 @@ class AuthReviewer:
         program = name.rsplit("/", 1)[-1].rstrip("]")
         if "pam_unix(" in message or message.startswith("PAM "):
             self._pam(when, program, pid, message)
-        if program.startswith("sshd"):
-            self._sshd(when, pid, message)
-        elif program == "dropbear":
-            self._dropbear(when, message)
+        if program.startswith("sshd") or program == "dropbear":
+            before = self.stats["parsed_outcomes"]
+            if program == "dropbear":
+                self._dropbear(when, message)
+            else:
+                self._sshd(when, pid, message)
+            # A syslog header can be valid even when an apparent login outcome is unreadable.
+            if self.stats["parsed_outcomes"] == before and message.startswith((
+                "Failed ", "Accepted ", "Invalid user ", "Bad password attempt", "Bad PAM password attempt",
+                "Too-long password attempt", "Login attempt ", "Password auth succeeded ", "Pubkey auth succeeded ",
+                "PAM password auth succeeded ", "Auth succeeded ",
+            )):
+                self.stats["unread_outcomes"] += 1
         elif program == "dovecot":
             self._dovecot(when, message)
         elif program == "smtpd" and name.startswith("postfix"):
@@ -619,6 +629,7 @@ class AuthReviewer:
             address = _address(found["ip"])
             if address is None:
                 return
+            self.stats["parsed_outcomes"] += 1
             user = _clean_user(found["asked"] if found["invalid"] else found["user"])
             pending = self.pending_invalid.pop(pid, None) if pid else None
             if found["invalid"] and pending == (user, address):
@@ -635,6 +646,7 @@ class AuthReviewer:
             address = _address(found["ip"])
             if address is None:
                 return
+            self.stats["parsed_outcomes"] += 1
             user = _clean_user(found["user"])
             if pid:
                 self.pending_invalid[pid] = (user, address)
@@ -648,11 +660,13 @@ class AuthReviewer:
             address = _address(found["ip"])
             if address is None:
                 return
+            self.stats["parsed_outcomes"] += 1
             self._accepted(when, address, _clean_user(found["user"]), found["method"])
 
     def _dropbear(self, when: datetime, message: str) -> None:
         login = dropbear_login(message)
         if login is not None:
+            self.stats["parsed_outcomes"] += 1
             self._accepted(when, login["source"], login["user"], login["method"])
             return
         found = _DROPBEAR_FAILED.match(message)
@@ -661,6 +675,7 @@ class AuthReviewer:
         address = _address(found["ip"]) if found else None
         if address is None:
             return
+        self.stats["parsed_outcomes"] += 1
         user = _clean_user(found["user"]) if known else "(name not logged)"
         self._failure(when, address, user)
         if known:
@@ -1094,7 +1109,9 @@ class AuthReviewer:
             "schema": SCHEMA,
             "source": source,
             # In words when lines or logins here are not read: no finding then means nothing about them.
-            "not_understood": self.form.said(),
+            "not_understood": self.form.said() or (
+                "Login log not understood for most apparent SSH outcomes. Check the service and its log format."
+                if self.stats["unread_outcomes"] > self.stats["parsed_outcomes"] else None),
             "window": {"start": self.first.isoformat() if self.first else None,
                        "end": self.last.isoformat() if self.last else None},
             "input": {key: self.stats[key] for key in (

@@ -66,11 +66,18 @@ def collect(root, gaps, *, read, listing, weaken, add_source, add_hook, keyring,
         if any(_is(root, mark, os.path.exists) for mark in marks):
             out.present.append(name)
             reader(**tools)
+    # A partial install can leave a tool without its source configuration.
+    incomplete = []
+    for name, marks in (('pacman', ('usr/bin/pacman', 'etc/pacman.d')),
+                        ('zypper', ('usr/bin/zypper',)), ('apk', ('sbin/apk', 'usr/sbin/apk'))):
+        if name not in out.present and any(_is(root, mark, os.path.lexists) for mark in marks):
+            incomplete.append(name)
+            gaps.append(f'{name} appears present but no source configuration was found. Check the installation.')
     unread = [name for name, marks in UNREAD.items() if any(_is(root, mark, os.path.exists) for mark in marks)]
     for name in unread:
         gaps.append(f'{name} is on this system, and its package sources, keys and hooks are not read')
     known = ('etc/apt', 'etc/dnf', 'etc/yum.conf', 'etc/yum.repos.d', 'etc/distro.repos.d')
-    if not out.present and not unread and _is(root, 'etc/os-release', os.path.exists) and \
+    if not out.present and not incomplete and not unread and _is(root, 'etc/os-release', os.path.exists) and \
             not any(_is(root, mark, os.path.exists) for mark in known):
         gaps.append('no system package manager that can be read was found: whether packages here are checked is not '
                     'known')
