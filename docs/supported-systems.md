@@ -1,0 +1,68 @@
+# Supported systems
+
+Which checks read which systems and logs. A check that cannot read something should say so in its result. This page
+lists where that was tested, where it was not, and where the answer is known to be wrong today.
+
+**Basis** · Read from the source and measured on December 28, 2026, against
+[`main@6ed19740`](https://github.com/bartytime4life/MEGALODON/tree/6ed19740), in stock container images without a network
+and with made-up logs. No row is a result from an owner's machine.
+
+| Word | Means |
+| --- | --- |
+| **Works** | A test in this repository reads this format or system and finds what was planted |
+| **Reports a gap** | Not read, and the result says so |
+| **Wrong today** | The result misleads: it is empty where nothing was read, or it reports what is ordinary |
+| **Not tested** | Nothing is known |
+
+## Web server logs
+
+`web-review`, and `web_log` in the response policy.
+
+| Log | Reading it | Evidence |
+| --- | --- | --- |
+| nginx and Apache `combined`, `common` | Works | [`test_web_attack.py`](../tests/test_web_attack.py) |
+| Apache `vhost_combined` | Works | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| Caddy JSON | Works. Shapes checked against Caddy 2.11 | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| nginx as JSON, with [nginx's own names](host-tripwires.md#other-web-server-formats) | Works. Checked against nginx 1.31 | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| nginx as JSON with names the owner made up | Reports a gap | [`test_log_not_understood.py`](../tests/test_log_not_understood.py) |
+| Traefik JSON | Works. Checked against Traefik 3.8 | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| Traefik in its CLF format | Works, read as `combined`, but the address can be one the visitor sent. [Prefer JSON](host-tripwires.md#other-web-server-formats) | [`test_log_not_understood.py`](../tests/test_log_not_understood.py) |
+| HAProxy with `option httplog` | Works. Checked against HAProxy 3.4 | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| HAProxy's default and TCP logs | Reports a gap: they hold no request | [`test_log_not_understood.py`](../tests/test_log_not_understood.py) |
+| IIS W3C | Works on lines made from Microsoft's description. No IIS server was run | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| IIS W3C without its `#Fields:` line or without `c-ip` | Reports a gap | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| Any other format | Reports a gap when it is most of the log's end | The rule is about form, not a list of servers |
+
+## Login logs
+
+`auth-review`, `logins check`, and `auth_log` in the response policy.
+
+| Log | Reading it | Evidence |
+| --- | --- | --- |
+| Classic syslog, ISO 8601 syslog, the systemd journal | Works for OpenSSH, sudo, PAM's local logins and account changes | [`test_auth_review.py`](../tests/test_auth_review.py) |
+| RFC 5424 syslog, BusyBox syslog | Works, for the same services | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| Dropbear | Works for logins, refusals and unknown names. Messages checked against Dropbear 2026.95 | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| OpenWrt's `logread` output | Reports a gap | [`test_log_not_understood.py`](../tests/test_log_not_understood.py) |
+| TinySSH, telnetd, vsftpd, ProFTPD, Pure-FTPd, xrdp, Cockpit | Reports a gap naming the service | [`test_log_not_understood.py`](../tests/test_log_not_understood.py) |
+| Another login service | **Not named.** Its lines are syslog, so nothing shows that its logins were not read | None |
+
+## Linux distributions
+
+| Check | Debian, Ubuntu | Fedora 43 | openSUSE Leap 15.6 | Arch | Alpine |
+| --- | --- | --- | --- | --- | --- |
+| Package sources (`packages`) | Works | Works for dnf | Works for zypper ([test](../tests/test_package_managers.py)) | Works for pacman ([test](../tests/test_package_managers.py)) | Works for apk ([test](../tests/test_package_managers.py)) |
+| Trusted certificates (`trust`) | Works | Works ([test](../tests/test_trust_store.py)) | Works ([test](../tests/test_trust_store.py)) | Works ([test](../tests/test_trust_store.py)) | A stock image gives no finding; an added root was not tested |
+| Waiting updates (`vulns check`) | Works | dnf is read; not tried on a real cache here | Reports a gap | Reports a gap | Reports a gap |
+| Packaged programs (`binaries`) | Works | Reports a gap | Reports a gap | Reports a gap | Reports a gap |
+
+Package managers that `packages` does not read (XBPS, Portage, opkg, eopkg, urpmi, swupd, Nix and Guix) are named as a
+gap, and so is a system where no package manager was recognized.
+
+Hosted jobs run on Ubuntu 24.04, Windows and macOS. No hosted job runs on Fedora, openSUSE, Arch, Alpine or 64-bit ARM
+Linux. For Windows and macOS see the [Windows field guide](windows-field-guide.md) and
+[Mac readiness](macos-install-readiness.md); for the selected baselines, the [platform baseline](platform-baseline.md).
+
+## Keep this page true
+
+A change that reads a new system or format moves its row, with the test that shows it. A row says **Works** only when a
+test in the repository plants something and finds it.

@@ -4970,6 +4970,8 @@ def _auth_review(args: argparse.Namespace) -> int:
     except (ValidationError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
+    if report["not_understood"]:
+        print(f"megalodon: {report['source']}: {report['not_understood']}", file=sys.stderr)
     print(json.dumps(report, indent=2, sort_keys=True))
     return 1 if report["severity_counts"]["CRITICAL"] or report["severity_counts"]["HIGH"] else 0
 
@@ -4995,6 +4997,8 @@ def _web_review(args: argparse.Namespace) -> int:
     except (ValidationError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
+    if report["not_understood"]:
+        print(f"megalodon: {report['source']}: {report['not_understood']}", file=sys.stderr)
     for page in report.get("tripwires", {}).get("may_be_in_use", ()):
         print(f"megalodon: {page} was served to visitors of several networks, so it may still be in use: check it "
               "before you keep it as a trap", file=sys.stderr)

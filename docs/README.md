@@ -21,7 +21,7 @@ Start with the question you need to answer. [Did traffic change?](layered-activi
 | **Set up** | **Investigate** | **Maintain** |
 | --- | --- | --- |
 | [Choose a platform](../INSTALL.md) | [Follow a saved packet](wiki/visual-tour.md#follow-a-saved-packet) | [Identify the active copy](updating.md) |
-| [Check requirements](megalodon-tester.md#before-installation) | [Read the evidence path](wiki/technical-deep-dive.md#the-evidence-path) | [Interpret a blocked check](workstation-validation.md) |
+| [Check requirements](megalodon-tester.md#before-installation) · [Supported systems](supported-systems.md) | [Read the evidence path](wiki/technical-deep-dive.md#the-evidence-path) | [Interpret a blocked check](workstation-validation.md) |
 | [Try a sample](source-evaluation-setup.md) | [Review the benchmark](wiki/engineering-case-studies.md) | [Plan removal](../UNINSTALL.md) |
 
 **Version guide** · [Compare the December snapshots and the 0.2.0 source](current-state.md#which-build-am-i-reading).

@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from megalodon import apk_review, crypto_inventory, domain_signals, epss, firmware_keys, incident_atlas  # noqa: E402
+from megalodon import apk_review, auth_review, crypto_inventory, domain_signals, epss, firmware_keys, incident_atlas  # noqa: E402
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
 from megalodon import cve_records, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
 from megalodon import block_codecs, rsa_weakness, trap_trail, web_attack, web_review  # noqa: E402
@@ -310,10 +310,15 @@ def _auth_seeds():
             b'ED25519 SHA256:AAAA\n'
             b'2026-12-17T06:00:05+00:00 host sudo:   fuzzer : TTY=pts/0 ; PWD=/home/fuzzer ; USER=root ; '
             b'COMMAND=/usr/bin/true\n'
-            b'Dec 17 06:00:09 host sshd[102]: Failed password for invalid user admin from 198.51.100.7 port 4 ssh2\n']
+            b'Dec 17 06:00:09 host sshd[102]: Failed password for invalid user admin from 198.51.100.7 port 4 ssh2\n',
+            b"<38>1 2026-12-17T06:00:01Z host dropbear 19 - [a@1 b=\"c\\]\"] Pubkey auth succeeded for 'fuzzer' with "
+            b"ssh-ed25519 key SHA256:AAAA from 192.0.2.10:50000\n"
+            b"Dec 17 06:00:09 host authpriv.warn dropbear[19]: Bad password attempt for 'root' from 198.51.100.7:4\n"]
 
 
 def _auth(data):
+    auth_review.review(data.splitlines(keepends=True), source='fuzz',
+                       reference=datetime(2026, 12, 19, tzinfo=timezone.utc))
     login_watch.events_from_lines(data.decode('utf-8', 'replace').splitlines())
 
 
@@ -498,7 +503,20 @@ def _access_seeds():
     lines += [f'203.0.113.5 - - {stamp} "GET {FUZZ_TRAIL.second}/ HTTP/1.1" 403 0',
               trap_trail.format_record(datetime(2026, 12, 19, 12, tzinfo=timezone.utc), '203.0.113.5',
                                        FUZZ_TRAIL.id, 'forged')]
-    return [('\n'.join(lines) + '\n').encode()]
+    others = [
+        f'example.test:443 203.0.113.5 - - {stamp} "GET /v HTTP/1.1" 404 5 "-" "-"',
+        '{"level":"info","ts":1797681600.5,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":'
+        '"203.0.113.5","client_ip":"203.0.113.5","method":"GET","uri":"/c?a=\\"","headers":{"Cookie":["x"]}},'
+        '"size":2,"status":404}',
+        '{"time_local":"19/Dec/2026:12:00:00 +0000","remote_addr":"203.0.113.5","request":"GET /n?a=\\x22 HTTP/1.1",'
+        '"status":404,"body_bytes_sent":15}',
+        '{"ClientAddr":"203.0.113.5:4000","RequestMethod":"GET","RequestPath":"/t","DownstreamStatus":404,'
+        '"DownstreamContentSize":15,"StartUTC":"2026-12-19T12:00:00.123456789Z"}',
+        '<142>Dec 19 12:00:00 lb haproxy[9]: 203.0.113.5:4000 [19/Dec/2026:12:00:00.123] web b/s1 0/0/0/0/0 404 285 '
+        '- - ---- 1/1/0/0/0 0/0 {a#22|b} "GET /h?x=#22 HTTP/1.1"',
+        '#Fields: date time cs-method cs-uri-stem cs-uri-query c-ip sc-status sc-bytes',
+        '2026-12-19 12:00:00 GET /i a=1 203.0.113.5 404 15']
+    return [('\n'.join(lines) + '\n').encode(), ('\n'.join(others) + '\n').encode()]
 
 
 def _trap_token_seeds():

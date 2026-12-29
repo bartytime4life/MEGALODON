@@ -22,6 +22,10 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
  assert.match(text(render(atScreen)),/3 wrong passwords at the login screen/);
  assert.doesNotMatch(body,/\/tmp\/|\/home\//,'directory paths never reach the HUD');
 
+ const partly=JSON.parse(JSON.stringify(tripped));partly.auth.not_understood='dropbear logins were not read';
+ assert.equal(context.validHostTripwires(partly),true);
+ assert.match(text(render(partly)),/these counts are incomplete: dropbear logins were not read[\s\S]*Login succeeded after failures/);
+ assert.doesNotMatch(body,/counts are incomplete/);
  assert.match(text(render(clear)),/All 2 canary files are intact[\s\S]*No login findings in this log/);
  assert.match(text(render(unconfigured)),/No canary files are planted yet[\s\S]*megalodon canary plant/);
  assert.match(text(render(unreadable)),/auth log could not be read: .*adm group/);
@@ -41,7 +45,8 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
   mutate(v=>{v.auth.findings[0].rule_id='ROOTKIT';}), mutate(v=>{v.auth.findings_total=0;}),
   mutate(v=>{v.auth.severity_counts.CRITICAL=5;}), mutate(v=>{v.auth.top_failing_sources[0].source='evil.example';}),
   mutate(v=>{v.auth.findings=Array(17).fill(v.auth.findings[0]);}), mutate(v=>{v.auth.observed.failed_logins=-1;}), mutate(v=>{delete v.auth.observed.local_login_failures;}),
-  mutate(v=>{v.reviewed_at='yesterday';}), mutate(v=>{v.auth.state='ready';v.auth.extra=1;})];
+  mutate(v=>{v.reviewed_at='yesterday';}), mutate(v=>{v.auth.state='ready';v.auth.extra=1;}),
+  mutate(v=>{v.auth.not_understood=7;}), mutate(v=>{delete v.auth.not_understood;})];
  for(const bad of forged){
   const out=text(render(bad));assert.match(out,/unavailable|could not be read on this PC/);
   assert.doesNotMatch(out,/CRITICAL ·|HIGH ·/);assert.equal(context.hostTripwiresPending(bad),false);

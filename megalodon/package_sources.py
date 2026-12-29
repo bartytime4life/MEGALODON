@@ -16,6 +16,8 @@ reports:
 * package manager hooks (apt's Pre-Invoke and Post-Invoke commands, dpkg's own
   pre-invoke, post-invoke and status-logger, dnf's post-transaction actions)
   added, and hooks that run from a temporary folder or fetch from the network;
+* the same for pacman, zypper and apk, which package_managers.py reads; a
+  package manager that is here and not read is a gap;
 * source lists, keyrings and their folders that an ordinary account can change.
 
 Read-only: files are only read. Keys are read from the keyring files directly,
@@ -109,7 +111,7 @@ DPKG_HOOKS = ('pre-invoke', 'post-invoke', 'status-logger')
 DPKG_OPTION = re.compile(r'[A-Za-z0-9-]*')
 DPKG_SPACE = ' \t\n\v\f\r'
 DNF_ACTION_FOLDERS = ('etc/dnf/plugins/post-transaction-actions.d', 'etc/dnf/libdnf5-plugins/actions.d')
-FETCHERS = re.compile(r'(?:^|[\s;&|(`/])(?:curl|wget|nc|ncat|socat|telnet)(?=[\s;&|)`]|$)|/dev/(?:tcp|udp)/')
+FETCHERS = re.compile(r'(?:^|[\s;&|(`/"\'])(?:curl|wget|nc|ncat|socat|telnet)(?=[\s;&|)`"\']|$)|/dev/(?:tcp|udp)/')
 
 RULES = {
     'PACKAGE_SIGNATURES_OFF': ('CRITICAL', ['T1553', 'T1195.002'],
@@ -123,7 +125,8 @@ RULES = {
                           'who wants their own packages accepted.'),
     'PACKAGE_SOURCE_REDIRECTED': ('HIGH', ['T1195.002'], 'A package source now points at a different server.'),
     'PACKAGE_CONFIG_REDIRECTED': ('HIGH', ['T1553', 'T1195.002'],
-                                  'apt is told to read its sources, keys or settings from somewhere else.'),
+                                  'A package manager is told to read its sources, keys or settings from somewhere '
+                                  'else.'),
     'PACKAGE_SOURCE_CHANGED': ('HIGH', ['T1553', 'T1195.002'], 'A package source now trusts a different key.'),
     'PACKAGE_MANAGER_HOOK_ADDED': ('HIGH', ['T1546.016'],
                                    'A command now runs as root whenever packages are installed or lists refreshed.'),
@@ -145,6 +148,10 @@ RULES = {
                                       'lockfile installs code from anywhere.'),
     'WEAK_SIGNING_KEY': ('MEDIUM', ['T1553'], 'A trusted signing key is too short or uses an old algorithm.'),
 }
+
+
+# The package managers every baseline covers. One written before `readers` was kept covers only these.
+FIRST_READERS = ('apt', 'dnf')
 
 
 class PackageSourcesError(ValueError):
@@ -999,6 +1006,44 @@ def snapshot(*, root='/', runner=None):
             entry['scope'] = 'all'
         return entry
 
+    def managed_key(manager, key, path, scope, vendor=None):
+        """add_key for a reader a baseline may be older than: the key keeps which of them read it."""
+        legacy = key['fingerprint'] in keys and 'managers' not in keys[key['fingerprint']]
+        was_all = legacy and keys[key['fingerprint']]['scope'] == 'all'
+        entry = add_key(key, path, scope)
+        if not legacy:
+            entry['managers'] = sorted({*entry.get('managers', ()), manager})
+        if scope == 'all' and not was_all:
+            entry['trusted_by'] = sorted({*entry.get('trusted_by', ()), manager})
+        if vendor:
+            entry['vendor'] = vendor
+
+    def managed_keyring(manager, path, scope, vendor=None):
+        raw = _read(root, path, gaps)
+        if raw is None:
+            return []
+        try:
+            found = read_keys(raw)
+        except ValueError as exc:
+            gaps.append(f'{path}: {exc}')
+            return []
+        for key in found:
+            managed_key(manager, key, path, scope, vendor)
+        return [key['fingerprint'] for key in found]
+
+    def managed_rpm_keys(manager):
+        if root not in ('/', ''):
+            gaps.append('the keys rpm trusts are read only on the running system, not from another folder')
+        elif not shutil.which('rpm'):
+            gaps.append('rpm was not found: the keys it trusts are not known')
+        else:
+            for key in _rpm_keys(runner, gaps):
+                managed_key(manager, key, 'rpm database', 'all')
+
+    def add_hook(manager, path, option, command, vendor=None):
+        hooks[_hook_id(path, option, command)] = dict(file=path, option=option, command=command[:4096],
+                                                      manager=manager, **(dict(vendor=vendor) if vendor else {}))
+
     def keyring(path, scope):
         raw = _read(root, path, gaps)
         if raw is None:
@@ -1186,10 +1231,11 @@ def snapshot(*, root='/', runner=None):
     # pip, npm, flatpak and snap: their sources and the settings that weaken them.
     from . import package_ecosystems
 
-    def add_source(manager, label, uri, suite, signed_by, set_in, trusts=(), expected=False):
+    def add_source(manager, label, uri, suite, signed_by, set_in, trusts=(), expected=False,
+                   **extra):
         sid = _source_id(manager, dict(type=manager), uri, f'{label} {suite}')
         sources[sid] = dict(file=label, manager=manager, uri=uri, suite=suite, signed_by=signed_by, set_in=set_in,
-                            keys=sorted(trusts))
+                            keys=sorted(trusts), **extra)
         if expected:
             sources[sid]['expected'] = True
         for fingerprint in trusts:
@@ -1206,11 +1252,18 @@ def snapshot(*, root='/', runner=None):
         listing=lambda folder, suffixes: _listing(root, folder, gaps, suffixes),
         weaken=weaken, add_source=add_source, keyring=fingerprints)
 
+    from . import package_managers
+    managed = package_managers.collect(
+        root, gaps, read=lambda path: _read(root, path, gaps),
+        listing=lambda folder, suffixes: _listing(root, folder.lstrip('/'), gaps, suffixes),
+        weaken=weaken, add_source=add_source, add_hook=add_hook, keyring=managed_keyring, add_key=managed_key,
+        rpm_keys=managed_rpm_keys)
+
     signed_files = [p for s in sources.values() for p in re.split(r'[\s,]+', s['signed_by']) if p.startswith('/')]
     # A `reposdir` of dnf's own choosing is checked as its default folders are: the folder and the sources in it.
     repo_files = [p for folder, paths in main['listed'].items() if folder.lstrip('/') not in GUARDED
                   for p in [folder, *paths]] + main['also_guarded']
-    writable = _guarded_writable(root, signed_files + (sorted(where.values()) if has_apt else []) + ecosystem_files
+    writable = _guarded_writable(root, signed_files + (sorted(where.values()) if has_apt else []) + ecosystem_files + managed.guarded
                                  + repo_files + ['/' + path for path in DPKG_CONFIG_FILES])
     for entry in keys.values():
         entry['files'].sort()
@@ -1218,7 +1271,8 @@ def snapshot(*, root='/', runner=None):
     if included:
         # Whoever can write a file a setting file includes can add a hook.
         writable.update(_guarded_writable(root, included))
-    return dict(sources=sources, keys=keys, hooks=hooks, weakenings=weakenings, writable=writable, gaps=gaps)
+    return dict(sources=sources, keys=keys, hooks=hooks, weakenings=weakenings, writable=writable, gaps=gaps,
+                readers=[*FIRST_READERS, *package_managers.READERS], present=managed.present)
 
 
 # ------------------------------------------------------------------ baseline, check and accept
@@ -1227,6 +1281,9 @@ def compare(old, new):
     """Findings for what changed since `old`; with old None, what is already a hole."""
     findings = []
     first = old is None
+    # A reader added after the baseline was written: what it finds was there unseen, or came since. That is not known,
+    # so it is not called added. `check` says so, and what is already a hole is still reported.
+    unseen = set() if first else set(new.get('readers', FIRST_READERS)) - set(old.get('readers', FIRST_READERS))
     old = old or dict(sources={}, keys={}, hooks={}, weakenings={}, writable={})
     for wid, entry in sorted(new['weakenings'].items()):
         if wid not in old['weakenings']:
@@ -1243,33 +1300,48 @@ def compare(old, new):
     for hid, entry in sorted(new['hooks'].items()):
         suspicious = _suspicious(entry['command'])
         text = f"{entry['file']} runs {entry['command']!r} ({entry['option']})"
-        if first:
+        if first or entry.get('manager') in unseen:
             if suspicious:
                 findings.append(_finding('PACKAGE_MANAGER_HOOK_SUSPICIOUS', f'hook:{hid}', text, path=entry['file']))
         elif hid not in old['hooks']:
+            if entry.get('vendor') and not suspicious:
+                text += f", unchanged from the package {entry['vendor']}"
             findings.append(_finding('PACKAGE_MANAGER_HOOK_ADDED', f'hook:{hid}', text,
-                                     'CRITICAL' if suspicious else None, path=entry['file']))
+                                     'CRITICAL' if suspicious else 'LOW' if entry.get('vendor') else None,
+                                     path=entry['file']))
     for fingerprint, entry in sorted(new['keys'].items()):
         was = old['keys'].get(fingerprint)
         trusted = entry['scope'] == 'all' or entry['used_by']
         where = 'trusted for every source' if entry['scope'] == 'all' else \
             (f"trusted by {', '.join(entry['used_by'][:3])}" if entry['used_by'] else 'not named by any source yet')
         label = f"{fingerprint} {entry['uid'] or '(no user ID)'} in {', '.join(entry['files'][:3])}"
-        if not first and was is None:
+        # Read only by readers the baseline does not cover, or trusted for every source only by them.
+        unknown = bool(unseen) and set(entry.get('managers', FIRST_READERS)) <= unseen
+        newly_trusted = not (unseen and entry.get('trusted_by') and set(entry['trusted_by']) <= unseen)
+        if entry.get('vendor'):
+            label += f", shipped in the package {entry['vendor']}"
+        if not first and was is None and not unknown:
             findings.append(_finding('SIGNING_KEY_ADDED', f'key:{fingerprint}', f'{label}: {where}',
-                                     None if trusted else 'MEDIUM', path=entry['files'][0], fingerprint=fingerprint))
-        elif not first and was.get('scope') != 'all' and entry['scope'] == 'all':
+                                     'LOW' if entry.get('vendor') else None if trusted else 'MEDIUM', path=entry['files'][0], fingerprint=fingerprint))
+        elif was is not None and was.get('scope') != 'all' and entry['scope'] == 'all' and newly_trusted:
             findings.append(_finding('SIGNING_KEY_ADDED', f'key:{fingerprint}',
-                                     f'{label}: now trusted for every source', path=entry['files'][0],
+                                     f'{label}: now trusted for every source',
+                                     'LOW' if entry.get('vendor') else None, path=entry['files'][0],
                                      fingerprint=fingerprint))
-        weakness = weak(entry)
-        if weakness and trusted and (first or was is None or not (was.get('scope') == 'all' or was.get('used_by'))):
+        # A distribution's keyring keeps its packagers' old keys, and which of them count is the package's to say.
+        weakness = None if entry.get('vendor') else weak(entry)
+        if weakness and trusted and (first or unknown or was is None or not (was.get('scope') == 'all' or was.get('used_by'))):
             findings.append(_finding('WEAK_SIGNING_KEY', f'weak-key:{fingerprint}', f'{label}: {weakness}, {where}',
                                      path=entry['files'][0], fingerprint=fingerprint))
     if not first:
         removed = {sid: entry for sid, entry in old['sources'].items() if sid not in new['sources']}
+        lists = {}
         for sid, entry in sorted(new['sources'].items()):
+            if entry['manager'] in unseen:
+                continue
             was = old['sources'].get(sid)
+            if was is not None and was.get('mirrors') != entry.get('mirrors'):
+                lists.setdefault(entry.get('mirror_file'), []).append((was, entry))
             if was is None:
                 replaced = next((r for r in removed.values() if r['file'] == entry['file']
                                  and r['suite'] == entry['suite'] and r['manager'] == entry['manager']), None)
@@ -1289,6 +1361,19 @@ def compare(old, new):
                 findings.append(_finding('PACKAGE_SOURCE_CHANGED', f'source:{sid}',
                                          f"{entry['uri']} {entry['suite']} in {entry['file']}: signed by "
                                          f"{was.get('signed_by')} → {entry['signed_by']}", path=entry['file']))
+        for path, changed in sorted(lists.items(), key=lambda item: str(item[0])):
+            # One file of mirrors serves many sources, and tools rewrite it: one finding for the file. The packages'
+            # signatures are what is trusted, so it matters most where those are not fully checked.
+            before = {uri for was, _ in changed for uri in was.get('mirrors') or ()}
+            after = {uri for _, entry in changed for uri in entry.get('mirrors') or ()}
+            unchecked = [entry['suite'] for _, entry in changed if not entry.get('checked')]
+            added = sorted(after - before)
+            findings.append(_finding(
+                'PACKAGE_SOURCE_REDIRECTED', f'mirrors:{path}',
+                f"{path} lists other servers for {', '.join(e['suite'] for _, e in changed[:5])}: "
+                f"{len(added)} new ({', '.join(added[:3])}), {len(before - after)} gone" +
+                (f"; signatures are not fully checked for {', '.join(unchecked[:5])}" if unchecked else ''),
+                None if unchecked else 'LOW', path=path))
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['subject']))
     return findings
 
@@ -1331,7 +1416,8 @@ def _load(path):
     # with this message, not a traceback.
     if type(value) is not dict or value.get('schema') != SCHEMA or any(
             type(value.get(k)) is not dict for k in ('sources', 'keys', 'hooks', 'weakenings', 'writable')) or \
-            type(value.get('root', '/')) is not str or \
+            type(value.get('root', '/')) is not str or type(value.get('readers', [])) is not list or \
+            not all(type(name) is str for name in value.get('readers', [])) or \
             not all(type(entry) is dict for entry in value['keys'].values()) or \
             not all(type(entry) is dict and all(k in entry for k in ('file', 'suite', 'manager'))
                     for entry in value['sources'].values()):
@@ -1350,7 +1436,7 @@ def baseline(manifest=DEFAULT_MANIFEST, *, replace=False, root='/', runner=None)
         raise PackageSourcesError(f'{path} exists; use accept to record the reviewed state')
     state = snapshot(root=root, runner=runner)
     _write(path, dict(schema=SCHEMA, recorded_at=_now(), root=os.path.realpath(root),
-                      **{k: v for k, v in state.items() if k != 'gaps'}))
+                      **{k: v for k, v in state.items() if k not in ('gaps', 'present')}))
     # Signature checks already off, and files anyone can change, are reported now, not recorded as normal.
     return dict(schema=REPORT_SCHEMA, action='baseline', manifest=str(path), findings=compare(None, state),
                 **_counts(state), gaps=state['gaps'])
@@ -1359,6 +1445,10 @@ def baseline(manifest=DEFAULT_MANIFEST, *, replace=False, root='/', runner=None)
 def check(manifest=DEFAULT_MANIFEST, *, root=None, runner=None):
     old = _load(manifest)
     new = snapshot(root=root or old.get('root', '/'), runner=runner)
+    for manager in new['present']:
+        if manager not in old.get('readers', FIRST_READERS):
+            new['gaps'].append(f'the baseline is older than the reading of {manager}: whether its sources, keys and '
+                               'hooks changed is not known until you review them and run `megalodon packages accept`')
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()), checked_at=_now(),
                 baseline_recorded_at=old.get('recorded_at'), findings=compare(old, new),
                 removed=dict(sources=sorted(set(old['sources']) - set(new['sources'])),

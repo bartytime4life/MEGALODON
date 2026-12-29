@@ -27,7 +27,7 @@ import stat
 import struct
 import tempfile
 
-from .auth_review import _CLASSIC, _IP, _ISO, _Clock, _address, _clean_user, read_lines
+from .auth_review import _IP, SyslogWatch, _Clock, _address, _clean_user, dropbear_login, read_lines, syslog_line
 
 SCHEMA = 'megalodon-login-watch-v1'
 REPORT_SCHEMA = 'megalodon-login-report-v1'
@@ -131,31 +131,31 @@ def _scope(address):
 
 # ------------------------------------------------------------------ reading events
 
-def events_from_lines(lines, *, reference=None):
-    """Successful logins, sudo and su from syslog or journal text."""
+def events_from_lines(lines, *, reference=None, form=None):
+    """Successful logins, sudo and su from syslog or journal text. `form` is told of each line, read or not."""
     # Classic syslog stamps carry no zone: they are local time, as in the auth reviewer.
     reference = (reference or _now()).astimezone()
     clock = _Clock(reference)
     out = []
     for raw in lines:
         text = raw.decode('utf-8', 'replace').rstrip('\r\n') if isinstance(raw, bytes) else raw.rstrip('\r\n')
-        match = _ISO.match(text)
-        if match:
-            when = clock.iso(match['stamp'])
-        else:
-            match = _CLASSIC.match(text)
-            when = clock.classic(match['mon'], match['day'], match['time']) if match else None
-            if when is not None and when.tzinfo is None:
-                when = when.astimezone()
-        if match is None or when is None:
+        read = syslog_line(text, clock)
+        if form is not None:
+            form.strange(text) if read is None else form.message(read[0] is not None, read[1])
+        if read is None or read[0] is None:
             continue
-        program, message = match['prog'].rsplit('/', 1)[-1], match['msg']
+        when, name, _, message = read
+        program = name.rsplit('/', 1)[-1]
         if program.startswith('sshd'):
             found = _ACCEPTED.match(message)            # from the start: a client's name can hold any text
             if found and _address(found['ip']):
                 out.append(dict(kind='login', when=when, user=_clean_user(found['user']),
                                 source=_address(found['ip']), method=found['method'],
                                 key=found['fingerprint'], via='ssh'))
+        elif program == 'dropbear':
+            found = dropbear_login(message)
+            if found:
+                out.append(dict(kind='login', when=when, via='ssh', **found))
         elif program == 'sudo':
             found = _SUDO.match(message)
             readings = _sudo_use(found['rest']) if found else None
@@ -264,6 +264,14 @@ def _rotated_since(since):
     return out
 
 
+def _from_log(log, gaps):
+    form = SyslogWatch()
+    out = events_from_lines(read_lines(str(log)), form=form)
+    if gaps is not None and form.said():
+        gaps.append(f'{log}: {form.said()}')
+    return out
+
+
 def read_events(logs=None, gaps=None):
     """Events from the given logs ('-' is standard input), else the system auth log, else wtmp. What could not
     be read is added to `gaps`."""
@@ -273,11 +281,11 @@ def read_events(logs=None, gaps=None):
             if os.path.basename(str(log)).startswith(('wtmp', 'btmp')):
                 out += events_from_wtmp(log, gaps=gaps)
             else:
-                out += events_from_lines(read_lines(str(log)))
+                out += _from_log(log, gaps)
         return sorted(out, key=lambda e: e['when'])
     for log in LOGS:
         if os.path.exists(log):
-            return sorted(events_from_lines(read_lines(log)), key=lambda e: e['when'])
+            return sorted(_from_log(log, gaps), key=lambda e: e['when'])
     if os.path.exists(WTMP):
         return sorted(events_from_wtmp(WTMP, gaps=gaps), key=lambda e: e['when'])
     raise LoginError('no auth log or wtmp found; pass --log, or pipe `journalctl -o short-iso` with --log -')

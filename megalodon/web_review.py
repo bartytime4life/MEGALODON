@@ -70,11 +70,12 @@ What was sent in a form, a header or a cookie is not in an access log, and guess
 password with 200 or a redirect is not seen: this is not a web application firewall.
 
 Reads nginx's and Apache's default access log formats (``combined`` and ``common``): the client address first, the
-time in brackets, the quoted request, then the status the server answered. Lines in other formats are counted as
-unrecognized and skipped.
+time in brackets, the quoted request, then the status the server answered. ``web_formats`` reads the others: each line
+is taken as what it is, and the report counts the requests read in each format. Lines in a format neither knows are
+counted as unrecognized and skipped.
 
-Read only, bounded like the auth log review: input up to 64 MiB, lines up to 8 KiB, at most 500 findings, and the
-missing pages of at most 4,096 addresses at once, the least recently seen forgotten first. One address asking for
+Read only, bounded like the auth log review: input up to 64 MiB, lines up to 8 KiB (64 KiB for JSON), at most 500 findings,
+and the missing pages of at most 4,096 addresses at once, the least recently seen forgotten first. One address asking for
 the same lure page again, or still scanning, within an hour is one finding. Past 500 findings the most severe are
 kept and the counts by severity still include every finding, so scans cannot crowd a lure's finding out.
 """
@@ -97,7 +98,8 @@ import sys
 from typing import Any, BinaryIO, Iterable
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-from . import trap_trail, web_attack, web_load
+from . import trap_trail, web_attack, web_formats, web_load
+from .log_format import FormatWatch
 from .validation import ValidationError
 
 SCHEMA = "megalodon-web-review-v1"
@@ -253,6 +255,11 @@ _LINE = re.compile(
     r'\[(?P<day>\d{2})/(?P<mon>[A-Z][a-z]{2})/(?P<year>\d{4}):(?P<hms>\d{2}:\d{2}:\d{2}) (?P<zone>[+-]\d{4})\] '
     r'"(?P<method>[A-Z]{1,16}) (?P<target>(?:[^ "\\]|\\[^ ])+)(?: (?:[^"\\]|\\.)*)?"'
     r'(?: (?P<status>[1-5]\d{2})(?= |$)(?: (?P<size>\d{1,15})(?= |$))?)?')
+
+# A line in the known formats whose request is none: what a client that speaks TLS to the plain port, or hangs up,
+# leaves behind (`"\x16\x03\x01" 400`, `"-" 408`). Its form is known, so it says nothing about the log's format.
+_FORM = re.compile(r'[0-9A-Fa-f:.]+ \S+ .+? \[\d{2}/[A-Z][a-z]{2}/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4}\] "')
+FORMATS = web_formats.FORMATS
 
 
 @dataclass(frozen=True)
@@ -620,6 +627,10 @@ class WebReviewer:
             self.scan, held=self._held, known=self._known, found=self._found, ordinary=self._reads)
         self.first: datetime | None = None
         self.last: datetime | None = None
+        self.form = FormatWatch()
+        self.others = web_formats.FormatReader()
+        # Requests read, by the format they were in.
+        self.formats: Counter[str] = Counter()
         # Opt-in: whether the log carries an opaque session label as its last field, to be read (docs/web-session-label
         # .md). When off, sessions are not checked at all, and the report says so rather than that none travelled.
         self.session_label = bool(session_label)
@@ -637,19 +648,34 @@ class WebReviewer:
     def feed(self, lines: Iterable[bytes]) -> None:
         for raw in lines:
             self.stats["lines"] += 1
-            if len(raw) > MAX_LINE_BYTES:
+            json_line = raw.startswith(b"{")
+            if len(raw) > (web_formats.MAX_JSON_LINE_BYTES if json_line else MAX_LINE_BYTES):
                 self.stats["oversized_lines"] += 1
+                if json_line:                   # a visitor's own headers can make it so long: its request is unread
+                    self.form.add(False)
                 continue
             text = raw.decode("utf-8", errors="replace").rstrip("\r\n")
             if self.trails and text.startswith(trap_trail.MARKER):
                 self._record(text)
                 continue
+            if not text.strip():
+                continue
             label = self._label(text) if self.session_label else None
-            match = _LINE.match(text)
+            form, match = "combined or common", _LINE.match(text)
+            if match is None or _address(match["ip"]) is None:
+                bare = web_formats.without_site(text)
+                if bare is not None and _FORM.match(bare):
+                    form, match = "vhost_combined", _LINE.match(bare)
+                elif match is None and _FORM.match(text) is None:
+                    self._other(text)
+                    continue
             if match is None:
+                self.form.add(True)
                 self.stats["unrecognized_lines"] += 1
                 continue
             when = _when(match)
+            # A time that cannot be used leaves the request as unread as an unknown format does.
+            self.form.add(when is not None and when <= self.latest)
             if when is None or when > self.latest:
                 self.stats["invalid_timestamps"] += 1
                 continue
@@ -657,14 +683,44 @@ class WebReviewer:
             if named is None:
                 self.stats["unrecognized_lines"] += 1
                 continue
-            address = named[0]
-            self.first = min(self.first, when) if self.first else when
-            self.last = max(self.last, when) if self.last else when
             if label is not None:
-                self._session(when, address, label)
-            self._request(when, address, match["method"], match["target"],
-                          int(match["status"]) if match["status"] else None,
-                          int(match["size"]) if match["size"] else None)
+                self._session(when, named[0], label)
+            self._take(form, when, named[0], match["method"], match["target"],
+                       int(match["status"]) if match["status"] else None,
+                       int(match["size"]) if match["size"] else None)
+
+    def _take(self, form: str, when: datetime, address: str, method: str, target: str, status: int | None,
+              size: int | None) -> None:
+        self.formats[form] += 1
+        self.first = min(self.first, when) if self.first else when
+        self.last = max(self.last, when) if self.last else when
+        self._request(when, address, method, target, status, size)
+
+    def _other(self, text: str) -> None:
+        """A line that is in neither of the default formats."""
+        read = self.others.read(text)
+        if read is None:
+            self.form.add(False)
+            self.stats["unrecognized_lines"] += 1
+            return
+        if not read.access:
+            self.stats["server_messages"] += 1
+            return
+        line = read.line
+        if line is None:
+            if not text.startswith("#"):        # a W3C log's own headings say nothing of the lines under them
+                self.form.add(read.form == "HAProxy httplog")
+                self.stats["unrecognized_lines"] += 1
+            return
+        usable = line.when is not None and EARLIEST <= line.when <= self.latest
+        named = _address(line.address)
+        self.form.add(usable and named is not None)
+        if not usable:
+            self.stats["invalid_timestamps"] += 1
+        elif named is None:
+            self.stats["unrecognized_lines"] += 1
+        else:
+            self._take(read.form, line.when, named[0], line.method, line.target, line.status, line.size)
 
     def _record(self, text: str) -> None:
         """One line the site itself wrote when a trail was touched. Only a record in the exact form counts, and only
@@ -858,7 +914,7 @@ class WebReviewer:
         self._found({
             "rule_id": rule, "severity": SEVERITY, "observed_at": when.isoformat(), "subject": address,
             "message": f"{address} asked this site for {page}, the page {named} ({method}).",
-            "evidence": {"source": address, "page": page, "method": method, "requested": target[:256]},
+            "evidence": {"source": address, "page": page, "method": method, "requested": target.partition("?")[0][:256]},
             "attack": ATTACK, "identity": f"{address}:{page}",
         })
 
@@ -1267,9 +1323,26 @@ class WebReviewer:
             del self.findings[worst]
             self.findings.append(finding)
 
+    def not_understood(self) -> str | None:
+        """That this log was not read, in words, or None. A site's own log, given for a trail's records alone, holds
+        its other messages too: once a record of the trail was read from it, those are expected."""
+        if self.stats["trail_records"] and not self.stats["requests"] and self.scan is None and not (
+                self.lure_pages or self.traps or self.session_label):
+            return None
+        if self.stats["server_messages"] and not self.form.known and not self.form.unknown:
+            return (f"this log was not understood: its {self.stats['server_messages']} lines are the server's own "
+                    "messages and none is a request, so no visit was reviewed")
+        warning = self.form.unread(FORMATS)
+        if not warning and self.form.unknown > self.form.known:
+            return "this log was not understood for most request lines. Check the format and timestamps"
+        return warning
+
     def report(self, source: str) -> dict[str, Any]:
         return {
             "schema": SCHEMA, "source": source,
+            # In words when the log's lines are not in a form that is read: no finding then means nothing.
+            "not_understood": self.not_understood(),
+            "formats": dict(sorted(self.formats.items())),
             "window": {"start": self.first.isoformat() if self.first else None,
                        "end": self.last.isoformat() if self.last else None},
             "input": {key: self.stats[key] for key in
@@ -1355,7 +1428,7 @@ class WebReviewer:
                 "returns; one device on two networks at once, a load balancer's own egresses, or a session shared on "
                 "purpose look the same. A label grouping two people's requests would tie them together wrongly: the "
                 "label must be unguessable and per session, never a user id.",
-                "Only nginx's and Apache's combined and common formats are read; other lines are skipped.",
+                f"Only these are read: {FORMATS}. Other lines are skipped.",
                 "The address is the one the server logged: behind a proxy, it is the proxy's, unless the server "
                 "takes the client's from that proxy alone (nginx real_ip, Apache mod_remoteip). Every visitor's "
                 "missing pages then count as that one address's, and can look like a scan.",

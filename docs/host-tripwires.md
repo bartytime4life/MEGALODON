@@ -142,7 +142,8 @@ would follow the note too. Plant lures in decoy folders that only an intruder ha
 share, a web root's old admin folder, a home directory no one uses.
 
 Lures planted before pages were named have none; plant a lure again for the web log to watch one. The access log is
-read in nginx's and Apache's default formats (`combined` and `common`). The user field may hold spaces: nginx writes
+read in nginx's and Apache's default formats (`combined` and `common`) and in
+[some others](#other-web-server-formats). The user field may hold spaces: nginx writes
 the name a client sends in a Basic `Authorization` header for any request, as sent. A quote Apache writes inside the
 request as `\"` stays part of it, so the status after it is still read. Besides a lure's page, the same review reports
 one address looking for pages that are not there: see [web log review](#web-log-review-web-review).
@@ -339,7 +340,14 @@ connection to or from those addresses raises `IOC_MATCH` in the network view.
 
 ### Parsing details and limits
 
-- **Input formats:** classic syslog (`Nov 17 22:01:02 host sshd[1]: …`), high-precision ISO-8601 and `journalctl -o short-iso` (and `short-iso-precise`, which `--journal` reads).
+- **A log that was not read says so.** `not_understood` in the report, and a line on standard error, say it when none
+  of the log's lines is in a form below, or when a quarter of its last 200 lines (five at least) are not. It also
+  names a login service whose messages are not read (TinySSH, ProFTPD, xrdp and a few more) when it writes in the
+  log. The exit code stays 0: nothing was found, and nothing was looked at. A response pass and
+  `megalodon logins check` say the same in their `gaps`, and the HUD shows the log as one it could not read. Other
+  login services may be missing from that list. See [supported systems](supported-systems.md).
+- **Input formats:** classic syslog (`Nov 17 22:01:02 host sshd[1]: …`), high-precision ISO-8601 and `journalctl -o short-iso` (and `short-iso-precise`, which `--journal` reads), RFC 5424 syslog, and BusyBox's syslog, which adds the facility and level (`auth.info`) after the machine's name.
+- **Dropbear** logins, refused passwords and unknown names are judged by the rules OpenSSH's are. A first factor accepted where another is still asked for is not a login. Dropbear writes no name when the account does not exist, so spraying many made-up names shows as failures from one address.
 - **Classic timestamps:** these carry no year or zone, so this computer's local
   time and the current year are assumed. A December line read in January rolls
   back a year, and a February 29 line belongs to the last leap year. Pass
@@ -396,6 +404,49 @@ again after an hour.
 
 The finding shows the last five pages asked for, as logged and without their query strings. It exits **1** only on
 a HIGH or CRITICAL finding, as `auth-review` does, so a scan alone exits 0.
+
+**A log in another format is not a quiet one.** When none of the log's lines is in a format it reads, or a quarter of its last 200 lines (five at least) are not, the report says so in `not_understood`,
+`web-review` says it on standard error, and a response pass lists it in its `gaps`. What broken clients leave behind
+(`"-" 408`, bytes that are no request) is in a known format and does not count. See
+[supported systems](supported-systems.md) for the servers this covers.
+
+#### Other web server formats
+
+A short web log with more unread than recognized records gets a coverage warning.
+Login review also warns when more apparent SSH outcomes are unreadable than recognized,
+even with readable syslog headers. Routine service messages do not count as login outcomes.
+These checks complement the recent-format warning. Findings remain visible with a warning.
+
+The format is worked out from each line, and `formats` in the report counts the requests read in each. The rules are
+the same for all of them.
+
+| Server | What to log | Address used |
+| --- | --- | --- |
+| Apache | `vhost_combined` | Its first field after the site |
+| Caddy | JSON, its default | `remote_ip` (direct peer, possibly a proxy). Missing peers leave a coverage gap |
+| nginx | JSON with these names | `remote_addr` |
+| Traefik | `format: json` | `ClientAddr` |
+| HAProxy | `option httplog` | The client at the start of the line |
+| IIS | W3C, with its `#Fields:` line | `c-ip` |
+
+nginx has no JSON format of its own. Name each field after the nginx variable it holds:
+
+```nginx
+log_format megalodon escape=json '{"time_iso8601":"$time_iso8601","remote_addr":"$remote_addr",'
+  '"request":"$request","status":$status,"body_bytes_sent":$body_bytes_sent}';
+```
+
+`time_local` or `msec` can take the place of `time_iso8601`, and `request_method` with `request_uri` that of `request`.
+Other names are not guessed at: the report says the log was not understood. Do not use `escape=none`, which lets a
+visitor write fields of their own. A line with one name twice is not read.
+
+**A forwarded-for header is never read**, since a visitor can write one. Traefik puts that header into `ClientHost`, and
+into its CLF format, when an entry point has `forwardedHeaders.insecure`. The JSON format's `ClientAddr` is not affected,
+so prefer it. Behind another proxy these addresses are the proxy's, as
+[described for lures](#agent-lures-catching-an-ai-agent-at-work).
+
+JSON lines can hold cookies and authorization headers. Only the fields named here are looked at; the rest is never
+printed or kept, and pages are shown without their query strings. A JSON line over 64 KiB is counted as unread.
 
 The report holds at most 500 findings (`truncated` is set past that). Past the limit the most severe are kept, and
 `severity_counts` and the exit code still include every finding: scans from many addresses cannot crowd a lure's

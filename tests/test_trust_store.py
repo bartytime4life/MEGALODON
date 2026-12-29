@@ -257,3 +257,209 @@ def test_cli_check_exit_codes(root, tmp_path, monkeypatch, capsys):
     put(root, 'home/alice/.curlrc', '-k\n')
     assert code('trust', 'check', '--manifest', str(manifest)) == 1
     assert json.loads(capsys.readouterr().out)['findings'][0]['rule_id'] == 'TLS_VERIFY_OFF'
+
+
+# ------------------------------------------------------------------ distributions that keep their roots in p11-kit files
+
+def p11(*pems, trusted='true', extra=''):
+    """A p11-kit trust file as `trust extract` and Mozilla's bundle write one: an extension object, then the root."""
+    return '# This is a bundle of X.509 certificates\n#\n' + '\n'.join(
+        '[p11-kit-object-v1]\nlabel: "x"\nclass: x-certificate-extension\nobject-id: 2.5.29.37\nvalue: "0%16"\n'
+        f'modifiable: false\n\n[p11-kit-object-v1]\nlabel: "x"\ntrusted: {trusted}\n{extra}modifiable: false\n{pem}\n'
+        '#Certificate:\n#    Data:\n' for pem in pems)
+
+
+# Each system's own file of roots, the folder its owner adds to, and the bundle made from both. Seen in the stock images
+# fedora:43, opensuse/leap:15.6 and archlinux on December 28, 2026.
+P11_SYSTEMS = {
+    'fedora': ('usr/share/pki/ca-trust-source/ca-bundle.trust.p11-kit', 'etc/pki/ca-trust/source/anchors',
+               'etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem'),
+    'opensuse': ('usr/share/pki/trust/ca-certificates-mozilla.trust.p11-kit', 'etc/pki/trust/anchors',
+                 'etc/ssl/ca-bundle.pem'),
+    'arch': ('usr/share/ca-certificates/trust-source/mozilla.trust.p11-kit', 'etc/ca-certificates/trust-source/anchors',
+             'etc/ssl/certs/ca-certificates.crt'),
+}
+
+
+@pytest.fixture(params=sorted(P11_SYSTEMS))
+def system(request, tmp_path):
+    base = tmp_path / request.param
+    shipped, anchors, bundle = P11_SYSTEMS[request.param]
+    put(base, shipped, p11(PKG, BROWSER))
+    put(base, bundle, PKG + '\n' + BROWSER + '\n')
+    (base / anchors).mkdir(parents=True)
+    return base, shipped, anchors, bundle
+
+
+def first(base, tmp_path, name='trust.json'):
+    return trust_store.baseline(tmp_path / name, root=str(base))
+
+
+def test_a_stock_system_has_no_finding_and_one_added_root_is_one_finding(system, tmp_path):
+    base, _, anchors, bundle = system
+    stock = first(base, tmp_path)
+    assert stock['findings'] == [] and stock['gaps'] == [] and stock['roots'] == 2
+    # Any name is read there, as p11-kit reads it; the README beside it is no certificate.
+    put(base, f'{anchors}/company-root', LOCAL)
+    put(base, f'{anchors}/README', 'Put your certificates here.\n')
+    put(base, bundle, '\n'.join((PKG, BROWSER, LOCAL)))
+    assert rules(trust_store.check(tmp_path / 'trust.json')) == [('TRUST_ROOT_ADDED', 'HIGH')]
+    again = first(base, tmp_path, 'second.json')
+    assert rules(again) == [('TRUST_LOCAL_ROOT_PRESENT', 'MEDIUM')] and again['local_roots'] == 1
+
+
+def test_a_root_put_straight_into_the_bundle_is_still_named_there(system, tmp_path):
+    base, _, _, bundle = system
+    put(base, bundle, '\n'.join((PKG, BROWSER, EDIT)))
+    result = first(base, tmp_path)
+    assert rules(result) == [('TRUST_LOCAL_ROOT_PRESENT', 'HIGH')] and result['unknown_roots'] == 1
+
+
+@pytest.mark.parametrize('spoil', ['gone', 'empty', 'no object', 'too large'])
+def test_a_distribution_set_that_cannot_be_read_is_one_gap_not_a_finding_for_each_root(system, tmp_path, monkeypatch,
+                                                                                      spoil):
+    base, shipped, _, bundle = system
+    if spoil == 'gone':
+        (base / shipped).unlink()
+    elif spoil == 'too large':
+        put(base, shipped, p11(PKG, BROWSER) + '#' * 4096)
+        monkeypatch.setattr(trust_store._read, '__defaults__', (4096,))
+    else:
+        put(base, shipped, '' if spoil == 'empty' else '[p11-kit-object-v1]\nlabel: "x"\n')
+    result = first(base, tmp_path)
+    assert result['findings'] == [] and result['unknown_roots'] == 0 and result['unverified_roots'] == 2
+    assert sum('cannot be told' in gap for gap in result['gaps']) == 1
+    # What comes later is still an addition, whatever is known of its source.
+    put(base, bundle, '\n'.join((PKG, BROWSER, EDIT)))
+    added = trust_store.check(tmp_path / 'trust.json')
+    assert rules(added) == [('TRUST_ROOT_ADDED', 'HIGH')] and 'could not tell' in added['findings'][0]['detail']
+
+
+@pytest.mark.parametrize('how', [dict(trusted='false'), dict(extra='x-distrusted: true\n')])
+def test_a_root_the_distribution_does_not_trust_is_not_its_own_when_a_bundle_holds_it(system, tmp_path, how):
+    base, shipped, _, bundle = system
+    put(base, shipped, p11(PKG, BROWSER) + p11(EDIT, **how))
+    put(base, bundle, '\n'.join((PKG, BROWSER, EDIT)))
+    assert rules(first(base, tmp_path)) == [('TRUST_LOCAL_ROOT_PRESENT', 'HIGH')]
+
+
+def test_a_blocklisted_certificate_is_no_local_root(system, tmp_path):
+    base, _, anchors, _ = system
+    for name in ('blocklist', 'blacklist'):
+        put(base, f'{anchors.rpartition("/")[0]}/{name}/bad.pem', LOCAL)
+    assert first(base, tmp_path)['findings'] == []
+
+
+# OpenSSL's settings behind a certificate: a list of trusted purposes (server authentication), a rejected one, a name.
+SERVER_AUTH = bytes.fromhex('300c300a06082b06010505070301')
+SERVER_REJECT = bytes.fromhex('300ca00a06082b06010505070301')
+NAME_ONLY = b'\x30\x03\x0c\x01x'
+
+
+def openssl_trusted(pem, settings):
+    return ('-----BEGIN TRUSTED CERTIFICATE-----\n' + base64.b64encode(der(pem) + settings).decode()
+            + '\n-----END TRUSTED CERTIFICATE-----\n')
+
+
+# (file, trusted directly in the source folder, trusted in its anchors folder), as `trust extract` answered for the same
+# files in the stock images fedora:43, opensuse/leap:15.6 and archlinux on December 29, 2026; all three agreed.
+P11_KIT_ANSWERS = {
+    'plain': (LOCAL, 0, 1),
+    'openssl, nothing behind': (openssl_trusted(LOCAL, b''), 0, 1),
+    'openssl, a name only': (openssl_trusted(LOCAL, NAME_ONLY), 0, 0),
+    'openssl, empty': (openssl_trusted(LOCAL, b'\x30\x00'), 0, 0),
+    'openssl, trusted': (openssl_trusted(LOCAL, SERVER_AUTH), 1, 1),
+    'openssl, rejected': (openssl_trusted(LOCAL, SERVER_REJECT), 0, 0),
+    'object, trusted': (p11(LOCAL), 1, 1),
+    'object, not trusted': (p11(LOCAL, trusted='false'), 0, 1),
+    'object, silent': (p11(LOCAL).replace('trusted: true\n', ''), 0, 1),
+    'object, distrusted': (p11(LOCAL, trusted='false', extra='x-distrusted: true\n'), 0, 0),
+    'object, both': (p11(LOCAL, extra='x-distrusted: true\n'), 0, 0),
+}
+
+
+@pytest.mark.parametrize('kind', sorted(P11_KIT_ANSWERS))
+def test_a_file_is_a_local_root_where_p11_kit_itself_trusts_it(system, tmp_path, kind):
+    base, _, anchors, _ = system
+    text, top, anchored = P11_KIT_ANSWERS[kind]
+    for number, (folder, expected) in enumerate(((anchors.rpartition('/')[0], top), (anchors, anchored))):
+        path = put(base, f'{folder}/one', text)
+        result = first(base, tmp_path, f'{number}.json')
+        assert rules(result) == [('TRUST_LOCAL_ROOT_PRESENT', 'MEDIUM')] * expected and result['gaps'] == []
+        path.unlink()
+
+
+@pytest.mark.parametrize('how', [dict(trusted='false'), dict(extra='x-distrusted: true\n')])
+def test_a_file_that_only_refuses_roots_was_read(system, tmp_path, how):
+    base, shipped, _, bundle = system
+    put(base, f'{shipped.rpartition("/")[0]}/refused.p11-kit', p11(LOCAL, **how))
+    put(base, bundle, '\n'.join((PKG, BROWSER, EDIT)))
+    result = first(base, tmp_path)
+    assert rules(result) == [('TRUST_LOCAL_ROOT_PRESENT', 'HIGH')] and result['gaps'] == []
+
+
+def test_a_trusted_root_that_cannot_be_decoded_leaves_the_set_unread(system, tmp_path):
+    base, shipped, _, bundle = system
+    put(base, shipped, p11(PKG, BROWSER) + p11('-----BEGIN CERTIFICATE-----\nA\n-----END CERTIFICATE-----'))
+    put(base, bundle, '\n'.join((PKG, BROWSER, EDIT)))
+    result = first(base, tmp_path)
+    assert result['findings'] == [] and result['unverified_roots'] == 1
+
+
+@pytest.mark.parametrize('source, bundled', [(True, True), (True, False), (False, True)])
+def test_openssls_trusted_form_and_the_plain_one_are_the_same_root(tmp_path, source, bundled):
+    base, trusted = tmp_path / 'debian', openssl_trusted(LOCAL, SERVER_AUTH)
+    put(base, 'usr/share/ca-certificates/example.crt', trusted if source else LOCAL)
+    put(base, 'etc/ssl/certs/ca-certificates.crt', trusted if bundled else LOCAL)
+    result = first(base, tmp_path)
+    assert result['findings'] == [] and result['unknown_roots'] == 0
+    # A baseline names a root by all its bytes, as earlier releases did, so an upgrade reports nothing new.
+    raw = der(LOCAL) + (SERVER_AUTH if bundled else b'')
+    assert list(json.loads((tmp_path / 'trust.json').read_text())['roots']) == [hashlib.sha256(raw).hexdigest()]
+
+
+def test_a_local_p11_file_and_openssls_trusted_form_are_read(system, tmp_path):
+    base, _, anchors, bundle = system
+    put(base, f'{anchors}/one.p11-kit', p11(EDIT))
+    put(base, f'{anchors.rpartition("/")[0]}/two', openssl_trusted(LOCAL, SERVER_AUTH))
+    put(base, bundle, '\n'.join((PKG, BROWSER, LOCAL, EDIT)))
+    result = first(base, tmp_path)
+    assert result['local_roots'] == 2 and result['unknown_roots'] == 0
+
+
+def test_fedoras_link_to_its_packages_legacy_file_is_not_a_local_root(tmp_path):
+    base = tmp_path / 'fedora'
+    put(base, P11_SYSTEMS['fedora'][0], p11(PKG))
+    put(base, P11_SYSTEMS['fedora'][2], PKG + '\n' + BROWSER)
+    legacy = put(base, 'usr/share/pki/ca-trust-legacy/ca-bundle.legacy.default.crt', BROWSER)
+    link = base / 'etc/pki/ca-trust/source/ca-bundle.legacy.crt'
+    link.parent.mkdir(parents=True)
+    link.symlink_to(legacy)
+    result = first(base, tmp_path)
+    assert result['findings'] == [] and result['local_roots'] == 0
+
+
+def test_a_baseline_from_before_these_files_were_read_brings_no_flood(system, tmp_path):
+    base, _, anchors, bundle = system
+    put(base, f'{anchors}/mine.crt', LOCAL)
+    put(base, bundle, '\n'.join((PKG, BROWSER, LOCAL)))
+    first(base, tmp_path)
+    path = tmp_path / 'trust.json'
+    old = json.loads(path.read_text())
+    old['pending'] = {}
+    for entry in old['roots'].values():         # as the earlier release recorded them
+        entry.update(origin='unknown', source=None)
+    path.write_text(json.dumps(old))
+    assert trust_store.check(path)['findings'] == []
+
+
+def test_partial_catalog_and_recovery(system, tmp_path):
+    base, shipped, _, bundle = system
+    put(base, shipped, p11(PKG) + p11('-----BEGIN CERTIFICATE-----\ninvalid'))
+    put(base, bundle, '\n'.join((PKG, BROWSER, EDIT)))
+    initial = first(base, tmp_path)
+    assert initial['unverified_roots'] == 2 and initial['gaps'] and not initial['findings']
+    put(base, shipped, p11(PKG, BROWSER))
+    recovered = trust_store.check(tmp_path / 'trust.json')
+    assert not recovered['gaps']
+    assert rules(recovered) == [('TRUST_LOCAL_ROOT_PRESENT', 'HIGH')]
