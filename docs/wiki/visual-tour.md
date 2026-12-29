@@ -157,11 +157,11 @@ In this December 6 synthetic capture, the selected finding, linked packet and la
 ## Coverage by function
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/cybersecurity-coverage-mobile.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/cybersecurity-coverage.png" alt="Coverage by cybersecurity function. Of 36 equally weighted outcomes, 15 are implemented, 15 partial or held, and 6 proposed." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/5457ad6e303ec4c78a22bc2e44dc52219beb9636/assets/docs/cybersecurity-coverage-mobile.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/5457ad6e303ec4c78a22bc2e44dc52219beb9636/assets/docs/cybersecurity-coverage.png" alt="Coverage by cybersecurity function. Of 36 equally weighted outcomes, 16 are implemented, 16 partial or held, and 4 proposed." width="1200">
 </picture>
 
-Look up a cell by ID in the [evidence ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md), or read the [text table](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md#outcome-counts) for totals by function.
+ID-06 and RC-04 were updated on December 29. The other 34 outcomes keep their December 17 basis. Look up a cell by ID in the [evidence ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md), or read the [text table](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md#outcome-counts) for totals by function.
 
 ## From the first commit to today
 

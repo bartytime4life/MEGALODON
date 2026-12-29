@@ -213,12 +213,13 @@ Times and some values change with each run, so new captures have new digests. Th
 
 ## December 21, 2026 edition
 
-The December 21 edition covered 27 PNG and GIF files. The [December 21 manifest](visual-provenance-20261221.json) records the cover, 18 rendered technical assets and eight unchanged historical captures and walkthroughs. [December 17](visual-provenance-20261217.json) is the edition before it. The diagrams still use the December 21 bytes. The four SVGs above carry their own source dates and checksums.
+The December 21 edition covered 27 PNG and GIF files. The [December 21 manifest](visual-provenance-20261221.json) records the cover, 18 rendered technical assets and eight unchanged historical captures and walkthroughs. [December 17](visual-provenance-20261217.json) is the edition before it. The diagrams still use the December 21 bytes, except the ones a later entry says were redrawn. The four SVGs above carry their own source dates and checksums.
 
 | Evidence date | Meaning |
 | --- | --- |
 | December 21 rendering | New image output and a review of the source diagrams, not a new application test |
 | December 17 coverage reassessment, `4f368b5e` | All 36 outcome classifications are unchanged: 15 implemented, 15 partial or held, six proposed. Two limit notes changed. DE-01 now names the December 17 slow-attack, lateral-movement and direct-address rules and the rhythm check, all scored only on synthetic receipts. DE-04 now names the hourly web-crash check and the HUD host-check panel |
+| December 29 coverage update, `3cf3ba68` | The owner approved two status changes: ID-06 to implemented and RC-04 to partial or held. Totals are 16 implemented, 16 partial or held and four proposed. Both chart files were redrawn and name the two dates. The other 34 rows were not read again |
 | October 1 benchmark | Same historical JSON workload, retained count and latency tradeoff. The benchmark was not rerun |
 | Original browser runs | Original synthetic captures, with their own candidate revisions and receipts |
 
