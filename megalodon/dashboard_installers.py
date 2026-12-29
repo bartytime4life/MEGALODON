@@ -99,6 +99,7 @@ def receipt_panel(filename: str) -> str:
     return (
         '<div id="platform-receipt" hidden>'
         f'<a id="platform-save" download="{escape(filename)}">Save local receipt (.json) ↓</a>'
+        '<div id="platform-save-status" role="status" aria-live="polite"></div>'
         '<details id="platform-fallback"><summary>Preview or copy JSON</summary>'
         '<p>This page cannot confirm a save. Check Downloads (Ctrl+J on Windows) for the '
         'filename and folder. Duplicates may be numbered. If the file is missing, copy the '
@@ -115,6 +116,8 @@ RECEIPT_JS = r"""
     const link = document.getElementById('platform-save');
     const preview = document.getElementById('platform-json');
     const fallback = document.getElementById('platform-fallback');
+    const status = document.getElementById('platform-save-status');
+    if (status) status.textContent = '';
     fallback.open = false;
     link.onclick = null;
     panel.hidden = true;
@@ -126,6 +129,8 @@ RECEIPT_JS = r"""
     preview.value = text;
     // The browser does not report whether the download reached disk.
     link.onclick = () => {
+      if (status) status.textContent = 'Save requested, not verified. Check Downloads for ' +
+          link.download + '. If cancelled or missing, retry or copy the preview.';
       fallback.open = true;
       panel.scrollIntoView?.({block: 'nearest'});
     };

@@ -215,6 +215,29 @@ def test_empty_completed_eve_refuses_without_stale_publication(tmp_path, monkeyp
     assert first[1]["action_status"] == first[1]["durable_write_status"] == "not_attempted"
 
 
+@pytest.mark.parametrize("ending", [b"\n", b"\r\n", b""])
+def test_chunked_eve_preserves_escaped_strings_exact_bytes_and_recovery(tmp_path, monkeypatch, ending):
+    first = json.dumps(_minimal(), separators=(",", ":")).encode()
+    second = json.dumps(_minimal(src_ip="192.0.2.11"), separators=(",", ":")).encode()
+    raw = first + b"\r\n" + second + ending
+    path, digest = _source(tmp_path, raw=raw)
+    expected = _read(path, digest)
+    original_read = os.read
+    monkeypatch.setattr(suricata_eve.os, "read", lambda fd, size: original_read(fd, min(size, 7)))
+    assert _read(path, digest) == expected
+    monkeypatch.setattr(suricata_eve.suricata, "MAX_RECORD_BYTES", len(first) + 2)
+    assert _read(path, digest) == expected
+    for suffix, code in ((b'"unterminated\\"', "FRAMING"), (b"x" * (len(first) + 3), "RECORD_BYTES")):
+        bad, bad_digest = _source(tmp_path, raw=first + b"\r\n" + suffix + ending)
+        for _ in range(2):
+            with pytest.raises(RawEveError) as caught:
+                _read(bad, bad_digest)
+            assert caught.value.code == code
+        restored, current = _source(tmp_path, raw=raw)
+        assert _read(restored, current) == expected
+        assert restored.read_bytes() == raw
+
+
 def test_digest_and_version_are_checked_before_publication(tmp_path) -> None:
     path, digest = _source(tmp_path)
     with pytest.raises(RawEveError) as caught:
