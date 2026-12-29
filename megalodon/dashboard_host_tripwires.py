@@ -57,12 +57,13 @@ function validHostTripwires(p) {
     if(a.state==='not_found')return keys(a,['state','checked'])&&Array.isArray(a.checked)&&a.checked.length>=1&&a.checked.length<=4&&a.checked.every(x=>text(x,64));
     if(a.state==='unreadable')return keys(a,['state','reason'])&&text(a.reason,256);
     const total=a.severity_counts&&severities.reduce((n,k)=>n+(count(a.severity_counts[k])?a.severity_counts[k]:NaN),0);
-    return a.state==='ready'&&keys(a,['state','source','window','observed','severity_counts','top_failing_sources','findings','findings_total','truncated'])
+    return a.state==='ready'&&keys(a,['state','source','window','observed','severity_counts','top_failing_sources','findings','findings_total','truncated','not_understood'])
       &&text(a.source,64)&&keys(a.window,['start','end'])&&(a.window.start===null||iso(a.window.start))&&(a.window.end===null||iso(a.window.end))
       &&keys(a.observed,observedKeys)&&observedKeys.every(k=>count(a.observed[k]))
       &&keys(a.severity_counts,severities)&&Number.isSafeInteger(total)&&total===a.findings_total
       &&Array.isArray(a.top_failing_sources)&&a.top_failing_sources.length<=__SOURCES__&&a.top_failing_sources.every(source)
-      &&list(a.findings,authFinding)&&count(a.findings_total)&&a.findings_total>=a.findings.length&&typeof a.truncated==='boolean';
+      &&list(a.findings,authFinding)&&count(a.findings_total)&&a.findings_total>=a.findings.length&&typeof a.truncated==='boolean'
+      &&(a.not_understood===null||(text(a.not_understood,256)&&a.findings_total>0));
   };
   return keys(p,['schema','reviewed_at','canary','auth','action_authority'])&&p.schema===__SCHEMA__
     &&p.action_authority==='none'&&stamp(p.reviewed_at)&&canary(p.canary)&&auth(p.auth);
@@ -112,6 +113,7 @@ function renderHostTripwires(panel, payload) {
     const span=a.window.start?`${time(a.window.start)} → ${time(a.window.end)}`:'no recognized entries';
     const o=a.observed;
     as.append(node('p',`${a.source} · ${span} · ${o.failed_logins} failed and ${o.successful_logins} successful SSH logins · ${o.sudo_failures} wrong sudo passwords · ${o.local_login_failures} wrong passwords at the login screen · ${a.findings_total} findings${a.truncated?' (truncated)':''}.`));
+    if(a.not_understood)as.append(node('p',`Not all of this log was read, so these counts are incomplete: ${a.not_understood}`));
     if(!a.findings_total)as.append(node('p','No login findings in this log.'));
     for(const f of a.findings)as.append(finding(f.severity,`${authLabels[f.rule_id]} · ${f.subject}`,
       [['Detail',f.message],['Observed',time(f.observed_at)],['ATT&CK technique',f.attack.join(', ')]],JSON.stringify(['auth',f.rule_id,f.subject,f.observed_at])));

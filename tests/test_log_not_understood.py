@@ -200,6 +200,15 @@ def test_the_hud_shows_a_login_log_it_did_not_read_as_unreadable_never_as_quiet(
     assert host_tripwires.review(tmp_path, auth_paths=(read,), reference=NOW)["auth"]["state"] == "ready"
 
 
+def test_the_hud_shows_what_it_did_not_read_beside_what_it_found(tmp_path):
+    lines = [auth_line("classic", program="useradd", message="new user: name=eve, UID=1001, GID=1001, home=/home/eve, "
+                                                             "shell=/bin/bash, from=none"),
+             auth_line("classic", program="dropbear", message="Bad password attempt")]
+    seen = host_tripwires.review(tmp_path, auth_paths=(save(tmp_path / "auth.log", lines),), reference=NOW)["auth"]
+    assert seen["state"] == "ready" and [f["rule_id"] for f in seen["findings"]] == ["ACCOUNT_CREATED"]
+    assert "dropbear" in seen["not_understood"]
+
+
 def test_logins_check_has_a_gap_for_a_log_it_did_not_read(tmp_path):
     gaps = []
     assert login_watch.read_events([save(tmp_path / "a.log", [auth_line("rfc5424")])], gaps) == []

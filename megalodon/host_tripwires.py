@@ -94,6 +94,8 @@ def _auth(paths: tuple[str, ...], now: datetime | None) -> dict[str, Any]:
             # Every emitted finding, including any beyond the retained cap.
             "findings_total": sum(report["severity_counts"].values()),
             "truncated": report["truncated"],
+            # What was found stands, and what was not read is said beside it: the counts above leave it out.
+            "not_understood": _text(report["not_understood"], 256) if report["not_understood"] else None,
         }
     return {"state": "unreadable", "reason": errors[0]}
 
