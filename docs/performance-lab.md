@@ -25,6 +25,19 @@ Linux x86-64, PowerShell 7.4.19, synthetic fixtures against 656f895d2585aae19a8b
 
 Use two snapshots of 48 stable process keys, 41 Dashboard workers and one each for Boot, Desktop, Suricata, Ollama, Expiry, osquery and Rule update. Use five seconds and 32 logical processors. Compare serialized component rows before timing. The checker indexes each snapshot once instead of filtering both per component. For file enumeration use 50 directories each holding 100 four-byte files. Both versions returned 20,000 bytes and charged 5,050 entries to the budget. The revised walk reuses directory entry metadata. Trial times varied, especially during warmup. These measurements cannot establish Windows CPU savings, total visit duration or protection quality.
 
+## Linux HUD socket readings and gaps
+
+Offline Linux Python 3.12.16 against `0e86aa59c931a369e44c6e149f353d1d458f2109`. Median process CPU milliseconds for one `_sockets` call over nine alternating pairs after comparing outputs. Use a temporary net directory with four header lines, one per table. Append established TCP rows with remote port 443 to tcp only. Cycle evenly through the indicated number of distinct non-loopback IPv4 peers.
+
+| Rows | Peers | Before | After |
+| ---: | ---: | ---: | ---: |
+| 100 | 10 | 0.605 | 0.323 |
+| 4,000 | 10 | 15.981 | 3.170 |
+| 4,000 | 4,000 | 16.615 | 16.198 |
+| 10,000 | 10 | 39.138 | 7.764 |
+
+Only the first 256 distinct decoded labels can be reused during a single reading. Every socket is still counted. The distinct-peer control shows little change. No native CPU claim follows. A separate replay matched all 150 mixed TCP and UDP projections including 30 malformed cases. An empty file now withholds totals. A header alone still represents a readable table with zero rows. The sample interval, application findings, monitoring services and evidence storage are unchanged.
+
 ## Windows process panel
 
 Offline Chromium replay against fba33442182f926b185f98f8f10309ca07a032b9. At both 390 and 1120 CSS pixels, send an initial live-shaped synthetic snapshot, then alternate desktop CPU between 3.1% and 3.2% for 60 events with the process disclosure closed. Count child and text mutations inside the process container. Each width went from 60 records to zero. Enter exposed the latest reading. Simulated stream loss previously retained 3.2% and now shows unavailable. Reconnection restored readings. This measures one hidden panel only. Sensor sampling and total idle CPU were outside the comparison.
@@ -297,16 +310,3 @@ The single-process verifier on b49ca9f6 rejected the multi-component synthetic e
 Synthetic stress test on Linux, Python 3.12.16. Generate 5,760 five-second intervals with nine components each, 0.5% CPU, 1 MiB working set and fixed counters. Read a DEFLATE ZIP locally. Alternate the first draft and the revised numeric reader, discarding one warmup pair. For 51,840 CSV rows, median process CPU across nine measured pairs was 561.65 ms in the draft and 253.30 ms after parsing once and handling short decimal integers directly. A separate tracemalloc run peaked at 9,607,370 bytes for each. These are implementation comparisons within the candidate. No overnight workstation measurement or native resource savings are established.
 
 Follow-up against `aea995a7` using the same nine-pair protocol and a 256-entry numeric cache scoped to one report. With fixed counters the median CPU time fell from 291.49 to 186.69 ms. With private bytes set to 200000 + slot, reads to 7 × slot and writes to 11 × slot, it fell from 296.37 to 215.35 ms. Traced peaks were unchanged within each pair of implementations (9,607,370 and 10,050,530 bytes respectively). These synthetic replays include independent read, write and resident coverage in the revised reader. Compare within each run because machine load varies.
-
-## Linux HUD socket readings and gaps
-
-Offline Linux Python 3.12.16 against `0e86aa59c931a369e44c6e149f353d1d458f2109`. Median process CPU milliseconds for one `_sockets` call over nine alternating pairs after comparing outputs. Use a temporary net directory with four header lines, one per table. Append established TCP rows with remote port 443 to tcp only. Cycle evenly through the indicated number of distinct non-loopback IPv4 peers.
-
-| Rows | Peers | Before | After |
-| ---: | ---: | ---: | ---: |
-| 100 | 10 | 0.605 | 0.323 |
-| 4,000 | 10 | 15.981 | 3.170 |
-| 4,000 | 4,000 | 16.615 | 16.198 |
-| 10,000 | 10 | 39.138 | 7.764 |
-
-Only the first 256 distinct decoded labels can be reused during a single reading. Every socket is still counted. The distinct-peer control shows little change. No native CPU claim follows. A separate replay matched all 150 mixed TCP and UDP projections including 30 malformed cases. An empty file now withholds totals. A header alone still represents a readable table with zero rows. The sample interval, application findings, monitoring services and evidence storage are unchanged.
