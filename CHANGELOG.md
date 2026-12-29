@@ -23,6 +23,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 90 cha
 - **Pictures of the newer features.** Seven diagrams and three screens with made-up data, each beside its guide. [#1828] · [How they were made](assets/docs/README.md#new-feature-pictures)
 - **Two coverage rows caught up with the code.** Tracking who owns each machine is now marked as built, and file restore as partly built. The owner approved both. [#1829] · [Coverage ledger](docs/cybersecurity-coverage.md)
 - **Repeated wrong SSH passwords are counted on Ubuntu.** Ubuntu's log writer folds equal lines into "message repeated 5 times". The sign-in review skipped those, so six wrong passwords and then a sign-in could show as one failure and no finding. [#1830] · [Guide](docs/host-tripwires.md)
+- **"What to close first" no longer trusts old checks.** `megalodon exposure rank` and the HUD now say the list is partial when the open-door or security-fix check is over a week old or could not look everywhere. [#1830] · [Guide](docs/exposure-rank.md)
 
 ## December 29, 2026 · through `3cf3ba68` · 9 merges
 
