@@ -28,6 +28,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 90 cha
 - **`megalodon respond report` says when there is nothing to read.** With no record of decisions it now says so, instead of only showing 0. It also counts decisions set aside in the older of the two record files. [#1830] · [Guide](docs/response-engine.md)
 - **An empty fleet no longer looks like a quiet one.** With no computer enrolled, `megalodon fleet status`, `timeline`, `evidence` and `advise` now say that nothing was looked at. [#1830] · [Guide](docs/fleet.md)
 - **The web crash check says when a file is not an error log.** Pointed at an access log or any other file, `megalodon web-crashes` used to report no crashes and no problem. [#1830] · [Guide](docs/host-tripwires.md#web-worker-crashes-web-crashes)
+- **`megalodon logins learn` says when it learned nothing from a log.** A log in a form it cannot read used to give an empty picture of normal sign-ins with no word about it. [#1830] · [Guide](docs/login-watch.md)
 
 ## December 29, 2026 · through `3cf3ba68` · 9 merges
 

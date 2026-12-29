@@ -730,3 +730,12 @@ def test_counts_started_on_a_legacy_profile_stay_partial():
     assert not lw._kept(dict(entry, network_counts_partial="yes"))
     # A profile learned with counts from its first login is not partial.
     assert "network_counts_partial" not in _gt_learned("8.8.1.7", "8.8.2.7")["users"]["alice"]
+
+
+def test_learning_from_a_log_it_cannot_read_says_so(paths, tmp_path):
+    """A baseline learned from nothing calls every later login new: the run that wrote it must say what it read."""
+    log = write(tmp_path / "other.log", "nothing here is syslog\n" * 30)
+    learned = lw.learn(paths["manifest"], logs=[log], cursor=None)
+    assert learned["events"] == 0 and learned["accounts"] == 0
+    assert len(learned["gaps"]) == 1 and "was not understood" in learned["gaps"][0]
+    assert lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)["gaps"] == []

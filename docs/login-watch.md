@@ -51,6 +51,9 @@ keep logs only in the journal, pipe it in:
 journalctl -o short-iso -t sshd -t sudo -t su --since -30d | megalodon logins learn --log -
 ```
 
+Look at `events`, `accounts` and `gaps` in what `learn` prints. A log it could not read is named under `gaps`: a
+baseline learned from it knows no one, and `check` would call every login new.
+
 `wtmp` records logins without the method or key, so key and method rules
 need a text log.
 
