@@ -238,25 +238,48 @@ def certificates(raw):
 
 
 def _exact(der):
-    """The certificate alone: OpenSSL's TRUSTED form carries its trust settings behind it."""
+    """(fingerprint of the certificate alone, what follows it): OpenSSL's TRUSTED form carries its settings behind."""
     try:
-        return der[:_der_item(der, 0)[2]]
+        end = _der_item(der, 0)[2]
     except ValueError:
-        return der
+        end = len(der)
+    return hashlib.sha256(der[:end]).hexdigest(), der[end:]
 
 
-def _p11_trusted(raw):
-    """The certificates a p11-kit trust file says are trusted. The file is a list of objects, each a header line,
-    `name: value` fields and a PEM block; one marked `x-distrusted`, or not `trusted: true`, is no root."""
-    found = []
+def _p11_trusted(raw, anchors):
+    """(the certificates p11-kit trusts in one file of its folders, whether the file's trust was understood).
+
+    Its rules, seen in `trust extract` on Fedora 43, openSUSE 15.6 and Arch: in an `anchors` folder a certificate is
+    trusted unless marked distrusted; elsewhere only one that says it is trusted. An object says so with
+    `trusted: true`, OpenSSL's TRUSTED form with a list of purposes; a plain certificate says nothing."""
+    found, understood = [], False
+    if P11_OBJECT not in raw:
+        for der in certificates(raw):
+            settings, understood = _exact(der)[1], True
+            try:
+                _, start, end = _der_item(settings, 0)
+                purposes = start < end and settings[start] == 0x30 and _der_item(settings, start)
+                trusted = bool(purposes and purposes[1] < purposes[2])
+            except ValueError:
+                trusted = not settings and anchors
+            if trusted:
+                found.append(der)
+        return found, understood
+    # A list of objects, each a header line, `name: value` fields and, in a certificate's, a PEM block.
     for item in re.split(rb'(?m)^\[p11-kit-object-v1\][ \t]*\r?$', raw)[1:]:
         fields = item.partition(b'-----BEGIN')[0]
-        if re.search(rb'(?m)^trusted:[ \t]*true[ \t]*\r?$', fields) and \
-                not re.search(rb'(?m)^x-distrusted:[ \t]*true[ \t]*\r?$', fields):
-            found += certificates(item)[:1]
+        refused = re.search(rb'(?m)^x-distrusted:[ \t]*true[ \t]*\r?$', fields)
+        says = re.search(rb'(?m)^trusted:[ \t]*(true|false)[ \t]*\r?$', fields)
+        ders = certificates(item)[:1]
+        if refused or (ders and not anchors and not (says and says.group(1) == b'true')):
+            understood = True
+        elif ders:
+            found += ders
+        elif says and says.group(1) == b'true':
+            return found, False                 # a root it trusts, which could not be read
         if len(found) >= MAX_CERTS:
             break
-    return found
+    return found, understood or bool(found)
 
 
 def _sources(root, folders, gaps):
@@ -274,14 +297,14 @@ def _sources(root, folders, gaps):
             if folders is not PACKAGE_FOLDERS and os.path.realpath(_under(root, path)).startswith(packaged):
                 continue
             raw = _read(root, path, gaps) or b''
-            if P11_OBJECT in raw:
-                ders = _p11_trusted(raw)
-                if not ders and folders is PACKAGE_FOLDERS:
-                    gaps.append(f'/{path} names no trusted root this check can read')
+            if p11:
+                ders, understood = _p11_trusted(raw, 'anchors' in within.split('/'))
+                if not understood and P11_OBJECT in raw:
+                    gaps.append(f'/{path} holds trust settings this check could not read')
             else:
                 ders = certificates(raw)
             for der in ders:
-                found.setdefault(hashlib.sha256(_exact(der)).hexdigest(), '/' + path)
+                found.setdefault(_exact(der)[0], '/' + path)
     return found
 
 
@@ -290,7 +313,7 @@ def _system_roots(root, gaps):
     packaged = _sources(root, PACKAGE_FOLDERS, unread)
     gaps += unread
     local = _sources(root, LOCAL_FOLDERS[:1] + P11_LOCAL_FOLDERS, gaps)
-    roots, bundles = {}, []
+    roots, bundles, alone = {}, [], {}
     for bundle in BUNDLES:
         raw = _read(root, bundle, gaps)
         if raw is None:
@@ -298,10 +321,12 @@ def _system_roots(root, gaps):
         bundles.append('/' + bundle)
         for der in certificates(raw):
             info = describe(der)
+            alone[info['sha256']] = _exact(der)[0]  # a root keeps the name baselines know; its source may be plain
             entry = roots.setdefault(info['sha256'], dict(subject=info['subject'], bundles=[]))
             if '/' + bundle not in entry['bundles']:
                 entry['bundles'].append('/' + bundle)
-    for fingerprint, entry in roots.items():
+    for name, entry in roots.items():
+        fingerprint = alone[name]
         # `unknown` accuses the bundle, so it needs the distribution's own set, read whole, to compare with.
         entry['origin'] = 'local' if fingerprint in local else 'package' if fingerprint in packaged else \
             'unverified' if unread or not packaged else 'unknown'
@@ -311,7 +336,7 @@ def _system_roots(root, gaps):
         gaps.append(f"where {unverified} of {len(roots)} trusted roots come from cannot be told: the distribution's own "
                     'set of roots was not ' + ('read whole' if packaged else 'found in the places this check reads'))
     # A local root not yet copied into a bundle (update-ca-certificates not run) is still recorded.
-    pending = {f: p for f, p in local.items() if f not in roots}
+    pending = {f: p for f, p in local.items() if f not in alone.values()}
     if not bundles:
         gaps.append('no system certificate bundle was found in the usual places')
     return roots, pending, bundles
