@@ -1,6 +1,6 @@
 """Run the fixed browser suite with an isolated, pinned native-focus driver copy.
 
-Stock Playwright 1.66.0 forces pages active on its own CDP session. A second
+Stock Playwright 1.66.1 forces pages active on its own CDP session. A second
 session cannot release that session's Chromium capturer. Change only that
 initialization call, in a temporary copy; never edit the installed driver.
 """
@@ -17,12 +17,12 @@ import subprocess
 import sys
 import tempfile
 
-PLAYWRIGHT_VERSION = "1.66.0"
+PLAYWRIGHT_VERSION = "1.66.1"
 PROFILE = f"playwright-{PLAYWRIGHT_VERSION}-native-focus-v1"
 DRIVER_MODULE = Path("driver/package/lib/coreBundle.js")
 MAX_DRIVER_BYTES = 4 * 1024 * 1024
-STOCK_SHA256 = "5fff298dfc612b706b890b3a560dea8d6eddf01007fe61f5ff4b90d0ca13b145"
-NATIVE_SHA256 = "4ba72d12aa8663348287300ef55b51984b8ec8ad8d87b37acf3f3cd258e9e93e"
+STOCK_SHA256 = "25ccfd330316c795011c727fbdf4b1ebef6d63eb1f2fa02759c7e45eff94f873"
+NATIVE_SHA256 = "1c9f29f2db838f5a1ac0c22ac96881324a16b6c254fae605d1a638dc15a8ac2c"
 FOCUS_CALL = b'promises2.push(this._client.send("Emulation.setFocusEmulationEnabled", { enabled: true }));'
 NATIVE_CALL = FOCUS_CALL.replace(b"true", b"false")
 
