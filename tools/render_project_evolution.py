@@ -107,7 +107,7 @@ def evolution(data):
         bar(draw, x + 8, x + slot - 8, base, base - height, PARTIAL if partial else BAR)
         if partial or row['value'] == peak:
             draw.text((x + slot / 2, base - height - 8), str(row['value']), font=font(20, bold=True), fill=INK, anchor='mb')
-        if index == 0 or index % 2 == 1 and index > 1:
+        if index == 0 or (index % 2 == 1 and index > 1):
             draw.text((x + slot / 2, base + 12), short(row['date']), font=font(18), fill=SECONDARY, anchor='ma')
     draw.rounded_rectangle((92, 648, 112, 664), radius=3, fill=PARTIAL)
     draw.text((122, 656), f'Amber bars cover partial weeks. The count runs from {FIRST:%A} {FIRST.day} {FIRST:%B} '

@@ -9,7 +9,7 @@ attachment or sends the message anywhere.
 ```bash
 megalodon mail check ~/Downloads/suspicious.eml   # exit 1 for findings, 2 for unreadable input or gaps alone, 0 otherwise
 megalodon mail check m.eml --trusted-results mx.google.com   # believe sender checks only from this provider
-megalodon mail check m.eml --config ~/.config/megalodon/policy.toml   # use the config's look-alike list
+megalodon mail check m.eml --config ~/.config/megalodon/settings.toml   # use the look-alike list in your settings
 ```
 
 ## What it reads
@@ -33,7 +33,7 @@ megalodon mail check m.eml --config ~/.config/megalodon/policy.toml   # use the 
   while its target points at another (`<a href="http://evil.test">bank.example</a>`)
   is `MAIL_LINK_MISMATCH`. Queries and fragments are excluded from hostname parsing. Only registrable domains are reported, never the link text.
 * **Look-alike domains.** Each parsed sender, reply and link target domain is
-  compared against your protected domains (the policy's `lookalike_domains`)
+  compared against your protected domains (`lookalike_domains` under `[threat_detection]` in the settings file you name with `--config`)
   using the same `megalodon lookalike` check used elsewhere. A near-miss
   (`paypa1.com` for `paypal.com`) is `MAIL_LOOKALIKE_DOMAIN`. With no protected
   domains set, look-alikes cannot be judged and none is reported; the `checked`

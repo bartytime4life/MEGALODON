@@ -48,6 +48,10 @@ the kind of evidence behind each status, and lists the rows whose cited files ch
 since the assessed commit, so a reassessment starts from what moved. It changes no
 classification.
 
+## Add a changelog entry
+
+Add one line to [CHANGELOG.md](CHANGELOG.md) in each pull request that changes what somebody can do or read. Say what they can now do, and link the pull request and the guide. `python tools/changelog_gap.py` lists merges on `main` that are newer than the changelog's cutoff. It only reports. After adding the missing ones, move the cutoff line to the last commit you covered.
+
 ## Check what will be public
 
 Keep private AI links, local profile names, prompts and host details out of

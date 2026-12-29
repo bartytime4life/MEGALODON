@@ -1,0 +1,350 @@
+# Changelog
+
+What changed on `main`, newest first, in plain words. Each entry says what you can now do or what now works, and links the pull request and the guide.
+
+- **Nothing here is a finished release.** Headings are dates and commits. Version 0.2.0 is still a [proposed source version](docs/release-notes-v0.2.0.md). [What the version number means](docs/current-state.md).
+- **"Works" means tested with made-up data** unless an entry says otherwise. Most changes have not been proven on a real person's computer yet. Each guide says what is still unproven.
+- **Your copy may be older.** The setup commands in the [README](README.md) install the December 22 source (`0a23b800`). Every change listed below is newer than that. [Find out which copy you have](docs/updating.md).
+
+Covers `main` through commit `e25f95d4a194dfec7a2a0bf4b2381c790e51b34c`.
+
+That line is the cutoff. From December 22 to the cutoff, 89 changes were merged and every one is listed below. To see what has merged since, run `python tools/changelog_gap.py`. Days are in UTC.
+
+## December 29, 2026 · through `e25f95d4` · 8 merges
+
+### Added
+
+- **Send findings to a security log tool.** `megalodon siem export` writes your recorded findings to a file in one of two common formats, ECS or OCSF. You load the file into your own tool. Nothing is sent. [#1825] · [Guide](docs/siem-export.md)
+- **List what is installed.** `megalodon packages inventory` writes a standard parts list (CycloneDX) of the packages on this computer. [#1825] · [Guide](docs/package-inventory.md)
+- **Set a trail of traps on your own web site.** `megalodon trap new` makes two pages and a fake token. A visitor who reads the first page and uses what it says is reported as `TRAP_TRAIL_FOLLOWED`. It only alerts and never blocks. [#1803] · [Guide](docs/trap-trail.md)
+- **Name a decoy address inside a bait note.** `megalodon canary plant --plain-lure --decoy-address` writes a note that mentions an address nothing should use. If someone reads the note and then tries the address, both show up as one incident. [#1805] · [Guide](docs/host-tripwires.md)
+- **Read more web server logs.** The web log review now reads Caddy, Traefik, HAProxy and IIS logs as well as nginx and Apache. [#1824], [#1825] · [Which formats work](docs/supported-systems.md)
+- **Check more kinds of Linux.** Package sources, extra trusted certificates, waiting updates and program checks now cover more of the pacman, zypper and apk families. [#1824], [#1825] · [What works on each system](docs/supported-systems.md)
+- **Open a saved Windows test visit.** The diagnostics menu can read the folder or ZIP that the Windows desktop check saves, verify it and show what is missing. [#1804] · [Guide](docs/workstation-validation.md)
+
+### Changed
+
+- **Unread logs are now a warning.** When most lines of a web or SSH log cannot be read, the check says so. Before, that could look like a quiet day. [#1810], [#1824] · [Guide](docs/supported-systems.md)
+- **Hardware snapshots name the processor and GeForce model** when you agree to take one, so two computers are easier to tell apart. [#1808] · [Guide](docs/workstation-validation.md)
+- **The Windows visit report is quicker** and shows when several copies of a program ran at once. In a test with 51,840 made-up rows, processor time for the summary fell from 1.76 to 0.12 seconds. [#1806] · [Benchmark](docs/performance-lab.md)
+
+### Docs and tests
+
+- **A weekly job checks four Linux families in containers.** The Mac checks use four machines where they used twenty. The code checker (ruff 0.17.8) and browser test tool (Playwright 1.66.1) were updated. [#1825] · [How the systems are tested](docs/supported-systems.md)
+
+<details>
+<summary>What the two combined pull requests carried</summary>
+
+- [#1824] carried [#1813], [#1818], [#1819] and [#1820], and the useful parts of [#1810], [#1811] and [#1812].
+- [#1825] carried [#1813] and [#1818] to [#1824], the work of [#1807], [#1809] and [#1816] inside those, and [#1817] done again by hand. [#1815] was left out because [#1822] covers it.
+
+</details>
+
+## December 28, 2026 · through `69852872` · 9 merges
+
+### Added
+
+- **Get files back from a backup.** `megalodon recovery files plan`, `restore` and `verify` copy the files you name from a verified backup into a new folder. Live files are never replaced. Nobody has restored from a real backup with it yet. [#1800] · [Guide](docs/file-restore.md)
+- **See which open service to close first.** `megalodon exposure rank` gives each service that other computers can reach a score. The HUD shows the same list under Host checks. [#1794], [#1797] · [Guide](docs/exposure-rank.md)
+- **Notice new browser and editor extensions.** `megalodon extensions` remembers what is installed and reports new ones, or old ones that ask for more permissions. It can run every hour once you save a starting list. [#1794], [#1797] · [Guide](docs/extensions-check.md)
+- **Notice a web login used from two places.** `WEB_SESSION_TRAVELED` reports when one sign-in moves between networks. Your web server must first log a safe label in place of the real session ID. [#1794] · [Guide](docs/web-session-label.md)
+- **Pass a warning between your own computers.** `megalodon fleet advise` lists what one of your machines saw that the others have not, with the step to take on each. It sends nothing and changes nothing. [#1794] · [Guide](docs/fleet.md)
+- **Measure what MEGALODON costs to run** from one menu, with a practice mode that uses made-up data. [#1796] · [Guide](docs/performance-lab.md)
+- **Record a Windows desktop visit** if you choose to, and repeat Setup without building again. [#1801] · [Guide](windows/InstalledDesktopCheck.md)
+
+### Changed
+
+- **Windows Setup checks for a newer version before it downloads one,** and the sample-data Demo is checked on its own terms. [#1802] · [Guide](docs/windows-field-guide.md)
+
+### Fixed
+
+- **Live PC no longer shows an old network speed** after you pause it and switch adapters, and it does less work when its data is stale. [#1795], [#1796] · [Guide](docs/live-pc-telemetry.md)
+- **The Windows app clears process figures when it loses its connection.** [#1801] · [Guide](docs/windows-field-guide.md)
+- **The HUD's "busy" answer now arrives on Windows.** Before, the connection could close first. [#1800] · [HUD contract](docs/dashboard-http-contract.md)
+
+### Docs and tests
+
+- **The coverage claim check now points out rows that say "Should have" but cite code,** so a person can read them again. It only reports. [#1798] · [Coverage ledger](docs/cybersecurity-coverage.md)
+- **The status page gained a December 28 section.** [#1799] · [Current state](docs/current-state.md#december-28-source)
+
+## December 27, 2026 · through `72272f52` · 14 merges
+
+### Added
+
+- **Catch attacks shared between many computers.** Six new network rules report floods, scans and password guessing where each address does only a little. That makes 32 network rules. [#1771] · [Rules](docs/threat-detection.md)
+- **Catch web floods, shared scans, bulk downloads and uploaded scripts** in your web server log. [#1768] · [Guide](docs/automated-campaigns.md)
+- **Catch slow or spread-out password guessing,** including at the mail server. [#1767] · [Guide](docs/automated-campaigns.md)
+- **See how full the computer's network tables are.** `megalodon pressure check` reads the counters that fill up during a flood. [#1771] · [Guide](docs/pressure-check.md)
+- **See how far an attack got.** Each incident shows the stages that were seen, and says when a stage was not being watched. `BREAKOUT` marks an attack that spread to a second machine. [#1777] · [Guide](docs/attack-stages.md)
+- **See which defenses are on.** `megalodon defense status` lists what is watching, what is set to respond and what is off. [#1777] · [Guide](docs/attack-stages.md)
+- **Slow a flood down.** `limit_service` can cap new connections to one port. It stays off until you list a port. It has not been tried on a live network. [#1781] · [Guide](docs/enforcement.md)
+- **Check a suspicious email.** `megalodon mail check` reads one saved message offline and lists signs of forgery, such as a false sender or a risky attachment. It opens no link. [#1793] · [Guide](docs/mail-check.md)
+- **Keep Windows maintenance notes in one place.** Review Windows Update history, Defender, Store, driver and firmware notes separately. MEGALODON never installs the updates. [#1770], [#1772], [#1777] · [Guide](docs/security-knowledge.md)
+- **Practice break-in stories.** `megalodon drill --stories` plays made-up attacks through the real rules. [#1783] · [Guide](docs/self-test-drill.md)
+- **Save and replay a Live PC measuring session.** [#1793] · [Guide](docs/performance-lab.md)
+
+### Changed
+
+- **The HUD does less repeated work.** One quiet 100-event page went from 203 database reads to 2. [#1784] · [How it was measured](docs/efficient-recording-reports.md)
+
+### Fixed
+
+- **Three false alarms in the shared web findings are gone.** [#1769] · [Guide](docs/host-tripwires.md)
+
+### Docs and tests
+
+- **Project history, field guide and engineering atlas.** Every commit up to `188ec75f` is listed, with new screens and offline lessons. [#1780], [#1782] · [History](docs/history/2026-12-27/README.md) · [Atlas](docs/engineering-atlas.md)
+- **Lab rehearsals for the planned attacks.** [#1783] · [Lab scenarios](docs/lab-scenarios.md)
+- **Two animations take less space with the same pixels,** and a tool now shows how much room is left for files. [#1789] · [Size budget](docs/stage0-package-parity.md)
+
+<details>
+<summary>What the two combined pull requests carried</summary>
+
+- [#1777] carried [#1773], [#1774], [#1775] and [#1776].
+- [#1793] carried [#1785], [#1786], [#1790], [#1791] and [#1792].
+
+</details>
+
+## December 26, 2026 · through `b01c88c6` · 20 merges
+
+### Added
+
+- **Spot attack code in web addresses.** `WEB_ATTACK_SENT` reports requests that carry known attack patterns. A report does not mean the attack worked. [#1759] · [Guide](docs/host-tripwires.md)
+- **Spot visitors who are refused again and again, and guessed web passwords.** You can list your own trusted addresses with `--known`. [#1761] · [Guide](docs/automated-campaigns.md)
+- **Name trap addresses on your web site.** Anyone who opens one is reported as `WEB_TRIPWIRE`. [#1763] · [Guide](docs/host-tripwires.md)
+- **Find private data your site gives to strangers.** `megalodon web-exposure --signed-out` reports an `open_door`. [#1764] · [Guide](docs/web-exposure.md)
+- **Teach a local AI how to help.** `megalodon guardian briefing` writes the instructions a local model needs to work like an analyst. General AI stays unbound, and the model still cannot act. [#1758] · [Guide](docs/guardian-advice.md)
+- **Follow an Ubuntu security notice by hand,** from the notice in INTEL to before-and-after notes. [#1760] · [Guide](docs/security-knowledge.md)
+- **Check one Ubuntu package or your Windows build** with `python -m megalodon.maintenance_check`. [#1765] · [Guide](docs/security-knowledge.md)
+- **See what the Windows app itself uses,** apart from the rest of the PC. [#1754] · [Guide](docs/windows-field-guide.md)
+
+### Changed
+
+- **Repeated SSH alerts are grouped for review.** Records from different sensors stay separate. [#1756] · [Guide](docs/ssh-incident-review.md)
+- **The HUD and the Windows sensor do less repeated work** when nothing has changed. [#1750], [#1751], [#1753] · [Measurements](docs/performance-lab.md)
+
+### Fixed
+
+- **The AI assistants check closes four gaps** found in review. [#1747] · [Guide](docs/ai-assistants.md)
+- **Setup keeps the receipt and the copy message on screen** on Windows and Mac. [#1748], [#1749] · [Install](INSTALL.md)
+- **The software guide keeps your place** when the page refreshes. [#1752] · [HUD guide](docs/hud-workflow.md)
+- **The Windows HUD refreshes when a repeated SSH finding changes.** [#1757] · [Guide](docs/ssh-incident-review.md)
+
+### Docs and tests
+
+- **A scored attack exercise for a lab.** It only runs in an approved lab. [#1755] · [Guide](docs/redteam.md)
+- **Measured what one shared Windows sensor feed would lose** before changing how capture works. Nothing changed for users. [#1762], [#1766] · [Results](docs/ssh-incident-review.md)
+
+## December 25, 2026 · through `9b540329` · 10 merges
+
+### Added
+
+- **Look something up everywhere at once.** `megalodon lookup`, or Look up in the HUD, takes an address, program, package or CVE number and shows every local record about it. [#1745] · [Guide](docs/lookup.md)
+- **Get plain advice about a finding.** `megalodon guardian advise` says what it means, what to do first and which traps to set. The standard advice works without any AI. [#1741] · [Guide](docs/guardian-advice.md)
+- **Find AI assistants that can be driven from another device.** `megalodon assistants check` reports them, and `allow` accepts the ones you want. [#1746] · [Guide](docs/ai-assistants.md)
+- **Follow a security fix to the end.** Each fix shows as fixed, still present or cannot tell. [#1744] · [Guide](docs/known-vulnerable-software.md)
+- **See the incident map, security news and website list on Windows.** [#1740] · [Guide](docs/windows-field-guide.md)
+
+### Changed
+
+- **Start the Windows app and its helper apps with one double-click.** [#1739] · [Guide](docs/windows-field-guide.md)
+- **The report says when the response engine stopped and when alerts are not arriving.** [#1738] · [Guide](docs/security-report.md)
+
+### Fixed
+
+- **Windows security feeds work on a fresh PC.** Windows can add a publisher's trusted certificate before the feed gives up. [#1743] · [Guide](windows/WINDOWS-MONITOR.md)
+
+### Security
+
+- **A flood of small alerts can no longer hide a serious one.** The per-minute limit keeps room for HIGH and CRITICAL findings. An IPv6 way of writing one of your own addresses can no longer slip past the "never block" rule. [#1737] · [Guide](docs/off-machine-alerts.md)
+
+### Docs and tests
+
+- **A catalog of attack techniques and a scorecard** for testing the guardian in a lab. [#1742] · [Guide](docs/redteam.md)
+
+## December 24, 2026 · through `9fc9d823` · 2 merges
+
+### Added
+
+- **An incident now says when the attacked service has a security fix waiting.** [#1736] · [Guide](docs/incident-timeline.md)
+
+### Docs and tests
+
+- **New front page, help guides, command reference and Wiki,** written for people who are new to the project. [#1735] · [How it works](docs/how-it-works.md)
+
+## December 23, 2026 · through `1a3b9473` · 19 merges
+
+### Added
+
+- **Scan folders for malware every day.** `megalodon malware set` saves the folders and `megalodon malware check` scans them with ClamAV. It alerts and never deletes. [#1707] · [Guide](docs/malware-check.md)
+- **Approve or refuse a guardian request in the HUD,** and get a notice when one is waiting. [#1709], [#1713] · [Guide](docs/guardian.md)
+- **Let your everyday account answer requests kept by root,** after you turn it on with a passphrase. [#1718] · [Guide](docs/guardian.md)
+- **See the exact CVE numbers for Ubuntu packages** with `megalodon vulns notices`. [#1719] · [Guide](docs/known-vulnerable-software.md)
+- **Watch more ways into SSH.** The start-up watch now reads certificate, key-command and extra configuration settings. [#1714] · [Guide](docs/persistence-watch.md)
+- **Read headlines from NCSC UK and CERT-EU** in INTEL. [#1722] · [Guide](docs/news-tracking.md)
+- **Check for Windows app updates and network rule updates separately.** [#1717] · [Guide](docs/updating.md)
+- **Set up the Zeek connection log from the HUD,** with a progress view. [#1732], [#1734] · [Guide](docs/zeek-hud.md)
+- **Review saved ARTEX evidence as a web page** with `megalodon artex-triage --view html`. [#1734] · [Guide](docs/artex-findings-triage.md)
+
+### Changed
+
+- **The Windows app looks like the Linux one,** and one file sets it up. [#1721], [#1723] · [Guide](docs/windows-field-guide.md)
+- **Setup, the operator guides and the in-app Help were redesigned.** Press F1 for Help in the Windows app. [#1724] · [Operator guide](docs/operator-guide.md)
+- **The vulnerability check says when it cannot tell.** Before, it could look like good news. [#1719] · [Guide](docs/known-vulnerable-software.md)
+
+### Fixed
+
+- **Refused alerts are sent again.** Scheduled checks and long-running commands try again when no destination took the alert. A running command holds it for up to a day. A restart loses it. [#1713], [#1715] · [Guide](docs/off-machine-alerts.md)
+- **Two long SSH account names no longer look the same** when they are compared. [#1716] · [Guide](docs/persistence-watch.md)
+- **The HUD shows when a finding was recorded with an unreliable clock,** and on Windows it no longer shares its port with another program. [#1708] · [Guide](docs/clock-quality.md)
+
+### Docs and tests
+
+- **Collect test evidence from your own Windows PC or your own recorded traffic.** [#1708], [#1713], [#1730] · [Windows core](docs/windows-core-acceptance.md) · [Traffic](docs/owner-traffic-receipt.md)
+- **Printed answer sheets stay in one piece.** [#1733] · [Findings guide](docs/findings-review.md)
+- **Out-of-date test runs stop when a pull request changes.** [#1720] · [Contributing](CONTRIBUTING.md)
+
+## December 22, 2026 · from `0a23b800` through `8cb16c7e` · 7 merges
+
+### Added
+
+- **Type `megalodon` in a Linux terminal.** The installer adds the command. It never replaces one of yours. [#1706] · [Guide](INSTALL.md#run-megalodon-commands-in-a-terminal)
+- **Read and move through Windows alert details with the keyboard,** at normal and larger text sizes. [#1705] · [Guide](windows/WINDOWS-MONITOR.md)
+
+### Changed
+
+- **Reports mark findings that were recorded while the clock could not be trusted.** [#1704] · [Guide](docs/clock-quality.md)
+
+### Security
+
+- **The code scanner moved to a version with a security fix.** From reading our setup, the problem it fixes did not affect this project. [#1700] · [Security review](SECURITY_REVIEW.md)
+
+### Docs and tests
+
+- **Setup version.** The setup commands moved to the December 22 source, `0a23b800`. [#1699] · [December 22 log, part 2](docs/documentation-refresh-2026-12-22-part-2.md)
+- **A Windows field guide and a review of the whole project.** [#1702] · [Field review](docs/field-review-2026-12-22.md)
+- **Windows alert details are tested with real windows.** [#1703] · [Guide](windows/WINDOWS-MONITOR.md)
+
+## Earlier work, September 6 to December 22, 2026
+
+These dated logs were written at the time. The [full commit list](docs/history/2026-12-27/main.tsv) names every commit from the first one through `188ec75f` on December 27.
+
+| When | What happened | Read more |
+| --- | --- | --- |
+| December 17 to 22 | Your own networks, asset register, recovery goals, supplier evidence in INTEL, first Windows monitor | [Part 1](docs/documentation-refresh-2026-12-22.md) · [Part 2](docs/documentation-refresh-2026-12-22-part-2.md) |
+| December 15 to 17 | Rules for slow attacks and for attacks moving inside a network, rhythm check, host checks in the HUD | [Evening of December 17](docs/documentation-refresh-2026-12-17-evening.md) · [December 17](docs/documentation-refresh-2026-12-17.md) · [December 15](docs/documentation-refresh-2026-12-15.md) |
+| December 1 to 15 | Coverage ledger, packet inspector, install and uninstall guides, Mac evaluation, first web checks | [December 14](docs/documentation-refresh-2026-12-14.md) · [December 8](docs/documentation-refresh-2026-12-08.md) · [December 6](docs/documentation-refresh-2026-12-06.md) · [December 4](docs/documentation-refresh-2026-12-04.md) |
+| November | Host watches, response engine, blocking with your approval, fleet view, security report | [November 11](docs/documentation-refresh-2026-11-11.md) · [Project history](docs/wiki/project-history.md) |
+| October | Findings review and the Setup console | [October 27](docs/documentation-refresh-2026-10-27.md) · [October 22](docs/documentation-refresh-2026-10-22.md) · [Project history](docs/wiki/project-history.md) |
+| September | First commit on September 6, the local record store, the HUD and the Wiki | [Project history](docs/wiki/project-history.md) |
+
+[#1699]: https://github.com/bartytime4life/MEGALODON/pull/1699
+[#1700]: https://github.com/bartytime4life/MEGALODON/pull/1700
+[#1702]: https://github.com/bartytime4life/MEGALODON/pull/1702
+[#1703]: https://github.com/bartytime4life/MEGALODON/pull/1703
+[#1704]: https://github.com/bartytime4life/MEGALODON/pull/1704
+[#1705]: https://github.com/bartytime4life/MEGALODON/pull/1705
+[#1706]: https://github.com/bartytime4life/MEGALODON/pull/1706
+[#1707]: https://github.com/bartytime4life/MEGALODON/pull/1707
+[#1708]: https://github.com/bartytime4life/MEGALODON/pull/1708
+[#1709]: https://github.com/bartytime4life/MEGALODON/pull/1709
+[#1713]: https://github.com/bartytime4life/MEGALODON/pull/1713
+[#1714]: https://github.com/bartytime4life/MEGALODON/pull/1714
+[#1715]: https://github.com/bartytime4life/MEGALODON/pull/1715
+[#1716]: https://github.com/bartytime4life/MEGALODON/pull/1716
+[#1717]: https://github.com/bartytime4life/MEGALODON/pull/1717
+[#1718]: https://github.com/bartytime4life/MEGALODON/pull/1718
+[#1719]: https://github.com/bartytime4life/MEGALODON/pull/1719
+[#1720]: https://github.com/bartytime4life/MEGALODON/pull/1720
+[#1721]: https://github.com/bartytime4life/MEGALODON/pull/1721
+[#1722]: https://github.com/bartytime4life/MEGALODON/pull/1722
+[#1723]: https://github.com/bartytime4life/MEGALODON/pull/1723
+[#1724]: https://github.com/bartytime4life/MEGALODON/pull/1724
+[#1730]: https://github.com/bartytime4life/MEGALODON/pull/1730
+[#1732]: https://github.com/bartytime4life/MEGALODON/pull/1732
+[#1733]: https://github.com/bartytime4life/MEGALODON/pull/1733
+[#1734]: https://github.com/bartytime4life/MEGALODON/pull/1734
+[#1735]: https://github.com/bartytime4life/MEGALODON/pull/1735
+[#1736]: https://github.com/bartytime4life/MEGALODON/pull/1736
+[#1737]: https://github.com/bartytime4life/MEGALODON/pull/1737
+[#1738]: https://github.com/bartytime4life/MEGALODON/pull/1738
+[#1739]: https://github.com/bartytime4life/MEGALODON/pull/1739
+[#1740]: https://github.com/bartytime4life/MEGALODON/pull/1740
+[#1741]: https://github.com/bartytime4life/MEGALODON/pull/1741
+[#1742]: https://github.com/bartytime4life/MEGALODON/pull/1742
+[#1743]: https://github.com/bartytime4life/MEGALODON/pull/1743
+[#1744]: https://github.com/bartytime4life/MEGALODON/pull/1744
+[#1745]: https://github.com/bartytime4life/MEGALODON/pull/1745
+[#1746]: https://github.com/bartytime4life/MEGALODON/pull/1746
+[#1747]: https://github.com/bartytime4life/MEGALODON/pull/1747
+[#1748]: https://github.com/bartytime4life/MEGALODON/pull/1748
+[#1749]: https://github.com/bartytime4life/MEGALODON/pull/1749
+[#1750]: https://github.com/bartytime4life/MEGALODON/pull/1750
+[#1751]: https://github.com/bartytime4life/MEGALODON/pull/1751
+[#1752]: https://github.com/bartytime4life/MEGALODON/pull/1752
+[#1753]: https://github.com/bartytime4life/MEGALODON/pull/1753
+[#1754]: https://github.com/bartytime4life/MEGALODON/pull/1754
+[#1755]: https://github.com/bartytime4life/MEGALODON/pull/1755
+[#1756]: https://github.com/bartytime4life/MEGALODON/pull/1756
+[#1757]: https://github.com/bartytime4life/MEGALODON/pull/1757
+[#1758]: https://github.com/bartytime4life/MEGALODON/pull/1758
+[#1759]: https://github.com/bartytime4life/MEGALODON/pull/1759
+[#1760]: https://github.com/bartytime4life/MEGALODON/pull/1760
+[#1761]: https://github.com/bartytime4life/MEGALODON/pull/1761
+[#1762]: https://github.com/bartytime4life/MEGALODON/pull/1762
+[#1763]: https://github.com/bartytime4life/MEGALODON/pull/1763
+[#1764]: https://github.com/bartytime4life/MEGALODON/pull/1764
+[#1765]: https://github.com/bartytime4life/MEGALODON/pull/1765
+[#1766]: https://github.com/bartytime4life/MEGALODON/pull/1766
+[#1767]: https://github.com/bartytime4life/MEGALODON/pull/1767
+[#1768]: https://github.com/bartytime4life/MEGALODON/pull/1768
+[#1769]: https://github.com/bartytime4life/MEGALODON/pull/1769
+[#1770]: https://github.com/bartytime4life/MEGALODON/pull/1770
+[#1771]: https://github.com/bartytime4life/MEGALODON/pull/1771
+[#1772]: https://github.com/bartytime4life/MEGALODON/pull/1772
+[#1773]: https://github.com/bartytime4life/MEGALODON/pull/1773
+[#1774]: https://github.com/bartytime4life/MEGALODON/pull/1774
+[#1775]: https://github.com/bartytime4life/MEGALODON/pull/1775
+[#1776]: https://github.com/bartytime4life/MEGALODON/pull/1776
+[#1777]: https://github.com/bartytime4life/MEGALODON/pull/1777
+[#1780]: https://github.com/bartytime4life/MEGALODON/pull/1780
+[#1781]: https://github.com/bartytime4life/MEGALODON/pull/1781
+[#1782]: https://github.com/bartytime4life/MEGALODON/pull/1782
+[#1783]: https://github.com/bartytime4life/MEGALODON/pull/1783
+[#1784]: https://github.com/bartytime4life/MEGALODON/pull/1784
+[#1785]: https://github.com/bartytime4life/MEGALODON/pull/1785
+[#1786]: https://github.com/bartytime4life/MEGALODON/pull/1786
+[#1789]: https://github.com/bartytime4life/MEGALODON/pull/1789
+[#1790]: https://github.com/bartytime4life/MEGALODON/pull/1790
+[#1791]: https://github.com/bartytime4life/MEGALODON/pull/1791
+[#1792]: https://github.com/bartytime4life/MEGALODON/pull/1792
+[#1793]: https://github.com/bartytime4life/MEGALODON/pull/1793
+[#1794]: https://github.com/bartytime4life/MEGALODON/pull/1794
+[#1795]: https://github.com/bartytime4life/MEGALODON/pull/1795
+[#1796]: https://github.com/bartytime4life/MEGALODON/pull/1796
+[#1797]: https://github.com/bartytime4life/MEGALODON/pull/1797
+[#1798]: https://github.com/bartytime4life/MEGALODON/pull/1798
+[#1799]: https://github.com/bartytime4life/MEGALODON/pull/1799
+[#1800]: https://github.com/bartytime4life/MEGALODON/pull/1800
+[#1801]: https://github.com/bartytime4life/MEGALODON/pull/1801
+[#1802]: https://github.com/bartytime4life/MEGALODON/pull/1802
+[#1803]: https://github.com/bartytime4life/MEGALODON/pull/1803
+[#1804]: https://github.com/bartytime4life/MEGALODON/pull/1804
+[#1805]: https://github.com/bartytime4life/MEGALODON/pull/1805
+[#1806]: https://github.com/bartytime4life/MEGALODON/pull/1806
+[#1807]: https://github.com/bartytime4life/MEGALODON/pull/1807
+[#1808]: https://github.com/bartytime4life/MEGALODON/pull/1808
+[#1809]: https://github.com/bartytime4life/MEGALODON/pull/1809
+[#1810]: https://github.com/bartytime4life/MEGALODON/pull/1810
+[#1811]: https://github.com/bartytime4life/MEGALODON/pull/1811
+[#1812]: https://github.com/bartytime4life/MEGALODON/pull/1812
+[#1813]: https://github.com/bartytime4life/MEGALODON/pull/1813
+[#1815]: https://github.com/bartytime4life/MEGALODON/pull/1815
+[#1816]: https://github.com/bartytime4life/MEGALODON/pull/1816
+[#1817]: https://github.com/bartytime4life/MEGALODON/pull/1817
+[#1818]: https://github.com/bartytime4life/MEGALODON/pull/1818
+[#1819]: https://github.com/bartytime4life/MEGALODON/pull/1819
+[#1820]: https://github.com/bartytime4life/MEGALODON/pull/1820
+[#1822]: https://github.com/bartytime4life/MEGALODON/pull/1822
+[#1824]: https://github.com/bartytime4life/MEGALODON/pull/1824
+[#1825]: https://github.com/bartytime4life/MEGALODON/pull/1825

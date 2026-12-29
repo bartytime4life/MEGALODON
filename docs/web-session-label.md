@@ -93,11 +93,13 @@ web_session_label = true
   treated as one place.
 * The label groups requests. **If one label covered two people, the check would
   tie them together wrongly**, so the label must be unguessable and per session.
-* It reads only nginx's and Apache's combined and common formats. The address is
+* A label is read only at the end of a line in nginx's or Apache's combined, common or
+  vhost_combined format. The review also reads [other formats](host-tripwires.md#other-web-server-formats),
+  such as Caddy, Traefik, HAProxy and IIS, but finds no label in them. The address is
   whatever the server logged; behind a proxy, set `real_ip` / `mod_remoteip` so the
   client's address is logged, or every visitor looks like the proxy.
 
 ## See also
 
-* [How the web log review works](web-exposure.md)
+* [How the web log review works](host-tripwires.md)
 * [The response engine and its playbooks](response-engine.md)

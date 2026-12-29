@@ -4,7 +4,7 @@ The [Windows workstation visit](../windows/InstalledDesktopCheck.md#multi-compon
 
 **December 28 addendum.** See [operational qualification](unified-roadmap-currentness.md#operational-qualification) and the [stale refresh comparison](performance-lab.md#stale-refresh-comparison) for the later review. The source map below retains its original date.
 
-[Field guide](README.md) · [87 source and test pairs](feature-evidence.tsv) · [Reference manual](reference-manual.md) · [Project history](wiki/project-history.md)
+[Field guide](README.md) · [103 source and test pairs](feature-evidence.tsv) · [Reference manual](reference-manual.md) · [Project history](wiki/project-history.md)
 
 **Question for a reviewer.** A run processed 200 observations, raised two findings and recorded two actions. How many connections did it block? Those totals cannot answer the question. Start at the decision that created each action, then check the recorded outcome.
 
@@ -169,6 +169,6 @@ For a new feature, pair a positive test with the case where evidence is missing.
 
 [Download the tab-separated register](feature-evidence.tsv). Each row names a question area, source, test file, example test, companion guide and limitation. Paths start at the repository root. The gate names the review context. Core means shared logic, optional means configuration or a separate producer matters, desktop requires a particular installation, and AI requires independent acceptance. Platform names indicate where to seek native evidence.
 
-**December 27 offline check.** On Linux with Python 3.12.16, selecting the 87 named test functions at the reviewed source yielded 142 passing cases after parameter expansion, plus seven passing subtests. The original 46 pairs are joined by 41 more, including clock quality, separate import status, report grouping, model freshness, backup evidence and desktop readiness. The list is selective. A test against a temporary directory or a simulated service cannot establish what ran on an installed machine.
+**December 27 offline check.** The register had 87 entries then. On Linux with Python 3.12.16, selecting the 87 named test functions at the reviewed source yielded 142 passing cases after parameter expansion, plus seven passing subtests. The original 46 pairs are joined by 41 more, including clock quality, separate import status, report grouping, model freshness, backup evidence and desktop readiness. The list is selective. A test against a temporary directory or a simulated service cannot establish what ran on an installed machine.
 
 The first and latest dates and SHAs come from the ends of `git log --format='%cs %H %s' a4fa661f -- <path>` at the named source path, without following renames. The PR column uses only an explicit final PR number in the last change subject. A dash leaves the association open. These dates describe the file, which may predate the feature. An example test is a starting point for inspection. The register does not certify execution, release, installation or owner acceptance. For retired paths and earlier changes use the [historical inventory](history/2026-12-27/README.md).

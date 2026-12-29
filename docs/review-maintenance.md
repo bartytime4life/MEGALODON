@@ -2,6 +2,24 @@
 
 [Page review ledger](review-coverage.tsv) · [Structural checks](fieldbook-pages.tsv) · [Embedded material](embedded-inventory.tsv) · [Feature register](feature-evidence.tsv) · [Catalog](documentation-map.md)
 
+## Where each ledger stops
+
+Refreshed December 29, 2026. "Today" means [main at e25f95d4](https://github.com/bartytime4life/MEGALODON/tree/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c), which has 369 Markdown files.
+
+| Ledger | Earlier cutoff | Now | What makes it | What reads it |
+| --- | --- | --- | --- | --- |
+| [Project timeline](project-evolution.tsv) | `0a23b800`, December 22 | Today | Counted from Git. `render_project_evolution.py --verify-git` recounts it | The timeline charts and their test |
+| [Feature register](feature-evidence.tsv) | `533b8a29`, December 27 | Today | Chosen by hand. Dates and commits come from Git | Engineering atlas, field guide review |
+| [Page review](review-coverage.tsv) | #1793, December 27 | 11 new pages added. The other 358 rows keep their December 27 basis | By hand, one limited check for each page | The replay commands on this page |
+| [Page structure](fieldbook-pages.tsv) | #1782, December 27 | Today, every row measured again | A script that counts headings, code blocks and links | This page and the field guide review |
+| [Embedded text](embedded-inventory.tsv) | `533b8a29`, December 27 | Today, every row measured again | A script that counts docstrings and help text | This page |
+| [Resource matrix](resource-accountability.tsv) | #1793, December 27 | Three components added | By hand | Performance lab |
+| [Tree checkpoints](history/atlas/checkpoints.tsv) | `533b8a29`, December 27 | Today | Counted from Git trees | Project history and the growth chart |
+| [Coverage ledger](cybersecurity-coverage.tsv) | `4f368b5e`, December 17 | Not changed. A status is the owner's decision | By hand | Coverage guide and charts |
+| [December 27 history](history/2026-12-27/README.md) and [December 22 field review](field-review-2026-12-22.tsv) | Dated | Never extended | One dated edition each | Their own pages |
+
+In the page structure table, `baseline_blob` is each page at `e25f95d4`, and `change` compares it with the December 27 edition at `9d60ca46`: 308 unchanged, 50 edited and 11 new. **38 pages in the page review changed after their check.** Compare each page with its earlier revision before relying on that check. The two pages without a named test are the [session label guide](web-session-label.md) and the [December 28 Stage 0 record](stage0-evidence-20261228.md); a test fixture's notes are the third.
+
 ## Phase VIII · What changed in the last 16 reviews
 
 At the [Phase VII head](https://github.com/bartytime4life/MEGALODON/tree/8b1d78a9a4a4cc1903687d327ea10c0a1fe2c5fa), 16 pages still lacked a scoped check. Seven now have historical source evidence and six have an offline example. **Three remain pending.** Neither category approves a whole page. The editorial columns still describe the earlier atlas pass.
@@ -121,17 +139,17 @@ Use a writable temporary filesystem with more than 2 GiB free. At the end of Pha
 
 ## Which pages need attention?
 
-Every Markdown path has one row. Start with the technical check column. A row records the strongest applicable **limited check**, never whole-page approval. Use the last revision and date for the prior path in Git history. A dash means no prior revision was identified. Editorial scope covers only the changed sections. Other sections still need review.
+Every Markdown path on `main` at `e25f95d4` has one row. Start with the technical check column. A row records the strongest applicable **limited check**, never whole-page approval. Use the last revision and date for the prior path in Git history. A dash means no prior revision was identified. Editorial scope covers only the changed sections. Other sections still need review.
 
 | Primary check | Pages | What remains |
 | --- | ---: | --- |
 | Historical source | 7 | Compare dated claims against the pinned Git objects. |
 | Offline example | 6 | Review operating conditions and other claims separately. |
-| Technical review pending | 3 | Identify the original evidence or arrange a scoped review. |
+| Technical review pending | 6 | Identify the original evidence or arrange a scoped review. |
 | Focused replay | 52 | Verify untested branches and native behavior separately. |
 | Contract alignment | 11 | Confirm owner decisions and runtime enforcement independently. |
 | Limited fixture | 73 | Compare the untested branches on an installed build. |
-| Example tested | 67 | The [87 registered examples](feature-evidence.tsv) include multiple examples per guide. Review the untested branches and platform assumptions. |
+| Example tested | 75 | The [103 registered examples](feature-evidence.tsv) include multiple examples per guide. Review the untested branches and platform assumptions. |
 | Revision located | 54 | Read the cited change and compare its scope with the prose. An object can exist without supporting the claim. |
 | Command names checked | 51 | Check flags, privileges, prerequisites and the result in a suitable fixture. |
 | Schema parsed | 25 | Match required fields to the current consumer and refusal cases. |
@@ -143,7 +161,7 @@ Every Markdown path has one row. Start with the technical check column. A row re
 
 The CLI pass compared 311 simple invocations on 86 pages with parser command names and immediate subcommands where present. It reads tagged shell, console and PowerShell examples with a literal MEGALODON entry point. It does not execute examples or infer options inside variables. Command names shown in the ledger are deduplicated by page. Schema validation covered 36 Draft 2020-12 schemas. Source checks can overlap, so the primary categories count a page once.
 
-The [embedded inventory](embedded-inventory.tsv) indexes 4,387 docstrings and 775 literal help, description or epilog keyword arguments in 1,150 of 1,201 tracked Python files. It also identifies 159 additional text, script and workflow candidates by name or extension. Dynamic strings, inline comments, actual help rendering and non-Python interfaces require manual review. Keep proposed runtime edits in a separate engineering change.
+The [embedded inventory](embedded-inventory.tsv) indexes 4,604 docstrings and 828 literal help, description or epilog keyword arguments in 1,198 of 1,249 tracked Python files. It also identifies 167 additional text, script and workflow candidates by name or extension. Dynamic strings, inline comments, actual help rendering and non-Python interfaces require manual review. Keep proposed runtime edits in a separate engineering change.
 
 ## What changed after inspection?
 

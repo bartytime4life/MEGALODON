@@ -43,7 +43,7 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | I want to… | Start here | Then inspect |
 | --- | --- | --- |
 | Choose one companion app | [Compare the 12 Linux app cards](software-downloads.md#choose-a-setup-route) | [What each button does](hud-workflow.md#read-the-controls) |
-| Check which features are in my copy | [December 17 source and Mac evaluation](current-state.md#december-17-source-and-mac-evaluation) | [December 16 checks](current-state.md#december-16-status-and-evidence) · [Coverage ledger](cybersecurity-coverage.md) |
+| See what changed, and whether my copy has it | [Changelog](../CHANGELOG.md) | [December 29 evidence](current-state.md#december-29-source) · [Which build is this?](current-state.md#which-build-am-i-reading) · [Coverage ledger](cybersecurity-coverage.md) |
 | Install, update or remove the desktop app | [Install](../INSTALL.md#linux-reference-desktop) · [Update](updating.md#linux-application-only) · [Uninstall](../UNINSTALL.md#linux-desktop--standard-removal) | [Identify which copy is running](updating.md#first-identify-your-linux-installation-no-changes) |
 | Launch a sample from the Mac Dock | [Build the local Finder app](source-evaluation-setup.md#set-up-the-local-mac-app) | [Check supporting apps](macos-install-readiness.md#check-supporting-apps-in-the-finder-app) · [Prepare one install command](macos-install-readiness.md#set-up-several-optional-apps-together) |
 | Monitor a Windows 11 PC | [Windows monitoring candidate](../windows/WINDOWS-MONITOR.md) | [What has not been tested yet](current-state.md#december-21-source) |

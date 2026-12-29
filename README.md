@@ -25,9 +25,9 @@ The core runs without an account, a cloud service or an AI model. You decide wha
 | Practice without installing anything | [Solve six cases](docs/wiki/decision-lab.md) |
 | Inspect the implementation | [Engineering atlas](docs/engineering-atlas.md) · [Feature evidence](docs/feature-evidence.tsv) · [Fixture size](docs/stage0-package-parity.md#fixture-size-preview) |
 
-**Which build are you looking at?** The [setup commands](#get-megalodon) select December 22. The [source review](docs/current-state.md#december-27-source-review) covers 65 later commits through #1777. [Five more changes through #1783](docs/wiki/project-history.md#after-the-last-chart-point) bring that difference to 70. Check the running copy before following a newer guide.
+**Which build are you looking at?** The [setup commands](#get-megalodon) install the source from December 22. `main` had 89 newer changes on December 29. [Read what changed](CHANGELOG.md) · [See the evidence for the newest ones](docs/current-state.md#december-29-source). Check the running copy before following a newer guide.
 
-| 32 | 28 | 38 | 0 |
+| 32 | 30 | 40 | 0 |
 | :---: | :---: | :---: | :---: |
 | network patterns explained in plain words | computer checks in one report | jobs you can schedule | Python packages needed by the core |
 
@@ -99,7 +99,18 @@ Every screen shows sample data. The Linux screens were captured on December 27 f
   <img src="assets/docs/client/network-rules.svg" alt="Thirty-two network patterns in five groups: looking around, getting in, pretending, calling out and taking data." width="1200">
 </picture>
 
-It also checks the computer itself: startup entries, open services, sign-ins, exposed secrets, waiting security fixes, malware, certificates and more. [All 28 checks](docs/how-it-works.md#checks-on-this-computer)
+It also checks the computer itself: startup entries, open services, sign-ins, exposed secrets, waiting security fixes, malware, certificates and more. [All 30 checks](docs/how-it-works.md#checks-on-this-computer)
+
+**Added since the setup version.** [Update](docs/updating.md) before you use these. All were tested with made-up data only.
+
+| You can now… | Guide |
+| --- | --- |
+| Copy named files back from a verified backup into a new folder | [File restore](docs/file-restore.md) |
+| See which open service to close first | [Exposure rank](docs/exposure-rank.md) |
+| Notice new or changed browser and editor extensions | [Extensions check](docs/extensions-check.md) |
+| Check one saved email for signs of forgery | [Mail check](docs/mail-check.md) |
+| Learn when somebody follows a trap on your web site | [Trap trail](docs/trap-trail.md) |
+| Write findings to a file your security log tool can read | [SIEM export](docs/siem-export.md) |
 
 ## Works with your tools
 
@@ -251,7 +262,7 @@ Type `UNINSTALL MEGALODON` to confirm, or press Enter to cancel. Your settings a
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/client/day-of-checks-narrow.svg">
-  <img src="assets/docs/client/day-of-checks.svg" alt="A 24-hour clock of 38 jobs: 9 live watches, 7 every one to five minutes, 6 every fifteen minutes, 10 every hour and 6 once a day." width="1200">
+  <img src="assets/docs/client/day-of-checks.svg" alt="A 24-hour clock of 40 jobs: 9 live watches, 7 every one to five minutes, 6 every fifteen minutes, 12 every hour and 6 once a day." width="1200">
 </picture>
 
 Nothing is scheduled until you ask. `megalodon schedule plan` shows what would run and what each job still needs. [Set up the schedule](docs/scheduling.md)
@@ -287,6 +298,7 @@ A finding is a reason to look, not proof of an attack. No findings does not mean
 | Build Zeek for Ubuntu | [3. Build Zeek as a private, non-service producer](docs/reference-manual.md#3-build-zeek-as-a-private-non-service-producer) |
 | Harden or test a lab | [Red and blue guide](docs/red-blue-security-guide.md) |
 | Back up or recover the database | [Recovery guide](docs/sqlite-recovery-contract.md) and its [`contracts/sqlite-recovery/v1`](contracts/sqlite-recovery/v1) files |
+| See what changed | [Changelog](CHANGELOG.md) |
 | Check a claim | [Current evidence](docs/current-state.md) · [Security review](SECURITY_REVIEW.md) · [Specification](SPECIFICATION.md) |
 | Report a security problem | [Security policy](SECURITY.md) |
 | Contribute | [Contributing](CONTRIBUTING.md) · [Every document](docs/documentation-map.md) |

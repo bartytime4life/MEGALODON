@@ -3,9 +3,10 @@
 Which checks read which systems and logs. A check that cannot read something should say so in its result. This page
 lists where that was tested, where it was not, and where the answer is known to be wrong today.
 
-**Basis** · Read from the source and measured on December 28, 2026, against
+**Basis** · First measured on December 28, 2026, against
 [`main@6ed19740`](https://github.com/bartytime4life/MEGALODON/tree/6ed19740), in stock container images without a network
-and with made-up logs. No row is a result from an owner's machine.
+and with made-up logs. Read again on December 29 against
+[`main@e25f95d4`](https://github.com/bartytime4life/MEGALODON/tree/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c). No row is a result from an owner's machine.
 
 | Word | Means |
 | --- | --- |
@@ -31,6 +32,7 @@ and with made-up logs. No row is a result from an owner's machine.
 | HAProxy's default and TCP logs | Reports a gap: they hold no request | [`test_log_not_understood.py`](../tests/test_log_not_understood.py) |
 | IIS W3C | Works on lines made from Microsoft's description. No IIS server was run | [`test_log_formats.py`](../tests/test_log_formats.py) |
 | IIS W3C without its `#Fields:` line or without `c-ip` | Reports a gap | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| JSON lines that hold an address and a page but no request method | **Wrong today.** Every line is counted as unread, but no warning is given and the command ends with 0. [#1826](https://github.com/bartytime4life/MEGALODON/pull/1826) proposes the warning | Run on 30 made-up lines, December 29 |
 | Any other format | Reports a gap when it is most of the log's end | The rule is about form, not a list of servers |
 
 ## Login logs
@@ -62,9 +64,9 @@ gap, and so is a system where no package manager was recognized.
 
 The [weekly job](../.github/workflows/distribution-checks.yml) runs `binaries`, `packages`, `trust`, `vulns` and the
 inventory in stock Fedora, openSUSE, Arch and Alpine images without a network. Then it damages the container and needs
-`binaries` and `packages` to find it. It also runs Fedora, Alpine and the test suite on 64-bit ARM. **It has not run on
-GitHub yet**: the four x86-64 images passed on December 29, 2026 in a cloud container, and nothing has run on ARM. It is
-not a required check. To run one image yourself, with Docker: `tools/run_distribution_checks.sh fedora`.
+`binaries` and `packages` to find it. It also runs Fedora, Alpine and the test suite on 64-bit ARM. All seven
+jobs passed in the [first run on GitHub](https://github.com/bartytime4life/MEGALODON/actions/runs/52557666957), started
+by hand on December 29, 2026 at `966d47c0`. It is not a required check. To run one image yourself, with Docker: `tools/run_distribution_checks.sh fedora`.
 
 Every other hosted job runs on Ubuntu 24.04, Windows or macOS. For Windows and macOS see the [Windows field guide](windows-field-guide.md) and
 [Mac readiness](macos-install-readiness.md); for the selected baselines, the [platform baseline](platform-baseline.md).
@@ -76,6 +78,7 @@ Every other hosted job runs on Ubuntu 24.04, Windows or macOS. For Windows and m
 | [`siem export --format ecs`](siem-export.md) | ECS 9.5.0 | Yes: Elasticsearch 9.2.3, with Elastic's own field templates | [`test_siem_command.py`](../tests/test_siem_command.py) |
 | [`siem export --format ocsf`](siem-export.md) | OCSF 1.9.0 | No. Schema-checked only | [`test_siem_command.py`](../tests/test_siem_command.py) |
 | [`packages inventory`](package-inventory.md) | CycloneDX 1.7 | Yes: `cyclonedx-python-lib` 11.14.0 | [`test_package_inventory.py`](../tests/test_package_inventory.py) |
+
 ## Keep this page true
 
 A change that reads a new system or format moves its row, with the test that shows it. A row says **Works** only when a

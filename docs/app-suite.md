@@ -43,7 +43,7 @@ Then choose **Check presence**. An app that is present still needs data to read.
 
 | App | What it adds | Get it | License |
 | --- | --- | --- | --- |
-| **Zeek** | A clear log of every connection, which MEGALODON imports. [Build the offline version for Ubuntu](reference-manual.md#3-build-zeek-as-a-private-non-service-producer) | [zeek.org](https://zeek.org/get-zeek/) | BSD-style |
+| **Zeek** | A clear log of every connection, which MEGALODON imports. On supported Ubuntu versions, [Setup can install it for the HUD](zeek-hud.md). Or [build the offline version yourself](reference-manual.md#3-build-zeek-as-a-private-non-service-producer) | [zeek.org](https://zeek.org/get-zeek/) | BSD-style |
 | **Suricata** | Alerts when traffic matches a known attack. [Set it up](installing-suricata.md) | [suricata.io](https://suricata.io/download/) | GPL-2.0 |
 | **TShark** | Packet fields for the live view, without contents. [Capture settings](support-configuration.md) | [wireshark.org](https://www.wireshark.org/download.html) | GPL-2.0 |
 | **Wireshark** | A window for reading a capture by hand. Captures hold packet contents, so keep them private | [wireshark.org](https://www.wireshark.org/download.html) | GPL-2.0 |
@@ -69,6 +69,22 @@ Then choose **Check presence**. An app that is present still needs data to read.
 | **Ollama** with a Qwen model | Tests a local model. General AI analysis stays **UNBOUND**, so it cannot explain live findings. MIT license; each model has its own. [Local AI](local-ai-integrations.md) | [ollama.com](https://ollama.com/download) |
 | **Slack, Discord, ntfy, syslog or your own webhook** | Sends an alert to the place you choose. [Set up alerts](off-machine-alerts.md) | Your own account or server |
 | **MISP** | Writes a file you can import into MISP. It sends nothing. [MISP export](misp-export.md) | [misp-project.org](https://www.misp-project.org/) |
+| **A security log tool (SIEM)**, such as Elastic | Writes your findings to a file in a common format, ECS or OCSF. You load the file yourself. [SIEM export](siem-export.md) | Your own tool |
+
+SIEM export and the web server logs below are newer than the [setup version](../README.md#get-megalodon). [Update](updating.md) first.
+
+## Read your web server's log
+
+If you run a web site, MEGALODON can read the log your web server already writes and look for scans, password guessing and floods. It installs nothing on the server.
+
+| Web server | What to know |
+| --- | --- |
+| **nginx**, **Apache** | The usual log formats work |
+| **Caddy**, **Traefik** | Their JSON logs work |
+| **HAProxy** | Needs `option httplog` |
+| **IIS** (Windows) | Tested only on lines made from Microsoft's description, not on a real server |
+
+If it cannot read most of a log, it should say so. [What works, what reports a gap and what is wrong today](supported-systems.md#web-server-logs) · [Set it up](host-tripwires.md#web-log-review-web-review)
 
 ## Look things up
 
