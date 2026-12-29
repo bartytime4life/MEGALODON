@@ -223,6 +223,14 @@ def _alerts(settings):
         f'failed: {", ".join(failed)}' if failed else 'a labeled test notice reached every destination')
 
 
+def _busybox_shell():
+    try:
+        return Path('/bin/sh').resolve(strict=True).name == 'busybox'
+    except (OSError, RuntimeError):
+        # Leave other shell errors visible through the ordinary check.
+        return False
+
+
 def run(*, alert_settings=None, fixtures_only=False):
     """Run the drill and return the statuses of all its checks."""
     execution_boundary.require_effects_allowed()
@@ -246,6 +254,9 @@ def run(*, alert_settings=None, fixtures_only=False):
                 check.status, check.detail = 'skipped', 'live check excluded by --fixtures-only'
             elif name in LIVE_CHECKS and not sys.platform.startswith('linux'):
                 check.status, check.detail = 'skipped', 'needs Linux'
+            elif name == 'ancestry' and _busybox_shell():
+                check.status = 'skipped'
+                check.detail = 'Not testable here. BusyBox selects an applet by name when the shell is copied.'
             else:
                 work = Path(base) / name
                 work.mkdir(mode=0o700)

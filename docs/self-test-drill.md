@@ -45,6 +45,7 @@ timer.
 | listeners | Baselines this machine's listeners into a temporary manifest, then listens on a loopback port of its own (Linux) | `NEW_LISTENER` for that port |
 | ancestry | A copy of the system shell named `nginx` starts a shell while the [process ancestry watch](process-ancestry.md) runs (Linux) | `SERVICE_SPAWNED_SHELL` for that copy |
 | alerts | With `--alerts`: the same labeled test notice as `megalodon alerts test`, sent to every configured destination | Every destination accepts it |
+When /bin/sh resolves to BusyBox the ancestry fixture is skipped because renaming the shell changes its applet selection. This leaves the detector untested. Other shell failures remain visible. See [shell controls](../tests/test_drill_shell.py).
 
 ## What it never touches
 
