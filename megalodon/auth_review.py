@@ -623,6 +623,14 @@ class AuthReviewer:
                            {"user": user, "group": group})
 
     # ---------------------------------------------------------------- sshd
+    def _remote_failure(self, when, address, user, invalid, method):
+        self._failure(when, address, user)
+        if invalid:
+            self.stats["failures_for_unknown_names"] += 1
+        elif _password(method):
+            self._guess(when, address, user)
+            self._slow_guess(when, address)
+
     def _sshd(self, when: datetime, pid: str, message: str) -> None:
         found = _FAILED.match(message)
         if found:
@@ -634,12 +642,7 @@ class AuthReviewer:
             pending = self.pending_invalid.pop(pid, None) if pid else None
             if found["invalid"] and pending == (user, address):
                 return  # already counted from the matching "Invalid user" line
-            self._failure(when, address, user)
-            if found["invalid"]:
-                self.stats["failures_for_unknown_names"] += 1
-            elif _password(found["method"]):
-                self._guess(when, address, user)
-                self._slow_guess(when, address)
+            self._remote_failure(when, address, user, bool(found["invalid"]), found["method"])
             return
         found = _INVALID.match(message)
         if found:
