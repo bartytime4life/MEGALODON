@@ -44,6 +44,10 @@ files, not with `gpg`, which would create files in a home folder. On rpm
 systems, the keys imported into rpm are listed with `rpm -q`, which only
 reads.
 
+## Coverage outside APT and DNF
+
+A pacman, zypper or apk marker produces one gap per manager at baseline and check time. A gap means that changes to those repositories, signing keys and hooks have not been evaluated. Check them separately even when another manager reports sources. The marker check does not execute a package manager, migrate an earlier baseline or invent additions.
+
 ## What is checked
 
 * **apt sources.** It reads `/etc/apt/sources.list` and the `.list` and

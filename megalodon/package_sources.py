@@ -985,6 +985,25 @@ def snapshot(*, root='/', runner=None):
     gaps, weakenings, hooks, keys, sources = [], {}, {}, {}, {}
     runner = runner or _run
 
+    # Baselines from earlier releases have no records for these managers.
+    # Never treat that absence, or another ecosystem's records, as coverage.
+    for manager, markers in (
+        ("pacman", ("etc/pacman.conf", "etc/pacman.d", "usr/bin/pacman", "var/lib/pacman/local")),
+        ("zypper", ("etc/zypp/zypp.conf", "etc/zypp/repos.d", "usr/bin/zypper")),
+        ("apk", ("etc/apk/repositories", "etc/apk/keys", "sbin/apk", "lib/apk/db/installed")),
+    ):
+        for marker in markers:
+            try:
+                os.lstat(_under(root, marker))
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            except OSError:
+                gaps.append(f"{manager}: cannot determine package source coverage. Check access to /{marker}.")
+            else:
+                gaps.append(f"{manager}: sources, signing keys and hooks are not covered. "
+                            "Review the package manager configuration separately.")
+            break
+
     def weaken(rule, subject, detail, path, severity=None, value=None):
         weakenings[f'{rule}|{subject}' + (f'|{value}' if value is not None else '')] = dict(rule=rule, subject=subject, detail=detail, path=path,
                                                severity=severity or RULES[rule][0])

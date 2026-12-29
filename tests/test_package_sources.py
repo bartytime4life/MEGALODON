@@ -958,3 +958,26 @@ def test_roots_own_dpkg_settings_file_anyone_can_change_is_reported(root, tmp_pa
     os.chmod(root / "root/.dpkg.cfg", 0o666)
     assert [(f["severity"], f["rule_id"], f["subject"]) for f in ps.check(manifest)["findings"]] == [
         ("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/root/.dpkg.cfg")]
+
+
+@pytest.mark.parametrize("manager,config,extra", [
+    ("pacman", "etc/pacman.conf", "etc/pacman.d/mirrorlist"),
+    ("zypper", "etc/zypp/zypp.conf", "etc/zypp/repos.d/example.repo"),
+    ("apk", "etc/apk/repositories", "etc/apk/keys/fixture.pub"),
+])
+def test_unread_manager_warns_at_baseline_and_after_change(tmp_path, monkeypatch, manager, config, extra):
+    monkeypatch.setattr(ps, "TRUSTED_UID", os.getuid())
+    monkeypatch.setattr(ps, "TRUSTED_GID", os.getgid())
+    tree = tmp_path / "fixture"
+    path = tree / config
+    path.parent.mkdir(parents=True)
+    path.write_text("https://example.invalid/packages\n")
+    manifest = tmp_path / "state.json"
+    first = ps.baseline(manifest, root=str(tree))
+    added = tree / extra
+    added.parent.mkdir(parents=True, exist_ok=True)
+    added.write_text("fixture-only\n")
+    current = ps.check(manifest)
+    for report in (first, current):
+        assert len([gap for gap in report["gaps"] if manager in gap]) == 1
+        assert not report["findings"]
