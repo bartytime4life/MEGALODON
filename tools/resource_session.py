@@ -477,6 +477,7 @@ def center():
  7  AI off / on     8  Visible / minimized     9  Desktop / boot
 10  Compare history     11  Verify report     12  Recover partial
 13  Synthetic SQLite recovery check     14  Local hardware snapshot (permission required)
+15  Review a Windows visit ZIP or folder (offline)
 Workload labels describe your setup. This tool never starts or stops services.""")
     choice = input("Choice [1]: ").strip() or "1"
     if choice == "1":
@@ -489,6 +490,18 @@ Workload labels describe your setup. This tool never starts or stops services.""
                 print("Cancelled without sampling.")
                 return 2
         return snapshot(select_folder(), hardware=choice == "14")
+    elif choice == "15":
+        if __name__ == "__main__":
+            import windows_visit
+        else:
+            from tools import windows_visit
+        try:
+            print(windows_visit.review(select_folder("Absolute path to your local visit ZIP or folder: "), bounded))
+        except ValueError:
+            print("Cannot verify this Windows visit. Keep the original four files together. "
+                  "For a single-process session choose 11.")
+            return 2
+        return 0
     elif choice == "11":
         verified(select_folder("Session folder: ")/"report.json")
         print("Checksums and sampled metrics agree. Device identity remains unverified.")
