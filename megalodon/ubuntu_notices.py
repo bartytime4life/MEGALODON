@@ -303,8 +303,8 @@ def edition(folder=None):
         return _load(target)
 
 
-def host_release(root='/'):
-    """This machine's Ubuntu release (24.04), or None on anything else."""
+def os_release(root='/'):
+    """What /etc/os-release says of this system, by key, or {} when there is none."""
     fields = {}
     for name in ('etc/os-release', 'usr/lib/os-release'):
         try:
@@ -315,6 +315,12 @@ def host_release(root='/'):
             key, _, value = line.partition('=')
             fields[key.strip()] = value.strip().strip('"\'')
         break
+    return fields
+
+
+def host_release(root='/'):
+    """This machine's Ubuntu release (24.04), or None on anything else."""
+    fields = os_release(root)
     release = fields.get('VERSION_ID', '')
     return release if fields.get('ID') == 'ubuntu' and RELEASE.fullmatch(release) else None
 

@@ -45,6 +45,10 @@ PACED_PORTS = 45              # ports of the paced scan, two a second: more than
 LIVE_CHECKS = frozenset({'ransomware', 'listeners', 'ancestry'})
 
 
+class NotTestable(Exception):
+    """The check cannot be tried on this machine. That says nothing about the detector."""
+
+
 @dataclass
 class Check:
     name: str
@@ -204,8 +208,17 @@ def _ancestry(work):
     worker.start()
     try:
         time.sleep(0.3)
-        # The trailing `true` keeps the shell from replacing itself with its last command.
-        subprocess.run([str(service), '-c', "/bin/sh -c 'sleep 0.5; true'; true"], check=True, timeout=30)
+        # The trailing `true` keeps the shell from replacing itself with its last command. BusyBox picks what it does
+        # by the name it is called with, so the copy is called `sh` while its file is still named nginx.
+        try:
+            subprocess.run(['sh', '-c', "/bin/sh -c 'sleep 0.5; true'; true"], executable=str(service), check=True,
+                           timeout=30)
+        except PermissionError:
+            raise NotTestable('programs may not run from the temporary folder here (mounted noexec?), so the copied '
+                              'shell could not start; set TMPDIR to a folder that allows it') from None
+        except subprocess.CalledProcessError as exc:
+            raise NotTestable(f'the copied shell does not work as a shell under another name here (exit code '
+                              f'{exc.returncode})') from None
         time.sleep(0.4)
     finally:
         stop.set()
@@ -252,6 +265,8 @@ def run(*, alert_settings=None, fixtures_only=False):
                 try:
                     check.observed, check.detail = function(work)
                     check.status = 'passed' if set(expected) <= set(check.observed) else 'failed'
+                except NotTestable as exc:
+                    check.status, check.detail = 'skipped', f'not testable here: {exc}'
                 except Exception as exc:  # A drill reports a broken layer instead of stopping.
                     check.detail = f'{type(exc).__name__}: {exc}'[:300]
             check.seconds = time.monotonic() - started

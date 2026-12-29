@@ -21,11 +21,23 @@ megalodon trust accept        # after review, record the current state
   `/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem` and
   `/etc/pki/tls/certs/ca-bundle.crt` (Fedora, RHEL), `/etc/ssl/ca-bundle.pem`
   and `/etc/ssl/cert.pem`. Each root is traced to where it came from: the
-  distribution's own set (`/usr/share/ca-certificates`,
-  `/usr/share/pki/ca-trust-source/anchors`), a local addition
-  (`/usr/local/share/ca-certificates`, `/etc/pki/ca-trust/source/anchors`), or
-  nowhere, which means the bundle itself was edited. A local root not yet
-  copied into a bundle is recorded too.
+  distribution's own set, a local addition, or nowhere, which means the
+  bundle itself was edited. A local root not yet copied into a bundle is
+  recorded too. Where each system keeps them:
+
+  | System | The distribution's own set | Local additions |
+  | --- | --- | --- |
+  | Debian, Ubuntu, Alpine | `/usr/share/ca-certificates` | `/usr/local/share/ca-certificates` |
+  | Fedora, RHEL | `/usr/share/pki/ca-trust-source` | `/etc/pki/ca-trust/source` |
+  | openSUSE | `/usr/share/pki/trust` | `/etc/pki/trust` |
+  | Arch | `/usr/share/ca-certificates/trust-source` | `/etc/ca-certificates/trust-source` |
+
+  The last three use p11-kit's trust files. Only an object marked
+  `trusted: true` counts as the distribution's root, and nothing in a
+  `blocklist` folder does.
+* **When the distribution's own set cannot be read,** the report has one gap
+  and counts the roots as `unverified_roots`. It does not accuse the bundle of
+  being edited. A root that appears later is still reported.
 * **Browser roots.** NSS certificate databases (`~/.pki/nssdb/cert9.db` for
   Chrome and Chromium, Firefox profiles, including snap and Flatpak ones) are
   opened read-only through SQLite. A certificate counts when its trust record
@@ -73,8 +85,7 @@ certificates are trusted", and `megalodon trust accept` is the reviewed fix.
 ## Limits
 
 Read-only: nothing is installed, removed or re-trusted. Certificates are
-parsed only far enough to name their subject; trust anchors in p11-kit's own
-format, Java keystores and per-application stores other than those above are
+parsed only far enough to name their subject; Java keystores and per-application stores other than those above are
 not read. Variables set only in a running process's environment, or in a file
 this check does not read, are not seen. A company proxy or a home lab root is
 a legitimate reason for a finding: confirm it, then accept.

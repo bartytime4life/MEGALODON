@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **360 distinct Markdown paths**, 307 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **361 distinct Markdown paths**, 308 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -321,6 +321,7 @@ or source basis.
 | [Deterministic Ollama/Qwen generate-request contract](ollama-generate-request-contract.md) | `docs/ollama-generate-request-contract.md` |
 | [Offline Ollama identity intake](ollama-identity-intake.md) | `docs/ollama-identity-intake.md` |
 | [Operator workflow index](operator-workflows.md) | `docs/operator-workflows.md` |
+| [Supported systems](supported-systems.md) | `docs/supported-systems.md` |
 | [Windows and Linux platform baseline](platform-baseline.md) | `docs/platform-baseline.md` |
 | [Qwen adversarial evaluation receipt](qwen-adversarial-evaluation.md) | `docs/qwen-adversarial-evaluation.md` |
 | [Qwen/Ollama profile lab and upgrade strategy](qwen-profile-lab.md) | `docs/qwen-profile-lab.md` |
@@ -378,6 +379,8 @@ or source basis.
 | [EPSS: how likely a CVE is to be exploited](epss.md) | `docs/epss.md` |
 | [CVE records: CISA's exploitation decision points beside KEV and EPSS](cve-records.md) | `docs/cve-records.md` |
 | [Export findings to your own MISP](misp-export.md) | `docs/misp-export.md` |
+| [Export findings to your own SIEM](siem-export.md) | `docs/siem-export.md` |
+| [Package inventory: what is installed, as CycloneDX](package-inventory.md) | `docs/package-inventory.md` |
 | [MISP's Dec 2026 security fixes, checked against the HUD](misp-security-fixes-review.md) | `docs/misp-security-fixes-review.md` |
 | [Text an attacker writes into the evidence: parsers reviewed](attacker-written-fields-review.md) | `docs/attacker-written-fields-review.md` |
 | [Open doors: services that let anyone in with no password](open-doors.md) | `docs/open-doors.md` |

@@ -34,6 +34,9 @@ sudo megalodon packages accept
 * **`accept`** records the current state after review, for example after you
   add a vendor's source on purpose.
 
+`megalodon packages inventory` is separate: it writes
+[what is installed as a CycloneDX file](package-inventory.md).
+
 With `--alert`, findings also go to the
 [off-machine alerts](off-machine-alerts.md). The [scheduler](scheduling.md)
 runs the check hourly, and the [response engine](response-engine.md) reads it
@@ -351,17 +354,47 @@ reads.
   owning group's own entry, not the group bits, says whether that group can
   write.
 
+* **pacman, zypper and apk.** On Arch, openSUSE and Alpine, and systems made
+  from them, the same records are kept for these three:
+
+  | | pacman | zypper | apk |
+  | --- | --- | --- | --- |
+  | Sources | `pacman.conf` and every file it includes | The `.repo` and `.service` files, in the folders `zypp.conf` names | `/etc/apk/repositories` and the `.list` files in `repositories.d` |
+  | Keys | The keyring in `GPGDir`, and the keyrings packages ship | The keys imported into rpm, and key files a source names | Every file in `/etc/apk/keys` |
+  | Hooks | The `Exec` of each active hook file, and `XferCommand` | Programs in `/usr/lib/zypp/plugins` | Programs in `commit_hooks.d` |
+  | Checks off | `SigLevel` with `Never` for packages | `gpgcheck=0`, or both of its parts off | `allow-untrusted` in apk's `config` |
+  | Checked less | `Optional` or `TrustAll` for packages | `repo_gpgcheck=0` or `pkg_gpgcheck=0` | |
+
+  Each value is read as the tool reads it: `never` is a no to zypper, and
+  apk passes `allow-untrusted yes` over. The unsigned source databases that
+  Arch allows by default are not reported.
+  - A hook file or signing key that is byte for byte what an Arch package
+    installed is reported as LOW when it is new, because an update brings
+    those. The package's own record says so, and whoever is root can change
+    that record.
+  - A mirror list that changes is one LOW finding for the file. It is HIGH
+    where signatures are not fully checked, because the server then decides
+    what is installed.
+* **A package manager that is not read** is listed as a gap: XBPS, Portage,
+  opkg, eopkg, urpmi, swupd, Nix and Guix.
+
+### A baseline made before pacman, zypper and apk were read
+
+`check` does not call everything it now sees added. It lists a gap that says
+the changes are not known, and still reports checks that are off, suspicious
+hooks and files others can write. Review the sources, then run `accept`.
+
 ## What is reported
 
 | Rule | Severity | When |
 | --- | --- | --- |
-| `PACKAGE_SIGNATURES_OFF` | CRITICAL | A source with `trusted=yes`, `APT::Get::AllowUnauthenticated`, or a dnf or yum source that does not check signatures. Reported at baseline time too. |
+| `PACKAGE_SIGNATURES_OFF` | CRITICAL | A source with `trusted=yes`, `APT::Get::AllowUnauthenticated`, or a dnf, yum, zypper, pacman or apk source that does not check signatures. Reported at baseline time too. |
 | `PACKAGE_CONFIG_WRITABLE` | CRITICAL when everyone can write, HIGH otherwise | A source list, keyring, package manager setting or one of their folders can be changed by an ordinary account, or by more of them than the baseline names: by everyone, or by another account. Reported at baseline time too. |
-| `PACKAGE_MANAGER_HOOK_ADDED` | CRITICAL when it runs from a temporary folder or fetches from the network, HIGH otherwise | A new command runs as root when packages are installed or the lists refresh |
-| `SIGNING_KEY_ADDED` | HIGH when apt trusts it for every source or a source names it, MEDIUM when nothing uses it yet | A new signing key, or a key moved to where apt trusts it for every source |
-| `PACKAGE_SOURCE_REDIRECTED` | HIGH | A source in the same file and suite now points at another server |
+| `PACKAGE_MANAGER_HOOK_ADDED` | CRITICAL when it runs from a temporary folder or fetches from the network, LOW when it is a pacman hook as its package installed it, HIGH otherwise | A new command runs as root when packages are installed or the lists refresh |
+| `SIGNING_KEY_ADDED` | HIGH when it is trusted for every source or a source names it, MEDIUM when nothing uses it yet, LOW when an Arch keyring package ships it | A new signing key, or a key moved to where apt trusts it for every source |
+| `PACKAGE_SOURCE_REDIRECTED` | HIGH; LOW for a pacman mirror list where signatures are checked | A source in the same file and suite now points at another server |
 | `PACKAGE_SOURCE_CHANGED` | HIGH | A source now names another key, or the keyring it names holds other keys |
-| `PACKAGE_CONFIG_REDIRECTED` | HIGH | apt is told to read its keys, sources or settings from another folder. Reported at baseline time too. |
+| `PACKAGE_CONFIG_REDIRECTED` | HIGH | apt, pacman or apk is told to read its keys, sources or settings from another folder. Reported at baseline time too. |
 | `PACKAGE_MANAGER_HOOK_SUSPICIOUS` | HIGH | At baseline: a hook already runs from a temporary folder or fetches from the network |
 | `PACKAGE_SIGNATURE_CHECK_WEAKENED` | HIGH | Signatures are checked less strictly, or a signing key is fetched over a plain connection. Reported at baseline time too. |
 | `PACKAGE_SOURCE_ADDED` | MEDIUM | A new source |
@@ -398,6 +431,12 @@ administrator's to put back.
 * **A named pipe is not read.** Any account can put one where its own
   `.npmrc`, `pip.conf` or login file goes. Opening it would wait until
   something wrote to it, so it is listed as a gap and the check goes on.
+* **pacman's own trust is not worked out.** Every key in its keyring counts
+  as trusted, though pacman also asks that the distribution's master keys
+  signed it. An old, short key that the keyring package ships is not reported
+  as weak. Packages built from the AUR are not checked by any signature.
+* **A zypper or apk hook is known by its path.** What the program does is not
+  read, so a changed program with the same name is not reported here.
 * **No expiry or revocation.** Key signatures are not parsed, so an expired or
   revoked key is reported only by its size and algorithm.
 * **The files as written.** Settings given on apt's command line, or a
