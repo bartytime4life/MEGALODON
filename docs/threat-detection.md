@@ -136,6 +136,9 @@ Up to 64 ports and 256 addresses; addresses must be unicast and non-loopback.
 Each (source, decoy) pair alerts once per cooldown. Decoys only see what the
 capture sees: put the sensor where the traffic to them flows.
 
+A [bait note that names a decoy address](host-tripwires.md#a-note-that-names-a-decoy-address) tells you more than a
+touch alone: that somebody read the note first, and how soon after that the address was tried.
+
 For host-side tripwires (bait files) and authentication-log review, see
 [host tripwires and login review](host-tripwires.md).
 
