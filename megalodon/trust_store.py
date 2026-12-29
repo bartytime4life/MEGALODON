@@ -544,6 +544,10 @@ def compare(old, new):
     for fingerprint, entry in sorted(new['roots'].items()):
         label = f"{entry['subject'] or '(no subject)'} sha256:{fingerprint[:16]}…"
         if entry.get('catalog_incomplete'):
+            if not first and fingerprint not in old['roots']:
+                findings.append(_finding('TRUST_ROOT_ADDED', f'root:{fingerprint}',
+                                         f'{label}: origin unknown because the distribution catalog is incomplete',
+                                         fingerprint=fingerprint))
             continue  # The catalog gap cannot establish a local origin.
         if first or old['roots'].get(fingerprint, {}).get('catalog_incomplete'):
             if entry['origin'] in ('local', 'unknown'):

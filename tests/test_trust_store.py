@@ -299,3 +299,24 @@ def test_catalog_failure_does_not_permanently_hide_an_unmatched_root(tmp_path):
     assert not result["findings"] and catalog.is_file()
     restored = trust_store.check(manifest)
     assert not restored["gaps"] and rules(restored) == [("TRUST_LOCAL_ROOT_PRESENT", "HIGH")]
+
+
+@pytest.mark.parametrize("path", trust_store.P11_CATALOGS)
+def test_new_bundle_member_still_reported_during_catalog_gap(tmp_path, path):
+    base = tmp_path / "tree"
+    original = "[p11-kit-object-v1]\n" + PKG + "\n"
+    catalog = put(base, path, original)
+    bundle = put(base, "etc/ssl/certs/ca-certificates.crt", PKG + "\n")
+    manifest = tmp_path / "baseline.json"
+    assert not trust_store.baseline(manifest, root=str(base))["findings"]
+    catalog.write_text("incomplete")
+    assert not trust_store.check(manifest)["findings"]
+    bundle.write_text(PKG + "\n" + EDIT + "\n")
+    result = trust_store.check(manifest)
+    assert len(result["gaps"]) == 1
+    assert rules(result) == [("TRUST_ROOT_ADDED", "HIGH")]
+    detail = result["findings"][0]["detail"]
+    assert "origin unknown" in detail and "edited" not in detail
+    catalog.write_text(original + EDIT + "\n")
+    restored = trust_store.check(manifest)
+    assert not restored["gaps"] and rules(restored) == [("TRUST_ROOT_ADDED", "LOW")]
