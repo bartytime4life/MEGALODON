@@ -1,5 +1,16 @@
 # Performance lab
 
+## Windows Evidence history refresh
+
+Synthetic Chromium replay on Linux against `a04bfb7b2842be4124f9a1500e880cf51d2d83b5`. In an offline Windows dashboard fixture, open Evidence → History with 2,881 rows spaced 30 seconds apart. Focus Show more. Deliver the same local event 11 times. Measure synchronous message handling with performance.now and discard the first timing. This includes JSON parsing and dashboard updates but excludes paint, capture and native Windows operation.
+
+| Viewport width | Median before | Median after |
+| --- | ---: | ---: |
+| 1,120 px | 808.45 ms | 7.85 ms |
+| 390 px | 621.65 ms | 7.90 ms |
+
+The old refresh projected the history twice and formatted each timestamp separately. The revised view projects once with one local date formatter per refresh. Visible text matched in both widths. Replacements of the count and Show more control fell from 11 to zero over 11 identical updates, preserving keyboard focus. Recheck the offline browser test in `windows/tests/test_window.py` for changed rows, filtering, export and unavailable storage. Results depend on the browser and locale.
+
 ## Windows desktop address labels and setup
 
 Base b49ca9f6480745ee8254bb8c276595f0196fe736. The Windows endpoint table now reuses up to 64 local address scope labels during one refresh. Each endpoint still gets a separate row. No label survives the call. See the [row tests](../windows/tests/test_window.py) for new owners, distinct ports and overflow.

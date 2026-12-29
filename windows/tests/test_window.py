@@ -656,6 +656,57 @@ class SharedLookTests(unittest.TestCase):
                     self.assertEqual(app.state()["startup_revision"], "a" * 40)
 
     @unittest.skipUnless(OFFLINE_EDGE or OFFLINE_CHROME, "opt-in offline browser check")
+    def test_history_refresh_preserves_focus_counts_and_csv(self):
+        from playwright.sync_api import sync_playwright
+
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        engine = self.enterContext(sync_playwright())
+        browser = engine.chromium.launch(channel="msedge" if OFFLINE_EDGE else "chrome")
+        self.addCleanup(browser.close)
+        page = browser.new_page(viewport={"width": 390, "height": 840})
+        page.context.set_offline(True)
+        page.set_content(server.page().decode())
+        page.add_style_tag(content=server.styles().decode())
+        page.evaluate("""() => {
+            window.EventSource = class { constructor() { window.fixture = this; } };
+            window.fetch = async () => ({ok:false});
+        }""")
+        page.add_script_tag(content=server.script().decode())
+        send = "s => window.fixture.onmessage({data:JSON.stringify(s)})"
+        state = desktop(folder).state()
+        state["truncated"] = True
+        state["history"] = [[1800000000-i*30, i, 2, 3] for i in range(301)]
+        page.evaluate(send, state)
+        page.evaluate("location.hash = 'evidence/history'")
+        more = page.locator("#w-ev-count button")
+        more.focus()
+        self.assertNotIn("sockets", page.inner_text("#w-ev-count"))
+        page.evaluate(send, state)
+        self.assertTrue(more.evaluate("node => document.activeElement === node"))
+        self.assertEqual(page.locator("#w-ev-rows tr").count(), 300)
+        page.keyboard.press("Enter")
+        self.assertEqual(page.locator("#w-ev-rows tr").count(), 301)
+        state["history"][0][1] = 874321
+        page.evaluate(send, state)
+        page.fill("#w-ev-search", "874321")
+        self.assertEqual(page.locator("#w-ev-rows tr").count(), 1)
+        with page.expect_download() as saved:
+            page.click("#w-csv")
+        output = Path(folder) / "filtered.csv"
+        saved.value.save_as(output)
+        lines = output.read_text(encoding="utf-8-sig").splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertIn("874321", lines[1])
+        state.update(history=[], saving=True, storage_note="")
+        page.evaluate(send, state)
+        self.assertIn("No saved counts", page.inner_text("#w-ev-count"))
+        state.update(saving=False, storage_note="Storage unavailable")
+        page.evaluate(send, state)
+        self.assertEqual(page.inner_text("#w-ev-count"), "Storage unavailable")
+        self.assertTrue(page.is_disabled("#w-csv"))
+        self.assertEqual(page.locator("#w-ev-rows tr").count(), 0)
+
+    @unittest.skipUnless(OFFLINE_EDGE or OFFLINE_CHROME, "opt-in offline browser check")
     def test_ssh_review_preserves_evidence_and_does_not_merge_boot(self):
         from playwright.sync_api import sync_playwright
         from datetime import datetime, timezone

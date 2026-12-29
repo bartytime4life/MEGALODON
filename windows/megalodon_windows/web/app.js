@@ -40,7 +40,8 @@
   }
   // The Windows log rows use a 24-hour clock, so everything here does too.
   const time = seconds => new Date(seconds * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'});
-  const moment = date => date.toLocaleString([], {dateStyle:'medium', timeStyle:'medium', hourCycle:'h23'});
+  const timeOptions = {dateStyle:'medium', timeStyle:'medium', hourCycle:'h23'};
+  const moment = date => date.toLocaleString([], timeOptions);
   const stampText = value => { const d = new Date(value); return Number.isNaN(d.getTime()) ? 'Unknown' : d.toLocaleString([], {dateStyle:'medium', timeStyle:'short', hourCycle:'h23'}); };
   const days = value => (Date.now() - new Date(value).getTime()) / 864e5;
   function ago(seconds) {
@@ -607,13 +608,19 @@
       : {events:['Events', [['at','Offset'],['type','Type'],['from','Source'],['to','Destination'],['bytes','Bytes','n'],['flags','Flags']], 'Made-up packet records in time order.'],
         findings:['Findings', [['at','Offset'],['level','Priority'],['rule','MEGALODON rule'],['from','Source'],['to','Destination']], 'Made-up examples. They do not describe this PC.']},
     data() {
-      if (this.tab === 'history') return (state.history || []).map(r => ({at:moment(new Date(r[0] * 1000)), order:r[0], a:r[1] ?? '—', b:r[2] ?? '—', c:r[3] ?? '—'}));
+      if (this.tab === 'history') {
+        // One formatter per reading so a time-zone change applies on the next refresh.
+        const clock = new Intl.DateTimeFormat([], timeOptions);
+        return (state.history || []).map(r => {
+          const date = new Date(r[0] * 1000);
+          return {at:Number.isFinite(date.getTime()) ? clock.format(date) : '—', order:r[0], a:r[1] ?? '—', b:r[2] ?? '—', c:r[3] ?? '—'};
+        });
+      }
       if (this.tab === 'events') return state.demo.events.map((e, i) => ({at:e[0], order:i, type:e[1], from:e[2], to:e[3], bytes:Number(e[4].replaceAll(',', '')), flags:e[5]}));
       if (this.tab === 'findings') return state.demo.findings.map((e, i) => ({at:e[0], order:i, level:e[1], rule:e[2], from:e[3], to:e[4]}));
       return rows(this.tab);
     },
-    shown() {
-      let list = this.data();
+    shown(list = this.data()) {
       if (this.query) list = list.filter(r => (Object.entries(r).map(([k, v]) => k === 'place' ? v?.label || '' : k === 'port' ? '' : v).join(' ')).toLowerCase().includes(this.query));
       if (this.sort) {
         const [key, down] = this.sort, field = key === 'at' ? 'order' : key;
@@ -628,9 +635,9 @@
   function drawEvidence() {
     const tabs = evidence.tabs();
     if (!tabs[evidence.tab]) { evidence.tab = Object.keys(tabs)[0]; evidence.sort = null; }
-    const [, columns, hint] = tabs[evidence.tab], total = evidence.data().length, list = evidence.shown();
+    const [, columns, hint] = tabs[evidence.tab], records = evidence.data(), total = records.length, list = evidence.shown(records);
     part('w-ev-tabs', [Object.keys(tabs), evidence.tab], () => Object.entries(tabs).map(([id, t]) => h('button', {type:'button', 'data-key':id, 'aria-pressed':String(id === evidence.tab), on:() => { evidence.limit = 300; location.hash = 'evidence/' + id; }}, t[0])));
-    el('w-ev-hint').textContent = hint;
+    part('w-ev-hint', hint, () => hint);
     part('w-ev-head', [evidence.tab, evidence.sort], () => columns.map(([key, name, numeric]) => {
       const on = evidence.sort?.[0] === key, down = evidence.sort?.[1];
       return h('th', {class:numeric ? 'w-num' : null, scope:'col', 'aria-sort':on ? down ? 'descending' : 'ascending' : null},
@@ -643,8 +650,14 @@
       row.addEventListener('keydown', e => { if (e.key === 'Enter') open(); });
       return row;
     }));
-    el('w-ev-count').replaceChildren(!total ? (evidence.tab === 'history' ? 'Turn on “Save counts on this PC” to start a history.' : 'No records.') : count(visible.length) + ' of ' + count(list.length) + (list.length !== total ? ' matching' : '') + ' rows. Select one for details.' + (state.truncated ? ' Windows returned more than 4,000 sockets, so the list is cut.' : '') + ' ',
-      ...(list.length > visible.length ? [h('button', {type:'button', class:'w-btn', on:() => { evidence.limit += 1000; drawEvidence(); }}, 'Show more')] : []));
+    const clipped = state.truncated && ['connections', 'listeners', 'udp'].includes(evidence.tab);
+    const emptyHistory = state.storage_note || (state.saving ? 'No saved counts available yet.' : 'Turn on “Save counts on this PC” to start a history.');
+    const summary = !total ? (evidence.tab === 'history' ? emptyHistory : 'No records.')
+      : count(visible.length) + ' of ' + count(list.length) + (list.length !== total ? ' matching' : '') + ' rows. Select one for details.'
+        + (clipped ? ' Windows returned more than 4,000 sockets, so the list is cut.' : '') + ' ';
+    const more = list.length > visible.length;
+    part('w-ev-count', [summary, more], () => [summary, more && h('button', {type:'button', class:'w-btn', 'data-key':'more',
+      on:() => { evidence.limit += 1000; drawEvidence(); }}, 'Show more')]);
     el('w-save-box').hidden = !live();
     el('w-save').checked = Boolean(state.saving); el('w-csv').disabled = !list.length;
   }
