@@ -119,17 +119,18 @@ def _peer(value: Any) -> str:
     return head.strip("[]") if port.isdigit() else ""
 
 
-def _target(value: Any) -> str:
+def _target(value: str) -> str:
     """A request's address as one word, as `combined` would hold it: a control character, or half of a character that
     is none, is written so that it can be shown."""
-    if not isinstance(value, str):
-        return ""
     return _NOT_IN_A_TARGET.sub(lambda m: f"%{ord(m[0]):02X}", value.encode("utf-8", "replace").decode("utf-8"))
 
 
-def _line(form: str, when: datetime | None, address: Any, method: Any, target: Any, status: Any, size: Any) -> Read:
+def _line(form: str, when: datetime | None, address: Any, method: Any, target: Any, status: Any, size: Any) -> Read | None:
+    # A log set up to leave the method or the page out holds requests nobody can review, unlike a scanner's broken one.
+    if not isinstance(method, str) or not isinstance(target, str):
+        return None
     target = _target(target)
-    if not isinstance(method, str) or not _METHOD.fullmatch(method) or not target:
+    if not _METHOD.fullmatch(method) or not target:
         return Read(form)
     # A request without the server's own peer is one nobody can be named for, and that is a gap in the log.
     address = address if isinstance(address, str) else ""
