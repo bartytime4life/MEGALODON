@@ -406,29 +406,60 @@ function Measure-Frame($Before,$After,$Seconds,$Cores,$Tick) {
 }
 
 function Get-UsageSummary($Samples) {
-    foreach ($group in @($Samples | Group-Object component)) {
-        $rates = @($group.Group | Where-Object { $null -ne $_.cpu } | ForEach-Object { $_.cpu } | Sort-Object)
-        $memory = @($group.Group | Where-Object { $null -ne $_.rss })
+    # Preserve per-component sample order and sort only the numeric CPU series.
+    $groups=@{}
+    foreach ($row in $Samples) {
+        if (!$groups.ContainsKey($row.component)) { $groups[$row.component]=[Collections.Generic.List[object]]::new() }
+        $groups[$row.component].Add($row)
+    }
+    foreach ($label in ($groups.Keys | Sort-Object)) {
+        $rows=$groups[$label]
+        $rates=[Collections.Generic.List[double]]::new()
+        $resident=0
+        $rssSum=0.0
+        $rssPeak=0.0
+        $peakProcesses=0
+        $multi=0
+        foreach ($row in $rows) {
+            if ($null -ne $row.cpu) { $rates.Add($row.cpu) }
+            if ($null -ne $row.rss) {
+                $resident++
+                $rssSum+=$row.rss
+                if ($row.rss -gt $rssPeak) { $rssPeak=$row.rss }
+            }
+            if ($row.processes -gt $peakProcesses) { $peakProcesses=$row.processes }
+            if ($row.processes -gt 1) { $multi++ }
+        }
         $n=$rates.Count
-        $stats=[ordered]@{component=$group.Name; samples=$group.Count; comparable=$n;
-            meanCPU=$null; medianCPU=$null; p95CPU=$null; peakCPU=$null; meanMiB=$null; peakMiB=$null; changeMiB=$null}
+        $stats=[ordered]@{component=$label; samples=$rows.Count; comparable=$n;
+            meanCPU=$null; medianCPU=$null; p95CPU=$null; peakCPU=$null; meanMiB=$null; peakMiB=$null; changeMiB=$null;
+            residentSamples=$resident; peakProcesses=$peakProcesses; multiProcessSamples=$multi}
         if ($n) {
-            $stats.meanCPU=[math]::Round(($rates | Measure-Object -Average).Average,4)
+            $rates.Sort()
+            $sum=0.0
+            foreach ($rate in $rates) { $sum+=$rate }
+            $stats.meanCPU=[math]::Round($sum/$n,4)
             $stats.medianCPU=($rates[[math]::Floor(($n-1)/2)]+$rates[[math]::Floor($n/2)])/2
             $stats.p95CPU=$rates[[math]::Ceiling(0.95*$n)-1]
-            $stats.peakCPU=$rates[-1]
+            $stats.peakCPU=$rates[$n-1]
         }
-        if ($memory.Count) {
-            $m=$memory | Measure-Object rss -Average -Maximum
-            $stats.meanMiB=[math]::Round($m.Average/1MB,2)
-            $stats.peakMiB=[math]::Round($m.Maximum/1MB,2)
-            if ($n -eq $group.Count -and $n -eq $memory.Count -and $n -gt 1 -and
-                ($memory[-1].sample-$memory[0].sample) -eq ($n-1)) {
-                $stats.changeMiB=[math]::Round(([double]$memory[-1].rss-$memory[0].rss)/1MB,2)
+        if ($resident) {
+            $stats.meanMiB=[math]::Round($rssSum/$resident/1MB,2)
+            $stats.peakMiB=[math]::Round($rssPeak/1MB,2)
+            if ($n -eq $rows.Count -and $n -eq $resident -and $n -gt 1 -and
+                ($rows[$n-1].sample-$rows[0].sample) -eq ($n-1)) {
+                $stats.changeMiB=[math]::Round(([double]$rows[$n-1].rss-$rows[0].rss)/1MB,2)
             }
         }
         [pscustomobject]$stats
     }
+}
+
+function Get-CopyReference($StartLinks,$BackupLinks) {
+    if ($StartLinks -and $BackupLinks) { return 'Start and backup' }
+    if ($StartLinks) { return 'Start only' }
+    if ($BackupLinks) { return 'Backup only' }
+    return 'No matched link'
 }
 
 function Get-DatabaseBytes($Root) {
@@ -487,10 +518,10 @@ function Save-Acceptance($Parent,$Report,$Samples) {
         $bar = if ($null -ne $r.peakMiB) {
             "<meter aria-label='Peak resident MiB' max='$([int][math]::Ceiling($Report.scale))' value='$([int][math]::Round($r.peakMiB))'></meter>"
         }
-        "<tr><th>$(Format-Cell $r.component)</th><td>$($r.comparable)/$($Report.intervals)</td><td>$(Format-Cell $r.meanCPU) / $(Format-Cell $r.p95CPU)</td><td>$(Format-Cell $r.peakMiB) $bar</td></tr>"
+        "<tr><th>$(Format-Cell $r.component)</th><td>$($r.comparable)/$($Report.intervals)</td><td>$(Format-Cell $r.meanCPU) / $(Format-Cell $r.p95CPU)</td><td>$(Format-Cell $r.peakMiB) $bar<small>$($r.residentSamples)/$($Report.intervals) readings</small></td><td>$($r.peakProcesses) peak<br>$($r.multiProcessSamples)/$($r.samples) with multiple</td></tr>"
     }
     $builds = foreach ($r in $Report.inventory.copies) {
-        "<tr><th>$($r.copy)</th><td>$(Format-Cell $r.revision)<br>Package $(Format-Cell $r.packageVersionHint)</td><td>$(Format-Cell $r.entryPoints)</td><td>$($r.startLinks) / $($r.backupLinks)</td><td>$(Format-Cell $r.bytes)</td><td>$($r.duplicate)</td></tr>"
+        "<tr><th>$($r.copy)<br>$(Get-CopyReference $r.startLinks $r.backupLinks)</th><td>$(Format-Cell $r.revision)<br>Package $(Format-Cell $r.packageVersionHint)</td><td>$(Format-Cell $r.entryPoints)</td><td>$($r.startLinks) / $($r.backupLinks)</td><td>$(Format-Cell $r.bytes)</td><td>$($r.duplicate)</td></tr>"
     }
     $html = @"
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -507,11 +538,12 @@ th,td{border-bottom:1px solid #375060;padding:.6rem;overflow-wrap:anywhere}meter
 Alerts can repeat without a response. Rule additions count separate actions. Check expiry and outcomes independently.</p>
 <section tabindex="0"><h2>Observed components</h2>
 <p>CPU share across logical cores. Memory may include shared pages. An absent component may be inaccessible.
-Supporting tools can serve other applications.</p>
-<table><tr><th>Component</th><th>CPU intervals</th><th>Mean / p95 CPU %</th><th>Peak MiB</th></tr>$costs</table></section>
+Supporting tools can serve other applications. Process overlap counts observed intervals with multiple workers. Several workers can serve one application.
+Multiple Suricata processes alone cannot establish duplicate coverage. Keep monitoring enabled.</p>
+<table><tr><th>Component</th><th>CPU intervals</th><th>Mean / p95 CPU %</th><th>Peak MiB</th><th>Processes</th></tr>$costs</table></section>
 <section tabindex="0"><h2>Installation history</h2>
 <p>Backup folders $(Format-Cell $Report.inventory.backups) &middot; unresolved references $(Format-Cell $Report.inventory.unresolved).
-Check the required Start links and the interpreter and desktop entry points before a rebuild. Matching revision labels do not certify identical files. Keep all copies until recovery is proven.</p>
+Link labels describe matched shortcuts only. They cannot establish which copy is running or safe to remove. Check the required Start links and the interpreter and desktop entry points before a rebuild. Matching revision labels do not certify identical files. Keep all copies until recovery is proven.</p>
 <table><tr><th>Copy</th><th>Revision</th><th>Entry points</th><th>Start / backup links</th><th>File bytes</th><th>Repeated revision</th></tr>$builds</table></section>
 <section tabindex="0"><h2>Checks and evidence</h2><table><tr><th>Check</th><th>Status</th><th>Expected</th><th>Observed</th></tr>$rows</table></section></main></html>
 "@

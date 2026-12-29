@@ -25,6 +25,17 @@ Linux x86-64, PowerShell 7.4.19, synthetic fixtures against 656f895d2585aae19a8b
 
 Use two snapshots of 48 stable process keys, 41 Dashboard workers and one each for Boot, Desktop, Suricata, Ollama, Expiry, osquery and Rule update. Use five seconds and 32 logical processors. Compare serialized component rows before timing. The checker indexes each snapshot once instead of filtering both per component. For file enumeration use 50 directories each holding 100 four-byte files. Both versions returned 20,000 bytes and charged 5,050 entries to the budget. The revised walk reuses directory entry metadata. Trial times varied, especially during warmup. These measurements cannot establish Windows CPU savings, total visit duration or protection quality.
 
+### Windows visit summary
+
+Linux x86-64 with PowerShell 7.4.19, synthetic rows against `6ed19740649c69d211e0468b526d256a1164c648`. Measure only `Get-UsageSummary` with process TotalProcessorTime and Stopwatch. Alternate call order after one warmup pair. The revised function groups rows by component and sorts only the CPU values within each group.
+
+| Measure | Original trials (ms) | Revised trials (ms) | Median (ms) |
+| --- | --- | --- | --- |
+| Process CPU | 2480, 1620, 1760, 1570, 1950 | 130, 120, 120, 100, 100 | 1760 → 120 |
+| Elapsed | 1727, 1490, 1658, 1576, 1883 | 113, 113, 105, 87, 87 | 1658 → 105 |
+
+Use slots 1 through 5760 with the nine Windows visit component labels per slot. Set processes to 1 + slot modulo 3, CPU to (slot modulo 97) × 0.0001 and RSS to 1 MiB + slot × 4096 bytes. Except for Desktop, omit CPU at multiples of 61 and RSS at multiples of 111. All ten original summary fields matched across nine components in every pair. The 51,840 rows simulate an overnight visit. This excludes sensor work, collection, output files and the eight-hour wait. Windows resource savings remain unmeasured.
+
 ## Windows process panel
 
 Offline Chromium replay against fba33442182f926b185f98f8f10309ca07a032b9. At both 390 and 1120 CSS pixels, send an initial live-shaped synthetic snapshot, then alternate desktop CPU between 3.1% and 3.2% for 60 events with the process disclosure closed. Count child and text mutations inside the process container. Each width went from 60 records to zero. Enter exposed the latest reading. Simulated stream loss previously retained 3.2% and now shows unavailable. Reconnection restored readings. This measures one hidden panel only. Sensor sampling and total idle CPU were outside the comparison.
