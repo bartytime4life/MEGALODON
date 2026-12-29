@@ -1396,6 +1396,29 @@ def _lure_summary(address, user, lure, at, *, page=None, plain=False):
     return head + f', {int(gap // 60)} min after it was read: something read the note and acted on it.'
 
 
+def _link_decoys(signals, decoys):
+    """Join each DECOY_TOUCH to the bait note that names the touched address, when the note was read before it.
+
+    `decoys` is {address: dict(path, read_at)}. The note's file is what the touch then shares with the note's own
+    CANARY_READ, so both are one incident. Nothing else about the touch changes, and one with no such read before it
+    stays as it was."""
+    for signal in signals:
+        if signal.rule_id != 'DECOY_TOUCH' or signal.source != 'network':
+            continue
+        # The source is the finding's address; the decoy is the other end.
+        for address in sorted(signal.entities['peer'] - signal.entities['address']):
+            note = decoys.get(address)
+            read, touched = support.moment(note['read_at']) if note else None, support.moment(signal.observed_at)
+            if read is None or touched is None or touched < read:
+                continue
+            seconds = int((touched - read).total_seconds())
+            gap = (f'{seconds} s' if seconds <= 120 else f'{seconds // 60} min' if seconds < 7200
+                   else f'{seconds // 3600} h')
+            signal.entities['file'].add(note['path'][:512])
+            signal.summary = (f"{signal.summary[:140]}. That was {gap} after {Path(note['path']).name[:40]}, a bait note "
+                              'that names this address, was read. A scan of the whole network can touch it too.')
+
+
 def _log_cursor(state, key, now):
     """The cursor `state[key]` of a log read whole each pass, or a first pass's when there is none.
 
@@ -1964,6 +1987,8 @@ def collect(policy, state, now, *, root='/'):
                               for account, path in canary.lures(manifest, kind).items()})
                 pages.update({page: dict(path=path, read_at=read.get(path), plain=kind == 'plain')
                               for page, path in canary.web_lures(manifest, kind).items()})
+            _link_decoys(signals, {address: dict(path=path, read_at=read.get(path))
+                                   for address, path in canary.decoys(manifest).items()})
         except (ValueError, OSError) as exc:
             gaps.append(f'canary: {exc}')
     if sources.get('auth_log'):

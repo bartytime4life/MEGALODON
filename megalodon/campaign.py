@@ -112,9 +112,10 @@ def _network(address, settings):
 
 def _target(signal, address):
     """What one attempt was aimed at: every entity of the finding but the attacker's own address. The other end
-    counts whichever role it was given ('peer' from the network store, 'address' when both ends are piped in)."""
+    counts whichever role it was given ('peer' from the network store, 'address' when both ends are piped in).
+    The bait note a decoy touch is linked to is no target: linked or not, the touch was aimed at the same address."""
     parts = sorted(f'{"address" if kind == "peer" else kind}:{value}' for kind, values in signal.entities.items()
-                   for value in values if value != address)
+                   for value in values if value != address and (kind != 'file' or signal.rule_id != 'DECOY_TOUCH'))
     # A program or file name that is not UTF-8 holds its odd bytes as surrogates, and a finding piped in as JSON can
     # hold any lone surrogate: surrogatepass encodes each of them, where plain UTF-8 stops on it.
     return hashlib.sha256('\n'.join(parts).encode('utf-8', 'surrogatepass')).hexdigest()[:12]

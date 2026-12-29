@@ -71,6 +71,11 @@ so it cannot start a block, add to an [automated campaign](automated-campaigns.m
 could. You are told once: a later step in the same hour is in `web-review`'s report and sends no second alert.
 A policy written before this release needs the setting and the playbook; `megalodon respond missing` lists the playbook.
 
+## At home
+
+For your own network, a bait note can name a [decoy address](host-tripwires.md#a-note-that-names-a-decoy-address)
+where nothing listens. It works with files and captured traffic, and needs no web site.
+
 ## The record
 
 A record is one line that starts with `MEGALODON-TRAP ` and has these five fields and no others:

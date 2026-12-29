@@ -190,6 +190,49 @@ What it tells apart is less than an agent lure does:
 A version of MEGALODON from before plain lures reads a manifest that holds one and does not watch it: the plain
 lure's account and page are kept under names of their own, so it is never taken for an agent lure.
 
+### A note that names a decoy address
+
+This is a [trap trail](trap-trail.md) for your home network, and nothing listens on it. A plain lure can also name a
+made-up server at one of your [decoy addresses](threat-detection.md#decoys-tripwires). First list an address that
+nothing on your network uses, outside the range your router gives out:
+
+```toml
+[threat_detection]
+decoy_addresses = ["192.168.1.250"]
+```
+
+Then plant the note in a folder only an intruder has reason to read:
+
+```bash
+megalodon canary plant --dir /srv/decoy --manifest ~/.config/megalodon/canary.json --plain-lure --decoy-address 192.168.1.250
+```
+
+An address that is not on your list is refused, and so is one of this machine's own, its gateway's or its DNS
+server's. `--config FILE` reads the list from another settings file.
+
+When the note is read and the address is touched after that, the [response engine](response-engine.md) puts
+`CANARY_READ` and `DECOY_TOUCH` in one incident and says how soon the touch came. It needs `canary_manifest` and
+`audit_db` set. A touch with no read seen before it is told as it always was.
+
+**It only tells you.** The link adds no way to block. One was there before: where you have turned on blocking with
+[`megalodon enforce`](enforcement.md), `DECOY_TOUCH` by itself can block the address it came from. That is unchanged,
+linked or not. Local addresses are never blocked.
+
+Where it is blind:
+
+* **The sensor must see the traffic.** On a home switch, a sensor on one computer sees that computer's own traffic and
+  the ARP requests the others send to everybody. A touch through another router is not seen.
+* **Reads are not seen on `noatime` disks**, and only the first read after planting or `rearm` has a time (below). If
+  the note was changed or removed, its read time is not known, so there is no link.
+* **A backup, an indexer or a virus scan can read the note**, and a scan of the whole network can touch the address.
+  Both can happen by chance. The finding gives the time between them and does not say who did it.
+* **The same source is told once per cooldown.** If it touched the address shortly before it read the note, the touch
+  after the read may not be told again.
+* **Keep this note off your web site.** `--web-readable` would show an address of your home network to everybody.
+
+No finding means that nobody was seen touching the trap. A version of MEGALODON from before this reads the same
+manifest and leaves the address out.
+
 ### How read detection works and where it is blind
 
 After planting, each file's access time is set two days before its
