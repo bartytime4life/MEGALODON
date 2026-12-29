@@ -1150,6 +1150,23 @@ def network_signals(db_path, cursor, now):
     return [_detection_signal(f'network:{row[0]}', row) for row in rows], (rows[-1][0] if rows else cursor)
 
 
+def unread_store(db_path, cursor):
+    """Why nothing in the audit store can come after `cursor`, or None. Its numbers only go up, so a store that never
+    reached the cursor is another one: a new, restored or moved database, whose findings are not being read."""
+    path = Path(db_path).expanduser().resolve()
+    connection = sqlite3.connect(f'{path.as_uri()}?mode=ro', uri=True, timeout=5)
+    try:
+        reached = connection.execute("SELECT max((SELECT coalesce(max(id), 0) FROM detections), "
+                                     "coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'detections'), 0))"
+                                     ).fetchone()[0]
+    finally:
+        connection.close()
+    if reached >= cursor:
+        return None
+    return (f'the audit store {path} is not the one read before: its findings go up to number {reached}, and '
+            f'{cursor} was already read. Findings in it are not read until their numbers pass {cursor}')
+
+
 def _detection_signal(key, row):
     """One row of a `detections` table as a signal: the same from the single audit store and from a HUD's segment."""
     _row_id, detected_at, rule, severity, src, dst, message, evidence_json = row
@@ -1864,6 +1881,8 @@ def collect(policy, state, now, *, root='/'):
             found, state['cursor'] = network_signals(sources.get('audit_db', 'data/megalodon.db'),
                                                      state.get('cursor', 0), now)
             signals += found
+            replaced = unread_store(sources.get('audit_db', 'data/megalodon.db'), state['cursor'])
+            gaps += [f'network: {replaced}'] if replaced else []
         except (ResponseError, sqlite3.Error, OSError) as exc:
             gaps.append(f'network: {exc}')
     if sources.get('process_review', True):

@@ -120,7 +120,10 @@ its findings were read from the segment it was made from.
 1. **Collect.** Findings come from:
    * the network audit store (`audit_db`), reading only detections not seen
      before: the database `megalodon run` writes, or with `audit_db = "managed"`
-     [the evidence the installed HUD keeps](#network-findings-from-the-installed-hud);
+     [the evidence the installed HUD keeps](#network-findings-from-the-installed-hud).
+     If the database was replaced by a new or restored one, its findings carry
+     lower numbers than those already read, so they are not read; every pass
+     says so under `gaps`;
    * the process-and-network review: reverse-shell shapes, and programs
      running from memory, from a deleted file or from a temporary folder.
      A flag you reviewed and allowed for one program is left out and listed

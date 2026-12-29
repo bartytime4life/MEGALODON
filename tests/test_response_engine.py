@@ -356,6 +356,28 @@ def test_network_detections_are_read_once_from_the_audit_store(paths, tmp_path):
     assert first["signals"] > 0 and first["gaps"] == []
     assert {d["signal"]["source"] for d in ledger(paths)} == {"network"}
     assert re_.run(now=NOW, **paths)["signals"] == 0, "the cursor moved past every detection"
+    # A store started again numbers its findings from 1, below what was read: unread, which the pass must say.
+    settings.db_path.unlink()
+    with Store(settings.db_path) as store:
+        pass
+    again = re_.run(now=NOW, **paths)
+    [gap] = [g for g in again["gaps"] if g.startswith("network: ")]
+    assert "is not the one read before" in gap and "go up to number 0" in gap
+
+
+def test_findings_left_unread_by_their_number_are_said(tmp_path):
+    import sqlite3
+    db = tmp_path / "audit.db"
+    with sqlite3.connect(db) as connection:
+        connection.execute("CREATE TABLE detections(id INTEGER PRIMARY KEY AUTOINCREMENT, x)")
+        connection.executemany("INSERT INTO detections(x) VALUES (?)", [(n,) for n in range(20)])
+    connection.close()
+    assert "go up to number 20, and 21 was already read" in re_.unread_store(db, 21)
+    assert re_.unread_store(db, 20) is None and re_.unread_store(db, 0) is None
+    with sqlite3.connect(db) as connection:
+        connection.execute("DELETE FROM detections")          # retention removes old rows, never their numbers
+    connection.close()
+    assert re_.unread_store(db, 20) is None
 
 
 def test_piped_findings_such_as_ransomware_are_decided(paths):
