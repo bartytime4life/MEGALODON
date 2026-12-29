@@ -329,6 +329,8 @@ def test_caddy_peer_and_private_query():
     del row['request']['remote_ip']
     missing = web([json.dumps(row)], lure_pages=['/fixture'])
     assert not missing['findings'] and missing['not_understood']
+
+
 def test_a_scanners_broken_requests_do_not_make_a_log_look_unread():
     probe = json.loads(nginx("/"))
     for name in ("request_method", "request_uri"):
@@ -339,3 +341,17 @@ def test_a_scanners_broken_requests_do_not_make_a_log_look_unread():
     del probe["request"]
     probe.update(request="GET / HTTP/1.1", remote_addr=None)
     assert web([nginx("/", at=n) for n in range(3)] + [json.dumps(probe)] * 5)["not_understood"]
+
+
+def test_a_log_without_the_request_method_says_it_was_not_read():
+    """A server can be set to leave a field out. A method that is there but broken is a visitor's, and stays quiet."""
+    no_caddy, no_traefik = json.loads(caddy("/fixture")), json.loads(traefik("/fixture"))
+    del no_caddy["request"]["method"], no_traefik["RequestMethod"]
+    for row in (no_caddy, no_traefik, {"request": {"uri": "/private-marker"}}):
+        report = web([json.dumps(row)] * 40, lure_pages=["/fixture"])
+        assert "not understood" in report["not_understood"] and not report["findings"]
+        assert report["input"]["unrecognized_lines"] == 40 and "private-marker" not in json.dumps(report)
+    mixed = web([caddy("/")] * 3 + [json.dumps(no_caddy)] * 5)
+    assert "only partly understood" in mixed["not_understood"]
+    no_caddy["request"]["method"] = ""
+    assert web([caddy("/")] * 3 + [json.dumps(no_caddy)] * 5)["not_understood"] is None
