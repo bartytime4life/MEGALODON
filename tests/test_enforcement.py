@@ -336,7 +336,8 @@ def test_a_ledger_line_a_run_cannot_read_never_stops_it_after_an_earlier_decisio
     result = enforce(p, executor=en.Executor(run=commands, quarantine=p["quarantine"]))
     assert [r["action"] for r in result["applied"]] == ["block_address"] and result["skipped_lines"] == 1
     # The block that was carried out is journaled, so it can be listed and undone; the next run reads nothing new.
-    assert [(r["action"], r["status"]) for r in en.entries(p["journal"])] == [("block_address", "applied")]
+    assert [(r["action"], r["status"]) for r in en.entries(p["journal"])] == [
+        ("block_address", "pending"), ("block_address", "applied")]
     again = enforce(p, executor=en.Executor(run=commands, quarantine=p["quarantine"]))
     assert again["decisions"] == 0 and again["applied"] == [] and again["skipped_lines"] == 0
 
@@ -762,7 +763,7 @@ def test_an_action_carried_out_is_not_carried_out_again_when_its_run_could_not_s
         with pytest.raises(OSError, match="No space"):
             enforce(p, executor=en.Executor(run=commands, quarantine=p["quarantine"]))
     added = [argv for argv in commands.ran if argv[:3] == ["nft", "add", "element"]]
-    assert len(added) == 1 and [r["status"] for r in en.entries(p["journal"])] == ["applied"]
+    assert len(added) == 1 and [r["status"] for r in en.entries(p["journal"])] == ["pending", "applied"]
     again = enforce(p, executor=en.Executor(run=commands, quarantine=p["quarantine"]))
     assert again["applied"] == [] and [argv for argv in commands.ran if argv[:3] == ["nft", "add", "element"]] == added
-    assert [r["status"] for r in en.entries(p["journal"])] == ["applied"], "one block, with one record to undo"
+    assert [r["status"] for r in en.entries(p["journal"])] == ["pending", "applied"], "one block, with one record to undo"
