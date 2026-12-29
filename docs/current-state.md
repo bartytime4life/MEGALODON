@@ -1,5 +1,22 @@
 # Current state and evidence boundaries
 
+## December 29 source
+
+**Review basis** · [Main at 3cf3ba68](https://github.com/bartytime4life/MEGALODON/tree/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc) · Stage 0 · UNBOUND / HOLD.
+
+`main` gained 13 first-parent merges after the December 28 review basis at [`061cd22e`](https://github.com/bartytime4life/MEGALODON/tree/061cd22e). That is 90 since the [December 22 setup version](release-notes-v0.2.0.md), and the [changelog](../CHANGELOG.md) lists every one. All evidence below is synthetic, hosted or from a container unless a row says otherwise. No result comes from an owner's installed machine.
+
+| Added | Evidence so far | Still needed |
+| --- | --- | --- |
+| [Copy named files back from a backup](file-restore.md) ([#1800](https://github.com/bartytime4life/MEGALODON/pull/1800)) | Tests with made-up backups and receipts. It writes to a new folder and reads every file back. It never replaces a live file, and `restore_eligible` stays false. | A first restore from a real backup, on the owner's machine. |
+| [Trap trail for a web site](trap-trail.md) and a [bait note that names a decoy address](host-tripwires.md#a-note-that-names-a-decoy-address) ([#1803](https://github.com/bartytime4life/MEGALODON/pull/1803), [#1805](https://github.com/bartytime4life/MEGALODON/pull/1805)) | Tests with made-up visitors and logs, and one walk on a test server that only this computer can reach. Both only alert. | A trail on a real site, and a note on a real home network. |
+| More [web server logs, login logs and Linux families](supported-systems.md) ([#1824](https://github.com/bartytime4life/MEGALODON/pull/1824), [#1825](https://github.com/bartytime4life/MEGALODON/pull/1825)) | Made-up logs, and stock container images without a network. The weekly distribution job passed its [first hosted run](https://github.com/bartytime4life/MEGALODON/actions/runs/52557666957). | Logs from a real server. IIS was tested only on lines made from Microsoft's description. |
+| [A warning when a log could not be read](supported-systems.md) ([#1810](https://github.com/bartytime4life/MEGALODON/pull/1810), [#1824](https://github.com/bartytime4life/MEGALODON/pull/1824), [#1826](https://github.com/bartytime4life/MEGALODON/pull/1826)) | Tests with formats the readers do not know, and with Caddy and Traefik logs that leave out the request method. | Another login service's lines can still go unread without its name being given. |
+| [Findings for a security log tool](siem-export.md) and a [list of installed packages](package-inventory.md) ([#1825](https://github.com/bartytime4life/MEGALODON/pull/1825)) | Elasticsearch read the ECS file, and a CycloneDX library read the package list. The OCSF file was only checked against its schema. | A load into the owner's own tool. |
+| Windows desktop visit, its report and its reader ([#1801](https://github.com/bartytime4life/MEGALODON/pull/1801), [#1802](https://github.com/bartytime4life/MEGALODON/pull/1802), [#1804](https://github.com/bartytime4life/MEGALODON/pull/1804), [#1806](https://github.com/bartytime4life/MEGALODON/pull/1806)) and [hardware names](workstation-validation.md) ([#1808](https://github.com/bartytime4life/MEGALODON/pull/1808)) | PowerShell fixtures and made-up readings. The hosted Windows job runs the fixtures. | A visit on a real Windows 11 desktop. The checks do not show that MEGALODON uses less of a real PC. |
+
+The [coverage ledger](cybersecurity-coverage.md) was last assessed at `4f368b5e` on December 17 and credits none of these. Two of its rows are behind the source: ID-06 is built but reads proposed, and RC-04 says file restore is held although [#1800](https://github.com/bartytime4life/MEGALODON/pull/1800) added a restricted version. Changing a status is the owner's decision. Stage 0 stays offline, general AI remains UNBOUND and release remains on HOLD.
+
 ## December 28 source
 
 **Review basis** · [Main at 061cd22e](https://github.com/bartytime4life/MEGALODON/tree/061cd22e), with CI green on that commit · Stage 0 · UNBOUND / HOLD.

@@ -277,7 +277,7 @@ No full-machine savings, 24-hour stability or protection improvement are establi
 
 [Component matrix](resource-accountability.tsv) · [Twenty review cases](wiki/case-library.md) · [Recording and coverage](efficient-recording-reports.md)
 
-The matrix lists 19 measurement targets, including the sensor feed fixture. It uses repository paths for code and paths relative to this guide for saved measurements. Probe columns describe what to collect. No reading means **unknown**. The [earlier inventory](https://github.com/bartytime4life/MEGALODON/blob/4aa251f8b7ea17d6f8e1165a8231e1e249b11730/docs/resource-accountability.tsv) covered 14 targets. The current table includes Live PC, its sampler, companion status, the history reader and process reports. Timer settings alone cannot establish sustained request rates.
+The matrix lists 22 measurement targets, including the sensor feed fixture. It uses repository paths for code and paths relative to this guide for saved measurements. Probe columns describe what to collect. No reading means **unknown**. The [earlier inventory](https://github.com/bartytime4life/MEGALODON/blob/4aa251f8b7ea17d6f8e1165a8231e1e249b11730/docs/resource-accountability.tsv) covered 14 targets. The current table includes Live PC, its sampler, companion status, the history reader and process reports. Timer settings alone cannot establish sustained request rates.
 
 | When a screen is quiet | What should happen | What to measure |
 | --- | --- | --- |

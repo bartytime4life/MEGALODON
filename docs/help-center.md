@@ -56,7 +56,23 @@ You can also press **F1** or open **Help** in the Windows window, or open **Help
 | There are alerts but no blocks | That is normal. Seeing and blocking are separate. [Why](operator-guide.md#why-can-there-be-alerts-and-zero-blocks) |
 | A button is gray | Read the reason beside it. Some buttons are Linux-only, and some need an approved session |
 | The AI assistant will not answer | General AI is switched off in this release. [What the assistant can do](local-ai-integrations.md) |
+| A command from a guide is missing | Your copy is older than the guide. [Find out which copy you have](updating.md), then check the [changelog](../CHANGELOG.md) |
+| A log check found nothing | Look for a warning that the log could not be read. [Which formats work](supported-systems.md) |
 | The disk is filling up | Open **Setup → Storage**. The defaults are 14 days and 20 GiB. [Storage profiles](managed-evidence.md) |
+
+### Do one specific thing
+
+These commands are newer than the [setup version](../README.md#get-megalodon). [Update](updating.md) first.
+
+| I want to… | Guide |
+| --- | --- |
+| Get a file back from a backup | [File restore](file-restore.md) |
+| Know which open service to close first | [Exposure rank](exposure-rank.md) |
+| Check my browser and editor extensions | [Extensions check](extensions-check.md) |
+| Check a suspicious email I saved | [Mail check](mail-check.md) |
+| Catch somebody poking around my web site | [Trap trail](trap-trail.md) |
+| Send my findings to Elastic or another log tool | [SIEM export](siem-export.md) |
+| Look up an address, program or CVE | [Lookup](lookup.md) |
 
 ### Check this copy
 
@@ -124,6 +140,7 @@ No. It is source to evaluate, and release is on **HOLD**. [What has been shown t
 | **Metadata** | Facts about a connection (who, when, how much), not what was said |
 | **Port** | A numbered door on a device. Each service listens at one |
 | **Receipt** | A note of what was read, refused or skipped |
+| **SIEM** | A tool that collects security records from many places, such as Elastic |
 | **Sensor** | A program that reports network records, such as Zeek |
 | **Stage 0** | The offline core. It cannot touch the network or change the computer |
 | **UNBOUND** | No AI model is approved to analyze live data |

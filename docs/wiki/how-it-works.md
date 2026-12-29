@@ -5,8 +5,8 @@
 MEGALODON turns activity on one computer into a short list of things worth a look, and keeps the record behind each one. This page follows that path in order.
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/how-it-works-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/how-it-works.svg" alt="Five steps on this computer: watch, trim, check, keep and show. You decide what happens next. Reference data comes in when you ask. Alerts go out only if you set them up." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/how-it-works-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/how-it-works.svg" alt="Five steps on this computer: watch, trim, check, keep and show. You decide what happens next. Reference data comes in when you ask. Alerts go out only if you set them up." width="1200">
 </picture>
 
 ## The path of one finding
@@ -35,8 +35,8 @@ Some features you start yourself do handle contents: a Wireshark capture holds p
 ## Network patterns
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/network-rules-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/network-rules.svg" alt="Thirty-two network patterns in five groups: looking around, getting in, pretending, calling out and taking data." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/network-rules-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/network-rules.svg" alt="Thirty-two network patterns in five groups: looking around, getting in, pretending, calling out and taking data." width="1200">
 </picture>
 
 <details>
@@ -83,7 +83,7 @@ These words come from the program itself. Three rules (`SYN_FLOOD`, `PORT_SCAN`,
 
 ## Checks on this computer
 
-Each check runs on its own command, and all 28 feed [one report](https://github.com/bartytime4life/MEGALODON/blob/main/docs/security-report.md). Most learn what is normal first, then tell you what changed.
+Each check runs on its own command, and all 30 feed [one report](https://github.com/bartytime4life/MEGALODON/blob/main/docs/security-report.md). Most learn what is normal first, then tell you what changed.
 
 | Check | What it looks for |
 | --- | --- |
@@ -99,6 +99,7 @@ Each check runs on its own command, and all 28 feed [one report](https://github.
 | [`packages`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/package-sources.md) | Software sources and their signing keys |
 | [`secrets`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/exposed-secrets.md) | Passwords and keys left where others can read them |
 | [`vulns`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/known-vulnerable-software.md) | Security fixes waiting to be installed |
+| [`extensions`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/extensions-check.md) | Browser and editor add-ons that are new or ask for more |
 | [`doors`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-doors.md) | Services that let anyone in without a password |
 | [`assistants`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ai-assistants.md) | AI assistants here that another device can steer |
 | [`boot`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/boot-integrity.md) | Files the computer starts from |
@@ -119,11 +120,24 @@ Each check runs on its own command, and all 28 feed [one report](https://github.
 
 Most of these need Linux, and some need root. A check that could not run says so. It is never counted as clean.
 
+### Other checks you run yourself
+
+These have their own commands. They are newer than the [setup version](https://github.com/bartytime4life/MEGALODON/blob/main/README.md#get-megalodon), so [update](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) first.
+
+| Command | What it does |
+| --- | --- |
+| [`mail check`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/mail-check.md) | Reads one saved email offline and lists signs of forgery. It never says that a message is safe |
+| [`exposure rank`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/exposure-rank.md) | Puts open services in order, with the one to close first at the top |
+| [`pressure check`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/pressure-check.md) | Shows whether this computer is dropping connections, as in a flood |
+| [`trap new`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/trap-trail.md) | Makes a trail of traps for your own web site and tells you when somebody follows it |
+| [`recovery files`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/file-restore.md) | Copies files you name from a verified backup into a new folder. It never replaces a live file |
+| [`siem export`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/siem-export.md) | Writes findings to a file for your own security log tool. It sends nothing |
+
 ## Run them on a schedule
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/day-of-checks-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/day-of-checks.svg" alt="A 24-hour clock of 38 jobs: 9 live watches, 7 every one to five minutes, 6 every fifteen minutes, 10 every hour and 6 once a day." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/day-of-checks-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/day-of-checks.svg" alt="A 24-hour clock of 40 jobs: 9 live watches, 7 every one to five minutes, 6 every fifteen minutes, 12 every hour and 6 once a day." width="1200">
 </picture>
 
 Look at the plan before you turn anything on:
@@ -152,8 +166,8 @@ A local AI model can never approve an action. General AI analysis stays **UNBOUN
 ## Where the rules miss
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/hard-cases-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/hard-cases.svg" alt="Synthetic edge cases for 13 rules: 21 caught, 21 missed, 3 false alarms and 62 rightly quiet." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/hard-cases-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/hard-cases.svg" alt="Synthetic edge cases for 13 rules: 21 caught, 21 missed, 3 false alarms and 62 rightly quiet." width="1200">
 </picture>
 
 These are 44 made-up traffic samples built to sit at each rule's edge: a scan paced just slowly enough, a long name that is harmless, a flood split between ten senders. One sample can test several rules. Use the chart to see where a rule stops. **It is not an accuracy rate**, and nobody has measured accuracy on real networks yet.

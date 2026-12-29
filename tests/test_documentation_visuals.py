@@ -40,9 +40,12 @@ class DocumentationDistributionBoundary(unittest.TestCase):
 class DocumentationVisuals(unittest.TestCase):
     def test_storage_edition_keeps_playback_and_capture_bytes(self):
         old = json.loads((ROOT / "assets/docs/visual-provenance-20261222-part-2.json").read_text())
-        current = visuals.validate()["assets"]
+        data = visuals.validate()
+        current, archived = data["assets"], data["archived"]
+        self.assertEqual({Path(name).stem for name in archived}, visuals.CAPTURES)
         for name, before in old["assets"].items():
-            after = current[name]
+            # A picture that left the tree keeps its record and names the commit that holds it.
+            after = archived[name] if name in archived else current[name]
             if Path(name).name in visuals.REENCODED:
                 self.assertLess(after["bytes"], before["bytes"])
                 self.assertEqual(after["disposition"], "reencoded")
@@ -50,6 +53,9 @@ class DocumentationVisuals(unittest.TestCase):
                     self.assertEqual(after[field], before[field], name)
             elif Path(name).stem in visuals.CAPTURES:
                 self.assertEqual(after["sha256"], before["sha256"], name)
+                self.assertEqual(after["disposition"], "archived")
+                self.assertRegex(after["held_by_commit"], r"^[0-9a-f]{40}$")
+                self.assertTrue((ROOT / after["newer_view"]).is_file(), name)
 
     def test_full_manifest_matches_actual_inputs_and_images(self):
         data = visuals.validate()
@@ -98,10 +104,19 @@ class DocumentationVisuals(unittest.TestCase):
 
     def _copy_visual_inputs(self, target):
         data = json.loads((ROOT / visuals.MANIFEST).read_text())
-        for name in {*data["inputs"], *data["assets"], visuals.MANIFEST}:
+        for name in {*data["inputs"], *data["assets"], visuals.MANIFEST,
+                     *(record["newer_view"] for record in data["archived"].values())}:
             path = target / name
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, path)
+
+    def test_archived_image_that_returns_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._copy_visual_inputs(root)
+            (root / "assets/docs/workspace-intel.png").write_bytes(b"back again")
+            with self.assertRaisesRegex(ValueError, "Archived image is back"):
+                visuals.validate(root)
 
     def test_changed_image_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

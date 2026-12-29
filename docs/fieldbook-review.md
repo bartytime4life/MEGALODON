@@ -4,7 +4,7 @@
 
 ## Atlas follow-up
 
-The [expanded register](feature-evidence.tsv) covers 87 named examples. Linux selection produced 142 passing cases and seven passing subtests. The earlier 46-entry references below link to the previous edition. [Review progress and remaining checks](review-maintenance.md) · [Research index](research-library.md) · [Resource measurements](resource-accountability.tsv).
+The [December 27 register](https://github.com/bartytime4life/MEGALODON/blob/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/docs/feature-evidence.tsv) covers 87 named examples. The [current one](feature-evidence.tsv) has 103. Linux selection produced 142 passing cases and seven passing subtests. The earlier 46-entry references below link to the previous edition. [Review progress and remaining checks](review-maintenance.md) · [Research index](research-library.md) · [Resource measurements](resource-accountability.tsv).
 
 ## What changed since the history edition?
 

@@ -1,5 +1,9 @@
 # Documentation visual sources
 
+## December 29 space edition
+
+The [December 29 inventory](visual-provenance-20261229.json) is the current list of PNG and GIF files. Five December 22 workspace pictures left the tree to make room for newer files. Nothing was lost: their records and digests are in the inventory under `archived`, in the [December 27 inventory](visual-provenance-20261227-storage.json) and in the [table below](#december-22-workspace-captures). Commit [`e25f95d4`](https://github.com/bartytime4life/MEGALODON/tree/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs) still holds the exact bytes. Smaller, newer views of the same five screens are in [fieldbook](fieldbook/). Wiki pages link the old pictures by commit, so they still open.
+
 ## Storage edition
 
 The [December 27 inventory](visual-provenance-20261227-storage.json) records two smaller GIFs. The original [files and receipts](https://github.com/bartytime4life/MEGALODON/tree/f7b85ae889d6c0725bc27a8a610f01c4a62eb778/assets/docs) remain the reference for the workspace reel and finding walkthrough. The historical reel generator recreates the earlier edition. Run it in a disposable checkout.
@@ -77,7 +81,7 @@ Made on December 23, 2026 for the front page, the [client guides](../../docs/how
 
 - **Diagrams (SVG).** Drawn by `PYTHONPATH=. python tools/render_client_guide.py`. Rule, check, job and command counts come from the code. `--check` reports a diagram that no longer matches. The 600-wide versions are for phones.
 - **`hard-cases`.** Counts come from two accuracy receipts replayed at `59b5952`: `labelled-v1` and `labelled-slow-v1`. The samples are synthetic edge cases, not an accuracy rate.
-- **`hero`.** A Chromium picture of `tools/client_hero.html` at double size. It combines the project's shark artwork with the December 22 synthetic HUD capture.
+- **`hero`.** A Chromium picture of `tools/client_hero.html` at double size. It combines the project's shark artwork with the December 22 synthetic HUD capture. That PNG [now lives in Git history](#december-29-space-edition), so the page points to the smaller December 27 view. A new render will not match the digest below.
 - **`windows-*`.** The Windows app's own pages in **Demo** mode, served with the stand-ins from `windows/tests/test_window.py` and drawn by Chromium on Linux. All records are made up. These show the design and are not a Windows test.
 
 | File | Size | SHA-256 |
@@ -147,13 +151,15 @@ The [December 22 part 2 manifest](visual-provenance-20261222-part-2.json) record
 
 The first [December 22 manifest](visual-provenance-20261222.json) covers 32 PNG and GIF files: seven refreshed (these five captures and the two timeline charts) and 25 unchanged.
 
+These five files left the tree on December 29. The links open them at the last commit that holds them.
+
 | Asset | View | SHA-256 |
 | --- | --- | --- |
-| [workspace-hud-desktop.png](workspace-hud-desktop.png) | HUD at a 1440 × 960 viewport, 1800 × 1200 | `838a6054e2419d262764516922db39d295f1161f0a00339aa8c383c067c3b2e6` |
-| [workspace-hud-mobile.png](workspace-hud-mobile.png) | HUD at a 390 × 844 viewport, 780 × 1688 | `c6698bb3d738d028d622e9808c22147354cae533a6199623dc3090efdb2a40bb` |
-| [workspace-findings.png](workspace-findings.png) | Findings, port scan selected, 1800 × 1200 | `e0af2b8b468d9330d03e98a8c86e272c33ec2fd04066043e77635465532263b9` |
-| [workspace-reports.png](workspace-reports.png) | Reports, last 24 hours, 1800 × 1200 | `f239a6bd48ebab3d5797bc67dc51ac4910cc1bf90538e5752981b0293cae4f30` |
-| [workspace-intel.png](workspace-intel.png) | INTEL, Stories, 1800 × 1200 | `7184cb8f752eb523f1f191392eb0c89850a9903a787abfab47ab8fa86b23980b` |
+| [workspace-hud-desktop.png](https://github.com/bartytime4life/MEGALODON/blob/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/workspace-hud-desktop.png) | HUD at a 1440 × 960 viewport, 1800 × 1200 | `838a6054e2419d262764516922db39d295f1161f0a00339aa8c383c067c3b2e6` |
+| [workspace-hud-mobile.png](https://github.com/bartytime4life/MEGALODON/blob/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/workspace-hud-mobile.png) | HUD at a 390 × 844 viewport, 780 × 1688 | `c6698bb3d738d028d622e9808c22147354cae533a6199623dc3090efdb2a40bb` |
+| [workspace-findings.png](https://github.com/bartytime4life/MEGALODON/blob/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/workspace-findings.png) | Findings, port scan selected, 1800 × 1200 | `e0af2b8b468d9330d03e98a8c86e272c33ec2fd04066043e77635465532263b9` |
+| [workspace-reports.png](https://github.com/bartytime4life/MEGALODON/blob/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/workspace-reports.png) | Reports, last 24 hours, 1800 × 1200 | `f239a6bd48ebab3d5797bc67dc51ac4910cc1bf90538e5752981b0293cae4f30` |
+| [workspace-intel.png](https://github.com/bartytime4life/MEGALODON/blob/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/workspace-intel.png) | INTEL, Stories, 1800 × 1200 | `7184cb8f752eb523f1f191392eb0c89850a9903a787abfab47ab8fa86b23980b` |
 
 These are browser captures of the HUD at source `82c7c3579faecbb430df25a0cf163880384da08a`. [capture_workspace.py](../../tools/capture_workspace.py) writes one day of synthetic metadata through the real detector and store, then opens the dashboard on loopback. It refuses writes and outside requests. Two replies are supplied because a real one would need a packet capture: the connection map, and the capture, background, timeline and summary fields of the operations status. **Packet capture running**, the traffic chart, the city names and the exit location are therefore invented. The captures show the interface. They do not show a working sensor, a real network or an installed desktop.
 
@@ -187,16 +193,18 @@ The December 21 edition covered 27 PNG and GIF files. The [December 21 manifest]
 
 The coverage TSV remains the authoritative source for all counts and percentages. Rendering never promotes an outcome or changes the denominator, and it does not establish operational readiness, accuracy or compliance. The model diagram shows the rules-based Evidence assistant separately from the held general model analysis. The lifecycle diagram explains the controls without running an update, a removal or a service operation.
 
-## December 22 project evolution
+<a id="december-22-project-evolution"></a>
 
-[project-evolution.png](project-evolution.png) and [project-evolution-mobile.png](project-evolution-mobile.png) plot first-parent commits on `main` from September 6 through `0a23b800` on December 22, 2026: 1,313 commits over 108 days. Both charts are in the manifest. The [evolution ledger](../../docs/project-evolution.tsv) supplies every count, date and marker. The fourteenth marker, December 22, is for guardian requests and the malware check.
+## December 29 project evolution
+
+[project-evolution.png](project-evolution.png) and [project-evolution-mobile.png](project-evolution-mobile.png) plot first-parent commits on `main` from September 6 through `e25f95d4` on December 29, 2026: 1,402 commits over 115 days. Both charts are in the manifest. The [evolution ledger](../../docs/project-evolution.tsv) supplies every count, date and marker. The two newest markers are December 27, for attack stages with the mail and pressure checks, and December 28, for file restore, the exposure rank and the trap trail. Several of those guides arrived on the same day, so one marker names them together. The [December 22 chart](https://github.com/bartytime4life/MEGALODON/blob/7d7f20106b80f3e044031e072caee8b8f5b8b67d/assets/docs/project-evolution.png) counted 1,313 commits.
 
 | Asset | Basis | SHA-256 |
 | --- | --- | --- |
-| [project-evolution.png](project-evolution.png) | 17 weekly bars, three totals and fourteen dated markers, 1200 × 1040 | `ab39e822f61adb57e7539443556451ba7943886a26505879501999a3b57b887a` |
-| [project-evolution-mobile.png](project-evolution-mobile.png) | Four monthly bars and the same fourteen markers as a list, 600 × 1028 | `de8603df242a0d3de3a479ae0546c8d4da81f91ca5a07e506d8253030cd73f0f` |
+| [project-evolution.png](project-evolution.png) | 18 weekly bars, three totals and sixteen dated markers, 1200 × 1078 | `3b53ca5a47d566d2badee2130d7f4b54fda81e09b02150f455d70b1dcd83a81f` |
+| [project-evolution-mobile.png](project-evolution-mobile.png) | Four monthly bars and the same sixteen markers as a list, 600 × 1094 | `1df0ea38421b8230989a08dc304251d853fc54966ae89658c3bef66a6a1a2ff5` |
 
-Weeks start on Monday and use author dates in Central time. A marker is the day a guide for that area first reached `main`. Regenerate with `python tools/render_project_evolution.py` and verify with `--check`. With a full clone, `--verify-git` recounts all 1,313 first-parent commits against the ledger. This revision used Pillow 13.0.0 and local DejaVu Sans. Another Pillow or font build can produce different bytes for the same picture. The chart counts activity. It does not measure quality or readiness.
+Weeks start on Monday and use author dates in Central time. A marker is the day a guide for that area first reached `main`. Regenerate with `python tools/render_project_evolution.py` and verify with `--check`. With a full clone, `--verify-git` recounts all 1,402 first-parent commits against the ledger. This revision used Pillow 13.0.0 and local DejaVu Sans. Another Pillow or font build can produce different bytes for the same picture. The chart counts activity. It does not measure quality or readiness.
 
 ## Build and verify
 

@@ -40,8 +40,8 @@ cover these UI boundaries; they do not establish installed-host acceptance.
 ## Who decides a guardian request
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/7d7f20106b80f3e044031e072caee8b8f5b8b67d/assets/docs/guardian-request-mobile.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/7d7f20106b80f3e044031e072caee8b8f5b8b67d/assets/docs/guardian-request.png" alt="Four steps. An assistant asks for one listed action on a numbered target. MEGALODON checks it. You approve or deny it. Enforcement checks again, acts and keeps a way to undo." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/ed23ce10227fe28475c73abdee9584e2c75d9efa/assets/docs/guardian-request-mobile.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/ed23ce10227fe28475c73abdee9584e2c75d9efa/assets/docs/guardian-request.png" alt="Four steps. An assistant asks for one listed action on a numbered target. MEGALODON checks it. You approve or deny it. Enforcement checks again, acts and keeps a way to undo." width="1200">
 </picture>
 
 [Guardian requests](https://github.com/bartytime4life/MEGALODON/blob/main/docs/guardian.md) let an outside assistant ask for a response. **A model may request. It cannot authorize.** The feature is off until you turn it on at a terminal.

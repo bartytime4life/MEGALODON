@@ -20,7 +20,7 @@ The [first commit](https://github.com/bartytime4life/MEGALODON/commit/c56bd46f34
 | [1,382 · #1782](https://github.com/bartytime4life/MEGALODON/pull/1782) | Field guide, captured views and lessons | Screens use synthetic examples. |
 | [1,383 · #1783](https://github.com/bartytime4life/MEGALODON/pull/1783) | Lab rehearsals and incident stories | A rehearsal cannot establish installed behavior. |
 
-[Compare all 70 changes since setup](https://github.com/bartytime4life/MEGALODON/compare/0a23b800bffc484f646acb30cefed652ba1e1716...f7b85ae889d6c0725bc27a8a610f01c4a62eb778). A later PR belongs in this table only after its destination commit is verified.
+[Compare all 70 changes since setup](https://github.com/bartytime4life/MEGALODON/compare/0a23b800bffc484f646acb30cefed652ba1e1716...f7b85ae889d6c0725bc27a8a610f01c4a62eb778). This table is a dated list and stops there. The [changelog](https://github.com/bartytime4life/MEGALODON/blob/main/CHANGELOG.md) continues it.
 
 ## How the tree changed
 
@@ -34,7 +34,9 @@ The [first commit](https://github.com/bartytime4life/MEGALODON/commit/c56bd46f34
 | November 29 | 868 | 235 | 263 | 405 |
 | December 27, through #1781 | 1,380 | 349 | 401 | 634 |
 
-[All 19 trees and full SHAs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/history/atlas/checkpoints.tsv) include the root and first readable source, then the last main commit on or before each Sunday by recorded committer date. November 15 carries November 12 forward. A checkpoint describes what was present by that date. It does not imply work occurred every Sunday.
+The table and chart stop on December 27. By December 29, [`e25f95d4`](https://github.com/bartytime4life/MEGALODON/commit/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c) held 1,402 commits, 369 Markdown files, 414 package Python files and 661 test modules. [What changed in between](https://github.com/bartytime4life/MEGALODON/blob/main/CHANGELOG.md).
+
+[All 20 trees and full SHAs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/history/atlas/checkpoints.tsv) include the root and first readable source, then the last main commit on or before each Sunday by recorded committer date, and one Tuesday, December 29. November 15 carries November 12 forward. A checkpoint describes what was present by that date. It does not imply work occurred every Sunday.
 
 The December tree contains 2,262 paths. Count Markdown throughout the tree, Python files under `megalodon/`, and `test_*.py` under `tests/` and `windows/tests/`. Test modules are files, not executed tests. Of 1,380 subjects, 1,376 end with a PR number in parentheses. This naming convention is a cross-check only. Use the [PR destination ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/history/2026-12-27/reviews.tsv) for the older cutoff.
 

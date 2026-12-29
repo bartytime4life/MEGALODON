@@ -1,10 +1,13 @@
 path	docstrings	help_literals	status
+.github/actions/macos-m1-row/action.yml	-	-	candidate for manual review
+.github/actions/macos-readiness-row/action.yml	-	-	candidate for manual review
 .github/dependabot.yml	-	-	candidate for manual review
 .github/scripts/sync-wiki.sh	-	-	candidate for manual review
 .github/workflows/browser-acceptance.yml	-	-	candidate for manual review
 .github/workflows/ci.yml	-	-	candidate for manual review
 .github/workflows/codeql.yml	-	-	candidate for manual review
 .github/workflows/compatibility-drift.yml	-	-	candidate for manual review
+.github/workflows/distribution-checks.yml	-	-	candidate for manual review
 .github/workflows/host-protection-native.yml	-	-	candidate for manual review
 .github/workflows/installed-recovery-evidence.yml	-	-	candidate for manual review
 .github/workflows/installer-lifecycle-evidence.yml	-	-	candidate for manual review
@@ -52,7 +55,7 @@ examples/cadence-review.html	-	-	candidate for manual review
 examples/suricata-netmask/generate.py	1	1	text review pending
 examples/suricata-netmask/test_fixture.py	1	0	text review pending
 megalodon/__init__.py	1	0	text review pending
-megalodon/accuracy_receipt.py	13	0	text review pending
+megalodon/accuracy_receipt.py	16	0	text review pending
 megalodon/address_investigation.py	2	0	text review pending
 megalodon/address_location.py	1	0	text review pending
 megalodon/adversary_replay.py	3	0	text review pending
@@ -81,23 +84,24 @@ megalodon/assets/address-map/viewer.mjs	-	-	candidate for manual review
 megalodon/attack_stage.py	21	0	text review pending
 megalodon/attack_table.py	4	0	text review pending
 megalodon/attack_weakness.py	11	0	text review pending
-megalodon/auth_review.py	26	0	text review pending
+megalodon/auth_review.py	30	0	text review pending
 megalodon/automation_schedule.py	5	0	text review pending
 megalodon/background_monitor.py	1	0	text review pending
 megalodon/backup_evidence.py	6	0	text review pending
-megalodon/binary_integrity.py	10	0	text review pending
+megalodon/binary_integrity.py	12	0	text review pending
 megalodon/block_codecs.py	8	0	text review pending
 megalodon/boot_integrity.py	14	0	text review pending
 megalodon/buffered_recording.py	1	0	text review pending
 megalodon/build_identity.py	1	0	text review pending
+megalodon/cached_updates.py	9	0	text review pending
 megalodon/cadence_scope_evaluation.py	3	0	text review pending
 megalodon/campaign.py	11	0	text review pending
-megalodon/canary.py	10	0	text review pending
+megalodon/canary.py	14	0	text review pending
 megalodon/capabilities.py	3	0	text review pending
 megalodon/capture.py	8	0	text review pending
 megalodon/clamav_check.py	2	0	text review pending
 megalodon/clamav_summary.py	2	2	text review pending
-megalodon/cli.py	35	556	text review pending
+megalodon/cli.py	35	604	text review pending
 megalodon/clock_quality.py	13	0	text review pending
 megalodon/closed_connections.py	6	0	text review pending
 megalodon/command_log.py	22	0	text review pending
@@ -113,7 +117,7 @@ megalodon/country_points.py	1	0	text review pending
 megalodon/credential_watch.py	17	0	text review pending
 megalodon/crypto_inventory.py	19	0	text review pending
 megalodon/cve_records.py	10	0	text review pending
-megalodon/dashboard.py	28	0	text review pending
+megalodon/dashboard.py	29	0	text review pending
 megalodon/dashboard_abb.py	1	0	text review pending
 megalodon/dashboard_action_plane.py	1	0	text review pending
 megalodon/dashboard_activity_story.py	1	0	text review pending
@@ -206,7 +210,8 @@ megalodon/detector_registry.py	3	0	text review pending
 megalodon/device_watch.py	12	0	text review pending
 megalodon/dex_strings.py	4	0	text review pending
 megalodon/domain_signals.py	11	0	text review pending
-megalodon/drill.py	3	0	text review pending
+megalodon/drill.py	4	0	text review pending
+megalodon/drill_stories.py	4	0	text review pending
 megalodon/ebpf_watch.py	3	0	text review pending
 megalodon/egress_watch.py	28	0	text review pending
 megalodon/endpoint_context.py	4	0	text review pending
@@ -222,6 +227,8 @@ megalodon/exec_graph.py	8	0	text review pending
 megalodon/exec_trace.py	13	0	text review pending
 megalodon/execution_boundary.py	5	0	text review pending
 megalodon/exposed_secrets.py	30	0	text review pending
+megalodon/exposure.py	4	0	text review pending
+megalodon/extension_watch.py	8	0	text review pending
 megalodon/feed_lifetimes.py	5	0	text review pending
 megalodon/file_inspection.py	3	0	text review pending
 megalodon/file_inspection_contract.py	5	0	text review pending
@@ -229,11 +236,13 @@ megalodon/file_inspection_http.py	1	0	text review pending
 megalodon/file_inspection_runtime.py	4	0	text review pending
 megalodon/file_inspection_sandbox.py	3	0	text review pending
 megalodon/file_inspection_worker.py	3	0	text review pending
+megalodon/file_restore.py	12	0	text review pending
+megalodon/findings_export.py	4	0	text review pending
 megalodon/findings_review.py	7	0	text review pending
 megalodon/firewall.py	3	0	text review pending
 megalodon/firmware_keys.py	14	0	text review pending
 megalodon/fix_proof.py	16	0	text review pending
-megalodon/fleet.py	19	0	text review pending
+megalodon/fleet.py	22	0	text review pending
 megalodon/flow_ingestion.py	6	0	text review pending
 megalodon/gateway_review.py	6	0	text review pending
 megalodon/given_away.py	9	0	text review pending
@@ -249,7 +258,7 @@ megalodon/guardian_view.py	8	0	text review pending
 megalodon/guided_review.py	6	0	text review pending
 megalodon/hardening_drift.py	36	0	text review pending
 megalodon/hardening_review.py	13	0	text review pending
-megalodon/host_checks_view.py	8	0	text review pending
+megalodon/host_checks_view.py	10	0	text review pending
 megalodon/host_findings.py	3	0	text review pending
 megalodon/host_guard.py	4	0	text review pending
 megalodon/host_protection.py	1	0	text review pending
@@ -284,6 +293,7 @@ megalodon/local_model_readiness.py	4	0	text review pending
 megalodon/local_model_runtime.py	2	0	text review pending
 megalodon/local_runtime_adapter.py	8	0	text review pending
 megalodon/local_setup.py	4	3	text review pending
+megalodon/log_format.py	2	0	text review pending
 megalodon/log_integrity.py	16	0	text review pending
 megalodon/login_watch.py	24	0	text review pending
 megalodon/lookalike.py	6	0	text review pending
@@ -291,6 +301,7 @@ megalodon/lookup.py	19	0	text review pending
 megalodon/lookup_http.py	2	0	text review pending
 megalodon/lookup_traffic.py	6	0	text review pending
 megalodon/macos_readiness.py	2	0	text review pending
+megalodon/mail_review.py	10	0	text review pending
 megalodon/maintenance_check.py	3	9	text review pending
 megalodon/maintenance_snapshot.py	1	6	text review pending
 megalodon/malware_check.py	13	0	text review pending
@@ -349,7 +360,10 @@ megalodon/open_doors.py	34	0	text review pending
 megalodon/operations.py	2	0	text review pending
 megalodon/osquery_inventory.py	2	1	text review pending
 megalodon/package_ecosystems.py	21	0	text review pending
-megalodon/package_sources.py	32	0	text review pending
+megalodon/package_files.py	8	0	text review pending
+megalodon/package_inventory.py	7	0	text review pending
+megalodon/package_managers.py	15	0	text review pending
+megalodon/package_sources.py	33	0	text review pending
 megalodon/packet_compaction.py	2	0	text review pending
 megalodon/packet_qualification.py	2	0	text review pending
 megalodon/persistence_review.py	11	0	text review pending
@@ -380,7 +394,7 @@ megalodon/report_history.py	6	0	text review pending
 megalodon/report_lenses.py	4	0	text review pending
 megalodon/reporting.py	5	0	text review pending
 megalodon/respond_now.py	6	0	text review pending
-megalodon/response_engine.py	50	0	text review pending
+megalodon/response_engine.py	52	0	text review pending
 megalodon/response_passes.py	7	0	text review pending
 megalodon/response_support.py	4	0	text review pending
 megalodon/results.py	17	0	text review pending
@@ -399,7 +413,7 @@ megalodon/security_patterns.py	15	0	text review pending
 megalodon/security_report.py	34	0	text review pending
 megalodon/service.py	3	0	text review pending
 megalodon/shadow_impact.py	1	0	text review pending
-megalodon/siem_export.py	7	0	text review pending
+megalodon/siem_export.py	9	0	text review pending
 megalodon/sigma_rules.py	8	0	text review pending
 megalodon/sqlite_recovery.py	6	0	text review pending
 megalodon/sqlite_recovery_workflow.py	4	0	text review pending
@@ -421,7 +435,7 @@ megalodon/switch_compatibility.py	1	0	text review pending
 megalodon/tamper.py	19	0	text review pending
 megalodon/telemetry_catalog.py	1	0	text review pending
 megalodon/threat_context.py	4	0	text review pending
-megalodon/threat_detector.py	44	0	text review pending
+megalodon/threat_detector.py	45	0	text review pending
 megalodon/threat_feeds.py	10	0	text review pending
 megalodon/threshold_proposal.py	9	0	text review pending
 megalodon/timeline.py	33	0	text review pending
@@ -430,21 +444,23 @@ megalodon/tool_heartbeat.py	9	0	text review pending
 megalodon/tool_installer.py	9	0	text review pending
 megalodon/tool_locations.py	3	0	text review pending
 megalodon/tool_setup.py	2	2	text review pending
-megalodon/trust_store.py	13	0	text review pending
+megalodon/trap_trail.py	10	0	text review pending
+megalodon/trust_store.py	16	0	text review pending
 megalodon/ubuntu_checks.py	3	0	text review pending
-megalodon/ubuntu_notices.py	18	0	text review pending
+megalodon/ubuntu_notices.py	19	0	text review pending
 megalodon/ubuntu_update.py	3	0	text review pending
 megalodon/uninstall_audit.py	4	2	text review pending
 megalodon/uninstall_plan.py	4	3	text review pending
 megalodon/validation.py	8	0	text review pending
-megalodon/vuln_check.py	16	0	text review pending
+megalodon/vuln_check.py	17	0	text review pending
 megalodon/warninglists.py	7	0	text review pending
 megalodon/watchlist.py	11	0	text review pending
 megalodon/web_attack.py	17	0	text review pending
 megalodon/web_crash_review.py	6	0	text review pending
 megalodon/web_exposure.py	10	0	text review pending
+megalodon/web_formats.py	11	0	text review pending
 megalodon/web_load.py	12	0	text review pending
-megalodon/web_review.py	40	0	text review pending
+megalodon/web_review.py	48	0	text review pending
 megalodon/webroot_watch.py	16	0	text review pending
 megalodon/windows_components.py	2	0	text review pending
 megalodon/windows_history.py	2	0	text review pending
@@ -560,6 +576,7 @@ tests/support_setup_visibility.cjs	-	-	candidate for manual review
 tests/support_status_browser.cjs	-	-	candidate for manual review
 tests/test_address_investigation.py	1	0	text review pending
 tests/test_address_location.py	1	0	text review pending
+tests/test_advancing_panel_receipt.py	1	0	text review pending
 tests/test_advisor.py	4	0	text review pending
 tests/test_advisory.py	2	0	text review pending
 tests/test_advisory_result_integrity.py	1	0	text review pending
@@ -611,6 +628,7 @@ tests/test_buffered_threat_detection.py	1	0	text review pending
 tests/test_build_input_inventory.py	1	0	text review pending
 tests/test_build_input_inventory_ci.py	1	0	text review pending
 tests/test_build_input_lock.py	1	0	text review pending
+tests/test_cached_updates.py	4	0	text review pending
 tests/test_cadence_scope_evaluation.py	1	0	text review pending
 tests/test_campaign.py	8	0	text review pending
 tests/test_campaign_networks.py	2	0	text review pending
@@ -706,6 +724,7 @@ tests/test_dashboard_traffic_volumes.py	1	0	text review pending
 tests/test_dashboard_update_handoff.py	1	0	text review pending
 tests/test_dashboard_visual_controls.py	1	0	text review pending
 tests/test_dashboard_workflows_ui.py	1	0	text review pending
+tests/test_decoy_note.py	5	0	text review pending
 tests/test_defense.py	1	0	text review pending
 tests/test_desktop_maintenance.py	1	0	text review pending
 tests/test_desktop_notifications.py	1	0	text review pending
@@ -724,7 +743,8 @@ tests/test_docker_profile_clash.py	2	0	text review pending
 tests/test_documentation_currentness.py	2	0	text review pending
 tests/test_documentation_visuals.py	1	0	text review pending
 tests/test_domain_signals.py	2	0	text review pending
-tests/test_drill.py	1	0	text review pending
+tests/test_drill.py	2	0	text review pending
+tests/test_drill_stories.py	1	0	text review pending
 tests/test_ebpf_watch.py	2	0	text review pending
 tests/test_egress_watch.py	10	0	text review pending
 tests/test_end_to_end.py	4	0	text review pending
@@ -746,11 +766,14 @@ tests/test_epss.py	1	1	text review pending
 tests/test_evidence.py	6	0	text review pending
 tests/test_evidence_large_manifest.py	2	0	text review pending
 tests/test_evidence_shipping.py	10	0	text review pending
+tests/test_evidence_storage.py	1	0	text review pending
 tests/test_exec_graph.py	2	0	text review pending
 tests/test_exec_trace.py	1	0	text review pending
 tests/test_exit_codes.py	5	0	text review pending
 tests/test_explanation_comparison_ui.py	1	0	text review pending
 tests/test_exposed_secrets.py	4	0	text review pending
+tests/test_exposure.py	1	0	text review pending
+tests/test_extension_watch.py	4	0	text review pending
 tests/test_external_exchange_contract.py	1	0	text review pending
 tests/test_feed_decay.py	1	0	text review pending
 tests/test_feed_lifetimes.py	2	0	text review pending
@@ -760,13 +783,16 @@ tests/test_file_inspection_http.py	1	0	text review pending
 tests/test_file_inspection_native.py	1	0	text review pending
 tests/test_file_inspection_runtime.py	1	0	text review pending
 tests/test_file_inspection_sandbox.py	2	0	text review pending
+tests/test_file_restore.py	2	0	text review pending
 tests/test_finding_evidence_ui.py	1	0	text review pending
 tests/test_findings_http.py	1	0	text review pending
 tests/test_findings_resolver.py	1	0	text review pending
 tests/test_findings_review.py	2	0	text review pending
 tests/test_firmware_keys.py	2	0	text review pending
 tests/test_fix_proof.py	5	0	text review pending
+tests/test_fixture_budget.py	1	0	text review pending
 tests/test_fleet.py	12	0	text review pending
+tests/test_fleet_advise.py	1	0	text review pending
 tests/test_fleet_joins.py	2	0	text review pending
 tests/test_fleet_timeline.py	9	0	text review pending
 tests/test_fleet_tls_files.py	1	0	text review pending
@@ -778,6 +804,7 @@ tests/test_guardian.py	5	0	text review pending
 tests/test_guardian_connection.py	1	0	text review pending
 tests/test_guardian_notify.py	2	0	text review pending
 tests/test_guardian_root.py	2	0	text review pending
+tests/test_guide_alignment.py	1	0	text review pending
 tests/test_guided_review.py	3	0	text review pending
 tests/test_hardening_cron_paths.py	2	0	text review pending
 tests/test_hardening_default_environment.py	2	0	text review pending
@@ -791,6 +818,7 @@ tests/test_hardening_unit_lines.py	2	0	text review pending
 tests/test_heartbeat_controls.py	1	0	text review pending
 tests/test_heartbeat_observation.py	1	0	text review pending
 tests/test_held_out_reporting.py	1	0	text review pending
+tests/test_historical_guide_alignment.py	1	0	text review pending
 tests/test_home_isolation.py	1	0	text review pending
 tests/test_host_fanout.py	1	0	text review pending
 tests/test_host_findings.py	3	0	text review pending
@@ -856,7 +884,9 @@ tests/test_local_model_containment_trust_boundary.py	2	0	text review pending
 tests/test_local_model_readiness.py	2	0	text review pending
 tests/test_local_runtime_adapter.py	2	0	text review pending
 tests/test_local_setup.py	1	0	text review pending
+tests/test_log_formats.py	4	0	text review pending
 tests/test_log_integrity.py	4	0	text review pending
+tests/test_log_not_understood.py	1	0	text review pending
 tests/test_login_watch.py	10	0	text review pending
 tests/test_lookalike_domain.py	1	0	text review pending
 tests/test_lookup.py	2	0	text review pending
@@ -871,12 +901,14 @@ tests/test_macos_evaluation_smoke.py	1	0	text review pending
 tests/test_macos_group_setup.py	1	0	text review pending
 tests/test_macos_local_launcher.py	1	0	text review pending
 tests/test_macos_readiness.py	1	0	text review pending
+tests/test_macos_rows.py	1	0	text review pending
 tests/test_macos_sample_dashboard.py	1	0	text review pending
 tests/test_macos_script_boundaries.py	1	0	text review pending
 tests/test_macos_source_launchers.py	1	0	text review pending
 tests/test_macos_update.py	1	0	text review pending
 tests/test_macos_update_brew.py	1	0	text review pending
 tests/test_macos_writer_fixture.py	2	0	text review pending
+tests/test_mail_review.py	1	0	text review pending
 tests/test_main_python_version.py	1	0	text review pending
 tests/test_maintenance.py	1	0	text review pending
 tests/test_maintenance_check.py	1	0	text review pending
@@ -885,6 +917,7 @@ tests/test_malware_check.py	3	0	text review pending
 tests/test_malware_schedule.py	3	0	text review pending
 tests/test_managed_detections.py	3	0	text review pending
 tests/test_matrix_ledger.py	1	0	text review pending
+tests/test_measure_process.py	1	0	text review pending
 tests/test_measured_boot.py	2	0	text review pending
 tests/test_megalodon_tester.py	1	0	text review pending
 tests/test_memory_capture.py	1	0	text review pending
@@ -934,7 +967,10 @@ tests/test_osquery_inventory.py	1	0	text review pending
 tests/test_owner_networks_blocking.py	1	0	text review pending
 tests/test_package_ecosystems.py	9	0	text review pending
 tests/test_package_environment.py	4	0	text review pending
+tests/test_package_files.py	3	0	text review pending
+tests/test_package_inventory.py	1	0	text review pending
 tests/test_package_lockfiles.py	1	0	text review pending
+tests/test_package_managers.py	5	0	text review pending
 tests/test_package_projects.py	2	0	text review pending
 tests/test_package_sources.py	18	0	text review pending
 tests/test_packet_compaction.py	1	0	text review pending
@@ -998,6 +1034,8 @@ tests/test_reporting_http.py	1	0	text review pending
 tests/test_repository_audit_writer.py	1	0	text review pending
 tests/test_repository_hygiene.py	2	0	text review pending
 tests/test_repository_hygiene_guard.py	1	0	text review pending
+tests/test_resource_chart_receipt.py	1	0	text review pending
+tests/test_resource_session.py	1	0	text review pending
 tests/test_response_auth.py	5	0	text review pending
 tests/test_response_engine.py	8	0	text review pending
 tests/test_response_journal.py	2	0	text review pending
@@ -1032,6 +1070,7 @@ tests/test_selected_finding_explanation.py	1	0	text review pending
 tests/test_service_acceptance.py	2	0	text review pending
 tests/test_service_health.py	5	0	text review pending
 tests/test_shared_network_attacks.py	5	0	text review pending
+tests/test_siem_command.py	3	0	text review pending
 tests/test_siem_export.py	1	0	text review pending
 tests/test_sigma_rules.py	1	0	text review pending
 tests/test_site_readiness.py	1	0	text review pending
@@ -1049,6 +1088,7 @@ tests/test_squashfs_reader.py	1	0	text review pending
 tests/test_stage0_boundary.py	2	0	text review pending
 tests/test_stage0_ci_receipt.py	1	0	text review pending
 tests/test_stage0_confinement.py	7	0	text review pending
+tests/test_stage0_evidence_register.py	1	0	text review pending
 tests/test_stage0_fixture_parity.py	1	0	text review pending
 tests/test_stage0_host_maintenance.py	1	0	text review pending
 tests/test_stage0_hud_maintenance.py	1	0	text review pending
@@ -1092,7 +1132,8 @@ tests/test_tls_signals.py	1	0	text review pending
 tests/test_tool_locations.py	1	0	text review pending
 tests/test_tool_management.py	1	0	text review pending
 tests/test_trace_mount_namespaces.py	2	0	text review pending
-tests/test_trust_store.py	2	0	text review pending
+tests/test_trap_trail.py	3	0	text review pending
+tests/test_trust_store.py	3	0	text review pending
 tests/test_tshark_dissection.py	1	0	text review pending
 tests/test_tshark_stage0_entry.py	1	0	text review pending
 tests/test_two_collectors.py	5	0	text review pending
@@ -1115,6 +1156,7 @@ tests/test_web_probe.py	1	0	text review pending
 tests/test_web_race_upstream.py	1	0	text review pending
 tests/test_web_refusals.py	6	0	text review pending
 tests/test_web_scan.py	10	0	text review pending
+tests/test_web_session.py	1	0	text review pending
 tests/test_web_tripwires.py	1	0	text review pending
 tests/test_webroot_live.py	6	0	text review pending
 tests/test_webroot_watch.py	2	0	text review pending
@@ -1125,6 +1167,7 @@ tests/test_windows_history.py	1	0	text review pending
 tests/test_windows_history_powershell.py	1	0	text review pending
 tests/test_windows_inventory.py	1	0	text review pending
 tests/test_windows_owned_receipt.py	1	0	text review pending
+tests/test_windows_visit.py	1	0	text review pending
 tests/test_workspace_decisions.py	1	0	text review pending
 tests/test_workspace_exposure.py	1	0	text review pending
 tests/test_workspace_organization.py	1	0	text review pending
@@ -1149,6 +1192,8 @@ tools/benchmark_flow_ingestion.py	2	1	text review pending
 tools/benchmark_intelligence.py	1	0	text review pending
 tools/benchmark_pattern_comparison.py	1	1	text review pending
 tools/benchmark_recording.py	1	0	text review pending
+tools/benchmark_resource_view.py	1	2	text review pending
+tools/benchmark_session_memory.py	1	0	text review pending
 tools/build_artex_playbook.py	1	0	text review pending
 tools/build_attack_table.py	1	0	text review pending
 tools/build_country_points.py	1	2	text review pending
@@ -1171,15 +1216,17 @@ tools/claim_check.py	2	0	text review pending
 tools/client_hero.html	-	-	candidate for manual review
 tools/detector_receipts.py	1	1	text review pending
 tools/diagnose_release_retention.py	1	0	text review pending
+tools/distribution_probe.py	2	0	text review pending
 tools/findings_guide_pilot.py	1	0	text review pending
-tools/fuzz_targets.py	5	0	text review pending
+tools/fixture_budget.py	1	1	text review pending
+tools/fuzz_targets.py	6	0	text review pending
 tools/guardian_mcp.py	5	2	text review pending
 tools/installed_recovery_evidence.py	6	0	text review pending
 tools/installer_kit.py	1	0	text review pending
 tools/installer_lifecycle_evidence.py	3	0	text review pending
 tools/lab_capture_case.py	5	0	text review pending
 tools/lab_runner.py	5	2	text review pending
-tools/lab_scenarios.py	4	0	text review pending
+tools/lab_scenarios.py	5	0	text review pending
 tools/local_ai_help_comparison.py	3	2	text review pending
 tools/local_ai_help_handoff.py	3	0	text review pending
 tools/local_ai_help_pilot.py	2	0	text review pending
@@ -1197,6 +1244,9 @@ tools/macos_owned_receipt.py	5	2	text review pending
 tools/macos_update.py	1	0	text review pending
 tools/macos_update_brew.py	3	0	text review pending
 tools/matrix_ledger.py	3	2	text review pending
+tools/measure-process.command	-	-	candidate for manual review
+tools/measure-process.ps1	-	-	candidate for manual review
+tools/measure_process.py	4	0	text review pending
 tools/megalodon_tester.py	11	5	text review pending
 tools/ollama_generate_contract.py	1	1	text review pending
 tools/ollama_identity_lab.py	1	1	text review pending
@@ -1241,9 +1291,14 @@ tools/replay_security_patterns.py	1	0	text review pending
 tools/replay_workspace_exposure.py	2	0	text review pending
 tools/repository_audit.py	4	0	text review pending
 tools/repository_currentness.py	4	1	text review pending
+tools/resource-session.cmd	-	-	candidate for manual review
+tools/resource-session.command	-	-	candidate for manual review
+tools/resource_inventory.py	1	0	text review pending
+tools/resource_session.py	6	2	text review pending
 tools/rhythm_evaluation.py	1	0	text review pending
 tools/role_binding.py	2	0	text review pending
 tools/role_use_evaluation.py	4	0	text review pending
+tools/run_distribution_checks.sh	-	-	candidate for manual review
 tools/run_python_compatibility.sh	-	-	candidate for manual review
 tools/sbom_minimum_elements.py	2	0	text review pending
 tools/security_scan_receipt.py	2	0	text review pending
@@ -1261,6 +1316,7 @@ tools/validate-workstation.command	-	-	candidate for manual review
 tools/validate-workstation.ps1	-	-	candidate for manual review
 tools/validate_exact_head_evidence.py	2	1	text review pending
 tools/windows_owned_receipt.py	9	2	text review pending
+tools/windows_visit.py	2	0	text review pending
 tools/workstation.py	1	0	text review pending
 tools/workstation_hardware.py	1	0	text review pending
 tools/workstation_report.py	3	0	text review pending
@@ -1305,6 +1361,6 @@ windows/tests/Test-RuleRefresh.ps1	-	-	candidate for manual review
 windows/tests/Test-StartProtection.ps1	-	-	candidate for manual review
 windows/tests/bench_endpoint_rows.py	1	0	text review pending
 windows/tests/test_inspection.py	5	0	text review pending
-windows/tests/test_monitor.py	3	0	text review pending
+windows/tests/test_monitor.py	4	0	text review pending
 windows/tests/test_sensor_feed.py	5	0	text review pending
 windows/tests/test_window.py	10	1	text review pending

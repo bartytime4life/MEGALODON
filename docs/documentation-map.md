@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **361 distinct Markdown paths**, 308 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **370 distinct Markdown paths**, 315 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -17,6 +17,7 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 | If you are… | Start | Continue |
 | --- | --- | --- |
 | New here | [Help center](help-center.md) | [How it works](how-it-works.md) |
+| Back after a break | [Changelog](../CHANGELOG.md) | [Current evidence](current-state.md) |
 | Deciding for a team | [Evaluation brief](client-brief.md) | [App suite](app-suite.md) |
 | Opening the app | [Choose a platform](../README.md#get-megalodon) | [First HUD session](gui-quick-start.md) |
 | Choosing software | [Compare setup routes](software-downloads.md#choose-a-setup-route) | [What each control does](hud-workflow.md#read-the-controls) |
@@ -80,6 +81,7 @@ The matching Wiki pages are made from these guides by [`tools/render_client_wiki
 | [December 22 change log](documentation-refresh-2026-12-22.md) | `docs/documentation-refresh-2026-12-22.md` |
 | [Windows monitoring candidate](../windows/WINDOWS-MONITOR.md) | `windows/WINDOWS-MONITOR.md` |
 | [Check the selected Windows desktop](../windows/InstalledDesktopCheck.md) | `windows/InstalledDesktopCheck.md` |
+| [Schemas for exported files](../tests/fixtures/export-standards/README.md) | `tests/fixtures/export-standards/README.md` |
 | [NACRE-02 exercise fixture](../tests/fixtures/nacre-02/README.md) | `tests/fixtures/nacre-02/README.md` |
 
 ## December 17 additions and reconciled guides
@@ -248,6 +250,7 @@ or source basis.
 | Document | Repository path |
 | --- | --- |
 | [Shared testing guide for Codex and Claude Code](../AGENTS.md) | `AGENTS.md` |
+| [Changelog](../CHANGELOG.md) | `CHANGELOG.md` |
 | [Claude Code project instructions](../CLAUDE.md) | `CLAUDE.md` |
 | [Contributing to MEGALODON](../CONTRIBUTING.md) | `CONTRIBUTING.md` |
 | [MEGALODON](../README.md) | `README.md` |
@@ -368,6 +371,7 @@ or source basis.
 | [Evidence off the machine: the command log and evidence bundles copied to the fleet collector](evidence-shipping.md) | `docs/evidence-shipping.md` |
 | [Process memory: fileless code, found and saved](memory-capture.md) | `docs/memory-capture.md` |
 | [Fleet view: every machine's heartbeats and alerts in one place](fleet.md) | `docs/fleet.md` |
+| [Stage 0 evidence, December 28](stage0-evidence-20261228.md) | `docs/stage0-evidence-20261228.md` |
 | [Design: a brake for floods](plans/limit-service.md) | `docs/plans/limit-service.md` |
 | [Enforcement: carrying out allowed decisions, with undo](enforcement.md) | `docs/enforcement.md` |
 | [Guardian advice](guardian-advice.md) | `docs/guardian-advice.md` |

@@ -56,7 +56,23 @@ You can also press **F1** or open **Help** in the Windows window, or open **Help
 | There are alerts but no blocks | That is normal. Seeing and blocking are separate. [Why](https://github.com/bartytime4life/MEGALODON/blob/main/docs/operator-guide.md#why-can-there-be-alerts-and-zero-blocks) |
 | A button is gray | Read the reason beside it. Some buttons are Linux-only, and some need an approved session |
 | The AI assistant will not answer | General AI is switched off in this release. [What the assistant can do](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-integrations.md) |
+| A command from a guide is missing | Your copy is older than the guide. [Find out which copy you have](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md), then check the [changelog](https://github.com/bartytime4life/MEGALODON/blob/main/CHANGELOG.md) |
+| A log check found nothing | Look for a warning that the log could not be read. [Which formats work](https://github.com/bartytime4life/MEGALODON/blob/main/docs/supported-systems.md) |
 | The disk is filling up | Open **Setup → Storage**. The defaults are 14 days and 20 GiB. [Storage profiles](https://github.com/bartytime4life/MEGALODON/blob/main/docs/managed-evidence.md) |
+
+### Do one specific thing
+
+These commands are newer than the [setup version](https://github.com/bartytime4life/MEGALODON/blob/main/README.md#get-megalodon). [Update](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) first.
+
+| I want to… | Guide |
+| --- | --- |
+| Get a file back from a backup | [File restore](https://github.com/bartytime4life/MEGALODON/blob/main/docs/file-restore.md) |
+| Know which open service to close first | [Exposure rank](https://github.com/bartytime4life/MEGALODON/blob/main/docs/exposure-rank.md) |
+| Check my browser and editor extensions | [Extensions check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/extensions-check.md) |
+| Check a suspicious email I saved | [Mail check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/mail-check.md) |
+| Catch somebody poking around my web site | [Trap trail](https://github.com/bartytime4life/MEGALODON/blob/main/docs/trap-trail.md) |
+| Send my findings to Elastic or another log tool | [SIEM export](https://github.com/bartytime4life/MEGALODON/blob/main/docs/siem-export.md) |
+| Look up an address, program or CVE | [Lookup](https://github.com/bartytime4life/MEGALODON/blob/main/docs/lookup.md) |
 
 ### Check this copy
 
@@ -124,6 +140,7 @@ No. It is source to evaluate, and release is on **HOLD**. [What has been shown t
 | **Metadata** | Facts about a connection (who, when, how much), not what was said |
 | **Port** | A numbered door on a device. Each service listens at one |
 | **Receipt** | A note of what was read, refused or skipped |
+| **SIEM** | A tool that collects security records from many places, such as Elastic |
 | **Sensor** | A program that reports network records, such as Zeek |
 | **Stage 0** | The offline core. It cannot touch the network or change the computer |
 | **UNBOUND** | No AI model is approved to analyze live data |

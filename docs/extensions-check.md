@@ -13,7 +13,12 @@ megalodon extensions baseline          # record every extension installed now
 megalodon extensions check             # report what changed (exit 1 on findings)
 megalodon extensions check --alert     # also send a summary to the [alerts] destinations
 megalodon extensions accept            # after review, make the current state the new baseline
+megalodon extensions baseline --replace  # start over; without --replace an existing baseline is kept
 ```
+
+Once a baseline exists, the check can also run every hour by itself. See `extensions` in the
+[schedule guide](scheduling.md). A scheduled result shows up in the [security report](security-report.md)
+and under Host checks in the HUD. It only alerts.
 
 ## What it reads
 

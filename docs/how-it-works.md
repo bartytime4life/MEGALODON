@@ -83,7 +83,7 @@ These words come from the program itself. Three rules (`SYN_FLOOD`, `PORT_SCAN`,
 
 ## Checks on this computer
 
-Each check runs on its own command, and all 28 feed [one report](security-report.md). Most learn what is normal first, then tell you what changed.
+Each check runs on its own command, and all 30 feed [one report](security-report.md). Most learn what is normal first, then tell you what changed.
 
 | Check | What it looks for |
 | --- | --- |
@@ -99,6 +99,7 @@ Each check runs on its own command, and all 28 feed [one report](security-report
 | [`packages`](package-sources.md) | Software sources and their signing keys |
 | [`secrets`](exposed-secrets.md) | Passwords and keys left where others can read them |
 | [`vulns`](known-vulnerable-software.md) | Security fixes waiting to be installed |
+| [`extensions`](extensions-check.md) | Browser and editor add-ons that are new or ask for more |
 | [`doors`](open-doors.md) | Services that let anyone in without a password |
 | [`assistants`](ai-assistants.md) | AI assistants here that another device can steer |
 | [`boot`](boot-integrity.md) | Files the computer starts from |
@@ -119,11 +120,24 @@ Each check runs on its own command, and all 28 feed [one report](security-report
 
 Most of these need Linux, and some need root. A check that could not run says so. It is never counted as clean.
 
+### Other checks you run yourself
+
+These have their own commands. They are newer than the [setup version](../README.md#get-megalodon), so [update](updating.md) first.
+
+| Command | What it does |
+| --- | --- |
+| [`mail check`](mail-check.md) | Reads one saved email offline and lists signs of forgery. It never says that a message is safe |
+| [`exposure rank`](exposure-rank.md) | Puts open services in order, with the one to close first at the top |
+| [`pressure check`](pressure-check.md) | Shows whether this computer is dropping connections, as in a flood |
+| [`trap new`](trap-trail.md) | Makes a trail of traps for your own web site and tells you when somebody follows it |
+| [`recovery files`](file-restore.md) | Copies files you name from a verified backup into a new folder. It never replaces a live file |
+| [`siem export`](siem-export.md) | Writes findings to a file for your own security log tool. It sends nothing |
+
 ## Run them on a schedule
 
 <picture>
   <source media="(max-width: 600px)" srcset="../assets/docs/client/day-of-checks-narrow.svg">
-  <img src="../assets/docs/client/day-of-checks.svg" alt="A 24-hour clock of 38 jobs: 9 live watches, 7 every one to five minutes, 6 every fifteen minutes, 10 every hour and 6 once a day." width="1200">
+  <img src="../assets/docs/client/day-of-checks.svg" alt="A 24-hour clock of 40 jobs: 9 live watches, 7 every one to five minutes, 6 every fifteen minutes, 12 every hour and 6 once a day." width="1200">
 </picture>
 
 Look at the plan before you turn anything on:

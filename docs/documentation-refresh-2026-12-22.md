@@ -8,7 +8,7 @@
 
 These pictures were captured on December 22 from the source at `82c7c357`. The records are synthetic, the addresses are documentation or private ranges and the map locations are invented. [How they were made](../assets/docs/README.md#december-22-workspace-captures).
 
-![The HUD with synthetic records. A globe shows six connections beside a local briefing that warns the network view may be incomplete.](../assets/docs/workspace-hud-desktop.png)
+![The HUD with synthetic records. A globe shows six connections beside a local briefing that warns the network view may be incomplete.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-hud-desktop.png)
 
 ## Added since December 20
 

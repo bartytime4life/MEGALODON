@@ -16,7 +16,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = "bartytime4life/MEGALODON"
-ART_COMMIT = "4e2912834eb0ff739e469d684182bd05e8530317"
+ART_COMMIT = "e25f95d4a194dfec7a2a0bf4b2381c790e51b34c"
 PAGES = {
     "docs/client-brief.md": "for-evaluators", "docs/how-it-works.md": "how-it-works", "docs/app-suite.md": "app-suite",
     "INSTALL.md": "install", "UNINSTALL.md": "uninstall", "docs/help-center.md": "help-center",

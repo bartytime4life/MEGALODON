@@ -13,6 +13,7 @@
 
 - **I saw an alert.** [Follow one finding](help-center.md#read-a-finding) and check the [response record](https://github.com/bartytime4life/MEGALODON/blob/main/docs/engineering-atlas.md#from-observation-to-outcome).
 - **My numbers disagree.** [Compare connections, flows and packet records](visual-tour.md#read-one-session-five-ways) from one synthetic session.
+- **What is new?** [Read the changelog](https://github.com/bartytime4life/MEGALODON/blob/main/CHANGELOG.md). It covers every change since the December 22 setup version.
 - **My installed screens look different.** [Check the setup revision and later changes](project-history.md#after-the-last-chart-point) before updating.
 
 | **Decide** | **Set up** | **Use** |
@@ -30,7 +31,7 @@
 
 ## Choose the guide for your build
 
-The setup commands install the December 22 revision. [Check the December 27 source differences](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-27-source-review) if the controls look different.
+The setup commands install the December 22 revision. [Check what changed by December 29](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-29-source) if the controls look different.
 
 | I want to… | Start here | Then check |
 | --- | --- | --- |
@@ -42,8 +43,8 @@ The setup commands install the December 22 revision. [Check the December 27 sour
 ## How it works
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/how-it-works-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/how-it-works.svg" alt="Five steps on this computer: watch, trim, check, keep and show. You decide what happens next. Reference data comes in when you ask. Alerts go out only if you set them up." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/how-it-works-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/how-it-works.svg" alt="Five steps on this computer: watch, trim, check, keep and show. You decide what happens next. Reference data comes in when you ask. Alerts go out only if you set them up." width="1200">
 </picture>
 
 [Follow one finding from start to finish](how-it-works.md)
@@ -57,17 +58,17 @@ The Linux HUD, captured December 22 from [`82c7c357`](https://github.com/bartyti
 ## What it looks for
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/network-rules-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/network-rules.svg" alt="Thirty-two network patterns in five groups: looking around, getting in, pretending, calling out and taking data." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/network-rules-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/network-rules.svg" alt="Thirty-two network patterns in five groups: looking around, getting in, pretending, calling out and taking data." width="1200">
 </picture>
 
-[All 32 patterns and all 28 computer checks](how-it-works.md#network-patterns)
+[All 32 patterns and all 30 computer checks](how-it-works.md#network-patterns)
 
 ## Works with your tools
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/app-suite-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/app-suite.svg" alt="Companion apps grouped by job: read the network, check this PC, act with approval, explain on hold, look things up and pass it on." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/app-suite-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/app-suite.svg" alt="Companion apps grouped by job: read the network, check this PC, act with approval, explain on hold, look things up and pass it on." width="1200">
 </picture>
 
 [Add, use and remove each app](app-suite.md)
@@ -75,8 +76,8 @@ The Linux HUD, captured December 22 from [`82c7c357`](https://github.com/bartyti
 ## Leaves when you ask it to
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/install-footprint-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/4e2912834eb0ff739e469d684182bd05e8530317/assets/docs/client/install-footprint.svg" alt="What install adds, what update swaps, what uninstall removes and what uninstall keeps on a Linux desktop." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/install-footprint-narrow.svg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs/client/install-footprint.svg" alt="What install adds, what update swaps, what uninstall removes and what uninstall keeps on a Linux desktop." width="1200">
 </picture>
 
 [Install](install.md) · [Uninstall](uninstall.md)

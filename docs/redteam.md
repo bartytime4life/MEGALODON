@@ -78,7 +78,7 @@ worklist the next change can work through.
 
 `tools/redteam_exercise.py` drives one detection exercise end to end, but stops
 at the wire. Its `plan` step freezes the labels and send plan for a small default
-suite — one positive case for each built simulation — records the exercise in the
+suite of three cases, listed below, records the exercise in the
 catalog, and prints the exact `tools/lab_runner.py execute` command each lab host
 must run:
 

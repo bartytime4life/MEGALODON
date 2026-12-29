@@ -66,6 +66,7 @@ Each row names where the result came from. A hosted or made-up test is not a res
 | Network rules | 32 of 32 fired on their own example | [Synthetic run, December 27](detector-acceptance.md) |
 | Hard cases | 21 caught, 21 missed, 3 false alarms and 62 rightly quiet | [Synthetic run, December 23](how-it-works.md#where-the-rules-miss) |
 | Security outcomes | 15 of 36 implemented, 15 partial or held, 6 proposed | [Coverage ledger, reviewed December 17](cybersecurity-coverage.md) |
+| Newer features | [File restore](file-restore.md), [exposure rank](exposure-rank.md), the [extension check](extensions-check.md), the [mail check](mail-check.md), the [trap trail](trap-trail.md) and [SIEM export](siem-export.md) pass their own tests. None has been tried on a customer's computer, and the version the README installs does not have them | [Synthetic tests, December 27 to 29](current-state.md#december-29-source) |
 | Efficient recording | 98.1% fewer bytes written by the system for 10,000 made-up records. History queries got slower: 27.06 ms against 4.21 ms at the 95th percentile | [October 1 benchmark](efficient-recording-reports.md) |
 
 <picture>
@@ -94,10 +95,11 @@ A first attempt stopped because pip could not read that container's certificate 
 - **Windows.** A clean Windows 11 installation has no recorded result, and removal is by hand. [Windows removal](../UNINSTALL.md#windows-desktop-and-protection)
 - **Mac.** Evaluation with sample data only.
 - **AI.** General AI analysis is **UNBOUND** until a model passes its own review.
+- **File restore.** It copies files into a new folder. Nobody has yet used it on a real backup, and it never puts files back in place for you.
 - **Release.** On **HOLD**. There is no signed installer and no support agreement.
 - **Independent review.** The project tests itself. An outside security review has not been recorded.
 
-[Current evidence](current-state.md) · [Roadmap](wiki/roadmap-and-limits.md) · [Security review](../SECURITY_REVIEW.md)
+[What changed since December 22](../CHANGELOG.md) · [Current evidence](current-state.md) · [Roadmap](wiki/roadmap-and-limits.md) · [Security review](../SECURITY_REVIEW.md)
 
 ## Questions to bring to a call
 
