@@ -153,8 +153,9 @@ def collect(tmp_path, name, log):
         if inside and equals and key.replace("_", "").isalnum():
             value = f'"{log}"' if key == name else {"true": "false"}.get(value, '""' if value[0] == '"' else value)
             value = "true" if key == "web_scan" else value
-            row = f"{key} = {value}"
-        rows.append(row)
+            rows.append(f"{key} = {value}")
+        else:
+            rows.append(row)
     policy.write_text("\n".join(rows) + "\n")
     state = {}
     _, gaps = re_.collect(re_.load_policy(policy), state, NOW, root=str(tmp_path))
