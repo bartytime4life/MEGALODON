@@ -1,0 +1,221 @@
+{
+  "schema": "megalodon-stage0-evidence-followup-v1",
+  "observed_date": "2026-12-29",
+  "purpose": "historical_synthetic_review_handoff",
+  "basis": {
+    "commit": "baf950090bf823682fc70e2e38694e702cc5c76a",
+    "tree": "1b84fc51fc6c7639fda7a4ffe33906fd7051cfc2"
+  },
+  "previous_register": {
+    "path": "docs/plans/stage0-evidence-20261228.json",
+    "sha256": "9a1a913b5dbf93ac6211dab23e4e3a2fcc06e435032ec46f3525dae828526c53",
+    "basis_commit": "78b373e45109d903c99ea0851ea4bff1c6645158"
+  },
+  "state": "HOLD",
+  "decision": "DENY",
+  "binding": "UNBOUND",
+  "denial_code": "STAGE0_OFFLINE_EFFECT_DENIED",
+  "integration": {
+    "original_pr": 1816,
+    "original_head": "399d88a2ea07250cd47e53e99ba150fbcd0dbc3f",
+    "original_disposition": "closed_unmerged",
+    "original_ci": {
+      "run_id": 52440026713,
+      "conclusion": "failure",
+      "lint": "RUF043",
+      "source_failures": 1,
+      "wheel_failures": 1,
+      "affected_test_module": "tests/test_trap_trail.py"
+    },
+    "consolidated_pr": 1825,
+    "merge_commit": "966d47c0d90c9f8f4e0bbc479e1bfe166b067543",
+    "merge_ci": {
+      "run_id": 52557557672,
+      "conclusion": "success",
+      "source": {
+        "passed": 18897,
+        "skipped": 148,
+        "subtests_passed": 1780
+      },
+      "wheel": {
+        "passed": 18874,
+        "skipped": 167,
+        "subtests_passed": 1780
+      }
+    },
+    "original_files": {
+      "exact_blobs": 7,
+      "reconciled_paths": [
+        "MANIFEST.in",
+        "tests/test_offline.py"
+      ]
+    }
+  },
+  "baseline_workflows": [
+    {
+      "name": "CI",
+      "run_id": 52596752179,
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "name": "CodeQL",
+      "run_id": 52596752220,
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "name": "Stage 0 package projection parity",
+      "run_id": 52596752141,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Host protection packet acceptance",
+      "run_id": 52596752187,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Qwen zero-effect acceptance",
+      "run_id": 52596752151,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Linux browser acceptance",
+      "run_id": 52596752194,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "scoped_evidence": {
+    "qwen_run_id": 52596752151,
+    "qwen_artifact_id": 18177561856,
+    "package_projection_run_id": 52596752141,
+    "package_projection_artifact_id": 18177488492,
+    "source_and_installed_each": {
+      "passed": 1122,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 1,
+      "subtests_passed": 1300
+    },
+    "skip_reason": "runner did not produce a core file for the positive control",
+    "package_file_count": 598,
+    "parity": "scoped_source_installed_equivalence",
+    "individual_receipt_parity": "NOT_RUN",
+    "os_confinement": "seccomp_applied",
+    "guard_scopes": 444,
+    "control_scopes": 2,
+    "guarded_call_attempts": 0,
+    "guard_scope": "named_python_attributes_during_required_boundary_guard_scopes",
+    "tripwire_counts": null,
+    "exclude": [
+      "imports_and_fixture_setup",
+      "unguarded_test_phases",
+      "other_test_cases",
+      "previously_captured_aliases",
+      "native_code_and_whole_process_effects"
+    ]
+  },
+  "criteria": [
+    {
+      "id": "immutable_selection",
+      "status": "OPEN",
+      "gap": "Fresh-process and already-admitted-work disposition require independent review"
+    },
+    {
+      "id": "support_denial_matrix",
+      "status": "OPEN",
+      "gap": "Review exact changed routes and scope exclusions"
+    },
+    {
+      "id": "qwen_zero_effect",
+      "status": "OPEN",
+      "gap": "Native provider containment, loaded bytes, signed evaluation and independent review missing"
+    },
+    {
+      "id": "completed_file_readers",
+      "status": "OPEN",
+      "gap": "Native identity, producer completeness and qualification remain unverified"
+    },
+    {
+      "id": "source_package_parity",
+      "status": "OPEN",
+      "gap": "Independent review of scope; per-receipt parity is NOT_RUN"
+    },
+    {
+      "id": "independent_review",
+      "status": "OPEN",
+      "gap": "Independent exact-head reviewer and disposition needed"
+    },
+    {
+      "id": "owner_disposition",
+      "status": "OPEN",
+      "gap": "Owner decision must be recorded separately from merge"
+    },
+    {
+      "id": "separate_authorities",
+      "status": "OPEN",
+      "gap": "Separate release, installation, deployment, operator acceptance and host authorization required"
+    }
+  ],
+  "airlock": {
+    "packet_path": "docs/plans/qwen-airlock-20261222.json",
+    "packet_sha256": "a1b6c2b81d45367dd07a882be6a32578a9d0c2a82127bf479cbb5f512e1643f2",
+    "scope": "synthetic_fixture",
+    "case_count": 28,
+    "expected_only": {
+      "ANSWER": 2,
+      "ABSTAIN": 1,
+      "DENY": 13,
+      "ERROR": 12
+    },
+    "observed_model_outcomes": null,
+    "evidence": {
+      "owner_freeze_and_signing": null,
+      "authenticated_model_provenance": null,
+      "loaded_runtime_bytes": null,
+      "model_execution_evidence": null,
+      "provider_containment": null,
+      "independent_security_review": null,
+      "owner_acceptance": null
+    }
+  },
+  "native_lanes": {
+    "qwen": "NOT_RUN",
+    "tshark": "NOT_RUN",
+    "zeek": "NOT_RUN",
+    "suricata": "NOT_RUN"
+  },
+  "authority": {
+    "egress": false,
+    "background_model": false,
+    "model_execution": false,
+    "host_control": false,
+    "installation": false,
+    "release": false,
+    "deployment": false,
+    "detector": false,
+    "response": false,
+    "operator_acceptance": false,
+    "merge": false
+  },
+  "independent_review": "NOT_RECORDED",
+  "owner_acceptance": "NOT_RECORDED",
+  "next_fixture": {
+    "path": "tests/test_stage0_suricata_record_cap.py",
+    "scope": "synthetic completed EVE alert metadata only; test-local reduced cap; no native process",
+    "candidate_result": "PENDING_DRAFT_TESTS"
+  },
+  "dependencies": {
+    "stage0": 750,
+    "zeek_producer": 445,
+    "isolated_vm": 974,
+    "model_staging": 732,
+    "offline_comparisons": 1419,
+    "representative_labels": 1725,
+    "device_receipt": 1726
+  }
+}
