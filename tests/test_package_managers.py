@@ -545,3 +545,10 @@ def test_broken_files_never_stop_the_check(root):
             ps.compare(None, now)
             ps.compare(now, now)
         (root / path).write_bytes(good)
+
+
+@pytest.mark.parametrize('manager,marker', [('pacman', 'usr/bin/pacman'), ('pacman', 'etc/pacman.d/mirrorlist'),
+                                            ('zypper', 'usr/bin/zypper'), ('apk', 'sbin/apk')])
+def test_missing_manager_configuration_is_a_gap(root, manager, marker):
+    put(root, marker, 'fixture')
+    assert len([gap for gap in state(root)['gaps'] if manager in gap]) == 1

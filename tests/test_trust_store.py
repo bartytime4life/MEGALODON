@@ -451,3 +451,15 @@ def test_a_baseline_from_before_these_files_were_read_brings_no_flood(system, tm
         entry.update(origin='unknown', source=None)
     path.write_text(json.dumps(old))
     assert trust_store.check(path)['findings'] == []
+
+
+def test_partial_catalog_and_recovery(system, tmp_path):
+    base, shipped, _, bundle = system
+    put(base, shipped, p11(PKG) + p11('-----BEGIN CERTIFICATE-----\ninvalid'))
+    put(base, bundle, '\n'.join((PKG, BROWSER, EDIT)))
+    initial = first(base, tmp_path)
+    assert initial['unverified_roots'] == 2 and initial['gaps'] and not initial['findings']
+    put(base, shipped, p11(PKG, BROWSER))
+    recovered = trust_store.check(tmp_path / 'trust.json')
+    assert not recovered['gaps']
+    assert rules(recovered) == [('TRUST_LOCAL_ROOT_PRESENT', 'HIGH')]

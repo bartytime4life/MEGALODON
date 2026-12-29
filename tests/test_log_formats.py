@@ -318,3 +318,14 @@ def test_logins_check_reads_dropbear_and_rfc_5424():
                                   "<38>1 2026-12-28T11:00:00Z h p 1 - " + '[a b="' + "\\" * 3999])
 def test_a_broken_rfc_5424_line_says_so(line):
     assert "not understood" in auth([line] * 3)["not_understood"]
+
+
+def test_caddy_peer_and_private_query():
+    row = json.loads(caddy('/fixture?token=PLANTEDTOKEN'))
+    row['request']['client_ip'] = FORGED
+    report = web([json.dumps(row)], lure_pages=['/fixture'])
+    assert report['findings'][0]['subject'] == IP
+    assert 'PLANTEDTOKEN' not in json.dumps(report)
+    del row['request']['remote_ip']
+    missing = web([json.dumps(row)], lure_pages=['/fixture'])
+    assert not missing['findings'] and missing['not_understood']

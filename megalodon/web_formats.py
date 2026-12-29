@@ -12,8 +12,8 @@ answered. The rules stay in one place and never learn which server wrote the lin
 * HAProxy's `option httplog`, with or without the syslog text before it.
 * IIS's W3C extended format, whose `#Fields:` line names the columns.
 
-The address is the one the server itself took the request from, never one a visitor can write. Caddy's `client_ip` is
-its peer, or what a proxy the owner named as trusted said. Traefik copies a forwarded-for header into `ClientHost`
+The address is the one the server itself took the request from, never one a visitor can write. Caddy's `remote_ip` is
+its direct peer. Traefik copies a forwarded-for header into `ClientHost`
 when its entry point is set to accept one from anybody, so `ClientAddr`, its peer, is read instead. The others log
 their peer. Behind another proxy that peer is the proxy.
 
@@ -193,7 +193,7 @@ class FormatReader:
         if isinstance(request, dict) and "uri" in request:
             stamp = value.get("ts")
             when = _epoch(stamp) or _iso(stamp) or _local(stamp)
-            return _line("Caddy JSON", when, request.get("client_ip") or request.get("remote_ip"),
+            return _line("Caddy JSON", when, request.get("remote_ip"),
                          request.get("method"), request.get("uri"), value.get("status"), value.get("size"))
         if "RequestPath" in value and "ClientAddr" in value:
             return _line("Traefik JSON", _iso(value.get("StartUTC")) or _iso(value.get("time")),

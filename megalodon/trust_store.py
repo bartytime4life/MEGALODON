@@ -336,7 +336,8 @@ def _system_roots(root, gaps):
         gaps.append(f"where {unverified} of {len(roots)} trusted roots come from cannot be told: the distribution's own "
                     'set of roots was not ' + ('read whole' if packaged else 'found in the places this check reads'))
     # A local root not yet copied into a bundle (update-ca-certificates not run) is still recorded.
-    pending = {f: p for f, p in local.items() if f not in alone.values()}
+    bundled = set(alone.values())
+    pending = {f: p for f, p in local.items() if f not in bundled}
     if not bundles:
         gaps.append('no system certificate bundle was found in the usual places')
     return roots, pending, bundles
@@ -592,7 +593,8 @@ def compare(old, new):
     old = old or dict(roots={}, pending={}, browser={}, settings={}, writable={})
     for fingerprint, entry in sorted(new['roots'].items()):
         label = f"{entry['subject'] or '(no subject)'} sha256:{fingerprint[:16]}…"
-        if first:
+        # An unreadable catalog could not establish the origin at baseline.
+        if first or old['roots'].get(fingerprint, {}).get('origin') == 'unverified':
             if entry['origin'] in ('local', 'unknown'):
                 where = f"from {entry['source']}" if entry['source'] else 'found in no source folder: the bundle was edited'
                 findings.append(_finding('TRUST_LOCAL_ROOT_PRESENT', f'root:{fingerprint}', f'{label} {where}',

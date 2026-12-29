@@ -222,3 +222,15 @@ def test_the_share_is_taken_over_the_logs_end():
     assert "5 of its last 20 lines" in watch.unread("x")
     watch.add(True)
     assert watch.unread("x") is None
+
+
+def test_short_log_majority_and_login_coverage():
+    assert web([common('/'), 'odd'])['not_understood'] is None
+    assert web([common('/'), 'odd', 'odd'])['not_understood']
+    for name, message in [('sshd', 'Failed password for example from unknown'),
+                          ('dropbear', 'Bad password attempt for example from unknown')]:
+        odd = auth_line('classic', program=name, message=message)
+        good = auth_line('classic')
+        assert auth([good, odd])['not_understood'] is None
+        assert auth([good, odd, odd])['not_understood']
+        assert auth([good] * 9 + [odd])['not_understood'] is None
