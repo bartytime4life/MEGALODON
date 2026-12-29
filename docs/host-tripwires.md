@@ -438,7 +438,8 @@ log_format megalodon escape=json '{"time_iso8601":"$time_iso8601","remote_addr":
 
 `time_local` or `msec` can take the place of `time_iso8601`, and `request_method` with `request_uri` that of `request`.
 Other names are not guessed at: the report says the log was not understood. Do not use `escape=none`, which lets a
-visitor write fields of their own. A line with one name twice is not read.
+visitor write fields of their own. A line with one name twice is not read. Caddy and Traefik can be set to
+leave fields out: a log without the method or the page is reported as not understood too.
 
 **A forwarded-for header is never read**, since a visitor can write one. Traefik puts that header into `ClientHost`, and
 into its CLF format, when an entry point has `forwardedHeaders.insecure`. The JSON format's `ClientAddr` is not affected,
