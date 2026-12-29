@@ -76,7 +76,6 @@ Every other hosted job runs on Ubuntu 24.04, Windows or macOS. For Windows and m
 | [`siem export --format ecs`](siem-export.md) | ECS 9.5.0 | Yes: Elasticsearch 9.2.3, with Elastic's own field templates | [`test_siem_command.py`](../tests/test_siem_command.py) |
 | [`siem export --format ocsf`](siem-export.md) | OCSF 1.9.0 | No. Schema-checked only | [`test_siem_command.py`](../tests/test_siem_command.py) |
 | [`packages inventory`](package-inventory.md) | CycloneDX 1.7 | Yes: `cyclonedx-python-lib` 11.14.0 | [`test_package_inventory.py`](../tests/test_package_inventory.py) |
-
 ## Keep this page true
 
 A change that reads a new system or format moves its row, with the test that shows it. A row says **Works** only when a

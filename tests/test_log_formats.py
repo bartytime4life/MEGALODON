@@ -329,8 +329,6 @@ def test_caddy_peer_and_private_query():
     del row['request']['remote_ip']
     missing = web([json.dumps(row)], lure_pages=['/fixture'])
     assert not missing['findings'] and missing['not_understood']
-
-
 def test_a_scanners_broken_requests_do_not_make_a_log_look_unread():
     probe = json.loads(nginx("/"))
     for name in ("request_method", "request_uri"):
