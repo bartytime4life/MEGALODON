@@ -31,7 +31,7 @@ include docs/plans/m06-isolated-vm-20261220.json
 include docs/plans/qwen-airlock-20261222.json
 include docs/plans/stage0-evidence-20261228.json
 recursive-include docs/benchmarks *.json
-recursive-include docs/audit *.json
+recursive-include docs/audit *.json *.json.bz2
 recursive-include docs/research *.json
 recursive-include docs/examples *.json
 recursive-include examples *

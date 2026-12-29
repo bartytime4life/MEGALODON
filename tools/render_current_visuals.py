@@ -15,7 +15,11 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "c430a545d643f5200def2ae86b3c301e20ebe116"
-MANIFEST = "assets/docs/visual-provenance-20261227-storage.json"
+MANIFEST = "assets/docs/visual-provenance-20261229.json"
+# The December 22 captures left the tree on December 29 to make room. Their records stay in
+# PREVIOUS, and their exact bytes stay in Git at ARCHIVED_IN.
+PREVIOUS = "assets/docs/visual-provenance-20261227-storage.json"
+ARCHIVED_IN = "e25f95d4a194dfec7a2a0bf4b2381c790e51b34c"
 REENCODED = {"workspace-reel.gif", "finding-walkthrough.gif"}
 RENDERERS = (
     "tools/render_security_coverage.py", "tools/render_documentation_motion.py",
@@ -33,6 +37,8 @@ CAPTURES = {"workspace-hud-desktop", "workspace-hud-mobile", "workspace-findings
             "workspace-reports", "workspace-intel"}
 # Added or redrawn in this edition, with their own source.
 UPDATE_SOURCE = "0a23b800bffc484f646acb30cefed652ba1e1716"
+# The timeline pair was redrawn December 29 from a longer ledger.
+TIMELINE_SOURCE = "e25f95d4a194dfec7a2a0bf4b2381c790e51b34c"
 REFRESHED = {"project-evolution", "project-evolution-mobile", "guardian-request", "guardian-request-mobile"}
 # Redrawn December 27, 2026 for the 32-rule catalog. The rest of the edition is unchanged.
 UPDATED = {"evidence-flow", "signal-path"}
@@ -181,6 +187,10 @@ def image_metadata(path):
 def build_manifest():
     with (ROOT / "docs/cybersecurity-coverage.tsv").open(newline="") as stream:
         outcomes = list(csv.DictReader(stream, delimiter="\t"))
+    previous = json.loads((ROOT / PREVIOUS).read_text())["assets"]
+    archived = {name: {**record, "disposition": "archived", "held_by_commit": ARCHIVED_IN,
+                       "newer_view": f"assets/docs/fieldbook/{Path(name).stem}.jpg"}
+                for name, record in previous.items() if Path(name).stem in CAPTURES}
     assets = {}
     for directory in ("assets/docs", "assets/wiki"):
         for path in sorted((ROOT / directory).iterdir()):
@@ -190,13 +200,14 @@ def build_manifest():
                 "kind": classify(path), "disposition": "refreshed" if path.stem in REFRESHED else
                 "reencoded" if path.name in REENCODED else "updated" if path.stem in UPDATED else "retained",
                 "bytes": path.stat().st_size, "sha256": digest(path), **image_metadata(path)}
-    return {"schema": "megalodon-public-visuals-v1", "source_basis": SOURCE, "update_source": UPDATE_SOURCE, "rendered_on": "2026-12-22", "rule_count_updated_on": "2026-12-27",
+    return {"schema": "megalodon-public-visuals-v1", "source_basis": SOURCE, "update_source": UPDATE_SOURCE, "timeline_source": TIMELINE_SOURCE, "timeline_rendered_on": "2026-12-29", "rendered_on": "2026-12-22", "rule_count_updated_on": "2026-12-27",
             "storage_source": "f7b85ae889d6c0725bc27a8a610f01c4a62eb778",
             "interface_captured_on": "2026-12-22", "interface_source": CAPTURE_SOURCE,
             "coverage_assessed_on": "2026-12-17", "coverage_assessed_source": "4f368b5e55eac02da049a1a2930e9e554f62beb7",
             "coverage_counts": dict(Counter(row["status"] for row in outcomes)),
             "benchmark_observed_on": "2026-10-01", "benchmark_rerun": False,
-            "inputs": {name: digest(ROOT / name) for name in INPUTS}, "assets": assets,
+            "inputs": {name: digest(ROOT / name) for name in INPUTS}, "assets": assets, "archived": archived,
+            "archived_on": "2026-12-29",
             "limits": ["Interface captures show synthetic records and a supplied connection map, not live telemetry.",
                        "Source diagrams are not application screenshots or live telemetry.",
                        "Historical captures retain their original revisions and exact bytes.",
@@ -209,6 +220,9 @@ def validate(root=ROOT):
     for name, expected in data["inputs"].items():
         if digest(root / name) != expected:
             raise ValueError("Visual input changed: " + name)
+    for name, record in data["archived"].items():
+        if (root / name).exists() or not (root / record["newer_view"]).is_file():
+            raise ValueError("Archived image is back, or its newer view is missing: " + name)
     for name, record in data["assets"].items():
         path = root / name
         if digest(path) != record["sha256"] or path.stat().st_size != record["bytes"]:

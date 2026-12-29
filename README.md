@@ -303,11 +303,11 @@ The first README and the first Python source arrived on September 6, 2026. By De
 [Walk through the milestones](docs/wiki/project-history.md) · [Browse every main commit](docs/history/2026-12-27/main.tsv) · [Check the inventory](docs/history/2026-12-27/README.md)
 
 <details>
-<summary><strong>Earlier weekly chart through December 22</strong></summary>
+<summary><strong>Weekly chart through December 29</strong></summary>
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/project-evolution-mobile.png">
-  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 22 December 2026, 1,313 in total, with fourteen dated markers for when the corresponding guides first reached main." width="1200">
+  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 29 December 2026, 1,402 in total, with sixteen dated markers for when the corresponding guides first reached main." width="1200">
 </picture>
 
 [Read the timeline](docs/reference-manual.md#how-megalodon-got-here)

@@ -17,7 +17,7 @@ The fetched main tree matched the previous branch's squashed source exactly;
 merge `7b6cead` reconciled ancestry while preserving unfinished work. The old
 hosted assets remain recoverable in that preservation commit.
 
-[The file ledger](audit/repository-files.json) accounts for every tracked/new
+[The file ledger](audit/repository-files.json.bz2) accounts for every tracked/new
 non-ignored file and retired baseline path. It records purpose, dependency
 references, digest, disposition, static verification and related tests. Dated
 records and intentionally invalid fixtures remain identified. The ledger itself
@@ -27,6 +27,14 @@ new explicit snapshot path, for example
 `python tools/repository_audit.py --write docs/audit/repository-files-YYYYMMDD.json`.
 The command refuses existing files, paths outside `docs/audit`, and the preserved
 October 1 ledger. A generated inventory is not evidence of a new full audit.
+
+On December 29 the ledger was compressed to save space. Nothing in it changed.
+To read it:
+`python -c "import bz2; print(bz2.open('docs/audit/repository-files.json.bz2', 'rt').read())"`.
+The unpacked file has SHA-256
+`577c8eb8106b8c91c5709fe217af853958e917885aea567241c41fbecf268200`.
+[The last commit with the plain file](https://github.com/bartytime4life/MEGALODON/blob/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/docs/audit/repository-files.json)
+is `e25f95d4`.
 
 Every file was read and classified using structured checks. This is not a claim
 of an independent manual review of every line or a guarantee that no defects
