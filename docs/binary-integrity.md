@@ -22,8 +22,9 @@ sudo megalodon binaries accept
 ```
 
 * **`verify`** needs no baseline. It compares every installed program, and
-  the libraries attackers usually backdoor, with the checksums their Debian
-  package recorded, as `dpkg --verify` does. A machine that was already
+  the libraries attackers usually backdoor, with the checksums their package
+  recorded: Debian's, as `dpkg --verify` does, or RPM's, pacman's or apk's.
+  A machine that was already
   trojaned before MEGALODON ran is caught on the first run.
 * **`baseline`** records a SHA-256 of every program, packaged or not, in
   `~/.config/megalodon/binaries.json` (mode 600). It also prints what
@@ -84,7 +85,12 @@ version each program came from.
 * **Links.** A packaged program is checked at the path its package lists.
   dpkg installs it as a regular file, so if it has been replaced by a link,
   even one to a file outside the system folders, that is `PACKAGE_MISMATCH`,
-  with the link's target in the finding.
+  with the link's target in the finding. RPM, pacman and apk also record the
+  links they install, so a program or critical library link that was pointed
+  somewhere else is found too.
+* **Configuration is left out.** Files RPM or pacman mark as configuration, or
+  whose content a package says will change, are not judged. Nothing in `/etc`
+  is, on any system.
 * **dpkg diversions** are followed: a file another package diverted away is
   checked at its new name. A packaged file that is missing is reported only
   for programs and critical libraries, since container images often strip
@@ -98,14 +104,25 @@ version each program came from.
 
 Only paths, sizes, modes, owners, digests and package versions are stored.
 Nothing is changed, removed or restored. Reinstall a package
-(`apt install --reinstall <package>`) after you have investigated.
+(`apt install --reinstall <package>`, `dnf reinstall`, `zypper install
+--force`, `pacman -S` or `apk fix`) after you have investigated.
 
 ## Limits
 
-* **dpkg only for package checks.** On RPM systems, `verify` reports a gap
-  and the baseline still works. Use `rpm -Va` for package verification.
-* **The package's own checksums are MD5.** They detect changes, but a
-  determined attacker could forge an MD5 match. The baseline uses SHA-256.
+* **dpkg, RPM, pacman and apk only.** On a system with another package
+  manager, `verify` reports a gap and the baseline still works. A record that
+  cannot be read is a gap too.
+* **RPM is asked through `rpm`,** which only reads its database. A replaced
+  `rpm` could answer with anything. The others' records are read directly.
+* **BusyBox's links are not in apk's record.** On Alpine, `/bin/ls` and most
+  other tools are links to `/bin/busybox` that no package lists. BusyBox itself
+  is checked; a program put in place of one of its links is found by `check`
+  against a baseline, not by `verify`.
+* **dpkg's own checksums are MD5,** and older apk records are SHA-1. They detect
+  changes, but a determined attacker could forge an MD5 match. The baseline
+  uses SHA-256.
+* **A machine trojaned before the first run can lie,** in its package records
+  and in what it lets this command read.
 * **A root attacker can edit the baseline too.** Keep a copy off the
   machine, or send `--alert` summaries off it. For the strongest check, run
   it from trusted boot media against the mounted disk.

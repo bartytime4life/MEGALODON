@@ -271,6 +271,22 @@ def test_tshark_replay_errors_discard_output(tmp_path, fake_tshark, monkeypatch,
         tshark.replay(str(tmp_path), 'capture.pcap', Limits(records=1))
 
 
+def test_tshark_completed_fixture_recovers_after_record_limit(tmp_path, fake_tshark, monkeypatch):
+    source = capture(tmp_path)
+    before = source.read_bytes()
+    rows = (field_row() + '\n' + field_row(**{'ip.src': '192.0.2.11'}) + '\n').encode()
+    monkeypatch.setattr(tshark, '_bounded_process', lambda argv, **kw:
+                        b'TShark (Wireshark) 4.6.0 test\n' if '--version' in argv else rows)
+    first = tshark.replay(str(tmp_path), 'capture.pcap', Limits(records=2))
+    assert first.scanned == len(first.records) == 2
+    for _ in range(2):
+        with pytest.raises(OfflineError, match=r'^RECORD_LIMIT$'):
+            tshark.replay(str(tmp_path), 'capture.pcap', Limits(records=1))
+        assert source.read_bytes() == before
+    assert tshark.replay(str(tmp_path), 'capture.pcap', Limits(records=2)) == first
+    assert source.read_bytes() == before
+
+
 @pytest.mark.parametrize('probe,expected', [
     # The first line TShark 4.6.4 prints on Ubuntu 26.04.1: a full stop
     # directly after the version, then a blank line.

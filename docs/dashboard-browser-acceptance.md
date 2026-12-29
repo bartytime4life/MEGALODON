@@ -35,7 +35,7 @@ It complements the installed check and does not resolve print pagination.
 ## Prepared environment and execution
 
 From an installed repository checkout on non-root Linux, with Chrome stable,
-Xvfb/Openbox, and the test-only Playwright 1.66.0 package already installed,
+Xvfb/Openbox, and the test-only Playwright 1.66.1 package already installed,
 use an X display already managed by Openbox:
 
 ```bash
@@ -74,7 +74,7 @@ branch protection and does not supply an independent approval.
 ## Native-focus driver profile (issue #97)
 
 The test must remove automation's forced-visible behavior before measuring
-native visibility. The reviewed Playwright 1.66.0 driver core bundle sets
+native visibility. The reviewed Playwright 1.66.1 driver core bundle sets
 `Emulation.setFocusEmulationEnabled` to `true` on its own CDP session.
 [Chrome documents](https://developer.chrome.com/docs/devtools/rendering/apply-effects#emulate_a_focused_page)
 that focus emulation keeps visibility at `visible` and suppresses visibility
@@ -107,6 +107,22 @@ not MEGALODON acceptance; only the real-application lane establishes the latter.
 The profile still has to observe native hidden and visible states and demonstrate
 suspension/recovery through unchanged application logic. It never synthesizes
 visibility to make an assertion pass.
+
+## Playwright 1.66.1 browser profile — December 29, 2026
+
+The [Linux wheel on PyPI](https://pypi.org/project/playwright/1.66.1/#files)
+has SHA-256 `e7914239af3b60589b8f6c19ee6fb04a9d65ee094d1be30e7e839f5e71440aa7`.
+Both wheels were downloaded and compared. In `coreBundle.js` the changes from
+1.66.0 are browser version strings and Firefox launch and download settings. The
+Chromium focus call is unchanged and still occurs once. The bundled Node.js,
+trace viewer, protocol types and browser list also changed. This static review
+does not qualify the browser suite. Check the Linux browser result for the
+commit being reviewed.
+
+| Driver bytes | SHA-256 |
+| --- | --- |
+| Stock `coreBundle.js` (3,661,327 bytes) | `25ccfd330316c795011c727fbdf4b1ebef6d63eb1f2fa02759c7e45eff94f873` |
+| Temporary copy with one focus call changed | `1c9f29f2db838f5a1ac0c22ac96881324a16b6c254fae605d1a638dc15a8ac2c` |
 
 ## Playwright 1.66.0 browser profile — December 15, 2026
 

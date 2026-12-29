@@ -163,3 +163,23 @@ def test_cli_alerts_uses_the_selected_settings_without_running_the_drill(tmp_pat
     assert result.value.code == 0
     assert received == [(True, "fixture", False)]
     assert json.loads(capsys.readouterr().out)["failed"] == 0
+
+
+@pytest.mark.parametrize("problem, reason", [(PermissionError(13, "x"), "may not run"),
+                                             (subprocess.CalledProcessError(127, "x"), "exit code 127")])
+def test_a_shell_that_cannot_be_copied_is_not_a_broken_detector(monkeypatch, tmp_path, problem, reason):
+    def refused(*_args, **_kwargs):
+        raise problem
+    monkeypatch.setattr(subprocess, "run", refused)
+    monkeypatch.setattr(drill, "_network", lambda work: (drill.NETWORK_RULES, ""))
+    monkeypatch.setattr(drill, "_ransomware", lambda work: (["RANSOMWARE_ENCRYPTION", "RANSOM_NOTE"], ""))
+    check = by_name(drill.run())["ancestry"]
+    assert check["status"] == "skipped" and check["detail"].startswith("not testable here") and reason in check["detail"]
+
+
+def test_the_copied_shell_is_called_sh(monkeypatch, tmp_path):
+    """BusyBox does what its name says: called nginx, it answers `applet not found`."""
+    calls = []
+    monkeypatch.setattr(subprocess, "run", lambda argv, **options: calls.append((argv[0], options["executable"])))
+    drill._ancestry(tmp_path)
+    assert calls == [("sh", str(tmp_path / "nginx"))]

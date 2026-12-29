@@ -105,9 +105,18 @@ class Review:
         self.active = active
         # An established socket is not evidence of direction. Use neutral
         # wording for changes in observed programs, never an outbound verdict.
+        loopbacks = {}
         for ep in snap.endpoints:
             name = snap.programs.get(ep.pid)
-            if not name or ep.state != "Established" or peer_ip(ep.remote).is_loopback:
+            if not name or ep.state != "Established":
+                continue
+            # Only the address classification is shared, and only within this snapshot.
+            local = loopbacks.get(ep.remote)
+            if local is None:
+                local = peer_ip(ep.remote).is_loopback
+                if len(loopbacks) < 256:
+                    loopbacks[ep.remote] = local
+            if local:
                 continue
             if name.casefold() not in self.seen and len(self.seen) < 4096:
                 self.seen.add(name.casefold())
@@ -138,8 +147,23 @@ class Totals:
         self.last = at
 
     def rows(self):
-        return list(self.con.execute("SELECT at, established, listeners, udp FROM totals "
-                                     "ORDER BY at DESC LIMIT 2881"))
+        # SQLite integer affinity still permits text, blobs and real numbers.
+        # Reject the entire reading without materializing arbitrary cell contents.
+        rows = list(self.con.execute("""
+            SELECT CASE WHEN typeof(at) = 'integer' THEN at ELSE -1 END,
+                   CASE WHEN typeof(established) IN ('integer','null') THEN established ELSE -1 END,
+                   CASE WHEN typeof(listeners) IN ('integer','null') THEN listeners ELSE -1 END,
+                   CASE WHEN typeof(udp) IN ('integer','null') THEN udp ELSE -1 END
+            FROM totals ORDER BY at DESC LIMIT 2881
+        """))
+        # Each protocol combines at most two native tables of 65,536 entries.
+        for at, established, listeners, udp in rows:
+            if (not 0 <= at <= 253402300799
+                    or (established is not None and not 0 <= established <= 131072)
+                    or (listeners is not None and not 0 <= listeners <= 131072)
+                    or (udp is not None and not 0 <= udp <= 131072)):
+                raise ValueError("Invalid saved counts")
+        return rows
 
     def close(self):
         self.con.close()
@@ -182,10 +206,17 @@ class Live:
         self.review.update(snap, datetime.fromtimestamp(self.timestamp).strftime("%H:%M:%S"))
         tcp_bad = any(g.startswith("TCP") for g in snap.gaps)
         udp_bad = any(g.startswith("UDP") for g in snap.gaps)
-        self.counts = (
-            None if tcp_bad else sum(r.state == "Established" for r in snap.endpoints),
-            None if tcp_bad else sum(r.state == "Listening" for r in snap.endpoints),
-            None if udp_bad else sum(r.state == "Bound" for r in snap.endpoints))
+        established = listening = bound = 0
+        if not (tcp_bad and udp_bad):
+            for endpoint in snap.endpoints:
+                if endpoint.state == "Established":
+                    established += 1
+                elif endpoint.state == "Listening":
+                    listening += 1
+                elif endpoint.state == "Bound":
+                    bound += 1
+        self.counts = (None if tcp_bad else established, None if tcp_bad else listening,
+                       None if udp_bad else bound)
         return snap
 
     def rows(self, tab):

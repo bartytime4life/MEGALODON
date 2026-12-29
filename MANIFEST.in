@@ -23,11 +23,13 @@ include constraints/browser-linux-cp311.txt
 include SECURITY_REVIEW.md
 include SPECIFICATION.md
 recursive-include .github/workflows *.yml
+recursive-include .github/actions *.yml
 recursive-include config *.toml *.json
 recursive-include contracts *
 recursive-include docs *.md
 include docs/plans/m06-isolated-vm-20261220.json
 include docs/plans/qwen-airlock-20261222.json
+include docs/plans/stage0-evidence-20261228.json
 recursive-include docs/benchmarks *.json
 recursive-include docs/audit *.json
 recursive-include docs/research *.json
@@ -42,10 +44,12 @@ recursive-include megalodon/assets/address-map *.mjs *.css *.gz *.json *.txt
 recursive-include tests *.py *.cjs *.json *.tsv
 include tests/fixtures/public_suffix_test_psl.txt
 include tests/fixtures/nacre-02/nacre-02-replay.csv tests/fixtures/nacre-02/README.md
+include tests/fixtures/export-standards/README.md
 recursive-include tests/fixtures/parser-fuzz *.bin
 recursive-include tools *.py
 include tools/Start-Maintenance.cmd
 include tools/run_python_compatibility.sh
+include tools/run_distribution_checks.sh
 include scripts/install-local.sh
 include scripts/update-megalodon.sh
 include scripts/hud-autostart.sh

@@ -34,6 +34,9 @@ sudo megalodon packages accept
 * **`accept`** records the current state after review, for example after you
   add a vendor's source on purpose.
 
+`megalodon packages inventory` is separate: it writes
+[what is installed as a CycloneDX file](package-inventory.md).
+
 With `--alert`, findings also go to the
 [off-machine alerts](off-machine-alerts.md). The [scheduler](scheduling.md)
 runs the check hourly, and the [response engine](response-engine.md) reads it

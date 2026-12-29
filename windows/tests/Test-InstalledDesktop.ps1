@@ -149,6 +149,22 @@ function Test-TaskDenial {
 }
 Test-TaskDenial
 . (Join-Path $PSScriptRoot '..\Start-MEGALODON.ps1') -Library
+# A partial receipt must never establish a revision or prevent recovery.
+$buildFile=Join-Path $folder 'fixture-build.txt'
+if ((Read-LauncherRevision $buildFile) -cne '') { throw 'Missing build' }
+foreach ($value in '',"  ",('a'*39),('G'*40),(('b'*40)+(' '*25)),(('c'*40)+"`nextra")) {
+    [IO.File]::WriteAllText($buildFile,$value)
+    if ((Read-LauncherRevision $buildFile) -cne '') { throw 'Invalid build accepted' }
+}
+[IO.File]::WriteAllText($buildFile,('a'*40)+"`r`n")
+if ((Read-LauncherRevision $buildFile) -cne ('a'*40)) { throw 'Valid build unavailable' }
+$locked=[IO.File]::Open($buildFile,'Open','ReadWrite','None')
+try {
+    try { $null=Read-LauncherRevision $buildFile; throw 'Locked receipt accepted' }
+    catch { if ($_.Exception.Message -notlike 'Cannot read the installed build*') { throw } }
+} finally { $locked.Dispose() }
+Write-Output 'PASS partial, missing, oversized, valid and locked build receipts'
+
 $receipt = [pscustomobject]@{Revision=('d'*40)}
 if (!(Test-RepeatedSetup $receipt ('d'*40) $false)) { throw 'Same receipt missed' }
 if ((Test-RepeatedSetup $receipt ('d'*40) $true) -or (Test-RepeatedSetup $receipt '' $false) -or

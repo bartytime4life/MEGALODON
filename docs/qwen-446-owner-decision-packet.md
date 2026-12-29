@@ -158,6 +158,10 @@ receipt to it; only a synthetic fixture exists, so the frozen manifest remains
 
 ## Later holds and decision
 
+The [December 28 Stage 0 evidence register](stage0-evidence-20261228.md)
+reconciles the scoped CI baseline with the historical synthetic-only packet.
+It does not record any newly authenticated model evidence or owner decision.
+
 Evidence-origin authentication must connect the named operator, exact host,
 provider responses, artifact/component bytes, signed corpus and execution
 receipts. Independently attest the bytes loaded during the specific generation;

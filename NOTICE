@@ -54,6 +54,10 @@ This NOTICE file is provided under Apache License, Version 2.0, Section
     src/hunt.ts, and the ordinary requests in
     tests/fixtures/web-ordinary-requests.json are from its src/rules.ts and
     its tests. No affiliation with or endorsement by Cantic Ltd is implied.
+  - Tests only, not in the installed package: the CycloneDX 1.7 schema files,
+    unmodified, and field definitions taken from Elastic Common Schema 9.5.0
+    and OCSF 1.9.0 (all Apache-2.0):
+    tests/fixtures/export-standards/README.md
 
   Before another third-party source, model weights, font, or media file is
   added, record its exact source, version, license, and required notice

@@ -1903,6 +1903,7 @@ def test_missing_mode_refuses(monkeypatch):
     ["block", "--ip", "192.0.2.1", "--apply"], ["readiness"], ["database-migrate"],
     ["stage0-status", "--config", "/private/not-read"], ["--help"],
     ["--stage0-offline", "stage0-status"], ["STAGE0-STATUS"], ["unknown\nprivate"],
+    ["mail"], ["mail", "check"], ["auth-review"], ["web-review"],
 ])
 def test_stage0_cli_refuses_before_parse_or_dispatch(monkeypatch, capsys, arguments):
     monkeypatch.setattr(cli, "build_parser", lambda: pytest.fail("ordinary parser reached"))

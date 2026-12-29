@@ -129,8 +129,10 @@ def _target(value: Any) -> str:
 
 def _line(form: str, when: datetime | None, address: Any, method: Any, target: Any, status: Any, size: Any) -> Read:
     target = _target(target)
-    if not isinstance(address, str) or not isinstance(method, str) or not _METHOD.fullmatch(method) or not target:
+    if not isinstance(method, str) or not _METHOD.fullmatch(method) or not target:
         return Read(form)
+    # A request without the server's own peer is one nobody can be named for, and that is a gap in the log.
+    address = address if isinstance(address, str) else ""
     return Read(form, WebLine(when, address, method, target, _count(status, 100, 599), _count(size, 0, 10 ** 15 - 1)))
 
 

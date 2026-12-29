@@ -295,9 +295,9 @@
           "version": "3.5.6"
         },
         {
-          "declared_sha256": "sha256:1c761e39d5b665e38d99abf939781ea41d4d23a18c161683816c353d9726a143",
+          "declared_sha256": "sha256:e7914239af3b60589b8f6c19ee6fb04a9d65ee094d1be30e7e839f5e71440aa7",
           "name": "playwright",
-          "version": "1.66.0"
+          "version": "1.66.1"
         }
       ],
       "id": "browser-linux-cp311",
@@ -308,7 +308,7 @@
       "platform": "linux-glibc-x86_64",
       "python": "3.11",
       "role": "browser acceptance additions",
-      "source_sha256": "08604b9cdac7fdd04ba649ef7d731821ea43ee5628ad38e21e6b1c90f8060951"
+      "source_sha256": "4b245843d4c0cf88a041efc872ddecca0d39362e5d75d08278244688853bbfb6"
     }
   ],
   "project": {
@@ -324,7 +324,7 @@
         "PyYAML>=6.0.3,<7"
       ],
       "lint": [
-        "ruff==0.17.7"
+        "ruff==0.17.8"
       ],
       "test": [
         "pytest>=9.0.3,<10",

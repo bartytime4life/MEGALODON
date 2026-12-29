@@ -94,6 +94,9 @@ def _address(value: str) -> str:
 def _sockets(root: Path) -> dict:
     counts = {"tcp": 0, "udp": 0, "established": 0, "listening": 0, "time_wait": 0}
     peers: Counter = Counter()
+    # Reuse only decoded peer labels within this namespace reading. Empty means loopback.
+    labels: dict[str, str] = {}
+    tcp_states = {"01": "established", "0A": "listening", "06": "time_wait"}
     complete = True
     try:  # Booting with ipv6.disable=1 removes the v6 tables along with these.
         ipv6 = (root / "net" / "if_inet6").exists() or (root / "sys" / "net" / "ipv6").exists()
@@ -102,22 +105,31 @@ def _sockets(root: Path) -> dict:
     absent_v6 = set()
     for filename in ("tcp", "tcp6", "udp", "udp6"):
         try:
-            lines = _read(root / "net" / filename, 2 * 1024 * 1024).splitlines()[1:]
-            if len(lines) > 10000:
+            lines = _read(root / "net" / filename, 2 * 1024 * 1024).splitlines()
+            if not lines or not lines[0].strip():
+                raise ValueError("missing socket table header")
+            if len(lines) > 10001:  # header plus at most 10,000 rows
                 raise ValueError("socket count limit")
-            for line in lines:
+            protocol = filename[:3]
+            records = iter(lines)
+            next(records)
+            for line in records:
                 fields = line.split()
                 state = fields[3]
                 remote, port = fields[2].split(":")
-                counts[filename[:3]] += 1
-                if filename.startswith("tcp"):
-                    for name, code in (("established", "01"), ("listening", "0A"), ("time_wait", "06")):
-                        counts[name] += state == code
+                counts[protocol] += 1
+                if protocol == "tcp" and state in tcp_states:
+                    counts[tcp_states[state]] += 1
                 if int(port, 16) and int(remote, 16):
-                    peer = ip_address(_address(remote))
-                    peer = getattr(peer, "ipv4_mapped", None) or peer
-                    if not peer.is_loopback:
-                        peers[str(peer)] += 1
+                    label = labels.get(remote)
+                    if label is None:
+                        peer = ip_address(_address(remote))
+                        peer = getattr(peer, "ipv4_mapped", None) or peer
+                        label = "" if peer.is_loopback else str(peer)
+                        if len(labels) < 256:
+                            labels[remote] = label
+                    if label:
+                        peers[label] += 1
         except FileNotFoundError:
             if ipv6 or not filename.endswith("6"):
                 complete = False  # Without an IPv6 stack an absent v6 table holds zero sockets.

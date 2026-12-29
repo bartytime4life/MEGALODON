@@ -329,3 +329,13 @@ def test_caddy_peer_and_private_query():
     del row['request']['remote_ip']
     missing = web([json.dumps(row)], lure_pages=['/fixture'])
     assert not missing['findings'] and missing['not_understood']
+def test_a_scanners_broken_requests_do_not_make_a_log_look_unread():
+    probe = json.loads(nginx("/"))
+    for name in ("request_method", "request_uri"):
+        probe.pop(name, None)
+    probe.update(request="\x16\x03\x01", status=400)
+    quiet = web([nginx("/", at=n) for n in range(3)] + [json.dumps(probe)] * 5)
+    assert quiet["not_understood"] is None and not quiet["findings"]
+    del probe["request"]
+    probe.update(request="GET / HTTP/1.1", remote_addr=None)
+    assert web([nginx("/", at=n) for n in range(3)] + [json.dumps(probe)] * 5)["not_understood"]

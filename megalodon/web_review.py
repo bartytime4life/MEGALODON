@@ -709,7 +709,7 @@ class WebReviewer:
         line = read.line
         if line is None:
             if not text.startswith("#"):        # a W3C log's own headings say nothing of the lines under them
-                self.form.add(read.form == "HAProxy httplog")
+                self.form.add(True)        # the form was read; the request in it is a scanner's, not one
                 self.stats["unrecognized_lines"] += 1
             return
         usable = line.when is not None and EARLIEST <= line.when <= self.latest

@@ -398,6 +398,31 @@ state.paused=false; drawProcessUsage(); assert.match(output,/59% CPU/);
         demo = self.reading(lambda s: s["mode"] == "demo")
         self.assertEqual(sum(f["count"] for f in demo["guardian"]["advice"]["findings"]), 6)
 
+    def test_invalid_saved_counts_do_not_stop_publication(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = desktop(folder)
+            app.model.sample()
+            db = service.Totals(Path(folder) / "counts.sqlite3")
+            try:
+                db.record(app.model.timestamp - 30, (b"invalid", 0, None))
+            finally:
+                db.close()
+            with self.assertRaisesRegex(ValueError, "Saving is off"):
+                app.save(True)
+            app.publish()
+            state = json.loads(app.text)
+            self.assertFalse(state["saving"])
+            self.assertEqual(state["history"], [])
+            self.assertIn("Saving is off", state["storage_note"])
+            self.assertEqual(state["counts"]["established"], 2)
+            self.assertFalse(state["paused"])
+            db = service.Totals(Path(folder) / "counts.sqlite3")
+            try:
+                self.assertEqual(db.con.execute("SELECT established FROM totals ORDER BY at LIMIT 1").fetchone(),
+                                 (b"invalid",))
+            finally:
+                db.close()
+
     def test_saved_counts_are_optional_and_counts_only(self):
         self.reading(lambda s: "rows" in s)
         self.assertFalse((Path(self.folder) / "counts.sqlite3").exists())
@@ -654,6 +679,79 @@ class SharedLookTests(unittest.TestCase):
                         self.assertRaises(ValueError, app.reopen)
                         launch.assert_not_called()
                     self.assertEqual(app.state()["startup_revision"], "a" * 40)
+
+    @unittest.skipUnless(OFFLINE_EDGE or OFFLINE_CHROME, "opt-in offline browser check")
+    def test_history_refresh_preserves_focus_counts_and_csv(self):
+        from playwright.sync_api import sync_playwright
+
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        engine = self.enterContext(sync_playwright())
+        browser = engine.chromium.launch(channel="msedge" if OFFLINE_EDGE else "chrome")
+        self.addCleanup(browser.close)
+        page = browser.new_page(viewport={"width": 390, "height": 840})
+        page.context.set_offline(True)
+        page.set_content(server.page().decode())
+        page.add_style_tag(content=server.styles().decode())
+        page.evaluate("""() => {
+            window.EventSource = class { constructor() { window.fixture = this; } };
+            window.fetch = async () => ({ok:false});
+        }""")
+        page.add_script_tag(content=server.script().decode())
+        send = "s => window.fixture.onmessage({data:JSON.stringify(s)})"
+        state = desktop(folder).state()
+        state["truncated"] = True
+        state["history"] = [[1800000000-i*30, i, 2, 3] for i in range(301)]
+        page.evaluate(send, state)
+        page.evaluate("location.hash = 'evidence/history'")
+        more = page.locator("#w-ev-count button")
+        more.focus()
+        self.assertNotIn("sockets", page.inner_text("#w-ev-count"))
+        page.evaluate(send, state)
+        self.assertTrue(more.evaluate("node => document.activeElement === node"))
+        self.assertEqual(page.locator("#w-ev-rows tr").count(), 300)
+        page.keyboard.press("Enter")
+        self.assertEqual(page.locator("#w-ev-rows tr").count(), 301)
+        # Clicking a cell and pressing Enter must resolve the current visible record.
+        first = page.locator("#w-ev-rows tr").first
+        first.locator("td").nth(1).click()
+        self.assertEqual(page.locator("#w-detail-body dd").nth(1).inner_text(), "0")
+        page.click("#w-detail-close")
+        page.click("#w-ev-head th:nth-child(2) button")
+        page.click("#w-ev-head th:nth-child(2) button")
+        first.press("Enter")
+        self.assertEqual(page.locator("#w-detail-body dd").nth(1).inner_text(), "300")
+        page.keyboard.press("Escape")
+        stable = first.element_handle()
+        state["history"][0][1] = 874321
+        state["history"][0][3] = None
+        page.evaluate(send, state)
+        # The new maximum changes position. Reuse a row only when all fields still match.
+        self.assertFalse(stable.evaluate("row => row.isConnected"))
+        stable = first.element_handle()
+        state["history"][1][2] = 4
+        page.evaluate(send, state)
+        self.assertTrue(stable.evaluate("row => row.isConnected"))
+        page.fill("#w-ev-search", "874321")
+        self.assertEqual(page.locator("#w-ev-rows tr").count(), 1)
+        first.press("Enter")
+        self.assertEqual(page.locator("#w-detail-body dd").nth(1).inner_text(), "874321")
+        self.assertEqual(page.locator("#w-detail-body dd").nth(3).inner_text(), "—")
+        page.keyboard.press("Escape")
+        with page.expect_download() as saved:
+            page.click("#w-csv")
+        output = Path(folder) / "filtered.csv"
+        saved.value.save_as(output)
+        lines = output.read_text(encoding="utf-8-sig").splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertIn("874321", lines[1])
+        state.update(history=[], saving=True, storage_note="")
+        page.evaluate(send, state)
+        self.assertIn("No saved counts", page.inner_text("#w-ev-count"))
+        state.update(saving=False, storage_note="Storage unavailable")
+        page.evaluate(send, state)
+        self.assertEqual(page.inner_text("#w-ev-count"), "Storage unavailable")
+        self.assertTrue(page.is_disabled("#w-csv"))
+        self.assertEqual(page.locator("#w-ev-rows tr").count(), 0)
 
     @unittest.skipUnless(OFFLINE_EDGE or OFFLINE_CHROME, "opt-in offline browser check")
     def test_ssh_review_preserves_evidence_and_does_not_merge_boot(self):

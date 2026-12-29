@@ -1,6 +1,6 @@
 # Threat context and SIEM/SOAR exchange contract
 
-Status: **offline STIX reader implemented; SIEM projection and bounded local writer implemented; SOAR handoff remains contract-only; no network client, notifier, scheduler, or executor for these exchanges.** The separate, opt-in best-effort finding notifier is described in [off-machine alerts](off-machine-alerts.md); it changes none of these contracts.
+Status: **offline STIX reader implemented; SIEM projection, bounded local writer and the `megalodon siem export` command implemented; SOAR handoff remains contract-only; no network client, notifier, scheduler, or executor for these exchanges.** The separate, opt-in best-effort finding notifier is described in [off-machine alerts](off-machine-alerts.md); it changes none of these contracts.
 
 ## Decision
 
@@ -21,6 +21,10 @@ A separate, operator-invoked command, `megalodon misp export`
 ([MISP export](misp-export.md)), reuses the SIEM lane's new-file writer to
 write one MISP event file. It adds no network path and does not change the
 three lanes above.
+
+`megalodon siem export` ([SIEM export](siem-export.md)) is the SIEM lane's own
+command. The owner runs it by hand, it reads stored findings through the
+read-only reader, and it writes one new local file.
 
 ## Trust and data rules
 
@@ -65,6 +69,9 @@ The record profiles match [`contracts/external-exchange/v1/schema.json`](../cont
 Neither function nor the writer performs a database read, a dashboard write,
 or any network call; a caller must supply already-accepted domain objects
 and an explicit destination path.
+[`megalodon/findings_export.py`](../megalodon/findings_export.py) is that
+caller: it validates each stored row again before projecting it, and counts
+every finding it leaves out.
 
 SOAR remains a vocabulary-only handoff. The existing alert-lifecycle v1 outbox
 already proves that no delivery attempt can be represented when
@@ -83,9 +90,10 @@ ambiguous-delivery reconciliation, and privacy review.
    (`contracts/external-exchange/v1/fixtures/siem-records`); `write_export`
    writes only to a new private local file and fails before partial
    publication.
-3. Connect neither path to the dashboard, a network destination, or a schedule
-   until exact-head tests, independent review, and operator acceptance exist.
-   The engine above is a standalone API only; no other module imports it.
+3. **Implemented:** `megalodon siem export`, run by the owner, writes stored
+   findings to a new local file. Connect neither path to the dashboard, a
+   network destination, or a schedule until exact-head tests, independent
+   review, and operator acceptance exist.
 4. Keep SOAR execution blocked. A later design starts with a provider-neutral,
    zero-attempt receipt and may not reuse model output or untrusted feed fields
    as an endpoint, command, target, or authorization decision.

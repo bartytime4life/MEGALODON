@@ -423,7 +423,7 @@ the same for all of them.
 | Server | What to log | Address used |
 | --- | --- | --- |
 | Apache | `vhost_combined` | Its first field after the site |
-| Caddy | JSON, its default | `remote_ip` (direct peer, possibly a proxy). Missing peers leave a coverage gap |
+| Caddy | JSON, its default | `remote_ip`, the direct peer. Behind a proxy that is the proxy, so do not block it. A missing peer leaves a coverage gap |
 | nginx | JSON with these names | `remote_addr` |
 | Traefik | `format: json` | `ClientAddr` |
 | HAProxy | `option httplog` | The client at the start of the line |

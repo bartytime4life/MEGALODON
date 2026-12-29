@@ -1,0 +1,61 @@
+name: Other Linux distributions
+
+# Not a required check. It runs weekly and by hand until it has been stable, and it changes only throwaway containers.
+on:
+  schedule:
+    - cron: "41 5 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: distribution-checks
+  cancel-in-progress: true
+
+jobs:
+  containers:
+    name: Read-only checks (${{ matrix.system }}, ${{ matrix.machine }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [fedora, opensuse, arch, alpine]
+        machine: [x86-64]
+        runner: [ubuntu-24.04]
+        include:
+          - {system: fedora, machine: ARM64, runner: ubuntu-24.04-arm}
+          - {system: alpine, machine: ARM64, runner: ubuntu-24.04-arm}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the read-only checks, then plant changes they must find
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: tools/run_distribution_checks.sh "$SYSTEM"
+
+  arm64-tests:
+    name: Test suite (Ubuntu 24.04, ARM64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: |
+          set -euo pipefail
+          python -m pip install -e ".[test]"
+          python -m pip check
+      - name: Test
+        env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+        run: python -m pytest -ra

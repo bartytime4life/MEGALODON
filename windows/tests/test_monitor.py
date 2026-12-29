@@ -427,6 +427,44 @@ print(len(demo.events), len(demo.findings))
         self.assertEqual(m.counts, (None, None, None))
         self.assertIsNone(m.review.previous)
 
+    def test_peer_classification_and_counts_are_per_reading(self):
+        from megalodon_windows import engine
+
+        snap = Snapshot([], {1: "one.exe", 2: "two.exe"}, [])
+        live = Live(mock.Mock(sample=lambda: snap))
+        live.sample(lambda: 10)
+        snap.endpoints = [
+            Endpoint("TCPv6", "::1", 4100 + i, "::ffff:127.0.0.1", 443, "Established", 1)
+            for i in range(100)]
+        snap.endpoints += [Endpoint("TCPv4", "192.0.2.1", 4200 + i, "198.51.100.1", 443,
+                                    "Established", 1 + i % 2) for i in range(100)]
+        with mock.patch.object(engine, "peer_ip", wraps=engine.peer_ip) as parse:
+            live.sample(lambda: 12)
+            self.assertEqual(parse.call_count, 2)
+            self.assertEqual(live.counts, (200, 0, 0))
+            self.assertEqual([r[3] for r in live.review.items], ["two.exe", "one.exe"])
+            snap.programs[1] = "new.exe"
+            snap.gaps = ("UDPv6",)
+            live.sample(lambda: 14)
+            self.assertEqual(parse.call_count, 4)
+            self.assertEqual(live.counts, (200, 0, None))
+            self.assertEqual(live.review.items[0][3], "new.exe")
+        snap.gaps = ("TCPv4",)
+        live.sample(lambda: 16)
+        self.assertEqual(live.counts, (None, None, 0))
+        self.assertIsNone(live.review.previous)
+
+    def test_peer_limit_never_limits_review_or_counts(self):
+        snap = Snapshot([], {1: "late.exe"}, [])
+        live = Live(mock.Mock(sample=lambda: snap))
+        live.sample(lambda: 10)
+        snap.endpoints = [Endpoint("TCPv4", "127.0.0.1", 4500, f"127.0.{i // 256}.{i % 256}",
+                                   443, "Established", 1) for i in range(4100)]
+        snap.endpoints.append(Endpoint("TCPv4", "192.0.2.1", 4501, "198.51.100.5", 443, "Established", 1))
+        live.sample(lambda: 12)
+        self.assertEqual(live.counts, (4101, 0, 0))
+        self.assertEqual(live.review.items[0][3], "late.exe")
+
     def test_listener_rules(self):
         r = Review()
         r.update(fixture(), "a")
@@ -442,6 +480,20 @@ print(len(demo.events), len(demo.findings))
         n = len(r.items)
         r.update(fixture(1), "f")
         self.assertEqual(len(r.items), n)
+
+    def test_invalid_count_rows_fail_without_partial_results(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = Totals(Path(directory) / "counts.sqlite3")
+            try:
+                db.record(60, (0, None, 131072))
+                for value in (b"bad", "bad", -1, 1.5, 131073):
+                    db.con.execute("INSERT OR REPLACE INTO totals VALUES (30, 0, ?, NULL)", (value,))
+                    with self.assertRaises(ValueError):
+                        db.rows()
+                db.con.rollback()
+                self.assertEqual(db.rows(), [(60, 0, None, 131072)])
+            finally:
+                db.close()
 
     def test_totals_only_and_expiry(self):
         with tempfile.TemporaryDirectory() as directory:
