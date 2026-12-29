@@ -86,3 +86,7 @@ Open [operator-lab.html](operator-lab.html) in a browser from your reviewed loca
 ## Ask for help
 
 Record the platform and shell, selected build, mode, last successful step, expected result, observed result and first error category. Include a synthetic reproduction if possible. Remove usernames, paths, identifiers, screenshots of live sessions, raw logs, addresses and credentials before sharing. Use [the security policy](../SECURITY.md) for sensitive matters.
+
+## Check a saved Windows measurement
+
+Choose **15** in [local diagnostics](workstation-validation.md#review-an-existing-windows-visit). Check for synthetic data and missing CPU intervals before using the ranking. Compare the recorded build and hardware with the machine you intended to measure. Preserve rollback folders and check access before interpreting a blocked task.

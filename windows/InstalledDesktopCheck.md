@@ -66,3 +66,7 @@ The Entry points column checks for nonempty files at `.venv\Scripts\python.exe`,
 5. Process names, module arguments and the dedicated browser profile are hints. Shared tools, hidden arguments, browser children, short jobs and multiple workers complicate attribution. Missing data cannot establish zero cost. Multiple workers do not prove duplicate service ownership. GPU memory counters are system snapshots. Capacity, engine history, dependency consistency, startup latency, actual AI inference and boot recovery still require separate evidence.
 
 For rollback, stop using the candidate checker and keep its output private. Declining an app-only rebuild leaves the existing installation selected. Never switch a backup shortcut based on a matching revision alone.
+
+## Review an existing visit offline
+
+Open the reviewed checkout's `tools\resource-session.cmd` and choose **15**. Enter the absolute visit folder or ZIP path without quotes. See [review steps and limits](../docs/workstation-validation.md#review-an-existing-windows-visit). Menu 11 remains for single-process sessions. Keep reports local.

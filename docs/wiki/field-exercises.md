@@ -55,3 +55,7 @@ Use the fictional record “17 alerts, no authentication records supplied.” Th
 Use **Pass** for an observed expectation, **Fail** for a contradiction, **Blocked** when you lack access or prerequisites, **Review** for ambiguity and **Not run** for untouched tests. A tester report is distinct from an app receipt. Keep results local and redact any excerpt before review.
 
 **Record per check** — UTC time, platform, revision, source type, expected observation, actual observation, status, evidence reference and remaining limitation. Never combine synthetic and workstation results into a single protection score.
+
+## Reopen a Windows measurement
+
+Choose **15** in [local diagnostics](https://github.com/bartytime4life/MEGALODON/blob/main/docs/workstation-validation.md#review-an-existing-windows-visit). Review a synthetic Windows visit folder. Confirm six Desktop CPU intervals, identify the synthetic label and explain why the result cannot establish workstation performance. Option 11 handles a different report format.
