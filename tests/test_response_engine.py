@@ -435,6 +435,22 @@ def test_ledger_and_report(paths):
         re_.run(signals=process_signal(exe="/tmp/other"), now=NOW, **paths)
 
 
+def test_a_report_with_no_ledger_says_so(paths):
+    summary = re_.report(ledger=paths["ledger"], now=NOW)
+    assert summary["decisions"] == 0 and "there is no ledger at" in summary["gaps"][0]
+    re_.run(signals=process_signal(), now=NOW, **paths)
+    assert re_.report(ledger=paths["ledger"], now=NOW)["gaps"] == []
+
+
+def test_a_report_counts_the_ledger_set_aside_when_full(paths, monkeypatch):
+    re_.run(signals=process_signal(), now=NOW, **paths)
+    monkeypatch.setattr(re_, "MAX_LEDGER_BYTES", 1)
+    re_.run(signals=process_signal(exe="/tmp/other"), now=NOW, **paths)
+    assert Path(str(paths["ledger"]) + ".1").exists() and len(ledger(paths)) == 1
+    monkeypatch.undo()
+    assert re_.report(ledger=paths["ledger"], now=NOW)["decisions"] == 2
+
+
 def test_the_engine_cannot_act(paths, monkeypatch):
     source = inspect.getsource(re_)
     for forbidden in ("subprocess", "os.kill", "killpg", "import signal", "os.system", "popen", "pkexec", "nft ",

@@ -2839,9 +2839,11 @@ def report(*, ledger=DEFAULT_LEDGER, hours=168, now=None):
     now = now or _now()
     path = Path(ledger).expanduser()
     decisions, skipped = [], 0
-    if path.exists():
-        cutoff = now - timedelta(hours=hours)
-        for line in _private_file_lines(path):
+    # A full ledger is set aside as `.1` and a new one started: both are read, or a busy week would look quiet.
+    recorded = [part for part in ([path.with_name(path.name + '.1')] if path.name else []) + [path] if part.exists()]
+    cutoff = now - timedelta(hours=hours)
+    for part in recorded:
+        for line in _private_file_lines(part):
             if not line.strip():
                 continue
             try:
@@ -2865,8 +2867,11 @@ def report(*, ledger=DEFAULT_LEDGER, hours=168, now=None):
             elif a['target']:
                 targets[f"{a['action']} {a['target']}"] = targets.get(f"{a['action']} {a['target']}", 0) + 1
     top = sorted(targets.items(), key=lambda kv: -kv[1])[:10]
+    # A pass that decides nothing writes no line, so no ledger is not proof that no pass ran.
+    gaps = [] if recorded else [f'there is no ledger at {path}: either no pass has decided anything yet or the '
+                                'response engine has never run (`megalodon respond run --once`)']
     return dict(schema='megalodon-response-report-v1', mode='shadow', hours=hours, decisions=len(decisions),
-                skipped_lines=skipped,
+                skipped_lines=skipped, gaps=gaps,
                 by_playbook=dict(sorted(by_playbook.items())), actions=dict(sorted(by_action.items())),
                 refused_by=dict(sorted(guards.items(), key=lambda kv: -kv[1])), top_targets=dict(top),
                 policies=sorted({d['policy_sha256'] for d in decisions}),
