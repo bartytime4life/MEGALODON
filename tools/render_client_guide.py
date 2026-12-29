@@ -264,7 +264,7 @@ def rules(f):
 # ---- The app suite ------------------------------------------------------------------------------
 
 SUITE = [
-    ("Read the network", "network", TEAL, [("Zeek", "Who talked to whom", "Guided"), ("Suricata", "Known attack signatures", "In Setup"),
+    ("Read the network", "network", TEAL, [("Zeek", "Who talked to whom", "In Setup"), ("Suricata", "Known attack signatures", "In Setup"),
                                           ("TShark", "Live packet fields", "In Setup"), ("Wireshark", "Open a capture by hand", "Optional"),
                                           ("Scapy", "A Python packet reader", "In Setup")]),
     ("Check this PC", "computer", BLUE, [("ClamAV", "Scan files for malware", "In Setup"), ("Lynis", "A hardening audit", "In Setup"),
@@ -274,7 +274,8 @@ SUITE = [
     ("Explain, on hold", "spark", PURPLE, [("Ollama + Qwen", "Local model tests only", "Optional")]),
     ("Look things up", "book", AMBER, [("MITRE ATT&CK", "Names for techniques", "Reference"), ("CISA KEV", "Flaws attacked in the wild", "Reference"),
                                       ("CVE and EPSS", "Flaw records and odds", "Reference")]),
-    ("Pass it on", "bell", TEAL, [("Alerts", "Slack, Discord, ntfy, syslog", "Opt-in"), ("MISP", "Export for sharing", "Export")]),
+    ("Pass it on", "bell", TEAL, [("Alerts", "Slack, Discord, ntfy, syslog", "Opt-in"), ("MISP", "Export for sharing", "Export"),
+                                      ("Your own SIEM", "ECS or OCSF file", "Export")]),
 ]
 
 

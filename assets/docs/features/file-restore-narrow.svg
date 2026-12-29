@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1694" width="600" height="1694" role="img" aria-labelledby="f-file-restore-n-t f-file-restore-n-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="f-file-restore-n-t">Getting a file back from a backup</title><desc id="f-file-restore-n-d">1. Plan: Name the files you want. It lists each one in the backup and gives the plan a fingerprint. (Nothing is copied) 2. Approve: Read the list, then give that exact fingerprint back. A changed plan or backup is refused. (You decide) 3. Restore: The files are copied to a new private folder, and each copy is read back and checked. (New folder only) 4. Put back: Compare with the file in use. The backup is older. Copy it into place yourself if it is right. (You decide) 5. Verify: It compares the files on the computer with the plan and says which match. (Reads only) Needed first: Backup records that verify now: the receipt, a separate restore test and your own approval. They last seven days at most. Held on purpose: Restoring over files in use. A backup that works is not advice to go back to it. Not proven yet: Tested with made-up files. No restore from a real person&#x27;s backup has been recorded.</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="600" height="1694" rx="26" fill="url(#bg)"/><circle cx="540" cy="0" r="252" fill="url(#glow)" clip-path="inset(0)"/><rect width="600" height="1694" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="598" height="1692" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
+<text x="28" y="58" font-size="32" fill="#f0faf9" font-weight="750" text-anchor="start">Getting a file back from a</text>
+<text x="28" y="95.76" font-size="32" fill="#f0faf9" font-weight="750" text-anchor="start">backup</text>
+<text x="28" y="135.52" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">MEGALODON writes to a new folder. The file your</text>
+<text x="28" y="164.08" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">computer is using is never replaced for you.</text>
+<rect x="24" y="200.64" width="552" height="189.6" rx="18" fill="#0b2734" stroke="#1fae97" stroke-width="1.5"/>
+<circle cx="64" cy="240.64" r="22" fill="#1fae97" fill-opacity=".2" stroke="#1fae97" stroke-width="1.5"/>
+<text x="64" y="248.64" font-size="23" fill="#f0faf9" font-weight="700" text-anchor="middle">1</text>
+<text x="104" y="242.64" font-size="24" fill="#f0faf9" font-weight="700" text-anchor="start">Plan</text>
+<text x="104" y="274.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Name the files you want. It lists each</text>
+<text x="104" y="301.84" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">one in the backup and gives the plan a</text>
+<text x="104" y="329.04" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">fingerprint.</text>
+<text x="104" y="364.24" font-size="20" fill="#b5cdda" font-weight="700" text-anchor="start">Nothing is copied</text>
+<path d="M300 394.24L300 414.24M294.1 405.0L300 414.24L305.9 405.0" fill="none" stroke="#79efdc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="24" y="420.24" width="552" height="189.6" rx="18" fill="#0b2734" stroke="#c98500" stroke-width="1.5"/>
+<circle cx="64" cy="460.24" r="22" fill="#c98500" fill-opacity=".2" stroke="#c98500" stroke-width="1.5"/>
+<text x="64" y="468.24" font-size="23" fill="#f0faf9" font-weight="700" text-anchor="middle">2</text>
+<text x="104" y="462.24" font-size="24" fill="#f0faf9" font-weight="700" text-anchor="start">Approve</text>
+<text x="104" y="494.24" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Read the list, then give that exact</text>
+<text x="104" y="521.44" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">fingerprint back. A changed plan or</text>
+<text x="104" y="548.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">backup is refused.</text>
+<text x="104" y="583.84" font-size="20" fill="#ffd98a" font-weight="700" text-anchor="start">You decide</text>
+<path d="M300 613.84L300 633.84M294.1 624.6L300 633.84L305.9 624.6" fill="none" stroke="#79efdc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="24" y="639.84" width="552" height="189.6" rx="18" fill="#0b2734" stroke="#1fae97" stroke-width="1.5"/>
+<circle cx="64" cy="679.84" r="22" fill="#1fae97" fill-opacity=".2" stroke="#1fae97" stroke-width="1.5"/>
+<text x="64" y="687.84" font-size="23" fill="#f0faf9" font-weight="700" text-anchor="middle">3</text>
+<text x="104" y="681.84" font-size="24" fill="#f0faf9" font-weight="700" text-anchor="start">Restore</text>
+<text x="104" y="713.84" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">The files are copied to a new private</text>
+<text x="104" y="741.04" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">folder, and each copy is read back and</text>
+<text x="104" y="768.24" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">checked.</text>
+<text x="104" y="803.44" font-size="20" fill="#b5cdda" font-weight="700" text-anchor="start">New folder only</text>
+<path d="M300 833.44L300 853.44M294.1 844.2L300 853.44L305.9 844.2" fill="none" stroke="#79efdc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="24" y="859.44" width="552" height="189.6" rx="18" fill="#0b2734" stroke="#c98500" stroke-width="1.5"/>
+<circle cx="64" cy="899.44" r="22" fill="#c98500" fill-opacity=".2" stroke="#c98500" stroke-width="1.5"/>
+<text x="64" y="907.44" font-size="23" fill="#f0faf9" font-weight="700" text-anchor="middle">4</text>
+<text x="104" y="901.44" font-size="24" fill="#f0faf9" font-weight="700" text-anchor="start">Put back</text>
+<text x="104" y="933.44" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Compare with the file in use. The backup</text>
+<text x="104" y="960.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">is older. Copy it into place yourself if</text>
+<text x="104" y="987.84" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">it is right.</text>
+<text x="104" y="1023.04" font-size="20" fill="#ffd98a" font-weight="700" text-anchor="start">You decide</text>
+<path d="M300 1053.04L300 1073.04M294.1 1063.8L300 1073.04L305.9 1063.8" fill="none" stroke="#79efdc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="24" y="1079.04" width="552" height="162.4" rx="18" fill="#0b2734" stroke="#1fae97" stroke-width="1.5"/>
+<circle cx="64" cy="1119.04" r="22" fill="#1fae97" fill-opacity=".2" stroke="#1fae97" stroke-width="1.5"/>
+<text x="64" y="1127.04" font-size="23" fill="#f0faf9" font-weight="700" text-anchor="middle">5</text>
+<text x="104" y="1121.04" font-size="24" fill="#f0faf9" font-weight="700" text-anchor="start">Verify</text>
+<text x="104" y="1153.04" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">It compares the files on the computer</text>
+<text x="104" y="1180.24" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">with the plan and says which match.</text>
+<text x="104" y="1215.44" font-size="20" fill="#b5cdda" font-weight="700" text-anchor="start">Reads only</text>
+<rect x="24" y="1261.44" width="552" height="143.6" rx="18" fill="#0f3240" stroke="#3f8fe0" stroke-width="1.5"/>
+<text x="46" y="1299.44" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">Needed first</text>
+<text x="46" y="1329.44" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Backup records that verify now: the receipt, a</text>
+<text x="46" y="1356.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">separate restore test and your own approval.</text>
+<text x="46" y="1383.84" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">They last seven days at most.</text>
+<rect x="24" y="1419.04" width="552" height="116.4" rx="18" fill="#0f3240" stroke="#e0654f" stroke-width="1.5"/>
+<text x="46" y="1457.04" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">Held on purpose</text>
+<text x="46" y="1487.04" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Restoring over files in use. A backup that works</text>
+<text x="46" y="1514.24" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">is not advice to go back to it.</text>
+<rect x="24" y="1549.44" width="552" height="116.4" rx="18" fill="#0f3240" stroke="#8f7bea" stroke-width="1.5"/>
+<text x="46" y="1587.44" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">Not proven yet</text>
+<text x="46" y="1617.44" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Tested with made-up files. No restore from a</text>
+<text x="46" y="1644.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">real person&#x27;s backup has been recorded.</text></svg>

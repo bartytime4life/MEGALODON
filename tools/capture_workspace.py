@@ -8,6 +8,7 @@ checkout could open a real store. ``seed`` refuses to start anywhere else:
     python "$PYTHONPATH/tools/capture_workspace.py" seed
     python -m megalodon hud --port 18797 --no-auto-companions
     python "$PYTHONPATH/tools/capture_workspace.py" shoot OUTPUT
+    python "$PYTHONPATH/tools/capture_workspace.py" panels OUTPUT
 
 ``seed`` writes one day of synthetic metadata through the real detector and
 managed store, then builds a report with the real report service. ``shoot``
@@ -15,7 +16,10 @@ opens the running dashboard on loopback and refuses every write and every
 request that leaves it. Two replies are synthetic, because a real one would need
 a packet capture: the live connection map, and the capture, background, timeline
 and summary fields of the operations status. Addresses are documentation or
-private ranges. This is documentation tooling. It is not an acceptance test.
+private ranges. ``panels`` saves three single panels at two widths, each with a
+"made-up data" strip added to the picture: a guardian request and the exposure
+rank, whose replies are synthetic, and a lookup, which the dashboard really
+answers from the seeded store. This is documentation tooling. It is not an acceptance test.
 """
 import argparse
 import asyncio
@@ -236,6 +240,98 @@ async def shoot(output, executable):
                       for path in sorted(output.glob("workspace-*.png"))}, indent=2))
 
 
+def guardian_board():
+    """One waiting request in the HUD's own shape. Nothing here can be approved: the capture refuses every write."""
+    from megalodon.guardian_contract import BOARD_SCHEMA
+
+    now = datetime.now(timezone.utc)
+
+    def at(minutes):
+        return (now + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dict(schema=BOARD_SCHEMA, state="ready", token="0" * 32, command="megalodon guardian", problem=None, passphrase=False,
+        recent=[], waiting=[dict(request="req-" + "0" * 16, action="block_address", kind="address", target="203.0.113.77",
+            spelled_out=False, minutes=60, reason="ACTIVE_INTRUSION", asked_at=at(-2), incident="3f9c2a10b7d4", expires_at=at(8),
+            stops=None, code="0" * 12, carry="ready", finding=dict(rule_id="AUTH_SUCCESS_AFTER_FAILURES", severity="HIGH",
+            source="auth", summary="Synthetic: a sign-in worked after 41 wrong passwords from the same address",
+            last_seen=at(-3)))])
+
+
+def exposure_view():
+    """The exposure rank as MEGALODON works it out from made-up check results, over an otherwise empty report."""
+    from megalodon import exposure, host_checks_view, open_doors
+
+    def door(rule, service, port):
+        return dict(rule_id=rule, severity=open_doors.RULES[rule][0], service=service, port=port)
+
+    def kept(*findings):
+        return dict(ran=True, error=None, result=dict(findings=list(findings)))
+    rank = exposure.rank(
+        kept(door("OPEN_CODE_RUNNER", "Jupyter", 8888),
+             door("OPEN_DATA_STORE", "Redis", 6379)),
+        kept(dict(rule_id="VULNERABLE_EXPOSED_SERVICE", severity="HIGH", subject="nginx", listening=["0.0.0.0:443"])),
+        targeted_ports=(443,))
+    report = dict(verdict="review", headline="Three made-up services to look at.", checks=[], incidents=[],
+                  coverage=dict(checks=2, ran=2),
+                  counts={level: sum(row["severity"] == level for row in rank["services"]) for level in host_checks_view.RANK})
+    return host_checks_view.project(report, generated_at=rank["ranked_at"], exposure=rank)
+
+
+async def panels(output, executable):
+    from playwright.async_api import async_playwright
+
+    private_home()
+    output.mkdir(parents=True, exist_ok=True)
+    errors, refused = [], []
+    made = {"/api/guardian": guardian_board, "/api/host-checks": exposure_view}
+
+    async def local_only(route):
+        target, method = urlsplit(route.request.url), route.request.method
+        if f"{target.scheme}://{target.netloc}" != ORIGIN or method not in ("GET", "HEAD"):
+            refused.append(method + " " + target.path)
+            await route.abort()
+        elif target.path in made:
+            await route.fulfill(status=200, content_type="application/json", body=json.dumps(made[target.path]()))
+        else:
+            await route.continue_()
+
+    async with async_playwright() as driver:
+        browser = await driver.chromium.launch(executable_path=executable, args=["--no-proxy-server"])
+        for suffix, width in (("", 1240), ("-narrow", 430)):
+            context = await browser.new_context(viewport=dict(width=width, height=2600), device_scale_factor=2 if suffix else 1.5,
+                                                reduced_motion="reduce", locale="en-US", timezone_id="UTC", service_workers="block")
+            await context.route("**/*", local_only)
+            page = await context.new_page()
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            await page.goto(ORIGIN + "/")
+            await page.locator("#workspace-tab-findings").click()
+            await page.wait_for_timeout(6000)
+            for name, selector in (("guardian-approval", "#fw-guardian"), ("exposure-rank", "#fw-host-checks")):
+                await panel(page, selector, output / f"panel-{name}{suffix}.png")
+            await page.locator("#workspace-tab-analysis").click()
+            await page.locator("#lookup-value").fill(PEERS[0][0])
+            await page.locator("#lookup-go").click()
+            await page.locator("#lookup-result details").first.wait_for()
+            await panel(page, "#lookup", output / f"panel-lookup{suffix}.png")
+            await context.close()
+        await browser.close()
+    if errors or refused:
+        raise SystemExit(json.dumps(dict(page_errors=errors, refused=refused)))
+    print(json.dumps({path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                      for path in sorted(output.glob("panel-*.png"))}, indent=2))
+
+
+async def panel(page, selector, path):
+    """One panel, with a strip that is not part of the HUD and says the data is made up."""
+    node = page.locator(selector)
+    await node.evaluate("""node => {
+        const strip = document.createElement('p');
+        strip.textContent = 'MADE-UP DATA for the guide. Not a result from a real computer.';
+        strip.style.cssText = 'margin:0 0 12px;padding:8px 12px;border:1px solid #c98500;border-radius:6px;background:#3a2a06;color:#ffd98a;font-weight:700';
+        node.prepend(strip);
+    }""")
+    await node.screenshot(path=str(path), animations="disabled")
+
+
 async def gallery(page, output):
     for name, target in GALLERY:
         await page.locator("#workspace-tab-" + name).click()
@@ -252,16 +348,16 @@ async def gallery(page, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=("seed", "shoot"))
+    parser.add_argument("step", choices=("seed", "shoot", "panels"))
     parser.add_argument("output", type=Path, nargs="?")
     parser.add_argument("--browser", help="Chromium executable; Playwright's own by default")
     args = parser.parse_args()
     if args.step == "seed":
         seed()
     elif args.output is None:
-        parser.error("shoot needs an output folder")
+        parser.error(f"{args.step} needs an output folder")
     else:
-        asyncio.run(shoot(args.output, args.browser))
+        asyncio.run((shoot if args.step == "shoot" else panels)(args.output, args.browser))
 
 
 if __name__ == "__main__":

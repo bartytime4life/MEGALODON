@@ -4,6 +4,37 @@
 
 The [December 29 inventory](visual-provenance-20261229.json) is the current list of PNG and GIF files. Five December 22 workspace pictures left the tree to make room for newer files. Nothing was lost: their records and digests are in the inventory under `archived`, in the [December 27 inventory](visual-provenance-20261227-storage.json) and in the [table below](#december-22-workspace-captures). Commit [`e25f95d4`](https://github.com/bartytime4life/MEGALODON/tree/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs) still holds the exact bytes. Smaller, newer views of the same five screens are in [fieldbook](fieldbook/). Wiki pages link the old pictures by commit, so they still open.
 
+## New feature pictures
+
+Made on December 29, 2026 from source [`3cf3ba68`](https://github.com/bartytime4life/MEGALODON/commit/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc). Nothing here is a result from a real computer.
+
+- **Diagrams (SVG).** Drawn by `PYTHONPATH=. python tools/render_feature_guide.py`. The 600-wide versions are for phones. `--check` reports one that no longer matches. `what-changed` counts [CHANGELOG.md](../../CHANGELOG.md). `systems-and-logs` reads the tables in [supported systems](../../docs/supported-systems.md). `shared-attack` and `attack-stages` read limits, stages and names from the code. The example in each is made up and says so.
+- **HUD panels (`hud-*`, JPG).** Taken by the `panels` step of `tools/capture_workspace.py`, as an ordinary Linux user with an empty home folder, in Chrome for Testing 159. The guardian request and the exposure rank are made-up replies shown by the real page. The lookup is a real answer from a store of made-up traffic. The yellow strip was added to the picture. It is not part of the HUD.
+- **Refreshed the same day.** `client/app-suite` shows Zeek in Setup and the SIEM file. `atlas/growth.svg` runs to December 29.
+
+| File | Size | SHA-256 |
+| --- | --- | --- |
+| [attack-stages-narrow.svg](features/attack-stages-narrow.svg) | 600 × 2059 | `93a8ab1ad89aee98f7cd07284f688e2bc0fc99d525af80c0fe1cb6d17baaa0d5` |
+| [attack-stages.svg](features/attack-stages.svg) | 1200 × 1075 | `1baec75fc057103bcbe105f157c8ab66a7ad880315ec9ccff147e0eb8561fb44` |
+| [file-restore-narrow.svg](features/file-restore-narrow.svg) | 600 × 1694 | `0a37f0a2bcf653ce5b3380e2592589d8eb225b969d1c230ac102a48033d97ab6` |
+| [file-restore.svg](features/file-restore.svg) | 1200 × 631 | `079f9d8609afd91fc6a428373b7d9bdba6a51102ceb90227303f8fa7fc127106` |
+| [hud-exposure-rank-narrow.jpg](features/hud-exposure-rank-narrow.jpg) | 820 × 2084 | `6042aafeb7257f0baca1f3bdab0594146a4e50cd2943539665ec0a6901dd6106` |
+| [hud-exposure-rank.jpg](features/hud-exposure-rank.jpg) | 1766 × 1092 | `db49742f843064356c9bda5ada6d773627e85036b3ac6e5a061e96641e2b1956` |
+| [hud-guardian-approval-narrow.jpg](features/hud-guardian-approval-narrow.jpg) | 820 × 1618 | `fa218769fee9d83c7a1704693f2ad388d3c38b9a6e6c1f7a01aefc80e0d85748` |
+| [hud-guardian-approval.jpg](features/hud-guardian-approval.jpg) | 1766 × 809 | `970c405912aed222368041d477deb7a4c2aaa85636e0c567f40d13a32bbebe2f` |
+| [hud-lookup-narrow.jpg](features/hud-lookup-narrow.jpg) | 820 × 3348 | `495f4ca4ff1a947cd215aad268efe5883b27856dbfcedc5b2ab9f9dfbf33948b` |
+| [hud-lookup.jpg](features/hud-lookup.jpg) | 1778 × 2145 | `f0c2651ddbe0f86d59563d245c590c0a90a3faf407dfa18da3e2ae27ea398b97` |
+| [shared-attack-narrow.svg](features/shared-attack-narrow.svg) | 600 × 1864 | `bc6bc53a256bbd174c49a11be32cd472b9a33451b7679e56f7f2de4060c9f4bb` |
+| [shared-attack.svg](features/shared-attack.svg) | 1200 × 1024 | `1020e5d1efc422621af96ade65eee80c7d3695affd2c69dd4d89d48ddb9ed20b` |
+| [siem-export-narrow.svg](features/siem-export-narrow.svg) | 600 × 1346 | `d1829154988c82b917ef82c5f690be97f2b9d336a916e5845cfa48613d2c3e3c` |
+| [siem-export.svg](features/siem-export.svg) | 1200 × 584 | `3ad66dc65902e8befd6536db6e0e6ed55d4088fc29d98c99bb7c2cb5ff2225c5` |
+| [systems-and-logs-narrow.svg](features/systems-and-logs-narrow.svg) | 600 × 1975 | `f9a94ab2662b498d1d1f7c2bd0b2b603a211df8a40bf16059ca0143342a9772d` |
+| [systems-and-logs.svg](features/systems-and-logs.svg) | 1200 × 748 | `1c0919473d6aa5b53640e487bf7520eaf8de37584355928e14e05a1641aeefd7` |
+| [trap-trail-narrow.svg](features/trap-trail-narrow.svg) | 600 × 1361 | `4f1b7aec2146c3ffd70f246eec87914aa9b26b0aff4b5404e79b6c136c3ef4a0` |
+| [trap-trail.svg](features/trap-trail.svg) | 1200 × 587 | `705ddd88fc51a874f19f8eae27b11a67826bcf2618cc7f4f2e1327edc3b4e061` |
+| [what-changed-narrow.svg](features/what-changed-narrow.svg) | 600 × 1393 | `bfa99f8518756db06954ea23606128df963ce36b82058a9a04e936e0d979b2a3` |
+| [what-changed.svg](features/what-changed.svg) | 1200 × 783 | `3efca3e3ea5011c06f952111a71bd9df57a7aa4d387374ce8f468a727277cc5d` |
+
 ## Storage edition
 
 The [December 27 inventory](visual-provenance-20261227-storage.json) records two smaller GIFs. The original [files and receipts](https://github.com/bartytime4life/MEGALODON/tree/f7b85ae889d6c0725bc27a8a610f01c4a62eb778/assets/docs) remain the reference for the workspace reel and finding walkthrough. The historical reel generator recreates the earlier edition. Run it in a disposable checkout.
@@ -19,13 +50,13 @@ Only the storage of unchanged pixels changed. We encoded repeated pixels as tran
 
 December 27, 2026 · Linux x86-64 · Chromium 158.0.8127.0 · [Source a4fa661f](https://github.com/bartytime4life/MEGALODON/tree/a4fa661f33ae201f599558220e61e7e81708e8c5). The [screen index](../../docs/wiki/screen-index.md) covers four additional tabs. A disposable copy of [capture_workspace.py](../../tools/capture_workspace.py) used the same seed procedure and read-only routing. Only the viewports, tabs and capture timing were adapted. After HUD initialization each tab was selected and allowed 2.7 seconds to settle. The second session seeded 1,590 events and 180 flows. It supplied invented map and operations fields with automatic companions disabled. Browser checks reported no refused requests or page errors.
 
-Desktop used 1440 × 960 at 1.25 scale and tablet 768 × 1024 at 2 scale. JPEGs were proportionally reduced to fit 1440 × 1500 with metadata removed. The project SVG plots [17 main snapshots](../../docs/history/atlas/checkpoints.tsv) excluding the first two same-day origin rows. All new assets follow the repository license.
+Desktop used 1440 × 960 at 1.25 scale and tablet 768 × 1024 at 2 scale. JPEGs were proportionally reduced to fit 1440 × 1500 with metadata removed. The project SVG was drawn again on December 29 by `python tools/render_growth.py`. It plots 18 [main snapshots](../../docs/history/atlas/checkpoints.tsv), the last one of each day listed. All new assets follow the repository license.
 
 | Asset | Published SHA-256 |
 | --- | --- |
 | [analysis-desktop.jpg](atlas/analysis-desktop.jpg) | `78a9f0caa516681576807131393925dde4c419719236420a8c788996d5c0b47c` |
 | [analysis-tablet.jpg](atlas/analysis-tablet.jpg) | `46dae95c7014b2a766da31c46bc6719120edba08ac9746b24cb4de03e3d441e8` |
-| [growth.svg](atlas/growth.svg) | `92bf1e3a350a5d06b473d10cb1e0e224e1d9e5ab6cafd1714718b5b7aaff51ff` |
+| [growth.svg](atlas/growth.svg) | `fcd49bac186ec58bf9139276226220ae6f190a2402059e8668a7895c50379952` |
 | [help-desktop.jpg](atlas/help-desktop.jpg) | `8c8e3fcc595195a1aeca2621f022595dce70abf688153d7a740424c316c89dba` |
 | [help-tablet.jpg](atlas/help-tablet.jpg) | `2adc4168ecdb169d297e9041d26fcd8c6605071ce77225f3bcd0d9aea67cda24` |
 | [interfaces-desktop.jpg](atlas/interfaces-desktop.jpg) | `46bcc61f4fc34c05752ebd176485e5f4ea10159ea50bb3074395f21c417ec9d4` |
@@ -86,8 +117,8 @@ Made on December 23, 2026 for the front page, the [client guides](../../docs/how
 
 | File | Size | SHA-256 |
 | --- | --- | --- |
-| [app-suite-narrow.svg](client/app-suite-narrow.svg) | 600 × 1928 | `8ed41cb2234dfe3e0ee918a4c0fd4059176150f879b97bd2561580a95c63b387` |
-| [app-suite.svg](client/app-suite.svg) | 1200 × 631 | `991b58608d5cb441863d5dc6f285127b7307c63c2393957ec7f5cae1f87d4f1a` |
+| [app-suite-narrow.svg](client/app-suite-narrow.svg) | 600 × 1996 | `dab4e4c458d56b3ca457fe94f09c87c7cd7a28c0074a216bd5c28e78b08ed327` |
+| [app-suite.svg](client/app-suite.svg) | 1200 × 689 | `37233c9d45326635466ac637a4a183040031789a56bbf7651cb0fc5339068f30` |
 | [commands-narrow.svg](client/commands-narrow.svg) | 600 × 2221 | `4bfc9cb80c9693b8c614478403522df9073f8aee40adf7e81de4f99080ef7f1d` |
 | [commands.svg](client/commands.svg) | 1200 × 980 | `bb2ca96055044c52e6d95a6214afc16a4bf12aed90cd28ce03e927b19c9c0a32` |
 | [day-of-checks-narrow.svg](client/day-of-checks-narrow.svg) | 600 × 1445 | `4e5722893bdf462b958a85746e965a2ddc19b8f7a6b39a8887cc3e2186db14f9` |
