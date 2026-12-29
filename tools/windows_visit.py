@@ -96,14 +96,21 @@ class Reading:
     resident: int = 0
     reads: int = 0
     writes: int = 0
+    peak_processes: int = 0
+    multi: int = 0
     read_slots: int = 0
     write_slots: int = 0
 
     def add(self, slot, seconds, row, parse):
-        if slot <= self.last or not 1 <= parse(row[2]) <= 512 or not row[2].isdigit():
+        workers = parse(row[2])
+        if slot <= self.last or not 1 <= workers <= 512 or not row[2].isdigit():
             raise ValueError
         self.last = slot
         self.samples += 1
+        if workers > self.peak_processes:
+            self.peak_processes = workers
+        if workers > 1:
+            self.multi += 1
         if not 0 < seconds <= 10 and (row[8] or row[9] or row[10]):
             raise ValueError
         for value in row[5:8]:
@@ -173,6 +180,11 @@ def _check_summary(summaries, groups):
             raise ValueError
         seen.add(name)
         data = groups[name]
+        # Older visits only have the worker counts in CSV.
+        for field, actual in (("peakProcesses", data.peak_processes), ("multiProcessSamples", data.multi),
+                              ("residentSamples", data.resident)):
+            if field in row and _count(row[field], 5760) != actual:
+                raise ValueError
         if (_count(row["samples"], 5760) != data.samples or _count(row["comparable"], 5760) != data.comparable
                 or not _agree(row["meanCPU"], data.mean, 0.000050001)
                 or not _agree(row["peakMiB"], data.peak, 0.00500001)):
@@ -189,17 +201,37 @@ def _installation(report, demo):
     backups = _count(inventory["backups"], 128)
     unresolved = _count(inventory["unresolved"], 258)
     links = targets = repeated = unknown = 0
+    backup_links = measured = size = 0
+    roles = {"Start only": 0, "Start and backup": 0, "backup only": 0, "no matched link": 0, "unknown": 0}
     for copy in copies:
         links += _count(copy["startLinks"], 2)
         if links > 2:
             raise ValueError
         targets += int(copy["startLinks"] > 0)
+        if copy.get("bytes") is not None:
+            size += _count(copy["bytes"], 2**63 - 1)
+            measured += 1
+        if copy.get("backupLinks") is None:
+            roles["unknown"] += 1
+        else:
+            backup_links += _count(copy["backupLinks"], 2 * backups)
+            if backup_links > 2 * backups:
+                raise ValueError
+            if copy["startLinks"]:
+                roles["Start and backup" if copy["backupLinks"] else "Start only"] += 1
+            else:
+                roles["backup only" if copy["backupLinks"] else "no matched link"] += 1
         if type(copy["duplicate"]) is not bool:
             raise ValueError
         repeated += int(copy["duplicate"])
         unknown += int(copy.get("entryPoints") != "Present")
     lines = [f"Reported copies {len(copies)} | backup folders {backups} | unresolved references {unresolved}",
              f"Copies with repeated revision labels {repeated} | entry points unconfirmed {unknown}"]
+    if copies:
+        lines.append("Shortcut matches | " + " | ".join(f"{role} {count}" for role, count in roles.items()))
+        subtotal = f"{size/1048576:.2f} MiB" if measured else "unknown"
+        lines.append(f"Logical file subtotal {subtotal} ({measured}/{len(copies)} copies measured)")
+        lines.append("Shortcuts cannot establish the running build or authorize cleanup. Preserve all copies.")
     if report["mode"] == "Synthetic example only":
         lines.append("Simulated installation. No repair or cleanup decision can be made.")
     elif demo and links == 1:
@@ -304,9 +336,12 @@ def _review(files):
         cpu = "unknown" if item.mean is None else f"{item.mean:.4f}%"
         peak = "unknown" if item.peak is None else f"{item.peak:.2f} MiB"
         lines.append(f"{label} | mean CPU {cpu} ({item.comparable}/{slots}) | peak resident {peak} ({item.resident}/{slots})")
+        lines.append(f"  peak processes {item.peak_processes} | multiple in {item.multi}/{item.samples} observed intervals")
         read = f"{item.reads} B" if item.read_slots else "unknown"
         write = f"{item.writes} B" if item.write_slots else "unknown"
         lines.append(f"  I/O read {read} ({item.read_slots}/{slots}) | write {write} ({item.write_slots}/{slots})")
+    if any(item.multi for item in groups.values()):
+        lines.append("Multiple workers do not prove duplicate coverage. Keep monitoring enabled.")
     lines.append("Process I/O totals cover measured intervals only and can include non-disk transfers.")
     lines.append("Absent components have unknown cost. Shared processes may serve other apps.")
     return "\n".join(lines)
