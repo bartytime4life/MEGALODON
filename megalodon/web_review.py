@@ -98,6 +98,7 @@ from typing import Any, BinaryIO, Iterable
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from . import trap_trail, web_attack, web_load
+from .log_format import FormatWatch
 from .validation import ValidationError
 
 SCHEMA = "megalodon-web-review-v1"
@@ -253,6 +254,11 @@ _LINE = re.compile(
     r'\[(?P<day>\d{2})/(?P<mon>[A-Z][a-z]{2})/(?P<year>\d{4}):(?P<hms>\d{2}:\d{2}:\d{2}) (?P<zone>[+-]\d{4})\] '
     r'"(?P<method>[A-Z]{1,16}) (?P<target>(?:[^ "\\]|\\[^ ])+)(?: (?:[^"\\]|\\.)*)?"'
     r'(?: (?P<status>[1-5]\d{2})(?= |$)(?: (?P<size>\d{1,15})(?= |$))?)?')
+
+# A line in the known formats whose request is none: what a client that speaks TLS to the plain port, or hangs up,
+# leaves behind (`"\x16\x03\x01" 400`, `"-" 408`). Its form is known, so it says nothing about the log's format.
+_FORM = re.compile(r'[0-9A-Fa-f:.]+ \S+ .+? \[\d{2}/[A-Z][a-z]{2}/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4}\] "')
+FORMATS = "nginx's and Apache's combined and common formats"
 
 
 @dataclass(frozen=True)
@@ -620,6 +626,7 @@ class WebReviewer:
             self.scan, held=self._held, known=self._known, found=self._found, ordinary=self._reads)
         self.first: datetime | None = None
         self.last: datetime | None = None
+        self.form = FormatWatch()
         # Opt-in: whether the log carries an opaque session label as its last field, to be read (docs/web-session-label
         # .md). When off, sessions are not checked at all, and the report says so rather than that none travelled.
         self.session_label = bool(session_label)
@@ -644,12 +651,17 @@ class WebReviewer:
             if self.trails and text.startswith(trap_trail.MARKER):
                 self._record(text)
                 continue
+            if not text.strip():
+                continue
             label = self._label(text) if self.session_label else None
             match = _LINE.match(text)
             if match is None:
+                self.form.add(_FORM.match(text) is not None)
                 self.stats["unrecognized_lines"] += 1
                 continue
             when = _when(match)
+            # A time that cannot be used leaves the request as unread as an unknown format does.
+            self.form.add(when is not None and when <= self.latest)
             if when is None or when > self.latest:
                 self.stats["invalid_timestamps"] += 1
                 continue
@@ -1267,9 +1279,19 @@ class WebReviewer:
             del self.findings[worst]
             self.findings.append(finding)
 
+    def not_understood(self) -> str | None:
+        """That this log was not read, in words, or None. A site's own log, given for a trail's records alone, holds
+        its other messages too: once a record of the trail was read from it, those are expected."""
+        if self.stats["trail_records"] and not self.stats["requests"] and self.scan is None and not (
+                self.lure_pages or self.traps or self.session_label):
+            return None
+        return self.form.unread(FORMATS)
+
     def report(self, source: str) -> dict[str, Any]:
         return {
             "schema": SCHEMA, "source": source,
+            # In words when the log's lines are not in a form that is read: no finding then means nothing.
+            "not_understood": self.not_understood(),
             "window": {"start": self.first.isoformat() if self.first else None,
                        "end": self.last.isoformat() if self.last else None},
             "input": {key: self.stats[key] for key in

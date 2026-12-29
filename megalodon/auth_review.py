@@ -61,6 +61,7 @@ import stat
 import sys
 from typing import Any, BinaryIO, Iterable
 
+from .log_format import FormatWatch
 from .validation import ValidationError
 
 SCHEMA = "megalodon-auth-review-v1"
@@ -201,6 +202,12 @@ _PAM_MORE = re.compile(r"^PAM (?P<count>\d{1,4}) more authentication failures?;(
 _PAM_FIELD = re.compile(r"(?:^|\s)(?P<name>tty|rhost|ruser|user)=(?P<value>\S*)")
 _SUDO_WRONG = re.compile(r"^\s*(?P<user>\S+) : (?:(?P<n>\d+) )?incorrect password attempts?")
 _SUDO_DENIED = re.compile(r"^\s*(?P<user>\S+) : (?:user )?NOT in sudoers")
+FORMATS = "classic syslog, or syslog with ISO 8601 times"
+# Programs that let people sign in from elsewhere and write it in words of their own, which no rule here reads. Seen in
+# a log, they are named: their refused and accepted logins are not in the counts. Not every program is listed that
+# could sign somebody in, so none being named does not say there is none.
+UNREAD_LOGIN_PROGRAMS = frozenset({"dropbear", "tinysshd", "in.telnetd", "telnetd", "vsftpd", "proftpd", "pure-ftpd",
+                                   "xrdp-sesman", "cockpit-session"})
 _USERADD = re.compile(r"new user: name=(?P<user>[^,\s]+), UID=(?P<uid>\d+)")
 _USERMOD = re.compile(r"add '(?P<user>[^']+)' to (?:shadow )?group '(?P<group>[^']+)'")
 _GPASSWD = re.compile(r"user (?P<user>\S+) added by \S+ to group (?P<group>\S+)")
@@ -418,6 +425,33 @@ class _Clock:
         return stamp if EARLIEST <= stamp <= self.reference + timedelta(days=1) else None
 
 
+class SyslogWatch(FormatWatch):
+    """What of a login log is not read: lines in another format, and login services whose words are not known."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.programs: set[str] = set()
+
+    def strange(self, text: str) -> None:
+        """A line that is no syslog message. An empty line, journalctl's own remarks and the later lines of a message
+        of several are none either, and are expected."""
+        if text.strip() and not text.startswith(("-- ", " ", "\t")):
+            self.add(False)
+
+    def message(self, timed: bool, program: str) -> None:
+        self.add(timed)
+        name = program.rsplit("/", 1)[-1].rstrip("]")
+        if name in UNREAD_LOGIN_PROGRAMS:
+            self.programs.add(name)
+
+    def said(self) -> str | None:
+        parts = [self.unread(FORMATS)]
+        if self.programs:
+            parts.append(f"logins through {', '.join(sorted(self.programs))} are in this log and are not read, so "
+                         "nothing is known of them")
+        return "; ".join(filter(None, parts)) or None
+
+
 class AuthReviewer:
     def __init__(self, settings: AuthReviewSettings | None = None, *,
                  reference: datetime | None = None, zone=None, on_finding=None, lure_users=(),
@@ -468,6 +502,7 @@ class AuthReviewer:
         self.sources: OrderedDict[str, str] = OrderedDict()
         self.truncated = False
         self.stats = Counter()
+        self.form = SyslogWatch()
         self.failures_by_source: Counter[str] = Counter()
         self.first: datetime | None = None
         self.last: datetime | None = None
@@ -490,8 +525,10 @@ class AuthReviewer:
             match = _CLASSIC.match(text)
             when = self.clock.classic(match["mon"], match["day"], match["time"]) if match else None
         if match is None:
+            self.form.strange(text)
             self.stats["unrecognized_lines"] += 1
             return
+        self.form.message(when is not None, match["prog"])
         if when is None:
             self.stats["invalid_timestamps"] += 1
             return
@@ -992,6 +1029,8 @@ class AuthReviewer:
         return {
             "schema": SCHEMA,
             "source": source,
+            # In words when lines or logins here are not read: no finding then means nothing about them.
+            "not_understood": self.form.said(),
             "window": {"start": self.first.isoformat() if self.first else None,
                        "end": self.last.isoformat() if self.last else None},
             "input": {key: self.stats[key] for key in (

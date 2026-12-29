@@ -339,6 +339,12 @@ connection to or from those addresses raises `IOC_MATCH` in the network view.
 
 ### Parsing details and limits
 
+- **A log that was not read says so.** `not_understood` in the report, and a line on standard error, say it when none
+  of the log's lines is in a form below, or when a quarter of its last 200 lines (five at least) are not. It also
+  names a login service whose messages are not read (Dropbear, ProFTPD, xrdp and a few more) when it writes in the
+  log. The exit code stays 0: nothing was found, and nothing was looked at. A response pass and
+  `megalodon logins check` say the same in their `gaps`, and the HUD shows the log as one it could not read. Other
+  login services may be missing from that list. See [supported systems](supported-systems.md).
 - **Input formats:** classic syslog (`Nov 17 22:01:02 host sshd[1]: …`), high-precision ISO-8601 and `journalctl -o short-iso` (and `short-iso-precise`, which `--journal` reads).
 - **Classic timestamps:** these carry no year or zone, so this computer's local
   time and the current year are assumed. A December line read in January rolls
@@ -396,6 +402,12 @@ again after an hour.
 
 The finding shows the last five pages asked for, as logged and without their query strings. It exits **1** only on
 a HIGH or CRITICAL finding, as `auth-review` does, so a scan alone exits 0.
+
+**A log in another format is not a quiet one.** When none of the log's lines is in nginx's or Apache's `combined` or
+`common` format, or a quarter of its last 200 lines (five at least) are not, the report says so in `not_understood`,
+`web-review` says it on standard error, and a response pass lists it in its `gaps`. What broken clients leave behind
+(`"-" 408`, bytes that are no request) is in a known format and does not count. See
+[supported systems](supported-systems.md) for the servers this covers.
 
 The report holds at most 500 findings (`truncated` is set past that). Past the limit the most severe are kept, and
 `severity_counts` and the exit code still include every finding: scans from many addresses cannot crowd a lure's

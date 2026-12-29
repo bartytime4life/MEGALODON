@@ -71,6 +71,10 @@ def _auth(paths: tuple[str, ...], now: datetime | None) -> dict[str, Any]:
         except ValidationError as exc:
             errors.append(_text(exc, 256))
             continue
+        if report["not_understood"] and not report["findings"]:
+            # Nothing found in a log that was not read is not a quiet day.
+            errors.append(_text(report["not_understood"], 256))
+            continue
         findings = sorted(report["findings"],
                           key=lambda f: (_RANK[f["severity"]], -datetime.fromisoformat(
                               f["observed_at"]).timestamp()))
