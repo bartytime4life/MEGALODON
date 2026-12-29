@@ -2011,9 +2011,10 @@ def collect(policy, state, now, *, root='/'):
             fresh = []
             # Every finding as it is made, not the report's first 500: those the cursor has not passed yet.
             plain = [a for a, lure in lures.items() if lure['plain']]
-            auth_review.review(lines, source=path, lure_users=[a for a, lure in lures.items() if not lure['plain']],
+            report, _ = auth_review.review(lines, source=path, lure_users=[a for a, lure in lures.items() if not lure['plain']],
                                **(dict(plain_lure_users=plain) if plain else {}),
                                on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
+            gaps.extend(f"auth: {path[:256]!r}: {note}" for note in report.get("gaps", ()))
             found, state['auth_cursor'] = auth_signals(dict(findings=fresh), cursor, lures)
             signals += found
         except (ValidationError, OSError) as exc:
@@ -2067,6 +2068,7 @@ def collect(policy, state, now, *, root='/'):
                               **(dict(session_label=True) if session else {}),
                               **(dict(trails=trails.values()) if trails else {}),
                               on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
+            gaps.extend(f"web: {path[:256]!r}: {note}" for note in report.get("gaps", ()))
             used = report.get('tripwires', {}).get('may_be_in_use')
             if used:
                 gaps.append(f"web: the trap address {', '.join(used)[:256]} was served to visitors of several networks, "

@@ -4958,7 +4958,7 @@ def _auth_review(args: argparse.Namespace) -> int:
                                   zone=timezone.utc if args.utc else None, lure_users=accounts,
                                   **(dict(plain_lure_users=plain_accounts) if plain_accounts else {}))
         if args.journal:
-            report["gaps"] = notes
+            report.setdefault("gaps", []).extend(notes)
         if args.emit_watchlist is not None:
             entries = [(parse_indicator(address), label)
                        for address, label in reviewer.attacker_sources()]

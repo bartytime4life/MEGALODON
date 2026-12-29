@@ -641,6 +641,8 @@ class WebReviewer:
                 self.stats["oversized_lines"] += 1
                 continue
             text = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+            if not text.strip():
+                self.stats["blank_lines"] += 1
             if self.trails and text.startswith(trap_trail.MARKER):
                 self._record(text)
                 continue
@@ -1478,4 +1480,10 @@ def review(lines: Iterable[bytes], *, source: str, lure_pages: Iterable[str] = (
     reviewer = WebReviewer(lure_pages, on_finding=on_finding, plain_lure_pages=plain_lure_pages, scan=scan,
                            reference=reference, known=known, traps=traps, session_label=session_label, trails=trails)
     reviewer.feed(lines)
-    return reviewer.report(source), reviewer
+    report = reviewer.report(source)
+    stats = reviewer.stats
+    unread = stats["unrecognized_lines"] + stats["oversized_lines"] + stats["invalid_timestamps"]
+    if unread - stats["blank_lines"] > stats["requests"]:
+        report["gaps"] = ["Web log not understood for most request lines. "
+                          "Check the format and timestamps or supply a combined access log."]
+    return report, reviewer

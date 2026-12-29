@@ -164,6 +164,9 @@ SUDO_SERVICES = frozenset({"sudo", "sudo-i"})
 _MONTHS = {m: i for i, m in enumerate(
     ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), 1)}
 # A program name may end in a stray `]`: GDM logs as `gdm-password]` and `gdm-launch-environment]`.
+# A service tag alone (for example a reload or listener notice) is not a login.
+_LOGIN_TAG = re.compile(r"(?:^|\s)(?:sshd(?:-session)?|dropbear)(?:\[\d+\])?(?::|\s)")
+_LOGIN_OUTCOME = re.compile(r"\b(?:failed|accepted|invalid user|bad password|auth succeeded|login failed)\b", re.I)
 _CLASSIC = re.compile(
     r"(?P<mon>[A-Z][a-z]{2}) {1,2}(?P<day>\d{1,2}) (?P<time>\d{2}:\d{2}:\d{2}) "
     r"(?P<host>\S+) (?P<prog>[\w.\-/()]+?\]?)(?:\[(?P<pid>\d+)\])?: (?P<msg>.*)")
@@ -480,6 +483,9 @@ class AuthReviewer:
                 self.stats["oversized_lines"] += 1
                 continue
             text = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+            tag = _LOGIN_TAG.search(text, 0, 512)
+            if tag and _LOGIN_OUTCOME.search(text, tag.end()):
+                self.stats["login_candidates"] += 1
             self._line(text)
 
     def _line(self, text: str) -> None:
@@ -537,6 +543,7 @@ class AuthReviewer:
             address = _address(found["ip"])
             if address is None:
                 return
+            self.stats["login_read"] += 1
             user = _clean_user(found["asked"] if found["invalid"] else found["user"])
             pending = self.pending_invalid.pop(pid, None) if pid else None
             if found["invalid"] and pending == (user, address):
@@ -553,6 +560,7 @@ class AuthReviewer:
             address = _address(found["ip"])
             if address is None:
                 return
+            self.stats["login_read"] += 1
             user = _clean_user(found["user"])
             if pid:
                 self.pending_invalid[pid] = (user, address)
@@ -566,6 +574,7 @@ class AuthReviewer:
             address = _address(found["ip"])
             if address is None:
                 return
+            self.stats["login_read"] += 1
             self._accepted(when, address, _clean_user(found["user"]), found["method"])
 
     def _accepted(self, when: datetime, address: str, user: str, method: str) -> None:
@@ -1128,4 +1137,8 @@ def review(lines: Iterable[bytes], *, source: str, settings: AuthReviewSettings 
     reviewer = AuthReviewer(settings, reference=reference, zone=zone, on_finding=on_finding, lure_users=lure_users,
                             plain_lure_users=plain_lure_users)
     reviewer.feed(lines)
-    return reviewer.report(source), reviewer
+    report = reviewer.report(source)
+    if reviewer.stats["login_candidates"] > 2 * reviewer.stats["login_read"]:
+        report["gaps"] = ["Login log not understood for most apparent SSH outcomes. "
+                          "Check the service and supply supported OpenSSH syslog records."]
+    return report, reviewer
