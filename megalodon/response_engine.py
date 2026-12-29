@@ -1825,8 +1825,8 @@ def _not_understood(name, path, report):
     said = report.get('not_understood')
     if not said:
         return []
-    fix = {'web': '. Have the server write the combined format, or name a log that is in it as web_log in the response '
-                  'policy',
+    fix = {'web': '. Have the server write one of those formats, or name a log that is in one as web_log in the '
+                  'response policy',
            'auth': '. Where the systemd journal is kept here, auth_log = "journal" in the response policy reads it '
                    'instead',
            'mail': '. Name the log Dovecot or Postfix writes through syslog as mail_log in the response policy'}[name]

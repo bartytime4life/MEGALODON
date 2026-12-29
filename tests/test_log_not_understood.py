@@ -27,15 +27,12 @@ def web_line(kind, path=ATTACK, at=0):
     return {
         "combined": common(path, at) + ' "-" "probe"',
         "traefik_clf": common(path, at) + ' "-" "probe" 1 "web@docker" "http://172.18.0.2:80" 1ms',
-        "vhost_combined": "example.org:443 " + common(path, at) + ' "-" "probe"',
-        "nginx_json": json.dumps(dict(time_iso8601=iso, remote_addr=IP, request=f"GET {path} HTTP/1.1", status="404")),
-        "caddy_json": json.dumps(dict(ts=NOW.timestamp() + at, status=404,
-                                      request=dict(remote_ip=IP, method="GET", uri=path))),
-        "traefik_json": json.dumps(dict(ClientHost=IP, RequestMethod="GET", RequestPath=path, DownstreamStatus=404,
-                                        time=iso)),
-        "haproxy": f'Dec 28 12:00:00 lb haproxy[9]: {IP}:4000 [28/Dec/2026:12:00:00.123] fe be/s1 0/0/1/2/3 404 150 '
-                   f'- - ---- 1/1/0/0/0 0/0 "GET {path} HTTP/1.1"',
-        "iis": f"2026-12-28 12:00:00 192.0.2.5 GET {path.partition('?')[0]} - 443 - {IP} probe - 404 0 2 5",
+        "nginx_own_names": json.dumps(dict(time=iso, ip=IP, req=f"GET {path} HTTP/1.1", status="404")),
+        "traefik_host_only": json.dumps(dict(ClientHost=IP, RequestMethod="GET", RequestPath=path,
+                                             DownstreamStatus=404, time=iso)),
+        "haproxy_default": f"Dec 28 12:00:00 lb haproxy[9]: Connect from {IP}:4000 to 192.0.2.5:80 (web/HTTP)",
+        "iis_no_heading": f"2026-12-28 12:00:00 192.0.2.5 GET {path.partition('?')[0]} - 443 - {IP} probe - 404 0 2 5",
+        "logfmt": f'ts={iso} method=GET path="{path}" status=404 remote={IP}',
     }[kind]
 
 
@@ -44,7 +41,7 @@ def web(lines, **how):
                              reference=NOW + timedelta(hours=1), **how)[0]
 
 
-UNREAD_WEB = ("vhost_combined", "nginx_json", "caddy_json", "traefik_json", "haproxy", "iis")
+UNREAD_WEB = ("nginx_own_names", "traefik_host_only", "haproxy_default", "iis_no_heading", "logfmt")
 
 
 @pytest.mark.parametrize("kind", ["combined", "traefik_clf"])
@@ -79,7 +76,7 @@ def test_a_few_odd_lines_in_a_healthy_log_stay_quiet():
 
 
 def test_a_server_that_changed_its_format_is_seen_behind_a_month_of_old_lines():
-    said = web([common("/", at=n) for n in range(5000)] + [web_line("caddy_json")] * 60)["not_understood"]
+    said = web([common("/", at=n) for n in range(5000)] + [web_line("logfmt")] * 60)["not_understood"]
     assert "partly understood: 60 of its last 200 lines" in said
 
 
@@ -96,8 +93,8 @@ def auth_line(kind, n=0, message=FAILED, program="sshd"):
     return {
         "classic": f"Dec 28 11:00:{n % 60:02d} h {program}[{100 + n}]: {message}",
         "iso": f"2026-12-28T11:00:{n % 60:02d}.123456+00:00 h {program}[{100 + n}]: {message}",
-        "rfc5424": f"<38>1 2026-12-28T11:00:{n % 60:02d}.123Z h {program} {100 + n} - - {message}",
-        "busybox": f"Dec 28 11:00:{n % 60:02d} h auth.info {program}[{100 + n}]: {message}",
+        "logread": f"Mon Dec 28 11:00:{n % 60:02d} 2026 authpriv.info {program}[{100 + n}]: {message}",
+        "epoch": f"1798455600 h {program}[{100 + n}]: {message}",
     }[kind]
 
 
@@ -112,7 +109,7 @@ def test_a_login_log_that_is_read_says_nothing(kind):
     assert report["not_understood"] is None and report["severity_counts"]["HIGH"] == 1
 
 
-@pytest.mark.parametrize("kind", ["rfc5424", "busybox"])
+@pytest.mark.parametrize("kind", ["logread", "epoch"])
 def test_a_login_log_in_another_format_says_so(kind):
     report = auth([auth_line(kind, n) for n in range(40)])
     assert report["findings"] == [] and "not understood" in report["not_understood"]
@@ -164,17 +161,17 @@ def collect(tmp_path, name, log):
 
 @pytest.mark.parametrize("name, lines", [
     ("web_log", [web_line(kind)] * 3) for kind in UNREAD_WEB] + [
-    ("auth_log", [auth_line("rfc5424")] * 3), ("mail_log", [auth_line("busybox")] * 3)])
+    ("auth_log", [auth_line("logread")] * 3), ("mail_log", [auth_line("epoch")] * 3)])
 def test_a_response_pass_says_which_log_it_did_not_read_and_what_to_do(tmp_path, name, lines):
     log = save(tmp_path / "a.log", lines)
     (gap,), _ = collect(tmp_path, name, log)
     assert log in gap and "not understood" in gap and "response policy" in gap
 
 
-def test_a_response_pass_names_dropbear_and_offers_no_other_log_for_it(tmp_path):
-    log = save(tmp_path / "a.log", [auth_line("classic", program="dropbear", message="Bad password attempt")])
+def test_a_response_pass_names_the_service_and_offers_no_other_log_for_it(tmp_path):
+    log = save(tmp_path / "a.log", [auth_line("classic", program="vsftpd", message="Bad password attempt")])
     (gap,), _ = collect(tmp_path, "auth_log", log)
-    assert "dropbear" in gap and "journal" not in gap
+    assert "vsftpd" in gap and "journal" not in gap
 
 
 @pytest.mark.parametrize("name, lines", [
@@ -184,7 +181,7 @@ def test_a_response_pass_over_a_log_it_reads_or_an_empty_one_has_no_gap(tmp_path
 
 
 def test_the_commands_say_it_on_standard_error_and_keep_their_exit_code(tmp_path, capsys):
-    for command, lines in (("web-review", [web_line("iis")]), ("auth-review", [auth_line("rfc5424")])):
+    for command, lines in (("web-review", [web_line("iis_no_heading")]), ("auth-review", [auth_line("logread")])):
         with pytest.raises(SystemExit) as ended:
             cli.main([command, "--input", save(tmp_path / "a.log", lines)])
         assert ended.value.code == 0
@@ -193,7 +190,7 @@ def test_the_commands_say_it_on_standard_error_and_keep_their_exit_code(tmp_path
 
 
 def test_the_hud_shows_a_login_log_it_did_not_read_as_unreadable_never_as_quiet(tmp_path):
-    unread = save(tmp_path / "auth.log", [auth_line("rfc5424")] * 9)
+    unread = save(tmp_path / "auth.log", [auth_line("logread")] * 9)
     seen = host_tripwires.review(tmp_path, auth_paths=(unread,), reference=NOW)["auth"]
     assert seen["state"] == "unreadable" and "not understood" in seen["reason"] and set(seen) == {"state", "reason"}
     read = save(tmp_path / "auth.log", [auth_line("iso", n) for n in range(9)])
@@ -203,15 +200,15 @@ def test_the_hud_shows_a_login_log_it_did_not_read_as_unreadable_never_as_quiet(
 def test_the_hud_shows_what_it_did_not_read_beside_what_it_found(tmp_path):
     lines = [auth_line("classic", program="useradd", message="new user: name=eve, UID=1001, GID=1001, home=/home/eve, "
                                                              "shell=/bin/bash, from=none"),
-             auth_line("classic", program="dropbear", message="Bad password attempt")]
+             auth_line("classic", program="vsftpd", message="Bad password attempt")]
     seen = host_tripwires.review(tmp_path, auth_paths=(save(tmp_path / "auth.log", lines),), reference=NOW)["auth"]
     assert seen["state"] == "ready" and [f["rule_id"] for f in seen["findings"]] == ["ACCOUNT_CREATED"]
-    assert "dropbear" in seen["not_understood"]
+    assert "vsftpd" in seen["not_understood"]
 
 
 def test_logins_check_has_a_gap_for_a_log_it_did_not_read(tmp_path):
     gaps = []
-    assert login_watch.read_events([save(tmp_path / "a.log", [auth_line("rfc5424")])], gaps) == []
+    assert login_watch.read_events([save(tmp_path / "a.log", [auth_line("logread")])], gaps) == []
     assert len(gaps) == 1 and "not understood" in gaps[0]
     gaps = []
     login_watch.read_events([save(tmp_path / "a.log", [auth_line("iso")])], gaps)

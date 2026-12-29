@@ -27,7 +27,7 @@ import stat
 import struct
 import tempfile
 
-from .auth_review import _CLASSIC, _IP, _ISO, SyslogWatch, _Clock, _address, _clean_user, read_lines
+from .auth_review import _IP, SyslogWatch, _Clock, _address, _clean_user, dropbear_login, read_lines, syslog_line
 
 SCHEMA = 'megalodon-login-watch-v1'
 REPORT_SCHEMA = 'megalodon-login-report-v1'
@@ -139,25 +139,23 @@ def events_from_lines(lines, *, reference=None, form=None):
     out = []
     for raw in lines:
         text = raw.decode('utf-8', 'replace').rstrip('\r\n') if isinstance(raw, bytes) else raw.rstrip('\r\n')
-        match = _ISO.match(text)
-        if match:
-            when = clock.iso(match['stamp'])
-        else:
-            match = _CLASSIC.match(text)
-            when = clock.classic(match['mon'], match['day'], match['time']) if match else None
-            if when is not None and when.tzinfo is None:
-                when = when.astimezone()
+        read = syslog_line(text, clock)
         if form is not None:
-            form.strange(text) if match is None else form.message(when is not None, match['prog'])
-        if match is None or when is None:
+            form.strange(text) if read is None else form.message(read[0] is not None, read[1])
+        if read is None or read[0] is None:
             continue
-        program, message = match['prog'].rsplit('/', 1)[-1], match['msg']
+        when, name, _, message = read
+        program = name.rsplit('/', 1)[-1]
         if program.startswith('sshd'):
             found = _ACCEPTED.match(message)            # from the start: a client's name can hold any text
             if found and _address(found['ip']):
                 out.append(dict(kind='login', when=when, user=_clean_user(found['user']),
                                 source=_address(found['ip']), method=found['method'],
                                 key=found['fingerprint'], via='ssh'))
+        elif program == 'dropbear':
+            found = dropbear_login(message)
+            if found:
+                out.append(dict(kind='login', when=when, via='ssh', **found))
         elif program == 'sudo':
             found = _SUDO.match(message)
             readings = _sudo_use(found['rest']) if found else None

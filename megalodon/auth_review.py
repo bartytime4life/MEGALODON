@@ -2,11 +2,15 @@
 
 Accepted input is syslog text from ``/var/log/auth.log`` (Debian/Ubuntu),
 ``/var/log/secure`` (RHEL family) or ``journalctl -o short-iso`` output, in
-either the classic ``Nov 17 22:01:02 host prog[pid]: message`` form or the
-ISO-8601 high-precision form. Recognized events:
+either the classic ``Nov 17 22:01:02 host prog[pid]: message`` form (BusyBox's
+syslogd adds ``auth.info`` before the program), the ISO-8601 high-precision
+form or RFC 5424's (``<38>1 2026-12-28T11:00:00Z host prog pid - - message``).
+Recognized events:
 
 * sshd ``Failed <method> for [invalid user] U from IP``, ``Invalid user U from IP``
   and ``Accepted <method> for U from IP``;
+* Dropbear's ``Bad password attempt for 'U' from IP:PORT``, ``Login attempt for nonexistent user from IP:PORT`` (it
+  does not log the name) and ``Password`` or ``Pubkey auth succeeded for 'U' ... from IP:PORT``;
 * sudo ``N incorrect password attempts`` and ``user NOT in sudoers``, and PAM's ``pam_unix(sudo:auth)`` refusals:
   sudo-rs (Ubuntu's sudo from 25.10) logs no line of its own for a wrong password, and ends its PAM handle silently,
   so one refusal is all a failed try leaves there. Classic sudo's summary adds only what the same process's refusal
@@ -167,10 +171,16 @@ _MONTHS = {m: i for i, m in enumerate(
 # A program name may end in a stray `]`: GDM logs as `gdm-password]` and `gdm-launch-environment]`.
 _CLASSIC = re.compile(
     r"(?P<mon>[A-Z][a-z]{2}) {1,2}(?P<day>\d{1,2}) (?P<time>\d{2}:\d{2}:\d{2}) "
-    r"(?P<host>\S+) (?P<prog>[\w.\-/()]+?\]?)(?:\[(?P<pid>\d+)\])?: (?P<msg>.*)")
+    r"(?P<host>\S+) (?:[a-z]+\d?\.[a-z]+ )?(?P<prog>[\w.\-/()]+?\]?)(?:\[(?P<pid>\d+)\])?: (?P<msg>.*)")
 _ISO = re.compile(
     r"(?P<stamp>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})) "
     r"(?P<host>\S+) (?P<prog>[\w.\-/()]+?\]?)(?:\[(?P<pid>\d+)\])?: (?P<msg>.*)")
+# RFC 5424, as rsyslog's RSYSLOG_SyslogProtocol23Format and syslog-ng's syslog() write it. A `"`, `\` or `]` in a value
+# of its structured data is written after a `\`, so the message starts where the last element ends.
+_RFC5424 = re.compile(
+    r"(?:<\d{1,3}>)?1 (?P<stamp>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})) "
+    r"(?P<host>\S{1,255}) (?P<prog>\S{1,48}) (?P<pid>\S{1,128}) \S{1,32} "
+    r'(?:-|(?:\[(?:[^\\\]"]|"(?:[^"\\]|\\.)*")*\])+)(?: \ufeff?(?P<msg>.*))?$')
 # sshd writes the name a client asked for as it was sent, spaces and all: `Invalid user x from 10.9.9.9 port 1 from
 # 203.0.113.5 port 4242`. So each message is matched from its start, never searched for, and a name that is not an
 # account's is taken to run up to the last `from ADDRESS port N`, which sshd itself writes; nothing follows that but
@@ -183,6 +193,17 @@ _FAILED = re.compile(
 _INVALID = re.compile(r"Invalid user (?P<user>.*) from " + _IP + r"(?: port \d+)?$")
 _ACCEPTED = re.compile(
     r"Accepted (?P<method>[\w/-]+) for (?P<user>\S+) from " + _IP + r" port \d+")
+# Dropbear (2026.95 was run to see these). Where a second proof is still asked for it says `, extra auth required`:
+# that is no login yet. The name is the account's own, found on this machine, and the address is the last thing on the
+# line. For a name that is not an account's it logs no name at all.
+_DROPBEAR_AT = r" from " + _IP + r":\d{1,5}$"
+_DROPBEAR_FAILED = re.compile(
+    r"(?:Bad (?:PAM )?password attempt|Too-long password attempt) for '(?P<user>.*)'" + _DROPBEAR_AT)
+_DROPBEAR_UNKNOWN = re.compile(r"Login attempt (?:for nonexistent user|with wrong user .*)" + _DROPBEAR_AT)
+_DROPBEAR_ACCEPTED = re.compile(
+    r"(?P<how>Password auth|PAM password auth|Pubkey auth|Auth) succeeded (?:with blank password )?for '(?P<user>.*?)'"
+    r"(?: with (?:key )?(?P<key>\S+(?: key)?(?: \S+)?))?" + _DROPBEAR_AT)
+_SHA256 = re.compile(r"SHA256:[A-Za-z0-9+/=]+")
 # Dovecot's login processes: `REASON (auth failed, N attempts in S secs): user=<NAME>, method=M, rip=ADDRESS, lip=...`
 # (src/login-common, 2.3.21 and 2.4.1; 2.4 adds `(auth_failed)` before the colon). The name is what the client sent, so
 # it is taken to run up to the last `>, [method=M, ]rip=ADDRESS, lip=`, which Dovecot writes after it.
@@ -202,11 +223,11 @@ _PAM_MORE = re.compile(r"^PAM (?P<count>\d{1,4}) more authentication failures?;(
 _PAM_FIELD = re.compile(r"(?:^|\s)(?P<name>tty|rhost|ruser|user)=(?P<value>\S*)")
 _SUDO_WRONG = re.compile(r"^\s*(?P<user>\S+) : (?:(?P<n>\d+) )?incorrect password attempts?")
 _SUDO_DENIED = re.compile(r"^\s*(?P<user>\S+) : (?:user )?NOT in sudoers")
-FORMATS = "classic syslog, or syslog with ISO 8601 times"
+FORMATS = "classic syslog, syslog with ISO 8601 times, or RFC 5424"
 # Programs that let people sign in from elsewhere and write it in words of their own, which no rule here reads. Seen in
 # a log, they are named: their refused and accepted logins are not in the counts. Not every program is listed that
 # could sign somebody in, so none being named does not say there is none.
-UNREAD_LOGIN_PROGRAMS = frozenset({"dropbear", "tinysshd", "in.telnetd", "telnetd", "vsftpd", "proftpd", "pure-ftpd",
+UNREAD_LOGIN_PROGRAMS = frozenset({"tinysshd", "in.telnetd", "telnetd", "vsftpd", "proftpd", "pure-ftpd",
                                    "xrdp-sesman", "cockpit-session"})
 _USERADD = re.compile(r"new user: name=(?P<user>[^,\s]+), UID=(?P<uid>\d+)")
 _USERMOD = re.compile(r"add '(?P<user>[^']+)' to (?:shadow )?group '(?P<group>[^']+)'")
@@ -312,6 +333,33 @@ def _near(address: str) -> bool:
     """This machine itself or its local network."""
     from .threat_detector import is_internal
     return ipaddress.ip_address(address).is_loopback or is_internal(address)
+
+
+def dropbear_login(message: str) -> dict[str, Any] | None:
+    """A login Dropbear let in: the account, the address, the method in sshd's words and, for a key, its fingerprint."""
+    found = _DROPBEAR_ACCEPTED.match(message)
+    address = _address(found["ip"]) if found else None
+    if address is None:
+        return None
+    key = _SHA256.search(found["key"] or "")
+    return dict(user=_clean_user(found["user"]), source=address, key=key.group(0) if key else None,
+                method="publickey" if found["how"].startswith("Pubkey") else "password")
+
+
+def syslog_line(text: str, clock: "_Clock") -> tuple[datetime | None, str, str, str] | None:
+    """(when, program, its process id or "", message) of a syslog line in any form that is read, else None. The time is
+    None where it cannot be used."""
+    match = _ISO.match(text)
+    if match is not None:
+        when = clock.iso(match["stamp"])
+    elif (match := _CLASSIC.match(text)) is not None:
+        when = clock.classic(match["mon"], match["day"], match["time"])
+    elif (match := _RFC5424.match(text)) is not None:
+        when = clock.iso(match["stamp"])
+    else:
+        return None
+    pid = match["pid"] or ""
+    return when, match["prog"], pid if pid.isdigit() else "", match["msg"] or ""
 
 
 def _password(method: str) -> bool:
@@ -518,17 +566,13 @@ class AuthReviewer:
             self._line(text)
 
     def _line(self, text: str) -> None:
-        match = _ISO.match(text)
-        if match:
-            when = self.clock.iso(match["stamp"])
-        else:
-            match = _CLASSIC.match(text)
-            when = self.clock.classic(match["mon"], match["day"], match["time"]) if match else None
-        if match is None:
+        read = syslog_line(text, self.clock)
+        if read is None:
             self.form.strange(text)
             self.stats["unrecognized_lines"] += 1
             return
-        self.form.message(when is not None, match["prog"])
+        when, name, pid, message = read
+        self.form.message(when is not None, name)
         if when is None:
             self.stats["invalid_timestamps"] += 1
             return
@@ -538,15 +582,16 @@ class AuthReviewer:
             when = self.last
         self.first = self.first or when
         self.last = when
-        program = match["prog"].rsplit("/", 1)[-1].rstrip("]")
-        message, pid = match["msg"], match["pid"] or ""
+        program = name.rsplit("/", 1)[-1].rstrip("]")
         if "pam_unix(" in message or message.startswith("PAM "):
             self._pam(when, program, pid, message)
         if program.startswith("sshd"):
             self._sshd(when, pid, message)
+        elif program == "dropbear":
+            self._dropbear(when, message)
         elif program == "dovecot":
             self._dovecot(when, message)
-        elif program == "smtpd" and match["prog"].startswith("postfix"):
+        elif program == "smtpd" and name.startswith("postfix"):
             self._postfix(when, message)
         elif program == "sudo":
             self._sudo(when, program, pid, message)
@@ -604,6 +649,25 @@ class AuthReviewer:
             if address is None:
                 return
             self._accepted(when, address, _clean_user(found["user"]), found["method"])
+
+    def _dropbear(self, when: datetime, message: str) -> None:
+        login = dropbear_login(message)
+        if login is not None:
+            self._accepted(when, login["source"], login["user"], login["method"])
+            return
+        found = _DROPBEAR_FAILED.match(message)
+        known = found is not None
+        found = found or _DROPBEAR_UNKNOWN.match(message)
+        address = _address(found["ip"]) if found else None
+        if address is None:
+            return
+        user = _clean_user(found["user"]) if known else "(name not logged)"
+        self._failure(when, address, user)
+        if known:
+            self._guess(when, address, user)
+            self._slow_guess(when, address)
+        else:
+            self.stats["failures_for_unknown_names"] += 1
 
     def _accepted(self, when: datetime, address: str, user: str, method: str) -> None:
         self.stats["successful_logins"] += 1
