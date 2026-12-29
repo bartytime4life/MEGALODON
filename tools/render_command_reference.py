@@ -48,7 +48,7 @@ FAMILIES = {
         "apk": "apk-review.md", "firmware": "firmware-keys.md", "mail": "mail-check.md"}),
     "Look things up": ("Reference data kept on this computer.", {
         "cve": "cve-records.md", "epss": "epss.md", "attack": "security-knowledge.md",
-        "misp": "misp-export.md", "intel": "reference-manual.md#commands"}),
+        "misp": "misp-export.md", "siem": "siem-export.md", "intel": "reference-manual.md#commands"}),
     "Respond, with your approval": ("Decide, act and undo. Acting is off until you turn it on.", {
         "respond": "response-engine.md", "enforce": "enforcement.md", "guardian": "guardian.md",
         "alerts": "off-machine-alerts.md", "evidence": "evidence-collection.md", "firewall-plan": "reference-manual.md#linux-firewall-boundary",

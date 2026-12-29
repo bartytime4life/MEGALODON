@@ -14,19 +14,19 @@ from megalodon.local_install import InstallError
 
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="POSIX ancestry contract")
-WORKFLOW = Path(__file__).parents[1] / ".github/workflows/macos-m1-synthetic.yml"
+ROW = Path(__file__).parents[1] / ".github/actions/macos-m1-row/action.yml"
 
 
 def writer_probe():
-    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    step = next(step for step in workflow["jobs"]["macos-m1-sample"]["steps"]
+    row = yaml.safe_load(ROW.read_text(encoding="utf-8"))
+    step = next(step for step in row["runs"]["steps"]
                 if step.get("name") == "Write AI receipts and an evidence segment natively")
     script = step["run"].split("python - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
     return ast.parse(script)
 
 
 def writer_fixture_root(temporary_root):
-    """Execute the workflow's actual setup before it creates its first child."""
+    """Execute the row's actual setup before it creates its first child."""
     fixture = next(node for node in writer_probe().body if isinstance(node, ast.With))
     setup = []
     for node in fixture.body:
@@ -37,7 +37,7 @@ def writer_fixture_root(temporary_root):
         setup.append(node)
     assert setup
     scope = {"Path": Path, "root": str(temporary_root), "results": {}}
-    exec(compile(ast.Module(body=setup, type_ignores=[]), str(WORKFLOW), "exec"), scope)
+    exec(compile(ast.Module(body=setup, type_ignores=[]), str(ROW), "exec"), scope)
     return scope["root"]
 
 
@@ -66,7 +66,7 @@ def test_complete_writer_fixture_and_readback(tmp_path, monkeypatch, aliased):
     # or replace any production storage/platform guard here.
     body = [node for node in tree.body if not isinstance(node, ast.If)]
     scope = {}
-    exec(compile(ast.Module(body=body, type_ignores=[]), str(WORKFLOW), "exec"), scope)
+    exec(compile(ast.Module(body=body, type_ignores=[]), str(ROW), "exec"), scope)
     assert scope["results"] == {
         "temporary_ancestor_symlink": aliased,
         "receipt_store": "written",

@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/macos-readiness-evaluation.yml'
+      - '.github/actions/macos-readiness-row/action.yml'
       - 'megalodon/macos_readiness.py'
       - 'megalodon/dashboard_macos.py'
       - 'megalodon/dashboard.py'
@@ -27,145 +28,114 @@ concurrency:
 
 jobs:
   macos-readiness:
+    # macOS 15 and 26, Apple Silicon and Intel, and each Python minor are separate rows;
+    # one never stands in for another. Each machine runs its five Python rows in turn, and
+    # a failed row does not stop the next. Twenty one-minute jobs waited hours for a Mac.
     strategy:
       fail-fast: false
       matrix:
-        # Each macOS major version, architecture and Python minor is a separate row.
         include:
           - runner: macos-15
             macos: '15'
             architecture: arm64
-            python: '3.11'
           - runner: macos-15-intel
             macos: '15'
             architecture: x86_64
-            python: '3.11'
-          - runner: macos-15
-            macos: '15'
-            architecture: arm64
-            python: '3.12'
-          - runner: macos-15-intel
-            macos: '15'
-            architecture: x86_64
-            python: '3.12'
-          - runner: macos-15
-            macos: '15'
-            architecture: arm64
-            python: '3.13'
-          - runner: macos-15-intel
-            macos: '15'
-            architecture: x86_64
-            python: '3.13'
-          - runner: macos-15
-            macos: '15'
-            architecture: arm64
-            python: '3.14'
-          - runner: macos-15-intel
-            macos: '15'
-            architecture: x86_64
-            python: '3.14'
-          - runner: macos-15
-            macos: '15'
-            architecture: arm64
-            python: '3.15'
-          - runner: macos-15-intel
-            macos: '15'
-            architecture: x86_64
-            python: '3.15'
           - runner: macos-26
             macos: '26'
             architecture: arm64
-            python: '3.11'
           - runner: macos-26-intel
             macos: '26'
             architecture: x86_64
-            python: '3.11'
-          - runner: macos-26
-            macos: '26'
-            architecture: arm64
-            python: '3.12'
-          - runner: macos-26-intel
-            macos: '26'
-            architecture: x86_64
-            python: '3.12'
-          - runner: macos-26
-            macos: '26'
-            architecture: arm64
-            python: '3.13'
-          - runner: macos-26-intel
-            macos: '26'
-            architecture: x86_64
-            python: '3.13'
-          - runner: macos-26
-            macos: '26'
-            architecture: arm64
-            python: '3.14'
-          - runner: macos-26-intel
-            macos: '26'
-            architecture: x86_64
-            python: '3.14'
-          - runner: macos-26
-            macos: '26'
-            architecture: arm64
-            python: '3.15'
-          - runner: macos-26-intel
-            macos: '26'
-            architecture: x86_64
-            python: '3.15'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 12
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out exact PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha }}
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      # The rows come from the same commit as this workflow file. A pull request
+      # that has not merged main yet may not have them in its own head.
+      - name: Check out this workflow's row steps
+        id: rows
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: ${{ matrix.python }}
-      - name: Exact-source, native profile and source setup check
-        env:
-          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
-          EXPECTED_MACOS: ${{ matrix.macos }}
-          EXPECTED_ARCH: ${{ matrix.architecture }}
-          EXPECTED_PYTHON: ${{ matrix.python }}
-        run: |
-          set -euo pipefail
-          test "$(id -u)" -ne 0
-          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
-          test "$(uname -s)" = Darwin
-          test "$(uname -m)" = "$EXPECTED_ARCH"
-          # Each qualified macOS major version is its own row; a mutable runner label must match it.
-          test "$(sw_vers -productVersion | cut -d. -f1)" = "$EXPECTED_MACOS"
-          python -c 'import os,platform,sys; assert platform.machine()==os.environ["EXPECTED_ARCH"] and ".".join(map(str,sys.version_info[:2]))==os.environ["EXPECTED_PYTHON"]'
-          sw_vers
-          python -VV
-          git rev-parse 'HEAD^{tree}'
-          bash -n Start-MEGALODON-Evaluation.command
-          python -I -B tools/source_evaluation_setup.py --check
-          # The real sysctl probe must report native execution on both rows.
-          python -I -B -c 'import sys; sys.path.insert(0, "tools"); import source_evaluation_setup as s; assert s.rosetta_translated("darwin") is False'
-          # The Finder launcher must reach the same check with this row's Python.
-          MEGALODON_PYTHON="$(command -v python)" bash ./Start-MEGALODON-Evaluation.command --check
-          python -m compileall -q megalodon tools/source_evaluation_setup.py
-      - name: Exercise Mac-specific code and local signed-in read-only request controls
-        env:
-          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
-        run: |
-          set -euo pipefail
-          python -m pip install -c constraints/ci.txt -e ".[test]"
-          python -m pip check
-          python -I -c 'from megalodon.dashboard_assets import INDEX_HTML; assert "Prepare your Mac" in INDEX_HTML'
-          python -m pytest -ra tests/test_macos_command_shortcut.py tests/test_macos_readiness.py tests/test_dashboard_update_handoff.py tests/test_source_evaluation_setup.py tests/test_linux_only_commands.py
-          # Linux kernel host watches must refuse natively before touching anything.
-          for family in ebpf listeners hardening; do
-            set +e
-            python -m megalodon "$family" baseline 2> "$RUNNER_TEMP/gate.err"
-            status=$?
-            set -e
-            test "$status" -eq 2
-            test "$(head -n 1 "$RUNNER_TEMP/gate.err")" = 'megalodon: PLATFORM:LINUX_REQUIRED'
-          done
-          {
-            echo 'Mac fixed-location metadata and synthetic loopback HTTP controls only.'
-            echo 'No native installer, desktop browser, capture, companion, model, host permissions or release accepted.'
-          } >> "$GITHUB_STEP_SUMMARY"
+          persist-credentials: false
+          path: .workflow-rows
+          sparse-checkout: .github/actions
+      - name: Set up Python 3.11
+        id: py311
+        if: ${{ !cancelled() && steps.rows.outcome == 'success' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Row for Python 3.11
+        if: ${{ !cancelled() && steps.py311.outcome == 'success' }}
+        timeout-minutes: 10
+        uses: ./.workflow-rows/.github/actions/macos-readiness-row
+        with:
+          python: '3.11'
+          macos: ${{ matrix.macos }}
+          architecture: ${{ matrix.architecture }}
+          commit: ${{ github.event.pull_request.head.sha }}
+      - name: Set up Python 3.12
+        id: py312
+        if: ${{ !cancelled() && steps.rows.outcome == 'success' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Row for Python 3.12
+        if: ${{ !cancelled() && steps.py312.outcome == 'success' }}
+        timeout-minutes: 10
+        uses: ./.workflow-rows/.github/actions/macos-readiness-row
+        with:
+          python: '3.12'
+          macos: ${{ matrix.macos }}
+          architecture: ${{ matrix.architecture }}
+          commit: ${{ github.event.pull_request.head.sha }}
+      - name: Set up Python 3.13
+        id: py313
+        if: ${{ !cancelled() && steps.rows.outcome == 'success' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Row for Python 3.13
+        if: ${{ !cancelled() && steps.py313.outcome == 'success' }}
+        timeout-minutes: 10
+        uses: ./.workflow-rows/.github/actions/macos-readiness-row
+        with:
+          python: '3.13'
+          macos: ${{ matrix.macos }}
+          architecture: ${{ matrix.architecture }}
+          commit: ${{ github.event.pull_request.head.sha }}
+      - name: Set up Python 3.14
+        id: py314
+        if: ${{ !cancelled() && steps.rows.outcome == 'success' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Row for Python 3.14
+        if: ${{ !cancelled() && steps.py314.outcome == 'success' }}
+        timeout-minutes: 10
+        uses: ./.workflow-rows/.github/actions/macos-readiness-row
+        with:
+          python: '3.14'
+          macos: ${{ matrix.macos }}
+          architecture: ${{ matrix.architecture }}
+          commit: ${{ github.event.pull_request.head.sha }}
+      - name: Set up Python 3.15
+        id: py315
+        if: ${{ !cancelled() && steps.rows.outcome == 'success' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+      - name: Row for Python 3.15
+        if: ${{ !cancelled() && steps.py315.outcome == 'success' }}
+        timeout-minutes: 10
+        uses: ./.workflow-rows/.github/actions/macos-readiness-row
+        with:
+          python: '3.15'
+          macos: ${{ matrix.macos }}
+          architecture: ${{ matrix.architecture }}
+          commit: ${{ github.event.pull_request.head.sha }}

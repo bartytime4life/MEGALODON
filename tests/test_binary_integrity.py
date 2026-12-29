@@ -156,7 +156,8 @@ def test_no_dpkg_database_is_a_gap_not_a_clean_result(tmp_path):
     bare.program("/usr/bin/tool", b"\x7fELF tool")
     report = bi.verify(**bare.options())
     assert report["packaged"] == 0 and report["files"] == 1
-    assert report["gaps"] == ["no dpkg database: packaged programs are not verified (on RPM systems, use rpm -Va)"]
+    assert report["gaps"] == ["no package database that is read here (dpkg, RPM, pacman or apk): packaged programs "
+                              "are not verified"]
 
 
 # ------------------------------------------------------------- baseline and check
@@ -250,10 +251,10 @@ def test_one_program_left_out_is_counted_as_one(system, monkeypatch):
     real = bi._hash
     calls = []
 
-    def limited(path, budget):
+    def limited(path, budget, algorithms=()):
         calls.append(path)
-        return "budget" if len(calls) == 1 else real(path, budget)
+        return "budget" if len(calls) == 1 else real(path, budget, algorithms)
     monkeypatch.setattr(bi, "_hash", limited)
     assert bi.verify(**system.options())["gaps"] == ["1 program was not hashed: the scan limit was reached"]
-    monkeypatch.setattr(bi, "_hash", lambda path, budget: None)
+    monkeypatch.setattr(bi, "_hash", lambda path, budget, algorithms=(): None)
     assert bi.verify(**system.options())["gaps"] == ["5 programs could not be read; run as root to cover them"]

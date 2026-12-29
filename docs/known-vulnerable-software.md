@@ -23,7 +23,16 @@ Everything comes from local data; a check fetches and installs nothing:
     from a `-security` suite.
   - On dnf systems, from the cached update notices
     (`dnf --cacheonly updateinfo list --security`), with their severity.
-    Both dnf 4 and dnf5 (`dnf` from Fedora 41 on) are read.
+    Both dnf 4 and dnf5 (`dnf` from Fedora 41 on) are read. dnf says nothing
+    of an enabled source it has no cached list for; the check does.
+  - On openSUSE, from zypper's cached patches, named by the installed packages
+    they fix. zypper downloads a list it does not have even when told not to
+    refresh, so it is asked only about sources with a cached list, and the
+    others are named as a gap. Tumbleweed publishes no patches: see below.
+  - On Arch and Alpine, from the lists `pacman` and `apk` already have.
+    Neither says which updates fix a security flaw. When updates wait, the
+    check names them and says that it **cannot tell**, and `security_updates` is
+    `null`. No finding is made of it, and it is not a clean result.
   - When there are no lists at all, as on a new or trimmed-down machine, the
     package manager prints nothing, exactly as it does when nothing waits. The
     check reports that as a gap: it cannot tell. Earlier warnings stay open
@@ -37,7 +46,10 @@ Everything comes from local data; a check fetches and installs nothing:
   another flavour of the same version is not newer. Raspberry Pi OS, for
   example, installs `6.6.31+rpt-rpi-v8` and `6.6.31+rpt-rpi-2712` side by
   side. A Debian ABI number after the release name is part of the version:
-  `6.1.0-0.deb11.49-amd64` is newer than `6.1.0-0.deb11.48-amd64`.
+  `6.1.0-0.deb11.49-amd64` is newer than `6.1.0-0.deb11.48-amd64`. Where the
+  file in `/boot` has no version in its name, as on Arch and Alpine, the
+  installed modules' folder gives it. A rebuild with the same version
+  (`-arch1-1` to `-arch1-2`) is not seen as newer.
 * **Code still running after an update.** Programs that still map a program
   or library from the system folders which an update has since replaced on
   disk. The fix is installed but not in effect for them until they restart. Replaced data files,
@@ -111,7 +123,7 @@ It cannot tell, for example, when:
   interpreter older than the fix still runs, because loaded scripts leave no
   trace that shows their version;
 * the package was removed;
-* the system uses dnf. Installed versions are not compared there, so a fix that
+* the system does not use apt. Installed versions are not compared there, so a fix that
   leaves the list ends as cannot tell.
 
 An update that was installed before any check saw it waiting, as unattended
@@ -190,8 +202,8 @@ ranking does not say whether a flaw is present or reachable here.
 
 ## Limits
 
-* **The lists are only as new as the last refresh.** Run `apt update` or
-  `dnf makecache` regularly, for example from unattended upgrades. The check
+* **The lists are only as new as the last refresh.** Run `apt update`,
+  `dnf makecache`, `zypper refresh` or `apk update` regularly, for example from unattended upgrades. The check
   says how old the lists are, and flags lists older than a week.
 * **Packages only.** Software installed outside the package manager, such as
   language packages, containers, `/usr/local` and `/opt`, is not matched. Use
@@ -201,7 +213,7 @@ ranking does not say whether a flaw is present or reachable here.
   libraries. A flaw in a helper the service starts later is not linked.
 * **CVE numbers need Ubuntu and its kept notices.** Without them the `cves`
   section says `unknown` and why. On Debian the security suite decides what
-  counts as a security fix; on dnf systems the advisory ID and severity are
+  counts as a security fix; on dnf and zypper systems the advisory ID and severity are
   given.
 * **A notice is about a version.** It does not say the flaw can be reached
   here. It is also only as complete as Canonical's data: a flaw with no fix

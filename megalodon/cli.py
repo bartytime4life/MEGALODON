@@ -609,6 +609,10 @@ def build_parser() -> argparse.ArgumentParser:
                                  help="also send findings to the [alerts] destinations in the settings file")
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
+    command = packages_sub.add_parser(
+        "inventory", help="write the installed packages as a CycloneDX 1.7 file (a new file; nothing is sent; "
+                          "exit 1 when part of a package list could not be read)")
+    command.add_argument("output", type=Path, help="new file to write; an existing file is never replaced")
 
     secrets = sub.add_parser(
         "secrets", help="find private keys, tokens and passwords other people can read, on command lines, or under "
@@ -933,6 +937,19 @@ def build_parser() -> argparse.ArgumentParser:
                               "blocked_attribute_categories, blocked_distribution_levels")
     command.add_argument("--allow-exercise", action="store_true",
                          help="allow an event tagged exercise:* (sharing with exercise partners)")
+
+    siem = sub.add_parser("siem", help="export stored findings as ECS or OCSF records for your own SIEM")
+    siem_sub = siem.add_subparsers(dest="siem_command", required=True)
+    command = siem_sub.add_parser(
+        "export", help="write the findings stored last as one JSON record a line, in ECS 9.5.0 or OCSF 1.9.0 "
+                       "(a new file; nothing is sent), and count what was left out")
+    command.add_argument("output", type=Path, help="new file to write; an existing file is never replaced")
+    command.add_argument("--format", choices=("ecs", "ocsf"), required=True, help="the names your SIEM expects")
+    command.add_argument("--limit", type=_bounded_cli_integer("--limit", 1, 10000), default=1000,
+                         help="findings to read, last stored first (1-10000, default 1000)")
+    command.add_argument("--include-sample", action="store_true",
+                         help="also write findings from the bundled sample, which are synthetic")
+    command.add_argument("--config", type=Path, help="explicit TOML settings file")
 
     credentials = sub.add_parser(
         "credentials", help="report programs opening SSH keys, browser password stores, cloud tokens and wallets")
@@ -3112,6 +3129,19 @@ def _trust(args: argparse.Namespace) -> int:
 def _packages(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
+    if args.packages_command == "inventory":
+        from . import package_inventory
+        from .siem_export import SiemExportError
+
+        try:
+            result = package_inventory.export(args.output)
+        except SiemExportError as exc:
+            return _not_written(args.output, exc)
+        except (package_inventory.InventoryError, OSError) as exc:
+            print(f"megalodon: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 1 if result["gaps"] else 0
     from . import package_sources as ps
 
     manifest = args.manifest or Path(ps.DEFAULT_MANIFEST).expanduser()
@@ -3724,6 +3754,35 @@ def _cve(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
     return 1 if result.get("failed") or result.get("missing") else 0
+
+
+def _not_written(path: Path, exc) -> int:
+    reason = {"DESTINATION_EXISTS": "already exists; choose a new file name",
+              "DESTINATION_UNSAFE": "is not in a private directory you own",
+              "OUTPUT_BYTES_LIMIT_EXCEEDED": "was not written: the findings are over 16 MiB; use a smaller --limit",
+              }.get(exc.code, "could not be written")
+    print(f"megalodon: {path} {reason}", file=sys.stderr)
+    return 2
+
+
+def _siem(args: argparse.Namespace) -> int:
+    from . import findings_export
+    from .siem_export import SiemExportError, write_export
+    from .storage import StorageSchemaError
+
+    try:
+        with findings_export.FindingsStore(_load(args.config).db_path) as reader:
+            rows, stored = reader.findings(args.limit)
+        records, summary = findings_export.build(rows, stored, form=args.format, include_sample=args.include_sample)
+        receipt = write_export(records, args.output, profile=summary["profile"])
+    except SiemExportError as exc:
+        return _not_written(args.output, exc)
+    except (StorageSchemaError, OSError, ValueError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    summary.update(output=str(args.output), output_bytes=receipt["output_bytes"])
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
 
 
 def _misp(args: argparse.Namespace) -> int:
@@ -4970,6 +5029,8 @@ def _auth_review(args: argparse.Namespace) -> int:
     except (ValidationError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
+    if report["not_understood"]:
+        print(f"megalodon: {report['source']}: {report['not_understood']}", file=sys.stderr)
     print(json.dumps(report, indent=2, sort_keys=True))
     return 1 if report["severity_counts"]["CRITICAL"] or report["severity_counts"]["HIGH"] else 0
 
@@ -4995,6 +5056,8 @@ def _web_review(args: argparse.Namespace) -> int:
     except (ValidationError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
+    if report["not_understood"]:
+        print(f"megalodon: {report['source']}: {report['not_understood']}", file=sys.stderr)
     for page in report.get("tripwires", {}).get("may_be_in_use", ()):
         print(f"megalodon: {page} was served to visitors of several networks, so it may still be in use: check it "
               "before you keep it as a trap", file=sys.stderr)
@@ -6025,6 +6088,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         result = attack_table.report(args.ids[:200])
         print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
         code = 1 if result["unknown"] else 0
+    elif args.command == "siem":
+        code = _siem(args)
     elif args.command == "misp":
         code = _misp(args)
     elif args.command == "boot":

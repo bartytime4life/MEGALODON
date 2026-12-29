@@ -7,8 +7,9 @@ that:
 
 * ``megalodon binaries verify`` needs no baseline. It compares every installed
   program, and the libraries attackers usually backdoor, with the checksums
-  their Debian package recorded (``/var/lib/dpkg/info/*.md5sums``), as
-  ``dpkg --verify`` does. A machine that was trojaned before MEGALODON ever ran
+  their package recorded: Debian's (``/var/lib/dpkg/info/*.md5sums``), as
+  ``dpkg --verify`` does, or RPM's, pacman's or apk's own (`package_files`).
+  Files a package marks as configuration are left out. A machine that was trojaned before MEGALODON ever ran
   is caught on the first run.
 * ``megalodon binaries baseline`` / ``check`` / ``accept`` also record a
   SHA-256 of every program, packaged or not. ``check`` then reports
@@ -44,6 +45,8 @@ from pathlib import Path
 import stat
 import tempfile
 
+from . import package_files
+
 SCHEMA = 'megalodon-binary-manifest-v1'
 REPORT_SCHEMA = 'megalodon-binary-check-v1'
 DEFAULT_MANIFEST = '~/.config/megalodon/binaries.json'
@@ -77,7 +80,7 @@ CRITICAL_PROGRAMS = frozenset({
     'gpasswd', 'unix_chkpwd', 'pkexec', 'polkitd', 'cron', 'crond', 'systemd', 'init', 'bash', 'sh', 'dash',
     'ps', 'ls', 'netstat', 'ss', 'lsof', 'top', 'htop', 'find', 'who', 'w', 'last', 'lastlog', 'pstree',
     'pgrep', 'pkill', 'kill', 'du', 'df', 'stat', 'ip', 'ifconfig', 'strings', 'ldd', 'md5sum', 'sha256sum',
-    'dpkg', 'rpm', 'tcpdump', 'iptables', 'nft', 'auditctl', 'journalctl', 'rsyslogd', 'busybox'})
+    'dpkg', 'rpm', 'pacman', 'apk', 'tcpdump', 'iptables', 'nft', 'auditctl', 'journalctl', 'rsyslogd', 'busybox'})
 # Tools used to look at a system: replacing them is how a user-space rootkit hides.
 LOOKING_TOOLS = frozenset({'ps', 'ls', 'netstat', 'ss', 'lsof', 'top', 'htop', 'find', 'who', 'w', 'last',
                            'lastlog', 'pstree', 'pgrep', 'du', 'df', 'stat', 'ip', 'ifconfig', 'strings',
@@ -174,8 +177,8 @@ def _diversions(paths):
 
 
 def _wanted(real, shown, mode, all_libraries):
-    if not shown.startswith(PACKAGED_PREFIXES) or not stat.S_ISREG(mode):
-        return False
+    if not shown.startswith(PACKAGED_PREFIXES) or shown.startswith('/usr/share/man/') or not stat.S_ISREG(mode):
+        return False                                     # a manual page can be named after a library
     name = shown.rsplit('/', 1)[-1]
     if '.so' in name:
         return (all_libraries or ('/security/' in shown and name.endswith('.so'))
@@ -185,13 +188,15 @@ def _wanted(real, shown, mode, all_libraries):
 
 def _missing_matters(shown):
     folder, _, name = shown.rpartition('/')
+    if shown.startswith('/usr/share/man/'):
+        return False
     return (folder in PROGRAM_DIRS or shown.startswith(tuple(d + '/' for d in DEEP_DIRS))
             or ('.so' in name and ('/security/' in shown
                                    or any(fnmatch.fnmatch(name, pattern) for pattern in CRITICAL_LIBRARIES))))
 
 
 def _package_files(paths, installed, all_libraries, gaps):
-    """{real path: {'md5': {...}, 'package': label}} for packaged files in scope."""
+    """{real path: {'digests': {(algorithm, digest)}, 'package': label}} for packaged files in scope."""
     expected: dict[str, dict] = {}
     diversions = _diversions(paths)
     info = paths.real('/var/lib/dpkg/info')
@@ -221,33 +226,100 @@ def _package_files(paths, installed, all_libraries, gaps):
             except FileNotFoundError:
                 # Only a missing program or critical library matters: images often strip documentation.
                 if _missing_matters(paths.shown(real)):
-                    entry = expected.setdefault(real, dict(md5=set(), package=label, missing=True))
-                    entry['md5'].add(digest.lower())
+                    entry = expected.setdefault(real, dict(digests=set(), package=label, missing=True))
+                    entry['digests'].add(('md5', digest.lower()))
                 continue
             except OSError:
                 continue
             if stat.S_ISLNK(mode):
                 # dpkg lists only regular files here: a link in a listed file's place replaced it.
-                try:
-                    pointed = os.readlink(real)
-                    resolved = os.stat(real)
-                    runnable = stat.S_ISREG(resolved.st_mode) and resolved.st_mode & 0o111
-                except OSError:
-                    pointed, runnable = '?', False
-                if _missing_matters(paths.shown(real)) or runnable or _wanted(
-                        real, paths.shown(real), stat.S_IFREG | (0o755 if runnable else 0o644), all_libraries):
-                    entry = expected.setdefault(real, dict(md5=set(), package=label, missing=False))
+                pointed = _replaced_by_link(paths, real, all_libraries)
+                if pointed is not None:
+                    entry = expected.setdefault(real, dict(digests=set(), package=label, missing=False))
                     entry.update(link=pointed)
-                    entry['md5'].add(digest.lower())
+                    entry['digests'].add(('md5', digest.lower()))
                 continue
             if not _wanted(real, paths.shown(real), mode, all_libraries):
                 continue
-            entry = expected.setdefault(real, dict(md5=set(), package=label, missing=False))
-            entry['md5'].add(digest.lower())
+            entry = expected.setdefault(real, dict(digests=set(), package=label, missing=False))
+            entry['digests'].add(('md5', digest.lower()))
             entry['missing'] = False
     if unread:
         gaps.append(f'{unread} package checksum lists could not be read')
     return expected
+
+
+def _replaced_by_link(paths, real, all_libraries):
+    """Where a link that stands in a packaged file's place points, or None when the file is out of scope."""
+    pointed, runnable = '?', False
+    try:
+        pointed = os.readlink(real)
+        resolved = os.stat(real)
+        runnable = stat.S_ISREG(resolved.st_mode) and resolved.st_mode & 0o111
+    except OSError:
+        pass                                             # it may point at nothing: where to is still worth saying
+    shown = paths.shown(real)
+    in_scope = _missing_matters(shown) or runnable or _wanted(
+        real, shown, stat.S_IFREG | (0o755 if runnable else 0o644), all_libraries)
+    return pointed if in_scope and shown.startswith(PACKAGED_PREFIXES) else None
+
+
+def _recorded_files(paths, manager, all_libraries, gaps, runner, expected):
+    """Add what RPM, pacman or apk recorded to `expected`. True when it listed any file at all."""
+    links, seen = {}, False
+    for item in package_files.files(manager, paths.root, gaps, runner):
+        seen = True
+        if item.config or not item.path.startswith(PACKAGED_PREFIXES):
+            continue
+        real = paths.placed(item.path)
+        shown, label = paths.shown(real), f'{item.name} {item.version}'
+        try:
+            mode = os.lstat(real).st_mode
+        except FileNotFoundError:
+            mode = None
+        except OSError:
+            continue
+        if item.target is not None:
+            links[real] = (item.target, label, mode)
+            continue
+        if not item.algorithm:
+            continue
+        if mode is not None and stat.S_ISLNK(mode):
+            pointed = _replaced_by_link(paths, real, all_libraries)
+            if pointed is None or (item.maybe_link and hashlib.new(
+                    item.algorithm, os.fsencode(pointed), usedforsecurity=False).hexdigest() == item.digest):
+                continue
+            entry = expected.setdefault(real, dict(digests=set(), package=label, missing=False))
+            entry['link'] = pointed
+        elif mode is None:
+            # Only a missing program or critical library matters, as above.
+            if not _missing_matters(shown):
+                continue
+            entry = expected.setdefault(real, dict(digests=set(), package=label, missing=True))
+        elif _wanted(real, shown, mode, all_libraries):
+            entry = expected.setdefault(real, dict(digests=set(), package=label, missing=False))
+            entry['missing'] = False
+        else:
+            continue
+        entry['digests'].add((item.algorithm, item.digest))
+    for real, (target, label, mode) in links.items():
+        # A folder that is itself a link can make one path both a package's file and its link. The file is judged.
+        shown = paths.shown(real)
+        if real in expected or not _missing_matters(shown):
+            continue
+        entry = dict(digests=set(), package=label, missing=mode is None)
+        if mode is not None and stat.S_ISLNK(mode):
+            try:
+                pointed = os.readlink(real)
+            except OSError:
+                continue
+            if pointed == target:
+                continue
+            entry['link'] = pointed
+        elif mode is not None:
+            entry['was_link'] = target
+        expected[real] = entry
+    return seen
 
 
 class _Budget:
@@ -255,8 +327,8 @@ class _Budget:
         self.bytes = self.files = 0
 
 
-def _hash(real, budget):
-    """(md5, sha256, size, mode, uid) of a regular file, without following a final link; None if unreadable."""
+def _hash(real, budget, algorithms=()):
+    """({algorithm: digest}, size, mode, uid) of a regular file, without following a final link; None if unreadable."""
     try:
         fd = os.open(real, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except OSError:
@@ -267,17 +339,18 @@ def _hash(real, budget):
             return None
         if budget.bytes + info.st_size > MAX_TOTAL_BYTES or budget.files >= MAX_FILES:
             return 'budget'
-        md5, sha256, size = hashlib.md5(usedforsecurity=False), hashlib.sha256(), 0
+        digests, size = {name: hashlib.new(name, usedforsecurity=False) for name in {'sha256', *algorithms}}, 0
         while True:
             chunk = os.read(fd, 1 << 20)
             if not chunk:
                 break
-            md5.update(chunk)
-            sha256.update(chunk)
+            for digest in digests.values():
+                digest.update(chunk)
             size += len(chunk)
         budget.bytes += size
         budget.files += 1
-        return md5.hexdigest(), sha256.hexdigest(), size, stat.S_IMODE(info.st_mode), info.st_uid
+        return ({name: digest.hexdigest() for name, digest in digests.items()}, size, stat.S_IMODE(info.st_mode),
+                info.st_uid)
     finally:
         os.close(fd)
 
@@ -343,14 +416,20 @@ def _finding(rule, shown, detail=None):
     return item
 
 
-def snapshot(*, root='/', all_libraries=False, owner_uid=0):
+def snapshot(*, root='/', all_libraries=False, owner_uid=0, runner=package_files.run):
     """Every program in scope with its digests, package and permissions, plus package verification findings."""
     paths = _Paths(root)
     gaps: list[str] = []
     installed = _packages(paths, gaps)
     expected = {} if installed is None else _package_files(paths, installed, all_libraries, gaps)
-    if installed is None:
-        gaps.append('no dpkg database: packaged programs are not verified (on RPM systems, use rpm -Va)')
+    managers = package_files.present(paths.root)
+    before = len(gaps)
+    read = [manager for manager in managers
+            if _recorded_files(paths, manager, all_libraries, gaps, runner, expected)]
+    if installed is None and not read and len(gaps) == before:
+        gaps.append(f'the {" and ".join(managers)} database lists no files: packaged programs are not verified'
+                    if managers else 'no package database that is read here (dpkg, RPM, pacman or apk): packaged '
+                                     'programs are not verified')
     budget = _Budget()
     files, findings, unreadable, skipped = {}, [], 0, 0
     for real in sorted(set(expected) | _scanned(paths)):
@@ -363,19 +442,25 @@ def snapshot(*, root='/', all_libraries=False, owner_uid=0):
             findings.append(_finding('PACKAGE_MISMATCH', shown,
                                      dict(package=record['package'], replaced_by_link=record['link'])))
             continue
-        result = _hash(real, budget)
+        if record and 'was_link' in record:
+            findings.append(_finding('PACKAGE_MISMATCH', shown,
+                                     dict(package=record['package'], was_link_to=record['was_link'])))
+            continue
+        result = _hash(real, budget, {algorithm for algorithm, _ in record['digests']} if record else ())
         if result is None:
             unreadable += 1
             continue
         if result == 'budget':
             skipped += 1
             continue
-        md5, sha256, size, mode, uid = result
-        entry = dict(sha256=sha256, size=size, mode=oct(mode), uid=uid)
+        digests, size, mode, uid = result
+        entry = dict(sha256=digests['sha256'], size=size, mode=oct(mode), uid=uid)
         if record:
             entry['package'] = record['package']
-            entry['package_md5'] = sorted(record['md5'])
-            if md5 not in record['md5']:
+            # Baselines have always kept dpkg's MD5s bare; the others say which checksum they are.
+            entry['package_md5'] = sorted(digest if algorithm == 'md5' else f'{algorithm}:{digest}'
+                                          for algorithm, digest in record['digests'])
+            if not any(digests[algorithm] == digest for algorithm, digest in record['digests']):
                 findings.append(_finding('PACKAGE_MISMATCH', shown, dict(package=record['package'])))
         if mode & 0o002 or uid != owner_uid:
             findings.append(_finding('PROGRAM_WRITABLE', shown, dict(mode=oct(mode), uid=uid)))
@@ -393,14 +478,15 @@ def _sorted(findings):
     return sorted(findings, key=lambda f: (-RANK[f['severity']], f['rule_id'], f['path']))
 
 
-def verify(*, root='/', all_libraries=False, owner_uid=0):
+def verify(*, root='/', all_libraries=False, owner_uid=0, runner=package_files.run):
     """Package verification now; no baseline needed."""
-    state = snapshot(root=root, all_libraries=all_libraries, owner_uid=owner_uid)
+    state = snapshot(root=root, all_libraries=all_libraries, owner_uid=owner_uid, runner=runner)
     findings = _sorted(state['findings'])
     return dict(schema=REPORT_SCHEMA, action='verify', checked_at=_now(), files=len(state['files']),
                 packaged=state['packaged'], findings=findings, gaps=state['gaps'],
                 severity_counts={level: sum(1 for f in findings if f['severity'] == level) for level in RANK},
-                note='A package checksum record can be edited by root too; baseline and check catch that.')
+                note='A package checksum record can be edited by root too; baseline and check catch that. A machine '
+                     'trojaned before its first run can also lie about both.')
 
 
 def compare(old, new):

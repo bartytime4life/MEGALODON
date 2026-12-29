@@ -1,39 +1,82 @@
-# Supported systems and log coverage
+# Supported systems
 
-A result applies only to the named check and input. “Works” means the linked synthetic regression passed. It does not qualify an installed machine. “Partial” means some inputs are supported. “Reports a gap” means the reader warns about incomplete coverage. “Not tested” leaves the outcome unknown.
+Which checks read which systems and logs. A check that cannot read something should say so in its result. This page
+lists where that was tested, where it was not, and where the answer is known to be wrong today.
 
-| System or input | Check | Result | Evidence or missing gate |
+**Basis** · Read from the source and measured on December 28, 2026, against
+[`main@6ed19740`](https://github.com/bartytime4life/MEGALODON/tree/6ed19740), in stock container images without a network
+and with made-up logs. No row is a result from an owner's machine.
+
+| Word | Means |
+| --- | --- |
+| **Works** | A test in this repository reads this format or system and finds what was planted |
+| **Reports a gap** | Not read, and the result says so |
+| **Wrong today** | The result misleads: it is empty where nothing was read, or it reports what is ordinary |
+| **Not tested** | Nothing is known |
+
+## Web server logs
+
+`web-review`, and `web_log` in the response policy.
+
+| Log | Reading it | Evidence |
+| --- | --- | --- |
+| nginx and Apache `combined`, `common` | Works | [`test_web_attack.py`](../tests/test_web_attack.py) |
+| Apache `vhost_combined` | Works | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| Caddy JSON | Works. Shapes checked against Caddy 2.11 | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| nginx as JSON, with [nginx's own names](host-tripwires.md#other-web-server-formats) | Works. Checked against nginx 1.31 | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| nginx as JSON with names the owner made up | Reports a gap | [`test_log_not_understood.py`](../tests/test_log_not_understood.py) |
+| Traefik JSON | Works. Checked against Traefik 3.8 | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| Traefik in its CLF format | Works, read as `combined`, but the address can be one the visitor sent. [Prefer JSON](host-tripwires.md#other-web-server-formats) | [`test_log_not_understood.py`](../tests/test_log_not_understood.py) |
+| HAProxy with `option httplog` | Works. Checked against HAProxy 3.4 | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| HAProxy's default and TCP logs | Reports a gap: they hold no request | [`test_log_not_understood.py`](../tests/test_log_not_understood.py) |
+| IIS W3C | Works on lines made from Microsoft's description. No IIS server was run | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| IIS W3C without its `#Fields:` line or without `c-ip` | Reports a gap | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| Any other format | Reports a gap when it is most of the log's end | The rule is about form, not a list of servers |
+
+## Login logs
+
+`auth-review`, `logins check`, and `auth_log` in the response policy.
+
+| Log | Reading it | Evidence |
+| --- | --- | --- |
+| Classic syslog, ISO 8601 syslog, the systemd journal | Works for OpenSSH, sudo, PAM's local logins and account changes | [`test_auth_review.py`](../tests/test_auth_review.py) |
+| RFC 5424 syslog, BusyBox syslog | Works, for the same services | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| Dropbear | Works for logins, refusals and unknown names. Messages checked against Dropbear 2026.95 | [`test_log_formats.py`](../tests/test_log_formats.py) |
+| OpenWrt's `logread` output | Reports a gap | [`test_log_not_understood.py`](../tests/test_log_not_understood.py) |
+| TinySSH, telnetd, vsftpd, ProFTPD, Pure-FTPd, xrdp, Cockpit | Reports a gap naming the service | [`test_log_not_understood.py`](../tests/test_log_not_understood.py) |
+| Another login service | **Not named.** Its lines are syslog, so nothing shows that its logins were not read | None |
+
+## Linux distributions
+
+| Check | Debian, Ubuntu | Fedora 43 | openSUSE Leap 15.6 | Arch | Alpine |
+| --- | --- | --- | --- | --- | --- |
+| Package sources (`packages`) | Works | Works for dnf | Works for zypper ([test](../tests/test_package_managers.py)) | Works for pacman ([test](../tests/test_package_managers.py)) | Works for apk ([test](../tests/test_package_managers.py)) |
+| Trusted certificates (`trust`) | Works | Works ([test](../tests/test_trust_store.py)) | Works ([test](../tests/test_trust_store.py)) | Works ([test](../tests/test_trust_store.py)) | A stock image gives no finding; an added root was not tested |
+| Waiting updates (`vulns check`) | Works | Works, tried with dnf5 and a made-up source ([test](../tests/test_cached_updates.py)) | Works for patches ([test](../tests/test_cached_updates.py)); Tumbleweed cannot tell | Lists what waits, cannot tell what is security ([test](../tests/test_cached_updates.py)) | Lists what waits, cannot tell what is security ([test](../tests/test_cached_updates.py)) |
+| Packaged programs (`binaries`) | Works | Works ([test](../tests/test_package_files.py)) | Works ([test](../tests/test_package_files.py)) | Works ([test](../tests/test_package_files.py)) | Works, except for BusyBox's links ([limits](binary-integrity.md#limits), [test](../tests/test_package_files.py)) |
+| `ancestry` in `drill` | Works | Passed in a container, no kept test | Passed in a container, no kept test | Not tested | Works ([test](../tests/test_drill.py)) |
+| Installed packages as a file (`packages inventory`) | Works ([test](../tests/test_package_inventory.py)) | Works ([test](../tests/test_package_inventory.py)) | Works, the same RPM reader ([test](../tests/test_package_inventory.py)) | Works ([test](../tests/test_package_inventory.py)) | Works ([test](../tests/test_package_inventory.py)) |
+
+Package managers that `packages` does not read (XBPS, Portage, opkg, eopkg, urpmi, swupd, Nix and Guix) are named as a
+gap, and so is a system where no package manager was recognized.
+
+The [weekly job](../.github/workflows/distribution-checks.yml) runs `binaries`, `packages`, `trust`, `vulns` and the
+inventory in stock Fedora, openSUSE, Arch and Alpine images without a network. Then it damages the container and needs
+`binaries` and `packages` to find it. It also runs Fedora, Alpine and the test suite on 64-bit ARM. **It has not run on
+GitHub yet**: the four x86-64 images passed on December 29, 2026 in a cloud container, and nothing has run on ARM. It is
+not a required check. To run one image yourself, with Docker: `tools/run_distribution_checks.sh fedora`.
+
+Every other hosted job runs on Ubuntu 24.04, Windows or macOS. For Windows and macOS see the [Windows field guide](windows-field-guide.md) and
+[Mac readiness](macos-install-readiness.md); for the selected baselines, the [platform baseline](platform-baseline.md).
+
+## Files for other programs
+
+| File | Standard | Read by another program | Evidence |
 | --- | --- | --- | --- |
-| Linux, combined server access records | Web review | Works | [Combined log controls](../tests/test_web_scan.py) |
-| Linux, OpenSSH classic syslog | Login review | Works | [OpenSSH controls](../tests/test_auth_review.py) |
-| Caddy, nginx and Traefik JSON, IIS, HAProxy or virtual-host prefix | Web review | Partial | [Unread majority](../tests/test_log_coverage.py) |
-| RFC 5424 SSH or Dropbear | Login review | Partial | [Apparent login outcomes](../tests/test_log_coverage.py) |
-| Debian and Ubuntu | APT source baseline | Works | [File-tree fixtures](../tests/test_package_sources.py) |
-| Fedora | DNF source baseline | Works | [DNF fixtures](../tests/test_package_sources.py) |
-| Fedora | Packaged certificate inventory | Not tested | Native distribution comparison outstanding |
-| Arch | Pacman source baseline | Not tested | No native qualification |
-| Arch | Packaged certificate inventory | Not tested | No native qualification |
-| openSUSE | Zypper source baseline | Not tested | No native qualification |
-| openSUSE | Packaged certificate inventory | Not tested | No native qualification |
-| Alpine | APK source baseline | Not tested | No native qualification |
-| Linux ARM64 | Installation and review | Not tested | Runner qualification outstanding |
+| [`siem export --format ecs`](siem-export.md) | ECS 9.5.0 | Yes: Elasticsearch 9.2.3, with Elastic's own field templates | [`test_siem_command.py`](../tests/test_siem_command.py) |
+| [`siem export --format ocsf`](siem-export.md) | OCSF 1.9.0 | No. Schema-checked only | [`test_siem_command.py`](../tests/test_siem_command.py) |
+| [`packages inventory`](package-inventory.md) | CycloneDX 1.7 | Yes: `cyclonedx-python-lib` 11.14.0 | [`test_package_inventory.py`](../tests/test_package_inventory.py) |
+## Keep this page true
 
-## Reading a log gap
-
-A strict majority of unread nonblank web records triggers a warning. For login logs the denominator is apparent SSH login outcomes, excluding routine service notices. One unread among ten and an even split stay quiet. Two unread among three warn. This heuristic cannot identify every service or format. Empty files do not establish activity or safety. Inspect individual input counters even when no warning appears.
-
-For a warning, check which file the service writes, its timestamp convention and format. Keep the original locally. Supply supported records for another review. Findings from readable lines remain visible. A warning changes neither the exit code nor response authority.
-
-## Additional layouts
-
-The JSON report lists recognized formats. The login header and service counters can overlap. All examples use synthetic records in [the format tests](../tests/test_log_coverage.py).
-
-* Apache vhost combined adds a host and port before the peer. HAProxy HTTP requires an explicit numeric UTC offset in the bracketed date. A zone-free local timestamp remains unread.
-* Caddy uses ts, status and request.remote_ip, method and uri. Traefik uses StartUTC, ClientHost, RequestMethod, RequestPath and DownstreamStatus.
-* nginx JSON requires time_iso8601, remote_addr, request_method, request_uri and status. Use an explicit time zone. Custom aliases and forwarded headers cannot substitute for these fields.
-* IIS W3C needs a #Fields directive with date, time, c-ip, cs-method, cs-uri-stem and sc-status. The separate query column is ignored.
-* RFC 5424 support covers version 1 SSH messages with NIL structured data. Dropbear support covers bad password attempts with a peer and port. Other outcomes need separate qualification.
-
-## Pending companion changes
-
-In #1811 the Arch, openSUSE and Alpine source checks report a gap on recognized manager markers. In #1812 Fedora, openSUSE and Arch certificate attribution has partial coverage for PEM-bearing package catalogs and local anchors. These are independent synthetic results pending integration. No stock image or physical system is qualified by those tests.
+A change that reads a new system or format moves its row, with the test that shows it. A row says **Works** only when a
+test in the repository plants something and finds it.

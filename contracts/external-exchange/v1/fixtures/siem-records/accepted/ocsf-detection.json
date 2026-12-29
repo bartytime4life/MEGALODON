@@ -7,6 +7,7 @@
     "category_name": "Network Activity",
     "activity_id": 99,
     "activity_name": "Other",
+    "type_uid": 400199,
     "severity_id": 4,
     "severity": "High",
     "time": 1789819201000,
@@ -17,7 +18,7 @@
     },
     "src_endpoint": {"ip": "10.0.0.5", "port": 51000},
     "dst_endpoint": {"ip": "10.0.0.9", "port": 443},
-    "connection_info": {"protocol_name": "tcp"},
+    "connection_info": {"direction_id": 0, "protocol_name": "tcp"},
     "message": "High rate of SYN packets observed",
     "unmapped": {
       "schema_version": "megalodon-ocsf-profile-v1",

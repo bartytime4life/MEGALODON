@@ -24,9 +24,10 @@ payload field are never produced, matching the contract's exclusion list;
 neither is `network_delivery`, a credential, or an endpoint of any kind.
 
 This module performs no network access, no credential handling, no SIEM
-delivery, and no SOAR action. It is a standalone API a caller invokes with
-already-accepted domain objects and an explicit destination path; it is not
-wired into the CLI, the dashboard, or the storage layer.
+delivery, and no SOAR action. A caller gives it already-accepted domain objects
+and an explicit destination path: `megalodon siem export`
+(`findings_export.py`) does so for stored findings. It is not wired into the
+dashboard or the storage layer.
 """
 
 from __future__ import annotations
@@ -57,6 +58,12 @@ _ECS_SEVERITY = {"LOW": 25, "MEDIUM": 50, "HIGH": 75, "CRITICAL": 99}
 _OCSF_SEVERITY = {
     "LOW": (2, "Low"), "MEDIUM": (3, "Medium"), "HIGH": (4, "High"), "CRITICAL": (5, "Critical"),
 }
+
+# IANA's names for what a packet event can call its protocol. ECS and OCSF both have one field for the transport and
+# another for the application, and "DNS" does not say which transport carried it.
+_TRANSPORTS = {"TCP": "tcp", "UDP": "udp", "ICMP": "icmp", "ICMPV6": "ipv6-icmp", "IGMP": "igmp", "SCTP": "sctp",
+               "GRE": "gre", "ESP": "esp", "AH": "ah", "UDPLITE": "udplite"}
+_APPLICATIONS = frozenset({"DNS", "MDNS", "LLMNR", "DHCP", "DHCPV6", "HTTP", "TLS", "SSH", "SMTP", "NTP", "QUIC"})
 
 ERROR_CODES = frozenset({
     "INVALID_ID", "INVALID_COMPLETENESS", "INVALID_SOURCE_KIND", "INVALID_TIMESTAMP",
@@ -116,6 +123,26 @@ def _endpoint(ip: str, port: int | None) -> Mapping[str, Any]:
     return MappingProxyType(result)
 
 
+def _endpoints(event: PacketEvent, detection: DetectionResult) -> tuple[Mapping[str, Any], Mapping[str, Any]]:
+    """The finding's two addresses. A finding can name the event's the other way round, or another address
+    altogether, and a port belongs to the address it was seen with."""
+    if (detection.src_ip, detection.dst_ip) == (event.src_ip, event.dst_ip):
+        ports = event.src_port, event.dst_port
+    elif (detection.src_ip, detection.dst_ip) == (event.dst_ip, event.src_ip):
+        ports = event.dst_port, event.src_port
+    else:
+        ports = None, None
+    return _endpoint(detection.src_ip, ports[0]), _endpoint(detection.dst_ip, ports[1])
+
+
+def _protocol(event: PacketEvent) -> tuple[str | None, str | None, str | None]:
+    """(transport, application, the event's own word when it is neither)."""
+    name = event.protocol
+    if name in _TRANSPORTS:
+        return _TRANSPORTS[name], None, None
+    return (None, name.lower(), None) if name in _APPLICATIONS else (None, None, name.lower())
+
+
 def to_ecs_record(
     event: PacketEvent, detection: DetectionResult, *,
     run_id: str, event_id: str, detection_id: str, source_kind: str,
@@ -141,6 +168,15 @@ def to_ecs_record(
     }
     if detection.suppressed_reason:
         megalodon["suppressed_reason"] = detection.suppressed_reason
+    source, destination = _endpoints(event, detection)
+    transport, application, other = _protocol(event)
+    network: dict[str, Any] = {"bytes": event.byte_count}
+    if transport:
+        network["transport"] = transport
+    if application:
+        network["protocol"] = application
+    if other:
+        megalodon["protocol"] = other
 
     return MappingProxyType({
         "@timestamp": _utc_timestamp(detection.detected_at),
@@ -153,12 +189,9 @@ def to_ecs_record(
             "dataset": "megalodon.detection",
             "ingested": _utc_timestamp(ingested_at),
         }),
-        "source": _endpoint(detection.src_ip, event.src_port),
-        "destination": _endpoint(detection.dst_ip, event.dst_port),
-        "network": MappingProxyType({
-            "transport": event.protocol.lower(),
-            "bytes": event.byte_count,
-        }),
+        "source": source,
+        "destination": destination,
+        "network": MappingProxyType(network),
         "message": detection.message,
         "rule": MappingProxyType({"id": rule_id}),
         "megalodon": MappingProxyType(megalodon),
@@ -194,14 +227,19 @@ def to_ocsf_record(
     }
     if detection.suppressed_reason:
         unmapped["suppressed_reason"] = detection.suppressed_reason
+    source, destination = _endpoints(event, detection)
+    transport, application, other = _protocol(event)
+    if other:
+        unmapped["protocol"] = other
 
-    return MappingProxyType({
+    record: dict[str, Any] = {
         "class_uid": 4001,
         "class_name": "Network Activity",
         "category_uid": 4,
         "category_name": "Network Activity",
         "activity_id": 99,
         "activity_name": "Other",
+        "type_uid": 400199,                              # class_uid * 100 + activity_id
         "severity_id": severity_id,
         "severity": severity_name,
         "time": _epoch_millis(detection.detected_at),
@@ -210,12 +248,17 @@ def to_ocsf_record(
             "product": MappingProxyType({"name": "MEGALODON", "vendor_name": "MEGALODON"}),
             "uid": detection_id,
         }),
-        "src_endpoint": _endpoint(detection.src_ip, event.src_port),
-        "dst_endpoint": _endpoint(detection.dst_ip, event.dst_port),
-        "connection_info": MappingProxyType({"protocol_name": event.protocol.lower()}),
+        "src_endpoint": source,
+        "dst_endpoint": destination,
+        # 0 is "Unknown": an event does not record which side of this machine's network started it.
+        "connection_info": MappingProxyType(
+            {"direction_id": 0, **({"protocol_name": transport} if transport else {})}),
         "message": detection.message,
         "unmapped": MappingProxyType(unmapped),
-    })
+    }
+    if application:
+        record["app_protocol_name"] = application
+    return MappingProxyType(record)
 
 
 def _freeze(value: Any) -> Any:

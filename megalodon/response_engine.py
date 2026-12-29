@@ -1819,6 +1819,21 @@ def _legacy_logins():
     return login_watch._read(path, login_watch.SCHEMA + '-cursor', 'login cursor').get('last')
 
 
+def _not_understood(name, path, report):
+    """The gap of a log that was opened and not read: its server writes another format, or a login service's words are
+    not known. Without it a pass over such a log looks like a quiet one."""
+    said = report.get('not_understood')
+    if not said:
+        return []
+    fix = {'web': '. Have the server write one of those formats, or name a log that is in one as web_log in the '
+                  'response policy',
+           'auth': '. Where the systemd journal is kept here, auth_log = "journal" in the response policy reads it '
+                   'instead',
+           'mail': '. Name the log Dovecot or Postfix writes through syslog as mail_log in the response policy'}[name]
+    # Another log does not teach a login service's words, and the journal cannot be swapped for itself.
+    return [f"{name}: {path}: {said}{fix if said.startswith('this log') and path != JOURNAL else ''}"]
+
+
 def collect(policy, state, now, *, root='/'):
     """Signals from every configured source, and the gaps of those that could not be read."""
     signals, gaps = [], []
@@ -2014,7 +2029,7 @@ def collect(policy, state, now, *, root='/'):
             report, _ = auth_review.review(lines, source=path, lure_users=[a for a, lure in lures.items() if not lure['plain']],
                                **(dict(plain_lure_users=plain) if plain else {}),
                                on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
-            gaps.extend(f"auth: {path[:256]!r}: {note}" for note in report.get("gaps", ()))
+            gaps += _not_understood('auth', path, report)
             found, state['auth_cursor'] = auth_signals(dict(findings=fresh), cursor, lures)
             signals += found
         except (ValidationError, OSError) as exc:
@@ -2026,8 +2041,9 @@ def collect(policy, state, now, *, root='/'):
             cursor = _log_cursor(state, 'mail_cursor', now)
             path = str(Path(sources['mail_log']).expanduser())
             fresh = []
-            auth_review.review(auth_review.read_lines(path), source=path,
+            report, _ = auth_review.review(auth_review.read_lines(path), source=path,
                                on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
+            gaps += _not_understood('mail', path, report)
             found, state['mail_cursor'] = auth_signals(dict(findings=fresh), cursor)
             signals += found
         except (ValidationError, OSError) as exc:
@@ -2068,7 +2084,7 @@ def collect(policy, state, now, *, root='/'):
                               **(dict(session_label=True) if session else {}),
                               **(dict(trails=trails.values()) if trails else {}),
                               on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
-            gaps.extend(f"web: {path[:256]!r}: {note}" for note in report.get("gaps", ()))
+            gaps += _not_understood('web', path, report)
             used = report.get('tripwires', {}).get('may_be_in_use')
             if used:
                 gaps.append(f"web: the trap address {', '.join(used)[:256]} was served to visitors of several networks, "

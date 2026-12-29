@@ -5,7 +5,9 @@ Most break-ins use a flaw that already has a fix the machine has not taken.
 without fetching anything:
 
 * the security updates waiting to be installed (apt's lists through a
-  simulated upgrade that changes nothing, or dnf's cached update notices);
+  simulated upgrade that changes nothing, dnf's cached update notices, or
+  zypper's cached patches; `cached_updates` reads the others, and says that it
+  cannot tell where Arch's and Alpine's lists do not say what is a security fix);
 * on Ubuntu, once its security notices are kept here (`megalodon vulns notices`),
   the exact CVEs the installed versions still carry, exploited ones first;
 * a newer kernel installed than the one running, or a reboot the system
@@ -17,7 +19,7 @@ and joins them to the services that listen beyond this machine, so the one
 fix that matters most comes first: a service anyone can reach, running code
 with a known flaw (ATT&CK T1190, T1210).
 
-The lists are only as fresh as the last `apt update` or `dnf makecache`: the
+The lists are only as fresh as the last `apt update`, `dnf makecache` or the like: the
 check says how old they are, and when there are none it says that it cannot
 tell, which is not the same as nothing waiting. Nothing is installed, restarted or fetched.
 """
@@ -153,6 +155,10 @@ def pending(root='/', run=_run):
             gaps.append('no apt package lists are here, so waiting security updates cannot be told: run '
                         '`sudo apt update`')
         return apt_updates(text), 'apt', age, gaps
+    from . import cached_updates
+    other = cached_updates.manager(root)
+    if other and (run is not _run or shutil.which(other)):
+        return cached_updates.pending(other, root, cached_updates.run if run is _run else run)
     if run is not _run or shutil.which('dnf'):
         text, error = run(['dnf', '-q', '--cacheonly', 'updateinfo', 'list', '--security', '--available'])
         cache = _dnf_cache(root)
@@ -161,11 +167,15 @@ def pending(root='/', run=_run):
         except (OSError, ValueError):
             age = None
         gaps = [f'dnf could not read its cache: {error}'] if error else []
+        missing = cached_updates.dnf_not_cached(root, cache) if age is not None else []
+        if missing:
+            gaps.append(f"dnf has no cached list for {', '.join(missing[:NAMED])}, so what waits there is not known: "
+                        'run `sudo dnf makecache`')
         if age is None:
             gaps.append('no dnf update notices are cached here, so waiting security updates cannot be told: run '
                         '`sudo dnf makecache`')
         return dnf_updates(text), 'dnf', age, gaps
-    return {}, None, None, ['no supported package manager (apt or dnf) was found']
+    return {}, None, None, ['no supported package manager (apt, dnf, zypper, pacman or apk) was found']
 
 
 # ------------------------------------------------------------------ what runs and what listens
@@ -186,6 +196,18 @@ def owners_dpkg(root='/'):
         except OSError:
             continue
     return found
+
+
+def owners(root, manager, run=_run):
+    """{path: package} for whichever package manager this machine uses."""
+    if manager == 'apt':
+        return owners_dpkg(root)
+    from . import package_files
+    wanted = {'dnf': 'rpm', 'zypper': 'rpm'}.get(manager, manager)
+    if wanted not in package_files.present(root):
+        return {}
+    runner = package_files.run if run is _run else run
+    return {item.path: item.name for item in package_files.files(wanted, root, [], runner)}
 
 
 def _fixes(package, security):
@@ -288,6 +310,11 @@ def kernel(root='/', release=None):
     """(running, newest installed, reboot asked for, packages that asked)."""
     running = release or platform.release()
     images = [p.name[len('vmlinuz-'):] for p in Path(root, 'boot').glob('vmlinuz-*')]
+    if not any(_version_key(image) for image in images):
+        # Arch and Alpine name the file after the flavour (vmlinuz-linux, vmlinuz-lts). The modules' folder has the
+        # version, and an update takes the old one away.
+        images = [p.parent.name for p in Path(root, 'usr/lib/modules').glob('*/modules.dep')] or \
+            [p.parent.name for p in Path(root, 'lib/modules').glob('*/modules.dep')]
     # Of equal versions, the running one: the others are other flavours of it.
     newest = max(images, key=lambda image: (_version_key(image), image == running)) if images else None
     asked = Path(root, 'var/run/reboot-required').exists() or Path(root, 'run/reboot-required').exists()
@@ -369,6 +396,7 @@ def check(root='/', *, run=_run, release=None, home=None, followed=None):
     from . import fix_proof, ubuntu_notices
     updates, manager, age, gaps = pending(root, run)
     lists_read = not gaps
+    untold = any('cannot tell' in gap or 'cannot be told' in gap for gap in gaps)
     security = {name: u for name, u in updates.items() if u['security']}
     findings = []
     if age is not None and age >= STALE_DAYS:
@@ -392,7 +420,7 @@ def check(root='/', *, run=_run, release=None, home=None, followed=None):
     affected = {}
     for package, arch in cves.get('affected', ()):
         affected.setdefault(package, set()).add(arch)
-    owner = owners_dpkg(root) if manager == 'apt' else {}
+    owner = owners(root, manager, run) if manager else {}
     procs, unreadable = processes(root)
     exposed = listeners(root)
     if unreadable and os.geteuid():
@@ -448,8 +476,9 @@ def check(root='/', *, run=_run, release=None, home=None, followed=None):
         fixes['fixes'] = fix_proof.follow(followed, facts, security, cves)
     return dict(schema=SCHEMA, action='check', checked_at=_now().strftime('%Y-%m-%dT%H:%M:%SZ'), manager=manager,
                 lists_age_days=round(age, 1) if age is not None else None, updates=len(updates),
-                security_updates=len(security), kernel=dict(running=running, newest_installed=newest,
+                # None: updates may wait, and the lists do not say which of them are security fixes.
+                security_updates=None if untold else len(security), kernel=dict(running=running, newest_installed=newest,
                                                             reboot_requested=asked),
                 cves=_shown(cves), services=services[:MAX_SERVICES], findings=findings, gaps=gaps,
-                note='Install the updates (apt upgrade or dnf upgrade --security), restart the services named, and '
-                     'reboot for a new kernel. Nothing was changed.', **fixes)
+                note='Install the updates (apt upgrade, dnf upgrade --security, zypper patch, pacman -Syu or apk upgrade), '
+                     'restart the services named, and reboot for a new kernel. Nothing was changed.', **fixes)

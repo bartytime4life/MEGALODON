@@ -6,17 +6,34 @@ $origin = 'https://github.com/bartytime4life/MEGALODON.git'
 $git = Join-Path $env:ProgramFiles 'Git\cmd\git.exe'
 $menuLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'MEGALODON.lnk'
 
+function Read-LauncherRevision([string]$Path) {
+    # Match the desktop's 64-byte ASCII receipt limit. Never edit the receipt.
+    try {
+        if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+        $file=Get-Item -LiteralPath $Path -Force
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Redirected receipt' }
+        $stream=$file.OpenRead()
+        try {
+            $length=$stream.Length
+            if ($length -lt 40 -or $length -gt 64) { return '' }
+            $buffer=[byte[]]::new([int]$length)
+            if ($stream.Read($buffer,0,$buffer.Length) -ne $length) { return '' }
+            $value=[Text.Encoding]::ASCII.GetString($buffer).Trim()
+            if ($value -cmatch '^[a-f0-9]{40}$') { return $value }
+            return ''
+        } finally { $stream.Dispose() }
+    } catch {
+        throw 'Cannot read the installed build receipt. Check access and retry after any update finishes. Keep the existing copies.'
+    }
+}
+
 function Get-InstalledDesktop([string]$Link, [string]$Root) {
     if (!(Test-Path -LiteralPath $Link -PathType Leaf)) { return }
     $target = (New-Object -ComObject WScript.Shell).CreateShortcut($Link).TargetPath
     if ($target -notmatch ('^' + [regex]::Escape($Root) + '\\windows-core\.[0-9a-f]{32}\\\.venv\\Scripts\\pythonw\.exe$') -or
         !(Test-Path -LiteralPath $target -PathType Leaf)) { return }
     $receipt = Join-Path (Split-Path (Split-Path $target)) 'Lib\site-packages\megalodon_windows\desktop-revision.txt'
-    $revision = ''
-    if (Test-Path -LiteralPath $receipt -PathType Leaf) {
-        $value = (Get-Content -LiteralPath $receipt -Raw).Trim()
-        if ($value -cmatch '^[0-9a-f]{40}$') { $revision = $value }
-    }
+    $revision = Read-LauncherRevision $receipt
     [pscustomobject]@{ Link=$Link; Revision=$revision }
 }
 
@@ -121,7 +138,7 @@ try {
     if ($installed -and !$Setup) {
         $update = $false
         if (!$installed.Revision) {
-            Write-Host '  This installed copy cannot update itself.'
+            Write-Host '  The installed build is unknown. Its receipt is missing or invalid. Automatic revision comparison is unavailable.'
             $update = (Read-Choice '  Set up a newer copy now? Y or N (N just opens it)' @('Y','N')) -eq 'Y'
         }
         if (!$update) {
