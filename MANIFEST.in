@@ -23,6 +23,7 @@ include constraints/browser-linux-cp311.txt
 include SECURITY_REVIEW.md
 include SPECIFICATION.md
 recursive-include .github/workflows *.yml
+recursive-include .github/actions *.yml
 recursive-include config *.toml *.json
 recursive-include contracts *
 recursive-include docs *.md
