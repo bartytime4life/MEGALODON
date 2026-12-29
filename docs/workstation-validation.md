@@ -40,6 +40,10 @@ For Windows, a heartbeat aged 45 seconds or more is stale in the reviewed deskto
 
 **14 · Hardware snapshot.** Type `MEASURE` only with local permission. Review logical CPU count, free space, Python SQLite and command availability. Linux may expose a short system CPU sample, RAM and GPU or VRAM counters. Windows and macOS skip Linux counters. Missing counters remain unknown. A PATH match for Ollama cannot establish a running runtime, Qwen identity or a completed inference. Confirm device details independently before attributing any readings.
 
+**Linux dual boot.** Start a separate visit for each boot. Menu 14 can show the first recognized Ryzen or Intel Core model label from Linux and a GeForce RTX model when a DRM card matches the NVIDIA driver's PCI entry. A missing driver label leaves the existing graphics vendor and device code visible when available. The report omits PCI addresses, UUIDs and serial numbers. It does not execute a GPU tool or identify which GPU an application uses. Do not assign hardware from a different boot based on the processor count or available memory alone.
+
+For an idle Linux baseline, leave the existing application running normally. In System Monitor verify the MEGALODON process you intend to measure. Choose **2** and confirm only that PID. A browser, the HUD and independent monitors can be separate processes. Keep their sessions distinct. Do not guess a PID when several interpreters look alike. The hardware snapshot and process session cannot verify the installed build. Record the Setup → Overview revision separately if available.
+
 Both checks create a separate folder with `index.html`, `check.json` and `SHA256SUMS.txt`. These are point checks. Menu 11 and session comparisons require full process sessions. Keep the tool folder intact, including `workstation_soak.py`, `workstation_hardware.py` and the Windows reader where applicable.
 
 ### Review an existing Windows visit
