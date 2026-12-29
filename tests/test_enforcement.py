@@ -341,6 +341,18 @@ def test_a_ledger_line_a_run_cannot_read_never_stops_it_after_an_earlier_decisio
     assert again["decisions"] == 0 and again["applied"] == [] and again["skipped_lines"] == 0
 
 
+def test_a_ledger_cut_short_in_place_is_read_from_its_start(tmp_path):
+    """Emptied in place (`copytruncate`, or by hand) it is the same file: decisions written since are not passed over."""
+    def line(number):
+        return json.dumps(dict(actions=[], number=number)) + "\n"
+    ledger, state = tmp_path / "ledger.jsonl", {}
+    ledger.write_text(line(1) + line(2) + line(3))
+    assert [d["number"] for d in en._decisions(ledger, state)] == [1, 2, 3]
+    ledger.write_text(line(4))
+    assert [d["number"] for d in en._decisions(ledger, state)] == [4]
+    assert en._decisions(ledger, state) == []
+
+
 def test_a_decision_is_read_only_with_the_parts_its_actions_read(p):
     enable(p, ["block_address"], ["dropped-tool-phoning-home"])
     report = dict(checked_at=en._iso(en._now()), findings=[dict(

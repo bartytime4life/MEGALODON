@@ -56,6 +56,12 @@ def test_a_flood_from_one_address_or_many(rate, addresses):
     assert found(rows) == [("WEB_REQUEST_FLOOD", "MEDIUM")]
 
 
+@pytest.mark.parametrize("requests, expected", [(299, []), (300, [("WEB_REQUEST_FLOOD", "MEDIUM")])])
+def test_the_flood_limit_is_the_number_the_settings_give(requests, expected):
+    rows = quiet() + [ask(QUIET + i / 100, ONE, "/search") for i in range(requests)]
+    assert found(rows) == expected
+
+
 def test_a_flood_with_too_little_log_before_it_is_said_not_to_be_judged():
     report = review([ask(i / 400, ONE, "/search") for i in range(20_000)])
     assert report["findings"] == [] and report["load"]["last_flood_not_judged"]

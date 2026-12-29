@@ -153,6 +153,19 @@ def test_stale_cases_requests_and_evidence_are_refused(desk):
     assert desk.ask(old["case"])["code"] == "EVIDENCE_TOO_OLD"
 
 
+def test_a_case_dated_ahead_of_the_clock_is_refused(desk):
+    """A clock set back must not keep an old case open."""
+    case = desk.g.case(desk.find())["case"]
+    desk.now -= timedelta(seconds=30)
+    assert desk.ask(case)["code"] == "CASE_EXPIRED"
+
+
+def test_the_last_allowed_attempt_of_an_hour_is_judged_and_the_next_is_not(desk):
+    case = desk.g.case(desk.find())["case"]
+    codes = [desk.ask(case).get("code") for _ in range(gd.MAX_ATTEMPTS_PER_HOUR + 1)]
+    assert codes == [None] + ["ALREADY_REQUESTED"] * (gd.MAX_ATTEMPTS_PER_HOUR - 1) + ["TOO_MANY_REQUESTS"]
+
+
 def test_seeing_the_same_finding_again_makes_it_current(desk):
     path = desk.files / "bad.bin"
     path.write_bytes(b"harmless")

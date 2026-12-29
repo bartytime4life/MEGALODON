@@ -365,6 +365,27 @@ def test_network_detections_are_read_once_from_the_audit_store(paths, tmp_path):
     assert "is not the one read before" in gap and "go up to number 0" in gap
 
 
+def test_the_finding_right_after_the_last_one_read_is_not_skipped(tmp_path):
+    import sqlite3
+    db = tmp_path / "audit.db"
+    connection = sqlite3.connect(db)
+    connection.execute("CREATE TABLE detections(id INTEGER PRIMARY KEY AUTOINCREMENT, detected_at, rule_id, severity, "
+                       "src_ip, dst_ip, message, evidence_json, suppressed_reason)")
+
+    def find():
+        with connection:
+            connection.execute("INSERT INTO detections(detected_at, rule_id, severity, src_ip, dst_ip, message, "
+                               "evidence_json) VALUES (?, 'BEACONING', 'HIGH', '192.168.1.5', ?, 'm', '{}')",
+                               (re_._iso(NOW), C2))
+    find()
+    signals, cursor = re_.network_signals(db, 0, NOW)
+    assert [s.key for s in signals] == ["network:1"]
+    find()
+    signals, cursor = re_.network_signals(db, cursor, NOW)
+    assert [s.key for s in signals] == ["network:2"] and re_.network_signals(db, cursor, NOW) == ([], 2)
+    connection.close()
+
+
 def test_findings_left_unread_by_their_number_are_said(tmp_path):
     import sqlite3
     db = tmp_path / "audit.db"
