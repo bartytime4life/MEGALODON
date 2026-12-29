@@ -73,11 +73,14 @@ class DocumentationVisuals(unittest.TestCase):
 
     def test_coverage_render_does_not_promote_historical_assessment(self):
         data = visuals.validate()
-        self.assertEqual(data["coverage_counts"], {"Has": 15, "Partial / held": 15, "Should have": 6})
-        # The 17 December edition reassessed the rows against its source commit:
-        # only limit wording changed, so the counts above stay as they were.
-        self.assertEqual(data["coverage_assessed_on"], "2026-12-17")
-        self.assertEqual(data["coverage_assessed_source"], "4f368b5e55eac02da049a1a2930e9e554f62beb7")
+        self.assertEqual(data["coverage_counts"], {"Has": 16, "Partial / held": 16, "Should have": 4})
+        # The owner approved two status changes on December 29. The other 34 rows keep
+        # their December 17 basis, so the chart must not date all of them the same.
+        self.assertEqual(data["coverage_assessed_on"], "2026-12-29")
+        self.assertEqual(data["coverage_rows_assessed"], ["ID-06", "RC-04"])
+        self.assertEqual(data["coverage_other_rows_assessed_on"], "2026-12-17")
+        self.assertEqual(data["coverage_assessed_source"], "3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc")
+        self.assertEqual(data["coverage_other_rows_source"], "4f368b5e55eac02da049a1a2930e9e554f62beb7")
         self.assertEqual(data["rendered_on"], "2026-12-22")
         self.assertEqual(data["interface_captured_on"], "2026-12-22")
         self.assertEqual(data["interface_source"], "82c7c3579faecbb430df25a0cf163880384da08a")

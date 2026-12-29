@@ -15,7 +15,7 @@ Refreshed December 29, 2026. "Today" means [main at e25f95d4](https://github.com
 | [Embedded text](embedded-inventory.tsv) | `533b8a29`, December 27 | Today, every row measured again | A script that counts docstrings and help text | This page |
 | [Resource matrix](resource-accountability.tsv) | #1793, December 27 | Three components added | By hand | Performance lab |
 | [Tree checkpoints](history/atlas/checkpoints.tsv) | `533b8a29`, December 27 | Today | Counted from Git trees | Project history and the growth chart |
-| [Coverage ledger](cybersecurity-coverage.tsv) | `4f368b5e`, December 17 | Not changed. A status is the owner's decision | By hand | Coverage guide and charts |
+| [Coverage ledger](cybersecurity-coverage.tsv) | `4f368b5e`, December 17 | ID-06 and RC-04, at `3cf3ba68`. The owner approved both. The other 34 rows keep their basis | By hand | Coverage guide and charts |
 | [December 27 history](history/2026-12-27/README.md) and [December 22 field review](field-review-2026-12-22.tsv) | Dated | Never extended | One dated edition each | Their own pages |
 
 In the page structure table, `baseline_blob` is each page at `e25f95d4`, and `change` compares it with the December 27 edition at `9d60ca46`: 308 unchanged, 50 edited and 11 new. **38 pages in the page review changed after their check.** Compare each page with its earlier revision before relying on that check. The two pages without a named test are the [session label guide](web-session-label.md) and the [December 28 Stage 0 record](stage0-evidence-20261228.md); a test fixture's notes are the third.

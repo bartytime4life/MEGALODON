@@ -9,22 +9,28 @@
   "storage_source": "f7b85ae889d6c0725bc27a8a610f01c4a62eb778",
   "interface_captured_on": "2026-12-22",
   "interface_source": "82c7c3579faecbb430df25a0cf163880384da08a",
-  "coverage_assessed_on": "2026-12-17",
-  "coverage_assessed_source": "4f368b5e55eac02da049a1a2930e9e554f62beb7",
+  "coverage_assessed_on": "2026-12-29",
+  "coverage_assessed_source": "3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc",
+  "coverage_rows_assessed": [
+    "ID-06",
+    "RC-04"
+  ],
+  "coverage_other_rows_assessed_on": "2026-12-17",
+  "coverage_other_rows_source": "4f368b5e55eac02da049a1a2930e9e554f62beb7",
   "coverage_counts": {
-    "Has": 15,
-    "Partial / held": 15,
-    "Should have": 6
+    "Has": 16,
+    "Partial / held": 16,
+    "Should have": 4
   },
   "benchmark_observed_on": "2026-10-01",
   "benchmark_rerun": false,
   "inputs": {
-    "docs/cybersecurity-coverage.tsv": "25b75b17c20aab24f78e47bb3cd94608d41c2f7f8a6e6ea82bced64ab2280eaa",
+    "docs/cybersecurity-coverage.tsv": "663db01e8e9ea7d5c0911c83a14e66b6a51f9be977653582d88bac0880299d93",
     "docs/benchmarks/efficient-recording-comparison.json": "c76c78a48f00ef759b8cc4807670699241e31912cccc60bd2ade9243832db398",
-    "tools/render_current_visuals.py": "9fa4e5195f2e92ec325d53a3f4685397bd9ab14822ce093db7811dab8d515251",
+    "tools/render_current_visuals.py": "474f48e3b7716253a49a97f5b759c929a1ffeb0ec8107066ebc85d460aea9010",
     "tools/capture_workspace.py": "006fbb52a66681da2259c7ea4737ccbd9e72bea2d30c81c7628f2f91ec4d12d7",
     "docs/project-evolution.tsv": "68f4e66212cb6fdca9b524b7f0ff5848efd90e9f78b9dac43fa0ba45d4f08181",
-    "tools/render_security_coverage.py": "8be0361a2edfba6cf1ed3ebac3f33516fd4c2ac20ccbab2f2678a27aa3a07369",
+    "tools/render_security_coverage.py": "852511672953252fbd832c05c874f05ea8460dd03be199a91ab7c43bdd5e0271",
     "tools/render_documentation_motion.py": "5c40f77a3a050e7e3cfad1f28b6ba5ff90bb496de4c7760ca4ba610972b0af2b",
     "tools/render_field_guide.py": "d1f86a1ac1127de54496c181231c69ef8e21f2d71d0037ac455675eeb8957818",
     "tools/render_signal_path.py": "b742d18efffd9bf87286ccb7855e0b86f6da0de84c0b4a4a94751abd5a5a6fa2",
@@ -35,18 +41,18 @@
   "assets": {
     "assets/docs/cybersecurity-coverage-mobile.png": {
       "kind": "source-diagram",
-      "disposition": "retained",
-      "bytes": 45114,
-      "sha256": "bfdd5213d709ef717f210141d882e2e8508c20d4305da1c9d4553aec11b5d535",
+      "disposition": "updated",
+      "bytes": 47028,
+      "sha256": "314655470fd563c2c19a9d4034e611ba0178c80af2d36afba78ecce789504ae0",
       "width": 600,
       "height": 680,
       "frames": 1
     },
     "assets/docs/cybersecurity-coverage.png": {
       "kind": "source-diagram",
-      "disposition": "retained",
-      "bytes": 104363,
-      "sha256": "1f2c8988042d13127499bbedd53abb5d6cbf646463ac31e6213ca8dd544a5eaa",
+      "disposition": "updated",
+      "bytes": 102886,
+      "sha256": "72222f1a3d160772e7f7a09a730e5a73538c146d0884205d0747cb79f766485f",
       "width": 1200,
       "height": 740,
       "frames": 1

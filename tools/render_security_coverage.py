@@ -20,7 +20,9 @@ SECONDARY = '#C6DFEA'
 
 
 # Source revision assessed by the documentation, independent of the rendering host.
-REVIEW = '17 DEC 2026  /  4f368b5e'
+# Two rows were reassessed December 29. The other 34 keep their December 17 basis.
+REVIEW = 'ID-06, RC-04: 29 DEC 2026  /  3cf3ba68'
+EARLIER = 'Other 34 rows: 17 DEC 2026  /  4f368b5e'
 PAPER = '#031321'
 RULE = '#39607a'
 STATUS_STYLE = {
@@ -41,7 +43,7 @@ def canvas(title, subtitle, *, height, basis=REVIEW):
     draw.rectangle((0, 0, 1199, 10), fill='#5BF5DC')
     draw.text((44, 32), 'MEGALODON', font=font(21, bold=True), fill='#5BF5DC')
     draw.text((1154, 32), basis, font=font(20), fill=SECONDARY, anchor='ra')
-    stamp = ('Rendered 21 DEC 2026  /  Assessment dated above' if basis == REVIEW
+    stamp = (EARLIER if basis == REVIEW
              else 'Source illustration  /  No live telemetry')
     draw.text((1154, 59), stamp,
               font=font(14), fill=SECONDARY, anchor='ra')
@@ -108,7 +110,7 @@ def compact_coverage(rows):
             draw.rounded_rectangle((x - 61, y - 20, x + 61, y + 20), radius=5, fill=tint)
             draw.text((x, y), str(counts[status]), font=font(25, bold=True), fill=ink, anchor='mm')
     draw.text((24, 618), 'Each outcome counts once.', font=font(20), fill=SECONDARY)
-    draw.text((24, 654), '17 DEC assessment   /   Drawn 21 DEC 2026', font=font(15), fill=SECONDARY)
+    draw.text((24, 654), EARLIER, font=font(15), fill=SECONDARY)
     return image
 
 
