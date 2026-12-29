@@ -357,9 +357,15 @@ def test_one_full_walk_from_the_hidden_link_to_a_forged_token(tmp_path, capsys):
 
 def _assert_private_output(log, report, marker, paths):
     # Public request paths can contain "admin". Only exempt the exact expected
-    # request target in a complete fixture access line, never report content.
+    # request target in a complete fixture line and the one public finding ID.
     assert marker not in log and marker not in report
-    assert "admin" not in report
+    parsed = json.loads(report)
+    findings = parsed.get("findings", [])
+    if findings:
+        assert len(findings) == 1
+        expected = f"{ONE}:trail:{paths[0].removesuffix('/')}"
+        assert findings[0].pop("identity") == expected
+    assert "admin" not in json.dumps(parsed)
     for line in log.splitlines():
         match = re.fullmatch(r'[^ ]+ - - \[[^\]]+\] "GET (\S+) HTTP/1\.1" 403 [0-9]+ "-" "-"', line)
         outside = line
@@ -371,10 +377,16 @@ def _assert_private_output(log, report, marker, paths):
 def test_public_path_does_not_mask_private_output():
     path = "/portal-admin-abcdefghjk/"
     line = f'{ONE} - - [29/Dec/2026:01:17:35 +0000] "GET {path} HTTP/1.1" 403 552 "-" "-"'
-    _assert_private_output(line, "{}", "private-marker", (path,))
+    identity = f"{ONE}:trail:{path[:-1]}"
+    public = json.dumps({"findings": [{"identity": identity}]})
+    _assert_private_output(line, public, "private-marker", (path,))
+    for finding in ({"identity": identity + "/admin"}, {"identity": identity, "role": "admin"},
+                    {"identity": identity, "message": identity}, {"identity": identity, "note": "private-marker"}):
+        with pytest.raises(AssertionError):
+            _assert_private_output(line, json.dumps({"findings": [finding]}), "private-marker", (path,))
     for log, report in ((line + "\nrole=admin", "{}"), (line, '{"role":"admin"}'),
                         (line.replace(path, "/other-admin/"), "{}"), (line, "private-marker"),
-                        (line + "\nprivate-marker", "{}"), (line, path)):
+                        (line + "\nprivate-marker", "{}"), (line, json.dumps({"path": path}))):
         with pytest.raises(AssertionError):
             _assert_private_output(log, report, "private-marker", (path,))
 
