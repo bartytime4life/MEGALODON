@@ -328,6 +328,7 @@ server's own access log shows what was asked for. `web-review` reads it for thes
 | `WEB_REFUSAL_RUN` | MEDIUM | One address was refused (401 or 403) at 25 different pages within ten minutes, and served few. |
 | `WEB_LOGIN_GUESSING` | MEDIUM, or HIGH when one is let through | One address was refused (401, 403, 422 or 429) at 25 sign-ins within ten minutes. HIGH when a sign-in after that is answered 2xx or 3xx: it may have worked. |
 | `WEB_TRIPWIRE` | MEDIUM | One address asked for a trap address you named. Needs `--tripwire PATH`. |
+| `TRAP_TRAIL_FOLLOWED` | HIGH | One address used what the error page of a [trap trail](trap-trail.md) gives away. Needs `--trail MANIFEST`. |
 | `WEB_PARAM_SCAN` | MEDIUM | One address asked one page for 40 different query parameter names within ten minutes. |
 | `WEB_ID_WALK` | MEDIUM | One address asked for 40 different object numbers under one path, or in one query parameter, within ten minutes, close together. |
 | `WEB_RACE_BURST` | MEDIUM | One address sent the same POST, PUT, PATCH or DELETE to one page 10 times or more within one logged second, or 15 times in two consecutive logged seconds (a burst that straddles the boundary): trying to win a race (spend a balance twice, reuse a coupon). |
@@ -410,6 +411,7 @@ web_tripwires = ["/old-admin/", "/export.csv"]
   `web-review` over your present log with the path before you put it in the policy.
 * **An uncommon name catches fewer scanners** and says more. Up to 64 can be named. The whole site cannot be one.
 * The `web-tripwire` playbook only notifies. Traps are watched with `web_scan = false` too.
+* To tell somebody who reads a trap from a scanner that guesses it, make a [trap trail](trap-trail.md).
 
 ### Guessed passwords
 
@@ -603,7 +605,7 @@ address, as a sensor of its own beside the network and the login records. Nothin
 are listed in the `attacker-at-the-door` playbook beside `PORT_SCAN`, but they are MEDIUM or LOW and that playbook
 starts at HIGH. `WEB_ATTACK_SENT` and `WEB_LOGIN_GUESSING` can be HIGH, and have playbooks of their own
 (`web-attack-tries`, `web-login-guessing`) that only notify. `WEB_REFUSAL_RUN` is listed in the second. `WEB_TRIPWIRE` is MEDIUM, and the `web-tripwire` playbook
-notifies you of it, since you chose the address.
+notifies you of it, since you chose the address. `TRAP_TRAIL_FOLLOWED` is HIGH, and `trap-trail-followed` only notifies.
 `web_scan = true` turns on all of these, and the six about
 [floods and shared work](#floods-and-work-shared-between-many-addresses). The engine's summary is made from the review's counts; the pages asked for are the
 scanner's own words and stay in `web-review`'s output.

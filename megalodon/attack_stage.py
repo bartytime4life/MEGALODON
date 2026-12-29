@@ -33,7 +33,7 @@ PLACED = {
     'trying': '''
         BRUTE_FORCE SLOW_BRUTE_FORCE DISTRIBUTED_BRUTE_FORCE AUTH_FAILURE_BURST PASSWORD_SPRAY LOCAL_LOGIN_FAILURES
         AUTH_DISTRIBUTED_GUESSING AUTH_SLOW_GUESSING MAIL_LOGIN_GUESSING WEB_LOGIN_GUESSING WEB_SHARED_LOGIN_GUESSING
-        WEB_ATTACK_SENT WEB_RACE_BURST LURE_FOLLOWED LURE_USED AUTOMATED_CAMPAIGN AI_ATTACK_AGENT LATERAL_NEW_EDGE
+        WEB_ATTACK_SENT WEB_RACE_BURST TRAP_TRAIL_FOLLOWED LURE_FOLLOWED LURE_USED AUTOMATED_CAMPAIGN AI_ATTACK_AGENT LATERAL_NEW_EDGE
         LOOKALIKE_DOMAIN OAST_CALLBACK SUDO_DENIED SUDO_FAILURES WEB_CRASH_REPEAT
         ARP_SPOOFING NDP_SPOOFING ROGUE_DHCP ROGUE_IPV6_ROUTER''',
     'got in': '''
@@ -324,7 +324,8 @@ def reading(policy, now, gaps, deferred):
         watch.state['unread'].setdefault(gap.partition(':')[0], dict(gaps=[]))['gaps'].append(gap)
     on = {name: setting for name, setting, *_ in (w for w in WATCHERS if watch.on(w)[0] == RUNNING)
           if not watch.unread(name)}
-    if policy.sources.get('web_log') and policy.sources.get('web_tripwires') and not watch.unread('web'):
+    traps = policy.sources.get('web_tripwires') or policy.sources.get('web_trails')
+    if policy.sources.get('web_log') and traps and not watch.unread('web'):
         on['web_tripwires'] = 'web_tripwires'
     return dict(read={n for n, s in on.items() if s not in deferred}, resting={n for n, s in on.items() if s in deferred})
 

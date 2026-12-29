@@ -266,6 +266,9 @@ web_known = ""
 # Trap addresses: paths nothing on the site leads to any more, such as "/old-admin/" (everything below it) or
 # "/export.csv". Any request for one is WEB_TRIPWIRE (MEDIUM). These work with web_scan off too.
 web_tripwires = []
+# The private manifests of trap trails made with `megalodon trap new`. Somebody who reads the trap's error page and uses
+# what it says is TRAP_TRAIL_FOLLOWED (HIGH). Opening its first page is only counted.
+web_trails = []
 # Read an opaque session label from the end of each log line, and tell you (WEB_SESSION_TRAVELED, MEDIUM) when one
 # signed-in session is used from two far-apart networks and back within minutes. Needs your web server set up to write
 # that label and never the cookie itself: see docs/web-session-label.md. Off until you have done that.
@@ -631,6 +634,15 @@ min_severity = "MEDIUM"
 actions = ["notify"]
 
 [[response.playbook]]
+name = "trap-trail-followed"
+rules = ["TRAP_TRAIL_FOLLOWED"]
+min_severity = "HIGH"
+# Somebody read the error page of a trap trail on your web site (web_trails) and used what it says. A curious person
+# can do that, and the address can be shared or another victim's: only tell the owner. The finding names no address an
+# action could be aimed at, so no playbook can block one because of it.
+actions = ["notify"]
+
+[[response.playbook]]
 name = "web-session-traveled"
 rules = ["WEB_SESSION_TRAVELED"]
 min_severity = "MEDIUM"
@@ -859,7 +871,7 @@ def _parse_policy(data, path):
                'credential_allow_file', 'logins_manifest', 'boot_manifest', 'ebpf_manifest', 'containers_manifest',
                'hardening_manifest', 'packages_manifest', 'secrets_manifest', 'memory_sweep',
                'canary_manifest', 'auth_log', 'mail_log', 'web_log', 'web_scan', 'web_known', 'web_tripwires',
-               'web_session_label', 'ai_assistants'}
+               'web_trails', 'web_session_label', 'ai_assistants'}
     # web_scan left out is off: a policy written before it existed reads the web log for a lure's page alone. So is
     # ai_assistants and web_session_label.
     switches = ('process_review', 'rootkit_check', 'rootkit_ports', 'memory_sweep', 'web_scan', 'web_session_label',
@@ -874,6 +886,10 @@ def _parse_policy(data, path):
                 tripwires(_strings([] if value == '' else value, 'response.sources.web_tripwires'))     # "" is off
             except ValidationError as exc:
                 raise ResponseError(f'response.sources.web_tripwires: {exc}') from None
+            continue
+        if name == 'web_trails':
+            from .trap_trail import MAX_TRAILS
+            _strings([] if value == '' else value, 'response.sources.web_trails', MAX_TRAILS)      # "" is off
             continue
         if name in switches and not isinstance(value, bool):
             raise ResponseError(f'response.sources.{name} must be true or false')
@@ -1484,7 +1500,8 @@ def web_signals(report, cursor=None, lures=None, path=None):
     from .web_attack import KINDS
     from .web_load import BULK_RULE, MANY, RULES as LOAD_RULES, UPLOAD_RULE
     from .web_review import (AI_PATHS, AI_RULE, ATTACK_RULE, COOLDOWN_SECONDS, FAIL_RULE, ID_RULE, LOGIN_RULE,
-                             PARAM_RULE, RACE_RULE, REFUSAL_RULE, SCAN_RULE, SESSION_RULE, TRIPWIRE_RULE, WEB_SERVERS)
+                             PARAM_RULE, RACE_RULE, REFUSAL_RULE, SCAN_RULE, SESSION_RULE, TRAIL_RULE, TRIPWIRE_RULE,
+                             WEB_SERVERS)
     server = next((name for name, log in WEB_SERVERS if log == path), '')
 
     def describe(rule, f, evidence, at):
@@ -1532,6 +1549,10 @@ def web_signals(report, cursor=None, lures=None, path=None):
             return (f"{evidence.get('source')} asked this site for the trap address "
                     f"{str(evidence.get('tripwire'))[:128]}: nothing on the site should lead there."[:300],
                     _entities(address=[evidence.get('source')]))
+        if rule == TRAIL_RULE:
+            # The review's own words. The address is told and never linked: linked, it would count toward a campaign or
+            # stand as the second source for another playbook, and both of those block.
+            return str(f.get('message', ''))[:400], _entities()
         if rule == REFUSAL_RULE:
             count, span = evidence.get('refused_pages'), evidence.get('span_seconds')
             return ((f"{evidence.get('source')} was refused at {count} different pages of this site within {span} s: "
@@ -1988,7 +2009,19 @@ def collect(policy, state, now, *, root='/'):
     scan = sources.get('web_scan') is True
     traps = sources.get('web_tripwires') or []
     session = sources.get('web_session_label') is True
-    if sources.get('web_log') and (pages or scan or traps or session):
+    trails = {}
+    if sources.get('web_trails'):
+        from .trap_trail import load
+        from .validation import ValidationError
+        for manifest in sources['web_trails']:
+            try:
+                trail = load(Path(manifest).expanduser())
+                trails[trail.id] = trail
+            except (ValidationError, OSError) as exc:
+                gaps.append(f'web: {exc}; the trap trail of {manifest} is not watched')
+        if not sources.get('web_log'):
+            gaps.append('web: web_trails names trap trails, and web_log names no log to watch them in')
+    if sources.get('web_log') and (pages or scan or traps or session or trails):
         from . import web_review
         from .validation import ValidationError
         path = str(Path(sources['web_log']).expanduser())
@@ -1997,7 +2030,7 @@ def collect(policy, state, now, *, root='/'):
             fresh = []
             plain = [p for p, lure in pages.items() if lure['plain']]
             known = {}
-            if (scan or traps) and sources.get('web_known'):
+            if (scan or traps or trails) and sources.get('web_known'):
                 try:
                     known = dict(known=web_review.KnownAddresses([sources['web_known']]))
                 except (ValidationError, OSError) as exc:
@@ -2007,6 +2040,7 @@ def collect(policy, state, now, *, root='/'):
                               **(dict(plain_lure_pages=plain) if plain else {}), **({} if scan else dict(scan=False)),
                               reference=now, **known, **(dict(traps=traps) if traps else {}),
                               **(dict(session_label=True) if session else {}),
+                              **(dict(trails=trails.values()) if trails else {}),
                               on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
             used = report.get('tripwires', {}).get('may_be_in_use')
             if used:

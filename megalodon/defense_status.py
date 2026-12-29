@@ -129,13 +129,14 @@ def _options(path, recording):
 
 
 def _traps(watch, now):
-    on = bool(watch.policy and watch.policy.sources.get('web_tripwires'))
+    on = bool(watch.policy and (watch.policy.sources.get('web_tripwires') or watch.policy.sources.get('web_trails')))
     log = bool(watch.policy and watch.policy.sources.get('web_log'))
     state = OFF if watch.missing else UNKNOWN if watch.policy is None else RUNNING if on and log else OFF
     why = None
     if state == RUNNING:         # set up: whether the last pass read the log, with or without web_scan
         state, why = _now(watch, ('web', 'web_tripwires'), now)
-    return dict(id='web_tripwires', name='trap addresses on your web site', stages=['looking'], state=state,
+    return dict(id='web_tripwires', name='trap addresses on your web site',
+                stages=['looking', 'trying'] if watch.policy and watch.policy.sources.get('web_trails') else ['looking'], state=state,
                 why=watch.why if watch.policy is None else why if state != OFF else
                 'it needs web_log as well' if on else 'it is off until you turn it on',
                 records='who asks for an address nothing leads to',

@@ -163,7 +163,8 @@ its findings were read from the segment it was made from.
      names (that needs `canary_manifest` with a lure) and, with `web_scan = true`, for
      [path scans, attacks and guessed passwords](host-tripwires.md#web-log-review-web-review). `web_known` names your lists of
      [addresses that are welcome](host-tripwires.md#who-is-looking-and-who-is-only-a-visitor), and `web_tripwires` your
-     [trap addresses](host-tripwires.md#trap-addresses-you-choose), watched with `web_scan` off too. `web_session_label = true`
+     [trap addresses](host-tripwires.md#trap-addresses-you-choose), watched with `web_scan` off too, as are the
+     [trap trails](trap-trail.md) whose manifests `web_trails` lists. `web_session_label = true`
      reads an [opaque session label](web-session-label.md) from the end of each line to spot a session used from two
      far-apart networks at once. A policy without `web_scan` reads it for a lure's
      page alone. Read like the auth log: whole, each pass, deciding only what is new, and holding back the same
@@ -433,6 +434,7 @@ Guards apply whatever the playbooks say:
 | break-in-under-way | CRITICAL [`BREAKOUT`](attack-stages.md#breakout-from-trying-to-running-code-within-an-hour): one incident went from trying to get in to running code, or further, within an hour | Notify only: the finding names nothing an action could be aimed at |
 | web-login-guessing | HIGH [`WEB_LOGIN_GUESSING`](host-tripwires.md#guessed-passwords): one address was refused many sign-ins on the web site, and then one was let through | Notify only: it may have worked, or be a colleague behind the same address |
 | web-tripwire | MEDIUM or higher [`WEB_TRIPWIRE`](host-tripwires.md#trap-addresses-you-choose): somebody asked for a trap address you named | Notify only: a scanner can guess one, and an old bookmark can lead there |
+| trap-trail-followed | HIGH [`TRAP_TRAIL_FOLLOWED`](trap-trail.md): somebody used what the error page of a trap trail gives away | Notify only: it can be a curious person, and the finding hands no address to any action |
 | command-and-control-or-exfiltration | HIGH `DATA_EXFILTRATION`, `IOC_MATCH`, `DNS_TUNNELING`, `DNS_TUNNEL_CHURN`, `OAST_CALLBACK` | Only when corroborated: collect evidence, block for 60 minutes, notify. `BEACONING` and `DGA_DOMAIN` are listed too, but are always MEDIUM, so they are alerted, not acted on |
 | new-backdoor-account | CRITICAL account changes in the persistence watch | Collect evidence, lock the account, notify |
 | new-persistence-entry | `PERSISTENCE_ADDED`: a service, timer, cron or at job, startup file, SSH key file, preload, sudoers, PAM, init or module file the baseline did not have | Collect evidence, disable the entry, notify |

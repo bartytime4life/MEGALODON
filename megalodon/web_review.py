@@ -62,6 +62,10 @@ The owner can name trap addresses that nothing on the site leads to any more (``
 request for one is ``WEB_TRIPWIRE`` (MEDIUM), once an hour per address and trap, whatever the answer. Unlike a lure's
 random page, a scanner can guess one, so it says nothing of who asked.
 
+A trail (``megalodon trap new``) is a hidden link to a page that refuses, whose text gives away a second address and a
+token. Opening the first page is only counted. Asking for the second, or sending the token changed and signed again,
+is ``TRAP_TRAIL_FOLLOWED`` (HIGH), once an hour per address and trail: see ``trap_trail``.
+
 What was sent in a form, a header or a cookie is not in an access log, and guessing at a sign-in that answers a wrong
 password with 200 or a redirect is not seen: this is not a web application firewall.
 
@@ -93,7 +97,7 @@ import sys
 from typing import Any, BinaryIO, Iterable
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-from . import web_attack, web_load
+from . import trap_trail, web_attack, web_load
 from .validation import ValidationError
 
 SCHEMA = "megalodon-web-review-v1"
@@ -110,6 +114,8 @@ REFUSAL_RULE = "WEB_REFUSAL_RUN"
 LOGIN_RULE = "WEB_LOGIN_GUESSING"
 TRIPWIRE_RULE = "WEB_TRIPWIRE"
 SESSION_RULE = "WEB_SESSION_TRAVELED"
+TRAIL_RULE = "TRAP_TRAIL_FOLLOWED"
+TRAIL_SEVERITY = "HIGH"
 SESSION_SEVERITY = "MEDIUM"
 SESSION_ATTACK = ["T1550.004"]      # Use Alternate Authentication Material: Web Session Cookie
 # One session label (see docs/web-session-label.md) seen from two networks far enough apart to be two places at once,
@@ -125,7 +131,7 @@ MAX_TRIPWIRE_CHARS = 256
 IN_USE_NETWORKS = 3                 # visitors of so many networks were served a trap address: it may still be in use
 TRIPWIRE_ATTACK = ["T1595"]         # Active Scanning
 PROBE_RULES = (SCAN_RULE, PARAM_RULE, ID_RULE, AI_RULE, RACE_RULE, FAIL_RULE, ATTACK_RULE, REFUSAL_RULE, LOGIN_RULE,
-               TRIPWIRE_RULE, SESSION_RULE, *web_load.RULES)
+               TRIPWIRE_RULE, SESSION_RULE, TRAIL_RULE, *web_load.RULES)
 # Who is looking for something, and who is a visitor of a site with dead links: somebody served widely is a visitor.
 # Pages an address is turned away at count only once they are this many times the pages it was served.
 TIMES_SERVED = 3
@@ -560,7 +566,8 @@ class WebReviewer:
     def __init__(self, lure_pages: Iterable[str] = (), *, on_finding=None,
                  plain_lure_pages: Iterable[str] = (), scan: bool | ScanSettings = True,
                  reference: datetime | None = None, known: KnownAddresses | None = None,
-                 traps: Iterable[str] = (), session_label: bool = False) -> None:
+                 traps: Iterable[str] = (), session_label: bool = False,
+                 trails: Iterable[trap_trail.Trail] = ()) -> None:
         def cleaned(pages):
             return {str(page).casefold().rstrip("/") for page in pages if page}
         # Each watched page with its rule: an agent lure's page first, should one path ever be given as both.
@@ -620,6 +627,12 @@ class WebReviewer:
         # (for "far apart"), and when. Keyed by the opaque label; the label never leaves this map or reaches a finding.
         self.sessions: OrderedDict[str, deque[tuple[bytes, bytes, datetime]]] = OrderedDict()
         self.session_window = SESSION_WINDOW_SECONDS
+        # The owner's trails: by each page of one, and by the private id its site writes in a record. For each address
+        # and trail, when it last opened the first page, and the finding made of it within the hour, to add to.
+        self.trails = {trail.id: trail for trail in trails}
+        self.trail_pages = {page: (trail, stage) for trail in self.trails.values() for page, stage in trail.pages}
+        self.trail_opened: OrderedDict[tuple[str, str], datetime] = OrderedDict()
+        self.trail_found: OrderedDict[tuple[str, str], tuple[datetime, dict[str, Any]]] = OrderedDict()
 
     def feed(self, lines: Iterable[bytes]) -> None:
         for raw in lines:
@@ -628,6 +641,9 @@ class WebReviewer:
                 self.stats["oversized_lines"] += 1
                 continue
             text = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+            if self.trails and text.startswith(trap_trail.MARKER):
+                self._record(text)
+                continue
             label = self._label(text) if self.session_label else None
             match = _LINE.match(text)
             if match is None:
@@ -649,6 +665,68 @@ class WebReviewer:
             self._request(when, address, match["method"], match["target"],
                           int(match["status"]) if match["status"] else None,
                           int(match["size"]) if match["size"] else None)
+
+    def _record(self, text: str) -> None:
+        """One line the site itself wrote when a trail was touched. Only a record in the exact form counts, and only
+        for a trail given here: its id is private, so a visitor whose words reach the log cannot write one."""
+        record = trap_trail.parse_record(text)
+        named = None if record is None else _address(record.address)
+        if record is None or named is None or record.at > self.latest or record.at < EARLIEST:
+            self.stats["trail_records_rejected"] += 1
+            return
+        trail = self.trails.get(record.trail)
+        if trail is None:
+            self.stats["trail_records_unknown"] += 1
+            return
+        self.stats["trail_records"] += 1
+        self.first = min(self.first, record.at) if self.first else record.at
+        self.last = max(self.last, record.at) if self.last else record.at
+        self._trail(record.at, named[0], trail, record.stage)
+
+    def _trail(self, when: datetime, address: str, trail: trap_trail.Trail, stage: str) -> None:
+        """TRAP_TRAIL_FOLLOWED: the address only the error page gave was asked for, or its token came back forged."""
+        self.stats[f"trail_{stage}"] += 1
+        key = (address, trail.id)
+        if stage == "opened":
+            # The first opening within the hour: how fast somebody went on is counted from there.
+            before = self.trail_opened.get(key)
+            if before is None or abs(when - before) >= timedelta(seconds=COOLDOWN_SECONDS):
+                self.trail_opened[key] = when
+            self.trail_opened.move_to_end(key)
+            while len(self.trail_opened) > MAX_TRACKED_KEYS:
+                self.trail_opened.popitem(last=False)
+        if stage not in trap_trail.FOLLOWED_STAGES:
+            return
+        made, finding = self.trail_found.get(key, (None, None))
+        if made is None or abs(when - made) >= timedelta(seconds=COOLDOWN_SECONDS):
+            _, known, evidence = self._known(address)
+            opened = self.trail_opened.get(key)
+            after = int((when - opened).total_seconds()) if opened is not None else -1
+            finding = {
+                "rule_id": TRAIL_RULE, "severity": "LOW" if known else TRAIL_SEVERITY, "observed_at": when.isoformat(),
+                "subject": address, "message": "",
+                "evidence": {"source": address, "site": trail.site, "stages": [],
+                             "seconds_after_opening": after if 0 <= after < COOLDOWN_SECONDS else None, **evidence},
+                "attack": [], "identity": f"{address}:trail:{trail.first}",
+            }
+            self.trail_found[key] = (when, finding)
+            self.trail_found.move_to_end(key)
+            while len(self.trail_found) > MAX_TRACKED_KEYS:
+                self.trail_found.popitem(last=False)
+            new = True
+        else:
+            new = False
+        # Going further within the hour is the same finding, which then says so.
+        stages = finding["evidence"]["stages"]
+        if stage not in stages:
+            stages.append(stage)
+            stages.sort(key=trap_trail.STAGES.index)
+            finding["attack"] = TRIPWIRE_ATTACK + (["T1606"] if "forged" in stages else [])
+            known = finding["evidence"].get("known_as")
+            finding["message"] = trap_trail.told(address, trail.site, stages, finding["evidence"]["seconds_after_opening"]
+                                                 ) + (f" It is on your list of known addresses {known}." if known else "")
+        if new:
+            self._found(finding)
 
     def _label(self, text: str) -> str | None:
         """The opaque session label appended as the line's last field, or None where there is none to read. A whole
@@ -744,6 +822,11 @@ class WebReviewer:
         path = _page(target)
         page = next((p for p in self.lure_pages if path == p or path.startswith(p + "/")), None)
         if page is None:
+            if self.trail_pages:
+                # Only the page itself: an address near it, or below it, is somebody guessing.
+                on = self.trail_pages.get(path.rstrip("/"))
+                if on is not None:
+                    self._trail(when, address, *on)
             if self.traps:
                 self._trapped(when, address, method, path, status)
             if self.scan is not None:
@@ -1196,6 +1279,11 @@ class WebReviewer:
                           # Served to visitors of several networks: perhaps a page in use, and no trap.
                           "may_be_in_use": sorted(page + ("/" if self.traps[page] else "") for page, networks
                                                   in self.trap_served.items() if len(networks) >= IN_USE_NETWORKS)},
+            "trails": {"watched": len(self.trails),
+                       **{stage: self.stats[f"trail_{stage}"] for stage in trap_trail.STAGES},
+                       "records": self.stats["trail_records"],
+                       "records_rejected": self.stats["trail_records_rejected"],
+                       "records_of_other_trails": self.stats["trail_records_unknown"]},
             "path_scan": {"enabled": False} if self.scan is None else {
                 "enabled": True, "window_seconds": self.scan.window_seconds,
                 "distinct_paths": self.scan.distinct_paths, "not_found_requests": self.stats["not_found"],
@@ -1234,6 +1322,9 @@ class WebReviewer:
                 "trick may match no pattern, and one inside a sentence in a search is left out on purpose.",
                 "A trap address says that somebody asked for it, not who or why: an old bookmark, a link on another "
                 "site or a search engine that remembers the page can lead there, and scanners guess common names.",
+                "A followed trail says that somebody read the trap's error page and used what it says. A "
+                "curious person can do that too. The token's stages come only from the records the site writes, never "
+                "from an access log, and no trail touched does not mean that nobody attacked.",
                 "Guessing passwords is seen only where the site answers a wrong one with 401, 403, 422 or 429 and the "
                 "address names a sign-in. Many sites answer 200 or a redirect instead. A sign-in answered 2xx or 3xx "
                 "after many refused ones may have worked, or may be a colleague's behind the same address.",
@@ -1382,8 +1473,9 @@ def review(lines: Iterable[bytes], *, source: str, lure_pages: Iterable[str] = (
            on_finding=None, plain_lure_pages: Iterable[str] = (),
            scan: bool | ScanSettings = True, reference: datetime | None = None,
            known: KnownAddresses | None = None,
-           traps: Iterable[str] = (), session_label: bool = False) -> tuple[dict[str, Any], WebReviewer]:
+           traps: Iterable[str] = (), session_label: bool = False,
+           trails: Iterable[trap_trail.Trail] = ()) -> tuple[dict[str, Any], WebReviewer]:
     reviewer = WebReviewer(lure_pages, on_finding=on_finding, plain_lure_pages=plain_lure_pages, scan=scan,
-                           reference=reference, known=known, traps=traps, session_label=session_label)
+                           reference=reference, known=known, traps=traps, session_label=session_label, trails=trails)
     reviewer.feed(lines)
     return reviewer.report(source), reviewer
