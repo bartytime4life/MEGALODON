@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1975" width="600" height="1975" role="img" aria-labelledby="f-systems-and-logs-n-t f-systems-and-logs-n-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="f-systems-and-logs-n-t">What can be read, and what cannot</title><desc id="f-systems-and-logs-n-d">From docs/supported-systems.md. Web server logs: nginx and Apache, usual formats, works; Apache vhost_combined, works; Caddy JSON, works; nginx JSON, standard names, works; nginx JSON, your own names, not read, and says so; Traefik JSON, works; Traefik in its CLF format, works, with a limit; HAProxy, HTTP log, works; HAProxy, default and TCP logs, not read, and says so; IIS W3C, works, with a limit; IIS without its field list, not read, and says so; Caddy or Traefik JSON, no method, not read, and says so; Any other web log, not read, and says so. Login logs: Syslog and the systemd journal, works; RFC 5424 and BusyBox syslog, works; Dropbear SSH, works; OpenWrt logread, not read, and says so; FTP, telnet, xrdp and others, not read, and says so; A login service not listed, not read, and does not say so. Linux checks: Package sources: Debian Ubuntu works, Fedora 43 works, openSUSE Leap 15.6 works, Arch works, Alpine works. Trusted certificates: Debian Ubuntu works, Fedora 43 works, openSUSE Leap 15.6 works, Arch works, Alpine not known. Waiting updates: Debian Ubuntu works, Fedora 43 works, openSUSE Leap 15.6 works, with a limit, Arch works, with a limit, Alpine works, with a limit. Packaged programs: Debian Ubuntu works, Fedora 43 works, openSUSE Leap 15.6 works, Arch works, Alpine works, with a limit. Shells from services: Debian Ubuntu works, Fedora 43 not known, openSUSE Leap 15.6 not known, Arch not known, Alpine works. Package list as a file: Debian Ubuntu works, Fedora 43 works, openSUSE Leap 15.6 works, Arch works, Alpine works.</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="600" height="1975" rx="26" fill="url(#bg)"/><circle cx="540" cy="0" r="252" fill="url(#glow)" clip-path="inset(0)"/><rect width="600" height="1975" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="598" height="1973" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
+<text x="28" y="58" font-size="32" fill="#f0faf9" font-weight="750" text-anchor="start">What can be read, and what</text>
+<text x="28" y="95.76" font-size="32" fill="#f0faf9" font-weight="750" text-anchor="start">cannot</text>
+<text x="28" y="135.52" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">Tested with made-up logs and in containers, not</text>
+<text x="28" y="164.08" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">on a person&#x27;s own machine.</text>
+<rect x="28" y="200.64" width="24" height="24" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M34 213.24l4.56 5.04L46 207.84" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="61" y="218.64" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="start">Works</text>
+<rect x="144" y="200.64" width="24" height="24" rx="7" fill="#071922" stroke="#3f8fe0" stroke-width="2.5"/>
+<path d="M150 213.24l4.56 5.04L162 207.84" fill="none" stroke="#3f8fe0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="177" y="218.64" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="start">Works, with a limit</text>
+<rect x="28" y="238.64" width="24" height="24" rx="7" fill="#c98500" stroke="#c98500" stroke-width="2.5"/>
+<text x="40" y="257.12" font-size="18" fill="#04131c" font-weight="800" text-anchor="middle">!</text>
+<text x="61" y="256.64" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="start">Not read, and says so</text>
+<rect x="28" y="276.64" width="24" height="24" rx="7" fill="#e0654f" stroke="#e0654f" stroke-width="2.5"/>
+<text x="40" y="295.12" font-size="18" fill="#04131c" font-weight="800" text-anchor="middle">×</text>
+<text x="61" y="294.64" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="start">Not read, and does not say so</text>
+<rect x="412.8" y="276.64" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5" stroke-dasharray="4 3"/>
+<text x="424.8" y="295.12" font-size="18" fill="#f0faf9" font-weight="800" text-anchor="middle">?</text>
+<text x="445.8" y="294.64" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="start">Not known</text>
+<rect x="24" y="328.64" width="552" height="608" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<text x="44" y="366.64" font-size="25" fill="#f0faf9" font-weight="700" text-anchor="start">Web server logs</text>
+<rect x="42" y="384.64" width="26" height="26" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M48.5 398.29l4.94 5.46L61.5 392.44" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="82" y="404.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">nginx and Apache, usual formats</text>
+<rect x="42" y="426.64" width="26" height="26" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M48.5 440.29l4.94 5.46L61.5 434.44" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="82" y="446.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Apache vhost_combined</text>
+<rect x="42" y="468.64" width="26" height="26" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M48.5 482.29l4.94 5.46L61.5 476.44" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="82" y="488.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Caddy JSON</text>
+<rect x="42" y="510.64" width="26" height="26" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M48.5 524.29l4.94 5.46L61.5 518.44" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="82" y="530.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">nginx JSON, standard names</text>
+<rect x="42" y="552.64" width="26" height="26" rx="7" fill="#c98500" stroke="#c98500" stroke-width="2.5"/>
+<text x="55" y="572.66" font-size="20" fill="#04131c" font-weight="800" text-anchor="middle">!</text>
+<text x="82" y="572.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">nginx JSON, your own names</text>
+<rect x="42" y="594.64" width="26" height="26" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M48.5 608.29l4.94 5.46L61.5 602.44" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="82" y="614.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Traefik JSON</text>
+<rect x="42" y="636.64" width="26" height="26" rx="7" fill="#071922" stroke="#3f8fe0" stroke-width="2.5"/>
+<path d="M48.5 650.29l4.94 5.46L61.5 644.44" fill="none" stroke="#3f8fe0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="82" y="656.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Traefik in its CLF format</text>
+<rect x="42" y="678.64" width="26" height="26" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M48.5 692.29l4.94 5.46L61.5 686.44" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="82" y="698.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">HAProxy, HTTP log</text>
+<rect x="42" y="720.64" width="26" height="26" rx="7" fill="#c98500" stroke="#c98500" stroke-width="2.5"/>
+<text x="55" y="740.66" font-size="20" fill="#04131c" font-weight="800" text-anchor="middle">!</text>
+<text x="82" y="740.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">HAProxy, default and TCP logs</text>
+<rect x="42" y="762.64" width="26" height="26" rx="7" fill="#071922" stroke="#3f8fe0" stroke-width="2.5"/>
+<path d="M48.5 776.29l4.94 5.46L61.5 770.44" fill="none" stroke="#3f8fe0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="82" y="782.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">IIS W3C</text>
+<rect x="42" y="804.64" width="26" height="26" rx="7" fill="#c98500" stroke="#c98500" stroke-width="2.5"/>
+<text x="55" y="824.66" font-size="20" fill="#04131c" font-weight="800" text-anchor="middle">!</text>
+<text x="82" y="824.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">IIS without its field list</text>
+<rect x="42" y="846.64" width="26" height="26" rx="7" fill="#c98500" stroke="#c98500" stroke-width="2.5"/>
+<text x="55" y="866.66" font-size="20" fill="#04131c" font-weight="800" text-anchor="middle">!</text>
+<text x="82" y="866.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Caddy or Traefik JSON, no method</text>
+<rect x="42" y="888.64" width="26" height="26" rx="7" fill="#c98500" stroke="#c98500" stroke-width="2.5"/>
+<text x="55" y="908.66" font-size="20" fill="#04131c" font-weight="800" text-anchor="middle">!</text>
+<text x="82" y="908.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Any other web log</text>
+<rect x="24" y="950.64" width="552" height="314" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<text x="44" y="988.64" font-size="25" fill="#f0faf9" font-weight="700" text-anchor="start">Login logs</text>
+<rect x="42" y="1006.64" width="26" height="26" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M48.5 1020.29l4.94 5.46L61.5 1014.44" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="82" y="1026.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Syslog and the systemd journal</text>
+<rect x="42" y="1048.64" width="26" height="26" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M48.5 1062.29l4.94 5.46L61.5 1056.44" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="82" y="1068.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">RFC 5424 and BusyBox syslog</text>
+<rect x="42" y="1090.64" width="26" height="26" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M48.5 1104.29l4.94 5.46L61.5 1098.44" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="82" y="1110.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">Dropbear SSH</text>
+<rect x="42" y="1132.64" width="26" height="26" rx="7" fill="#c98500" stroke="#c98500" stroke-width="2.5"/>
+<text x="55" y="1152.66" font-size="20" fill="#04131c" font-weight="800" text-anchor="middle">!</text>
+<text x="82" y="1152.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">OpenWrt logread</text>
+<rect x="42" y="1174.64" width="26" height="26" rx="7" fill="#c98500" stroke="#c98500" stroke-width="2.5"/>
+<text x="55" y="1194.66" font-size="20" fill="#04131c" font-weight="800" text-anchor="middle">!</text>
+<text x="82" y="1194.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">FTP, telnet, xrdp and others</text>
+<rect x="42" y="1216.64" width="26" height="26" rx="7" fill="#e0654f" stroke="#e0654f" stroke-width="2.5"/>
+<text x="55" y="1236.66" font-size="20" fill="#04131c" font-weight="800" text-anchor="middle">×</text>
+<text x="82" y="1236.64" font-size="20" fill="#b5cdda" font-weight="400" text-anchor="start">A login service not listed</text>
+<rect x="24" y="1278.64" width="552" height="670" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<text x="44" y="1318.64" font-size="25" fill="#f0faf9" font-weight="700" text-anchor="start">Linux checks</text>
+<text x="90" y="1350.64" font-size="18" fill="#7fa0ad" font-weight="600" text-anchor="middle">Debian</text>
+<text x="90" y="1371.64" font-size="18" fill="#7fa0ad" font-weight="600" text-anchor="middle">Ubuntu</text>
+<text x="194" y="1350.64" font-size="18" fill="#7fa0ad" font-weight="600" text-anchor="middle">Fedora 43</text>
+<text x="298" y="1350.64" font-size="18" fill="#7fa0ad" font-weight="600" text-anchor="middle">openSUSE</text>
+<text x="402" y="1350.64" font-size="18" fill="#7fa0ad" font-weight="600" text-anchor="middle">Arch</text>
+<text x="506" y="1350.64" font-size="18" fill="#7fa0ad" font-weight="600" text-anchor="middle">Alpine</text>
+<path d="M44 1390.6399999999999H556" stroke="#1d4a5a"/>
+<text x="44" y="1418.64" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Package sources</text>
+<rect x="75" y="1434.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M82.5 1450.39l5.7 6.3L97.5 1443.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="179" y="1434.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M186.5 1450.39l5.7 6.3L201.5 1443.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="283" y="1434.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M290.5 1450.39l5.7 6.3L305.5 1443.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="387" y="1434.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M394.5 1450.39l5.7 6.3L409.5 1443.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="491" y="1434.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M498.5 1450.39l5.7 6.3L513.5 1443.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M44 1482.6399999999999H556" stroke="#1d4a5a"/>
+<text x="44" y="1510.64" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Trusted certificates</text>
+<rect x="75" y="1526.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M82.5 1542.39l5.7 6.3L97.5 1535.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="179" y="1526.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M186.5 1542.39l5.7 6.3L201.5 1535.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="283" y="1526.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M290.5 1542.39l5.7 6.3L305.5 1535.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="387" y="1526.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M394.5 1542.39l5.7 6.3L409.5 1535.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="491" y="1526.64" width="30" height="30" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5" stroke-dasharray="4 3"/>
+<text x="506" y="1549.74" font-size="23" fill="#f0faf9" font-weight="800" text-anchor="middle">?</text>
+<path d="M44 1574.6399999999999H556" stroke="#1d4a5a"/>
+<text x="44" y="1602.64" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Waiting updates</text>
+<rect x="75" y="1618.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M82.5 1634.39l5.7 6.3L97.5 1627.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="179" y="1618.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M186.5 1634.39l5.7 6.3L201.5 1627.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="283" y="1618.64" width="30" height="30" rx="7" fill="#071922" stroke="#3f8fe0" stroke-width="2.5"/>
+<path d="M290.5 1634.39l5.7 6.3L305.5 1627.64" fill="none" stroke="#3f8fe0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="387" y="1618.64" width="30" height="30" rx="7" fill="#071922" stroke="#3f8fe0" stroke-width="2.5"/>
+<path d="M394.5 1634.39l5.7 6.3L409.5 1627.64" fill="none" stroke="#3f8fe0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="491" y="1618.64" width="30" height="30" rx="7" fill="#071922" stroke="#3f8fe0" stroke-width="2.5"/>
+<path d="M498.5 1634.39l5.7 6.3L513.5 1627.64" fill="none" stroke="#3f8fe0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M44 1666.6399999999999H556" stroke="#1d4a5a"/>
+<text x="44" y="1694.64" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Packaged programs</text>
+<rect x="75" y="1710.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M82.5 1726.39l5.7 6.3L97.5 1719.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="179" y="1710.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M186.5 1726.39l5.7 6.3L201.5 1719.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="283" y="1710.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M290.5 1726.39l5.7 6.3L305.5 1719.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="387" y="1710.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M394.5 1726.39l5.7 6.3L409.5 1719.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="491" y="1710.64" width="30" height="30" rx="7" fill="#071922" stroke="#3f8fe0" stroke-width="2.5"/>
+<path d="M498.5 1726.39l5.7 6.3L513.5 1719.64" fill="none" stroke="#3f8fe0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M44 1758.6399999999999H556" stroke="#1d4a5a"/>
+<text x="44" y="1786.64" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Shells from services</text>
+<rect x="75" y="1802.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M82.5 1818.39l5.7 6.3L97.5 1811.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="179" y="1802.64" width="30" height="30" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5" stroke-dasharray="4 3"/>
+<text x="194" y="1825.74" font-size="23" fill="#f0faf9" font-weight="800" text-anchor="middle">?</text>
+<rect x="283" y="1802.64" width="30" height="30" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5" stroke-dasharray="4 3"/>
+<text x="298" y="1825.74" font-size="23" fill="#f0faf9" font-weight="800" text-anchor="middle">?</text>
+<rect x="387" y="1802.64" width="30" height="30" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5" stroke-dasharray="4 3"/>
+<text x="402" y="1825.74" font-size="23" fill="#f0faf9" font-weight="800" text-anchor="middle">?</text>
+<rect x="491" y="1802.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M498.5 1818.39l5.7 6.3L513.5 1811.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M44 1850.6399999999999H556" stroke="#1d4a5a"/>
+<text x="44" y="1878.64" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Package list as a file</text>
+<rect x="75" y="1894.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M82.5 1910.39l5.7 6.3L97.5 1903.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="179" y="1894.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M186.5 1910.39l5.7 6.3L201.5 1903.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="283" y="1894.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M290.5 1910.39l5.7 6.3L305.5 1903.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="387" y="1894.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M394.5 1910.39l5.7 6.3L409.5 1903.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="491" y="1894.64" width="30" height="30" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M498.5 1910.39l5.7 6.3L513.5 1903.64" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>

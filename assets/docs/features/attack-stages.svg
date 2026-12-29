@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1075" width="1200" height="1075" role="img" aria-labelledby="f-attack-stages-t f-attack-stages-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="f-attack-stages-t">Seven stages, and who is watching</title><desc id="f-attack-stages-d">A made-up computer, as megalodon defense status would describe it. Looking, 14 kinds of finding: network recording watched; web server log not known; decoy ports not watched; decoy addresses not watched. Trying, 28 kinds of finding: network recording watched; web server log not known; sign-in log watched; mail server log not watched; forged answers on your own network not watched; names that look like yours not watched. Got in, 14 kinds of finding: sign-in log watched; check for unfamiliar sign-ins watched. Running code, 28 kinds of finding: network recording watched; review of running programs watched; check for services that start a shell watched; search for code that is only in memory not watched; names looked up not watched; fingerprints of encrypted connections not watched. Staying, 46 kinds of finding: check of startup entries watched; check of open ports not known; check of installed programs watched; check of web folders not watched. Taking, 11 kinds of finding: network recording watched; check of who opens password and key files watched; decoy files not watched; names looked up not watched. Covering tracks, 48 kinds of finding: check of the system logs not known; check of MEGALODON&#x27;s own files not watched; check for hidden programs and files watched.</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="1200" height="1075" rx="26" fill="url(#bg)"/><circle cx="1080" cy="0" r="504" fill="url(#glow)" clip-path="inset(0)"/><rect width="1200" height="1075" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="1198" height="1073" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
+<text x="48" y="68" font-size="36" fill="#f0faf9" font-weight="750" text-anchor="start">Seven stages, and who is watching</text>
+<text x="48" y="110.48" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">An attack often moves down this list. No finding at a stage means little if nothing was watching it.</text>
+<rect x="48" y="144.32" width="177" height="30" rx="8" fill="#3a2a06" stroke="#c98500" stroke-width="1.5"/>
+<text x="60" y="164.32" font-size="15" fill="#ffd98a" font-weight="750" text-anchor="start" letter-spacing=".6">MADE-UP EXAMPLE</text>
+<rect x="48" y="192.32" width="24" height="24" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M54 204.92l4.56 5.04L66 199.52" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="81" y="210.32" font-size="16" fill="#b5cdda" font-weight="600" text-anchor="start">Watched</text>
+<rect x="170.72" y="192.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5"/>
+<path d="M177.32 204.32h10.8" stroke="#7f97a3" stroke-width="3" stroke-linecap="round"/>
+<text x="203.72" y="210.32" font-size="16" fill="#b5cdda" font-weight="600" text-anchor="start">Not watched</text>
+<rect x="329.28" y="192.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5" stroke-dasharray="4 3"/>
+<text x="341.28" y="210.8" font-size="18" fill="#f0faf9" font-weight="800" text-anchor="middle">?</text>
+<text x="362.28" y="210.32" font-size="16" fill="#b5cdda" font-weight="600" text-anchor="start">Not known</text>
+<rect x="48" y="240.32" width="1104" height="78" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="86" cy="279.32" r="19" fill="#1fae97" fill-opacity=".18" stroke="#1fae97" stroke-width="1.5"/>
+<text x="86" y="286.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">1</text>
+<text x="120" y="276.32" font-size="21" fill="#f0faf9" font-weight="700" text-anchor="start">Looking</text>
+<text x="120" y="299.32" font-size="15" fill="#7fa0ad" font-weight="500" text-anchor="start">14 kinds of finding</text>
+<rect x="330" y="260.32" width="24" height="24" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M336 272.92l4.56 5.04L348 267.52" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="363" y="278.32" font-size="16" fill="#f0faf9" font-weight="400" text-anchor="start">network recording</text>
+<rect x="532.16" y="260.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5" stroke-dasharray="4 3"/>
+<text x="544.16" y="278.8" font-size="18" fill="#f0faf9" font-weight="800" text-anchor="middle">?</text>
+<text x="565.16" y="278.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">web server log</text>
+<rect x="708.88" y="260.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5"/>
+<path d="M715.48 272.32h10.8" stroke="#7f97a3" stroke-width="3" stroke-linecap="round"/>
+<text x="741.88" y="278.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">decoy ports</text>
+<rect x="860.16" y="260.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5"/>
+<path d="M866.76 272.32h10.8" stroke="#7f97a3" stroke-width="3" stroke-linecap="round"/>
+<text x="893.16" y="278.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">decoy addresses</text>
+<rect x="48" y="328.32" width="1104" height="102" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="86" cy="367.32" r="19" fill="#1fae97" fill-opacity=".18" stroke="#1fae97" stroke-width="1.5"/>
+<text x="86" y="374.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">2</text>
+<text x="120" y="364.32" font-size="21" fill="#f0faf9" font-weight="700" text-anchor="start">Trying</text>
+<text x="120" y="387.32" font-size="15" fill="#7fa0ad" font-weight="500" text-anchor="start">28 kinds of finding</text>
+<rect x="330" y="348.32" width="24" height="24" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M336 360.92l4.56 5.04L348 355.52" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="363" y="366.32" font-size="16" fill="#f0faf9" font-weight="400" text-anchor="start">network recording</text>
+<rect x="532.16" y="348.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5" stroke-dasharray="4 3"/>
+<text x="544.16" y="366.8" font-size="18" fill="#f0faf9" font-weight="800" text-anchor="middle">?</text>
+<text x="565.16" y="366.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">web server log</text>
+<rect x="708.88" y="348.32" width="24" height="24" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M714.88 360.92l4.56 5.04L726.88 355.52" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="741.88" y="366.32" font-size="16" fill="#f0faf9" font-weight="400" text-anchor="start">sign-in log</text>
+<rect x="860.16" y="348.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5"/>
+<path d="M866.76 360.32h10.8" stroke="#7f97a3" stroke-width="3" stroke-linecap="round"/>
+<text x="893.16" y="366.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">mail server log</text>
+<rect x="330" y="386.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5"/>
+<path d="M336.6 398.32h10.8" stroke="#7f97a3" stroke-width="3" stroke-linecap="round"/>
+<text x="363" y="404.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">forged answers on your own network</text>
+<rect x="676.32" y="386.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5"/>
+<path d="M682.92 398.32h10.8" stroke="#7f97a3" stroke-width="3" stroke-linecap="round"/>
+<text x="709.32" y="404.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">names that look like yours</text>
+<rect x="48" y="440.32" width="1104" height="78" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="86" cy="479.32" r="19" fill="#1fae97" fill-opacity=".18" stroke="#1fae97" stroke-width="1.5"/>
+<text x="86" y="486.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">3</text>
+<text x="120" y="476.32" font-size="21" fill="#f0faf9" font-weight="700" text-anchor="start">Got in</text>
+<text x="120" y="499.32" font-size="15" fill="#7fa0ad" font-weight="500" text-anchor="start">14 kinds of finding</text>
+<rect x="330" y="460.32" width="24" height="24" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M336 472.92l4.56 5.04L348 467.52" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="363" y="478.32" font-size="16" fill="#f0faf9" font-weight="400" text-anchor="start">sign-in log</text>
+<rect x="481.28" y="460.32" width="24" height="24" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M487.28 472.92l4.56 5.04L499.28 467.52" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="514.28" y="478.32" font-size="16" fill="#f0faf9" font-weight="400" text-anchor="start">check for unfamiliar sign-ins</text>
+<rect x="48" y="528.32" width="1104" height="140" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="86" cy="567.3199999999999" r="19" fill="#1fae97" fill-opacity=".18" stroke="#1fae97" stroke-width="1.5"/>
+<text x="86" y="574.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">4</text>
+<text x="120" y="564.32" font-size="21" fill="#f0faf9" font-weight="700" text-anchor="start">Running code</text>
+<text x="120" y="587.32" font-size="15" fill="#7fa0ad" font-weight="500" text-anchor="start">28 kinds of finding</text>
+<rect x="330" y="548.32" width="24" height="24" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M336 560.92l4.56 5.04L348 555.52" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="363" y="566.32" font-size="16" fill="#f0faf9" font-weight="400" text-anchor="start">network recording</text>
+<rect x="532.16" y="548.32" width="24" height="24" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M538.16 560.92l4.56 5.04L550.16 555.52" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="565.16" y="566.32" font-size="16" fill="#f0faf9" font-weight="400" text-anchor="start">review of running programs</text>
+<rect x="330" y="586.32" width="24" height="24" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M336 598.92l4.56 5.04L348 593.52" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="363" y="604.32" font-size="16" fill="#f0faf9" font-weight="400" text-anchor="start">check for services that start a shell</text>
+<rect x="701.76" y="586.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5"/>
+<path d="M708.36 598.32h10.8" stroke="#7f97a3" stroke-width="3" stroke-linecap="round"/>
+<text x="734.76" y="604.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">search for code that is only in memory</text>
+<rect x="330" y="624.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5"/>
+<path d="M336.6 636.32h10.8" stroke="#7f97a3" stroke-width="3" stroke-linecap="round"/>
+<text x="363" y="642.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">names looked up</text>
+<rect x="515.2" y="624.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5"/>
+<path d="M521.8 636.32h10.8" stroke="#7f97a3" stroke-width="3" stroke-linecap="round"/>
+<text x="548.2" y="642.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">fingerprints of encrypted connections</text>
+<rect x="48" y="678.32" width="1104" height="102" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="86" cy="717.3199999999999" r="19" fill="#1fae97" fill-opacity=".18" stroke="#1fae97" stroke-width="1.5"/>
+<text x="86" y="724.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">5</text>
+<text x="120" y="714.32" font-size="21" fill="#f0faf9" font-weight="700" text-anchor="start">Staying</text>
+<text x="120" y="737.32" font-size="15" fill="#7fa0ad" font-weight="500" text-anchor="start">46 kinds of finding</text>
+<rect x="330" y="698.32" width="24" height="24" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M336 710.92l4.56 5.04L348 705.52" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="363" y="716.32" font-size="16" fill="#f0faf9" font-weight="400" text-anchor="start">check of startup entries</text>
+<rect x="591.52" y="698.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5" stroke-dasharray="4 3"/>
+<text x="603.52" y="716.8" font-size="18" fill="#f0faf9" font-weight="800" text-anchor="middle">?</text>
+<text x="624.52" y="716.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">check of open ports</text>
+<rect x="810.64" y="698.32" width="24" height="24" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M816.64 710.92l4.56 5.04L828.64 705.52" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="843.64" y="716.32" font-size="16" fill="#f0faf9" font-weight="400" text-anchor="start">check of installed programs</text>
+<rect x="330" y="736.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5"/>
+<path d="M336.6 748.32h10.8" stroke="#7f97a3" stroke-width="3" stroke-linecap="round"/>
+<text x="363" y="754.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">check of web folders</text>
+<rect x="48" y="790.32" width="1104" height="102" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="86" cy="829.3199999999999" r="19" fill="#1fae97" fill-opacity=".18" stroke="#1fae97" stroke-width="1.5"/>
+<text x="86" y="836.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">6</text>
+<text x="120" y="826.32" font-size="21" fill="#f0faf9" font-weight="700" text-anchor="start">Taking</text>
+<text x="120" y="849.32" font-size="15" fill="#7fa0ad" font-weight="500" text-anchor="start">11 kinds of finding</text>
+<rect x="330" y="810.32" width="24" height="24" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M336 822.92l4.56 5.04L348 817.52" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="363" y="828.32" font-size="16" fill="#f0faf9" font-weight="400" text-anchor="start">network recording</text>
+<rect x="532.16" y="810.32" width="24" height="24" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M538.16 822.92l4.56 5.04L550.16 817.52" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="565.16" y="828.32" font-size="16" fill="#f0faf9" font-weight="400" text-anchor="start">check of who opens password and key files</text>
+<rect x="937.84" y="810.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5"/>
+<path d="M944.44 822.32h10.8" stroke="#7f97a3" stroke-width="3" stroke-linecap="round"/>
+<text x="970.84" y="828.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">decoy files</text>
+<rect x="330" y="848.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5"/>
+<path d="M336.6 860.32h10.8" stroke="#7f97a3" stroke-width="3" stroke-linecap="round"/>
+<text x="363" y="866.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">names looked up</text>
+<rect x="48" y="902.32" width="1104" height="102" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<circle cx="86" cy="941.3199999999999" r="19" fill="#1fae97" fill-opacity=".18" stroke="#1fae97" stroke-width="1.5"/>
+<text x="86" y="948.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">7</text>
+<text x="120" y="938.32" font-size="21" fill="#f0faf9" font-weight="700" text-anchor="start">Covering tracks</text>
+<text x="120" y="961.32" font-size="15" fill="#7fa0ad" font-weight="500" text-anchor="start">48 kinds of finding</text>
+<rect x="330" y="922.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5" stroke-dasharray="4 3"/>
+<text x="342" y="940.8" font-size="18" fill="#f0faf9" font-weight="800" text-anchor="middle">?</text>
+<text x="363" y="940.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">check of the system logs</text>
+<rect x="591.52" y="922.32" width="24" height="24" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5"/>
+<path d="M598.12 934.32h10.8" stroke="#7f97a3" stroke-width="3" stroke-linecap="round"/>
+<text x="624.52" y="940.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">check of MEGALODON&#x27;s own files</text>
+<rect x="330" y="960.32" width="24" height="24" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M336 972.92l4.56 5.04L348 967.52" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="363" y="978.32" font-size="16" fill="#f0faf9" font-weight="400" text-anchor="start">check for hidden programs and files</text>
+<text x="52" y="1040.32" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">See your own computer with megalodon defense status. It changes nothing.</text></svg>

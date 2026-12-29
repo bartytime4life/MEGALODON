@@ -1,0 +1,326 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1024" width="1200" height="1024" role="img" aria-labelledby="f-shared-attack-t f-shared-attack-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="f-shared-attack-t">When one attacker uses many addresses</title><desc id="f-shared-attack-d">A made-up example. One address that tries 120 doors on a computer is reported by PORT_SCAN. When 30 addresses try 4 doors each, PORT_SCAN sees too little from any of them and stays quiet. SHARED_PORT_SCAN counts at the computer under attack, sees 120 doors, and reports it. Trying doors: PORT_SCAN at 20 doors in 5 seconds; SHARED_PORT_SCAN at 100 closed doors in 5 minutes, from 20 addresses or more. Guessing passwords: BRUTE_FORCE at 15 tries in 60 seconds; DISTRIBUTED_BRUTE_FORCE at 60 networks at one sign-in in 10 minutes. Flooding: SYN_FLOOD at 100 requests in 10 seconds; DISTRIBUTED_SYN_FLOOD at 1,000 mostly unfinished requests in 10 seconds, from 10 addresses or more.</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="1200" height="1024" rx="26" fill="url(#bg)"/><circle cx="1080" cy="0" r="504" fill="url(#glow)" clip-path="inset(0)"/><rect width="1200" height="1024" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="1198" height="1022" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
+<text x="48" y="68" font-size="36" fill="#f0faf9" font-weight="750" text-anchor="start">When one attacker uses many addresses</text>
+<text x="48" y="110.48" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">A rule that counts one sender at a time can be fooled by sharing the work. So some rules count at the computer</text>
+<text x="48" y="136.32" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">under attack.</text>
+<rect x="48" y="170.16" width="177" height="30" rx="8" fill="#3a2a06" stroke="#c98500" stroke-width="1.5"/>
+<text x="60" y="190.16" font-size="15" fill="#ffd98a" font-weight="750" text-anchor="start" letter-spacing=".6">MADE-UP EXAMPLE</text>
+<rect x="48" y="218.16" width="545" height="402" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<text x="72" y="258.16" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">One address, 120 doors in seconds</text>
+<circle cx="142" cy="366.15999999999997" r="26" fill="#e0654f"/>
+<path d="M238 366.16L310 366.16M300.7 372.1L310 366.16L300.7 360.3" fill="none" stroke="#b5cdda" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="338" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="355" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="372" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="389" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="406" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="423" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="440" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="457" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="474" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="491" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="508" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="525" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="338" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="355" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="372" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="389" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="406" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="423" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="440" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="457" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="474" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="491" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="508" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="525" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="338" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="355" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="372" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="389" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="406" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="423" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="440" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="457" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="474" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="491" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="508" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="525" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="338" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="355" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="372" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="389" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="406" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="423" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="440" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="457" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="474" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="491" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="508" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="525" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="338" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="355" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="372" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="389" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="406" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="423" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="440" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="457" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="474" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="491" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="508" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="525" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="338" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="355" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="372" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="389" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="406" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="423" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="440" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="457" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="474" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="491" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="508" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="525" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="338" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="355" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="372" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="389" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="406" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="423" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="440" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="457" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="474" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="491" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="508" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="525" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="338" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="355" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="372" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="389" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="406" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="423" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="440" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="457" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="474" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="491" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="508" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="525" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="338" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="355" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="372" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="389" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="406" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="423" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="440" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="457" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="474" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="491" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="508" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="525" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="338" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="355" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="372" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="389" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="406" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="423" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="440" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="457" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="474" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="491" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="508" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="525" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<text x="437" y="478.16" font-size="15" fill="#7fa0ad" font-weight="500" text-anchor="middle">one computer&#x27;s doors</text>
+<rect x="72" y="498.16" width="26" height="26" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M78.5 511.81l4.94 5.46L91.5 505.96" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="110" y="512.16" font-size="17" fill="#f0faf9" font-weight="650" text-anchor="start">Counts each sender</text>
+<text x="110" y="535.11" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">PORT_SCAN: 120 doors from one, limit 20. Reports it.</text>
+<rect x="72" y="560.87" width="26" height="26" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5"/>
+<path d="M79.15 573.87h11.7" stroke="#7f97a3" stroke-width="3" stroke-linecap="round"/>
+<text x="110" y="574.87" font-size="17" fill="#f0faf9" font-weight="650" text-anchor="start">Counts at the computer attacked</text>
+<text x="110" y="597.82" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">SHARED_PORT_SCAN needs 20 senders. Quiet.</text>
+<rect x="607" y="218.16" width="545" height="402" rx="18" fill="#0b2734" stroke="#1d4a5a" stroke-width="1.5"/>
+<text x="631" y="258.16" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">30 addresses, 4 doors each</text>
+<circle cx="647" cy="318.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="671" cy="318.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="695" cy="318.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="719" cy="318.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="743" cy="318.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="767" cy="318.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="647" cy="342.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="671" cy="342.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="695" cy="342.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="719" cy="342.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="743" cy="342.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="767" cy="342.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="647" cy="366.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="671" cy="366.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="695" cy="366.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="719" cy="366.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="743" cy="366.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="767" cy="366.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="647" cy="390.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="671" cy="390.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="695" cy="390.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="719" cy="390.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="743" cy="390.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="767" cy="390.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="647" cy="414.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="671" cy="414.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="695" cy="414.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="719" cy="414.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="743" cy="414.15999999999997" r="8" fill="#e0654f"/>
+<circle cx="767" cy="414.15999999999997" r="8" fill="#e0654f"/>
+<path d="M797 366.16L869 366.16M859.7 372.1L869 366.16L859.7 360.3" fill="none" stroke="#b5cdda" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="897" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="914" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="931" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="948" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="965" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="982" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="999" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1016" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1033" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1050" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1067" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1084" y="286.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="897" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="914" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="931" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="948" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="965" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="982" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="999" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1016" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1033" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1050" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1067" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1084" y="303.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="897" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="914" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="931" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="948" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="965" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="982" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="999" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1016" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1033" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1050" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1067" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1084" y="320.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="897" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="914" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="931" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="948" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="965" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="982" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="999" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1016" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1033" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1050" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1067" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1084" y="337.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="897" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="914" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="931" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="948" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="965" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="982" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="999" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1016" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1033" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1050" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1067" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1084" y="354.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="897" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="914" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="931" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="948" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="965" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="982" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="999" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1016" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1033" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1050" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1067" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1084" y="371.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="897" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="914" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="931" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="948" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="965" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="982" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="999" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1016" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1033" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1050" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1067" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1084" y="388.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="897" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="914" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="931" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="948" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="965" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="982" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="999" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1016" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1033" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1050" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1067" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1084" y="405.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="897" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="914" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="931" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="948" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="965" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="982" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="999" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1016" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1033" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1050" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1067" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1084" y="422.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="897" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="914" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="931" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="948" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="965" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="982" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="999" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1016" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1033" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1050" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1067" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<rect x="1084" y="439.15999999999997" width="12" height="12" rx="2.5" fill="#25586a"/>
+<text x="996" y="478.16" font-size="15" fill="#7fa0ad" font-weight="500" text-anchor="middle">one computer&#x27;s doors</text>
+<rect x="631" y="498.16" width="26" height="26" rx="7" fill="#071922" stroke="#7f97a3" stroke-width="2.5"/>
+<path d="M638.15 511.16h11.7" stroke="#7f97a3" stroke-width="3" stroke-linecap="round"/>
+<text x="669" y="512.16" font-size="17" fill="#f0faf9" font-weight="650" text-anchor="start">Counts each sender</text>
+<text x="669" y="535.11" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">PORT_SCAN: 4 doors from each, limit 20. Quiet.</text>
+<rect x="631" y="560.87" width="26" height="26" rx="7" fill="#1fae97" stroke="#1fae97" stroke-width="2.5"/>
+<path d="M637.5 574.52l4.94 5.46L650.5 568.67" fill="none" stroke="#04131c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="669" y="574.87" font-size="17" fill="#f0faf9" font-weight="650" text-anchor="start">Counts at the computer attacked</text>
+<text x="669" y="597.82" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">SHARED_PORT_SCAN: 120 doors, 30 senders. Reports it.</text>
+<text x="48" y="660.16" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Reported from these limits up</text>
+<text x="348" y="660.16" font-size="16" fill="#7fa0ad" font-weight="650" text-anchor="start">One sender</text>
+<text x="690" y="660.16" font-size="16" fill="#7fa0ad" font-weight="650" text-anchor="start">Many senders together</text>
+<path d="M48 674.16H1152" stroke="#1d4a5a"/>
+<text x="48" y="702.16" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">Trying doors</text>
+<text x="348" y="699.16" font-size="14.5" fill="#79efdc" font-weight="650" text-anchor="start">PORT_SCAN</text>
+<text x="348" y="721.16" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">20 doors in 5 seconds</text>
+<text x="690" y="699.16" font-size="14.5" fill="#79efdc" font-weight="650" text-anchor="start">SHARED_PORT_SCAN</text>
+<text x="690" y="721.16" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">100 closed doors in 5 minutes, from 20 addresses or</text>
+<text x="690" y="742.92" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">more</text>
+<path d="M48 768.68H1152" stroke="#1d4a5a"/>
+<text x="48" y="796.68" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">Guessing passwords</text>
+<text x="348" y="793.68" font-size="14.5" fill="#79efdc" font-weight="650" text-anchor="start">BRUTE_FORCE</text>
+<text x="348" y="815.68" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">15 tries in 60 seconds</text>
+<text x="690" y="793.68" font-size="14.5" fill="#79efdc" font-weight="650" text-anchor="start">DISTRIBUTED_BRUTE_FORCE</text>
+<text x="690" y="815.68" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">60 networks at one sign-in in 10 minutes</text>
+<path d="M48 841.4399999999999H1152" stroke="#1d4a5a"/>
+<text x="48" y="869.44" font-size="17" fill="#f0faf9" font-weight="600" text-anchor="start">Flooding</text>
+<text x="348" y="866.44" font-size="14.5" fill="#79efdc" font-weight="650" text-anchor="start">SYN_FLOOD</text>
+<text x="348" y="888.44" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">100 requests in 10 seconds</text>
+<text x="690" y="866.44" font-size="14.5" fill="#79efdc" font-weight="650" text-anchor="start">DISTRIBUTED_SYN_FLOOD</text>
+<text x="690" y="888.44" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">1,000 mostly unfinished requests in 10 seconds, from 10</text>
+<text x="690" y="910.2" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">addresses or more</text>
+<text x="48" y="965.96" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">Work spread more thinly than this is not seen by these rules. A shared finding names no sender, because senders can be forged, so</text>
+<text x="48" y="987.72" font-size="16" fill="#b5cdda" font-weight="400" text-anchor="start">nobody is blocked by it.</text></svg>

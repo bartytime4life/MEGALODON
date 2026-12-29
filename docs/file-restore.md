@@ -6,6 +6,13 @@ writing. It never replaces a file on the running system.
 
 Linux and macOS only. Everything runs on this machine; nothing is sent.
 
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/features/file-restore-narrow.svg">
+  <img src="../assets/docs/features/file-restore.svg" alt="Five steps. Plan, approve, restore into a new folder, put the file back yourself, then verify. Files in use are never replaced for you." width="1200">
+</picture>
+
+*The steps as they work at [`3cf3ba68`](https://github.com/bartytime4life/MEGALODON/commit/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc). Tested with made-up files.*
+
 ## Before you start
 
 * **Verified evidence.** The three records in

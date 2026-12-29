@@ -6,6 +6,13 @@ away a second address and a token. Only somebody who reads the page can go furth
 
 It only tells you. It blocks nobody, sends nothing back, and does nothing to the computer of whoever follows it.
 
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/features/trap-trail-narrow.svg">
+  <img src="../assets/docs/features/trap-trail.svg" alt="Four things that can happen on a trap trail. Opening the page or sending the token back is only counted. Asking for the second address or forging the token makes a HIGH finding." width="1200">
+</picture>
+
+*Drawn from the stages in the code at [`3cf3ba68`](https://github.com/bartytime4life/MEGALODON/commit/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc).*
+
 | Stage | What happened | What you get |
 | --- | --- | --- |
 | `opened` | The first page was asked for. A stray link, a browser that loads pages early or a scanner can do that. | A count |

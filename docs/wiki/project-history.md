@@ -24,7 +24,7 @@ The [first commit](https://github.com/bartytime4life/MEGALODON/commit/c56bd46f34
 
 ## How the tree changed
 
-![Sunday snapshots of Markdown, package Python files and Python test modules through December 27.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/3a3b2d6a7411a780d6c8e5ef533c8abdf949bf6d/assets/docs/atlas/growth.svg)
+![Snapshots of Markdown, package Python files and Python test modules through December 29. They end at 369, 414 and 661 files.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/6b3cc1d61e5c3457624c88850c89d9045396c686/assets/docs/atlas/growth.svg)
 
 | Checkpoint | Commits | Markdown | Package Python | Test modules |
 | --- | ---: | ---: | ---: | ---: |
@@ -33,12 +33,13 @@ The [first commit](https://github.com/bartytime4life/MEGALODON/commit/c56bd46f34
 | October 25 | 604 | 172 | 176 | 243 |
 | November 29 | 868 | 235 | 263 | 405 |
 | December 27, through #1781 | 1,380 | 349 | 401 | 634 |
+| December 29, through #1810 | 1,402 | 369 | 414 | 661 |
 
-The table and chart stop on December 27. By December 29, [`e25f95d4`](https://github.com/bartytime4life/MEGALODON/commit/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c) held 1,402 commits, 369 Markdown files, 414 package Python files and 661 test modules. [What changed in between](https://github.com/bartytime4life/MEGALODON/blob/main/CHANGELOG.md).
+The table and chart stop at [`e25f95d4`](https://github.com/bartytime4life/MEGALODON/commit/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c). [What changed after December 22](https://github.com/bartytime4life/MEGALODON/blob/main/CHANGELOG.md).
 
 [All 20 trees and full SHAs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/history/atlas/checkpoints.tsv) include the root and first readable source, then the last main commit on or before each Sunday by recorded committer date, and one Tuesday, December 29. November 15 carries November 12 forward. A checkpoint describes what was present by that date. It does not imply work occurred every Sunday.
 
-The December tree contains 2,262 paths. Count Markdown throughout the tree, Python files under `megalodon/`, and `test_*.py` under `tests/` and `windows/tests/`. Test modules are files, not executed tests. Of 1,380 subjects, 1,376 end with a PR number in parentheses. This naming convention is a cross-check only. Use the [PR destination ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/history/2026-12-27/reviews.tsv) for the older cutoff.
+The December 27 tree contains 2,262 paths. Count Markdown throughout the tree, Python files under `megalodon/`, and `test_*.py` under `tests/` and `windows/tests/`. Test modules are files, not executed tests. Of 1,380 subjects, 1,376 end with a PR number in parentheses. This naming convention is a cross-check only. Use the [PR destination ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/history/2026-12-27/reviews.tsv) for the older cutoff.
 
 The largest weekly jump in test modules here was December 13–20, from 467 to 577. To study the tradeoffs hidden by file counts, compare [the recording measurements](https://github.com/bartytime4life/MEGALODON/blob/main/docs/performance-lab.md) with [earlier screens](visual-tour.md#historical-desktop-and-mobile-walkthrough).
 

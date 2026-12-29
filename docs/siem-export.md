@@ -11,6 +11,13 @@ megalodon siem export ~/findings.ecs.jsonl --format ecs
 megalodon siem export ~/findings.ocsf.jsonl --format ocsf --limit 10000
 ```
 
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/features/siem-export-narrow.svg">
+  <img src="../assets/docs/features/siem-export.svg" alt="Stored findings go into one new private file. Nothing is sent. You load the file into your own tool." width="1200">
+</picture>
+
+*How the export works at [`3cf3ba68`](https://github.com/bartytime4life/MEGALODON/commit/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc). No SIEM product was tried.*
+
 ## What a record holds
 
 The time, rule, severity and message of the finding, its two addresses, the

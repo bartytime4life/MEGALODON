@@ -14,6 +14,13 @@ stage of an attack, or at none, and tells an incident by its furthest one:
 | Taking | Data or passwords are being read or sent | `CREDENTIAL_SWEEP`, `DATA_EXFILTRATION` |
 | Covering tracks | Logs, sensors or programs are being hidden or changed | `LOG_DELETED`, `HIDDEN_PROCESS` |
 
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/features/attack-stages-narrow.svg">
+  <img src="../assets/docs/features/attack-stages.svg" alt="Seven attack stages on a made-up computer, from looking around to covering tracks. Each lists what is watched, what is not watched and what is not known." width="1200">
+</picture>
+
+*A made-up computer. Stages and names read from the code at [`3cf3ba68`](https://github.com/bartytime4life/MEGALODON/commit/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc).*
+
 Floods, weak spots and findings that only say how something was done fit no
 stage. The whole table is `PLACED` in `megalodon/attack_stage.py`, and a test
 fails when a new rule is missing from it.

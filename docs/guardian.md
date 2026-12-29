@@ -127,6 +127,13 @@ request is waiting. It opens **Assistant requests** in Findings, which shows
 the same facts as `guardian show`: the exact target, how long, the finding
 behind it and the time left.
 
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/features/hud-guardian-approval-narrow.jpg">
+  <img src="../assets/docs/features/hud-guardian-approval.jpg" alt="A made-up request in the HUD to block one address for 60 minutes. It shows the finding behind it, the time left, and the buttons Approve and Deny." width="1200">
+</picture>
+
+*Made-up data. The real page at [`3cf3ba68`](https://github.com/bartytime4life/MEGALODON/commit/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc), with a yellow strip added to the picture. No assistant asked for this.*
+
 * **Approve** takes two clicks. The second button repeats the action, and
   sends the code that came with the request on your screen. The same checks
   run as in a terminal. If the request changed, nothing is approved.

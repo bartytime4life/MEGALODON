@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 587" width="1200" height="587" role="img" aria-labelledby="f-trap-trail-t f-trap-trail-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="f-trap-trail-t">A trail that shows the page was read</title><desc id="f-trap-trail-d">1. Opened: The first page was asked for. A stray link or an ordinary scanner can do that. (Counted, no alert) 2. Replayed: The made-up token came back exactly as the page gave it. (Counted, no alert) 3. Followed: The second address was asked for. Only the first page gives it. (HIGH finding) 4. Forged: The token came back changed, signed again or with its signature removed. (HIGH finding) Your web log shows: Opened and followed. Replayed and forged need your site&#x27;s own code to print a record. It does not say who: A tool or a curious person can follow it. Many people can share one address. It only tells you: Nobody is blocked and nothing is sent back. No real site has carried a trail yet.</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="1200" height="587" rx="26" fill="url(#bg)"/><circle cx="1080" cy="0" r="504" fill="url(#glow)" clip-path="inset(0)"/><rect width="1200" height="587" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="1198" height="585" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
+<text x="48" y="68" font-size="36" fill="#f0faf9" font-weight="750" text-anchor="start">A trail that shows the page was read</text>
+<text x="48" y="110.48" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Four things can happen on the made-up pages you add to your site. Opening the first page is not enough for an</text>
+<text x="48" y="136.32" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">alert.</text>
+<rect x="48" y="170.16" width="250.5" height="224.8" rx="18" fill="#0b2734" stroke="#3f8fe0" stroke-width="1.5"/>
+<circle cx="84" cy="208.16" r="19" fill="#3f8fe0" fill-opacity=".2" stroke="#3f8fe0" stroke-width="1.5"/>
+<text x="84" y="215.16" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">1</text>
+<text x="114" y="215.16" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Opened</text>
+<text x="66" y="258.16" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">The first page was</text>
+<text x="66" y="281.28" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">asked for. A stray link</text>
+<text x="66" y="304.4" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">or an ordinary scanner</text>
+<text x="66" y="327.52" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">can do that.</text>
+<text x="66" y="376.96" font-size="16" fill="#b5cdda" font-weight="700" text-anchor="start">Counted, no alert</text>
+<rect x="332.5" y="170.16" width="250.5" height="224.8" rx="18" fill="#0b2734" stroke="#3f8fe0" stroke-width="1.5"/>
+<circle cx="368.5" cy="208.16" r="19" fill="#3f8fe0" fill-opacity=".2" stroke="#3f8fe0" stroke-width="1.5"/>
+<text x="368.5" y="215.16" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">2</text>
+<text x="398.5" y="215.16" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Replayed</text>
+<text x="350.5" y="258.16" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">The made-up token came</text>
+<text x="350.5" y="281.28" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">back exactly as the</text>
+<text x="350.5" y="304.4" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">page gave it.</text>
+<text x="350.5" y="376.96" font-size="16" fill="#b5cdda" font-weight="700" text-anchor="start">Counted, no alert</text>
+<rect x="617" y="170.16" width="250.5" height="224.8" rx="18" fill="#0b2734" stroke="#e0654f" stroke-width="1.5"/>
+<circle cx="653" cy="208.16" r="19" fill="#e0654f" fill-opacity=".2" stroke="#e0654f" stroke-width="1.5"/>
+<text x="653" y="215.16" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">3</text>
+<text x="683" y="215.16" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Followed</text>
+<text x="635" y="258.16" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">The second address was</text>
+<text x="635" y="281.28" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">asked for. Only the</text>
+<text x="635" y="304.4" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">first page gives it.</text>
+<text x="635" y="376.96" font-size="16" fill="#ff9d8a" font-weight="700" text-anchor="start">HIGH finding</text>
+<rect x="901.5" y="170.16" width="250.5" height="224.8" rx="18" fill="#0b2734" stroke="#e0654f" stroke-width="1.5"/>
+<circle cx="937.5" cy="208.16" r="19" fill="#e0654f" fill-opacity=".2" stroke="#e0654f" stroke-width="1.5"/>
+<text x="937.5" y="215.16" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">4</text>
+<text x="967.5" y="215.16" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Forged</text>
+<text x="919.5" y="258.16" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">The token came back</text>
+<text x="919.5" y="281.28" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">changed, signed again</text>
+<text x="919.5" y="304.4" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">or with its signature</text>
+<text x="919.5" y="327.52" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">removed.</text>
+<text x="919.5" y="376.96" font-size="16" fill="#ff9d8a" font-weight="700" text-anchor="start">HIGH finding</text>
+<rect x="48" y="420.96" width="356" height="131.6" rx="18" fill="#0f3240" stroke="#1fae97" stroke-width="1.5"/>
+<text x="68" y="455.96" font-size="18" fill="#f0faf9" font-weight="700" text-anchor="start">Your web log shows</text>
+<text x="68" y="483.96" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">Opened and followed. Replayed and</text>
+<text x="68" y="507.08" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">forged need your site&#x27;s own code to</text>
+<text x="68" y="530.2" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">print a record.</text>
+<rect x="422" y="420.96" width="356" height="131.6" rx="18" fill="#0f3240" stroke="#c98500" stroke-width="1.5"/>
+<text x="442" y="455.96" font-size="18" fill="#f0faf9" font-weight="700" text-anchor="start">It does not say who</text>
+<text x="442" y="483.96" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">A tool or a curious person can</text>
+<text x="442" y="507.08" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">follow it. Many people can share</text>
+<text x="442" y="530.2" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">one address.</text>
+<rect x="796" y="420.96" width="356" height="131.6" rx="18" fill="#0f3240" stroke="#8f7bea" stroke-width="1.5"/>
+<text x="816" y="455.96" font-size="18" fill="#f0faf9" font-weight="700" text-anchor="start">It only tells you</text>
+<text x="816" y="483.96" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">Nobody is blocked and nothing is</text>
+<text x="816" y="507.08" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">sent back. No real site has carried</text>
+<text x="816" y="530.2" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">a trail yet.</text></svg>
