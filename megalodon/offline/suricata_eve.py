@@ -155,6 +155,22 @@ def _decode(raw: bytes) -> Any:
         _fail("JSON")
 
 
+def _unfinished_string(record: bytearray) -> bool:
+    # Without escapes, quote parity is sufficient. Keep the full state
+    # machine for escapes, including those split over input chunks.
+    if 92 not in record:
+        return record.count(b'"') % 2 != 0
+    quoted = escaped = False
+    for byte in record:
+        if escaped:
+            escaped = False
+        elif quoted and byte == 92:
+            escaped = True
+        elif byte == 34:
+            quoted = not quoted
+    return quoted
+
+
 def _records(
     source: int,
     started: float,
@@ -164,8 +180,6 @@ def _records(
     current = bytearray()
     total = 0
     count = 0
-    quoted = False
-    escaped = False
     while True:
         _deadline(started, clock)
         try:
@@ -178,33 +192,27 @@ def _records(
         total += len(chunk)
         if total > suricata.MAX_TOTAL_BYTES:
             _fail("TOTAL_BYTES")
-        for byte in chunk:
-            if byte == 10:
-                if quoted:
-                    _fail("FRAMING")
-                current.append(byte)
-                if len(current) > suricata.MAX_RECORD_BYTES:
-                    _fail("RECORD_BYTES")
-                count += 1
-                if count > suricata.MAX_RECORDS:
-                    _fail("RECORD_LIMIT")
-                yield bytes(current)
-                current.clear()
-                escaped = False
-                continue
-            current.append(byte)
-            if len(current) > suricata.MAX_RECORD_BYTES:
+        start = 0
+        while start < len(chunk):
+            end = chunk.find(b"\n", start)
+            stop = len(chunk) if end < 0 else end
+            if len(current) + stop - start > suricata.MAX_RECORD_BYTES:
                 _fail("RECORD_BYTES")
-            if quoted:
-                if escaped:
-                    escaped = False
-                elif byte == 92:
-                    escaped = True
-                elif byte == 34:
-                    quoted = False
-            elif byte == 34:
-                quoted = True
-    if quoted:
+            current.extend(chunk[start:stop])
+            if end < 0:
+                break
+            if _unfinished_string(current):
+                _fail("FRAMING")
+            if len(current) >= suricata.MAX_RECORD_BYTES:
+                _fail("RECORD_BYTES")
+            current.append(10)
+            count += 1
+            if count > suricata.MAX_RECORDS:
+                _fail("RECORD_LIMIT")
+            yield bytes(current)
+            current.clear()
+            start = end + 1
+    if _unfinished_string(current):
         _fail("FRAMING")
     if current:
         count += 1
