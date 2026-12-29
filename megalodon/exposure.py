@@ -12,7 +12,8 @@ the engine's recent records, ranks them, and explains each. It is never a second
 source that lets a playbook block, and it is never written into the engine's
 state. When a feed is missing — ``doors`` or ``vulns`` has not been run, or there
 is no incident history — it says the rank is partial and names what is missing,
-rather than implying there is nothing to close.
+rather than implying there is nothing to close. The same goes for a ``doors`` or
+``vulns`` result that is over a week old or that names a gap of its own.
 """
 from __future__ import annotations
 
@@ -30,6 +31,8 @@ RANK_ORDER = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO')
 DOOR_BONUS = 15          # a door that lets a stranger in ranks above a fix waiting at the same severity
 TARGETED_BONUS = 25      # a service attackers actually reached this week comes first
 MAX_SERVICES = 500
+MAX_RESULT_AGE = timedelta(days=7)          # an older doors or vulns result does not describe what listens now
+CLOCK_SLACK = timedelta(minutes=10)
 
 
 def _severity_of(record_findings, rules=None):
@@ -62,6 +65,22 @@ def _result_findings(record):
         return None
     findings = result.get('findings')
     return findings if isinstance(findings, list) else []
+
+
+def _shortfall(check, record, now):
+    """Why a kept result cannot stand for this machine now, or None: how old it is, or what it could not read."""
+    from . import timeline
+    again = f'(run `megalodon {check} check`)'
+    at = timeline._parse(record.get('at'))
+    if at is None:
+        return f'{check}, whose last run has no date {again}'
+    if at > now + CLOCK_SLACK:
+        return f"{check}, dated ahead of this computer's clock {again}"
+    if now - at > MAX_RESULT_AGE:
+        return f'{check}, last run {(now - at).days} days ago {again}'
+    if record['result'].get('gaps') or record.get('truncated') or record.get('carried'):
+        return f'{check}, which could not look everywhere (`megalodon {check} check` says why)'
+    return None
 
 
 class _Service:
@@ -115,6 +134,7 @@ def rank(doors_record, vulns_record, *, targeted_ports=(), now=None, hours=DEFAU
     if doors is None:
         missing.append('doors (run `megalodon doors check`)')
     else:
+        missing += filter(None, [_shortfall('doors', doors_record, now)])
         for finding in doors:
             if not isinstance(finding, dict):
                 continue
@@ -128,6 +148,7 @@ def rank(doors_record, vulns_record, *, targeted_ports=(), now=None, hours=DEFAU
     if vulns is None:
         missing.append('vulns (run `megalodon vulns check`)')
     else:
+        missing += filter(None, [_shortfall('vulns', vulns_record, now)])
         for finding in vulns:
             if not isinstance(finding, dict) or finding.get('rule_id') not in VULN_EXPOSED_RULES:
                 continue
@@ -152,7 +173,7 @@ def rank(doors_record, vulns_record, *, targeted_ports=(), now=None, hours=DEFAU
                 services=ranked[:MAX_SERVICES], partial=bool(missing), missing=sorted(set(missing)),
                 note=('Context only: this ranks what the doors, vulns and incident readers already found, so you can '
                       'close the worst first. It blocks nothing and is not a detection source. '
-                      + ('Some feeds were missing, so the rank is partial.' if missing else
+                      + ('Some feeds were missing, old or incomplete, so the rank is partial.' if missing else
                          'All three feeds were read.')))
 
 

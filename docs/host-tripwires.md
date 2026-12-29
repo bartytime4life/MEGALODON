@@ -346,7 +346,7 @@ connection to or from those addresses raises `IOC_MATCH` in the network view.
   log. The exit code stays 0: nothing was found, and nothing was looked at. A response pass and
   `megalodon logins check` say the same in their `gaps`, and the HUD shows the log as one it could not read. Other
   login services may be missing from that list. See [supported systems](supported-systems.md).
-- **Input formats:** classic syslog (`Nov 17 22:01:02 host sshd[1]: …`), high-precision ISO-8601 and `journalctl -o short-iso` (and `short-iso-precise`, which `--journal` reads), RFC 5424 syslog, and BusyBox's syslog, which adds the facility and level (`auth.info`) after the machine's name.
+- **Input formats:** classic syslog (`Nov 17 22:01:02 host sshd[1]: …`), high-precision ISO-8601 and `journalctl -o short-iso` (and `short-iso-precise`, which `--journal` reads), RFC 5424 syslog, and BusyBox's syslog, which adds the facility and level (`auth.info`) after the machine's name. rsyslog's `message repeated 5 times: [ … ]`, which Ubuntu's own `rsyslog.conf` turns on, counts as that message five more times (up to 1,000 for one line).
 - **Dropbear** logins, refused passwords and unknown names are judged by the rules OpenSSH's are. A first factor accepted where another is still asked for is not a login. Dropbear writes no name when the account does not exist, so spraying many made-up names shows as failures from one address.
 - **Classic timestamps:** these carry no year or zone, so this computer's local
   time and the current year are assumed. A December line read in January rolls
@@ -768,7 +768,8 @@ fault (11)` and the kernel's `nginx[N]: segfault at ...` and `traps: httpd[N] ge
 an error log, `kern.log` or `journalctl -k`. One crash logged by both nginx and the kernel counts once. Signals 9
 (killed, often by the out-of-memory killer) and 15 (asked to stop) are not faults and are not reported. It exits
 **1** on `WEB_CRASH_REPEAT`, like `web-review`. Input is bounded like the access log review: 64 MiB, 8 KiB lines,
-500 findings.
+500 findings. A file with no line in the form of such a log (an access log, say) is not a quiet server: the review says
+so in `not_understood`, and the scheduled check lists it under `gaps`.
 
 ### Scheduled: `megalodon web-crashes check`
 

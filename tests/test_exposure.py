@@ -9,11 +9,11 @@ NOW = datetime(2026, 12, 28, 12, tzinfo=timezone.utc)
 
 
 def _doors(*findings):
-    return {'ran': True, 'result': {'findings': list(findings)}}
+    return {'ran': True, 'at': '2026-12-28T11:00:00Z', 'result': {'findings': list(findings)}}
 
 
 def _vulns(*findings):
-    return {'ran': True, 'result': {'findings': list(findings)}}
+    return {'ran': True, 'at': '2026-12-28T11:00:00Z', 'result': {'findings': list(findings)}}
 
 
 def _by_port(report):
@@ -128,3 +128,48 @@ def test_cli_exit_codes(tmp_path):
     results.keep('doors', {'findings': [{'rule_id': 'OPEN_CODE_RUNNER', 'severity': 'CRITICAL',
                                          'service': 'jupyter', 'port': 8888}]}, 1, folder=folder)
     assert cli._exposure(args) == 1
+
+
+def _kept(at, **result):
+    return {'ran': True, 'at': at, 'result': {'findings': [], **result}}
+
+
+def test_a_check_that_last_ran_long_ago_does_not_make_the_rank_complete():
+    """A clean result from last year says nothing about what listens today."""
+    report = exposure.rank(_kept('2025-01-02T03:04:05Z'), _kept('2026-12-20T11:59:59Z'), targeted_ports={22}, now=NOW)
+    assert report['partial'] is True
+    assert report['missing'] == ['doors, last run 725 days ago (run `megalodon doors check`)',
+                                 'vulns, last run 8 days ago (run `megalodon vulns check`)']
+    assert 'All three feeds were read' not in report['note']
+
+
+def test_a_result_dated_ahead_of_this_clock_is_not_a_recent_one():
+    report = exposure.rank(_kept('2027-02-01T00:00:00Z'), _kept('2026-12-28T11:00:00Z'), targeted_ports={22}, now=NOW)
+    assert report['missing'] == ["doors, dated ahead of this computer's clock (run `megalodon doors check`)"]
+
+
+def test_a_result_with_no_date_is_not_a_recent_one():
+    report = exposure.rank(_kept(None), _kept('2026-12-28T11:00:00Z'), targeted_ports={22}, now=NOW)
+    assert report['missing'] == ['doors, whose last run has no date (run `megalodon doors check`)']
+
+
+def test_an_old_result_still_ranks_what_it_found():
+    old = {'ran': True, 'at': '2026-12-01T00:00:00Z', 'result': {'findings': [
+        {'rule_id': 'OPEN_CODE_RUNNER', 'severity': 'CRITICAL', 'service': 'jupyter', 'port': 8888}]}}
+    report = exposure.rank(old, _kept('2026-12-28T11:00:00Z'), targeted_ports={22}, now=NOW)
+    assert [s['port'] for s in report['services']] == [8888] and report['partial'] is True
+
+
+def test_a_check_that_could_not_look_everywhere_leaves_the_rank_partial():
+    now = '2026-12-28T11:00:00Z'
+    for record in (_kept(now, gaps=['/proc could not be listed']), {**_kept(now), 'truncated': True},
+                   {**_kept(now), 'carried': {'findings': [], 'total': 1}}):
+        report = exposure.rank(record, _kept(now), targeted_ports={22}, now=NOW)
+        assert report['missing'] == ['doors, which could not look everywhere (`megalodon doors check` says why)']
+        assert report['partial'] is True
+
+
+def test_recent_complete_results_are_not_partial():
+    report = exposure.rank(_kept('2026-12-21T12:00:00Z'), _kept('2026-12-28T12:03:00Z', gaps=[]),
+                           targeted_ports={22}, now=NOW)
+    assert report['partial'] is False and report['missing'] == [] and 'All three feeds were read' in report['note']

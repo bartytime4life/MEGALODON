@@ -76,6 +76,12 @@ _APACHE = re.compile(r"^\[(?:\w{3} )?(?P<month>\w{3}) +(?P<day>\d{1,2}) (?P<time
                      r"\((?P<signal>\d{1,3})\)")
 _ISO = re.compile(r"^(?P<stamp>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)\S* \S+ kernel: (?P<rest>.*)$")
 _CLASSIC = re.compile(r"^(?P<month>\w{3}) +(?P<day>\d{1,2}) (?P<time>\d\d:\d\d:\d\d) \S+ kernel: (?P<rest>.*)$")
+# How any line of those logs starts, a crash or not. An error log's messages can run over several lines, so one such
+# line is enough; a file with none is some other file, and finding no crash in it says nothing.
+_LOG_LINE = re.compile(r"^(?:\d{4}/\d\d/\d\d \d\d:\d\d:\d\d \[\w+\] |\[(?:\w{3} )?\w{3} +\d{1,2} \d\d:\d\d:\d\d(?:\.\d+)? \d{4}\]"
+                       r"|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\S* \S+ \S|[A-Z][a-z]{2} +\d{1,2} \d\d:\d\d:\d\d \S+ \S"
+                       r"|-- (?:Boot [0-9a-f]{32}|No entries|Journal begins at .*|Logs begin at .*) ?-*)")      # journalctl's own
+FORMATS = "an nginx or Apache error log, or a kernel log"
 _SEGFAULT = re.compile(r"^(?:\[\s*\d+\.\d+\] )?(?:traps: )?(?P<comm>[\w.\-]{1,15})\[(?P<pid>\d{1,10})\]:? "
                        r"(?P<what>segfault at|general protection(?: fault)?|trap invalid opcode|trap divide error)")
 _KERNEL_SIGNAL = {"segfault at": 11, "general protection": 11, "general protection fault": 11,
@@ -149,7 +155,7 @@ class CrashReviewer:
         self.before_window = 0
         self.findings: list[dict[str, Any]] = []
         self.counts: Counter = Counter()
-        self.lines = self.crashes = self.skipped_long = 0
+        self.lines = self.crashes = self.skipped_long = self.known = 0
         self.signals: Counter = Counter()
         self.sources: Counter = Counter()
         self.seen: dict[tuple[str, str, int], datetime] = {}   # (server, pid, signal): when last seen
@@ -167,7 +173,9 @@ class CrashReviewer:
             if len(raw) > MAX_LINE_BYTES:
                 self.skipped_long += 1
                 continue
-            parsed = parse(raw.decode("utf-8", errors="replace").rstrip("\r\n"), self.reference)
+            text = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+            self.known += _LOG_LINE.match(text) is not None
+            parsed = parse(text, self.reference)
             if not parsed:
                 continue
             if len(self.pending) >= MAX_CRASHES:
@@ -175,6 +183,13 @@ class CrashReviewer:
                 continue
             when, server, signal, pid, source = parsed
             self.pending.append((when, len(self.pending), server, signal, pid, source))
+
+    def not_understood(self, lines: int, known: int) -> str | None:
+        """What to say of `lines` lines when none of them is one of these logs' own, or None."""
+        if known or not lines:
+            return None
+        return (f"this log was not understood: none of its {lines} line{'' if lines == 1 else 's'} is from "
+                f"{FORMATS}, so crashes were not looked for")
 
     def _flush(self) -> None:
         """Take the crashes in time order: a log can be read in reverse, or slices joined out of order."""
@@ -258,6 +273,7 @@ class CrashReviewer:
             "source": source,
             "lines_read": self.lines,
             "lines_too_long": self.skipped_long,
+            "not_understood": self.not_understood(self.lines, self.known),
             "crashes_dropped": self.dropped,
             "since": self.since.isoformat() if self.since is not None else None,
             "crashes_before_since": self.before_window,
@@ -336,10 +352,14 @@ def check(paths: Iterable[str], *, hours: float, now: datetime | None = None, re
 
     def lines():
         for path in paths:
+            before = reviewer.lines, reviewer.known
             try:
                 for line in read(path):
                     yield line
                 readable.append(path)
+                said = reviewer.not_understood(reviewer.lines - before[0], reviewer.known - before[1])
+                if said:
+                    gaps.append(f"{path}: {said}")
             except (ValidationError, OSError) as exc:
                 text = str(exc)
                 if "cannot be opened" in text and ("Permission" in text or "not permitted" in text):

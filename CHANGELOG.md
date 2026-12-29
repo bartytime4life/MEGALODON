@@ -22,6 +22,13 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 90 cha
 - **This changelog, and guides that match the code again.** The front pages, counts and records were brought up to December 29. [#1827] · [Current state](docs/current-state.md)
 - **Pictures of the newer features.** Seven diagrams and three screens with made-up data, each beside its guide. [#1828] · [How they were made](assets/docs/README.md#new-feature-pictures)
 - **Two coverage rows caught up with the code.** Tracking who owns each machine is now marked as built, and file restore as partly built. The owner approved both. [#1829] · [Coverage ledger](docs/cybersecurity-coverage.md)
+- **Repeated wrong SSH passwords are counted on Ubuntu.** Ubuntu's log writer folds equal lines into "message repeated 5 times". The sign-in review skipped those, so six wrong passwords and then a sign-in could show as one failure and no finding. [#1830] · [Guide](docs/host-tripwires.md)
+- **"What to close first" no longer trusts old checks.** `megalodon exposure rank` and the HUD now say the list is partial when the open-door or security-fix check is over a week old or could not look everywhere. [#1830] · [Guide](docs/exposure-rank.md)
+- **A replaced findings database is now reported.** If the database that `megalodon run` writes is started again or restored, the response engine cannot see the findings in it. Each pass now says so instead of looking quiet. [#1830] · [Guide](docs/response-engine.md#how-a-decision-is-made)
+- **`megalodon respond report` says when there is nothing to read.** With no record of decisions it now says so, instead of only showing 0. It also counts decisions set aside in the older of the two record files. [#1830] · [Guide](docs/response-engine.md)
+- **An empty fleet no longer looks like a quiet one.** With no computer enrolled, `megalodon fleet status`, `timeline`, `evidence` and `advise` now say that nothing was looked at. [#1830] · [Guide](docs/fleet.md)
+- **The web crash check says when a file is not an error log.** Pointed at an access log or any other file, `megalodon web-crashes` used to report no crashes and no problem. [#1830] · [Guide](docs/host-tripwires.md#web-worker-crashes-web-crashes)
+- **`megalodon logins learn` says when it learned nothing from a log.** A log in a form it cannot read used to give an empty picture of normal sign-ins with no word about it. [#1830] · [Guide](docs/login-watch.md)
 
 ## December 29, 2026 · through `3cf3ba68` · 9 merges
 
@@ -365,3 +372,4 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1827]: https://github.com/bartytime4life/MEGALODON/pull/1827
 [#1828]: https://github.com/bartytime4life/MEGALODON/pull/1828
 [#1829]: https://github.com/bartytime4life/MEGALODON/pull/1829
+[#1830]: https://github.com/bartytime4life/MEGALODON/pull/1830

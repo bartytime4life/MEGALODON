@@ -455,7 +455,8 @@ def _marks(value):
 def learn(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR):
     path = Path(manifest).expanduser()
     baseline = _baseline(path) if path.exists() else _empty()
-    events = read_events(logs)
+    gaps = []
+    events = read_events(logs, gaps)
     for event in events:
         record(baseline, event)
     baseline['recorded_at'] = _iso(_now())
@@ -463,7 +464,7 @@ def learn(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR):
     if events and cursor:
         _write(cursor, _cursor(events))
     return dict(schema=REPORT_SCHEMA, action='learn', manifest=str(path), events=len(events),
-                accounts=len(baseline['users']), sudo_users=len(baseline['sudo']))
+                accounts=len(baseline['users']), sudo_users=len(baseline['sudo']), gaps=gaps)
 
 
 def _uid_min(path='/etc/login.defs'):

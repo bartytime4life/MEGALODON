@@ -34,7 +34,10 @@ it listening (for a door), or install the waiting fix and restart it (for a vuln
 ## When a feed is missing
 
 If `doors` or `vulns` has not been run, or there is no incident history in the
-window, the report sets `partial: true` and lists what is missing. A partial rank
+window, the report sets `partial: true` and lists what is missing. It does the same
+for a `doors` or `vulns` result that is more than 7 days old, or that has gaps of its
+own (such as programs it could not read without root). What an old result found is
+still ranked. A partial rank
 is never read as "nothing to close": it says plainly which reader to run. **Check
 `partial` before you trust the exit code.** With no kept `doors` or `vulns` result, the
 list is empty and the command still ends with 0.

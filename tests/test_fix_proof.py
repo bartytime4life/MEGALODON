@@ -219,6 +219,34 @@ def test_a_restart_the_system_asked_for_must_be_seen(host):
     assert host.outcome() == ("fixed", None)
 
 
+def test_a_restart_or_a_start_time_that_cannot_be_read_never_proves_a_fix(host):
+    """Without the boot time, neither a restart since nor when a program started is known."""
+    host.check()
+    host.install("libssl3", NEW)
+    host.maps(300, "/usr/sbin/nginx", LIB)
+    host.stat(300, 2000)
+    host.start(400, "/usr/sbin/other", 2000)
+    (host.root / "proc/400/maps").unlink()                       # started after the fix, so it hides nothing
+    host.check()
+    assert host.outcome() == ("fixed", None)
+    kept, procs = host.kept[0], {n: dict(program="/x", files=set(), stale=set()) for n in (1, 300)}
+
+    def judged(**changes):
+        facts = fix_proof.Facts(str(host.root), "apt", {}, procs, {}, (host.kernel, host.kernel, False, []), host.now)
+        return fix_proof.judge(dict(kept, **changes), facts)[0]
+    assert judged() == "fixed"
+    (host.root / "proc/stat").write_text("cpu 1 2 3\n")
+    assert judged() == "cannot_tell", "a program that cannot be read, started at a time that is not known"
+    (host.root / "proc/400/stat").unlink()
+    (host.root / "proc/400").rename(host.root / "proc/gone")
+    assert judged() == "fixed"
+    assert judged(reboot_asked=facts_time(host)) == "cannot_tell", "a restart was asked for and none can be seen"
+
+
+def facts_time(host):
+    return host.now.strftime(fix_proof._STAMP)
+
+
 def test_an_update_no_check_saw_waiting_is_followed_from_its_old_code(host):
     host.waiting = {}
     host.install("libssl3", NEW)

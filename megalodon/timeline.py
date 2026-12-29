@@ -476,7 +476,8 @@ def text(result):
                     'gathers findings into incidents. Set it up with `megalodon respond init`.\n')
         if not result['incidents']:
             return '\n'.join([f"No incidents in the last {_count(result['hours'], 'hour')}.",
-                              *result.get('passes_note', ())]) + '\n'
+                              *result.get('passes_note', ()),
+                              *(f'Could not tell: {gap}.' for gap in result.get('gaps', ()))]) + '\n'
         for row in result['incidents']:
             where = f" on {', '.join(row['machines'])}" if row.get('machines') else ''
             lines.append(f"{row['incident']}  {row['severity']:<8} {row['first']} .. {row['last']}  "
@@ -565,6 +566,7 @@ def list_page(result):
                    f"<td>{e(', '.join(r.get('machines', [])))}</td><td>{e(', '.join(r['sources']))}</td>"
                    f"<td>{r['findings']}</td><td>{r['actions_applied']}</td>"
                    f"<td>{e(', '.join(r.get('linked_by', [])))}</td></tr>" for r in result['incidents'])
+    gaps = ''.join(f'<p>Could not tell: {e(gap)}.</p>' for gap in result.get('gaps', ()))
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
@@ -572,7 +574,7 @@ def list_page(result):
 <style>body{{font:14px/1.4 system-ui,sans-serif;margin:16px;background:#fff;color:#111}}
 table{{border-collapse:collapse;width:100%}}td{{border-bottom:1px solid #ddd;padding:4px 6px}}
 a{{color:#0645ad}}@media (prefers-color-scheme: dark){{body{{background:#111;color:#eee}}td{{border-color:#333}}
-a{{color:#8ab4f8}}}}</style></head><body><h1>Fleet incidents, last {_count(result.get('hours'), 'hour')}</h1>
+a{{color:#8ab4f8}}}}</style></head><body><h1>Fleet incidents, last {_count(result.get('hours'), 'hour')}</h1>{gaps}
 <table><tr><td><b>Incident</b></td><td><b>Severity</b></td><td><b>First</b></td><td><b>Last</b></td>
 <td><b>Machines</b></td><td><b>Seen by</b></td><td><b>Findings</b></td><td><b>Actions</b></td>
 <td><b>Joined by</b></td></tr>{rows}</table></body></html>

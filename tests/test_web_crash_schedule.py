@@ -158,3 +158,35 @@ def test_the_crash_check_runs_hourly_with_alerts():
     assert job.command == ("web-crashes", "check", "--alert")
     assert (job.cron, job.interval, job.root_only) == ("37 * * * *", 3600, False)
     assert job.cron not in {other.cron for other in sc.JOBS if other is not job}
+
+
+@pytest.mark.parametrize("text", [
+    "plain words, not a log\n" * 20, "\x00\x01\x02\n",
+    '203.0.113.9 - - [29/Dec/2026:10:00:00 +0000] "GET / HTTP/1.1" 200 5 "-" "x"\n' * 20])
+def test_a_file_that_is_no_error_log_is_a_gap_and_not_a_quiet_server(tmp_path, text):
+    log = tmp_path / "wrong.log"
+    log.write_text(text)
+    good = tmp_path / "error.log"
+    now = datetime.now().replace(microsecond=0)
+    good.write_text(f"{now:%Y/%m/%d %H:%M:%S} [error] 9#9: *1 open() failed\n  continued text\n")
+    report = wcr.check([str(log), str(good)], hours=24, installed=lambda: [], named=True)
+    assert report["findings"] == [] and len(report["gaps"]) == 1
+    assert str(log) in report["gaps"][0] and "was not understood" in report["gaps"][0]
+    assert "was not understood" in wcr.review(wcr.read_lines(str(log)), source="x")["not_understood"]
+    assert wcr.review(wcr.read_lines(str(good)), source="x")["not_understood"] is None
+
+
+@pytest.mark.parametrize("line", [
+    "2026/12/29 10:00:00 [notice] 1#1: signal process started",
+    "[Tue Dec 29 10:00:00.123456 2026] [mpm_event:notice] [pid 1:tid 2] AH00489: Apache configured",
+    "-- No entries --", "-- Boot 0123456789abcdef0123456789abcdef --",
+    "[Tue Dec 29 10:00:00 2026] [notice] caught SIGTERM", "Dec 29 10:00:00 web kernel: usb 1-1: new device",
+    "Dec  9 10:00:00 web dhclient[5]: bound", "2026-12-29T10:00:00.123456+00:00 web kernel: usb 1-1: new device"])
+def test_an_ordinary_line_of_each_log_read_is_a_known_form(line):
+    assert wcr.review([line.encode() + b"\n"], source="x")["not_understood"] is None
+
+
+def test_an_empty_error_log_is_not_a_wrong_one(tmp_path):
+    log = tmp_path / "error.log"
+    log.write_text("")
+    assert wcr.check([str(log)], hours=24, installed=lambda: [], named=True)["gaps"] == []

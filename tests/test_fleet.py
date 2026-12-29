@@ -494,3 +494,25 @@ class _Unserved:
     def server_close(self):
         pass
 
+
+
+def test_a_fleet_with_nothing_enrolled_says_so(tmp_path, capsys):
+    """Nothing enrolled is not a quiet fleet: every view says that no computer was looked at."""
+    from megalodon import cli, timeline
+    data = tmp_path / "fleet"
+
+    def run(*command):
+        with pytest.raises(SystemExit) as end:
+            cli.main(["fleet", *command, "--data", str(data)])
+        assert end.value.code == 0
+        return capsys.readouterr().out
+
+    for command in (["status"], ["advise"], ["timeline", "--format", "json"], ["evidence"], ["evidence", "--verify"]):
+        gaps = json.loads(run(*command))["gaps"]
+        assert len(gaps) == 1 and gaps[0].startswith("no computer is enrolled"), command
+    assert "Could not tell: no computer is enrolled" in run("timeline")
+    assert "no computer is enrolled" in fleet.page(fleet.status(data=data))
+    assert "no computer is enrolled" in timeline.list_page(fleet.fleet_timeline(data=data))
+    fleet.enroll("web-1", "ab" * 32, data=data)
+    assert [fleet.status(data=data)["gaps"], fleet.advise(data=data)["gaps"],
+            fleet.fleet_timeline(data=data)["gaps"]] == [[], [], []]

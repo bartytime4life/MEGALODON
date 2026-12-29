@@ -356,6 +356,49 @@ def test_network_detections_are_read_once_from_the_audit_store(paths, tmp_path):
     assert first["signals"] > 0 and first["gaps"] == []
     assert {d["signal"]["source"] for d in ledger(paths)} == {"network"}
     assert re_.run(now=NOW, **paths)["signals"] == 0, "the cursor moved past every detection"
+    # A store started again numbers its findings from 1, below what was read: unread, which the pass must say.
+    settings.db_path.unlink()
+    with Store(settings.db_path) as store:
+        pass
+    again = re_.run(now=NOW, **paths)
+    [gap] = [g for g in again["gaps"] if g.startswith("network: ")]
+    assert "is not the one read before" in gap and "go up to number 0" in gap
+
+
+def test_the_finding_right_after_the_last_one_read_is_not_skipped(tmp_path):
+    import sqlite3
+    db = tmp_path / "audit.db"
+    connection = sqlite3.connect(db)
+    connection.execute("CREATE TABLE detections(id INTEGER PRIMARY KEY AUTOINCREMENT, detected_at, rule_id, severity, "
+                       "src_ip, dst_ip, message, evidence_json, suppressed_reason)")
+
+    def find():
+        with connection:
+            connection.execute("INSERT INTO detections(detected_at, rule_id, severity, src_ip, dst_ip, message, "
+                               "evidence_json) VALUES (?, 'BEACONING', 'HIGH', '192.168.1.5', ?, 'm', '{}')",
+                               (re_._iso(NOW), C2))
+    find()
+    signals, cursor = re_.network_signals(db, 0, NOW)
+    assert [s.key for s in signals] == ["network:1"]
+    find()
+    signals, cursor = re_.network_signals(db, cursor, NOW)
+    assert [s.key for s in signals] == ["network:2"] and re_.network_signals(db, cursor, NOW) == ([], 2)
+    connection.close()
+
+
+def test_findings_left_unread_by_their_number_are_said(tmp_path):
+    import sqlite3
+    db = tmp_path / "audit.db"
+    with sqlite3.connect(db) as connection:
+        connection.execute("CREATE TABLE detections(id INTEGER PRIMARY KEY AUTOINCREMENT, x)")
+        connection.executemany("INSERT INTO detections(x) VALUES (?)", [(n,) for n in range(20)])
+    connection.close()
+    assert "go up to number 20, and 21 was already read" in re_.unread_store(db, 21)
+    assert re_.unread_store(db, 20) is None and re_.unread_store(db, 0) is None
+    with sqlite3.connect(db) as connection:
+        connection.execute("DELETE FROM detections")          # retention removes old rows, never their numbers
+    connection.close()
+    assert re_.unread_store(db, 20) is None
 
 
 def test_piped_findings_such_as_ransomware_are_decided(paths):
@@ -411,6 +454,22 @@ def test_ledger_and_report(paths):
     os.chmod(paths["ledger"], 0o644)
     with pytest.raises(re_.ResponseError, match="mode-600"):
         re_.run(signals=process_signal(exe="/tmp/other"), now=NOW, **paths)
+
+
+def test_a_report_with_no_ledger_says_so(paths):
+    summary = re_.report(ledger=paths["ledger"], now=NOW)
+    assert summary["decisions"] == 0 and "there is no ledger at" in summary["gaps"][0]
+    re_.run(signals=process_signal(), now=NOW, **paths)
+    assert re_.report(ledger=paths["ledger"], now=NOW)["gaps"] == []
+
+
+def test_a_report_counts_the_ledger_set_aside_when_full(paths, monkeypatch):
+    re_.run(signals=process_signal(), now=NOW, **paths)
+    monkeypatch.setattr(re_, "MAX_LEDGER_BYTES", 1)
+    re_.run(signals=process_signal(exe="/tmp/other"), now=NOW, **paths)
+    assert Path(str(paths["ledger"]) + ".1").exists() and len(ledger(paths)) == 1
+    monkeypatch.undo()
+    assert re_.report(ledger=paths["ledger"], now=NOW)["decisions"] == 2
 
 
 def test_the_engine_cannot_act(paths, monkeypatch):
