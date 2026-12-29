@@ -220,3 +220,51 @@ def test_optional_inspection_requires_reported_demo(tmp_path, mode):
     assert ("Demo launcher" in result) == (mode == "demo")
     assert "Access denied" in result and "Not found in this account view" in result
     assert "private marker" not in result
+
+
+@pytest.mark.parametrize("new_summary", [False, True])
+def test_worker_overlap_from_observed_rows_only(tmp_path, new_summary):
+    report, raw = fixture()
+    raw = raw.replace('"Desktop","1"', '"Suricata","2"', 2).replace('"Desktop"', '"Suricata"')
+    raw = raw.replace('"1.25"', '""', 1).replace('"42991616"', '""')
+    raw = "\n".join(raw.splitlines()[:-1]) + "\n"
+    summary = report["components"][0]
+    summary.update(component="Suricata", samples=5, comparable=4, peakMiB=45)
+    if new_summary:
+        summary.update(peakProcesses=2, multiProcessSamples=2, residentSamples=4)
+    result = visit.review(bundle(tmp_path, files(report, raw)), rs.bounded)
+    assert "peak processes 2" in result and "multiple in 2/5 observed intervals" in result
+    assert "45.00 MiB (4/6)" in result and "Partial coverage" in result
+    assert "duplicate coverage" in result
+
+
+@pytest.mark.parametrize("field,value", [("peakProcesses", True), ("peakProcesses", 2),
+                                         ("multiProcessSamples", 1), ("residentSamples", 5)])
+def test_summary_conflicts_with_csv(tmp_path, field, value):
+    report, raw = fixture()
+    report["components"][0][field] = value
+    with pytest.raises(ValueError):
+        visit.review(bundle(tmp_path, files(report, raw)), rs.bounded)
+
+
+def test_installation_link_counts_and_incomplete_sizes(tmp_path):
+    report, raw = fixture()
+    report.update(mode="Local observation", utc="2026-12-28T10:01:02Z")
+    report["inventory"].update(backups=2, copies=[
+        dict(startLinks=2, backupLinks=1, duplicate=False, bytes=1048576),
+        dict(startLinks=0, backupLinks=2, duplicate=False, bytes=524288),
+        dict(startLinks=0, backupLinks=0, duplicate=False, bytes=None),
+        dict(startLinks=0, duplicate=False, bytes=0)])
+    result = visit.review(bundle(tmp_path, files(report, raw)), rs.bounded)
+    assert "Start and backup 1" in result and "backup only 1" in result
+    assert "no matched link 1" in result and "unknown 1" in result
+    assert "1.50 MiB (3/4 copies measured)" in result and "Preserve all copies" in result
+    assert "peak processes 1" in result and "multiple in 0/6" in result
+
+
+@pytest.mark.parametrize("field,value", [("backupLinks", 1), ("bytes", -1), ("bytes", True)])
+def test_contradictory_inventory_limits(tmp_path, field, value):
+    report, raw = fixture()
+    report["inventory"]["copies"][0][field] = value
+    with pytest.raises(ValueError):
+        visit.review(bundle(tmp_path, files(report, raw)), rs.bounded)
