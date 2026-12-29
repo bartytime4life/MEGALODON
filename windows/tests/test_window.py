@@ -686,10 +686,32 @@ class SharedLookTests(unittest.TestCase):
         self.assertEqual(page.locator("#w-ev-rows tr").count(), 300)
         page.keyboard.press("Enter")
         self.assertEqual(page.locator("#w-ev-rows tr").count(), 301)
+        # Clicking a cell and pressing Enter must resolve the current visible record.
+        first = page.locator("#w-ev-rows tr").first
+        first.locator("td").nth(1).click()
+        self.assertEqual(page.locator("#w-detail-body dd").nth(1).inner_text(), "0")
+        page.click("#w-detail-close")
+        page.click("#w-ev-head th:nth-child(2) button")
+        page.click("#w-ev-head th:nth-child(2) button")
+        first.press("Enter")
+        self.assertEqual(page.locator("#w-detail-body dd").nth(1).inner_text(), "300")
+        page.keyboard.press("Escape")
+        stable = first.element_handle()
         state["history"][0][1] = 874321
+        state["history"][0][3] = None
         page.evaluate(send, state)
+        # The new maximum changes position. Reuse a row only when all fields still match.
+        self.assertFalse(stable.evaluate("row => row.isConnected"))
+        stable = first.element_handle()
+        state["history"][1][2] = 4
+        page.evaluate(send, state)
+        self.assertTrue(stable.evaluate("row => row.isConnected"))
         page.fill("#w-ev-search", "874321")
         self.assertEqual(page.locator("#w-ev-rows tr").count(), 1)
+        first.press("Enter")
+        self.assertEqual(page.locator("#w-detail-body dd").nth(1).inner_text(), "874321")
+        self.assertEqual(page.locator("#w-detail-body dd").nth(3).inner_text(), "—")
+        page.keyboard.press("Escape")
         with page.expect_download() as saved:
             page.click("#w-csv")
         output = Path(folder) / "filtered.csv"

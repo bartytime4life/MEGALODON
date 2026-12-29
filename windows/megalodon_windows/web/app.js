@@ -632,6 +632,15 @@
     el('w-ev-search').value = query; evidence.query = query.toLowerCase();
     if (location.hash === '#evidence/' + tab) go(); else location.hash = 'evidence/' + tab;
   }
+  // Delegate to the stable table body. Bind details to the rendered row, never a sort index.
+  const evidenceRecord = Symbol('evidenceRecord');
+  function openEvidence(event) {
+    if (event.type === 'keydown' && event.key !== 'Enter') return;
+    const record = event.target.closest('tr')?.[evidenceRecord];
+    if (record) detail(record, evidence.tabs()[evidence.tab][1]);
+  }
+  el('w-ev-rows').addEventListener('click', openEvidence);
+  el('w-ev-rows').addEventListener('keydown', openEvidence);
   function drawEvidence() {
     const tabs = evidence.tabs();
     if (!tabs[evidence.tab]) { evidence.tab = Object.keys(tabs)[0]; evidence.sort = null; }
@@ -644,10 +653,14 @@
         h('button', {type:'button', tabindex:'0', 'data-key':key, on:() => { evidence.sort = [key, on && !down]; drawEvidence(); }}, name, on ? down ? '▼' : '▲' : ''));
     }));
     const visible = list.slice(0, evidence.limit);
-    part('w-ev-rows', [evidence.tab, visible], () => visible.map(r => {
-      const open = () => detail(r, columns);
-      const row = h('tr', {'data-open':true, tabindex:'0', 'data-key':[r.pid, r.type, r.local, r.remote, r.order].join('|'), on:open}, columns.map(([key, , numeric]) => h('td', {class:(numeric ? 'w-num' : '') + (r[key] === '—' ? ' w-quiet' : '')}, key === 'pid' ? r.pid || '—' : r[key])));
-      row.addEventListener('keydown', e => { if (e.key === 'Enter') open(); });
+    part('w-ev-rows', [evidence.tab, visible], () => visible.map((r, i) => {
+      if (evidence.tab === 'history') {
+        const current = el('w-ev-rows').rows[i], previous = current?.[evidenceRecord];
+        if (previous && previous.order === r.order && previous.at === r.at &&
+            previous.a === r.a && previous.b === r.b && previous.c === r.c) return current;
+      }
+      const row = h('tr', {'data-open':true, tabindex:'0', 'data-key':[r.pid, r.type, r.local, r.remote, r.order].join('|')}, columns.map(([key, , numeric]) => h('td', {class:(numeric ? 'w-num' : '') + (r[key] === '—' ? ' w-quiet' : '')}, key === 'pid' ? r.pid || '—' : r[key])));
+      row[evidenceRecord] = r;
       return row;
     }));
     const clipped = state.truncated && ['connections', 'listeners', 'udp'].includes(evidence.tab);
@@ -676,7 +689,7 @@
   });
   function detail(r, columns) {
     el('w-detail-title').textContent = r.app || r.rule || r.at || 'Details';
-    el('w-detail-body').replaceChildren(facts([...columns.map(c => [c[1], r[c[0]] || '—']), ...(r.place ? [['Approximate place', r.place.label]] : [])]),
+    el('w-detail-body').replaceChildren(facts([...columns.map(c => [c[1], c[0] === 'pid' ? r.pid || '—' : r[c[0]] ?? '—']), ...(r.place ? [['Approximate place', r.place.label]] : [])]),
       h('div', {class:'w-actions'}, r.host && h('button', {type:'button', class:'w-btn', on:() => { el('w-detail').close(); lookup(r.host); }}, 'Look up address'),
         (r.peer_port || r.port) && h('button', {type:'button', class:'w-btn', on:() => { el('w-detail').close(); lookup(r.type.slice(0, 3).toLowerCase() + ' ' + (r.peer_port || r.port)); }}, 'What is port ' + (r.peer_port || r.port) + '?'),
         r.app && h('button', {type:'button', class:'w-btn', on:() => { el('w-detail').close(); show(evidence.tab, r.app); }}, 'Only this app')));

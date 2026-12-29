@@ -11,6 +11,14 @@ Synthetic Chromium replay on Linux against `a04bfb7b2842be4124f9a1500e880cf51d2d
 
 The old refresh projected the history twice and formatted each timestamp separately. The revised view projects once with one local date formatter per refresh. Visible text matched in both widths. Replacements of the count and Show more control fell from 11 to zero over 11 identical updates, preserving keyboard focus. Recheck the offline browser test in `windows/tests/test_window.py` for changed rows, filtering, export and unavailable storage. Results depend on the browser and locale.
 
+### Evidence row updates and measured zeros
+
+Offline Linux Chromium replay against `63982709d6465de372af19fd10e5a98c76091902` at 1,120 px. With the same 2,881 readings, increment only the newest established TCP count before each of 1,200 accelerated updates. Keep 300 rows visible and Show more focused. Collect garbage and sample DOM counters and JavaScript heap every 100 updates. The median of the twelve batch medians for synchronous message handling fell from 13.10 to 8.80 ms. This workload changes data, unlike the identical refreshes above.
+
+Two table handlers replaced two handlers per row. Total page listeners fell from 773 to 175, with 4,293 DOM nodes at each sample. Final sampled heap was 3,397,836 versus 3,362,164 bytes. The small heap difference does not establish memory savings. Row reuse requires the same position, timestamp, formatted time and all three counts. A shifted history may rebuild all rows. No native CPU, paint or overnight claim follows from this replay.
+
+The offline History check in `windows/tests/test_window.py` exercises cell clicks, Enter after sorting and filtering, row reuse, changed readings and CSV output. Detail views retain a measured zero and use a dash for missing counts.
+
 ## Windows desktop address labels and setup
 
 Base b49ca9f6480745ee8254bb8c276595f0196fe736. The Windows endpoint table now reuses up to 64 local address scope labels during one refresh. Each endpoint still gets a separate row. No label survives the call. See the [row tests](../windows/tests/test_window.py) for new owners, distinct ports and overflow.
