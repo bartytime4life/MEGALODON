@@ -81,6 +81,15 @@ Some features you start yourself do handle contents: a Wireshark capture holds p
 
 These words come from the program itself. Three rules (`SYN_FLOOD`, `PORT_SCAN`, `DNS_TUNNELING`) are the fixed core. The rest form the [threat layer](threat-detection.md), where you can set limits. Some need extra records, such as name lookups, or your own list of trusted routers.
 
+### One attacker, many addresses
+
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/features/shared-attack-narrow.svg">
+  <img src="../assets/docs/features/shared-attack.svg" alt="Two made-up scans of 120 doors. One address is reported by the rule that counts each sender. Thirty addresses with four doors each are missed by that rule and reported by the one that counts at the computer under attack." width="1200">
+</picture>
+
+*A made-up example. A test runs both scans through the rules. Limits read from the code at [`3cf3ba68`](https://github.com/bartytime4life/MEGALODON/commit/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc). [How the shared rules work](threat-detection.md#floods-and-work-shared-between-many-addresses).*
+
 ## Checks on this computer
 
 Each check runs on its own command, and all 30 feed [one report](security-report.md). Most learn what is normal first, then tell you what changed.

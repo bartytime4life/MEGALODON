@@ -101,6 +101,13 @@ Every screen shows sample data. The Linux screens were captured on December 27 f
 
 It also checks the computer itself: startup entries, open services, sign-ins, exposed secrets, waiting security fixes, malware, certificates and more. [All 30 checks](docs/how-it-works.md#checks-on-this-computer)
 
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/features/what-changed-narrow.svg">
+  <img src="assets/docs/features/what-changed.svg" alt="Eight days of changes, December 22 to 29. 90 merged changes, told as 50 things added, 13 changed, 12 fixed, 2 for security and 16 for docs and tests." width="1200">
+</picture>
+
+*Counted from the [changelog](CHANGELOG.md), through [`3cf3ba68`](https://github.com/bartytime4life/MEGALODON/commit/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc).*
+
 **Added since the setup version.** [Update](docs/updating.md) before you use these. All were tested with made-up data only.
 
 | You can now… | Guide |

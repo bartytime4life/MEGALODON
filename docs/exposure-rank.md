@@ -41,6 +41,13 @@ list is empty and the command still ends with 0.
 
 The HUD shows the same order under **Host checks**.
 
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/features/hud-exposure-rank-narrow.jpg">
+  <img src="../assets/docs/features/hud-exposure-rank.jpg" alt="Host checks in the HUD with three made-up services to close first: Jupyter, then nginx, which was attacked recently, then Redis." width="1200">
+</picture>
+
+*Made-up data. The real page at [`3cf3ba68`](https://github.com/bartytime4life/MEGALODON/commit/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc), with a yellow strip added to the picture. The order was worked out by the real ranking.*
+
 ## Limits
 
 Reads only what the other checks already produced and the engine's own records; it

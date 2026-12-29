@@ -13,6 +13,13 @@ In the HUD, open **Evidence → Look up**. Every room's shortcut row also has **
 views have a button that carries their selection there. Each record names what to look up next, so a CVE leads to the
 package it is in, the package to the program that listens with it, and the program to the attacks on it.
 
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/features/hud-lookup-narrow.jpg">
+  <img src="../assets/docs/features/hud-lookup.jpg" alt="The HUD looks up a made-up address. One of six places has four records of recorded traffic. The other five say that nothing is kept there." width="1200">
+</picture>
+
+*Made-up data. The real page at [`3cf3ba68`](https://github.com/bartytime4life/MEGALODON/commit/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc), with a yellow strip added to the picture. The answer comes from a store of made-up traffic.*
+
 It reads only what is already kept. It runs no check, opens no connection, resolves no name, asks no model and
 changes nothing.
 

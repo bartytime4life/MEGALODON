@@ -56,7 +56,7 @@ def test_the_chart_counts_every_merge_the_changelog_lists():
     days = guide.changed_days(text)
     said = int(re.search(r"(\d+) changes were merged", text)[1])
     assert sum(day[1] for day in days) == said
-    entries = sum(line.startswith("- **") for line in text.split("\n## ", 1)[1].split("## Earlier work")[0].splitlines())
+    entries = sum(line.startswith("- **") for line in re.split(r"\n## (?=\w+ \d+, )", text, maxsplit=1)[1].split("## Earlier work")[0].splitlines())
     assert sum(sum(day[2].values()) for day in days) == entries
 
 

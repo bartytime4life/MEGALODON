@@ -15,6 +15,13 @@ and with made-up logs. Read again on December 29 against
 | **Wrong today** | The result misleads: it is empty where nothing was read, or it reports what is ordinary |
 | **Not tested** | Nothing is known |
 
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/features/systems-and-logs-narrow.svg">
+  <img src="../assets/docs/features/systems-and-logs.svg" alt="Web server logs, login logs and five Linux families. Most formats work. Logs that cannot be read are reported, except a login service that is not listed. A few Linux results are not known." width="1200">
+</picture>
+
+*Drawn from the tables below by `tools/render_feature_guide.py`. If a row changes, the picture must be drawn again.*
+
 ## Web server logs
 
 `web-review`, and `web_log` in the response policy.

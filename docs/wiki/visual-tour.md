@@ -12,6 +12,33 @@ The new diagrams explain decisions. The dated screenshots below show earlier syn
 | --- | --- | --- |
 | [Saved packet](#follow-a-saved-packet) → [Timeline](#the-recorded-investigation-timeline) | [Coverage](#coverage-by-function) → [Storage tradeoff](engineering-case-studies.md) | [Architecture](technical-deep-dive.md#the-evidence-path) → [Authority](security-boundaries.md) |
 
+## New screens, December 29
+
+These three panels are the real pages at [`3cf3ba68`](https://github.com/bartytime4life/MEGALODON/commit/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc) with made-up data. A yellow strip was added to each picture to say so. [How they were made](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#new-feature-pictures).
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6b3cc1d61e5c3457624c88850c89d9045396c686/assets/docs/features/hud-guardian-approval-narrow.jpg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6b3cc1d61e5c3457624c88850c89d9045396c686/assets/docs/features/hud-guardian-approval.jpg" alt="A made-up request in the HUD to block one address for 60 minutes. It shows the finding behind it, the time left, and the buttons Approve and Deny." width="1200">
+</picture>
+
+*You approve or deny one exact request. [Guardian requests](https://github.com/bartytime4life/MEGALODON/blob/main/docs/guardian.md#approve-on-screen).*
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6b3cc1d61e5c3457624c88850c89d9045396c686/assets/docs/features/hud-lookup-narrow.jpg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6b3cc1d61e5c3457624c88850c89d9045396c686/assets/docs/features/hud-lookup.jpg" alt="The HUD looks up a made-up address. One of six places has four records of recorded traffic. The other five say that nothing is kept there." width="1200">
+</picture>
+
+*One lookup across everything this computer keeps. An empty answer does not mean safe. [Look up](https://github.com/bartytime4life/MEGALODON/blob/main/docs/lookup.md).*
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6b3cc1d61e5c3457624c88850c89d9045396c686/assets/docs/features/hud-exposure-rank-narrow.jpg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6b3cc1d61e5c3457624c88850c89d9045396c686/assets/docs/features/hud-exposure-rank.jpg" alt="Host checks in the HUD with three made-up services to close first: Jupyter, then nginx, which was attacked recently, then Redis." width="1200">
+</picture>
+
+*Which open service to close first. [Exposure rank](https://github.com/bartytime4life/MEGALODON/blob/main/docs/exposure-rank.md).*
+
+**New diagrams** · [What changed since December 22](https://github.com/bartytime4life/MEGALODON/blob/main/CHANGELOG.md) · [What can be read](https://github.com/bartytime4life/MEGALODON/blob/main/docs/supported-systems.md) · [Attack stages](https://github.com/bartytime4life/MEGALODON/blob/main/docs/attack-stages.md) · [Trap trail](https://github.com/bartytime4life/MEGALODON/blob/main/docs/trap-trail.md) · [File restore](https://github.com/bartytime4life/MEGALODON/blob/main/docs/file-restore.md) · [SIEM export](https://github.com/bartytime4life/MEGALODON/blob/main/docs/siem-export.md) · [One attacker, many addresses](how-it-works.md#one-attacker-many-addresses)
+
 ## Read one session five ways
 
 These are real Linux browser views from [December 27 source](https://github.com/bartytime4life/MEGALODON/commit/69ce93a878e112974e4909e5ad736518ce90bc6d) with invented records and locations. The map and status use simulated replies. The header can show a running capture in this exercise even though the browser is reading a fixture.

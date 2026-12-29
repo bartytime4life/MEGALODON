@@ -4,7 +4,8 @@
     python tools/render_client_wiki.py --check  # compare
 
 The guide is the source. Links are rewritten for the Wiki, and pictures are
-pinned to ART_COMMIT, the commit that holds assets/docs/client/.
+pinned to ART_COMMIT, the commit that holds assets/docs/client/ and
+assets/docs/features/.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = "bartytime4life/MEGALODON"
-ART_COMMIT = "e25f95d4a194dfec7a2a0bf4b2381c790e51b34c"
+ART_COMMIT = "6b3cc1d61e5c3457624c88850c89d9045396c686"
 PAGES = {
     "docs/client-brief.md": "for-evaluators", "docs/how-it-works.md": "how-it-works", "docs/app-suite.md": "app-suite",
     "INSTALL.md": "install", "UNINSTALL.md": "uninstall", "docs/help-center.md": "help-center",

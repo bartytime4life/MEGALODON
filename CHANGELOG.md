@@ -8,7 +8,19 @@ What changed on `main`, newest first, in plain words. Each entry says what you c
 
 Covers `main` through commit `3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc`.
 
-That line is the cutoff. From December 22 to the cutoff, 90 changes were merged and every one is listed below. To see what has merged since, run `python tools/changelog_gap.py`. Days are in UTC.
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/features/what-changed-narrow.svg">
+  <img src="assets/docs/features/what-changed.svg" alt="Eight days of changes, December 22 to 29. 90 merged changes, told as 50 things added, 13 changed, 12 fixed, 2 for security and 16 for docs and tests." width="1200">
+</picture>
+
+*Counted from this page by `tools/render_feature_guide.py`, through the cutoff above.*
+
+The line above the picture is the cutoff. From December 22 to the cutoff, 90 changes were merged and every one is listed below. To see what has merged since, run `python tools/changelog_gap.py`. Days are in UTC.
+
+## Newer than the cutoff
+
+- **This changelog, and guides that match the code again.** The front pages, counts and records were brought up to December 29. [#1827] · [Current state](docs/current-state.md)
+- **Pictures of the newer features.** Seven diagrams and three screens with made-up data, each beside its guide. [#1828] · [How they were made](assets/docs/README.md#new-feature-pictures)
 
 ## December 29, 2026 · through `3cf3ba68` · 9 merges
 
@@ -349,3 +361,5 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1824]: https://github.com/bartytime4life/MEGALODON/pull/1824
 [#1825]: https://github.com/bartytime4life/MEGALODON/pull/1825
 [#1826]: https://github.com/bartytime4life/MEGALODON/pull/1826
+[#1827]: https://github.com/bartytime4life/MEGALODON/pull/1827
+[#1828]: https://github.com/bartytime4life/MEGALODON/pull/1828
