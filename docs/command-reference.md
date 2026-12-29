@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](../INSTALL.md) · [App suite](app-suite.md)
 
-MEGALODON has **87 commands** with 185 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **88 commands** with 187 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="../assets/docs/client/commands-narrow.svg">
@@ -128,7 +128,7 @@ Malware, ransomware, packages and known flaws.
 | [`ransomware`](ransomware-watch.md) | Watch folders for ransomware-style file encryption (Linux) | `watch`, `init`, `selftest` |
 | [`memory`](memory-capture.md) | Find code that lives only in process memory, and save it before the process is gone (root) | `inspect`, `sweep`, `capture` |
 | [`vulns`](known-vulnerable-software.md) | Security fixes waiting, kernels not booted and old code still running, exposed services first | `check`, `notices` |
-| [`packages`](package-sources.md) | Baseline and check package sources, signing keys and package manager hooks | `baseline`, `check`, `accept` |
+| [`packages`](package-sources.md) | Baseline and check package sources, signing keys and package manager hooks | `baseline`, `check`, `accept`, `inventory` |
 | [`apk`](apk-review.md) | Check Android app files offline for debug signing, backup, and open components (nothing is installed or run) | `check` |
 | [`firmware`](firmware-keys.md) | Look inside firmware images and update packages offline for private keys, and keys shared between files (nothing is run) | `keys` |
 | [`mail`](mail-check.md) | Check a saved email offline for phishing and malware marks (no link is opened, no attachment is run) | `check` |
@@ -143,6 +143,7 @@ Reference data kept on this computer.
 | [`epss`](epss.md) | Keep FIRST's daily EPSS exploitation-likelihood scores locally and look CVEs up in them | `import`, `update`, `lookup` |
 | [`attack`](security-knowledge.md) | Look up MITRE ATT&CK technique IDs offline (names, tactics, status) | `lookup` |
 | [`misp`](misp-export.md) | Export stored findings as one MISP event file for your own MISP | `export`, `sightings`, `share-check` |
+| [`siem`](siem-export.md) | Export stored findings as ECS or OCSF records for your own SIEM | `export` |
 | [`intel`](reference-manual.md#commands) | Build or read a private local metadata snapshot | `index`, `query`, `export`, `backup`, `restore` |
 
 ## Respond, with your approval

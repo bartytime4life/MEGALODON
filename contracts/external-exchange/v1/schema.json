@@ -171,9 +171,10 @@
         "network": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["transport", "bytes"],
+          "required": ["bytes"],
           "properties": {
             "transport": {"type": "string", "minLength": 1, "maxLength": 32},
+            "protocol": {"type": "string", "minLength": 1, "maxLength": 32},
             "bytes": {"type": "integer", "minimum": 0}
           }
         },
@@ -195,6 +196,7 @@
             "detection_id": {"$ref": "#/$defs/logicalId"},
             "source_kind": {"enum": ["sample", "jsonl", "scapy"]},
             "recommendation": {"$ref": "#/$defs/boundedText"},
+            "protocol": {"type": "string", "minLength": 1, "maxLength": 32},
             "suppressed_reason": {"$ref": "#/$defs/boundedText"},
             "completeness": {"enum": ["complete", "partial"]},
             "projection_version": {"const": "1"}
@@ -206,7 +208,7 @@
       "description": "MEGALODON's own bounded OCSF 1.9.0 profile: Network Activity class (4001) with a minimal, verifiable field subset. Every value this repository is not confident maps to a specific upstream enum uses OCSF's own generic `99`/\"Other\" sentinel, and every non-standard value lives under `unmapped`, OCSF's own sanctioned vendor-extension mechanism. This is not a claim of full OCSF compliance.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["class_uid", "class_name", "category_uid", "category_name", "activity_id", "activity_name", "severity_id", "severity", "time", "metadata", "src_endpoint", "dst_endpoint", "connection_info", "message", "unmapped"],
+      "required": ["class_uid", "class_name", "category_uid", "category_name", "activity_id", "activity_name", "type_uid", "severity_id", "severity", "time", "metadata", "src_endpoint", "dst_endpoint", "connection_info", "message", "unmapped"],
       "properties": {
         "class_uid": {"const": 4001},
         "class_name": {"const": "Network Activity"},
@@ -214,6 +216,7 @@
         "category_name": {"const": "Network Activity"},
         "activity_id": {"const": 99},
         "activity_name": {"const": "Other"},
+        "type_uid": {"const": 400199},
         "severity_id": {"enum": [2, 3, 4, 5]},
         "severity": {"enum": ["Low", "Medium", "High", "Critical"]},
         "time": {"type": "integer", "minimum": 0},
@@ -240,9 +243,13 @@
         "connection_info": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["protocol_name"],
-          "properties": {"protocol_name": {"type": "string", "minLength": 1, "maxLength": 32}}
+          "required": ["direction_id"],
+          "properties": {
+            "direction_id": {"const": 0},
+            "protocol_name": {"type": "string", "minLength": 1, "maxLength": 32}
+          }
         },
+        "app_protocol_name": {"type": "string", "minLength": 1, "maxLength": 32},
         "message": {"$ref": "#/$defs/boundedText"},
         "unmapped": {
           "type": "object",
@@ -256,6 +263,7 @@
             "rule_id": {"$ref": "#/$defs/logicalId"},
             "source_kind": {"enum": ["sample", "jsonl", "scapy"]},
             "recommendation": {"$ref": "#/$defs/boundedText"},
+            "protocol": {"type": "string", "minLength": 1, "maxLength": 32},
             "suppressed_reason": {"$ref": "#/$defs/boundedText"},
             "byte_count": {"type": "integer", "minimum": 0},
             "completeness": {"enum": ["complete", "partial"]},

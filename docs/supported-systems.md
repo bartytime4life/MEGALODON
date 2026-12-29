@@ -55,6 +55,7 @@ and with made-up logs. No row is a result from an owner's machine.
 | Waiting updates (`vulns check`) | Works | Works, tried with dnf5 and a made-up source ([test](../tests/test_cached_updates.py)) | Works for patches ([test](../tests/test_cached_updates.py)); Tumbleweed cannot tell | Lists what waits, cannot tell what is security ([test](../tests/test_cached_updates.py)) | Lists what waits, cannot tell what is security ([test](../tests/test_cached_updates.py)) |
 | Packaged programs (`binaries`) | Works | Works ([test](../tests/test_package_files.py)) | Works ([test](../tests/test_package_files.py)) | Works ([test](../tests/test_package_files.py)) | Works, except for BusyBox's links ([limits](binary-integrity.md#limits), [test](../tests/test_package_files.py)) |
 | `ancestry` in `drill` | Works | Passed in a container, no kept test | Passed in a container, no kept test | Not tested | Works ([test](../tests/test_drill.py)) |
+| Installed packages as a file (`packages inventory`) | Works ([test](../tests/test_package_inventory.py)) | Works ([test](../tests/test_package_inventory.py)) | Works, the same RPM reader ([test](../tests/test_package_inventory.py)) | Works ([test](../tests/test_package_inventory.py)) | Works ([test](../tests/test_package_inventory.py)) |
 
 Package managers that `packages` does not read (XBPS, Portage, opkg, eopkg, urpmi, swupd, Nix and Guix) are named as a
 gap, and so is a system where no package manager was recognized.
@@ -62,6 +63,14 @@ gap, and so is a system where no package manager was recognized.
 Hosted jobs run on Ubuntu 24.04, Windows and macOS. No hosted job runs on Fedora, openSUSE, Arch, Alpine or 64-bit ARM
 Linux. For Windows and macOS see the [Windows field guide](windows-field-guide.md) and
 [Mac readiness](macos-install-readiness.md); for the selected baselines, the [platform baseline](platform-baseline.md).
+
+## Files for other programs
+
+| File | Standard | Read by another program | Evidence |
+| --- | --- | --- | --- |
+| [`siem export --format ecs`](siem-export.md) | ECS 9.5.0 | Yes: Elasticsearch 9.2.3, with Elastic's own field templates | [`test_siem_command.py`](../tests/test_siem_command.py) |
+| [`siem export --format ocsf`](siem-export.md) | OCSF 1.9.0 | No. Schema-checked only | [`test_siem_command.py`](../tests/test_siem_command.py) |
+| [`packages inventory`](package-inventory.md) | CycloneDX 1.7 | Yes: `cyclonedx-python-lib` 11.14.0 | [`test_package_inventory.py`](../tests/test_package_inventory.py) |
 
 ## Keep this page true
 

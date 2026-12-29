@@ -379,6 +379,8 @@ or source basis.
 | [EPSS: how likely a CVE is to be exploited](epss.md) | `docs/epss.md` |
 | [CVE records: CISA's exploitation decision points beside KEV and EPSS](cve-records.md) | `docs/cve-records.md` |
 | [Export findings to your own MISP](misp-export.md) | `docs/misp-export.md` |
+| [Export findings to your own SIEM](siem-export.md) | `docs/siem-export.md` |
+| [Package inventory: what is installed, as CycloneDX](package-inventory.md) | `docs/package-inventory.md` |
 | [MISP's Dec 2026 security fixes, checked against the HUD](misp-security-fixes-review.md) | `docs/misp-security-fixes-review.md` |
 | [Text an attacker writes into the evidence: parsers reviewed](attacker-written-fields-review.md) | `docs/attacker-written-fields-review.md` |
 | [Open doors: services that let anyone in with no password](open-doors.md) | `docs/open-doors.md` |

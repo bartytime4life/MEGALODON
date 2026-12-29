@@ -112,15 +112,20 @@ def rpm_files(text, gaps) -> Iterator[Recorded]:
                     f'verified: {", ".join(sorted(unknown)[:10])}')
 
 
-def _rpm(root, gaps, runner):
-    argv = ['rpm', '-qa', '--queryformat', RPM_QUERY]
+def rpm_answer(root, query, runner=run):
+    """What rpm says of every installed package, from the database in `root`: (output, '') or (None, why not)."""
+    argv = ['rpm', '-qa', '--queryformat', query]
     if os.path.realpath(root) != '/':
         database = next(name for name in RPM_DATABASES if Path(root, name).exists())
         argv[1:1] = ['--dbpath', str(Path(root, database).parent.resolve())]
+    return runner(argv)
+
+
+def _rpm(root, gaps, runner):
     if runner is run and not shutil.which('rpm'):
         gaps.append('an RPM database is here but no rpm program, so packaged files are not verified')
         return
-    text, error = runner(argv)
+    text, error = rpm_answer(root, RPM_QUERY, runner)
     if text is None:
         gaps.append(f'rpm could not list the installed files, so they are not verified: {error}')
         return
@@ -228,10 +233,14 @@ def apk_files(text, gaps) -> Iterator[Recorded]:
                     f'{", ".join(sorted(broken)[:10])}')
 
 
-def _apk(root, gaps, _runner):
+def apk_database(root):
     path = next(Path(root, name) for name in APK_DATABASES if Path(root, name).exists())
+    return _read(path).decode('utf-8', 'surrogateescape')
+
+
+def _apk(root, gaps, _runner):
     try:
-        text = _read(path).decode('utf-8', 'surrogateescape')
+        text = apk_database(root)
     except OSError as exc:
         gaps.append(f'apk\'s list of installed files could not be read, so they are not verified: {exc}')
         return

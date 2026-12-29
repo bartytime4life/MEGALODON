@@ -42,6 +42,7 @@ recursive-include megalodon/assets/address-map *.mjs *.css *.gz *.json *.txt
 recursive-include tests *.py *.cjs *.json *.tsv
 include tests/fixtures/public_suffix_test_psl.txt
 include tests/fixtures/nacre-02/nacre-02-replay.csv tests/fixtures/nacre-02/README.md
+include tests/fixtures/export-standards/README.md
 recursive-include tests/fixtures/parser-fuzz *.bin
 recursive-include tools *.py
 include tools/Start-Maintenance.cmd
