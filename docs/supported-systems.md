@@ -43,7 +43,7 @@ and with made-up logs. No row is a result from an owner's machine.
 | Check | Debian, Ubuntu | Fedora 43 | openSUSE Leap 15.6 | Arch | Alpine |
 | --- | --- | --- | --- | --- | --- |
 | Package sources (`packages`) | Works | Works for dnf | **Wrong today:** nothing read, no gap | **Wrong today:** nothing read, no gap | **Wrong today:** a planted source is not seen |
-| Trusted certificates (`trust`) | Works | **Wrong today:** a HIGH for every root | **Wrong today:** a HIGH for every root | **Wrong today:** a HIGH for every root | A stock image gives no finding; an added root was not tested |
+| Trusted certificates (`trust`) | Works | Works ([test](../tests/test_trust_store.py)) | Works ([test](../tests/test_trust_store.py)) | Works ([test](../tests/test_trust_store.py)) | A stock image gives no finding; an added root was not tested |
 | Waiting updates (`vulns check`) | Works | dnf is read; not tried on a real cache here | Reports a gap | Reports a gap | Reports a gap |
 | Packaged programs (`binaries`) | Works | Reports a gap | Reports a gap | Reports a gap | Reports a gap |
 

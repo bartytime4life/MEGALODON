@@ -10,8 +10,10 @@ records and compares:
 * the system's trusted roots: every certificate in the bundles OpenSSL, GnuTLS and most programs read
   (``/etc/ssl/certs/ca-certificates.crt`` on Debian and Ubuntu, ``/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem``
   on Fedora and RHEL), each traced to where it came from: the distribution's own set
-  (``/usr/share/ca-certificates``), a local addition (``/usr/local/share/ca-certificates``,
-  ``/etc/pki/ca-trust/source/anchors``) or nowhere, which means the bundle itself was edited;
+  (``/usr/share/ca-certificates``, or p11-kit's trust files under ``/usr/share`` on Fedora, openSUSE and Arch), a
+  local addition (``/usr/local/share/ca-certificates``, ``/etc/pki/ca-trust/source/anchors``) or nowhere, which means
+  the bundle itself was edited. Where the distribution's own set cannot be read, that is one gap: nothing is said of
+  each root;
 * roots that the browsers' NSS certificate databases (``~/.pki/nssdb``, Firefox profiles) trust to identify
   websites, and Firefox enterprise policies that install or import roots;
 * settings that send programs to another bundle (``SSL_CERT_FILE``, ``REQUESTS_CA_BUNDLE``, ``NODE_EXTRA_CA_CERTS``,
@@ -52,8 +54,18 @@ MAX_HOMES = 64
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 BUNDLES = ('etc/ssl/certs/ca-certificates.crt', 'etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem',
            'etc/pki/tls/certs/ca-bundle.crt', 'etc/ssl/ca-bundle.pem', 'etc/ssl/cert.pem')
-PACKAGE_FOLDERS = ('usr/share/ca-certificates', 'usr/share/pki/ca-trust-source/anchors')
-LOCAL_FOLDERS = ('usr/local/share/ca-certificates', 'etc/pki/ca-trust/source/anchors', 'etc/ca-certificates/trust-source/anchors')
+PACKAGE_FOLDERS = ('usr/share/ca-certificates', 'usr/share/pki/ca-trust-source', 'usr/share/pki/ca-trust-legacy',
+                   'usr/share/pki/trust')
+LOCAL_FOLDERS = ('usr/local/share/ca-certificates', 'etc/pki/ca-trust/source/anchors',
+                 'etc/ca-certificates/trust-source/anchors', 'etc/pki/trust/anchors')
+# The folders p11-kit's `trust` reads (trust(1), and each distribution's `trust_paths`: Fedora's ca-trust, Arch's
+# ca-certificates/trust-source, openSUSE's pki/trust), each holding the anchors folder above. In them a file's name says
+# nothing, so all are read; what lies in a blocklist folder is refused, never trusted.
+P11_LOCAL_FOLDERS = ('etc/pki/ca-trust/source', 'etc/ca-certificates/trust-source', 'etc/pki/trust')
+P11_FOLDERS = P11_LOCAL_FOLDERS + ('usr/share/pki/ca-trust-source', 'usr/share/pki/trust',
+                                   'usr/share/ca-certificates/trust-source')
+REFUSED_FOLDERS = ('blocklist', 'blacklist')
+P11_OBJECT = b'[p11-kit-object-v1]'
 SYSTEM_ENVIRONMENT = ('etc/environment', 'etc/profile', 'etc/bash.bashrc', 'etc/zsh/zshenv', 'etc/zshenv',
                       'etc/systemd/system.conf', 'etc/systemd/user.conf', 'etc/security/pam_env.conf')
 SYSTEM_ENVIRONMENT_FOLDERS = ('etc/profile.d', 'etc/environment.d', 'etc/systemd/system.conf.d',
@@ -225,19 +237,59 @@ def certificates(raw):
     return found
 
 
-def _fingerprints(root, folders, gaps):
-    found = {}
+def _exact(der):
+    """The certificate alone: OpenSSL's TRUSTED form carries its trust settings behind it."""
+    try:
+        return der[:_der_item(der, 0)[2]]
+    except ValueError:
+        return der
+
+
+def _p11_trusted(raw):
+    """The certificates a p11-kit trust file says are trusted. The file is a list of objects, each a header line,
+    `name: value` fields and a PEM block; one marked `x-distrusted`, or not `trusted: true`, is no root."""
+    found = []
+    for item in re.split(rb'(?m)^\[p11-kit-object-v1\][ \t]*\r?$', raw)[1:]:
+        fields = item.partition(b'-----BEGIN')[0]
+        if re.search(rb'(?m)^trusted:[ \t]*true[ \t]*\r?$', fields) and \
+                not re.search(rb'(?m)^x-distrusted:[ \t]*true[ \t]*\r?$', fields):
+            found += certificates(item)[:1]
+        if len(found) >= MAX_CERTS:
+            break
+    return found
+
+
+def _sources(root, folders, gaps):
+    """{fingerprint: file} of the roots the files under `folders` add to what the system trusts."""
+    found, base = {}, os.path.realpath(root)
+    packaged = tuple(os.path.join(base, folder) + os.sep for folder in PACKAGE_FOLDERS)
     for folder in folders:
-        for path in _files(root, folder, gaps, ('.crt', '.pem', '.cer')):
-            raw = _read(root, path, gaps)
-            for der in certificates(raw or b''):
-                found.setdefault(hashlib.sha256(der).hexdigest(), '/' + path)
+        for path in _files(root, folder, gaps):
+            within = os.path.dirname(path)
+            p11 = any(within == f or within.startswith(f + '/') for f in P11_FOLDERS)
+            if any(part in REFUSED_FOLDERS for part in within.split('/')) or not (
+                    p11 or path.endswith(('.crt', '.pem', '.cer'))):
+                continue
+            # Fedora links /etc/pki/ca-trust/source/ca-bundle.legacy.crt to its package's own file: not an addition.
+            if folders is not PACKAGE_FOLDERS and os.path.realpath(_under(root, path)).startswith(packaged):
+                continue
+            raw = _read(root, path, gaps) or b''
+            if P11_OBJECT in raw:
+                ders = _p11_trusted(raw)
+                if not ders and folders is PACKAGE_FOLDERS:
+                    gaps.append(f'/{path} names no trusted root this check can read')
+            else:
+                ders = certificates(raw)
+            for der in ders:
+                found.setdefault(hashlib.sha256(_exact(der)).hexdigest(), '/' + path)
     return found
 
 
 def _system_roots(root, gaps):
-    packaged = _fingerprints(root, PACKAGE_FOLDERS, gaps)
-    local = _fingerprints(root, LOCAL_FOLDERS, gaps)
+    unread = []
+    packaged = _sources(root, PACKAGE_FOLDERS, unread)
+    gaps += unread
+    local = _sources(root, LOCAL_FOLDERS[:1] + P11_LOCAL_FOLDERS, gaps)
     roots, bundles = {}, []
     for bundle in BUNDLES:
         raw = _read(root, bundle, gaps)
@@ -250,8 +302,14 @@ def _system_roots(root, gaps):
             if '/' + bundle not in entry['bundles']:
                 entry['bundles'].append('/' + bundle)
     for fingerprint, entry in roots.items():
-        entry['origin'] = 'local' if fingerprint in local else 'package' if fingerprint in packaged else 'unknown'
+        # `unknown` accuses the bundle, so it needs the distribution's own set, read whole, to compare with.
+        entry['origin'] = 'local' if fingerprint in local else 'package' if fingerprint in packaged else \
+            'unverified' if unread or not packaged else 'unknown'
         entry['source'] = local.get(fingerprint) or packaged.get(fingerprint)
+    unverified = sum(entry['origin'] == 'unverified' for entry in roots.values())
+    if unverified:
+        gaps.append(f"where {unverified} of {len(roots)} trusted roots come from cannot be told: the distribution's own "
+                    'set of roots was not ' + ('read whole' if packaged else 'found in the places this check reads'))
     # A local root not yet copied into a bundle (update-ca-certificates not run) is still recorded.
     pending = {f: p for f, p in local.items() if f not in roots}
     if not bundles:
@@ -517,6 +575,7 @@ def compare(old, new):
         elif fingerprint not in old['roots']:
             where = {'package': f"shipped by the distribution ({entry['source']})",
                      'local': f"added locally ({entry['source']})",
+                     'unverified': "from a source this check could not tell: the distribution's own set was not read",
                      'unknown': 'found in no source folder: the bundle itself was edited'}[entry['origin']]
             findings.append(_finding('TRUST_ROOT_ADDED', f'root:{fingerprint}', f"{label}: {where}",
                                      'LOW' if entry['origin'] == 'package' else None, fingerprint=fingerprint))
@@ -603,6 +662,7 @@ def _load(path):
 def _counts(state):
     origins = [r['origin'] for r in state['roots'].values()]
     return dict(roots=len(origins), local_roots=origins.count('local'), unknown_roots=origins.count('unknown'),
+                unverified_roots=origins.count('unverified'),
                 browser_roots=len(state['browser']), settings=len(state['settings']), bundles=state['bundles'])
 
 
