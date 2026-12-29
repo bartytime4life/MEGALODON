@@ -13,7 +13,8 @@ PYTHONS = ("3.11", "3.12", "3.13", "3.14", "3.15")
 MACHINES = {("macos-15", "15", "arm64"), ("macos-15-intel", "15", "x86_64"),
             ("macos-26", "26", "arm64"), ("macos-26-intel", "26", "x86_64")}
 CASES = (("macos-m1-synthetic.yml", "macos-m1-sample", "macos-m1-row"),
-         ("macos-readiness-evaluation.yml", "macos-readiness", "macos-readiness-row"))
+         ("macos-readiness-evaluation.yml", "macos-readiness", "macos-readiness-row"),
+         ("macos-source-launcher-evidence.yml", "mac-source-launcher", "macos-source-launcher-row"))
 WITH = {"macos": "${{ matrix.macos }}", "architecture": "${{ matrix.architecture }}",
         "commit": "${{ github.event.pull_request.head.sha }}"}
 
@@ -88,9 +89,23 @@ def test_a_row_checks_its_own_place_and_keeps_its_files_apart(action):
         assert "RUNNER_TEMP" not in step["run"] and "${{" not in step["run"]
         if "ROW_TEMP" in step["run"]:
             assert step["env"]["ROW_TEMP"] == "${{ runner.temp }}/row-${{ inputs.python }}"
-    place = steps[1]
+    # Nothing is installed or built before the row has checked where it is.
+    place = next(step for step in steps if "EXPECTED_COMMIT" in step.get("env", {}))
+    assert not any("install" in step["run"] for step in steps[:steps.index(place)])
     assert {name: value for name, value in place["env"].items()} == {
         "EXPECTED_COMMIT": "${{ inputs.commit }}", "EXPECTED_MACOS": "${{ inputs.macos }}",
         "EXPECTED_ARCH": "${{ inputs.architecture }}", "EXPECTED_PYTHON": "${{ inputs.python }}"}
     for name in place["env"]:
         assert re.search(rf'\${name}"|"{name}"', place["run"])
+
+
+def test_each_launcher_row_works_in_its_own_checkout():
+    """The launcher keeps .venv and MEGALODON.app in its checkout and refuses one that already has them."""
+    _, clone, *work = load("actions/macos-source-launcher-row/action.yml")["runs"]["steps"]
+    assert clone["run"] == 'git clone --quiet . "$ROW_TEMP/checkout"' and "working-directory" not in clone
+    assert len(work) == 5
+    for step in work:
+        assert step["working-directory"] == "${{ runner.temp }}/row-${{ inputs.python }}/checkout"
+    assert [step.get("if") for step in work] == [None, None, "inputs.python == '3.14'", None, None]
+    watched = load("workflows/macos-source-launcher-evidence.yml")[True]["pull_request"]["paths"]
+    assert ".github/actions/macos-source-launcher-row/action.yml" in watched
