@@ -29,7 +29,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 90 cha
 - **An empty fleet no longer looks like a quiet one.** With no computer enrolled, `megalodon fleet status`, `timeline`, `evidence` and `advise` now say that nothing was looked at. [#1830] · [Guide](docs/fleet.md)
 - **The web crash check says when a file is not an error log.** Pointed at an access log or any other file, `megalodon web-crashes` used to report no crashes and no problem. [#1830] · [Guide](docs/host-tripwires.md#web-worker-crashes-web-crashes)
 - **`megalodon logins learn` says when it learned nothing from a log.** A log in a form it cannot read used to give an empty picture of normal sign-ins with no word about it. [#1830] · [Guide](docs/login-watch.md)
-- **Blocking keeps its undo records.** An action `megalodon enforce` carries out now has its undo record on disk before anything is changed. With a full disk or a damaged record file, nothing is changed. A command that hangs no longer loses the records of that run, and enforcement no longer stops for good after about 3,900 actions. Blocking is still off until you turn it on. [#PRNUM] · [Guide](docs/enforcement.md#recovery-records-and-interruptions)
+- **Blocking keeps its undo records.** An action `megalodon enforce` carries out now has its undo record on disk before anything is changed. With a full disk or a damaged record file, nothing is changed. A command that hangs no longer loses the records of that run, and enforcement no longer stops for good after about 3,900 actions. Blocking is still off until you turn it on. [#1831] · [Guide](docs/enforcement.md#recovery-records-and-interruptions)
 
 ## December 29, 2026 · through `3cf3ba68` · 9 merges
 
@@ -374,3 +374,4 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1828]: https://github.com/bartytime4life/MEGALODON/pull/1828
 [#1829]: https://github.com/bartytime4life/MEGALODON/pull/1829
 [#1830]: https://github.com/bartytime4life/MEGALODON/pull/1830
+[#1831]: https://github.com/bartytime4life/MEGALODON/pull/1831
