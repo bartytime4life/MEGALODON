@@ -37,13 +37,16 @@ class ReferenceRecoveryAssetsTests(unittest.TestCase):
             asset.write_text(DASHBOARD_JS, encoding='utf-8')
             environment = dict(os.environ, MEGALODON_TEST_ASSET=str(asset))
             environment.pop('MEGALODON_TEST_BASELINE', None)
+            # The harness already runs in a fresh process. Emit its own TAP stream
+            # so the parent runner cannot collapse 67 cases to one file result.
             result = subprocess.run(
-                [shutil.which('node'), '--test', '--test-reporter=tap', str(harness)],
+                [shutil.which('node'), '--test-reporter=tap', str(harness)],
                 cwd=directory, env=environment, capture_output=True,
                 text=True, timeout=30, check=False,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn('# tests 67', result.stdout)
+            self.assertIn('# tests 67', result.stdout.splitlines())
+            self.assertIn('# pass 67', result.stdout.splitlines())
             self.assertIn('# fail 0', result.stdout)
             self.assertIn('# skipped 0', result.stdout)
 

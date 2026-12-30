@@ -19,6 +19,7 @@ HOST_TELEMETRY_HTML = r'''
   <details class="pc-scope" id="pc-cost-guide">
     <summary>Resource and performance center · interpret this sample</summary>
     <p id="pc-memory-window">Waiting for local memory history.</p>
+    <p id="pc-memory-peak">Waiting for measured samples.</p>
     <p>Compare the same workload with this tab visible and hidden. Check the browser task manager separately. Several workers can belong to one sensor. A process count alone cannot establish duplicate collection.</p>
     <p><strong>Core</strong> serves local evidence. <strong>TShark, Zeek and Suricata</strong> supply independent observations when configured. Check each source timestamp before relying on coverage.</p>
     <p><strong>ClamAV and osquery</strong> support file and inventory reviews. Absence between jobs can be normal. <strong>Local AI</strong> is optional and has no response authority.</p>
@@ -173,16 +174,21 @@ HOST_TELEMETRY_JS = r'''
       || !value.sockets.remote_peers.every(item=>object(item) && text(item.address) && number(item.connections))
       || !value.history.every(item=>object(item) && fields(item,['system_cpu_percent','suite_cpu_percent','suite_rss_bytes']) && interfaces(item.interfaces))) throw Error('Invalid local detail');
     const observed=value.observed_at===null ? null : timestamp(value.observed_at);
-    let previous=-Infinity;
+    let previous=-Infinity,peak=null,measured=0,gaps=0;
     const times=value.history.map(item=>{
       const at=timestamp(item.observed_at);
       if(at<=previous || (observed!==null && at>observed)) throw Error('Invalid observation order');
+      if(previous!==-Infinity && at-previous>maxJoinMs)gaps++;
+      if(number(item.suite_rss_bytes)){
+        measured++;
+        peak=Math.max(peak??0,item.suite_rss_bytes);
+      }
       previous=at;
       return at;
     });
     // Share locale setup within a reading. Pick up time-zone changes on the next poll.
     const formatTime=new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'}).format;
-    return {...value,observed,times,formatTime};
+    return {...value,observed,times,formatTime,peak,measured,gaps};
   }
   // Reuse locale setup across cells and refreshes. Keep the same display precision.
   const integer=new Intl.NumberFormat(undefined,{maximumFractionDigits:0});
@@ -210,6 +216,7 @@ HOST_TELEMETRY_JS = r'''
   function clearCurrent() {
     quality('Current counters unavailable. Check the observation time before comparing activity.',true);
     display('pc-memory-window','Memory comparison unavailable.');
+    display('pc-memory-peak','Sampled peak unavailable.');
     lastApps=null;
     for(const id of ['top-cpu','top-ram','disk-coverage','suite-cpu','suite-memory','system-cpu','system-memory','rx','tx','tcp','udp','established','listening','time-wait']) display('pc-'+id,'—');
     gauge('pc-cpu-arc',null); gauge('pc-memory-arc',null);
@@ -418,6 +425,9 @@ HOST_TELEMETRY_JS = r'''
     display('pc-memory-window',span>0&&span<=600000&&number(first)&&number(last)
       ? `Recorded resident memory over ${decimal.format(span/1000)} s · ${bytes(first)} → ${bytes(last)}. Process membership may change.`
       : 'Two measured memory endpoints within ten minutes are needed.');
+    display('pc-memory-peak',payload.measured
+      ? `Sampled peak ${bytes(payload.peak)} · ${payload.measured}/${payload.times.length} retained readings with memory · gaps over 6 s: ${payload.gaps}`
+      : 'Sampled peak unavailable.');
     renderApps(payload.apps);
     display('pc-process-coverage',(payload.coverage.processes==='complete'?'Visible process counters read.':'Partial process visibility; inaccessible or changing processes may be missing.')+' A dash means unavailable. Disk counters are not network traffic.'+processHint);
     for(const [id,key] of [['tcp','tcp'],['udp','udp'],['established','established'],['listening','listening'],['time-wait','time_wait']]) display('pc-'+id,fmt(payload.sockets[key]));

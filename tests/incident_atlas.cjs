@@ -372,6 +372,22 @@ async function test() {
   assert.equal(requests.length, prior + 1, 'one overdue read, including a second toggle');
   hold(); hold = null; await flush();
   assert.equal(timers.at(-1), 600000);
+  unavailable = true;
+  await callbacks.at(-1)(); await flush();
+  assert.match(atlas('fresh').textContent, /stale/);
+  assert.equal(atlas('countdown').textContent, 'Update status unknown');
+  unavailable = false;
+  await callbacks.at(-1)(); await flush();
+  assert.doesNotMatch(atlas('fresh').textContent, /stale/);
+  // A fresh filter pass must move its UTC threshold when the day changes.
+  elapsed = 0;
+  snapshot = {...snapshot, rows: [row('rl', 'Edge', 'g', ['FR'], 'Retail', iso(30))]};
+  await callbacks.at(-1)(); await flush();
+  atlas('range').events.click({target: atlas('range').children[1]});
+  assert.equal(atlas('kpi-incidents').textContent, '1');
+  elapsed += 86400000;
+  await callbacks.at(-1)(); await flush();
+  assert.equal(atlas('kpi-incidents').textContent, '0');
   assert.deepEqual(effects, []);
 }
 test().catch(error => { console.error(error); process.exit(1); });

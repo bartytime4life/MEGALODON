@@ -180,6 +180,7 @@ process.stdin.on('end',async()=>{
   payload={...payload,status:'warming',suite:{...payload.suite,cpu_percent:null},network:{...payload.network,interfaces:payload.network.interfaces.map(i=>({...i,rx_bps:null,tx_bps:null}))}};await poll();assert.equal(status(),'Warming up');assert.equal(get('pc-suite-cpu').textContent,'—');assert.equal(get('pc-rx').textContent,'—');
   payload={...fixture,status:'ready',observed_at:'2026-09-30T18:03:19.460Z',history:[]};await poll();assert.equal(status(),'Stale');assert.match(get('pc-quality').textContent,/unavailable/);assert.equal(get('pc-top-ram').textContent,'—');assert.equal(get('pc-suite-memory').textContent,'—');
   assert.match(get('pc-memory-window').textContent,/unavailable/);
+  assert.match(get('pc-memory-peak').textContent,/unavailable/);
   const staleRow=get('pc-apps-body').children[0], stalePeer=get('pc-peers').children[0];
   await poll();
   assert.equal(get('pc-apps-body').children[0],staleRow,'stale poll reused the blank table');
@@ -201,6 +202,9 @@ process.stdin.on('end',async()=>{
   }
   const end=Date.parse(fixture.observed_at);
   const full=Array.from({length:300},(_,i)=>({...fixture.history[1],observed_at:new Date(end-2000*(299-i)).toISOString()}));
+  payload={...fixture,history:[{...full[0],suite_rss_bytes:null},{...full[1],suite_rss_bytes:1048576},full[299]]};
+  await poll();
+  assert.match(get('pc-memory-peak').textContent,/1 MiB.*2\/3.*gaps over 6 s: 1/);
   payload={...fixture,history:full};
   parses=0;clockSetups=0;await poll();
   assert.equal(clockSetups,1,'format chart endpoints and freshness with one setup');

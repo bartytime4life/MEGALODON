@@ -196,6 +196,22 @@ def test_history_bound_and_snapshot_isolation(tmp_path, monkeypatch):
     assert len(sampler.snapshot()['history']) == MAX_HISTORY
 
 
+def test_worker_publishes_without_copying_unused_history(tmp_path, monkeypatch):
+    import megalodon.host_telemetry as module
+
+    root = tmp_path / 'proc'
+    write_proc(root)
+    sampler = HostTelemetry(root, own_pid=42)
+    with monkeypatch.context() as patch:
+        patch.setattr(module, 'deepcopy', lambda _: pytest.fail('unused worker copy'))
+        patch.setattr(sampler._stop, 'wait', lambda _: sampler._stop.set())
+        sampler._run()
+    assert len(sampler.snapshot()['history']) == 1
+    result = sampler.sample()
+    result['history'][0]['interfaces'].clear()
+    assert sampler.snapshot()['history'][0]['interfaces']
+
+
 def test_failed_sampler_clears_readings_and_can_stop(tmp_path):
     sampler = HostTelemetry(tmp_path / 'missing')
     sampler.start()
