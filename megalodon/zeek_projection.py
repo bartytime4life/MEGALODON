@@ -6,12 +6,11 @@ import re
 
 from .evidence_storage import utc
 from .flow_ingestion import MAX_EPOCH, normalize_zeek
+from .zeek_versions import SESSION_VERSIONS
 
 MAX_LINE = 2048
 MAX_ROWS = 50000
 MAX_BYTES = 16 * 1024 * 1024
-VERSION = '8.0.10'
-PRODUCER = f'Zeek {VERSION}, unqualified producer (#445)'
 
 # Only projected values go to stdout. Veto *all* default writers before they can
 # record URIs, credentials, certificate digests, file names or diagnostic text.
@@ -141,6 +140,7 @@ class Projection:
         self.session, self.started, self.limit = session, started, limit
         self.rows = []
         self.packets = None
+        self.producer = None
         self.ended = False
         self.counts = Counter()
         self.talkers = Counter()
@@ -163,8 +163,10 @@ class Projection:
             if type(row) is not dict:
                 raise ValueError
             if self.packets is None:
-                if row != {'kind': 'start', 'version': VERSION}:
+                version = row.get('version')
+                if version not in SESSION_VERSIONS or row != {'kind': 'start', 'version': version}:
                     raise ValueError
+                self.producer = f'Zeek {version}, unqualified producer (#445)'
                 self.packets = 0
                 continue
             kind = row.pop('kind', None)
@@ -204,7 +206,7 @@ class Projection:
             self.addresses.update([row['src_ip'], row['dst_ip']])
         self.counts[kind] += 1
         self.rows.append(dict(observed_at=utc(stamp), source='zeek-session',
-                              data=dict(session=self.session, kind=kind, producer=PRODUCER, fields=row)))
+                              data=dict(session=self.session, kind=kind, producer=self.producer, fields=row)))
 
     def finish(self, ended):
         if (not self.ended or self.pending or (self.rows and not self.packets)

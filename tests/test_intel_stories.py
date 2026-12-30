@@ -178,15 +178,15 @@ assert.deepEqual(storyDeck(flows,g,samples),[]);
                    check=True, timeout=10)
 
 
-def test_explicit_session_projection_stays_out_of_primary_flows():
+@pytest.mark.parametrize('producer', ['Zeek 8.0.10, unqualified producer (#445)', 'Zeek 8.0.12, unqualified producer (#445)'])
+def test_explicit_session_projection_stays_out_of_primary_flows(producer):
     from megalodon.flow_ingestion import normalize_zeek
-    from megalodon.intel_stories import SESSION_PRODUCER
 
     _, flow = normalize_zeek({'ts': START, 'uid': 'syntheticA', 'duration': 3, 'proto': 'tcp',
                               'id.orig_h': '192.0.2.1', 'id.resp_h': '198.51.100.2',
                               'id.orig_p': 32100, 'id.resp_p': 443, 'orig_ip_bytes': 200,
                               'resp_ip_bytes': 400, 'orig_pkts': 2, 'resp_pkts': 2})
-    session = dict(fields=dict(flow['data'], completed=False), kind='conn', producer=SESSION_PRODUCER,
+    session = dict(fields=dict(flow['data'], completed=False), kind='conn', producer=producer,
                    interface='eth0', session='b'*32)
 
     def entry(n, **changes):
@@ -200,7 +200,7 @@ def test_explicit_session_projection_stays_out_of_primary_flows():
     assert len(flows) == 1 and flows[0]['source'] == 'zeek-conn' and not names
     assert gaps and sessions == [dict(at=START, ref=SEGMENT+':2', src='192.0.2.1',
                                      dst='198.51.100.2', port=443, protocol='TCP',
-                                     interface='eth0', producer=SESSION_PRODUCER)]
+                                     interface='eth0', producer=producer)]
 
 
 @pytest.mark.skipif(not which('node'), reason='Node not installed')

@@ -24,7 +24,8 @@ VERSION = 1
 CAP = 16 * 1024**2
 HOURS = 7 * 24
 MAX_ROWS = 2048
-SESSION_PRODUCER = "Zeek 8.0.10, unqualified producer (#445)"
+# The aggregate index has no per-record version column. Never infer one.
+SESSION_LABEL = "Zeek, unqualified producer (#445)"
 KINDS = (
     "ip",
     "domain",
@@ -294,7 +295,7 @@ class _Reader(sql.DashboardStore):
                         kind=kind,
                         label=label,
                         source=source,
-                        producer=SESSION_PRODUCER if source == "zeek-session" else None,
+                        producer=SESSION_LABEL if source == "zeek-session" else None,
                         hour=stamp(hour * 3600),
                         evidence_ref=ref,
                         context=None

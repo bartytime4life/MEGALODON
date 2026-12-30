@@ -1,4 +1,7 @@
 """INTEL Stories. The page uses only retained projections and local selections."""
+import json
+
+from .zeek_versions import SESSION_PRODUCERS
 
 STORIES_HTML = '''
 <div class="storage-panel" id="ki-stories" aria-labelledby="ki-stories-title">
@@ -121,7 +124,7 @@ const storyDeck=(()=>{
      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}\+00:00$/.test(f.first)&&Date.parse(f.first)<(f.at+1)*1000));
    const sessions=v.sessions===undefined?[]:v.sessions;
    valid(Array.isArray(sessions)&&sessions.length<=128&&sessions.every(f=>at(f)&&ref(f.ref)&&address(f.src)&&address(f.dst)&&
-     f.producer==='Zeek 8.0.10, unqualified producer (#445)'&&safe(f.interface,15)&&['TCP','UDP'].includes(f.protocol)&&
+     __ZEEK_PRODUCERS__.includes(f.producer)&&safe(f.interface,15)&&['TCP','UDP'].includes(f.protocol)&&
      Number.isInteger(f.port)&&f.port>=0&&f.port<=65535));
    valid(Array.isArray(v.names)&&v.names.length<=128&&v.names.every(n=>at(n)&&ref(n.ref)&&address(n.src)&&
      safe(n.name,253)&&safe(n.domain,253)&&(n.name===n.domain||n.name.endsWith('.'+n.domain))));
@@ -271,8 +274,8 @@ const storyDeck=(()=>{
    return card('sessions','Explicit Zeek sessions',count(rows.length,'connection row'),
      rows.length?'Leading source addresses in stored sessions.':'No session rows through this replay hour.',
      bars(grouped.slice(0,3).map(([src,items])=>[src,items.length])),
-     'Zeek 8.0.10, unqualified producer (#445) · Up to 128 log candidates',
-     rows.map(f=>stamp(f.at)+' · '+f.interface+' · '+f.src+' → '+f.dst+' · '+f.protocol+' / '+f.port+' · '+f.ref),
+     'Zeek, unqualified producer (#445) · Up to 128 log candidates',
+     rows.map(f=>stamp(f.at)+' · '+f.interface+' · '+f.producer+' · '+f.src+' → '+f.dst+' · '+f.protocol+' / '+f.port+' · '+f.ref),
      document.getElementById('zeek-title')?'zeek-title':'workspace-interfaces','Review Sensors',
      'TCP and UDP starts only. Connections can still be open when a session stops. Storage and capture gaps can hide rows. Sessions can overlap other sensors and are kept separate from flow totals, exports, timing and learning.');
  }
@@ -513,4 +516,4 @@ const storyDeck=(()=>{
    incidents(days){atlas=days;if(visible())render();}
  };
 })();
-'''
+'''.replace("__ZEEK_PRODUCERS__", json.dumps(SESSION_PRODUCERS))

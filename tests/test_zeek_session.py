@@ -12,7 +12,7 @@ from megalodon import execution_boundary, support_config
 from megalodon import zeek_projection as wire, zeek_session as session
 
 STAMP = 1700000000
-START = dict(kind='start', version='8.0.10')
+START = dict(kind='start', version='8.0.12')
 END = dict(kind='end', packets=2)
 CONN = dict(kind='conn', ts=STAMP, uid='C1', src='192.0.2.1', dst='192.0.2.2', sport=1234,
             dport=443, proto='tcp', duration=1, orig_pkts=1, resp_pkts=1,
@@ -24,11 +24,12 @@ def lines(*rows):
     return b''.join(json.dumps(row).encode()+b'\n' for row in rows)
 
 
-def test_projection_contract():
+@pytest.mark.parametrize('version', ['8.0.10', '8.0.12'])
+def test_projection_contract(version):
     schema = Path(__file__).resolve().parents[1]/'contracts/zeek-session/v1/metadata.schema.json'
     validator = jsonschema.Draft202012Validator(json.loads(schema.read_text()),
                                                 format_checker=jsonschema.FormatChecker())
-    rows = [START, dict(kind='progress', packets=1), CONN, DNS,
+    rows = [dict(START, version=version), dict(kind='progress', packets=1), CONN, DNS,
             dict(kind='http', ts=STAMP, uid='C1', trans_depth=1),
             dict(kind='ssl', ts=STAMP, uid='C1', established=False),
             dict(kind='files', ts=STAMP, seen_bytes=40, missing_bytes=0),
@@ -46,6 +47,7 @@ def test_projection_contract():
         stream.feed(bytes([chunk]))
     summary = stream.finish(STAMP+1)
     assert summary['protocols'] == dict.fromkeys(wire._FIELDS, 1)
+    assert all(r['data']['producer'] == f'Zeek {version}, unqualified producer (#445)' for r in stream.rows)
     assert summary['addresses'] == 2
     assert summary['talkers'] == [dict(address='192.0.2.1', flows=1)]
     assert stream.rows[0]['data']['fields']['completed'] is False
@@ -119,7 +121,7 @@ def test_explicit_session(inert):
     state = worker.snapshot()
     assert state['state'] == 'complete'
     assert state['packets'] == 2 and state['rows'] == state['stored'] == 1
-    assert records[0]['data']['producer'] == 'Zeek 8.0.10, unqualified producer (#445)'
+    assert records[0]['data']['producer'] == 'Zeek 8.0.12, unqualified producer (#445)'
     assert records[0]['data']['fields']['src_ip'] == '192.0.2.1'
     assert 'sentinel' not in json.dumps(records)
     assert calls[0][0] == calls[1][0]
@@ -230,7 +232,7 @@ def test_bad_suffix_persists_nothing(inert, tmp_path):
     'print("unrecognized policy")',
     'print("x"*1025)',
     'import json\nprint(json.dumps(dict(kind="start",version="8.0.9")))',
-    'import json\nprint(json.dumps(dict(kind="start",version="8.0.10")))',
+    'import json\nprint(json.dumps(dict(kind="start",version="8.0.12")))',
 ])
 def test_decoder_refusal_never_opens_capture(inert, tmp_path, probe):
     worker, calls = inert
@@ -255,3 +257,24 @@ def test_stop_during_decoder_probe_never_opens_capture(inert, tmp_path):
     worker._thread.join(4)
     assert worker.snapshot()['state'] == 'stopped'
     assert len(calls) == 1 and calls[0][2].poll() is not None
+
+
+def test_installer_version_is_supported_by_session_and_hud():
+    from megalodon import dashboard_stories, dashboard_zeek, zeek_install, zeek_versions
+
+    assert zeek_install.VERSION in zeek_versions.SESSION_VERSIONS
+    schema = Path(__file__).resolve().parents[1]/'contracts/zeek-session/v1/metadata.schema.json'
+    versions = json.loads(schema.read_text())['oneOf'][0]['properties']['version']['enum']
+    assert set(versions) == set(zeek_versions.SESSION_VERSIONS)
+    for producer in zeek_versions.SESSION_PRODUCERS:
+        assert producer in dashboard_zeek.JS and producer in dashboard_stories.STORIES_JS
+
+
+def test_decoder_version_change_rejects_session(inert, tmp_path):
+    worker, _ = inert
+    decoder = tmp_path/'decoder.py'
+    decoder.write_text(decoder.read_text().replace('8.0.12', '8.0.10'))
+    worker.start('test0', 60, 2000, None)
+    worker._thread.join(4)
+    assert worker.snapshot()['state'] == 'failed'
+    assert worker.snapshot()['stored'] == 0
