@@ -14,13 +14,13 @@ from .packet_qualification import QUALIFIED_RUN_SQL
 from .retained_history import RetainedEvidenceReader
 from .security_patterns import _connection_identity
 from .validation import parse_dns_name, parse_ip
+from .zeek_versions import SESSION_PRODUCERS
 
 HOUR = 3600
 MAX_BYTES = 384 * 1024
 REF = re.compile(r'[a-f0-9]{32}:[1-9][0-9]{0,18}')
 SOURCES = {'suricata-eve', 'zeek-conn', 'zeek-sample'}
 LIMITS = {'flows': 512, 'packets': 128, 'sensor_logs': 128}
-SESSION_PRODUCER = 'Zeek 8.0.10, unqualified producer (#445)'
 # Reuse the retained reader's packet qualification. Never project arbitrary
 # event or finding content. Only flagged DNS observations can be counted.
 _NAMES = """
@@ -104,7 +104,7 @@ def _session(row, stamp, ref, seen):
     data = json.loads(row['data'], object_pairs_hook=_strict_pairs)
     if (row['source'] != 'zeek-session' or type(data) is not dict
             or set(data) != {'kind', 'fields', 'interface', 'session', 'producer'}
-            or data['producer'] != SESSION_PRODUCER
+            or data['producer'] not in SESSION_PRODUCERS
             or not re.fullmatch('[a-f0-9]{32}', data['session'])
             or not re.fullmatch('[A-Za-z0-9_.:@-]{1,15}', data['interface'])):
         raise ValueError
@@ -124,7 +124,7 @@ def _session(row, stamp, ref, seen):
     if protocol not in {'TCP', 'UDP'} or port is None:
         return None
     return dict(at=int(stamp), ref=ref, src=src, dst=dst, port=port, protocol=protocol,
-                interface=key[1], producer=SESSION_PRODUCER)
+                interface=key[1], producer=data['producer'])
 
 
 def _project(records, start, end, geography, gaps, *, sessions=None):

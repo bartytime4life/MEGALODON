@@ -20,7 +20,7 @@ from .managed_capture import (MAX_DIAGNOSTIC_BYTES, MAX_PACKETS, MAX_SECONDS,
                               _permission_denied, _signal_group, drop_summary, now)
 from .support_sensors import zeek_binary
 from .tool_locations import trusted_executable
-from .zeek_projection import POLICY, PRODUCER, Projection
+from .zeek_projection import POLICY, Projection
 
 
 def scope(interface, seconds, packets):
@@ -189,7 +189,7 @@ class ZeekSession:
                                       _capture(interface, seconds, limit), projection, interface, seconds)
                 self._admit()
                 summary = projection.finish(time.time())
-                self._update(**summary, drops=drops, producer=PRODUCER)
+                self._update(**summary, drops=drops, producer=projection.producer)
             result = 'memory'
             if evidence is not None and evidence.enabled:
                 result = 'storage_error'
@@ -248,6 +248,7 @@ class ZeekSession:
             if child.returncode or probe.rows or probe.packets != 0:
                 raise ValueError
             probe.finish(time.time())
+            return probe.producer
         finally:
             try:
                 _cleanup([child])
@@ -262,7 +263,7 @@ class ZeekSession:
         options = dict(cwd=directory, env={'PATH':'/usr/bin:/bin', 'HOME':directory, 'LC_ALL':'C'},
                        start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                        close_fds=True, umask=0o077)
-        self._preflight(decoder, options)
+        expected_producer = self._preflight(decoder, options)
         self._admit()
         deadline = self._clock + seconds
         diagnostics = bytearray()
@@ -303,6 +304,8 @@ class ZeekSession:
                             selector.unregister(key.fd)
                         elif key.fileobj is zeek.stdout:
                             projection.feed(chunk)
+                            if projection.producer and projection.producer != expected_producer:
+                                raise ValueError
                             self._update(rows=len(projection.rows), packets=projection.packets)
                         elif key.fileobj is helper.stderr:
                             diagnostics.extend(chunk)

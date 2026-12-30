@@ -32,7 +32,7 @@ def session_row(kind, fields):
         fields=fields,
         session="e" * 32,
         interface="eth0",
-        producer="Zeek 8.0.10, unqualified producer (#445)",
+        producer="Zeek 8.0.12, unqualified producer (#445)",
     )
 
 
@@ -231,7 +231,7 @@ def test_zeek_session_connections_stay_separate_and_replay_once(tmp_path, tester
     assert {"duplicate_session_record", "unqualified_zeek"} <= set(built["gaps"])
     rows = store.query(tmp_path, now=NOW)["rows"]
     peer = next(r for r in rows if r["label"] == "192.0.2.3")
-    assert peer["source"] == "zeek-session" and peer["producer"] == unique["producer"]
+    assert peer["source"] == "zeek-session" and peer["producer"] == "Zeek, unqualified producer (#445)"
     assert peer["evidence_ref"] == "b" * 32 + ":4"
     with closing(sqlite3.connect(store.path_for(tmp_path))) as db:
         counts = dict(db.execute("SELECT source,records FROM stories"))

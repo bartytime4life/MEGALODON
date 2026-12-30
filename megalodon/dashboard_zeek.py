@@ -1,4 +1,7 @@
 """One explicit, finite session on the existing protected configuration lane."""
+import json
+
+from .zeek_versions import SESSION_PRODUCERS
 
 SHORTCUT = '<a id="zeek-shortcut" href="#zeek-title">Capture with Zeek</a>'
 HTML = """
@@ -27,7 +30,7 @@ HTML = """
   <a id="zeek-setup" href="#support-capture-title">Review capture setup</a>
   <a id="zeek-intel" href="#workspace-intel" hidden>Open INTEL</a>
   <details><summary>What this can't tell you</summary>
-    <p>Zeek 8.0.10, unqualified producer (#445). The packet counter covers valid link headers Zeek processed. Counts can lag.
+    <p>Zeek 8.0.10 or 8.0.12, unqualified producer (#445). The packet counter covers valid link headers Zeek processed. Counts can lag.
     Missing rows, sampling gaps and encryption limit visibility. Addresses are unique only within this session.
     Originator counts describe connections, not devices or intent. Sensor logs can overlap other sources.
     INTEL has separate coverage. A session never changes permissions or firewall rules.</p>
@@ -64,7 +67,7 @@ JS = r"""
     failed:'Incomplete · check Zeek version and isolation',memory:'Summary only · storage off',
     storage_error:'Storage uncertain · review Evidence',complete:'Finished',permission:'Check capture access',
     cleanup_error:'Check cleanup before restarting'};
-  const reasons={linux:'Requires non-root Linux HUD',zeek:'Locate Zeek 8.0.10',sandbox:'Check bubblewrap and prlimit',
+  const reasons={linux:'Requires non-root Linux HUD',zeek:'Locate Zeek 8.0.10 or 8.0.12',sandbox:'Check bubblewrap and prlimit',
     permission:'Configure capture access',available:'Review capture setup'};
   const kinds=['conn','http','ssl','dns','files','x509','software','known_services','notice','weird'];
   const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000000000;
@@ -81,7 +84,8 @@ JS = r"""
        !count(s.elapsed)||!count(s.rows)||s.rows>50000||!count(s.stored)||s.stored>s.rows||
        !(s.packets===null||count(s.packets)&&s.packets<=s.limit)||!(s.drops===null||count(s.drops)))throw Error();
     if(s.protocols!==undefined){
-      if(!s.protocols||Array.isArray(s.protocols)||typeof s.protocols!=='object'||!count(s.addresses)||
+      if(!__ZEEK_PRODUCERS__.includes(s.producer)||
+        !s.protocols||Array.isArray(s.protocols)||typeof s.protocols!=='object'||!count(s.addresses)||
         !Object.entries(s.protocols).every(([k,n])=>kinds.includes(k)&&count(n))||
         !Array.isArray(s.talkers)||s.talkers.length>3||
         !s.talkers.every(t=>/^[0-9a-f:.]{1,45}$/.test(t.address)&&count(t.flows)))throw Error();
@@ -115,7 +119,7 @@ JS = r"""
     el('progress').max=s.seconds;el('progress').value=Math.min(s.elapsed,s.seconds);
     const summary=el('summary');summary.replaceChildren();
     function line(text){const p=document.createElement('p');p.textContent=text;summary.append(p);}
-    line('Zeek '+(s.protocols?'8.0.10':'version unconfirmed')+', unqualified producer (#445) · Drops '+(s.drops??'unknown'));
+    line((s.protocols?s.producer:'Zeek version unconfirmed')+' · Drops '+(s.drops??'unknown'));
     if(s.protocols){
       line(Object.entries(s.protocols).map(([k,n])=>k+' '+n).join(' · ')||'No protocol rows returned');
       line(s.addresses+' distinct addresses · Top originators by flow count');
@@ -198,4 +202,4 @@ JS = r"""
   document.addEventListener('visibilitychange',sync);
   sync();
 })();
-"""
+""".replace("__ZEEK_PRODUCERS__", json.dumps(SESSION_PRODUCERS))
