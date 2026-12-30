@@ -436,9 +436,12 @@ async function pollHeartbeat(force = false) {
   heartbeatState.polling = false;
   repaintHeartbeat();
   if (typeof renderTelemetryConnections === 'function') renderTelemetryConnections();
-  const installing = heartbeatState.job && heartbeatState.job.state === 'running';
-  const delay = installing ? 2000 : (heartbeatState.catalogFailed || heartbeatState.sessionFailed) && !heartbeatState.failed ? 5000 : heartbeatState.failed ? Math.min(60000, 5000 * 2 ** (heartbeatState.failures - 1)) : installing ? 2000 : 60000;
-  if (document.visibilityState !== 'hidden') heartbeatState.timer = window.setTimeout(pollHeartbeat, delay);
+  if (document.visibilityState !== 'hidden') heartbeatState.timer = window.setTimeout(pollHeartbeat, heartbeatDelay());
+}
+function heartbeatDelay() {
+  if (heartbeatState.job?.state === 'running') return 2000;
+  if (heartbeatState.failed) return Math.min(60000, 5000 * 2 ** (heartbeatState.failures - 1));
+  return heartbeatState.catalogFailed || heartbeatState.sessionFailed ? 5000 : 60000;
 }
 async function startInstall(toolId, name, entry, action = 'install') {
   let token = toolManagementToken();
@@ -486,11 +489,14 @@ if (managementForget) managementForget.addEventListener('click', () => {
   repaintHeartbeat();
 });
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') window.clearTimeout(heartbeatState.timer);
-  else {
-    repaintHeartbeat();
-    if (heartbeatState.failed || Date.now() - heartbeatState.lastAt > 60000) pollHeartbeat();
-    else heartbeatState.timer = window.setTimeout(pollHeartbeat, Math.max(0, 60000 - (Date.now() - heartbeatState.lastAt)));
-  }
+  window.clearTimeout(heartbeatState.timer);
+  if (document.visibilityState === 'hidden') return;
+  repaintHeartbeat();
+  // The in-flight poll owns the next timer, including after a hide/show cycle.
+  if (heartbeatState.polling) return;
+  const age = Date.now() - heartbeatState.lastAt;
+  const delay = heartbeatDelay();
+  if (heartbeatState.failed || age < 0 || age >= delay) pollHeartbeat();
+  else heartbeatState.timer = window.setTimeout(pollHeartbeat, delay - age);
 });
 """
