@@ -16,6 +16,14 @@ HOST_TELEMETRY_HTML = r'''
       <div><dt>Apps with both disk rates</dt><dd id="pc-disk-coverage">—</dd></div>
     </dl>
   </section>
+  <details class="pc-scope" id="pc-cost-guide">
+    <summary>Resource and performance center · interpret this sample</summary>
+    <p id="pc-memory-window">Waiting for local memory history.</p>
+    <p>Compare the same workload with this tab visible and hidden. Check the browser task manager separately. Several workers can belong to one sensor. A process count alone cannot establish duplicate collection.</p>
+    <p><strong>Core</strong> serves local evidence. <strong>TShark, Zeek and Suricata</strong> supply independent observations when configured. Check each source timestamp before relying on coverage.</p>
+    <p><strong>ClamAV and osquery</strong> support file and inventory reviews. Absence between jobs can be normal. <strong>Local AI</strong> is optional and has no response authority.</p>
+    <p>Startup duration, database growth and sensor health are outside this process sample. Pausing this view changes display refresh only.</p>
+  </details>
   <div class="pc-main-grid">
     <section class="pc-resources" aria-labelledby="pc-resources-title"><h4 id="pc-resources-title">MEGALODON + companions</h4>
       <div class="pc-gauges">
@@ -201,6 +209,7 @@ HOST_TELEMETRY_JS = r'''
   let blankRow=null;
   function clearCurrent() {
     quality('Current counters unavailable. Check the observation time before comparing activity.',true);
+    display('pc-memory-window','Memory comparison unavailable.');
     lastApps=null;
     for(const id of ['top-cpu','top-ram','disk-coverage','suite-cpu','suite-memory','system-cpu','system-memory','rx','tx','tcp','udp','established','listening','time-wait']) display('pc-'+id,'—');
     gauge('pc-cpu-arc',null); gauge('pc-memory-arc',null);
@@ -403,6 +412,12 @@ HOST_TELEMETRY_JS = r'''
     gauge('pc-cpu-arc',payload.suite.cpu_percent);gauge('pc-memory-arc',payload.suite.memory_percent);
     display('pc-suite-detail',`${bytes(payload.suite.rss_bytes)} resident memory · ${fmt(payload.suite.process_count)} recognized processes`);
     display('pc-system-cpu',pct(payload.system.cpu_percent));display('pc-system-memory',`${pct(payload.system.memory_percent)} · ${bytes(payload.system.memory_used_bytes)} / ${bytes(payload.system.memory_total_bytes)}`);
+    // Compare measured endpoints only. Never interpolate gaps or infer a leak.
+    const first=payload.history[0]?.suite_rss_bytes,last=payload.history.at(-1)?.suite_rss_bytes;
+    const span=payload.times.at(-1)-payload.times[0];
+    display('pc-memory-window',span>0&&span<=600000&&number(first)&&number(last)
+      ? `Recorded resident memory over ${decimal.format(span/1000)} s · ${bytes(first)} → ${bytes(last)}. Process membership may change.`
+      : 'Two measured memory endpoints within ten minutes are needed.');
     renderApps(payload.apps);
     display('pc-process-coverage',(payload.coverage.processes==='complete'?'Visible process counters read.':'Partial process visibility; inaccessible or changing processes may be missing.')+' A dash means unavailable. Disk counters are not network traffic.'+processHint);
     for(const [id,key] of [['tcp','tcp'],['udp','udp'],['established','established'],['listening','listening'],['time-wait','time_wait']]) display('pc-'+id,fmt(payload.sockets[key]));
