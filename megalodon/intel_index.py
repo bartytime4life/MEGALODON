@@ -15,7 +15,8 @@ import time
 
 from . import managed_detections as managed, sqlite_recovery_workflow as recovery, storage
 from .evidence_storage import epoch
-from .intel_store import HOURS, MAX_ROWS, SESSION_PRODUCER, path_for, require_local, writer
+from .intel_store import HOURS, MAX_ROWS, path_for, require_local, writer
+from .zeek_versions import SESSION_PRODUCERS
 from .packet_qualification import QUALIFIED_RUN_SQL
 from .security_patterns import REFERENCE_LINKS
 from .validation import parse_ip, parse_dns_name, parse_ja3, parse_ja4
@@ -136,7 +137,7 @@ def _project(entry, row, gaps, session_connections=None):
         fields = data["fields"]
         _require(
             type(fields) is dict
-            and data.get("producer") == SESSION_PRODUCER
+            and data.get("producer") in SESSION_PRODUCERS
             and re.fullmatch("[a-f0-9]{32}", data.get("session", ""))
         )
         if data["kind"] == "conn":

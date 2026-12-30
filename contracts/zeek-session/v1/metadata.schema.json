@@ -10,7 +10,7 @@
           "const": "start"
         },
         "version": {
-          "const": "8.0.10"
+          "enum": ["8.0.10", "8.0.12"]
         }
       },
       "required": [

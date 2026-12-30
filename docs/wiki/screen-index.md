@@ -19,7 +19,7 @@ The first four captures in the [earlier session](visual-tour.md) and the views b
 
 ## Sensors
 
-**Read the three counters separately.** A populated map and zero collectors can coexist because this exercise supplies the map from a fixture. On a workstation, compare the time of the last observation with the sensor status. The Zeek session prompt names 8.0.10. The [Ubuntu source build](https://github.com/bartytime4life/MEGALODON/blob/main/docs/zeek-hud.md) offers 8.0.12. Read the actual version before interpreting a producer label.
+**Read the three counters separately.** A populated map and zero collectors can coexist because this exercise supplies the map from a fixture. On a workstation, compare the time of the last observation with the sensor status. Zeek sessions support 8.0.10 and 8.0.12. The [Ubuntu source build](https://github.com/bartytime4life/MEGALODON/blob/main/docs/zeek-hud.md) offers 8.0.12. Read the actual version before interpreting a producer label.
 
 <picture>
   <source media="(max-width: 850px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/3a3b2d6a7411a780d6c8e5ef533c8abdf949bf6d/assets/docs/atlas/interfaces-tablet.jpg">
