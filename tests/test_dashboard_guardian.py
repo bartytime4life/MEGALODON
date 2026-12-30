@@ -260,3 +260,13 @@ def test_the_page_needs_two_clicks_and_rejects_forged_boards(desk):
                                input=json.dumps(dict(code=REVIEW_HELPERS_JS + GUARDIAN_JS, **boards)),
                                text=True, capture_output=True, timeout=20)
     assert completed.returncode == 0, completed.stderr + completed.stdout
+
+
+def test_guardian_display_poll_lifecycle():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("needs Node.js")
+    subprocess.run(
+        [node, str(Path(__file__).with_name("guardian_poll.cjs"))],
+        input=GUARDIAN_JS, text=True, check=True, timeout=15,
+    )
