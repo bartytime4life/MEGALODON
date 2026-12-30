@@ -27,10 +27,13 @@ async function request(url, body, key){
   assert.equal(url,'/api/knowledge');assert.equal(key,token);
   if(body.action==='news-match')return {generation,matches:[id],epss:{date:item.day,model:'v1',attribution:'FIRST',scores:{[id]:0},gaps:[]}};
 }
-const context={document:{dispatchEvent:e=>events.push(e),addEventListener(){}},CustomEvent:class {constructor(type,init){Object.assign(this,init,{type});}},
+const timers=new Map();
+let serial=0,visibility;
+function hide(hidden){context.document.hidden=hidden;visibility();}
+const context={document:{hidden:false,dispatchEvent:e=>events.push(e),addEventListener(k,f){if(k==='visibilitychange')visibility=f;}},CustomEvent:class {constructor(type,init){Object.assign(this,init,{type});}},
   el,node,request,link:(text,url)=>{assert.ok([ 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve='+id,
     headline.url,'https://cert.europa.eu/publications/security-advisories/2026-030/','https://licence.example/','https://terms.example/'].includes(url),url);return node('A',text);},
-  clearTimeout(){},setTimeout(){}};
+  clearTimeout(id){timers.delete(id);},setTimeout(fn,ms){timers.set(++serial,{fn,ms});return serial;}};
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 async function toggle(open){panel.open=open;panel.handlers.toggle();await flush();}
 (async()=>{
@@ -66,6 +69,23 @@ async function toggle(open){panel.open=open;panel.handlers.toggle();await flush(
   assert.match(ui('feeds-scope').textContent,/CERT-EU 1 saved/);
   get=async()=>state;
   await toggle(false);
+  const before=calls.length;
+  get=async()=>({...state,busy:true});
+  hide(true);await toggle(true);
+  assert.equal(calls.length,before,'opening while hidden waits for visibility');
+  hide(false);await flush();
+  assert.equal(calls.length,before+1);
+  assert.deepEqual([...timers.values()].map(t=>t.ms),[1800]);
+  const stale=[...timers.values()][0];
+  hide(true);assert.equal(timers.size,0);
+  stale.fn();assert.equal(calls.length,before+1);
+  let reply;get=()=>new Promise(resolve=>{reply=resolve;});
+  hide(false);hide(true);reply({...state,busy:true});await flush();
+  assert.equal(timers.size,0,'late hidden result cannot restart the timer');
+  get=async()=>({...state,hours:24});
+  hide(false);await flush();
+  assert.deepEqual([...timers.values()].map(t=>t.ms),[60000]);
+  await toggle(false);assert.equal(timers.size,0);
   let finish; get=()=>new Promise(resolve=>{finish=resolve;});
   await toggle(true);assert.equal(ui('check').disabled,true);await toggle(false);
   get=async()=>({...state,headlines:null});

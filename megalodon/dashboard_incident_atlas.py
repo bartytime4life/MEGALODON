@@ -270,6 +270,7 @@ const incidentAtlas=(()=>{
  // Replay frames are the trend buckets; cursor is the frame on screen, or -1 when not replaying.
  let frames=[],unit='day',cursor=-1,playing=false,replayTimer=0,known=null,animate=true;
  const arrived=new Set(),shown=new Map();
+ let nextRead=0,reading=false;
  const calm=typeof globalThis.matchMedia!=='function'||globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
  const rowKey=r=>[r.source,r.id,r.title,r.actor,r.date].join('\n');
  function check(ok){if(!ok)throw Error('Unsupported incident record');}
@@ -440,27 +441,45 @@ const incidentAtlas=(()=>{
    for(const row of value.rows)if(valid(row))server[row.source].push(row);
    // Rows that were not in the previous reply arrived while this tab was open.
    const list=Object.values(server).flat(),now=new Set(list.map(rowKey));
+   // Badges describe the current server snapshot. Never retain evicted row keys.
+   for(const key of arrived)if(!now.has(key))arrived.delete(key);
    if(known)for(const row of list)if(before.has(row.source)&&!known.has(rowKey(row)))arrived.add(rowKey(row));
    known=now;
    merge();
  }
- function schedule(ms){clearTimeout(timer);timer=setTimeout(load,ms);}
+ function schedule(ms){
+   clearTimeout(timer);
+   nextRead=Date.now()+ms;
+   if(!document.hidden)timer=setTimeout(load,ms);
+ }
+ document.addEventListener?.('visibilitychange',()=>{
+   clearTimeout(timer);
+   if(document.hidden){
+     if(playing){stop();replayControls();}
+     return;
+   }
+   if(pending||reading)return;
+   const remaining=nextRead-Date.now();
+   if(remaining>0&&remaining<=600000)timer=setTimeout(load,remaining);
+   else load();
+ });
  function later(fast){
    if(snapshot?.state==='updating')return fast;
    const first=snapshot?.enabled&&Object.values(snapshot.sources).some(s=>!s.retrieved_at&&!s.error);
    return first?15000:600000;
  }
  async function load(){
-   if(pending)return;
-   if(document.hidden){schedule(60000);return;}
+   if(pending||reading||document.hidden)return;
+   clearTimeout(timer);
+   reading=true;
    const mark=epoch;
    try{const value=await call();if(mark===epoch&&!pending)accept(value);}
    catch{if(!snapshot)fresh('bad','Local incident data is unavailable. You can still use a saved file under Sources.');}
-   if(mark===epoch&&!pending)schedule(later(4000));
+   finally{if(mark===epoch){reading=false;schedule(later(4000));}}
  }
  async function act(body){
    if(!snapshot||pending)return;
-   pending=true;epoch+=1;status();
+   pending=true;epoch+=1;reading=false;clearTimeout(timer);status();
    try{accept(await call(body));}catch{fresh('bad','That change could not be saved on this PC. Try again.');}
    finally{pending=false;status();schedule(later(2500));}
  }

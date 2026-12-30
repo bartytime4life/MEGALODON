@@ -67,12 +67,19 @@ async function fakeFetch(path, options) {
   } else assert.equal(options.headers['X-Megalodon-Check'], '1');
   return {ok: true, text: async () => JSON.stringify(snapshot)};
 }
-const timers = [], callbacks = [];
+const timers = [], callbacks = [], cancelled = new Set();
+let hidden = false, elapsed = 0;
+class Clock extends Date { static now() { return Date.now() + elapsed; } }
+function visibility(value) {
+  hidden = value;
+  listeners.visibilitychange();
+}
 vm.runInNewContext(code, {
-  document: {get activeElement() { return focused; }, getElementById: get, createElement: node, createElementNS: (_, tag) => node(tag), hidden: false},
+  document: {get activeElement() { return focused; }, getElementById: get, createElement: node, createElementNS: (_, tag) => node(tag), get hidden() { return hidden; },
+    addEventListener(type, fn) { listeners[type] = fn; }},
   window: {location: {origin}, addEventListener(type, fn) { listeners[type] = fn; }},
-  fetch: fakeFetch, AbortController, Date, Map, Set, JSON, Math, Number, String, Object, Array, Promise,
-  setTimeout(fn, ms) { timers.push(ms); callbacks.push(fn); return timers.length; }, clearTimeout() {},
+  fetch: fakeFetch, AbortController, Date: Clock, Map, Set, JSON, Math, Number, String, Object, Array, Promise,
+  setTimeout(fn, ms) { timers.push(ms); callbacks.push(fn); return timers.length; }, clearTimeout(id) { cancelled.add(id); },
 });
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const list = () => atlas('list').children.map(card => card.textContent);
@@ -205,6 +212,14 @@ async function test() {
   assert.equal(atlas('kpi-incidents').textContent, '0');
   const later = atlas('trend').children[0].children.filter(c => /later/.test(c.attrs.class || ''));
   assert.ok(later.length >= 3, 'bars outside the frame are dimmed');
+  const replayHandle = timers.length;
+  const callsBeforeHide = requests.length;
+  visibility(true);
+  assert.ok(cancelled.has(replayHandle));
+  assert.equal(atlas('play').textContent, '▶ Resume');
+  visibility(false);
+  assert.equal(requests.length, callsBeforeHide, 'no early read on short hide');
+  assert.equal(atlas('when').textContent, '2022');
   atlas('scrub').value = '5'; atlas('scrub').events.input();
   assert.equal(atlas('play').textContent, '▶ Replay');
   assert.equal(atlas('kpi-incidents').textContent, '4');
@@ -275,9 +290,9 @@ async function test() {
   snapshot = {...snapshot, rows: every.filter(r => r.source === 'eu')};
   await atlas('update').events.click(); await flush();
   const seen = atlas('arrived').textContent;
-  snapshot = {...snapshot, rows: [...snapshot.rows, row('rl', 'First Download', 'groupz', ['FR'], 'Retail', iso(40))]};
+  snapshot = {...snapshot, rows: [...snapshot.rows, row('rl', 'Omega Mills', 'groupd', ['FR'], 'Retail', iso(0))]};
   await atlas('update').events.click(); await flush();
-  assert.equal(atlas('arrived').textContent, seen);
+  assert.equal(atlas('arrived').textContent, seen, 'evicted badges cannot mark a first download as new');
   snapshot = {...snapshot, rows: every};
   await atlas('update').events.click(); await flush();
 
@@ -344,6 +359,19 @@ async function test() {
   atlas('auto').checked = false;
   await atlas('auto').events.change(); await flush();
   assert.equal(timers.at(-1), 600000, 'with automatic updates off nothing is pending');
+  const last = timers.length, prior = requests.length;
+  visibility(true);
+  assert.ok(cancelled.has(last));
+  elapsed += 601000;
+  await callbacks[last - 1]();
+  assert.equal(timers.length, last, 'hidden timer cannot rearm');
+  assert.equal(requests.length, prior);
+  hold = true;
+  visibility(false); await flush();
+  visibility(true); visibility(false);
+  assert.equal(requests.length, prior + 1, 'one overdue read, including a second toggle');
+  hold(); hold = null; await flush();
+  assert.equal(timers.at(-1), 600000);
   assert.deepEqual(effects, []);
 }
 test().catch(error => { console.error(error); process.exit(1); });
