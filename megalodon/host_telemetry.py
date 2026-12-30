@@ -177,7 +177,7 @@ class HostTelemetry:
     def _run(self) -> None:
         while not self._stop.is_set():
             try:
-                self.sample()
+                self._collect()
             except (OSError, ValueError, IndexError, KeyError, UnicodeError, OverflowError):
                 with self._lock:
                     self._payload = self._empty()
@@ -246,6 +246,10 @@ class HostTelemetry:
         return result, complete
 
     def sample(self, now: float | None = None) -> dict:
+        return deepcopy(self._collect(now))
+
+    def _collect(self, now: float | None = None) -> dict:
+        """Publish one observation. Only external readers need an isolated copy."""
         now = monotonic() if now is None else now
         previous = self._previous
         elapsed = now - previous.get("now", now)
@@ -339,4 +343,4 @@ class HostTelemetry:
                    "coverage": {"processes": "complete" if complete else "partial", "network": network_status, "gpu": "unavailable", "attribution": "recognized process names and MEGALODON Python workers; browsers excluded"}}
         with self._lock:
             self._payload = payload
-        return deepcopy(payload)
+        return payload

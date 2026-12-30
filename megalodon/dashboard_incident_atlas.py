@@ -270,6 +270,7 @@ const incidentAtlas=(()=>{
  // Replay frames are the trend buckets; cursor is the frame on screen, or -1 when not replaying.
  let frames=[],unit='day',cursor=-1,playing=false,replayTimer=0,known=null,animate=true;
  const arrived=new Set(),shown=new Map();
+ let nextRead=0,reading=false;
  const calm=typeof globalThis.matchMedia!=='function'||globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
  const rowKey=r=>[r.source,r.id,r.title,r.actor,r.date].join('\n');
  function check(ok){if(!ok)throw Error('Unsupported incident record');}
@@ -379,18 +380,18 @@ const incidentAtlas=(()=>{
  function svg(tag,attrs){const n=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;}
  const since=back=>new Date(Date.now()-back*864e5).toISOString().slice(0,10);
  function shift(date,days){const at=new Date(date+'T00:00:00Z');at.setUTCDate(at.getUTCDate()+days);return at.toISOString().slice(0,10);}
- function inTime(row,whole){
-   if(state.period&&!whole)return row.date>=state.period.from&&row.date<=state.period.to;
-   return state.range==='all'||row.date>=since(Number(state.range));
- }
  // A country filter holds one code or the three codes shown when the fact was selected.
  const mentionsAny=(row,codes)=>row.countries.some(c=>codes.includes(c));
  function toggleCountry(code){
    state.country=state.country?.length===1&&state.country[0]===code?null:[code];
  }
- function passes(row,skip){
+ // Read the search box and calculate the UTC boundary once per synchronous pass.
+ function matching(skip,whole=false){
    const query=search.value.trim().toLowerCase();
-   return (state.source==='all'||row.source===state.source)&&(skip==='time'||inTime(row))
+   const period=!whole&&state.period;
+   const cutoff=skip==='time'||period||state.range==='all'?null:since(Number(state.range));
+   return row=>(state.source==='all'||row.source===state.source)
+     &&(skip==='time'||(period?row.date>=period.from&&row.date<=period.to:!cutoff||row.date>=cutoff))
      &&(skip==='country'||!state.country||mentionsAny(row,state.country))
      &&(skip==='actor'||state.actor===null||row.actor===state.actor)
      &&(skip==='category'||state.category===null||row.category===state.category)
@@ -432,7 +433,9 @@ const incidentAtlas=(()=>{
      return checked(value);
    }finally{clearTimeout(stop);}
  }
+ let readFailed=false;
  function accept(value){
+   readFailed=false;
    snapshot=value;
    // A source's first download is all history, so only later replies can bring new reports.
    const before=new Set(Object.keys(sources).filter(key=>server[key].length));
@@ -440,34 +443,58 @@ const incidentAtlas=(()=>{
    for(const row of value.rows)if(valid(row))server[row.source].push(row);
    // Rows that were not in the previous reply arrived while this tab was open.
    const list=Object.values(server).flat(),now=new Set(list.map(rowKey));
+   // Badges describe the current server snapshot. Never retain evicted row keys.
+   for(const key of arrived)if(!now.has(key))arrived.delete(key);
    if(known)for(const row of list)if(before.has(row.source)&&!known.has(rowKey(row)))arrived.add(rowKey(row));
    known=now;
    merge();
  }
- function schedule(ms){clearTimeout(timer);timer=setTimeout(load,ms);}
+ function schedule(ms){
+   clearTimeout(timer);
+   nextRead=Date.now()+ms;
+   if(!document.hidden)timer=setTimeout(load,ms);
+ }
+ document.addEventListener?.('visibilitychange',()=>{
+   clearTimeout(timer);
+   if(document.hidden){
+     if(playing){stop();replayControls();}
+     return;
+   }
+   if(pending||reading)return;
+   const remaining=nextRead-Date.now();
+   if(remaining>0&&remaining<=600000)timer=setTimeout(load,remaining);
+   else load();
+ });
  function later(fast){
    if(snapshot?.state==='updating')return fast;
    const first=snapshot?.enabled&&Object.values(snapshot.sources).some(s=>!s.retrieved_at&&!s.error);
    return first?15000:600000;
  }
  async function load(){
-   if(pending)return;
-   if(document.hidden){schedule(60000);return;}
+   if(pending||reading||document.hidden)return;
+   clearTimeout(timer);
+   reading=true;
    const mark=epoch;
    try{const value=await call();if(mark===epoch&&!pending)accept(value);}
-   catch{if(!snapshot)fresh('bad','Local incident data is unavailable. You can still use a saved file under Sources.');}
-   if(mark===epoch&&!pending)schedule(later(4000));
+   catch{
+     if(mark!==epoch||pending)return;
+     readFailed=true;
+     if(snapshot)status();
+     else fresh('bad','Local incident data is unavailable. You can still use a saved file under Sources.');
+   }
+   finally{if(mark===epoch){reading=false;schedule(later(4000));}}
  }
  async function act(body){
    if(!snapshot||pending)return;
-   pending=true;epoch+=1;status();
+   pending=true;epoch+=1;reading=false;clearTimeout(timer);status();
    try{accept(await call(body));}catch{fresh('bad','That change could not be saved on this PC. Try again.');}
    finally{pending=false;status();schedule(later(2500));}
  }
  function countdown(){
-   const beat=el('beat'),next=snapshot?.sources?.rl?.next_check_at,good=snapshot?.enabled&&!snapshot.sources.rl.error;
+   const beat=el('beat'),next=snapshot?.sources?.rl?.next_check_at,good=!readFailed&&snapshot?.enabled&&!snapshot.sources.rl.error;
    beat.className='ki-live'+(good?' on':'');
    if(!snapshot)return;
+   if(readFailed){el('countdown').textContent='Update status unknown';return;}
    if(snapshot.state==='updating'){el('countdown').textContent='Checking publishers now…';return;}
    if(!snapshot.enabled||!next){el('countdown').textContent='Automatic updates are off';return;}
    // Refreshed on every local read (at least every 10 minutes), so the wording stays coarse.
@@ -486,7 +513,8 @@ const incidentAtlas=(()=>{
    countdown();
    const info=Object.entries(snapshot.sources),stamps=info.map(([,s])=>s.retrieved_at).filter(Boolean).sort();
    const failed=info.filter(([,s])=>s.error).map(([k])=>sources[k]),files=Object.keys(imported).filter(k=>imported[k]).map(k=>sources[k]);
-   if(snapshot.state==='updating')fresh('busy','Updating incident lists…');
+   if(readFailed)fresh('bad','Local read failed · last snapshot is stale');
+   else if(snapshot.state==='updating')fresh('busy','Updating incident lists…');
    else if(failed.length)fresh('bad',failed.join(' and ')+' could not update'+(stamps.length?' · using the copy from '+ago(stamps[stamps.length-1]):''));
    else if(stamps.length)fresh('ok','Updated '+ago(stamps[stamps.length-1])+(snapshot.enabled?' · updates automatically':' · automatic updates off'));
    else fresh('',snapshot.enabled?'Getting incident lists shortly…':'No incident data yet. Select Update now.');
@@ -509,7 +537,7 @@ const incidentAtlas=(()=>{
  }
  function send(){
    if(!ready||!frame.contentWindow)return;
-   const list=rows.filter(row=>passes(row,'country')),counts=tally(list,row=>row.countries.filter(code=>points[code])).slice(0,300);
+   const list=rows.filter(matching('country')),counts=tally(list,row=>row.countries.filter(code=>points[code])).slice(0,300);
    const total=Math.max(1,list.length),recentFrom=since(2),groups=new Map(),recent=new Map(),fresh=new Set();
    for(const row of list)for(const code of row.countries){
      if(row.actor){const g=groups.get(code)||new Map();g.set(row.actor,(g.get(row.actor)||0)+1);groups.set(code,g);}
@@ -652,7 +680,7 @@ const incidentAtlas=(()=>{
    return ['Week of '+from,from,start.toISOString().slice(0,10)];
  }
  function trend(){
-   const box=el('trend'),list=rows.filter(row=>passes(row,'time')&&inTime(row,cursor>=0));
+   const box=el('trend'),list=rows.filter(matching('',cursor>=0));
    if(!list.length){frames=[];box.replaceChildren();el('trend-note').textContent='';replayControls();return;}
    const dates=list.map(r=>r.date).sort(),first=dates[0],last=dates[dates.length-1];
    const span=(Date.parse(last)-Date.parse(first))/864e5;
@@ -757,7 +785,7 @@ const incidentAtlas=(()=>{
    requestAnimationFrame(tick);
  }
  function facts(){
-   const out=[],base=rows.filter(row=>passes(row,'time')),plural=(n,word)=>n.toLocaleString('en')+' '+word+(n===1?'':'s');
+   const out=[],base=rows.filter(matching('time')),plural=(n,word)=>n.toLocaleString('en')+' '+word+(n===1?'':'s');
    if(base.length){
      const anchor=base.reduce((m,r)=>r.date>m?r.date:m,''),first=base.reduce((m,r)=>r.date<m?r.date:m,anchor);
      const within=(from,to)=>base.filter(r=>r.date>=from&&r.date<=to);
@@ -844,7 +872,7 @@ const incidentAtlas=(()=>{
    if(!state.period?.replay&&cursor>=0){cursor=-1;stop();}
    document.getElementById('ki-atlas')?.classList?.toggle('ki-animate',animate&&!calm);
    animate=false;
-   matches=rows.filter(row=>passes(row,'')).sort((a,b)=>b.date.localeCompare(a.date)||a.title.localeCompare(b.title,'en'));
+   matches=rows.filter(matching('')).sort((a,b)=>b.date.localeCompare(a.date)||a.title.localeCompare(b.title,'en'));
    if(typeof storyDeck!=='undefined')storyDeck?.incidents(
      rows.some(row=>state.source==='all'||row.source===state.source)?tally(matches,r=>[r.date]):null);
    offset=0;
@@ -875,9 +903,9 @@ const incidentAtlas=(()=>{
      :snapshot&&!snapshot.enabled?'Automatic updates are off. Select Update now, or use a saved file under Sources.'
      :'No incident rows loaded. Check publisher status under Sources.';
    frameOn();
-   ranking('countries','country',rows.filter(row=>passes(row,'country')),name);
-   ranking('actors','actor',rows.filter(row=>passes(row,'actor')),v=>v);
-   ranking('sectors','category',rows.filter(row=>passes(row,'category')),v=>v);
+   ranking('countries','country',rows.filter(matching('country')),name);
+   ranking('actors','actor',rows.filter(matching('actor')),v=>v);
+   ranking('sectors','category',rows.filter(matching('category')),v=>v);
    chips();trend();render();feed();facts();matrix();send();
  }
  function reset(){stop();cursor=-1;search.value='';Object.assign(state,{range:'all',period:null,source:'all',country:null,actor:null,category:null});refresh();}

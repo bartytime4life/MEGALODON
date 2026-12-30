@@ -109,12 +109,36 @@ process.stdin.on('end', async () => {
     }));});};
     const pending = run('pollHeartbeat()');
     const pendingCalls = calls;
+    context.document.visibilityState = 'hidden';
+    listeners.visibilitychange();
+    context.document.visibilityState = 'visible';
+    listeners.visibilitychange();
     await run('pollHeartbeat()');
     assert.equal(calls, pendingCalls, 'Only one poll may be in flight');
     releases.forEach(release => release());
     await pending;
     assert.equal(run('heartbeatState.polling'), false);
     assert.equal(timers.size, 1);
+    // A visibility change must not orphan a timer or overwrite a shorter deadline.
+    const toggle = () => {
+      context.document.visibilityState = 'hidden';
+      listeners.visibilitychange();
+      assert.equal(timers.size, 0);
+      context.document.visibilityState = 'visible';
+      listeners.visibilitychange();
+    };
+    const now = Date.now();
+    context.Date = class extends Date { static now(){return now;} };
+    run("heartbeatState.lastAt = Date.now() - 1000; heartbeatState.job = {state:'running'}");
+    toggle();
+    assert.equal([...timers.values()][0].delay, 1000);
+    run("heartbeatState.job = null; heartbeatState.catalogFailed = true");
+    toggle();
+    assert.equal([...timers.values()][0].delay, 4000);
+    run("heartbeatState.catalogFailed = false");
+    toggle();
+    assert.equal([...timers.values()][0].delay, 59000);
+    context.Date = Date;
     // First observation, malformed history and stale reports are not changes.
     const stamp = seconds => new Date(Date.now() - seconds * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
     const entry = (light, ago) => ({light, at: stamp(ago)});

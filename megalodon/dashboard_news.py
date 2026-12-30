@@ -192,7 +192,7 @@ NEWS_JS = r'''
    hours.disabled=blocked;
  }
  async function load(action){
-   if(waiting||!panel.open)return;
+   if(waiting||!panel.open||(!action&&document.hidden))return;
    clearTimeout(timer);
    const ticket=++revision;
    waiting=true;
@@ -227,7 +227,7 @@ NEWS_JS = r'''
        data.failed?'Last check failed or was interrupted. Saved data may be stale.':
        data.hours?'Scheduled every '+data.hours+' hours.':'Automatic news checks off.')+
        (data.retry_in&&!data.busy&&!data.clock_error?' Check again in '+Math.ceil(data.retry_in/60)+' min.':'');
-     if(data.busy||data.retry_in||data.hours)timer=setTimeout(()=>{if(!document.hidden)load();},data.busy?1800:60000);
+     if(!document.hidden&&panel.open&&(data.busy||data.retry_in||data.hours))timer=setTimeout(()=>{if(!document.hidden)load();},data.busy?1800:60000);
    }catch{
      if(ticket!==revision)return;
      data=null;match=null;notify([],true);render();
@@ -236,7 +236,7 @@ NEWS_JS = r'''
      if(ticket===revision){waiting=false;controls();}
    }
  }
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&panel.open)load();});
+ document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(!document.hidden&&panel.open)load();});
  panel.addEventListener('toggle',()=>{
    if(panel.open)load();
    else{

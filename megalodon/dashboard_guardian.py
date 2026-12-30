@@ -180,16 +180,22 @@ function guardianPanel(body,chip,said,notice,send) {
   if(!body||!chip||!said||!notice)return;
   let timer=null,busy=false,stopped=false,serial=0;
   const panel=guardianPanel(body,chip,said,notice,send);
+  let currentRead=null;
   async function call(options){
     const controller=new AbortController(),abort=setTimeout(()=>controller.abort(),12000);
+    // A newer read supersedes only an earlier GET. Never cancel an operator reply.
+    if(options.method==='GET'){
+      currentRead?.abort();
+      currentRead=controller;
+    }
     try{
       const r=await fetch('/api/guardian',{credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal:controller.signal,...options});
       if(r.status===403&&options.method==='GET')return {local_only:true};
       const raw=await r.text();if((!r.ok&&r.status!==409)||raw.length>1048576)throw Error('guardian');
       return JSON.parse(raw);
-    }finally{clearTimeout(abort);}
+    }finally{clearTimeout(abort);if(currentRead===controller)currentRead=null;}
   }
-  const plan=()=>{clearTimeout(timer);if(!stopped)timer=setTimeout(read,panel.on()?(panel.root()?20000:10000):60000);};
+  const plan=()=>{clearTimeout(timer);if(!stopped&&!document.hidden)timer=setTimeout(read,panel.on()?(panel.root()?20000:10000):60000);};
   async function read(){
     if(busy||stopped)return;
     if(document.hidden){plan();return;}
@@ -208,7 +214,7 @@ function guardianPanel(body,chip,said,notice,send) {
     if(validGuardian(value)&&value.said){panel.show(value);document.getElementById('fw-guardian-title')?.focus({preventScroll:true});plan();}
     else{said.textContent='No reply, so this may or may not have been recorded. Check the list below before you answer again.';panel.show(null);read();}
   }
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy){clearTimeout(timer);read();}});
+  document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(!document.hidden&&!busy)read();});
   read();
 })();
 '''

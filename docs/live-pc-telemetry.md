@@ -8,6 +8,20 @@ optional private hosting sign-in is separate from running MEGALODON on the PC.
 
 **Reading quality** flags incomplete process, socket and adapter counters. Interface drops refer to the selected adapter over the last measured interval. Check the sensor's own drop counters separately. A paused view shows a snapshot. A stale or failed read clears current counters. The [earlier screenshots](#which-app-is-using-resources) predate this quality indicator. See the [chart comparison](performance-lab.md#performance-and-resource-efficiency) for the latest measurements.
 
+## How to compare memory readings
+
+In **Live PC resources**, expand **Resource and performance center**.
+Compare the first and last resident memory readings with the highest
+sampled value. A short spike can disappear between readings. Check how
+many retained samples include memory and whether any intervals exceed
+six seconds. The process mix may change during a session. A rise alone
+cannot establish a leak. Measure the browser renderer separately.
+
+The panel reuses the current history of up to 300 samples. It makes no
+additional requests. Failed or stale reads clear the displayed peak.
+The worker publishes each observation once. Callers of the sampling
+and snapshot APIs still receive independent copies.
+
 ## Which app is using resources?
 
 Open **Live PC resources** and compare the three cards with the app table.

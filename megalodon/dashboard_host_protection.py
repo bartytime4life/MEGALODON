@@ -62,15 +62,30 @@ HOST_PROTECTION_JS = r'''
   }
   function clearPlan(){state.plan=null;get('plan').replaceChildren();get('plan').hidden=true;get('apply').hidden=true;get('apply').disabled=true;}
   function edited(){state.generation++;clearPlan();message('Policy changed. Preview these settings before applying them.');}
+  let expiryTimer=null;
+  function watchExpiry(deadline){
+    clearTimeout(expiryTimer);
+    if(document.hidden||!Number.isFinite(deadline))return;
+    // Check for clock changes without rebuilding the list every second.
+    function tick(){
+      if(document.hidden)return;
+      if(Date.now()>=deadline)render();
+      else watchExpiry(deadline);
+    }
+    expiryTimer=setTimeout(tick,Math.max(1,Math.min(1000,deadline-Date.now())));
+  }
   function render(){
     const ready=state.data?.audit_ready===true&&!state.pending&&!state.loading&&state.data?.job.state!=='running';
     for(const id of ['preview','check','remove'])get(id).disabled=!ready;
     get('add').disabled=get('services').children.length>=8;
-    if(state.plan&&Date.parse(state.plan.expires_at)<=Date.now()){clearPlan();message('Preview expired. Create a fresh preview.');}
+    const now=Date.now();
+    if(state.plan&&Date.parse(state.plan.expires_at)<=now){clearPlan();message('Preview expired. Create a fresh preview.');}
     get('apply').disabled=!ready||!state.plan;
     const h=state.data?.host_protection;
+    const lease=h?.expires_at?Date.parse(h.expires_at):Infinity;
+    watchExpiry(Math.min(state.plan?Date.parse(state.plan.expires_at):Infinity,lease>now?lease:Infinity));
     if(!h){protectionBadge('Unknown','Protection status unavailable');put('status','No verified protection readback is available.');put('counts','');get('current-services').replaceChildren();get('reuse').hidden=true;return;}
-    const elapsed=h.expires_at&&Date.parse(h.expires_at)<=Date.now();
+    const elapsed=lease<=now;
     const labels={unknown:'Not checked',needs_review:'Needs verification',last_verified_active:elapsed?'Lease elapsed':'Last verified active',last_verified_inactive:'Last verified inactive',lease_elapsed:'Lease elapsed'};
     protectionBadge(labels[h.state]);
     let text=h.verified_at?`Last kernel check: ${new Date(h.verified_at).toLocaleString()}. `:'No kernel check has been recorded. ';
@@ -152,8 +167,12 @@ HOST_PROTECTION_JS = r'''
   get('apply').addEventListener('click',()=>{if(state.plan&&Date.parse(state.plan.expires_at)>Date.now())act({action:'apply_host_protection',plan_id:state.plan.id});else{clearPlan();message('Preview expired. Create a fresh preview.');}});
   get('check').addEventListener('click',()=>act({action:'check_host_protection'}));
   get('remove').addEventListener('click',()=>act({action:'remove_host_protection'}));
-  document.addEventListener('visibilitychange',()=>{clearTimeout(state.timer);if(!document.hidden)load();});
-  function tick(){if(!document.hidden)render();setTimeout(tick,1000);}
-  setTimeout(tick,1000);load();
+  document.addEventListener('visibilitychange',()=>{
+    clearTimeout(state.timer);clearTimeout(expiryTimer);
+    if(document.hidden)return;
+    if(state.loading)render();
+    else load();
+  });
+  load();
 })();
 '''

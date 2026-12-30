@@ -331,7 +331,7 @@ class ReferenceLibrary:
             raise ValueError("reference bundle and failure are mutually exclusive")
         self._bundle = bundle
         self._failure = failure
-        self._cache: OrderedDict[tuple[str, str, int], dict[str, object]] = OrderedDict()
+        self._cache: OrderedDict[tuple[str, str, int], bytes] = OrderedDict()
         self._lock = Lock()
 
     @classmethod
@@ -409,7 +409,8 @@ class ReferenceLibrary:
             cached = self._cache.get(key)
             if cached is not None:
                 self._cache.move_to_end(key)
-                return json.loads(json.dumps(cached))
+        if cached is not None:
+            return json.loads(cached)
         if not self.available:
             return self.status()
         bundle = self._bundle
@@ -424,7 +425,7 @@ class ReferenceLibrary:
             source_ids=("iana-service-names-port-numbers",),
         )
         self._remember(key, result)
-        return json.loads(json.dumps(result))
+        return json.loads(result)
 
     def lookup_protocol(self, number: int) -> dict[str, object]:
         if type(number) is not int or not 0 <= number <= 255:
@@ -434,7 +435,8 @@ class ReferenceLibrary:
             cached = self._cache.get(key)
             if cached is not None:
                 self._cache.move_to_end(key)
-                return json.loads(json.dumps(cached))
+        if cached is not None:
+            return json.loads(cached)
         if not self.available:
             return self.status()
         bundle = self._bundle
@@ -448,9 +450,9 @@ class ReferenceLibrary:
             query={"number": number}, source_ids=("iana-protocol-numbers",),
         )
         self._remember(key, result)
-        return json.loads(json.dumps(result))
+        return json.loads(result)
 
-    def _remember(self, key: tuple[str, str, int], value: dict[str, object]) -> None:
+    def _remember(self, key: tuple[str, str, int], value: bytes) -> None:
         with self._lock:
             self._cache[key] = value
             self._cache.move_to_end(key)
@@ -464,7 +466,8 @@ class ReferenceLibrary:
     def _result(
         self, kind: str, all_matches: list[Any], bundle: Any, *,
         query: dict[str, object], source_ids: tuple[str, ...],
-    ) -> dict[str, object]:
+    ) -> bytes:
+        # Keep only the bounded immutable encoding. Decode a private copy outside the lock.
         matches = all_matches[:MAX_REFERENCE_MATCHES]
         status = (
             "no_match" if not all_matches
@@ -490,7 +493,7 @@ class ReferenceLibrary:
         encoded = json.dumps(result, sort_keys=True, separators=(",", ":")).encode()
         if len(encoded) > MAX_REFERENCE_RESPONSE_BYTES:
             raise ReferenceLookupError("reference response exceeded bound")
-        return result
+        return encoded
 
 
 _default_reference_library: ReferenceLibrary | None = None

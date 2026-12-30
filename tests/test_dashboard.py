@@ -543,6 +543,22 @@ def _reference_http(server, method, path):
     return response.status, payload, headers
 
 
+def test_reference_cache_returns_independent_copies_without_reencoding(monkeypatch):
+    library = ReferenceLibrary.load()
+    port = library.lookup_port("tcp", 443)
+    protocol = library.lookup_protocol(6)
+    port["matches"].clear()
+    protocol["query"].clear()
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("cache hits should not encode")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("megalodon.dashboard.json.dumps", unexpected)
+        assert library.lookup_port("tcp", 443)["matches"]
+        assert library.lookup_protocol(6)["query"] == {"number": 6}
+
+
 def test_reference_library_is_verified_bounded_and_provenance_pinned():
     library = ReferenceLibrary.load()
     status = library.status()

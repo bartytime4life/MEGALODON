@@ -38,7 +38,7 @@ HOST_TELEMETRY_HTML = r'''
     <section class="pc-apps" aria-labelledby="pc-apps-title"><h4 id="pc-apps-title">What is using resources?</h4><div class="pc-table-scroll" tabindex="0" role="region" aria-label="Per-app CPU, memory and disk activity"><table><thead><tr><th scope="col">App</th><th scope="col">Processes</th><th scope="col">CPU</th><th scope="col">RAM</th><th scope="col">Disk read / s</th><th scope="col">Disk write / s</th></tr></thead><tbody id="pc-apps-body"><tr><td colspan="6">Waiting for process observations.</td></tr></tbody></table></div><p class="pc-caption" id="pc-process-coverage">Process visibility is being checked.</p></section>
     <section class="pc-sockets" aria-labelledby="pc-sockets-title"><h4 id="pc-sockets-title">Connections on this PC</h4><div class="pc-socket-totals"><div><strong id="pc-tcp">—</strong><span>TCP sockets</span></div><div><strong id="pc-udp">—</strong><span>UDP sockets</span></div></div><dl class="pc-state-list"><div><dt>Established TCP</dt><dd id="pc-established">—</dd></div><div><dt>Listening TCP</dt><dd id="pc-listening">—</dd></div><div><dt>TCP time wait</dt><dd id="pc-time-wait">—</dd></div></dl><details><summary>Most connected remote addresses</summary><ol id="pc-peers"><li>No observation yet.</li></ol></details></section>
   </div>
-  <details class="pc-scope"><summary>What these readings tell you</summary><p>Read-only Linux measurements every 2 seconds, with up to 10 minutes of history held in memory. CPU percentages use whole-PC capacity. RAM is resident memory; shared pages can appear in multiple processes. Companion rows include all recognized instances on this PC.</p><p>Receive and send rates belong to the selected interface. Bridges and VPNs can count the same traffic again. Socket counts describe connections, not the protocol share of captured bytes. Comparing resource and network activity can help investigate load; it does not prove traffic caused it. GPU use and network bytes per app are not measured.</p><p>Charts count measured values among retained samples. Suite means MEGALODON and recognized companions. Missing values break the line, while measured zeros count. Gaps over six seconds also break the line. These counts cannot establish uninterrupted monitoring or the number of packets lost.</p><p>Pause stops this view’s refresh. Local collection continues while the HUD runs. Traffic metadata and detection charts below use their own saved evidence and selected time range.</p><ul id="pc-notes"></ul></details>
+  <details class="pc-scope"><summary>What these readings tell you</summary><p id="pc-memory-window"></p><p id="pc-memory-peak"></p><p>Read-only Linux measurements every 2 seconds, with up to 10 minutes of history held in memory. CPU percentages use whole-PC capacity. RAM is resident memory; shared pages can appear in multiple processes. Companion rows include all recognized instances on this PC.</p><p>Receive and send rates belong to the selected interface. Bridges and VPNs can count the same traffic again. Socket counts describe connections, not the protocol share of captured bytes. Comparing resource and network activity can help investigate load; it does not prove traffic caused it. GPU use and network bytes per app are not measured.</p><p>Charts count measured values among retained samples. Suite means MEGALODON and recognized companions. Missing values break the line, while measured zeros count. Gaps over six seconds also break the line. These counts cannot establish uninterrupted monitoring or the number of packets lost.</p><p>Pause stops this view’s refresh. Local collection continues while the HUD runs. Traffic metadata and detection charts below use their own saved evidence and selected time range.</p><ul id="pc-notes"></ul></details>
 </section>
 '''
 
@@ -165,16 +165,21 @@ HOST_TELEMETRY_JS = r'''
       || !value.sockets.remote_peers.every(item=>object(item) && text(item.address) && number(item.connections))
       || !value.history.every(item=>object(item) && fields(item,['system_cpu_percent','suite_cpu_percent','suite_rss_bytes']) && interfaces(item.interfaces))) throw Error('Invalid local detail');
     const observed=value.observed_at===null ? null : timestamp(value.observed_at);
-    let previous=-Infinity;
+    let previous=-Infinity,peak=null,measured=0,gaps=0;
     const times=value.history.map(item=>{
       const at=timestamp(item.observed_at);
       if(at<=previous || (observed!==null && at>observed)) throw Error('Invalid observation order');
+      if(previous!==-Infinity && at-previous>maxJoinMs)gaps++;
+      if(number(item.suite_rss_bytes)){
+        measured++;
+        peak=Math.max(peak??0,item.suite_rss_bytes);
+      }
       previous=at;
       return at;
     });
     // Share locale setup within a reading. Pick up time-zone changes on the next poll.
     const formatTime=new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'}).format;
-    return {...value,observed,times,formatTime};
+    return {...value,observed,times,formatTime,peak,measured,gaps};
   }
   // Reuse locale setup across cells and refreshes. Keep the same display precision.
   const integer=new Intl.NumberFormat(undefined,{maximumFractionDigits:0});
@@ -201,6 +206,8 @@ HOST_TELEMETRY_JS = r'''
   let blankRow=null;
   function clearCurrent() {
     quality('Current counters unavailable. Check the observation time before comparing activity.',true);
+    display('pc-memory-window','Memory comparison unavailable.');
+    display('pc-memory-peak','Sampled peak unavailable.');
     lastApps=null;
     for(const id of ['top-cpu','top-ram','disk-coverage','suite-cpu','suite-memory','system-cpu','system-memory','rx','tx','tcp','udp','established','listening','time-wait']) display('pc-'+id,'—');
     gauge('pc-cpu-arc',null); gauge('pc-memory-arc',null);
@@ -403,6 +410,15 @@ HOST_TELEMETRY_JS = r'''
     gauge('pc-cpu-arc',payload.suite.cpu_percent);gauge('pc-memory-arc',payload.suite.memory_percent);
     display('pc-suite-detail',`${bytes(payload.suite.rss_bytes)} resident memory · ${fmt(payload.suite.process_count)} recognized processes`);
     display('pc-system-cpu',pct(payload.system.cpu_percent));display('pc-system-memory',`${pct(payload.system.memory_percent)} · ${bytes(payload.system.memory_used_bytes)} / ${bytes(payload.system.memory_total_bytes)}`);
+    // Compare measured endpoints only. Never interpolate gaps or infer a leak.
+    const first=payload.history[0]?.suite_rss_bytes,last=payload.history.at(-1)?.suite_rss_bytes;
+    const span=payload.times.at(-1)-payload.times[0];
+    display('pc-memory-window',span>0&&span<=600000&&number(first)&&number(last)
+      ? `Recorded resident memory over ${decimal.format(span/1000)} s · ${bytes(first)} → ${bytes(last)}. Process membership may change.`
+      : 'Two measured memory endpoints within ten minutes are needed.');
+    display('pc-memory-peak',payload.measured
+      ? `Sampled peak ${bytes(payload.peak)} · ${payload.measured}/${payload.times.length} retained readings with memory · gaps over 6 s: ${payload.gaps}`
+      : 'Sampled peak unavailable.');
     renderApps(payload.apps);
     display('pc-process-coverage',(payload.coverage.processes==='complete'?'Visible process counters read.':'Partial process visibility; inaccessible or changing processes may be missing.')+' A dash means unavailable. Disk counters are not network traffic.'+processHint);
     for(const [id,key] of [['tcp','tcp'],['udp','udp'],['established','established'],['listening','listening'],['time-wait','time_wait']]) display('pc-'+id,fmt(payload.sockets[key]));

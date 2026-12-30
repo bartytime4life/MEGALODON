@@ -34,6 +34,7 @@ process.stdin.on('end',async()=>{
   assert.equal(clockSetups,1,'share one local clock formatter across labels per reading');
   assert.ok(get('pc-freshness').textContent.includes(new Date(fixture.observed_at).toLocaleTimeString(
     undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'})));
+  assert.match(get('pc-memory-window').textContent,/resident memory over 2 s/);
   assert.equal(parses,fixture.history.length+1,'parse each timestamp once');
   assert.equal(status(),'Live');assert.equal(requests[0].path,'/api/host-telemetry');assert.equal(get('ops-download').textContent,'10.13 Mbps');assert.equal(get('ops-upload').textContent,'0.46 Mbps');assert.match(get('ops-interface-label').textContent,/enp11s0.*includes LAN/);get('ops-speed-unit').value='bytes';get('ops-speed-unit').events.change();assert.equal(get('ops-download').textContent,'1.2 MiB/s');assert.equal(requests.length,1,'unit changes reuse the same measured sample');get('ops-speed-unit').value='mbps';get('ops-speed-unit').events.change();assert.equal(requests[0].opts.headers['X-Megalodon-Check'],'1');
   assert.match(get('pc-network-detail').textContent,/since the previous observation:/);
@@ -178,6 +179,8 @@ process.stdin.on('end',async()=>{
   payload={...payload,status:'partial',coverage:{processes:'partial'}};await poll();assert.equal(status(),'Partial readings');assert.match(get('pc-process-coverage').textContent,/Partial process visibility/);
   payload={...payload,status:'warming',suite:{...payload.suite,cpu_percent:null},network:{...payload.network,interfaces:payload.network.interfaces.map(i=>({...i,rx_bps:null,tx_bps:null}))}};await poll();assert.equal(status(),'Warming up');assert.equal(get('pc-suite-cpu').textContent,'—');assert.equal(get('pc-rx').textContent,'—');
   payload={...fixture,status:'ready',observed_at:'2026-09-30T18:03:19.460Z',history:[]};await poll();assert.equal(status(),'Stale');assert.match(get('pc-quality').textContent,/unavailable/);assert.equal(get('pc-top-ram').textContent,'—');assert.equal(get('pc-suite-memory').textContent,'—');
+  assert.match(get('pc-memory-window').textContent,/unavailable/);
+  assert.match(get('pc-memory-peak').textContent,/unavailable/);
   const staleRow=get('pc-apps-body').children[0], stalePeer=get('pc-peers').children[0];
   await poll();
   assert.equal(get('pc-apps-body').children[0],staleRow,'stale poll reused the blank table');
@@ -199,6 +202,9 @@ process.stdin.on('end',async()=>{
   }
   const end=Date.parse(fixture.observed_at);
   const full=Array.from({length:300},(_,i)=>({...fixture.history[1],observed_at:new Date(end-2000*(299-i)).toISOString()}));
+  payload={...fixture,history:[{...full[0],suite_rss_bytes:null},{...full[1],suite_rss_bytes:1048576},full[299]]};
+  await poll();
+  assert.match(get('pc-memory-peak').textContent,/1 MiB.*2\/3.*gaps over 6 s: 1/);
   payload={...fixture,history:full};
   parses=0;clockSetups=0;await poll();
   assert.equal(clockSetups,1,'format chart endpoints and freshness with one setup');
