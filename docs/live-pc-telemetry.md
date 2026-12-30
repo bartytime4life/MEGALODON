@@ -11,6 +11,7 @@ optional private hosting sign-in is separate from running MEGALODON on the PC.
 ## How to compare memory readings
 
 In **Live PC resources**, expand **Resource and performance center**.
+See **Help → How do I compare Live PC resources?** for attribution limits.
 Compare the first and last resident memory readings with the highest
 sampled value. A short spike can disappear between readings. Check how
 many retained samples include memory and whether any intervals exceed

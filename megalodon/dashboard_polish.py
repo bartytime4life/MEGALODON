@@ -82,6 +82,12 @@ HELP_HTML = r'''
         <li><a id="help-term" href="#help-glossary"><span><strong>What does this word mean?</strong><small>Choose a status group. Compare the term with the check that produced it.</small></span><span aria-hidden="true">→</span></a></li>
         <li><a id="help-launch" href="#help-reopen"><span><strong>Reopen or stop MEGALODON</strong><small>Check how it started. Follow the matching instructions for this session.</small></span><span aria-hidden="true">→</span></a></li>
       </ul></nav>
+      <details class="help-reading"><summary>How do I compare Live PC resources?</summary>
+    <p>Compare the same workload with this tab visible and hidden. Check the browser task manager separately. Several workers can belong to one sensor. A process count alone cannot establish duplicate collection.</p>
+    <p><strong>Core</strong> serves local evidence. <strong>TShark, Zeek and Suricata</strong> supply independent observations when configured. Check each source timestamp before relying on coverage.</p>
+    <p><strong>ClamAV and osquery</strong> support file and inventory reviews. Absence between jobs can be normal. <strong>Local AI</strong> is optional and has no response authority.</p>
+    <p>Startup duration, database growth and sensor health are outside this process sample. Pausing this view changes display refresh only.</p>
+      </details>
       <details class="help-reading"><summary>How do I read an alert count?</summary>
         <p><strong>Start with the source and time window.</strong> Check whether collection
         was active and how many records you can still inspect.</p>

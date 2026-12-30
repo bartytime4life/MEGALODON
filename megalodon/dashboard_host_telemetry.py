@@ -17,13 +17,9 @@ HOST_TELEMETRY_HTML = r'''
     </dl>
   </section>
   <details class="pc-scope" id="pc-cost-guide">
-    <summary>Resource and performance center · interpret this sample</summary>
-    <p id="pc-memory-window">Waiting for local memory history.</p>
-    <p id="pc-memory-peak">Waiting for measured samples.</p>
-    <p>Compare the same workload with this tab visible and hidden. Check the browser task manager separately. Several workers can belong to one sensor. A process count alone cannot establish duplicate collection.</p>
-    <p><strong>Core</strong> serves local evidence. <strong>TShark, Zeek and Suricata</strong> supply independent observations when configured. Check each source timestamp before relying on coverage.</p>
-    <p><strong>ClamAV and osquery</strong> support file and inventory reviews. Absence between jobs can be normal. <strong>Local AI</strong> is optional and has no response authority.</p>
-    <p>Startup duration, database growth and sensor health are outside this process sample. Pausing this view changes display refresh only.</p>
+    <summary>Resource and performance center</summary>
+    <p id="pc-memory-window">Awaiting history.</p>
+    <p id="pc-memory-peak">Awaiting peak.</p>
   </details>
   <div class="pc-main-grid">
     <section class="pc-resources" aria-labelledby="pc-resources-title"><h4 id="pc-resources-title">MEGALODON + companions</h4>
@@ -47,7 +43,7 @@ HOST_TELEMETRY_HTML = r'''
     <section class="pc-apps" aria-labelledby="pc-apps-title"><h4 id="pc-apps-title">What is using resources?</h4><div class="pc-table-scroll" tabindex="0" role="region" aria-label="Per-app CPU, memory and disk activity"><table><thead><tr><th scope="col">App</th><th scope="col">Processes</th><th scope="col">CPU</th><th scope="col">RAM</th><th scope="col">Disk read / s</th><th scope="col">Disk write / s</th></tr></thead><tbody id="pc-apps-body"><tr><td colspan="6">Waiting for process observations.</td></tr></tbody></table></div><p class="pc-caption" id="pc-process-coverage">Process visibility is being checked.</p></section>
     <section class="pc-sockets" aria-labelledby="pc-sockets-title"><h4 id="pc-sockets-title">Connections on this PC</h4><div class="pc-socket-totals"><div><strong id="pc-tcp">—</strong><span>TCP sockets</span></div><div><strong id="pc-udp">—</strong><span>UDP sockets</span></div></div><dl class="pc-state-list"><div><dt>Established TCP</dt><dd id="pc-established">—</dd></div><div><dt>Listening TCP</dt><dd id="pc-listening">—</dd></div><div><dt>TCP time wait</dt><dd id="pc-time-wait">—</dd></div></dl><details><summary>Most connected remote addresses</summary><ol id="pc-peers"><li>No observation yet.</li></ol></details></section>
   </div>
-  <details class="pc-scope"><summary>What these readings tell you</summary><p>Read-only Linux measurements every 2 seconds, with up to 10 minutes of history held in memory. CPU percentages use whole-PC capacity. RAM is resident memory; shared pages can appear in multiple processes. Companion rows include all recognized instances on this PC.</p><p>Receive and send rates belong to the selected interface. Bridges and VPNs can count the same traffic again. Socket counts describe connections, not the protocol share of captured bytes. Comparing resource and network activity can help investigate load; it does not prove traffic caused it. GPU use and network bytes per app are not measured.</p><p>Charts count measured values among retained samples. Suite means MEGALODON and recognized companions. Missing values break the line, while measured zeros count. Gaps over six seconds also break the line. These counts cannot establish uninterrupted monitoring or the number of packets lost.</p><p>Pause stops this view’s refresh. Local collection continues while the HUD runs. Traffic metadata and detection charts below use their own saved evidence and selected time range.</p><ul id="pc-notes"></ul></details>
+  <details class="pc-scope"><summary>What these readings tell you</summary><p>Linux samples every 2 seconds and keeps up to 10 minutes in memory. CPU uses whole-PC capacity. Resident memory can count shared pages twice. Companion totals include every recognized instance.</p><p>Rates cover the selected interface. VPNs and bridges can double-count traffic. Socket counts cannot show byte shares or explain load. GPU and per-app network use are unmeasured.</p><p>Charts include measured zeros. Missing samples and gaps over six seconds break the line. Coverage cannot prove uninterrupted monitoring or quantify packet loss.</p><p>Pause stops display refresh only. Collection continues while the HUD runs. Traffic and detections use separate saved evidence and time ranges.</p><ul id="pc-notes"></ul></details>
 </section>
 '''
 
