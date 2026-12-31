@@ -150,10 +150,26 @@ Installed apps**. Select an answer beside each tool you review. The receipt
 appears below the list after the first answer. You can save a partial review.
 Answers are self-reported and installation status stays unknown.
 
-On either platform, save before reloading. If the download is blocked, open
-**Preview or copy JSON** and copy the text into a local file. Keep the file
-private. Neither receipt verifies sensor operation or satisfies native
-acceptance requirements.
+**Check a saved receipt before leaving Setup.**
+
+1. Choose **Save local receipt** once. The page can confirm the request only.
+   Look in your browser's Downloads for a completed transfer and a new file.
+   Duplicate names may have a number added. Keep the earlier files.
+2. Open the new file locally and compare all of it with **Preview or copy JSON**.
+   On Windows check each answer, including unreviewed tools. On Mac check the
+   versions, architecture and tool list. Checks within five seconds can reuse
+   the same Mac result.
+3. If the download failed or was cancelled, record that separately. Expand
+   **Preview or copy JSON** and choose **Select receipt JSON**. If selection
+   fails, focus the text box and use Ctrl+A on Windows or Command+A on Mac.
+   Copy the complete text, paste into a new private plain-text file with a
+   `.json` extension, save it and reopen it. Selecting text alone leaves the
+   clipboard and disk unchanged.
+
+Neither receipt includes a run ID or timestamp. A content match cannot establish
+which of two identical runs produced the file. Keep your own private note of the
+build and time. After reopening the app, compare the file with the original
+preview you kept. Neither receipt verifies sensor operation or native acceptance.
 
 On Linux, expand **Observation details** for the selected source and tool observations. The
 **Apps** rail and **Setup → Apps** also show tool heartbeat status:

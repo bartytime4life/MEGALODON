@@ -58,6 +58,7 @@ def test_platform_view(platform, monkeypatch):
     assert (MACOS_CSS in bundle["DASHBOARD_CSS"]) == (platform in ("darwin", "win32"))
     assert html.count("data:application/zip;base64,") == (6 if platform == "darwin" else 0)
     assert ('id="windows-software-title"' in html) == (platform == "win32")
+    assert html.count('id="platform-select"') == int(platform in ("win32", "darwin"))
     assert html.count('id="platform-save"') == int(platform in ("win32", "darwin"))
     if platform == "win32":
         assert html.count('id="windows-review-') == len(WINDOWS)
@@ -126,7 +127,8 @@ function get(id) {
   });
   return nodes.get(id);
 }
-const start = () => require('node:vm').runInNewContext(js,{document:{getElementById:get}});
+const document={getElementById:get};
+const start = () => require('node:vm').runInNewContext(js,{document});
 const options = ['unreviewed','seen','not_seen','skipped'].map(value=>({value}));
 names.forEach((_,i)=>{ get('windows-review-'+i).options = options; });
 const last = get('windows-review-'+(names.length-1));
@@ -157,7 +159,35 @@ assert.deepEqual(JSON.parse(preview.value), {
   schema:'windows-manual-review-v1', source:'self_report', installation_status:'unknown',
   tools:names.map((name,i)=>({name,answer:i===0?'not_seen':'unreviewed'}))
 });
+const select=get('platform-select');
+let selected='';
+preview.focus=()=>{document.activeElement=preview;};
+const complete=()=>{selected=preview.value;preview.selectionStart=0;preview.selectionEnd=selected.length;};
+preview.select=complete;
+select.onclick();
+assert.equal(selected,decodeURIComponent(link.href.split(',')[1]));
+assert.match(status.textContent,/selected/);
+assert.doesNotMatch(status.textContent,/copied|saved/i);
+for(const refuse of [()=>{},()=>{preview.selectionEnd=2;},()=>{throw Error('unavailable');}]){
+  preview.selectionStart=preview.selectionEnd=0;
+  preview.select=refuse;
+  select.onclick();
+  assert.match(status.textContent,/select all manually/i);
+  assert.doesNotMatch(status.textContent,/text selected|copied|saved/i);
+  assert.equal(preview.value,decodeURIComponent(link.href.split(',')[1]));
+}
+preview.select=complete;
+document.activeElement=select;
+preview.focus=()=>{};
+select.onclick();
+assert.match(status.textContent,/select all manually/i);
+preview.focus=()=>{document.activeElement=preview;};
+first.value='seen'; first.change();
+assert.equal(status.textContent,'');
+select.onclick();
+assert.equal(JSON.parse(selected).tools[0].answer,'seen');
 first.value='unreviewed'; first.change();
+assert.equal(select.onclick,null);
 assert.equal(panel.hidden,true);
 assert.equal(link.href,undefined);
 assert.equal(fallback.open,false);
