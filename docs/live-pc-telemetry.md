@@ -10,14 +10,15 @@ optional private hosting sign-in is separate from running MEGALODON on the PC.
 
 ## How to compare memory readings
 
-In **Live PC resources**, expand **Resource and performance center**.
-Compare the first and last resident memory readings with the highest
+In **Live PC resources**, expand **What these readings tell you**. The first
+two lines are the memory comparison. **Help → How do I compare Live PC
+resources?** gives the short version of these steps. Compare the first and last resident memory readings with the highest
 sampled value. A short spike can disappear between readings. Check how
 many retained samples include memory and whether any intervals exceed
 six seconds. The process mix may change during a session. A rise alone
 cannot establish a leak. Measure the browser renderer separately.
 
-The panel reuses the current history of up to 300 samples. It makes no
+These lines reuse the current history of up to 300 samples. It makes no
 additional requests. Failed or stale reads clear the displayed peak.
 The worker publishes each observation once. Callers of the sampling
 and snapshot APIs still receive independent copies.
