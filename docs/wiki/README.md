@@ -13,7 +13,7 @@
 
 - **I saw an alert.** [Follow one finding](help-center.md#read-a-finding) and check the [response record](https://github.com/bartytime4life/MEGALODON/blob/main/docs/engineering-atlas.md#from-observation-to-outcome).
 - **My numbers disagree.** [Compare connections, flows and packet records](visual-tour.md#read-one-session-five-ways) from one synthetic session.
-- **What is new?** [Read the changelog](https://github.com/bartytime4life/MEGALODON/blob/main/CHANGELOG.md). It covers every change since the December 22 setup version.
+- **What is new?** [Read the changelog](https://github.com/bartytime4life/MEGALODON/blob/main/CHANGELOG.md). It covers every change since December 22.
 - **My installed screens look different.** [Check the setup revision and later changes](project-history.md#after-the-last-chart-point) before updating.
 
 | **Decide** | **Set up** | **Use** |
@@ -31,7 +31,7 @@
 
 ## Choose the guide for your build
 
-The setup commands install the December 22 revision. [Check what changed by December 29](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-29-source) if the controls look different.
+The setup commands install the December 31 revision. [Check what is new in it](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-31-source) if the controls look different.
 
 | I want to… | Start here | Then check |
 | --- | --- | --- |

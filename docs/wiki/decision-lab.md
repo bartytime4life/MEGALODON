@@ -4,7 +4,7 @@
 
 **Can someone else reproduce your conclusion?** Each case gives you a small set of fictional records. Write your answer before opening the explanation. Use only what is on the page. No installation, account, live traffic, model or host change is needed.
 
-The records are synthetic teaching examples. The linked guides and tests describe the [December 27 source](https://github.com/bartytime4life/MEGALODON/tree/69ce93a878e112974e4909e5ad736518ce90bc6d). The [setup revision](project-history.md) is older. All times below are UTC on the same day unless the case says otherwise.
+The records are synthetic teaching examples. The linked guides and tests describe the [December 27 source](https://github.com/bartytime4life/MEGALODON/tree/69ce93a878e112974e4909e5ad736518ce90bc6d). The [setup revision](project-history.md) is newer, from December 31. All times below are UTC on the same day unless the case says otherwise.
 
 | Your goal | Start with | Deliverable |
 | --- | --- | --- |

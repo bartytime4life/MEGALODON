@@ -131,7 +131,7 @@ Most of these need Linux, and some need root. A check that could not run says so
 
 ### Other checks you run yourself
 
-These have their own commands. They are newer than the [setup version](../README.md#get-megalodon), so [update](updating.md) first.
+These have their own commands. They came after December 22. If you installed before December 31, [update](updating.md) first.
 
 | Command | What it does |
 | --- | --- |

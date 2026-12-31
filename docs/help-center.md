@@ -62,7 +62,7 @@ You can also press **F1** or open **Help** in the Windows window, or open **Help
 
 ### Do one specific thing
 
-These commands are newer than the [setup version](../README.md#get-megalodon). [Update](updating.md) first.
+These commands came after December 22. If you installed before December 31, [update](updating.md) first.
 
 | I want to… | Guide |
 | --- | --- |

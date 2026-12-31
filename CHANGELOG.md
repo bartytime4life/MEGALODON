@@ -4,34 +4,46 @@ What changed on `main`, newest first, in plain words. Each entry says what you c
 
 - **Nothing here is a finished release.** Headings are dates and commits. Version 0.2.0 is still a [proposed source version](docs/release-notes-v0.2.0.md). [What the version number means](docs/current-state.md).
 - **"Works" means tested with made-up data** unless an entry says otherwise. Most changes have not been proven on a real person's computer yet. Each guide says what is still unproven.
-- **Your copy may be older.** The setup commands in the [README](README.md) install the December 22 source (`0a23b800`). Every change listed below is newer than that. [Find out which copy you have](docs/updating.md).
+- **Your copy may be older.** The setup commands in the [README](README.md) install the December 31 source (`8db225b0`), which has every change dated below. A copy installed before then does not. [Find out which copy you have](docs/updating.md).
 
-Covers `main` through commit `3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc`.
+Covers `main` through commit `8db225b0b0e02e1935dfcbc79a454680c82e4b28`.
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/features/what-changed-narrow.svg">
-  <img src="assets/docs/features/what-changed.svg" alt="Eight days of changes, December 22 to 29. 90 merged changes, told as 50 things added, 13 changed, 12 fixed, 2 for security and 16 for docs and tests." width="1200">
+  <img src="assets/docs/features/what-changed.svg" alt="Ten days of changes, December 22 to 31. 102 merged changes, told as 50 things added, 18 changed, 23 fixed, 2 for security and 22 for docs and tests." width="1200">
 </picture>
 
 *Counted from this page by `tools/render_feature_guide.py`, through the cutoff above.*
 
-The line above the picture is the cutoff. From December 22 to the cutoff, 90 changes were merged and every one is listed below. To see what has merged since, run `python tools/changelog_gap.py`. Days are in UTC.
+The line above the picture is the cutoff. From December 22 to the cutoff, 102 changes were merged and every one is listed below. To see what has merged since, run `python tools/changelog_gap.py`. Days are in UTC.
 
 ## Newer than the cutoff
 
-- **This changelog, and guides that match the code again.** The front pages, counts and records were brought up to December 29. [#1827] · [Current state](docs/current-state.md)
-- **Pictures of the newer features.** Seven diagrams and three screens with made-up data, each beside its guide. [#1828] · [How they were made](assets/docs/README.md#new-feature-pictures)
-- **Two coverage rows caught up with the code.** Tracking who owns each machine is now marked as built, and file restore as partly built. The owner approved both. [#1829] · [Coverage ledger](docs/cybersecurity-coverage.md)
-- **Repeated wrong SSH passwords are counted on Ubuntu.** Ubuntu's log writer folds equal lines into "message repeated 5 times". The sign-in review skipped those, so six wrong passwords and then a sign-in could show as one failure and no finding. [#1830] · [Guide](docs/host-tripwires.md)
-- **"What to close first" no longer trusts old checks.** `megalodon exposure rank` and the HUD now say the list is partial when the open-door or security-fix check is over a week old or could not look everywhere. [#1830] · [Guide](docs/exposure-rank.md)
-- **A replaced findings database is now reported.** If the database that `megalodon run` writes is started again or restored, the response engine cannot see the findings in it. Each pass now says so instead of looking quiet. [#1830] · [Guide](docs/response-engine.md#how-a-decision-is-made)
-- **`megalodon respond report` says when there is nothing to read.** With no record of decisions it now says so, instead of only showing 0. It also counts decisions set aside in the older of the two record files. [#1830] · [Guide](docs/response-engine.md)
-- **An empty fleet no longer looks like a quiet one.** With no computer enrolled, `megalodon fleet status`, `timeline`, `evidence` and `advise` now say that nothing was looked at. [#1830] · [Guide](docs/fleet.md)
-- **The web crash check says when a file is not an error log.** Pointed at an access log or any other file, `megalodon web-crashes` used to report no crashes and no problem. [#1830] · [Guide](docs/host-tripwires.md#web-worker-crashes-web-crashes)
-- **`megalodon logins learn` says when it learned nothing from a log.** A log in a form it cannot read used to give an empty picture of normal sign-ins with no word about it. [#1830] · [Guide](docs/login-watch.md)
-- **Blocking keeps its undo records.** An action `megalodon enforce` carries out now has its undo record on disk before anything is changed. With a full disk or a damaged record file, nothing is changed. A command that hangs no longer loses the records of that run, and enforcement no longer stops for good after about 3,900 actions. Blocking is still off until you turn it on. [#1831] · [Guide](docs/enforcement.md#recovery-records-and-interruptions)
+- **The setup commands install the December 31 source.** They used to install the source from December 22. New installs now get every change on this page above "Earlier work". [#1840] · [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin)
 
-## December 29, 2026 · through `3cf3ba68` · 9 merges
+## December 31, 2026 · through `8db225b0` · 2 merges
+
+### Changed
+
+- **The Live PC guide and the screen use the same names.** The guide sent you to a section that was not on the screen. It now names the one that holds the memory readings, and Help has a short entry on comparing them. [#1838] · [Guide](docs/live-pc-telemetry.md)
+
+### Fixed
+
+- **A damaged file is named when the HUD cannot start.** You used to get a bare code such as `STORAGE_PATH:UNSAFE_DIRECTORY`. The message now also says which file or folder to look at. [#1839] · [Fix a problem](docs/help-center.md#fix-a-problem)
+- **An incomplete saved baseline is explained.** The hardening and log integrity checks now say which part is missing. Before, they stopped with a Python error. [#1839] · [Guide](docs/host-tripwires.md)
+
+## December 30, 2026 · through `6d997e9e` · 2 merges
+
+### Changed
+
+- **Live PC shows the first, last and highest memory reading** of the last ten minutes, and how many readings are missing. [#1835] · [Guide](docs/live-pc-telemetry.md)
+- **The HUD does less work in the background.** Several views stop their timers while they are hidden. This was measured with made-up data, and the saving on a real computer is not known. [#1835] · [Performance lab](docs/performance-lab.md)
+
+### Fixed
+
+- **Live Zeek sessions accept the Zeek that Setup builds.** Setup builds 8.0.12, but a session took only 8.0.10. Now both work, and the session must report the version that was checked first. Neither has been proven on a real network yet. [#1836] · [Guide](docs/zeek-hud.md)
+
+## December 29, 2026 · through `148dcee0` · 17 merges
 
 ### Added
 
@@ -48,10 +60,29 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 90 cha
 - **Unread logs are now a warning.** When most lines of a web or SSH log cannot be read, the check says so. Before, that could look like a quiet day. This includes Caddy and Traefik logs set up to leave out the request method. [#1810], [#1824], [#1826] · [Guide](docs/supported-systems.md)
 - **Hardware snapshots name the processor and GeForce model** when you agree to take one, so two computers are easier to tell apart. [#1808] · [Guide](docs/workstation-validation.md)
 - **The Windows visit report is quicker** and shows when several copies of a program ran at once. In a test with 51,840 made-up rows, processor time for the summary fell from 1.76 to 0.12 seconds. [#1806] · [Benchmark](docs/performance-lab.md)
+- **Saved Suricata alert files are read faster.** In a test with 1,000 made-up alerts, the middle time fell from 91 to 71 thousandths of a second. [#1834] · [Guide](docs/offline-analysis.md)
+- **Saving a check result no longer looks finished too early.** The Windows and Mac tool check now says the save was requested, names the file and tells you what to do if it is missing. [#1834] · [Guide](docs/macos-install-readiness.md)
+
+### Fixed
+
+- **Repeated wrong SSH passwords are counted on Ubuntu.** Ubuntu's log writer folds equal lines into "message repeated 5 times". The sign-in review skipped those, so six wrong passwords and then a sign-in could show as one failure and no finding. [#1830] · [Guide](docs/host-tripwires.md)
+- **"What to close first" no longer trusts old checks.** `megalodon exposure rank` and the HUD now say the list is partial when the open-door or security-fix check is over a week old or could not look everywhere. [#1830] · [Guide](docs/exposure-rank.md)
+- **A replaced findings database is now reported.** If the database that `megalodon run` writes is started again or restored, the response engine cannot see the findings in it. Each pass now says so instead of looking quiet. [#1830] · [Guide](docs/response-engine.md#how-a-decision-is-made)
+- **`megalodon respond report` says when there is nothing to read.** With no record of decisions it now says so, instead of only showing 0. It also counts decisions set aside in the older of the two record files. [#1830] · [Guide](docs/response-engine.md)
+- **An empty fleet no longer looks like a quiet one.** With no computer enrolled, `megalodon fleet status`, `timeline`, `evidence` and `advise` now say that nothing was looked at. [#1830] · [Guide](docs/fleet.md)
+- **The web crash check says when a file is not an error log.** Pointed at an access log or any other file, `megalodon web-crashes` used to report no crashes and no problem. [#1830] · [Guide](docs/host-tripwires.md#web-worker-crashes-web-crashes)
+- **`megalodon logins learn` says when it learned nothing from a log.** A log in a form it cannot read used to give an empty picture of normal sign-ins with no word about it. [#1830] · [Guide](docs/login-watch.md)
+- **Blocking keeps its undo records.** An action `megalodon enforce` carries out now has its undo record on disk before anything is changed. With a full disk or a damaged record file, nothing is changed. A command that hangs no longer loses the records of that run, and enforcement no longer stops for good after about 3,900 actions. Blocking is still off until you turn it on. [#1831] · [Guide](docs/enforcement.md#recovery-records-and-interruptions)
 
 ### Docs and tests
 
 - **A weekly job checks four Linux families in containers.** The Mac checks use four machines where they used twenty. The code checker (ruff 0.17.8) and browser test tool (Playwright 1.66.1) were updated. [#1825] · [How the systems are tested](docs/supported-systems.md)
+- **This changelog, and guides that match the code again.** The front pages, counts and records were brought up to December 29. [#1827] · [Current state](docs/current-state.md)
+- **Pictures of the newer features.** Seven diagrams and three screens with made-up data, each beside its guide. [#1828] · [How they were made](assets/docs/README.md#new-feature-pictures)
+- **Two coverage rows caught up with the code.** Tracking who owns each machine is now marked as built, and file restore as partly built. The owner approved both. [#1829] · [Coverage ledger](docs/cybersecurity-coverage.md)
+- **The Mac launcher check uses four machines instead of twenty.** All 20 combinations still run. [#1832] · [How to start on a Mac](docs/source-evaluation-setup.md)
+- **A dated record of the open safety checks.** It adds a test that a Suricata file at its size limit is read again correctly after a refusal. [#1833] · [Record](docs/stage0-evidence-20261229.md)
+- **The offline AI test refuses an incomplete set of cases.** Before, an empty, shortened or repeated set could be counted as a full one. No model is run. [#1834] · [Offline AI limits](docs/local-ai-integrations.md)
 
 <details>
 <summary>What the two combined pull requests carried</summary>
@@ -375,3 +406,11 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1829]: https://github.com/bartytime4life/MEGALODON/pull/1829
 [#1830]: https://github.com/bartytime4life/MEGALODON/pull/1830
 [#1831]: https://github.com/bartytime4life/MEGALODON/pull/1831
+[#1832]: https://github.com/bartytime4life/MEGALODON/pull/1832
+[#1833]: https://github.com/bartytime4life/MEGALODON/pull/1833
+[#1834]: https://github.com/bartytime4life/MEGALODON/pull/1834
+[#1835]: https://github.com/bartytime4life/MEGALODON/pull/1835
+[#1836]: https://github.com/bartytime4life/MEGALODON/pull/1836
+[#1838]: https://github.com/bartytime4life/MEGALODON/pull/1838
+[#1839]: https://github.com/bartytime4life/MEGALODON/pull/1839
+[#1840]: https://github.com/bartytime4life/MEGALODON/pull/1840

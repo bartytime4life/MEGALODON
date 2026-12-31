@@ -1,5 +1,22 @@
 # Current state and evidence boundaries
 
+## December 31 source
+
+**Review basis** · [Main at 8db225b0](https://github.com/bartytime4life/MEGALODON/tree/8db225b0b0e02e1935dfcbc79a454680c82e4b28) · Stage 0 · UNBOUND / HOLD.
+
+`main` gained 12 first-parent merges after the December 29 review basis at `3cf3ba68`. The README setup commands now install this source. It is 102 merges after the December 22 setup version, and the [changelog](../CHANGELOG.md) lists every one. It is a source version, not a release. All evidence below is synthetic, hosted or from a container. No result comes from an owner's computer.
+
+| Changed | Evidence so far | Still needed |
+| --- | --- | --- |
+| [Setup version moved to 8db225b0](release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin) | Hosted Linux, Windows and Mac checks and one full test run on this exact file tree. [Install, update, repair, failed update and uninstall](client-brief.md#install-and-removal-run) in a clean Ubuntu container kept made-up history. | An install or update on the owner's Ubuntu PC. The menu icon and a real desktop session. |
+| Checks that say when they could not look ([#1830](https://github.com/bartytime4life/MEGALODON/pull/1830)) and [undo records for blocking](enforcement.md#recovery-records-and-interruptions) ([#1831](https://github.com/bartytime4life/MEGALODON/pull/1831)) | Tests with made-up logs, databases and failures. Blocking stays off until the owner turns it on. | Real logs. No action was carried out on an owner's machine. |
+| [Live Zeek sessions](zeek-hud.md) accept 8.0.10 and 8.0.12 ([#1836](https://github.com/bartytime4life/MEGALODON/pull/1836)) | Contract and replay tests, and an offline sampler test with a private 8.0.12 build. | A live session. Neither version is qualified ([#445](https://github.com/bartytime4life/MEGALODON/issues/445)). |
+| Less HUD background work and [memory readings in Live PC](live-pc-telemetry.md) ([#1835](https://github.com/bartytime4life/MEGALODON/pull/1835), [#1838](https://github.com/bartytime4life/MEGALODON/pull/1838)) | Simulated timers and a browser check with an empty store. | Savings on a real computer. A rise in memory alone cannot establish a leak. |
+| [Damaged files named at HUD start](help-center.md#fix-a-problem) and incomplete baselines explained ([#1839](https://github.com/bartytime4life/MEGALODON/pull/1839)) | Tests with files damaged on purpose. A database with one damaged page in the middle still lets the HUD start. | A damaged file found this way on a real installation. |
+| Faster reading of saved Suricata alerts and stricter offline AI replay ([#1834](https://github.com/bartytime4life/MEGALODON/pull/1834)), and a [dated safety record](stage0-evidence-20261229.md) ([#1833](https://github.com/bartytime4life/MEGALODON/pull/1833)) | Synthetic records and cases. No model was run. | Real sensor files. General AI stays **UNBOUND**. |
+
+No coverage row changed. Stage 0 stays offline, general AI remains UNBOUND and release remains on HOLD.
+
 ## December 29 source
 
 **Review basis** · [Main at 3cf3ba68](https://github.com/bartytime4life/MEGALODON/tree/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc) · Stage 0 · UNBOUND / HOLD.
@@ -62,7 +79,7 @@ The [operator handbook](operator-guide.md) and [field exercises](wiki/field-exer
 
 **Review basis** · [Main at 0a23b800](https://github.com/bartytime4life/MEGALODON/tree/0a23b800bffc484f646acb30cefed652ba1e1716), with CI green on that commit · Stage 0 · UNBOUND / HOLD.
 
-`main` gained 11 first-parent commits after `82c7c357`. The [December 22 change log, part 2](documentation-refresh-2026-12-22-part-2.md) lists them. The README setup blocks now select this commit.
+`main` gained 11 first-parent commits after `82c7c357`. The [December 22 change log, part 2](documentation-refresh-2026-12-22-part-2.md) lists them. The README setup blocks selected this commit until December 31.
 
 | Added | Evidence so far | Still needed |
 | --- | --- | --- |
@@ -140,7 +157,8 @@ This is a source comparison. The [setup pin](#which-build-am-i-reading), a runni
 | [7d805a38](https://github.com/bartytime4life/MEGALODON/commit/7d805a3827a27857938b75ee1845cede063ffa74) | **0.2.0** in [package source](../megalodon/__init__.py) following #1611. Includes the Mac shortcut and Finder update workflow. | [Mac launch options](source-evaluation-setup.md#macos-details) and [update choices](updating.md#macos-core-evaluation) |
 | [4f368b5e](https://github.com/bartytime4life/MEGALODON/commit/4f368b5e55eac02da049a1a2930e9e554f62beb7) | Latest `main` at the evening review (#1615). The December 17 visual edition and coverage reassessment use this commit. | [Evening change log](documentation-refresh-2026-12-17-evening.md) |
 | [82c7c357](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a) | `main` through December 21 (#1685). The workspace captures use this commit. | [December 22 change log](documentation-refresh-2026-12-22.md) |
-| [0a23b800](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716) | README setup target, version **0.2.0**: `main` through December 22 (#1698). The project timeline and guardian diagram use this commit. | [Setup evidence](release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin) and [part 2 change log](documentation-refresh-2026-12-22-part-2.md) |
+| [0a23b800](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716) | The README setup target from December 22 to 31, version **0.2.0**: `main` through December 22 (#1698). The project timeline and guardian diagram use this commit. | [Setup evidence](release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin) and [part 2 change log](documentation-refresh-2026-12-22-part-2.md) |
+| [8db225b0](https://github.com/bartytime4life/MEGALODON/commit/8db225b0b0e02e1935dfcbc79a454680c82e4b28) | README setup target, version **0.2.0**: `main` through December 31 (#1839). | [Setup evidence](release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin) and [changelog](../CHANGELOG.md) |
 
 A checkout, a selected installation and a running process can all differ. Record the revision, selected release and full package digest before comparing results. Verify [release provenance](release-provenance.md) independently. Keep Stage 0, UNBOUND and HOLD separate from package versioning.
 

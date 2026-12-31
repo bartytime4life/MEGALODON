@@ -10,7 +10,7 @@ On September 6, MEGALODON could record a network observation and show it on a lo
 
 ## After the last chart point
 
-The [first commit](https://github.com/bartytime4life/MEGALODON/commit/c56bd46f347bed995251dc17ce078c0a72abd52c) contained one README. The chart ends at #1781. This separate reading list follows merge order through [commit 1,383](https://github.com/bartytime4life/MEGALODON/commit/f7b85ae889d6c0725bc27a8a610f01c4a62eb778) on December 27. The [setup revision](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716) predates these changes.
+The [first commit](https://github.com/bartytime4life/MEGALODON/commit/c56bd46f347bed995251dc17ce078c0a72abd52c) contained one README. The chart ends at #1781. This separate reading list follows merge order through [commit 1,383](https://github.com/bartytime4life/MEGALODON/commit/f7b85ae889d6c0725bc27a8a610f01c4a62eb778) on December 27. The [December 22 setup revision](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716) predates these changes. The [current one](https://github.com/bartytime4life/MEGALODON/commit/8db225b0b0e02e1935dfcbc79a454680c82e4b28) includes them.
 
 | Commit on main | What changed | What to check |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ The [first commit](https://github.com/bartytime4life/MEGALODON/commit/c56bd46f34
 | [1,382 · #1782](https://github.com/bartytime4life/MEGALODON/pull/1782) | Field guide, captured views and lessons | Screens use synthetic examples. |
 | [1,383 · #1783](https://github.com/bartytime4life/MEGALODON/pull/1783) | Lab rehearsals and incident stories | A rehearsal cannot establish installed behavior. |
 
-[Compare all 70 changes since setup](https://github.com/bartytime4life/MEGALODON/compare/0a23b800bffc484f646acb30cefed652ba1e1716...f7b85ae889d6c0725bc27a8a610f01c4a62eb778). This table is a dated list and stops there. The [changelog](https://github.com/bartytime4life/MEGALODON/blob/main/CHANGELOG.md) continues it.
+[Compare all 70 changes since the December 22 setup](https://github.com/bartytime4life/MEGALODON/compare/0a23b800bffc484f646acb30cefed652ba1e1716...f7b85ae889d6c0725bc27a8a610f01c4a62eb778). This table is a dated list and stops there. The [changelog](https://github.com/bartytime4life/MEGALODON/blob/main/CHANGELOG.md) continues it.
 
 ## How the tree changed
 
@@ -65,7 +65,7 @@ After old records are summarized, a precise-looking number can imply more detail
 | Dec 14 | [Saved Qwen status and a fixed Ollama check](https://github.com/bartytime4life/MEGALODON/commit/ef6c5040f3859e9216a49c11476324f8144e01a1) | A reply demonstrates the diagnostic path. General AI remains UNBOUND. |
 | Dec 20 | [Sensor overlap and shared gaps](https://github.com/bartytime4life/MEGALODON/commit/4e5fd26c949f6c81a54fe5ed0ea848d22829e5d9) | Two monitors can miss the same interval. |
 | Dec 21 | [Pause hidden Findings polling](https://github.com/bartytime4life/MEGALODON/commit/5ba5a06a526c6d00ffdb727038244c9956621337) and [Windows monitoring](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a) | A scheduling change needs measurements before claiming CPU savings. |
-| Dec 22 | [Setup revision](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716) | The install commands select this source. The [synthetic HUD gallery](visual-tour.md#the-workspace-today) has its own capture revision. |
+| Dec 22 | [Setup revision](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716) | The install commands selected this source until December 31. The [synthetic HUD gallery](visual-tour.md#the-workspace-today) has its own capture revision. |
 | Dec 23 | [Zeek Setup work](https://github.com/bartytime4life/MEGALODON/commit/1a3b9473cb0b11b41b1177a9f744b7ca31403042) | [Check the guide for newer builds](https://github.com/bartytime4life/MEGALODON/blob/main/docs/zeek-hud.md). |
 | Dec 26 | [Repeated SSH review](https://github.com/bartytime4life/MEGALODON/commit/87e110274bff72511618d20899c12213e1429d7a) and [shared sensor evaluation](https://github.com/bartytime4life/MEGALODON/commit/696614cc3029981d46380bedc9b6ec9ad851788a) | Matching totals cannot prove that two sensors are interchangeable. |
 | Dec 27 | [Incident stages and Windows maintenance](https://github.com/bartytime4life/MEGALODON/commit/188ec75f759dcaa4953812032f5a2ad2946b9d1d) | Check monitoring coverage separately from the software inventory. |
