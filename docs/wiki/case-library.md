@@ -103,7 +103,9 @@ The saved selection, runtime availability and completed reply test are separate 
 
 ### 17. Save local receipt appears to do nothing
 
-On Mac, a new check clears the old receipt even if the new check fails. A Windows manual review can have a partial receipt after the first answer. Confirm the result belongs to the current check. If a download is blocked, the [local receipt guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/gui-quick-start.md) describes the JSON preview. Keep any saved copy private. Neither receipt proves a sensor ran.
+Check Downloads for a new, completed file and compare it with **Preview or copy JSON** before reloading. If needed, use **Select receipt JSON** and copy the full preview to a new private file. Record manual recovery separately. [Check the saved file](https://github.com/bartytime4life/MEGALODON/blob/main/docs/gui-quick-start.md).
+
+A fresh Mac check clears the old receipt even if the new check fails. Windows can save a partial manual review after one answer. Neither receipt identifies a unique run or proves a sensor ran.
 
 ### 18. A patch is listed, but was it applied?
 
