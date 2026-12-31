@@ -271,6 +271,32 @@ Only the first 256 distinct decoded labels can be reused during a single reading
 
 **Observed, December 26.** In the [Windows endpoint study](ssh-incident-review.md#offline-reproduction), 15 timed renders of 4,000 IPv6 endpoints gave median times of 33.406 → 3.610 ms with 32 distinct peers and 40.885 → 30.120 ms with 4,000. Repeated addresses benefited most. The separate grouped-alert JSON loop grew from 0.163 to 0.264 ms. Fewer visible rows need not mean less processing.
 
+### Measure the whole dashboard during browser acceptance
+
+The Linux browser acceptance job prints nine `HUD_COST` records during its
+populated SQLite test. Run the existing `python tests/browser_native_profile.py`
+in the browser test environment with its pinned dependencies, X display
+and window manager. Look for two successful scheduled summary responses
+before navigation. Compare the **hidden** and **hidden-idle** request counts,
+then check **restored**. The last sample follows context closure immediately.
+It cannot establish how much memory a longer idle period would reclaim.
+
+- Each group reports process count, cumulative CPU seconds and Linux RSS,
+  PSS and private clean plus dirty pages in KiB. RSS can count shared pages
+  several times. A missing reading is null, including a group total if any
+  member lacks that counter. Compare CPU deltas only for stable process sets.
+- The page reports used JavaScript heap bytes, document, DOM node and listener
+  counts. No collection is forced. Node counts include objects that may be
+  collected later. A detached-node diagnosis requires separate evidence.
+- `requests` counts starts on three routes, including deliberate failures.
+  `probe_ms` is the wall time spent taking the sample. The existing browser
+  harness intercepts requests to enforce local access. Each observation can
+  affect timing. There is no process sampler in the shipping application.
+
+This is a short mixed journey with deliberate failures and viewport changes.
+It cannot establish a leak rate or normal workstation cost. Use the same
+browser and repeated matched long runs before comparing revisions.
+
 ## December 27 · replay on the reviewed source
 
 **Verified in an isolated Linux x86_64 environment, Python 3.12.16.** Three fresh processes per workload used temporary RAM-backed storage. Each retained 10,000 of 10,000 records with zero query errors. Values in each cell follow run order. Temporary memory storage rules out comparing physical drive performance with October.
