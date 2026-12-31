@@ -245,6 +245,44 @@ async def review_local_inventory(page) -> None:
     passed("keyboard release review discards stale preview on invalid selection")
 
 
+async def review_host_check_return(browser) -> None:
+    """A pending read must survive a trip to another workspace."""
+    from playwright.async_api import expect
+    from megalodon.dashboard_host_checks import HOST_CHECKS_HTML, HOST_CHECKS_JS
+    from megalodon.dashboard_refresh import REFRESH_JS
+    from megalodon.host_checks_view import SCHEMA, project
+
+    page = await browser.new_page(offline=True, service_workers="block")
+    try:
+        await page.clock.install()
+        await page.set_content('<main id="workspace-findings">'
+                               '<div id="findings-workbench" data-findings-owned="true">'
+                               + HOST_CHECKS_HTML + '</div></main>')
+        pending = dict(schema=SCHEMA, state="pending", action_authority="none")
+        ready = project(dict(verdict="gaps", headline="Synthetic report with missing checks."))
+        await page.evaluate("""responses => {
+          window.reads = 0;
+          window.fetch = async (url, options) => {
+            if (url !== '/api/host-checks' || options.method !== 'GET') throw Error('unexpected read');
+            return new Response(JSON.stringify(responses[window.reads++]));
+          };
+        }""", [pending, ready])
+        await page.add_script_tag(content=REFRESH_JS + HOST_CHECKS_JS)
+        view = page.locator("#workspace-findings")
+        body = page.locator("#fw-host-checks-body")
+        await expect(body).to_contain_text("Reading the latest host check results")
+        await view.evaluate("view => { view.hidden = true; }")
+        await page.clock.fast_forward(4000)
+        passed("no hidden host check request", await page.evaluate("window.reads") == 1)
+        await view.evaluate("view => { view.hidden = false; }")
+        await expect(body).to_contain_text(ready["headline"])
+        await expect(page.locator("#fw-host-checks-state")).to_have_text("Gaps")
+        passed("overdue host check resumes once and shows missing coverage",
+               await page.evaluate("window.reads") == 2)
+    finally:
+        await page.close()
+
+
 async def review_platform_receipts(browser) -> None:
     """Render both platform views with synthetic data and no live host requests."""
     from playwright.async_api import Error, expect
@@ -1294,6 +1332,7 @@ async def run() -> None:
                                        request(port, "/api/summary", hosts, password=password)[0] == 400)
                             await exercise(browser, port, password, nonempty, server_pid)
                             if nonempty:
+                                await review_host_check_return(browser)
                                 await review_platform_receipts(browser)
                                 await exercise_endpoint_facts(browser,port,password)
                                 from browser_startup_ux import exercise_startup_ux

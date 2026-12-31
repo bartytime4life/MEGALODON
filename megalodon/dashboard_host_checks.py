@@ -231,7 +231,7 @@ function renderHostChecks(panel, state, payload) {
   if(!body||!view)return;
   // Keyed reconciliation keeps each card's open or closed state and the focused summary across polls.
   const render=typeof stableReview==='function'?stableReview(renderHostChecks):renderHostChecks;
-  let timer=null,reading=false,last=0,stopped=false;
+  let timer=null,reading=false,nextRead=0,stopped=false;
   const visible=()=>!document.hidden&&!view.hidden;
   async function read(){
     if(reading||stopped||!visible())return;reading=true;
@@ -241,12 +241,23 @@ function renderHostChecks(panel, state, payload) {
       const r=await fetch('/api/host-checks',{method:'GET',headers:{'X-Megalodon-Check':'1'},credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal:controller.signal});
       if(r.status===403){stopped=true;render(body,state,{local_only:true});return;}
       const raw=await r.text();if(!r.ok||raw.length>262144)throw Error('host checks');
-      const value=JSON.parse(raw);render(body,state,value);last=Date.now();
+      const value=JSON.parse(raw);render(body,state,value);
       if(hostChecksPending(value)&&value.state==='pending')delay=3000;
     }catch(e){render(body,state,null);delay=30000;}
-    finally{clearTimeout(abort);reading=false;if(!stopped){clearTimeout(timer);timer=setTimeout(read,delay);}}
+    finally{
+      clearTimeout(abort);reading=false;
+      nextRead=performance.now()+delay;
+      wake();
+    }
   }
-  const wake=()=>{if(visible()&&Date.now()-last>=60000){clearTimeout(timer);read();}};
+  // Keep the pending, retry or ordinary deadline while the tab or Findings is hidden.
+  function wake(){
+    clearTimeout(timer);
+    if(!visible()||reading||stopped)return;
+    const remaining=nextRead-performance.now();
+    if(remaining<=0)read();
+    else timer=setTimeout(read,Math.ceil(remaining));
+  }
   document.addEventListener('visibilitychange',wake);
   new MutationObserver(wake).observe(view,{attributes:true,attributeFilter:['hidden']});
   read();

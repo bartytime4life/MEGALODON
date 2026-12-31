@@ -210,6 +210,19 @@ reconciliation-required events. History uses the same linked-window limit and
 also filters finding timestamps to the requested UTC range. These are bounded
 views, not complete detection totals; query-budget exhaustion remains unavailable.
 
+### Return to Host checks in Findings
+
+If the report still says **Reading**, you can leave Findings and come back.
+The panel waits three seconds for a pending report, 30 seconds after a failed
+request and one minute after an ordinary reply. While the tab or Findings
+is hidden, the panel starts no new reads. On return it makes one overdue
+read or waits out the remaining time. Repeated visits cannot speed up retries.
+
+**Local HUD only** stops these requests. **Unavailable** and **Gaps** mean
+that evidence is missing. A fresh read can still show a cached report.
+Check the individual run times before drawing a conclusion. Changing views
+does not start a host check or change its schedule.
+
 ## Read sensor coverage
 
 Open **Live network → Sensor coverage** to see the last successful local
