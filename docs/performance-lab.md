@@ -202,6 +202,52 @@ The separate [rolling review](benchmarks/rolling-review-20261111.json) covered 2
 
 **Observed, December 13.** On a 32 GB M4 MacBook Air, the [six-question low-reasoning comparison](qwen-m4-research.md) took about 84 seconds per model. Qwen4 generated more tokens per second but returned four exact objects to Qwen3.8 MLX's six. Read the [larger pilot](research/m4-pilot/README.md) separately. General AI remains UNBOUND.
 
+## Linux companion status recovery
+
+A stalled status read left the last result marked ready indefinitely. In five
+paired trials, the old view still showed the previous count at the 28-second
+checkpoint in all five. The [updated view](dashboard-operations.md#when-companion-status-refreshes)
+warned after 12 seconds, kept the saved count and showed a fresh count by
+the checkpoint in all five. One pair used wall time and four accelerated
+the panel timers and observation intervals by 20×. Closing and reopening
+during a separate stalled read restored fresh status before the original
+reply arrived. The old view waited for that reply.
+
+**Repeat the check.** Run `python -m pytest -ra tests/test_dashboard_companion_ui.py`
+with Node available. The simulated clock covers both a stalled response and
+a stalled body, cancellation, late replies and one retry. With no browser
+cancellation support, the panel reports status unavailable and skips the read.
+
+**Browser comparison.** Linux, Chrome 159.0.8154.112, Python 3.14.4, base
+`c4abb44ac3c46749a8edda1627177c190e685036`. Each trial opened the isolated
+companion panels four times to warm up and 300 times to measure. Each cycle
+read the synthetic companion status, summary and 50 recent rows over loopback.
+A separate writer added one detection per cycle to a disposable SQLite WAL
+database seeded with 5,000. The dashboard handler used a fixture reader for
+the two queries. This excludes production store admission, collectors and
+the rest of the HUD.
+
+| Measure | Base | With timeout |
+| --- | ---: | ---: |
+| Timed cycles completed | 1,500/1,500 | 1,500/1,500 |
+| Successful reads during those cycles | 4,500/4,500 | 4,500/4,500 |
+| Companion polls over five hidden intervals of 16 panel seconds | 0 | 0 |
+| Cycle p50 / p95, ms | 2.1 / 2.7 | 2.1 / 2.7 |
+| Chrome CPU seconds / RSS growth, MiB | 1.30 / 37.89 | 1.28 / 39.76 |
+| Server CPU seconds / RSS growth, MiB | 0.47 / 0.82 | 0.47 / 0.82 |
+| Writer CPU seconds / disk writes, MiB | 0.03 / 5.51 | 0.03 / 5.51 |
+
+Timings and resource deltas are medians of five 300-cycle bursts, excluding
+the injected stall. Linux process counters recorded zero disk bytes read or
+written by Chrome and the server during these bursts. Shared pages may be
+counted more than once in the Chrome process sum.
+
+In a separate 2,400-cycle run per side, Chrome RSS rose 60.29 and 60.05 MiB
+respectively. After forced garbage collection every 300 cycles, both views
+held 16 listeners and 174–175 DOM nodes. JS heap readings stabilized by
+cycle 1,500 even as RSS rose. These short trials establish recovery only.
+They cannot establish memory savings, long-term stability or a leak.
+
 ## Linux HUD socket readings and gaps
 
 Offline Linux Python 3.12.16 against `0e86aa59c931a369e44c6e149f353d1d458f2109`. Median process CPU milliseconds for one `_sockets` call over nine alternating pairs after comparing outputs. Use a temporary net directory with four header lines, one per table. Append established TCP rows with remote port 443 to tcp only. Cycle evenly through the indicated number of distinct non-loopback IPv4 peers.
