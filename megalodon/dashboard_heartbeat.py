@@ -1,8 +1,8 @@
 """Status lights and one-click installs for the local HUD.
 
-The heartbeat is polled only while the page is visible: once at launch, every
-minute afterwards, immediately when the tab becomes visible again, and every
-two seconds while an installation runs. The server caches each observation.
+The visible page polls at launch, then every minute or every two seconds
+during installation. A failed read backs off. Returning to the tab resumes
+the remaining delay or checks once if overdue. The server caches observations.
 """
 
 HEARTBEAT_CSS = r"""
@@ -390,7 +390,7 @@ async function pollHeartbeat(force = false) {
     const report = validHeartbeat(reportResult.value);
     heartbeatState.report = report;
     heartbeatState.byId = new Map(report.tools.map(tool => [tool.id, tool]));
-    heartbeatState.failed = false; heartbeatState.failures = 0; heartbeatState.lastAt = Date.now();
+    heartbeatState.failed = false; heartbeatState.failures = 0;
   } catch (_) {
     heartbeatState.failed = true;
     heartbeatState.failures = Math.min(heartbeatState.failures + 1, 5);
@@ -434,6 +434,8 @@ async function pollHeartbeat(force = false) {
   if(heartbeatState.managementEnabled&&!heartbeatState.sessionToken&&!heartbeatState.sessionDismissed){try{await refreshInstallSession();}catch(_){heartbeatState.sessionFailed=true;}}
   if(!heartbeatState.managementEnabled)heartbeatState.sessionToken='';
   heartbeatState.polling = false;
+  // Every completed poll starts a delay. Only report.checked_at dates the observation.
+  heartbeatState.lastAt = Date.now();
   repaintHeartbeat();
   if (typeof renderTelemetryConnections === 'function') renderTelemetryConnections();
   if (document.visibilityState !== 'hidden') heartbeatState.timer = window.setTimeout(pollHeartbeat, heartbeatDelay());
@@ -496,7 +498,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
   if (heartbeatState.polling) return;
   const age = Date.now() - heartbeatState.lastAt;
   const delay = heartbeatDelay();
-  if (heartbeatState.failed || age < 0 || age >= delay) pollHeartbeat();
+  if (age < 0 || age >= delay) pollHeartbeat();
   else heartbeatState.timer = window.setTimeout(pollHeartbeat, delay - age);
 });
 """
