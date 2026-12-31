@@ -124,7 +124,7 @@ def dashboard(settings: Path, offline: Path | None = None):
             time.sleep(0.05)
         else:
             raise AssertionError("dashboard startup timeout")
-        yield port, password
+        yield port, password, process.pid
     finally:
         if process.poll() is None:
             process.terminate()
@@ -488,7 +488,71 @@ async def review_notice_timeline(page, width: int) -> None:
     await expect(exact).to_be_disabled()
 
 
-async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
+def memory_kib(data: bytes) -> dict:
+    """Accept only selected Linux counters. Missing private pages are unknown."""
+    values = {name: int(n) for name, n in re.findall(
+        rb"^(VmRSS|Rss|Pss|Private_Clean|Private_Dirty):[ \t]+([0-9]{1,15}) kB$", data, re.M)}
+    private = None
+    if b"Private_Clean" in values and b"Private_Dirty" in values:
+        private = values[b"Private_Clean"] + values[b"Private_Dirty"]
+    return {"rss": values.get(b"Rss", values.get(b"VmRSS")), "pss": values.get(b"Pss"), "private": private}
+
+
+def process_cost(pid: int) -> dict:
+    """Read only the test server or a process reported by the test browser."""
+    if type(pid) is not int or pid <= 0:
+        raise ValueError("Invalid test process ID")
+    folder = Path("/proc") / str(pid)
+    cpu = None
+    data = b""
+    try:
+        # Field three begins after the parenthesized name. Fields 14 and 15 are CPU ticks.
+        fields = (folder / "stat").read_bytes().rsplit(b") ", 1)[1].split()
+        cpu = round((int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK"), 4)
+        try:
+            data = (folder / "smaps_rollup").read_bytes()
+        except OSError:
+            data = (folder / "status").read_bytes()
+    except (OSError, IndexError, ValueError):
+        pass  # A renderer may close during a sample.
+    return {"cpu_s": cpu, **memory_kib(data)}
+
+
+def group_cost(rows: list[dict]) -> dict:
+    result = {"count": len(rows)}
+    for key in ("cpu_s", "rss", "private", "pss"):
+        values = [row[key] for row in rows]
+        result[key] = round(sum(values), 4) if values and None not in values else None
+    return result
+
+
+async def resource_sample(browser, page, server_pid, counts, stage, start):
+    """No forced collection, heap dumps, page content or process IDs in the output."""
+    before = time.monotonic()
+    monitor = await browser.new_browser_cdp_session()
+    try:
+        processes = (await monitor.send("SystemInfo.getProcessInfo"))["processInfo"]
+    finally:
+        await monitor.detach()
+    groups = {kind: group_cost([process_cost(p["id"]) for p in processes if p["type"] == kind])
+              for kind in ("browser", "renderer", "GPU", "network.mojom.NetworkService")}
+    groups["server"] = group_cost([process_cost(server_pid)])
+    tab = None
+    if not page.is_closed():
+        session = await page.context.new_cdp_session(page)
+        try:
+            heap = await session.send("Runtime.getHeapUsage")
+            dom = await session.send("Memory.getDOMCounters")
+            tab = {"heap_bytes": heap["usedSize"], "nodes": dom["nodes"],
+                   "documents": dom["documents"], "listeners": dom["jsEventListeners"]}
+        finally:
+            await session.detach()
+    sample = {"stage": stage, "seconds": round(before - start, 3), "groups_kib": groups,
+              "page": tab, "requests": dict(counts), "probe_ms": round((time.monotonic() - before) * 1000, 2)}
+    print("HUD_COST " + json.dumps(sample, separators=(",", ":"), allow_nan=False), flush=True)
+
+
+async def exercise(browser, port: int, password: str, nonempty: bool, server_pid: int) -> None:
     from playwright.async_api import expect
     origin = f"http://127.0.0.1:{port}"
     context = await browser.new_context(viewport={"width": 1440, "height": 1000},
@@ -525,6 +589,12 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
         elif path == "/api/advisory-receipt":
             counts["advisory"] += 1
 
+    started = time.monotonic()
+
+    async def sample(stage):
+        if nonempty:
+            await resource_sample(browser, page, server_pid, counts, stage, started)
+
     page.on("request", count)
     try:
         await page.goto(origin + "/")
@@ -546,6 +616,16 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
         else:
             await expect(page.locator("#workspace-live")).to_be_visible()
             await expect(page.locator("#workspace-analysis")).to_be_hidden()
+            await sample("first-render")
+            # Wait for two scheduled reads. Do not inject requests or impose a latency threshold.
+            for _ in range(2):
+                response_event = await page.wait_for_event("response", predicate=lambda r: r.url == origin + "/api/summary")
+                if response_event.status != 200:
+                    raise AssertionError("Scheduled summary did not succeed")
+                await wait_refresh_idle(page, "visible")
+                await expect(page.locator("#trust-strip")).to_have_class("trust-strip current")
+            passed("populated dashboard keeps refreshing before navigation")
+            await sample("visible")
         await page.locator("#workspace-tab-help").click()
         await expect(page).to_have_url(origin + "/#workspace-help")
         await page.locator("#workspace-tab-setup").click()
@@ -717,6 +797,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
             await expect(page.locator("#fw-status")).to_have_attribute("data-state", "unavailable")
             await expect(page.locator("#fw-analyze")).to_be_disabled()
             passed("unmanaged Findings stays unavailable without inventing a healthy empty feed")
+            await sample("findings")
             await page.locator("#workspace-tab-live").click()
             await page.locator(".ops-range > summary").click()
             await page.locator("#room-range").select_option("hour")
@@ -931,6 +1012,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
         await page.locator("#refresh-button").click()
         await expect(page.locator("#trust-strip")).to_have_class("trust-strip paused")
         passed("timeout recovery uses real backend")
+        await sample("recovered")
 
         # Use an actual headed browser-window state transition under Xvfb; do not override document.hidden.
         REPORT["native_stimulus"] = "Browser.setWindowBounds:minimized/normal"
@@ -944,8 +1026,10 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
             await wait_native_visibility(page, True)
             await wait_refresh_idle(page, "hidden")
             hidden_counts = dict(counts)
+            await sample("hidden")
             await asyncio.sleep(2.4)
             passed("native hidden window suspends polling", counts == hidden_counts)
+            await sample("hidden-idle")
         finally:
             REPORT["stage"] = "restore-native-dashboard-window"
             REPORT["native_window_after_restore"] = await set_native_window_state(page, "normal")
@@ -955,6 +1039,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
         await expect(page.locator("#trust-strip")).to_have_class("trust-strip current")
         await page.locator("#pause-button").click()
         passed("native foreground resumes polling", counts["summary"] > hidden_counts["summary"])
+        await sample("restored")
         passed("desktop command center remains viewport-pinned", await page.evaluate("""() => {
             const shell = document.querySelector('.shell').getBoundingClientRect();
             const scroller = document.querySelector('.workspace-scroll');
@@ -1064,8 +1149,10 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
             await page.set_viewport_size({"width": 1440, "height": 1000})
             await page.locator("#workspace-tab-live").click()
         passed("no page script errors or nonlocal page requests", not errors and not violations)
+        await sample("all-workspaces")
     finally:
         await context.close()
+    await sample("context-closed")
 
 
 async def exercise_endpoint_facts(browser, port: int, password: str) -> None:
@@ -1186,7 +1273,7 @@ async def run() -> None:
                 try:
                     for settings, db, nonempty in ((empty, empty_db, False), (populated, populated_db, True)):
                         original = hashlib.sha256(db.read_bytes()).hexdigest()
-                        with dashboard(settings, offline if nonempty else None) as (port, password):
+                        with dashboard(settings, offline if nonempty else None) as (port, password, server_pid):
                             passed("unauthenticated telemetry refused " + str(nonempty),
                                    request(port, "/api/events?limit=5")[0] == 401)
                             status, headers, body = request(port, "/api/events?limit=5", password=password)
@@ -1205,7 +1292,7 @@ async def run() -> None:
                                                  ("duplicate", [f"127.0.0.1:{port}", f"127.0.0.1:{port}"])):
                                 passed("Host refusal " + label + " " + str(nonempty),
                                        request(port, "/api/summary", hosts, password=password)[0] == 400)
-                            await exercise(browser, port, password, nonempty)
+                            await exercise(browser, port, password, nonempty, server_pid)
                             if nonempty:
                                 await review_platform_receipts(browser)
                                 await exercise_endpoint_facts(browser,port,password)
