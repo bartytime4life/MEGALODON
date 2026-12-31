@@ -6,6 +6,13 @@ No account, additional package, data upload, API key, or separate monitoring
 service is needed. The hosted Defense Console links to this local view; its
 optional private hosting sign-in is separate from running MEGALODON on the PC.
 
+The standalone `dashboard` command has no Live PC collector. In that view,
+**Unavailable** means there are no readings to request. The page leaves the
+counters blank, disables the live controls and skips automatic PC requests.
+Use the local HUD to view these counters. If a reading fails while the HUD
+is running, the view continues to retry every two seconds while visible.
+A missing counter cannot establish zero activity.
+
 **Reading quality** flags incomplete process, socket and adapter counters. Interface drops refer to the selected adapter over the last measured interval. Check the sensor's own drop counters separately. A paused view shows a snapshot. A stale or failed read clears current counters. The [earlier screenshots](#which-app-is-using-resources) predate this quality indicator. See the [chart comparison](performance-lab.md#performance-and-resource-efficiency) for the latest measurements.
 
 ## How to compare memory readings

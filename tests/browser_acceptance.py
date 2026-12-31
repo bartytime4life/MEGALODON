@@ -597,7 +597,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool, server_pid
                                         reduced_motion="reduce", service_workers="block")
     violations: list[str] = []
     errors: list[str] = []
-    counts = {"summary": 0, "events": 0, "advisory": 0}
+    counts = {"summary": 0, "events": 0, "advisory": 0, "host_telemetry": 0}
 
     async def allow_local(route):
         parsed = urlsplit(route.request.url)
@@ -626,6 +626,8 @@ async def exercise(browser, port: int, password: str, nonempty: bool, server_pid
             counts["events"] += 1
         elif path == "/api/advisory-receipt":
             counts["advisory"] += 1
+        elif path == "/api/host-telemetry":
+            counts["host_telemetry"] += 1
 
     started = time.monotonic()
 
@@ -1187,6 +1189,12 @@ async def exercise(browser, port: int, password: str, nonempty: bool, server_pid
             await page.set_viewport_size({"width": 1440, "height": 1000})
             await page.locator("#workspace-tab-live").click()
         passed("no page script errors or nonlocal page requests", not errors and not violations)
+        # The signed-in dashboard has no Live PC collector. Its other reads still ran.
+        await expect(page.locator("#pc-status")).to_have_attribute("data-state", "unavailable")
+        await expect(page.locator("#pc-freshness")).to_contain_text("local HUD")
+        await expect(page.locator("#pc-pause")).to_be_disabled()
+        passed("dashboard without Live PC skips collector requests " + str(nonempty),
+               counts["host_telemetry"] == 0 and counts["summary"] > 0)
         await sample("all-workspaces")
     finally:
         await context.close()

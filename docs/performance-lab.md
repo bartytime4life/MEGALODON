@@ -1,5 +1,25 @@
 # Performance lab
 
+## Live PC polling without a collector
+
+The standalone `dashboard` command does not start a PC sampler. The local
+`hud` command does. Check the [operator guide](live-pc-telemetry.md) before
+comparing their resource costs.
+
+An offline Node 22 replay compared `1f86aeea` with the launch-mode check
+in three alternating pairs. Advance the synthetic clock from 0 to 900 seconds
+inclusive with the view visible and each response settled immediately.
+With a missing collector the old client made 451 refused requests and kept
+one timer. The new client made zero requests and had zero timers. With the
+sampler present both versions completed 451 fixture reads, including the
+initial one. The client test uses a fixed synthetic observation and clock.
+This measures scheduled work, with no workstation CPU or memory claim.
+
+Run `python -m pytest tests/test_dashboard_commands.py tests/test_dashboard_host_telemetry_ui.py`.
+The Linux browser acceptance job also counts Live PC requests across the
+signed-in dashboard journey. The server still checks access independently.
+Transient read failures in the HUD do not switch off polling.
+
 ## Windows Evidence history refresh
 
 Synthetic Chromium replay on Linux against `a04bfb7b2842be4124f9a1500e880cf51d2d83b5`. In an offline Windows dashboard fixture, open Evidence → History with 2,881 rows spaced 30 seconds apart. Focus Show more. Deliver the same local event 11 times. Measure synchronous message handling with performance.now and discard the first timing. This includes JSON parsing and dashboard updates but excludes paint, capture and native Windows operation.

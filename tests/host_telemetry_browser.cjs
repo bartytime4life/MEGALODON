@@ -29,7 +29,25 @@ process.stdin.on('end',async()=>{
   const poll=async()=>{const next=[...timers.entries()].find(([,v])=>v.ms===2000);assert.ok(next,'poll scheduled');timers.delete(next[0]);await next[1].fn();await settled();};
   const status=()=>get('pc-status').textContent;
   const history=id=>get('pc-'+id+'-history').textContent;
-  vm.runInNewContext(code,context);await settled();
+  // The ordinary dashboard has no sampler. It must not retry a permanent mode mismatch.
+  vm.runInNewContext(code,{...context, localPcCountersAvailable:false,
+    fetch:async path=>{requests.push({path});return {ok:false,status:403};}});
+  await settled();
+  assert.equal(requests.length,0,'no Live PC reads without a collector');
+  assert.equal(timers.size,0);
+  assert.equal(listeners.visibilitychange,undefined);
+  assert.equal(details.events.toggle,undefined);
+  assert.equal(status(),'Unavailable');
+  assert.match(get('pc-freshness').textContent,/local HUD/);
+  assert.doesNotMatch(get('pc-freshness').textContent,/retry|waiting/i);
+  assert.equal(get('pc-pause').disabled,true);
+  assert.equal(get('ops-speed-unit').disabled,true);
+  assert.equal(get('pc-suite-cpu').textContent,'—');
+  assert.equal(get('ops-cpu-meter').attributes['aria-valuetext'],'Unavailable');
+  assert.match(get('pc-network-history').textContent,/unavailable/i);
+  nodes.clear();
+  get('pc-cpu-chart').closest=selector=>selector==='details.ops-resource-detail'?details:null;
+  vm.runInNewContext(code,{...context, localPcCountersAvailable:true});await settled();
   assert.equal(get('pc-cpu-chart').children.length,0,'no hidden CPU plot at startup');
   assert.equal(clockSetups,1,'share one local clock formatter across labels per reading');
   assert.ok(get('pc-freshness').textContent.includes(new Date(fixture.observed_at).toLocaleTimeString(
