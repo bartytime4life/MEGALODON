@@ -11,6 +11,7 @@ import shutil
 
 import pytest
 
+from megalodon import cli
 from megalodon import log_integrity as li
 
 LINES = "".join(f"Nov 18 08:{i // 60:02d}:{i % 60:02d} host service[1]: entry {i}\n" for i in range(200))
@@ -553,3 +554,21 @@ def test_a_damaged_xz_rotation_explains_nothing_and_stops_nothing(logs):
     # The recorded file under a rotated name that no longer reads as the content: a rewritten copy, named.
     assert found == {("LOG_REWRITTEN", "/var/log/auth.log"), ("LOG_DELETED", "/var/log/syslog")}
     assert report["rotated"] == []
+
+
+def test_a_baseline_without_its_logs_says_so_and_compares_nothing(logs, capsys):
+    _folder, options, manifest = logs
+    stored = json.loads(manifest.read_text())
+    del stored["logs"]
+    manifest.write_text(json.dumps(stored))
+    before = manifest.read_bytes()
+    for action in (li.check, lambda *a, **k: li.check(*a, advance=True, **k), li.accept):
+        with pytest.raises(li.LogIntegrityError) as said:
+            action(manifest, **options)
+        assert f"{manifest} is incomplete. Missing: the logs. Nothing was compared." in str(said.value)
+    assert manifest.read_bytes() == before and not li.progress_path(manifest).exists()
+    with pytest.raises(SystemExit) as done:
+        cli.main(["logwatch", "check", "--manifest", str(manifest)])
+    assert done.value.code == 2 and "Missing: the logs" in capsys.readouterr().err
+    li.baseline(manifest, replace=True, **options)
+    assert rules(manifest, options)[0] == set()

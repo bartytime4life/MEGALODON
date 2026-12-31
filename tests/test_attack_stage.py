@@ -645,3 +645,23 @@ def test_nearby_one_pass_distinct_results(monkeypatch):
     hints = stage.nearby(iter(events))
     assert [r["incident"] for r in hints["a"]] == ["b", "c", "d"]
     assert len(calls) == len(events)
+
+
+@pytest.mark.parametrize("own", [False, True])
+@pytest.mark.parametrize("others", [2, 3, 4, 5])
+def test_three_near_incidents_are_named_and_never_a_fourth(own, others):
+    """The three soonest, whether or not the attempt's own incident also went further, which takes no place."""
+    events = [dict(rule_id="WEB_ATTACK_SENT", incident="a", at=stamp(T0), service="web")]
+    names = (["a"] if own else []) + ["b", "c", "d", "e", "f"][:others]
+    events += [dict(rule_id="SERVICE_SPAWNED_SHELL", incident=name, at=stamp(T0 + timedelta(minutes=minute)),
+                    service="web") for minute, name in enumerate(names, 1)]
+    assert [hint["incident"] for hint in stage.near("a", events)] == ["b", "c", "d"][:others]
+
+
+def test_a_repeated_attempt_also_names_at_most_three():
+    """Each attempt sees its own next incidents; together they still name the three soonest."""
+    def at(minute, rule, name):
+        return dict(rule_id=rule, incident=name, at=stamp(T0 + timedelta(minutes=minute)), service="web")
+    events = [at(0, "WEB_ATTACK_SENT", "a"), at(50, "WEB_ATTACK_SENT", "a")]
+    events += [at(minute, "SERVICE_SPAWNED_SHELL", name) for minute, name in ((10, "b"), (20, "c"), (90, "d"), (95, "e"))]
+    assert [hint["incident"] for hint in stage.near("a", events)] == ["b", "c", "d"]

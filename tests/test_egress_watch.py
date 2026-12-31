@@ -457,3 +457,13 @@ def test_a_shell_reading_standard_input_is_not_the_learned_script_it_names():
     learned = ew.identity(dict(path="/usr/bin/bash", argv=["bash", "/srv/app/backup.sh"], cwd="/"))
     fed = ew.identity(dict(path="/usr/bin/bash", argv=["bash", "-s", "/srv/app/backup.sh"], cwd="/"))
     assert learned == "/usr/bin/bash /srv/app/backup.sh" and fed == "/usr/bin/bash"
+
+
+def test_the_list_of_learned_destinations_stops_at_4096():
+    listed = [f"tcp/{port}@203.0.113.0/24" for port in range(1, 4096)]
+    baseline = dict(destinations=sorted(listed))
+    new = dict(protocol="tcp", port=5000, address="198.51.100.7")
+    assert ew.record_destination(baseline, new) is True and len(baseline["destinations"]) == 4096
+    full = list(baseline["destinations"])
+    assert ew.record_destination(baseline, dict(new, port=5001)) is False
+    assert baseline["destinations"] == full

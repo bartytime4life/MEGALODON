@@ -1026,6 +1026,10 @@ def _write(path, value):
         raise
 
 
+PARTS = dict(checks='the settings checks', capabilities='file capabilities', folders='writable folders',
+             programs='writable programs', relative='relative search path entries')
+
+
 def _read(path):
     path = Path(path).expanduser()
     try:
@@ -1045,11 +1049,21 @@ def _read(path):
         value = json.loads(raw)
     except (ValueError, RecursionError):
         raise HardeningError('hardening baseline is not valid JSON') from None
-    # Each part, where it is kept, must have its type: a baseline changed by hand or by someone else is refused
+    if type(value) is not dict or value.get('schema') != SCHEMA:
+        raise HardeningError('hardening baseline has an unsupported format')
+    # A part that is not there is not an empty one: read as empty, it would hide what was there or report all of it.
+    missing = [name for key, name in PARTS.items() if key not in value]
+    if type(value.get('checks')) is dict and any(type(was) is dict and 'observed' not in was
+                                                 for was in value['checks'].values()):
+        missing.append('what a check read')
+    if missing:
+        raise HardeningError(f"hardening baseline {path} is incomplete. Missing: {', '.join(missing)}. Nothing was "
+                             'compared. Review this computer, then record a new one with megalodon hardening '
+                             'baseline --replace')
+    # Each part must have its type: a baseline changed by hand or by someone else is refused
     # with this message, not a traceback.
     shapes = dict(checks=dict, capabilities=dict, folders=dict, programs=dict, relative=dict, root=str)
-    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('checks')) is not dict or \
-            any(key in value and type(value[key]) is not kind for key, kind in shapes.items()) or \
+    if any(key in value and type(value[key]) is not kind for key, kind in shapes.items()) or \
             not all(type(was) is dict and type(was.get('state')) is str for was in value['checks'].values()) or \
             not all(type(was) is dict and type(was.get('caps')) is list and all(type(c) is str for c in was['caps'])
                     for was in value.get('capabilities', {}).values()):
