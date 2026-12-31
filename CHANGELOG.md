@@ -19,6 +19,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 ## Newer than the cutoff
 
+- **Live PC explains when counters are unavailable.** The standalone dashboard skips repeated reads when there is no collector. The local HUD keeps its normal refresh rate. [#1847] · [Live PC resources](docs/live-pc-telemetry.md)
 - **The Host checks panel resumes when you return to Findings.** A pending report no longer gets stuck on Reading, and switching views respects the retry delay after a failed read. [#1843] · [When results refresh](docs/dashboard-operations.md#return-to-host-checks-in-findings)
 - **Save local receipt is easier to read.** Windows and Mac Setup can select the full text for manual recovery if a download fails. [#1841] · [Check a receipt](docs/gui-quick-start.md)
 - **See what the dashboard costs during the Linux browser test.** Compare browser, renderer and server memory across navigation, hiding and closing the dashboard. [#1844] · [Read the measurements](docs/performance-lab.md#measure-the-whole-dashboard-during-browser-acceptance)
@@ -422,3 +423,4 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1844]: https://github.com/bartytime4life/MEGALODON/pull/1844
 [#1840]: https://github.com/bartytime4life/MEGALODON/pull/1840
 [#1842]: https://github.com/bartytime4life/MEGALODON/pull/1842
+[#1847]: https://github.com/bartytime4life/MEGALODON/pull/1847
