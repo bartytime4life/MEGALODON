@@ -26,10 +26,21 @@ if (typeof localHudLaunch !== 'undefined' && typeof document !== 'undefined') {
     try {
       // Bound only the display read, including its body. Collection is independent.
       read.controller = new AbortController();
-      read.deadline = setTimeout(() => read.controller.abort(), 12000);
-      const response = await fetch('/api/companions', {cache: 'no-store', signal: read.controller.signal});
+      // The transport may settle late after abort. One deadline covers both stages.
+      read.expiresAt = Date.now() + 12000;
+      const expired = new Promise((_, reject) => {
+        read.expire = () => {
+          read.controller.abort();
+          reject(new Error('companion read expired'));
+        };
+        read.deadline = setTimeout(read.expire, 12000);
+      });
+      const response = await Promise.race([
+        fetch('/api/companions', {cache: 'no-store', signal: read.controller.signal}), expired
+      ]);
+      if (read.superseded) return;
       if (!response.ok) throw new Error('companion feed unavailable');
-      const body = await response.text();
+      const body = await Promise.race([response.text(), expired]);
       if (read.superseded) return;
       if (read.controller.signal.aborted) throw new Error('companion read expired');
       if (new TextEncoder().encode(body).byteLength > 16384) throw new Error('companion feed too large');
@@ -69,6 +80,8 @@ if (typeof localHudLaunch !== 'undefined' && typeof document !== 'undefined') {
             state.setAttribute('data-state', completed ? 'ready' : collecting ? 'checking' : 'warning');
           }
         } else if (state) {
+          // Restore the saved-result label if this same aggregate becomes available again.
+          delete seen[id];
           state.textContent = status === 'waiting' ? 'Collection queued.' : status;
           state.setAttribute('data-state', status === 'waiting' ? 'checking' : 'warning');
         }
@@ -102,9 +115,15 @@ if (typeof localHudLaunch !== 'undefined' && typeof document !== 'undefined') {
       if (current) {
         current.superseded = true;
         clearTimeout(current.deadline);
+        current.deadline = null;
         current.controller.abort();
       }
       return;
+    }
+    // Allow a cancelled read to drain, but never extend its original deadline.
+    if (current?.superseded && current.deadline == null) {
+      const remaining = Math.min(12000, Math.max(0, current.expiresAt - Date.now()));
+      current.deadline = setTimeout(current.expire, remaining);
     }
     // One transition may deliver both a workspace mutation and a details toggle.
     if (timer == null) refreshCompanions();

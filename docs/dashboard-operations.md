@@ -426,9 +426,12 @@ the review stays open. A saved result alone cannot tell you whether a
 collector is running now.
 
 Closing the section, switching workspaces or hiding the page cancels the
-browser read and clears its timer. Reopening requests fresh status once the
-old read settles. A late reply cannot replace the new view. These controls
-only affect the display. Collectors keep their schedules and saved results.
+browser read and clears its timer. On return, the HUD waits for that read
+to settle only until its original 12-second deadline. If it has already
+expired, the HUD requests fresh status on return. A late reply cannot
+replace the new view. If a missing result returns with the same saved
+count, its saved-result label returns too. These controls only affect the
+display. Collectors keep their schedules and saved results.
 
 The [offline regression](../tests/test_dashboard_companion_ui.py) advances a
 simulated clock five minutes with the review hidden. Before the change, 20
