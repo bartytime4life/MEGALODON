@@ -287,6 +287,25 @@ The matrix lists 22 measurement targets, including the sensor feed fixture. It u
 
 **Second offline observation, December 27.** At the revision above, the four feed fixture tests passed under Linux x86-64 with Python 3.12.16. The same 250 synthetic alerts produced a 7,298-byte batch. Median process CPU was **11.008 ms** parsing twice, **15.643 ms** with the binary batch and **9.481 ms** for the same-process control. Peak traced bytes were 332,856, 369,982 and 335,226 respectively. The binary path cost more in both observations. The absolute times differ markedly between sessions. With no controlled host comparison, the difference cannot be assigned to a revision. Neither run priced interprocess transport or validated live sensor interchangeability.
 
+### Host checks on return to Findings
+
+A synthetic one-minute replay alternated one second visible with half a
+second hidden during repeated request failures. On the December 31 base
+(`ba5c62a9`), each of 40 returns caused a new read after the initial one.
+The corrected panel made three reads, at 0, 30 and 60 seconds. The result
+held for both tab and workspace changes in three paired virtual-clock runs.
+Neither version started a read while hidden. In a separate pending case,
+leaving across the three-second deadline and returning at four seconds
+previously left **Reading** on screen. One catch-up read now shows the
+saved result, including any coverage gaps.
+
+Run `python -m pytest -q tests/test_dashboard_host_checks.py` with Node
+available. The timer regression uses a simulated document. The Chrome
+check in `tests/browser_acceptance.py` advances browser time while Findings
+is hidden. These counts measure client requests only. The 120-second
+server cache, collector schedules and read permissions are unchanged.
+They establish no reduction in whole-browser memory or host CPU use.
+
 ### Native comparison queue
 
 These are candidate machines from prior planning. Confirm actual hardware, OS build, power mode and application revision before assigning a result. None of these rows is a completed native benchmark.
