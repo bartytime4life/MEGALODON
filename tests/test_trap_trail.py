@@ -490,3 +490,11 @@ def test_defense_status_counts_a_trail_as_a_watched_trap(tmp_path):
     watch = attack_stage.load(NOW, state_path=tmp_path / "none", policy_path=path)
     row = defense_status._traps(watch, NOW)
     assert row["stages"] == ["looking", "trying"] and row["state"] != attack_stage.OFF
+
+
+def test_a_record_of_256_characters_is_read_and_one_more_is_not():
+    # Spaces are allowed between the parts of a record, so only its length differs.
+    full = written().replace("{", "{" + " " * (256 - len(written())), 1)
+    assert len(full) == 256
+    assert trap_trail.parse_record(full) == trap_trail.parse_record(written()) is not None
+    assert trap_trail.parse_record(full.replace("{", "{ ", 1)) is None

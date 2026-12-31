@@ -206,3 +206,46 @@ def test_explicit_session_uses_selected_settings_port_and_flags(tmp_path, monkey
     assert options["require_sign_in"] is expected_sign_in
     assert options["source_available"] is False
     assert not database.exists()
+
+
+@pytest.mark.parametrize("option, what, content", [
+    ("database", "findings database", b"not a database " * 500),
+    ("--config", "settings file", b'[dashboard]\nport = "x"\n'),
+    ("--config", "", b"[dashboard\n"),
+    ("--companion-config", "companion settings file", b'{"a":'),
+    ("--offline-run", "offline run", b"{"),
+    ("--geoip-db", "location database", b"junk")])
+def test_a_file_that_keeps_the_hud_from_starting_is_named(tmp_path, monkeypatch, capsys, option, what, content):
+    monkeypatch.setattr(dashboard, "serve", lambda *a, **k: pytest.fail("the HUD started"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    folder = tmp_path / "private"
+    folder.mkdir(mode=0o700)
+    damaged = folder / "damaged"
+    damaged.write_bytes(content)
+    damaged.chmod(0o600)
+    argv = ["hud"] + ([] if option == "database" else [option, str(damaged)])
+    settings = folder / "settings.toml"
+    settings.write_text(f'[app]\ndb_path = "{damaged if option == "database" else folder / "none.db"}"\n')
+    if option != "--config":
+        argv += ["--config", str(settings)]
+    with pytest.raises(SystemExit) as done:
+        cli.main(argv)
+    said = capsys.readouterr().err
+    assert done.value.code == 2 and str(damaged) in said and what in said
+    assert "Traceback" not in said and damaged.read_bytes() == content
+
+
+def test_an_error_while_the_hud_runs_does_not_blame_a_file(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "private" / "audit.db"
+    with Store(path):
+        pass
+    settings = tmp_path / "settings.toml"
+    settings.write_text(f'[app]\ndb_path = "{path}"\n')
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    def fail(*_args, **_options):
+        raise ValueError("the session ended")
+    monkeypatch.setattr(dashboard, "serve", fail)
+    with pytest.raises(SystemExit) as done:
+        cli.main(["hud", "--config", str(settings)])
+    assert done.value.code == 2 and capsys.readouterr().err == "megalodon: the session ended\n"

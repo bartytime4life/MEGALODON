@@ -7,6 +7,7 @@ import struct
 
 import pytest
 
+from megalodon import cli
 from megalodon import hardening_drift as hd
 from megalodon import response_engine as re_
 
@@ -688,3 +689,38 @@ def test_update_evidence_gap_and_method_change_are_not_confirmed_weakening():
         'HARDENING_EVIDENCE_GAP']
     assert [f['rule_id'] for f in hd.compare(new, state('fail', 'apt-static-operational-v2'))] == [
         'HARDENING_WEAKENED']
+
+
+@pytest.mark.parametrize("part, named", [
+    ("checks", "the settings checks"), ("capabilities", "file capabilities"), ("folders", "writable folders"),
+    ("programs", "writable programs"), ("relative", "relative search path entries")])
+def test_a_baseline_without_a_part_says_which_and_compares_nothing(root, tmp_path, part, named, capsys):
+    """Read as empty, a missing part would report all it held as new, or pass over what it lost."""
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD))
+    stored = json.loads(manifest.read_text())
+    del stored[part]
+    manifest.write_text(json.dumps(stored))
+    before = manifest.read_bytes()
+    for action in (hd.check, hd.accept):
+        with pytest.raises(hd.HardeningError) as said:
+            action(manifest, root=str(root), review=reviewer(GOOD))
+        assert f"{manifest} is incomplete. Missing: {named}. Nothing was compared." in str(said.value)
+        assert "megalodon hardening baseline --replace" in str(said.value)
+    assert manifest.read_bytes() == before
+    # The command says the same in one line, and what it recommends works.
+    with pytest.raises(SystemExit) as done:
+        cli.main(["hardening", "check", "--manifest", str(manifest)])
+    assert done.value.code == 2 and named in capsys.readouterr().err
+    hd.baseline(manifest, replace=True, root=str(root), review=reviewer(GOOD))
+    assert hd.check(manifest, root=str(root), review=reviewer(GOOD))["findings"] == []
+
+
+def test_a_baseline_check_without_its_reading_is_incomplete(root, tmp_path):
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD))
+    stored = json.loads(manifest.read_text())
+    del stored["checks"]["ptrace_scope"]["observed"]
+    manifest.write_text(json.dumps(stored))
+    with pytest.raises(hd.HardeningError, match="Missing: what a check read"):
+        hd.check(manifest, root=str(root), review=reviewer(dict(GOOD, ptrace_scope=("fail", "0"))))
