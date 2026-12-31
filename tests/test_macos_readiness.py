@@ -112,6 +112,79 @@ vm.runInNewContext(code,{navigator,document:{getElementById:get},window:{setTime
                    check=True, text=True, timeout=10)
 
 
+@pytest.mark.parametrize("stall", ["headers", "body"])
+def test_mac_deadline_allows_retry_and_rejects_late_receipt(stall):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node needed for Mac readiness presentation")
+    script = r"""
+const assert = require('node:assert/strict'), vm = require('node:vm');
+const {code,ids,stall} = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+const nodes = new Map();
+function get(id) {
+  if (!nodes.has(id)) nodes.set(id, {removeAttribute(k){delete this[k];},addEventListener(k,fn){this[k]=fn;}});
+  return nodes.get(id);
+}
+const check=get('macos-check'), status=get('macos-check-status'), panel=get('platform-receipt');
+const preview=get('platform-json'), save=get('platform-save');
+let timer, calls=0, release, signal;
+const window={
+  setTimeout(fn,ms){assert.equal(ms,5000);assert.equal(timer,undefined);timer=fn;return 1;},
+  clearTimeout(id){assert.equal(id,1);timer=undefined;}
+};
+const gate=new Promise(resolve=>{release=resolve;});
+const tick=()=>new Promise(setImmediate);
+const fetch=async (path,options)=>{
+  const n=++calls;
+  if(n===2) {
+    signal=options.signal;
+    // The mock deliberately ignores cancellation.
+    if(stall==='headers')await gate;
+  }
+  return {ok:true,json:async()=>{
+    if(n===2 && stall==='body')await gate;
+    return {schema:'macos-evaluation-readiness-v1',macos_version:'15.'+n,process_arch:'arm64',
+      python_version:'3.14.8',sqlite_version:'3.45.2',tools:ids.map(id=>({id,presence:'unknown'}))};
+  }};
+};
+vm.runInNewContext(code,{document:{getElementById:get},window,fetch,AbortController});
+(async()=>{
+  await check.click();
+  assert.equal(JSON.parse(preview.value).macos_version,'15.1');
+  const pending=check.click();
+  await tick();
+  assert.equal(check.disabled,true);
+  assert.equal(panel.hidden,true);
+  assert.equal(preview.value,'');
+  assert.equal(signal.aborted,false);
+  await check.click();
+  assert.equal(calls,2);
+  timer();
+  await tick();
+  assert.equal(signal.aborted,true);
+  assert.equal(check.disabled,false,'The operator must be able to retry at the deadline');
+  await pending;
+  assert.equal(timer,undefined);
+  assert.match(status.textContent,/timed out/);
+  assert.equal(save.href,undefined);
+  assert.equal(panel.hidden,true);
+  assert.equal(preview.value,'');
+  await check.click();
+  const current=preview.value;
+  assert.equal(JSON.parse(current).macos_version,'15.3');
+  release();
+  await tick();
+  assert.equal(calls,3);
+  assert.equal(timer,undefined);
+  assert.equal(preview.value,current);
+  assert.equal(decodeURIComponent(save.href.split(',')[1]),current);
+  assert.equal(get('macos-version').textContent,'15.3');
+})().catch(error=>{console.error(error);process.exitCode=1;});
+"""
+    subprocess.run([node, "-e", script], text=True, check=True, timeout=10,
+                   input=json.dumps(dict(code=MACOS_JS, ids=mac.TOOL_IDS, stall=stall)))
+
+
 def test_presence_checks_both_fixed_prefixes_and_never_returns_paths(monkeypatch):
     calls = []
 

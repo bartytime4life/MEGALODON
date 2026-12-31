@@ -379,14 +379,22 @@ MACOS_JS = r'''
     if (button.disabled) return;
     button.disabled=true; clear(); status.textContent='Checking fixed local locations…';
     const controller=new AbortController();
-    const timer=window.setTimeout(()=>controller.abort(),5000);
+    // Share one deadline across headers and body. Only the winning read can render.
+    let timer;
+    const deadline=new Promise((_,reject)=>{
+      timer=window.setTimeout(()=>{
+        reject(new Error('Mac check timed out'));
+        controller.abort();
+      },5000);
+    });
     try {
-      const response=await fetch('/api/macos-readiness',{headers:{'Accept':'application/json','X-Megalodon-Check':'1'}, cache:'no-store', mode:'same-origin', credentials:'same-origin',redirect:'error',signal:controller.signal});
+      const request=fetch('/api/macos-readiness',{headers:{'Accept':'application/json','X-Megalodon-Check':'1'}, cache:'no-store', mode:'same-origin', credentials:'same-origin',redirect:'error',signal:controller.signal});
+      const response=await Promise.race([request,deadline]);
       if (!response.ok) {
         status.textContent=response.status===403||response.status===401?'Open the read-only Mac evaluation with local sign-in, then try again.':'Check unavailable; wait and try again.';
         return;
       }
-      const r=await response.json();
+      const r=await Promise.race([response.json(),deadline]);
       if (!validate(r)) throw new Error('invalid receipt');
       document.getElementById('macos-version').textContent=r.macos_version;
       document.getElementById('macos-arch').textContent=r.process_arch;
@@ -396,7 +404,12 @@ MACOS_JS = r'''
       showReceipt(r);
       const total=key=>r.tools.filter(t=>t.presence===key).length;
       status.textContent=`Fixed locations · ${total('found')} found · ${total('not_seen')} not seen · ${total('unknown')} unknown. Installation and integration are unverified.`;
-    } catch (_) {clear();status.textContent='No current result. Check unavailable or timed out.';}
+    } catch (_) {
+      clear();
+      status.textContent=controller.signal.aborted ?
+        'No current result. Check timed out after five seconds. Choose Check Mac software to retry.' :
+        'No current result. Check unavailable.';
+    }
     finally {window.clearTimeout(timer);button.disabled=false;}
   });
 })();

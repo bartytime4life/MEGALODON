@@ -338,7 +338,6 @@ HOST_TELEMETRY_JS = r'''
       (from,to)=>`CPU use from ${from} to ${to}. Cyan: MEGALODON and companions. Dashed amber: whole PC. Scale 0 to 100 percent of whole-PC capacity. Gaps are unavailable.`,
       'Scale: 0–100% of PC capacity');
   }
-  details?.addEventListener('toggle',()=>cpuPlot(state.payload));
   function quality(message,warning) {
     const item=el('pc-quality');
     display('pc-quality',message);
@@ -464,6 +463,22 @@ HOST_TELEMETRY_JS = r'''
       if(!state.payload)emptyChart('The local resource collector is unavailable. The HUD must run with local tool inspection enabled.');
     } finally { clearTimeout(timeout);state.pending=false;state.controller=null;schedule(); }
   }
+  // Only the server's launch mode can rule out this collector. Keep retrying transient failures.
+  if(typeof localPcCountersAvailable!=='undefined' && localPcCountersAvailable===false) {
+    status('Unavailable','unavailable');
+    clearCurrent();
+    display('pc-freshness','Open the local HUD to see Live PC counters. This dashboard does not collect them.');
+    quality('This dashboard has no PC collector. Missing readings do not indicate zero activity.',true);
+    for(const id of ['cpu','network']) {
+      el('pc-'+id+'-chart').replaceChildren(node('p','No local readings in this view.','pc-empty'));
+      display('pc-'+id+'-history','History unavailable in this view.');
+    }
+    el('pc-interface').replaceChildren(node('option','Unavailable'));
+    el('pc-pause').disabled=true;
+    if(el('ops-speed-unit'))el('ops-speed-unit').disabled=true;
+    return;
+  }
+  details?.addEventListener('toggle',()=>cpuPlot(state.payload));
   el('pc-pause').addEventListener('click',()=>{
     state.paused=!state.paused;state.revision++;clearTimeout(state.timer);state.controller?.abort();
     el('pc-pause').textContent=state.paused?'Resume live view':'Pause live view';el('pc-pause').setAttribute('aria-pressed',String(state.paused));
