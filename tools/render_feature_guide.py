@@ -87,14 +87,16 @@ def changed_days(text):
 
 
 def headline(firsts):
-    """The first two things added that day, as one line."""
+    """The first two things added that day, as one line. A day can add nothing."""
+    if not firsts:
+        return "Nothing new to use, only improvements."
     return firsts[0] + "".join("; " + words[0].lower() + words[1:] for words in firsts[1:2])
 
 
 def changes(_):
     days = changed_days((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
     merges, total = sum(day[1] for day in days), sum(sum(day[2].values()) for day in days)
-    title = f"{merges} changes in eight days"
+    title = f"{merges} changes in {len(days)} days"
     desc = (f"From the changelog, December 22 to {days[0][0]}, 2026: {merges} merged changes, told as {total} entries. " + " ".join(
         f"{name}: {count} merged; " + ", ".join(f"{n} {kind.lower()}" for kind, n in kinds.items() if n) + "." for name, count, kinds, _ in days))
 
@@ -120,8 +122,11 @@ def changes(_):
             else:
                 a.text(x + 128, y + 20, f"{count} merged", 16, SOFT, 600)
                 px, py = 290, y + 4
+            left, right = px, a.width - x if a.narrow else 760
             for kind, color in KINDS:
                 for _ in range(kinds[kind]):
+                    if px + 17 > right:
+                        px, py = left, py + 21
                     a.add(f'<rect x="{px:g}" y="{py:g}" width="17" height="17" rx="4.5" fill="{color}"/>')
                     px += 21
                 px += 6 if kinds[kind] else 0
@@ -130,7 +135,7 @@ def changes(_):
                 y = end + 2
             else:
                 end = a.para(780, y + 18, headline(firsts), 15.5, 385)
-                y = max(end + 4, y + 48)
+                y = max(end + 4, py + 44)
         return y + 14
     return title, desc, draw
 

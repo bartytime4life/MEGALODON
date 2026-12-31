@@ -26,6 +26,39 @@ tag goes on that merge.
 which reports `0.2.0`. It is 78 changes after `93441c30`. The tag is still the owner's
 step, so this remains a source version.
 
+**December 31 update.** The setup blocks now select
+[`8db225b0`](https://github.com/bartytime4life/MEGALODON/commit/8db225b0b0e02e1935dfcbc79a454680c82e4b28),
+102 changes after `0a23b800`. It also reports `0.2.0`, so the number alone cannot tell the
+two apart. [Identify your copy](updating.md). This is still a source version, not a release,
+and the tag is still the owner's step. The tag command below takes the newest `main`, which
+is a later commit than the one checked here.
+
+## Evidence behind the December 31 setup pin
+
+The tree of `8db225b0` (`50d28175`) is identical to the final head of
+[#1839](https://github.com/bartytime4life/MEGALODON/pull/1839) (`69235f03`), so the pull request runs on that head apply to it.
+
+| Check | Result on tree `50d28175` |
+| --- | --- |
+| [CI on main](https://github.com/bartytime4life/MEGALODON/actions/runs/52998683859) and [on the pull request](https://github.com/bartytime4life/MEGALODON/actions/runs/52993061973) | Passed |
+| [Native Linux installer lifecycle](https://github.com/bartytime4life/MEGALODON/actions/runs/52993061982) and [installed wheel recovery](https://github.com/bartytime4life/MEGALODON/actions/runs/52993061960) | Passed |
+| [Ubuntu release subjects](https://github.com/bartytime4life/MEGALODON/actions/runs/52993061912) and [recovery rehearsal](https://github.com/bartytime4life/MEGALODON/actions/runs/52993062064) | Passed |
+| [Linux browser acceptance](https://github.com/bartytime4life/MEGALODON/actions/runs/52998683928) | Passed |
+| [Windows synthetic core](https://github.com/bartytime4life/MEGALODON/actions/runs/52993061919) and [Windows monitoring candidate](https://github.com/bartytime4life/MEGALODON/actions/runs/52993061986) | Passed |
+| [macOS readiness](https://github.com/bartytime4life/MEGALODON/actions/runs/52993061985) and [macOS M1 sample](https://github.com/bartytime4life/MEGALODON/actions/runs/52993062045) | Passed on all four machines, each with Python 3.11 to 3.15 |
+| [Host protection](https://github.com/bartytime4life/MEGALODON/actions/runs/52998684110), [zero-effect AI check](https://github.com/bartytime4life/MEGALODON/actions/runs/52998684255), [package parity](https://github.com/bartytime4life/MEGALODON/actions/runs/52998683897) and [CodeQL](https://github.com/bartytime4life/MEGALODON/actions/runs/52998683842) | Passed |
+| Full test suite, once, on Linux with Python 3.11 as an ordinary user | 19,025 passed, 0 failed, 144 skipped. The skips need root, a running system journal, Windows, a Mac or tools that were not installed |
+| [README Linux block in clean Ubuntu 24.04](client-brief.md#install-and-removal-run) | Install, update from `0a23b800`, repair, a failed update, uninstall and reinstall kept the settings and made-up history |
+
+**Not run on this tree.** The [Mac source launcher](https://github.com/bartytime4life/MEGALODON/actions/workflows/macos-source-launcher-evidence.yml) and native installer kit checks run only when their own files change.
+The two README launchers, `Start-MEGALODON-Evaluation.command` and `.cmd`, are the same files as at `0a23b800`.
+
+**Going back.** Installing `0a23b800` over this version is refused and changes nothing, because the older installer
+does not know the added `megalodon` command. Uninstall first, then install the older version. Settings and history stay.
+
+These are hosted, container and made-up results, with the same limits as the earlier pins below. A container cannot
+show the menu icon, a real desktop session or anything about an owner's computer.
+
 ## Evidence behind the December 22 setup pin
 
 The tree of `0a23b800` (`0169081c`) is identical to the final head of

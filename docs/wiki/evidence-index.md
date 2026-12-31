@@ -1,5 +1,9 @@
 # Evidence Index
 
+## December 31 source
+
+[102 changes after `0a23b800`](https://github.com/bartytime4life/MEGALODON/compare/0a23b800bffc484f646acb30cefed652ba1e1716...8db225b0b0e02e1935dfcbc79a454680c82e4b28) end at `8db225b0`, which the README setup commands now install. [What each addition still needs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-31-source) · [Checks behind the setup version](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin). None of these results comes from an owner's computer.
+
 ## December 27 source
 
 [From the initial README to incident coverage](project-history.md) · [Compare the setup pin with #1777](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-27-source-review) · [Check the Git and Wiki records](https://github.com/bartytime4life/MEGALODON/blob/main/docs/history/2026-12-27/README.md). Match the revision first. An installer result from a previous revision cannot validate the later maintenance reader.
@@ -8,7 +12,7 @@
 
 ## December 22 source
 
-[11 commits after #1685](https://github.com/bartytime4life/MEGALODON/compare/82c7c3579faecbb430df25a0cf163880384da08a...0a23b800bffc484f646acb30cefed652ba1e1716) end at `0a23b800`, which the README setup commands now install. [What each addition still needs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-22-source) · [Checks behind the setup version](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin). The Mac runs for that exact source were still queued on December 22.
+[11 commits after #1685](https://github.com/bartytime4life/MEGALODON/compare/82c7c3579faecbb430df25a0cf163880384da08a...0a23b800bffc484f646acb30cefed652ba1e1716) end at `0a23b800`, which the README setup commands installed until December 31. [What each addition still needs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-22-source) · [Checks behind the setup version](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin). The Mac runs for that exact source were still queued on December 22.
 
 ## December 21 source
 
@@ -31,7 +35,7 @@ These links identify source and tests. Native results require a receipt for the 
 | Question | Primary record | Scope |
 | --- | --- | --- |
 | Why do the guides say both 34 and 35 changes? | [Revision timeline](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#which-build-am-i-reading) | Different endpoints from the same December 15 baseline |
-| What passed on the setup tree? | [Run links and tree identity](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-december-17-setup-pin) | The pinned tree, independent of later desktop changes |
+| What passed on the setup tree? | [Run links and tree identity](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin) | The pinned tree, independent of later desktop changes |
 | What is running on my machine? | [Installed desktop checks](https://github.com/bartytime4life/MEGALODON/blob/main/docs/workstation-validation.md) | Requires a local result for that installation |
 | Can I rely on the storage chart? | [Experiment and limitations](engineering-case-studies.md) | Synthetic workload with concurrent reads |
 

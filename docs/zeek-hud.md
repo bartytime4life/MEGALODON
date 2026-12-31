@@ -2,7 +2,7 @@
 
 **Which versions work with live sessions?** The [session view](../megalodon/dashboard_zeek.py) accepts Zeek 8.0.10 and 8.0.12. Before capture, the sandboxed decoder reads an empty stream and reports its version. The session must report the same version. Session records and replay show the reported producer. The aggregate INTEL index has no version column, so its label omits the version. Both producers remain unqualified (#445). [Compare the two screens](wiki/screen-index.md#sensors).
 
-**Installed from the README?** The pinned revision `0a23b800` only offers a
+**Installed from the README before December 31?** That copy (`0a23b800`) only offers a
 guide for Zeek. [Update MEGALODON](updating.md#linux-application-only) and
 reopen the HUD to use **Install Zeek**. These steps apply to builds with
 the **Source build** option for Zeek.

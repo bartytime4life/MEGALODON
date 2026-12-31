@@ -91,7 +91,7 @@ The [Mac launcher guide](https://github.com/bartytime4life/MEGALODON/blob/main/d
 
 ### 15. Ubuntu shows a guide instead of an install control
 
-The [Zeek setup guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/zeek-hud.md) identifies a build difference. The December 22 setup pin offers instructions, while later source includes a build option. Check the running revision and whether an existing tool is already detected. A recognized executable leaves sampler configuration and coverage open.
+The [Zeek setup guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/zeek-hud.md) identifies a build difference. A copy installed before December 31 can offer instructions only, while later source includes a build option. Check the running revision and whether an existing tool is already detected. A recognized executable leaves sampler configuration and coverage open.
 
 ## Claims and uncertainty
 

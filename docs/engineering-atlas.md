@@ -8,7 +8,7 @@ The [Windows workstation visit](../windows/InstalledDesktopCheck.md#multi-compon
 
 **Question for a reviewer.** A run processed 200 observations, raised two findings and recorded two actions. How many connections did it block? Those totals cannot answer the question. Start at the decision that created each action, then check the recorded outcome.
 
-The paths below describe [source at a4fa661f](https://github.com/bartytime4life/MEGALODON/tree/a4fa661f33ae201f599558220e61e7e81708e8c5), December 27, 2026. The [setup revision](release-notes-v0.2.0.md) is older. Identify the [running copy](updating.md) first. Stage 0 stays offline, general AI remains UNBOUND and release remains on HOLD.
+The paths below describe [source at a4fa661f](https://github.com/bartytime4life/MEGALODON/tree/a4fa661f33ae201f599558220e61e7e81708e8c5), December 27, 2026. The [setup revision](release-notes-v0.2.0.md) is newer, from December 31. Identify the [running copy](updating.md) first. Stage 0 stays offline, general AI remains UNBOUND and release remains on HOLD.
 
 ## From observation to outcome
 

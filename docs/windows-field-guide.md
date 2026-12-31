@@ -31,7 +31,7 @@ These pictures show Demo mode from source [`59b5952`](https://github.com/bartyti
 
 **In this source version** select **Help** or press **F1** in the Windows monitor. Demo explains the fictional sample. Live explains collection gaps, counters and updates. For earlier installations use this page.
 
-**Already installed?** Open [the shortcut check](#check-both-shortcuts) first. The [packaged updater](#packaged-desktop-updater) is in source `daaa9858`. The README install pin `0a23b800` and the [earlier diagram](../assets/docs/2026-12-22/windows-updates.svg) describe older behavior. Older builds can still have a rules-only button.
+**Already installed?** Open [the shortcut check](#check-both-shortcuts) first. The [packaged updater](#packaged-desktop-updater) is in source `daaa9858`. The README install version `8db225b0` includes it. The [earlier diagram](../assets/docs/2026-12-22/windows-updates.svg) and copies from `0a23b800` show older behavior. Older builds can still have a rules-only button.
 
 ![Two results. Review the app revision and reopen from Start. Separately check rule validation and feed dates.](../assets/docs/2026-12-23/updates.svg)
 

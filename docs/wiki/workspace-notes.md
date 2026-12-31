@@ -30,7 +30,7 @@ MEGALODON brings network telemetry, intrusion detection and threat intelligence 
 
 ![The HUD with synthetic records. A globe shows six connections beside a local briefing that warns the network view may be incomplete.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/de1a047756c2bfd99eb2c5ba7d7e88e1cb287fe3/assets/docs/workspace-hud-desktop.png)
 
-Captured December 22 from source [`82c7c357`](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a). Every record is synthetic and the map locations are invented. A second run at `0a23b800`, the source the setup commands install, matched apart from times and synthetic counts. [How these were made](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#december-22-workspace-captures) · [More views](visual-tour.md#the-workspace-today)
+Captured December 22 from source [`82c7c357`](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a). Every record is synthetic and the map locations are invented. A second run at `0a23b800`, the setup version until December 31, matched apart from times and synthetic counts. [How these were made](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#december-22-workspace-captures) · [More views](visual-tour.md#the-workspace-today)
 
 **FIELD GUIDE  /  01 Start  ·  02 Investigate  ·  03 Verify**
 
@@ -79,7 +79,7 @@ A match is a reason to investigate. No branch here applies a firewall rule. [Rev
 
 [What ships with MEGALODON?](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md) · [Compare the two wheel fixtures](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) · [Review proposed milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#milestone-plan)
 
-The setup commands in the README install `0a23b800` (**0.2.0**) from December 22. An older copy can lack controls these pages mention, so check your version first.
+The setup commands in the README install `8db225b0` (**0.2.0**) from December 31. An older copy can lack controls these pages mention, so check your version first.
 
 ![MEGALODON local defense field guide. Follow a finding back to its source.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/field-guide-cover.png)
 

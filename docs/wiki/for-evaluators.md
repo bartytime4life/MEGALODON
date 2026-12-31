@@ -61,12 +61,12 @@ Each row names where the result came from. A hosted or made-up test is not a res
 
 | Area | Result | Kind of evidence |
 | --- | --- | --- |
-| Linux install and removal | Install, uninstall and reinstall kept saved data | [Run in a Linux container, December 23](#install-and-removal-run) |
-| Version the README installs | CI, Linux installer, browser and Windows checks passed on `0a23b800` | [Hosted runs, December 22](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin) |
+| Linux install and removal | Install, update, repair, a failed update, uninstall and reinstall kept saved data | [Run in a Linux container, December 31](#install-and-removal-run) |
+| Version the README installs | CI, Linux installer, browser, Windows and Mac checks passed on the files of `8db225b0` | [Hosted runs, December 31](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin) |
 | Network rules | 32 of 32 fired on their own example | [Synthetic run, December 27](https://github.com/bartytime4life/MEGALODON/blob/main/docs/detector-acceptance.md) |
 | Hard cases | 21 caught, 21 missed, 3 false alarms and 62 rightly quiet | [Synthetic run, December 23](how-it-works.md#where-the-rules-miss) |
 | Security outcomes | 16 of 36 implemented, 16 partial or held, 4 proposed | [Coverage ledger, two rows updated December 29](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md) |
-| Newer features | [File restore](https://github.com/bartytime4life/MEGALODON/blob/main/docs/file-restore.md), [exposure rank](https://github.com/bartytime4life/MEGALODON/blob/main/docs/exposure-rank.md), the [extension check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/extensions-check.md), the [mail check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/mail-check.md), the [trap trail](https://github.com/bartytime4life/MEGALODON/blob/main/docs/trap-trail.md) and [SIEM export](https://github.com/bartytime4life/MEGALODON/blob/main/docs/siem-export.md) pass their own tests. None has been tried on a customer's computer, and the version the README installs does not have them | [Synthetic tests, December 27 to 29](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-29-source) |
+| Newer features | [File restore](https://github.com/bartytime4life/MEGALODON/blob/main/docs/file-restore.md), [exposure rank](https://github.com/bartytime4life/MEGALODON/blob/main/docs/exposure-rank.md), the [extension check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/extensions-check.md), the [mail check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/mail-check.md), the [trap trail](https://github.com/bartytime4life/MEGALODON/blob/main/docs/trap-trail.md) and [SIEM export](https://github.com/bartytime4life/MEGALODON/blob/main/docs/siem-export.md) pass their own tests. None has been tried on a customer's computer | [Synthetic tests, December 27 to 29](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-29-source) |
 | Efficient recording | 98.1% fewer bytes written by the system for 10,000 made-up records. History queries got slower: 27.06 ms against 4.21 ms at the 95th percentile | [October 1 benchmark](https://github.com/bartytime4life/MEGALODON/blob/main/docs/efficient-recording-reports.md) |
 
 <picture>
@@ -76,7 +76,22 @@ Each row names where the result came from. A hosted or made-up test is not a res
 
 ### Install and removal run
 
-Run on December 23, 2026 from source [`59b5952`](https://github.com/bartytime4life/MEGALODON/commit/59b5952) with Python 3.13.18, as an ordinary user in a disposable Linux container. This is not a test of the older version that the README block installs.
+Run on December 31, 2026 with the README's Linux block, as an ordinary user in a clean Ubuntu 24.04 container with Python 3.12. The history was made up: 149 events and 6 findings.
+
+| Step | Expected | Seen |
+| --- | --- | --- |
+| Install `8db225b0` | A ready app without root | Ready, with the menu entry and three commands |
+| Remove two launchers, then `repair` | Both come back | Status said `needs_repair`, then `ready` |
+| Update to a copy made to fail at start | The old copy keeps working | The installer stopped with an error, put the old copy back and its HUD answered again |
+| Install the December 22 version over it | A refusal, nothing changed | Refused, nothing changed. To go back, uninstall first |
+| Press Enter at the uninstall prompt | Nothing changes | Nothing changed |
+| Confirm the uninstall, then install again | App gone, then back with old data | App, menu entry and commands gone. Settings and history kept |
+| Install December 22, then update with the README block | Data kept | Ready, with settings and history unchanged |
+| Install December 22, then `maintenance update` with the commit pasted | Data kept | Ready, data unchanged. The `megalodon` command is [added by the next update](install.md#run-megalodon-commands-in-a-terminal) |
+
+The settings file and the event and finding counts were the same after every step. Choice **1** in the update prompt, which checks GitHub, could not be tried there because that container reaches the internet only through a proxy. The container cannot show the menu icon, a real desktop session, start at sign-in or anything about your own computer.
+
+**Earlier run**, December 23, 2026, from source [`59b5952`](https://github.com/bartytime4life/MEGALODON/commit/59b5952) with Python 3.13.18, as an ordinary user in a disposable Linux container.
 
 | Step | Expected | Seen |
 | --- | --- | --- |

@@ -25,7 +25,7 @@ The core runs without an account, a cloud service or an AI model. You decide wha
 | Practice without installing anything | [Solve six cases](docs/wiki/decision-lab.md) |
 | Inspect the implementation | [Engineering atlas](docs/engineering-atlas.md) · [Feature evidence](docs/feature-evidence.tsv) · [Fixture size](docs/stage0-package-parity.md#fixture-size-preview) |
 
-**Which build are you looking at?** The [setup commands](#get-megalodon) install the source from December 22. `main` had 90 newer changes on December 29. [Read what changed](CHANGELOG.md) · [See the evidence for the newest ones](docs/current-state.md#december-29-source). Check the running copy before following a newer guide.
+**Which build are you looking at?** The [setup commands](#get-megalodon) install the source from December 31. A copy installed earlier can lack what these guides show. [Read what changed](CHANGELOG.md) · [See the evidence for the newest changes](docs/current-state.md#december-31-source). Check the running copy before following a newer guide.
 
 | 32 | 30 | 40 | 0 |
 | :---: | :---: | :---: | :---: |
@@ -103,12 +103,12 @@ It also checks the computer itself: startup entries, open services, sign-ins, ex
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/features/what-changed-narrow.svg">
-  <img src="assets/docs/features/what-changed.svg" alt="Eight days of changes, December 22 to 29. 90 merged changes, told as 50 things added, 13 changed, 12 fixed, 2 for security and 16 for docs and tests." width="1200">
+  <img src="assets/docs/features/what-changed.svg" alt="Ten days of changes, December 22 to 31. 102 merged changes, told as 50 things added, 18 changed, 23 fixed, 2 for security and 22 for docs and tests." width="1200">
 </picture>
 
-*Counted from the [changelog](CHANGELOG.md), through [`3cf3ba68`](https://github.com/bartytime4life/MEGALODON/commit/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc).*
+*Counted from the [changelog](CHANGELOG.md), through [`8db225b0`](https://github.com/bartytime4life/MEGALODON/commit/8db225b0b0e02e1935dfcbc79a454680c82e4b28).*
 
-**Added since the setup version.** [Update](docs/updating.md) before you use these. All were tested with made-up data only.
+**Added since December 22.** The setup commands include all of these. If you installed before December 31, [update](docs/updating.md) first. All were tested with made-up data only.
 
 | You can now… | Guide |
 | --- | --- |
@@ -144,13 +144,13 @@ Already have it? [Update MEGALODON](docs/updating.md) or [Uninstall MEGALODON](U
 
 Open a terminal **in any folder** and copy one complete block. No ZIP or
 Downloads path is needed. First check [prerequisites](INSTALL.md#before-you-start)
-and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716).
+and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/8db225b0b0e02e1935dfcbc79a454680c82e4b28).
 These commands require Git and Python. Run as an ordinary user with a private,
 local home directory. Each run creates a new `MEGALODON.*` source folder,
 prints its location and checks the commit before starting setup. Keep the
 folder. The pin stays fixed when `main` moves and is not a signed release.
 
-**Which version is this?** The blocks install `0a23b800`, version **0.2.0**, from December 22. [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin). To move to the newest source later, [update](docs/updating.md).
+**Which version is this?** The blocks install `8db225b0`, version **0.2.0**, from December 31. It is a source version, not a release. [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin). To move to the newest source later, [update](docs/updating.md).
 
 Already have a ZIP? Extract it first. Open the folder containing `pyproject.toml`
 and follow the [installation instructions](INSTALL.md)
@@ -167,7 +167,7 @@ per-user desktop app. To update an existing managed app, use the
 (
   set -eu
   umask 077
-  rev=0a23b800bffc484f646acb30cefed652ba1e1716
+  rev=8db225b0b0e02e1935dfcbc79a454680c82e4b28
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -180,9 +180,9 @@ per-user desktop app. To update an existing managed app, use the
 )
 ```
 
-Open **MEGALODON** from the application menu. To type `megalodon` commands from
-the guides, [check or add the terminal command](INSTALL.md#run-megalodon-commands-in-a-terminal).
-The revision pinned above predates the managed command, so use the alias there.
+Open **MEGALODON** from the application menu. This version also adds a
+`megalodon` command for the guides. If your terminal cannot find it, [sign out and
+back in, or add an alias](INSTALL.md#run-megalodon-commands-in-a-terminal).
 
 #### macOS Terminal
 
@@ -193,7 +193,7 @@ Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
 (
   set -eu
   umask 077
-  rev=0a23b800bffc484f646acb30cefed652ba1e1716
+  rev=8db225b0b0e02e1935dfcbc79a454680c82e4b28
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -217,7 +217,7 @@ The block below starts a smaller test of the core with sample data. Use Windows 
 ```powershell
 & {
   $ErrorActionPreference = 'Stop'
-  $rev = '0a23b800bffc484f646acb30cefed652ba1e1716'
+  $rev = '8db225b0b0e02e1935dfcbc79a454680c82e4b28'
   $folder = Join-Path $HOME ("MEGALODON." + [guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $folder | Out-Null
   Write-Host "Source folder: $folder"
@@ -287,7 +287,7 @@ An assistant may ask for one listed action. Only your approval of that exact req
 
 | Shown to work | Still open |
 | --- | --- |
-| Install, uninstall and reinstall on Linux, with saved data kept. [December 23 run](docs/client-brief.md#install-and-removal-run) | A clean Windows 11 installation has no recorded result |
+| Install, uninstall and reinstall on Linux, with saved data kept. [December 31 run](docs/client-brief.md#install-and-removal-run) | A clean Windows 11 installation has no recorded result |
 | All 32 network rules fire on their own synthetic example. [Detector receipts](docs/detector-acceptance.md) | Accuracy on real networks has not been measured |
 | 16 of 36 tracked security outcomes are implemented. [Coverage ledger](docs/cybersecurity-coverage.md) | 16 are partial or held and 4 are proposed |
 

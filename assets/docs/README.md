@@ -32,8 +32,8 @@ Made on December 29, 2026 from source [`3cf3ba68`](https://github.com/bartytime4
 | [systems-and-logs.svg](features/systems-and-logs.svg) | 1200 × 748 | `1c0919473d6aa5b53640e487bf7520eaf8de37584355928e14e05a1641aeefd7` |
 | [trap-trail-narrow.svg](features/trap-trail-narrow.svg) | 600 × 1361 | `4f1b7aec2146c3ffd70f246eec87914aa9b26b0aff4b5404e79b6c136c3ef4a0` |
 | [trap-trail.svg](features/trap-trail.svg) | 1200 × 587 | `705ddd88fc51a874f19f8eae27b11a67826bcf2618cc7f4f2e1327edc3b4e061` |
-| [what-changed-narrow.svg](features/what-changed-narrow.svg) | 600 × 1393 | `bfa99f8518756db06954ea23606128df963ce36b82058a9a04e936e0d979b2a3` |
-| [what-changed.svg](features/what-changed.svg) | 1200 × 783 | `3efca3e3ea5011c06f952111a71bd9df57a7aa4d387374ce8f468a727277cc5d` |
+| [what-changed-narrow.svg](features/what-changed-narrow.svg) | 600 × 1626 | `6a92e0ebbc20bf19341ea10c9d0bac2eeab7ded7a91d12950a1e89026c3f8d86` |
+| [what-changed.svg](features/what-changed.svg) | 1200 × 884 | `70c8fa4766babf6258ae5c1d73c91021b2d9d0095325363f453214bd0522eac0` |
 
 ## Storage edition
 

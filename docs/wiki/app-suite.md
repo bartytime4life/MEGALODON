@@ -28,7 +28,7 @@ Every app here is made by someone else, and none is bundled with MEGALODON. A na
 
 **Linux.** Open **Setup → Apps**, search for the app and expand its card. **Install** asks for your approval first. **osquery** opens a guide. On Ubuntu, see [Zeek setup](https://github.com/bartytime4life/MEGALODON/blob/main/docs/zeek-hud.md) for the HUD sampler.
 
-If you installed revision `0a23b800` from the README, the Zeek card opens a guide. [Update MEGALODON](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md#linux-application-only) before following the HUD installation steps.
+If you installed from the README before December 31, the Zeek card can open a guide instead. [Update MEGALODON](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md#linux-application-only) before following the HUD installation steps.
 
 **Windows.** Open **Setup → Apps** in the MEGALODON window. It offers Suricata, Npcap, Git, Ollama, Wireshark, Nmap, ClamAV and osquery.
 
@@ -71,7 +71,7 @@ Then choose **Check presence**. An app that is present still needs data to read.
 | **MISP** | Writes a file you can import into MISP. It sends nothing. [MISP export](https://github.com/bartytime4life/MEGALODON/blob/main/docs/misp-export.md) | [misp-project.org](https://www.misp-project.org/) |
 | **A security log tool (SIEM)**, such as Elastic | Writes your findings to a file in a common format, ECS or OCSF. You load the file yourself. [SIEM export](https://github.com/bartytime4life/MEGALODON/blob/main/docs/siem-export.md) | Your own tool |
 
-SIEM export and the web server logs below are newer than the [setup version](https://github.com/bartytime4life/MEGALODON/blob/main/README.md#get-megalodon). [Update](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) first.
+SIEM export and the web server logs below came after December 22. If you installed before December 31, [update](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) first.
 
 ## Read your web server's log
 
