@@ -579,3 +579,23 @@ def test_a_journal_archived_after_the_review_does_not_undo_an_explained_vacuum(t
     journal(user, head=301, tail=310)
     assert check(manifest, root, advance=True)[0] == set(), "the vacuuming is still explained"
     assert check(manifest, root, advance=True)[0] == set()
+
+
+@pytest.mark.parametrize("part", sorted(li.JOURNAL_PARTS))
+def test_a_recorded_journal_file_without_a_part_is_said_not_a_traceback(machine, part):
+    root, folder, manifest = machine
+    stored = json.loads(manifest.read_text())
+    record = next(iter(stored["journals"]["files"].values()))
+    assert set(li.JOURNAL_PARTS) <= set(record)
+    value = record.pop(part)
+    manifest.write_text(json.dumps(stored))
+    for gone in (False, True):
+        if gone:
+            for path in folder.iterdir():
+                path.unlink()
+        with pytest.raises(li.LogIntegrityError, match="Missing: part of a journal file record"):
+            check(manifest, root)
+    record[part] = [value]
+    manifest.write_text(json.dumps(stored))
+    with pytest.raises(li.LogIntegrityError, match="unsupported format"):
+        check(manifest, root)

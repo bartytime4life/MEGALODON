@@ -345,6 +345,11 @@ def _write(path, value):
         raise
 
 
+# What the journal comparison reads of a recorded file. An archived one also has a digest, but not always.
+JOURNAL_PARTS = {'path': str, 'file_id': str, 'seqnum_id': str, 'state': int, 'n_entries': int, 'head': int,
+                 'tail': int, 'head_realtime': int, 'volatile': bool, 'dirty': bool}
+
+
 def _read(path):
     path = Path(path).expanduser()
     try:
@@ -364,12 +369,23 @@ def _read(path):
         value = json.loads(raw)
     except (ValueError, RecursionError):
         raise LogIntegrityError('log baseline is not valid JSON') from None
+    if len(raw) > MAX_MANIFEST_BYTES or type(value) is not dict or value.get('schema') != SCHEMA:
+        raise LogIntegrityError('log baseline has an unsupported format')
     # Each part, where it is kept, must have its type: a baseline changed by hand or by someone else is refused
     # with this message, not a traceback. A baseline from before journals were read has none.
     shapes = dict(logs=dict, journals=(dict, type(None)), gaps=list)
-    if len(raw) > MAX_MANIFEST_BYTES or type(value) is not dict or value.get('schema') != SCHEMA or \
-            any(key in value and not isinstance(value[key], kind) for key, kind in shapes.items()) or \
-            not all(_kept(entry) for entry in value.get('logs', {}).values()):
+    journals = value.get('journals')
+    missing = ['the logs'] if 'logs' not in value else []
+    if type(journals) is dict and type(journals.get('files', {})) is dict and any(
+            type(record) is dict and any(key not in record for key in JOURNAL_PARTS)
+            for record in journals.get('files', {}).values()):
+        missing.append('part of a journal file record')
+    if missing:
+        raise LogIntegrityError(f"log baseline {path} is incomplete. Missing: {', '.join(missing)}. Nothing was "
+                                'compared. Review the logs, then record a new one with megalodon logwatch '
+                                'baseline --replace')
+    if any(key in value and not isinstance(value[key], kind) for key, kind in shapes.items()) or \
+            not all(_kept(entry) for entry in value['logs'].values()) or not _kept_journals(journals or {}):
         raise LogIntegrityError('log baseline has an unsupported format')
     return value
 
@@ -390,6 +406,13 @@ def _kept(entry):
         return type(entry.get('mode')) is str and int(entry['mode'], 8) >= 0
     except ValueError:
         return False
+
+
+def _kept_journals(journals):
+    files = journals.get('files', {})
+    return type(files) is dict and all(
+        type(record) is dict and all(type(record[key]) is kind for key, kind in JOURNAL_PARTS.items())
+        for record in files.values())
 
 
 def progress_path(manifest):

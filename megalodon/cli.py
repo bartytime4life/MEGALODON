@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 import errno
 import json
@@ -5381,7 +5381,8 @@ def _dashboard(args: argparse.Namespace) -> int:
     from .companion_automation import load_config as load_companion_config, local_default_config
 
     try:
-        settings = _load(args.config)
+        with _named_file("the settings file", args.config):
+            settings = _load(args.config)
         host = args.host if args.host is not None else settings.dashboard.host
         port = args.port if args.port is not None else settings.dashboard.port
         host = loopback_host(host, allow_remote=args.allow_remote)
@@ -5401,15 +5402,22 @@ def _dashboard(args: argparse.Namespace) -> int:
                 http_password_verifier = load_hud_password_verifier()
             except InstallError as exc:
                 raise ValueError(str(exc)) from exc
-        offline_summary = load_offline_projection(args.offline_run) if args.offline_run else None
+        with _named_file("the offline run", args.offline_run):
+            offline_summary = load_offline_projection(args.offline_run) if args.offline_run else None
         companion_path = getattr(args, "companion_config", None)
         if companion_path and getattr(args, "no_auto_companions", False):
             raise ValueError("--companion-config and --no-auto-companions cannot be combined")
-        companion_config = (load_companion_config(companion_path) if companion_path else
-                            None if getattr(args, "no_auto_companions", False) or not first_launch else
-                            local_default_config())
-        with _dashboard_reader(settings.db_path, allow_missing=first_launch) as store:
-            locations = OfflineLocations.open(args.geoip_db) if getattr(args, "geoip_db", None) else None
+        with _named_file("the companion settings file", companion_path):
+            companion_config = (load_companion_config(companion_path) if companion_path else
+                                None if getattr(args, "no_auto_companions", False) or not first_launch else
+                                local_default_config())
+        with ExitStack() as opened:
+            # Only opening the database is named: an error while the HUD runs keeps its own words.
+            with _named_file("the findings database", settings.db_path):
+                store = opened.enter_context(_dashboard_reader(settings.db_path, allow_missing=first_launch))
+            geoip_db = getattr(args, "geoip_db", None)
+            with _named_file("the location database", geoip_db):
+                locations = OfflineLocations.open(geoip_db) if geoip_db else None
             try:
                 serve(
                     store,
@@ -5461,6 +5469,32 @@ def _dashboard(args: argparse.Namespace) -> int:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     return 0
+
+
+# Why the findings database is refused, for a person who only sees that the HUD did not start.
+_STORE_REFUSED = {
+    "INCOMPATIBLE_SCHEMA": "it is damaged, or another version of MEGALODON wrote it",
+    "OPEN_FAILED": "it is damaged, or this account may not read it",
+    "UNSAFE_DATABASE": "it must be an ordinary file that you own and only you can read (mode 600)",
+    "UNSAFE_DIRECTORY": "its folder is one that another account can change, or this account may not read",
+    "UNSAFE_ANCESTOR": "a folder above it is one that another account can change",
+}
+
+
+@contextmanager
+def _named_file(what: str, path: object):
+    """Say which file kept the dashboard from starting. The readers inside give a reason and no file name."""
+    try:
+        yield
+    except (OSError, ValueError) as exc:
+        if path is None or str(path) in str(exc):
+            raise
+        prefix, _, code = str(exc).partition(":")
+        if code in ("NO_DIRECTORY", "NO_DATABASE"):
+            raise  # Nothing is there to be damaged.
+        reason = _STORE_REFUSED.get(code) if prefix == "DASHBOARD_STORE" else None
+        said = f"{reason} ({exc})" if reason else str(exc).strip()
+        raise ValueError(f"{what} {os.path.abspath(path)} cannot be used: {said}. The file was not changed.") from exc
 
 
 @contextmanager
