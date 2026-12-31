@@ -19,6 +19,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 ## Newer than the cutoff
 
+- **See what the dashboard costs during the Linux browser test.** Compare browser, renderer and server memory across navigation, hiding and closing the dashboard. [#1844] · [Read the measurements](docs/performance-lab.md#measure-the-whole-dashboard-during-browser-acceptance)
 - **Save local receipt is easier to read.** Windows and Mac Setup can select the full text for manual recovery if a download fails. [#1841] · [Check a receipt](docs/gui-quick-start.md)
 - **The setup commands install the December 31 source.** They used to install the source from December 22. New installs now get every change on this page above "Earlier work". [#1840] · [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin)
 
@@ -414,5 +415,6 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1836]: https://github.com/bartytime4life/MEGALODON/pull/1836
 [#1838]: https://github.com/bartytime4life/MEGALODON/pull/1838
 [#1839]: https://github.com/bartytime4life/MEGALODON/pull/1839
+[#1844]: https://github.com/bartytime4life/MEGALODON/pull/1844
 [#1841]: https://github.com/bartytime4life/MEGALODON/pull/1841
 [#1840]: https://github.com/bartytime4life/MEGALODON/pull/1840
