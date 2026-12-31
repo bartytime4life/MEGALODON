@@ -55,6 +55,7 @@ def test_task_views_are_local_and_have_single_destinations():
     for key in view.words:
         assert view.ids["task-" + key] == 1
     assert INDEX_HTML.count("What this can’t tell you") >= 8
+    assert not [key for key, count in view.ids.items() if key and count > 1]
     assert view.links and view.readings
     for key in view.links + view.readings:
         assert view.ids[key] == 1, key

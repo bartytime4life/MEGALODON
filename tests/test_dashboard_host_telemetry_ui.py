@@ -1,6 +1,7 @@
 """Live resource UI contract, failure handling, and shared asset integration."""
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -52,3 +53,19 @@ def test_local_composition():
     assert HOST_TELEMETRY_JS in DASHBOARD_JS
     assert INDEX_HTML.index('id="pc-live-title"') < INDEX_HTML.index('id="room-traffic-grid"')
     assert 'prefers-reduced-motion:reduce' in HOST_TELEMETRY_CSS
+
+
+def test_memory_guide_names_controls_that_are_on_the_screen():
+    guide = (Path(__file__).parents[1] / "docs/live-pc-telemetry.md").read_text(encoding="utf-8")
+    steps = " ".join(guide.split("## How to compare memory readings", 1)[1].split("\n## ", 1)[0].split())
+    names = re.findall(r"\*\*(.+?)\*\*", steps)
+    assert names == ["Live PC resources", "What these readings tell you",
+                     "Help → How do I compare Live PC resources?"]
+    for name in names:
+        assert f">{name.removeprefix('Help → ')}</" in INDEX_HTML, name
+    # The section the guide opens is the one that holds the two memory lines.
+    section = INDEX_HTML.split("<summary>What these readings tell you</summary>", 1)[1].split("</details>", 1)[0]
+    for key in ("pc-memory-window", "pc-memory-peak"):
+        assert INDEX_HTML.count(f'id="{key}"') == section.count(f'id="{key}"') == 1
+    assert 'href="#help-resources"' in section
+    assert INDEX_HTML.count('<summary id="help-resources">') == 1
