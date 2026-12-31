@@ -38,7 +38,7 @@ let payload = {
 };
 const calls = [];
 const context = {
-  localHudLaunch: {}, document, TextEncoder, setTimeout() {},
+  localHudLaunch: {}, document, TextEncoder, AbortController, setTimeout() {}, clearTimeout() {},
   fetch: async () => ({ok: true, text: async () => JSON.stringify(payload)}),
   globalThis: {megalodonCompanionRender: {
     nmap() { throw new Error('invalid aggregate'); },
@@ -79,7 +79,8 @@ async function settled() { await new Promise(resolve => setImmediate(resolve)); 
     assert result.returncode == 0, result.stderr
 
 
-def test_companion_feed_failure_replaces_the_initial_checking_text():
+@pytest.mark.parametrize("failure", ["unavailable", "no_controller"])
+def test_companion_feed_failure_replaces_the_initial_checking_text(failure):
     node = shutil.which("node")
     if node is None:
         pytest.skip("Node unavailable")
@@ -93,16 +94,26 @@ const element = id => {
   return nodes.get(id);
 };
 const document = {hidden: false, getElementById: element, addEventListener() {}};
-vm.runInNewContext(source, {localHudLaunch: {}, document, TextEncoder, setTimeout() {},
-  fetch: async () => ({ok: false, text: async () => ''}), globalThis: {}});
+let calls = 0;
+const timers = new Map();
+const context = {
+  localHudLaunch: {}, document, TextEncoder,
+  setTimeout(fn, ms) {timers.set(fn, ms); return fn;},
+  clearTimeout(fn) {timers.delete(fn);},
+  fetch: async () => {calls++; return {ok: false};}
+};
+if (process.argv[1] !== 'no_controller') context.AbortController = AbortController;
+vm.runInNewContext(source, context);
 setImmediate(() => {
+  assert.equal(calls, process.argv[1] === 'no_controller' ? 0 : 1);
+  assert.deepEqual([...timers.values()], [15000]);
   for (const id of ['inventory', 'clamav', 'osquery']) {
     assert.equal(element(id + '-status').textContent, 'Local collection status unavailable.');
     assert.equal(element(id + '-status').attributes['data-state'], 'warning');
   }
 });
 '''
-    result = subprocess.run([node, "-e", harness], input=COMPANION_JS, text=True,
+    result = subprocess.run([node, "-e", harness, failure], input=COMPANION_JS, text=True,
                             capture_output=True, timeout=5, check=False)
     assert result.returncode == 0, result.stderr
 
@@ -116,7 +127,7 @@ def test_companion_poll_uses_one_visible_deadline_and_resumes_after_pending_read
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const source = require('node:fs').readFileSync(0, 'utf8');
-let now = 0, ticks = 0, n = 0, toggle, changed, visibility, release;
+let now = 0, ticks = 0, n = 0, toggle, changed, visibility, release, pending;
 const timers = new Map(), reads = [], labels = [];
 const label = {set textContent(value) {labels.push(value);}};
 const history = {open:false, addEventListener(name, fn) { assert.equal(name,'toggle'); toggle=fn; }};
@@ -126,18 +137,22 @@ const document = {
   getElementById(id) {return {'operations-history':history, 'workspace-analysis':workspace,'osquery-automation':label}[id];}
 };
 const context = {
-  localHudLaunch:{}, document, TextEncoder,
+  localHudLaunch:{}, document, TextEncoder, AbortController,
   MutationObserver:class {
     constructor(fn) {changed=fn;}
     observe(el) {assert.equal(el,workspace);}
   },
   setTimeout(fn, delay) {timers.set(++n, {fn, at:now+delay}); return n;},
   clearTimeout(id) {timers.delete(id);},
-  async fetch(url) {
+  async fetch(url, {signal}) {
     assert.equal(url,'/api/companions');
     const started = now;
     reads.push(now);
-    if (now === 330000) await new Promise(resolve => {release=resolve;});
+    if (now === 330000) {
+      pending=signal;
+      // Simulate delivery despite cancellation to check the stale response guard.
+      await new Promise(resolve => {release=resolve;});
+    }
     return {ok:true, text:async () => JSON.stringify({
       schema:'megalodon-companion-automation-v1',status:{osquery:String(started)},results:{},advisory:{}
     })};
@@ -174,8 +189,10 @@ async function until(end) {
   await until(330000);
   document.hidden=false; visibility();
   await settle();
-  assert.equal(timers.size,0,'wait for completion before scheduling another read');
+  assert.deepEqual([...timers.values()].map(item => item.at),[342000],'only the read deadline');
   workspace.hidden=true; changed();
+  assert.equal(pending.aborted,true);
+  assert.equal(timers.size,0);
   workspace.hidden=false; changed();
   await until(331000);
   assert.equal(reads.length,3,'no overlap during the pending read');
@@ -192,3 +209,66 @@ async function until(end) {
     result = subprocess.run([node, "-e", harness], input=COMPANION_JS, text=True,
                             capture_output=True, timeout=5, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("stall", ["headers", "body"])
+def test_companion_timeout_warns_then_retries_without_losing_saved_result(stall):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node unavailable")
+    harness = r'''
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const source = require('node:fs').readFileSync(0, 'utf8');
+const timers = new Map(), rendered = [];
+const label = {}, state = {setAttribute(key, value) {this[key]=value;}};
+const document = {
+  hidden:false, addEventListener() {},
+  getElementById(id) {return {'osquery-automation':label,'osquery-status':state}[id];}
+};
+let calls=0, sequence=0;
+const context = {
+  document, localHudLaunch:{}, AbortController, TextEncoder,
+  megalodonCompanionRender:{osquery(result) {rendered.push(result.count);}},
+  setTimeout(fn, delay) {timers.set(++sequence, {fn, delay}); return sequence;},
+  clearTimeout(id) {timers.delete(id);},
+  async fetch(url, {signal}) {
+    const count = ++calls;
+    const stalled = () => new Promise((resolve, reject) => {
+      signal?.addEventListener('abort', () => reject(new Error('cancelled')), {once:true});
+    });
+    if (count === 2 && process.argv[1] === 'headers') return stalled();
+    return {ok:true, text:async () => count === 2 ? stalled() : JSON.stringify({
+      schema:'megalodon-companion-automation-v1',status:{osquery:'Test · completed; saved aggregate'},
+      results:{osquery:{count}},advisory:{}
+    })};
+  }
+};
+const settle = () => new Promise(resolve => setImmediate(resolve));
+async function tick(expected) {
+  assert.equal(timers.size,1);
+  const [id, timer] = timers.entries().next().value;
+  assert.equal(timer.delay,expected);
+  timers.delete(id); timer.fn();
+  await settle();
+}
+(async () => {
+  vm.runInNewContext(source, context);
+  await settle();
+  assert.deepEqual(rendered,[1]);
+  await tick(15000);
+  await tick(12000);
+  assert.equal(calls,2);
+  assert.equal(state['data-state'],'warning');
+  assert.match(label.textContent,/timed out/);
+  assert.deepEqual(rendered,[1]);
+  await tick(15000);
+  assert.deepEqual(rendered,[1,3]);
+  assert.equal(state['data-state'],'ready');
+  assert.equal(timers.size,1);
+  assert.match(label.textContent,/completed/);
+})().catch(error => {console.error(error); process.exitCode=1;});
+'''
+    result = subprocess.run([node, "-e", harness, stall], input=COMPANION_JS, text=True,
+                            capture_output=True, timeout=5, check=False)
+    assert result.returncode == 0, result.stderr
