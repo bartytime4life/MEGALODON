@@ -194,7 +194,8 @@ MACOS_CSS = r'''
 #workspace-setup .macos-evaluation p { color:var(--settings-muted); line-height:1.5; font-size:.88rem; }
 #platform-receipt[hidden] { display:none; }
 #platform-receipt { margin:12px 0; min-width:0; }
-#platform-save { display:inline-block; padding:12px 16px; border-radius:8px; background:#80e5db; color:#052029; font-weight:700; }
+#workspace-setup #platform-save { display:inline-block; padding:12px 16px; border-radius:8px; background:#80e5db; color:#052029; font-weight:700; }
+#platform-select { margin-bottom:8px; }
 #platform-receipt summary { padding:12px 0; cursor:pointer; }
 #platform-json { width:100%; box-sizing:border-box; font:14px/1.5 monospace; }
 .macos-catalog select { max-width:100%; min-height:44px; }

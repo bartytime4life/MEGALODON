@@ -102,9 +102,10 @@ def receipt_panel(filename: str) -> str:
         '<div id="platform-save-status" role="status" aria-live="polite"></div>'
         '<details id="platform-fallback"><summary>Preview or copy JSON</summary>'
         '<p>This page cannot confirm a save. Check Downloads (Ctrl+J on Windows) for the '
-        'filename and folder. Duplicates may be numbered. If the file is missing, copy the '
-        'JSON to a new file in a writable folder. Keep previous files. Reopen the new file '
-        'and compare it with this preview before leaving.</p>'
+        'filename and folder. Duplicates may be numbered. If missing, select and copy the '
+        'full preview to a new local file. Keep previous files. Reopen and compare before leaving.</p>'
+        '<button type="button" id="platform-select" aria-controls="platform-json">'
+        'Select receipt JSON</button>'
         '<textarea id="platform-json" aria-label="Receipt JSON" rows="7" readonly '
         'autocomplete="off" spellcheck="false"></textarea></details></div>'
     )
@@ -117,6 +118,8 @@ RECEIPT_JS = r"""
     const preview = document.getElementById('platform-json');
     const fallback = document.getElementById('platform-fallback');
     const status = document.getElementById('platform-save-status');
+    const select = document.getElementById('platform-select');
+    if (select) select.onclick = null;
     if (status) status.textContent = '';
     fallback.open = false;
     link.onclick = null;
@@ -127,6 +130,24 @@ RECEIPT_JS = r"""
     const text = JSON.stringify(report, null, 2) + '\n';
     link.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(text);
     preview.value = text;
+    if (select) select.onclick = () => {
+      let full = false;
+      try {
+        preview.focus();
+        preview.select();
+        full = document.activeElement === preview && preview.value === text &&
+          preview.selectionStart === 0 && preview.selectionEnd === text.length;
+      } catch {
+        // Some embedded views disable programmatic selection.
+      }
+      if (!full) {
+        if (status) status.textContent = 'Selection not confirmed. In Receipt JSON, select all manually ' +
+            '(Ctrl+A or Command+A), copy into a new local JSON file, then reopen and compare.';
+        return;
+      }
+      if (status) status.textContent = 'Receipt text selected. Copy it to a new local JSON file, ' +
+          'then reopen and compare. Keep earlier files.';
+    };
     // The browser does not report whether the download reached disk.
     link.onclick = () => {
       if (status) status.textContent = 'Save requested, not verified. Check Downloads for ' +

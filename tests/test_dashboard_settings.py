@@ -83,6 +83,12 @@ def test_composition_retains_every_existing_control_without_runtime_reparenting(
         expected.update({'desktop-update-open', 'ubuntu-update-open'})
         assert '<summary>Ubuntu maintenance</summary>' not in INDEX_HTML
         assert INDEX_HTML.index('id="desktop-update-open"') < INDEX_HTML.index('id="ubuntu-update-open"')
+    if sys.platform in ('win32', 'darwin'):
+        expected.update({'platform-json', 'platform-select'})
+    if sys.platform == 'win32':
+        from megalodon.dashboard_installers import WINDOWS
+
+        expected.update(f'windows-review-{i}' for i in range(len(WINDOWS)))
     if sys.platform == 'darwin':
         from megalodon.dashboard_macos import BREW_COMMANDS, GUIDANCE
 

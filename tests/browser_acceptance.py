@@ -248,47 +248,64 @@ async def review_local_inventory(page) -> None:
 async def review_platform_receipts(browser) -> None:
     """Render both platform views with synthetic data and no live host requests."""
     from playwright.async_api import Error, expect
-    from megalodon.dashboard_installers import WINDOWS_JS, windows_setup
+    from megalodon.dashboard_installers import WINDOWS, WINDOWS_JS, windows_setup
+    from megalodon.dashboard_settings import SETTINGS_CSS
     from megalodon.dashboard_macos import MACOS_CSS, MACOS_JS, macos_setup
     from megalodon.macos_readiness import SCHEMA, TOOL_IDS
+
+    def manual(answer):
+        return {"schema": "windows-manual-review-v1", "source": "self_report",
+                "installation_status": "unknown",
+                "tools": [{"name": tool, "answer": answer if i == 1 else "unreviewed"}
+                          for i, (tool, _, _) in enumerate(WINDOWS)]}
 
     report = {"schema": SCHEMA, "macos_version": "15.1", "process_arch": "arm64",
               "python_version": "3.12.0", "sqlite_version": "3.45.0",
               "tools": [{"id": key, "presence": "unknown"} for key in TOOL_IDS]}
     for name, html, js in (("windows-manual-review", windows_setup(), WINDOWS_JS),
                            ("macos-readiness", macos_setup("darwin"), MACOS_JS)):
+        windows = name.startswith("windows")
+        expected = manual("seen") if windows else report
+        changed = manual("not_seen") if windows else {
+            **report, "tools": [{"id": key, "presence": "found" if i == 0 else "unknown"}
+                                for i, key in enumerate(TOOL_IDS)]}
         context = await browser.new_context(viewport={"width": 375, "height": 850},
                                             accept_downloads=True, service_workers="block")
-        try:
+
+        async def open_panel():
             page = await context.new_page()
-            await context.set_offline(True)
             await page.set_content(f'<main id="workspace-setup">{html}</main>')
-            await page.add_style_tag(content=MACOS_CSS)
+            # The general Setup link rule competes with the receipt styles.
+            await page.add_style_tag(content=SETTINGS_CSS + MACOS_CSS)
             await page.evaluate("(r) => { window.fetch = async () => ({ok:true,json:async () => r}); }", report)
             await page.add_script_tag(content=js)
+            await expect(page.locator("#platform-save")).to_be_hidden()
+            await expect(page.locator("#platform-json")).to_have_value("")
+            return page
+
+        try:
+            await context.set_offline(True)
+            page = await open_panel()
             link = page.locator("#platform-save")
-            await expect(link).to_be_hidden()
-            if name.startswith("windows"):
+            preview_box = page.locator("#platform-json")
+            status = page.locator("#platform-save-status")
+            if windows:
                 await page.locator("#windows-review-1").select_option("seen")
             else:
                 await page.locator("#macos-check").click()
             await expect(link).to_be_visible()
-            await link.evaluate("el => el.addEventListener('click', e => e.preventDefault(), {once:true})")
-            # Activate near the bottom edge, where opening details can leave
-            # the recovery instructions and preview entirely off screen.
-            await link.evaluate("el => el.scrollIntoView({block:'end'})")
-            await link.click()
-            await expect(page.locator("#platform-fallback p")).to_be_in_viewport(ratio=1)
-            await expect(page.locator("#platform-json")).to_be_in_viewport()
-            await expect(page.locator("#platform-fallback")).to_contain_text("cannot confirm a save")
-            preview = await page.locator("#platform-json").input_value()
+            await expect(link).to_have_css("color", "rgb(5, 32, 41)")
+            await expect(link).to_have_css("background-color", "rgb(128, 229, 219)")
+            preview = await preview_box.input_value()
             async with page.expect_download() as event:
-                await link.press("Enter")
+                await link.click()
+            await expect(status).to_contain_text("Save requested, not verified")
             download = await event.value
             path = await download.path()
             passed(name + " download matches local preview",
                    download.suggested_filename == f"megalodon-{name}.json" and
-                   path is not None and path.read_text(encoding="utf-8") == preview)
+                   path is not None and path.read_bytes() == preview.encode("utf-8") and
+                   json.loads(preview) == expected)
             # The test client selects a fresh destination. Browser collision policy varies.
             with tempfile.TemporaryDirectory(prefix="receipt check ") as folder:
                 prior = Path(folder) / download.suggested_filename
@@ -307,31 +324,58 @@ async def review_platform_receipts(browser) -> None:
                 with destination.open("rb") as stream:
                     passed(name + " independent file matches preview",
                            stream.read() == preview.encode("utf-8") and prior.read_bytes() == b"previous")
-                if name.startswith("windows"):
+                if windows:
                     await page.locator("#windows-review-1").select_option("not_seen")
-                    await expect(page.locator("#platform-json")).to_be_hidden()
-                    async with page.expect_download() as retry:
-                        await link.click()
-                    new_copy = await retry.value
-                    other = prior.with_name(prior.stem + " (2).json")
-                    await new_copy.save_as(other)
-                    updated = await page.locator("#platform-json").input_value()
-                    passed("second Windows save preserves both versions",
-                           new_copy.suggested_filename == prior.name and
-                           json.loads(updated)["tools"][1]["answer"] == "not_seen" and
-                           other.read_bytes() == updated.encode("utf-8") and
-                           destination.read_bytes() == preview.encode("utf-8"))
-            if name.startswith("windows"):
-                saved = json.loads(preview)
-                passed("Windows manual scope", saved["source"] == "self_report" and
-                       saved["tools"][1]["answer"] == "seen" and saved["installation_status"] == "unknown")
-                await page.locator("#windows-review-1").select_option("unreviewed")
-            else:
-                passed("Mac fixed-location receipt", json.loads(preview) == report)
-                await page.evaluate("() => { window.fetch = async () => ({ok:false,status:403}); }")
-                await page.locator("#macos-check").click()
-            await expect(link).to_be_hidden()
-            await expect(page.locator("#platform-json")).to_have_value("")
+                else:
+                    await page.evaluate("(r) => { window.fetch = async () => ({ok:true,json:async () => r}); }", changed)
+                    await page.locator("#macos-check").click()
+                await expect(link).to_be_visible()
+                await expect(preview_box).to_be_hidden()
+                await expect(status).to_be_empty()
+                updated = await preview_box.input_value()
+                async with page.expect_download() as retry:
+                    await link.press("Enter")
+                new_copy = await retry.value
+                other = prior.with_name(prior.stem + " (2).json")
+                await new_copy.save_as(other)
+                await new_copy.delete()
+                passed(name + " changed result uses the same suggested name",
+                       new_copy.suggested_filename == prior.name and json.loads(updated) == changed)
+
+                # Block the default action separately from the two real downloads.
+                await page.locator("#platform-fallback summary").click()
+                await link.evaluate("el => el.addEventListener('click', e => e.preventDefault(), {once:true})")
+                await link.evaluate("el => el.scrollIntoView({block:'end'})")
+                await link.click()
+                await expect(status).to_contain_text("not verified")
+                await expect(page.locator("#platform-fallback p")).to_be_in_viewport(ratio=1)
+                await expect(page.locator("#platform-fallback")).to_contain_text("cannot confirm a save")
+                await expect(preview_box).to_be_in_viewport()
+                select = page.get_by_role("button", name="Select receipt JSON")
+                await select.press("Enter")
+                await expect(preview_box).to_be_focused()
+                await expect(status).to_contain_text("Receipt text selected")
+                passed(name + " keyboard recovery selects the entire current preview",
+                       await preview_box.evaluate("e => e.value.slice(e.selectionStart, e.selectionEnd)") == updated)
+                await preview_box.evaluate("e => { e.select = () => e.setSelectionRange(0, 2); }")
+                await select.press("Enter")
+                await expect(status).to_contain_text("select all manually")
+                await expect(preview_box).to_have_value(updated)
+                if windows:
+                    await page.locator("#windows-review-1").select_option("unreviewed")
+                else:
+                    await page.evaluate("() => { window.fetch = async () => ({ok:false,status:403}); }")
+                    await page.locator("#macos-check").click()
+                await expect(link).to_be_hidden()
+                await expect(preview_box).to_have_value("")
+                await expect(status).to_be_empty()
+
+                await page.close()
+                await open_panel()
+                passed(name + " both files survive reopening the panel",
+                       prior.read_bytes() == b"previous" and
+                       destination.read_bytes() == preview.encode("utf-8") and
+                       other.read_bytes() == updated.encode("utf-8"))
         finally:
             await context.close()
 
