@@ -635,6 +635,14 @@ async def exercise(browser, port: int, password: str, nonempty: bool, server_pid
         if nonempty:
             await resource_sample(browser, page, server_pid, counts, stage, started)
 
+    async def check_no_pc_collector():
+        # The signed-in dashboard has no Live PC collector. Its other reads still ran.
+        await expect(page.locator("#pc-status")).to_have_attribute("data-state", "unavailable")
+        await expect(page.locator("#pc-freshness")).to_contain_text("local HUD")
+        await expect(page.locator("#pc-pause")).to_be_disabled()
+        passed("dashboard without Live PC skips collector requests " + str(nonempty),
+               counts["host_telemetry"] == 0 and counts["summary"] > 0)
+
     page.on("request", count)
     try:
         await page.goto(origin + "/")
@@ -874,6 +882,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool, server_pid
             await expect(page.locator("#events")).to_contain_text("No detections recorded.")
             await expect(page.locator("#offline-empty")).to_be_visible()
             passed("empty database and unselected offline states")
+            await check_no_pc_collector()
             passed("empty page has no script errors or nonlocal requests", not errors and not violations)
             return
 
@@ -1189,12 +1198,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool, server_pid
             await page.set_viewport_size({"width": 1440, "height": 1000})
             await page.locator("#workspace-tab-live").click()
         passed("no page script errors or nonlocal page requests", not errors and not violations)
-        # The signed-in dashboard has no Live PC collector. Its other reads still ran.
-        await expect(page.locator("#pc-status")).to_have_attribute("data-state", "unavailable")
-        await expect(page.locator("#pc-freshness")).to_contain_text("local HUD")
-        await expect(page.locator("#pc-pause")).to_be_disabled()
-        passed("dashboard without Live PC skips collector requests " + str(nonempty),
-               counts["host_telemetry"] == 0 and counts["summary"] > 0)
+        await check_no_pc_collector()
         await sample("all-workspaces")
     finally:
         await context.close()
