@@ -406,12 +406,16 @@ Availability words are deliberately narrow:
 
 Open **Evidence → Stored evidence, history and computer observations** to
 review the saved companion results. The local HUD reads the companion status
-on entry and waits 15 seconds after each completed read. Closing the section,
-switching workspaces or hiding the page stops its refresh timer. Reopening
-starts a fresh read. If a previous request is still finishing, the HUD discards
-its result and waits for it to finish before reading again. This affects only
-the status display. Collector settings, collection schedules and saved
-observations stay unchanged.
+on entry and waits 15 seconds after each read finishes. If the response or
+its body stalls for 12 seconds, the HUD warns that the status read timed out.
+It keeps the last saved result visible and retries after 15 seconds while
+the review stays open. A saved result alone cannot tell you whether a
+collector is running now.
+
+Closing the section, switching workspaces or hiding the page cancels the
+browser read and clears its timer. Reopening requests fresh status once the
+old read settles. A late reply cannot replace the new view. These controls
+only affect the display. Collectors keep their schedules and saved results.
 
 The [offline regression](../tests/test_dashboard_companion_ui.py) advances a
 simulated clock five minutes with the review hidden. Before the change, 20

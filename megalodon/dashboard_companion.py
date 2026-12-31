@@ -9,7 +9,7 @@ if (typeof localHudLaunch !== 'undefined' && typeof document !== 'undefined') {
   const CHECKING = 'Checking local collection…';
   // A warning must not keep the initial "Checking" wording; a rendered result keeps its own text.
   const settle = (state, text) => { if (state && state.textContent === CHECKING) state.textContent = text; };
-  let inFlight = false, superseded = false, timer = null;
+  let current = null, timer = null;
   const workspace=document.getElementById('workspace-analysis'),history=document.getElementById('operations-history');
   const visible=()=>!document.hidden&&!(workspace&&workspace.hidden)&&!(history&&history.open===false);
   for (const id of ids) {
@@ -20,14 +20,18 @@ if (typeof localHudLaunch !== 'undefined' && typeof document !== 'undefined') {
     }
   }
   async function refreshCompanions() {
-    if (!visible() || inFlight) return;
-    inFlight = true;
-    superseded = false;
+    if (!visible() || current) return;
+    const read = {superseded: false};
+    current = read;
     try {
-      const response = await fetch('/api/companions', {cache: 'no-store'});
+      // Bound only the display read, including its body. Collection is independent.
+      read.controller = new AbortController();
+      read.deadline = setTimeout(() => read.controller.abort(), 12000);
+      const response = await fetch('/api/companions', {cache: 'no-store', signal: read.controller.signal});
       if (!response.ok) throw new Error('companion feed unavailable');
       const body = await response.text();
-      if (superseded) return;
+      if (read.superseded) return;
+      if (read.controller.signal.aborted) throw new Error('companion read expired');
       if (new TextEncoder().encode(body).byteLength > 16384) throw new Error('companion feed too large');
       const payload = JSON.parse(body);
       if (!payload || payload.schema !== 'megalodon-companion-automation-v1' ||
@@ -70,18 +74,22 @@ if (typeof localHudLaunch !== 'undefined' && typeof document !== 'undefined') {
         }
       }
     } catch (_) {
-      if (superseded) return;
+      if (read.superseded) return;
+      const timedOut = read.controller?.signal.aborted;
       for (const id of ids) {
         const label = document.getElementById(prefix[id] + '-automation');
         const state = document.getElementById(prefix[id] + '-status');
-        if (label) label.textContent = 'Collector · local feed unavailable; any prior result remains saved.';
+        if (label) label.textContent = timedOut
+          ? 'Collector · status read timed out. Prior results stay saved. Retrying in 15 seconds while visible.'
+          : 'Collector · local feed unavailable; any prior result remains saved.';
         settle(state, 'Local collection status unavailable.');
         if (state) state.setAttribute('data-state', 'warning');
       }
     } finally {
-      inFlight = false;
+      clearTimeout(read.deadline);
+      current = null;
       if (visible()) {
-        if (superseded) refreshCompanions();
+        if (read.superseded) refreshCompanions();
         else timer = setTimeout(() => { timer = null; refreshCompanions(); }, 15000);
       }
     }
@@ -91,7 +99,11 @@ if (typeof localHudLaunch !== 'undefined' && typeof document !== 'undefined') {
       if (timer != null) clearTimeout(timer);
       timer = null;
       // Discard an old response. If reopened while it drains, finally reads once.
-      if (inFlight) superseded = true;
+      if (current) {
+        current.superseded = true;
+        clearTimeout(current.deadline);
+        current.controller.abort();
+      }
       return;
     }
     // One transition may deliver both a workspace mutation and a details toggle.
