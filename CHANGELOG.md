@@ -23,6 +23,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 - **Save local receipt is easier to read.** Windows and Mac Setup can select the full text for manual recovery if a download fails. [#1841] · [Check a receipt](docs/gui-quick-start.md)
 - **See what the dashboard costs during the Linux browser test.** Compare browser, renderer and server memory across navigation, hiding and closing the dashboard. [#1844] · [Read the measurements](docs/performance-lab.md#measure-the-whole-dashboard-during-browser-acceptance)
 - **The setup commands install the December 31 source.** They used to install the source from December 22. New installs now get every change on this page above "Earlier work". [#1840] · [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin)
+- **Companion history can recover even if cancellation stalls.** The last saved count stays visible with a warning. A returning result gets its saved label back. [#1848] · [How recovery works](docs/dashboard-operations.md#when-companion-status-refreshes)
 - **A stalled status check now shows a warning.** The open companion panel keeps the last saved result and retries. Closing the panel cancels its read. [#1842] · [When it refreshes](docs/dashboard-operations.md#when-companion-status-refreshes)
 
 ## December 31, 2026 · through `8db225b0` · 2 merges
@@ -421,4 +422,5 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1841]: https://github.com/bartytime4life/MEGALODON/pull/1841
 [#1844]: https://github.com/bartytime4life/MEGALODON/pull/1844
 [#1840]: https://github.com/bartytime4life/MEGALODON/pull/1840
+[#1848]: https://github.com/bartytime4life/MEGALODON/pull/1848
 [#1842]: https://github.com/bartytime4life/MEGALODON/pull/1842
