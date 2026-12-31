@@ -409,11 +409,35 @@ async def review_platform_receipts(browser) -> None:
                 await expect(status).to_be_empty()
 
                 await page.close()
-                await open_panel()
+                page = await open_panel()
                 passed(name + " both files survive reopening the panel",
                        prior.read_bytes() == b"previous" and
                        destination.read_bytes() == preview.encode("utf-8") and
                        other.read_bytes() == updated.encode("utf-8"))
+                if not windows:
+                    # A delayed body ignores cancellation and settles after a manual retry.
+                    await page.clock.install()
+                    await page.evaluate("""() => {
+                      window.fetch = async () => ({ok:true,
+                        json:() => new Promise(resolve => {window.releaseBody=resolve;})});
+                    }""")
+                    check = page.locator("#macos-check")
+                    current = page.locator("#platform-json")
+                    await check.click()
+                    await page.wait_for_function("typeof window.releaseBody === 'function'")
+                    await page.clock.fast_forward(5001)
+                    await expect(check).to_be_enabled()
+                    await expect(page.locator("#macos-check-status")).to_contain_text("timed out")
+                    await expect(page.locator("#platform-save")).to_be_hidden()
+                    await expect(current).to_have_value("")
+                    await page.evaluate("(r) => { window.fetch = async () => ({ok:true,json:async () => r}); }", changed)
+                    await check.click()
+                    await expect(current).to_have_value(updated)
+                    await page.evaluate("r => window.releaseBody(r)", report)
+                    passed("late Mac body cannot replace a retried receipt",
+                           await current.input_value() == updated and
+                           await page.locator("#platform-save").evaluate(
+                               "e => decodeURIComponent(e.href.split(',')[1])") == updated)
         finally:
             await context.close()
 
