@@ -205,6 +205,9 @@ def parse_export(raw: bytes) -> tuple[str, list[dict]]:
         _require(len(cells) == len(CSV_HEADER) and len(out) < MAX_FINDINGS, "EXPORT_SHAPE")
         row = dict(zip(CSV_HEADER, (c[1:] if c[:1] == "'" and c[1:2] in "=+-@\t\r" else c for c in cells), strict=True))
         traffic = row["Traffic Evidence Count"]
+        # Stay below Python's configurable decimal conversion limit.
+        if len(traffic) > 640:
+            raise ArtexInputError("EXPORT_CSV_INVALID")
         out.append(_record({"id": row["ID"], "severity": row["Severity"], "status": row["Status"]},
                            name=row["Name"], vulnclass=row["Class"],
                            text=" ".join((row["Class"], row["Name"], row["Summary"]))[:65536],
