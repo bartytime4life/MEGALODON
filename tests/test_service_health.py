@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import sys
 import time
+
+import pytest
 
 from megalodon import schedule
 from tools import service_health as health
@@ -66,6 +69,112 @@ def test_journal_keeps_only_fixed_categories_for_attributed_records(monkeypatch)
     assert status == 'bounded journal evidence'
     assert [(row[0], row[2]) for row in records] == [(100, 'restart'), (300, 'alert setup error')]
     assert 'private-token' not in repr(records)
+
+
+@pytest.mark.parametrize('scope', ('user', 'system'))
+@pytest.mark.parametrize('failed_output', (False, True))
+@pytest.mark.parametrize(('recent_rc', 'lifecycle_rc', 'has_records', 'expected_status'), (
+    (0, 0, True, 'bounded journal evidence'),
+    (125, 0, True, 'partial journal evidence; recent-record query unavailable'),
+    (0, 1, True, 'partial journal evidence; lifecycle query unavailable'),
+    (1, 1, True,
+     'journal evidence unavailable; recent-record and lifecycle queries unavailable'),
+    (0, 0, False, 'no classified records visible'),
+    (125, 0, False, 'partial journal evidence; recent-record query unavailable'),
+    (0, 1, False, 'partial journal evidence; lifecycle query unavailable'),
+))
+def test_journal_preserves_successful_query_evidence_and_reports_gaps(
+        monkeypatch, scope, recent_rc, lifecycle_rc, has_records, expected_status, failed_output):
+    monkeypatch.setattr(health, 'UID', 1000)
+    unit = 'megalodon-hud.service'
+    app_field, manager_field = (('_SYSTEMD_USER_UNIT', 'USER_UNIT') if scope == 'user'
+                                else ('_SYSTEMD_UNIT', 'UNIT'))
+    fixtures = (
+        {app_field: unit, '_UID': str(health.UID), '__REALTIME_TIMESTAMP': '100',
+         'MESSAGE': 'alerts unavailable: https://example.invalid/private-token'},
+        {manager_field: unit, '_UID': str(health.UID), '_PID': '1', '_COMM': 'systemd',
+         '__REALTIME_TIMESTAMP': '200', 'MESSAGE_ID': health.RESTART,
+         'MESSAGE': 'private manager details'},
+    )
+    outcomes = iter(zip((recent_rc, lifecycle_rc), fixtures, strict=True))
+    calls = []
+
+    def collect(argv, timeout):
+        calls.append((argv, timeout))
+        rc, fixture = next(outcomes)
+        # Failed commands can leave valid-looking partial output. It must not
+        # become evidence, even when the other query succeeds with no records.
+        return rc, json.dumps(fixture) if (failed_output if rc else has_records) else ''
+
+    monkeypatch.setattr(health, 'command', collect)
+    records, status = health.journal(scope, unit, 36)
+    expected = []
+    if has_records and not recent_rc:
+        expected.append((100, 0, 'alert setup error', '', None))
+    if has_records and not lifecycle_rc:
+        expected.append((200, 0, 'restart', '', None))
+    assert records == expected
+    assert status == expected_status
+    assert 'private' not in repr(records)
+    assert len(calls) == 2
+    for argv, timeout in calls:
+        assert argv[:11] == [
+            '/usr/bin/journalctl', '--no-pager', '-q', '-b', '--since=-36h', '-n', '80',
+            '-o', 'json', '--output-fields=' + health.JOURNAL_FIELDS,
+            '--user-unit' if scope == 'user' else '--unit',
+        ]
+        assert argv[11] == unit
+        assert timeout == 7
+    assert calls[0][0][12:] == []
+    assert calls[1][0][12:] == ['MESSAGE_ID=' + mid for mid in (
+        health.STARTED, health.STARTING, health.STOPPED, health.FAILED,
+        health.RESTART, health.MAIN_EXIT,
+    )]
+
+
+@pytest.mark.parametrize('extension', ('service', 'timer'))
+def test_report_shows_partial_journal_status_with_surviving_events(
+        monkeypatch, capsys, extension):
+    unit = 'megalodon-listeners.' + extension
+    status = 'partial journal evidence; recent-record query unavailable'
+    snapshots = {'user': ({unit: []}, set(), [unit], False, False, None)}
+    events = [(100, 0, 'restart', '', None)]
+    source = Path('/synthetic/source')
+
+    def no_command(*_args, **_kwargs):
+        raise AssertionError('report attempted to inspect the host')
+
+    monkeypatch.setattr(sys, 'argv', ['service_health.py', '--scope', 'user', '--sample-seconds', '0'])
+    monkeypatch.setattr(health, 'UID', 1000)
+    monkeypatch.setattr(health.time, 'time', lambda: 1_700_000_000)
+    monkeypatch.setattr(health, 'command', no_command)
+    monkeypatch.setattr(health, 'inspect_scopes', lambda *_args: (
+        snapshots, {'user': {}}, {'user': {}}, {('user', unit): (events, status)}, {},
+    ))
+    monkeypatch.setattr(health, 'read_regular', lambda *_args: (None, 'missing'))
+    monkeypatch.setattr(health, 'present', lambda path: (
+        'present' if path == source / 'megalodon/__main__.py' else 'missing'
+    ))
+    monkeypatch.setattr(health, 'directories', lambda _scope: ())
+    monkeypatch.setattr(health, 'disk_unit', lambda *_args: ({
+        ('Service', 'ExecStart'): [
+            '/usr/bin/env PYTHONPATH=/synthetic/source /usr/bin/python3 -m megalodon listeners watch',
+        ],
+    }, False, True))
+    monkeypatch.setattr(health, 'account', lambda *_args: None)
+    monkeypatch.setattr(health.os, 'access', lambda *_args: True)
+    monkeypatch.setattr(health, 'checkout', lambda _source: 'synthetic checkout identity')
+    monkeypatch.setattr(health, 'scope_config', lambda *_args: (
+        'synthetic settings', 'none configured', 'live blocking not selected', 'off in parsed policy',
+    ))
+
+    assert health.main() == 0
+    output = capsys.readouterr().out
+    assert f'Journal: {status}.' in output
+    if extension == 'service':
+        assert 'Journal last classified event 1970-01-01 00:00:00Z (restart)' in output
+        assert 'Last journal restart: 1970-01-01 00:00:00Z' in output
+        assert 'journal restart samples 1' in output
 
 
 def test_webhook_preflight_checks_metadata_only(tmp_path, monkeypatch):
@@ -216,6 +325,40 @@ def _shadow_journal(monkeypatch, rows):
 
     monkeypatch.setattr(health, 'command', command)
     return health.journal('user', health.SHADOW_SERVICE, 1)[0]
+
+
+@pytest.mark.parametrize(('recent_rc', 'lifecycle_rc'), ((0, 1), (125, 0)))
+def test_shadow_journal_reconstruction_respects_independent_query_outcomes(
+        monkeypatch, recent_rc, lifecycle_rc):
+    monkeypatch.setattr(health, 'UID', 1000)
+    report = {'schema': 'megalodon-response-run-v1', 'mode': 'shadow',
+              'gaps': ['network: synthetic private marker']}
+    lines = json.dumps(report, indent=2).splitlines()
+    rows = _shadow_rows(lines)
+    calls = []
+
+    def command(argv, timeout):
+        lifecycle = any(item.startswith('MESSAGE_ID=') for item in argv)
+        calls.append(lifecycle)
+        assert argv[argv.index('-n') + 1] == str(
+            health.JOURNAL_RECORDS if lifecycle else health.SHADOW_RECORDS,
+        )
+        assert timeout == 7
+        return (lifecycle_rc, '') if lifecycle else (
+            recent_rc, '\n'.join(json.dumps(row) for row in rows),
+        )
+
+    monkeypatch.setattr(health, 'command', command)
+    records, status = health.journal('user', health.SHADOW_SERVICE, 1)
+    assert calls == [False, True]
+    if recent_rc:
+        assert records == []
+        assert status == 'partial journal evidence; recent-record query unavailable'
+    else:
+        # The multiline report is classified only after both queries finish.
+        assert records == [(len(lines), len(lines), health.SHADOW_GAPS, 'a' * 32, None)]
+        assert status == 'partial journal evidence; lifecycle query unavailable'
+    assert 'private marker' not in repr(records)
 
 
 def test_shadow_journal_classifies_actual_scheduled_cli_output(monkeypatch, capsys):

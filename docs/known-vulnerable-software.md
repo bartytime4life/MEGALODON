@@ -200,6 +200,16 @@ When a security notice names CVE IDs, [`megalodon epss lookup --from`](epss.md)
 ranks them by FIRST's estimate of how likely each is to be exploited. That
 ranking does not say whether a flaw is present or reachable here.
 
+## On a Mac
+
+`megalodon vulns check` reads Linux package managers. On a Mac it checks nothing, says so and exits 2. It used to
+report no findings there, which looked like a pass.
+
+Use `megalodon vulns mac` instead. It reads the macOS and Safari versions and says, for each Safari flaw in its own
+short list, whether Apple's fix is installed, missing or not known. It knows those flaws and no others.
+[Check for known Safari flaws](macos-install-readiness.md#check-for-known-safari-flaws) has the list, the exit
+codes and how to add a flaw.
+
 ## Limits
 
 * **The lists are only as new as the last refresh.** Run `apt update`,

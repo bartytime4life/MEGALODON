@@ -92,7 +92,7 @@ These words come from the program itself. Three rules (`SYN_FLOOD`, `PORT_SCAN`,
 
 ## Checks on this computer
 
-Each check runs on its own command, and all 31 feed [one report](https://github.com/bartytime4life/MEGALODON/blob/main/docs/security-report.md). Most learn what is normal first, then tell you what changed.
+Each check runs on its own command, and all 32 feed [one report](https://github.com/bartytime4life/MEGALODON/blob/main/docs/security-report.md). Most learn what is normal first, then tell you what changed.
 
 | Check | What it looks for |
 | --- | --- |
@@ -110,6 +110,7 @@ Each check runs on its own command, and all 31 feed [one report](https://github.
 | [`vulns`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/known-vulnerable-software.md) | Security fixes waiting to be installed |
 | [`extensions`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/extensions-check.md) | Browser and editor add-ons that are new or ask for more |
 | [`access`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/root-access.md) | Who can become root, and by which rule or group |
+| [`keys`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/login-keys.md) | SSH keys that can sign in, their limits and last use |
 | [`doors`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-doors.md) | Services that let anyone in without a password |
 | [`assistants`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ai-assistants.md) | AI assistants here that another device can steer |
 | [`boot`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/boot-integrity.md) | Files the computer starts from |
@@ -147,7 +148,7 @@ These have their own commands. They came after December 22. If you installed bef
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6b3cc1d61e5c3457624c88850c89d9045396c686/assets/docs/client/day-of-checks-narrow.svg">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6b3cc1d61e5c3457624c88850c89d9045396c686/assets/docs/client/day-of-checks.svg" alt="A 24-hour clock of 41 jobs: 9 live watches, 7 every one to five minutes, 6 every fifteen minutes, 13 every hour and 6 once a day." width="1200">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6b3cc1d61e5c3457624c88850c89d9045396c686/assets/docs/client/day-of-checks.svg" alt="A 24-hour clock of 42 jobs: 9 live watches, 7 every one to five minutes, 6 every fifteen minutes, 14 every hour and 6 once a day." width="1200">
 </picture>
 
 Look at the plan before you turn anything on:

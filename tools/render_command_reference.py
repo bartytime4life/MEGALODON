@@ -39,7 +39,7 @@ FAMILIES = {
         "webroot": "webroot-watch.md", "containers": "container-watch.md", "hardening": "hardening-drift.md",
         "boot": "boot-integrity.md", "tpm": "measured-boot.md", "clock": "clock-quality.md"}),
     "Protect accounts and secrets": ("Sign-ins, credentials, certificates and keys.", {
-        "access": "root-access.md", "logins": "login-watch.md", "auth-review": "host-tripwires.md", "credentials": "credential-watch.md",
+        "access": "root-access.md", "keys": "login-keys.md", "logins": "login-watch.md", "auth-review": "host-tripwires.md", "credentials": "credential-watch.md",
         "secrets": "exposed-secrets.md", "trust": "trust-store.md", "crypto": "crypto-inventory.md",
         "canary": "host-tripwires.md", "trap": "trap-trail.md"}),
     "Check files and software": ("Malware, ransomware, packages and known flaws.", {

@@ -566,6 +566,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
     setup_evidence: bytes | None = None
     local_checks: LocalChecks | None = None
     macos_checks = None
+
+    @staticmethod
+    def macos_fixes():
+        from .macos_fixes import report
+        return report()
+
     heartbeat: Heartbeat | None = None
     installer: Installer | None = None
     tool_management_enabled: bool = False
@@ -927,6 +933,26 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 return
             except (OSError, ValueError, TypeError, OverflowError):
                 self._send_json({"error": "Mac check unavailable"}, status=503)
+                return
+            self._send(200, "application/json; charset=utf-8", payload)
+            return
+        if route.path == "/api/macos-fixes":
+            # The same admission as the readiness check: signed in, loopback, and asked for by name.
+            if route.query:
+                self._send_json({"error": "unsupported query parameter"}, status=400)
+                return
+            if (sys.platform != "darwin" or not self._sign_in_enabled()
+                    or self.server.server_address[0] not in {"127.0.0.1", "::1"}
+                    or self.headers.get_all("X-Megalodon-Check", []) != ["1"]):
+                self._send_json({"error": "explicit signed-in macOS evaluation check required"}, status=403)
+                return
+            from . import macos_fixes
+            try:
+                payload = json.dumps(self.macos_fixes(), sort_keys=True, separators=(",", ":")).encode()
+                if len(payload) > macos_fixes.MAX_BYTES:
+                    raise ValueError("Mac fix check response exceeds limit")
+            except (OSError, ValueError, TypeError, OverflowError):
+                self._send_json({"error": "Mac fix check unavailable"}, status=503)
                 return
             self._send(200, "application/json; charset=utf-8", payload)
             return

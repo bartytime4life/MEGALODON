@@ -15,6 +15,56 @@ To maintain an existing Git installation, choose [**Update MEGALODON… → Chec
 in the Finder window. Only eligible installed Mac formulas appear in the upgrade list.
 Use **Prepare ClamAV & AIDE** separately for private files.
 
+## Check for known Safari flaws
+
+**Does this Mac have Apple's fixes for the flaws the d0wnp0ur attacks use?** In the Mac setup view, choose
+**Check Safari fixes**. The answer comes first, then the two versions it read, then what to do. In Terminal,
+`megalodon vulns mac` gives the same answer as JSON, which you can save.
+
+| Answer | Exit code | What it means |
+| --- | --- | --- |
+| Fix installed | 0 | This Mac has the version Apple says fixes the flaw, or a newer one |
+| Fix missing | 1 | This Mac has an older version. Open **System Settings > General > Software Update** |
+| Not known | 3 | A version could not be read, or Apple's notes do not name this macOS. This is not a pass |
+
+A missing fix wins over "not known", and "not known" wins over "installed". Exit code 2 means the check did not run.
+
+| Flaw | What it does | macOS 27 (Golden Gate) | macOS 26 (Tahoe) and 15 (Sequoia) |
+| --- | --- | --- | --- |
+| CVE-2026-132519 | A bad web page can corrupt the memory of Apple's browser engine. The way in | [macOS 27.3](https://support.apple.com/en-us/150143) | [Safari 27.3](https://support.apple.com/en-us/150149) |
+| CVE-2026-113897 | An attacker may be able to break out of the browser's protected area. The way out | [macOS 27.2](https://support.apple.com/en-us/149521) | [Safari 27.2](https://support.apple.com/en-us/149527) |
+
+- **On macOS 26 and 15 the Safari version decides.** Apple's notes for macOS 26.7.4 and 15.8.4 list neither flaw,
+  so a current macOS with an old Safari still has the gap. Install the Safari update even if macOS looks current.
+- **macOS 14 and older, and macOS 28 and newer, are "not known".** Apple's notes for these flaws do not name them.
+- **Other browsers do not remove the need.** Other Mac apps show web pages with Apple's engine.
+- **The same flaws are on the Mac. The reported attacks were on iPhones and iPads.**
+  [Report URI](https://blog.report-uri.com/discovering-d0wnp0ur-a-new-ios-27-exploit-kit-in-the-wild/) and
+  [iVerify](https://iverify.com/blog/attackers-build-d0wnp0ur-ios-27-exploit-kit) do not mention Macs.
+
+**What it reads.** The macOS version from the system's version file, and Safari's version from the `Info.plist`
+inside the Safari app. No command runs, Safari does not start, no page opens and nothing is fetched or sent. No
+serial number, account name, history or cookie is read.
+
+**What it cannot tell.**
+
+- Whether this Mac was already attacked. Installing the fix does not undo a theft. If you think you opened a hacked
+  page, sign out of all sessions on your important accounts: a stolen sign-in can keep working after a password change.
+- Anything about a flaw that is not in the table. It never says a Mac is up to date.
+- Whether the list is current. It was last checked against Apple's pages on January 1, 2027. After 30 days the answer
+  says how old the list is.
+
+**What was tested.** Made-up versions in [`tests/test_macos_fixes.py`](../tests/test_macos_fixes.py), and the real
+versions of GitHub's hosted macOS 15 and 26 machines in the
+[readiness workflow](../.github/workflows/macos-readiness-evaluation.yml). GitHub's machines are not an owner's Mac,
+and macOS 27 was tested with made-up versions only.
+
+**Add a flaw when Apple publishes a fix.** In [`megalodon/macos_fixes.py`](../megalodon/macos_fixes.py), add one
+entry to `FLAWS`: the CVE, and for each macOS that Apple's page names, whether macOS or Safari decides, the first
+fixed version and the page. Set `CHECKED_ON` to the day you read the pages, add the flaw's cases to the tests, and
+add its row to the table above. `megalodon vulns check` does not run on a Mac: it reads Linux package managers, and
+it now says so and exits 2.
+
 ## Which apps do I need?
 
 **For the Mac core, use one native Python installation with SQLite and venv.**

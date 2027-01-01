@@ -141,6 +141,9 @@ JOBS = (
     # sudo's rules and the password file are readable by root only: as another account this would find nothing.
     Job('access', 'MEGALODON root access check', ('access', 'check', '--alert'), 'hourly', cron='13 * * * *',
         interval=3600, root_only=True),
+    # Every account's key files, private keys and the sign-in log: root reads them all, another account only its own.
+    Job('keys', 'MEGALODON SSH key check', ('keys', 'check', '--alert'), 'hourly', cron='43 * * * *', interval=3600,
+        root_only=True),
     Job('boot', 'MEGALODON boot integrity check', ('boot', 'check', '--alert'), 'hourly',
         manifest='~/.config/megalodon/boot.json', baseline=('boot', 'baseline'), cron='23 * * * *', interval=3600),
     # Trusted roots, browser certificate databases and certificate overrides: an interception root is added once.

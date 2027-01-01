@@ -296,6 +296,9 @@ class HostTelemetry:
         network_status = "ready"
         try:
             lines = _read(self.root / "net" / "dev").splitlines()[2:]
+            if not lines:
+                raise ValueError("missing interface rows")
+            prior_interfaces = previous.get("network", {})
             for line in lines:
                 name, values = line.rsplit(":", 1)
                 name = name.strip()
@@ -309,15 +312,22 @@ class HostTelemetry:
                 if len(interfaces) >= MAX_INTERFACES:
                     network_status = "partial"
                     break
-                old = previous.get("network", {}).get(name)
+                if name in network_raw:
+                    raise ValueError("duplicate interface")
+                old = prior_interfaces.get(name)
                 row = {"name": name}
                 for key, index in (("rx_bps", 0), ("tx_bps", 8), ("rx_pps", 1), ("tx_pps", 9)):
                     row[key] = _delta(counters[index], old[index] if old else None, elapsed)
                 for key, index in (("rx_errors", 2), ("tx_errors", 10), ("rx_drops", 3), ("tx_drops", 11)):
                     value = _delta(counters[index], old[index] if old else None, elapsed)
                     row[key] = round(value * elapsed) if value is not None else None
+                if None in row.values():
+                    network_status = "partial"
                 interfaces.append(row)
                 network_raw[name] = counters
+            # A removed adapter has no current row to carry its missing rates.
+            if len(network_raw) < len(prior_interfaces):
+                network_status = "partial"
         except (OSError, ValueError, IndexError, UnicodeError):
             network_status, interfaces, network_raw = "unavailable", [], {}
         rss = sum(app["rss_bytes"] for app in apps)

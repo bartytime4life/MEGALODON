@@ -155,3 +155,25 @@ def test_no_queue_and_no_managed_reads_in_stage_zero(hud, monkeypatch):
         assert review.snapshot(reader, object())['status'] == 'busy'
     monkeypatch.setattr(review, 'effects_denied', lambda: True)
     assert review.snapshot(reader, object())['status'] == 'unavailable'
+
+
+def test_more_than_fifty_rows_and_a_clock_conflict_are_said(hud, monkeypatch, tmp_path):
+    entry = dict(id='a'*32, state='closed', created_at=NOW.isoformat(), first_at=NOW.isoformat(), last_at=NOW.isoformat(),
+                 kind='core', category='packets', legacy=False)
+    rows = [(number, NOW.isoformat(), 'PORT_SCAN', 'HIGH', 0) for number in range(51, 0, -1)]
+    window = dict(windows=[(entry, rows, True)], older_segments=0, pending=0, write_failures=0)
+    full = review._project(window, {}, NOW)
+    assert full['segments'][0]['limited'] and len(full['findings']) == 50
+    window['windows'] = [(entry, rows[1:], True)]
+    assert not review._project(window, {}, NOW)['segments'][0]['limited']
+
+    # A pass from the future: what it linked is not shown as reviewed.
+    state = dict(managed_cursor=dict(done=['a'*32]), incidents=[dict(id='1'*12, signals=['network:'+'a'*12+':1'])])
+    reader = ManagedDashboardReader(hud)
+    monkeypatch.setattr(reader, 'review_window', lambda: window)
+    monkeypatch.setattr(review, '_state', lambda path: (state, 'available'))
+    desk = SimpleNamespace(response_state=tmp_path/'state.json')
+    response_passes.note(state, NOW, [], read=['network'])
+    assert review.snapshot(reader, desk, now=NOW)['window']['incidents'] == 1
+    early = review.snapshot(reader, desk, now=NOW - timedelta(minutes=20))
+    assert early['coverage']['clock_conflict'] and early['window']['incidents'] == 0
