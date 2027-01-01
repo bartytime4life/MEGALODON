@@ -39,6 +39,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 - **Companion history can recover even if cancellation stalls.** The last saved count stays visible with a warning. A returning result gets its saved label back. [#1848] · [How recovery works](docs/dashboard-operations.md#when-companion-status-refreshes)
 - **A stalled status check now shows a warning.** The open companion panel keeps the last saved result and retries. Closing the panel cancels its read. [#1842] · [When it refreshes](docs/dashboard-operations.md#when-companion-status-refreshes)
 - **More saved logins are watched on Linux.** A Firefox profile made by version 147 or later was not covered, because Firefox moved its folder and now keeps passwords in a new file. Both are watched now, and so are FileZilla, Discord, Telegram, Thunderbird, ten crypto wallet extensions and Flatpak browsers. Tested with made-up files. [#1856] · [What is watched](docs/credential-watch.md#what-is-watched-and-who-may-read-it)
+- **A program that reads your passwords and then sends something gets its own alert.** The credential and egress watches now share what they see, also for programs you already let connect out. It saves evidence and notifies you, and never pauses or blocks anything. A response policy you already have needs one playbook added. Tested on 25 made-up cases. [#1862] · [How it works and what it misses](docs/credential-watch.md#read-then-sent)
 
 ## December 31, 2026 · through `8db225b0` · 2 merges
 
@@ -440,6 +441,7 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1840]: https://github.com/bartytime4life/MEGALODON/pull/1840
 [#1848]: https://github.com/bartytime4life/MEGALODON/pull/1848
 [#1842]: https://github.com/bartytime4life/MEGALODON/pull/1842
+[#1862]: https://github.com/bartytime4life/MEGALODON/pull/1862
 [#1856]: https://github.com/bartytime4life/MEGALODON/pull/1856
 [#1852]: https://github.com/bartytime4life/MEGALODON/pull/1852
 [#1855]: https://github.com/bartytime4life/MEGALODON/pull/1855

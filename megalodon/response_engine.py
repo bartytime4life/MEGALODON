@@ -461,6 +461,14 @@ min_severity = "HIGH"
 actions = ["collect_evidence", "notify"]
 
 [[response.playbook]]
+name = "credentials-then-upload"
+rules = ["CREDENTIAL_THEN_UPLOAD"]
+min_severity = "HIGH"
+# One process read passwords it should not and then connected out. An online backup you have not allowed yet does both
+# too, so this keeps the evidence and tells you, and never pauses or blocks anything.
+actions = ["collect_evidence", "notify"]
+
+[[response.playbook]]
 name = "dropped-tool-phoning-home"
 rules = ["OUTBOUND_FROM_TEMPORARY"]
 min_severity = "HIGH"
@@ -1354,6 +1362,10 @@ def egress_signals(report):
         # that namespace instead.
         remote = (dict(peer=[f.get('address')], namespace_address=_inside(f.get('address'), f.get('namespace')))
                   if f.get('namespace') else dict(address=[f.get('address')]))
+        if f['rule_id'] == 'CREDENTIAL_THEN_UPLOAD':
+            # The address may be a service millions use. It links the incident, and is never one an action, or the
+            # support another finding needs for an action, can be aimed at.
+            remote = dict(peer=[f.get('address')], file=f.get('files') or [])
         named = [str(f['name']).lower().rstrip('.')] if f['rule_id'] in NAME_RULES and f.get('name') else []
         signals.append(Signal(f"egress:{f['rule_id']}:{f.get('program')}:{where}:{f.get('address')}", 'egress',
                               f['rule_id'], _severity(f.get('severity')), report.get('checked_at', ''),
@@ -1815,12 +1827,16 @@ def ingest_signals(lines, now):
         # its destination is blocked inside that namespace.
         remote = (dict(peer=addresses, namespace_address=_inside(item.get('dst_ip'), item.get('namespace')))
                   if item.get('namespace') else dict(address=addresses))
+        files = [folder] if isinstance(folder, str) else []
+        if item['rule_id'] == 'CREDENTIAL_THEN_UPLOAD':     # its address is no target, as in egress_signals
+            remote = dict(peer=addresses)
+            files += [f for f in item['files'] if isinstance(f, str)] if isinstance(item.get('files'), list) else []
         # The finding's source is who acted; from a container's namespace, it is no address of this machine's.
         actor = '' if item.get('namespace') else next(iter(_entities(address=[item.get('src_ip')])['address']), '')
         signals.append(Signal(f"ingest:{item['rule_id']}:{digest}", 'ingest', item['rule_id'][:64],
                               _severity(item.get('severity')), detected, str(item.get('message', ''))[:300],
                               _entities(process=processes, process_id=ids,
-                                        file=[folder] if isinstance(folder, str) else [], **remote), actor=actor))
+                                        file=files, **remote), actor=actor))
     return signals, refused
 
 

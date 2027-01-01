@@ -331,6 +331,10 @@ def _choices(check, finding, rule, where):
         if service and evidence.get('program'):
             out.append(_choice('expected', 'This service may start this program: allow it',
                                'megalodon', 'ancestry', 'allow', service, evidence['program']))
+    elif check == 'egress' and rule == 'CREDENTIAL_THEN_UPLOAD' and program:
+        from .credential_watch import allow_as
+        out.append(_choice('expected', 'This program may read these and send them: allow it', 'megalodon',
+                           'credentials', 'allow', allow_as(finding.get('reader') or program)))
     elif check == 'egress' and program:
         out.append(_choice('expected', 'This program may connect out: allow it', 'megalodon', 'egress', 'allow',
                            program))

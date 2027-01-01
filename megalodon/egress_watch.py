@@ -20,6 +20,7 @@ recorded apart from the host's: `[container] /usr/bin/curl` is not
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 from datetime import datetime, timezone
 import ipaddress
 import json
@@ -31,7 +32,7 @@ import sys
 import tempfile
 import time
 
-from . import closed_connections, net_namespaces
+from . import closed_connections, credential_upload, net_namespaces
 from .process_network import TABLES, TEMPORARY, _endpoint, _program_kind, _read_table, appimage, folded, runs
 
 SCHEMA = 'megalodon-egress-v1'
@@ -61,6 +62,11 @@ RULES = {
     'OUTBOUND_TO_GENERATED_NAME': ('MEDIUM', ['T1568.002'], 'A program connects to a name spelled the way generated '
                                                             '(DGA) and encoded names are. Cloud and tracking names '
                                                             'are sometimes spelled this way too.'),
+    # Joined with what the credential watch saw (credential_upload). Raised for learned and allowed programs too.
+    'CREDENTIAL_THEN_UPLOAD': ('HIGH', ['T1555', 'T1567', 'T1041'],
+                               'One process opened saved passwords or keys it is not expected to read, and then had a '
+                               'connection to the internet, as a password stealer does. A backup or sync tool you '
+                               'have not allowed does this too; allow it with `megalodon credentials allow`.'),
     # Heard as the connection closed, between two scans: too late to name the program.
     'BRIEF_OUTBOUND_CONNECTION': ('MEDIUM', ['T1071', 'T1041'], 'A connection opened and closed between two scans, '
                                                                 'to a port and network no learned program uses. Its '
@@ -69,6 +75,8 @@ RULES = {
                                                                 'quick update check.'),
 }
 MAX_DESTINATIONS = 4096
+RECENT_SECONDS = 60           # How long a connection waits for the credential watch's half to arrive.
+MAX_RECENT = 65536
 UNNAMED = '(closed before it was seen)'
 
 
@@ -456,6 +464,21 @@ def _finding(rule, connection, detail, name=None):
                               argv=connection.get('argv') or []))
 
 
+def sends_out(connection):
+    """Whether a connection can be the sending half: to a public address, by a process known by ID and start time.
+    A question to a public name server is not."""
+    return (connection.get('scope') == 'public' and connection.get('pid') is not None
+            and connection.get('start') is not None
+            and (connection['protocol'], connection['port']) != ('udp', 53))
+
+
+def upload_finding(read, connection):
+    severity, detail = credential_upload.describe(read, connection)
+    found = _finding(credential_upload.RULE, connection, detail)
+    return dict(found, severity=severity, files=list(read['files']), reader=read['program'],
+                service=credential_upload.upload_service(connection.get('names')))
+
+
 # ------------------------------------------------------------------ connections heard as they closed
 
 def _kind(namespace, container):
@@ -684,14 +707,30 @@ def allow(manifest, program=None, port=None, destination=None):
     return dict(manifest=str(path), program=program, ports=entry['ports'])
 
 
-def check(manifest=DEFAULT_MANIFEST, *, root='/'):
+def check(manifest=DEFAULT_MANIFEST, *, root='/', reads=None):
     baseline = read(manifest)
     seen, gaps = observe(root, include_private=baseline.get('include_private', False))
     findings = [f for connection in seen for f in judge(baseline, connection)]
+    reads = reads if reads is not None else credential_upload.Seen() if root == '/' else None
+    scope = []
+    if reads is not None:
+        opened, now = reads.read(), time.monotonic()
+        raised = set()
+        for connection in seen:
+            key = (connection['pid'], connection['start'])
+            if key in opened and key not in raised and sends_out(connection) \
+                    and credential_upload.joined(opened[key], now):
+                raised.add(key)
+                findings.append(upload_finding(opened[key], connection))
+        why = reads.missing('credentials')
+        if why:
+            scope.append(f'programs that read passwords and then connect out: {why}')
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['program'], f['port']))
     report = dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()), checked_at=_now(),
                   connections=len(seen), findings=findings, gaps=gaps,
                   note='Review each program; `megalodon egress allow PROGRAM` records one as normal.')
+    if scope:
+        report['coverage_scope'] = scope
     if baseline.get('all_namespaces') is not True:
         unlearned = sorted({(c['program'], c.get('container') or c['namespace']) for c in seen if c.get('namespace')})
         if unlearned:
@@ -798,7 +837,7 @@ class Watcher:
     """Poll the socket tables and report each new finding once per hour."""
 
     def __init__(self, manifest=DEFAULT_MANIFEST, emit=print, *, root='/', interval=1.0, clock=time.monotonic,
-                 names=None, watchlist=None, closings='auto', warn=None, naming=None):
+                 names=None, watchlist=None, closings='auto', warn=None, naming=None, reads=None):
         self.manifest, self.emit, self.root, self.interval, self.clock = manifest, emit, root, interval, clock
         self.names, self.watchlist = names, watchlist
         self.baseline, self.loaded = read(manifest), self._stamp()
@@ -811,6 +850,8 @@ class Watcher:
         # With connect tracing (eBPF, `watch --trace-connects`), connections heard closing are named by program.
         self.naming = naming
         self.stats['named'] = 0
+        # What the credential watch saw (credential_upload.Seen), and the connections that may be its other half.
+        self.reads, self.recent, self.uploads, self.without = reads, OrderedDict(), OrderedDict(), None
         self._tell()
 
     def _tell(self):
@@ -852,6 +893,7 @@ class Watcher:
             traced = None if self.naming is None else self.naming.lookup(space, closed)
             program = named(connection, traced) if traced else None
             if program is not None:
+                self._note(program, now)
                 self.stats['named'] += 1
                 findings = judge(self.baseline, program, self.watchlist)
                 for found in findings:
@@ -867,6 +909,44 @@ class Watcher:
                 if self._report(found, now, _network(ipaddress.ip_address(connection['address']))):
                     out.append(found)
         self._tell()
+        return out + self._join(now)
+
+    def _note(self, connection, now):
+        if self.reads is None or not sends_out(connection):
+            return
+        key = (connection['pid'], connection['start'], connection['protocol'], connection['address'],
+               connection['port'])
+        self.recent[key] = (now, connection)
+        self.recent.move_to_end(key)
+        while len(self.recent) > MAX_RECENT:
+            self.recent.popitem(last=False)
+
+    def _join(self, now):
+        """Findings for processes that read credentials and then had a connection out. A process is reported once, and
+        once more when it turns out worse: when the name it asked for is heard after the connection is seen."""
+        if self.reads is None:
+            return []
+        opened, out = self.reads.read(), []
+        why = self.reads.missing('credentials')
+        if why != self.without:
+            self.without = why
+            self.warn('a program that reads passwords and then connects out '
+                      + (f'cannot be noticed now: {why}' if why else 'is watched for: the credential watch is running'))
+        while self.recent and now - next(iter(self.recent.values()))[0] > RECENT_SECONDS:
+            self.recent.popitem(last=False)
+        for key, (alive_at, connection) in list(self.recent.items()) if opened else ():
+            read = opened.get(key[:2])
+            if read is None or not credential_upload.joined(read, alive_at):
+                continue
+            found = upload_finding(read, connection)
+            before = self.uploads.get(key[:2])
+            if before is not None and RANK.index(before) <= RANK.index(found['severity']):
+                continue
+            self.uploads[key[:2]] = found['severity']
+            while len(self.uploads) > credential_upload.MAX_PROCESSES:
+                self.uploads.popitem(last=False)
+            if self._report(found, now, (found['severity'], _network(ipaddress.ip_address(connection['address'])))):
+                out.append(found)
         return out
 
     def _stamp(self):
@@ -895,9 +975,11 @@ class Watcher:
             if self.names is not None:
                 connection['names'] = self.names.lookup(connection['address'], connection['port'],
                                                         connection.get('local_port'))
+            self._note(connection, now)
             for found in judge(self.baseline, connection, self.watchlist):
                 if self._report(found, now, None):
                     out.append(found)
+        out += self._join(now)
         if len(self.last) > 65536:
             self.last.clear()
         return out

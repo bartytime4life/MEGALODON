@@ -195,8 +195,72 @@ Telegram store that is a folder of files counts as one file. Each finding
 names the program, its process ID with start time, its command line and the
 file.
 
+## Read, then sent
+
+A password stealer reads the files and uploads them within seconds.
+`CREDENTIAL_THEN_UPLOAD` is raised when one process does both: it opens a
+credential file it is not expected to read, and has a connection to a public
+address at that time or within 10 minutes after.
+
+* **Two watches, one finding.** This watch sees the read and the
+  [egress watch](egress-watch.md) sees the connection, so both must run. The
+  scheduled `megalodon-credentials` and `megalodon-egress` jobs are enough.
+  The egress watch raises the finding. It does so for programs in its learned
+  or allowed list too, which it is otherwise silent about.
+* **How they share it.** Each watch keeps one small file of its own in
+  `~/.local/state/megalodon/credential-reads` (folder mode 700, files mode
+  600). It holds process IDs, start times, program names and file paths, never
+  a file's contents. Reads older than 10 minutes are dropped.
+* **The same process** means the same process ID and start time, so a later
+  process that was given the same ID is not blamed.
+* **When one is not running**, nothing can be joined, and that is said: the
+  egress watch writes a line on standard error when the credential watch stops
+  or starts, this watch writes one at its start, and `egress check` lists it
+  under `coverage_scope`. A missing watch is never reported as nothing found.
+
+| Severity | When |
+| --- | --- |
+| CRITICAL | The address was looked up as a listed upload service, or the program runs from a temporary folder, a deleted file or memory |
+| HIGH | Any other public address |
+
+The listed services are Discord (`discord.com` and its older `discordapp.com`),
+gofile.io and catbox.moe, all
+[reported in one stealer](https://threatmon.io/amcastealer-chrome-app-bound-encryption-bypass/),
+and `api.telegram.org`, the name
+[every Telegram bot](https://core.telegram.org/bots/api) is reached by.
+Ordinary people use them too. The name alone raises nothing.
+
+If it is your own backup or sync tool, `credentials allow PROGRAM` silences it.
+`egress allow` does not.
+
+**What it misses, or sees only in part:**
+
+* **One process reads and another uploads.** Each half is reported by its own
+  rule, when it is unexpected, and nothing joins them.
+* **Very short connections.** One that opens and closes between two scans is
+  joined only with `egress watch --trace-connects`, and only if the process
+  could still be read as it connected.
+* **Hostile code inside the browser**, such as a malicious extension, or a
+  debugger attached to it. The browser is an expected reader.
+* **Which Discord webhook, and what was sent.** Only the name `discord.com`
+  can be seen. A connection is not proof that the file was in it.
+* **Names asked for over encrypted DNS, or before the watch started**, unless
+  the TLS server name shows them. The finding is then HIGH, not CRITICAL.
+  Names need root.
+* **A copy to your own network**, and data hidden in name lookups, which
+  [other rules](threat-detection.md) cover.
+
+It was tested on 25 made-up cases, labelled before the rule was written. All
+25 behave as labelled, including three thefts it is known to miss. That says
+nothing about how often it is right on a real computer.
+
 ## Response
 
+* **credentials-then-upload** covers `CREDENTIAL_THEN_UPLOAD`. It plans to
+  collect evidence and notify you. It never pauses a program or blocks an
+  address. A response policy written before this rule does not have this
+  playbook: the alert still reaches you, but no evidence is saved for it until
+  you add it. `megalodon respond missing --toml` prints what to append.
 * **credential-theft** covers `CREDENTIAL_SWEEP` and
   `CREDENTIAL_READ_BY_DROPPED_TOOL`. It plans to collect evidence, suspend
   that process and notify you.
