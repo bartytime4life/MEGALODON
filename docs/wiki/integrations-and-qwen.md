@@ -10,7 +10,7 @@ A tool can be installed without producing a recent record. A model can answer a 
 
 ## What crosses the local boundary?
 
-[ARTEX findings](https://github.com/bartytime4life/MEGALODON/blob/main/docs/artex-findings-triage.md) enter review as a saved file. [MISP export](https://github.com/bartytime4life/MEGALODON/blob/main/docs/misp-export.md) creates a local event file. A passing sharing check still leaves the disclosure decision with the operator. [CVE details](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cve-records.md) can use saved records. A separate fetch action is refused in Stage 0. **libsignal remains research only.**
+[ARTEX findings](https://github.com/bartytime4life/MEGALODON/blob/main/docs/artex-findings-triage.md) enter review as a saved file. [Practice separating urgency from proof](field-exercises.md#compare-two-urgent-findings). [MISP export](https://github.com/bartytime4life/MEGALODON/blob/main/docs/misp-export.md) creates a local event file. A passing sharing check still leaves the disclosure decision with the operator. [CVE details](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cve-records.md) can use saved records. A separate fetch action is refused in Stage 0. **libsignal remains research only.**
 
 [Compare all four projects](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#research-and-integration-boundaries)
 
