@@ -5,6 +5,7 @@ from megalodon import cli
 
 # One representative invocation per family; each must parse.
 INVOCATIONS = {
+    "access": ["access", "check"],
     "ancestry": ["ancestry", "watch"],
     "assistants": ["assistants", "check"],
     "commands": ["commands", "record"],
