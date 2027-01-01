@@ -409,11 +409,35 @@ async def review_platform_receipts(browser) -> None:
                 await expect(status).to_be_empty()
 
                 await page.close()
-                await open_panel()
+                page = await open_panel()
                 passed(name + " both files survive reopening the panel",
                        prior.read_bytes() == b"previous" and
                        destination.read_bytes() == preview.encode("utf-8") and
                        other.read_bytes() == updated.encode("utf-8"))
+                if not windows:
+                    # A delayed body ignores cancellation and settles after a manual retry.
+                    await page.clock.install()
+                    await page.evaluate("""() => {
+                      window.fetch = async () => ({ok:true,
+                        json:() => new Promise(resolve => {window.releaseBody=resolve;})});
+                    }""")
+                    check = page.locator("#macos-check")
+                    current = page.locator("#platform-json")
+                    await check.click()
+                    await page.wait_for_function("typeof window.releaseBody === 'function'")
+                    await page.clock.fast_forward(5001)
+                    await expect(check).to_be_enabled()
+                    await expect(page.locator("#macos-check-status")).to_contain_text("timed out")
+                    await expect(page.locator("#platform-save")).to_be_hidden()
+                    await expect(current).to_have_value("")
+                    await page.evaluate("(r) => { window.fetch = async () => ({ok:true,json:async () => r}); }", changed)
+                    await check.click()
+                    await expect(current).to_have_value(updated)
+                    await page.evaluate("r => window.releaseBody(r)", report)
+                    passed("late Mac body cannot replace a retried receipt",
+                           await current.input_value() == updated and
+                           await page.locator("#platform-save").evaluate(
+                               "e => decodeURIComponent(e.href.split(',')[1])") == updated)
         finally:
             await context.close()
 
@@ -597,7 +621,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool, server_pid
                                         reduced_motion="reduce", service_workers="block")
     violations: list[str] = []
     errors: list[str] = []
-    counts = {"summary": 0, "events": 0, "advisory": 0}
+    counts = {"summary": 0, "events": 0, "advisory": 0, "host_telemetry": 0}
 
     async def allow_local(route):
         parsed = urlsplit(route.request.url)
@@ -626,12 +650,22 @@ async def exercise(browser, port: int, password: str, nonempty: bool, server_pid
             counts["events"] += 1
         elif path == "/api/advisory-receipt":
             counts["advisory"] += 1
+        elif path == "/api/host-telemetry":
+            counts["host_telemetry"] += 1
 
     started = time.monotonic()
 
     async def sample(stage):
         if nonempty:
             await resource_sample(browser, page, server_pid, counts, stage, started)
+
+    async def check_no_pc_collector():
+        # The signed-in dashboard has no Live PC collector. Its other reads still ran.
+        await expect(page.locator("#pc-status")).to_have_attribute("data-state", "unavailable")
+        await expect(page.locator("#pc-freshness")).to_contain_text("local HUD")
+        await expect(page.locator("#pc-pause")).to_be_disabled()
+        passed("dashboard without Live PC skips collector requests " + str(nonempty),
+               counts["host_telemetry"] == 0 and counts["summary"] > 0)
 
     page.on("request", count)
     try:
@@ -872,6 +906,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool, server_pid
             await expect(page.locator("#events")).to_contain_text("No detections recorded.")
             await expect(page.locator("#offline-empty")).to_be_visible()
             passed("empty database and unselected offline states")
+            await check_no_pc_collector()
             passed("empty page has no script errors or nonlocal requests", not errors and not violations)
             return
 
@@ -1187,6 +1222,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool, server_pid
             await page.set_viewport_size({"width": 1440, "height": 1000})
             await page.locator("#workspace-tab-live").click()
         passed("no page script errors or nonlocal page requests", not errors and not violations)
+        await check_no_pc_collector()
         await sample("all-workspaces")
     finally:
         await context.close()

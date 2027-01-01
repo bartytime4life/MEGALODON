@@ -2313,14 +2313,15 @@ def _show_http_read_password(password: str | None) -> None:
         remaining = remaining[written:]
 
 
-def _dashboard_javascript() -> bytes:
+def _dashboard_javascript(*, pc_counters_available: bool) -> bytes:
     # Capture inert command text once. HTTP input cannot choose an interpreter
     # or checkout, execute commands, or trigger filesystem discovery.
     lifecycle = json.dumps(local_python_lifecycle(), ensure_ascii=True, allow_nan=False)
     launch = json.dumps(local_hud_launch(), ensure_ascii=True, allow_nan=False)
     account_commands = json.dumps(local_account_commands(), ensure_ascii=True, allow_nan=False)
     companion_command = json.dumps(local_companion_command(), ensure_ascii=True, allow_nan=False)
-    return (f"const localHudLaunch = {launch};\nconst localAccountCommands = {account_commands};\n" + DASHBOARD_JS.replace(
+    return (f"const localHudLaunch = {launch};\nconst localAccountCommands = {account_commands};\n"
+            f"const localPcCountersAvailable = {json.dumps(pc_counters_available)};\n" + DASHBOARD_JS.replace(
         "const localPythonLifecycle = null;",
         f"const localPythonLifecycle = {lifecycle};",
         1,
@@ -2387,7 +2388,7 @@ def serve(
         javascript = MACOS_JS.encode()
         stylesheet = SAMPLE_CSS.encode()
     else:
-        javascript = _dashboard_javascript()
+        javascript = _dashboard_javascript(pc_counters_available=bool(inspect_tools))
         stylesheet = DashboardHandler.stylesheet
     heartbeat = Heartbeat() if inspect_tools else None
     installer = Installer(on_finish=heartbeat.invalidate) if heartbeat is not None else None

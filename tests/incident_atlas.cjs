@@ -31,7 +31,10 @@ const chip = (group, key, value) => { const b = node('button'); b.dataset[key] =
 for (const r of ['7', '30', '90', '365', 'all']) chip('range', 'range', r);
 for (const s of ['all', 'rl', 'eu']) chip('sources', 'source', s);
 const origin = 'http://127.0.0.1:8797', token = 'a'.repeat(32);
-const iso = back => new Date(Date.now() - back * 864e5).toISOString().slice(0, 10);
+// Pin the UTC rollover. The six replay years end with yesterday's newest
+// report (2026), even though the clock has already reached 2027.
+const fixtureNow = Date.UTC(2027, 0, 1, 12);
+const iso = back => new Date(fixtureNow - back * 864e5).toISOString().slice(0, 10);
 const row = (source, title, actor, countries, category, date, extra = {}) =>
   ({source, id: source === 'eu' ? String(title.length) : '', title, actor, countries, category, date, note: '', ...extra});
 const rows = [
@@ -44,9 +47,9 @@ const rows = [
   {source: 'rl', id: '', title: 'Bad', actor: '', countries: ['ZZ'], category: '', date: iso(1), note: ''},
 ];
 let snapshot = {schema: 'megalodon-incident-atlas-v1', token, enabled: true, state: 'ready', rows,
-  sources: {rl: {name: 'ransomware.live recent victims', retrieved_at: new Date(Date.now() - 2 * 3600e3).toISOString(), checked_at: null,
-                 next_check_at: new Date(Date.now() + 3 * 3600e3).toISOString(), count: 4, skipped: 0, error: null, license: 'Source: Ransomware.live'},
-            eu: {name: 'EuRepoC', retrieved_at: new Date(Date.now() - 3 * 864e5).toISOString(), checked_at: null,
+  sources: {rl: {name: 'ransomware.live recent victims', retrieved_at: new Date(fixtureNow - 2 * 3600e3).toISOString(), checked_at: null,
+                 next_check_at: new Date(fixtureNow + 3 * 3600e3).toISOString(), count: 4, skipped: 0, error: null, license: 'Source: Ransomware.live'},
+            eu: {name: 'EuRepoC', retrieved_at: new Date(fixtureNow - 3 * 864e5).toISOString(), checked_at: null,
                  next_check_at: null, count: 2, skipped: 1, error: null, license: 'CC BY-NC 4.0'}}};
 let hold = null, unavailable = true;
 async function fakeFetch(path, options) {
@@ -69,7 +72,7 @@ async function fakeFetch(path, options) {
 }
 const timers = [], callbacks = [], cancelled = new Set();
 let hidden = false, elapsed = 0;
-class Clock extends Date { static now() { return Date.now() + elapsed; } }
+class Clock extends Date { static now() { return fixtureNow + elapsed; } }
 function visibility(value) {
   hidden = value;
   listeners.visibilitychange();
@@ -226,7 +229,7 @@ async function test() {
   assert.match(atlas('active').textContent, /^Replay: \d{4} ✕/);
   atlas('build').checked = true; atlas('build').events.change();
   assert.equal(atlas('kpi-incidents').textContent, '6');
-  assert.equal(posted.at(-1).value.caption, 'Up to ' + iso(0).slice(0, 4));
+  assert.equal(posted.at(-1).value.caption, 'Up to 2026');
   atlas('active').children[0].events.click();
   atlas('build').checked = false;
   assert.equal(atlas('when').textContent, 'All 6 years');

@@ -82,22 +82,24 @@ requests. Restarting the HUD clears this history.
 
 ## When checks run
 
-Checks run in the background, and only when they are useful:
-
-* once when the HUD opens;
-* every 60 seconds while the HUD tab is visible (hidden tabs pause polling);
-* right away when you return to the tab after more than a minute;
-* every 2 seconds while an installation runs, then once more when it finishes.
+The HUD checks tool presence when it opens and normally every 60 seconds
+while the tab is visible. During an installation it checks every 2 seconds
+to follow the job.
 
 A failed check immediately makes previous lights grey and visibly stale.
-Visible tabs retry after 5, 10, 20, 40, then at most every 60 seconds; a
-successful response restores normal polling. Only one poll runs per page at a
-time. Hidden tabs cancel polling and resume on return. Observations older
-than 90 seconds are stale, and a busy server cannot return an expired cache
-as current success.
+Unless an installation is running, the HUD retries after 5, 10, 20 and 40
+seconds, then every 60 seconds. A successful response restores normal polling.
+Only one poll runs per page at a time.
 
-The server caches each observation for 5 seconds, so extra tabs add almost no
-load. A heartbeat reads file metadata and `/proc` process names and start
+Hiding the tab cancels its timer. On return, the HUD checks once if overdue
+or waits out the remaining delay, even after a failure. To request an earlier
+check, choose **Check tool presence now**.
+The retry clock never changes the observation time. Observations older than
+90 seconds are stale, and a busy server cannot return an expired cache as
+current success.
+
+The server can reuse an observation for 5 seconds. Each visible tab still
+makes its own requests. A heartbeat reads file metadata and `/proc` process names and start
 times. It never runs a tool, opens a network connection, or returns paths,
 PIDs or command lines.
 

@@ -42,7 +42,7 @@ const context = {
   fetch: async () => ({ok: true, text: async () => JSON.stringify(payload)}),
   globalThis: {megalodonCompanionRender: {
     nmap() { throw new Error('invalid aggregate'); },
-    clamav() { calls.push('clamav'); },
+    clamav() { calls.push('clamav'); element('clamav-status').textContent = 'Saved file count.'; },
     osquery() { calls.push('osquery'); }
   }}
 };
@@ -72,6 +72,15 @@ async function settled() { await new Promise(resolve => setImmediate(resolve)); 
   assert.match(element('osquery-status').textContent, /not installed/);
   assert.equal(element('osquery-status').attributes['data-state'], 'warning');
   assert.equal(element('clamav-advisory-wrap').hidden, false);
+  assert.match(element('clamav-status').textContent, /unavailable/);
+  // The same saved result can return after a missing entry. Restore its label once.
+  payload = {...payload, results: {clamav: {scanned_files: 2}},
+             status: {clamav: 'Local collector · completed; saved aggregate'}};
+  visible(); await settled();
+  visible(); await settled();
+  assert.equal(element('clamav-status').attributes['data-state'], 'ready');
+  assert.equal(element('clamav-status').textContent, 'Saved file count.');
+  assert.deepEqual(calls, ['clamav', 'clamav']);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 '''
     result = subprocess.run([node, "-e", harness], input=COMPANION_JS, text=True,
@@ -212,7 +221,8 @@ async function until(end) {
 
 
 @pytest.mark.parametrize("stall", ["headers", "body"])
-def test_companion_timeout_warns_then_retries_without_losing_saved_result(stall):
+@pytest.mark.parametrize("abort", ["settles", "delayed", "reopen"])
+def test_companion_timeout_warns_then_retries_without_losing_saved_result(stall, abort):
     node = shutil.which("node")
     if node is None:
         pytest.skip("Node unavailable")
@@ -222,26 +232,31 @@ const vm = require('node:vm');
 const source = require('node:fs').readFileSync(0, 'utf8');
 const timers = new Map(), rendered = [];
 const label = {}, state = {setAttribute(key, value) {this[key]=value;}};
+let release, visibility, signalAtStall, now=0;
 const document = {
-  hidden:false, addEventListener() {},
+  hidden:false, addEventListener(name,fn) {if(name==='visibilitychange') visibility=fn;},
   getElementById(id) {return {'osquery-automation':label,'osquery-status':state}[id];}
 };
 let calls=0, sequence=0;
 const context = {
-  document, localHudLaunch:{}, AbortController, TextEncoder,
+  document, localHudLaunch:{}, AbortController, TextEncoder, Date:{now:()=>now},
   megalodonCompanionRender:{osquery(result) {rendered.push(result.count);}},
   setTimeout(fn, delay) {timers.set(++sequence, {fn, delay}); return sequence;},
   clearTimeout(id) {timers.delete(id);},
   async fetch(url, {signal}) {
     const count = ++calls;
     const stalled = () => new Promise((resolve, reject) => {
-      signal?.addEventListener('abort', () => reject(new Error('cancelled')), {once:true});
+      signalAtStall = signal;
+      release = resolve;
+      if (process.argv[2] === 'settles') signal.addEventListener('abort', () => reject(new Error('cancelled')), {once:true});
     });
-    if (count === 2 && process.argv[1] === 'headers') return stalled();
-    return {ok:true, text:async () => count === 2 ? stalled() : JSON.stringify({
+    if (count === 2 && process.argv[1] === 'headers') await stalled();
+    return {ok:true, text:async () => {
+      if (count === 2 && process.argv[1] === 'body') await stalled();
+      return JSON.stringify({
       schema:'megalodon-companion-automation-v1',status:{osquery:'Test · completed; saved aggregate'},
       results:{osquery:{count}},advisory:{}
-    })};
+    }); }};
   }
 };
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -249,7 +264,7 @@ async function tick(expected) {
   assert.equal(timers.size,1);
   const [id, timer] = timers.entries().next().value;
   assert.equal(timer.delay,expected);
-  timers.delete(id); timer.fn();
+  now+=expected; timers.delete(id); timer.fn();
   await settle();
 }
 (async () => {
@@ -257,18 +272,32 @@ async function tick(expected) {
   await settle();
   assert.deepEqual(rendered,[1]);
   await tick(15000);
-  await tick(12000);
-  assert.equal(calls,2);
-  assert.equal(state['data-state'],'warning');
-  assert.match(label.textContent,/timed out/);
-  assert.deepEqual(rendered,[1]);
-  await tick(15000);
+  if (process.argv[2] === 'reopen') {
+    document.hidden=true; visibility(); await settle();
+    assert.equal(timers.size,0);
+    now+=5000;
+    document.hidden=false; visibility(); visibility(); await settle();
+    assert.equal(calls,2);
+    await tick(7000); // Original deadline. A repeated event must not restart it.
+  } else {
+    await tick(12000);
+    assert.equal(calls,2);
+    assert.equal(state['data-state'],'warning');
+    assert.match(label.textContent,/timed out/);
+    assert.deepEqual(rendered,[1]);
+    await tick(15000);
+  }
+  assert.equal(calls,3);
+  assert.equal(signalAtStall.aborted,true);
+  assert.deepEqual(rendered,[1,3]);
+  release(); await settle();
+  assert.equal(calls,3);
   assert.deepEqual(rendered,[1,3]);
   assert.equal(state['data-state'],'ready');
   assert.equal(timers.size,1);
   assert.match(label.textContent,/completed/);
 })().catch(error => {console.error(error); process.exitCode=1;});
 '''
-    result = subprocess.run([node, "-e", harness, stall], input=COMPANION_JS, text=True,
+    result = subprocess.run([node, "-e", harness, stall, abort], input=COMPANION_JS, text=True,
                             capture_output=True, timeout=5, check=False)
     assert result.returncode == 0, result.stderr

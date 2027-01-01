@@ -195,6 +195,8 @@ def test_startup_captures_local_commands_and_shared_assets_remain_generic(monkey
     dashboard.serve(object(), "127.0.0.1", 8787)
     handler = factory.call_args.args[1]
     script = handler.javascript.decode()
+    assert handler.host_telemetry is None
+    assert "const localPcCountersAvailable = false;" in script
     assert script.startswith(
         "const localHudLaunch = {\"mode\": \"source\", \"command\": \"'/private/env/bin/python' -m megalodon hud\"};\n"
     )

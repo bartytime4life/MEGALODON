@@ -2,6 +2,8 @@
 
 **Choose the check you need.** The Finder app checks supporting software and can separately prepare ClamAV and AIDE. In the HUD, **Setup → Apps → Check Mac software** produces a [local receipt](gui-quick-start.md#2-check-this-computer) after success. Save it before another check or reload. A new check clears the previous result even if it fails. A receipt cannot establish that signatures are current or that a baseline is trusted.
 
+If the check times out after five seconds, the HUD hides the receipt and enables **Check Mac software** again. Retry when ready. A late reply cannot replace the new result. If only the download failed, keep the result open and use **Preview or copy JSON** before starting another check.
+
 **HOLD — core evaluation, not a supported native desktop release.** Apple
 Silicon and Intel are separate targets. See [installation](../INSTALL.md),
 [macOS acceptance](macos-core-acceptance.md), [update](updating.md#macos-core-evaluation)

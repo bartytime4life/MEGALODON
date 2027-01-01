@@ -171,6 +171,81 @@ process.stdin.on('end', async () => {
     run('heartbeatState.failed = false');
     assert.equal(changes().length, 1);
     assert.equal(calls, beforeHistory, 'reviewing changes makes no requests');
+    // One minute of failed observation reads with forty brief tab switches.
+    let elapsed = 0;
+    context.Date = class extends Date { static now() {return now + elapsed;} };
+    const reads = [], observedAt = run('heartbeatState.report.checked_at');
+    context.fetch = async path => {
+      reads.push([elapsed, path, context.document.visibilityState]);
+      throw Error('unavailable');
+    };
+    await run('pollHeartbeat()');
+    for (let i = 0; i < 40; i++) {
+      assert.equal(timers.size, 1);
+      const [[id, timer]] = timers;
+      const hideAt = elapsed + 1000;
+      if (timer.delay <= 1000) {
+        elapsed += timer.delay;
+        timers.delete(id);
+        await timer.fn();
+      }
+      elapsed = hideAt;
+      context.document.visibilityState = 'hidden';
+      listeners.visibilitychange();
+      assert.equal(timers.size, 0);
+      elapsed += 500;
+      context.document.visibilityState = 'visible';
+      listeners.visibilitychange();
+      await new Promise(setImmediate);
+    }
+    assert.equal(reads.length, 12, 'tab returns must respect the failed heartbeat retry delay');
+    assert.deepEqual(reads, [0, 5000, 15000, 35000].flatMap(t =>
+      ['/api/heartbeat', '/api/install', '/api/support-apps'].map(path => [t, path, 'visible'])));
+    assert.equal(run('heartbeatState.report.checked_at'), observedAt);
+    assert.equal(run('heartbeatStale()'), true);
+    assert.match(light.className, /hb-grey/);
+    assert.equal([...timers.values()][0].delay, 15000);
+    // A running job still needs its status check even if heartbeat reads fail.
+    context.fetch = async path => {
+      if (path === '/api/heartbeat') throw Error('unavailable');
+      return {ok: true, json: async () => ({tools: [], job: {state: 'running'}})};
+    };
+    await run('pollHeartbeat()');
+    elapsed += 500;
+    toggle();
+    assert.equal([...timers.values()][0].delay, 1500);
+    // A deliberate refresh is independent of automatic retry deadlines.
+    let forced = 0;
+    context.fetch = async (path, options) => {
+      if (path === '/api/heartbeat' && options.headers['X-Megalodon-Refresh'] === '1') forced++;
+      return success(path);
+    };
+    await run('pollHeartbeat(true)');
+    assert.equal(forced, 1);
+    assert.equal(run('heartbeatStale()'), false);
+    assert.equal(run('heartbeatState.failures'), 0);
+    assert.equal(timers.size, 1);
+    assert.equal([...timers.values()][0].delay, 60000);
+    // A stalled poll can time out while hidden. Resume from its settlement.
+    context.fetch = (_, {signal}) => new Promise((resolve, reject) =>
+      signal.addEventListener('abort', () => reject(Error('timeout')), {once: true}));
+    const stalled = run('pollHeartbeat()');
+    context.document.visibilityState = 'hidden';
+    listeners.visibilitychange();
+    assert.equal(timers.size, 3);
+    elapsed += 5000;
+    for (const timer of timers.values()) {
+      assert.equal(timer.delay, 5000);
+      timer.fn();
+    }
+    await stalled;
+    assert.equal(timers.size, 0);
+    elapsed += 1000;
+    context.document.visibilityState = 'visible';
+    listeners.visibilitychange();
+    assert.equal(timers.size, 1);
+    assert.equal([...timers.values()][0].delay, 4000);
+    assert.equal(run('heartbeatStale()'), true);
     process.stdout.write('heartbeat observation checks passed\n');
   } catch (error) {process.stderr.write(error.stack + '\n'); process.exitCode = 1;}
 });
