@@ -7,6 +7,15 @@
     "shadow": ["root:*:1::::::", "www-data:*:1::::::", "bob:!:1::::::", "amy:!:1::::::"]
   },
   "cases": [
+    {"name": "a root shell in so many words", "sudoers": "bob ALL=(root) /usr/bin/su -, /bin/bash -l\namy ALL=(root) /bin/bash \"\"\n",
+     "ways": [["sudo:bob:/usr/bin/su -", "shell"], ["sudo:bob:/bin/bash -l", "shell"], ["sudo:amy:/bin/bash \"\"", "shell"]],
+     "alarms": ["sudo:bob:/usr/bin/su -", "sudo:bob:/bin/bash -l", "sudo:amy:/bin/bash \"\""]},
+    {"name": "becoming one other account is not root", "sudoers": "bob ALL=(root) /usr/bin/su - amy\n",
+     "ways": [["sudo:bob:/usr/bin/su - amy", "command"]], "alarms": []},
+    {"name": "setting anybody's password", "sudoers": "bob ALL=(root) /usr/bin/passwd\namy ALL=(root) /usr/bin/passwd bob\n",
+     "ways": [["sudo:bob:/usr/bin/passwd", "shell"], ["sudo:amy:/usr/bin/passwd bob", "command"]], "alarms": ["sudo:bob:/usr/bin/passwd"]},
+    {"name": "an alias nobody uses does not hide the rest", "sudoers": "User_Alias SPARE = amy\nbob ALL=(root) /usr/bin/less\n",
+     "ways": [["sudo:bob:/usr/bin/less", "shell"]], "alarms": ["sudo:bob:/usr/bin/less"]},
     {"name": "nobody but root", "sudoers": "root ALL=(ALL:ALL) ALL\n", "ways": [], "alarms": []},
     {"name": "the owner's own full sudo is listed, not an alarm", "group": ["sudo:x:27:bob"],
      "sudoers": "%sudo ALL=(ALL:ALL) ALL\n", "ways": [["sudo:bob:ALL", "full"]], "alarms": []},
