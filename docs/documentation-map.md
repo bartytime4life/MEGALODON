@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **374 distinct Markdown paths**, 317 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **376 distinct Markdown paths**, 318 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -391,6 +391,8 @@ or source basis.
 | [Is a firewall in front of it](firewall-view.md) | `docs/firewall-view.md` |
 | [Firewall cases and what really connected](../tests/fixtures/firewall_view/README.md) | `tests/fixtures/firewall_view/README.md` |
 | [Made-up computers for the root access check](../tests/fixtures/root_access/README.md) | `tests/fixtures/root_access/README.md` |
+| [Keys that open this computer](login-keys.md) | `docs/login-keys.md` |
+| [Made-up computers for the key check](../tests/fixtures/login_keys/README.md) | `tests/fixtures/login_keys/README.md` |
 | [Open doors: services that let anyone in with no password](open-doors.md) | `docs/open-doors.md` |
 | [Exposure rank: which internet-facing service to close first](exposure-rank.md) | `docs/exposure-rank.md` |
 | [Web session label: spot a signed-in session used from two places](web-session-label.md) | `docs/web-session-label.md` |

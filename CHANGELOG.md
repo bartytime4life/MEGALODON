@@ -19,6 +19,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 ## Newer than the cutoff
 
+- **See which SSH keys open this computer.** `megalodon keys check` lists every key that can sign in, for each account, with its limits and its last sign-in in the logs. It raises keys that open root or several accounts, and private keys with no passphrase. A key with no sign-in is "not seen used since" the date the logs start, never "unused". It removes nothing. [#1866] · [Keys that open this computer](docs/login-keys.md)
 - **See whether a firewall is in front of an open port.** `listeners`, `doors` and `exposure rank` now say for each port whether this computer's own firewall blocks it, allows it, or lets only some addresses in. Docker's published ports are followed on their own path, past `ufw`. When the rules are too complicated it says "not known". It needs root, and it changes no rule and no severity. [#1863] · [Is a firewall in front of it](docs/firewall-view.md)
 - **The root list follows exceptions.** A rule for everyone except one account no longer hides what that account can do, settings for one account are followed, a regular expression is matched instead of always being reported, and a container socket that everyone can write is listed. [#1863] · [Who can become root](docs/root-access.md)
 - **One button builds the release evidence for one commit.** The owner starts a GitHub workflow by hand. It builds both packages, runs the nine release checks and keeps the results, logs, notices and software list together. If a check fails, the result is marked incomplete. It makes no release. [#1861] · [How to run it](docs/ubuntu-release-evidence.md#build-the-whole-packet-by-hand-on-github)
@@ -446,6 +447,7 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1851]: https://github.com/bartytime4life/MEGALODON/pull/1851
 [#1847]: https://github.com/bartytime4life/MEGALODON/pull/1847
 [#1853]: https://github.com/bartytime4life/MEGALODON/pull/1853
+[#1866]: https://github.com/bartytime4life/MEGALODON/pull/1866
 [#1863]: https://github.com/bartytime4life/MEGALODON/pull/1863
 [#1859]: https://github.com/bartytime4life/MEGALODON/pull/1859
 [#1854]: https://github.com/bartytime4life/MEGALODON/pull/1854

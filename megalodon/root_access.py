@@ -682,7 +682,7 @@ def _empty_way(name):
     return dict(id=f'empty-password:{name}', account=name, judgement='empty')
 
 
-def intended(path=None):
+def intended(path=None, *, schema=INTENDED_SCHEMA):
     """{id: digest} of what the owner marked as intended. A file another account could have written is refused."""
     target = Path(path or DEFAULT_INTENDED).expanduser()
     try:
@@ -699,11 +699,11 @@ def intended(path=None):
     try:
         value = json.loads(data)
         kept = value['intended']
-        if value['schema'] != INTENDED_SCHEMA or type(kept) is not dict or len(kept) > MAX_INTENDED or \
+        if value['schema'] != schema or type(kept) is not dict or len(kept) > MAX_INTENDED or \
                 not all(type(v) is str for v in kept.values()):
             raise ValueError
     except (ValueError, KeyError, TypeError, RecursionError):
-        raise AccessError(f'{target} is not a list of intended ways to root') from None
+        raise AccessError(f'{target} is not a list of what you marked as intended') from None
     return kept
 
 
@@ -713,22 +713,27 @@ def intend(ident, root='/', *, path=None, convert=None):
     match = next((w for w in (*found, *map(_empty_way, empty)) if w['id'] == ident), None)
     if match is None:
         raise AccessError(f'{ident!r} is not a way to root here now; `megalodon access check` lists them by id')
-    kept = dict(intended(path), **{ident: _digest(match)})
+    return keep_intended(ident, _digest(match), path)
+
+
+def keep_intended(ident, digest, path=None, *, schema=INTENDED_SCHEMA):
+    """Add one mark to the owner's list, whole or not at all."""
+    kept = dict(intended(path, schema=schema), **{ident: digest})
     if len(kept) > MAX_INTENDED:
-        raise AccessError(f'more than {MAX_INTENDED} intended ways to root')
+        raise AccessError(f'more than {MAX_INTENDED} things marked as intended')
     target = Path(path or DEFAULT_INTENDED).expanduser()
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    handle, temporary = tempfile.mkstemp(prefix='.root-access-', dir=target.parent)
+    handle, temporary = tempfile.mkstemp(prefix='.intended-', dir=target.parent)
     try:
         with os.fdopen(handle, 'w', encoding='utf-8') as stream:
-            json.dump(dict(schema=INTENDED_SCHEMA, intended=kept), stream, indent=2, sort_keys=True)
+            json.dump(dict(schema=schema, intended=kept), stream, indent=2, sort_keys=True)
             stream.write('\n')
         os.chmod(temporary, 0o600)
         os.replace(temporary, target)
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
-    return dict(schema=INTENDED_SCHEMA, action='allow', intended=sorted(kept), file=str(target))
+    return dict(schema=schema, action='allow', intended=sorted(kept), file=str(target))
 
 
 def _finding(rule, ident, account, detail, **extra):

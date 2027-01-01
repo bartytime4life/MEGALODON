@@ -70,6 +70,7 @@ These commands came after December 22. If you installed before December 31, [upd
 | Get a file back from a backup | [File restore](https://github.com/bartytime4life/MEGALODON/blob/main/docs/file-restore.md) |
 | Know which open service to close first | [Exposure rank](https://github.com/bartytime4life/MEGALODON/blob/main/docs/exposure-rank.md) |
 | See who can become root on this computer (newer than the setup version) | [Root access](https://github.com/bartytime4life/MEGALODON/blob/main/docs/root-access.md) |
+| See which SSH keys can sign in, and when each was last used (newer than the setup version) | [Keys that open this computer](https://github.com/bartytime4life/MEGALODON/blob/main/docs/login-keys.md) |
 | Check whether a firewall is in front of an open port (newer than the setup version) | [Firewall in front](https://github.com/bartytime4life/MEGALODON/blob/main/docs/firewall-view.md) |
 | Check my browser and editor extensions | [Extensions check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/extensions-check.md) |
 | Check a suspicious email I saved | [Mail check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/mail-check.md) |

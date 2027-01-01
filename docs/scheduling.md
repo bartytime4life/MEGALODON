@@ -149,6 +149,7 @@ reports any that point to a checkout owned by another account.
 | secrets | daily at 04:23 | `secrets check --alert` ([exposed secrets](exposed-secrets.md)) |
 | containers | every 15 minutes (root) | `containers check --alert` ([container watch](container-watch.md)) |
 | access | hourly (root) | `access check --alert` ([who can become root](root-access.md)) |
+| keys | hourly (root) | `keys check --alert` ([keys that open this computer](login-keys.md)) |
 | boot | hourly | `boot check --alert` ([boot integrity](boot-integrity.md)) |
 | report | daily at 07:47 | `report --format html --output ~/.local/state/megalodon/report.html`: the [security report](security-report.md), one page of every check's latest result, the incidents and how the protection is set up, with your choices for each finding. It runs no check itself |
 | rootkit | hourly | `rootkit check --skip-ports --alert` |

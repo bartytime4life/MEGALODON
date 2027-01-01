@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](../INSTALL.md) · [App suite](app-suite.md)
 
-MEGALODON has **89 commands** with 189 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **90 commands** with 191 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="../assets/docs/client/commands-narrow.svg">
@@ -109,6 +109,7 @@ Sign-ins, credentials, certificates and keys.
 | Command | What it does | Actions |
 | --- | --- | --- |
 | [`access`](root-access.md) | Who can become root here: sudo rules, groups that are as good as root, and empty passwords (Linux) | `check`, `allow` |
+| [`keys`](login-keys.md) | Which SSH keys can sign in here, as whom, with what limits and when each was last used (Linux) | `check`, `allow` |
 | [`logins`](login-watch.md) | Learn who logs in from where, how and when, and report successful logins that do not fit | `learn`, `check` |
 | [`auth-review`](host-tripwires.md) | Review an auth log for brute force, spraying and suspicious logins (exit 1 on HIGH+) | — |
 | [`credentials`](credential-watch.md) | Report programs opening SSH keys, browser password stores, app logins, cloud tokens and wallets | `watch`, `check`, `allow` |

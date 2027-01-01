@@ -1085,6 +1085,19 @@ def build_parser() -> argparse.ArgumentParser:
                                                   "changes")
     command.add_argument("way", help="its id, as `access check` lists it (for example group:andy:docker)")
 
+    keys = sub.add_parser(
+        "keys", help="which SSH keys can sign in here, as whom, with what limits and when each was last used (Linux)")
+    keys_sub = keys.add_subparsers(dest="keys_command", required=True)
+    command = keys_sub.add_parser("check", help="list every key with its last sign-in in the logs, and raise keys that "
+                                                "open root or several accounts and private keys with no passphrase "
+                                                "(exit 1 on findings; changes nothing)")
+    command.add_argument("--alert", action="store_true",
+                         help="also send the findings to the [alerts] destinations in the settings file")
+    command.add_argument("--config", type=Path,
+                         help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
+    command = keys_sub.add_parser("allow", help="mark one finding as intended; it is raised again only if it changes")
+    command.add_argument("finding", help="its allow_as, as `keys check` lists it (for example root:SHA256:...)")
+
     enforce = sub.add_parser(
         "enforce", help="carry out the response engine's decisions you allowed, with a way to undo each (off by "
                         "default)")
@@ -4221,6 +4234,35 @@ def _access(args: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def _login_keys(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import login_keys
+
+    try:
+        result = login_keys.allow(args.finding) if args.keys_command == "allow" else login_keys.check()
+    except (ValueError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    if args.keys_command == "allow":
+        return 0
+    _keep(args, result)
+    findings = result["findings"]
+    if args.alert and findings:
+        from .alerts import HostNotice
+        dispatcher = _alert_dispatcher(args)
+        if dispatcher is _ALERTS_UNAVAILABLE:
+            return 2
+        if dispatcher is not None:
+            listed = "; ".join(f["detail"] for f in findings[:5])
+            dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
+                                          f"{_count(len(findings), 'SSH key')} to look at: {listed}",
+                                          tuple(sorted({t for f in findings for t in f["techniques"]})),
+                                          "An SSH key opens more than it may need to.")])
+    return 1 if findings else 0
+
+
 def _assistants(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
@@ -6072,7 +6114,7 @@ def _require_known_homes(args: argparse.Namespace) -> None:
 # refuse before running. The macOS and Windows core evaluations do not use them.
 LINUX_ONLY_COMMANDS = frozenset({
     "access", "ancestry", "assistants", "commands", "credentials", "ebpf", "egress", "enforce",
-    "exec-graph", "guardian", "hardening", "listeners", "schedule",
+    "exec-graph", "guardian", "hardening", "keys", "listeners", "schedule",
 })
 
 
@@ -6226,6 +6268,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _vulns(args)
     elif args.command == "access":
         code = _access(args)
+    elif args.command == "keys":
+        code = _login_keys(args)
     elif args.command == "assistants":
         code = _assistants(args)
     elif args.command == "doors":

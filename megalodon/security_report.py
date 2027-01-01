@@ -191,6 +191,9 @@ CHECKS = {
     'access': dict(title='Who can become root', group='Weak spots',
                    why='Accounts with no password, and sudo rules that look narrow but hand over the whole machine. Every '
                        'way to root is listed under the check.'),
+    'keys': dict(title='Keys that open this computer', group='Weak spots',
+                 why='Which SSH keys can sign in, as whom, and when each was last used. Raised are keys that open root or '
+                     'several accounts, and private keys with no passphrase.'),
     'assets': dict(title='Machines missing from your list', group='Weak spots', opt_in=True,
                    why='Your asset register compared with what is seen: sensors gone silent, machines nobody '
                        'answers for, and devices on nobody\'s list.'),
@@ -261,6 +264,7 @@ _MODULES = dict(devices='device_watch', webroot='webroot_watch', ebpf='ebpf_watc
                 clock='clock_quality', tpm='measured_boot', rhythm='rhythm_check',
                 trust='trust_store', assets='asset_register', recovery='recovery_objectives',
                 malware='malware_check', assistants='ai_assistants', extensions='extension_watch', access='root_access',
+                keys='login_keys',
                 **{'web-crashes': 'web_crash_review'})
 
 
@@ -367,6 +371,12 @@ def _choices(check, finding, rule, where):
         if isinstance(finding.get('allow_as'), str):
             out.append(_choice('expected', 'You intend this: mark it, and hear of it again only if it changes',
                                'megalodon', 'access', 'allow', finding['allow_as']))
+    elif check == 'keys':
+        if isinstance(finding.get('fix'), str):
+            out.append(dict(choice='fix', label=clean(finding['fix'], 300), command=f'# {clean(finding.get("place"), 200)}'))
+        if isinstance(finding.get('allow_as'), str):
+            out.append(_choice('expected', 'You intend this: mark it, and hear of it again only if it changes',
+                               'megalodon', 'keys', 'allow', finding['allow_as']))
     elif check == 'containers' and rule in CONTAINER_FIXES:
         # Reported on every check, whatever is accepted: only the fix clears it.
         label, fix = CONTAINER_FIXES[rule]
@@ -380,7 +390,7 @@ def _choices(check, finding, rule, where):
                            'malware', 'check', where, '--respond',
                            note='The scheduled check never does this. The file is moved to quarantine only if you '
                                 'turned enforcement on and listed that action and playbook.'))
-    elif serious and check not in ('vulns', 'doors', 'hardening', 'secrets', 'assistants', 'access'):
+    elif serious and check not in ('vulns', 'doors', 'hardening', 'secrets', 'assistants', 'access', 'keys'):
         out.append(_choice('contain', 'See what the response engine would do', 'megalodon', 'enforce', 'run',
                            '--dry-run',
                            note='Containment (pausing a process, blocking an address) is carried out only for the '
@@ -613,12 +623,14 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
     # A check may also name what it structurally never reads (its `coverage_scope`): shown so coverage stays honest,
     # but kept out of the stored `gaps` so it does not, on its own, make every run look incomplete.
     scope = result.get('coverage_scope') if isinstance(result.get('coverage_scope'), list) else []
-    view['gaps'] += [readable(s) for s in scope[:5] if readable(s)]
+    view['gaps'] += [readable(s) for s in scope[:10] if readable(s)]
     if check == 'vulns' and record.get('ran') and record.get('exit_code') in (0, 1):
         _fixes(view, result.get('fixes'), shown)
         gaps = view['gaps']
     if check == 'access' and record.get('ran') and record.get('exit_code') in (0, 1):
         _ways(view, result.get('ways'), shown)
+    if check == 'keys' and record.get('ran') and record.get('exit_code') in (0, 1):
+        _key_list(view, result.get('keys'), shown)
     time_gap = None
     if age is None:
         time_gap = 'the saved result has no readable timestamp; freshness is unknown'
@@ -830,6 +842,27 @@ def _ways(view, value, shown):
     review = sum(w.get('intended') is not True for w in rows)
     view['ways'] = dict(text=f'{count(len(rows), "way")} to root, {review} not marked as intended. Most are meant to be '
                              'there; `megalodon access allow ID` marks one', items=listed, more=len(lines) - len(listed))
+
+
+def _key_list(view, value, shown):
+    """Every key the key check listed, root's first, with what is known of its last use. A list to look through."""
+    from .login_keys import use
+    lines = []
+    for key in value if isinstance(value, list) else []:
+        try:
+            limits = key['limits']
+            said = [f'{name} {limits[name]}' for name in ('from', 'command', 'expires') if name in limits]
+            lines.append(clean(f'{key["account"]}: {key["name"] or "no name"}, {key["fingerprint"]}, {use(key)}'
+                               + (f', limited ({"; ".join(said)})' if said else '')
+                               + ('' if key['opens'] else f', does not open it now: {key["why_not"]}')
+                               + f' ({key["file"]} line {key["line"]})', 400))
+        except (KeyError, TypeError):
+            continue
+    if lines:
+        listed = lines[:WAYS_SHOWN] if shown else lines
+        view['ways'] = dict(text=f'{count(len(lines), "key")} that can sign in here. "Not seen used since" a date is how far '
+                                 'back the logs go, not proof that nobody uses it', items=listed,
+                            more=len(lines) - len(listed))
 
 
 def _fix_line(fixes):

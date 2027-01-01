@@ -16,6 +16,7 @@ INVOCATIONS = {
     "exec-graph": ["exec-graph", "check"],
     "guardian": ["guardian", "status"],
     "hardening": ["hardening", "baseline"],
+    "keys": ["keys", "check"],
     "listeners": ["listeners", "baseline"],
     "schedule": ["schedule", "plan"],
 }
