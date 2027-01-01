@@ -1100,7 +1100,15 @@ def _finding(rule, listener, service, account, program, note=''):
                 evidence=dict(program=program, account=account, addresses=shown, scope=listener['scope']))
 
 
-def check(root='/', *, allowed_file=None, questions=None, found=None):
+def _in_front(found, view=None):
+    """What this computer's own firewall does in front of each of these listeners. It is said beside a door, and never
+    takes one off the list or lowers it: rules change, and a door is still open to whatever gets past them."""
+    from . import firewall_view
+    return firewall_view.beside([('tcp', each['port'], each['addresses']) for each in found
+                                 if each['scope'] != 'loopback'], view=view)
+
+
+def check(root='/', *, allowed_file=None, questions=None, found=None, view=None):
     """Ask every door this machine's listeners may be whether it lets a stranger in. Nothing is changed.
 
     `questions` replaces the probes ({service: ask(host, port, base)}), and `found` the listeners, for tests.
@@ -1221,7 +1229,12 @@ def check(root='/', *, allowed_file=None, questions=None, found=None):
                     'trusts loopback, such as Redis in protected mode, may be reported open, and a separate loopback '
                     'listener on the same port answers in its place')
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['port']))
-    return dict(schema=SCHEMA, action='check', checked_at=_now(), findings=findings, allowed=kept_open,
+    front = _in_front(found, view)
+    for finding in findings:
+        said = front['ports'].get(f'tcp:{finding["port"]}')
+        if said and finding['rule_id'] != 'ROOT_CODE_RUNNER_LOCAL':
+            finding.update(firewall=said['answer'], firewall_text=said['text'])
+    return dict(firewall=front, schema=SCHEMA, action='check', checked_at=_now(), findings=findings, allowed=kept_open,
                 closed=sorted(set(closed)), asked=asked, gaps=gaps,
                 note='Each open door: bind it to 127.0.0.1, give it a password or token, or stop it. '
                      '`megalodon doors allow SERVICE:PORT` records one you keep open on purpose. Nothing was changed.')

@@ -37,6 +37,8 @@ loopback: every address (`0.0.0.0` or `::`), the home network, or a
 container bridge such as `172.17.0.1`. Containers can reach a bridge
 address, so a door there is a way out of a container.
 
+Each finding also says whether this computer's own firewall lets your network reach the port. It never changes a severity. See [Is a firewall in front of it](firewall-view.md).
+
 ## How it asks
 
 One port can hold separate doors, for example a guarded server on loopback and an open one on the network

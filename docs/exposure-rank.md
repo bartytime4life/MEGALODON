@@ -31,6 +31,8 @@ The same port seen by both `doors` and `vulns` is one row, with both sources and
 the worse severity. Each row names what to do to close it: turn on a login or stop
 it listening (for a door), or install the waiting fix and restart it (for a vuln).
 
+A service whose port this computer's firewall blocks is ranked lower among the others, with the reason beside it, and is never left out. That uses the last `doors check` run as root. See [Is a firewall in front of it](firewall-view.md).
+
 ## When a feed is missing
 
 If `doors` or `vulns` has not been run, or there is no incident history in the

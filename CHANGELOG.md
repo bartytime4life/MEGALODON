@@ -19,6 +19,8 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 ## Newer than the cutoff
 
+- **See whether a firewall is in front of an open port.** `listeners`, `doors` and `exposure rank` now say for each port whether this computer's own firewall blocks it, allows it, or lets only some addresses in. Docker's published ports are followed on their own path, past `ufw`. When the rules are too complicated it says "not known". It needs root, and it changes no rule and no severity. [#1863] · [Is a firewall in front of it](docs/firewall-view.md)
+- **The root list follows exceptions.** A rule for everyone except one account no longer hides what that account can do, settings for one account are followed, a regular expression is matched instead of always being reported, and a container socket that everyone can write is listed. [#1863] · [Who can become root](docs/root-access.md)
 - **One button builds the release evidence for one commit.** The owner starts a GitHub workflow by hand. It builds both packages, runs the nine release checks and keeps the results, logs, notices and software list together. If a check fails, the result is marked incomplete. It makes no release. [#1861] · [How to run it](docs/ubuntu-release-evidence.md#build-the-whole-packet-by-hand-on-github)
 - **See who can become root, and why.** `megalodon access check` lists every sudo rule and group that gives root, with its file and line. It raises accounts with no password, and rules that look narrow but hand over everything. It runs every hour once root's schedule is installed again, and it changes nothing. [#1859] · [Who can become root](docs/root-access.md)
 - **Zeek logs from a real home network can be read.** Flows that are not TCP, UDP or ping, such as the multicast messages most routers send, are left out and counted instead of stopping the whole file. The summary, the report and the HUD say how many were left out. A log with nothing else in it says so and fails. Rounding of times in JSON logs no longer loses a microsecond. [#1857] · [Flows of other protocols](docs/offline-analysis.md#flows-of-other-protocols)
@@ -446,6 +448,7 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1851]: https://github.com/bartytime4life/MEGALODON/pull/1851
 [#1847]: https://github.com/bartytime4life/MEGALODON/pull/1847
 [#1853]: https://github.com/bartytime4life/MEGALODON/pull/1853
+[#1863]: https://github.com/bartytime4life/MEGALODON/pull/1863
 [#1859]: https://github.com/bartytime4life/MEGALODON/pull/1859
 [#1854]: https://github.com/bartytime4life/MEGALODON/pull/1854
 [#1857]: https://github.com/bartytime4life/MEGALODON/pull/1857
