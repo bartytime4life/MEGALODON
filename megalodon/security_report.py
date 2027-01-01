@@ -698,6 +698,10 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
         rule = _rule(check, finding)
         where = _where(finding)
         detail = finding.get('detail') or finding.get('message') or finding.get('summary')
+        if isinstance(finding.get('firewall_text'), str):       # what stands in front of the port it names
+            said = finding['firewall_text']
+            detail = (dict(detail, firewall=said) if isinstance(detail, dict) else
+                      f'{detail}; {said}' if detail else said)
         if finding.get('_still_open'):
             detail = (f'Still open: not seen again since {finding["_still_open"]}, but the runs since did not read '
                       'everything' + (f'. {detail}' if detail else ''))
@@ -815,6 +819,9 @@ def _ways(view, value, shown):
     lines = []
     for way in rows:
         who = 'every account' if way.get('account') == 'ALL' else way.get('account')
+        left_out = way.get('except')
+        if isinstance(left_out, list) and left_out:
+            who += f' except {", ".join(map(str, left_out[:3]))}' + (f' and {len(left_out) - 3} more' if len(left_out) > 3 else '')
         asks = {'none': ', no password asked', 'root': ', asks for root\'s password'}.get(way.get('password'), '')
         lines.append(clean(f'{who}, by {way.get("by")} {way.get("allows")}{asks}: '
                            f'{JUDGEMENTS.get(way.get("judgement"), "not judged")} ({way.get("place")})'

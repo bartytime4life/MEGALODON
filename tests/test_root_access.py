@@ -40,6 +40,8 @@ def test_made_up_computer(tmp_path, case):
     assert sorted(f['subject'] for f in result['findings']) == sorted(case['alarms'])
     for ident, password in case.get('password', {}).items():
         assert next(w for w in result['ways'] if w['id'] == ident)['password'] == password
+    for ident, names in case.get('except', {}).items():
+        assert next(w for w in result['ways'] if w['id'] == ident)['except'] == names
     assert result['gaps'] == []
 
 
@@ -180,6 +182,45 @@ def test_no_password_field_is_kept(tmp_path):
     case = dict(shadow=['bob:$made$up$secret:1:0:99999:7:::', 'amy::1:0:99999:7:::'])
     text = json.dumps(checked(tmp_path, rules(), case))
     assert 'made$up' not in text and 'empty-password:amy' in text
+
+
+@pytest.mark.parametrize('pattern,path,fits', [
+    ('^/usr/bin/true$', '/usr/bin/vim', False), ('^/usr/bin/vim$', '/usr/bin/vim', True),
+    ('^(?i)/USR/bin/vim$', '/usr/bin/vim', True), ('^/USR/bin/vim$', '/usr/bin/vim', False),
+    ('^/usr/bin/[[:alpha:]]+$', '/usr/bin/vim', None), ('^/usr/bin/(vim$', '/usr/bin/vim', None)])
+def test_a_regular_expression_is_matched_or_said_to_be_unknown(pattern, path, fits):
+    assert access._fits_regex(pattern, path) is fits
+
+
+def test_a_regular_expression_it_cannot_follow_is_a_gap(tmp_path):
+    result = checked(tmp_path, rules(('bob', [dict(command='^/usr/bin/[[:alpha:]]+$')])))
+    assert [w['judgement'] for w in result['ways']] == ['command'] and not result['findings']
+    assert any('cannot follow' in gap for gap in result['gaps'])
+
+
+def test_a_container_socket_everyone_can_write_is_a_way_for_everyone(tmp_path, monkeypatch):
+    import socket
+    root = computer(tmp_path, {})
+    (root / 'run').mkdir(exist_ok=True)
+    monkeypatch.chdir(root / 'run')         # the path may be too long for a socket's name
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind('docker.sock')
+        os.chmod('docker.sock', 0o606)
+        ways = access.ways(root)[0]
+        os.chmod('docker.sock', 0o600)
+        assert access.ways(root)[0] == []
+    assert [(w['id'], w['judgement'], w['can_sign_in']) for w in ways] == [('socket:ALL:/run/docker.sock', 'full', True)]
+
+
+@needs_sudo
+def test_leaving_another_account_out_ends_what_was_accepted(tmp_path):
+    kept = tmp_path / 'intended.json'
+    root = computer(tmp_path, dict(sudoers='ALL, !bob ALL=(root) /usr/bin/vim\n'))
+    access.intend('sudo:ALL:/usr/bin/vim', root, path=kept)
+    assert access.check(root, intended_file=kept)['findings'] == []
+    (root / 'etc/sudoers').write_text('ALL ALL=(root) /usr/bin/vim\n')
+    found = access.check(root, intended_file=kept)['findings']
+    assert [f['subject'] for f in found] == ['sudo:ALL:/usr/bin/vim'] and 'Every account may' in found[0]['detail']
 
 
 def test_the_place_follows_included_files(tmp_path):
