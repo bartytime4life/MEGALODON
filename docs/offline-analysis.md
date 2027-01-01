@@ -108,11 +108,13 @@ unverified**. Use `--source zeek-tsv` for classic tab-separated `conn.log`.
 Successful Zeek CLI summaries and manifests additionally include
 `source_quality: {"status": "unverified", "producer_profile": "not_qualified", "completeness": "not_attested"}`.
 The complete run status describes local parsing/report publication; it does
-not certify the producer or the completeness of the supplied source. In
+not certify the producer or the completeness of the supplied source. When flows
+of other protocols were left out, `completeness` reads `other_protocols_left_out`
+and the count stands beside it ([how that works](#flows-of-other-protocols)). In
 particular, JSONL truncation exactly between records remains syntactically valid.
 See the [digest-bound candidate fixture packet](../contracts/zeek-conn-log/v1/qualification/README.md)
 and the remaining [#445](https://github.com/bartytime4life/MEGALODON/issues/445) gates.
-The read-only dashboard reader accepts the exact new quality declaration and
+The read-only dashboard reader accepts these exact quality declarations and
 legacy manifests, rejects changed/extra quality claims, and retains its existing
 bounded projection shape. TShark manifests do not accept the Zeek-only field.
 One run selects one source; no joining, packet reconstruction, or cross-source
@@ -380,7 +382,7 @@ Unknown site extensions fail with a schema mismatch rather than silently
 changing interpretation. All present fields are bounded and validated; UID,
 service, history, tunnel identifiers, and other non-report fields are discarded.
 JSON duplicate keys, nonfinite numbers, excessive nesting, invalid types,
-unsupported protocols, and oversized lines fail. Decimal time/duration parsing
+unsupported protocol names, and oversized lines fail. Decimal time/duration parsing
 avoids binary-float timestamp conversion. Durations must be below seven days;
 packet counters are below 2^31 and per-direction IP bytes below 2^40.
 
@@ -395,6 +397,29 @@ The semantics follow the [Zeek 8.0.10 connection field reference](https://docs.z
 This is an importer consistency check, not installed-Zeek qualification or
 adoption of that release. Contradictory input fails the whole analysis, retaining
 only a failed manifest rather than publishing the preceding valid records.
+
+#### Flows of other protocols
+
+Zeek writes `unknown_transport` for a flow that is not TCP, UDP or ICMP: IGMP, which most home
+networks send, SCTP, ESP and others. The ordinary import leaves such a flow out when every other
+field in it is valid, and counts it. Before January 2027 one of them refused the whole log.
+
+- The command's summary and `manifest.json` give `scanned_records` and
+  `skipped_unsupported_records`, and `source_quality.completeness` reads `other_protocols_left_out`.
+  The saved run in the HUD shows **Records left out** and says the coverage is not complete.
+- `records.jsonl`, `records.csv`, `baseline.json` and the candidates describe the accepted flows
+  only and do not repeat the count.
+- A log with nothing but such flows fails with `ONLY_OTHER_PROTOCOLS` and the counts, so it cannot
+  pass for a quiet network.
+- A malformed field in such a flow, or any other protocol name, still refuses the whole file.
+- Left-out flows count toward `--max-records`. That limit is 10,000, and a busy day's log can pass it.
+
+Zeek's JSON durations are slightly inexact (0.02 seconds is written `0.019999980926513672`), so this
+import rounds a duration to the nearest microsecond. A duration that reaches seven days by rounding
+is refused. The pinned profile reader above keeps cutting off and keeps refusing other protocols.
+Its refusal cases are [the same except for two](../contracts/zeek-conn-log/v1/qualification/fixtures/README.md).
+This was tested on [made-up traffic that Zeek 8.0.12 logged](../tests/fixtures/zeek_home_traffic/README.md), not on
+a real home network.
 
 TSV requires the standard tab/comma separators, `(empty)` and `-` markers,
 `#path conn`, matching `#fields`/`#types`, and a closing `#close` record. Schema

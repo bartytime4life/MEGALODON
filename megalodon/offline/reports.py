@@ -125,11 +125,14 @@ def finish(directory: int, receipt: dict, limits: Limits, *, batch: Batch | None
             # no close marker to detect truncation between complete records.
             receipt['source_quality'] = {
                 'status': 'unverified', 'producer_profile': 'not_qualified',
-                'completeness': 'not_attested',
+                'completeness': 'other_protocols_left_out' if batch.skipped else 'not_attested',
             }
     else:
         receipt.update(status='failed', failure_code=failure or 'NO_BATCH', reports=[],
                        accepted_records=0, rejected_records=None, candidate_count=0)
+        if batch is not None:
+            # Every flow was left out: say how many were read, so the run cannot pass for an empty or quiet log.
+            receipt.update(scanned_records=batch.scanned, skipped_unsupported_records=batch.skipped)
     ended = datetime.now(timezone.utc)
     try:
         # The wall clock can step back (NTP) between manifest() and here; a

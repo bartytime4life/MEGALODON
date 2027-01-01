@@ -12,9 +12,11 @@ The test pins this synthetic fixture's integrity; this is not producer provenanc
 The row counts reproduce the failure shape recorded in merged [PR #519](https://github.com/bartytime4life/MEGALODON/pull/519).
 `tests/test_zeek_tsv_atomic.py` first proves that the 26-row synthetic prefix
 parses and produces reports with `operator_declared_unverified` version basis.
-It then checks the complete file through both `zeek.replay()` and the actual
-offline CLI/report path: `UNSUPPORTED_ZEEK_PROTOCOL`, zero accepted records,
-and only a failed manifest, with unchanged input bytes and file identity.
+It then checks that the complete file gives the same 26 records through `zeek.replay()`,
+with the last flow left out and counted. The same file with another protocol name (`sctp`)
+still fails through the actual offline CLI/report path: `UNSUPPORTED_ZEEK_PROTOCOL`, zero
+accepted records, and only a failed manifest, with unchanged input bytes and file identity.
+Until January 2027 the `unknown_transport` row refused the whole file too.
 
 Additional finite controls cover a missing closing header, a truncated terminal
 row, a reader `OSError`, and `KeyboardInterrupt` after all valid rows. The
