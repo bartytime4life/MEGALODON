@@ -161,13 +161,14 @@ def test_marking_one_as_intended_lasts_until_it_changes(tmp_path, monkeypatch):
 ])
 def test_a_change_the_list_does_not_show_still_ends_a_mark(tmp_path, before, after):
     secret = hashlib.sha256(b'made up').hexdigest()[:20]
-    lines = {'root/.ssh/authorized_keys': [before.replace('{secret}', secret) + ' ssh-ed25519 {nightly}']}
+    stored_secret = hashlib.sha256(secret.encode()).hexdigest()[:20]
+    lines = {'root/.ssh/authorized_keys': [before.replace('{secret}', stored_secret) + ' ssh-ed25519 {nightly}']}
     root, marks = computer(tmp_path, dict(files=lines)), tmp_path / 'marks.json'
     login_keys.allow(f'root:{fingerprint("nightly")}', root, path=marks)
     first = login_keys.check(root, now=NOW, intended_file=marks)
     assert not first['findings'] and secret not in json.dumps(first)
     path = Path(root, 'root/.ssh/authorized_keys')
-    path.write_text(path.read_text().replace(before.replace('{secret}', secret), after.replace('{secret}', secret)))
+    path.write_text(path.read_text().replace(before.replace('{secret}', stored_secret), after.replace('{secret}', stored_secret)))
     again, = login_keys.check(root, now=NOW, intended_file=marks)['findings']
     assert 'changed since' in again['detail']
 
