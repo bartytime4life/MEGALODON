@@ -11,7 +11,7 @@ import sys
 import pytest
 
 from megalodon import evaluation
-from megalodon.accuracy_receipt import CHECK_RULES, LAB_RULES, THREAT_RULES, AccuracyReceiptError, build_receipt
+from megalodon.accuracy_receipt import CHECK_RULES, DETECTOR_RULES, THREAT_RULES, AccuracyReceiptError, build_receipt
 from megalodon.rule_catalog import THREAT_RULE_IDS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,22 +94,23 @@ def test_a_core_only_corpus_gives_the_same_receipt_as_before():
 
 
 def test_every_labelled_threat_rule_is_a_catalogued_threat_rule():
-    assert set(THREAT_RULES + LAB_RULES) <= set(THREAT_RULE_IDS)
+    assert set(DETECTOR_RULES) <= set(THREAT_RULE_IDS)
 
 
 def test_the_guide_lists_exactly_the_unscored_threat_rules():
     guide = (Path(__file__).parents[1] / "docs/detector-accuracy-receipts.md").read_text(encoding="utf-8")
     section = guide.split("### Reading the coverage boundary", 1)[1].split("\n### ", 1)[0]
     table = "\n".join(line for line in section.splitlines() if line.startswith("|"))
-    unscored = set(THREAT_RULE_IDS) - set(THREAT_RULES + LAB_RULES)
+    unscored = set(THREAT_RULE_IDS) - set(DETECTOR_RULES)
+    assert unscored == {"IOC_MATCH", "DECOY_TOUCH"}
     assert sorted(re.findall(r"`([A-Z0-9_]+)`", table)) == sorted(unscored)
     assert f"The other {len(unscored)} are outside" in section
     assert f"has {len(THREAT_RULE_IDS)} threat rules. The receipt accepts labels for " \
-        f"{len(THREAT_RULES + LAB_RULES)} of them" in section
+        f"{len(DETECTOR_RULES)} of them" in section
 
 
-@pytest.mark.parametrize("rule", sorted(set(THREAT_RULE_IDS) - set(THREAT_RULES + LAB_RULES)))
-def test_a_threat_rule_without_a_row_test_is_refused_as_a_label(tmp_path, rule):
+@pytest.mark.parametrize("rule", sorted(set(THREAT_RULE_IDS) - set(DETECTOR_RULES)))
+def test_a_rule_that_only_matches_the_owners_lists_is_refused_as_a_label(tmp_path, rule):
     target = _copy(tmp_path)
     _rewrite(target, lambda m: m["cases"][0]["labels"].update({rule: "negative"}))
     with pytest.raises(AccuracyReceiptError, match=r"^INVALID_LABELS$"):
@@ -125,7 +126,7 @@ def test_a_threat_rule_without_a_row_test_is_refused_as_a_label(tmp_path, rule):
     {"no_such_setting": 1},
     [],
 ])
-def test_threat_profiles_take_only_numeric_and_switch_overrides(tmp_path, profile):
+def test_threat_profiles_refuse_other_lists_and_wrong_types(tmp_path, profile):
     target = _copy(tmp_path)
     _rewrite(target, lambda m: m.update({"threat_profile": profile}))
     with pytest.raises(AccuracyReceiptError, match=r"^INVALID_THREAT_PROFILE$"):
