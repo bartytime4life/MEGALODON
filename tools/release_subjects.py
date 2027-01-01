@@ -29,6 +29,11 @@ REPOSITORY = "bartytime4life/MEGALODON"
 WORKFLOW = ".github/workflows/release-subject-evidence.yml"
 PRODUCER_JOB = "build-subjects"
 WORKFLOW_REF = re.compile(re.escape(REPOSITORY + "/" + WORKFLOW) + r"@refs/pull/[1-9][0-9]{0,9}/merge\Z")
+# The one workflow the owner starts by hand, and only from main.
+PACKET_WORKFLOW = ".github/workflows/release-packet.yml"
+PACKET_JOB = "build-packet"
+PACKET_REF = "refs/heads/main"
+PACKET_WORKFLOW_REF = REPOSITORY + "/" + PACKET_WORKFLOW + "@" + PACKET_REF
 RUN_ID = re.compile(r"[1-9][0-9]{0,19}\Z")
 RUN_ATTEMPT = re.compile(r"[1-9][0-9]{0,5}\Z")
 LIMITATIONS = (
@@ -48,6 +53,14 @@ def _fail(code: str) -> None:
     raise SubjectError(code) from None
 
 
+def _listed_origin(value: dict) -> bool:
+    """Exactly two origins: the pull request workflow, or the packet workflow started by hand from main."""
+    if value["workflow"] == WORKFLOW:
+        return value["job"] == PRODUCER_JOB and WORKFLOW_REF.fullmatch(value["workflow_ref"]) is not None
+    return (value["workflow"] == PACKET_WORKFLOW and value["job"] == PACKET_JOB
+            and value["workflow_ref"] == PACKET_WORKFLOW_REF)
+
+
 def validate_producer(value: object) -> dict:
     """Validate a closed declaration, never authenticate a GitHub runner."""
     if type(value) is not dict or set(value) != {
@@ -57,9 +70,7 @@ def validate_producer(value: object) -> dict:
         _fail("PRODUCER_INVALID")
     if (value["basis"] != "github_actions"
             or value["authentication"] != "not_performed"
-            or value["repository"] != REPOSITORY or value["workflow"] != WORKFLOW
-            or value["job"] != PRODUCER_JOB
-            or WORKFLOW_REF.fullmatch(value["workflow_ref"]) is None
+            or value["repository"] != REPOSITORY or not _listed_origin(value)
             or HEX40.fullmatch(value["workflow_commit"]) is None
             or RUN_ID.fullmatch(value["run_id"]) is None
             or RUN_ATTEMPT.fullmatch(value["run_attempt"]) is None):
@@ -70,19 +81,25 @@ def validate_producer(value: object) -> dict:
 def github_actions_producer(*, roundtrip: bool = False) -> dict:
     """Capture only allowlisted CI context; environment values are self-asserted."""
     env = os.environ
+    event = env.get("GITHUB_EVENT_NAME")
+    if event == "pull_request":
+        workflow, job, current = WORKFLOW, PRODUCER_JOB, "subject-roundtrip" if roundtrip else PRODUCER_JOB
+    elif event == "workflow_dispatch" and env.get("GITHUB_REF") == PACKET_REF and not roundtrip:
+        workflow, job, current = PACKET_WORKFLOW, PACKET_JOB, PACKET_JOB
+    else:
+        _fail("PRODUCER_CONTEXT")
     if (env.get("GITHUB_ACTIONS") != "true"
             or env.get("GITHUB_SERVER_URL") != "https://github.com"
-            or env.get("GITHUB_EVENT_NAME") != "pull_request"
-            or env.get("GITHUB_JOB") != ("subject-roundtrip" if roundtrip else PRODUCER_JOB)):
+            or env.get("GITHUB_JOB") != current):
         _fail("PRODUCER_CONTEXT")
-    if env.get("GITHUB_WORKFLOW_REF") != REPOSITORY + "/" + WORKFLOW + "@" + env.get("GITHUB_REF", ""):
+    if env.get("GITHUB_WORKFLOW_REF") != REPOSITORY + "/" + workflow + "@" + env.get("GITHUB_REF", ""):
         _fail("PRODUCER_CONTEXT")
     return validate_producer({
         "basis": "github_actions", "authentication": "not_performed",
-        "repository": env.get("GITHUB_REPOSITORY", ""), "workflow": WORKFLOW,
+        "repository": env.get("GITHUB_REPOSITORY", ""), "workflow": workflow,
         "workflow_ref": env.get("GITHUB_WORKFLOW_REF", ""),
         "workflow_commit": env.get("GITHUB_WORKFLOW_SHA", ""),
-        "job": PRODUCER_JOB, "run_id": env.get("GITHUB_RUN_ID", ""),
+        "job": job, "run_id": env.get("GITHUB_RUN_ID", ""),
         "run_attempt": env.get("GITHUB_RUN_ATTEMPT", ""),
     })
 

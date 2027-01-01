@@ -51,6 +51,7 @@ recursive-include tools *.py
 include tools/Start-Maintenance.cmd
 include tools/run_python_compatibility.sh
 include tools/run_distribution_checks.sh
+include tools/release_checks.sh
 include scripts/install-local.sh
 include scripts/update-megalodon.sh
 include scripts/hud-autostart.sh

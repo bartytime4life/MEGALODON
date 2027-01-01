@@ -199,3 +199,64 @@ def test_retained_origin_is_a_closed_declaration(tmp_path, monkeypatch, fault):
     (directory / "subjects.json").write_bytes(tool._canonical(manifest))
     with pytest.raises(tool.SubjectError, match="PRODUCER_INVALID"):
         tool.verify(directory, COMMIT, TREE)
+
+
+def packet_context(monkeypatch):
+    """The one other origin: the release packet workflow, started by hand from main."""
+    values = {**ci_context(monkeypatch), "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_JOB": "build-packet",
+              "GITHUB_REF": "refs/heads/main",
+              "GITHUB_WORKFLOW_REF": tool.REPOSITORY + "/.github/workflows/release-packet.yml@refs/heads/main"}
+    for key, value in values.items():
+        monkeypatch.setenv(key, value)
+    return values
+
+
+def test_the_packet_workflow_started_by_hand_from_main_is_accepted(tmp_path, monkeypatch):
+    directory, wheel, sdist, _ = subjects(tmp_path, monkeypatch)
+    packet_context(monkeypatch)
+    manifest = tool.collect(tmp_path, COMMIT, TREE, VERSION, wheel, sdist, github_actions_origin=True)
+    assert manifest["producer"]["workflow"] == ".github/workflows/release-packet.yml"
+    assert manifest["producer"]["job"] == "build-packet"
+    (directory / "subjects.json").write_bytes(tool._canonical(manifest))
+    assert tool.main(["verify", "--directory", str(directory), "--expected-commit", COMMIT,
+                      "--expected-tree", TREE, "--github-actions-origin"]) == 0
+
+
+PACKET_PATH = tool.REPOSITORY + "/.github/workflows/release-packet.yml"
+
+
+@pytest.mark.parametrize("changes", [
+    *({"GITHUB_EVENT_NAME": event} for event in (
+        "push", "schedule", "pull_request", "pull_request_target", "workflow_run", "workflow_call",
+        "repository_dispatch", "release", "")),
+    {"GITHUB_REF": "refs/heads/other", "GITHUB_WORKFLOW_REF": PACKET_PATH + "@refs/heads/other"},
+    {"GITHUB_REF": "refs/heads/main2", "GITHUB_WORKFLOW_REF": PACKET_PATH + "@refs/heads/main2"},
+    {"GITHUB_REF": "refs/tags/main", "GITHUB_WORKFLOW_REF": PACKET_PATH + "@refs/tags/main"},
+    {"GITHUB_REF": "refs/pull/396/merge", "GITHUB_WORKFLOW_REF": PACKET_PATH + "@refs/pull/396/merge"},
+    {"GITHUB_WORKFLOW_REF": PACKET_PATH + "@refs/heads/other"},
+    {"GITHUB_WORKFLOW_REF": tool.REPOSITORY + "/" + tool.WORKFLOW + "@refs/heads/main"},
+    {"GITHUB_WORKFLOW_REF": tool.REPOSITORY + "/.github/workflows/ci.yml@refs/heads/main"},
+    {"GITHUB_JOB": "build-subjects"}, {"GITHUB_JOB": "subject-roundtrip"}, {"GITHUB_JOB": ""},
+    {"GITHUB_ACTIONS": "false"}, {"GITHUB_SERVER_URL": "https://evil.invalid"},
+    {"GITHUB_REPOSITORY": "other/MEGALODON"}, {"GITHUB_WORKFLOW_SHA": "main"}, {"GITHUB_RUN_ID": "0"},
+])
+def test_every_other_hand_started_origin_is_refused(tmp_path, monkeypatch, changes):
+    _, wheel, sdist, _ = subjects(tmp_path, monkeypatch)
+    packet_context(monkeypatch)
+    for key, value in changes.items():
+        monkeypatch.setenv(key, value)
+    with pytest.raises(tool.SubjectError, match="PRODUCER_"):
+        tool.collect(tmp_path, COMMIT, TREE, VERSION, wheel, sdist, github_actions_origin=True)
+
+
+@pytest.mark.parametrize("changes", [
+    {"job": "build-subjects"}, {"workflow": tool.WORKFLOW},
+    {"workflow_ref": PACKET_PATH + "@refs/pull/396/merge"}, {"workflow_ref": PACKET_PATH + "@refs/heads/main\n"},
+    {"workflow": ".github/workflows/ci.yml", "workflow_ref": tool.REPOSITORY + "/.github/workflows/ci.yml@refs/heads/main"},
+])
+def test_a_retained_declaration_cannot_mix_the_two_origins(monkeypatch, changes):
+    packet_context(monkeypatch)
+    value = tool.github_actions_producer()
+    assert tool.validate_producer(dict(value)) == value
+    with pytest.raises(tool.SubjectError, match="PRODUCER_INVALID"):
+        tool.validate_producer({**value, **changes})
