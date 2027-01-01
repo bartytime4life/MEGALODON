@@ -1,0 +1,306 @@
+{
+ "schema": "megalodon-firewall-cases-v1",
+ "cases": [
+  {
+   "name": "no rules at all",
+   "setup": [],
+   "expect": {
+    "tcp:9000": "no_firewall",
+    "udp:9000": "no_firewall"
+   }
+  },
+  {
+   "name": "an empty accept table blocks nothing",
+   "setup": [
+    "nft -f - <<'N'\ntable inet f { chain i { type filter hook input priority 0; policy accept; ct state established accept; } }\nN"
+   ],
+   "expect": {
+    "tcp:9000": "no_firewall"
+   }
+  },
+  {
+   "name": "ufw on",
+   "setup": [
+    "ufw --force enable",
+    "ufw allow 8080/tcp",
+    "ufw allow from 10.9.0.5 to any port 22 proto tcp",
+    "ufw limit 2222/tcp",
+    "ufw deny 23/tcp",
+    "ufw allow 6000:6010/tcp"
+   ],
+   "expect": {
+    "tcp:9000": "blocked",
+    "udp:9000": "blocked",
+    "tcp:8080": "allowed",
+    "udp:8080": "blocked",
+    "tcp:22": "some",
+    "tcp:2222": "allowed",
+    "tcp:23": "blocked",
+    "tcp:6005": "allowed",
+    "udp:5353": "blocked"
+   }
+  },
+  {
+   "name": "ufw turned off again",
+   "setup": [
+    "ufw --force enable",
+    "ufw allow 8080/tcp",
+    "ufw --force disable"
+   ],
+   "expect": {
+    "tcp:9000": "no_firewall"
+   }
+  },
+  {
+   "name": "ufw with a hole for IPv6 only",
+   "setup": [
+    "ufw --force enable",
+    "ufw allow proto tcp from ::/0 to any port 8443"
+   ],
+   "expect": {
+    "tcp:8443": "allowed",
+    "tcp:9000": "blocked"
+   },
+   "families": {
+    "tcp:8443": {
+     "4": "blocked",
+     "6": "allowed"
+    }
+   }
+  },
+  {
+   "name": "rules for IPv4 only",
+   "setup": [
+    "nft -f - <<'N'\ntable ip f { chain i { type filter hook input priority 0; policy drop; ct state established,related accept; } }\nN"
+   ],
+   "expect": {
+    "tcp:9000": "allowed"
+   },
+   "families": {
+    "tcp:9000": {
+     "4": "blocked",
+     "6": "no_firewall"
+    }
+   }
+  },
+  {
+   "name": "firewalld on",
+   "setup": [
+    "@firewalld",
+    "firewall-cmd --add-port=8080/tcp",
+    "firewall-cmd --add-rich-rule='rule family=ipv4 source address=10.9.0.5 port port=9443 protocol=tcp accept'",
+    "firewall-cmd --add-rich-rule='rule family=ipv4 source address=10.9.0.6 port port=8080 protocol=tcp reject'"
+   ],
+   "expect": {
+    "tcp:22": "allowed",
+    "tcp:8080": "allowed",
+    "tcp:9443": "some",
+    "tcp:9000": "blocked",
+    "udp:9000": "blocked"
+   }
+  },
+  {
+   "name": "firewalld with the card in the trusted zone",
+   "setup": [
+    "@firewalld",
+    "firewall-cmd --zone=trusted --change-interface=lan0"
+   ],
+   "expect": {
+    "tcp:9000": "allowed"
+   }
+  },
+  {
+   "name": "docker publishes past ufw",
+   "setup": [
+    "ufw --force enable",
+    "@docker",
+    "docker run -d -p 8088:80 web"
+   ],
+   "expect": {
+    "tcp:8088": "allowed",
+    "tcp:9000": "blocked"
+   }
+  },
+  {
+   "name": "docker publishes with its helper off",
+   "setup": [
+    "ufw --force enable",
+    "@docker --userland-proxy=false",
+    "docker run -d -p 8088:80 web"
+   ],
+   "expect": {
+    "tcp:8088": "allowed",
+    "tcp:9000": "blocked"
+   },
+   "published": [
+    "tcp:8088"
+   ]
+  },
+  {
+   "name": "docker publishes, and its user chain lets one address in",
+   "setup": [
+    "@docker",
+    "docker run -d -p 8088:80 web",
+    "iptables -I DOCKER-USER -i lan0 ! -s 10.9.0.5 -j DROP",
+    "ip6tables -P INPUT DROP"
+   ],
+   "expect": {
+    "tcp:8088": "some"
+   }
+  },
+  {
+   "name": "one address by nft",
+   "setup": [
+    "nft -f - <<'N'\ntable inet f { chain i { type filter hook input priority 0; policy drop; ct state vmap { established : accept, related : accept, invalid : drop }; ip saddr 10.9.0.5 tcp dport 9000 accept; } }\nN"
+   ],
+   "expect": {
+    "tcp:9000": "some",
+    "tcp:9001": "blocked"
+   }
+  },
+  {
+   "name": "a list of banned addresses leaves it open",
+   "setup": [
+    "nft -f - <<'N'\ntable inet f { set bad { type ipv4_addr; flags interval; elements = { 10.9.0.6, 198.51.100.0/24 } }; chain i { type filter hook input priority 0; policy accept; ip saddr @bad drop; } }\nN"
+   ],
+   "expect": {
+    "tcp:9000": "allowed"
+   }
+  },
+  {
+   "name": "both halves of the internet are everybody",
+   "setup": [
+    "nft -f - <<'N'\ntable inet f { chain i { type filter hook input priority 0; policy drop; ip saddr 0.0.0.0/1 accept; ip saddr 128.0.0.0/1 accept; ip6 saddr ::/1 accept; ip6 saddr 8000::/1 accept; } }\nN"
+   ],
+   "expect": {
+    "tcp:9000": "allowed"
+   }
+  },
+  {
+   "name": "ports by map, range and set, in chains of their own",
+   "setup": [
+    "nft -f - <<'N'\ntable inet f { set open { type inet_service; flags interval; elements = { 7000-7010, 7100 } }; chain web { tcp dport 7005 return; tcp dport @open accept; }; chain last { drop; }; chain i { type filter hook input priority 0; policy accept; ct state established accept; icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept; tcp dport vmap { 7200 : accept, 7300-7310 : drop }; tcp dport != 7400 jump web; tcp dport 7400 accept; goto last; } }\nN"
+   ],
+   "expect": {
+    "tcp:7000": "allowed",
+    "tcp:7005": "blocked",
+    "tcp:7100": "allowed",
+    "tcp:7200": "allowed",
+    "tcp:7305": "blocked",
+    "tcp:7400": "allowed",
+    "udp:7000": "blocked"
+   }
+  },
+  {
+   "name": "an accept in one table does not undo a drop in another",
+   "setup": [
+    "nft -f - <<'N'\ntable inet a { chain i { type filter hook input priority -10; policy accept; tcp dport 9000 accept; } }\ntable inet b { chain i { type filter hook input priority 0; policy drop; ct state established accept; } }\nN"
+   ],
+   "expect": {
+    "tcp:9000": "blocked"
+   }
+  },
+  {
+   "name": "a drop before routing",
+   "setup": [
+    "nft -f - <<'N'\ntable inet a { chain p { type filter hook prerouting priority -300; policy accept; tcp dport 9000 drop; } }\nN"
+   ],
+   "expect": {
+    "tcp:9000": "blocked",
+    "tcp:9001": "allowed"
+   }
+  },
+  {
+   "name": "a rate limit still lets people in",
+   "setup": [
+    "nft -f - <<'N'\ntable inet f { chain i { type filter hook input priority 0; policy drop; ct state established accept; tcp dport 9000 limit rate 30/minute accept; tcp dport 9001 limit rate over 30/minute drop; tcp dport 9001 accept; } }\nN"
+   ],
+   "expect": {
+    "tcp:9000": "allowed",
+    "tcp:9001": "allowed"
+   }
+  },
+  {
+   "name": "only on a network card this computer does not use here",
+   "setup": [
+    "nft -f - <<'N'\ntable inet f { chain i { type filter hook input priority 0; policy drop; ct state established accept; iifname \"wg0\" accept; iifname \"lan*\" tcp dport 9000 accept; iifname \"lo\" accept; } }\nN"
+   ],
+   "expect": {
+    "tcp:9000": "allowed",
+    "tcp:9001": "blocked"
+   }
+  },
+  {
+   "name": "a port sent on to another one here",
+   "setup": [
+    "nft -f - <<'N'\ntable inet n { chain p { type nat hook prerouting priority -100; tcp dport 80 redirect to :8081; }; chain i { type filter hook input priority 0; policy drop; ct state established accept; ct status dnat accept; } }\nN"
+   ],
+   "expect": {
+    "tcp:8081": "allowed",
+    "tcp:9000": "blocked"
+   }
+  },
+  {
+   "name": "rules that go by the sender's port, clock or card are not judged",
+   "setup": [
+    "nft -f - <<'N'\ntable inet f { chain i { type filter hook input priority 0; policy drop; ct state established accept; tcp sport 53 tcp dport 9000 accept; ether saddr 02:00:00:00:00:99 tcp dport 9001 accept; meta hour \"09:00\"-\"17:00\" tcp dport 9002 accept; tcp dport 9003 queue num 0 bypass; } }\nN"
+   ],
+   "expect": {
+    "tcp:9000": "not_known",
+    "tcp:9001": "not_known",
+    "tcp:9002": "not_known",
+    "tcp:9003": "not_known",
+    "tcp:9004": "blocked"
+   }
+  },
+  {
+   "name": "a rule that is not judged, where both answers end the same",
+   "setup": [
+    "nft -f - <<'N'\ntable inet f { chain i { type filter hook input priority 0; policy drop; ct state established accept; ether saddr 02:00:00:00:00:99 tcp dport 9000 drop; } }\nN"
+   ],
+   "expect": {
+    "tcp:9000": "blocked"
+   }
+  },
+  {
+   "name": "marks set by another rule are not judged",
+   "setup": [
+    "nft -f - <<'N'\ntable inet f { chain p { type filter hook prerouting priority -150; policy accept; tcp dport 9000 meta mark set 7; }; chain i { type filter hook input priority 0; policy drop; ct state established accept; meta mark 7 accept; } }\nN"
+   ],
+   "expect": {
+    "tcp:9000": "not_known",
+    "tcp:9001": "blocked"
+   }
+  },
+  {
+   "name": "old iptables rules with a module this does not read",
+   "setup": [
+    "iptables -P INPUT DROP",
+    "iptables -A INPUT -p tcp --dport 9000 -m string --string hello --algo bm -j ACCEPT",
+    "ip6tables -P INPUT DROP"
+   ],
+   "expect": {
+    "tcp:9000": "not_known",
+    "tcp:9001": "blocked"
+   }
+  },
+  {
+   "name": "iptables with several ports, a first packet and a reject",
+   "setup": [
+    "iptables -A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT",
+    "iptables -A INPUT -p tcp -m multiport --dports 9000,9100:9110 -j ACCEPT",
+    "iptables -A INPUT -p tcp ! --syn -m state --state NEW -j DROP",
+    "iptables -A INPUT ! -s 10.9.0.5/32 -p tcp --dport 9200 -j REJECT",
+    "iptables -A INPUT -p tcp --dport 9200 -j ACCEPT",
+    "iptables -A INPUT -j REJECT",
+    "ip6tables -A INPUT -p tcp -j DROP"
+   ],
+   "expect": {
+    "tcp:9000": "allowed",
+    "tcp:9105": "allowed",
+    "tcp:9200": "some",
+    "tcp:9300": "blocked"
+   }
+  }
+ ]
+}
