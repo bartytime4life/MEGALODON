@@ -156,18 +156,18 @@ def test_marking_one_as_intended_lasts_until_it_changes(tmp_path, monkeypatch):
 @pytest.mark.parametrize('before, after', [
     ('command="/usr/bin/backup ' + 'a' * 200 + ' --read"', 'command="/usr/bin/backup ' + 'a' * 200 + ' --write"'),
     ('from="' + '10.0.0.1,' * 50 + '10.0.0.2"', 'from="' + '10.0.0.1,' * 50 + '10.0.0.3"'),
-    ('command="get https://bob:{secret}@made-up.test/x --read"', 'command="get https://bob:{secret}@made-up.test/x --write"'),
+    ('command="get https://bob:{filler}@made-up.test/x --read"', 'command="get https://bob:{filler}@made-up.test/x --write"'),
     ('command="/bin/true",restrict', 'command="/bin/true",restrict,port-forwarding'),
 ])
 def test_a_change_the_list_does_not_show_still_ends_a_mark(tmp_path, before, after):
-    secret = hashlib.sha256(b'made up').hexdigest()[:20]
-    lines = {'root/.ssh/authorized_keys': [before.replace('{secret}', secret) + ' ssh-ed25519 {nightly}']}
+    filler = hashlib.sha256(b'made up').hexdigest()[:20]
+    lines = {'root/.ssh/authorized_keys': [before.replace('{filler}', filler) + ' ssh-ed25519 {nightly}']}
     root, marks = computer(tmp_path, dict(files=lines)), tmp_path / 'marks.json'
     login_keys.allow(f'root:{fingerprint("nightly")}', root, path=marks)
     first = login_keys.check(root, now=NOW, intended_file=marks)
-    assert not first['findings'] and secret not in json.dumps(first)
+    assert not first['findings'] and filler not in json.dumps(first)
     path = Path(root, 'root/.ssh/authorized_keys')
-    path.write_text(path.read_text().replace(before.replace('{secret}', secret), after.replace('{secret}', secret)))
+    path.write_text(path.read_text().replace(before.replace('{filler}', filler), after.replace('{filler}', filler)))
     again, = login_keys.check(root, now=NOW, intended_file=marks)['findings']
     assert 'changed since' in again['detail']
 
@@ -178,14 +178,14 @@ def test_a_change_the_list_does_not_show_still_ends_a_mark(tmp_path, before, aft
 def test_a_mark_and_the_list_hold_nothing_made_from_a_secret(tmp_path, command):
     """A new password in the command leaves the mark as it is, so the mark cannot be used to guess the password."""
     marks = set()
-    for word in (b'one', b'two'):
-        secret = hashlib.sha256(word).hexdigest()[:20]
-        line = f'command="{command.format(secret)}" ssh-ed25519 {{nightly}}'
-        root = computer(tmp_path / word.decode(), dict(files={'root/.ssh/authorized_keys': [line]}))
+    for name in (b'one', b'two'):
+        filler = hashlib.sha256(name).hexdigest()[:20]
+        line = f'command="{command.format(filler)}" ssh-ed25519 {{nightly}}'
+        root = computer(tmp_path / name.decode(), dict(files={'root/.ssh/authorized_keys': [line]}))
         said = json.dumps(login_keys.check(root, now=NOW, intended_file=tmp_path / 'none.json'))
-        assert secret not in said and 'is not shown' in said
-        login_keys.allow(f'root:{fingerprint("nightly")}', root, path=tmp_path / f'{word.decode()}.json')
-        marks.add((tmp_path / f'{word.decode()}.json').read_text())
+        assert filler not in said and 'is not shown' in said
+        login_keys.allow(f'root:{fingerprint("nightly")}', root, path=tmp_path / f'{name.decode()}.json')
+        marks.add((tmp_path / f'{name.decode()}.json').read_text())
     assert len(marks) == 1
 
 
