@@ -60,6 +60,7 @@ WHO_LIMITS = ('allowusers', 'denyusers', 'allowgroups', 'denygroups')
 SECRET_PROGRAMS = exposed_secrets.PASSWORD_ATTACHED | {'curl', 'wget', 'sshpass'}
 SECRET_NAME = re.compile(r'(\w*(?:PASSW|PASSPHRASE|_PASS|TOKEN|SECRET|API_?KEY)\w*)=.', re.IGNORECASE | re.ASCII)
 PUTTY = re.compile(r'\APuTTY-User-Key-File-\d+: (\S+)\r?\nEncryption: (\S+)\r?$', re.MULTILINE)
+PUTTY_PUBLIC = re.compile(r'^Public-Lines: \d+\r?\n((?:[A-Za-z0-9+/=]+\r?\n)+)', re.MULTILINE)
 _RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 
 RULES = {
@@ -222,6 +223,37 @@ def _read(path):
     return data.decode('utf-8', 'replace')
 
 
+def _in_a_condition(root):
+    """Why sshd may leave a sign-in with a key out of the log for some connections, or None. A Match block can set this
+    for one account only, so every settings file is looked through, whatever block a line is in."""
+    unread = 'part of sshd\'s settings could not be read, and it may leave sign-ins out of the log'
+    waiting, seen = ['etc/ssh/sshd_config'], set()
+    while waiting:
+        path = waiting.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        try:
+            text, cut = hardening_review._read(os.path.join(root, path))
+        except (OSError, ValueError):
+            return unread
+        if cut or len(seen) > hardening_review.MAX_SSH_INCLUDES:
+            return unread
+        for word, values in filter(None, map(hardening_review._sshd_line, hardening_review._sshd_lines(text))):
+            value = ' '.join(values or ()).lower()
+            if word == 'authenticationmethods' and ',' in value:
+                return 'sshd asks some sign-ins for more than one step (AuthenticationMethods), and logs only the last one'
+            if (word == 'loglevel' and value in QUIET) or (word == 'syslogfacility' and value not in ('auth', 'authpriv')):
+                return 'sshd leaves some sign-ins out of the sign-in log (LogLevel or SyslogFacility in a Match block)'
+            for each in values or () if word == 'include' else ():
+                pattern = posixpath.normpath(posixpath.join('/etc/ssh', hardening_review._sshd_glob(each)))
+                if not pattern.startswith('/etc/ssh/'):
+                    return unread
+                waiting += [os.path.relpath(found, root) for found in glob.glob(
+                    os.path.join(glob.escape(root), pattern.lstrip('/')))]
+    return None
+
+
 def _sshd(root, gaps, limits):
     """What sshd's settings say about keys: dict(here, closed(account, limits) -> why or None, logs -> why not)."""
     def setting(name):
@@ -273,6 +305,8 @@ def _sshd(root, gaps, limits):
         silent = 'sshd asks for more than one step (AuthenticationMethods), and logs only the last one'
     elif others:
         silent = f'sshd is also started with {", ".join(others)}, and whether that one logs every sign-in is not judged'
+    elif here:
+        silent = _in_a_condition(root)
     return dict(closed=closed, silent=silent)
 
 
@@ -293,8 +327,7 @@ def _places(root, people, gaps, limits):
                     seen.add((name, path))
                     yield name, account['uid'], path, startup._expand(path, root, '')
     for words in settings['TrustedUserCAKeys']:
-        if words[0].lower() != 'none':
-            path = '/' + words[0].lstrip('/')
+        for _, (path,) in startup._key_file_templates(words, people, 'path'):
             yield None, None, path, startup._expand(path, root, '')
 
 
@@ -453,11 +486,31 @@ def _public_half(body):
     return parts[0] != b'none', kind, _fingerprint(public)
 
 
-def _private_key(text):
+def _other_half(body, beside):
+    """The fingerprint of the public key in `beside`, the text of the .pub file next to a key, where the private key
+    holds that same public key; None where it does not, or does not say. The file beside it may be an old one."""
+    try:
+        blob = next(key[1] for line in beside.split('\n') if (key := startup._ssh_key(line)))
+        data = base64.b64decode(''.join(body.split()), validate=True)
+    except (StopIteration, ValueError):
+        return None
+    at, last = 0, b''
+    while at + 4 <= len(blob):                  # the last part is the key's own number, after its kind and its curve
+        size = int.from_bytes(blob[at:at + 4], 'big')
+        last, at = blob[at + 4:at + 4 + size], at + 4 + size
+    return _fingerprint(blob) if at == len(blob) and len(last) >= 32 and last in data else None
+
+
+def _private_key(text, beside=''):
     """dict(passphrase: True, False or None for not known, type, fingerprint) of a private key file, None if it is not
-    one. Nothing of the key itself is in it."""
+    one. Nothing of the key itself is in it. `beside` is the text of the .pub file next to it."""
     if match := PUTTY.search(text):
-        return dict(passphrase=match[2] != 'none', type=match[1], fingerprint=None)
+        half = PUTTY_PUBLIC.search(text)
+        try:
+            half = half and base64.b64decode(''.join(half[1].split()), validate=True)
+        except ValueError:
+            half = None
+        return dict(passphrase=match[2] != 'none', type=match[1], fingerprint=_fingerprint(half) if half else None)
     match = exposed_secrets.PRIVATE_KEY.search(text)
     if not match:
         return dict(passphrase=None, type=None, fingerprint=None) if '-----BEGIN' in text and 'PRIVATE KEY-----' in text \
@@ -471,7 +524,7 @@ def _private_key(text):
     if not exposed_secrets._key_body(body):
         return dict(passphrase=None, type=None, fingerprint=None)
     return dict(passphrase='ENCRYPTED' in label or 'Proc-Type: 4,ENCRYPTED' in body, type=label.split()[0],
-                fingerprint=None)
+                fingerprint=_other_half(body, beside))
 
 
 def _private(root, people, gaps):
@@ -501,15 +554,13 @@ def _private(root, people, gaps):
             except OSError as exc:
                 gaps.append(f'{place} cannot be read ({exc.strerror}), so whether it is a key is not known')
                 continue
-            key = _private_key(text) if text else None
+            try:
+                beside = text and _read(os.path.join(folder, each + '.pub'))
+            except OSError:
+                beside = None
+            key = _private_key(text, beside or '') if text else None
             if key is None:
                 continue
-            if key['fingerprint'] is None:
-                try:
-                    beside = next(_key_lines(_read(os.path.join(folder, each + '.pub')) or ''), None)
-                except OSError:
-                    beside = None
-                key['fingerprint'] = beside[2] if beside else None
             if key['passphrase'] is None:
                 gaps.append(f'{place} looks like a private key, but whether it has a passphrase cannot be told')
             found.append(dict(file=place, owner=name, **key))
@@ -558,14 +609,16 @@ def _judge(keys, private, kept):
             names = sorted({row['account'] for row in rows})
             listed = ', '.join(names[:10]) + (f' and {len(names) - 10} more' if len(names) > 10 else '')
             found.append(_finding('KEY_OPENS_SEVERAL', f'several:{fingerprint}',
-                                  f'The key {_named(rows[0])} opens {len(uids)} accounts: {listed}', kept, _mark(names),
+                                  f'The key {_named(rows[0])} opens {len(uids)} accounts: {listed}', kept,
+                                  _mark(sorted([row['account'], row['file'], row['options']] for row in rows)),
                                   place=rows[0]['file']))
     for key in private:
         if key['passphrase'] is not False or (key['type'] or '').startswith('sk-'):
             continue                            # a key kept in a security key needs that key in hand
         opens = sorted({row['account'] for row in groups.get(key['fingerprint'], ())})
         beyond = [name for name in opens if name != key['owner']]
-        also = f'. It opens {", ".join(opens[:10])} on this computer' if opens else ''
+        also = f'. It opens {", ".join(opens[:10])} on this computer' if opens else '' if key['fingerprint'] else \
+            '. Its file does not say which key it is, so which accounts it opens is not known'
         found.append(_finding('PRIVATE_KEY_NO_PASSPHRASE', f'private:{key["file"]}',
                               f'The private key {key["file"]} of {key["owner"]} has no passphrase{also}', kept,
                               _mark(key['fingerprint'], beyond), 'HIGH' if beyond else None, place=key['file']))
