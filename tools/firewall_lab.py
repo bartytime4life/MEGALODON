@@ -36,7 +36,7 @@ def inside(name, command, check=True):
 
 
 def serve(ports):
-    """Answer on every address, both families at once, until the process is ended."""
+    """Answer on the dedicated lab interface, both families at once, until the process is ended."""
     for key in ports:
         kind, port = key.split(":")
         made = socket.socket(FAMILY["6" if SIX else "4"], socket.SOCK_STREAM if kind == "tcp" else socket.SOCK_DGRAM)
@@ -44,7 +44,7 @@ def serve(ports):
         if SIX:
             made.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
         try:
-            made.bind(("::" if SIX else "0.0.0.0", int(port)))
+            made.bind((HERE["6" if SIX else "4"], int(port)))
         except OSError:
             continue                # Docker's helper has it
 
