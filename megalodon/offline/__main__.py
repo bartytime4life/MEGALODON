@@ -51,7 +51,9 @@ def main(argv: list[str] | None = None) -> int:
                                         producer_version=args.zeek_version, limits=limits)
                 reference = (read_reference(args.input_root, args.reference_baseline, limits)
                              if args.reference_baseline else None)
-                finish(directory, receipt, limits, batch=batch, reference=reference)
+                if batch.kind == 'flow' and batch.skipped and not batch.records:
+                    failure = 'ONLY_OTHER_PROTOCOLS'
+                finish(directory, receipt, limits, batch=batch, reference=reference, failure=failure)
                 saved = True
             except (OfflineError, OSError) as exc:
                 failure = str(exc) if isinstance(exc, OfflineError) else 'LOCAL_IO_ERROR'
@@ -63,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
                'accepted_records': receipt['accepted_records'] if saved else 0,
                'candidate_count': receipt['candidate_count'] if saved else 0,
                'action_status': 'not_attempted'}
+    if saved and receipt.get('skipped_unsupported_records') and args.source != 'tshark':
+        summary.update({key: receipt[key] for key in ('scanned_records', 'skipped_unsupported_records')})
     if failure:
         summary['failure_code'] = failure
     elif saved and 'source_quality' in receipt:

@@ -18,8 +18,7 @@ always give the same advice, and it works without any AI.
 
 **A local model in [Ollama](https://ollama.com)** can add to it if you choose
 one. NVIDIA NOCA is not needed. The model may put a step first, add one from
-the list, suggest a trap, raise the urgency by one level, and explain in a few
-sentences how the findings may fit together. It cannot lower the urgency or
+the list, suggest a trap and raise the urgency by one level. It cannot lower the urgency or
 remove a step. When the case is urgent, the rules' first two steps stay first.
 
 | The model is sent | The model is never sent |
@@ -29,12 +28,15 @@ remove a step. When the case is urgent, the rules' first two steps stay first.
 An attacker can write into a log line or a file name, and a model that reads it
 can be steered. That is why the model does not get any.
 
-* **It stays on this machine.** The only address is `127.0.0.1:11434`. A model
-  that Ollama would run in its cloud is not offered. MEGALODON downloads none.
-* **Its sentences are its own.** They are shown with the model's name and can be
-  wrong. They are left out when they promise that you are safe, claim that
-  something was done, or name an address, link, command or number that is not
-  in the findings.
+* **Local connection only.** MEGALODON contacts `127.0.0.1:11434`, excludes
+  entries marked as remote and downloads no model. The listener, model licence
+  and network isolation still need separate verification.
+* **Linux incident explanations use fixed text.** A listed step selected by
+  the model can point to a fixed analyst note for a finding in the case.
+  The terminal and JSON omit generated prose. Treat the note as general
+  guidance. The model's choices can still be wrong.
+* **Windows labels model text.** Its filter leaves out assurances, claimed
+  actions and some unsupported details. A misleading sentence can still pass.
 * **An answer outside the lists is not used.** The rules' advice then stands
   alone, and you are told why.
 
@@ -42,9 +44,8 @@ can be steered. That is why the model does not get any.
 
 A general model knows a lot about security and little about how to judge one
 computer's findings. MEGALODON teaches it that with fixed text, in
-[`megalodon/analyst.py`](../megalodon/analyst.py). It works with **any local
-model** you choose, such as Qwen, Llama, Gemma or Mistral. It is instruction,
-not training: the model's own files do not change.
+[`megalodon/analyst.py`](../megalodon/analyst.py). A compatible local model
+receives these lessons with each question. Its files do not change.
 
 | Lesson | What it covers |
 | --- | --- |
@@ -107,30 +108,86 @@ Decoy ports and approving actions are not in the Windows app.
 
 ## On Linux
 
+Start with fixed rules. This command reads the last day of observations
+already available to Guardian and makes no model request.
+
 ```bash
 megalodon guardian advise
 ```
 
-```bash
-megalodon guardian advise --list-models
-```
+Add an incident ID to ask about one incident, or `--json` for JSON. Guardian
+requests can stay off. An empty answer can mean that `megalodon respond run`
+has not read the relevant evidence yet.
+
+Only in a separately approved installed runtime, after the fictional trial
+below, list local models and explicitly name the one you approved for this
+case. Replace the example with your approved, already installed free,
+open-weight model. Stage 0 refuses provider access.
 
 ```bash
+megalodon guardian advise --list-models
 megalodon guardian advise --model qwen3.5:4b
 ```
 
-Add an incident ID to ask about one incident, or `--json` for JSON. Guardian
-requests can stay off. The advice covers what `megalodon respond run` has read,
-so an empty answer is not proof that nothing happened.
+### Waiting, recovery and rollback
+
+The optional command waits for up to 180 seconds in total, including up to
+five seconds for the model list. If the provider fails, look for
+`model_problem` in JSON or the reason in the terminal. The command returns
+the fixed advice and exits with status 2. To stop waiting, press Ctrl+C
+and run the rules-only command. No preference is saved.
+
+Within one process, simultaneous requests for the same closed case share one
+worker. For up to 30 seconds it can reuse one answer after rechecking the
+listed model identity. A missing or malformed digest disables reuse. A change
+to findings, ages, trap settings, prompt revision or model invalidates the
+match. Separate CLI launches start fresh.
+
+Cancelling or replacing an active question interrupts its connection. Late
+answers are discarded. If a previous request is stopping, use the fixed
+steps and ask again after it finishes. Wait five seconds after a transport
+failure or timeout. Nothing queues, retries or runs inference on its own.
+The provider may keep a model in memory or finish work after disconnection.
+The dashboard never starts this worker.
 
 ## Does a model answer sensibly here?
+
+### Owner trial on fictional cases
+
+First run the rules-only comparison from this checkout, without a provider.
+Each case specifies acceptable urgency levels and at least one relevant
+step. The rules matched all 12 in the January 1, 2027 synthetic check.
+
+```bash
+python - <<'PY'
+from megalodon import advisor
+
+fits = 0
+for name, findings, levels, expected in advisor.PRACTICE:
+    result = advisor.from_rules(advisor.make_case("linux", findings))
+    match = result["level"] in levels and bool(set(expected) & set(result["steps"]))
+    fits += match
+    print("fits" if match else "MISS", name, result["level"], result["steps"][0])
+print(f"{fits} of {len(advisor.PRACTICE)} fictional cases fit")
+PY
+```
+
+Only after separate owner approval of the installed runtime, local isolation
+and model, run the same fictional cases with that model. This trial uses
+the built-in cases without reading your incidents. It makes real local
+requests. Run it outside Stage 0.
 
 ```bash
 megalodon guardian advise --check --model qwen3.5:4b
 ```
 
-Twelve made-up cases have an answer agreed beforehand, from a harmless update to
-a break-in with cleared logs.
+Compare misses by case, urgency and suggested steps. A timeout or missing
+answer is a failed trial. Record the model identity and time spent, and keep
+the rules if the model misses urgent cases or adds no useful context.
+The trial scores the model's own selections before combining them with rules.
+It does not enable any role, certify isolation or establish real-world accuracy.
+
+### Earlier measurements
 
 Three models answered the same cases with and without the lessons on December 26,
 2026, on one Linux machine without a graphics card, with Ollama 0.40.26 and one

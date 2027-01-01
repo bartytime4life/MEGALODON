@@ -111,7 +111,7 @@ Sign-ins, credentials, certificates and keys.
 | [`access`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/root-access.md) | Who can become root here: sudo rules, groups that are as good as root, and empty passwords (Linux) | `check`, `allow` |
 | [`logins`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/login-watch.md) | Learn who logs in from where, how and when, and report successful logins that do not fit | `learn`, `check` |
 | [`auth-review`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/host-tripwires.md) | Review an auth log for brute force, spraying and suspicious logins (exit 1 on HIGH+) | — |
-| [`credentials`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/credential-watch.md) | Report programs opening SSH keys, browser password stores, cloud tokens and wallets | `watch`, `check`, `allow` |
+| [`credentials`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/credential-watch.md) | Report programs opening SSH keys, browser password stores, app logins, cloud tokens and wallets | `watch`, `check`, `allow` |
 | [`secrets`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/exposed-secrets.md) | Find private keys, tokens and passwords other people can read, on command lines, or under web roots | `scan`, `baseline`, `check`, `accept` |
 | [`trust`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/trust-store.md) | Baseline and check trusted root certificates, browser certificate databases and certificate overrides | `baseline`, `check`, `accept` |
 | [`crypto`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/crypto-inventory.md) | Inventory host cryptography and label each item's NIST IR 8547 transition era (read-only) | `inventory`, `keys` |

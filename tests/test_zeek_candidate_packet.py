@@ -26,6 +26,9 @@ PACKET = (Path(__file__).parents[1] / 'contracts' / 'zeek-conn-log' / 'v1'
 FILES = ('fixtures/accepted.jsonl', 'fixtures/accepted.tsv', 'fixtures/rejected.json')
 UNVERIFIED = {'status': 'unverified', 'producer_profile': 'not_qualified',
               'completeness': 'not_attested'}
+# The ordinary import leaves these flows out and counts them; the pinned profile reader still refuses both files
+# (test_zeek_profile_admission.py runs all 37). fixtures/README.md says so next to the cases.
+LEFT_OUT = {'json-unknown-transport', 'tsv-unknown-transport'}
 
 
 def packet():
@@ -180,8 +183,13 @@ class ZeekCandidatePacketTests(unittest.TestCase):
             self.assertEqual((batch.kind, batch.scanned, batch.skipped), ('flow', 4, 0))
             self.assertEqual(batch.version_basis, 'operator_declared_unverified')
 
-    def test_all_negative_cases_refuse_the_whole_replay_with_exact_codes(self):
+    def test_negative_cases_refuse_the_whole_replay_with_exact_codes_except_two(self):
+        self.assertEqual({c['id'] for c in self.rejected if c['code'] == 'UNSUPPORTED_ZEEK_PROTOCOL'}, LEFT_OUT)
         for case in self.rejected:
+            if case['id'] in LEFT_OUT:
+                batch = self.replay(case['raw'].encode('ascii'), case['format'])
+                self.assertEqual((batch.scanned, batch.skipped, len(batch.records)), (5, 1, 4))
+                continue
             with self.subTest(case=case['id']):
                 with self.assertRaises(OfflineError) as caught:
                     self.replay(case['raw'].encode('ascii'), case['format'])
@@ -189,6 +197,8 @@ class ZeekCandidatePacketTests(unittest.TestCase):
 
     def test_negative_cli_cases_publish_only_failure_never_an_accepted_prefix(self):
         for index, case in enumerate(self.rejected):
+            if case['id'] in LEFT_OUT:
+                continue
             with self.subTest(case=case['id']):
                 code, summary, receipt, output, writes = self.cli(
                     case['raw'].encode('ascii'), case['format'], 'failure' + str(index))

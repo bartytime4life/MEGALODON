@@ -111,7 +111,7 @@ Sign-ins, credentials, certificates and keys.
 | [`access`](root-access.md) | Who can become root here: sudo rules, groups that are as good as root, and empty passwords (Linux) | `check`, `allow` |
 | [`logins`](login-watch.md) | Learn who logs in from where, how and when, and report successful logins that do not fit | `learn`, `check` |
 | [`auth-review`](host-tripwires.md) | Review an auth log for brute force, spraying and suspicious logins (exit 1 on HIGH+) | — |
-| [`credentials`](credential-watch.md) | Report programs opening SSH keys, browser password stores, cloud tokens and wallets | `watch`, `check`, `allow` |
+| [`credentials`](credential-watch.md) | Report programs opening SSH keys, browser password stores, app logins, cloud tokens and wallets | `watch`, `check`, `allow` |
 | [`secrets`](exposed-secrets.md) | Find private keys, tokens and passwords other people can read, on command lines, or under web roots | `scan`, `baseline`, `check`, `accept` |
 | [`trust`](trust-store.md) | Baseline and check trusted root certificates, browser certificate databases and certificate overrides | `baseline`, `check`, `accept` |
 | [`crypto`](crypto-inventory.md) | Inventory host cryptography and label each item's NIST IR 8547 transition era (read-only) | `inventory`, `keys` |

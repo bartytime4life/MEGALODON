@@ -447,6 +447,23 @@ async def review_health_cards(page) -> None:
     from playwright.async_api import expect
     from megalodon import readiness, runtime_status
 
+    # A signed-in core dashboard must never reach an installed user's managed state.
+    check, practice = page.locator("#df-check"), page.locator("#df-run")
+    await check.press("Enter")
+    await expect(page.locator("#df-review")).to_contain_text("Managed review needs")
+    await check.press("Tab")
+    await expect(practice).to_be_focused()
+    await practice.press("Space")
+    await expect(page.locator("#df-status")).to_contain_text("Practice passed")
+    receipt = page.locator("#df-practice")
+    await receipt.locator("summary").press("Enter")
+    await expect(receipt).to_contain_text("practice:canary:1")
+    await expect(receipt).to_contain_text("not_attempted")
+    for width in (390, 1440):
+        await page.set_viewport_size({"width": width, "height": 1000})
+        passed(f"Fictional defense review fits {width}px",
+               await page.locator("#defenders").evaluate("el => el.scrollWidth <= el.clientWidth + 1"))
+
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     def observation(module):

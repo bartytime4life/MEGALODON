@@ -20,6 +20,8 @@ TYPES = {
 REQUIRED = frozenset({'ts', 'id.orig_h', 'id.orig_p', 'id.resp_h', 'id.resp_p',
                       'proto', 'conn_state', 'orig_pkts', 'resp_pkts',
                       'orig_ip_bytes', 'resp_ip_bytes'})
+# Zeek's name for a flow that is not TCP, UDP or ICMP, such as IGMP, SCTP or ESP.
+OTHER_TRANSPORT = 'unknown_transport'
 ADAPTERS = {'json': 'zeek-conn-json-v1', 'tsv': 'zeek-conn-tsv-v1'}
 
 
@@ -68,7 +70,10 @@ def json_object(text: str) -> dict:
     return data
 
 
-def parse_flow(data: dict) -> FlowRecord:
+def parse_flow(data: dict, *, ordinary: bool = False) -> FlowRecord | None:
+    """One checked flow. The pinned profile reader uses the default: any other transport refuses, and a duration is
+    cut off below a microsecond. The ordinary import rounds the duration, and gets None for an `unknown_transport`
+    flow whose other fields are all valid, to leave out and count."""
     if not REQUIRED <= data.keys() or not data.keys() <= TYPES.keys():
         raise OfflineError('ZEEK_SCHEMA_MISMATCH')
     # Validate all present fields, including those deliberately discarded below.
@@ -88,19 +93,25 @@ def parse_flow(data: dict) -> FlowRecord:
             if (not isinstance(value, list) or len(value) > 16 or
                     any(not isinstance(v, str) or len(v) > 64 or not (v.isascii() and v.isalnum()) for v in value)):
                 raise OfflineError('INVALID_ZEEK_FIELD')
-    if data['proto'] not in {'tcp', 'udp', 'icmp'}:
+    other = ordinary and data['proto'] == OTHER_TRANSPORT
+    if data['proto'] not in {'tcp', 'udp', 'icmp'} and not other:
         raise OfflineError('UNSUPPORTED_ZEEK_PROTOCOL')
     duration = data.get('duration')
     record = FlowRecord(
         observed_at=timestamp(data['ts']), src_ip=data['id.orig_h'], dst_ip=data['id.resp_h'],
-        protocol=data['proto'].upper(), src_port=uint(data['id.orig_p'], 65535),
+        # The record checks every field of a flow that is left out too. UDP only stands in there for a name.
+        protocol='UDP' if other else data['proto'].upper(), src_port=uint(data['id.orig_p'], 65535),
         dst_port=uint(data['id.resp_p'], 65535),
-        duration_us=None if duration is None else seconds_us(duration, 604800),
+        duration_us=None if duration is None else seconds_us(duration, 604800, nearest=ordinary),
         orig_packets=uint(data['orig_pkts'], 2**31 - 1),
         resp_packets=uint(data['resp_pkts'], 2**31 - 1),
         byte_count=uint(data['orig_ip_bytes'], 2**40 - 1) + uint(data['resp_ip_bytes'], 2**40 - 1),
         conn_state=data['conn_state'],
     )
+    if other:
+        if data.get('ip_proto') is not None:
+            uint(data['ip_proto'], 255)
+        return None
     if data.get('ip_proto') is not None:
         # FlowRecord has normalized both addresses and required one family.
         # A declaration of ICMPv6 on IPv4 (or ICMP on IPv6) is contradictory.
@@ -140,7 +151,8 @@ def _tsv_value(value: str, field: str) -> object:
     return value
 
 
-def _tsv_records(stream, limits: Limits) -> tuple[FlowRecord, ...]:
+def _tsv_rows(stream, limits: Limits, *, ordinary: bool = False) -> tuple[FlowRecord | None, ...]:
+    """Every row in order; None marks a flow the ordinary import leaves out."""
     headers: dict[str, list[str]] = {}
     records = []
     closed = False
@@ -183,10 +195,16 @@ def _tsv_records(stream, limits: Limits) -> tuple[FlowRecord, ...]:
         fields = headers['fields']
         if len(values) != len(fields):
             raise OfflineError('ZEEK_COLUMN_MISMATCH')
-        records.append(parse_flow({key: _tsv_value(value, key) for key, value in zip(fields, values, strict=True)}))
+        records.append(parse_flow({key: _tsv_value(value, key) for key, value in zip(fields, values, strict=True)},
+                                  ordinary=ordinary))
     if not closed or not {*fixed, 'fields', 'types'} <= headers.keys():
         raise OfflineError('INCOMPLETE_ZEEK_LOG')
     return tuple(records)
+
+
+def _tsv_records(stream, limits: Limits) -> tuple[FlowRecord, ...]:
+    """The pinned profile reader's rows: nothing is left out."""
+    return _tsv_rows(stream, limits)
 
 
 def replay(root: str, relative: str, *, format: str, producer_version: str,
@@ -198,14 +216,14 @@ def replay(root: str, relative: str, *, format: str, producer_version: str,
     with open_input(root, relative, limits) as (fd, size):
         stream = lines(fd, limits)
         if format == 'tsv':
-            records = _tsv_records(stream, limits)
+            rows = _tsv_rows(stream, limits, ordinary=True)
         else:
-            parsed = []
+            rows = []
             for text in stream:
-                if len(parsed) >= limits.records:
+                if len(rows) >= limits.records:
                     raise OfflineError('RECORD_LIMIT')
-                parsed.append(parse_flow(json_object(text)))
-            records = tuple(parsed)
-        result = Batch(ADAPTERS[format], 'flow', records, len(records), 0, size,
+                rows.append(parse_flow(json_object(text), ordinary=True))
+        records = tuple(row for row in rows if row is not None)
+        result = Batch(ADAPTERS[format], 'flow', records, len(rows), len(rows) - len(records), size,
                        tool_version, 'operator_declared_unverified')
     return result

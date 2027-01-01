@@ -252,11 +252,14 @@ def _utc_timestamp(value: object) -> datetime:
 
 def _manifest(value: dict[str, Any]) -> tuple[dict[str, Any], Limits]:
     fields = set(value)
+    left_out = value.get('skipped_unsupported_records')
+    if value.get('source') in ('zeek-json', 'zeek-tsv') and left_out != 0 and 'source_quality' not in value:
+        _fail("INVALID_OFFLINE_MANIFEST")  # Only the quality field says that flows were left out.
     if 'source_quality' in value:
         if (value.get('source') not in ('zeek-json', 'zeek-tsv')
                 or value['source_quality'] != {
                     'status': 'unverified', 'producer_profile': 'not_qualified',
-                    'completeness': 'not_attested',
+                    'completeness': 'not_attested' if left_out == 0 else 'other_protocols_left_out',
                 }):
             _fail("INVALID_OFFLINE_MANIFEST")
         fields.remove('source_quality')
@@ -573,6 +576,9 @@ def load_offline_projection(path: str | Path) -> dict[str, Any]:
         "summary": summary,
         "candidates": candidate_summary,
         "limitations": [
+            *([f"{run['skipped_unsupported_records']} of {run['scanned_records']} {run['record_kind']} records are "
+               "of kinds MEGALODON does not read. They were left out, so this is not complete coverage of the file."]
+              if run["skipped_unsupported_records"] else []),
             "Review candidates are not malware verdicts or response authorization.",
             "Counts preserve packet or flow units; runs from different sources are not joined.",
             "The snapshot excludes addresses, capture paths, packet bytes, and candidate evidence details.",

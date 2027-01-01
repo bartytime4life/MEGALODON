@@ -38,6 +38,79 @@ only the displayed guidance for this page visit. They neither detect/configure
 hardware nor establish capture coverage. Reference links and model/mode caveats
 remain available even when live configuration status is unavailable.
 
+## Run a practice incident
+
+For a first check, use the command below in a reviewed checkout containing
+`pyproject.toml` and `megalodon/defender_practice.py`. Python 3.11+ with SQLite
+is enough. Practice runs without an installer, sensor, model or saved settings.
+An installed desktop can resume previously authorized monitoring at launch.
+If the Linux HUD is **already open**, choose **Setup → Overview → System
+Health Center → Run a practice incident**.
+
+| Terminal | Run once |
+| --- | --- |
+| Linux or macOS | `python3 -B -m megalodon.defender_practice` |
+| Windows PowerShell | `py -3.13 -B -m megalodon.defender_practice` |
+
+Expect `status` **passed** and `synthetic` **true**. One critical decoy change
+at 12:00 UTC on December 1, 2026 remains one incident after a simulated worker
+restart and replay. Match `practice:canary:1` to the reason. Could a backup
+restore explain it? Guardian's fixed rules keep `act_now` after a simulated
+AI timeout. The 12:00–12:20 UTC gap stays visible after reporting resumes.
+No model ran and the action state is `not_attempted`.
+
+**Busy** means another practice is running. Retry once it finishes. On
+**failed**, a missing result or a missing module, check the checkout and Python
+version, then retry from the same folder. Keep coverage unknown. Practice runs
+once in memory. Close the result to finish. There is no saved configuration
+to roll back. Stage 0 stays offline, general AI **UNBOUND** and release **HOLD**.
+
+## Check the right setup
+
+The practice command was exercised on Linux. Windows and Mac instructions
+below follow the source. Each needs its own native acceptance check. The
+desktop checks are separate from practice and require owner authorization.
+
+### Linux desktop
+
+Use Python 3.11+ and the [managed HUD](local-pc-setup.md) from the
+**MEGALODON** application menu entry.
+**Check my defenses** compares recent saved observations with incident review.
+An open segment can show **Awaiting review** until it seals and the reader
+catches up. Check the source, time and gaps again after the next pass. A tool
+heartbeat alone cannot establish coverage.
+
+Closing the browser leaves the user service running. **Live network → Stop
+monitoring** stops HUD traffic collection and keeps saved evidence. Independent
+services have their own controls. Under **After a restart → Check startup**,
+compare sign-in status with **Services at boot**. Verify fresh readings after
+sign-in. Never assume the HUD ran while signed out. If unavailable, check
+the [existing service and store owner](local-pc-setup.md#troubleshooting)
+before reopening.
+
+### Windows 11 x64
+
+Use standard Python 3.13 for [core evaluation](source-evaluation-setup.md)
+via `Start-MEGALODON-Evaluation.cmd`.
+The separate [desktop](windows-field-guide.md#check-both-shortcuts) has its
+own Python. Verify the Start shortcut and build before opening. A protected
+installation can start in Live. In **Demo**, expect 149 fictional events
+and six findings. **Pause** freezes desktop readings. Closing the last window
+ends the desktop session shortly afterward. A separately enabled boot monitor
+can run before sign-in. Check its last report in **Sensors** independently.
+If the build is unclear, compare the shortcut with **F1** before retrying.
+
+### macOS
+
+Use native Python 3.11–3.15 for core evaluation via
+`Start-MEGALODON-Evaluation.command`.
+The [Finder app](source-evaluation-setup.md#set-up-the-local-mac-app)
+requires macOS 15+ and the matching checkout environment. Its sample opens
+13 events. Closing the tab leaves the app running. Choose **Open dashboard**
+to return or **Stop sample** to finish. The launcher adds no login item
+or boot service. Reopen the same app after sign-in and verify the sample.
+If macOS blocks it, stop and [review readiness](macos-install-readiness.md).
+
 ## Installing a companion
 
 Installed desktop HUD configurations enable `[dashboard] tool_management = true`.

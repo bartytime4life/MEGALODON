@@ -18,7 +18,6 @@ import unittest
 from unittest.mock import patch
 
 from megalodon.offline import __main__ as offline_cli, reports, zeek
-from megalodon.offline.common import OfflineError
 
 
 FIXTURE = Path(__file__).parent / 'fixtures' / 'zeek_tsv_atomic' / 'mixed-protocol.tsv'
@@ -125,19 +124,19 @@ class ZeekTsvAtomicTests(unittest.TestCase):
         self.assertEqual(json.loads(stdout.getvalue())['status'], 'complete')
         self.assert_source_unchanged(self.valid, before)
 
-    def test_mixed_protocol_replay_refuses_the_complete_input(self):
+    def test_mixed_protocol_replay_leaves_out_and_counts_the_other_flow(self):
         self.source.write_bytes(self.original)
         before = self.source.stat()
         with self.offline_only() as writes:
-            with self.assertRaises(OfflineError) as caught:
-                zeek.replay(str(self.root), 'conn.log', format='tsv', producer_version='8.0.10')
-        self.assertEqual(str(caught.exception), 'UNSUPPORTED_ZEEK_PROTOCOL')
+            batch = zeek.replay(str(self.root), 'conn.log', format='tsv', producer_version='8.0.10')
+        self.assertEqual(Counter(r.protocol for r in batch.records), {'TCP': 13, 'UDP': 11, 'ICMP': 2})
+        self.assertEqual((batch.scanned, batch.skipped), (27, 1))
         self.assertEqual(writes, [])
         self.assertEqual({p.name for p in self.root.iterdir()}, {'conn.log'})
         self.assert_source_unchanged(self.original, before)
 
-    def test_mixed_protocol_cli_publishes_only_a_failed_manifest(self):
-        self.assert_failed_run(self.original, 'UNSUPPORTED_ZEEK_PROTOCOL')
+    def test_any_other_protocol_name_publishes_only_a_failed_manifest(self):
+        self.assert_failed_run(self.original.replace(b'unknown_transport', b'sctp'), 'UNSUPPORTED_ZEEK_PROTOCOL')
 
     def test_missing_close_after_valid_records_cannot_publish_success(self):
         data = b''.join(self.valid.splitlines(keepends=True)[:-1])

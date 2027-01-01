@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write two small, made-up traffic files for an offline Zeek conn.log comparison.
+"""Write three small, made-up traffic files for offline Zeek conn.log tests.
 
 Every address is from a documentation range (RFC 5737, RFC 3849). Each record
 keeps the packet headers only: some length fields describe a payload, but no
@@ -18,7 +18,7 @@ import struct
 BASE_US = 1_767_225_600_000_000  # 2026-01-01T00:00:00Z
 ETHERNET = bytes.fromhex("020000000002" "020000000001")
 FIN, SYN, RST, PSH, ACK = 1, 2, 4, 8, 16
-TCP, UDP, ICMP, ICMP6, IPIP, GRE, ESP, SCTP = 6, 17, 1, 58, 4, 47, 50, 132
+TCP, UDP, ICMP, ICMP6, IGMP, IPIP, GRE, ESP, SCTP = 6, 17, 1, 58, 2, 4, 47, 50, 132
 V4 = ("192.0.2.10", "198.51.100.20")
 V6 = ("2001:db8:1::10", "2001:db8:2::20")
 
@@ -35,7 +35,7 @@ def ip(src: str, dst: str, protocol: int, header: bytes, payload: int = 0, check
     a, b = ip_address(src).packed, ip_address(dst).packed
     size = len(header) + payload
     if checksum_at is not None:
-        pseudo = b"" if protocol == ICMP else a + b + struct.pack("!II", size, protocol)
+        pseudo = b"" if protocol in (ICMP, IGMP) else a + b + struct.pack("!II", size, protocol)
         value = _sum(pseudo + header + b"\0" * (len(header) % 2)) or 0xFFFF
         header = header[:checksum_at] + struct.pack("!H", value) + header[checksum_at + 2:]
     if len(a) == 4:
@@ -124,6 +124,23 @@ def other() -> list:
     ]
 
 
+def home() -> list:
+    """What a home network sends: three ordinary flows with an IGMP, an SCTP and an ESP flow between them."""
+    at, second = BASE_US + 7_200_000_000, 1_000_000
+    client, server = V4
+    report = struct.pack("!BBH4s", 0x16, 0, 0, ip_address("224.0.0.251").packed)   # "I want this multicast group"
+    return [
+        *session(at, 40020, [300]),
+        (at + 10 * second, ip(client, "224.0.0.251", IGMP, report, 0, 2)),
+        (at + 20 * second, udp(client, server, 40021, 53, 40)),
+        (at + 20 * second + 20_000, udp(server, client, 53, 40021, 120)),
+        (at + 30 * second, ip(client, server, SCTP, struct.pack("!HHII", 40022, 5000, 0, 0), 20)),
+        (at + 40 * second, icmp(client, server, 8, 0, 0)),
+        (at + 40 * second + 15_000, icmp(server, client, 0, 0, 0)),
+        (at + 50 * second, ip(client, server, ESP, struct.pack("!II", 1, 1), 64)),
+    ]
+
+
 def capture(packets: list) -> bytes:
     out = [struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 262144, 1)]
     for time, (headers, length) in packets:
@@ -137,7 +154,7 @@ def main(argv=None) -> int:
     parser.add_argument("directory", type=Path, help="a new directory")
     directory = parser.parse_args(argv).directory
     directory.mkdir(mode=0o700)
-    for name, packets in (("supported", supported()), ("other", other())):
+    for name, packets in (("supported", supported()), ("other", other()), ("home", home())):
         (directory / f"{name}.pcap").write_bytes(capture(packets))
         print(f"{name}.pcap: {len(packets)} made-up packets, headers only")
     return 0

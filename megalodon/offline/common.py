@@ -76,7 +76,8 @@ def uint(value: object, maximum: int) -> int:
     return value
 
 
-def seconds_us(value: object, maximum: int) -> int:
+def seconds_us(value: object, maximum: int, *, nearest: bool = False) -> int:
+    """Whole microseconds below `maximum` seconds: cut off by default, or rounded to the nearest, halves up."""
     if isinstance(value, bool) or not isinstance(value, (str, int, Decimal)):
         raise OfflineError('INVALID_TIME')
     text = str(value)
@@ -88,9 +89,14 @@ def seconds_us(value: object, maximum: int) -> int:
             raise OfflineError('INVALID_TIME')
         # Decimal multiplication uses the caller's precision and can round a
         # valid value up to the exclusive time bound. Use exact integer
-        # arithmetic so sub-microsecond precision is always truncated.
+        # arithmetic so sub-microsecond precision is handled exactly.
         numerator, denominator = number.as_integer_ratio()
-        return numerator * 1_000_000 // denominator
+        if not nearest:
+            return numerator * 1_000_000 // denominator
+        rounded = (2 * numerator * 1_000_000 + denominator) // (2 * denominator)
+        if rounded >= maximum * 1_000_000:
+            raise OfflineError('INVALID_TIME')  # Rounding must not carry a value over the exclusive bound.
+        return rounded
     except InvalidOperation:
         raise OfflineError('INVALID_TIME') from None
 

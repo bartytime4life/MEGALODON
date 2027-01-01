@@ -50,7 +50,9 @@ random connection IDs and the open and close times, the rows were the same both 
 | Durations | TSV: microseconds. JSON: a longer, slightly inexact number (finding 1) |
 | Packet counters | Present, and right for whole packets (finding 2) |
 
-**Findings, none fixed here**
+**Findings, none fixed here.** The ordinary import (`zeek-json`, `zeek-tsv`) has since handled findings 1 and 3: it
+rounds durations, and [leaves out and counts](../../../../docs/offline-analysis.md#flows-of-other-protocols) other
+protocols. This profile's reader has not changed.
 
 1. **JSON durations can lose one microsecond.** Zeek writes 0.020000 s as `0.019999980926513672` in
    JSON. The reader cuts off everything below a microsecond, so it stores 19,999 instead of 20,000. Five of

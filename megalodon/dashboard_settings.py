@@ -2,6 +2,7 @@
 import re
 import sys
 
+from .dashboard_defenders import DEFENDERS_HTML
 from .dashboard_installers import WINDOWS_JS, windows_setup
 from .dashboard_operations import _take
 from .dashboard_macos import macos_setup, MACOS_CSS, MACOS_JS
@@ -168,6 +169,7 @@ def compose_settings(html: str) -> str:
                     'See socket counts, remote peers and reasons to review each program.</p>'
                     if sys.platform == 'linux' else '')
         overview = health + programs + cards + (UBUNTU_UPDATE if sys.platform == "linux" else "") + update_handoff(sys.platform) + startup
+    overview = overview.replace('</h3>', '</h3>' + DEFENDERS_HTML, 1)
     advanced_body = _disclosure('Local sign-in', account) + launch + data + directories + results
     advanced_body += _disclosure('Software reference and publisher guides', software) + advanced
     groups = [
