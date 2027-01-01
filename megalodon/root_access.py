@@ -128,8 +128,8 @@ def _text(root, name):
 def accounts(root='/'):
     """{name: dict(uid, gid, shell, field)} from /etc/passwd as glibc reads it: the first line with a name counts."""
     found = {}
-    for line in (_text(root, '/etc/passwd') or '').split('\n'):
-        line = line.split('\0', 1)[0].lstrip(' \t\v\f\r')
+    for raw in (_text(root, '/etc/passwd') or '').split('\n'):
+        line = raw.split('\0', 1)[0].lstrip(' \t\v\f\r')
         fields = line.split(':', 6)
         if len(fields) < 4 or not fields[0] or line[0] in '#+-' or fields[0] in found:
             continue
@@ -277,12 +277,12 @@ def _rule_lines(root, path, depth=0, seen=None):
     except OSError:
         return []
     found, joined, start = [], '', 0
-    for number, line in enumerate(text.split('\n'), 1):
+    for number, raw in enumerate(text.split('\n'), 1):
         start = start if joined else number
-        if line.endswith('\\'):
-            joined += line[:-1] + ' '
+        if raw.endswith('\\'):
+            joined += raw[:-1] + ' '
             continue
-        line, joined = joined + line, ''
+        line, joined = joined + raw, ''
         include = _SUDO_INCLUDE.match(line)
         if include:
             target = re.sub(r'\\(.)', r'\1', include.group(2) if include.group(2) is not None else include.group(3))
@@ -392,7 +392,7 @@ def _judge_command(root, command, account, gids, noexec):
         return ('full', None, None) if program == 'ALL' else (None, None, None)
     if program == 'sudoedit':
         target = rest.strip()
-        if not target or _WILD.search(target) and not target.startswith('/') or \
+        if not target or (_WILD.search(target) and not target.startswith('/')) or \
                 any(fnmatch.fnmatchcase(target, pattern) for pattern in ROOT_FILES):
             return 'edits_root', f'{target or "any file"} decides who is root or what root runs', None
         changed = None if _WILD.search(target) else _can_change(root, target, account, gids)
@@ -417,13 +417,13 @@ def _judge_command(root, command, account, gids, noexec):
     name = _base(program)
     if name in INTERPRETERS | {'su'} and not free:
         words = [word for word in rest.split() if not word.startswith('-') and word != '""']
-        if not words or name == 'su' and words == ['root']:
+        if not words or (name == 'su' and words == ['root']):
             return 'shell', f'{name}: it is a root shell', None
         changed = name != 'su' and words[0].startswith('/') and _can_change(root, words[0], account, gids)
         if changed:
             return 'changeable', f'the account can change {changed}', None
     when, writes = SHELLS.get(name, (None, False))
-    if when == 'always' or when == 'free' and free and rest.strip() != '""':
+    if when == 'always' or (when == 'free' and free and rest.strip() != '""'):
         if not noexec or writes:
             how = 'takes commands while it runs' if when == 'always' else 'its arguments are left open'
             one = rest.strip()
@@ -485,8 +485,8 @@ def _sudo_ways(root, entries, defaults, name, account, gids, groups, gaps):
             if as_root or as_groups:
                 mine.append(dict(entry, everyone=everyone, groups=[] if as_root else as_groups))
     ways, seen = [], set()
-    for index, entry in enumerate(mine):
-        command, later = entry['command'], mine[index + 1:]
+    for index, first in enumerate(mine):
+        entry, command, later = first, first['command'], mine[index + 1:]
         if entry['no'] or (entry['everyone'] and name != 'ALL') or command in seen:
             continue
         decided = [e for e in later if _covers(e['command'], command)]
