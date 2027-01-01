@@ -5,7 +5,8 @@ machines. They read:
 - SSH keys;
 - browser password and cookie stores;
 - cloud and developer tokens;
-- keyrings and cryptocurrency wallets.
+- keyrings and cryptocurrency wallets;
+- saved logins of Discord, Telegram, FileZilla and Thunderbird.
 
 Then they ship it all out within seconds (ATT&CK T1552, T1555, T1539).
 [Canaries](host-tripwires.md) catch reads of decoys. `megalodon credentials`
@@ -42,7 +43,7 @@ megalodon credentials check
   named only if it still holds the file open when the open is handled.
 * **`check`** reports programs holding credential files open right now, and
   exits 1 on findings. The response engine runs it on every pass.
-* **`allow PROGRAM [--category ssh|browser|cloud|keyring|wallet|system|any]`**
+* **`allow PROGRAM [--category ssh|browser|cloud|keyring|wallet|ftp|discord|telegram|mail|system|any]`**
   records, after review, a program that may read credentials, such as a
   backup tool. Name it by its full path, as `check` reports it
   (`/usr/bin/ssh`, or `"/usr/bin/node /opt/app/sync.js"` for a script): a
@@ -135,10 +136,14 @@ small reader started at once from a hidden temporary folder were all
 | Kind | Files | Expected readers |
 | --- | --- | --- |
 | ssh | `~/.ssh/id_*` and other private keys (not `.pub`) | `ssh`, `ssh-add`, `ssh-agent`, `ssh-keygen`, `scp`, `sftp`, `sshd`, key agents |
-| browser | Firefox `logins.json`, `key4.db`, `cookies.sqlite`; Chrome, Chromium, Brave, Edge, Vivaldi and Opera `Login Data`, `Cookies`, `Web Data`, `Local State`; the same stores of the Firefox and Chromium snaps under `~/snap` | the browsers themselves |
+| browser | Firefox `logins.json`, `logins.db`, `key4.db`, `cookies.sqlite`, in `~/.mozilla` and, for profiles made by Firefox 147 or later, `~/.config/mozilla`; Chrome, Chromium, Brave, Edge, Vivaldi and Opera `Login Data`, `Cookies`, `Web Data`, `Local State`; the storage of ten wallet extensions in those Chromium browsers (below); the same stores of the Firefox and Chromium snaps under `~/snap` and of Flatpak browsers under `~/.var/app` | the browsers themselves |
 | cloud | `~/.aws`, gcloud and Azure tokens, `~/.kube/config`, `~/.docker/config.json`, `~/.git-credentials`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`, `gh` and Terraform tokens | `aws`, `gcloud`, `az`, `kubectl`, `helm`, `docker`, `terraform`, `gh`, `git`, `npm`, `pip`, `twine`, `curl` and similar |
 | keyring | GNOME keyrings, GnuPG private keys, KWallet | the keyring daemons, `gpg`, `pass`, KeePassXC |
 | wallet | Bitcoin, Electrum, Ethereum keystores, Exodus, Atomic | the wallets themselves |
+| ftp | FileZilla's `sitemanager.xml` (saved sites) and `recentservers.xml` | `filezilla` |
+| discord | The `Local Storage` of Discord, Discord Canary and Discord PTB, which holds the sign-in token | Discord |
+| telegram | Telegram Desktop's `tdata` keys and account folders, for every signed-in account | `telegram-desktop`, `Telegram` |
+| mail | Thunderbird `logins.json`, `logins.db`, `key4.db` | `thunderbird` |
 | system | `/etc/shadow`, `/etc/gshadow`, their backups, `/etc/security/opasswd`, SSH host keys | `sshd`, `login`, `passwd`, `su`, `sudo`, PAM helpers, account tools, `cron`, display managers, `dpkg` |
 
 The account tools include `newgrp` (and `sg`, a link to it), which opens
@@ -149,6 +154,25 @@ The ClamAV virus scanners (`clamscan`, `clamdscan`, `clamd`, `clamonacc`)
 are expected readers of every kind: they open every file to scan it, and keep
 or send nothing of it. Without this, a scan of the home folders was reported
 as a CRITICAL sweep.
+
+**Wallet extensions.** MetaMask, Phantom, Rabby, Keplr, Trust Wallet, Coinbase
+Wallet, OKX Wallet, TronLink, Binance Wallet and Ronin Wallet, by the ID in
+their Chrome Web Store pages (and MetaMask's in Edge Add-ons). Their storage is
+part of the browser's profile, so it counts as a `browser` store: the browser
+may open it, and a backup of one profile is not a sweep. The finding still
+names the extension.
+
+**Flatpak apps.** The same apps installed as Flatpaks are watched too, under
+`~/.var/app`. An app's program is always `/app/...` inside its sandbox, and
+anyone can make a sandbox, so that path alone is never trusted. An app may read
+its own folder only when the running program is the very file Flatpak installed
+in `/var/lib/flatpak`, where only root can write. Findings name the program by
+that file, with the version written as `active`, so a program you allow stays
+allowed after an update.
+
+**Discord in your home folder.** Since 2026 Discord installs itself in
+`~/.config/discord/app-VERSION`. That `Discord` program may read the token in
+its own folder, and nothing else.
 
 An expected reader counts only when the program (and its script, for an
 interpreter) is installed where packages put programs: `/usr`, `/bin`,
@@ -166,8 +190,10 @@ dropped tool.
 | `CREDENTIAL_READ_BY_DROPPED_TOOL` | CRITICAL | A program run from a temporary folder, a deleted file or memory, or a script in a temporary folder, opened a credential file |
 | `CREDENTIAL_READ` | HIGH | Any other program that is not an expected reader opened a credential file |
 
-The same program and file are reported once an hour. Each finding names the
-program, its process ID with start time, its command line and the file.
+The same program and file are reported once an hour. A wallet, Discord or
+Telegram store that is a folder of files counts as one file. Each finding
+names the program, its process ID with start time, its command line and the
+file.
 
 ## Response
 
@@ -195,6 +221,16 @@ program, its process ID with start time, its command line and the file.
   started, or read through a backup, are not covered.
 * **MEGALODON's own evidence collection and your backup tools** appear as
   readers. Allow them after review.
-* **Flatpak browsers.** A browser installed as a Flatpak keeps its profile
-  under `~/.var/app`, and those stores are not watched. The stores of the
-  Firefox and Chromium snaps under `~/snap` are.
+* **Apps run from your home folder**, such as the Telegram download from
+  telegram.org or an app installed with `flatpak install --user`, are reported
+  when they open their own files, because you (and so any malware you run) can
+  replace them. Allow them after review. Discord's own folder is the one
+  exception, and a hostile program put there under Discord's name is not seen.
+* **Wallet extensions in Firefox** are not watched: Firefox stores them under
+  a random ID that differs on each computer. Neither are other wallets, or the
+  ten above when installed from another store under another ID.
+* **Where the paths come from.** Seen on a real run: Firefox 162's new
+  folder and `logins.db`, FileZilla 3.66's folder, Chromium's extension storage
+  and a Flatpak sandbox (a made-up app, Flatpak 1.14.6). Taken from
+  published descriptions and not yet seen on a real install: the Discord,
+  Telegram and Thunderbird folders, and their snap and Flatpak copies.

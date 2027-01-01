@@ -31,6 +31,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 - **The setup commands install the December 31 source.** They used to install the source from December 22. New installs now get every change on this page above "Earlier work". [#1840] · [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin)
 - **Companion history can recover even if cancellation stalls.** The last saved count stays visible with a warning. A returning result gets its saved label back. [#1848] · [How recovery works](docs/dashboard-operations.md#when-companion-status-refreshes)
 - **A stalled status check now shows a warning.** The open companion panel keeps the last saved result and retries. Closing the panel cancels its read. [#1842] · [When it refreshes](docs/dashboard-operations.md#when-companion-status-refreshes)
+- **More saved logins are watched on Linux.** A Firefox profile made by version 147 or later was not covered, because Firefox moved its folder and now keeps passwords in a new file. Both are watched now, and so are FileZilla, Discord, Telegram, Thunderbird, ten crypto wallet extensions and Flatpak browsers. Tested with made-up files. [#PRNUM] · [What is watched](docs/credential-watch.md#what-is-watched-and-who-may-read-it)
 
 ## December 31, 2026 · through `8db225b0` · 2 merges
 
@@ -432,6 +433,7 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1840]: https://github.com/bartytime4life/MEGALODON/pull/1840
 [#1848]: https://github.com/bartytime4life/MEGALODON/pull/1848
 [#1842]: https://github.com/bartytime4life/MEGALODON/pull/1842
+[#PRNUM]: https://github.com/bartytime4life/MEGALODON/pull/PRNUM
 [#1852]: https://github.com/bartytime4life/MEGALODON/pull/1852
 [#1851]: https://github.com/bartytime4life/MEGALODON/pull/1851
 [#1847]: https://github.com/bartytime4life/MEGALODON/pull/1847

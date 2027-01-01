@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import threading
@@ -368,3 +369,182 @@ def test_a_credential_folder_deleted_and_made_again_is_watched_again(home, tmp_p
     holder.write_text("import sys, time\nheld = open(sys.argv[1])\ntime.sleep(1.0)\n")
     run_reader(watcher, [sys.executable, str(holder), str(home / ".aws/credentials")])
     assert any(f["category"] == "cloud" for f in found), (watcher.mode, watcher.stats)
+
+
+# ------------------------------------------------------------------ app logins, wallet extensions and Flatpak
+
+NEW_STORES = {
+    ".config/mozilla/firefox/k2x9.default-release/logins.json": ("browser", "/usr/lib/firefox/firefox"),
+    ".config/mozilla/firefox/k2x9.default-release/logins.db": ("browser", "/usr/lib/firefox/firefox"),
+    ".config/mozilla/firefox/k2x9.default-release/key4.db": ("browser", "/usr/lib/firefox/firefox"),
+    ".mozilla/firefox/abc.default/logins.db": ("browser", "/usr/lib/firefox/firefox"),
+    "snap/firefox/common/.config/mozilla/firefox/a.default/key4.db": (
+        "browser", "/snap/firefox/5647/usr/lib/firefox/firefox"),
+    ".config/filezilla/sitemanager.xml": ("ftp", "/usr/bin/filezilla"),
+    ".config/filezilla/recentservers.xml": ("ftp", "/usr/bin/filezilla"),
+    ".config/discord/Local Storage/leveldb/000005.ldb": ("discord", "/usr/share/discord/Discord"),
+    ".config/discordcanary/Local Storage/leveldb/000005.ldb": (
+        "discord", "/usr/share/discord-canary/DiscordCanary"),
+    ".local/share/TelegramDesktop/tdata/key_datas": ("telegram", "/usr/bin/telegram-desktop"),
+    ".local/share/TelegramDesktop/tdata/D877F783D5D3EF8C/maps": ("telegram", "/usr/bin/telegram-desktop"),
+    ".local/share/TelegramDesktop/tdata/D877F783D5D3EF8Cs": ("telegram", "/usr/bin/telegram-desktop"),
+    ".thunderbird/x1.default/logins.json": ("mail", "/usr/lib/thunderbird/thunderbird-bin"),
+    ".thunderbird/x1.default/key4.db": ("mail", "/usr/lib/thunderbird/thunderbird-bin"),
+    "snap/thunderbird/common/.thunderbird/x1.default/logins.json": (
+        "mail", "/snap/thunderbird/600/usr/lib/thunderbird/thunderbird"),
+    **{f".config/google-chrome/Default/{place}/000003.log": ("browser", "/opt/google/chrome/chrome")
+       for wallet in cw.WALLET_EXTENSIONS
+       for place in (f"Local Extension Settings/{wallet}",
+                     f"IndexedDB/chrome-extension_{wallet}_0.indexeddb.leveldb")},
+}
+
+
+@pytest.mark.parametrize("path", sorted(NEW_STORES))
+def test_each_app_login_store_is_reported_for_a_stealer_and_silent_for_its_own_app(home, path):
+    category, app = NEW_STORES[path]
+    store = str(home / path)
+    assert cw.classify(store, cw.patterns([str(home)])) == category
+    judge = cw.Judge(own_pid=1)
+    assert judge.judge(10, info(app), store, category, 0) == []
+    dropped = judge.judge(11, info("/tmp/.x/update"), store, category, 1)
+    assert [(f["rule_id"], f["severity"]) for f in dropped] == [("CREDENTIAL_READ_BY_DROPPED_TOOL", "CRITICAL")]
+    copied = judge.judge(12, info("/usr/bin/python3.12", ["python3", "/home/u/grab.py"]), store, category, 2)
+    assert [(f["rule_id"], f["severity"]) for f in copied] == [("CREDENTIAL_READ", "HIGH")]
+    # An app's name outside the system folders is not that app.
+    impostor = judge.judge(13, info("/home/u/bin/" + os.path.basename(app)), store, category, 3)
+    assert [f["rule_id"] for f in impostor] == ["CREDENTIAL_READ"]
+
+
+def test_files_beside_the_new_stores_are_not_credentials(home):
+    watched = cw.patterns([str(home)])
+    for path in (".config/mozilla/firefox/k2x9.default/prefs.js", ".config/filezilla/layout.xml",
+                 ".config/discord/Cache/data_0", ".local/share/TelegramDesktop/tdata/user_data/cache/0/00/1",
+                 ".local/share/TelegramDesktop/tdata/settingss", ".thunderbird/x1.default/prefs.js",
+                 ".config/google-chrome/Default/Local Extension Settings/ddlchpilkejalogpofjmidbmjpanhpgg/000003.log",
+                 ".var/app/org.mozilla.firefox/config/mozilla/firefox/a.default/prefs.js"):
+        assert cw.classify(str(home / path), watched) is None, path
+
+
+def test_one_app_does_not_read_another_app_s_logins_unseen(home):
+    """An expected reader is expected of its own kind of file only."""
+    judge = cw.Judge(own_pid=1)
+    for pid, (app, path, category) in enumerate((
+            ("/usr/share/discord/Discord", ".config/filezilla/sitemanager.xml", "ftp"),
+            ("/usr/bin/filezilla", ".config/discord/Local Storage/leveldb/000005.ldb", "discord"),
+            ("/usr/bin/telegram-desktop", ".thunderbird/x1.default/logins.json", "mail"),
+            ("/opt/google/chrome/chrome", ".local/share/TelegramDesktop/tdata/key_datas", "telegram")), 20):
+        assert [f["rule_id"] for f in judge.judge(pid, info(app), str(home / path), category, 0)] == [
+            "CREDENTIAL_READ"]
+
+
+def test_a_backup_of_one_chrome_profile_with_a_wallet_extension_is_not_a_sweep(home):
+    """The extension's storage is inside the profile: copying one profile is one kind of file, HIGH and not CRITICAL.
+    A wallet kept as a folder of files is reported once."""
+    judge, profile = cw.Judge(own_pid=1), home / ".config/google-chrome/Default"
+    metamask = "Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn"
+    files = [profile / name for name in ("Login Data", "Cookies", f"{metamask}/000003.log", f"{metamask}/CURRENT",
+                                         f"{metamask}/MANIFEST-000001")]
+    watched = cw.patterns([str(home)])
+    found = [f for at, path in enumerate(files)
+             for f in judge.judge(30, info("/usr/bin/rsync"), str(path), cw.classify(str(path), watched), at)]
+    assert [(f["rule_id"], f["severity"]) for f in found] == [("CREDENTIAL_READ", "HIGH")] * 3
+    assert "MetaMask extension" in found[2]["detail"]
+    # The same program going on to another app's logins does sweep.
+    ftp = judge.judge(30, info("/usr/bin/rsync"), str(home / ".config/filezilla/sitemanager.xml"), "ftp", 9)
+    assert [f["rule_id"] for f in ftp] == ["CREDENTIAL_SWEEP", "CREDENTIAL_READ"]
+
+
+def test_discord_installed_in_its_own_folder_reads_only_its_own_token():
+    """Since 2026 Discord's package installs the app in ~/.config/discord/app-VERSION."""
+    home = Path("/home/u")
+    judge, token = cw.Judge(own_pid=1), str(home / ".config/discord/Local Storage/leveldb/000005.ldb")
+    own = f"{home}/.config/discord/app-1.0.155/Discord"
+    assert judge.judge(40, info(own), token, "discord", 0) == []
+    for pid, (program, path, category) in enumerate((
+            (own, str(home / ".config/filezilla/sitemanager.xml"), "ftp"),
+            (own, str(home / ".config/discordptb/Local Storage/leveldb/000005.ldb"), "discord"),
+            (f"{home}/.config/discord/app-1.0.155/helper", token, "discord"),
+            (f"{home}/.config/discord/app-1.0.155/x/Discord", token, "discord"),
+            (f"{home}/.config/other/app-1.0.155/Discord", token, "discord")), 41):
+        assert [f["rule_id"] for f in judge.judge(pid, info(program), path, category, 0)] == ["CREDENTIAL_READ"]
+
+
+FIREFOX_IN_FLATPAK = ".var/app/org.mozilla.firefox/config/mozilla/firefox/a.default/logins.json"
+
+
+@pytest.fixture
+def sandbox(tmp_path, monkeypatch):
+    """A made-up /proc entry of a Flatpak app's process, as Flatpak 1.14.6 was seen to leave it."""
+    monkeypatch.setattr(cw, "FLATPAK_SYSTEM", f"{tmp_path}/system/flatpak/app/")
+    monkeypatch.setattr(cw, "TEMPORARY", ("/var/tmp/",))      # the test's own folder is under /tmp
+
+    def make(pid, app, *, program="lib/firefox/firefox", install="system", claims=None, runs=None):
+        files = tmp_path / install / "flatpak/app" / app / "x86_64/stable" / ("ab" * 32) / "files"
+        (files / program).parent.mkdir(parents=True, exist_ok=True)
+        (files / program).write_text("made up program")
+        root = tmp_path / "proc" / str(pid) / "root"
+        root.mkdir(parents=True)
+        (root / ".flatpak-info").write_text(f"[Application]\nname={app}\n\n[Instance]\napp-path={claims or files}\n")
+        (tmp_path / "proc" / str(pid) / "exe").symlink_to(runs or files / program)
+        return cw.flatpak(pid, info(f"/app/{program}"), tmp_path)
+    return make
+
+
+def test_a_flatpak_app_reads_its_own_files_and_no_others(home, tmp_path, sandbox):
+    firefox = sandbox(50, "org.mozilla.firefox")
+    assert firefox["flatpak"] == "org.mozilla.firefox"
+    assert firefox["path"] == (f"{tmp_path}/system/flatpak/app/org.mozilla.firefox/x86_64/stable/active/files/"
+                               "lib/firefox/firefox"), "the same program after an update"
+    judge, logins = cw.Judge(own_pid=1), str(home / FIREFOX_IN_FLATPAK)
+    watched = cw.patterns([str(home)])
+    assert cw.classify(logins, watched) == "browser"
+    assert judge.judge(50, firefox, logins, "browser", 0) == []
+    other = sandbox(51, "com.example.Other")
+    assert [f["rule_id"] for f in judge.judge(51, other, logins, "browser", 0)] == ["CREDENTIAL_READ"]
+    assert [f["rule_id"] for f in judge.judge(50, firefox, str(home / ".config/filezilla/sitemanager.xml"), "ftp", 0)
+            ] == ["CREDENTIAL_READ"]
+    # The sandbox's own shell is not the app.
+    shell = judge.judge(52, info("/usr/bin/bash", ["sh", "-c", "cat logins.json"]), logins, "browser", 0)
+    assert [f["rule_id"] for f in shell] == ["CREDENTIAL_READ"]
+
+
+def test_a_flatpak_installed_for_one_account_is_reported_until_allowed(home, tmp_path, sandbox):
+    mine = sandbox(53, "org.mozilla.firefox", install="home/.local/share")
+    logins = str(home / FIREFOX_IN_FLATPAK)
+    [found] = cw.Judge(own_pid=1).judge(53, mine, logins, "browser", 0)
+    assert found["rule_id"] == "CREDENTIAL_READ" and "/active/files/" in found["program"]
+    cw.allow(tmp_path / "allow.json", found["program"], "browser")
+    assert cw.Judge(cw._load_allow(tmp_path / "allow.json"), own_pid=1).judge(53, mine, logins, "browser", 0) == []
+
+
+def test_a_forged_sandbox_is_not_a_flatpak_app(home, tmp_path, sandbox):
+    """Anyone can make a sandbox with an /app folder and a .flatpak-info of their own."""
+    evil = tmp_path / "evil"
+    evil.write_text("made up")
+    other_program = sandbox(54, "org.mozilla.firefox", runs=evil)
+    invented = sandbox(55, "com.example.Evil", claims="/home/u/evil/files")
+    climbing = sandbox(56, "com.example.Up", claims=f"{tmp_path}/system/flatpak/app/../app/com.example.Up/x86_64/"
+                                                    f"stable/{'ab' * 32}/files")
+    for pid, process in ((54, other_program), (55, invented), (56, climbing)):
+        assert "flatpak" not in process and process["path"].startswith("/app/")
+        assert [f["rule_id"] for f in cw.Judge(own_pid=1).judge(
+            pid, process, str(home / FIREFOX_IN_FLATPAK), "browser", 0)] == ["CREDENTIAL_READ"]
+    assert cw.flatpak(999, info("/app/bin/x"), tmp_path) == info("/app/bin/x"), "no such process"
+    assert cw.flatpak(999, None, tmp_path) is None
+
+
+def test_a_file_seen_through_the_sandbox_is_named_as_on_this_machine(home, tmp_path, sandbox):
+    """Flatpak shows Firefox its own ~/.var/app/org.mozilla.firefox/.mozilla as ~/.mozilla."""
+    firefox = sandbox(57, "org.mozilla.firefox")
+    kept = home / ".var/app/org.mozilla.firefox/.mozilla/firefox/a.default"
+    kept.mkdir(parents=True)
+    inside = home / ".mozilla/firefox/a.default/logins.json"
+    seen = tmp_path / "proc/57/root" / str(inside.parent).lstrip("/")
+    seen.parent.mkdir(parents=True)
+    seen.symlink_to(kept)
+    assert cw._in_sandbox(57, firefox, str(inside), [str(home)], tmp_path) == str(kept / "logins.json")
+    # Without that, the same name is the other Firefox's file.
+    seen.unlink()
+    seen.symlink_to(home / ".mozilla")
+    assert cw._in_sandbox(57, firefox, str(inside), [str(home)], tmp_path) == str(inside)
+    assert cw._in_sandbox(58, info("/usr/bin/cat"), str(inside), [str(home)], tmp_path) == str(inside)
