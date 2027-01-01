@@ -112,6 +112,8 @@ SIGNS.update({
     'HIDDEN_PROCESS': ('intrusion', 'A program is hidden from the normal list of programs.'),
     'HIDDEN_MODULE': ('intrusion', 'Part of the system kernel is hidden.'),
     'HIDDEN_PORT': ('intrusion', 'A port is in use but hidden from the normal list.'),
+    'CREDENTIAL_THEN_UPLOAD': ('leaving', 'One program opened stored passwords or keys and then connected to the '
+                                          'internet.'),
     'CREDENTIAL_SWEEP': ('intrusion', 'One program opened many stored passwords or keys.'),
     'CREDENTIAL_READ_BY_DROPPED_TOOL': ('intrusion', 'A program from a temporary folder opened stored passwords or keys.'),
     'CREDENTIAL_READ': ('app', 'An unexpected program opened stored passwords or keys.'),

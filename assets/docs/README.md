@@ -14,8 +14,8 @@ Made on December 29, 2026 from source [`3cf3ba68`](https://github.com/bartytime4
 
 | File | Size | SHA-256 |
 | --- | --- | --- |
-| [attack-stages-narrow.svg](features/attack-stages-narrow.svg) | 600 × 2059 | `93a8ab1ad89aee98f7cd07284f688e2bc0fc99d525af80c0fe1cb6d17baaa0d5` |
-| [attack-stages.svg](features/attack-stages.svg) | 1200 × 1075 | `1baec75fc057103bcbe105f157c8ab66a7ad880315ec9ccff147e0eb8561fb44` |
+| [attack-stages-narrow.svg](features/attack-stages-narrow.svg) | 600 × 2059 | `32a199278f12460e866c3890a423af7d6bee41983d35b909f54dfac35e64364e` |
+| [attack-stages.svg](features/attack-stages.svg) | 1200 × 1075 | `a86205d21b3e0225cbb0ad28e8c674d9c5fda6e378c25ea2c99538f9ed2ab0de` |
 | [file-restore-narrow.svg](features/file-restore-narrow.svg) | 600 × 1694 | `0a37f0a2bcf653ce5b3380e2592589d8eb225b969d1c230ac102a48033d97ab6` |
 | [file-restore.svg](features/file-restore.svg) | 1200 × 631 | `079f9d8609afd91fc6a428373b7d9bdba6a51102ceb90227303f8fa7fc127106` |
 | [hud-exposure-rank-narrow.jpg](features/hud-exposure-rank-narrow.jpg) | 820 × 2084 | `6042aafeb7257f0baca1f3bdab0594146a4e50cd2943539665ec0a6901dd6106` |
