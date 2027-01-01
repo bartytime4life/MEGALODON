@@ -69,6 +69,7 @@ These commands came after December 22. If you installed before December 31, [upd
 | --- | --- |
 | Get a file back from a backup | [File restore](https://github.com/bartytime4life/MEGALODON/blob/main/docs/file-restore.md) |
 | Know which open service to close first | [Exposure rank](https://github.com/bartytime4life/MEGALODON/blob/main/docs/exposure-rank.md) |
+| See who can become root on this computer (newer than the setup version) | [Root access](https://github.com/bartytime4life/MEGALODON/blob/main/docs/root-access.md) |
 | Check my browser and editor extensions | [Extensions check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/extensions-check.md) |
 | Check a suspicious email I saved | [Mail check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/mail-check.md) |
 | Catch somebody poking around my web site | [Trap trail](https://github.com/bartytime4life/MEGALODON/blob/main/docs/trap-trail.md) |

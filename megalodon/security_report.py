@@ -188,6 +188,9 @@ CHECKS = {
     'assistants': dict(title='AI assistants steered from elsewhere', group='Weak spots',
                        why="ChatGPT's Codex, Claude, Gemini and Grok on this machine with a remote mode on: whoever "
                            'holds that assistant account can use this computer. Your own use looks the same.'),
+    'access': dict(title='Who can become root', group='Weak spots',
+                   why='Accounts with no password, and sudo rules that look narrow but hand over the whole machine. Every '
+                       'way to root is listed under the check.'),
     'assets': dict(title='Machines missing from your list', group='Weak spots', opt_in=True,
                    why='Your asset register compared with what is seen: sensors gone silent, machines nobody '
                        'answers for, and devices on nobody\'s list.'),
@@ -257,7 +260,7 @@ _MODULES = dict(devices='device_watch', webroot='webroot_watch', ebpf='ebpf_watc
                 egress='egress_watch', credentials='credential_watch', tamper='tamper', ancestry='process_ancestry',
                 clock='clock_quality', tpm='measured_boot', rhythm='rhythm_check',
                 trust='trust_store', assets='asset_register', recovery='recovery_objectives',
-                malware='malware_check', assistants='ai_assistants', extensions='extension_watch',
+                malware='malware_check', assistants='ai_assistants', extensions='extension_watch', access='root_access',
                 **{'web-crashes': 'web_crash_review'})
 
 
@@ -357,6 +360,13 @@ def _choices(check, finding, rule, where):
         if isinstance(finding.get('allow_as'), str):
             out.append(_choice('expected', 'You use this on purpose: allow it', 'megalodon', 'assistants', 'allow',
                                finding['allow_as']))
+    elif check == 'access':
+        if rule in ACCESS_FIXES:
+            label, fix = ACCESS_FIXES[rule]
+            out.append(dict(choice='fix', label=label, command=fix))       # yours to adapt: never run for you
+        if isinstance(finding.get('allow_as'), str):
+            out.append(_choice('expected', 'You intend this: mark it, and hear of it again only if it changes',
+                               'megalodon', 'access', 'allow', finding['allow_as']))
     elif check == 'containers' and rule in CONTAINER_FIXES:
         # Reported on every check, whatever is accepted: only the fix clears it.
         label, fix = CONTAINER_FIXES[rule]
@@ -370,13 +380,19 @@ def _choices(check, finding, rule, where):
                            'malware', 'check', where, '--respond',
                            note='The scheduled check never does this. The file is moved to quarantine only if you '
                                 'turned enforcement on and listed that action and playbook.'))
-    elif serious and check not in ('vulns', 'doors', 'hardening', 'secrets', 'assistants'):
+    elif serious and check not in ('vulns', 'doors', 'hardening', 'secrets', 'assistants', 'access'):
         out.append(_choice('contain', 'See what the response engine would do', 'megalodon', 'enforce', 'run',
                            '--dry-run',
                            note='Containment (pausing a process, blocking an address) is carried out only for the '
                                 'actions and playbooks you list in ~/.config/megalodon/enforce.toml.'))
     return out
 
+
+ACCESS_FIXES = {
+    'EMPTY_PASSWORD': ('Give the account a password, or lock it', 'sudo passwd ACCOUNT   # or: sudo passwd --lock ACCOUNT'),
+    'ROOT_BY_NARROW_RULE': ('Narrow or remove the rule; for editing one file, allow sudoedit FILE instead of an editor',
+                            'sudo visudo   # or: sudo visudo -f /etc/sudoers.d/FILE, the file the details name'),
+}
 
 VULN_FIXES = {
     'VULNERABLE_EXPOSED_SERVICE': ('Install the waiting updates first: this service is reachable from the network',
@@ -601,6 +617,8 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
     if check == 'vulns' and record.get('ran') and record.get('exit_code') in (0, 1):
         _fixes(view, result.get('fixes'), shown)
         gaps = view['gaps']
+    if check == 'access' and record.get('ran') and record.get('exit_code') in (0, 1):
+        _ways(view, result.get('ways'), shown)
     time_gap = None
     if age is None:
         time_gap = 'the saved result has no readable timestamp; freshness is unknown'
@@ -781,6 +799,30 @@ def _fixes(view, value, shown):
         view['gaps'].append(f"what became of {value['untracked']} more waiting fixes: too many to follow")
     if isinstance(value.get('problem'), str):
         view['gaps'].append(clean(value['problem'], 300))
+
+
+WAYS_SHOWN = 12
+
+
+def _ways(view, value, shown):
+    """Every way to root the access check listed, those not marked as intended first. A list to look through, not
+    findings: most are meant to be there."""
+    from .root_access import JUDGEMENTS
+    rows = [w for w in value if isinstance(w, dict)] if isinstance(value, list) else []
+    if not rows:
+        return
+    rows.sort(key=lambda w: w.get('intended') is True)
+    lines = []
+    for way in rows:
+        who = 'every account' if way.get('account') == 'ALL' else way.get('account')
+        asks = {'none': ', no password asked', 'root': ', asks for root\'s password'}.get(way.get('password'), '')
+        lines.append(clean(f'{who}, by {way.get("by")} {way.get("allows")}{asks}: '
+                           f'{JUDGEMENTS.get(way.get("judgement"), "not judged")} ({way.get("place")})'
+                           + (', intended' if way.get('intended') is True else ''), 400))
+    listed = lines[:WAYS_SHOWN] if shown else lines
+    review = sum(w.get('intended') is not True for w in rows)
+    view['ways'] = dict(text=f'{count(len(rows), "way")} to root, {review} not marked as intended. Most are meant to be '
+                             'there; `megalodon access allow ID` marks one', items=listed, more=len(lines) - len(listed))
 
 
 def _fix_line(fixes):
@@ -1458,6 +1500,11 @@ def text(report):
                 if check['fixes']['more']:
                     out.append(f'       …and {check["fixes"]["more"]} more: '
                                f'{report.get("all_findings", ALL_FINDINGS)}')
+            if check.get('ways'):
+                out.append(f'       {check["ways"]["text"]}:')
+                out += [f'         {line}' for line in check['ways']['items']]
+                if check['ways']['more']:
+                    out.append(f'         …and {check["ways"]["more"]} more: {report.get("all_findings", ALL_FINDINGS)}')
             for finding in check['findings']:
                 where = f' — {finding["where"]}' if finding['where'] else ''
                 out.append(f'       {finding["severity"]:<8} {finding["rule_id"]}{where}{_times(finding)}'
@@ -1579,6 +1626,11 @@ def page(report):
             if check.get('not_kept'):
                 findings.append(f'<p class="soft">…and {check["not_kept"]} more that were counted but not kept</p>')
             fixes = _fixes_html(check['fixes'], report) if check.get('fixes') else ''
+            if check.get('ways'):
+                more = (f'<li>…and {check["ways"]["more"]} more: <code>{_e(report.get("all_findings", ALL_FINDINGS))}</code>'
+                        '</li>' if check['ways']['more'] else '')
+                findings.append(f'<p><strong>{_e(check["ways"]["text"])}</strong></p><ul>'
+                                + ''.join(f'<li>{_e(line)}</li>' for line in check['ways']['items']) + more + '</ul>')
             extra = (f'<p class="soft">Could not see: {_e("; ".join(check["gaps"]))}</p>' if check['gaps'] else '')
             run = f'<p class="soft">Last run {_e(check["last_run"])} UTC{_e(_clock_note(check))}</p>' if check.get('last_run') else ''
             nxt = f'<p>Run it: <code>{_e(check["next"])}</code></p>' if check.get('next') else ''

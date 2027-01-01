@@ -119,16 +119,16 @@ Made on December 23, 2026 for the front page, the [client guides](../../docs/how
 | --- | --- | --- |
 | [app-suite-narrow.svg](client/app-suite-narrow.svg) | 600 × 1996 | `dab4e4c458d56b3ca457fe94f09c87c7cd7a28c0074a216bd5c28e78b08ed327` |
 | [app-suite.svg](client/app-suite.svg) | 1200 × 689 | `37233c9d45326635466ac637a4a183040031789a56bbf7651cb0fc5339068f30` |
-| [commands-narrow.svg](client/commands-narrow.svg) | 600 × 2221 | `4bfc9cb80c9693b8c614478403522df9073f8aee40adf7e81de4f99080ef7f1d` |
-| [commands.svg](client/commands.svg) | 1200 × 980 | `bb2ca96055044c52e6d95a6214afc16a4bf12aed90cd28ce03e927b19c9c0a32` |
-| [day-of-checks-narrow.svg](client/day-of-checks-narrow.svg) | 600 × 1445 | `4e5722893bdf462b958a85746e965a2ddc19b8f7a6b39a8887cc3e2186db14f9` |
-| [day-of-checks.svg](client/day-of-checks.svg) | 1200 × 756 | `dc2d6408c3d44ce350137fd80512e98819dfa902fe7ea53d1e01883cbbefbf58` |
+| [commands-narrow.svg](client/commands-narrow.svg) | 600 × 2221 | `351f4ba0b14a3153c137a64eb343e2c5eb7b40156586975fb7f3b41fa4a2c1ec` |
+| [commands.svg](client/commands.svg) | 1200 × 980 | `c0830c8ba5ed331339f18ac9577cd04cfb1a5eed1e3d891ff89c13b9461a9fbb` |
+| [day-of-checks-narrow.svg](client/day-of-checks-narrow.svg) | 600 × 1445 | `0ab1176977c7cadb75e16973c183622e13d94caf982a63736b557c2b359d7be7` |
+| [day-of-checks.svg](client/day-of-checks.svg) | 1200 × 756 | `61efd8bd2d33c6f703cc9eea514d685ac48cae9f19253b4b0840de5aacbd6faf` |
 | [hard-cases-narrow.svg](client/hard-cases-narrow.svg) | 600 × 1196 | `cc03fa4a4d44447260d0f2e45b5df5e25d02d65b80731a6380ad2be41760dc17` |
 | [hard-cases.svg](client/hard-cases.svg) | 1200 × 679 | `f93a605aa53aa71198a58a4f38c7bc2e4d6e3dae4933a1fd43f4a59104fd7bfe` |
 | [hero-narrow.jpg](client/hero-narrow.jpg) | 1200 × 1720 | `306ab0d690784a631d14d11e722a6cdcdef94d11cae50b0c653d19c3bc6d9544` |
 | [hero.jpg](client/hero.jpg) | 2400 × 1280 | `9f9168e9d97922affbdb6fd55bb549ad68d2cd377b32880c9a440520d22a7b70` |
-| [how-it-works-narrow.svg](client/how-it-works-narrow.svg) | 600 × 1465 | `a55474d36c8d03a3779592e4a3e2a29c81663dcc4400b59b0d6eadb90639d098` |
-| [how-it-works.svg](client/how-it-works.svg) | 1200 × 687 | `23b7b09a96b39cf6cc093a798b85ddd8896e825a824b5ee79506cf00f4bf57da` |
+| [how-it-works-narrow.svg](client/how-it-works-narrow.svg) | 600 × 1465 | `4d9a541768ea14c055f9fc9606901d8d6f14f8eb66fb6bf257c582ecad577191` |
+| [how-it-works.svg](client/how-it-works.svg) | 1200 × 687 | `dfd8664a5ef65f0a5e409d873c5d518aa06c7d62a140231db4288cec910d1312` |
 | [install-footprint-narrow.svg](client/install-footprint-narrow.svg) | 600 × 1696 | `f019b0dc51748ec35d6f55b885dc0b9cc3b015b8396047757b9074f0ddb02d3a` |
 | [install-footprint.svg](client/install-footprint.svg) | 1200 × 567 | `1fa51093e8320e83e84b064428d78a923cfec37d0fc74cb6242e16a588b12ea7` |
 | [network-rules-narrow.svg](client/network-rules-narrow.svg) | 600 × 1750 | `c8f645c13645029f7206ecba4ddb69331d362cd14732672931530989f0487f48` |

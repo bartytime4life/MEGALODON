@@ -92,7 +92,7 @@ These words come from the program itself. Three rules (`SYN_FLOOD`, `PORT_SCAN`,
 
 ## Checks on this computer
 
-Each check runs on its own command, and all 30 feed [one report](security-report.md). Most learn what is normal first, then tell you what changed.
+Each check runs on its own command, and all 31 feed [one report](security-report.md). Most learn what is normal first, then tell you what changed.
 
 | Check | What it looks for |
 | --- | --- |
@@ -109,6 +109,7 @@ Each check runs on its own command, and all 30 feed [one report](security-report
 | [`secrets`](exposed-secrets.md) | Passwords and keys left where others can read them |
 | [`vulns`](known-vulnerable-software.md) | Security fixes waiting to be installed |
 | [`extensions`](extensions-check.md) | Browser and editor add-ons that are new or ask for more |
+| [`access`](root-access.md) | Who can become root, and by which rule or group |
 | [`doors`](open-doors.md) | Services that let anyone in without a password |
 | [`assistants`](ai-assistants.md) | AI assistants here that another device can steer |
 | [`boot`](boot-integrity.md) | Files the computer starts from |
@@ -146,7 +147,7 @@ These have their own commands. They came after December 22. If you installed bef
 
 <picture>
   <source media="(max-width: 600px)" srcset="../assets/docs/client/day-of-checks-narrow.svg">
-  <img src="../assets/docs/client/day-of-checks.svg" alt="A 24-hour clock of 40 jobs: 9 live watches, 7 every one to five minutes, 6 every fifteen minutes, 12 every hour and 6 once a day." width="1200">
+  <img src="../assets/docs/client/day-of-checks.svg" alt="A 24-hour clock of 41 jobs: 9 live watches, 7 every one to five minutes, 6 every fifteen minutes, 13 every hour and 6 once a day." width="1200">
 </picture>
 
 Look at the plan before you turn anything on:
