@@ -1,4 +1,4 @@
-"""One explicit, digest-bound Zeek 8.0.10 metadata-file admission boundary.
+"""Explicit, digest-bound Zeek 8.0.10 and 8.0.12 metadata-file admission boundary.
 
 This API checks the declared profile and source bytes; it neither authenticates
 an installed producer nor starts Zeek. The generic replay/CLI stays unverified.
@@ -26,6 +26,22 @@ DECLARED_VERSION = '8.0.10'
 CONFIGURATION_DIGEST = 'sha256:be7b117ee3a229884e6a6289fc3140ae32373df26a7b58b1616e87ce4092b0ed'
 SOURCE_ARCHIVE_DIGEST = 'sha256:dbb1cb6c1eac27a8883ee4bd229a378b2f1253fa18e16cdeaaef8a00f124ddf1'
 BINARY_DIGEST = 'sha256:9a373fa2f32469432273af0c793455af59a34195a88beb9963c8d2e0e648f161'
+# Each profile pins one build. The 8.0.12 binary is the one built in a throwaway
+# container for #445; a copy built on another computer can have another digest.
+PROFILES = MappingProxyType({
+    PRODUCER_PROFILE: MappingProxyType({
+        'declared_version': DECLARED_VERSION,
+        'source_archive_digest': SOURCE_ARCHIVE_DIGEST,
+        'binary_digest': BINARY_DIGEST,
+        'configuration_digest': CONFIGURATION_DIGEST,
+    }),
+    'zeek-8.0.12-conn-json-tsv-v1': MappingProxyType({
+        'declared_version': '8.0.12',
+        'source_archive_digest': 'sha256:dba31cff76b52c684d516047a475f2a9ed3569e79bca4bd65f22e9d0f4238431',
+        'binary_digest': 'sha256:6a6129eb433bce6016313ec53a7e055c626b209b471821ecc75dd7df96956a23',
+        'configuration_digest': 'sha256:4dfa6d7ad0467419893e0d6eaeb42036e8810d4be7ff26ad7e96231cf2cea546',
+    }),
+})
 ADMISSION_KEYS = frozenset({
     'producer_profile', 'declared_version', 'format', 'source_archive_digest',
     'binary_digest', 'configuration_digest', 'expected_digest',
@@ -42,12 +58,9 @@ def _admission(value: object, limits: Limits) -> dict:
         raise OfflineError('ZEEK_PROFILE_ADMISSION')
     if any(type(value[k]) is not str for k in ADMISSION_KEYS - {'expected_records'}):
         raise OfflineError('ZEEK_PROFILE_ADMISSION')
-    if (value['producer_profile'] != PRODUCER_PROFILE
-            or value['declared_version'] != DECLARED_VERSION
-            or value['format'] not in ('json', 'tsv')
-            or value['source_archive_digest'] != SOURCE_ARCHIVE_DIGEST
-            or value['binary_digest'] != BINARY_DIGEST
-            or value['configuration_digest'] != CONFIGURATION_DIGEST):
+    pins = PROFILES.get(value['producer_profile'])
+    if (pins is None or value['format'] not in ('json', 'tsv')
+            or any(value[key] != pin for key, pin in pins.items())):
         raise OfflineError('ZEEK_PROFILE_MISMATCH')
     for key in ('configuration_digest', 'expected_digest'):
         if not _DIGEST.fullmatch(value[key]):
@@ -158,12 +171,12 @@ def read_completed_conn(root: str, relative: str, *, admission: dict,
             raise OfflineError('INPUT_CHANGED')
         _tick(deadline)
         batch = Batch(zeek.ADAPTERS[declared['format']], 'flow', records,
-                      len(records), 0, size, DECLARED_VERSION,
+                      len(records), 0, size, declared['declared_version'],
                       'operator_declared_unverified')
     # Return only after open_input's final identity and descriptor-close checks.
     receipt = MappingProxyType({
         'schema': 'zeek-profile-reader-receipt-v1', 'status': 'complete',
-        'producer_profile': PRODUCER_PROFILE, 'record_count': len(records),
+        'producer_profile': declared['producer_profile'], 'record_count': len(records),
         'count_unit': 'flow', 'source_digest_status': 'matches_operator_expectation',
         'source_snapshot_status': 'metadata_unchanged_not_atomic',
         'producer_identity_status': 'operator_declared_unverified',

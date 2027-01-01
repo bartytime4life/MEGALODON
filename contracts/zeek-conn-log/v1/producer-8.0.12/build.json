@@ -1,0 +1,59 @@
+{
+  "schema": "zeek-8.0.12-container-build-v1",
+  "status": "NOT QUALIFIED",
+  "observed_on": "2027-01-01",
+  "where": "throwaway Ubuntu 24.04.5 container, ordinary user, network off for the build and for every run",
+  "limits": [
+    "This is the container's binary. Setup builds its own copy on each computer.",
+    "The binary contains the path of its build folder, and Setup uses a new random folder each time, so another build has another digest.",
+    "Made-up traffic only. No live capture."
+  ],
+  "archive": {
+    "name": "zeek-8.0.12.tar.gz",
+    "sha256": "sha256:dba31cff76b52c684d516047a475f2a9ed3569e79bca4bd65f22e9d0f4238431",
+    "checked": "again, immediately before unpacking"
+  },
+  "compiler": "g++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+  "cmake": "3.28.3",
+  "python": "3.12.3",
+  "packages": {
+    "libpcap-dev": "1.10.4-4.1ubuntu3.2",
+    "libssl-dev": "3.0.13-0ubuntu3.18",
+    "zlib1g-dev": "1:1.3.dfsg-3.1ubuntu2.3",
+    "bison": "2:3.8.2+dfsg-1ubuntu0.24.04.1",
+    "flex": "2.6.4-8.2build1",
+    "swig": "4.2.0-2ubuntu1"
+  },
+  "steps": [
+    "./configure --prefix=$HOME/.local/zeek-8.0.12",
+    "make -j4",
+    "make install DESTDIR=<stage>"
+  ],
+  "same_steps_as": "megalodon/zeek_install.py at 923af89d22ee22bc49207b904901e1db233e538f",
+  "build_cache_sha256": "sha256:65eea892a2ea1eee1e0a2c22642b49704a9bb3e28787640ee9a8a27df79fd2cb",
+  "binary_sha256": "sha256:6a6129eb433bce6016313ec53a7e055c626b209b471821ecc75dd7df96956a23",
+  "traffic": {
+    "script": "tools/zeek_made_up_traffic.py",
+    "supported.pcap": "sha256:f149eb2dfe0b8f1d21ad8eda52e4602ba079f6507b51485df44f62cae3867995",
+    "other.pcap": "sha256:3018bba5f82a15e3723919688bb3944c3d6928cee792ee45ccdb3eb384c8785c"
+  },
+  "run": "zeek -r FILE LogAscii::use_json=T (or F)",
+  "logs": {
+    "native-other-transports.jsonl": {
+      "sha256": "sha256:11f3c17521e5e446536cd2035091e39b3cf98ebd11724a19ff2cfab9b42c8f03",
+      "size_bytes": 614
+    },
+    "native-other-transports.tsv": {
+      "sha256": "sha256:2f8fb2c27b5c1769bb4bfd934890079a91e3ec96a68bd2eeeb140f7f5a79de40",
+      "size_bytes": 740
+    },
+    "native.jsonl": {
+      "sha256": "sha256:0a8326b93c4af6da1069b28b681857cb209e07ad7c0b68304d0a026a62d95699",
+      "size_bytes": 4383
+    },
+    "native.tsv": {
+      "sha256": "sha256:fea27286984b5a3f191b4a8b284850a9d0d4a26bb8a6ebe10e06b7e3049c7319",
+      "size_bytes": 1938
+    }
+  }
+}

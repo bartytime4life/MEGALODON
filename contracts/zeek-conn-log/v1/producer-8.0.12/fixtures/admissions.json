@@ -1,0 +1,26 @@
+[
+  {
+    "producer_profile": "zeek-8.0.12-conn-json-tsv-v1",
+    "declared_version": "8.0.12",
+    "format": "json",
+    "source_archive_digest": "sha256:dba31cff76b52c684d516047a475f2a9ed3569e79bca4bd65f22e9d0f4238431",
+    "binary_digest": "sha256:6a6129eb433bce6016313ec53a7e055c626b209b471821ecc75dd7df96956a23",
+    "configuration_digest": "sha256:4dfa6d7ad0467419893e0d6eaeb42036e8810d4be7ff26ad7e96231cf2cea546",
+    "expected_digest": "sha256:0a8326b93c4af6da1069b28b681857cb209e07ad7c0b68304d0a026a62d95699",
+    "expected_records": 12,
+    "source_id": "MadeUpTraffic",
+    "run_id": "container-20270101-json"
+  },
+  {
+    "producer_profile": "zeek-8.0.12-conn-json-tsv-v1",
+    "declared_version": "8.0.12",
+    "format": "tsv",
+    "source_archive_digest": "sha256:dba31cff76b52c684d516047a475f2a9ed3569e79bca4bd65f22e9d0f4238431",
+    "binary_digest": "sha256:6a6129eb433bce6016313ec53a7e055c626b209b471821ecc75dd7df96956a23",
+    "configuration_digest": "sha256:4dfa6d7ad0467419893e0d6eaeb42036e8810d4be7ff26ad7e96231cf2cea546",
+    "expected_digest": "sha256:fea27286984b5a3f191b4a8b284850a9d0d4a26bb8a6ebe10e06b7e3049c7319",
+    "expected_records": 12,
+    "source_id": "MadeUpTraffic",
+    "run_id": "container-20270101-tsv"
+  }
+]
