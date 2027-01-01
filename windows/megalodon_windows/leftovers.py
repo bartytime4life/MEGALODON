@@ -91,15 +91,47 @@ def registry():
     return found, unread
 
 
+def listed(data):
+    """The path in a shortcut's list of folders, or nothing when a step is not a drive, folder or file.
+
+    Windows writes only this list when the target was missing as the shortcut was made.
+    """
+    steps, at = [], 0
+    while at + 2 <= len(data) and (size := struct.unpack_from("<H", data, at)[0]):
+        item = data[at:at + size]
+        if size < 3 or len(item) != size:
+            return ""
+        at, kind = at + size, item[2]
+        if kind == 0x1F and not steps:
+            continue    # This PC, or another starting place. Without a drive after it, nothing is returned.
+        if kind & 0x70 == 0x20 and not steps:
+            steps.append(item[3:].partition(b"\0")[0].decode("ascii", "replace").rstrip("\\"))
+        elif kind & 0x70 == 0x30 and steps:
+            extra = struct.unpack_from("<H", item, size - 2)[0]
+            name = b""
+            if 14 <= extra <= size - 10 and struct.unpack_from("<I", item, extra + 4)[0] == 0xBEEF0004:
+                version = struct.unpack_from("<H", item, extra + 2)[0]
+                name = item[extra + (46 if version >= 9 else 42 if version == 8 else 38 if version == 7 else 20):]
+            wide = bool(name) or bool(kind & 4)
+            name = name or item[14:]
+            steps.append(name[:len(name) & ~1].decode("utf-16-le", "replace").partition("\0")[0] if wide
+                         else name.partition(b"\0")[0].decode("mbcs" if sys.platform == "win32" else "cp1252", "replace"))
+        else:
+            return ""
+    return "\\".join(steps) if len(steps) > 1 and re.fullmatch("[A-Za-z]:", steps[0]) and all(steps) else ""
+
+
 def shortcut(data):
     """The program a .lnk file starts, with its arguments. Raises ValueError when the file does not say."""
     try:
         if data[:20] != bytes.fromhex("4c0000000114020000000000c000000000000046"):
             raise ValueError("not a shortcut")
         flags, at = struct.unpack_from("<I", data, 20)[0], 76
-        if flags & 1:
-            at += 2 + struct.unpack_from("<H", data, at)[0]
         target = ""
+        if flags & 1:
+            size = struct.unpack_from("<H", data, at)[0]
+            target = listed(data[at + 2:at + 2 + size])
+            at += 2 + size
         if flags & 2:
             size, head, kinds, _, base, _, suffix = struct.unpack_from("<7I", data, at)
             info = data[at:at + size]

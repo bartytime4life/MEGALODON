@@ -1245,6 +1245,25 @@ def link(target="", arguments="", *, wide=False, variable=""):
     return data + b"\0" * 4
 
 
+def listed_link(*steps, version=9, start=b"\x1f\x50" + b"\0" * 16):
+    """A made-up .lnk file with only the list of folders, as Windows writes one for a target that is not there."""
+    items = [start] if start else []
+    for n, step in enumerate(steps):
+        if step.endswith(":"):
+            items.append(b"\x2f" + (step + "\\").encode("ascii").ljust(20, b"\0"))
+            continue
+        kind = bytes([0x32 if n == len(steps) - 1 else 0x31]) + b"\0" * 11
+        if not version:         # only the name itself, in wide letters
+            items.append(bytes([kind[0] | 4]) + kind[1:] + (step + "\0").encode("utf-16-le"))
+            continue
+        short = b"SHORT~1\0"
+        extra = 2 + len(kind) + len(short)
+        block = struct.pack("<HHI", 0, version, 0xBEEF0004).ljust({3: 20, 7: 38, 8: 42, 9: 46}[version], b"\0")
+        items.append(kind + short + block + (step + "\0").encode("utf-16-le") + struct.pack("<H", extra))
+    body = b"".join(struct.pack("<H", len(i) + 2) + i for i in items) + b"\0\0"
+    return link()[:20] + struct.pack("<I", 129) + b"\0" * 52 + struct.pack("<H", len(body)) + body + b"\0" * 4
+
+
 class LeftoversTests(unittest.TestCase):
     TEMP = r"C:\Users\ana\AppData\Local\Temp"
 
@@ -1314,14 +1333,26 @@ class LeftoversTests(unittest.TestCase):
             self.assertIn(name, unread)
         self.assertNotIn("private", unread)
 
+    def test_a_shortcut_whose_program_is_gone_is_read_from_its_list_of_folders(self):
+        steps = (self.TEMP + r"\a long name.exe").split("\\")
+        for version in (0, 3, 7, 8, 9):
+            for start in (b"\x1f\x50" + b"\0" * 16, b""):
+                self.assertEqual(leftovers.shortcut(listed_link(*steps, version=version, start=start)),
+                                 '"' + "\\".join(steps) + '"', version)
+        (self.start / "gone.lnk").write_bytes(listed_link(*steps))
+        self.assertEqual([(i["check"], i["name"]) for i in self.look()["items"]], [("temporary", "gone")])
+        for other in (listed_link("C:"), listed_link(*steps[1:]), listed_link(*steps, start=b"\x74\0abc")):
+            self.assertRaises(ValueError, leftovers.shortcut, other)     # no whole path: unknown, never a guess
+
     def test_damaged_shortcuts_never_raise_anything_else(self):
-        whole = link(self.TEMP + r"\a.exe", "-x", wide=True, variable=r"%TEMP%\a.exe")
-        for size in range(len(whole)):
-            for data in (whole[:size], whole[:size] + b"\xff" + whole[size + 1:]):
-                try:
-                    leftovers.shortcut(data)
-                except ValueError:
-                    pass
+        for whole in (link(self.TEMP + r"\a.exe", "-x", wide=True, variable=r"%TEMP%\a.exe"),
+                      listed_link("C:", "Temp", "a.exe"), listed_link("C:", "Temp", "a.exe", version=0)):
+            for size in range(len(whole)):
+                for data in (whole[:size], whole[:size] + b"\xff" + whole[size + 1:]):
+                    try:
+                        leftovers.shortcut(data)
+                    except ValueError:
+                        pass
 
     def test_what_cannot_be_read_is_unknown(self):
         result = self.look(unread=["Run, all accounts"])
@@ -1439,7 +1470,8 @@ class NativeTests(unittest.TestCase):
         result = leftovers.examine()
         print("Leftovers check with two made-up entries:", result["results"], [i["check"] for i in result["items"]])
         self.assertEqual(result["results"]["name"], "found")
-        self.assertIn(("temporary", made.stem), [(i["check"], i["name"]) for i in result["items"]])
+        # The shortcut is made up, so its bytes say nothing about a person.
+        self.assertIn(("temporary", made.stem), [(i["check"], i["name"]) for i in result["items"]], made.read_bytes().hex())
 
     def test_edge_window_opens_and_closing_it_ends_the_app(self):
         self.assertIsNotNone(window.browser())
