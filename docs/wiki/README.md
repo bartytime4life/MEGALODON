@@ -62,7 +62,7 @@ The Linux HUD, captured December 22 from [`82c7c357`](https://github.com/bartyti
   <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6b3cc1d61e5c3457624c88850c89d9045396c686/assets/docs/client/network-rules.svg" alt="Thirty-two network patterns in five groups: looking around, getting in, pretending, calling out and taking data." width="1200">
 </picture>
 
-[All 32 patterns and all 30 computer checks](how-it-works.md#network-patterns)
+[All 32 patterns and all 31 computer checks](how-it-works.md#network-patterns)
 
 ## Works with your tools
 
