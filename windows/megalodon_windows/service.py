@@ -23,6 +23,7 @@ from .maps import MapLocations
 from .protection import REFRESH_SCRIPT, Protection, alert_title, listener_context, recurrence
 from .resources import ProcessProfile, Resources, firewall_profiles
 from .startup import Startup
+from .theft_logs import TheftLogs
 from .updates import DesktopUpdates
 
 MAX_ROWS = 4000
@@ -74,7 +75,8 @@ class Desktop:
     """Owns the same engine as the classic window. Other threads only read published text."""
 
     def __init__(self, folder, *, live=False, factory=Live, sensor=Inspector, defender=Protection,
-                 apps=None, maps=None, updates=None, startup=None, feeds=None, guardian=None, leftovers=None):
+                 apps=None, maps=None, updates=None, startup=None, feeds=None, guardian=None, leftovers=None,
+                 theft_logs=None):
         require_effects_allowed()
         self.folder, self.factory = folder, factory
         self.new_sensor, self.new_defender = sensor, defender
@@ -85,6 +87,7 @@ class Desktop:
         self.feeds = feeds or Feeds(folder / "feeds")
         self.guardian = guardian or Guardian(folder)
         self.leftovers = leftovers or Leftovers(folder)
+        self.theft_logs = theft_logs or TheftLogs(folder)
         self.startup = startup or Startup(folder, self.apps, self.updates)
         self.resources, self.usage = Resources(), dict(cpu=None, memory_used=None, memory_total=None)
         self.model = self.db = None
@@ -162,6 +165,7 @@ class Desktop:
         self.maps.close()
         self.feeds.close()
         self.guardian.close()
+        self.theft_logs.close()
         self.close_db()
 
     def tick(self):
@@ -177,6 +181,7 @@ class Desktop:
             self.sensor.poll(self.model.chosen)
             self.defender.poll()
             self.leftovers.poll()
+            self.theft_logs.poll()
         except Exception as exc:
             self.sensor.stop()
             self.defender.close()
@@ -209,7 +214,8 @@ class Desktop:
                   "reopen": self.reopen, "startup": self.startup.toggle, "icon": self.startup.icon,
                   "feeds-on": self.feeds.on, "feeds-off": self.feeds.off, "feeds-check": self.feeds.check,
                   "start-protection": self.start_protection, "leftovers-on": self.leftovers_on,
-                  "leftovers-off": self.leftovers.turn_off, "leftovers-check": self.leftovers_check, "open": self.apps.open, "install": self.apps.install, "site": self.apps.site}.get(name)
+                  "leftovers-off": self.leftovers.turn_off, "leftovers-check": self.leftovers_check,
+                  "theft-logs-on": self.theft_logs_on, "theft-logs-off": self.theft_logs.turn_off, "open": self.apps.open, "install": self.apps.install, "site": self.apps.site}.get(name)
         if action is None:
             return self.guardian.act(name, value) or ""
         return (action() if value is None else action(value)) or ""
@@ -339,6 +345,10 @@ class Desktop:
         self.need_live()
         return self.leftovers.check()
 
+    def theft_logs_on(self):
+        self.need_live()
+        return self.theft_logs.turn_on()
+
     def map_on(self):
         self.maps.enable()
 
@@ -363,7 +373,7 @@ class Desktop:
             defender = self.defender.defender or {}
             self.guardian.look(demo=False, review=list(self.model.review.items),
                                groups=list(self.defender.alert_details.values()), alerts=self.sensor.events.alerts or 0,
-                               blocked=defender.get("blocked", 0), leftovers=self.leftovers.snapshot())
+                               blocked=defender.get("blocked", 0), leftovers=self.leftovers.snapshot(), theft=self.theft_logs.snapshot())
 
     def state(self):
         self.look()
@@ -384,7 +394,7 @@ class Desktop:
                                 series=[row[0] for row in self.model.series])
             return data
         m, d, s = self.model, self.defender, self.sensor
-        data["leftovers"] = self.leftovers.snapshot()
+        data["leftovers"], data["theft_logs"] = self.leftovers.snapshot(), self.theft_logs.snapshot()
         data["saving"], data["storage_note"] = self.db is not None, self.storage_note
         data["history"] = self.history[:2881]
         if not self.paused:

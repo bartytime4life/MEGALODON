@@ -376,7 +376,7 @@ class Guardian:
             self.test = dict(result, at=int(self.clock()))
 
     # --- what the window found -----------------------------------------------
-    def look(self, *, demo, review=(), groups=(), alerts=0, blocked=0, sample=(), leftovers=None):
+    def look(self, *, demo, review=(), groups=(), alerts=0, blocked=0, sample=(), leftovers=None, theft=None):
         """Turn the window's findings into a case. Only the rule, severity, count and age of each are used."""
         now, rows = self.clock(), []
 
@@ -403,6 +403,10 @@ class Guardian:
             for item in (leftovers or {}).get("items", ()):
                 # It is still there, so "I looked at these" does not clear it. Turning the check off does.
                 rows.append((advisor.OTHER, item["level"], 1, max(0, int((now - leftovers["at"]) // 60))))
+            for at in (theft or {}).get("refusals", ()):
+                add(advisor.OTHER, "MEDIUM", at)
+            for task in (theft or {}).get("short", ()):
+                add(advisor.OTHER, "MEDIUM", task["at"])
         case = advisor.make_case("windows", rows, traps_set=["decoy_files"] if self.traps.record else [])
         with self.lock:
             self.demo, self.case = demo, case

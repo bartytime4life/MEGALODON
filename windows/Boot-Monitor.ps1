@@ -167,6 +167,123 @@ function Read-SensorLine([IO.Stream]$Stream, [byte[]]$Buffer) {
     throw 'Oversized sensor record'
 }
 
+function Get-ShortTasks($Records, [int]$Within = 60) {
+    # Pair each created task with its own deletion. Windows logs 4698 when a task is made and 4699 when it is deleted.
+    $open = @{}
+    $found = @()
+    foreach ($record in @($Records | Sort-Object Time, Number)) {
+        $key = ([string]$record.Name).ToLowerInvariant()
+        if ($record.Id -eq 4698) { $open[$key] = $record; continue }
+        if ($record.Id -ne 4699 -or !$open.ContainsKey($key)) { continue }
+        $seconds = ($record.Time - $open[$key].Time).TotalSeconds
+        if ($seconds -ge 0 -and $seconds -le $Within) {
+            $found += [pscustomobject]@{ time=([DateTimeOffset]$record.Time).ToUnixTimeSeconds(); seconds=[int][Math]::Floor($seconds)
+                name=Get-Short $record.Name; program=Get-Short $open[$key].Program }
+        }
+        $open.Remove($key)
+    }
+    return ,@($found | Sort-Object time -Descending)
+}
+
+function Get-Short([string]$Text, [int]$Limit = 200) {
+    $plain = $Text -replace '[\p{C}]', ' '
+    return $plain.Substring(0, [Math]::Min($Limit, $plain.Length))
+}
+
+function Get-ProgramOnly([string]$Command) {
+    # A command can carry its arguments in the same text. They can hold private data, so only the program is returned.
+    $text = $Command.Trim()
+    if ($text.StartsWith('"')) { return $text.Substring(1).Split('"')[0] }
+    if ($text -match '^(.+?\.(?:exe|com|bat|cmd|ps1|vbs|vbe|js|jse|wsf|hta|msi|scr|dll))(?=\s|$)') { return $Matches[1] }
+    return ($text -split '\s', 2)[0]
+}
+
+function ConvertTo-TaskRecord([string]$EventXml) {
+    # The program a task starts is kept. Its arguments and the rest of the task can hold private data and are not.
+    $event = ([xml]$EventXml).Event
+    $data = @{}
+    foreach ($item in $event.EventData.Data) { $data[[string]$item.Name] = [string]$item.'#text' }
+    $program = ''
+    try {
+        $command = ([xml]$data['TaskContent']).GetElementsByTagName('Command')
+        if ($command.Count) { $program = Get-ProgramOnly $command.Item(0).InnerText }
+        if ($command.Count -gt 1) { $program = "$(Get-Short $program 170) (and $($command.Count - 1) more)" }
+    } catch { $program = '' }
+    $id = $event.System.EventID
+    if ($id -isnot [string]) { $id = $id.'#text' }
+    [pscustomobject]@{ Id=[int]$id; Number=[long]$event.System.EventRecordID; Name=$data['TaskName']; Program=$program
+        Time=[DateTimeOffset]::Parse(($event.System.TimeCreated.SystemTime -replace '(\.\d{7})\d+', '$1'), [Globalization.CultureInfo]::InvariantCulture) }
+}
+
+function Get-TaskAudit {
+    # The switch for 'Audit Other Object Access Events', read as a number because its words are translated.
+    if (!('MegalodonAudit' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MegalodonAudit {
+ [StructLayout(LayoutKind.Sequential)] struct Info { public Guid Sub; public uint Flags; public Guid Cat; }
+ [DllImport("advapi32.dll", SetLastError=true)] static extern bool AuditQuerySystemPolicy(Guid[] sub,uint count,out IntPtr policy);
+ [DllImport("advapi32.dll")] static extern void AuditFree(IntPtr buffer);
+ public static uint Read(string sub) {
+  IntPtr policy;
+  if(!AuditQuerySystemPolicy(new Guid[]{new Guid(sub)},1,out policy)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+  try { return ((Info)Marshal.PtrToStructure(policy,typeof(Info))).Flags; } finally { AuditFree(policy); }
+ }
+}
+'@
+    }
+    return [bool]([MegalodonAudit]::Read('0cce9227-69ae-11d9-bed3-505054503030') -band 1)
+}
+
+function Read-TaskLog($Before = $null) {
+    # Reads the last day of the Security log. Changes no setting and no task.
+    # An empty log says nothing about the time before recording was on, so 'seen' keeps when this monitor first saw it on.
+    $now = [DateTimeOffset]::UtcNow
+    $result = [ordered]@{ timestamp=$now.ToUnixTimeSeconds(); audit=$null; readable=$false; complete=$false; since=$null; seen=$null; short=@() }
+    try { $result.audit = Get-TaskAudit } catch { $result.audit = $null }
+    if ($result.audit -eq $true) {
+        $result.seen = $result.timestamp
+        if ($null -ne $Before -and $Before.audit -eq $true -and $Before.seen -gt 0 -and $Before.seen -le $result.seen) { $result.seen = [long]$Before.seen }
+    }
+    try {
+        $start = $now.AddDays(-1)
+        $oldest = Get-WinEvent -LogName Security -Oldest -MaxEvents 1 -ErrorAction Stop
+        $since = [DateTimeOffset]$oldest.TimeCreated
+        if ($since -lt $start) { $since = $start }
+        $events = @()
+        try {
+            $events = @(Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4698,4699; StartTime=$start.LocalDateTime} -MaxEvents 1000 -ErrorAction Stop)
+        } catch {
+            if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw }
+        }
+        $records = @($events | ForEach-Object { ConvertTo-TaskRecord $_.ToXml() })
+        # Newest first. When there were too many, nothing before the oldest one read is known.
+        if ($events.Count -ge 1000) { $since = $records[-1].Time }
+        $found = Get-ShortTasks $records
+        $result.short = @($found | Select-Object -First 20)
+        $result.since = [Math]::Max($since.ToUnixTimeSeconds(), [long]$result.seen)
+        $result.readable = $true
+        $result.complete = $events.Count -lt 1000 -and $found.Count -le 20
+    } catch {
+        $result.readable = $false
+        $result.short = @()
+    }
+    return $result
+}
+
+function Publish-TaskLog([string]$Folder) {
+    # A trouble here must never stop the network monitor.
+    try {
+        $path = Join-Path $Folder 'tasks.json'
+        $before = $null
+        try { $before = [IO.File]::ReadAllText($path) | ConvertFrom-Json } catch { $before = $null }
+        $temporary = Join-Path $Folder 'tasks.tmp'
+        [IO.File]::WriteAllText($temporary, ((Read-TaskLog $before) | ConvertTo-Json -Depth 4 -Compress))
+        Move-Item -LiteralPath $temporary -Destination $path -Force
+    } catch { }
+}
+
 if ($Library) { return }
 $lineBuffer = [byte[]]::new(262144)
 trap {
@@ -241,8 +358,17 @@ public static class MegalodonJob {
 }
 '@
 
+$taskClock = [Diagnostics.Stopwatch]::StartNew()
+$nextTaskLog = 0.0
+function Update-TaskLog {
+    if ($taskClock.Elapsed.TotalSeconds -lt $script:nextTaskLog) { return }
+    $script:nextTaskLog = $taskClock.Elapsed.TotalSeconds + 300
+    Publish-TaskLog $base
+}
+
 while ($true) {
     Remove-ExpiredRules
+    Update-TaskLog
     Refresh-LoadedSnapshot
     $status.policy = Get-IndicatorPolicy $snapshot ([DateTimeOffset]::UtcNow)
     $status.state = 'Waiting for an active physical adapter'
@@ -290,6 +416,7 @@ while ($true) {
                 if ($runningGeneration -ne $snapshot.Generation) { break }
                 $status.policy = Get-IndicatorPolicy $snapshot $now
                 Publish-Status
+                Update-TaskLog
                 $nextMaintenance = $elapsed + 10
                 $current = @(Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
                     Where-Object AddressState -eq 'Preferred' | Select-Object -ExpandProperty IPAddress)
