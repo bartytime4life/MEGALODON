@@ -310,7 +310,8 @@ def test_evidence_view_excludes_raw_fields_and_handles_empty_results():
 def test_csv_header_and_unfinished_field_fail_closed():
     header = ",".join(artex.CSV_HEADER)
     row = "1,n,test,high,pending,none,t,date,summary,0,"
-    for text in ("x" * 200_000, f'{header}\n{row}\n{row}"unfinished'):
+    oversized = f"{header}\n{row[:-2]}{'9' * 641},"
+    for text in ("x" * 200_000, oversized, f'{header}\n{row}\n{row}"unfinished'):
         try:
             artex.parse_export(text.encode())
         except artex.ArtexInputError as error:
