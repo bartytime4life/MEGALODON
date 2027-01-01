@@ -461,6 +461,14 @@ min_severity = "HIGH"
 actions = ["collect_evidence", "notify"]
 
 [[response.playbook]]
+name = "credentials-then-upload"
+rules = ["CREDENTIAL_THEN_UPLOAD"]
+min_severity = "HIGH"
+# One process read passwords it should not and then connected out. An online backup you have not allowed yet does both
+# too, so this keeps the evidence and tells you, and never pauses or blocks anything.
+actions = ["collect_evidence", "notify"]
+
+[[response.playbook]]
 name = "dropped-tool-phoning-home"
 rules = ["OUTBOUND_FROM_TEMPORARY"]
 min_severity = "HIGH"
@@ -1354,6 +1362,10 @@ def egress_signals(report):
         # that namespace instead.
         remote = (dict(peer=[f.get('address')], namespace_address=_inside(f.get('address'), f.get('namespace')))
                   if f.get('namespace') else dict(address=[f.get('address')]))
+        if f['rule_id'] == 'CREDENTIAL_THEN_UPLOAD':
+            # The address may be a service millions use. It links the incident, and is never one an action, or the
+            # support another finding needs for an action, can be aimed at.
+            remote = dict(peer=[f.get('address')], file=f.get('files') or [])
         named = [str(f['name']).lower().rstrip('.')] if f['rule_id'] in NAME_RULES and f.get('name') else []
         signals.append(Signal(f"egress:{f['rule_id']}:{f.get('program')}:{where}:{f.get('address')}", 'egress',
                               f['rule_id'], _severity(f.get('severity')), report.get('checked_at', ''),

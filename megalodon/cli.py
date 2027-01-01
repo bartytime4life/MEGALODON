@@ -2971,8 +2971,10 @@ def _egress(args: argparse.Namespace) -> int:
                 else:
                     print("megalodon: connect tracing on: short connections are named by their program",
                           file=sys.stderr)
+            from .credential_upload import Notes, Seen
             watcher = egress.Watcher(manifest, emit, interval=args.interval, names=names, watchlist=watchlist,
-                                     naming=naming)
+                                     naming=naming, reads=Seen())
+            Notes("egress")
             stop = Event()
             try:
                 watcher.run(stop)
@@ -3899,7 +3901,17 @@ def _credentials(args: argparse.Namespace) -> int:
             except TraceError as exc:
                 print(f"megalodon: exec tracing unavailable: {exc.strerror or exc}; a reader that exits at "
                       "once may go unnamed", file=sys.stderr)
-        watcher = credentials.Watcher(emit, allow_path=allow_file, trace=trace)
+        from .credential_upload import Notes, Seen
+        notes = Notes("credentials")
+        if notes.error:
+            print(f"megalodon: the egress watch cannot be told what is seen here ({notes.error}): a program that reads "
+                  "passwords and then connects out is reported for the read only", file=sys.stderr)
+        watcher = credentials.Watcher(emit, allow_path=allow_file, trace=trace, notes=notes)
+        other = Seen()
+        other.read()
+        if other.missing("egress"):
+            print("megalodon: until the egress watch runs, a program that reads passwords and then connects out is "
+                  f"reported for the read only: {other.missing('egress')}", file=sys.stderr)
         if trace is not None:
             print("megalodon: exec tracing " + ("on: readers that exit at once are named" if watcher.trace else
                                                 "off: it needs file-access notifications"), file=sys.stderr)
