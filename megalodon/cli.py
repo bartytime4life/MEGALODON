@@ -4192,6 +4192,28 @@ def _doors(args: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def _redact_access_result_for_output(result: object) -> object:
+    """Redact sensitive fields from root access check output before printing."""
+    if not isinstance(result, dict):
+        return result
+    redacted = dict(result)
+    findings = redacted.get("findings")
+    if isinstance(findings, list):
+        sanitized = []
+        for finding in findings:
+            if isinstance(finding, dict):
+                item = dict(finding)
+                if "account" in item:
+                    item["account"] = "[REDACTED]"
+                if "detail" in item:
+                    item["detail"] = "[REDACTED]"
+                sanitized.append(item)
+            else:
+                sanitized.append(finding)
+        redacted["findings"] = sanitized
+    return redacted
+
+
 def _access(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
@@ -4202,7 +4224,8 @@ def _access(args: argparse.Namespace) -> int:
     except (root_access.AccessError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
-    print(json.dumps(result, indent=2, sort_keys=True))
+    output = result if args.access_command == "allow" else _redact_access_result_for_output(result)
+    print(json.dumps(output, indent=2, sort_keys=True))
     if args.access_command == "allow":
         return 0
     _keep(args, result)
