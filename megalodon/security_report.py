@@ -1436,11 +1436,12 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
     if root:
         # This account's own results are older ones, and its setup is root's: only root's report says how things are.
         steps = [dict(text="See the report of root's checks", command=root['command'])]
+    since = None if root else _since_looked(kept, folder, now, hours, system, live, incidents, incident_gap, every)
     program = _typed_program(system)
     built = dict(schema=SCHEMA, generated_at=now.strftime('%Y-%m-%dT%H:%M:%SZ'),
                 host=clean(os.uname().nodename, 80), account='root' if system else 'user', root_schedule=root,
                 account_scope=_account_scope(system, root),
-                verdict=verdict, headline=headline, counts=counts, next_steps=steps[:MAX_STEPS],
+                verdict=verdict, headline=headline, since_looked=since, counts=counts, next_steps=steps[:MAX_STEPS],
                 more_steps=max(0, len(steps) - MAX_STEPS),
                 checks=checks, incidents=incidents, incident_gap=incident_gap, setup=setup,
                 coverage=dict(checks=len(checks),
@@ -1453,6 +1454,34 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
         built = _retype(built, program)
         built['all_findings'] = _retype_command(ALL_FINDINGS, program)
     return built
+
+
+def _since_looked(kept, folder, now, hours, system, live, incidents, incident_gap, every):
+    """What is new since the owner said they had looked, in the words both the text and the page show."""
+    from . import since_looked
+    names = [name for name in CHECKS if _applies(name, kept.get(name))]
+    since = since_looked.compare(kept, folder=folder, watching=live, names=names)
+    said = since_looked.lines(since, {name: info['title'] for name, info in CHECKS.items()},
+                              shown=None if every else since_looked.SHOWN)
+    age = _age(since['at'][:19] + 'Z', now) if since['at'] else None
+    if age is not None:
+        notes = said[-1][1]
+        if age < 0:
+            notes.append('The mark is dated after this report: the clock was moved, so what is new may be told wrong.')
+        newer = [i for i in incidents if (_age(i.get('last'), now) or 0) < age]
+        if newer:
+            notes.insert(0, f'{count(len(newer), "incident")} had something new since: see the incidents below.')
+        if incident_gap:
+            notes.append('Whether there are new incidents is not known.')
+        elif age > hours * 3600:
+            notes.append(f'Incidents are listed for the last {hours} hours only, which is less than since you looked.')
+        watched = [CHECKS[name]['title'] for name in live if name in CHECKS and kept.get(name) is None]
+        if watched:
+            notes.append(f'Watched all the time, with what they find in the incidents: {", ".join(watched)}.')
+    since.update(title=f'Since you last looked ({since["at"][:16].replace("T", " ")} UTC, {_ago(max(age or 0, 0))} ago)'
+                 if since['at'] else 'Since you last looked', lines=[[heading, rows] for heading, rows in said],
+                 command=command(*(['sudo'] if system else []), 'megalodon', 'report', '--looked'))
+    return since
 
 
 CLOCK_NOT_RECORDED = 'not recorded: run `megalodon clock check` on a schedule to label recorded times'
@@ -1516,6 +1545,13 @@ def text(report):
            report['headline'], '', 'Account evidence:', *_scope_lines(report), '']
     if report.get('root_schedule'):
         return '\n'.join(out + [ELSEWHERE, '', f'  {report["root_schedule"]["command"]}', '']) + '\n'
+    since = report.get('since_looked')
+    if since:
+        out.append(since['title'])
+        for heading, rows in since['lines']:
+            out += [f'  {heading}'] if heading else []
+            out += [f'  {"     " if heading else ""}{row}' for row in rows]
+        out += [f'  When you have looked, say so, and the next report starts from here: {since["command"]}', '']
     counts = ', '.join(f'{n} {level.lower()}' for level, n in report['counts'].items() if n) or 'no findings'
     cov = report['coverage']
     out.append(f'Findings: {counts}. Checks: {cov["ran"]} of {cov["checks"]} are running or have results'
@@ -1642,6 +1678,14 @@ def _fixes_html(fixes, report):
 def page(report):
     scope_html = ('<section class="card body" aria-label="Account evidence"><strong>Account evidence</strong>'
                   + ''.join(f'<p>{_e(line)}</p>' for line in _scope_lines(report)) + '</section>')
+    since = report.get('since_looked')
+    since_html = '' if not since else (
+        f'<section class="card body" aria-labelledby="since"><h2 id="since" style="margin-top:12px">{_e(since["title"])}</h2>'
+        + ''.join((f'<h3 style="font-size:1rem;margin:12px 0 4px">{_e(heading)}</h3>' if heading else '')
+                  + ('<ul>' + ''.join(f'<li style="overflow-wrap:anywhere">{_e(row)}</li>' for row in rows) + '</ul>' if heading
+                     else ''.join(f'<p>{_e(row)}</p>' for row in rows)) for heading, rows in since['lines'])
+        + f'<p class="soft">When you have looked, say so, and the next report starts from here: '
+        f'<code>{_e(since["command"])}</code></p></section>')
     if report.get('root_schedule'):
         # As in the text: this account's older results and root's setup would read as how things are now.
         report = dict(report, checks=[], incidents=[], incident_gap=None, setup=[], clock_quality=None,
@@ -1714,7 +1758,7 @@ def page(report):
                "root's checks") + '</p>'
             f'<div class="verdict {report["verdict"]}"><strong>{_e(report["headline"])}</strong>'
             f'<div class="counts">{counts}</div>{clock}</div>'
-            + scope_html
+            + since_html + scope_html
             + (f'<h2>What to do next</h2><ol>{steps}</ol>' if steps else '')
             + (f'<p class="soft">…and {report["more_steps"]} more: each check below says what it needs.</p>'
                if report.get('more_steps') else '')

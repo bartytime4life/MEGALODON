@@ -4,6 +4,7 @@
 protection status for the current account on one page. Start with the
 verdict, the reported coverage and the timestamp of each check.
 
+- **[since you last looked](#since-you-last-looked)**: what is new, what changed and what was not seen again;
 - **a verdict**: act now, review, parts not running (or not looked at), or all clear;
 - **what to do next**, most important first, each step with its command: findings, then setup that is missing,
   checks that could not run or never ran, and last the checks that ran but could not look everywhere (with
@@ -41,6 +42,33 @@ megalodon report --format json
 
 The [scheduler](scheduling.md) writes the HTML page to
 `~/.local/state/megalodon/report.html` every morning (the `report` job).
+
+## Since you last looked
+
+The first part of the report says what is different from the last time you looked:
+
+- new findings, sign-ins that did not fit, and programs that started listening;
+- new ways to become root, and new keys that can sign in;
+- ports for which this computer's firewall now answers differently;
+- things you have seen before that are different now;
+- things that were not seen again.
+
+You decide when you have looked. Read the report, then run:
+
+```bash
+sudo megalodon report --looked
+```
+
+Leave out `sudo` if your own account runs the checks. It prints the report once more, and the next one says what is new from then on. Nothing else moves the mark. A scheduled report does not, and neither does a report you only print. If the report could not be written, the mark stays where it was.
+
+- **"Not seen again" does not mean fixed.** It is said only after a run that read everything. Sign-ins and connections are single events, so they are never listed there.
+- **"Not checked since"** names the checks with no run since you looked. They may have missed something new.
+- **"Only partly checked"** names the checks whose last run failed or could not read everything.
+- **Something that came and went** is still listed, because each run is followed once there is a mark. A run that could not be followed is pointed out.
+
+The mark and what was followed are in `looked*.json` beside the saved results, readable by that account only. Each account has its own. Up to 300 new things are kept for each check, and the rest are counted.
+
+This was tested on 24 made-up series of runs, whose right answers were [written down first](../tests/fixtures/since_looked/README.md). It has not been used on a real computer over several days.
 
 ## Where it comes from
 

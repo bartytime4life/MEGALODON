@@ -647,6 +647,8 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_argument("--hours", type=_bounded_cli_integer("hours", 1, 8784), default=168, help="incidents of the last HOURS (default a week)")
     report.add_argument("--all", action="store_true",
                         help="list every kept finding of each check, not only the first 25")
+    report.add_argument("--looked", action="store_true",
+                        help="you have looked: once this report is shown, the next one says what is new since now")
     review = sub.add_parser(
         "review", help="go through the report's findings one at a time and choose what to do; a command runs only "
                        "after you confirm it")
@@ -6050,10 +6052,16 @@ def _run_and_keep(args) -> int:
 
 
 def _report(args: argparse.Namespace) -> int:
-    from . import security_report as sr
+    from . import security_report as sr, since_looked
     from .timeline import TimelineError
     try:
+        # Taken first: what a check finds while the report is built is new next time, never lost.
+        taken = since_looked.snapshot(datetime.now(timezone.utc)) if args.looked else None
         report = sr.build(hours=args.hours, every=args.all)
+        if args.looked and report["root_schedule"]:
+            print("megalodon: nothing was marked: root runs the checks here, so mark root's report: "
+                  "sudo megalodon report --looked", file=sys.stderr)
+            return 2
         content = (sr.page(report) if args.format == "html" else
                    json.dumps(report, indent=2, sort_keys=True) + "\n" if args.format == "json" else sr.text(report))
         if args.output:
@@ -6062,6 +6070,10 @@ def _report(args: argparse.Namespace) -> int:
                                   headline=report["headline"]), sort_keys=True))
         else:
             sys.stdout.write(content)
+            sys.stdout.flush()
+        if taken is not None:
+            since_looked.mark(taken)
+            print("megalodon: marked as looked at; the next report says what is new since now", file=sys.stderr)
     except (OSError, TimelineError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
