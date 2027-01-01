@@ -1029,6 +1029,9 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--config", type=Path,
                          help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    vulns_sub.add_parser("mac", help="on a Mac: are Apple's fixes for the known Safari flaws installed? Reads the "
+                                     "macOS and Safari versions only (exit 0 installed, 1 missing, 3 not known)")
+
     notices = vulns_sub.add_parser(
         "notices", help="keep Ubuntu's security notices, so `vulns check` can name the exact CVEs installed here")
     notices_sub = notices.add_subparsers(dest="notices_command", required=True)
@@ -4129,11 +4132,29 @@ def _vuln_notices(args: argparse.Namespace) -> int:
 def _vulns(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
+    if args.vulns_command == "mac":
+        from . import macos_fixes
+        if sys.platform != "darwin":
+            print("megalodon: `vulns mac` only runs on a Mac; nothing was checked. Here, use `megalodon vulns check`.",
+                  file=sys.stderr)
+            return 2
+        try:
+            result = macos_fixes.report()
+        except (OSError, ValueError) as exc:
+            print(f"megalodon: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return {"fix_installed": 0, "fix_missing": 1}.get(result["answer"], 3)
+    if sys.platform == "darwin" and args.vulns_command == "check":
+        # Without a Linux package manager this check finds nothing, which would read as a pass.
+        print("megalodon: `vulns check` reads Linux package managers and does not run on a Mac; nothing was checked. "
+              "Use `megalodon vulns mac` for the Safari flaws it knows.", file=sys.stderr)
+        return 2
+
     from . import fix_proof, vuln_check
 
     if args.vulns_command == "notices":
         return _vuln_notices(args)
-
     problem = None
     try:
         followed = fix_proof.load()

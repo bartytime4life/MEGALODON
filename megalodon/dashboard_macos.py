@@ -2,6 +2,7 @@
 import json
 
 from .dashboard_installers import FORMULAE, RECEIPT_JS, mac_download, receipt_panel
+from .macos_fixes import FLAWS, SCHEMA as FIXES_SCHEMA
 from .macos_readiness import TOOL_IDS
 
 # Fixed publisher links. The dashboard never executes installation instructions.
@@ -113,6 +114,35 @@ def _catalog_group(heading: str, rows: str) -> str:
     )
 
 
+def _fixes_panel() -> str:
+    rows = "".join(
+        f'<li><div><strong>{flaw["cve"]} · the {flaw["role"]}</strong><p>{flaw["what"]}</p>'
+        f'<p id="macos-fix-why-{n}"></p></div><span id="macos-fix-answer-{n}" class="macos-presence macos-fix-state">Not checked</span></li>'
+        for n, flaw in enumerate(FLAWS))
+    pages = sorted({row[2] for flaw in FLAWS for row in flaw["fixed"].values()})
+    links = " · ".join(
+        f'<a href="{page}" aria-label="Apple security notes {page.rsplit("/", 1)[1]} (opens in new tab)" '
+        f'target="_blank" rel="noopener noreferrer">Apple notes {page.rsplit("/", 1)[1]} ↗</a>' for page in pages)
+    return '''<section id="macos-fixes" aria-labelledby="macos-fixes-title">
+        <h4 id="macos-fixes-title">Known Safari flaws</h4>
+        <p id="macos-fixes-answer" class="macos-fixes-answer" role="status" aria-live="polite">Not checked</p>
+        <div class="macos-os-summary">
+          <div><span>macOS version read</span><strong id="macos-fixes-macos">Not checked</strong></div>
+          <div><span>Safari version read</span><strong id="macos-fixes-safari">Not checked</strong></div>
+        </div>
+        <p id="macos-fixes-next"></p>
+        <button id="macos-fixes-check" class="setup-primary" type="button">Check Safari fixes</button>
+        <ul class="macos-catalog">''' + rows + '''</ul>
+        <details><summary>What does this tell me?</summary>
+        <p>It reads two version numbers and compares them with the versions Apple says have the fix. No test page opens, Safari does not start and nothing is sent.</p>
+        <p>It cannot tell whether this Mac was already attacked, and it knows these flaws and no others. Installing the fix does not undo a theft. If you think you opened a hacked page, sign out of all sessions on your important accounts: a stolen sign-in can keep working after a password change.</p>
+        <p>The same flaws are on the Mac. The reported attacks were on iPhones and iPads. Update even if you use Chrome or Firefox, because other Mac apps show web pages with Apple&#39;s engine.</p>
+        <p>The terminal gives the same answer and can save it: <code>megalodon vulns mac</code>.</p>
+        <p>''' + links + '''</p></details>
+      </section>
+      '''
+
+
 def macos_setup(platform: str) -> str:
     if platform != "darwin":
         return ""
@@ -149,7 +179,7 @@ def macos_setup(platform: str) -> str:
       <header><p class="eyebrow">MACOS / CORE EVALUATION</p><h3 id="macos-software-title">Prepare your Mac</h3>
       <p>Only Python is required for the core. Use the Finder launcher or Terminal to open the sample. Choose optional software by task.</p>
       <p>To review updates, stop the sample and choose <strong>Update MEGALODON</strong> in the Finder app. You can include supported Homebrew tools already installed on this Mac.</p></header>
-      <div class="macos-os-summary">
+      ''' + _fixes_panel() + '''<div class="macos-os-summary">
         <div><span>macOS version</span><strong id="macos-version">Not checked</strong></div>
         <div><span>Python process architecture</span><strong id="macos-arch">Not checked</strong></div>
         <div><span>Running Python / SQLite</span><strong id="macos-runtime">Not checked</strong></div>
@@ -182,7 +212,7 @@ def macos_setup(platform: str) -> str:
       ''' + groups + '''
       <h4>macOS permissions and prerequisites</h4>
       <p>Keep Gatekeeper, System Integrity Protection, Privacy &amp; Security and existing firewall protections enabled. No Full Disk Access, BPF helper, launch daemon, Rosetta installation or OS security exception is needed for this evaluation. Python and SQLite versions report the running evaluation process, not every installed version.</p>
-      <p>Review OS updates and security settings in System Settings manually. This panel never checks or changes their state.</p>
+      <p>Review OS updates and security settings in System Settings manually. <strong>Check Safari fixes</strong> reads the macOS and Safari versions. Nothing in this panel changes a setting or installs an update.</p>
       <p><a href="https://support.apple.com/en-us/108382" target="_blank" rel="noopener noreferrer">macOS Software Update ↗</a> ·
       <a href="https://support.apple.com/guide/mac-help/block-connections-to-your-mac-with-a-firewall-mh34041/mac" target="_blank" rel="noopener noreferrer">Apple firewall guidance ↗</a> ·
       <a href="https://support.apple.com/en-us/102445" target="_blank" rel="noopener noreferrer">Apple app security ↗</a> ·
@@ -219,6 +249,12 @@ MACOS_CSS = r'''
 #workspace-setup .macos-os-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:9px; margin:16px 0; }
 #workspace-setup .macos-os-summary>div { display:flex; flex-direction:column; gap:5px; padding:12px; border:1px solid var(--settings-line); border-radius:6px; }
 #workspace-setup .macos-os-summary span { color:var(--settings-muted); font-size:.75rem; }
+#macos-fixes { margin:14px 0; padding:14px; border:1px solid var(--settings-line); border-radius:8px; }
+#macos-fixes h4 { margin:0; }
+#workspace-setup .macos-evaluation p.macos-fixes-answer { font-size:1.15rem; font-weight:700; color:inherit; margin:8px 0; }
+#workspace-setup .macos-evaluation p.macos-fixes-answer[data-answer="fix_missing"] { color:#ffb4a8; }
+#workspace-setup .macos-evaluation p.macos-fixes-answer[data-answer="not_known"] { color:#e5aa44; }
+#macos-fixes-check { min-height:44px; }
 #workspace-setup .macos-catalog { list-style:none; padding:0; margin:12px 0; }
 #workspace-setup .macos-catalog li { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; padding:12px 0; border-top:1px solid var(--settings-line); }
 #workspace-setup .macos-catalog li>div { flex:1 1 220px; min-width:0; }
@@ -411,6 +447,60 @@ MACOS_JS = r'''
         'No current result. Check unavailable.';
     }
     finally {window.clearTimeout(timer);button.disabled=false;}
+  });
+})();
+''' + r'''
+(() => {
+  const button = document.getElementById('macos-fixes-check');
+  if (!button) return;
+  const get = id => document.getElementById(id);
+  const cves = ''' + json.dumps([flaw["cve"] for flaw in FLAWS]) + r''';
+  const words = {fix_installed:'Fix installed', fix_missing:'Fix missing', not_known:'Not known'};
+  const answer = get('macos-fixes-answer');
+  const own = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
+  const text = (v,max) => typeof v === 'string' && v.length > 0 && v.length <= max;
+  const version = v => typeof v === 'string' && (v === 'unknown' || /^[0-9]{1,3}(?:\.[0-9]{1,4}){0,3}$/.test(v));
+  function valid(r) {
+    return r && typeof r === 'object' && r.schema === ''' + json.dumps(FIXES_SCHEMA) + r''' && own(words,r.answer) &&
+      text(r.summary,400) && text(r.next_step,600) && version(r.macos_version) && version(r.safari_version) &&
+      Array.isArray(r.flaws) && r.flaws.length === cves.length &&
+      r.flaws.every((f,i) => f && f.cve === cves[i] && own(words,f.answer) && text(f.why,200)) &&
+      // The overall answer must be the worst of the rows: a missing fix wins, then not known.
+      r.answer === ['fix_missing','not_known','fix_installed'].find(a => r.flaws.some(f => f.answer === a));
+  }
+  function show(r, message) {
+    answer.textContent = r ? r.summary : message;
+    answer.dataset.answer = r ? r.answer : '';
+    get('macos-fixes-macos').textContent = r ? r.macos_version : 'Not checked';
+    get('macos-fixes-safari').textContent = r ? r.safari_version : 'Not checked';
+    get('macos-fixes-next').textContent = r ? r.next_step : '';
+    cves.forEach((_,i) => {
+      get('macos-fix-answer-'+i).textContent = r ? words[r.flaws[i].answer] : 'Not checked';
+      get('macos-fix-why-'+i).textContent = r ? r.flaws[i].why : '';
+    });
+  }
+  button.addEventListener('click', async () => {
+    if (button.disabled) return;
+    button.disabled = true; show(null, 'Reading the macOS and Safari versions…');
+    const controller = new AbortController();
+    // One deadline for headers and body, as in the readiness check. A late reply cannot render.
+    let timer;
+    const deadline = new Promise((_,reject) => {
+      timer = window.setTimeout(() => { reject(new Error('timed out')); controller.abort(); }, 5000);
+    });
+    try {
+      const request = fetch('/api/macos-fixes',{headers:{'Accept':'application/json','X-Megalodon-Check':'1'}, cache:'no-store', mode:'same-origin', credentials:'same-origin', redirect:'error', signal:controller.signal});
+      const response = await Promise.race([request,deadline]);
+      if (!response.ok) {
+        show(null, response.status===403||response.status===401 ? 'Not checked. Open the read-only Mac evaluation with local sign-in, then try again.' : 'Not checked. The check is unavailable; wait and try again.');
+        return;
+      }
+      const r = await Promise.race([response.json(),deadline]);
+      if (!valid(r)) throw new Error('invalid result');
+      show(r);
+    } catch (_) {
+      show(null, 'Not checked. No result came back. Choose Check Safari fixes to retry.');
+    } finally { window.clearTimeout(timer); button.disabled = false; }
   });
 })();
 '''
