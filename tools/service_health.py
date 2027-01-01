@@ -647,6 +647,7 @@ def shadow_stream_events(invocation, records):
 def journal(scope, unit, hours):
     rows = []
     shadow_streams = defaultdict(list)
+    unavailable_queries = []
     opt = '--user-unit' if scope == 'user' else '--unit'
     for lifecycle in (False, True):
         limit = SHADOW_RECORDS if unit == SHADOW_SERVICE and not lifecycle else JOURNAL_RECORDS
@@ -658,8 +659,9 @@ def journal(scope, unit, hours):
             '/usr/bin/journalctl', '--no-pager', '-q', '-b', f'--since=-{hours}h', '-n', str(limit),
             '-o', 'json', '--output-fields=' + JOURNAL_FIELDS, opt, unit, *matches,
         ], timeout=7)
-        if rc and not rows and not shadow_streams and lifecycle:
-            return [], 'query unavailable'
+        if rc:
+            unavailable_queries.append('lifecycle' if lifecycle else 'recent-record')
+            continue
         for line in out.splitlines()[:limit]:
             try:
                 row = json.loads(line)
@@ -732,8 +734,13 @@ def journal(scope, unit, hours):
                 rows.append((ts, clock, event, invocation if isinstance(invocation, str) else '', code))
     for (invocation, _stream), records in shadow_streams.items():
         rows.extend(shadow_stream_events(invocation, records))
-    return sorted(set(rows), key=lambda row: row[:3]), (
-        'bounded journal evidence' if rows else 'no classified records visible')
+    if len(unavailable_queries) == 2:
+        status = 'journal evidence unavailable; recent-record and lifecycle queries unavailable'
+    elif unavailable_queries:
+        status = 'partial journal evidence; ' + unavailable_queries[0] + ' query unavailable'
+    else:
+        status = 'bounded journal evidence' if rows else 'no classified records visible'
+    return sorted(set(rows), key=lambda row: row[:3]), status
 
 
 def alert_settings_mode(job, args):
@@ -988,6 +995,7 @@ def main():
                 active = 'load state ' + manager['LoadState']
                 action['Review unusable or masked definitions'].add(f'{scope}/{name}')
             print(f'  {name} | {state} | {active}')
+            print(f'    Journal: {journal_status}.')
             if fragment:
                 print(f'    Fragment {safe_path(fragment)}' + (' (effective definition requires review)' if effective_uncertain else ''))
             if len(files[name]) > 1 or effective_uncertain:
@@ -1088,8 +1096,6 @@ def main():
                     dates = [item[0] for item in events if item[2] == issue]
                     if dates:
                         print(f'    {issue}: {evidence[issue]} sampled; latest {stamp(max(dates))}')
-            else:
-                print(f'    Journal: {journal_status}.')
             if health in ('RECENT RESTART INSTABILITY', 'FAILURE OBSERVED', 'CONTINUOUS SERVICE NOT RUNNING'):
                 action['Diagnose failed, unstable, or stopped services'].add(f'{scope}/{name}')
             if continuous and 'LIVE; current invocation produced findings' != health:

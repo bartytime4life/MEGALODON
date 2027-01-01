@@ -228,6 +228,12 @@ configuration readiness. Use `--sample-seconds 0` for one snapshot or
 `--scope user` for just the user manager. A successful audit exit means
 the diagnostic completed. Use the reported evidence to judge service health.
 
+Journal evidence comes from separate recent-record and lifecycle queries. Each
+unit reports partial or unavailable journal evidence when either query fails,
+even if the other query returns classified events. Successful classifications
+remain visible. A zero restart sample is a count of the classified records
+obtained, not proof that no restart occurred in a missing query window.
+
 The tool runs without elevation and uses settings and secret-file metadata
 without sending alerts. It reports fixed journal classifications and omits raw
 messages, destination identifiers, and secret contents. An unavailable manager
