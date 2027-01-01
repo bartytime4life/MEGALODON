@@ -85,6 +85,15 @@
     {"name": "an empty field in passwd itself", "passwd": ["old::4003:4003::/home/old:/bin/sh"], "sudoers": "root ALL=(ALL) ALL\n",
      "ways": [], "alarms": ["empty-password:old"]},
     {"name": "a second root account", "passwd": ["toor:x:0:0::/root:/bin/sh"], "shadow": ["toor:*:1::::::"],
-     "sudoers": "root ALL=(ALL) ALL\n", "ways": [["uid0:toor", "full"]], "alarms": []}
+     "sudoers": "root ALL=(ALL) ALL\n", "ways": [["uid0:toor", "full"]], "alarms": []},
+    {"name": "everyone but one account has full sudo, and that one has an editor", "sudoers": "ALL, !bob ALL=(root) ALL\nbob ALL=(root) /usr/bin/vim\n", "ways": [["sudo:ALL:ALL", "full"], ["sudo:bob:/usr/bin/vim", "shell"]], "except": {"sudo:ALL:ALL": ["bob"]}, "alarms": ["sudo:bob:/usr/bin/vim"]},
+    {"name": "everyone has full sudo, so an editor adds nothing", "sudoers": "ALL ALL=(root) ALL\nbob ALL=(root) /usr/bin/vim\n", "ways": [["sudo:ALL:ALL", "full"], ["sudo:bob:/usr/bin/vim", "shell"]], "alarms": []},
+    {"name": "one account is left out of full sudo but not out of the editor for everyone", "sudoers": "ALL, !bob ALL=(root) ALL\nALL ALL=(root) /usr/bin/vim\n", "ways": [["sudo:ALL:ALL", "full"], ["sudo:ALL:/usr/bin/vim", "shell"]], "alarms": ["sudo:ALL:/usr/bin/vim"]},
+    {"name": "a later line takes full sudo from one account again", "sudoers": "ALL ALL=(root) ALL\nbob ALL=(root) !ALL\nbob ALL=(root) /usr/bin/vim\n", "ways": [["sudo:ALL:ALL", "full"], ["sudo:bob:/usr/bin/vim", "shell"]], "except": {"sudo:ALL:ALL": ["bob"]}, "alarms": ["sudo:bob:/usr/bin/vim"]},
+    {"name": "an account whose commands run as somebody else unless it says root", "sudoers": "Defaults:bob runas_default=www-data\nbob ALL=ALL\nbob ALL=(root) /usr/bin/vim\namy ALL=ALL\n", "ways": [["sudo:bob:/usr/bin/vim", "shell"], ["sudo:amy:ALL", "full"]], "alarms": ["sudo:bob:/usr/bin/vim"]},
+    {"name": "a rule for everyone that means root for one account only", "sudoers": "Defaults runas_default=www-data\nDefaults:bob runas_default=root\nALL ALL=/usr/bin/less\n", "ways": [["sudo:bob:/usr/bin/less", "shell"]], "alarms": ["sudo:bob:/usr/bin/less"]},
+    {"name": "a rule for everyone that asks one account for no password", "sudoers": "Defaults:bob !authenticate\nALL ALL=(root) /usr/bin/less\n", "ways": [["sudo:ALL:/usr/bin/less", "shell"], ["sudo:bob:/usr/bin/less", "shell"]], "password": {"sudo:ALL:/usr/bin/less": "own", "sudo:bob:/usr/bin/less": "none"}, "alarms": ["sudo:ALL:/usr/bin/less", "sudo:bob:/usr/bin/less"]},
+    {"name": "a regular expression that fits one harmless program", "sudoers": "bob ALL=(root) ^/usr/bin/true$\n", "ways": [["sudo:bob:^/usr/bin/true$", "command"]], "alarms": []},
+    {"name": "a regular expression that fits an editor", "sudoers": "bob ALL=(root) ^/usr/bin/(true|vim)$\n", "ways": [["sudo:bob:^/usr/bin/(true|vim)$", "shell"]], "alarms": ["sudo:bob:^/usr/bin/(true|vim)$"]}
   ]
 }
