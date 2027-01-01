@@ -54,7 +54,7 @@ def test_the_callback_name_itself_is_never_kept():
 
 
 @pytest.mark.parametrize("service", OAST_SUFFIXES)
-def test_every_default_interactsh_server_is_matched(service):
+def test_every_listed_public_service_is_matched(service):
     assert oast_service(f"{TOKEN}.{service}") == service
 
 

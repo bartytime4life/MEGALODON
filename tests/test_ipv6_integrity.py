@@ -165,6 +165,66 @@ def test_configured_routers_window_and_withdrawals():
     assert rules(d.analyze(ra(61, src=OTHER, mac=OTHER_MAC))) == [], "the first router is no longer active"
 
 
+def test_a_listed_router_with_new_hardware_is_reported_once():
+    d = detector(ipv6_routers=(ROUTER,))
+    assert rules(d.analyze(ra(0))) == [] and rules(d.analyze(ra(200))) == []
+    found = d.analyze(ra(1400, mac=OTHER_MAC, lifetime=0))
+    assert rules(found) == ["ROGUE_IPV6_ROUTER"]
+    evidence = found[0].evidence
+    assert (evidence["previous_mac"], evidence["router_mac"]) == (ROUTER_MAC, OTHER_MAC)
+    assert (evidence["seconds_since_previous"], evidence["window_seconds"]) == (1200, 3600)
+    assert "do not block" in found[0].message
+    for at in (1500, 1700, 3000):
+        assert rules(d.analyze(ra(at, mac=OTHER_MAC))) == [], "the new hardware address is now the known one"
+
+
+def test_a_change_that_ndp_spoofing_reported_raises_no_second_alarm():
+    d = detector(ipv6_routers=(ROUTER,))
+    d.analyze(ra(0))
+    assert rules(d.analyze(ra(50, mac=OTHER_MAC))) == ["NDP_SPOOFING"]
+    d = detector(ipv6_routers=(ROUTER,))
+    d.analyze(ra(0))
+    assert rules(d.analyze(na(50, ROUTER, OTHER_MAC, src=OTHER))) == ["NDP_SPOOFING"]
+    assert rules(d.analyze(ra(60, mac=OTHER_MAC))) == [], "the same change, now seen in an advertisement"
+    assert rules(d.analyze(ra(900))) == [], "the real router answering again is the same pair of addresses"
+    third = "02:00:5e:10:00:77"
+    assert rules(d.analyze(ra(1800, mac=third))) == ["ROGUE_IPV6_ROUTER"], "another machine is another change"
+
+
+def test_an_ndp_finding_hidden_by_the_allowlist_does_not_hide_the_router_change():
+    d = ThreatDetector(ThreatDetectionSettings(lan_integrity=True, ipv6_routers=(ROUTER,)),
+                       allowlist=(ipaddress.ip_network(f"{OTHER}/128"),))
+    d.analyze(ra(0))
+    hidden = d.analyze(na(50, ROUTER, OTHER_MAC, src=OTHER))
+    assert rules(hidden) == ["NDP_SPOOFING"] and hidden[0].suppressed_reason
+    assert rules(d.analyze(ra(60, mac=OTHER_MAC))) == ["ROGUE_IPV6_ROUTER"]
+
+
+def test_router_hardware_needs_a_list_a_recent_sighting_and_an_address_to_compare():
+    d = detector()
+    d.analyze(ra(0))
+    assert rules(d.analyze(ra(1200, mac=OTHER_MAC))) == [], "no list: as before"
+    d = detector(ipv6_routers=(ROUTER,))
+    d.analyze(ra(0))
+    assert rules(d.analyze(ra(3601, mac=OTHER_MAC))) == [], "past router_window_seconds"
+    d = detector(ipv6_routers=(ROUTER,))
+    d.analyze(ra(0))
+    assert rules(d.analyze(ra(1200, mac=None))) == [], "no hardware address claims nothing"
+    assert d.router_macs[ROUTER][0] == ROUTER_MAC
+
+
+def test_rollback_restores_the_router_hardware_and_a_flood_cannot_evict_it():
+    d = detector(ipv6_routers=(ROUTER,), max_tracked_keys=64)
+    d.analyze(ra(0))
+    for n in range(200):
+        d.analyze(na(1 + n, f"fe80::1:{n:x}", OTHER_MAC))
+    prepared = d.prepare(ra(1200, mac=OTHER_MAC))
+    assert rules(prepared.results) == ["ROGUE_IPV6_ROUTER"]
+    prepared.rollback()
+    assert d.router_macs[ROUTER] == (ROUTER_MAC, d.router_macs[ROUTER][1])
+    assert rules(d.analyze(ra(1201, mac=OTHER_MAC))) == ["ROGUE_IPV6_ROUTER"]
+
+
 # ------------------------------------------------------------- ROGUE_DHCP over DHCPv6
 
 def test_a_second_dhcpv6_server_is_rogue_dhcp():

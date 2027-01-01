@@ -65,7 +65,7 @@ FIRST_PARTY_DATA = frozenset({
 })
 FIRST_PARTY_DATA_FOLDERS = (
     "megalodon/reference/corpus-v1/", "megalodon/reference/layered-v1/", "megalodon/reference/labelled-v1/",
-    "megalodon/reference/labelled-network-v1/",
+    "megalodon/reference/labelled-network-v1/", "megalodon/reference/labelled-network-v2/",
     "megalodon/reference/labelled-slow-v1/",
     "megalodon/reference/artex-v1/",
 )

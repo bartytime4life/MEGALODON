@@ -17,6 +17,9 @@ from .reference import (
     lookup_protocol,
 )
 
+# The accuracy module is loaded only when asked for; a test keeps this the same as its BUNDLED_CORPORA.
+BUNDLED_CORPORA = ("labelled-v1", "labelled-slow-v1", "labelled-network-v1", "labelled-network-v2")
+
 
 def _failure(error: str) -> dict[str, object]:
     return {
@@ -126,7 +129,7 @@ def build_parser() -> argparse.ArgumentParser:
     accuracy.add_argument("--source-tree", required=True, action=_Once)
     accuracy.add_argument("--corpus", action=_Once,
                           help="A labelled corpus directory; the bundled synthetic corpus when omitted.")
-    accuracy.add_argument("--bundled", action=_Once, choices=("labelled-v1", "labelled-slow-v1", "labelled-network-v1"),
+    accuracy.add_argument("--bundled", action=_Once, choices=BUNDLED_CORPORA,
                           help="Which bundled synthetic corpus to replay (default labelled-v1); not with --corpus.")
     accuracy.add_argument("--out", action=_Once,
                           help="Write the receipt into this existing directory under a new name.")
@@ -138,13 +141,13 @@ def build_parser() -> argparse.ArgumentParser:
     proposal.add_argument("--rule", required=True, action=_Once,
                           choices=("PORT_SCAN", "SLOW_SCAN", "DATA_EXFILTRATION"))
     proposal.add_argument("--corpus", action=_Once, help="The labelled corpus to tune on (its negative cases).")
-    proposal.add_argument("--bundled", action=_Once, choices=("labelled-v1", "labelled-slow-v1", "labelled-network-v1"),
+    proposal.add_argument("--bundled", action=_Once, choices=BUNDLED_CORPORA,
                           help="A bundled synthetic corpus to tune on instead; not with --corpus.")
     proposal.add_argument("--days-per-alert", type=lambda value: _bounded_decimal(value, 1, 3650), action=_Once,
                           help="Target: at most one false alert per this many days of such traffic (default 30).")
     proposal.add_argument("--held-out", action=_Once,
                           help="A different labelled corpus: replay the current and proposed value on it.")
-    proposal.add_argument("--held-out-bundled", action=_Once, choices=("labelled-v1", "labelled-slow-v1", "labelled-network-v1"))
+    proposal.add_argument("--held-out-bundled", action=_Once, choices=BUNDLED_CORPORA)
     proposal.add_argument("--source-commit", action=_Once, help="Needed with a held-out corpus.")
     proposal.add_argument("--source-tree", action=_Once, help="Needed with a held-out corpus.")
 

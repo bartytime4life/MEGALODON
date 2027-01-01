@@ -1,6 +1,6 @@
 # Detector accuracy receipts
 
-**Status: synthetic harness with three bundled corpora.** This adds the tool that
+**Status: synthetic harness with four bundled corpora.** This adds the tool that
 issue [#1418](https://github.com/bartytime4life/MEGALODON/issues/1418) asks for
 and a first synthetic receipt. It does not supply the representative,
 owner-authorized corpus that coverage row DE-06 still needs, so DE-06 stays
@@ -166,6 +166,9 @@ Each rule has attacks, ordinary look-alikes and near misses. The labels were com
 any rule ran on the rows. The cases were written by someone who had read the rules, and several were built to slip
 past one or to set it off, so a miss and a false alarm per rule is what the design asks for, not a rate.
 
+`ROGUE_DHCP`, `ROGUE_IPV6_ROUTER` and `OAST_CALLBACK` changed afterwards. The table shows the rules as they are now;
+the [next section](#three-rule-changes-before-and-after) has the counts from before. No case or label changed.
+
 In this corpus an ordinary activity is negative even when its records look exactly like an attack's.
 That differs from the slow-attack corpus, which labels the behaviour whatever its purpose.
 
@@ -178,28 +181,17 @@ routers and protected domains are set in the corpus. Every other threat setting 
 | `BRUTE_FORCE` | 1 | 0 | 0 | 4 | none | none here; one in the [rehearsal](#why-ordinary-sign-ins-can-look-like-guessing) |
 | `DISTRIBUTED_BRUTE_FORCE` | 1 | 1 | 1 | 1 | 80 addresses in only four networks | 70 customers who all get in |
 | `DGA_DOMAIN` | 1 | 2 | 1 | 1 | domains made of joined words | one long German and one long Welsh name; a hosting company's machine-written names |
-| `OAST_CALLBACK` | 2 | 1 | 1 | 1 | `oastify.com`, another tool's service | the service's own `www` page |
+| `OAST_CALLBACK` | 3 | 1 | 0 | 1 | none here; a private service in the second set | the service's own `www` page |
 | `LOOKALIKE_DOMAIN` | 3 | 1 | 1 | 2 | an added word with no hyphen | an unrelated business one letter away |
 | `TLS_WITHOUT_SNI` | 1 | 1 | 1 | 2 | an implant that sends a borrowed name | a television checking for updates |
 | `DNS_BYPASS` | 4 | 1 | 1 | 2 | DNS over HTTPS to an unlisted resolver | a resolver's public web page |
 | `ARP_SPOOFING` | 1 | 1 | 1 | 2 | the gateway was quiet for 20 minutes first | a printer swapped in two minutes |
 | `NDP_SPOOFING` | 2 | 1 | 1 | 4 | the same, over IPv6 | the same, over IPv6 |
-| `ROGUE_DHCP` | 2 | 1 | 1 | 3 | a reply that forges the expected server's address | a new server not on the list yet |
-| `ROGUE_IPV6_ROUTER` | 2 | 1 | 1 | 2 | a forged copy of the expected router | a backup router not on the list yet |
+| `ROGUE_DHCP` | 3 | 2 | 0 | 2 | none here; a forged sender in the second set | a new server not on the list yet; a relay not on the list |
+| `ROGUE_IPV6_ROUTER` | 2 | 2 | 1 | 1 | a forged copy that `NDP_SPOOFING` reported | a backup router not on the list yet; a router replaced after 40 minutes |
 
 1,970 rows read and replayed. Capture loss: not recorded. The modes that learn DHCP servers and routers, used when
 no list is set, are not measured.
-
-Three of the misses deserve a closer look. None is fixed here:
-
-* **Forged DHCP server address.** `ROGUE_DHCP` compares the server address written inside the reply, which
-  the sender controls. A rogue server that writes the real server's address there is not reported, although the reply
-  came from another address. The rule reads that field so that answers passed on by a relay stay quiet.
-* **Forged router address.** `ROGUE_IPV6_ROUTER` knows a router by its address alone. In the same case
-  `NDP_SPOOFING` did report the changed hardware address, because the real router had spoken 50 seconds earlier.
-* **Callback services.** `OAST_CALLBACK` knows one tool's six public services. It does not know `oastify.com`, which
-  [Burp uses by default](https://portswigger.net/burp/releases/professional-community-2022-3).
-  `DGA_DOMAIN` reported that lookup as a machine-written name.
 
 ### Why ordinary sign-ins can look like guessing
 
@@ -209,6 +201,47 @@ The rule fires at 15 connection starts to one sign-in service in 60 seconds. It 
 look at whether the server accepted or refused them, and no record says whether a password was right.
 Changing every answer from accepted to refused gives the same finding. The same is true of
 `SLOW_BRUTE_FORCE` and `DISTRIBUTED_BRUTE_FORCE`, whose false alarms above have the same cause.
+
+## Three rule changes, before and after
+
+Three misses in the table above would hurt on a home network, so the rules behind them changed. 22 new cases
+(`--bundled labelled-network-v2`, `tools/build_network_corpus_v2.py`) were labelled and committed in `868f4608`, before
+any rule changed. They were written by someone who knew the planned changes. Both sets were then replayed before and
+after. Counts are TP / FP / FN / TN. No other labelled rule changed in either set.
+
+**The first set, 62 cases, labels unchanged**
+
+| Rule | Before | After | What moved |
+| --- | --- | --- | --- |
+| `ROGUE_DHCP` | 2 / 1 / 1 / 3 | 3 / 2 / 0 / 2 | Now caught: a forged server address. **New false alarm:** `dhcp-through-a-relay` |
+| `ROGUE_IPV6_ROUTER` | 2 / 1 / 1 / 2 | 2 / 2 / 1 / 1 | **New false alarm:** `router-replaced-same-address`, a router swapped after 40 minutes |
+| `OAST_CALLBACK` | 2 / 1 / 1 / 1 | 3 / 1 / 0 / 1 | Now caught: `oastify.com` |
+
+**The second set, 22 new cases**
+
+| Rule | Before | After | Still missed | False alarm |
+| --- | --- | --- | --- | --- |
+| `ROGUE_DHCP` | 1 / 0 / 2 / 3 | 2 / 1 / 1 / 2 | a forged server address and sender together | a relay not on the list yet |
+| `ROGUE_IPV6_ROUTER` | 0 / 0 / 5 / 4 | 1 / 1 / 4 / 3 | a copied hardware address; none in the message; a router quiet for two hours; one change left to `NDP_SPOOFING` | a router swapped in 20 minutes |
+| `OAST_CALLBACK` | 0 / 0 / 4 / 3 | 3 / 1 / 1 / 2 | a callback service the attacker runs | a tester's own copy of Burp asking for results |
+| `NDP_SPOOFING` | 1 / 0 / 4 / 4 | 1 / 0 / 4 / 4 | not changed; labelled because it shares the router cases | none |
+
+184 rows read and replayed in the second set. Capture loss: not recorded.
+
+What each change does, and what it costs:
+
+* **`ROGUE_DHCP`.** With `dhcp_servers` set, the address a reply came from must be on the list too, because the sender
+  writes the server address inside the reply. A DHCP relay is reported until its address is on the list.
+* **`ROGUE_IPV6_ROUTER`.** With `ipv6_routers` set, the rule remembers each listed router's hardware address for
+  `router_window_seconds`, one hour by default. A real router swap within that time is reported once. Where
+  `NDP_SPOOFING` has reported the same change, this rule stays quiet on purpose, and the tables count that as a miss.
+* **`OAST_CALLBACK`.** It now knows `oastify.com` and `burpcollaborator.net`, the two domains PortSwigger names for
+  [Burp's public Collaborator server](https://portswigger.net/burp/documentation/desktop/settings/project/collaborator).
+  The six Interactsh names still match [that project's own list](https://github.com/projectdiscovery/interactsh).
+  Both pages were read on January 1, 2027.
+
+**An attacker who copies both the address and the hardware address stays invisible** to all of these rules. Nothing in
+the records tells that machine from the real one. Without the two lists, the first two changes do nothing.
 
 ## Does a rule beat a detector that uses no evidence?
 
@@ -262,8 +295,8 @@ Freeze the directory before running: any changed byte is refused with
 `CASE_DIGEST_MISMATCH`. A compressed case's `sha256` covers its uncompressed JSONL, and a damaged
 stream, trailing data or an expansion past 8 MiB is refused with `CASE_UNREADABLE`. Two cases with identical bytes are refused with
 `DUPLICATE_CASE_CONTENT`, because one observation would be counted twice. Label before replaying, and keep private captures out of the
-repository. `tools/build_labelled_corpus.py`, `tools/build_slow_corpus.py` and `tools/build_network_corpus.py` show complete
-examples and rebuild the bundled corpora deterministically (`--check` verifies them).
+repository. `tools/build_labelled_corpus.py`, `tools/build_slow_corpus.py`, `tools/build_network_corpus.py` and
+`tools/build_network_corpus_v2.py` show complete examples and rebuild the bundled corpora deterministically (`--check` verifies them).
 
 A threshold proposal checked on a held-out corpus
 ([Adopting a threshold](lab-scenarios.md#adopting-a-threshold)) replays it with one setting

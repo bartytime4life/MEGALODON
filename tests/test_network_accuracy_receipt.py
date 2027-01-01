@@ -10,27 +10,38 @@ import sys
 import pytest
 
 from megalodon import evaluation
-from megalodon.accuracy_receipt import LIST_SETTINGS, NETWORK_RULES, AccuracyReceiptError, build_receipt
+from megalodon.accuracy_receipt import BUNDLED_CORPORA, LIST_SETTINGS, NETWORK_RULES, AccuracyReceiptError, build_receipt
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "megalodon" / "reference" / "labelled-network-v1"
 GUIDE = ROOT / "docs" / "detector-accuracy-receipts.md"
 COMMIT, TREE = "a" * 40, "b" * 40
 SCORED = (*NETWORK_RULES, "BRUTE_FORCE", "DISTRIBUTED_BRUTE_FORCE")
-# TP, FP, FN, TN and the misclassified cases, as first measured. A change here is a change in what a rule reports.
+# TP, FP, FN, TN and the misclassified cases, as measured. A change here is a change in what a rule reports.
 EXPECTED = {
     "SLOW_BRUTE_FORCE": (1, 1, 1, 2, ["guess-config-tool-every-minute", "guess-one-every-three-minutes"]),
     "BRUTE_FORCE": (1, 0, 0, 4, []),
     "DISTRIBUTED_BRUTE_FORCE": (1, 1, 1, 1, ["shared-guessing-few-networks", "shared-sign-in-70-customers"]),
     "DGA_DOMAIN": (1, 2, 1, 1, ["dga-cloud-host-names", "dga-joined-words", "dga-other-languages"]),
-    "OAST_CALLBACK": (2, 1, 1, 1, ["oast-other-service", "oast-service-home-page"]),
+    "OAST_CALLBACK": (3, 1, 0, 1, ["oast-service-home-page"]),
     "LOOKALIKE_DOMAIN": (3, 1, 1, 2, ["lookalike-joined-word", "lookalike-real-neighbour"]),
     "TLS_WITHOUT_SNI": (1, 1, 1, 2, ["tls-appliance-no-name", "tls-implant-borrowed-name"]),
     "DNS_BYPASS": (4, 1, 1, 2, ["bypass-dns-over-https-private", "bypass-provider-web-page"]),
     "ARP_SPOOFING": (1, 1, 1, 2, ["arp-poisoned-after-silence", "arp-quick-device-swap"]),
     "NDP_SPOOFING": (2, 1, 1, 4, ["ndp-poisoned-after-silence", "ndp-quick-device-swap"]),
-    "ROGUE_DHCP": (2, 1, 1, 3, ["dhcp-forged-server-name", "dhcp-server-moved"]),
-    "ROGUE_IPV6_ROUTER": (2, 1, 1, 2, ["router-backup-takes-over", "router-forged-address"]),
+    "ROGUE_DHCP": (3, 2, 0, 2, ["dhcp-server-moved", "dhcp-through-a-relay"]),
+    "ROGUE_IPV6_ROUTER": (2, 2, 1, 1, ["router-backup-takes-over", "router-forged-address",
+                                       "router-replaced-same-address"]),
+}
+# The second set, labelled before ROGUE_DHCP, ROGUE_IPV6_ROUTER and OAST_CALLBACK changed.
+EXPECTED_V2 = {
+    "ROGUE_DHCP": (2, 1, 1, 2, ["dhcp-forged-name-and-sender", "dhcp-new-relay"]),
+    "ROGUE_IPV6_ROUTER": (1, 1, 4, 3, ["router-forged-after-two-hours", "router-forged-claim-then-advert",
+                                       "router-forged-hardware-too", "router-forged-no-hardware",
+                                       "router-swapped-in-20-minutes"]),
+    "OAST_CALLBACK": (3, 1, 1, 2, ["oast-private-service", "oast-testers-own-tool"]),
+    "NDP_SPOOFING": (1, 0, 4, 4, ["router-forged-after-20-minutes", "router-forged-after-two-hours",
+                                  "router-forged-hardware-too", "router-forged-no-hardware"]),
 }
 
 
@@ -69,6 +80,28 @@ def test_each_rule_scores_as_measured(bundled):
     assert measured == EXPECTED
     loss = bundled["results"]["loss"]
     assert (loss["rows_read"], loss["rows_replayed"], loss["cases_degraded"]) == (1970, 1970, [])
+
+
+def test_the_second_set_matches_its_generator_and_scores_as_measured():
+    assert subprocess.run([sys.executable, "tools/build_network_corpus_v2.py", "--check"], cwd=ROOT).returncode == 0
+    results = _receipt(bundled="labelled-network-v2")["results"]
+    measured = {rule: (*(results["rules"][rule]["matrix"][key] for key in (
+        "true_positive", "false_positive", "false_negative", "true_negative")),
+        results["rules"][rule]["cases_misclassified"]) for rule in EXPECTED_V2}
+    assert measured == EXPECTED_V2
+    assert (results["loss"]["rows_read"], results["loss"]["rows_replayed"]) == (184, 184)
+
+
+def test_the_guide_shows_both_sets_after_the_change():
+    section = GUIDE.read_text(encoding="utf-8").split("## Three rule changes, before and after", 1)[1].split("\n## ", 1)[0]
+    rows = re.findall(r"^\| `([A-Z0-9_]+)` \| [\d /]+ \| (\d+) / (\d+) / (\d+) / (\d+) \|", section, re.M)
+    shown = [(rule, tuple(map(int, counts))) for rule, *counts in rows]
+    assert shown == [*((rule, EXPECTED[rule][:4]) for rule in ("ROGUE_DHCP", "ROGUE_IPV6_ROUTER", "OAST_CALLBACK")),
+                     *((rule, counts[:4]) for rule, counts in EXPECTED_V2.items())]
+
+
+def test_the_command_offers_every_bundled_set():
+    assert evaluation.BUNDLED_CORPORA == BUNDLED_CORPORA
 
 
 def test_each_rule_has_attacks_and_ordinary_cases():

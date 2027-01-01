@@ -144,6 +144,29 @@ def test_window_and_relays():
     assert found[0].evidence["server"] == "10.0.0.3"
 
 
+def test_a_listed_server_address_from_an_unlisted_sender_is_reported():
+    d = detector(dhcp_servers=(GATEWAY,))
+    assert rules(d.analyze(dhcp(0, GATEWAY, src=GATEWAY))) == []
+    found = d.analyze(dhcp(1, GATEWAY, src=ATTACKER))
+    assert rules(found) == ["ROGUE_DHCP"]
+    evidence = found[0].evidence
+    assert (evidence["server"], evidence["reply_source"], evidence["configured"]) == (GATEWAY, ATTACKER, True)
+    assert evidence["response_target"] == ATTACKER and "relay_address" not in evidence
+    assert "DHCP relay" in found[0].message and "dhcp_servers" in found[0].message
+    assert rules(d.analyze(dhcp(2, GATEWAY, src="192.168.1.67"))) == ["ROGUE_DHCP"], "each sender has its own cooldown"
+
+
+def test_a_relay_is_quiet_once_listed_and_nothing_changes_without_a_list():
+    relay = "192.168.2.1"
+    assert rules(detector(dhcp_servers=(GATEWAY, relay)).analyze(dhcp(0, GATEWAY, src=relay))) == []
+    for listed in ((), ("fe80::1",)):       # no list, or a list for DHCPv6 only
+        d = detector(dhcp_servers=listed)
+        assert rules(d.analyze(dhcp(0, GATEWAY, src=GATEWAY))) == []
+        assert rules(d.analyze(dhcp(1, GATEWAY, src=ATTACKER))) == []
+    found = detector(dhcp_servers=(GATEWAY, relay)).analyze(dhcp(0, ATTACKER, src=relay))
+    assert rules(found) == ["ROGUE_DHCP"] and found[0].evidence["relay_address"] == relay
+
+
 # ------------------------------------------------------------- capture
 
 def test_capture_profile_reads_lan_fields_with_whole_packets():

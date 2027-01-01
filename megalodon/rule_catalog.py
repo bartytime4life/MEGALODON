@@ -113,7 +113,7 @@ RULES: tuple[RuleDescription, ...] = (
     RuleDescription(
         "ROGUE_DHCP", THREAT_LAYER, "HIGH", "replies", "DHCP replies from an unexpected server", False,
         "A DHCP server outside the expected set offered or confirmed an address lease.",
-        "Redundant DHCP servers, a new router, mesh Wi-Fi nodes and phone hotspots also answer DHCP.",
+        "Redundant DHCP servers, a DHCP relay, a new router, mesh Wi-Fi nodes and phone hotspots also answer DHCP.",
         ("T1557.003",), "credential_access", "source",
     ),
     RuleDescription(
@@ -125,8 +125,10 @@ RULES: tuple[RuleDescription, ...] = (
     RuleDescription(
         "ROGUE_IPV6_ROUTER", THREAT_LAYER, "HIGH", "advertisements",
         "Router advertisements from an unexpected router", False,
-        "An IPv6 router advertisement came from a router outside the expected set.",
-        "A new router, mesh Wi-Fi nodes, phone hotspots and virtual machine hosts also advertise IPv6 routes.",
+        "An IPv6 router advertisement came from a router outside the expected set, or an expected router's hardware "
+        "address changed.",
+        "A replaced router, a new router, mesh Wi-Fi nodes, phone hotspots and virtual machine hosts also advertise "
+        "IPv6 routes.",
         ("T1557",), "credential_access", "source",
     ),
     RuleDescription(
@@ -279,11 +281,12 @@ RULED_OUT_BY: dict[str, str] = {
                        "bare addresses.",
     "ARP_SPOOFING": "Both hardware addresses belong to devices you can name: a failover pair, a virtual machine, "
                     "a dock or a replaced device.",
-    "ROGUE_DHCP": "The server is a router, mesh node or hotspot you added; add it to the expected set.",
+    "ROGUE_DHCP": "The server is a router, mesh node or hotspot you added, or the reply came through your own DHCP "
+                  "relay; add its address to the expected set.",
     "NDP_SPOOFING": "Both hardware addresses belong to devices you can name: a failover pair, a virtual machine, "
                     "a dock or a replaced device.",
     "ROGUE_IPV6_ROUTER": "The router is one you added (a new router, mesh node, hotspot or VM host); add it to the "
-                         "expected set.",
+                         "expected set. Or you replaced the expected router and know the new hardware address.",
     "DNS_BYPASS": "The host's browser, VPN or device is set to use that resolver on purpose.",
     "SLOW_SCAN": "The ports belong to a file transfer, monitor or peer-to-peer app running between the two hosts.",
     "OAST_CALLBACK": "An authorized scanner or security tool you ran was testing this host at that time.",
