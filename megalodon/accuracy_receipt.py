@@ -2,7 +2,8 @@
 
 The three fixed core rules are always scored. A corpus may also label the
 slow-attack and beacon rules of the threat detector (THREAT_RULES), the rules a
-lab rehearsal exercises (LAB_RULES), and the
+lab rehearsal exercises (LAB_RULES), the rules over looked-up names, TLS and the
+local network (NETWORK_RULES), and the
 scheduled rhythm check's BEACON_COMB (CHECK_RULES, fitted once per case over its
 contact starts); those are scored only when at least one case labels them, so a
 corpus written for the core rules gives the same receipt as before.
@@ -53,21 +54,22 @@ from .detector import EMITTING_RULES, Detector
 from .detector_registry import registry_sha256
 from .threat_detector import (
     _SWEEP_EXEMPT_UDP_PORTS, AMPLIFIERS, AUTH_SERVICES, GUESSED_SERVICES, LabNetworks, ThreatDetectionSettings,
-    ThreatDetector, _connection_start, _port_probe, is_internal, is_public,
+    ThreatDetector, _DNS_BYPASS_PORTS, _connection_start, _is_dhcp_reply, _port_probe, is_internal, is_public,
 )
 from .validation import ValidationError, parse_timestamp
 
 SCHEMA = "detector-accuracy-receipt-v1"
 CORPUS_SCHEMA = "megalodon-labelled-corpus-v1"
 BUNDLED_CORPUS = "labelled-v1"
-# Bundled synthetic corpora: the core-rule corpus, and slow attacks and beacons for the threat rules.
-BUNDLED_CORPORA = (BUNDLED_CORPUS, "labelled-slow-v1")
+# Bundled synthetic corpora: the core-rule corpus, slow attacks and beacons for the threat rules, and names, sign-in
+# guessing and local-network records.
+BUNDLED_CORPORA = (BUNDLED_CORPUS, "labelled-slow-v1", "labelled-network-v1")
 ORIGINS = ("synthetic", "owner_authorized_real", "public_labelled")
 SOURCE_ORIGIN = "public_labelled"  # the only origin that names a third-party source
 LABELS = ("positive", "negative", "indeterminate")
 RULES = tuple(EMITTING_RULES)
-# Threat-detector rules a corpus may label. Each has a row test in _EXAMINES; other threat rules depend on
-# watchlists, decoys or LAN frames that a labelled metadata corpus does not carry, and are refused as labels.
+# Threat-detector rules a corpus may label. Each has a row test in _EXAMINES. IOC_MATCH and DECOY_TOUCH are refused
+# as labels: they report any match with a list the owner wrote, so a score would measure that list, not the rule.
 THREAT_RULES = (
     "SEQUENTIAL_SCAN", "SLOW_SCAN", "DATA_EXFILTRATION", "SLOW_EXFILTRATION", "BEACONING",
     "DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME", "LATERAL_NEW_EDGE", "DIRECT_IP_CONNECT",
@@ -79,7 +81,16 @@ LAB_RULES = (
     "HOST_SWEEP", "BRUTE_FORCE", "DISTRIBUTED_SYN_FLOOD", "UDP_REFLECTION", "UDP_FLOOD", "SHARED_PORT_SCAN",
     "DISTRIBUTED_BRUTE_FORCE", "ICMP_TUNNEL",
 )
-LABELLED_RULES = RULES + THREAT_RULES + LAB_RULES + CHECK_RULES
+# Threat rules over looked-up and TLS names, resolver use, paced sign-in guessing and local-network records.
+NETWORK_RULES = (
+    "SLOW_BRUTE_FORCE", "DGA_DOMAIN", "OAST_CALLBACK", "LOOKALIKE_DOMAIN", "TLS_WITHOUT_SNI", "DNS_BYPASS",
+    "ARP_SPOOFING", "NDP_SPOOFING", "ROGUE_DHCP", "ROGUE_IPV6_ROUTER",
+)
+DETECTOR_RULES = THREAT_RULES + LAB_RULES + NETWORK_RULES
+LABELLED_RULES = RULES + DETECTOR_RULES + CHECK_RULES
+# The only list settings a corpus may give. Without them these rules have nothing to compare with. Every other list
+# (watchlist, decoys, ports, networks) is refused.
+LIST_SETTINGS = ("dns_resolvers", "dhcp_servers", "ipv6_routers", "lookalike_domains")
 
 MAX_MANIFEST_BYTES = 262_144
 MAX_CASES = 1_000
@@ -151,19 +162,25 @@ def _profile(value) -> DetectionSettings:
 
 
 def _threat_profile(value) -> ThreatDetectionSettings:
-    """Overrides of the threat detector's numeric and on/off settings; every other field keeps its default."""
+    """Overrides of the threat detector's numeric and on/off settings and of LIST_SETTINGS; every other field keeps
+    its default. The detector's own settings check each list's size, addresses and names."""
     allowed = {item.name: type(item.default) for item in fields(ThreatDetectionSettings)
-               if type(item.default) in (bool, int)}
+               if type(item.default) in (bool, int) or item.name in LIST_SETTINGS}
     if type(value) is not dict or not value.keys() <= allowed.keys():
         _fail("INVALID_THREAT_PROFILE")
+    settings = dict(value)
     for name, item in value.items():
-        if allowed[name] is bool:
+        if name in LIST_SETTINGS:
+            if type(item) is not list or not all(type(entry) is str for entry in item):
+                _fail("INVALID_THREAT_PROFILE")
+            settings[name] = tuple(item)
+        elif allowed[name] is bool:
             if type(item) is not bool:
                 _fail("INVALID_THREAT_PROFILE")
         else:
             _count(item, "INVALID_THREAT_PROFILE", 10_000_000)
     try:
-        return ThreatDetectionSettings(**value)
+        return ThreatDetectionSettings(**settings)
     except ValueError:
         _fail("INVALID_THREAT_PROFILE")
 
@@ -420,7 +437,52 @@ _EXAMINES = {
     "ICMP_TUNNEL": lambda event, nets=(): event.protocol == "ICMP" and (
         (is_internal(str(event.src_ip), nets) and is_public(str(event.dst_ip), nets))
         or (is_public(str(event.src_ip), nets) and is_internal(str(event.dst_ip), nets))),
+    # Rules over names, TLS and the local network. _switched_on says which of these a replay's settings run at all.
+    "SLOW_BRUTE_FORCE": lambda event, nets=(): event.dst_port in AUTH_SERVICES and _connection_start(event),
+    "TLS_WITHOUT_SNI": lambda event, nets=(): event.is_client_hello and is_internal(str(event.src_ip), nets)
+    and is_public(str(event.dst_ip), nets),
+    # Port 443 counts: the rule looks up every HTTPS destination among the known public resolvers.
+    "DNS_BYPASS": lambda event, nets=(): event.protocol in {"TCP", "UDP", "DNS"}
+    and event.dst_port in _DNS_BYPASS_PORTS and is_internal(str(event.src_ip), nets)
+    and not ipaddress.ip_address(event.dst_ip).is_multicast,
+    "ARP_SPOOFING": lambda event, nets=(): event.arp_opcode is not None and _claimable(event.src_ip, 4),
+    "NDP_SPOOFING": lambda event, nets=(): event.nd_mac is not None
+    and _claimable(event.nd_target if event.nd_type == 136 else event.src_ip, 6),
+    "ROGUE_DHCP": lambda event, nets=(): _is_dhcp_reply(event),
+    "ROGUE_IPV6_ROUTER": lambda event, nets=(): event.nd_type == 134,
 }
+# These read a name from a lookup, from a TLS ClientHello, or both, as the settings allow.
+_NAMED_RULES = frozenset({"DGA_DOMAIN", "OAST_CALLBACK", "LOOKALIKE_DOMAIN"})
+_LAN_RULES = frozenset({"ARP_SPOOFING", "NDP_SPOOFING", "ROGUE_DHCP", "ROGUE_IPV6_ROUTER"})
+
+
+def _claimable(address: str, version: int) -> bool:
+    """An address a binding can be about; probes sent from 0.0.0.0 or :: claim nothing."""
+    parsed = ipaddress.ip_address(address)
+    return parsed.version == version and not parsed.is_unspecified and not parsed.is_multicast \
+        and str(parsed) != "255.255.255.255"
+
+
+def _switched_on(rule: str, threat: ThreatDetectionSettings | None) -> bool:
+    """Whether a replay with these threat settings runs the rule at all."""
+    if rule in RULES or rule in CHECK_RULES:
+        return True
+    if threat is None or not threat.enabled:
+        return False
+    if rule in _NAMED_RULES:
+        return (threat.dns_names or threat.tls_fingerprints) and (
+            rule != "LOOKALIKE_DOMAIN" or bool(threat.lookalike_domains))
+    if rule in _LAN_RULES:
+        return threat.lan_integrity
+    return {"TLS_WITHOUT_SNI": threat.tls_fingerprints, "DNS_BYPASS": threat.dns_bypass}.get(
+        rule, rule not in _DNS_NAME_RULES or threat.dns_names)
+
+
+def _row_test(rule: str, threat: ThreatDetectionSettings | None):
+    if rule not in _NAMED_RULES:
+        return _EXAMINES[rule]
+    return lambda event, nets=(): (threat.dns_names and bool(event.dns_query_name)) or (
+        threat.tls_fingerprints and event.is_client_hello and event.tls_sni is not None)
 
 
 def _request(event) -> bool:
@@ -458,8 +520,7 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
                if threat is not None else None)
     nets = () if lab is None else lab
     # A rule the threat settings switch off examines nothing, so its negatives cannot count as relevant traffic.
-    live = {rule for rule in scored if rule in RULES or rule in CHECK_RULES or (
-        threat is not None and threat.enabled and (rule not in _DNS_NAME_RULES or threat.dns_names))}
+    live = {rule: _row_test(rule, threat) for rule in scored if _switched_on(rule, threat)}
     fired: Counter[str] = Counter()
     examined: Counter[str] = Counter()
     refused: list[dict[str, object]] = []
@@ -482,7 +543,7 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
                 refused.append({"line": number, "stage": stage})
             continue
         admitted += 1
-        examined.update(rule for rule in live if _EXAMINES[rule](event, nets))
+        examined.update(rule for rule, examines in live.items() if examines(event, nets))
         for result in results:
             if result.rule_id in scored and result.suppressed_reason is None:
                 fired[result.rule_id] += 1
@@ -690,9 +751,9 @@ def build_receipt(
     manifest_bytes = _read_limited(root.joinpath("manifest.json"), MAX_MANIFEST_BYTES, "MANIFEST_UNREADABLE")
     manifest = parse_manifest(manifest_bytes)
     labelled = {rule for case in manifest["cases"] for rule in case["labels"]}
-    scored = RULES + tuple(rule for rule in THREAT_RULES + LAB_RULES + CHECK_RULES if rule in labelled)
+    scored = RULES + tuple(rule for rule in DETECTOR_RULES + CHECK_RULES if rule in labelled)
     threat = manifest.get("threat_profile")
-    if threat is None and any(rule in THREAT_RULES + LAB_RULES for rule in scored):
+    if threat is None and any(rule in DETECTOR_RULES for rule in scored):
         threat = ThreatDetectionSettings()
     view, lab = manifest.get("lab_view"), None
     if view is not None:

@@ -40,6 +40,7 @@ import lab_scenarios  # noqa: E402
 
 from megalodon.accuracy_receipt import (  # noqa: E402
     CORPUS_SCHEMA, LABELLED_RULES, LABELS, MAX_CASE_BYTES, MAX_CASE_ROWS, MAX_CASES, MAX_MANIFEST_BYTES,
+    NETWORK_RULES,
     parse_manifest,
 )
 
@@ -52,9 +53,11 @@ _FLOW_LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,63}")
 MAX_FLOW_LABELS = 16
 MAX_ADDRESS_MAP = 64
 # Rules a cut capture can feed: its rows carry addresses, ports, flags, sizes and DNS query lengths, but no DNS
-# names or answers, so the DNS-name rules (which also need threat_profile dns_names) cannot be labelled here.
+# names or answers, so the DNS-name rules (which also need threat_profile dns_names) cannot be labelled here. Of the
+# name, TLS and local-network rules, only paced sign-in guessing needs no more than that.
 PACKET_RULES = tuple(rule for rule in LABELLED_RULES
-                     if rule not in {"DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME", "DIRECT_IP_CONNECT"})
+                     if rule not in {"DNS_TUNNEL_CHURN", "DNS_TUNNEL_VOLUME", "DIRECT_IP_CONNECT",
+                                     *NETWORK_RULES} or rule == "SLOW_BRUTE_FORCE")
 FORMATS = {b"\xd4\xc3\xb2\xa1": ("<", 1_000_000), b"\xa1\xb2\xc3\xd4": (">", 1_000_000),
            b"\x4d\x3c\xb2\xa1": ("<", 1_000_000_000), b"\xa1\xb2\x3c\x4d": (">", 1_000_000_000)}
 

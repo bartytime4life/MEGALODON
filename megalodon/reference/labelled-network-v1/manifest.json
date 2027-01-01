@@ -1,0 +1,687 @@
+{
+  "capture_loss": {
+    "status": "not_recorded"
+  },
+  "cases": [
+    {
+      "file": "guess-one-a-minute.jsonl.bz2",
+      "id": "guess-one-a-minute",
+      "labels": {
+        "BRUTE_FORCE": "negative",
+        "SLOW_BRUTE_FORCE": "positive"
+      },
+      "note": "Attack: one internal host opens SSH on a server once a minute for an hour; every try is refused.",
+      "records": 120,
+      "sha256": "5c8260d18d02675d74a8d034eaad3ce8819dcdae2c42ffd83d478bbc292fa513"
+    },
+    {
+      "file": "guess-one-every-three-minutes.jsonl.bz2",
+      "id": "guess-one-every-three-minutes",
+      "labels": {
+        "BRUTE_FORCE": "negative",
+        "SLOW_BRUTE_FORCE": "positive"
+      },
+      "note": "Attack: one outside address opens SSH on a server once every three minutes for six hours; every try is refused.",
+      "records": 240,
+      "sha256": "8ce350dac280fce8059d64309fb1823097dce8a587a77dd512597bf688bb31c0"
+    },
+    {
+      "file": "guess-fast-burst.jsonl.bz2",
+      "id": "guess-fast-burst",
+      "labels": {
+        "BRUTE_FORCE": "positive",
+        "SLOW_BRUTE_FORCE": "negative"
+      },
+      "note": "Near miss for the slow rule: 30 refused SSH tries in 30 seconds, a fast burst and not a slow one.",
+      "records": 60,
+      "sha256": "39517992d95bb38a42b353c6a96abf63c32c43a13791a74ac4416e214ea09303"
+    },
+    {
+      "file": "guess-person-retypes.jsonl.bz2",
+      "id": "guess-person-retypes",
+      "labels": {
+        "BRUTE_FORCE": "negative",
+        "SLOW_BRUTE_FORCE": "negative"
+      },
+      "note": "Near miss: a person mistypes a password and opens SSH six times in five minutes, then gets in.",
+      "records": 12,
+      "sha256": "ce0d26d00fa1016753555077426bd1a474041a89130a572a930041cf8396f799"
+    },
+    {
+      "file": "guess-config-tool-every-minute.jsonl.bz2",
+      "id": "guess-config-tool-every-minute",
+      "labels": {
+        "BRUTE_FORCE": "negative",
+        "SLOW_BRUTE_FORCE": "negative"
+      },
+      "note": "Ordinary look-alike: a configuration tool opens SSH on a server once a minute for an hour, and every session is accepted.",
+      "records": 120,
+      "sha256": "e9293ad6e7923ef4238d314e388b371200416e79bd3da571e4ea8ad98d14293a"
+    },
+    {
+      "file": "shared-guessing-70-networks.jsonl.bz2",
+      "id": "shared-guessing-70-networks",
+      "labels": {
+        "DISTRIBUTED_BRUTE_FORCE": "positive"
+      },
+      "note": "Attack: 70 outside addresses in 70 networks open SSH on one server twice each within four minutes; every try is refused.",
+      "records": 280,
+      "sha256": "104c71ecca4f9cd48e12cddbe343eaf4ceb7d7713006a2b3dbca50917fe7887f"
+    },
+    {
+      "file": "shared-guessing-few-networks.jsonl.bz2",
+      "id": "shared-guessing-few-networks",
+      "labels": {
+        "DISTRIBUTED_BRUTE_FORCE": "positive"
+      },
+      "note": "Attack: 80 outside addresses in only four networks open SSH on one server twice each within four minutes; every try is refused.",
+      "records": 320,
+      "sha256": "96614375c38c69ad3511404c1f708a2dc722524ffe552c2808734c813cba6738"
+    },
+    {
+      "file": "shared-sign-in-10-colleagues.jsonl.bz2",
+      "id": "shared-sign-in-10-colleagues",
+      "labels": {
+        "DISTRIBUTED_BRUTE_FORCE": "negative"
+      },
+      "note": "Near miss: ten colleagues in ten outside networks open SSH on one server once each within four minutes, and all get in.",
+      "records": 20,
+      "sha256": "5f368dec9d7935dc102dea84fd178aca50c85c86b72acb58efe73b90d11f368e"
+    },
+    {
+      "file": "shared-sign-in-70-customers.jsonl.bz2",
+      "id": "shared-sign-in-70-customers",
+      "labels": {
+        "DISTRIBUTED_BRUTE_FORCE": "negative"
+      },
+      "note": "Ordinary look-alike: 70 customers in 70 outside networks open a file-transfer service (port 22) once each within four minutes, and all get in.",
+      "records": 140,
+      "sha256": "4ce92ab89bbb36450f5b6c00c82da9d944b937c81ff2f032cbd9e4f6669e3c9a"
+    },
+    {
+      "file": "dga-random-letters.jsonl.bz2",
+      "id": "dga-random-letters",
+      "labels": {
+        "DGA_DOMAIN": "positive"
+      },
+      "note": "Attack: malware looks up 20 domains made of 16 random letters, one every 10 seconds.",
+      "records": 20,
+      "sha256": "96087979fb686ca188843962967f95c14da4c36b32d871f6983597d29f7238b8"
+    },
+    {
+      "file": "dga-joined-words.jsonl.bz2",
+      "id": "dga-joined-words",
+      "labels": {
+        "DGA_DOMAIN": "positive"
+      },
+      "note": "Attack: malware looks up 12 domains, each made by joining two dictionary words, one every 10 seconds.",
+      "records": 12,
+      "sha256": "f74ae103bc87a35a20c0bcfa6006b534714e8f891d07cba16dcb6470b42bf15f"
+    },
+    {
+      "file": "dga-ordinary-names.jsonl.bz2",
+      "id": "dga-ordinary-names",
+      "labels": {
+        "DGA_DOMAIN": "negative"
+      },
+      "note": "Ordinary: a host looks up 12 everyday service names.",
+      "records": 12,
+      "sha256": "fd889dfcc9f0e41b072a8ae9c9de697edf045ab93b4f32383347669ae451cb3f"
+    },
+    {
+      "file": "dga-other-languages.jsonl.bz2",
+      "id": "dga-other-languages",
+      "labels": {
+        "DGA_DOMAIN": "negative"
+      },
+      "note": "Near miss: a host looks up six long but ordinary German, Polish, Welsh and Finnish domain names.",
+      "records": 6,
+      "sha256": "a906d946cc2de6b2793b688487d6240a2a60260587deace00ba41b92188b30a6"
+    },
+    {
+      "file": "dga-cloud-host-names.jsonl.bz2",
+      "id": "dga-cloud-host-names",
+      "labels": {
+        "DGA_DOMAIN": "negative"
+      },
+      "note": "Ordinary look-alike: a web page loads from six machine-written host names of a hosting company.",
+      "records": 6,
+      "sha256": "435cbe534d637986ae4ef1a25c53c5edad46ec362d32d2308d8b5d4d379d3737"
+    },
+    {
+      "file": "oast-lookup.jsonl.bz2",
+      "id": "oast-lookup",
+      "labels": {
+        "OAST_CALLBACK": "positive"
+      },
+      "note": "Attack: a payload makes an internal server look up a random name under a public callback service.",
+      "records": 1,
+      "sha256": "1202703c311e4bd4610dd2296f2d55f79b330a450143e900f24485833753317e"
+    },
+    {
+      "file": "oast-tls-only.jsonl.bz2",
+      "id": "oast-tls-only",
+      "labels": {
+        "OAST_CALLBACK": "positive"
+      },
+      "note": "Attack: a payload makes an internal server open TLS to a random name under a public callback service; the lookup itself is not seen.",
+      "records": 1,
+      "sha256": "cf3353883a7a1390da1c96f36a1f25b8c5b6532378f8acca47025ace7f9333f8"
+    },
+    {
+      "file": "oast-other-service.jsonl.bz2",
+      "id": "oast-other-service",
+      "labels": {
+        "OAST_CALLBACK": "positive"
+      },
+      "note": "Attack: a payload makes an internal server look up a random name under oastify.com, the callback service another widely used testing tool has by default.",
+      "records": 1,
+      "sha256": "93a22eb9ab9634c90e02c06259e28fab569fcceaa8ac2fb0dccb23dc5a790a22"
+    },
+    {
+      "file": "oast-similar-names.jsonl.bz2",
+      "id": "oast-similar-names",
+      "labels": {
+        "OAST_CALLBACK": "negative"
+      },
+      "note": "Near miss: a host looks up names that only end in the same letters, such as a toast recipe site.",
+      "records": 5,
+      "sha256": "6459c29739c30334bc7b22eab598f0d88c38e9942ff97825ddec3fb0855dc3a3"
+    },
+    {
+      "file": "oast-service-home-page.jsonl.bz2",
+      "id": "oast-service-home-page",
+      "labels": {
+        "OAST_CALLBACK": "negative"
+      },
+      "note": "Ordinary look-alike: a person reads about a callback service and opens its own www page.",
+      "records": 2,
+      "sha256": "d21221d0d6b7859c755c12394ff4b9e2c3ab51b00cf2bb2eeba000eefd01da44"
+    },
+    {
+      "file": "tls-implant-no-name.jsonl.bz2",
+      "id": "tls-implant-no-name",
+      "labels": {
+        "TLS_WITHOUT_SNI": "positive"
+      },
+      "note": "Attack: an implant opens TLS to a public address every ten minutes and sends no server name.",
+      "records": 6,
+      "sha256": "1b77e15ffe409299a778a9b12b25ffd4234b2a05946262b5b55b92bfd9199747"
+    },
+    {
+      "file": "tls-implant-borrowed-name.jsonl.bz2",
+      "id": "tls-implant-borrowed-name",
+      "labels": {
+        "TLS_WITHOUT_SNI": "positive"
+      },
+      "note": "Attack: an implant opens TLS to its own public address every ten minutes and sends the name of a well-known site it has nothing to do with.",
+      "records": 6,
+      "sha256": "b47d19636162d4db57d9236b4c71fce105bff33a9802952fd3ec89737bf041ce"
+    },
+    {
+      "file": "tls-browsing-named.jsonl.bz2",
+      "id": "tls-browsing-named",
+      "labels": {
+        "TLS_WITHOUT_SNI": "negative"
+      },
+      "note": "Ordinary: a browser opens TLS to two public sites and sends each site's name.",
+      "records": 10,
+      "sha256": "0b898f4fb587418773ef3973fcb2c08d6027d9b184787657c4c432dfed149d0b"
+    },
+    {
+      "file": "tls-inside-no-name.jsonl.bz2",
+      "id": "tls-inside-no-name",
+      "labels": {
+        "TLS_WITHOUT_SNI": "negative"
+      },
+      "note": "Near miss: a person opens a printer's settings page at its internal address, so no server name is sent.",
+      "records": 4,
+      "sha256": "3f428f74d3119060c293990e38034fc56a1c83fc5bbea0d201b6107654e6ff0c"
+    },
+    {
+      "file": "tls-appliance-no-name.jsonl.bz2",
+      "id": "tls-appliance-no-name",
+      "labels": {
+        "TLS_WITHOUT_SNI": "negative"
+      },
+      "note": "Ordinary look-alike: a television checks for updates at its maker's fixed public address once an hour and sends no server name.",
+      "records": 5,
+      "sha256": "c0daeaa94e46d188253d595e16c7b695dc624e626918fdb93a7001f323d69904"
+    },
+    {
+      "file": "bypass-plain-dns.jsonl.bz2",
+      "id": "bypass-plain-dns",
+      "labels": {
+        "DNS_BYPASS": "positive"
+      },
+      "note": "Bypass: an internal host sends its lookups straight to a public resolver instead of the configured one.",
+      "records": 10,
+      "sha256": "3039e8fd70dbd32a38ec8e98962f80b67276ca6fa73cf414b14a1b86f6c529cb"
+    },
+    {
+      "file": "bypass-dns-over-tls.jsonl.bz2",
+      "id": "bypass-dns-over-tls",
+      "labels": {
+        "DNS_BYPASS": "positive"
+      },
+      "note": "Bypass: an internal host opens DNS over TLS to a public resolver.",
+      "records": 2,
+      "sha256": "18b1abbc051e8f801fd5c9b79e7031e58ce3149f6542d09569c397b71588eb57"
+    },
+    {
+      "file": "bypass-dns-over-https-known.jsonl.bz2",
+      "id": "bypass-dns-over-https-known",
+      "labels": {
+        "DNS_BYPASS": "positive"
+      },
+      "note": "Bypass: an internal host sends its lookups over HTTPS to a well-known public resolver's address.",
+      "records": 15,
+      "sha256": "18dafe275a9fd5594c2bd95156a625b758d4616703870b9957858334f504f6d7"
+    },
+    {
+      "file": "bypass-dns-over-https-private.jsonl.bz2",
+      "id": "bypass-dns-over-https-private",
+      "labels": {
+        "DNS_BYPASS": "positive"
+      },
+      "note": "Bypass: malware sends its lookups over HTTPS to a resolver its authors run at an address on no list.",
+      "records": 15,
+      "sha256": "275f08281353a0ca80e86e5e0faa5d55d19640c82a2573fcef3148f39fd5bf67"
+    },
+    {
+      "file": "bypass-other-inside-resolver.jsonl.bz2",
+      "id": "bypass-other-inside-resolver",
+      "labels": {
+        "DNS_BYPASS": "positive"
+      },
+      "note": "Bypass: an internal host sends its lookups to another internal machine that is not the configured resolver.",
+      "records": 10,
+      "sha256": "1533fdc623f37f1b41f359c75bdcc0b190f4f6d29a5dc068660ef0c13cba2152"
+    },
+    {
+      "file": "bypass-configured-resolver.jsonl.bz2",
+      "id": "bypass-configured-resolver",
+      "labels": {
+        "DNS_BYPASS": "negative"
+      },
+      "note": "Ordinary: an internal host sends its lookups to the configured resolver, and opens HTTPS to two sites.",
+      "records": 28,
+      "sha256": "19fd35aa479db1a88c0f3d7cd08366e4754c1d0021b98fc028c2cf4d688dedf6"
+    },
+    {
+      "file": "bypass-resolver-forwards.jsonl.bz2",
+      "id": "bypass-resolver-forwards",
+      "labels": {
+        "DNS_BYPASS": "negative"
+      },
+      "note": "Near miss: the configured resolver itself passes lookups on to a public resolver.",
+      "records": 20,
+      "sha256": "b78374d0080e6f0326689718edec2aec559ba2bc5e234a46833e1d42279e8668"
+    },
+    {
+      "file": "bypass-provider-web-page.jsonl.bz2",
+      "id": "bypass-provider-web-page",
+      "labels": {
+        "DNS_BYPASS": "negative"
+      },
+      "note": "Ordinary look-alike: a person opens the web page that a public resolver shows at its own address.",
+      "records": 3,
+      "sha256": "e266dcc50f924dfbac28632137e6dc513d6da843b1b25cf83255b402e3bfcf12"
+    },
+    {
+      "file": "arp-gateway-poisoned.jsonl.bz2",
+      "id": "arp-gateway-poisoned",
+      "labels": {
+        "ARP_SPOOFING": "positive"
+      },
+      "note": "Attack: another machine claims the gateway's address every two seconds while the gateway still answers for it.",
+      "records": 36,
+      "sha256": "d819ae4aad8b3adebf2b8c7235de0cc94249fd3b426dea00836451d01d39c43b"
+    },
+    {
+      "file": "arp-poisoned-after-silence.jsonl.bz2",
+      "id": "arp-poisoned-after-silence",
+      "labels": {
+        "ARP_SPOOFING": "positive"
+      },
+      "note": "Attack: the gateway has been quiet for 20 minutes when another machine claims its address and keeps it.",
+      "records": 35,
+      "sha256": "a885560da75f792416ddfa8d7bdf4cedf7a8db84b089ba3c8d68da46d3905d6d"
+    },
+    {
+      "file": "arp-ordinary-announcements.jsonl.bz2",
+      "id": "arp-ordinary-announcements",
+      "labels": {
+        "ARP_SPOOFING": "negative"
+      },
+      "note": "Ordinary: eight devices each answer for their own address every minute, and one probes an address before using it.",
+      "records": 49,
+      "sha256": "8bcf5d39b14cbfafae52ba42d5569320a21d3fd42b4aab3d95181708f8e36390"
+    },
+    {
+      "file": "arp-printer-replaced.jsonl.bz2",
+      "id": "arp-printer-replaced",
+      "labels": {
+        "ARP_SPOOFING": "negative"
+      },
+      "note": "Near miss: a broken printer is switched off and a new one takes over its address 40 minutes later.",
+      "records": 10,
+      "sha256": "ca343920cd8a9a696b95def5a6f531f045295d1f021d10a3228f3d59990bc942"
+    },
+    {
+      "file": "arp-quick-device-swap.jsonl.bz2",
+      "id": "arp-quick-device-swap",
+      "labels": {
+        "ARP_SPOOFING": "negative"
+      },
+      "note": "Ordinary look-alike: a person unplugs a printer and plugs its replacement in at the same address two minutes later; the old one never returns.",
+      "records": 10,
+      "sha256": "70d0ceee7909a025cb765ee49df606fc46afe616f4764f0cb49bb7eba97b4185"
+    },
+    {
+      "file": "ndp-gateway-poisoned.jsonl.bz2",
+      "id": "ndp-gateway-poisoned",
+      "labels": {
+        "NDP_SPOOFING": "positive"
+      },
+      "note": "Attack: another machine advertises itself as the IPv6 gateway's address every two seconds while the gateway still answers for it.",
+      "records": 36,
+      "sha256": "8fb244ab41b4a0f868cd15ab999d0daf201fbd6fda0fedd285b4462e0a0070b0"
+    },
+    {
+      "file": "ndp-poisoned-after-silence.jsonl.bz2",
+      "id": "ndp-poisoned-after-silence",
+      "labels": {
+        "NDP_SPOOFING": "positive"
+      },
+      "note": "Attack: the IPv6 gateway has been quiet for 20 minutes when another machine claims its address and keeps it.",
+      "records": 35,
+      "sha256": "1e148b5ca65b85db7f5e13aa17bbb1d443989c0b4c2d105bd69017649191e7ac"
+    },
+    {
+      "file": "ndp-ordinary-announcements.jsonl.bz2",
+      "id": "ndp-ordinary-announcements",
+      "labels": {
+        "NDP_SPOOFING": "negative"
+      },
+      "note": "Ordinary: six devices each answer for their own IPv6 address every minute, and one checks that an address is free before using it.",
+      "records": 37,
+      "sha256": "ef0742aee5151b5dcbb488cfda8afbeaee29aeb983a7e1c1764944861db39899"
+    },
+    {
+      "file": "ndp-printer-replaced.jsonl.bz2",
+      "id": "ndp-printer-replaced",
+      "labels": {
+        "NDP_SPOOFING": "negative"
+      },
+      "note": "Near miss: a new printer takes over the old one's fixed IPv6 address 40 minutes after it was switched off.",
+      "records": 10,
+      "sha256": "c1a66cd59a5792e2620842597a4465d05119da38934b810ce938113eb2bc9f6b"
+    },
+    {
+      "file": "ndp-quick-device-swap.jsonl.bz2",
+      "id": "ndp-quick-device-swap",
+      "labels": {
+        "NDP_SPOOFING": "negative"
+      },
+      "note": "Ordinary look-alike: a replacement printer is plugged in at the same fixed IPv6 address two minutes after the old one; the old one never returns.",
+      "records": 10,
+      "sha256": "b8416fc57ee9ecf9b25d12f641615e36c1a8126104287c4cb2e74c874a8e160b"
+    },
+    {
+      "file": "dhcp-second-server.jsonl.bz2",
+      "id": "dhcp-second-server",
+      "labels": {
+        "ROGUE_DHCP": "positive"
+      },
+      "note": "Attack: a machine that is not the expected DHCP server answers clients under its own name.",
+      "records": 20,
+      "sha256": "eafb4443d352ec5b79f7c12405348dc44870927756f0dfea0b130a71275b8af3"
+    },
+    {
+      "file": "dhcp-forged-server-name.jsonl.bz2",
+      "id": "dhcp-forged-server-name",
+      "labels": {
+        "ROGUE_DHCP": "positive"
+      },
+      "note": "Attack: a machine that is not the expected DHCP server answers clients, but writes the expected server's address in the server field.",
+      "records": 20,
+      "sha256": "1f1ce8d418addb113bbd6f26410ffbe4a962b3c7cfd9bdc8825abc974b41c48b"
+    },
+    {
+      "file": "dhcp-second-server-ipv6.jsonl.bz2",
+      "id": "dhcp-second-server-ipv6",
+      "labels": {
+        "ROGUE_DHCP": "positive"
+      },
+      "note": "Attack: a machine that is not the expected DHCPv6 server answers clients.",
+      "records": 4,
+      "sha256": "2bb781aa3cbe9807e99f9a2995b81cba0a8d00b81d756715d4840c0bea979b98"
+    },
+    {
+      "file": "dhcp-expected-server.jsonl.bz2",
+      "id": "dhcp-expected-server",
+      "labels": {
+        "ROGUE_DHCP": "negative"
+      },
+      "note": "Ordinary: the expected DHCP server answers clients for an hour.",
+      "records": 28,
+      "sha256": "000ecaedc0d94d265b26527d7eea3ae90915374f06774b716a659b462be2ad55"
+    },
+    {
+      "file": "dhcp-through-a-relay.jsonl.bz2",
+      "id": "dhcp-through-a-relay",
+      "labels": {
+        "ROGUE_DHCP": "negative"
+      },
+      "note": "Near miss: another part of the network passes on the expected server's answers, so they arrive from the relay's address.",
+      "records": 16,
+      "sha256": "efff7b5a29f4c1ea1f2a5f3db0d5b2fed29ff74ad83f3fbcd7810191f0549e01"
+    },
+    {
+      "file": "dhcp-server-replaced-same-address.jsonl.bz2",
+      "id": "dhcp-server-replaced-same-address",
+      "labels": {
+        "ROGUE_DHCP": "negative"
+      },
+      "note": "Near miss: the router that hands out addresses is replaced by a new one at the same address.",
+      "records": 10,
+      "sha256": "5e5954902dd78112828968e16c2b4d88ee3ef0acfb7d26f44ac2e4819bbd33be"
+    },
+    {
+      "file": "dhcp-server-moved.jsonl.bz2",
+      "id": "dhcp-server-moved",
+      "labels": {
+        "ROGUE_DHCP": "negative"
+      },
+      "note": "Ordinary look-alike: the owner moves the DHCP service to a new server and has not added its address to the expected list yet.",
+      "records": 8,
+      "sha256": "99700968abb24f294ba51ab96933b4b7499046afeef1ef9fea7ec2f80fa85bd2"
+    },
+    {
+      "file": "router-second-advertiser.jsonl.bz2",
+      "id": "router-second-advertiser",
+      "labels": {
+        "ROGUE_IPV6_ROUTER": "positive"
+      },
+      "note": "Attack: a machine that is not the expected router advertises itself as one.",
+      "records": 11,
+      "sha256": "f3e5bd6a90f344c703ccb1c5ad88e1d84d51163d22b90d7a342ca53ff2acfb18"
+    },
+    {
+      "file": "router-shared-connection.jsonl.bz2",
+      "id": "router-shared-connection",
+      "labels": {
+        "ROGUE_IPV6_ROUTER": "positive"
+      },
+      "note": "Accident the rule is also meant to catch: a laptop with connection sharing switched on advertises itself as a router.",
+      "records": 7,
+      "sha256": "514f318b643ce0358fce4f2307241573c26682ac524cd72b23a01092967ed93a"
+    },
+    {
+      "file": "router-forged-address.jsonl.bz2",
+      "id": "router-forged-address",
+      "labels": {
+        "NDP_SPOOFING": "positive",
+        "ROGUE_IPV6_ROUTER": "positive"
+      },
+      "note": "Attack: a machine sends router advertisements from the expected router's own address and its own hardware address, telling clients the router is gone.",
+      "records": 16,
+      "sha256": "2ccd283e812fa0c957a3c604f90e1f2026af2c679dd5fa871d097508dccdb645"
+    },
+    {
+      "file": "router-expected-only.jsonl.bz2",
+      "id": "router-expected-only",
+      "labels": {
+        "NDP_SPOOFING": "negative",
+        "ROGUE_IPV6_ROUTER": "negative"
+      },
+      "note": "Ordinary: the expected router advertises itself every 200 seconds while hosts look for their neighbours.",
+      "records": 16,
+      "sha256": "07088bdc439d9b28fa625a3c434cf0fa50c6a2680b6348debc8aa4afeeb36d2a"
+    },
+    {
+      "file": "router-replaced-same-address.jsonl.bz2",
+      "id": "router-replaced-same-address",
+      "labels": {
+        "NDP_SPOOFING": "negative",
+        "ROGUE_IPV6_ROUTER": "negative"
+      },
+      "note": "Near miss: the router is replaced by a new one at the same address after 40 minutes off.",
+      "records": 10,
+      "sha256": "a026c05a0d69827e97e49fbaa5b10b36abb8d62d9190fea94f19e4d3c4d88a18"
+    },
+    {
+      "file": "router-backup-takes-over.jsonl.bz2",
+      "id": "router-backup-takes-over",
+      "labels": {
+        "ROGUE_IPV6_ROUTER": "negative"
+      },
+      "note": "Ordinary look-alike: the owner's backup router, which is not on the expected list yet, takes over after the first one fails.",
+      "records": 10,
+      "sha256": "e19910b9686ed637a77f6df031465b5dee2e9f7b770c85456d858eee393da371"
+    },
+    {
+      "file": "lookalike-swapped-characters.jsonl.bz2",
+      "id": "lookalike-swapped-characters",
+      "labels": {
+        "LOOKALIKE_DOMAIN": "positive"
+      },
+      "note": "Attack: a person follows a link to harb0rbank.test, with a zero for the letter o.",
+      "records": 1,
+      "sha256": "c8c9822e68778ab58bfff2289ac4b10ed432a2dca91e583b54abffc2bc7992dd"
+    },
+    {
+      "file": "lookalike-added-word.jsonl.bz2",
+      "id": "lookalike-added-word",
+      "labels": {
+        "LOOKALIKE_DOMAIN": "positive"
+      },
+      "note": "Attack: a person follows a link to harborbank-login.test.",
+      "records": 1,
+      "sha256": "0c8cad1f54c69b903725fcc9410f9087612bcb1ab8d5aa7fb3db9878f156a4bc"
+    },
+    {
+      "file": "lookalike-name-in-front.jsonl.bz2",
+      "id": "lookalike-name-in-front",
+      "labels": {
+        "LOOKALIKE_DOMAIN": "positive"
+      },
+      "note": "Attack: a person opens harborbank.test.account-check.example over TLS; the lookup is not seen.",
+      "records": 1,
+      "sha256": "d1fcae83f80759e21f87d471a698c1518d2b01a4489f1b6c88ca48d37ba2062a"
+    },
+    {
+      "file": "lookalike-joined-word.jsonl.bz2",
+      "id": "lookalike-joined-word",
+      "labels": {
+        "LOOKALIKE_DOMAIN": "positive"
+      },
+      "note": "Attack: a person follows a link to harborbanklogin.test, with the extra word joined on without a hyphen.",
+      "records": 1,
+      "sha256": "79dbf5d65f0f9c7d68aca77489306e8dfb8dbddc8d435a9da38edbbf28ada442"
+    },
+    {
+      "file": "lookalike-real-names.jsonl.bz2",
+      "id": "lookalike-real-names",
+      "labels": {
+        "LOOKALIKE_DOMAIN": "negative"
+      },
+      "note": "Ordinary: a person uses the two protected sites themselves, and their subdomains.",
+      "records": 5,
+      "sha256": "288b03876b8d41fac4cd964241bfcfd4e1c8fbcb6bc07f6091ca9b0fefe07dc4"
+    },
+    {
+      "file": "lookalike-similar-words.jsonl.bz2",
+      "id": "lookalike-similar-words",
+      "labels": {
+        "LOOKALIKE_DOMAIN": "negative"
+      },
+      "note": "Near miss: a person visits other businesses whose names share one word with a protected name.",
+      "records": 4,
+      "sha256": "4828c5e819a701e604ded91b7a911d07692d86270879f3cd94168986f61c9576"
+    },
+    {
+      "file": "lookalike-real-neighbour.jsonl.bz2",
+      "id": "lookalike-real-neighbour",
+      "labels": {
+        "LOOKALIKE_DOMAIN": "negative"
+      },
+      "note": "Ordinary look-alike: a person visits arborbank.test, a real and unrelated business in this example, whose name is one letter shorter.",
+      "records": 1,
+      "sha256": "90a5bb28b1f27cb169eec734459d225b20dc5d5924ce0f7475f5a9e02e30e2f7"
+    }
+  ],
+  "corpus_id": "synthetic-labelled-network-v1",
+  "detector_clock": "2030-01-01T00:00:00.000000Z",
+  "detector_profile": {
+    "alert_cooldown_seconds": 30,
+    "dns_query_length": 50,
+    "max_events_per_source_window": 4096,
+    "max_tracked_sources": 4096,
+    "port_scan_distinct_ports": 20,
+    "port_scan_window_seconds": 5,
+    "syn_flood_threshold": 100,
+    "syn_flood_window_seconds": 10
+  },
+  "labeller": "tools/build_network_corpus.py (synthetic, written with the case descriptions)",
+  "labelling_rules": [
+    "Labels were decided from each case's written description and committed before any rule ran on the rows.",
+    "positive: the case contains what the rule exists to warn about, whether or not its records show it.",
+    "negative: the case is ordinary activity, or an activity another rule is named for, even when its records look the same as an attack's. Such a case counts as a false alarm if the rule fires.",
+    "SLOW_BRUTE_FORCE is named for guessing paced below the fast rule, so a fast burst is negative for it.",
+    "DNS_BYPASS is named for lookups that skip the configured resolver, whoever runs the other one.",
+    "ROGUE_IPV6_ROUTER covers a machine that advertises itself by accident, which breaks a network the same way.",
+    "A rule with no label for a case was not reviewed for that case and is counted as unlabelled."
+  ],
+  "limitations": [
+    "Synthetic cases chosen to exercise edges; their mix is not the mix of any real network.",
+    "Rates here describe these cases only and are not population error rates.",
+    "Internal addresses are RFC 1918 or link-local, hardware addresses are from the RFC 7042 documentation block, and most names are under RFC 2606 domains. 8.8.x.x addresses stand in for remote hosts. Public resolvers and callback services appear under their real names; no traffic was sent to any of them.",
+    "DHCP servers, IPv6 routers and resolvers are checked against a configured list. The mode that learns them, used when no list is set, is not measured here.",
+    "IOC_MATCH and DECOY_TOUCH are left out on purpose: a score would measure the owner's lists."
+  ],
+  "origin": "synthetic",
+  "population": "62 synthetic cases for password guessing, looked-up and TLS names, resolver bypass, address spoofing, and unexpected DHCP servers and IPv6 routers. Each rule has attacks, ordinary look-alikes and near misses, several of them chosen to slip past it or to set it off.",
+  "schema": "megalodon-labelled-corpus-v1",
+  "threat_profile": {
+    "dhcp_servers": [
+      "192.168.1.1",
+      "fe80::1"
+    ],
+    "dns_bypass": true,
+    "dns_names": true,
+    "dns_resolvers": [
+      "192.168.1.1"
+    ],
+    "ipv6_routers": [
+      "fe80::1"
+    ],
+    "lan_integrity": true,
+    "lookalike_domains": [
+      "harborbank.test",
+      "northmail.test"
+    ],
+    "tls_fingerprints": true
+  }
+}

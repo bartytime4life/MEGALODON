@@ -62,8 +62,10 @@ where its labels come from and the SHA-256 of the exact capture that was read.
 * A window may label the three core rules, BEACON_COMB and the threat rules the receipt
   scores (BEACONING, SLOW_SCAN, LATERAL_NEW_EDGE and the others listed in
   [accuracy receipts](detector-accuracy-receipts.md)), except the DNS-name rules
-  (DNS_TUNNEL_CHURN, DNS_TUNNEL_VOLUME, DIRECT_IP_CONNECT): a cut capture keeps DNS query
-  lengths but no names or answers, so those are refused with `INVALID_LABELS`.
+  (DNS_TUNNEL_CHURN, DNS_TUNNEL_VOLUME, DIRECT_IP_CONNECT, DGA_DOMAIN, OAST_CALLBACK,
+  LOOKALIKE_DOMAIN), TLS_WITHOUT_SNI, DNS_BYPASS and the four local-network rules: a cut
+  capture keeps DNS query lengths but no names, answers, TLS or local-network fields, so
+  those are refused with `INVALID_LABELS`.
 * `threat_profile` is optional: threat-rule numbers and switches, as in a corpus manifest,
   for example `{"lateral_learning_hours": 1}`. It is copied into the corpus.
 

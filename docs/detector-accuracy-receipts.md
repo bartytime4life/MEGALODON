@@ -1,6 +1,6 @@
 # Detector accuracy receipts
 
-**Status: synthetic harness with two bundled corpora.** This adds the tool that
+**Status: synthetic harness with three bundled corpora.** This adds the tool that
 issue [#1418](https://github.com/bartytime4life/MEGALODON/issues/1418) asks for
 and a first synthetic receipt. It does not supply the representative,
 owner-authorized corpus that coverage row DE-06 still needs, so DE-06 stays
@@ -36,27 +36,30 @@ before. The scorer also accepts the scheduled rhythm check `BEACON_COMB`.
 
 ### Reading the coverage boundary
 
-The current catalog has 29 threat rules. The receipt accepts labels for 17 of them: the nine
-above, and eight that the [lab rehearsal](lab-scenarios.md) exercises. The three core rules and the
-rhythm check are separate from the 29 threat rules.
+The current catalog has 29 threat rules. The receipt accepts labels for 27 of them: the nine
+above, eight that the [lab rehearsal](lab-scenarios.md) exercises, and ten over names, TLS, paced
+sign-in guessing and the local network. The three core rules and the rhythm check are separate from
+the 29 threat rules.
 
 The eight rehearsal rules are `HOST_SWEEP`, `BRUTE_FORCE`, `DISTRIBUTED_SYN_FLOOD`, `UDP_REFLECTION`,
-`UDP_FLOOD`, `SHARED_PORT_SCAN`, `DISTRIBUTED_BRUTE_FORCE` and `ICMP_TUNNEL`. The two bundled corpora
-do not label them. Compile the rehearsal scenario to score them. It holds no attack case for
-`DISTRIBUTED_BRUTE_FORCE`, so that rule has only been checked for staying quiet.
+`UDP_FLOOD`, `SHARED_PORT_SCAN`, `DISTRIBUTED_BRUTE_FORCE` and `ICMP_TUNNEL`. Compile the rehearsal
+scenario to score them. It holds no attack case for `DISTRIBUTED_BRUTE_FORCE`, because its made-up
+addresses come from only three networks. The [name and network corpus](#the-bundled-name-and-network-result)
+has two.
 
-The other 12 are outside the accepted label set. The parser refuses them with
+The ten are `SLOW_BRUTE_FORCE`, `DGA_DOMAIN`, `OAST_CALLBACK`, `LOOKALIKE_DOMAIN`, `TLS_WITHOUT_SNI`,
+`DNS_BYPASS`, `ARP_SPOOFING`, `NDP_SPOOFING`, `ROGUE_DHCP` and `ROGUE_IPV6_ROUTER`.
+
+The other 2 are outside the accepted label set on purpose. The parser refuses them with
 `INVALID_LABELS`, even if a case writer supplies a negative label. Their counts
 and accuracy remain unknown.
 
-| Input to review before expanding coverage | Unscored catalog entries |
+| Left out | Why |
 | --- | --- |
-| Connection activity and service context | `SLOW_BRUTE_FORCE` |
-| Name resolution and TLS metadata | `DGA_DOMAIN`, `DNS_BYPASS`, `LOOKALIKE_DOMAIN`, `OAST_CALLBACK`, `TLS_WITHOUT_SNI` |
-| Configured indicators and decoys | `IOC_MATCH`, `DECOY_TOUCH` |
-| Local network observations | `ARP_SPOOFING`, `NDP_SPOOFING`, `ROGUE_DHCP`, `ROGUE_IPV6_ROUTER` |
+| `IOC_MATCH` | It reports any match with the owner's own watchlist. A score would measure that list, not the rule. |
+| `DECOY_TOUCH` | It reports any contact with a decoy the owner chose. A score would measure that choice, not the rule. |
 
-The [label refusal test](../tests/test_slow_accuracy_receipt.py) checks the
+Both keep their ordinary tests. The [label refusal test](../tests/test_slow_accuracy_receipt.py) checks the
 catalog difference on each run, and that this table names the same rules. Adding a scoring path still requires a reviewed
 population and labels. A refusal supplies no evidence about detector quality.
 
@@ -155,6 +158,58 @@ is missed by both ([measured trade-off](rhythm-check.md#heavier-jitter-measured-
 Until Dec 17 2026 one busy page load (35 short names in 20 s) raised `DNS_TUNNEL_CHURN`; churn now
 counts only names with at least 8 new characters, so that case is a true negative.
 
+## The bundled name and network result
+
+`--bundled labelled-network-v1` replays 62 cases (`tools/build_network_corpus.py`) for the ten rules over
+names, TLS, paced guessing and the local network, and adds attack cases for `DISTRIBUTED_BRUTE_FORCE`.
+Each rule has attacks, ordinary look-alikes and near misses. The labels were committed in `24b8765f`, before
+any rule ran on the rows. The cases were written by someone who had read the rules, and several were built to slip
+past one or to set it off, so a miss and a false alarm per rule is what the design asks for, not a rate.
+
+In this corpus an ordinary activity is negative even when its records look exactly like an attack's.
+That differs from the slow-attack corpus, which labels the behaviour whatever its purpose.
+
+Name review, TLS fingerprints, resolver checks and `lan_integrity` are turned on. Resolvers, DHCP servers, IPv6
+routers and protected domains are set in the corpus. Every other threat setting is the shipped default.
+
+| Rule | TP | FP | FN | TN | Missed | False alarm |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| `SLOW_BRUTE_FORCE` | 1 | 1 | 1 | 2 | one try every three minutes | a configuration tool that signs in every minute |
+| `BRUTE_FORCE` | 1 | 0 | 0 | 4 | none | none here; one in the [rehearsal](#why-ordinary-sign-ins-can-look-like-guessing) |
+| `DISTRIBUTED_BRUTE_FORCE` | 1 | 1 | 1 | 1 | 80 addresses in only four networks | 70 customers who all get in |
+| `DGA_DOMAIN` | 1 | 2 | 1 | 1 | domains made of joined words | one long German and one long Welsh name; a hosting company's machine-written names |
+| `OAST_CALLBACK` | 2 | 1 | 1 | 1 | `oastify.com`, another tool's service | the service's own `www` page |
+| `LOOKALIKE_DOMAIN` | 3 | 1 | 1 | 2 | an added word with no hyphen | an unrelated business one letter away |
+| `TLS_WITHOUT_SNI` | 1 | 1 | 1 | 2 | an implant that sends a borrowed name | a television checking for updates |
+| `DNS_BYPASS` | 4 | 1 | 1 | 2 | DNS over HTTPS to an unlisted resolver | a resolver's public web page |
+| `ARP_SPOOFING` | 1 | 1 | 1 | 2 | the gateway was quiet for 20 minutes first | a printer swapped in two minutes |
+| `NDP_SPOOFING` | 2 | 1 | 1 | 4 | the same, over IPv6 | the same, over IPv6 |
+| `ROGUE_DHCP` | 2 | 1 | 1 | 3 | a reply that forges the expected server's address | a new server not on the list yet |
+| `ROGUE_IPV6_ROUTER` | 2 | 1 | 1 | 2 | a forged copy of the expected router | a backup router not on the list yet |
+
+1,970 rows read and replayed. Capture loss: not recorded. The modes that learn DHCP servers and routers, used when
+no list is set, are not measured.
+
+Three of the misses deserve a closer look. None is fixed here:
+
+* **Forged DHCP server address.** `ROGUE_DHCP` compares the server address written inside the reply, which
+  the sender controls. A rogue server that writes the real server's address there is not reported, although the reply
+  came from another address. The rule reads that field so that answers passed on by a relay stay quiet.
+* **Forged router address.** `ROGUE_IPV6_ROUTER` knows a router by its address alone. In the same case
+  `NDP_SPOOFING` did report the changed hardware address, because the real router had spoken 50 seconds earlier.
+* **Callback services.** `OAST_CALLBACK` knows one tool's six public services. It does not know `oastify.com`, which
+  [Burp uses by default](https://portswigger.net/burp/releases/professional-community-2022-3).
+  `DGA_DOMAIN` reported that lookup as a machine-written name.
+
+### Why ordinary sign-ins can look like guessing
+
+The [lab rehearsal](lab-scenarios.md#rehearsing-the-attacks-the-red-teams-suite) raises one `BRUTE_FORCE` false
+alarm, on `twin-deploy-tool-20-sessions`. A deployment tool opens 20 SSH sessions in 40 seconds and all are accepted.
+The rule fires at 15 connection starts to one sign-in service in 60 seconds. It counts starts only. It does not
+look at whether the server accepted or refused them, and no record says whether a password was right.
+Changing every answer from accepted to refused gives the same finding. The same is true of
+`SLOW_BRUTE_FORCE` and `DISTRIBUTED_BRUTE_FORCE`, whose false alarms above have the same cause.
+
 ## Does a rule beat a detector that uses no evidence?
 
 Each receipt also carries `baselines`, worked out from the counts above and kept outside
@@ -175,7 +230,8 @@ Each receipt also carries `baselines`, worked out from the counts above and kept
 On the bundled corpora, measured Dec 19 2026, no rule is shown to beat chance. In the
 synthetic corpus the three core rules have J between 0.26 and 0.52, but p is 0.05 to 0.33
 on 17 labelled cases. In the slow-attack corpus every labelled rule has 2 to 6 labelled cases,
-too few for even a perfect rule to reach p < 0.05. These corpora map where rules are blind;
+too few for even a perfect rule to reach p < 0.05. In the name and network corpus, measured Dec 31 2026 (Central),
+no rule is shown to beat chance either: each has 4 to 8 labelled cases. These corpora map where rules are blind;
 showing that a rule works needs a larger labelled corpus, such as an owner-authorized or
 public labelled one.
 
@@ -195,7 +251,9 @@ event in the [JSONL admission](jsonl-admission.md) format. The manifest
 * `population` and `labelling_rules`: what the cases represent and how labels were decided;
 * `labeller`, `detector_profile`, `detector_clock` and `capture_loss`;
 * optionally `threat_profile`: overrides of the threat detector's numeric and on/off settings
-  (for example `{"dns_names": true}`), refused with `INVALID_THREAT_PROFILE` for any other field
+  (for example `{"dns_names": true}`), and of four lists: `dns_resolvers`, `dhcp_servers`, `ipv6_routers` and
+  `lookalike_domains`. They pass the same checks as in the configuration file, and the receipt repeats them, so a receipt
+  from your own network names your servers and domains. The profile is refused with `INVALID_THREAT_PROFILE` for any other field
   or type. Without it the threat rules run with shipped defaults, so the DNS-name rules can only miss;
 * per case: `id`, `file`, `sha256`, `records` and `labels` (`positive`, `negative` or
   `indeterminate` per rule; a rule left out is unlabelled).
@@ -204,7 +262,7 @@ Freeze the directory before running: any changed byte is refused with
 `CASE_DIGEST_MISMATCH`. A compressed case's `sha256` covers its uncompressed JSONL, and a damaged
 stream, trailing data or an expansion past 8 MiB is refused with `CASE_UNREADABLE`. Two cases with identical bytes are refused with
 `DUPLICATE_CASE_CONTENT`, because one observation would be counted twice. Label before replaying, and keep private captures out of the
-repository. `tools/build_labelled_corpus.py` and `tools/build_slow_corpus.py` show complete
+repository. `tools/build_labelled_corpus.py`, `tools/build_slow_corpus.py` and `tools/build_network_corpus.py` show complete
 examples and rebuild the bundled corpora deterministically (`--check` verifies them).
 
 A threshold proposal checked on a held-out corpus
