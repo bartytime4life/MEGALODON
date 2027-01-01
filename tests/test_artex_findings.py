@@ -305,3 +305,25 @@ def test_evidence_view_excludes_raw_fields_and_handles_empty_results():
     assert "default-src 'none'" in page and "Read confinement: Unavailable" in page
     assert "Missing or unknown" in page
     assert "Coverage unknown" in artex.evidence_html(artex.triage(export()))
+
+
+def test_csv_header_and_unfinished_field_fail_closed():
+    header = ",".join(artex.CSV_HEADER)
+    row = "1,n,test,high,pending,none,t,date,summary,0,"
+    oversized = f"{header}\n{row[:-2]}{'9' * 641},"
+    for text in ("x" * 200_000, oversized, f'{header}\n{row}\n{row}"unfinished'):
+        try:
+            artex.parse_export(text.encode())
+        except artex.ArtexInputError as error:
+            assert error.code == "EXPORT_CSV_INVALID"
+        else:
+            raise AssertionError("malformed CSV accepted")
+
+
+def test_csv_quoted_multiline_summary_survives():
+    header = ",".join(artex.CSV_HEADER)
+    row = '1,n,test,high,pending,none,t,date,"CWE-79, ""quoted""\r\nCWE-89",0,'
+    fmt, records = artex.parse_export(f"{header}\r\n{row}".encode())
+    assert fmt == "csv"
+    assert len(records) == 1
+    assert records[0]["cwe"] == [79, 89]
