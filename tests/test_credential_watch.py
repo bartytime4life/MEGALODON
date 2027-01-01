@@ -500,7 +500,11 @@ def test_a_flatpak_app_reads_its_own_files_and_no_others(home, tmp_path, sandbox
     assert cw.classify(logins, watched) == "browser"
     assert judge.judge(50, firefox, logins, "browser", 0) == []
     other = sandbox(51, "com.example.Other")
-    assert [f["rule_id"] for f in judge.judge(51, other, logins, "browser", 0)] == ["CREDENTIAL_READ"]
+    [found] = judge.judge(51, other, logins, "browser", 0)
+    assert found["rule_id"] == "CREDENTIAL_READ" and "/com.example.Other/x86_64/stable/active/" in found["program"]
+    # A process is paused only when /proc still names the program the finding does, and /proc says /app/...
+    [signal] = re_.credential_signals(dict(checked_at="2027-01-01T00:00:00Z", findings=[found]))
+    assert signal.entities["process_id"] == {"51@1000:/app/lib/firefox/firefox"}
     assert [f["rule_id"] for f in judge.judge(50, firefox, str(home / ".config/filezilla/sitemanager.xml"), "ftp", 0)
             ] == ["CREDENTIAL_READ"]
     # The sandbox's own shell is not the app.

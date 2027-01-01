@@ -366,7 +366,8 @@ def flatpak(pid, info, root='/'):
     Inside its sandbox every app's program is `/app/...`, so that path says nothing, and anyone can make a sandbox
     with an `/app` of their own. The sandbox names the folder Flatpak installed the app in; that the program running
     is the very file in that folder is checked here, and is what makes the name true. The folder of one version is
-    written `active`, so an update does not make a new program of it."""
+    written `active`, so an update does not make a new program of it. `exe` keeps the name the kernel gives, which is
+    what enforcement compares before it pauses a process."""
     if info is None or not info['path'].startswith('/app/') or info['deleted']:
         return info
     proc = Path(root, 'proc', str(pid))
@@ -381,7 +382,7 @@ def flatpak(pid, info, root='/'):
             return info
     except (OSError, UnicodeDecodeError):
         return info
-    return dict(info, path=f"{match['base']}/active/files/{inside}", flatpak=match['app'])
+    return dict(info, path=f"{match['base']}/active/files/{inside}", flatpak=match['app'], exe=info['path'])
 
 
 def _in_sandbox(pid, info, path, home_dirs, root='/'):
@@ -486,7 +487,8 @@ class Judge:
         return dict(schema=SCHEMA, rule_id=rule, severity=severity, techniques=techniques, detected_at=_now(),
                     program=identity, category=category, path=path, detail=detail, summary=summary,
                     files=files or [path],
-                    evidence=dict(processes=[dict(program=info['path'], pid=pid, start=info['start'])],
+                    evidence=dict(processes=[dict(program=info.get('exe', info['path']), pid=pid,
+                                                  start=info['start'])],
                                   argv=info['argv'][:8], **({'traced': info['traced']} if info.get('traced') else {})))
 
 
