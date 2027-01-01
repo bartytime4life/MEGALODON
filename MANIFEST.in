@@ -42,7 +42,7 @@ recursive-include megalodon/reference/artex-v1 *.json.gz
 recursive-include megalodon/reference/attack-v1 *.json *.json.bz2
 recursive-include megalodon/reference/web-attack-v1 *.json *.txt
 recursive-include megalodon/assets/address-map *.mjs *.css *.gz *.json *.txt
-recursive-include tests *.py *.cjs *.json *.tsv
+recursive-include tests *.py *.cjs *.json *.jsonl *.tsv
 include tests/fixtures/public_suffix_test_psl.txt
 include tests/fixtures/nacre-02/nacre-02-replay.csv tests/fixtures/nacre-02/README.md
 include tests/fixtures/export-standards/README.md
@@ -51,6 +51,7 @@ recursive-include tools *.py
 include tools/Start-Maintenance.cmd
 include tools/run_python_compatibility.sh
 include tools/run_distribution_checks.sh
+include tools/release_checks.sh
 include scripts/install-local.sh
 include scripts/update-megalodon.sh
 include scripts/hud-autostart.sh
