@@ -40,7 +40,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 - **A stalled status check now shows a warning.** The open companion panel keeps the last saved result and retries. Closing the panel cancels its read. [#1842] · [When it refreshes](docs/dashboard-operations.md#when-companion-status-refreshes)
 - **More saved logins are watched on Linux.** A Firefox profile made by version 147 or later was not covered, because Firefox moved its folder and now keeps passwords in a new file. Both are watched now, and so are FileZilla, Discord, Telegram, Thunderbird, ten crypto wallet extensions and Flatpak browsers. Tested with made-up files. [#1856] · [What is watched](docs/credential-watch.md#what-is-watched-and-who-may-read-it)
 - **A program that reads your passwords and then sends something gets its own alert.** The credential and egress watches now share what they see, also for programs you already let connect out. It saves evidence and notifies you, and never pauses or blocks anything. A response policy you already have needs one playbook added. Tested on 25 made-up cases. [#1862] · [How it works and what it misses](docs/credential-watch.md#read-then-sent)
-- **A Mac tells you whether two known Safari flaws are fixed.** **Check Safari fixes** in the Mac setup view, or `megalodon vulns mac`, reads the macOS and Safari versions and answers fix installed, fix missing or not known for the two flaws behind the d0wnp0ur attacks on iPhones. On macOS 26 and 15 the Safari version decides. It cannot tell whether the Mac was already attacked. Tested with made-up versions. `megalodon vulns check` on a Mac now sends you there instead of passing with Linux advice. [#PRNUM] · [Check for known Safari flaws](docs/macos-install-readiness.md#check-for-known-safari-flaws)
+- **A Mac tells you whether two known Safari flaws are fixed.** **Check Safari fixes** in the Mac setup view, or `megalodon vulns mac`, reads the macOS and Safari versions and answers fix installed, fix missing or not known for the two flaws behind the d0wnp0ur attacks on iPhones. On macOS 26 and 15 the Safari version decides. It cannot tell whether the Mac was already attacked. Tested with made-up versions. `megalodon vulns check` on a Mac now sends you there instead of passing with Linux advice. [#1871] · [Check for known Safari flaws](docs/macos-install-readiness.md#check-for-known-safari-flaws)
 
 ## December 31, 2026 · through `8db225b0` · 2 merges
 
@@ -454,4 +454,4 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1854]: https://github.com/bartytime4life/MEGALODON/pull/1854
 [#1857]: https://github.com/bartytime4life/MEGALODON/pull/1857
 [#1861]: https://github.com/bartytime4life/MEGALODON/pull/1861
-[#PRNUM]: https://github.com/bartytime4life/MEGALODON/pull/PRNUM
+[#1871]: https://github.com/bartytime4life/MEGALODON/pull/1871
