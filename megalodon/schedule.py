@@ -138,6 +138,9 @@ JOBS = (
     # AI assistants another device can steer: read from the process list and four settings files, nothing is asked.
     Job('assistants', 'MEGALODON AI assistant remote control check', ('assistants', 'check', '--alert'), 'hourly',
         cron='7 * * * *', interval=3600),
+    # sudo's rules and the password file are readable by root only: as another account this would find nothing.
+    Job('access', 'MEGALODON root access check', ('access', 'check', '--alert'), 'hourly', cron='13 * * * *',
+        interval=3600, root_only=True),
     Job('boot', 'MEGALODON boot integrity check', ('boot', 'check', '--alert'), 'hourly',
         manifest='~/.config/megalodon/boot.json', baseline=('boot', 'baseline'), cron='23 * * * *', interval=3600),
     # Trusted roots, browser certificate databases and certificate overrides: an interception root is added once.
