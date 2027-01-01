@@ -320,6 +320,8 @@ version = {attr = "megalodon.__version__"}
   "labelled-v1/*.jsonl",
   "labelled-network-v1/*.json",
   "labelled-network-v1/*.jsonl.bz2",
+  "labelled-network-v2/*.json",
+  "labelled-network-v2/*.jsonl.bz2",
   "labelled-slow-v1/*.json",
   "labelled-slow-v1/*.jsonl.bz2",
   "artex-v1/*.json.gz",

@@ -31,11 +31,11 @@ adds the detections a defender most often expects from a network sensor:
 | `DIRECT_IP_CONNECT` | *(opt-in `dns_names`)* after an hour of learning, an internal host that sends visible DNS queries opens TCP to a public address no DNS answer seen here named | LOW | the unnamed address | T1071 |
 | `TLS_WITHOUT_SNI` | *(opt-in `tls_fingerprints`)* an internal host opens TLS directly to a public address without a server name | LOW | the bare server | T1573, T1071.001 |
 | `ARP_SPOOFING` | *(opt-in `lan_integrity`)* an IPv4 address claimed by a different hardware address soon after another | HIGH | source | T1557.002 |
-| `ROGUE_DHCP` | *(opt-in `lan_integrity`)* a DHCP or DHCPv6 reply from a server outside the expected set | HIGH | source | T1557.003 |
+| `ROGUE_DHCP` | *(opt-in `lan_integrity`)* a DHCP or DHCPv6 reply from a server outside the expected set, or a DHCP reply that names an expected server but came from an address not on the list | HIGH | source | T1557.003 |
 | `NDP_SPOOFING` | *(opt-in `lan_integrity`)* an IPv6 address claimed by a different hardware address soon after another | HIGH | the advertising host | T1557 |
-| `ROGUE_IPV6_ROUTER` | *(opt-in `lan_integrity`)* a router advertisement from a router outside the expected set | HIGH | source | T1557 |
+| `ROGUE_IPV6_ROUTER` | *(opt-in `lan_integrity`)* a router advertisement from a router outside the expected set, or from an expected router whose hardware address changed | HIGH | source | T1557 |
 | `DNS_BYPASS` | *(opt-in `dns_bypass`)* an internal host sends DNS, DNS over TLS/QUIC or DNS over HTTPS to a resolver outside the expected set | MEDIUM | the outside resolver | T1071.004, T1572 |
-| `OAST_CALLBACK` | *(opt-in `dns_names` or `tls_fingerprints`)* a host looks up, or opens TLS to, a name under a public out-of-band testing server (`oast.pro`, `oast.live`, `oast.site`, `oast.online`, `oast.fun`, `oast.me`) | HIGH | querying host | T1071.004 |
+| `OAST_CALLBACK` | *(opt-in `dns_names` or `tls_fingerprints`)* a host looks up, or opens TLS to, a name under a public out-of-band testing server (`oast.pro`, `oast.live`, `oast.site`, `oast.online`, `oast.fun`, `oast.me`, `oastify.com`, `burpcollaborator.net`) | HIGH | querying host | T1071.004 |
 
 Every finding is a **heuristic for human review**, not a malware verdict. Each
 row in the table above has well-known legitimate look-alikes, which the
@@ -62,7 +62,7 @@ Findings view shows next to the finding:
 * `LOOKALIKE_DOMAIN` — a regional or campaign domain the brand owns, a typing mistake that went nowhere, a real company with a similar name.
 * `DIRECT_IP_CONNECT` — browsers and apps using DNS over HTTPS, peer-to-peer and game clients, VPNs, apps with built-in addresses, and names looked up before capture began.
 * `DNS_BYPASS` — browsers with secure DNS turned on, VPN clients, phones and smart TVs with built-in resolvers.
-* `OAST_CALLBACK` — your own authorized scanner's out-of-band checks (nuclei, ARTEX), and security tools run on the host itself.
+* `OAST_CALLBACK` — your own authorized scanner's out-of-band checks (nuclei, Burp Suite, ARTEX), and security tools run on the host itself: Burp asks its callback service for results under a name of that service.
 
 ## Exact semantics
 
@@ -282,7 +282,10 @@ When enabled:
   lookups. Telemetry that puts a fresh random token in every name is still
   charged in full, since a random token is new information.
 * **`OAST_CALLBACK`** matches names under the public default Interactsh
-  servers ([ProjectDiscovery Interactsh](https://github.com/projectdiscovery/interactsh)).
+  servers ([ProjectDiscovery Interactsh](https://github.com/projectdiscovery/interactsh))
+  and the two domains of the public Burp Collaborator server, `oastify.com` and
+  `burpcollaborator.net` ([PortSwigger's Collaborator
+  settings](https://portswigger.net/burp/documentation/desktop/settings/project/collaborator)).
   Scanners and attack payloads make a target resolve a unique name there to
   prove that a blind injection, server-side request forgery or prompt
   injection ran; ARTEX's AI testing guide calls such a hit proof of execution.
@@ -291,7 +294,8 @@ When enabled:
   The callback name is the payload's own token and can carry encoded data, so
   only the service and the name's shape (label count, longest label) are kept,
   never the name. One finding per host and service per cooldown. A private
-  callback server, Burp Collaborator and any other service are not matched;
+  callback server (Interactsh and Burp both offer one) and any other service
+  are not matched, and neither is a lookup sent over DNS over HTTPS;
   the list is fixed in code. The same name usually also reads as generated, so
   `DGA_DOMAIN` may fire beside it.
 * **`DIRECT_IP_CONNECT`** looks for a host that skips DNS. Implants often
@@ -440,7 +444,12 @@ When enabled:
   DHCPv6 server is known by the address its replies come from, usually a
   link-local `fe80::` address. For DHCP, the server identifier option is
   preferred over the packet's source, and a relayed reply records the relay
-  address. Rogue DHCPv6 replies are how tools such as mitm6 make themselves
+  address. The sender writes that option itself, so with `dhcp_servers` set
+  the address the reply came from must be on the list too. **A DHCP relay is
+  therefore reported until you add its address to `dhcp_servers`.** The
+  finding says so and names the address under `reply_source`. Without the
+  list, a forged server address is not noticed. With it, a machine that also
+  copies the server's address into the packet's sender is still missed. Rogue DHCPv6 replies are how tools such as mitm6 make themselves
   the DNS server for Windows hosts that never use IPv6 otherwise.
 * **`ROGUE_IPV6_ROUTER`** (HIGH, ATT&CK T1557) checks every router
   advertisement. With `ipv6_routers` set, an advertisement from any other
@@ -451,6 +460,14 @@ When enabled:
   advertisement with a router lifetime of 0 withdraws a default route
   instead, which is how a router-advertisement flood cuts hosts off. The
   finding records the lifetime and the advertised hardware address.
+  With `ipv6_routers` set, MEGALODON also remembers each listed router's
+  hardware address for `router_window_seconds` after its last advertisement
+  and flags a listed router that returns with another one. **Replacing your
+  router is therefore reported once**, if the new one starts within that
+  time. A change `NDP_SPOOFING` has already reported raises no second
+  finding. The finding names your router's own address: do not block it.
+  Still missed: a sender that copies the hardware address too or leaves it
+  out of the message, and a router quiet for longer than the window.
 * **What is kept.** Hardware addresses and server identities stay in memory.
   A binding or server is retained only inside a finding's evidence. A test
   checks every database file's raw bytes for a routine binding.
