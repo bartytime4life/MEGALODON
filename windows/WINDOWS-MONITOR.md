@@ -145,6 +145,30 @@ sent. Turning it off deletes the file. Places are approximate.
 **Classic window.** Run the installed `pythonw.exe -I -B -m megalodon_windows --classic`
 for the earlier window. It also opens if no browser window appears.
 
+### Check for password stealer leftovers
+
+**Setup → Password stealer leftovers → Turn on** looks for three things that one password stealer leaves behind:
+
+| It looks for | Where |
+| --- | --- |
+| A startup entry named `WindowsSystemService` | The Run, RunOnce and policy Run keys, and both Startup folders |
+| Any startup entry that runs from a temporary folder | The same places. A shortcut is read for its target. |
+| An extra `app` folder inside Discord | `resources` in each `app-…` folder of Discord, its PTB, Canary and Development versions |
+
+It is off until you turn it on, in Live. It then looks at once and every ten minutes while MEGALODON is open. It
+only reads, as your ordinary account, and never removes, opens or sends anything. What it finds appears in Findings.
+Only the part of a command that lies in a temporary folder is shown, because commands can hold passwords.
+A file name that cannot be told from what follows it is cut, and ends in “…”.
+
+Each line says **Found**, **Not seen** or **Unknown**. A key, folder or shortcut that cannot be read makes the answer
+unknown, and the card names it. Scripts in a Startup folder are named and not opened.
+
+**Not seen does not mean clean.** Scheduled tasks, services and other ways to start are not checked, and a stealer can
+take passwords and leave nothing. An installer that waits for a restart can look like the second row, and Discord mods
+use the same folder as the third. Discord's folder layout comes from its usual Windows setup and has not been confirmed
+on a real PC with this version. Seeing the theft as it happens needs Windows logs. [A plan](../docs/windows-log-plan.md)
+compares them.
+
 ### Review recurring boot alerts
 
 In **Live → Findings**, an item marked **×N** groups the same signature ID

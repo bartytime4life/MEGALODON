@@ -21,6 +21,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 - **The report starts with what is new since you last looked.** It lists new findings, sign-ins that did not fit, programs that started listening, new ways to root, new keys and changed firewall answers. Run `megalodon report --looked` when you have read it. Nothing else moves the mark. What is gone is "not seen again", and a check that did not run is "not checked". [#1874] · [Since you last looked](docs/security-report.md#since-you-last-looked)
 - **The key list says less where it cannot know.** A `.pub` file beside an older private key no longer counts as its other half unless it is, a `Match` block that can hide a sign-in makes the last use not known, a shared key you accepted is raised again when its options change, and a signing key file named with `~` is read. [#1874] · [Read the key guide](docs/login-keys.md)
+- **The Windows app can look for what a password stealer leaves behind.** Turn it on in Setup. It checks the startup entries and Discord's folder, names what it could not read and removes nothing. Off until you choose it. Tested with made-up data, not yet on a real PC. [#1873] · [What it looks for](windows/WINDOWS-MONITOR.md#check-for-password-stealer-leftovers) · [Plan for Windows logs](docs/windows-log-plan.md)
 - **Missing interface readings stay visible.** [Live PC resources](docs/live-pc-telemetry.md) distinguishes incomplete intervals from quiet adapters and waits for comparable samples after a gap. [#1870]
 - **The terminal hides account and detail fields in findings.** The [root access check](docs/root-access.md) retains those fields in its local report for review. [#1865]
 - **The root list sees `sudoedit` rules with a star.** `sudoedit /etc/*` lets an account edit the password file, and so become root, but was listed as one harmless command. Such rules are now raised, and so is a rule that names the password file second. A rule for a harmless folder, such as `/etc/nginx/*`, stays quiet. [#1868] · [Who can become root](docs/root-access.md)
@@ -466,6 +467,7 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1864]: https://github.com/bartytime4life/MEGALODON/pull/1864
 [#1865]: https://github.com/bartytime4life/MEGALODON/pull/1865
 [#1866]: https://github.com/bartytime4life/MEGALODON/pull/1866
+[#1873]: https://github.com/bartytime4life/MEGALODON/pull/1873
 [#1867]: https://github.com/bartytime4life/MEGALODON/pull/1867
 [#1868]: https://github.com/bartytime4life/MEGALODON/pull/1868
 [#1870]: https://github.com/bartytime4life/MEGALODON/pull/1870
