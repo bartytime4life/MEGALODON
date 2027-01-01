@@ -20,6 +20,7 @@ from __future__ import annotations
 from collections import OrderedDict
 import ctypes
 import fnmatch
+import functools
 import glob
 import json
 import os
@@ -45,8 +46,35 @@ SYSTEM_PREFIXES = ('/usr/', '/bin/', '/sbin/', '/lib/', '/lib64/', '/opt/', '/sn
 
 _BROWSERS = ('google-chrome', 'google-chrome-beta', 'chromium', 'BraveSoftware/Brave-Browser', 'microsoft-edge',
              'vivaldi', 'opera')
-_FIREFOX_STORES = ('logins.json', 'key4.db', 'cookies.sqlite', 'formhistory.sqlite')
-_CHROMIUM_STORES = ('*/Login Data', '*/Cookies', '*/Network/Cookies', '*/Web Data', 'Local State')
+# A profile made by Firefox 162 keeps its saved logins in logins.db; older ones have logins.json.
+_FIREFOX_STORES = ('logins.json', 'logins.db', 'key4.db', 'cookies.sqlite', 'formhistory.sqlite')
+# Crypto wallets that are browser extensions, by the ID in their own Chrome Web Store page (the second MetaMask is
+# Microsoft's Edge Add-ons page). Their storage is inside the browser's profile, which the browser itself opens all
+# day and a backup copies with the rest: it is a browser store here, never a kind of its own.
+WALLET_EXTENSIONS = {
+    'nkbihfbeogaeaoehlefnkodbefgpgknn': 'MetaMask',
+    'ejbalbakoplchlghecdalmeeeajnimhm': 'MetaMask',
+    'bfnaelmomeimhlpmgjnjophhpkkoljpa': 'Phantom',
+    'acmacodkjbdgmoleebolmdjonilkdbch': 'Rabby',
+    'dmkamcknogkgcdfhhbddcghachkejeap': 'Keplr',
+    'egjidjbpglichdcondbcbdnbeeppgdph': 'Trust Wallet',
+    'hnfanknocfeofbddgcijnmhnfnkdnaad': 'Coinbase Wallet',
+    'mcohilncbfahbmgdjkbpemcciiolgcge': 'OKX Wallet',
+    'ibnejdfjmmkpcnlpebklmnkoeoihofec': 'TronLink',
+    'cadiboklkpojfamcoggejbbdjcoiljjk': 'Binance Wallet',
+    'fnjhmkhhmkbjkkabndcnnogagogbneec': 'Ronin Wallet',
+}
+_CHROMIUM_STORES = ('*/Login Data', '*/Cookies', '*/Network/Cookies', '*/Web Data', 'Local State') + tuple(
+    f'*/{place}/*' for extension in WALLET_EXTENSIONS
+    for place in (f'Local Extension Settings/{extension}', f'IndexedDB/chrome-extension_{extension}_0.indexeddb.leveldb'))
+# A Flatpak app keeps its files under ~/.var/app/ID: XDG configuration in config, XDG data in data, and a dot folder
+# the app's package asks to keep (Firefox's and Thunderbird's) by its own name.
+_FLATPAK = '.var/app'
+_FLATPAK_CHROMIUM = {'com.google.Chrome': 'google-chrome', 'org.chromium.Chromium': 'chromium',
+                     'com.brave.Browser': 'BraveSoftware/Brave-Browser', 'com.microsoft.Edge': 'microsoft-edge',
+                     'com.vivaldi.Vivaldi': 'vivaldi', 'com.opera.Opera': 'opera'}
+_FLATPAK_FIREFOX = f'{_FLATPAK}/org.mozilla.firefox'
+_TELEGRAM_STORES = ('key_data*', '[0-9A-F]' * 16 + 's', '[0-9A-F]' * 16 + '/*')    # accounts, by Telegram's names
 CATEGORIES = {
     'ssh': dict(
         home=['.ssh/id_*', '.ssh/*_rsa', '.ssh/*_ecdsa', '.ssh/*_ed25519', '.ssh/*.pem'],
@@ -54,10 +82,13 @@ CATEGORIES = {
                  'gpg-agent', 'gnome-keyring-daemon', 'seahorse'}),
     'browser': dict(
         # Ubuntu's Firefox and Chromium are snaps, which keep their profiles under ~/snap/NAME/common.
-        home=[f'{folder}/*/{p}' for folder in ('.mozilla/firefox', 'snap/firefox/common/.mozilla/firefox')
+        home=[f'{folder}/*/{p}' for folder in ('.mozilla/firefox', '.config/mozilla/firefox',      # the second since Firefox 147
+                            'snap/firefox/common/.mozilla/firefox', 'snap/firefox/common/.config/mozilla/firefox',
+                            f'{_FLATPAK_FIREFOX}/.mozilla/firefox', f'{_FLATPAK_FIREFOX}/config/mozilla/firefox')
               for p in _FIREFOX_STORES]
         + [f'.config/{b}/{p}' for b in _BROWSERS for p in _CHROMIUM_STORES]
-        + [f'snap/chromium/common/chromium/{p}' for p in _CHROMIUM_STORES],
+        + [f'snap/chromium/common/chromium/{p}' for p in _CHROMIUM_STORES]
+        + [f'{_FLATPAK}/{app}/config/{b}/{p}' for app, b in _FLATPAK_CHROMIUM.items() for p in _CHROMIUM_STORES],
         readers={'firefox', 'firefox-bin', 'firefox-esr', 'chrome', 'google-chrome', 'chromium', 'chromium-browser',
                  'brave', 'msedge', 'vivaldi-bin', 'opera', 'plugin-container'}),
     'cloud': dict(
@@ -79,6 +110,27 @@ CATEGORIES = {
         home=['.bitcoin/wallet.dat', '.bitcoin/wallets/*', '.electrum/wallets/*', '.ethereum/keystore/*',
               '.config/Exodus/exodus.wallet/*', '.config/atomic/Local Storage/leveldb/*'],
         readers={'bitcoind', 'bitcoin-qt', 'electrum', 'geth', 'exodus', 'atomic', 'monero-wallet-gui'}),
+    'ftp': dict(
+        home=[f'{folder}/{p}' for folder in ('.config/filezilla', '.filezilla',
+                                             f'{_FLATPAK}/org.filezillaproject.Filezilla/config/filezilla')
+              for p in ('sitemanager.xml', 'recentservers.xml')],
+        readers={'filezilla'}),
+    'discord': dict(
+        home=[f'{folder}/Local Storage/leveldb/*' for folder in (
+            '.config/discord', '.config/discordcanary', '.config/discordptb', 'snap/discord/*/.config/discord',
+            f'{_FLATPAK}/com.discordapp.Discord/config/discord',
+            f'{_FLATPAK}/com.discordapp.DiscordCanary/config/discordcanary')],
+        readers={'Discord', 'discord', 'DiscordCanary', 'DiscordPTB'}),
+    'telegram': dict(
+        home=[f'{folder}/TelegramDesktop/tdata/{p}' for folder in (
+            '.local/share', 'snap/telegram-desktop/*/.local/share', f'{_FLATPAK}/org.telegram.desktop/data')
+              for p in _TELEGRAM_STORES],
+        readers={'telegram-desktop', 'Telegram'}),
+    'mail': dict(
+        home=[f'{folder}/*/{p}' for folder in (
+            '.thunderbird', 'snap/thunderbird/common/.thunderbird',
+            f'{_FLATPAK}/org.mozilla.[Tt]hunderbird*/.thunderbird') for p in ('logins.json', 'logins.db', 'key4.db')],
+        readers={'thunderbird', 'thunderbird-bin', 'thunderbird-esr'}),
     'system': dict(
         absolute=['/etc/shadow', '/etc/gshadow', '/etc/shadow-', '/etc/gshadow-', '/etc/security/opasswd',
                   '/etc/ssh/ssh_host_*_key'],
@@ -150,10 +202,24 @@ def classify(path, watched):
     """The category of a credential file, or None."""
     if path.endswith(_SUFFIX_SKIP):
         return None
-    for category, pattern in watched:
-        if fnmatch.fnmatchcase(path, pattern):
-            return category
+    for start, kinds, matcher in _matchers(tuple(watched)):
+        if path.startswith(start):
+            match = matcher.match(path)
+            if match:
+                return kinds[match.lastindex - 1]
     return None
+
+
+@functools.lru_cache(maxsize=8)
+def _matchers(watched):
+    """The patterns by the plain folder each starts with, as (folder, categories, one expression). A watch tries every
+    open in a credential folder against some hundreds of patterns, more than `fnmatch` keeps compiled on older
+    Pythons; most opens are of none of these folders, or of one."""
+    groups = {}
+    for category, pattern in watched:
+        groups.setdefault(re.match(r'[^*?[]*/', pattern).group(), []).append((category, pattern))
+    return [(start, [c for c, _ in group], re.compile('|'.join(f'({fnmatch.translate(p)})' for _, p in group)))
+            for start, group in groups.items()]
 
 
 def aliases(watched):
@@ -288,6 +354,84 @@ def _pattern(program):
     return re.compile('[^/]*'.join(re.escape(part) for part in program.split('*')))
 
 
+# ------------------------------------------------------------------ Flatpak apps
+
+FLATPAK_SYSTEM = '/var/lib/flatpak/app/'        # only root writes here; ~/.local/share/flatpak is the user's own
+_DEPLOYED = re.compile(r'(?P<base>/.+/flatpak/app/(?P<app>[A-Za-z0-9_.-]+)/[^/]+/[^/]+)/[0-9a-f]{64}/files')
+
+
+def flatpak(pid, info, root='/'):
+    """`info` of a Flatpak app's process, named by the file on this machine, with the app's ID; else `info` itself.
+
+    Inside its sandbox every app's program is `/app/...`, so that path says nothing, and anyone can make a sandbox
+    with an `/app` of their own. The sandbox names the folder Flatpak installed the app in; that the program running
+    is the very file in that folder is checked here, and is what makes the name true. The folder of one version is
+    written `active`, so an update does not make a new program of it. `exe` keeps the name the kernel gives, which is
+    what enforcement compares before it pauses a process."""
+    if info is None or not info['path'].startswith('/app/') or info['deleted']:
+        return info
+    proc = Path(root, 'proc', str(pid))
+    try:
+        with open(proc / 'root/.flatpak-info', encoding='utf-8') as handle:
+            lines = handle.read(65536).splitlines()
+        places = [line[len('app-path='):] for line in lines if line.startswith('app-path=')]
+        match = _DEPLOYED.fullmatch(places[0]) if len(places) == 1 else None
+        inside = info['path'][len('/app/'):]
+        if match is None or '..' in (places[0] + '/' + inside).split('/') or not os.path.samefile(
+                proc / 'exe', os.path.join(places[0], inside)):
+            return info
+    except (OSError, UnicodeDecodeError):
+        return info
+    return dict(info, path=f"{match['base']}/active/files/{inside}", flatpak=match['app'], exe=info['path'])
+
+
+def _in_sandbox(pid, info, path, home_dirs, root='/'):
+    """`path`, as a Flatpak app's process sees it, as the file is named on this machine. Flatpak shows an app its
+    own ~/.var/app/ID/.mozilla as ~/.mozilla, and the kernel reports an open by the name inside the sandbox."""
+    app = info.get('flatpak') if info else None
+    for home in home_dirs if app else ():
+        own = os.path.join(home, _FLATPAK, app)
+        if path.startswith(own + '/') or not path.startswith(home + '/'):
+            continue
+        kept = os.path.join(own, path[len(home) + 1:])
+        try:
+            if os.path.samefile(f"{os.path.join(root, 'proc', str(pid), 'root')}{os.path.dirname(path)}",
+                                os.path.dirname(kept)):
+                return kept
+        except OSError:
+            continue
+    return path
+
+
+def _own_files(info, path, category):
+    """Whether the program is an app opening the files it keeps for itself, in the two forms a name alone cannot tell.
+
+    A Flatpak app installed for the whole machine, in its own ~/.var/app/ID. And Discord, which since 2026 installs
+    itself in the folder that holds its token (~/.config/discord/app-1.0.9/Discord): that program may read that
+    folder's token and nothing else."""
+    app = info.get('flatpak')
+    if app and info['path'].startswith(FLATPAK_SYSTEM) and f'/{_FLATPAK}/{app}/' in path:
+        return True
+    if category != 'discord':
+        return False
+    folder = path.partition('/Local Storage/')[0]
+    return re.fullmatch(re.escape(folder) + r'/app-[0-9][0-9.]*/Discord(Canary|PTB)?', info['path']) is not None
+
+
+def _store(path):
+    """The store a file belongs to, for reporting it once: a database kept as a folder of files is one store."""
+    folder, name = os.path.split(path)
+    whole = folder.endswith('leveldb') or '/Local Extension Settings/' in folder or (
+        '/tdata/' in folder and not name.startswith('key_data'))
+    return folder if whole else path
+
+
+def _kind_of(path, category):
+    """How a finding names the kind of file: a wallet extension's storage is said to be one."""
+    wallet = next((name for extension, name in WALLET_EXTENSIONS.items() if extension in path), None)
+    return f'{category} ({wallet} extension)' if wallet else category
+
+
 class Judge:
     def __init__(self, allowed=frozenset(), *, own_pid=None):
         self.allowed = set(allowed)
@@ -309,6 +453,8 @@ class Judge:
         dropped = _dropped(info)
         if not dropped and _installed(info) and _names(info) & (CATEGORIES[category]['readers'] | SCANNERS):
             return []                  # an expected reader, installed where packages put programs
+        if not dropped and not script(info) and _own_files(info, path, category):
+            return []
         found = []
         key = (pid, info['start'])
         history = self.touched.setdefault(key, [])
@@ -326,13 +472,13 @@ class Judge:
                                        f'{SWEEP_WINDOW} s: ' + ', '.join(sorted({p for _, _, p in recent})[:6]),
                                        files=sorted({p for _, _, p in recent})[:20]))
         rule = 'CREDENTIAL_READ_BY_DROPPED_TOOL' if dropped else 'CREDENTIAL_READ'
-        mark = (rule, identity, path)
+        mark = (rule, identity, _store(path))
         if now - self.last.get(mark, -1e18) >= COOLDOWN_SECONDS:
             self.last[mark] = now
             if len(self.last) > MAX_TRACKED:
                 self.last.clear()
             found.append(self._finding(rule, pid, info, identity, path, category,
-                                       f'{identity} (pid {pid}) opened {category} credential {path}'))
+                                       f'{identity} (pid {pid}) opened {_kind_of(path, category)} credential {path}'))
         return found
 
     @staticmethod
@@ -341,14 +487,16 @@ class Judge:
         return dict(schema=SCHEMA, rule_id=rule, severity=severity, techniques=techniques, detected_at=_now(),
                     program=identity, category=category, path=path, detail=detail, summary=summary,
                     files=files or [path],
-                    evidence=dict(processes=[dict(program=info['path'], pid=pid, start=info['start'])],
+                    evidence=dict(processes=[dict(program=info.get('exe', info['path']), pid=pid,
+                                                  start=info['start'])],
                                   argv=info['argv'][:8], **({'traced': info['traced']} if info.get('traced') else {})))
 
 
 # ------------------------------------------------------------------ one look: credentials held open now
 
 def check(*, root='/', home_dirs=None, allow_path=DEFAULT_ALLOW):
-    watched = patterns(home_dirs if home_dirs is not None else homes(root), root)
+    home_dirs = home_dirs if home_dirs is not None else homes(root)
+    watched = patterns(home_dirs, root)
     linked = aliases(watched)
     judge = Judge(_load_allow(allow_path))
     findings, gaps, unreadable = [], [], 0
@@ -369,8 +517,9 @@ def check(*, root='/', home_dirs=None, allow_path=DEFAULT_ALLOW):
                     continue
                 category, shown = resolve(target, watched, linked) if target.startswith('/') else (None, target)
                 if category:
-                    findings += judge.judge(int(entry.name), _proc_info(base / entry.name), shown, category,
-                                            time.monotonic())
+                    info = flatpak(entry.name, _proc_info(base / entry.name), root)
+                    shown = _in_sandbox(entry.name, info, shown, home_dirs, root)
+                    findings += judge.judge(int(entry.name), info, shown, category, time.monotonic())
     if unreadable and os.geteuid():
         gaps.append(f'{unreadable} process{"es" * (unreadable != 1)} of other accounts could not be read; run as root '
                     'to see every process')
@@ -521,7 +670,8 @@ class Watcher:
     def __init__(self, emit, *, home_dirs=None, allow_path=DEFAULT_ALLOW, source=None, processes=None,
                  clock=time.monotonic, trace=None):
         self.home_dirs = home_dirs
-        self.watched = patterns(home_dirs if home_dirs is not None else homes())
+        self.homes = home_dirs if home_dirs is not None else homes()
+        self.watched = patterns(self.homes)
         self.files, self.folders = targets(self.watched)
         self.linked = aliases(self.watched)
         self.judge = Judge(_load_allow(allow_path))
@@ -555,7 +705,8 @@ class Watcher:
     def refresh(self):
         """Pick up credential folders and files created since the watch started (a first `aws configure`, a
         new browser profile, a new user's home)."""
-        self.watched = patterns(self.home_dirs if self.home_dirs is not None else homes())
+        self.homes = self.home_dirs if self.home_dirs is not None else homes()
+        self.watched = patterns(self.homes)
         files, folders = targets(self.watched)
         self.linked = aliases(self.watched)
         if hasattr(self.source, 'add'):
@@ -564,7 +715,7 @@ class Watcher:
         self.refreshed = self.clock()
 
     def _remember(self, pid):
-        info = _proc_info(Path('/proc', str(pid)))
+        info = flatpak(pid, _proc_info(Path('/proc', str(pid))))
         if info is not None:
             self._keep(pid, info)
 
@@ -593,7 +744,7 @@ class Watcher:
                     # A parent from before the trace: /proc, unless it has run another program since the fork.
                     if last_exec.get(record['parent'], -1) > index:
                         continue
-                    parent = _proc_info(Path('/proc', str(record['parent'])))
+                    parent = flatpak(record['parent'], _proc_info(Path('/proc', str(record['parent']))))
                     if parent is None:
                         continue
                     self._keep(record['parent'], parent)
@@ -601,10 +752,12 @@ class Watcher:
                                                                                 forked=True)))
                 continue
             traced = traced_info(record)
-            live = _proc_info(Path('/proc', str(pid)))
+            live = flatpak(pid, _proc_info(Path('/proc', str(pid))))
             if live is not None and live['start'] != record['start']:
                 live = None                 # Another process with this ID.
-            if traced is None:
+            if live is not None and live.get('flatpak') and last_exec[pid] == index:
+                found = live                # The kernel's path stops at the sandbox; this one is checked.
+            elif traced is None:
                 # No path from the kernel: /proc, unless the process runs another program later in this batch.
                 found = live if last_exec[pid] == index else None
             else:
@@ -628,14 +781,15 @@ class Watcher:
         out = []
         for one in pids:
             # Live if it is still running; otherwise as it was when it started (from the process events).
-            info = _proc_info(Path('/proc', str(one)))
+            info = flatpak(one, _proc_info(Path('/proc', str(one))))
             if info is None:
                 info = self.cache.get(one)
                 if info is None:
                     self.stats['unattributed'] += 1
                     continue
                 self.stats['named_after_exit'] += 1
-            for found in self.judge.judge(one, info, shown, category, self.clock()):
+            seen = _in_sandbox(one, info, shown, self.homes)
+            for found in self.judge.judge(one, info, seen, category, self.clock()):
                 self.stats['findings'] += 1
                 out.append(found)
                 self.emit(found)

@@ -841,6 +841,19 @@ class DashboardHandler(BaseHTTPRequestHandler):
             from .lookup_http import read
             read(self, route.query)
             return
+        if route.path in {"/api/defenders", "/api/defenders/practice"}:
+            if route.query:
+                self._send_json({"error": "unsupported query parameter"}, status=400)
+            elif self.headers.get_all("X-Megalodon-Check", []) != ["1"]:
+                self._send_json({"error": "explicit local check required"}, status=403)
+            elif route.path == "/api/defenders/practice":
+                from .defender_practice import run_practice
+                self._send_json(run_practice())
+            else:
+                from .defender_review import snapshot
+                desk = self.guardian_screen.desk if self.guardian_screen and _tool_management_user() else None
+                self._send_json(snapshot(self.store, desk))
+            return
         if route.path == "/api/guardian":
             from .guardian_http import read
             read(self, route.query)

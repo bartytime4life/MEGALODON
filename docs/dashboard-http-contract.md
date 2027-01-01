@@ -301,6 +301,8 @@ launches retain the standard view and route behavior.
 | `/api/config` | None | Read-only flag, refresh interval, event limit, offline-selection availability |
 | `/api/setup` | None | Startup source state plus optional executable-presence and process-name snapshots |
 | `/api/local-checks` | None; requires `X-Megalodon-Check: 1` | Explicit HUD-only read of runtime versions, selected-store readability, executable presence and process names |
+| `/api/defenders` | None, explicit `X-Megalodon-Check: 1` | One account's read-only comparison of up to two managed packet segments and the saved response state. Unavailable without the ordinary Linux HUD and its existing storage owner. |
+| `/api/defenders/practice` | None, explicit `X-Megalodon-Check: 1` | In-memory fictional incident, restart, missed interval and fixed advice. Never opens the account's store. |
 | `/api/summary` | None | Four stored counters; not a capture-health receipt |
 | `/api/traffic` | None | Newest 500 event candidates and 200 finding candidates, qualified by ingestion receipts; bounded metadata including endpoints, ports and flags, never payloads |
 | `/api/file-inspection` | None; `X-Megalodon-Check: 1`, non-root Linux HUD and existing operator authentication | Passive optional runtime file admission, job state, latest normalized report and configuration nonce; never starts a parser. [File inspection](file-inspection.md). |
@@ -997,3 +999,28 @@ actions. Its cached `startup` projection reports login and fixed-service
 boot settings; `model.selection_state` distinguishes saved/restored, configured,
 absent and invalid preferences. GET does not run these checks or change startup.
 See [startup and model preferences](startup-and-model-preferences.md).
+
+## Defender check boundaries
+
+Both explicit GETs use the existing Host and sign-in checks. Neither admits a
+query, file path, model, action or destination. Each uses a separate nonblocking
+lock with no queue. The browser limits each reply to 64 KiB and five seconds.
+Retry requires a new click. Practice reports a synthetic pass, failure or busy
+result. It creates no worker, starts no collector and persists no sample.
+
+The managed check reads at most 1 MiB of owner-validated response state, then
+uses the existing owner's lock. It never acquires a second lease. An open
+segment is read by the owner only. Sealed segments use the immutable reader.
+A separate SQLite authorizer permits only detection ID, time, fixed rule,
+severity and the suppression column for a null test. The query takes one
+lookahead row per segment. No suppression reason, raw message, address, log,
+token or response target is returned. Unrecognized rules get a fixed generic
+label. The ordinary five-field events projection is unchanged.
+
+A completed cursor is necessary but insufficient for linking a retained
+incident. The signal key uses the 12-character prefix and detection row.
+The reader requires a unique prefix in the retained catalog, the full segment
+ID in the completed cursor and exactly one retained incident ID. It makes no
+global completeness claim. The pass time never serves as a review watermark.
+Pass history includes the count of distinct deferred sources on new full
+passes. Older states have an unknown count.

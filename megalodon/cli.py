@@ -952,7 +952,7 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--config", type=Path, help="explicit TOML settings file")
 
     credentials = sub.add_parser(
-        "credentials", help="report programs opening SSH keys, browser password stores, cloud tokens and wallets")
+        "credentials", help="report programs opening SSH keys, browser password stores, app logins, cloud tokens and wallets")
     credentials_sub = credentials.add_subparsers(dest="credentials_command", required=True)
     for name, text in (("watch", "report each unexpected open of a credential file as it happens, as JSON lines"),
                        ("check", "report unexpected programs holding credential files open now (exit 1 on findings)"),
@@ -969,7 +969,8 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "allow":
             command.add_argument("program", help="the program as reported, e.g. /usr/bin/rsync")
             command.add_argument("--category", default="any",
-                                 help="ssh, browser, cloud, keyring, wallet, system or any (default any)")
+                                 help="ssh, browser, cloud, keyring, wallet, ftp, discord, telegram, mail, system or any "
+                                      "(default any)")
             continue
         command.add_argument("--alert", action="store_true",
                              help="also send findings to the [alerts] destinations in the settings file")

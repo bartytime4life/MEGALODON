@@ -286,10 +286,14 @@ interface.
 names on Linux or chooses in the Windows app. The model gets no address, name,
 path or log text, so attacker-written text has no way into the question. Its
 answer is limited to listed identifiers, cannot lower the urgency of the fixed
-rules and reaches no action path. Its few sentences are filtered for assurances,
-claimed actions and technical names, and labeled as its own. The filter is a
-word list and can miss a misleading sentence. The connection is the compiled
-`127.0.0.1:11434`; whether the program listening there is Ollama is not verified.
+rules and reaches no action path. Linux incident advice discards generated
+prose. A checked step can select a fixed note for a rule in the case. One
+in-process worker handles explicit requests. Reuse requires a matching closed
+case, prompt revision and listed model identity within 30 seconds. Cancellation
+interrupts the local connection and discards late results. Provider work may
+continue. Windows labels filtered model text, which can still be misleading.
+The compiled address is `127.0.0.1:11434`. The listener, loaded weights and
+provider isolation remain unverified.
 The analyst lessons sent with a case are fixed source text and hold nothing from
 the machine. `megalodon guardian briefing` prints the same lessons for an AI the
 owner talks to elsewhere. MEGALODON does not check that conversation, and what
