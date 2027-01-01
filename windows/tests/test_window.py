@@ -1,6 +1,7 @@
 """The desktop window: its local server, buttons, map file and app list. Synthetic readings only."""
 from http.client import HTTPConnection
 import json
+import os
 from pathlib import Path
 import ssl
 import struct
@@ -29,7 +30,7 @@ if NATIVE:
 SHOTS = next((arg.partition("=")[2] for arg in sys.argv if arg.startswith("--shots=")), "")
 sys.argv[:] = [arg for arg in sys.argv if not arg.startswith("--shots=")]
 from megalodon import advisor
-from megalodon_windows import apps, feeds, guardian, server, service, startup, updates, window
+from megalodon_windows import apps, feeds, guardian, leftovers, server, service, startup, updates, window
 from megalodon_windows.engine import Live
 from megalodon_windows.maps import Database, MapLocations
 from megalodon_windows.native import Adapter, Endpoint, Snapshot
@@ -1225,6 +1226,164 @@ class MapTests(unittest.TestCase):
             self.assertFalse((self.folder / "map").exists())
 
 
+def link(target="", arguments="", *, wide=False, variable=""):
+    """A made-up .lnk file, laid out as Windows writes one."""
+    flags = (2 if target else 0) | 128 | (32 if arguments else 0)
+    data = struct.pack("<I16sI", 76, bytes.fromhex("0114020000000000c000000000000046"), flags).ljust(76, b"\0")
+    if target:
+        head = 0x24 if wide else 0x1C
+        base = ("?" if wide else target).encode("cp1252") + b"\0"
+        body = base + b"\0" + ((target + "\0").encode("utf-16-le") + b"\0\0" if wide else b"")
+        data += struct.pack("<7I", head + len(body), head, 1, 0, head, 0, head + len(base))
+        data += struct.pack("<2I", head + len(base) + 1, head + len(body) - 2) if wide else b""
+        data += body
+    if arguments:
+        data += struct.pack("<H", len(arguments)) + arguments.encode("utf-16-le")
+    if variable:
+        data += struct.pack("<2I", 0x314, 0xA0000001) + variable.encode("cp1252").ljust(260, b"\0")
+        data += variable.encode("utf-16-le").ljust(520, b"\0")
+    return data + b"\0" * 4
+
+
+class LeftoversTests(unittest.TestCase):
+    TEMP = r"C:\Users\ana\AppData\Local\Temp"
+
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.env = dict(APPDATA=str(self.folder / "roaming"), LOCALAPPDATA=str(self.folder / "local"),
+                        PROGRAMDATA=str(self.folder / "shared"), TEMP=self.TEMP, TMP=self.TEMP)
+        self.start = Path(self.env["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup"
+        for base in ("APPDATA", "PROGRAMDATA"):
+            (Path(self.env[base]) / "Microsoft/Windows/Start Menu/Programs/Startup").mkdir(parents=True)
+
+    def look(self, *entries, unread=()):
+        return leftovers.examine(self.env, lambda: ([("Run, your account", *entry) for entry in entries], list(unread)))
+
+    def discord(self, name="Discord", version="app-1.0.9200"):
+        folder = Path(self.env["LOCALAPPDATA"]) / name / version / "resources"
+        folder.mkdir(parents=True)
+        (folder / "app.asar").write_bytes(b"made up")
+        return folder
+
+    def test_ordinary_entries_are_not_reported(self):
+        self.discord()
+        result = self.look(("OneDrive", r'"C:\Users\ana\AppData\Local\Microsoft\OneDrive\OneDrive.exe" /background'),
+                           ("Logger", r"C:\Program Files\Log App\log.exe --out " + self.TEMP + r"\log.txt"),
+                           ("Templates", r"C:\Temporary Designs\show.exe"), ("Empty", ""),
+                           ("WindowsSystemServiceHelper", r"C:\Program Files\Helper\helper.exe"))
+        self.assertEqual(result["items"], [])
+        self.assertEqual(result["results"], dict(name="not seen", temporary="not seen", discord="not seen"))
+        self.assertEqual((result["entries"], result["unread"]), (5, []))
+
+    def test_each_leftover_is_found(self):
+        (self.discord("DiscordPTB") / "app").mkdir()
+        result = self.look(("WindowsSystemService", r"C:\ProgramData\x\svc.exe"), ("windowssystemservice.exe", "svc"),
+                           ("Updater", f'"{self.TEMP}\\up date.exe" --token hunter2'))
+        self.assertEqual(result["results"], dict.fromkeys(leftovers.CHECKS, "found"))
+        self.assertEqual([(i["check"], i["name"], i["path"]) for i in result["items"][:3]],
+                         [("name", "WindowsSystemService", ""), ("name", "windowssystemservice.exe", ""),
+                          ("temporary", "Updater", self.TEMP + r"\up date.exe")])
+        self.assertEqual(result["items"][3]["name"], "DiscordPTB app-1.0.9200")
+        self.assertNotIn("hunter2", json.dumps(result))
+
+    def test_temporary_folders_in_other_spellings(self):
+        for command in (r"%temp%\a.exe", r"%LocalAppData%\Temp\a.exe", r"C:/Users/ana/AppData/Local/Temp/a.exe -x",
+                        r"C:\Users\bob\LOCALS~1\Temp\a.exe", r"C:\Windows\Temp\a b.exe /s", r"C:\Temp\a.exe",
+                        r'C:\Windows\System32\wscript.exe //B "C:\Users\ana\AppData\Local\Temp\my file.vbs"',
+                        r'powershell -File C:\Users\ana\AppData\Local\Temp\a.ps1',
+                        r'rundll32.exe C:\Users\ana\AppData\Local\Temp\a.dll,Start',
+                        r'"cmd.exe" /c start "" "C:\Users\ana\AppData\Local\Temp\a.exe"'):
+            with self.subTest(command):
+                env = dict(self.env, LOCALAPPDATA=r"C:\Users\ana\AppData\Local")
+                self.assertTrue(leftovers.temporary(command, env))
+
+    def test_shortcuts_are_read_and_others_are_unknown(self):
+        target = self.TEMP + r"\a.exe"
+        for name, data in (("plain", link(target)), ("wide", link(target, wide=True)), ("named", link(variable=r"%TEMP%\a.exe")),
+                           ("runner", link(r"C:\Windows\System32\wscript.exe", f'"{self.TEMP}\\a.vbs"')),
+                           ("fine", link(r"C:\Program Files\App\app.exe", wide=True))):
+            (self.start / f"{name}.lnk").write_bytes(data)
+        (self.start / "desktop.ini").write_bytes(b"x")
+        result = self.look()
+        self.assertEqual(result["unread"], [])
+        self.assertEqual([i["name"] for i in result["items"]], ["named", "plain", "runner", "wide"])
+        for name, data in (("cut.lnk", link(target)[:90]), ("empty.lnk", b""), ("none.lnk", link()), ("run.vbs", b"private")):
+            (self.start / name).write_bytes(data)
+        unread = " ".join(self.look()["unread"])
+        for name in ("cut", "empty", "none", "run.vbs starts (it was not opened)"):
+            self.assertIn(name, unread)
+        self.assertNotIn("private", unread)
+
+    def test_damaged_shortcuts_never_raise_anything_else(self):
+        whole = link(self.TEMP + r"\a.exe", "-x", wide=True, variable=r"%TEMP%\a.exe")
+        for size in range(len(whole)):
+            for data in (whole[:size], whole[:size] + b"\xff" + whole[size + 1:]):
+                try:
+                    leftovers.shortcut(data)
+                except ValueError:
+                    pass
+
+    def test_what_cannot_be_read_is_unknown(self):
+        result = self.look(unread=["Run, all accounts"])
+        self.assertEqual(result["results"], dict(name="unknown", temporary="unknown", discord="absent"))
+        self.assertEqual(result["unread"], ["Run, all accounts"])
+        found = self.look(("WindowsSystemService", "x"), unread=["Run, all accounts"])
+        self.assertEqual((found["results"]["name"], found["results"]["temporary"]), ("found", "unknown"))
+        self.discord().parent.rename(Path(self.env["LOCALAPPDATA"]) / "Discord/other")
+        self.assertEqual(self.look()["results"]["discord"], "unknown")
+        with mock.patch.object(Path, "iterdir", side_effect=PermissionError):
+            self.assertEqual(self.look()["results"], dict.fromkeys(leftovers.CHECKS, "unknown"))
+        self.assertEqual(leftovers.examine({}, lambda: ([], []))["results"], dict.fromkeys(leftovers.CHECKS, "unknown"))
+
+    def test_off_until_turned_on_and_the_choice_is_kept(self):
+        look, clock = mock.Mock(return_value=self.look()), mock.Mock(return_value=1000)
+        subject = leftovers.Leftovers(self.folder, look, clock)
+        subject.poll()
+        self.assertRaises(ValueError, subject.check)
+        look.assert_not_called()
+        self.assertFalse(subject.snapshot()["on"])
+        subject.turn_on()
+        subject.poll()
+        self.assertEqual(look.call_count, 1)
+        later = leftovers.Leftovers(self.folder, look, clock)
+        later.poll()
+        clock.return_value += leftovers.EVERY
+        later.poll()
+        self.assertEqual(look.call_count, 3)
+        look.side_effect = RuntimeError
+        later.check()
+        self.assertEqual((later.snapshot()["failed"], later.snapshot()["results"]), (True, {}))
+        later.turn_off()
+        self.assertFalse(leftovers.Leftovers(self.folder, look, clock).on)
+        (self.folder / "leftovers.json").write_text('{"on": "yes"}', encoding="ascii")
+        self.assertFalse(leftovers.Leftovers(self.folder, look, clock).on)
+
+    def test_demo_reads_nothing_and_live_reports_it(self):
+        look = mock.Mock(return_value=self.look(("WindowsSystemService", r"C:\x.exe")))
+        subject = desktop(self.folder, live=False)
+        subject.leftovers = leftovers.Leftovers(self.folder, look)
+        subject.tick()
+        self.assertRaises(ValueError, subject.act, "leftovers-on", None)
+        self.assertNotIn("leftovers", subject.state())
+        subject.switch(True)
+        subject.tick()
+        look.assert_not_called()
+        subject.act("leftovers-on", None)
+        state = subject.state()
+        self.assertEqual(state["leftovers"]["items"][0]["check"], "name")
+        self.assertIn("HIGH", [f["severity"] for f in state["guardian"]["advice"]["findings"]])
+        subject.act("leftovers-off", None)
+        self.assertEqual(subject.state()["leftovers"]["items"], [])
+        subject.release()
+
+    def test_only_reading_calls_are_used(self):
+        """The check has no way to remove, open or start anything it finds."""
+        text = Path(leftovers.__file__).read_text(encoding="utf-8")
+        for call in ("unlink", "rmdir", "DeleteValue", "SetValue", "CreateKey", "KEY_WRITE", "subprocess", "startfile",
+                     "write_text", "write_bytes", "rename"):
+            self.assertNotIn(call, text)
+
+
 @unittest.skipUnless(NATIVE and sys.platform == "win32", "native Windows run was not requested")
 class NativeTests(unittest.TestCase):
     """Reads this PC and opens Edge. It starts no capture and changes no settings."""
@@ -1252,6 +1411,35 @@ class NativeTests(unittest.TestCase):
         self.assertTrue(any(app["found"] for app in state["apps"] if app["id"] == "git"))
         print("Native reading:", state["counts"], "adapters", len(state["adapters"]), "firewall", state["firewall"],
               "apps", [app["id"] for app in state["apps"] if app["found"]])
+
+    def test_leftovers_check_reads_this_pc(self):
+        """Counts only. What is found and where stays on the machine."""
+        result = leftovers.examine()
+        self.assertEqual(set(result["results"]), set(leftovers.CHECKS))
+        self.assertNotIn("Startup entries in the registry", result["unread"])
+        print("Leftovers check:", result["results"], "entries", result["entries"], "not read", len(result["unread"]))
+
+    @unittest.skipUnless(os.environ.get("GITHUB_ACTIONS") == "true", "changes a startup entry, so only on a disposable runner")
+    def test_leftovers_are_found_on_a_disposable_runner(self):
+        """A made-up entry and shortcut that point to a file that does not exist. Both are taken away again."""
+        import winreg
+        missing = str(Path(tempfile.gettempdir()) / "megalodon-made-up.exe")
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, leftovers.RUN_KEYS[0]) as key:
+            winreg.SetValueEx(key, "WindowsSystemService", 0, winreg.REG_SZ, f'"{missing}" --quiet')
+            self.addCleanup(lambda: winreg.DeleteValue(winreg.CreateKey(winreg.HKEY_CURRENT_USER, leftovers.RUN_KEYS[0]),
+                                                       "WindowsSystemService"))
+        start = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup"
+        made = start / "megalodon made-up.lnk"
+        self.addCleanup(made.unlink, missing_ok=True)
+        start.mkdir(parents=True, exist_ok=True)
+        window.subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                               "$l=(New-Object -ComObject WScript.Shell).CreateShortcut($env:MADE);"
+                               "$l.TargetPath=$env:MISSING;$l.Save()"],
+                              env=dict(os.environ, MADE=str(made), MISSING=missing), timeout=60, check=True)
+        result = leftovers.examine()
+        print("Leftovers check with two made-up entries:", result["results"], [i["check"] for i in result["items"]])
+        self.assertEqual(result["results"]["name"], "found")
+        self.assertIn(("temporary", made.stem), [(i["check"], i["name"]) for i in result["items"]])
 
     def test_edge_window_opens_and_closing_it_ends_the_app(self):
         self.assertIsNotNone(window.browser())

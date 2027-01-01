@@ -99,6 +99,9 @@
     CANARY_READ:['Someone or something opened a decoy file that nobody has a reason to open.', 'Ask whether it was you or someone who shares this PC. If not, follow the steps in Guardian.', 'A virus scan, a backup or a preview can open it too. Windows does not say who did.'],
     CANARY_MODIFIED:['A decoy file was changed. Ransomware changes every file it finds.', 'If it was not you, take this PC off the network now and open Guardian.', 'This does not show which app did it.'],
     CANARY_REMOVED:['A decoy file was deleted, moved or renamed. Ransomware often renames what it encrypts.', 'If it was not you, take this PC off the network now and open Guardian.', 'This does not show which app did it.'],
+    leftover_name:['Something that starts with Windows uses a name that a password stealer is known to use.', 'Do not open it. Run a full scan in Windows Security, and change your passwords from another device unless you know what it is.', 'A name alone proves nothing. Another program could use the same one.'],
+    leftover_temporary:['Something that starts with Windows lies in a folder for temporary files. Installed apps rarely do that.', 'Check whether you installed or updated something in the last day. If not, run a full scan in Windows Security before you remove it.', 'An installer that waits for a restart can look the same.'],
+    leftover_discord:['Discord has an extra folder named app. A program placed there runs inside Discord and can take over its account.', 'If you did not add a Discord mod, remove Discord, install it again from discord.com and change its password, which signs out other devices.', 'Discord mods use the same folder. This check does not read what is inside.'],
     rule:['MEGALODON added a temporary outbound firewall rule for one address and port.', 'Rules expire after ten minutes. Check which app used that address if it repeats.', 'A rule being added does not show that a packet was dropped.'],
   };
   // The desktop owns endpoint evidence. Boot carries receipt times and rule IDs only.
@@ -200,6 +203,9 @@
     });
     for (const t of state.guardian?.traps.touched || []) result.push({key:'t' + t.file + t.rule, kind:'alert', time:time(t.at), level:t.level, title:t.title, who:t.file, source:'Decoy files', words:WORDS[t.rule],
       facts:[['File', t.file], ['Folder', state.guardian.traps.folder], ['Noticed', stampText(t.at * 1000)]]});
+    const left = state.leftovers;
+    for (const x of left?.items || []) result.push({key:'l' + [x.check, x.where, x.name].join('|'), kind:'alert', time:time(left.at), level:x.level, title:x.title, who:x.name, source:'Leftovers check', words:WORDS['leftover_' + x.check],
+      facts:[['Found in', x.where], ['Name', x.name], ['Path', x.path || 'Not in a temporary folder'], ['Checked', stampText(left.at * 1000)]]});
     for (const r of state.review || []) result.push({key:'r' + r.join('|'), kind:'change', time:r[0], level:r[1], title:r[2], who:r[3], app:r[3], source:'This session',
       words:WORDS[r[2]] || ['Something changed in the list of listening apps.', 'Check that you know the app.', 'A change is not proof of a problem.'], facts:[['Application', r[3]], ['Endpoint', r[4]], ['Time', r[0]], ['Observation', r[2]]]});
     return order(result);
@@ -528,10 +534,25 @@
     part('w-log', log, () => log.length ? log.map(r => h('tr', {}, r.map(v => h('td', {class:v === '—' ? 'w-quiet' : null}, v)))) : h('tr', {}, h('td', {colspan:'6'}, demo ? 'Switch to Live to read the log.' : 'Nothing recorded yet.')));
   }
 
+  // ---- Leftovers check ----------------------------------------------------
+  function leftoversCard() {
+    const l = state.leftovers, off = !l?.on;
+    const SAID = {found:'Found', 'not seen':'Not seen', unknown:'Unknown', absent:'Discord is not here'};
+    const say = id => l.failed ? 'Unknown' : SAID[l.results[id]] || 'Not checked yet';
+    const gaps = l?.unread || [], found = l?.items?.length || 0;
+    return card('Password stealer leftovers', !live() ? 'Live only' : off ? 'Off' : found ? plural(found, 'thing') + ' to look at' : l.failed || gaps.length ? 'Partly unknown' : l.at ? 'Nothing seen' : 'Waiting', off ? '' : found ? 'bad' : l.failed || gaps.length ? 'warn' : '', '',
+      off ? [] : [['Entry named WindowsSystemService', say('name')], ['Startup from a temporary folder', say('temporary')], ['App folder inside Discord', say('discord')],
+        ...(l.at ? [['Checked', time(l.at)]] : []), ...(gaps.length ? [['Could not read', gaps.slice(0, 6).join(', ') + (gaps.length > 6 ? ' and ' + (gaps.length - 6) + ' more' : '')]] : [])],
+      off ? 'Looks for three things one password stealer leaves behind: a startup entry, a startup program in a temporary folder and a changed Discord. Reads only, every ten minutes while MEGALODON is open. It removes nothing.'
+        : 'Not seen does not prove this PC is clean. Scheduled tasks and services are not checked, and a stealer can take passwords without leaving anything. Nothing is removed.',
+      ...(off ? [h('button', {type:'button', class:'w-btn', disabled:!live() || state.paused || !state.rows, 'data-key':'leftovers-on', on:() => act('leftovers-on')}, 'Turn on')]
+        : [h('button', {type:'button', class:'w-btn', disabled:state.paused, 'data-key':'leftovers-check', on:() => act('leftovers-check')}, 'Check now'), button('Turn off', 'leftovers-off'), found > 0 && link('See findings', '#findings')]));
+  }
+
   // ---- Setup --------------------------------------------------------------
   function drawSetup() {
     const map = state.map || {}, feeds = state.feeds || {}, u = state.update, apps = state.apps || [], st = state.startup || {}, ollama = apps.find(a => a.id === 'ollama')?.found;
-    part('w-setup', [state.setup, map, feeds.on, feeds.busy, (feeds.failed || []).length, u, st, ollama, state.saving, state.build, live(), state.storage_note], () => [
+    part('w-setup', [state.setup, map, feeds.on, feeds.busy, (feeds.failed || []).length, u, st, ollama, state.saving, state.build, live(), state.storage_note, state.leftovers, state.paused, Boolean(state.rows)], () => [
       card('Background protection', state.setup ? 'Set up' : 'Not set up', state.setup ? 'good' : 'warn', '', [], state.setup ? 'Suricata, Npcap, daily rules, temporary blocking and Defender Network Protection were installed by the setup file. Sensors shows whether each one is reporting.'
         : 'Open your MEGALODON folder and double-click Setup-MEGALODON-Windows. Type 1 and press Enter. Windows asks for permission once, and Npcap shows its own license.', state.setup && link('Check sensors', '#sensors')),
       card('Updates', u.running ? 'Updating' : u.offer ? 'New version available' : state.build ? 'Version ' + state.build : 'Manual', state.build ? 'good' : '', '', [], u.message || (state.build ? 'One button checks for a new app version and new traffic rules. You approve each one.'
@@ -547,6 +568,7 @@
         feeds.on ? 'The world incident map and security news update by themselves while MEGALODON is open. INTEL shows when each publisher was last read.' : 'Adds the world incident map and security news to INTEL. Reads public lists from five fixed publishers and sends nothing about this PC.',
         feeds.on ? button('Turn off', 'feeds-off') : button('Turn on', 'feeds-on', undefined, true), link('Open INTEL', '#intel/map')),
       card('Saved counts', state.saving ? 'Saving' : 'Off', state.saving ? 'good' : '', '', [], state.storage_note || 'Keeps 24 hours of connection counts on this PC. No app names or addresses.', h('button', {type:'button', class:'w-btn', disabled:!live(), 'data-key':'save', on:() => act('save', !state.saving)}, state.saving ? 'Stop saving' : 'Start saving'), link('See history', '#evidence/history')),
+      leftoversCard(),
     ]);
     el('w-apps-note').textContent = state.apps_checked ? 'Checked at ' + time(state.apps_checked) + '. Installs run in their own window through Windows Package Manager, and each app keeps its own license.' : 'Checking…';
     const ROLE = {core:'Part of protection', used:'Used by MEGALODON', beside:'Works on its own'};
@@ -809,6 +831,7 @@
     const p = state.protection || {}, list = findings(false);
     report = {made:new Date().toISOString(), mode:state.mode, app_version:state.version, build:state.build || 'manual', watching_since:new Date(state.started * 1000).toISOString(), last_reading:state.at ? new Date(state.at * 1000).toISOString() : null,
       missing_readings:state.gaps || [], paused:state.paused, reading_error:state.error || null, counts:state.counts || null, firewall:state.firewall, protection_set_up:state.setup, background_monitor:p.boot || null, traffic_rules:p.rules || null, defender:p.defender || null,
+      leftovers_check:state.leftovers ? {on:state.leftovers.on, checked:state.leftovers.at ? new Date(state.leftovers.at * 1000).toISOString() : null, results:state.leftovers.results, could_not_read:state.leftovers.unread} : null,
       findings:list.map(f => ({time:f.time, priority:f.level, title:f.title, subject:f.who, source:f.source})), apps:tally(live() ? outside() : [], r => r.app).map(([app, open]) => ({app, open})), addresses:live() ? peers().map(({host, place, apps, ports, n}) => ({address:host, place, apps, ports, open:n})) : []};
     const table = (head, body) => h('div', {class:'w-scroll'}, h('table', {class:'w-table'}, h('thead', {}, h('tr', {}, head.map(x => h('th', {}, x)))), h('tbody', {}, body.map(r => h('tr', {}, r.map(v => h('td', {}, v)))))));
     const r = report;
@@ -816,7 +839,8 @@
     el('w-report').replaceChildren(h('h2', {}, live() ? 'This PC, ' + moment(new Date(r.made)) : 'Sample report'), h('p', {}, live() ? 'Watching since ' + moment(new Date(r.watching_since)) + '. This covers one session, not everything this PC has done.' : 'Everything in this report is made up.'),
       stopped ? h('p', {class:'w-warn'}, (state.error ? 'Readings failed. ' : state.paused ? 'Readings were paused. ' : 'No reading yet. ') + (state.at ? 'These figures are from ' + moment(new Date(state.at * 1000)) + '. Anything after that is unknown.' : 'Nothing about this PC is known yet.')) : '',
       facts([['Last reading', r.last_reading ? moment(new Date(r.last_reading)) : live() ? 'None' : 'Sample'], ['Established TCP', count(r.counts?.established)], ['Listening TCP', count(r.counts?.listening)], ['Bound UDP', count(r.counts?.udp)], ['Missing readings', r.missing_readings.join(', ') || (!live() ? 'Sample' : stopped ? 'Unknown since the last reading' : 'None in the last reading')], ['Background monitor', !r.protection_set_up ? 'Not set up' : r.background_monitor?.fresh ? 'Running' : 'Not reporting'],
-        ['Traffic rules', r.traffic_rules ? count(r.traffic_rules.rules) + ', published ' + (r.traffic_rules.published ? stampText(r.traffic_rules.published) : 'unknown') : 'None found'], ['Defender Network Protection', r.defender?.mode || 'Not confirmed'], ['Windows Firewall', Object.entries(r.firewall || {}).map(e => e[0] + ' ' + (e[1] === null ? 'unknown' : e[1] ? 'on' : 'off')).join(', ') || 'Unknown']]),
+        ['Traffic rules', r.traffic_rules ? count(r.traffic_rules.rules) + ', published ' + (r.traffic_rules.published ? stampText(r.traffic_rules.published) : 'unknown') : 'None found'], ['Defender Network Protection', r.defender?.mode || 'Not confirmed'], ['Windows Firewall', Object.entries(r.firewall || {}).map(e => e[0] + ' ' + (e[1] === null ? 'unknown' : e[1] ? 'on' : 'off')).join(', ') || 'Unknown'],
+        ['Password stealer leftovers', !r.leftovers_check?.on ? 'Not checked' : !r.leftovers_check.checked || !Object.keys(r.leftovers_check.results).length ? 'Unknown' : Object.values(r.leftovers_check.results).includes('found') ? 'Found, see below' : Object.values(r.leftovers_check.results).includes('unknown') ? 'Partly unknown' : 'Not seen']]),
       h('h3', {}, 'Findings'), r.findings.length ? table(['Time', 'Priority', 'What', 'Who', 'Source'], r.findings.slice(0, 200).map(f => [f.time, NAME[f.priority] || f.priority, f.title, f.subject, f.source])) : h('p', {}, 'Nothing was flagged in this session. That does not prove the PC is clean.'),
       h('h3', {}, 'Apps with open connections'), r.apps.length ? table(['App', 'Open connections'], r.apps.map(a => [a.app, a.open])) : h('p', {}, 'None.'),
       h('p', {class:'w-hint'}, 'Reports can show which apps you use and who they talk to. Check before sharing.'));
