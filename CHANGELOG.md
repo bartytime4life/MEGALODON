@@ -21,6 +21,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 - **Zeek 8.0.12 logs have a recorded comparison.** One container build wrote the same `conn.log` fields, order and types as the 8.0.10 profile, from made-up traffic. Zeek is still not qualified, and the guide lists four smaller differences. [#1852] · [What was compared](contracts/zeek-conn-log/v1/producer-8.0.12/README.md)
 - **Ten more rules can be scored for accuracy.** A new set of 62 made-up cases covers slow password guessing, suspicious names, connections with no server name, skipped resolvers, and fake gateways and address servers. Each rule has known misses and false alarms listed beside its hits. No rule changed. [#1851] · [Results](docs/detector-accuracy-receipts.md#the-bundled-name-and-network-result)
+- **See which findings are waiting for review.** In Setup, compare saved packet alerts with linked incidents, then try a fictional alert through a restart and a gap. Guardian gives fixed advice without a model. [#1855] · [Check my defenses](docs/operator-guide.md#check-my-defenses)
 - **Review a saved ARTEX report.** Compare two urgent findings, check what “Fixed” means and see when local evidence is missing. [#1853] · [Five-minute exercise](docs/artex-findings-triage.md#review-evidence-side-by-side)
 - **Live PC explains when counters are unavailable.** The standalone dashboard skips repeated reads when there is no collector. The local HUD keeps its normal refresh rate. [#1847] · [Live PC resources](docs/live-pc-telemetry.md)
 - **The Host checks panel resumes when you return to Findings.** A pending report no longer gets stuck on Reading, and switching views respects the retry delay after a failed read. [#1843] · [When results refresh](docs/dashboard-operations.md#return-to-host-checks-in-findings)
@@ -433,6 +434,7 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1848]: https://github.com/bartytime4life/MEGALODON/pull/1848
 [#1842]: https://github.com/bartytime4life/MEGALODON/pull/1842
 [#1852]: https://github.com/bartytime4life/MEGALODON/pull/1852
+[#1855]: https://github.com/bartytime4life/MEGALODON/pull/1855
 [#1851]: https://github.com/bartytime4life/MEGALODON/pull/1851
 [#1847]: https://github.com/bartytime4life/MEGALODON/pull/1847
 [#1853]: https://github.com/bartytime4life/MEGALODON/pull/1853
