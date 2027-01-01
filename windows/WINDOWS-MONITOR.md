@@ -158,6 +158,7 @@ for the earlier window. It also opens if no browser window appears.
 It is off until you turn it on, in Live. It then looks at once and every ten minutes while MEGALODON is open. It
 only reads, as your ordinary account, and never removes, opens or sends anything. What it finds appears in Findings.
 Only the part of a command that lies in a temporary folder is shown, because commands can hold passwords.
+A file name that cannot be told from what follows it is cut, and ends in “…”.
 
 Each line says **Found**, **Not seen** or **Unknown**. A key, folder or shortcut that cannot be read makes the answer
 unknown, and the card names it. Scripts in a Startup folder are named and not opened.

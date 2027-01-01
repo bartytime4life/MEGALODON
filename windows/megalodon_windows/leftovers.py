@@ -22,6 +22,9 @@ RUN_KEYS = tuple(RUN + "\\" + key for key in ("Run", "RunOnce", r"Policies\Explo
 SCRIPTS = (".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta", ".url", ".pif", ".scr")
 RUNNERS = ("cmd", "powershell", "pwsh", "wscript", "cscript", "mshta", "rundll32", "regsvr32", "msiexec", "conhost",
            "forfiles", "python", "pythonw", "py", "java", "javaw", "node", "explorer", "msbuild", "installutil")
+# These take one quoted argument as one file. What others, such as cmd, are given in quotes can be a whole command.
+FILE_RUNNERS = ("wscript", "cscript", "python", "pythonw", "py", "java", "javaw", "node")
+MAX_VERSIONS = 50
 DISCORD = ("Discord", "DiscordPTB", "DiscordCanary", "DiscordDevelopment")
 TEMPORARY = re.compile(r"\\appdata\\local\\temp\\|\\locals~\d\\temp\\|\\windows\\temp\\|^[a-z]:\\te?mp\\", re.I)
 TITLES = {
@@ -42,20 +45,28 @@ def temporary(command, env):
     """The program or script in a temporary folder that a command starts, or nothing. Other arguments are not kept.
 
     An ordinary program may write its log to a temporary folder, so a path after the program counts only when the
-    program is one that runs other files.
+    program is one that runs other files. Where a file's name cannot be told from arguments, which can hold a password,
+    it is cut at the first space and ends in "…".
     """
     text = expand(command, env).replace("/", "\\").strip()
     own = [env[key].rstrip("\\").casefold() + "\\" for key in ("TEMP", "TMP") if len(env.get(key, "")) > 3]
     first = re.match(r'"([^"]*)"?|(.*?\.(?:exe|com|bat|cmd|scr|pif|vbs|js|ps1|lnk))(?=[\s,]|$)|(\S+)', text, re.I)
     program = next(filter(None, first.groups()), "") if first else ""
-    paths = [program]
-    if re.split(r"[\\.]", re.sub(r"\.\w+$", "", program))[-1].casefold() in RUNNERS:
+    paths = [(program, bool(first and first[1] is not None))]
+    runner = re.split(r"[\\.]", re.sub(r"\.\w+$", "", program))[-1].casefold()
+    if runner in RUNNERS:
         rest = text[first.end():]
-        paths += re.findall(r'"([^"]*)"', rest) + re.findall(r"[a-z]:\\[^\s\"',;]*", re.sub(r'"[^"]*"', "", rest), re.I)
-    for found in paths:
+        paths += [(found, runner in FILE_RUNNERS and re.match(r"[a-z]:\\", found, re.I))
+                  for found in re.findall(r'"([^"]*)"', rest)]
+        paths += [(found, False) for found in re.findall(r"[a-z]:\\[^\s\"',;]*", re.sub(r'"[^"]*"', "", rest), re.I)]
+    for found, whole in paths:
         path = re.sub(r"^.*?(?=[a-z]:\\)", "", found, flags=re.I | re.S)
-        if TEMPORARY.search(path) or any(path.casefold().startswith(folder) for folder in own):
-            return path[:240]
+        inside = TEMPORARY.search(path)
+        end = inside.end() if inside else next((len(f) for f in own if path.casefold().startswith(f)), 0)
+        if end:
+            folder, name = path[max(0, path.rfind(":\\", 0, end) - 1):end], path[end:]
+            kept = name if whole and not re.search(r"\.\w+\s", name) else re.split(r"[\s,;\"'&|<>]", name, maxsplit=1)[0]
+            return (folder + kept + ("" if kept == name else "…"))[:240]
     return ""
 
 
@@ -218,7 +229,11 @@ def discord(env):
             continue
         seen = True
         known = False
-        for path in versions[:50]:
+        # Newest first, so that the one in use is among those read.
+        versions.sort(key=lambda path: [int(n) for n in re.findall(r"\d+", path.name)], reverse=True)
+        if len(versions) > MAX_VERSIONS:
+            unread.append(f"Older versions of {name} ({len(versions) - MAX_VERSIONS})")
+        for path in versions[:MAX_VERSIONS]:
             try:
                 inside = {item.name.casefold(): item for item in (path / "resources").iterdir()}
             except FileNotFoundError:
@@ -246,7 +261,7 @@ def examine(env=None, read_registry=registry):
         path = temporary(command, env)
         if re.sub(r"\.\w+$", "", name.strip()).casefold() == NAME:
             items.append(dict(check="name", name=name[:80], where=place, path=path))
-        elif path:
+        if path:
             items.append(dict(check="temporary", name=name[:80], where=place, path=path))
     folders, unread_discord, here = discord(env)
     items += [dict(check="discord", name=name, where="Discord’s folder", path=path) for name, path in folders]
@@ -257,9 +272,11 @@ def examine(env=None, read_registry=registry):
             results[check] = "found"
         else:
             results[check] = "unknown" if gaps else "absent" if check == "discord" and not here else "not seen"
+    if len(items) > MAX_ENTRIES:
+        unread = [f"{len(items) - MAX_ENTRIES} more findings, which are not listed", *unread]
     for item in items:
         item["title"], item["level"] = TITLES[item["check"]]
-    return dict(results=results, items=items[:50], entries=len(entries),
+    return dict(results=results, items=items[:MAX_ENTRIES], entries=len(entries),
                 unread=list(dict.fromkeys(unread + unread_discord))[:50])
 
 

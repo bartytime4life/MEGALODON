@@ -1305,6 +1305,38 @@ class LeftoversTests(unittest.TestCase):
         self.assertEqual(result["items"][3]["name"], "DiscordPTB app-1.0.9200")
         self.assertNotIn("hunter2", json.dumps(result))
 
+    def test_one_entry_can_show_two_signs(self):
+        result = self.look(("WindowsSystemService", self.TEMP + r"\svc.exe"))
+        self.assertEqual([i["check"] for i in result["items"]], ["name", "temporary"])
+        self.assertEqual((result["results"]["name"], result["results"]["temporary"]), ("found", "found"))
+
+    def test_arguments_never_reach_the_path(self):
+        """An argument can be a password. A name that cannot be told from one is cut."""
+        for command, path in (
+                (r'cmd.exe /c "C:\Temp\job.exe --token hunter2"', r"C:\Temp\job.exe…"),
+                (r'cmd.exe /c "C:\Temp\job hunter2 x.exe"', r"C:\Temp\job…"),
+                (r'powershell -Command "& C:\Temp\job.ps1 -Key hunter2"', r"C:\Temp\job.ps1"),
+                (r'cmd /c "C:\Temp\job.exe;hunter2"', r"C:\Temp\job.exe…"),
+                (r'"C:\Temp\job.exe --token hunter2"', r"C:\Temp\job.exe…"),
+                (r"C:\Temp\job --token hunter2.exe", r"C:\Temp\job…"),
+                (r"""python -c "open(r'C:\Temp\a');k='hunter2'" """, r"C:\Temp\a…"),
+                (r"C:\App\app hunter2 C:\Users\ana\AppData\Local\Temp\a.exe", self.TEMP + r"\a.exe"),
+                (r'"C:\Temp\my job.exe" --token hunter2', r"C:\Temp\my job.exe"),
+                (r'wscript.exe "C:\Temp\my job.vbs" hunter2', r"C:\Temp\my job.vbs")):
+            with self.subTest(command):
+                self.assertEqual(leftovers.temporary(command, self.env), path)
+
+    def test_more_than_is_read_is_unknown(self):
+        for n in range(leftovers.MAX_VERSIONS + 1):
+            self.discord(version=f"app-1.0.{n}")
+        result = self.look()
+        self.assertEqual((result["results"]["discord"], result["unread"]), ("unknown", ["Older versions of Discord (1)"]))
+        (Path(self.env["LOCALAPPDATA"]) / f"Discord/app-1.0.{leftovers.MAX_VERSIONS}/resources/app").mkdir()
+        self.assertEqual(self.look()["results"]["discord"], "found")     # the newest is always read
+        many = self.look(*[(f"e{n}", r"C:\Temp\a.exe") for n in range(leftovers.MAX_ENTRIES + 2)])
+        self.assertEqual(len(many["items"]), leftovers.MAX_ENTRIES)
+        self.assertIn("more findings, which are not listed", many["unread"][0])
+
     def test_temporary_folders_in_other_spellings(self):
         for command in (r"%temp%\a.exe", r"%LocalAppData%\Temp\a.exe", r"C:/Users/ana/AppData/Local/Temp/a.exe -x",
                         r"C:\Users\bob\LOCALS~1\Temp\a.exe", r"C:\Windows\Temp\a b.exe /s", r"C:\Temp\a.exe",
