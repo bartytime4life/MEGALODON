@@ -54,6 +54,6 @@ A rate limit counts as `allowed`, and so does a ban list on an otherwise open po
 
 On real firewalls in a small virtual machine: no firewall, `ufw`, `firewalld`, Docker with and without its helper program, rules for one address, a hole for IPv6 only, and rule sets too complicated to judge. The 25 set-ups and their right answers were [written down first](../tests/fixtures/firewall_view/README.md). In each one, two neighbours tried to connect, and the answer was compared with what got through.
 
-Random rules were tried as well. `tools/firewall_random.py` makes up a rule set, loads it into a real kernel and lets both neighbours connect to four ports. Earlier rounds found wrong answers, and each was fixed. The final version had none in 719 rule sets over IPv4, with three different starting numbers. It said `not_known` for about one port in seven of these, which are far stranger than most real rules. IPv6 was tried only in the 25 set-ups.
+Random rules were tried as well. `tools/firewall_random.py` makes up a rule set, loads it into a real kernel and lets both neighbours connect to four ports. Earlier rounds found wrong answers, and each was fixed. The final version had none in 579 rule sets over IPv4, with two different starting numbers. It said `not_known` for about one port in six of these, which are far stranger than most real rules. IPv6 was tried only in the 25 set-ups.
 
 These describe those set-ups. They are not a measure of accuracy on your computer.

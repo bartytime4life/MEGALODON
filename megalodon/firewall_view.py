@@ -15,7 +15,9 @@ from __future__ import annotations
 
 from collections import defaultdict
 import ipaddress
+import itertools
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -44,6 +46,7 @@ MAX_DEPTH = 32
 TRACKED_AT = -200                   # where in the order the kernel starts to know a packet's connection
 SENT_ON_AT = -100                   # where in the order the kernel changes a packet's destination
 MAX_PAIRS = 64                      # network cards times own addresses tried for one port
+MAX_ORDERS = 24                     # ways to put chains that share one place in order
 MAX_SENT_ON = 512                   # ports tried for one rule that sends ports on
 FACTS = ('proc/net/route', 'proc/net/ipv6_route', 'proc/net/fib_trie', 'proc/net/if_inet6',
          'proc/sys/net/ipv4/ip_forward', 'proc/net/ip_tables_names', 'proc/net/ip6_tables_names')
@@ -51,7 +54,8 @@ CONTAINER_LINKS = ('docker', 'br-', 'virbr', 'lxdbr', 'incusbr', 'podman', 'cni'
 PROTOCOLS = {1: 'icmp', 6: 'tcp', 17: 'udp', 58: 'ipv6-icmp', 132: 'sctp'}
 TABLES = {          # where the old iptables hooks its tables in: (hook, priority) by chain
     'raw': {'PREROUTING': ('prerouting', -300)},
-    'mangle': {'PREROUTING': ('prerouting', -150), 'INPUT': ('input', -150), 'FORWARD': ('forward', -150)},
+    'mangle': {'PREROUTING': ('prerouting', -150), 'INPUT': ('input', -150), 'FORWARD': ('forward', -150),
+               'POSTROUTING': ('postrouting', -150)},
     'nat': {'PREROUTING': ('prerouting', -100)},
     'filter': {'INPUT': ('input', 0), 'FORWARD': ('forward', 0)},
     'security': {'INPUT': ('input', 50), 'FORWARD': ('forward', 50)}}
@@ -150,14 +154,18 @@ def _facts(root='/'):
             found[name] = Path(root, name).read_text('utf-8', 'replace')
         except OSError:
             found[name] = ''
-    links = []
+    links, numbers = [], []
     try:
         for entry in sorted(os.listdir(Path(root, 'sys/class/net'))):
+            try:
+                numbers.append(f'{entry} {int(Path(root, "sys/class/net", entry, "ifindex").read_text())}')
+            except (OSError, ValueError):
+                pass
             links += [f'/sys/class/net/{entry}/{kind}' for kind in ('bridge', 'brport')
                       if Path(root, 'sys/class/net', entry, kind).exists()]
     except OSError:
         pass
-    found['bridges'] = '\n'.join(links)
+    found['bridges'], found['cards'] = '\n'.join(links), '\n'.join(numbers)
     return found
 
 
@@ -364,11 +372,24 @@ class View:
         for chains in self.hooks.values():
             chains.sort(key=lambda c: c['prio'])
         # Of two chains at one place in the order, which goes first is not in the listing. For those that send packets on
-        # it can matter, so both orders are walked.
-        senders = [c for c in self.hooks['prerouting'] if c.get('type') == 'nat' and c['rules']]
-        self.twice = len({c['prio'] for c in senders}) < len(senders)
+        # it can matter, so every order is walked. None where those are too many.
+        self.orders = self._orders(self.hooks['prerouting'])
         self.known = {}
         self._onward = None
+
+    @staticmethod
+    def _orders(chains):
+        places, number = [], 1
+        for _, place in itertools.groupby(chains, key=lambda c: c['prio']):
+            group = [c for c in place if c['rules'] or c.get('policy') == 'drop']
+            if len(group) > 1 and any(c.get('type') == 'nat' for c in group):
+                number *= math.factorial(len(group))
+                if number > MAX_ORDERS:
+                    return None
+                places.append(list(itertools.permutations(group)))
+            else:
+                places.append([group])
+        return [list(itertools.chain(*order)) for order in itertools.product(*places)]
 
     def _read(self, listing, saved):
         opaque = set()
@@ -443,7 +464,9 @@ class View:
                       and c not in default)}
             self.cards[family] = [c for c in dict.fromkeys(self.cards[family]) if c not in inner]
         # Rules on a bridge itself are in a table of their own, and are not walked here.
-        self.bridged = {c for c in bridges if any(f == 'bridge' and v['rules'] for (f, _, _), v in self.chains.items())}
+        self.bridged = {c for c in bridges if any(f == 'bridge' and (v['rules'] or v.get('policy') == 'drop')
+                                                    for (f, _, _), v in self.chains.items())}
+        self.numbers = {name: int(number) for name, number in map(str.split, facts.get('cards', '').splitlines())}
         self.forwarding = facts.get('proc/sys/net/ipv4/ip_forward', '1').strip() != '0'
 
     # A packet is (sure, address it is sent to, port, sent on, marked, connection state), with every sender it could have.
@@ -535,6 +558,8 @@ class View:
         if value is None:
             return False
         key = left.get('meta', {}).get('key') if isinstance(left.get('meta'), dict) else None
+        if key in ('iif', 'oif') and str(member).isdecimal():      # a card by its number, where nft found no name for it
+            return None if value not in self.numbers else self.numbers[value] == int(member)
         if key in ('iifname', 'oifname', 'iif', 'oif'):
             return value.startswith(member[:-1]) if str(member).endswith('*') else value == member
         if key in ('l4proto',) or ('payload' in left and left['payload'].get('field') in ('protocol', 'nexthdr')):
@@ -779,24 +804,25 @@ class View:
         return {(p[0], *target, True, *p[4:]): s for p, s in packets.items()}
 
     def _walk(self, proto, family, card, address, port):
-        let, kept, doubt, sent = self._ordered(proto, family, card, address, port)
-        if self.twice:
-            hooks = self.hooks
-            try:
-                self.hooks = defaultdict(list, {name: sorted(reversed(chains), key=lambda c: c['prio'])
-                                                for name, chains in hooks.items()})
-                let_2, kept_2, doubt_2, sent_2 = self._ordered(proto, family, card, address, port)
-            finally:
-                self.hooks = hooks
-            doubt = _join(doubt + doubt_2 + _both(let, kept_2) + _both(kept, let_2))
-            let, kept, sent = _without(let, doubt), _without(kept, doubt), sent | sent_2
+        if self.orders is None:
+            return [], [], SENDERS[family], set()
+        let, kept, doubt, sent, hooks = [], [], [], set(), self.hooks
+        try:
+            for order in self.orders:
+                self.hooks = defaultdict(list, hooks, prerouting=order)
+                found = self._ordered(proto, family, card, address, port)
+                let, kept, doubt, sent = _join(let + found[0]), _join(kept + found[1]), _join(doubt + found[2]), sent | found[3]
+        finally:
+            self.hooks = hooks
+        doubt = _join(doubt + _both(let, kept))         # what one order lets in and another keeps out
+        let, kept = _without(let, doubt), _without(kept, doubt)
         return let, kept, doubt, sent
 
     def _ordered(self, proto, family, card, address, port):
         """Where a first packet to this address and port ends: (let in, kept out, not known, where it was sent on)."""
         every = SENDERS[family]
         if card in self.bridged or any(c['family'] == 'netdev' or c.get('hook') == 'ingress' for c in self.chains.values()
-                                       if c.get('hook') and c['rules'] and self._on(c, card)):
+                                       if c.get('hook') and (c['rules'] or c.get('policy') == 'drop') and self._on(c, card)):
             return [], [], every, set()
         groups, let, kept, doubt = self._pass(proto, family, card, (True, address, port, False, False, 'new'), None)
         if proto == 'tcp':

@@ -383,12 +383,22 @@ def _fits_regex(pattern, path):
     """Whether sudo's regular expression for a program fits this path, or None where it cannot be told."""
     fold = re.IGNORECASE if pattern.startswith('^(?i)') else 0
     pattern = '^' + pattern[5:] if fold else pattern
-    if re.search(r'\[[:.=]|\(\?|\\[A-Za-z0-9<>]', pattern):        # not the same in sudo's kind and in Python's
+    if re.search(r'\[([:.=])[^]]*\1\]|\(\?|\\[A-Za-z0-9<>]', pattern):        # not the same in sudo's kind and in Python's
         return None
     try:
         return re.search(pattern, path, fold) is not None
     except re.error:
         return None
+
+
+def _programs(root, folder):
+    """The names a pattern is tried on: programs that can open a shell under their usual names, and what is there now."""
+    names = [*SHELLS, *SAME_PROGRAM, 'python2', 'python3', *(f'python3.{n}' for n in range(30))]
+    try:
+        names += [n for n in sorted(os.listdir(Path(root, folder.lstrip('/')))) if _base(n) in SHELLS]
+    except OSError:
+        pass                # not there, or not for this account to list: the usual names are tried all the same
+    return list(dict.fromkeys(names))
 
 
 def _base(name):
@@ -419,18 +429,18 @@ def _judge_command(root, command, account, gids, noexec):
         changed = _can_change(root, folder + '/x', account, gids)
         if changed:
             return 'changeable', f'the account can change {changed}', None
-        if folder in ('/', '/usr', *PROGRAM_FOLDERS):
+        if command.startswith('^') or folder in ('/', '/usr', *PROGRAM_FOLDERS):
             if command.startswith('^'):
                 # A pattern may start anywhere, so the usual folders are tried too.
                 free = not rest or bool(re.search(r'(?<!\\)[.*+?\[(|{]', rest))
-                fits = {n: [_fits_regex(program, f'{f}/{n}') for f in {folder.rstrip('/'), *PROGRAM_FOLDERS}]
-                        for n, (when, _) in SHELLS.items() if when == 'always' or free}
-                if any(None in found for found in fits.values()):
+                tried = [(n, _fits_regex(program, f'{f}/{n}')) for f in dict.fromkeys((folder.rstrip('/'), *PROGRAM_FOLDERS))
+                         for n in _programs(root, f or '/') if free or SHELLS[_base(n)][0] == 'always']
+                if any(fits is None for _, fits in tried):
                     return 'command', NOT_FOLLOWED, None
-                known = [n for n, found in fits.items() if True in found]
+                known = list(dict.fromkeys(n for n, fits in tried if fits))
             else:
                 pattern = program + '*' if program.endswith('/') else program
-                known = [n for n in SHELLS if fnmatch.fnmatchcase(f'{folder}/{n}', pattern)]
+                known = [n for n in _programs(root, folder) if fnmatch.fnmatchcase(f'{folder}/{n}', pattern)]
             if known:
                 more = ' and other programs that open a shell' if len(known) > 1 else ', which opens a shell'
                 return 'shell', f'the rule takes in {known[0]}{more}', None
