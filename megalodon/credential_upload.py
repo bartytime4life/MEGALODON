@@ -70,6 +70,7 @@ class Notes:
         self.folder = Path(folder).expanduser()
         self.path = self.folder / f'{kind}-{os.getpid()}.json'
         self.processes: OrderedDict = OrderedDict()
+        self.written = float('-inf')        # when the file last carried every read noted so far
         self.start, self.boot, self.error = _start(os.getpid()), _boot(), None
         try:
             self.folder.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -93,11 +94,11 @@ class Notes:
             return                          # without its start time, a process cannot be told from a later one
         key, known = (pid, start), True
         entry = self.processes.pop(key, None)
-        if entry is None:
-            known = False
+        if entry is None or now - entry['last'] > WINDOW_SECONDS:
+            known = False                   # an earlier read too old to count does not reach over the gap to this one
             entry = dict(pid=pid, start=start, program=program, dropped=dropped, first=now, last=now,
                          categories=[], files=[])
-        fresh = not known or now - entry['last'] >= 1.0
+        fresh = not known or now - self.written >= 1.0
         entry['last'] = now
         entry['dropped'] = entry['dropped'] or dropped
         for name, value, limit in (('categories', category, MAX_FILES), ('files', path, MAX_FILES)):
@@ -108,6 +109,7 @@ class Notes:
         while len(self.processes) > MAX_PROCESSES or now - next(iter(self.processes.values()))['last'] > WINDOW_SECONDS:
             self.processes.popitem(last=False)
         if fresh:
+            self.written = now
             self._write()
 
     def _write(self):
@@ -132,6 +134,7 @@ def _valid(value, boot):
     """The processes one file lists, or None when it is not such a file, or is from before the last restart."""
     if type(value) is not dict or value.get('schema') != SCHEMA or value.get('kind') not in KINDS \
             or value.get('boot') != boot or type(value.get('pid')) is not int \
+            or type(value.get('start', '')) not in (int, type(None)) \
             or type(value.get('processes')) is not list or len(value['processes']) > MAX_PROCESSES:
         return None
     for entry in value['processes']:

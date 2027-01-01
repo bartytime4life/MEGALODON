@@ -187,6 +187,50 @@ def test_notes_are_private_bounded_and_refused_when_someone_else_could_write_the
     assert cu.Notes("credentials", blocked / "x").error, "a folder that cannot be written is said"
 
 
+@linux
+def test_steady_reading_is_shared_and_a_read_long_after_the_last_starts_a_new_count(tmp_path):
+    clock = Clock()
+    notes, seen = cu.Notes("credentials", tmp_path / "n", clock=clock), cu.Seen(tmp_path / "n")
+    for half in range(1203):                                     # every half second, for just over ten minutes
+        notes.add(7, 70, "/tmp/x", "/home/u/.ssh/id_1", "ssh", True, 1000.0 + half / 2)
+    [entry] = seen.read().values()
+    assert entry["first"] == 1000.0 and 1600.0 <= entry["last"] and cu.joined(entry, 1601.0)
+    notes.add(7, 70, "/tmp/x", "/home/u/.ssh/id_2", "ssh", True, 3000.0)
+    [entry] = seen.read().values()
+    assert (entry["first"], entry["last"], entry["files"]) == (3000.0, 3000.0, ["/home/u/.ssh/id_2"])
+    assert not cu.joined(entry, 2950.0), "closed before this read, and long after the earlier ones"
+
+
+@linux
+@pytest.mark.parametrize("start", ["gone", "1", True, 1.5])
+def test_notes_without_a_usable_writer_start_are_refused_not_a_crash(tmp_path, start):
+    notes = cu.Notes("credentials", tmp_path / "n")
+    value = json.loads(notes.path.read_text("utf-8"))
+    value["start"] = start
+    if start == "gone":
+        del value["start"]
+    notes.path.write_text(json.dumps(value), "utf-8")
+    seen = cu.Seen(tmp_path / "n")
+    assert seen.read() == {} and "not in the expected form" in seen.missing("credentials")
+
+
+@linux
+@pytest.mark.parametrize("namespace", [None, "net:[4026532000]"])
+def test_piped_in_the_address_is_no_target_either(tmp_path, monkeypatch, namespace):
+    host = Host(tmp_path, monkeypatch)
+    host.read(CASES[0]["events"][0])
+    host.connect(CASES[0]["events"][1])
+    host.egress.poll()
+    [found] = host.uploads()
+    found = dict(found, namespace=namespace) if namespace else found
+    [[piped], refused] = re_.ingest_signals([json.dumps(found)], re_._now())
+    [direct] = re_.egress_signals(dict(checked_at="", findings=[found]))
+    assert refused == 0 and piped.actor == ""
+    for signal in (piped, direct):
+        assert not signal.entities.get("address") and not signal.entities.get("namespace_address")
+        assert signal.entities["peer"] == {found["address"]} and signal.entities["file"] == set(found["files"])
+
+
 @pytest.mark.parametrize("name, service", [
     ("discord.com", True), ("DISCORD.com.", True), ("cdn.discord.com", True), ("api.telegram.org", True),
     ("web.telegram.org", False), ("notdiscord.com", False), ("discord.com.evil.example", False),

@@ -1827,12 +1827,16 @@ def ingest_signals(lines, now):
         # its destination is blocked inside that namespace.
         remote = (dict(peer=addresses, namespace_address=_inside(item.get('dst_ip'), item.get('namespace')))
                   if item.get('namespace') else dict(address=addresses))
+        files = [folder] if isinstance(folder, str) else []
+        if item['rule_id'] == 'CREDENTIAL_THEN_UPLOAD':     # its address is no target, as in egress_signals
+            remote = dict(peer=addresses)
+            files += [f for f in item['files'] if isinstance(f, str)] if isinstance(item.get('files'), list) else []
         # The finding's source is who acted; from a container's namespace, it is no address of this machine's.
         actor = '' if item.get('namespace') else next(iter(_entities(address=[item.get('src_ip')])['address']), '')
         signals.append(Signal(f"ingest:{item['rule_id']}:{digest}", 'ingest', item['rule_id'][:64],
                               _severity(item.get('severity')), detected, str(item.get('message', ''))[:300],
                               _entities(process=processes, process_id=ids,
-                                        file=[folder] if isinstance(folder, str) else [], **remote), actor=actor))
+                                        file=files, **remote), actor=actor))
     return signals, refused
 
 
