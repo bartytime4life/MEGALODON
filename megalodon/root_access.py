@@ -87,6 +87,13 @@ INTERPRETERS = frozenset({'sh', 'bash', 'dash', 'zsh', 'python', 'perl', 'ruby'}
 ROOT_FILES = ('/etc/sudoers', '/etc/sudoers.d/*', '/etc/passwd', '/etc/shadow', '/etc/group', '/etc/gshadow',
               '/etc/crontab', '/etc/cron.*', '/var/spool/cron/*', '/etc/systemd/*', '/etc/pam.d/*', '/etc/ld.so.*',
               '/etc/profile', '/etc/profile.d/*', '/etc/ssh/sshd_config*', '/root/*', '/etc/environment')
+# The same places for a sudoedit rule with a wildcard, which names none of them: files, then folders.
+ROOT_PLACES = tuple(tuple(name.split('/')[1:]) for name in (
+    '/etc/sudoers', '/etc/passwd', '/etc/shadow', '/etc/group', '/etc/gshadow', '/etc/crontab', '/etc/profile',
+    '/etc/environment', '/etc/ld.so.conf', '/etc/ld.so.preload', '/etc/ssh/sshd_config', '/etc/sudoers.d/',
+    '/etc/cron.d/', '/etc/cron.hourly/', '/etc/cron.daily/', '/etc/cron.weekly/', '/etc/cron.monthly/',
+    '/var/spool/cron/', '/etc/systemd/', '/etc/pam.d/', '/etc/ld.so.conf.d/', '/etc/profile.d/',
+    '/etc/ssh/sshd_config.d/', '/root/'))
 JUDGEMENTS = {
     'full': 'all of root',
     'full_with_exceptions': 'all of root: a rule for everything cannot keep a few programs out, since a copy under '
@@ -409,6 +416,36 @@ def _base(name):
     return bare if bare in SHELLS else name
 
 
+def _fits_part(text, pattern):
+    """Whether one part of a path, between slashes, fits sudo's pattern for it."""
+    return fnmatch.fnmatchcase(text, re.sub(r'\\(.)', r'[\1]', pattern))
+
+
+def _edits_root(target):
+    """Whether a sudoedit rule takes in a file that decides who is root.
+
+    sudo matches all the file names as one text. A wildcard there never crosses a slash, but it does
+    take in a space, so a rule with enough stars also fits a second file."""
+    words = re.split(r'(?<!\\) +', target)
+    if any(fnmatch.fnmatchcase(word, pattern) for word in words for pattern in ROOT_FILES):
+        return True
+    if not _WILD.search(target):
+        return False
+    parts = target.split('/')
+    for at, before in enumerate(parts[:-1]):
+        if at and not re.search(r'(?<!\\)[ *?\]]$', before):
+            continue        # no new file name can start at this slash
+        for place in ROOT_PLACES:
+            here = parts[at + 1:at + 1 + len(place)]
+            if len(here) < len(place) or not all(map(_fits_part, place[:-1], here)):
+                continue
+            last = re.split(r'(?<!\\) ', here[-1])[0]
+            more = last == here[-1] and at + 1 + len(place) < len(parts)        # another file must follow it
+            if not place[-1] or _fits_part(place[-1] + ' ' * more, last):
+                return True
+    return False
+
+
 def _judge_command(root, command, account, gids, noexec):
     """(judgement, why, safer choice) for one command root may run for this account."""
     program, _, rest = command.partition(' ')
@@ -416,8 +453,7 @@ def _judge_command(root, command, account, gids, noexec):
         return ('full', None, None) if program == 'ALL' else (None, None, None)
     if program == 'sudoedit':
         target = rest.strip()
-        if not target or (_WILD.search(target) and not target.startswith('/')) or \
-                any(fnmatch.fnmatchcase(target, pattern) for pattern in ROOT_FILES):
+        if not target or (_WILD.search(target) and not target.startswith('/')) or _edits_root(target):
             return 'edits_root', f'{target or "any file"} decides who is root or what root runs', None
         changed = None if _WILD.search(target) else _can_change(root, target, account, gids)
         why = f'the account can change {changed}, and could point the name at another file' if changed else None

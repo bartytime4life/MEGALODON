@@ -90,6 +90,8 @@ Each row was read in the program's own manual, which the name links to. Where th
 
 [`sudoedit`](https://www.sudo.ws/docs/man/sudo.man/) opens a copy of the file in your own editor, as you, and puts it back as root. No editor runs as root. Change rules only with `sudo visudo`, which checks them before saving: a broken rule file can lock you out of sudo.
 
+Name each file in full. In a `sudoedit` rule, `*` does not go into folders below, but `sudoedit /etc/*` still takes in `/etc/passwd`, so it is raised. A rule for a harmless folder, such as `sudoedit /etc/nginx/*`, is not. sudo lets `*` stand for a space too, so a rule with several, such as `sudoedit /srv/*/*/*`, also allows a second file such as `/etc/passwd`, and is raised.
+
 ## What it cannot tell you
 
 - **Other programs.** The table is short on purpose. Any other program is listed as `command`, and may still give root.
@@ -102,7 +104,7 @@ Each row was read in the program's own manual, which the name links to. Where th
 
 ## How it was tested
 
-On 49 made-up computers, whose right answers were written down before the code was ([cases](../tests/fixtures/root_access/README.md)), and by hand on plain Ubuntu 26.04 in a container. That describes those cases. It is not a measure of accuracy on your computer. Fedora's own account and rule files, with one made-up account added, were also read correctly from a copy. It has not been run on a real Fedora, openSUSE or Arch computer.
+On 54 made-up computers, whose right answers were written down before the code was ([cases](../tests/fixtures/root_access/README.md)), and by hand on plain Ubuntu 26.04 in a container. Wildcard `sudoedit` rules were also compared with what sudo 1.9.15 really allowed, on thousands of random rules. That describes those cases. It is not a measure of accuracy on your computer. Fedora's own account and rule files, with one made-up account added, were also read correctly from a copy. It has not been run on a real Fedora, openSUSE or Arch computer.
 
 ## Run it every hour
 
