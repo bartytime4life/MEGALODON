@@ -36,23 +36,28 @@ before. The scorer also accepts the scheduled rhythm check `BEACON_COMB`.
 
 ### Reading the coverage boundary
 
-The current catalog has 29 threat rules. Nine have a scoring path in this receipt.
-The other 20 are outside the accepted label set. The parser refuses them with
+The current catalog has 29 threat rules. The receipt accepts labels for 17 of them: the nine
+above, and eight that the [lab rehearsal](lab-scenarios.md) exercises. The three core rules and the
+rhythm check are separate from the 29 threat rules.
+
+The eight rehearsal rules are `HOST_SWEEP`, `BRUTE_FORCE`, `DISTRIBUTED_SYN_FLOOD`, `UDP_REFLECTION`,
+`UDP_FLOOD`, `SHARED_PORT_SCAN`, `DISTRIBUTED_BRUTE_FORCE` and `ICMP_TUNNEL`. The two bundled corpora
+do not label them. Compile the rehearsal scenario to score them. It holds no attack case for
+`DISTRIBUTED_BRUTE_FORCE`, so that rule has only been checked for staying quiet.
+
+The other 12 are outside the accepted label set. The parser refuses them with
 `INVALID_LABELS`, even if a case writer supplies a negative label. Their counts
-and accuracy remain unknown. The three core rules and the rhythm check are
-separate from the 29 threat rules.
+and accuracy remain unknown.
 
 | Input to review before expanding coverage | Unscored catalog entries |
 | --- | --- |
-| Connection activity and service context | `BRUTE_FORCE`, `SLOW_BRUTE_FORCE`, `HOST_SWEEP` |
-| Work shared between many addresses | `DISTRIBUTED_SYN_FLOOD`, `UDP_REFLECTION`, `UDP_FLOOD`, `SHARED_PORT_SCAN`, `DISTRIBUTED_BRUTE_FORCE` |
-| Size and pace of pings | `ICMP_TUNNEL` |
+| Connection activity and service context | `SLOW_BRUTE_FORCE` |
 | Name resolution and TLS metadata | `DGA_DOMAIN`, `DNS_BYPASS`, `LOOKALIKE_DOMAIN`, `OAST_CALLBACK`, `TLS_WITHOUT_SNI` |
 | Configured indicators and decoys | `IOC_MATCH`, `DECOY_TOUCH` |
 | Local network observations | `ARP_SPOOFING`, `NDP_SPOOFING`, `ROGUE_DHCP`, `ROGUE_IPV6_ROUTER` |
 
 The [label refusal test](../tests/test_slow_accuracy_receipt.py) checks the
-catalog difference on each run. Adding a scoring path still requires a reviewed
+catalog difference on each run, and that this table names the same rules. Adding a scoring path still requires a reviewed
 population and labels. A refusal supplies no evidence about detector quality.
 
 ### Interpreting the counts

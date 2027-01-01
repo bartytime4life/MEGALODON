@@ -3,6 +3,7 @@ import bz2
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -94,6 +95,17 @@ def test_a_core_only_corpus_gives_the_same_receipt_as_before():
 
 def test_every_labelled_threat_rule_is_a_catalogued_threat_rule():
     assert set(THREAT_RULES + LAB_RULES) <= set(THREAT_RULE_IDS)
+
+
+def test_the_guide_lists_exactly_the_unscored_threat_rules():
+    guide = (Path(__file__).parents[1] / "docs/detector-accuracy-receipts.md").read_text(encoding="utf-8")
+    section = guide.split("### Reading the coverage boundary", 1)[1].split("\n### ", 1)[0]
+    table = "\n".join(line for line in section.splitlines() if line.startswith("|"))
+    unscored = set(THREAT_RULE_IDS) - set(THREAT_RULES + LAB_RULES)
+    assert sorted(re.findall(r"`([A-Z0-9_]+)`", table)) == sorted(unscored)
+    assert f"The other {len(unscored)} are outside" in section
+    assert f"has {len(THREAT_RULE_IDS)} threat rules. The receipt accepts labels for " \
+        f"{len(THREAT_RULES + LAB_RULES)} of them" in section
 
 
 @pytest.mark.parametrize("rule", sorted(set(THREAT_RULE_IDS) - set(THREAT_RULES + LAB_RULES)))
