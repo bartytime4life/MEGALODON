@@ -1930,7 +1930,8 @@ function renderOffline(payload) {
   byId('offline-facts').replaceChildren(
     fact('Accepted records', formatNumber(run.accepted_records)), fact('Review candidates', formatNumber(run.candidate_count)),
     fact('Source adapter', run.adapter), fact('Tool provenance', `${run.source} ${run.tool_version}`),
-    fact('Relative window', `${formatNumber(summary.relative_window_minutes)} min`), fact('Metadata volume', `${formatNumber(summary.total_bytes)} bytes`)
+    fact('Relative window', `${formatNumber(summary.relative_window_minutes)} min`), fact('Metadata volume', `${formatNumber(summary.total_bytes)} bytes`),
+    ...(run.skipped_unsupported_records ? [fact('Records left out', `${formatNumber(run.skipped_unsupported_records)} of ${formatNumber(run.scanned_records)}`)] : [])
   );
   const denominator = Math.max(summary.record_count, 1);
   const bars = summary.protocols.map(item => {

@@ -19,6 +19,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 ## Newer than the cutoff
 
+- **Zeek logs from a real home network can be read.** Flows that are not TCP, UDP or ping, such as the multicast messages most routers send, are left out and counted instead of stopping the whole file. The summary, the report and the HUD say how many were left out. A log with nothing else in it says so and fails. Rounding of times in JSON logs no longer loses a microsecond. [#1857] · [Flows of other protocols](docs/offline-analysis.md#flows-of-other-protocols)
 - **Three rules miss less, and two of them cost you something.** If you listed your DHCP servers, a reply that only pretends to come from one is now reported, and so is a DHCP relay until you add its address. If you listed your IPv6 routers, a copy of your router with other hardware is reported, and so is a real router swap, once. Names of Burp's callback services are recognized. [#1854] · [Before and after](docs/detector-accuracy-receipts.md#three-rule-changes-before-and-after)
 - **Zeek 8.0.12 logs have a recorded comparison.** One container build wrote the same `conn.log` fields, order and types as the 8.0.10 profile, from made-up traffic. Zeek is still not qualified, and the guide lists four smaller differences. [#1852] · [What was compared](contracts/zeek-conn-log/v1/producer-8.0.12/README.md)
 - **Ten more rules can be scored for accuracy.** A new set of 62 made-up cases covers slow password guessing, suspicious names, connections with no server name, skipped resolvers, and fake gateways and address servers. Each rule has known misses and false alarms listed beside its hits. No rule changed. [#1851] · [Results](docs/detector-accuracy-receipts.md#the-bundled-name-and-network-result)
@@ -33,6 +34,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 - **The setup commands install the December 31 source.** They used to install the source from December 22. New installs now get every change on this page above "Earlier work". [#1840] · [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin)
 - **Companion history can recover even if cancellation stalls.** The last saved count stays visible with a warning. A returning result gets its saved label back. [#1848] · [How recovery works](docs/dashboard-operations.md#when-companion-status-refreshes)
 - **A stalled status check now shows a warning.** The open companion panel keeps the last saved result and retries. Closing the panel cancels its read. [#1842] · [When it refreshes](docs/dashboard-operations.md#when-companion-status-refreshes)
+- **More saved logins are watched on Linux.** A Firefox profile made by version 147 or later was not covered, because Firefox moved its folder and now keeps passwords in a new file. Both are watched now, and so are FileZilla, Discord, Telegram, Thunderbird, ten crypto wallet extensions and Flatpak browsers. Tested with made-up files. [#1856] · [What is watched](docs/credential-watch.md#what-is-watched-and-who-may-read-it)
 
 ## December 31, 2026 · through `8db225b0` · 2 merges
 
@@ -434,9 +436,11 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1840]: https://github.com/bartytime4life/MEGALODON/pull/1840
 [#1848]: https://github.com/bartytime4life/MEGALODON/pull/1848
 [#1842]: https://github.com/bartytime4life/MEGALODON/pull/1842
+[#1856]: https://github.com/bartytime4life/MEGALODON/pull/1856
 [#1852]: https://github.com/bartytime4life/MEGALODON/pull/1852
 [#1855]: https://github.com/bartytime4life/MEGALODON/pull/1855
 [#1851]: https://github.com/bartytime4life/MEGALODON/pull/1851
 [#1847]: https://github.com/bartytime4life/MEGALODON/pull/1847
 [#1853]: https://github.com/bartytime4life/MEGALODON/pull/1853
 [#1854]: https://github.com/bartytime4life/MEGALODON/pull/1854
+[#1857]: https://github.com/bartytime4life/MEGALODON/pull/1857
