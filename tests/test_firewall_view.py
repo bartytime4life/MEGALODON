@@ -201,3 +201,48 @@ def test_two_chains_at_one_place_that_send_a_port_on_are_tried_in_both_orders():
                + chain('in', 'filter', 'input', 0, [shut, dict(drop=None)]))
     for order in (listing, listing[2:4] + listing[:2] + listing[4:]):
         assert view.View(dict(nftables=order), FACTS).answer('tcp', 9000)['answer'] == 'not_known'
+
+
+def nat(name, to, prio=-100):
+    """One chain that sends port 9000 on to another port."""
+    return [dict(chain=dict(family='inet', table='t', name=name, type='nat', hook='prerouting', prio=prio, policy='accept')),
+            dict(rule=dict(family='inet', table='t', chain=name, expr=[PORT_9000, dict(redirect=dict(port=to))]))]
+
+
+PORT_9000 = dict(match=dict(op='==', left=dict(payload=dict(protocol='tcp', field='dport')), right=9000))
+
+
+@pytest.mark.parametrize('open_port', [1, 2, 3])
+def test_three_chains_at_one_place_may_each_be_the_first(open_port):
+    only = dict(match=dict(op='==', left=dict(payload=dict(protocol='tcp', field='dport')), right=open_port))
+    three = [*nat('a', 1), *nat('b', 2), *nat('d', 3)]
+    assert rules([only, dict(accept=None)], more=three).answer('tcp', 9000)['answer'] == 'not_known'
+    assert rules([dict(accept=None)], more=three).answer('tcp', 9000)['answer'] == 'allowed'
+    many = [part for n in range(6) for part in nat(f'x{n}', n + 1)]
+    assert rules([dict(accept=None)], more=many).answer('tcp', 9000)['answer'] == 'not_known'
+
+
+def test_a_network_card_given_by_its_number():
+    by_number = [dict(match=dict(op='==', left=dict(meta=dict(key='iif')), right=2)), dict(accept=None)]
+    assert rules(by_number).answer('tcp', 9000)['answer'] == 'not_known', 'no number is known for any card'
+    for number, expected in (('2', 'allowed'), ('7', 'blocked')):
+        facts = dict(FACTS, cards=f'lan0 {number}\n')
+        assert rules(by_number, facts=facts).answer('tcp', 9000)['answer'] == expected
+
+
+@pytest.mark.parametrize('family,hook', [('netdev', 'ingress'), ('inet', 'ingress')])
+def test_an_empty_chain_at_the_network_card_that_drops_is_not_judged(family, hook):
+    def with_policy(policy):
+        chain = dict(family=family, table='n', name='i', type='filter', hook=hook, prio=0, policy=policy, dev='lan0')
+        return rules(policy='accept', more=[dict(chain=chain)]).answer('tcp', 9000)['answer']
+    assert with_policy('drop') == 'not_known' and with_policy('accept') == 'no_firewall'
+
+
+def test_an_old_rule_on_the_way_out_to_a_container_counts():
+    def published(last):
+        saved = {'ip-old': '*nat\n:PREROUTING ACCEPT [0:0]\n-A PREROUTING -p tcp -m tcp --dport 8088 -j DNAT '
+                           '--to-destination 10.9.0.77:80\nCOMMIT\n*mangle\n:POSTROUTING ACCEPT [0:0]\n'
+                           f'{last}COMMIT\n*filter\n:FORWARD ACCEPT [0:0]\nCOMMIT\n'}
+        return view.View(dict(nftables=[]), FACTS, saved).published()[0]['answer']
+    assert published('') == 'allowed'
+    assert published('-A POSTROUTING -p tcp -m tcp --dport 80 -j DROP\n') == 'blocked'

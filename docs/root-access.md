@@ -102,7 +102,7 @@ Each row was read in the program's own manual, which the name links to. Where th
 
 ## How it was tested
 
-On 46 made-up computers, whose right answers were written down before the code was ([cases](../tests/fixtures/root_access/README.md)), and by hand on plain Ubuntu 26.04 in a container. That describes those cases. It is not a measure of accuracy on your computer. Fedora's own account and rule files, with one made-up account added, were also read correctly from a copy. It has not been run on a real Fedora, openSUSE or Arch computer.
+On 49 made-up computers, whose right answers were written down before the code was ([cases](../tests/fixtures/root_access/README.md)), and by hand on plain Ubuntu 26.04 in a container. That describes those cases. It is not a measure of accuracy on your computer. Fedora's own account and rule files, with one made-up account added, were also read correctly from a copy. It has not been run on a real Fedora, openSUSE or Arch computer.
 
 ## Run it every hour
 
