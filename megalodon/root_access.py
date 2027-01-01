@@ -431,9 +431,12 @@ def _edits_root(target):
         return True
     if not _WILD.search(target):
         return False
-    parts = target.split('/')
+    # Python's patterns have no [[:alpha:]], read here as any one character, and write [^a] as [!a].
+    target = re.sub(r'(?<!\\)\[[^]]*\[:\w+:\][^]]*\]', '?', target)
+    parts = re.sub(r'(?<!\\)\[\^', '[!', target).split('/')
     for at, before in enumerate(parts[:-1]):
-        if at and not re.search(r'(?<!\\)[ *?\]]$', before):
+        end = re.search(r'(?<!\\)(?:[ *?]|\[!?\]?[^]]*\])$', before)
+        if at and not (end and _fits_part(' ', end.group())):
             continue        # no new file name can start at this slash
         for place in ROOT_PLACES:
             here = parts[at + 1:at + 1 + len(place)]
