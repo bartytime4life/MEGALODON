@@ -19,6 +19,10 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 ## Newer than the cutoff
 
+- **The root list sees `sudoedit` rules with a star.** `sudoedit /etc/*` lets an account edit the password file, and so become root, but was listed as one harmless command. Such rules are now raised, and so is a rule that names the password file second. A rule for a harmless folder, such as `/etc/nginx/*`, stays quiet. [#1868] · [Who can become root](docs/root-access.md)
+- **See whether a local AI refuses ordinary defense questions.** Three models answered 20 made-up questions three times each. Without MEGALODON's lessons one answer in 180 was a refusal, with them 12 were, all from the two smaller models. The guide now suggests `qwen2.5:7b` for open questions, and the lessons did not change. Every saved answer is kept, and a small tool repeats the check. [#1867] · [Results](docs/guardian-advice.md#do-the-models-refuse-ordinary-defense-questions)
+- **See which SSH keys open this computer.** `megalodon keys check` lists every key that can sign in, for each account, with its limits and its last sign-in in the logs. It raises keys that open root or several accounts, and private keys with no passphrase. A key with no sign-in is "not seen used since" the date the logs start, never "unused". It removes nothing. [#1866] · [Keys that open this computer](docs/login-keys.md)
+- **Missing journal evidence stays visible.** The service diagnostic identifies failed recent-record and lifecycle queries beside service and timer results, while keeping valid events and reconstructed shadow reports. [#1864] · [Read the diagnostic](docs/scheduling.md#read-only-workstation-diagnostic)
 - **See whether a firewall is in front of an open port.** `listeners`, `doors` and `exposure rank` now say for each port whether this computer's own firewall blocks it, allows it, or lets only some addresses in. Docker's published ports are followed on their own path, past `ufw`. When the rules are too complicated it says "not known". It needs root, and it changes no rule and no severity. [#1863] · [Is a firewall in front of it](docs/firewall-view.md)
 - **The root list follows exceptions.** A rule for everyone except one account no longer hides what that account can do, settings for one account are followed, a regular expression is matched instead of always being reported, and a container socket that everyone can write is listed. [#1863] · [Who can become root](docs/root-access.md)
 - **One button builds the release evidence for one commit.** The owner starts a GitHub workflow by hand. It builds both packages, runs the nine release checks and keeps the results, logs, notices and software list together. If a check fails, the result is marked incomplete. It makes no release. [#1861] · [How to run it](docs/ubuntu-release-evidence.md#build-the-whole-packet-by-hand-on-github)
@@ -453,3 +457,7 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1854]: https://github.com/bartytime4life/MEGALODON/pull/1854
 [#1857]: https://github.com/bartytime4life/MEGALODON/pull/1857
 [#1861]: https://github.com/bartytime4life/MEGALODON/pull/1861
+[#1864]: https://github.com/bartytime4life/MEGALODON/pull/1864
+[#1866]: https://github.com/bartytime4life/MEGALODON/pull/1866
+[#1867]: https://github.com/bartytime4life/MEGALODON/pull/1867
+[#1868]: https://github.com/bartytime4life/MEGALODON/pull/1868

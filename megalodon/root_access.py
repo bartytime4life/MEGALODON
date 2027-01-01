@@ -87,6 +87,13 @@ INTERPRETERS = frozenset({'sh', 'bash', 'dash', 'zsh', 'python', 'perl', 'ruby'}
 ROOT_FILES = ('/etc/sudoers', '/etc/sudoers.d/*', '/etc/passwd', '/etc/shadow', '/etc/group', '/etc/gshadow',
               '/etc/crontab', '/etc/cron.*', '/var/spool/cron/*', '/etc/systemd/*', '/etc/pam.d/*', '/etc/ld.so.*',
               '/etc/profile', '/etc/profile.d/*', '/etc/ssh/sshd_config*', '/root/*', '/etc/environment')
+# The same places for a sudoedit rule with a wildcard, which names none of them: files, then folders.
+ROOT_PLACES = tuple(tuple(name.split('/')[1:]) for name in (
+    '/etc/sudoers', '/etc/passwd', '/etc/shadow', '/etc/group', '/etc/gshadow', '/etc/crontab', '/etc/profile',
+    '/etc/environment', '/etc/ld.so.conf', '/etc/ld.so.preload', '/etc/ssh/sshd_config', '/etc/sudoers.d/',
+    '/etc/cron.d/', '/etc/cron.hourly/', '/etc/cron.daily/', '/etc/cron.weekly/', '/etc/cron.monthly/',
+    '/var/spool/cron/', '/etc/systemd/', '/etc/pam.d/', '/etc/ld.so.conf.d/', '/etc/profile.d/',
+    '/etc/ssh/sshd_config.d/', '/root/'))
 JUDGEMENTS = {
     'full': 'all of root',
     'full_with_exceptions': 'all of root: a rule for everything cannot keep a few programs out, since a copy under '
@@ -147,7 +154,7 @@ def _can_sign_in(account):
     return posixpath.basename(account['shell'] or '/bin/sh') not in NO_LOGIN
 
 
-def _empty_passwords(root, people, gaps):
+def _accounts_open_to_all(root, people, gaps):
     """The accounts with no password at all. Only whether the field is empty leaves this function."""
     empty = {name for name, account in people.items() if account['field'] == ''}
     shadowed = {name for name, account in people.items() if account['field'] == 'x'}
@@ -409,6 +416,39 @@ def _base(name):
     return bare if bare in SHELLS else name
 
 
+def _fits_part(text, pattern):
+    """Whether one part of a path, between slashes, fits sudo's pattern for it."""
+    return fnmatch.fnmatchcase(text, re.sub(r'\\(.)', r'[\1]', pattern))
+
+
+def _edits_root(target):
+    """Whether a sudoedit rule takes in a file that decides who is root.
+
+    sudo matches all the file names as one text. A wildcard there never crosses a slash, but it does
+    take in a space, so a rule with enough stars also fits a second file."""
+    words = re.split(r'(?<!\\) +', target)
+    if any(fnmatch.fnmatchcase(word, pattern) for word in words for pattern in ROOT_FILES):
+        return True
+    if not _WILD.search(target):
+        return False
+    # Python's patterns have no [[:alpha:]], read here as any one character, and write [^a] as [!a].
+    target = re.sub(r'(?<!\\)\[[^]]*\[:\w+:\][^]]*\]', '?', target)
+    parts = re.sub(r'(?<!\\)\[\^', '[!', target).split('/')
+    for at, before in enumerate(parts[:-1]):
+        end = re.search(r'(?<!\\)(?:[ *?]|\[!?\]?[^]]*\])$', before)
+        if at and not (end and _fits_part(' ', end.group())):
+            continue        # no new file name can start at this slash
+        for place in ROOT_PLACES:
+            here = parts[at + 1:at + 1 + len(place)]
+            if len(here) < len(place) or not all(map(_fits_part, place[:-1], here)):
+                continue
+            last = re.split(r'(?<!\\) ', here[-1])[0]
+            more = last == here[-1] and at + 1 + len(place) < len(parts)        # another file must follow it
+            if not place[-1] or _fits_part(place[-1] + ' ' * more, last):
+                return True
+    return False
+
+
 def _judge_command(root, command, account, gids, noexec):
     """(judgement, why, safer choice) for one command root may run for this account."""
     program, _, rest = command.partition(' ')
@@ -416,8 +456,7 @@ def _judge_command(root, command, account, gids, noexec):
         return ('full', None, None) if program == 'ALL' else (None, None, None)
     if program == 'sudoedit':
         target = rest.strip()
-        if not target or (_WILD.search(target) and not target.startswith('/')) or \
-                any(fnmatch.fnmatchcase(target, pattern) for pattern in ROOT_FILES):
+        if not target or (_WILD.search(target) and not target.startswith('/')) or _edits_root(target):
             return 'edits_root', f'{target or "any file"} decides who is root or what root runs', None
         changed = None if _WILD.search(target) else _can_change(root, target, account, gids)
         why = f'the account can change {changed}, and could point the name at another file' if changed else None
@@ -645,7 +684,7 @@ def ways(root='/', *, convert=None):
                 why = GROUP_WHY.get(group, RUNTIME_WHY)
                 found.append(dict(id=f'group:{name}:{group}', account=name, by='group', allows=group, judgement='full',
                                   why=f'a member {why}', place='/etc/group'))
-    empty = _empty_passwords(root, people, gaps)
+    empty = _accounts_open_to_all(root, people, gaps)
     for way in found:
         account = people.get(way['account'])
         way['can_sign_in'] = bool(account and _can_sign_in(account)) or way['account'] == 'ALL'
@@ -682,7 +721,7 @@ def _empty_way(name):
     return dict(id=f'empty-password:{name}', account=name, judgement='empty')
 
 
-def intended(path=None):
+def intended(path=None, *, schema=INTENDED_SCHEMA):
     """{id: digest} of what the owner marked as intended. A file another account could have written is refused."""
     target = Path(path or DEFAULT_INTENDED).expanduser()
     try:
@@ -699,11 +738,11 @@ def intended(path=None):
     try:
         value = json.loads(data)
         kept = value['intended']
-        if value['schema'] != INTENDED_SCHEMA or type(kept) is not dict or len(kept) > MAX_INTENDED or \
+        if value['schema'] != schema or type(kept) is not dict or len(kept) > MAX_INTENDED or \
                 not all(type(v) is str for v in kept.values()):
             raise ValueError
     except (ValueError, KeyError, TypeError, RecursionError):
-        raise AccessError(f'{target} is not a list of intended ways to root') from None
+        raise AccessError(f'{target} is not a list of what you marked as intended') from None
     return kept
 
 
@@ -713,22 +752,27 @@ def intend(ident, root='/', *, path=None, convert=None):
     match = next((w for w in (*found, *map(_empty_way, empty)) if w['id'] == ident), None)
     if match is None:
         raise AccessError(f'{ident!r} is not a way to root here now; `megalodon access check` lists them by id')
-    kept = dict(intended(path), **{ident: _digest(match)})
+    return keep_intended(ident, _digest(match), path)
+
+
+def keep_intended(ident, digest, path=None, *, schema=INTENDED_SCHEMA):
+    """Add one mark to the owner's list, whole or not at all."""
+    kept = dict(intended(path, schema=schema), **{ident: digest})
     if len(kept) > MAX_INTENDED:
-        raise AccessError(f'more than {MAX_INTENDED} intended ways to root')
+        raise AccessError(f'more than {MAX_INTENDED} things marked as intended')
     target = Path(path or DEFAULT_INTENDED).expanduser()
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    handle, temporary = tempfile.mkstemp(prefix='.root-access-', dir=target.parent)
+    handle, temporary = tempfile.mkstemp(prefix='.intended-', dir=target.parent)
     try:
         with os.fdopen(handle, 'w', encoding='utf-8') as stream:
-            json.dump(dict(schema=INTENDED_SCHEMA, intended=kept), stream, indent=2, sort_keys=True)
+            json.dump(dict(schema=schema, intended=kept), stream, indent=2, sort_keys=True)
             stream.write('\n')
         os.chmod(temporary, 0o600)
         os.replace(temporary, target)
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
-    return dict(schema=INTENDED_SCHEMA, action='allow', intended=sorted(kept), file=str(target))
+    return dict(schema=schema, action='allow', intended=sorted(kept), file=str(target))
 
 
 def _finding(rule, ident, account, detail, **extra):

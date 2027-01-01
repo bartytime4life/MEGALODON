@@ -72,6 +72,7 @@ def unusable_settings(request, tmp_path):
     (["tpm", "check"], "megalodon.measured_boot", "check"),
     (["trust", "check"], "megalodon.trust_store", "check"),
     (["access", "check"], "megalodon.root_access", "check"),
+    (["keys", "check"], "megalodon.login_keys", "check"),
     (["assistants", "check"], "megalodon.ai_assistants", "check"),
 ])
 def test_findings_whose_alert_cannot_be_sent_are_an_error(argv, module, function, unusable_settings, monkeypatch,
