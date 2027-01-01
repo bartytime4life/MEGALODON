@@ -30,7 +30,7 @@ import subprocess
 import tempfile
 
 from . import posix_acl
-from .container_watch import ROOT_GROUPS as RUNTIME_GROUPS, _group_members, _ids, _nss_number, _socket_access
+from .container_watch import ROOT_GROUPS as RUNTIME_GROUPS, _group_members, _ids, _nss_number, _open_sockets, _socket_access
 from .hardening_drift import _SUDO_INCLUDE, _resolve, _sudoers_folder
 
 SCHEMA = 'megalodon-root-access-v1'
@@ -78,6 +78,8 @@ SHELLS = {
 }
 SAME_PROGRAM = {'gawk': 'awk', 'mawk': 'awk', 'rnano': 'nano', 'rvim': 'vim', 'view': 'vi', 'vimdiff': 'vim',
                 'nvim': 'vim', 'vim.basic': 'vim', 'vim.tiny': 'vim', 'podman': 'docker'}
+NOT_FOLLOWED = 'the rule is a regular expression this check cannot follow'
+PROGRAM_FOLDERS = ('/usr/bin', '/bin', '/usr/sbin', '/sbin', '/usr/local/bin')
 EDITORS = frozenset({'vi', 'vim', 'nano', 'emacs', 'ed', 'tee', 'sed'})
 # With nothing but options, or nothing at all, these are a root shell.
 INTERPRETERS = frozenset({'sh', 'bash', 'dash', 'zsh', 'python', 'perl', 'ruby'})
@@ -377,6 +379,18 @@ def _defaults(value, gaps):
     return found
 
 
+def _fits_regex(pattern, path):
+    """Whether sudo's regular expression for a program fits this path, or None where it cannot be told."""
+    fold = re.IGNORECASE if pattern.startswith('^(?i)') else 0
+    pattern = '^' + pattern[5:] if fold else pattern
+    if re.search(r'\[[:.=]|\(\?|\\[A-Za-z0-9<>]', pattern):        # not the same in sudo's kind and in Python's
+        return None
+    try:
+        return re.search(pattern, path, fold) is not None
+    except re.error:
+        return None
+
+
 def _base(name):
     """The program a name stands for: python3.12 is python, vim.basic is vim."""
     name = posixpath.basename(name)
@@ -405,11 +419,21 @@ def _judge_command(root, command, account, gids, noexec):
         changed = _can_change(root, folder + '/x', account, gids)
         if changed:
             return 'changeable', f'the account can change {changed}', None
-        if folder in ('/', '/bin', '/usr', '/usr/bin', '/usr/local/bin', '/sbin', '/usr/sbin'):
-            pattern = program + '*' if program.endswith('/') else program
-            known = [n for n in SHELLS if command.startswith('^') or fnmatch.fnmatchcase(f'{folder}/{n}', pattern)]
+        if folder in ('/', '/usr', *PROGRAM_FOLDERS):
+            if command.startswith('^'):
+                # A pattern may start anywhere, so the usual folders are tried too.
+                free = not rest or bool(re.search(r'(?<!\\)[.*+?\[(|{]', rest))
+                fits = {n: [_fits_regex(program, f'{f}/{n}') for f in {folder.rstrip('/'), *PROGRAM_FOLDERS}]
+                        for n, (when, _) in SHELLS.items() if when == 'always' or free}
+                if any(None in found for found in fits.values()):
+                    return 'command', NOT_FOLLOWED, None
+                known = [n for n, found in fits.items() if True in found]
+            else:
+                pattern = program + '*' if program.endswith('/') else program
+                known = [n for n in SHELLS if fnmatch.fnmatchcase(f'{folder}/{n}', pattern)]
             if known:
-                return 'shell', f'the rule takes in {known[0]} and other programs that open a shell', None
+                more = ' and other programs that open a shell' if len(known) > 1 else ', which opens a shell'
+                return 'shell', f'the rule takes in {known[0]}{more}', None
         return 'command', 'the rule takes in every program its pattern fits', None
     changed = _can_change(root, program, account, gids)
     if changed:
@@ -473,10 +497,12 @@ def _password(options, defaults, name, uid, gids, groups):
     return 'root' if any(settings.get(k) is True for k in ('targetpw', 'rootpw', 'runaspw')) else 'own'
 
 
-def _sudo_ways(root, entries, defaults, name, account, gids, groups, gaps):
-    """One account's ways to root by sudo. `name` 'ALL' stands for every account, and is the only one the rules for
-    everyone are listed under."""
-    default = next((o['runas_default'] for b, o in reversed(defaults) if b is None and 'runas_default' in o), 'root')
+def _sudo_ways(root, entries, defaults, name, account, gids, groups, gaps, shared=()):
+    """(one account's ways to root by sudo, every command it may run as root with its judgement). `name` 'ALL' stands
+    for every account. What a rule for everyone gives is listed there (`shared`), and not again for an account that
+    gets the same from it."""
+    default = next((o['runas_default'] for b, o in reversed(defaults) if 'runas_default' in o and
+                    (b is None or _who_matches(b, name, account['uid'], gids, groups, set())[0])), 'root')
     mine = []
     for entry in entries:
         matched, everyone = _who_matches(entry['users'], name, account['uid'], gids, groups, gaps)
@@ -484,10 +510,11 @@ def _sudo_ways(root, entries, defaults, name, account, gids, groups, gaps):
             as_root, as_groups = _as_root(entry['spec'], default)
             if as_root or as_groups:
                 mine.append(dict(entry, everyone=everyone, groups=[] if as_root else as_groups))
-    ways, seen = [], set()
+    ways, seen = [], {}
+    shared = {(w['allows'], w['judgement'], w['password']) for w in shared}
     for index, first in enumerate(mine):
         entry, command, later = first, first['command'], mine[index + 1:]
-        if entry['no'] or (entry['everyone'] and name != 'ALL') or command in seen:
+        if entry['no'] or command in seen:
             continue
         decided = [e for e in later if _covers(e['command'], command)]
         if decided:                     # sudo goes by the last one that fits: that one is listed, or takes this back
@@ -495,10 +522,11 @@ def _sudo_ways(root, entries, defaults, name, account, gids, groups, gaps):
                 continue
             entry = decided[-1]
             later = mine[mine.index(entry) + 1:]
-        seen.add(command)
         judgement, why, safer = _judge_command(root, command, account, gids, entry['options'].get('noexec') is True)
         if judgement is None:
             continue
+        if why == NOT_FOLLOWED:
+            gaps.add(f'a sudo rule is a regular expression this check cannot follow: {command}')
         password = _password(entry['options'], defaults, name, account['uid'], gids, groups)
         if judgement == 'full' and any(e['no'] for e in later):
             judgement = 'full_with_exceptions'
@@ -507,6 +535,9 @@ def _sudo_ways(root, entries, defaults, name, account, gids, groups, gaps):
         if entry['groups']:
             why = f'it runs with the group {entry["groups"][0]}, which is as good as root'
             judgement = 'shell' if judgement in ('full', 'full_with_exceptions') else judgement
+        seen[command] = judgement
+        if entry['everyone'] and name != 'ALL' and (command, judgement, password) in shared:
+            continue
         way = dict(id=f'sudo:{name}:{command}', account=name, by='sudo', allows=command, judgement=judgement,
                    password=password, place=entry['place'])
         if why:
@@ -514,7 +545,7 @@ def _sudo_ways(root, entries, defaults, name, account, gids, groups, gaps):
         if safer:
             way['safer'] = safer
         ways.append(way)
-    return ways
+    return ways, seen
 
 
 def _hosts(root):
@@ -565,11 +596,20 @@ def ways(root='/', *, convert=None):
             more = set()
             entries = _sudo_entries(value, _rule_lines(root, rules), _hosts(root), more)
             defaults = _defaults(value, more)
+            nobody = dict(uid=None, gid=None)
+            shared, _ = _sudo_ways(root, entries, defaults, 'ALL', nobody, frozenset(), frozenset(), more)
+            missing = {way['allows']: [] for way in shared}
             for name, account in others.items():
                 gids, groups = members[name]
-                found += _sudo_ways(root, entries, defaults, name, account, gids, groups, more)
-            nobody = dict(uid=None, gid=None)
-            found += _sudo_ways(root, entries, defaults, 'ALL', nobody, frozenset(), frozenset(), more)
+                own, may = _sudo_ways(root, entries, defaults, name, account, gids, groups, more, shared)
+                found += own
+                account['all_of_root'] = 'full' in may.values()
+                for command in missing.keys() - may.keys():
+                    missing[command].append(name)
+            for way in shared:
+                if missing[way['allows']]:
+                    way['except'] = sorted(missing[way['allows']])
+            found += shared
             named = {str(u['username']) for e in entries for u in e['users'] if 'username' in u and not u.get('negated')}
             unknown = sorted(named - set(people) - {'ALL'})
             if unknown:
@@ -585,6 +625,9 @@ def ways(root='/', *, convert=None):
         for name in who['users']:
             found.append(dict(id=f'socket:{name}:{path}', account=name, by='socket', allows=path, judgement='full',
                               why=f'an access list lets it write {path}, and it {RUNTIME_WHY}', place=path))
+    for path in _open_sockets(root):
+        found.append(dict(id=f'socket:ALL:{path}', account='ALL', by='socket', allows=path, judgement='full',
+                          why=f'its mode lets every account write it, and it {RUNTIME_WHY}', place=path))
     grouped, _ = _group_members(root, also=(*writable, 'disk'))
     for group, names in grouped.items():
         for name in names:
@@ -621,6 +664,7 @@ def _memberships(root, people):
 def _digest(way):
     """What was accepted: the same way with another judgement or password is not the same thing."""
     kept = [way.get(key) for key in ('id', 'judgement', 'password', 'why')]
+    kept += [way['except']] if 'except' in way else []
     return hashlib.sha256(json.dumps(kept).encode('utf-8', 'surrogatepass')).hexdigest()[:32]
 
 
@@ -683,8 +727,12 @@ def _finding(rule, ident, account, detail, **extra):
                 subject=ident, account=account, allow_as=ident, **extra)
 
 
-def _who(name):
-    return 'Every account' if name == 'ALL' else name
+def _who(way):
+    if way['account'] != 'ALL':
+        return way['account']
+    out = way.get('except', [])
+    rest = f' and {len(out) - 3} more' if len(out) > 3 else ''
+    return f'Every account except {", ".join(out[:3])}{rest}' if out else 'Every account'
 
 
 def check(root='/', *, intended_file=None, convert=None):
@@ -697,20 +745,20 @@ def check(root='/', *, intended_file=None, convert=None):
         gaps.append(str(exc))
     findings = []
     # An account that has all of root already gains nothing from a narrow rule.
-    whole = {w['account'] for w in found if w['judgement'] == 'full' and w['by'] in ('sudo', 'account')}
+    whole = {name for name, account in people.items() if account['uid'] == 0 or account.get('all_of_root')}
     for way in found:
         way['intended'] = kept.get(way['id']) == _digest(way)
         if way['intended']:
             continue
-        says = f'{_who(way["account"])} may run `{way["allows"]}` as root' if way['by'] == 'sudo' else \
-            f'{_who(way["account"])} is as good as root through {way["by"]} {way["allows"]}'
+        says = f'{_who(way)} may run `{way["allows"]}` as root' if way['by'] == 'sudo' else \
+            f'{_who(way)} is as good as root through {way["by"]} {way["allows"]}'
         says += f' ({way["place"]}): {JUDGEMENTS[way["judgement"]]}'
         says += f'. {way["why"]}' if way.get('why') else ''
         if way.get('safer'):
             says += f'. `{way["safer"]}` edits the file without opening a root shell'
+        gains = way['account'] not in whole if way['account'] != 'ALL' else people.keys() - whole - set(way.get('except', ()))
         place = dict(place=way['place'], judgement=way['judgement'])
-        if way['judgement'] in ('shell', 'changeable', 'edits_root', 'full_with_exceptions') and \
-                way['account'] not in whole and 'ALL' not in whole:
+        if way['judgement'] in ('shell', 'changeable', 'edits_root', 'full_with_exceptions') and gains:
             findings.append(_finding('ROOT_BY_NARROW_RULE', way['id'], way['account'], says, **place))
         elif way['id'] in kept:
             findings.append(_finding('INTENDED_ACCESS_CHANGED', way['id'], way['account'], says, **place))

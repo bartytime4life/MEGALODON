@@ -819,6 +819,9 @@ def _ways(view, value, shown):
     lines = []
     for way in rows:
         who = 'every account' if way.get('account') == 'ALL' else way.get('account')
+        left_out = way.get('except')
+        if isinstance(left_out, list) and left_out:
+            who += f' except {", ".join(map(str, left_out[:3]))}' + (f' and {len(left_out) - 3} more' if len(left_out) > 3 else '')
         asks = {'none': ', no password asked', 'root': ', asks for root\'s password'}.get(way.get('password'), '')
         lines.append(clean(f'{who}, by {way.get("by")} {way.get("allows")}{asks}: '
                            f'{JUDGEMENTS.get(way.get("judgement"), "not judged")} ({way.get("place")})'
