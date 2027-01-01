@@ -71,6 +71,7 @@ These commands came after December 22. If you installed before December 31, [upd
 | Know which open service to close first | [Exposure rank](exposure-rank.md) |
 | See who can become root on this computer (newer than the setup version) | [Root access](root-access.md) |
 | See which SSH keys can sign in, and when each was last used (newer than the setup version) | [Keys that open this computer](login-keys.md) |
+| See in one picture how somebody on my network could become root (newer than the setup version) | [From your network to root](ways-in.md) |
 | Check whether a firewall is in front of an open port (newer than the setup version) | [Firewall in front](firewall-view.md) |
 | Check my browser and editor extensions | [Extensions check](extensions-check.md) |
 | Check a suspicious email I saved | [Mail check](mail-check.md) |

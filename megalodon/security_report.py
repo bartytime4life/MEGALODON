@@ -1444,12 +1444,15 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
     if root:
         # This account's own results are older ones, and its setup is root's: only root's report says how things are.
         steps = [dict(text="See the report of root's checks", command=root['command'])]
+    from . import ways_in
+    way_in = None if root else ways_in.build(records={name: kept.get(name) for name, _ in ways_in.CHECKS}, now=now,
+                                             program=' '.join([*(['sudo'] if system else []), 'megalodon']))
     since = None if root else _since_looked(kept, folder, now, hours, system, live, lasts, incident_gap, every)
     program = _typed_program(system)
     built = dict(schema=SCHEMA, generated_at=now.strftime('%Y-%m-%dT%H:%M:%SZ'),
                 host=clean(os.uname().nodename, 80), account='root' if system else 'user', root_schedule=root,
                 account_scope=_account_scope(system, root),
-                verdict=verdict, headline=headline, since_looked=since, counts=counts, next_steps=steps[:MAX_STEPS],
+                verdict=verdict, headline=headline, since_looked=since, ways_in=way_in, counts=counts, next_steps=steps[:MAX_STEPS],
                 more_steps=max(0, len(steps) - MAX_STEPS),
                 checks=checks, incidents=incidents, incident_gap=incident_gap, setup=setup,
                 coverage=dict(checks=len(checks),
@@ -1570,6 +1573,9 @@ def text(report):
             out += [f'  {heading}'] if heading else []
             out += [f'  {"     " if heading else ""}{row}' for row in rows]
         out += [f'  When you have looked, say so, and the next report starts from here: {since["command"]}', '']
+    if report.get('ways_in'):
+        from .ways_in import lines as way_lines
+        out += [*way_lines(report['ways_in']), '']
     counts = ', '.join(f'{n} {level.lower()}' for level, n in report['counts'].items() if n) or 'no findings'
     cov = report['coverage']
     out.append(f'Findings: {counts}. Checks: {cov["ran"]} of {cov["checks"]} are running or have results'
@@ -1694,6 +1700,7 @@ def _fixes_html(fixes, report):
 
 
 def page(report):
+    from . import ways_in
     scope_html = ('<section class="card body" aria-label="Account evidence"><strong>Account evidence</strong>'
                   + ''.join(f'<p>{_e(line)}</p>' for line in _scope_lines(report)) + '</section>')
     since = report.get('since_looked')
@@ -1770,13 +1777,13 @@ def page(report):
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">'
-            f'<title>Security report — {_e(report["host"])}</title><style>{PAGE_STYLE}</style></head><body><main>'
+            f'<title>Security report — {_e(report["host"])}</title><style>{PAGE_STYLE}{ways_in.STYLE}</style></head><body><main>'
             f'<h1>Security report</h1><p class="soft">{_e(report["host"])} · {_e(report["generated_at"])} UTC · '
             + (f'{cov["ran"]} of {cov["checks"]} checks running or with results' if report['setup'] else
                "root's checks") + '</p>'
             f'<div class="verdict {report["verdict"]}"><strong>{_e(report["headline"])}</strong>'
             f'<div class="counts">{counts}</div>{clock}</div>'
-            + since_html + scope_html
+            + since_html + (ways_in.html(report['ways_in']) if report.get('ways_in') else '') + scope_html
             + (f'<h2>What to do next</h2><ol>{steps}</ol>' if steps else '')
             + (f'<p class="soft">…and {report["more_steps"]} more: each check below says what it needs.</p>'
                if report.get('more_steps') else '')

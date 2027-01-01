@@ -392,6 +392,8 @@ or source basis.
 | [Is a firewall in front of it](firewall-view.md) | `docs/firewall-view.md` |
 | [Firewall cases and what really connected](../tests/fixtures/firewall_view/README.md) | `tests/fixtures/firewall_view/README.md` |
 | [Made-up computers for the root access check](../tests/fixtures/root_access/README.md) | `tests/fixtures/root_access/README.md` |
+| [From your network to root](ways-in.md) | `docs/ways-in.md` |
+| [Made-up results for the map from your network to root](../tests/fixtures/ways_in/README.md) | `tests/fixtures/ways_in/README.md` |
 | [Keys that open this computer](login-keys.md) | `docs/login-keys.md` |
 | [Made-up computers for the key check](../tests/fixtures/login_keys/README.md) | `tests/fixtures/login_keys/README.md` |
 | [Open doors: services that let anyone in with no password](open-doors.md) | `docs/open-doors.md` |

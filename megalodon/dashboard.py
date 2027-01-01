@@ -67,6 +67,7 @@ from .support_startup import SupportApps, SupportBusy
 from .support_config import SupportConfiguration, ConfigBusy
 from .guardian_view import GuardianScreen
 from .host_checks_view import HostChecks
+from . import ways_in as ways_in_view
 from .host_telemetry import HostTelemetry
 
 
@@ -590,6 +591,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
     companion_automation: CompanionAutomation | None = None
     host_telemetry: HostTelemetry | None = None
     host_checks: HostChecks | None = None
+    ways_in: HostChecks | None = None
     lookups = None
     guardian_screen: GuardianScreen | None = None
     support_startup: SupportApps | None = None
@@ -842,6 +844,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": "host check results require local HUD mode"}, status=403)
             else:
                 self._send_json(self.host_checks.snapshot())
+            return
+        if route.path == "/api/ways-in":
+            if route.query:
+                self._send_json({"error": "unsupported query parameter"}, status=400)
+            elif self.headers.get_all("X-Megalodon-Check", []) != ["1"]:
+                self._send_json({"error": "explicit local check required"}, status=403)
+            elif self.ways_in is None:
+                self._send_json({"error": "the map requires local HUD mode"}, status=403)
+            else:
+                self._send_json(self.ways_in.snapshot())
             return
         if route.path == "/api/lookup":
             from .lookup_http import read
@@ -2435,6 +2447,7 @@ def serve(
     companion_automation = CompanionAutomation(companion_config, ai_settings or AISettings()) if companion_config else None
     host_telemetry = HostTelemetry() if inspect_tools else None
     host_checks = HostChecks() if inspect_tools else None
+    ways_in = HostChecks(ways_in_view.for_hud, 60, schema=ways_in_view.SCHEMA) if inspect_tools else None
     guardian_screen = GuardianScreen() if inspect_tools and _tool_management_user() else None
     support_startup = (SupportApps(companion_automation, installer=installer,
                                on_finish=heartbeat.invalidate)
@@ -2473,6 +2486,7 @@ def serve(
             "companion_automation": companion_automation,
             "host_telemetry": host_telemetry,
             "host_checks": host_checks,
+            "ways_in": ways_in,
             "guardian_screen": guardian_screen,
             "support_startup": support_startup,
         },

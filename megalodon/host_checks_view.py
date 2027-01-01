@@ -228,8 +228,8 @@ def _build():
 class HostChecks:
     """The last projected report, refreshed by one background thread at most once per `ttl` seconds."""
 
-    def __init__(self, build=_build, ttl: float = TTL_SECONDS, monotonic=time.monotonic):
-        self._build, self._ttl, self._monotonic = build, ttl, monotonic
+    def __init__(self, build=_build, ttl: float = TTL_SECONDS, monotonic=time.monotonic, schema: str = SCHEMA):
+        self._build, self._ttl, self._monotonic, self._schema = build, ttl, monotonic, schema
         self._lock = Lock()
         self._value: dict | None = None
         self._at: float | None = None
@@ -242,14 +242,14 @@ class HostChecks:
                 self._refreshing = True
                 Thread(target=self._refresh, daemon=True, name='megalodon-host-checks').start()
             if self._value is None:
-                return dict(schema=SCHEMA, state='pending', action_authority='none')
+                return dict(schema=self._schema, state='pending', action_authority='none')
             return deepcopy(self._value)
 
     def _refresh(self) -> None:
         try:
             value = self._build()
         except (OSError, ValueError, TypeError, KeyError, RecursionError):
-            value = dict(schema=SCHEMA, state='unavailable', action_authority='none')
+            value = dict(schema=self._schema, state='unavailable', action_authority='none')
         except BaseException:
             with self._lock:
                 self._refreshing = False

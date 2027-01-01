@@ -5,6 +5,7 @@ protection status for the current account on one page. Start with the
 verdict, the reported coverage and the timestamp of each check.
 
 - **[since you last looked](#since-you-last-looked)**: what is new, what changed and what was not seen again;
+- **[from your network to root](ways-in.md)**: the ways in, worst first, and on the web page a picture of them;
 - **a verdict**: act now, review, parts not running (or not looked at), or all clear;
 - **what to do next**, most important first, each step with its command: findings, then setup that is missing,
   checks that could not run or never ran, and last the checks that ran but could not look everywhere (with
