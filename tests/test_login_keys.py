@@ -172,13 +172,18 @@ def test_a_change_the_list_does_not_show_still_ends_a_mark(tmp_path, before, aft
     assert 'changed since' in again['detail']
 
 
-def test_a_mark_holds_nothing_made_from_a_secret(tmp_path):
+@pytest.mark.parametrize('command', [
+    'get https://bob:{}@made-up.test/x', 'PGPASSWORD={} pg_dump db', 'restic --password {} backup', 'mysqldump -p{} db',
+    "sh -c 'cd /tmp; mysqldump -p{} db'", 'backup --token={}', 'curl -u bob:{} https://made-up.test'])
+def test_a_mark_and_the_list_hold_nothing_made_from_a_secret(tmp_path, command):
     """A new password in the command leaves the mark as it is, so the mark cannot be used to guess the password."""
     marks = set()
     for word in (b'one', b'two'):
         secret = hashlib.sha256(word).hexdigest()[:20]
-        line = f'command="get https://bob:{secret}@made-up.test/x" ssh-ed25519 {{nightly}}'
+        line = f'command="{command.format(secret)}" ssh-ed25519 {{nightly}}'
         root = computer(tmp_path / word.decode(), dict(files={'root/.ssh/authorized_keys': [line]}))
+        said = json.dumps(login_keys.check(root, now=NOW, intended_file=tmp_path / 'none.json'))
+        assert secret not in said and 'is not shown' in said
         login_keys.allow(f'root:{fingerprint("nightly")}', root, path=tmp_path / f'{word.decode()}.json')
         marks.add((tmp_path / f'{word.decode()}.json').read_text())
     assert len(marks) == 1

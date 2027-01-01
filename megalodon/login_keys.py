@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import base64
 from datetime import datetime, timedelta, timezone
+import functools
 import glob
 import gzip
 import hashlib
@@ -39,6 +40,7 @@ INTENDED_SCHEMA = 'megalodon-login-keys-intended-v1'
 DEFAULT_INTENDED = '~/.config/megalodon/login-keys.json'
 MAX_FILE = 1 << 20
 MAX_ACCOUNTS = 2000
+MAX_COMMANDS = 50           # commands looked at for a secret in one forced command
 MAX_KEYS = 2000
 MAX_KEY_FILES = 200                   # private key files looked at in one home
 MAX_COPIES = 60                       # older copies of one log
@@ -54,6 +56,9 @@ VALUED = frozenset({'command', 'environment', 'expiry-time', 'from', 'permitlist
 ONCE = ('command', 'from', 'principals')          # given twice, sshd refuses the line
 OPTION = re.compile(r'([A-Za-z0-9-]+)(?:="((?:\\"|[^"])*)")?')
 WHO_LIMITS = ('allowusers', 'denyusers', 'allowgroups', 'denygroups')
+# Programs whose own options can hold a password, wherever they are in a forced command, and a variable that holds one.
+SECRET_PROGRAMS = exposed_secrets.PASSWORD_ATTACHED | {'curl', 'wget', 'sshpass'}
+SECRET_NAME = re.compile(r'(\w*(?:PASSW|PASSPHRASE|_PASS|TOKEN|SECRET|API_?KEY)\w*)=.', re.IGNORECASE | re.ASCII)
 PUTTY = re.compile(r'\APuTTY-User-Key-File-\d+: (\S+)\r?\nEncryption: (\S+)\r?$', re.MULTILINE)
 _RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 
@@ -120,12 +125,42 @@ def _expiry(value):
         return None
 
 
+def _without_secrets(text):
+    """(the words of a command with each password and token left out, whether there was one)."""
+    words = [word for part in re.split('[\\s\'"`]+', text) if (word := part.strip(';|&()'))]
+    starts = [at for at, word in enumerate(words) if at == 0 or os.path.basename(word) in SECRET_PROGRAMS]
+    blanks, shown = {}, list(words)
+    for start in starts[:MAX_COMMANDS]:
+        for *_, where in exposed_secrets.command_line_findings(words[start:start + 400 if start else None]):
+            if where:
+                blanks.setdefault(start + where[0], set()).add(where[1:])
+    for at, spans in blanks.items():
+        for begin, end in sorted(spans, reverse=True):
+            shown[at] = f'{shown[at][:begin]}(secret){shown[at][end:]}'
+    for at, found in enumerate(shown):
+        match = SECRET_NAME.match(found)
+        word = f'{match[1]}=(secret)' if match else found
+        word = functools.reduce(lambda said, token: token[1].sub('(secret)', said), exposed_secrets.TOKENS, word)
+        shown[at] = exposed_secrets.URL_PASSWORD.sub(
+            lambda m: m[0][:m.start(1) - m.start()] + '(secret)' + m[0][m.end(1) - m.start():], word)
+    return shown, shown != words or bool(exposed_secrets.secrets_in(text))
+
+
 def _command(text):
     """A forced command as it is listed: in full, or its program only where it holds a password or token."""
     text = text.strip()
-    if exposed_secrets.secrets_in(text):
-        return f'{text.split()[0][:80]} (the rest holds a secret and is not shown)'
+    words, secret = _without_secrets(text)
+    if secret:
+        program = next((word for word in words if '=' not in word and '(secret)' not in word), 'a command')
+        return f'{program[:80]} (the rest holds a secret and is not shown)'
     return text if len(text) <= 160 else text[:157] + '...'
+
+
+def _every_option(options):
+    """All of a line's options, for a mark to notice any change: what the list cuts short or does not show too, but
+    never a password or token, since a mark is kept and could be used to guess it."""
+    return sorted([name, [value if value is None else _without_secrets(value)[0] for value in values]]
+                  for name, values in (options or {}).items())
 
 
 def _limits(options, now):
@@ -191,8 +226,8 @@ def _sshd(root, gaps, limits):
     """What sshd's settings say about keys: dict(here, closed(account, limits) -> why or None, logs -> why not)."""
     def setting(name):
         return settings.get(name, (None, True))[0]
-    settings = {}
-    here = os.path.lexists(os.path.join(root, 'etc/ssh/sshd_config')) or bool(startup._sshd_configs(root)[1:])
+    settings, others = {}, startup._sshd_configs(root)[1:]
+    here = os.path.lexists(os.path.join(root, 'etc/ssh/sshd_config')) or bool(others)
     if here:
         try:
             settings, notes, complete = hardening_review._ssh_settings(root)
@@ -203,13 +238,17 @@ def _sshd(root, gaps, limits):
         notes, complete = [], True
         limits.append('no SSH server is set up here, so no key is counted as opening an account. Another server, such as '
                     'dropbear, is not covered')
+    if others:
+        limits.append(f'sshd is also started with {", ".join(others)}: which keys that one turns away is not judged, so a key '
+                      'may be listed as open although no sshd takes it')
     used = [word for word in WHO_LIMITS if setting(word)]
     if used:
         names = dict(zip(WHO_LIMITS, ('AllowUsers', 'DenyUsers', 'AllowGroups', 'DenyGroups'), strict=True))
         limits.append(f'sshd lets only some accounts in ({", ".join(names[w] for w in used)}): that is not applied here, so '
                     'a key may be listed for an account it cannot open')
-    # A Match block can set each of these again, so "no" closes a key only where there is none.
-    sure = complete and not notes
+    # A Match block can set each of these again, and so can another sshd's own settings file, so "no" closes a key only
+    # where there is neither.
+    sure = complete and not notes and not others
 
     def closed(uid, limits):
         if not here:
@@ -230,6 +269,10 @@ def _sshd(root, gaps, limits):
         silent = f'sshd is set to LogLevel {setting("loglevel").upper()}, which leaves sign-ins out of the log'
     elif setting('syslogfacility') not in (None, 'auth', 'authpriv'):
         silent = f'sshd logs to {setting("syslogfacility").upper()}, not to the sign-in log'
+    elif ',' in (setting('authenticationmethods') or ''):
+        silent = 'sshd asks for more than one step (AuthenticationMethods), and logs only the last one'
+    elif others:
+        silent = f'sshd is also started with {", ".join(others)}, and whether that one logs every sign-in is not judged'
     return dict(closed=closed, silent=silent)
 
 
@@ -272,6 +315,7 @@ def _keys(root, people, sshd, now, gaps, beyond):
             limits, why = _limits(options, now)
             row = dict(account=name or 'any', uid=uid, name=title, type=kind, fingerprint=fingerprint, file=shown,
                        line=number, limits=limits, signs_others=name is None or 'cert-authority' in (options or {}))
+            row['options'] = _every_option(options)     # for the mark only: `check` takes it out
             why = why or sshd['closed'](uid, limits)
             row.update(opens=why is None, **({'why_not': why} if why else {}))
             if name and posixpath.basename(people[name]['shell'] or '/bin/sh') in NO_LOGIN:
@@ -322,8 +366,9 @@ def _copies(root, limits):
 
 
 def _usage(root, now, gaps, limits):
-    """({(account, fingerprint): last sign-in}, how far back the logs go without a break, or None)."""
-    used, back = {}, None
+    """({(account, fingerprint): last sign-in}, the accounts with a sign-in whose key the log does not name as SHA256,
+    how far back the logs go without a break, or None)."""
+    used, unnamed, back = {}, set(), None
     clock = _Clock(now.astimezone())
     for path in _copies(root, limits):
         form, first = SyslogWatch(), None
@@ -344,17 +389,19 @@ def _usage(root, now, gaps, limits):
             if event['kind'] == 'login' and event.get('key'):
                 who = event['user'], event['key']
                 used[who] = max(used.get(who, event['when']), event['when'])
+            elif event['kind'] == 'login' and event['method'] == 'publickey':
+                unnamed.add(event['user'])
         broken = broken or form.unread(FORMATS)
         if broken:
             gaps.append(f'{path} could not be read in full ({broken}), so what it and older copies hold is not counted')
             break
         if first is not None:
             back = min(back or first, first)
-    return used, back
+    return used, unnamed, back
 
 
 def _last_used(root, keys, sshd, now, gaps, limits):
-    used, back = _usage(root, now, gaps, limits)
+    used, unnamed, back = _usage(root, now, gaps, limits)
     if sshd['silent']:
         back = None
         limits.append(f'{sshd["silent"]}, so when a key was last used is not known')
@@ -364,10 +411,14 @@ def _last_used(root, keys, sshd, now, gaps, limits):
     elif now - back < SHORT_LOGS:
         limits.append(f'the sign-in logs go only back to {_iso(back)[:10]}: a key used less often than that looks the same as '
                     'one nobody uses')
+    if unnamed := sorted(unnamed & {key['account'] for key in keys}):
+        limits.append(f'the log has sign-ins for {", ".join(unnamed[:10])} where it does not name the key by its SHA256 '
+                      'fingerprint (FingerprintHash md5, or an old sshd), so their keys may have been used later than shown')
     for key in keys:
         last = used.get((key['account'], key['fingerprint']))
         key['last_used'] = _iso(last) if last else None
-        key['not_seen_since'] = _iso(back)[:10] if back and not last and not key['signs_others'] else None
+        key['not_seen_since'] = _iso(back)[:10] if back and not last and not key['signs_others'] \
+            and key['account'] not in unnamed else None
     return _iso(back) if back else None
 
 
@@ -500,7 +551,7 @@ def _judge(keys, private, kept):
             limited = all({'from', 'command'} & set(row['limits']) for row in as_root)
             found.append(_finding(
                 'KEY_OPENS_ROOT', f'root:{fingerprint}', f'The key {_named(as_root[0])} signs in as root: {where}', kept,
-                _mark(sorted([row['file'], sorted(row['limits'].items())] for row in as_root)),
+                _mark(sorted([row['file'], row['options']] for row in as_root)),
                 'LOW' if limited else None, place=as_root[0]['file']))
         uids = {row['uid']: row['account'] for row in rows}
         if len(uids) > 1:
@@ -552,6 +603,8 @@ def check(root='/', *, now=None, intended_file=None):
     findings = [f for f in _judge(keys, private, kept) if kept.get(f['subject']) != f['mark']]
     for finding in findings:
         del finding['mark']
+    for key in keys:
+        del key['options']
     findings.sort(key=lambda f: (_RANK.index(f['severity']), f['rule_id'], f['subject']))
     return dict(schema=SCHEMA, action='check', checked_at=_iso(now or datetime.now(timezone.utc)), findings=findings,
                 keys=keys, private_keys=private, logs_go_back_to=back, accounts=len(people), gaps=gaps,

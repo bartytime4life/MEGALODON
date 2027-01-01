@@ -10,7 +10,7 @@ Run it as root. Another account can read only its own key files. It changes noth
 
 ## What it lists
 
-For each key: the account, the name written beside it, its fingerprint, the file and line, and its limits. Limits are the addresses it may come from (`from=`), the one command it may run (`command=`) and the day it ends (`expiry-time=`).
+For each key: the account, the name written beside it, its fingerprint, the file and line, and its limits. Limits are the addresses it may come from (`from=`), the one command it may run (`command=`) and the day it ends (`expiry-time=`). A command that holds a password or token is shown by its program only.
 
 | Last use | What it means |
 | --- | --- |
@@ -38,7 +38,7 @@ Some of these are meant to be there, such as the key of a backup job. Mark one w
 sudo megalodon keys allow private:/root/.ssh/backup
 ```
 
-It stays quiet from then on, and is raised again only if it changes. The marks are in `~/.config/megalodon/login-keys.json`. Each account has its own, so use `sudo` for both commands.
+It stays quiet from then on, and is raised again only if it changes, in any of its options. A new password inside its command does not count: nothing made from a password is kept. The marks are in `~/.config/megalodon/login-keys.json`. Each account has its own, so use `sudo` for both commands.
 
 Once root's schedule is installed again, the check runs every hour. Its results are in the [security report](security-report.md).
 
@@ -47,12 +47,14 @@ Once root's schedule is installed again, the check runs every hour. Its results 
 - **Logs kept only in the journal.** It reads `/var/log/auth.log` or `/var/log/secure` and their older copies, as the [login watch](login-watch.md) does.
 - **Keys from a program** (`AuthorizedKeysCommand`) and the accounts a signing key opens. Both are named, not listed.
 - **Who sshd lets in by name.** `AllowUsers` and the like are pointed out, not applied. Inside a `Match` block, settings such as `PermitRootLogin` are not judged, and the key is then counted as open.
+- **A second sshd.** When one is started with its own settings file, its keys are listed. Which of them it turns away is not judged, so they are counted as open.
+- **Sign-ins that do not name the key.** With `FingerprintHash md5`, an old sshd, or more than one step (`AuthenticationMethods`), when a key was last used is not known. The results say so.
 - **File permissions.** sshd ignores a key file that others can change. Such a key is still listed.
 - **Private keys outside `~/.ssh`.** [Exposed secrets](exposed-secrets.md) finds those that others can read.
 - **Other SSH servers**, such as dropbear.
 
 ## How it was tested
 
-On 30 made-up computers, whose right answers were [written down first](../tests/fixtures/login_keys/README.md). Then 31 key lines were tried on a real OpenSSH 10.2 server on Ubuntu 26.04, one sign-in each. That found two mistakes, now fixed: a comma at the end of the options is fine by sshd, and an option given twice is not. Three are listed as open although the sign-in there failed: one limited to another address with `from=`, one with a `permitopen=` sshd cannot read, and a signing key, which opens accounts only through what it signs. 18 private keys made by `ssh-keygen`, half with a passphrase, were all told apart.
+On 34 made-up computers, whose right answers were [written down first](../tests/fixtures/login_keys/README.md), four of them after a review found mistakes in the first version. Then 31 key lines were tried on a real OpenSSH 10.2 server on Ubuntu 26.04, one sign-in each. That found two mistakes, now fixed: a comma at the end of the options is fine by sshd, and an option given twice is not. Three are listed as open although the sign-in there failed: one limited to another address with `from=`, one with a `permitopen=` sshd cannot read, and a signing key, which opens accounts only through what it signs. 18 private keys made by `ssh-keygen`, half with a passphrase, were all told apart.
 
 These describe those cases. They are not a measure of accuracy on your computer.
