@@ -185,8 +185,12 @@ def parse_export(raw: bytes) -> tuple[str, list[dict]]:
                                vulnclass=row.get("vulnclass"), text=blob, assets=len(assets),
                                traffic=traffic if type(traffic) is int and traffic >= 0 else 0))
         return "json", out
-    reader = csv.reader(io.StringIO(text, newline=""))
-    _require(next(reader, None) == CSV_HEADER, "EXPORT_FORMAT_UNKNOWN")
+    reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+    try:
+        header = next(reader, None)
+    except csv.Error:
+        raise ArtexInputError("EXPORT_CSV_INVALID") from None
+    _require(header == CSV_HEADER, "EXPORT_FORMAT_UNKNOWN")
     out = []
     rows_iter = iter(reader)
     while True:
