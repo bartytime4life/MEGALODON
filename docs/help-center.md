@@ -70,6 +70,7 @@ These commands came after December 22. If you installed before December 31, [upd
 | Get a file back from a backup | [File restore](file-restore.md) |
 | Know which open service to close first | [Exposure rank](exposure-rank.md) |
 | See who can become root on this computer (newer than the setup version) | [Root access](root-access.md) |
+| Check whether a firewall is in front of an open port (newer than the setup version) | [Firewall in front](firewall-view.md) |
 | Check my browser and editor extensions | [Extensions check](extensions-check.md) |
 | Check a suspicious email I saved | [Mail check](mail-check.md) |
 | Catch somebody poking around my web site | [Trap trail](trap-trail.md) |

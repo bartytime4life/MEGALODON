@@ -698,6 +698,10 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
         rule = _rule(check, finding)
         where = _where(finding)
         detail = finding.get('detail') or finding.get('message') or finding.get('summary')
+        if isinstance(finding.get('firewall_text'), str):       # what stands in front of the port it names
+            said = finding['firewall_text']
+            detail = (dict(detail, firewall=said) if isinstance(detail, dict) else
+                      f'{detail}; {said}' if detail else said)
         if finding.get('_still_open'):
             detail = (f'Still open: not seen again since {finding["_still_open"]}, but the runs since did not read '
                       'everything' + (f'. {detail}' if detail else ''))
