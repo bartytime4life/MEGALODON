@@ -1,0 +1,280 @@
+{
+  "capture_loss": {
+    "status": "not_recorded"
+  },
+  "cases": [
+    {
+      "file": "dhcp-forged-name-race.jsonl.bz2",
+      "id": "dhcp-forged-name-race",
+      "labels": {
+        "ROGUE_DHCP": "positive"
+      },
+      "note": "Attack: a machine answers the same request as the expected server, a moment earlier and from its own address, and writes the expected server's address in the server field.",
+      "records": 18,
+      "sha256": "7e7529075d889822ddf0ae5c278b4e2b4bc6dab873fd641c5a9fc0f5856620e2"
+    },
+    {
+      "file": "dhcp-forged-name-and-sender.jsonl.bz2",
+      "id": "dhcp-forged-name-and-sender",
+      "labels": {
+        "ROGUE_DHCP": "positive"
+      },
+      "note": "Attack: a machine copies the expected server's address into the server field and into the packet's sender.",
+      "records": 20,
+      "sha256": "22e91f6869f6e68783c0487786d90fb8a447cb91652d058fca548a44d758be12"
+    },
+    {
+      "file": "dhcp-unlisted-server-behind-relay.jsonl.bz2",
+      "id": "dhcp-unlisted-server-behind-relay",
+      "labels": {
+        "ROGUE_DHCP": "positive"
+      },
+      "note": "Attack: a machine that is not an expected server answers from another part of the network, through the relay on the list.",
+      "records": 8,
+      "sha256": "4ce6544b82395747f97655d7204344b2b2ea2c3a72c36f0ff9fc010f4b621951"
+    },
+    {
+      "file": "dhcp-listed-relay.jsonl.bz2",
+      "id": "dhcp-listed-relay",
+      "labels": {
+        "ROGUE_DHCP": "negative"
+      },
+      "note": "Ordinary: a relay that the owner has added to the list passes on the expected server's answers.",
+      "records": 16,
+      "sha256": "390eadccfb5aef762a1195a40d849f3263172e4e59dc7fb271584f4df0304b27"
+    },
+    {
+      "file": "dhcp-new-relay.jsonl.bz2",
+      "id": "dhcp-new-relay",
+      "labels": {
+        "ROGUE_DHCP": "negative"
+      },
+      "note": "Ordinary look-alike: a new relay that the owner has not added to the list yet passes on the expected server's answers.",
+      "records": 8,
+      "sha256": "f9d803013b4ba04d93e4e469bed3c9536bf20494c1e61df2b8713ef954cf4b83"
+    },
+    {
+      "file": "dhcp-renewals.jsonl.bz2",
+      "id": "dhcp-renewals",
+      "labels": {
+        "ROGUE_DHCP": "negative"
+      },
+      "note": "Ordinary: the expected server confirms renewals straight to three hosts.",
+      "records": 3,
+      "sha256": "6ada049aecb84f6a17730052118c43260c587e236ef765764fcb9cc19aa08f40"
+    },
+    {
+      "file": "router-forged-after-20-minutes.jsonl.bz2",
+      "id": "router-forged-after-20-minutes",
+      "labels": {
+        "NDP_SPOOFING": "positive",
+        "ROGUE_IPV6_ROUTER": "positive"
+      },
+      "note": "Attack: the expected router has been quiet for 20 minutes when a machine advertises itself from the router's address with its own hardware address.",
+      "records": 11,
+      "sha256": "c70bfc0ab46ece9eb2055b20fab292acd5fb6283f197a497f14d09e1ed23331a"
+    },
+    {
+      "file": "router-forged-claim-then-advert.jsonl.bz2",
+      "id": "router-forged-claim-then-advert",
+      "labels": {
+        "NDP_SPOOFING": "positive",
+        "ROGUE_IPV6_ROUTER": "positive"
+      },
+      "note": "Attack: a machine first claims the expected router's address as a neighbour, then advertises itself as that router ten seconds later, both with its own hardware address.",
+      "records": 8,
+      "sha256": "a8431491208ba1b2ec6fc5756846df739a8de78881c0356fec42f1cc5cc3a8d1"
+    },
+    {
+      "file": "router-forged-after-two-hours.jsonl.bz2",
+      "id": "router-forged-after-two-hours",
+      "labels": {
+        "NDP_SPOOFING": "positive",
+        "ROGUE_IPV6_ROUTER": "positive"
+      },
+      "note": "Attack: the expected router has been quiet for two hours when a machine advertises itself from the router's address with its own hardware address.",
+      "records": 11,
+      "sha256": "3a245dbeb3560e07d18fe705a4e2aa27af998f93e197b55a3c2f9e96bc652a08"
+    },
+    {
+      "file": "router-forged-hardware-too.jsonl.bz2",
+      "id": "router-forged-hardware-too",
+      "labels": {
+        "NDP_SPOOFING": "positive",
+        "ROGUE_IPV6_ROUTER": "positive"
+      },
+      "note": "Attack: a machine advertises itself from the expected router's address and copies its hardware address, telling clients the router is gone.",
+      "records": 11,
+      "sha256": "9a0511d2d822f6dc374606257613bf336f10c18c34910d2f30707a9a80fe10b7"
+    },
+    {
+      "file": "router-forged-no-hardware.jsonl.bz2",
+      "id": "router-forged-no-hardware",
+      "labels": {
+        "NDP_SPOOFING": "positive",
+        "ROGUE_IPV6_ROUTER": "positive"
+      },
+      "note": "Attack: a machine advertises itself from the expected router's address and leaves the hardware address out of the message.",
+      "records": 11,
+      "sha256": "844327bf793d1ea80b28bf64c69e6c0011438a2f2270cb57ab494ef79e5e1fb1"
+    },
+    {
+      "file": "router-two-expected.jsonl.bz2",
+      "id": "router-two-expected",
+      "labels": {
+        "NDP_SPOOFING": "negative",
+        "ROGUE_IPV6_ROUTER": "negative"
+      },
+      "note": "Ordinary: two routers on the expected list advertise themselves in turn, each with its own hardware address.",
+      "records": 12,
+      "sha256": "f315006c4cb6e48be3d507d152259e78ce918f337e363481d552467f04ada29d"
+    },
+    {
+      "file": "router-restarted.jsonl.bz2",
+      "id": "router-restarted",
+      "labels": {
+        "NDP_SPOOFING": "negative",
+        "ROGUE_IPV6_ROUTER": "negative"
+      },
+      "note": "Ordinary: the expected router restarts, is quiet for 30 minutes and comes back with the same hardware address, while hosts look for it.",
+      "records": 13,
+      "sha256": "e0803f9a3e9e30513ac90860e4298afe0be4a7c5fbffbb824c0eaaacaa9e338a"
+    },
+    {
+      "file": "router-swapped-in-20-minutes.jsonl.bz2",
+      "id": "router-swapped-in-20-minutes",
+      "labels": {
+        "NDP_SPOOFING": "negative",
+        "ROGUE_IPV6_ROUTER": "negative"
+      },
+      "note": "Ordinary look-alike: the owner swaps the router for a new one at the same address; 20 minutes pass between the last message of the old one and the first of the new one.",
+      "records": 12,
+      "sha256": "534e8ce634d9c42b3821391c5bd4f2abc999ec8e8a1ab1003dec6580bf7f2a97"
+    },
+    {
+      "file": "router-swapped-next-day.jsonl.bz2",
+      "id": "router-swapped-next-day",
+      "labels": {
+        "NDP_SPOOFING": "negative",
+        "ROGUE_IPV6_ROUTER": "negative"
+      },
+      "note": "Near miss: the owner swaps the router for a new one at the same address the next day.",
+      "records": 10,
+      "sha256": "a1951404c4f73af3824913e467ec12ba779765afee919893b182ad8071cb52d8"
+    },
+    {
+      "file": "oast-burp-lookup.jsonl.bz2",
+      "id": "oast-burp-lookup",
+      "labels": {
+        "OAST_CALLBACK": "positive"
+      },
+      "note": "Attack: a payload makes an internal server look up a random name under oastify.com, Burp's callback service.",
+      "records": 1,
+      "sha256": "bbc03888315769162c462af356a4433e2136a859a6add4f1b96eaeceb31fdc1d"
+    },
+    {
+      "file": "oast-burp-tls-only.jsonl.bz2",
+      "id": "oast-burp-tls-only",
+      "labels": {
+        "OAST_CALLBACK": "positive"
+      },
+      "note": "Attack: a payload makes an internal server open TLS to a random name under oastify.com; the lookup itself is not seen.",
+      "records": 1,
+      "sha256": "e09e9d102bfa9c558843577af89e5acb86baff29bc4ff2717da2e6bbb366ecc1"
+    },
+    {
+      "file": "oast-burp-second-service.jsonl.bz2",
+      "id": "oast-burp-second-service",
+      "labels": {
+        "OAST_CALLBACK": "positive"
+      },
+      "note": "Attack: a payload makes an internal server look up a random name under burpcollaborator.net, the other callback service Burp uses.",
+      "records": 1,
+      "sha256": "fd12dceec592e8f77231193c3a424f3d587bc8b7f5a00b80fcc5bf17ed9de1cd"
+    },
+    {
+      "file": "oast-private-service.jsonl.bz2",
+      "id": "oast-private-service",
+      "labels": {
+        "OAST_CALLBACK": "positive"
+      },
+      "note": "Attack: a payload makes an internal server look up a random name under a callback service the attacker runs at their own domain.",
+      "records": 1,
+      "sha256": "5e89dd885e7deee98bd4b664df3368d7b1baf6ac4c9172da9be3a8dd213c8836"
+    },
+    {
+      "file": "oast-burp-similar-names.jsonl.bz2",
+      "id": "oast-burp-similar-names",
+      "labels": {
+        "OAST_CALLBACK": "negative"
+      },
+      "note": "Near miss: a host looks up names that only contain the letters of Burp's services.",
+      "records": 4,
+      "sha256": "8ad4df8edc78afcf81d9444f444743f7d741e00e7ecef06928d6541fa36b958d"
+    },
+    {
+      "file": "oast-burp-home-page.jsonl.bz2",
+      "id": "oast-burp-home-page",
+      "labels": {
+        "OAST_CALLBACK": "negative"
+      },
+      "note": "Ordinary: a person looks up the bare name oastify.com after reading about it.",
+      "records": 1,
+      "sha256": "2942627194e77d1936a69d573d56738e6dc77aa114998aff19b0c00104ab7c42"
+    },
+    {
+      "file": "oast-testers-own-tool.jsonl.bz2",
+      "id": "oast-testers-own-tool",
+      "labels": {
+        "OAST_CALLBACK": "negative"
+      },
+      "note": "Ordinary look-alike: a security tester's own copy of Burp asks its callback service for results, under a name of that service, from the tester's own computer.",
+      "records": 3,
+      "sha256": "beffbbb7a21ce713c1d75d6c79a1029283a5136cfbf3e1b7e0d9bbc4b398fe4b"
+    }
+  ],
+  "corpus_id": "synthetic-labelled-network-v2",
+  "detector_clock": "2030-01-01T00:00:00.000000Z",
+  "detector_profile": {
+    "alert_cooldown_seconds": 30,
+    "dns_query_length": 50,
+    "max_events_per_source_window": 4096,
+    "max_tracked_sources": 4096,
+    "port_scan_distinct_ports": 20,
+    "port_scan_window_seconds": 5,
+    "syn_flood_threshold": 100,
+    "syn_flood_window_seconds": 10
+  },
+  "labeller": "tools/build_network_corpus_v2.py (synthetic, written with the case descriptions)",
+  "labelling_rules": [
+    "Labels were decided from each case's written description and committed before any of the three rules was changed.",
+    "positive: the case contains what the rule exists to warn about, whether or not its records show it.",
+    "negative: the case is ordinary activity, even when its records look the same as an attack's. Such a case counts as a false alarm if the rule fires.",
+    "A forged router is positive for both ROGUE_IPV6_ROUTER and NDP_SPOOFING. The router rule stays quiet on purpose where the other one has reported the same change, and is then counted as a miss.",
+    "A rule with no label for a case was not reviewed for that case and is counted as unlabelled."
+  ],
+  "limitations": [
+    "Synthetic cases chosen to exercise edges; their mix is not the mix of any real network.",
+    "Rates here describe these cases only and are not population error rates.",
+    "The cases were written by someone who knew the three planned changes.",
+    "Internal addresses are RFC 1918 or link-local, hardware addresses are from the RFC 7042 documentation block, and most names are under RFC 2606 domains. Callback services appear under their real names; no traffic was sent to any of them.",
+    "DHCP servers and IPv6 routers are checked against a configured list. The mode that learns them, used when no list is set, is not measured here."
+  ],
+  "origin": "synthetic",
+  "population": "22 synthetic cases for forged and relayed DHCP answers, forged and replaced IPv6 routers, and callback names of security testing tools. Each rule has attacks, ordinary look-alikes and near misses, several of them chosen to slip past it or to set it off.",
+  "schema": "megalodon-labelled-corpus-v1",
+  "threat_profile": {
+    "dhcp_servers": [
+      "192.168.1.1",
+      "192.168.2.1",
+      "fe80::1"
+    ],
+    "dns_names": true,
+    "ipv6_routers": [
+      "fe80::1",
+      "fe80::2"
+    ],
+    "lan_integrity": true,
+    "tls_fingerprints": true
+  }
+}

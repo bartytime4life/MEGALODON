@@ -106,6 +106,7 @@ lan_integrity = false
 arp_rebind_seconds = 300
 dhcp_window_seconds = 3600
 # The DHCP and DHCPv6 servers this network should have; empty means learn them.
+# With a list, add your DHCP relay's address too, or its replies are reported.
 dhcp_servers = []
 # The IPv6 routers (link-local fe80:: addresses) this network should have;
 # empty means learn them.

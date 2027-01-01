@@ -62,8 +62,8 @@ SCHEMA = "detector-accuracy-receipt-v1"
 CORPUS_SCHEMA = "megalodon-labelled-corpus-v1"
 BUNDLED_CORPUS = "labelled-v1"
 # Bundled synthetic corpora: the core-rule corpus, slow attacks and beacons for the threat rules, and names, sign-in
-# guessing and local-network records.
-BUNDLED_CORPORA = (BUNDLED_CORPUS, "labelled-slow-v1", "labelled-network-v1")
+# guessing and local-network records; labelled-network-v2 holds the cases written for three rule changes.
+BUNDLED_CORPORA = (BUNDLED_CORPUS, "labelled-slow-v1", "labelled-network-v1", "labelled-network-v2")
 ORIGINS = ("synthetic", "owner_authorized_real", "public_labelled")
 SOURCE_ORIGIN = "public_labelled"  # the only origin that names a third-party source
 LABELS = ("positive", "negative", "indeterminate")
