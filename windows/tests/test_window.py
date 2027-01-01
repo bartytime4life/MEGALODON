@@ -1606,8 +1606,12 @@ class NativeTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("GITHUB_ACTIONS") == "true", "writes an event, so only on a disposable runner")
     def test_a_made_up_chrome_event_is_found(self):
-        window.subprocess.run(["eventcreate.exe", "/ID", "257", "/L", "APPLICATION", "/T", "WARNING", "/SO", "Chrome",
-                               "/D", "MEGALODON made-up event"], timeout=30, check=True, capture_output=True)
+        # The runner has Chrome, and eventcreate.exe refuses a source that an installed program registered.
+        window.subprocess.run([str(theft_logs.POWERSHELL), "-NoProfile", "-NonInteractive", "-Command",
+                               "$ErrorActionPreference = 'Stop'; if (![Diagnostics.EventLog]::SourceExists('Chrome')) "
+                               "{New-EventLog -LogName Application -Source Chrome}; Write-EventLog -LogName Application "
+                               "-Source Chrome -EventId 257 -EntryType Warning -Message 'MEGALODON made-up event'"],
+                              timeout=30, check=True)
         value = theft_logs.chrome_result(theft_logs.TheftLogs.launch().communicate(timeout=30)[0])
         self.assertTrue(value and value[0])
 
