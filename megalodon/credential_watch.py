@@ -433,11 +433,12 @@ def _kind_of(path, category):
 
 
 class Judge:
-    def __init__(self, allowed=frozenset(), *, own_pid=None):
+    def __init__(self, allowed=frozenset(), *, own_pid=None, notes=None):
         self.allowed = set(allowed)
         # Wildcards count only where `allow` takes them, so a hand-edited `/usr/bin/*` names nothing.
         self.patterns = [(_pattern(p), c) for p, c in self.allowed if '*' in p and _wild_ok(p)]
         self.own_pid = own_pid if own_pid is not None else os.getpid()
+        self.notes = notes              # credential_upload.Notes: what the egress watch is told
         self.last: dict = {}
         self.touched: OrderedDict = OrderedDict()      # (pid, start) -> [(time, category, path)]
         self.swept: set = set()
@@ -455,6 +456,9 @@ class Judge:
             return []                  # an expected reader, installed where packages put programs
         if not dropped and not script(info) and _own_files(info, path, category):
             return []
+        if self.notes is not None:
+            # Every unexpected read, also one not reported again within the hour: another process, another theft.
+            self.notes.add(pid, info['start'], identity, path, category, dropped, now)
         found = []
         key = (pid, info['start'])
         history = self.touched.setdefault(key, [])
@@ -668,13 +672,13 @@ def _link(path):
 
 class Watcher:
     def __init__(self, emit, *, home_dirs=None, allow_path=DEFAULT_ALLOW, source=None, processes=None,
-                 clock=time.monotonic, trace=None):
+                 clock=time.monotonic, trace=None, notes=None):
         self.home_dirs = home_dirs
         self.homes = home_dirs if home_dirs is not None else homes()
         self.watched = patterns(self.homes)
         self.files, self.folders = targets(self.watched)
         self.linked = aliases(self.watched)
-        self.judge = Judge(_load_allow(allow_path))
+        self.judge = Judge(_load_allow(allow_path), notes=notes)
         self.emit, self.clock = emit, clock
         self.cache: OrderedDict = OrderedDict()
         self.stats = dict(opens=0, findings=0, unattributed=0, lost=0, named_after_exit=0, trace_dropped=0)

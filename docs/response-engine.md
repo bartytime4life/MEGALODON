@@ -417,6 +417,7 @@ Guards apply whatever the playbooks say:
 | unusual-login | HIGH `LOGIN_NEW_KEY`, `LOGIN_NEW_SOURCE`, `LOGIN_ROOT_REMOTE`, `LOGIN_NEW_ACCOUNT`, `SUDO_FIRST_USE` | Collect evidence, notify |
 | credential-theft | `CREDENTIAL_SWEEP`, `CREDENTIAL_READ_BY_DROPPED_TOOL` | Collect evidence, suspend the process, notify |
 | credential-read | HIGH `CREDENTIAL_READ` | Collect evidence, notify |
+| credentials-then-upload | HIGH or CRITICAL `CREDENTIAL_THEN_UPLOAD` | Collect evidence, notify. Never pauses or blocks. A policy written before this rule needs the playbook added (`respond missing --toml`) |
 | dropped-tool-phoning-home | `OUTBOUND_FROM_TEMPORARY` | Collect evidence, suspend the process, block the address for 60 minutes, notify |
 | new-outbound-program | HIGH `NEW_OUTBOUND_PROGRAM` | Collect evidence, notify |
 | sensor-tampering | HIGH and CRITICAL [tamper](tamper-detection.md) findings this machine's tamper check raises (those of the heartbeat monitor are raised off the machine) | Collect evidence, notify |
