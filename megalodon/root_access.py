@@ -147,7 +147,7 @@ def _can_sign_in(account):
     return posixpath.basename(account['shell'] or '/bin/sh') not in NO_LOGIN
 
 
-def _empty_passwords(root, people, gaps):
+def _accounts_open_to_all(root, people, gaps):
     """The accounts with no password at all. Only whether the field is empty leaves this function."""
     empty = {name for name, account in people.items() if account['field'] == ''}
     shadowed = {name for name, account in people.items() if account['field'] == 'x'}
@@ -645,7 +645,7 @@ def ways(root='/', *, convert=None):
                 why = GROUP_WHY.get(group, RUNTIME_WHY)
                 found.append(dict(id=f'group:{name}:{group}', account=name, by='group', allows=group, judgement='full',
                                   why=f'a member {why}', place='/etc/group'))
-    empty = _empty_passwords(root, people, gaps)
+    empty = _accounts_open_to_all(root, people, gaps)
     for way in found:
         account = people.get(way['account'])
         way['can_sign_in'] = bool(account and _can_sign_in(account)) or way['account'] == 'ALL'
