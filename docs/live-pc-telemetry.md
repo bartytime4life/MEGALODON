@@ -132,6 +132,21 @@ read-only [programs on the network](host-security.md#programs-on-the-network)
 review under Setup names this account's executables, never PIDs or command lines. Interface names and remote IP
 addresses remain inside the loopback HUD.
 
+### When the network reading is incomplete
+
+A missing or empty interface table, or two rows for the same adapter, makes
+network readings unavailable. Other PC readings can still be useful. The next
+valid table starts a new baseline. Wait for a second comparable sample before
+interpreting rates. Never substitute zero for a missing rate.
+
+A counter moving backwards, an adapter appearing or disappearing, or a long
+sampling gap limits coverage. The panel retains valid counters and marks the
+network partial. Check which adapter is selected and whether the computer
+slept or changed networks. If the warning persists, check that the local
+collector can read the interface table in its own network namespace.
+A ready interval describes these counters only. It cannot prove complete
+packet collection or identify which application transferred data.
+
 ## Account-free tool choices
 
 The active catalog already excludes Greenbone, Nagios, OSSEC and Zabbix console
