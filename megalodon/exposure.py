@@ -29,6 +29,8 @@ VULN_EXPOSED_RULES = frozenset({'VULNERABLE_EXPOSED_SERVICE', 'FIX_NOT_RUNNING_E
 SEVERITY_WEIGHT = {'CRITICAL': 100, 'HIGH': 70, 'MEDIUM': 40, 'LOW': 20, 'INFO': 5}
 RANK_ORDER = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO')
 DOOR_BONUS = 15          # a door that lets a stranger in ranks above a fix waiting at the same severity
+# What this computer's own firewall does in front of a service moves it among the others; its severity stays as it was.
+FIREWALL_MOVES = {'blocked': -30, 'some': -10}
 TARGETED_BONUS = 25      # a service attackers actually reached this week comes first
 MAX_SERVICES = 500
 MAX_RESULT_AGE = timedelta(days=7)          # an older doors or vulns result does not describe what listens now
@@ -91,6 +93,7 @@ class _Service:
         self.sources = set()
         self.reasons = []
         self.targeted = False
+        self.firewall = None        # firewall_view's answer for its port, where the doors check kept one
 
     def add(self, severity, source, reason):
         if severity in RANK_ORDER and (self.severity is None
@@ -110,12 +113,22 @@ class _Service:
 
     def score(self):
         base = SEVERITY_WEIGHT.get(self.severity, 0)
-        return base + (DOOR_BONUS if 'doors' in self.sources else 0) + (TARGETED_BONUS if self.targeted else 0)
+        return max(0, FIREWALL_MOVES.get(self.firewall, 0) + base) + (DOOR_BONUS if 'doors' in self.sources else 0) + (TARGETED_BONUS if self.targeted else 0)
 
     def as_dict(self):
         return dict(service=self.service, port=self.port, severity=self.severity or 'INFO',
-                    sources=sorted(self.sources), targeted_this_week=self.targeted,
+                    sources=sorted(self.sources), firewall=self.firewall, targeted_this_week=self.targeted,
                     reasons=self.reasons, close=self._close(), score=self.score())
+
+
+def _fronts(doors_record):
+    """What the last doors result says stands in front of each port, if it says so in a form this knows."""
+    from .firewall_view import ANSWERS
+    result = doors_record.get('result') if isinstance(doors_record, dict) else None
+    front = result.get('firewall') if isinstance(result, dict) else None
+    ports = front.get('ports') if isinstance(front, dict) else None
+    return {key: said for key, said in (ports.items() if isinstance(ports, dict) else ())
+            if isinstance(said, dict) and said.get('answer') in ANSWERS and isinstance(said.get('text'), str)}
 
 
 def rank(doors_record, vulns_record, *, targeted_ports=(), now=None, hours=DEFAULT_HOURS):
@@ -125,6 +138,7 @@ def rank(doors_record, vulns_record, *, targeted_ports=(), now=None, hours=DEFAU
     targeted_ports = {int(p) for p in targeted_ports}
     services: dict = {}
     missing = []
+    fronts = _fronts(doors_record)
 
     def service_for(port, name):
         key = ('port', port) if port is not None else ('name', name)
@@ -165,6 +179,11 @@ def rank(doors_record, vulns_record, *, targeted_ports=(), now=None, hours=DEFAU
         if entry.port is not None and entry.port in targeted_ports:
             entry.targeted = True
             entry.reasons.append('attackers reached or tried this service recently')
+    for entry in services.values():
+        front = fronts.get(f'tcp:{entry.port}')
+        if front:
+            entry.firewall = front['answer']
+            entry.reasons.append(front['text'])
 
     ranked = sorted((s.as_dict() for s in services.values()),
                     key=lambda s: (-s['score'], RANK_ORDER.index(s['severity']), s['port'] is None,

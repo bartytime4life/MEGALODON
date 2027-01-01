@@ -546,12 +546,27 @@ def check(manifest=DEFAULT_MANIFEST, **options):
                   baseline_recorded_at=old.get('recorded_at'), checked_at=_now(), findings=findings,
                   closed=closed, severity_counts=counts, gaps=new['gaps'],
                   note='Review each listener; accept records the reviewed state. Nothing was stopped or changed.')
+    report['firewall'] = firewall(new['listeners'])
+    for finding in findings:
+        front = report['firewall']['ports'].get(finding['listener'])
+        if front:
+            finding.update(firewall=front['answer'], firewall_text=front['text'])
     watched = newly_watched(old, new)
     if watched:
         report['newly_watched'] = watched
         report['note'] += (' Listeners in other network namespaces (containers) are listed under newly_watched: the '
                            'baseline was taken before they were read. Review them, then run accept.')
     return report
+
+
+def firewall(listeners, view=None):
+    """What this computer's own firewall does in front of each listener beyond loopback (firewall_view.beside). A
+    container's listeners are behind rules of their own, and are reached through the ports under `published`."""
+    from . import firewall_view
+    return firewall_view.beside([(e['protocol'], e['port'], [_address(a) for a in e['addresses']])
+                                 for key, e in listeners.items()
+                                 if not _kind(key) and e['scope'] != 'loopback' and e['protocol'] in ('tcp', 'udp')],
+                                view=view)
 
 
 def accept(manifest=DEFAULT_MANIFEST, **options):
