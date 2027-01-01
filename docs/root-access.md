@@ -36,6 +36,8 @@ sudo megalodon access allow "group:andy:docker"
 
 It is quiet from then on, and raised again only if it changes, for example if the same rule stops asking for a password. The marks are kept in `~/.config/megalodon/root-access.json`, readable by that account only.
 
+A rule for every account is one row. Accounts it leaves out are named in `except`, and an account that gets something different from it has its own row.
+
 `gaps` is what could not be read. **If it is not empty, the list is not complete.**
 
 ## Groups that are as good as root
@@ -94,12 +96,13 @@ Each row was read in the program's own manual, which the name links to. Where th
 - **Flaws.** A bug in sudo, the kernel or a program is not looked for. `megalodon vulns check` lists waiting fixes.
 - **What a script does.** It sees whether you can change a script that root runs, not what the script does.
 - **Rules from a directory** (LDAP, SSSD), from sudo-rs's own file, or for a netgroup. Each is named in `gaps`.
+- **Some regular expressions.** One with `[[:alpha:]]` or a backslash letter is named in `gaps`, and not judged.
 - **Other roads to root**: polkit, `doas`, `setuid` programs, Linux capabilities and keys that sign in as root are not read here.
 - **Rules its reader cannot give.** It uses sudo's own reader, [`cvtsudoers`](https://www.sudo.ws/docs/man/cvtsudoers.man/), and never guesses at a rule. Without it, or where a rule uses `CWD=`, what sudo allows is not known, and it says so.
 
 ## How it was tested
 
-On 37 made-up computers, whose right answers were written down before the check was ([cases](../tests/fixtures/root_access/README.md)), and by hand on plain Ubuntu 26.04 in a container. That describes those cases. It is not a measure of accuracy on your computer. Fedora's own account and rule files, with one made-up account added, were also read correctly from a copy. It has not been run on a real Fedora, openSUSE or Arch computer.
+On 49 made-up computers, whose right answers were written down before the code was ([cases](../tests/fixtures/root_access/README.md)), and by hand on plain Ubuntu 26.04 in a container. That describes those cases. It is not a measure of accuracy on your computer. Fedora's own account and rule files, with one made-up account added, were also read correctly from a copy. It has not been run on a real Fedora, openSUSE or Arch computer.
 
 ## Run it every hour
 

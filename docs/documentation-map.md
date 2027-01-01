@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **372 distinct Markdown paths**, 316 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **374 distinct Markdown paths**, 317 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -388,6 +388,8 @@ or source basis.
 | [MISP's Dec 2026 security fixes, checked against the HUD](misp-security-fixes-review.md) | `docs/misp-security-fixes-review.md` |
 | [Text an attacker writes into the evidence: parsers reviewed](attacker-written-fields-review.md) | `docs/attacker-written-fields-review.md` |
 | [Who can become root](root-access.md) | `docs/root-access.md` |
+| [Is a firewall in front of it](firewall-view.md) | `docs/firewall-view.md` |
+| [Firewall cases and what really connected](../tests/fixtures/firewall_view/README.md) | `tests/fixtures/firewall_view/README.md` |
 | [Made-up computers for the root access check](../tests/fixtures/root_access/README.md) | `tests/fixtures/root_access/README.md` |
 | [Open doors: services that let anyone in with no password](open-doors.md) | `docs/open-doors.md` |
 | [Exposure rank: which internet-facing service to close first](exposure-rank.md) | `docs/exposure-rank.md` |

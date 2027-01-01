@@ -199,6 +199,13 @@ reach (`loopback`, `specific` or `all` interfaces), and each owning program's
 executable path and process name. Command lines, process IDs, connections and
 traffic are never read or stored. Nothing is stopped, closed or changed.
 
+## Is a firewall in front of it
+
+Each check also says what this computer's own firewall does with connections
+from your network to every port in the list: `blocked`, `allowed`, only from
+some addresses, no firewall, or not known. It needs root to read the rules.
+See [Is a firewall in front of it](firewall-view.md).
+
 ## Limits
 
 * **Root sees every owner.** Without root, sockets of other accounts' and
@@ -209,7 +216,8 @@ traffic are never read or stored. Nothing is stopped, closed or changed.
   those of your own processes are read. A port Docker publishes on the host
   appears there only while `docker-proxy` listens for it. With Docker's
   userland proxy turned off, firewall rules forward it, and only the
-  container's own listener is seen.
+  container's own listener is seen. As root, the port itself is then listed
+  under `firewall`, in `published`.
 * **UDP services only.** An unconnected UDP socket on a port in the kernel's
   outgoing range (`ip_local_port_range`, usually 32768 to 60999) is treated
   as a client and skipped, unless a shell, a relay tool such as `nc` or
