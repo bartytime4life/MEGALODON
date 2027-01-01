@@ -2,16 +2,16 @@
 
 Chrome writes event 257 to the Application log when it refuses a program that asks for its key. Any account can read
 that. The Security log needs an administrator, so the background monitor reads short-lived scheduled tasks there and
-leaves what it found in a small file. A log that is off, old or unreadable is reported as unknown, never as clean.
+leaves what it found in a small file. It does that only while the switch here is on. A log that is off, old or unreadable is reported as unknown, never as clean.
 """
 import json
-from pathlib import Path
 import subprocess
+import sys
 import time
 
 from megalodon.execution_boundary import require_effects_allowed
 
-from .guardian import read_json, save_json
+from .guardian import read_json
 from .protection import BOOT_STATUS, POWERSHELL
 
 TASKS = BOOT_STATUS.with_name("tasks.json")
@@ -36,7 +36,7 @@ try {
 @{ readable = $readable; times = $times; since = $since } | ConvertTo-Json -Compress
 """
 WHY = {
-    "missing": "The background monitor has not written this yet. It needs protection, set up again from this version.",
+    "missing": "The background monitor has not written this yet. That can take a minute, and needs protection set up again from this version.",
     "old": "The background monitor stopped reporting.",
     "off": "Windows is not recording scheduled tasks. An administrator has to turn that on once.",
     "unread": "The Security log could not be read.",
@@ -74,11 +74,33 @@ def task_result(data, now):
         return "missing", [], None
 
 
+class Switch:
+    """One number in this account's own part of the registry. The background monitor reads the same one."""
+    KEY, NAME = r"Software\MEGALODON", "ReadTaskLog"
+
+    def read(self):
+        if sys.platform != "win32":
+            return False
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, self.KEY) as key:
+                return winreg.QueryValueEx(key, self.NAME) == (1, winreg.REG_DWORD)
+        except OSError:
+            return False
+
+    def write(self, on):
+        if sys.platform != "win32":
+            raise OSError("only Windows has these logs")
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, self.KEY) as key:
+            winreg.SetValueEx(key, self.NAME, 0, winreg.REG_DWORD, int(on))
+
+
 class TheftLogs:
-    def __init__(self, folder, tasks=TASKS, clock=time.time, start=None):
-        self.path, self.tasks_path, self.clock = Path(folder) / "theft-logs.json", tasks, clock
+    def __init__(self, tasks=TASKS, clock=time.time, start=None, switch=None):
+        self.switch, self.tasks_path, self.clock = switch or Switch(), tasks, clock
         self.start = start or self.launch
-        self.on = read_json(self.path).get("on") is True
+        self.on = self.switch.read()
         self.forget()
         self.process = None
 
@@ -94,16 +116,16 @@ class TheftLogs:
                                 stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
     def turn_on(self):
-        save_json(self.path, dict(on=True))
+        self.switch.write(True)
         self.on = True
         self.poll()
         return "On. Two Windows logs are read, and no Windows setting was changed."
 
     def turn_off(self):
+        self.switch.write(False)    # First: if this fails, the monitor still reads, so the window must not say Off.
         self.on = False
         self.close()
         self.forget()
-        save_json(self.path, dict(on=False))
         return "Off. No Windows setting was changed."
 
     def close(self):

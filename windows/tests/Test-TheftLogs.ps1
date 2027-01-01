@@ -63,6 +63,29 @@ $many = Read-TaskLog $old
 Assert-True (!$many.complete -and [Math]::Abs($many.timestamp - 1000 - $many.since) -le 60) 'a cut list says where it begins'
 $script:rows = @()
 
+# The log is read only while the owner's switch is on, and turning it off removes what was found.
+$folder = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $folder | Out-Null
+try {
+    $file = Join-Path $folder 'tasks.json'
+    $script:choice = 'off'; $script:reads = 0
+    function Get-TaskChoice { $script:choice }
+    function Get-TaskAudit { $script:reads++; $true }
+    Update-TaskLog $folder 0
+    Assert-True (!(Test-Path -LiteralPath $file) -and $script:reads -eq 0) 'nothing is read while it is off'
+    $script:choice = 'unknown'; Update-TaskLog $folder 5
+    Assert-True ($script:reads -eq 0) 'nothing is read while it is unknown'
+    $script:choice = 'on'; Update-TaskLog $folder 10; Update-TaskLog $folder 20
+    Assert-True ((Test-Path -LiteralPath $file) -and $script:reads -eq 1) 'read once in five minutes'
+    $script:choice = 'unknown'; Update-TaskLog $folder 400
+    Assert-True ((Test-Path -LiteralPath $file) -and $script:reads -eq 1) 'signed out: kept, not read'
+    $script:choice = 'off'; Update-TaskLog $folder 410
+    Assert-True (!(Test-Path -LiteralPath $file) -and $script:reads -eq 1) 'turned off: removed'
+    $script:choice = 'on'; Update-TaskLog $folder 420
+    Assert-True ($script:reads -eq 2) 'turned on again: read at once'
+} finally { Remove-Item -LiteralPath $folder -Recurse -Force }
+Remove-Item Function:\Get-TaskChoice
+
 # A failing log must be said, and must not raise.
 function Get-TaskAudit { throw 'no' }
 function Get-WinEvent { throw 'no' }
@@ -86,6 +109,30 @@ if (!$Native) { return }
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'The native part changes an audit setting. It only runs on a disposable GitHub machine.' }
 Remove-Item Function:\Get-TaskAudit, Function:\Get-WinEvent
 . (Join-Path (Split-Path -Parent $PSScriptRoot) 'Boot-Monitor.ps1') -Library
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().User
+$folder = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $folder | Out-Null
+try {
+    # The same permissions as setup: SYSTEM and administrators, and one ordinary account that may read.
+    $acl = Get-Acl -LiteralPath $folder
+    $acl.SetAccessRuleProtection($true,$false)
+    foreach ($sid in @('S-1-5-18','S-1-5-32-544')) {
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new($sid),'FullControl','ContainerInherit,ObjectInherit','None','Allow'))
+    }
+    Set-Acl -LiteralPath $folder -AclObject $acl
+    Assert-True ((Get-TaskChoice $folder) -ceq 'unknown') 'no owner'
+    $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($me,'ReadAndExecute','ContainerInherit,ObjectInherit','None','Allow'))
+    Set-Acl -LiteralPath $folder -AclObject $acl
+    Assert-True ((Get-Operator $folder) -ceq $me.Value) 'the owner is found'
+    $key = 'HKCU:\Software\MEGALODON'
+    if (!(Test-Path $key)) { New-Item -Path $key | Out-Null }
+    foreach ($case in @(@(1,'on'), @(0,'off'))) {
+        New-ItemProperty -Path $key -Name ReadTaskLog -PropertyType DWord -Value $case[0] -Force | Out-Null
+        Assert-True ((Get-TaskChoice $folder) -ceq $case[1]) "switch: $($case[1])"
+    }
+    Remove-Item -Path $key -Recurse
+    Assert-True ((Get-TaskChoice $folder) -ceq 'off') 'never turned on'
+} finally { Remove-Item -LiteralPath $folder -Recurse -Force }
 $setting = '{0CCE9227-69AE-11D9-BED3-505054503030}'
 $before = Get-TaskAudit
 "Recording of scheduled tasks on this machine before the test: $before"

@@ -87,7 +87,7 @@ class Desktop:
         self.feeds = feeds or Feeds(folder / "feeds")
         self.guardian = guardian or Guardian(folder)
         self.leftovers = leftovers or Leftovers(folder)
-        self.theft_logs = theft_logs or TheftLogs(folder)
+        self.theft_logs = theft_logs or TheftLogs()
         self.startup = startup or Startup(folder, self.apps, self.updates)
         self.resources, self.usage = Resources(), dict(cpu=None, memory_used=None, memory_total=None)
         self.model = self.db = None

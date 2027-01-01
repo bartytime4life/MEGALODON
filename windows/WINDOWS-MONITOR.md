@@ -171,6 +171,8 @@ on a real PC with this version.
 ### Read two Windows logs for signs of password theft
 
 **Setup → Signs of password theft in Windows logs → Turn on** covers the last day. It is off until you turn it on.
+The switch is one number in your own part of the Windows registry. While it is off, or you are signed out, the
+background monitor does not read the Security log. Turning it off also removes what the monitor had found.
 
 | Sign | Log | What it needs |
 | --- | --- | --- |

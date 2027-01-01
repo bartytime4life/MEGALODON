@@ -42,6 +42,7 @@
   const time = seconds => new Date(seconds * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'});
   const timeOptions = {dateStyle:'medium', timeStyle:'medium', hourCycle:'h23'};
   const moment = date => date.toLocaleString([], timeOptions);
+  const sameDay = seconds => new Date(seconds * 1000).toDateString() === new Date().toDateString();
   const stampText = value => { const d = new Date(value); return Number.isNaN(d.getTime()) ? 'Unknown' : d.toLocaleString([], {dateStyle:'medium', timeStyle:'short', hourCycle:'h23'}); };
   const days = value => (Date.now() - new Date(value).getTime()) / 864e5;
   function ago(seconds) {
@@ -209,9 +210,9 @@
     for (const x of left?.items || []) result.push({key:'l' + [x.check, x.where, x.name].join('|'), kind:'alert', time:time(left.at), level:x.level, title:x.title, who:x.name, source:'Leftovers check', words:WORDS['leftover_' + x.check],
       facts:[['Found in', x.where], ['Name', x.name], ['Path', x.path || 'Not in a temporary folder'], ['Checked', stampText(left.at * 1000)]]});
     const logs = state.theft_logs;
-    for (const at of logs?.refusals || []) result.push({key:'x' + at, kind:'alert', time:time(at), level:'MEDIUM', title:'Chrome refused to hand over its key', who:'Chrome', source:'Application log', words:WORDS.theft_chrome,
+    for (const at of logs?.refusals || []) result.push({key:'x' + at, kind:'alert', time:sameDay(at) ? time(at) : stampText(at * 1000), at, level:'MEDIUM', title:'Chrome refused to hand over its key', who:'Chrome', source:'Application log', words:WORDS.theft_chrome,
       facts:[['Time', stampText(at * 1000)], ['Event', '257 from Chrome']]});
-    for (const x of logs?.short || []) result.push({key:'y' + x.at + x.name, kind:'alert', time:time(x.at), level:'MEDIUM', title:'Scheduled task deleted after ' + plural(x.seconds, 'second'), who:x.name, source:'Security log', words:WORDS.theft_task,
+    for (const x of logs?.short || []) result.push({key:'y' + x.at + x.name, kind:'alert', time:sameDay(x.at) ? time(x.at) : stampText(x.at * 1000), at:x.at, level:'MEDIUM', title:'Scheduled task deleted after ' + plural(x.seconds, 'second'), who:x.name, source:'Security log', words:WORDS.theft_task,
       facts:[['Task', x.name], ['Starts', x.program || 'Not stated'], ['Deleted', stampText(x.at * 1000)], ['Events', '4698 and 4699']]});
     for (const r of state.review || []) result.push({key:'r' + r.join('|'), kind:'change', time:r[0], level:r[1], title:r[2], who:r[3], app:r[3], source:'This session',
       words:WORDS[r[2]] || ['Something changed in the list of listening apps.', 'Check that you know the app.', 'A change is not proof of a problem.'], facts:[['Application', r[3]], ['Endpoint', r[4]], ['Time', r[0]], ['Observation', r[2]]]});
@@ -852,7 +853,7 @@
       missing_readings:state.gaps || [], paused:state.paused, reading_error:state.error || null, counts:state.counts || null, firewall:state.firewall, protection_set_up:state.setup, background_monitor:p.boot || null, traffic_rules:p.rules || null, defender:p.defender || null,
       leftovers_check:state.leftovers ? {on:state.leftovers.on, checked:state.leftovers.at ? new Date(state.leftovers.at * 1000).toISOString() : null, results:state.leftovers.results, could_not_read:state.leftovers.unread} : null,
       theft_logs:state.theft_logs ? {on:state.theft_logs.on, chrome:state.theft_logs.chrome, chrome_since:state.theft_logs.chrome_since, tasks:state.theft_logs.tasks, tasks_since:state.theft_logs.since, tasks_note:state.theft_logs.why || null} : null,
-      findings:list.map(f => ({time:f.time, priority:f.level, title:f.title, subject:f.who, source:f.source})), apps:tally(live() ? outside() : [], r => r.app).map(([app, open]) => ({app, open})), addresses:live() ? peers().map(({host, place, apps, ports, n}) => ({address:host, place, apps, ports, open:n})) : []};
+      findings:list.map(f => ({time:f.at ? stampText(f.at * 1000) : f.time, ...(f.at ? {at:new Date(f.at * 1000).toISOString()} : {}), priority:f.level, title:f.title, subject:f.who, source:f.source})), apps:tally(live() ? outside() : [], r => r.app).map(([app, open]) => ({app, open})), addresses:live() ? peers().map(({host, place, apps, ports, n}) => ({address:host, place, apps, ports, open:n})) : []};
     const table = (head, body) => h('div', {class:'w-scroll'}, h('table', {class:'w-table'}, h('thead', {}, h('tr', {}, head.map(x => h('th', {}, x)))), h('tbody', {}, body.map(r => h('tr', {}, r.map(v => h('td', {}, v)))))));
     const r = report;
     const stopped = live() && (state.error || state.paused || !state.at);

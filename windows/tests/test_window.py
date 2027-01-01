@@ -1447,13 +1447,24 @@ class LeftoversTests(unittest.TestCase):
             self.assertNotIn(call, text)
 
 
+class MadeUpSwitch:
+    def __init__(self):
+        self.on = False
+
+    def read(self):
+        return self.on
+
+    def write(self, on):
+        self.on = on
+
+
 class TheftLogTests(unittest.TestCase):
     NOW = 1_800_000_000
 
     def setUp(self):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.tasks = self.folder / "tasks.json"
-        self.clock = mock.Mock(return_value=self.NOW)
+        self.clock, self.switch = mock.Mock(return_value=self.NOW), MadeUpSwitch()
 
     def process(self, value, code=0):
         raw = value if type(value) is bytes else json.dumps(value).encode()
@@ -1461,7 +1472,7 @@ class TheftLogTests(unittest.TestCase):
 
     def new(self, value=None, code=0):
         self.start = mock.Mock(return_value=self.process(dict(readable=True, since=self.NOW - 7200, times=[]) if value is None else value, code))
-        return theft_logs.TheftLogs(self.folder, self.tasks, self.clock, self.start)
+        return theft_logs.TheftLogs(self.tasks, self.clock, self.start, self.switch)
 
     def leave(self, **changes):
         self.tasks.write_text(json.dumps(dict(dict(timestamp=self.NOW - 60, audit=True, readable=True, complete=True,
@@ -1486,6 +1497,17 @@ class TheftLogTests(unittest.TestCase):
         subject.turn_off()
         self.assertFalse(self.new().on)
         self.assertEqual(subject.snapshot()["chrome"], "waiting")
+
+    def test_the_monitor_follows_the_same_switch(self):
+        subject = self.new()
+        self.assertFalse(self.switch.on)
+        subject.turn_on()
+        self.assertTrue(self.switch.on)
+        with mock.patch.object(self.switch, "write", side_effect=OSError):
+            self.assertRaises(OSError, subject.turn_off)
+        self.assertTrue(subject.snapshot()["on"])    # Never "Off" while the monitor still reads.
+        subject.turn_off()
+        self.assertFalse(self.switch.on)
 
     def test_signs_are_found(self):
         task = dict(time=self.NOW - 50, seconds=3, name="\\Made up", program="C:\\a.exe")
@@ -1595,7 +1617,7 @@ class NativeTests(unittest.TestCase):
         print("Leftovers check:", result["results"], "entries", result["entries"], "not read", len(result["unread"]))
 
     def test_chrome_log_can_be_read_as_an_ordinary_question(self):
-        subject = theft_logs.TheftLogs(self.folder)
+        subject = theft_logs.TheftLogs(switch=MadeUpSwitch())
         subject.turn_on()
         deadline = time.monotonic() + 29
         while subject.snapshot()["chrome"] == "waiting" and time.monotonic() < deadline:
@@ -1603,6 +1625,14 @@ class NativeTests(unittest.TestCase):
             subject.poll()
         print("Chrome refusals:", subject.snapshot()["chrome"], len(subject.snapshot()["refusals"]))
         self.assertIn(subject.snapshot()["chrome"], ("not seen", "found"))
+
+    @unittest.skipUnless(os.environ.get("GITHUB_ACTIONS") == "true", "changes a setting of the app, so only on a disposable runner")
+    def test_the_real_switch(self):
+        switch = theft_logs.Switch()
+        self.assertFalse(switch.read())
+        for on in (True, False):
+            switch.write(on)
+            self.assertIs(switch.read(), on)
 
     @unittest.skipUnless(os.environ.get("GITHUB_ACTIONS") == "true", "writes an event, so only on a disposable runner")
     def test_a_made_up_chrome_event_is_found(self):

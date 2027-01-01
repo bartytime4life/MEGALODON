@@ -284,6 +284,45 @@ function Publish-TaskLog([string]$Folder) {
     } catch { }
 }
 
+function Get-Operator([string]$Folder) {
+    # Setup gave exactly one ordinary account the right to read this folder. Any other number is not guessed at.
+    $found = @((Get-Acl -LiteralPath $Folder).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
+        Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -match '^S-1-(5-21|12-1)-' } |
+        ForEach-Object { $_.IdentityReference.Value } | Select-Object -Unique)
+    if ($found.Count -eq 1) { return $found[0] }
+}
+
+function Get-TaskChoice([string]$Folder) {
+    # The owner's own switch in Setup. Only one number is read, never a file of theirs. Signed out means unknown.
+    try {
+        $sid = Get-Operator $Folder
+        if (!$sid) { return 'unknown' }
+        $hive = [Microsoft.Win32.Registry]::Users.OpenSubKey($sid)
+        if (!$hive) { return 'unknown' }
+        try {
+            $key = $hive.OpenSubKey('Software\MEGALODON')
+            if (!$key) { return 'off' }
+            try { if ($key.GetValue('ReadTaskLog') -is [int] -and $key.GetValue('ReadTaskLog') -eq 1) { return 'on' } else { return 'off' } } finally { $key.Close() }
+        } finally { $hive.Close() }
+    } catch { return 'unknown' }
+}
+
+$nextTaskLog = 0.0
+function Update-TaskLog([string]$Folder, [double]$Elapsed) {
+    # The Security log is read only while the switch is on. Turning it off also removes what was found.
+    $choice = Get-TaskChoice $Folder
+    if ($choice -eq 'off') {
+        $script:nextTaskLog = 0.0
+        foreach ($name in @('tasks.json', 'tasks.tmp')) {
+            try { [IO.File]::Delete((Join-Path $Folder $name)) } catch { }
+        }
+        return
+    }
+    if ($choice -ne 'on' -or $Elapsed -lt $script:nextTaskLog) { return }
+    $script:nextTaskLog = $Elapsed + 300
+    Publish-TaskLog $Folder
+}
+
 if ($Library) { return }
 $lineBuffer = [byte[]]::new(262144)
 trap {
@@ -359,16 +398,10 @@ public static class MegalodonJob {
 '@
 
 $taskClock = [Diagnostics.Stopwatch]::StartNew()
-$nextTaskLog = 0.0
-function Update-TaskLog {
-    if ($taskClock.Elapsed.TotalSeconds -lt $script:nextTaskLog) { return }
-    $script:nextTaskLog = $taskClock.Elapsed.TotalSeconds + 300
-    Publish-TaskLog $base
-}
 
 while ($true) {
     Remove-ExpiredRules
-    Update-TaskLog
+    Update-TaskLog $base $taskClock.Elapsed.TotalSeconds
     Refresh-LoadedSnapshot
     $status.policy = Get-IndicatorPolicy $snapshot ([DateTimeOffset]::UtcNow)
     $status.state = 'Waiting for an active physical adapter'
@@ -416,7 +449,7 @@ while ($true) {
                 if ($runningGeneration -ne $snapshot.Generation) { break }
                 $status.policy = Get-IndicatorPolicy $snapshot $now
                 Publish-Status
-                Update-TaskLog
+                Update-TaskLog $base $taskClock.Elapsed.TotalSeconds
                 $nextMaintenance = $elapsed + 10
                 $current = @(Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
                     Where-Object AddressState -eq 'Preferred' | Select-Object -ExpandProperty IPAddress)
