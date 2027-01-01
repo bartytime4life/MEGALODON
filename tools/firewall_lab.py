@@ -36,15 +36,15 @@ def inside(name, command, check=True):
 
 
 def serve(ports):
-    """Answer on the dedicated lab interface, both families at once, until the process is ended."""
-    for key in ports:
+    """Answer on the made-up computer's own addresses, each family by itself, until the process is ended."""
+    for key, family in ((k, f) for k in ports for f in list(HERE)[:2 if SIX else 1]):
         kind, port = key.split(":")
-        made = socket.socket(FAMILY["6" if SIX else "4"], socket.SOCK_STREAM if kind == "tcp" else socket.SOCK_DGRAM)
+        made = socket.socket(FAMILY[family], socket.SOCK_STREAM if kind == "tcp" else socket.SOCK_DGRAM)
         made.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        if SIX:
-            made.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        if family == "6":
+            made.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
         try:
-            made.bind((HERE["6" if SIX else "4"], int(port)))
+            made.bind((HERE[family], int(port)))
         except OSError:
             continue                # Docker's helper has it
 
