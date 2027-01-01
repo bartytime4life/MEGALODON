@@ -495,6 +495,7 @@ or source basis.
 | [Read-only Suricata consumer reconciliation contract v1](../contracts/suricata-eve/v1/reconciliation/README.md) | `contracts/suricata-eve/v1/reconciliation/README.md` |
 | [Ubuntu candidate coverage contract v1](../contracts/ubuntu-candidate-coverage/v1/README.md) | `contracts/ubuntu-candidate-coverage/v1/README.md` |
 | [Zeek 8.0.10 conn.log candidate producer profile — qualification pending](../contracts/zeek-conn-log/v1/producer/README.md) | `contracts/zeek-conn-log/v1/producer/README.md` |
+| [Zeek 8.0.12 conn.log profile from one container build — not qualified](../contracts/zeek-conn-log/v1/producer-8.0.12/README.md) | `contracts/zeek-conn-log/v1/producer-8.0.12/README.md` |
 
 ## Wiki source
 

@@ -1,0 +1,21 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	conn
+#open	2027-01-01-04-31-54
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	service	duration	orig_bytes	resp_bytes	conn_state	local_orig	local_resp	missed_bytes	history	orig_pkts	orig_ip_bytes	resp_pkts	resp_ip_bytes	tunnel_parents	ip_proto
+#types	time	string	addr	port	addr	port	enum	string	interval	count	count	string	bool	bool	count	string	count	count	count	count	set[string]	count
+1767225600.123456	CX6yGfVTLEK0CSzWj	192.0.2.10	40001	198.51.100.20	443	tcp	-	0.080002	500	2000	SF	T	T	2500	ShADdGgFf	8	820	4	2160	-	6
+1767225610.000001	C0xuam4LawKPJ2HNd6	192.0.2.10	40002	198.51.100.20	443	tcp	-	-	-	-	S0	T	T	0	S	1	40	0	0	-	6
+1767225620.999999	Cd33dLdNBrwnbV4dk	192.0.2.10	40003	198.51.100.20	22	tcp	-	0.000001	0	0	REJ	T	T	0	Sr	1	40	1	40	-	6
+1767225630.500000	CtUMts4MOanwH1jOi	192.0.2.10	40004	198.51.100.20	443	tcp	-	0.050002	100	1700	SF	T	T	1800	ShADdGgFf	6	340	3	1120	-	6
+1767225640.000010	C82Gif3mt75mOgTfv2	2001:db8:1::10	40005	2001:db8:2::20	53	udp	-	0.020000	40	120	SF	T	T	0	Dd	1	88	1	168	-	17
+1767225650.000007	CXpBCJ1Y6FxEBmCfXb	192.0.2.10	40006	198.51.100.20	123	udp	-	-	-	-	S0	T	T	0	D	1	76	0	0	-	17
+1767225710.000000	C5KzmT1d4W8eOPQhq	203.0.113.5	40009	203.0.113.6	123	udp	-	0.030000	0	0	SF	T	T	0	Dd	1	28	1	28	CcdHuJ1NamFVyVgi98	17
+1767225700.000044	ClmncF1pWJcFmxe2Qk	192.0.2.10	8	198.51.100.21	0	icmp	-	0.015000	56	56	OTH	T	T	0	-	0	0	0	0	-	1
+1767225690.000043	CviVtv2u5g3cl9BCc8	2001:db8:1::10	128	2001:db8:2::20	129	icmp	-	0.015000	0	0	OTH	T	T	0	-	1	48	1	48	-	58
+1767225680.000042	CiaXefczCK6k0veX6	192.0.2.10	8	198.51.100.20	0	icmp	-	0.015000	0	0	OTH	T	T	0	-	1	28	1	28	-	1
+1767225670.600000	CKUYJcNCayeTabP71	192.0.2.10	40008	198.51.100.20	123	udp	-	-	-	-	SF	T	T	0	Dd	1	76	1	76	-	17
+1767225660.250000	CnZdfA2Y0Z9UpqCZn5	192.0.2.10	40007	198.51.100.20	123	udp	-	0.000001	48	48	SF	T	T	0	Dd	1	76	1	76	-	17
+#close	2027-01-01-04-31-54

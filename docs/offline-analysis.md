@@ -365,6 +365,9 @@ reader returns an in-memory batch and immutable provenance receipt; it does not
 launch Zeek or add a CLI, dashboard or database route. Matching declarations
 and bytes remain operator-unverified producer identity, not native qualification
 or capture completeness. The generic commands retain their existing warnings.
+A second [8.0.12 profile](../contracts/zeek-conn-log/v1/producer-8.0.12/README.md) holds logs one
+container build really wrote from made-up traffic. It is not qualified either. It records that JSON
+durations can lose one microsecond and that one SCTP or ESP flow refuses the whole log.
 
 These adapters import logs without invoking Zeek. Each record is a distinct
 `FlowRecord`, never a `PacketEvent`. They require source/destination address and
