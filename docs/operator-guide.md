@@ -23,6 +23,7 @@ In Patch Center, match the local product, build and platform to the saved suppli
 | Windows 11, no installation | Choose the [core sample](source-evaluation-setup.md) for a source check or [desktop Demo](windows-field-guide.md#desktop-only-setup) for a native window. | Core reports the prerequisite result. Demo displays fictional events and findings. |
 | Windows Start already lists **Inspect packets** | [Read both shortcuts](windows-field-guide.md#check-both-shortcuts) before starting another setup. | Live and Inspect select one environment with different arguments. |
 | Mac with a reviewed source folder | [Prepare the Finder app](source-evaluation-setup.md#set-up-the-local-mac-app). Keep the previous folder during evaluation. | Open the sample from the intended checkout twice. |
+| A saved ARTEX report | [Compare the six sample rows](artex-findings-triage.md#review-evidence-side-by-side). | Explain the priority, the source claim and what still needs local confirmation. |
 | Terminal only | In the prepared environment, run `python -m megalodon --help` and compare with the [platform guide](platform-baseline.md). | Help describes that interpreter's package. A different shell may select another copy. |
 
 A checkout, package version, desktop receipt and running process answer different questions. See [build identity](current-state.md#which-build-am-i-reading). Setup instructions pinned to an older revision may open a different interface.
