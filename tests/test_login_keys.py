@@ -153,6 +153,37 @@ def test_marking_one_as_intended_lasts_until_it_changes(tmp_path, monkeypatch):
         login_keys.allow(ident, root, path=marks)
 
 
+@pytest.mark.parametrize('before, after', [
+    ('command="/usr/bin/backup ' + 'a' * 200 + ' --read"', 'command="/usr/bin/backup ' + 'a' * 200 + ' --write"'),
+    ('from="' + '10.0.0.1,' * 50 + '10.0.0.2"', 'from="' + '10.0.0.1,' * 50 + '10.0.0.3"'),
+    ('command="get https://bob:{secret}@made-up.test/x --read"', 'command="get https://bob:{secret}@made-up.test/x --write"'),
+    ('command="/bin/true",restrict', 'command="/bin/true",restrict,port-forwarding'),
+])
+def test_a_change_the_list_does_not_show_still_ends_a_mark(tmp_path, before, after):
+    secret = hashlib.sha256(b'made up').hexdigest()[:20]
+    lines = {'root/.ssh/authorized_keys': [before.replace('{secret}', secret) + ' ssh-ed25519 {nightly}']}
+    root, marks = computer(tmp_path, dict(files=lines)), tmp_path / 'marks.json'
+    login_keys.allow(f'root:{fingerprint("nightly")}', root, path=marks)
+    first = login_keys.check(root, now=NOW, intended_file=marks)
+    assert not first['findings'] and secret not in json.dumps(first)
+    path = Path(root, 'root/.ssh/authorized_keys')
+    path.write_text(path.read_text().replace(before.replace('{secret}', secret), after.replace('{secret}', secret)))
+    again, = login_keys.check(root, now=NOW, intended_file=marks)['findings']
+    assert 'changed since' in again['detail']
+
+
+def test_a_mark_holds_nothing_made_from_a_secret(tmp_path):
+    """A new password in the command leaves the mark as it is, so the mark cannot be used to guess the password."""
+    marks = set()
+    for word in (b'one', b'two'):
+        secret = hashlib.sha256(word).hexdigest()[:20]
+        line = f'command="get https://bob:{secret}@made-up.test/x" ssh-ed25519 {{nightly}}'
+        root = computer(tmp_path / word.decode(), dict(files={'root/.ssh/authorized_keys': [line]}))
+        login_keys.allow(f'root:{fingerprint("nightly")}', root, path=tmp_path / f'{word.decode()}.json')
+        marks.add((tmp_path / f'{word.decode()}.json').read_text())
+    assert len(marks) == 1
+
+
 @pytest.mark.skipif(os.geteuid() == 0, reason='root reads every file')
 def test_what_this_account_cannot_read_is_a_gap(tmp_path):
     root = computer(tmp_path, CASES[0])

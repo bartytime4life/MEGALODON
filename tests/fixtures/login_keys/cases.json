@@ -868,6 +868,141 @@
    "gaps": [
     "/home/bob/.ssh/id_torn"
    ]
+  },
+  {
+   "name": "a second sshd with its own settings lets root in",
+   "files": {
+    "etc/ssh/sshd_config": [
+     "PermitRootLogin no"
+    ],
+    "etc/default/ssh": [
+     "SSHD_OPTS=\"-f /etc/ssh/second_config\""
+    ],
+    "etc/ssh/second_config": [
+     "PermitRootLogin yes",
+     "AuthorizedKeysFile /etc/ssh/second_keys"
+    ],
+    "etc/ssh/second_keys": [
+     "ssh-ed25519 {office}"
+    ]
+   },
+   "keys": [
+    [
+     "amy",
+     "office",
+     "not known"
+    ],
+    [
+     "backup",
+     "office",
+     "not known"
+    ],
+    [
+     "bob",
+     "office",
+     "not known"
+    ],
+    [
+     "daemon",
+     "office",
+     "not known"
+    ],
+    [
+     "root",
+     "office",
+     "not known"
+    ]
+   ],
+   "alarms": [
+    "root:office",
+    "several:office"
+   ],
+   "gaps": [
+    "/etc/ssh/second_config"
+   ]
+  },
+  {
+   "name": "sign-ins logged with MD5 fingerprints cannot be matched to a key",
+   "files": {
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}"
+    ],
+    "home/amy/.ssh/authorized_keys": [
+     "ssh-ed25519 {phone}"
+    ],
+    "var/log/auth.log": [
+     "2026-12-01T06:00:00+00:00 made-up systemd-logind[5]: New seat seat0.",
+     "2026-12-28T09:00:00+00:00 made-up sshd[9]: Accepted publickey for bob from 10.9.0.5 port 50000 ssh2: ED25519 MD5:00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff"
+    ]
+   },
+   "keys": [
+    [
+     "amy",
+     "phone",
+     "not seen since 2026-12-01"
+    ],
+    [
+     "bob",
+     "laptop",
+     "not known"
+    ]
+   ],
+   "alarms": [],
+   "gaps": [
+    "does not name the key"
+   ]
+  },
+  {
+   "name": "sign-ins logged without a fingerprint cannot be matched to a key",
+   "files": {
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}",
+     "ssh-ed25519 {old}"
+    ],
+    "var/log/auth.log": [
+     "2026-12-01T06:00:00+00:00 made-up systemd-logind[5]: New seat seat0.",
+     "2026-12-20T09:00:00+00:00 made-up sshd[9]: Accepted publickey for bob from 10.9.0.5 port 50000 ssh2: ED25519 {laptop}",
+     "2026-12-28T09:00:00+00:00 made-up sshd[9]: Accepted publickey for bob from 10.9.0.5 port 50000 ssh2"
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "laptop",
+     "used 2026-12-20"
+    ],
+    [
+     "bob",
+     "old",
+     "not known"
+    ]
+   ],
+   "alarms": [],
+   "gaps": [
+    "does not name the key"
+   ]
+  },
+  {
+   "name": "a key that is only the first of two steps is not in the log",
+   "files": {
+    "etc/ssh/sshd_config": [
+     "AuthenticationMethods publickey,keyboard-interactive"
+    ],
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "laptop",
+     "not known"
+    ]
+   ],
+   "alarms": [],
+   "gaps": [
+    "AuthenticationMethods"
+   ]
   }
  ]
 }
