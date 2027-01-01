@@ -116,6 +116,11 @@ export is **unknown**. No ARTEX code is included in the MEGALODON playbook.
   displays as **Missing or unknown**. Both cases yield `not_given` in the
   report. An invalid proof level becomes null. An unknown severity becomes
   `unrated` and an unknown status becomes `unknown`.
+- **If you see `EXPORT_CSV_INVALID`**, check for an unfinished quoted field
+  or a field over the CSV reader limit, including in the header. The importer
+  rejects the whole file. Preserve the original and request a fresh export.
+  Quoted multiline summaries are valid. A successful parse cannot establish
+  that all expected rows arrived. Compare the row count with the source.
 - **Keep the evidence boundary.** A source note, evidence quotation, traffic
   reference or “Found At” column is not a local observation. The reader uses
   some text for classification but does not reproduce a timeline or original
