@@ -146,9 +146,100 @@ def test_incidents_and_live_watches_are_told_too(tmp_path):
     def notes(now=later, hours=168, incidents=(), gap=None):
         since = security_report._since_looked(kept, tmp_path, now, hours, True, {'egress': 'active'}, incidents, gap, False)
         return since['title'] + ' ' + ' '.join(since['lines'][-1][1])
-    incidents = [dict(last=stamp(10)), dict(last=stamp(50))]
+    incidents = [stamp(10), stamp(50)]
     assert '4 hours ago' in notes() and 'Programs connecting out' in notes()
     assert '1 incident had something new' in notes(incidents=incidents)
     assert 'new incidents is not known' in notes(gap='the ledger cannot be read')
     assert 'for the last 2 hours only' in notes(hours=2)
     assert 'dated after this report' in notes(now=START)
+
+
+LISTENER = dict(rule_id='NEW_LISTENER', severity='MEDIUM', subject='tcp/8080 x', detail='made up', place='tcp/8080')
+
+
+def watched(folder, before, after, *, run=True):
+    """What is said when a live watch saw these findings before the mark and after it, and a whole check ran since."""
+    made = dict(check='listeners', findings=[LISTENER], gaps=[], exit=None)
+    keep(folder, made, 0)
+    for number, finding in enumerate(before):
+        results.add_seen('listeners', finding, folder=folder, now=stamp(number))
+    since_looked.mark(since_looked.snapshot(START + timedelta(minutes=30), folder=folder), folder=folder)
+    for number, finding in enumerate(after):
+        results.add_seen('listeners', finding, folder=folder, now=stamp(40 + number))
+    if run:
+        keep(folder, made, 60)
+    return since_looked.compare(results.latest(folder=folder), folder=folder, names=['listeners'])
+
+
+def test_seeing_the_same_thing_again_is_not_a_change(tmp_path):
+    sent = [dict(LISTENER, detected_at=stamp(n), live=True) for n in range(3)]
+    assert watched(tmp_path / 'a', [], sent)['quiet'] == ['listeners']
+    assert watched(tmp_path / 'b', sent[:1], sent[1:])['quiet'] == ['listeners']
+    other = watched(tmp_path / 'c', [], [dict(LISTENER, detail='another program')])
+    assert len(other['groups']['changed']) == 1
+
+
+@pytest.mark.parametrize('spoil', ['unreadable', 'more than is listed', 'full'])
+def test_a_watch_log_that_is_not_known_whole_shows_nothing_as_gone(tmp_path, monkeypatch, spoil):
+    other = dict(LISTENER, subject='tcp/9 y', place='tcp/9')
+    watched(tmp_path, [other], [], run=False)
+    log = results.seen_path('listeners', tmp_path)
+    if spoil == 'unreadable':
+        log.chmod(0o666)
+    else:
+        if spoil == 'full':
+            monkeypatch.setattr(results, 'MAX_SEEN_BYTES', log.stat().st_size)
+            whole = results.seen('listeners', folder=tmp_path)
+            monkeypatch.setattr(results, 'seen', lambda *a, **k: dict(whole, findings=[], times=[]))
+        else:
+            monkeypatch.setattr(results, 'MAX_FINDINGS', 1)
+            results.add_seen('listeners', LISTENER, folder=tmp_path, now=stamp(41))
+    keep(tmp_path, dict(check='listeners', findings=[LISTENER], gaps=[], exit=None), 60)
+    since = since_looked.compare(results.latest(folder=tmp_path), folder=tmp_path, names=['listeners'])
+    assert since['groups']['gone'] == [] and since['partly'] == ['listeners']
+
+
+@pytest.mark.parametrize('marked_before', [False, True])
+@pytest.mark.parametrize('again', [False, True])
+def test_a_run_while_the_report_is_shown_is_not_lost(tmp_path, marked_before, again):
+    clean = dict(check='rootkit', findings=[], gaps=[], exit=None)
+    hidden = dict(clean, findings=[dict(rule_id='HIDDEN_PROCESS', severity='HIGH', subject='pid 7', detail='made up')])
+    keep(tmp_path, clean, 0)
+    if marked_before:
+        since_looked.mark(since_looked.snapshot(START + timedelta(minutes=10), folder=tmp_path), folder=tmp_path)
+    taken = since_looked.snapshot(START + timedelta(minutes=30), folder=tmp_path)
+    keep(tmp_path, hidden, 31)
+    if again:
+        keep(tmp_path, clean, 32)
+    since_looked.mark(taken, folder=tmp_path)
+    keep(tmp_path, clean, 60)
+    since = since_looked.compare(results.latest(folder=tmp_path), folder=tmp_path, names=['rootkit'])
+    assert since['not_followed'] == ['rootkit'], 'more than one run may have ended before the mark was kept'
+    assert [row['where'] for row in since['groups']['new']] == (
+        [] if again and not marked_before else ['pid 7'])
+
+
+def test_every_incident_is_counted_not_only_those_listed(tmp_path, monkeypatch):
+    from megalodon import timeline
+    played(tmp_path, next(c for c in CASES if c['name'] == 'nothing ran since'))
+    kept, later = results.latest(folder=tmp_path), START + timedelta(hours=5)
+    made = [dict(incident=f'I{n}', severity='HIGH' if n < 15 else 'LOW', first=stamp(1), last=stamp(10 if n < 15 else 50),
+                 sources=[], rules=[], entities={}) for n in range(17)]
+    monkeypatch.setattr(timeline, 'incidents', lambda **k: dict(incidents=made))
+    lasts = []
+    rows, gap = security_report._incidents(168, later, lasts=lasts)
+    since = security_report._since_looked(kept, tmp_path, later, 168, True, {}, lasts, gap, False)
+    assert len(rows) == 15
+    assert '2 incidents had something new since' in str(since['lines']) and '2 of them are not listed' in str(since['lines'])
+
+
+@pytest.mark.parametrize(('state', 'says'), [('active', 'Watched all the time'), ('failed', 'not running'),
+                                             ('inactive', 'not running'), ('unknown', 'not running'),
+                                             ('installed', 'whether it runs is not known')])
+def test_a_watch_counts_only_while_it_runs(tmp_path, state, says):
+    played(tmp_path, next(c for c in CASES if c['name'] == 'nothing ran since'))
+    since = security_report._since_looked(results.latest(folder=tmp_path), tmp_path, START + timedelta(hours=5), 168, True,
+                                          {'egress': state}, [], None, False)
+    said = since['lines'][-1][1]
+    assert any(says in line and 'Programs connecting out' in line for line in said)
+    assert state == 'active' or 'Watched all the time' not in str(said)

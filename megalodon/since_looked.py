@@ -53,21 +53,23 @@ def _items(check, record):
     said about it does."""
     record = record if isinstance(record, dict) else {}
     result = record.get('result') if isinstance(record.get('result'), dict) else {}
-    found, told = {}, set()
+    found, told, marks = {}, set(), {}
 
     def add(key, item, mark):
         key = _hash(key)
-        if key in found:
-            found[key]['mark'] = _hash(*sorted((found[key]['mark'], mark)))     # two in one place are told as one
-        elif len(found) < MAX_ITEMS:
-            found[key] = dict(item, mark=mark)
-        else:
+        if key not in found and len(found) >= MAX_ITEMS:
             return False
+        found.setdefault(key, item)
+        marks.setdefault(key, set()).add(mark)      # two in one place are told as one, and the same one twice is one
         return True
 
     whole = True
     opened, unlisted = results._open(record)
-    for finding, _ in [*opened, *((f, None) for f in (record.get('seen') or {}).get('findings') or () if isinstance(f, dict))]:
+    seen = record.get('seen') or {}
+    watched = [f for f in seen.get('findings') or () if isinstance(f, dict)]
+    if seen.get('error') or seen.get('at_least') or (seen.get('total') or 0) > len(watched):
+        whole = False                   # what a live watch saw is not all known here
+    for finding, _ in [*opened, *((f, None) for f in watched)]:
         item, mark = _finding_item(check, finding), _hash(results.identity(finding))
         told.add(finding.get('subject'))
         # A sign-in or a connection is one event: another for the same account is a new one, not a changed one.
@@ -96,6 +98,8 @@ def _items(check, record):
             whole &= add(('port', port), dict(kind='port', rule='firewall', where=clean(port, 60), severity=None,
                                               text=clean(answer.get('text') or answer.get('answer'), 240)),
                          _hash(answer.get('answer'), answer.get('text')))
+    for key, item in found.items():
+        item['mark'] = next(iter(marks[key])) if len(marks[key]) == 1 else _hash(*sorted(marks[key]))
     return found, whole and not unlisted and not record.get('truncated')
 
 
@@ -136,21 +140,66 @@ def _save(name, value, folder):
     results._write(name, data, folder)
 
 
+def _run(record):
+    """What tells one kept run from another, or None where there is none: a live watch's own log is not a run."""
+    if not record or ('seen' in record and record.get('ran') is None and not record.get('error')):
+        return None
+    return _hash({k: v for k, v in record.items() if k != 'seen'})
+
+
 def snapshot(now, *, folder=None):
     """What each check has open now: taken before a report is built, and saved by `mark` once it was shown."""
     checks = {}
     for name, record in results.latest(folder=folder).items():
         items, whole = _items(name, record)
-        checks[name] = dict(run=record.get('at'), items=items, whole=whole, **({'error': True} if record.get('error') else {}))
+        checks[name] = dict(run=record.get('at'), is_run=_run(record), items=items, whole=whole, **({'error': True} if record.get('error') else {}))
     return dict(schema=MARK_SCHEMA, at=now.strftime('%Y-%m-%dT%H:%M:%S.%fZ'), checks=checks)
 
 
 def mark(taken, *, folder=None):
-    """Move "looked" to this snapshot. Only `megalodon report --looked` calls this."""
+    """Move "looked" to this snapshot. Only `megalodon report --looked` calls this.
+
+    A check may have run since the snapshot, and no report has shown what it found: that is kept as new since the mark.
+    More than one run may have ended in between, so the report also says that not every run of it was followed."""
     folder = results._folder(folder)
     with _locked(folder):
+        try:
+            last = _load(folder / 'looked.json', MARK_SCHEMA)
+        except OSError:
+            last = None
         _save('looked', taken, folder)
+        for check, record in results.latest(folder=folder).items():
+            if _run(record) is None or _run(record) == (taken['checks'].get(check) or {}).get('is_run'):
+                continue
+            earlier = _followed(check, folder) or {}
+            since = dict(schema=SINCE_SCHEMA, at=taken['at'], runs=0, items={}, more=0, missed=True)
+            if last and earlier.get('at') == last['at']:
+                known = (taken['checks'].get(check) or {}).get('items') or {}
+                since['items'] = {key: item for key, item in earlier['items'].items()
+                                  if key not in known and str(item.get('first')) >= taken['at'][:19] + 'Z'}
+            _journal(check, record, taken, since, folder)
     return taken['at']
+
+
+def _followed(check, folder):
+    try:
+        return _load(folder / f'looked-since-{check}.json', SINCE_SCHEMA)
+    except OSError:
+        return None
+
+
+def _journal(check, record, looked, since, folder):
+    """Add what one run found that was not there at the mark to what was followed since, and keep it."""
+    before = looked['checks'].get(check) or {}
+    since.update(runs=since['runs'] + 1, last_run=record.get('at'))
+    for key, item in _items(check, record)[0].items():
+        if key in before.get('items', {}) or key in since['items'] or item['kind'] == 'port':
+            continue
+        if len(since['items']) >= MAX_NEW:
+            since['more'] += 1
+        else:
+            since['items'][key] = dict(item, first=record.get('at'))
+    _save(f'looked-since-{check}', since, folder)
 
 
 def follow(check, record, *, folder=None):
@@ -162,23 +211,10 @@ def follow(check, record, *, folder=None):
         looked = _load(folder / 'looked.json', MARK_SCHEMA)
         if looked is None:
             return
-        before = looked['checks'].get(check) or {}
-        name = f'looked-since-{check}'
-        try:
-            since = _load(folder / f'{name}.json', SINCE_SCHEMA)
-        except LookedError:
-            since = None
+        since = _followed(check, folder)
         if since is None or since['at'] != looked['at']:
             since = dict(schema=SINCE_SCHEMA, at=looked['at'], runs=0, items={}, more=0)
-        since.update(runs=since['runs'] + 1, last_run=record.get('at'))
-        for key, item in _items(check, record)[0].items():
-            if key in before.get('items', {}) or key in since['items'] or item['kind'] == 'port':
-                continue
-            if len(since['items']) >= MAX_NEW:
-                since['more'] += 1
-            else:
-                since['items'][key] = dict(item, first=record.get('at'))
-        _save(name, since, folder)
+        _journal(check, record, looked, since, folder)
 
 
 # ------------------------------------------------------------------ the comparison
@@ -217,11 +253,8 @@ def _compare(check, record, before, at, folder, out, watched):
     ran = bool(record.get('at')) and record.get('at') != before.get('run')
     since = None
     if ran:
-        try:
-            since = _load(folder / f'looked-since-{check}.json', SINCE_SCHEMA)
-        except OSError:
-            pass
-        if since is None or since['at'] != at or since.get('last_run') != record.get('at'):
+        since = _followed(check, folder)
+        if since is None or since['at'] != at or since.get('last_run') != record.get('at') or since.get('missed'):
             out['not_followed'].append(check)
             since = since if since and since['at'] == at else None
     since = since or dict(items={}, more=0)

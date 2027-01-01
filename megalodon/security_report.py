@@ -1171,14 +1171,21 @@ def _incident_meaning(rules):
 STAGE_TEXT = 2400     # an incident's stage with every later stage's sensors named
 
 
-def _incidents(hours, now, clock=None, vulns=None):
+LISTED_INCIDENTS = 15
+
+
+def _incidents(hours, now, clock=None, vulns=None, lasts=None):
+    """(the incidents to list, why they could not be read or None). `lasts`, a list, gets when each one last had
+    something new: all of them, in the order of the list, not only those listed."""
     from . import timeline
     try:
         found = timeline.incidents(hours=hours, now=now, clock=clock, vulns=vulns)['incidents']
     except Exception as exc:        # noqa: BLE001
         return [], f'Incidents could not be read: {clean(exc)}'
     rows = []
-    for item in found[:15]:
+    if lasts is not None:
+        lasts += [item.get('last') for item in found]
+    for item in found[:LISTED_INCIDENTS]:
         # A campaign is what the incident is: listed first, so it is never one of the rules cut off.
         weakness = item.get('weakness') or {}
         waiting = weakness.get('state') == 'fix_waiting'
@@ -1349,7 +1356,8 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
     clock = _clock_reader()
     checks = [_check_view(name, kept.get(name), now, live.get(name), system, None if every else SHOWN_PER_CHECK, clock)
               for name in CHECKS if _applies(name, kept.get(name))]
-    incidents, incident_gap = _incidents(hours, now, clock, kept.get('vulns') or {})
+    lasts = []
+    incidents, incident_gap = _incidents(hours, now, clock, kept.get('vulns') or {}, lasts)
     setup = _setup(system)
     # A check whose job waits for its baseline or setup is run by that first: `logins check` with no baseline only
     # says to run `logins learn`.
@@ -1436,7 +1444,7 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
     if root:
         # This account's own results are older ones, and its setup is root's: only root's report says how things are.
         steps = [dict(text="See the report of root's checks", command=root['command'])]
-    since = None if root else _since_looked(kept, folder, now, hours, system, live, incidents, incident_gap, every)
+    since = None if root else _since_looked(kept, folder, now, hours, system, live, lasts, incident_gap, every)
     program = _typed_program(system)
     built = dict(schema=SCHEMA, generated_at=now.strftime('%Y-%m-%dT%H:%M:%SZ'),
                 host=clean(os.uname().nodename, 80), account='root' if system else 'user', root_schedule=root,
@@ -1456,8 +1464,9 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
     return built
 
 
-def _since_looked(kept, folder, now, hours, system, live, incidents, incident_gap, every):
-    """What is new since the owner said they had looked, in the words both the text and the page show."""
+def _since_looked(kept, folder, now, hours, system, live, lasts, incident_gap, every):
+    """What is new since the owner said they had looked, in the words both the text and the page show. `lasts` is when
+    each incident last had something new, in the order the report lists them."""
     from . import since_looked
     names = [name for name in CHECKS if _applies(name, kept.get(name))]
     since = since_looked.compare(kept, folder=folder, watching=live, names=names)
@@ -1468,16 +1477,25 @@ def _since_looked(kept, folder, now, hours, system, live, incidents, incident_ga
         notes = said[-1][1]
         if age < 0:
             notes.append('The mark is dated after this report: the clock was moved, so what is new may be told wrong.')
-        newer = [i for i in incidents if (_age(i.get('last'), now) or 0) < age]
+        newer = [place for place, last in enumerate(lasts) if (_age(last, now) or 0) < age]
         if newer:
-            notes.insert(0, f'{count(len(newer), "incident")} had something new since: see the incidents below.')
+            unlisted = sum(place >= LISTED_INCIDENTS for place in newer)
+            notes.insert(0, f'{count(len(newer), "incident")} had something new since: see the incidents below'
+                         + (f'. {unlisted} of them {"is" if unlisted == 1 else "are"} not listed there: '
+                            'megalodon timeline list has every one.' if unlisted else '.'))
         if incident_gap:
             notes.append('Whether there are new incidents is not known.')
         elif age > hours * 3600:
             notes.append(f'Incidents are listed for the last {hours} hours only, which is less than since you looked.')
-        watched = [CHECKS[name]['title'] for name in live if name in CHECKS and kept.get(name) is None]
-        if watched:
-            notes.append(f'Watched all the time, with what they find in the incidents: {", ".join(watched)}.')
+        alone = {name: state for name, state in live.items() if name in CHECKS and kept.get(name) is None}
+        for states, words in ((('active',), 'Watched all the time, with what they find in the incidents'),
+                              (('installed',), 'Installed as a watch, but whether it runs is not known, so neither is what '
+                                               'is new'),
+                              (None, 'Installed as a watch but not running, or not known to be, so what is new is not known')):
+            named = [CHECKS[name]['title'] for name, state in alone.items()
+                     if (state in states if states else state not in ('active', 'installed'))]
+            if named:
+                notes.append(f'{words}: {", ".join(named)}.')
     since.update(title=f'Since you last looked ({since["at"][:16].replace("T", " ")} UTC, {_ago(max(age or 0, 0))} ago)'
                  if since['at'] else 'Since you last looked', lines=[[heading, rows] for heading, rows in said],
                  command=command(*(['sudo'] if system else []), 'megalodon', 'report', '--looked'))

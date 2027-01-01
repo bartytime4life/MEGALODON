@@ -62,13 +62,15 @@ sudo megalodon report --looked
 Leave out `sudo` if your own account runs the checks. It prints the report once more, and the next one says what is new from then on. Nothing else moves the mark. A scheduled report does not, and neither does a report you only print. If the report could not be written, the mark stays where it was.
 
 - **"Not seen again" does not mean fixed.** It is said only after a run that read everything. Sign-ins and connections are single events, so they are never listed there.
+- **A check that ran while the report was being shown** is not lost: what its last run found is new next time, and the report says that not every run of it was followed.
+- **A watch that runs all the time** counts only while it runs. One that is stopped, or whose log cannot be read in full, is named, and nothing it saw is then called not seen again.
 - **"Not checked since"** names the checks with no run since you looked. They may have missed something new.
 - **"Only partly checked"** names the checks whose last run failed or could not read everything.
 - **Something that came and went** is still listed, because each run is followed once there is a mark. A run that could not be followed is pointed out.
 
 The mark and what was followed are in `looked*.json` beside the saved results, readable by that account only. Each account has its own. Up to 300 new things are kept for each check, and the rest are counted.
 
-This was tested on 24 made-up series of runs, whose right answers were [written down first](../tests/fixtures/since_looked/README.md). It has not been used on a real computer over several days.
+This was tested on 24 made-up series of runs, whose right answers were [written down first](../tests/fixtures/since_looked/README.md). A review then found five mistakes, now fixed, each with a test that failed first. It has not been used on a real computer over several days.
 
 ## Where it comes from
 
