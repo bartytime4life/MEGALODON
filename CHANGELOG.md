@@ -20,6 +20,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 ## Newer than the cutoff
 
 - **Ten more rules can be scored for accuracy.** A new set of 62 made-up cases covers slow password guessing, suspicious names, connections with no server name, skipped resolvers, and fake gateways and address servers. Each rule has known misses and false alarms listed beside its hits. No rule changed. [#1851] · [Results](docs/detector-accuracy-receipts.md#the-bundled-name-and-network-result)
+- **Review a saved ARTEX report.** Compare two urgent findings, check what “Fixed” means and see when local evidence is missing. [#1853] · [Five-minute exercise](docs/artex-findings-triage.md#review-evidence-side-by-side)
 - **Live PC explains when counters are unavailable.** The standalone dashboard skips repeated reads when there is no collector. The local HUD keeps its normal refresh rate. [#1847] · [Live PC resources](docs/live-pc-telemetry.md)
 - **The Host checks panel resumes when you return to Findings.** A pending report no longer gets stuck on Reading, and switching views respects the retry delay after a failed read. [#1843] · [When results refresh](docs/dashboard-operations.md#return-to-host-checks-in-findings)
 - **Switching tabs no longer repeats failed tool checks early.** The HUD keeps the remaining retry delay and shows stale observations until a check succeeds. [#1845] · [When checks run](docs/tool-heartbeat.md#when-checks-run)
@@ -432,3 +433,4 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1842]: https://github.com/bartytime4life/MEGALODON/pull/1842
 [#1851]: https://github.com/bartytime4life/MEGALODON/pull/1851
 [#1847]: https://github.com/bartytime4life/MEGALODON/pull/1847
+[#1853]: https://github.com/bartytime4life/MEGALODON/pull/1853

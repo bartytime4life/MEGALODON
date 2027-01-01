@@ -2,6 +2,16 @@
 
 [Page review ledger](review-coverage.tsv) · [Structural checks](fieldbook-pages.tsv) · [Embedded material](embedded-inventory.tsv) · [Feature register](feature-evidence.tsv) · [Catalog](documentation-map.md)
 
+## ARTEX review supplement · December 31, 2026
+
+| Guide | Reproducible check | Limit |
+| --- | --- | --- |
+| [Saved report exercise](artex-findings-triage.md#review-evidence-side-by-side) | [Reader tests](../tests/test_artex_findings.py) compare the two formats and verify the static view with missing fields and empty input. | Six paired examples. No current producer compatibility or installed-device claim. |
+| [Signal reference](artex-findings-triage.md#trace-a-suggested-signal) | Match each contract entry to its linked producer and fixture. The registration check alone verifies names. | Keep project fixtures, independent labels and human comprehension separate. |
+
+This supplement uses [178a9226](https://github.com/bartytime4life/MEGALODON/tree/178a92260ef1a3be1a65b3bf979eec9d31212a3e).
+The historical tables below retain their original cutoffs.
+
 ## Where each ledger stops
 
 Refreshed December 29, 2026. "Today" means [main at e25f95d4](https://github.com/bartytime4life/MEGALODON/tree/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c), which has 369 Markdown files. One more change, [#1826](https://github.com/bartytime4life/MEGALODON/pull/1826), landed while this was written. The [changelog](../CHANGELOG.md) covers it and these tables do not.

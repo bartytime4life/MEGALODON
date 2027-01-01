@@ -10,6 +10,13 @@ Use the worked numbers below as a teaching example. They carry no host identity 
 
 **Practice recovery.** In the same menu choose 13 with a private folder. Find the number of inserted rows and the pre-checkpoint log size. Explain why a successful rollback of the synthetic transaction cannot certify an installed database. Keep the device snapshot separate and opt in only with authorization.
 
+## Compare two urgent findings
+
+[Review the two synthetic ARTEX reports](https://github.com/bartytime4life/MEGALODON/blob/main/docs/artex-findings-triage.md#review-evidence-side-by-side).
+Explain why F2 is urgent, what F4 still needs and why six CSV rows add no
+independent observations. Check your answers in the guide. Keep this public
+practice set out of scored comparisons.
+
 ## Explain the visible alert count
 
 In **Findings**, expand **Why can alerts outnumber blocks?** The count covers sensor rows on the current filtered page. Three rows with the same source label, title and known source address count as three alerts and two repeats. Rows without an address stay in the alert count but cannot establish a repeat. Check **Range & coverage** before comparing pages. A repeated label cannot establish the number of incidents.

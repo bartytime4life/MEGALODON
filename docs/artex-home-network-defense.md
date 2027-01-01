@@ -188,9 +188,11 @@ should agree; where they do not, the guard is not holding.
 
 ### Reading an ARTEX report you ran yourself
 
-When you run ARTEX against your own systems, `megalodon-evaluate artex-triage` maps its findings export to
-cited defensive actions and to closed facts a local model can rank. See
-[ARTEX findings triage](artex-findings-triage.md).
+Use [the saved report exercise](artex-findings-triage.md#review-evidence-side-by-side)
+to interpret what the source reported. The offline reader does not consult
+your sensors. To compare a reported fix with local history, [check the
+service, interface and time window](artex-findings-triage.md#did-the-reported-fix-hold).
+A matching signal alone cannot identify the tool that produced the activity.
 
 ### Lessons for MEGALODON's own local AI
 
