@@ -62,6 +62,48 @@ than a traceback or input excerpt. This is a byte/type boundary, not a
 filesystem-latency guarantee or evidence authentication. Valid packets and
 historical incomplete receipts retain the same schema and canonical digest.
 
+## Build the whole packet by hand on GitHub
+
+The `Release packet` workflow (`.github/workflows/release-packet.yml`) runs the
+nine checks on one exact commit and keeps everything together. **Only the owner
+starts it**, from `main`, and only for a commit that is already on `main` and
+contains these tools.
+
+1. Open **Actions**, then **Release packet**, then **Run workflow**. Keep the branch `main`.
+2. Paste the full 40-character commit and start it.
+3. Open the run. Its summary starts with the result. Download the one artifact,
+   `release-packet-<commit>-<run>-<attempt>`. GitHub keeps it for 90 days.
+
+| In the folder | What it is |
+| --- | --- |
+| `README.md` | The result, each check, and the SHA-256 of every file |
+| `candidate-evidence.json` | The nine results, bound to the commit, the packages and the logs |
+| `packet/` | The [release-evidence packet](#release-evidence-packet). Only there when all nine checks passed |
+| `subjects/` | The wheel, the source package and the declaration of the run that built them |
+| `logs/` | The output of the build and of each check |
+| `notices/` | License and notice files from the wheel, compared with the source package and the checkout |
+| `megalodon.cdx.json`, `sbom-minimum-elements.json` | The software list and how it compares with the CISA minimum elements |
+| `installed-wheel-recovery.json` | The made-up [recovery exercise](installed-recovery-evidence.md) with this exact wheel |
+
+**A failed check does not hide the rest.** The other checks still run. The
+folder is then marked **INCOMPLETE**, in words and in `candidate-evidence.json`,
+and has no `packet/`. The same happens when a check never ran, was stopped at
+its time limit, or when the packages, notices or checkout do not match. A check
+runs once per attempt, so a second try inside a run cannot cover a failure.
+
+The workflow can only read the repository. It makes no tag and no release,
+signs nothing, sends nothing outside GitHub and does not run on pull requests.
+`tools/release_subjects.py` accepts two origins and nothing else: the pull
+request workflow described below, and this one when it was started by hand from
+`main`. These values describe the run. They do not authenticate it.
+
+The browser check uses Python 3.11 with the locked browser packages. Everything
+else uses Python 3.12. The job installs the DejaVu and Noto emoji fonts, because
+other fonts can push the last app in the app bar out of view and fail the check.
+
+A complete packet is evidence to review. The recovery drill, the independent
+review and the release decision are still separate, and the release stays on hold.
+
 ## What remains before candidate evidence
 
 ### Retain and verify the identity packet
@@ -391,7 +433,9 @@ rollback, installed-package recovery, independent review or owner acceptance.
 Those candidate gates remain below.
 
 - Run the exact nine checks on an authorized Ubuntu 24.04 host or runner and
-  retain bounded, digest-bound outcomes.
+  retain bounded, digest-bound outcomes. The
+  [hand-started workflow](#build-the-whole-packet-by-hand-on-github) does this
+  once the owner names the commit and starts it.
 - Build wheel and source distribution only as ephemeral subjects, bind their
   sizes and SHA-256 values, and install/test them in disposable environments.
 - Retain the complete operator backup/restore/read-only-inspection drill.

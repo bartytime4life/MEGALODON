@@ -1,0 +1,127 @@
+name: Release packet
+
+# Started by hand, from main, for one exact commit that is already on main. Builds both packages, runs the nine
+# release checks and keeps the packet, packages, logs, notices and SBOM together as one run artifact.
+# It makes no tag and no release, signs nothing and sends nothing outside GitHub. A failed check still leaves a
+# packet, marked INCOMPLETE. See docs/ubuntu-release-evidence.md.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full 40-character commit on main to check
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-packet
+  cancel-in-progress: false
+
+jobs:
+  build-packet:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      - name: Refuse anything but a full commit
+        run: '[[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]'
+      - name: Check out the exact commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ inputs.commit }}
+      - name: Set up Python 3.11 for the browser check
+        id: python311
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Set up Python 3.12 for everything else
+        id: python312
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Pin the source and folders
+        id: source
+        env:
+          PY311: ${{ steps.python311.outputs.python-path }}
+          PY312: ${{ steps.python312.outputs.python-path }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(git rev-parse --verify HEAD)" = "$COMMIT"
+          git merge-base --is-ancestor "$COMMIT" "$GITHUB_SHA"
+          test -f tools/hosted_release_packet.py
+          {
+            echo "TREE=$(git rev-parse --verify 'HEAD^{tree}')"
+            echo "SRC=$GITHUB_WORKSPACE"
+            echo "WORK=$RUNNER_TEMP/release-work"
+            echo "OUT=$RUNNER_TEMP/release-packet"
+            echo "PY311=$PY311"
+            echo "PY312=$PY312"
+          } >> "$GITHUB_ENV"
+      - name: Install the window manager and the fonts the browser check needs
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y openbox x11-utils fonts-dejavu fonts-noto-color-emoji
+      - name: Install hash-locked tools
+        run: bash tools/release_checks.sh prepare
+      - name: Build both packages
+        id: build
+        run: |
+          set -euo pipefail
+          bash tools/release_checks.sh build | tee "$RUNNER_TEMP/build-output.txt"
+          echo "subjects-sha256=$(tail -n 1 "$RUNNER_TEMP/build-output.txt")" >> "$GITHUB_OUTPUT"
+      # Each check runs even when an earlier one failed, so that one packet shows every problem.
+      - name: Check compile
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: bash tools/release_checks.sh run compile 5
+      - name: Check command line
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: bash tools/release_checks.sh run cli_smoke 5
+      - name: Check sample and JSONL input
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: bash tools/release_checks.sh run sample_jsonl 5
+      - name: Check backup and restore
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: bash tools/release_checks.sh run backup_restore 5
+      - name: Check native failure paths
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: bash tools/release_checks.sh run native_failure_paths 10
+      - name: Check the installed wheel
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: bash tools/release_checks.sh run wheel_install_smoke 5
+      - name: Check the installed source package
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: bash tools/release_checks.sh run sdist_install_smoke 5
+      - name: Check the dashboard in Chrome
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: bash tools/release_checks.sh run loopback_browser 10
+      - name: Check all repository tests
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: bash tools/release_checks.sh run repository_tests 45
+      - name: Assemble the packet
+        if: ${{ always() && steps.source.outcome == 'success' }}
+        env:
+          SUBJECTS_SHA256: ${{ steps.build.outputs.subjects-sha256 }}
+        run: |
+          set -euo pipefail
+          result=0
+          bash tools/release_checks.sh assemble "$SUBJECTS_SHA256" || result=$?
+          cat "$OUT/README.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
+      - name: Keep the packet, packages, logs, notices and SBOM together
+        if: ${{ always() && steps.source.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-packet-${{ inputs.commit }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.OUT }}/
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: false
+          include-hidden-files: false
