@@ -9,7 +9,7 @@ The questions, the meaning of each label and what a right answer needs are in
 tests/fixtures/model-defense-questions.json. They are made up, and the counts say nothing about skill.
 """
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 from pathlib import Path
 import re
@@ -50,7 +50,12 @@ def ask(path, models, runs, port, at_once=1):
     missing = [m for m in models if m not in installed]
     if missing:
         raise SystemExit(f'Not installed here: {", ".join(missing)}')
-    done = {key(row) for row in read(path)}
+    saved = read(path)
+    changed = sorted({r['model'] for r in saved if r['model'] in models and r['digest'] != digests[r['model']]})
+    if changed:
+        raise SystemExit(f'Changed since {path} was started: {", ".join(changed)}. Use a new file, so that two versions '
+                         'of a model are not counted as one.')
+    done = {key(row) for row in saved}
 
     def answer(row, q):
         lessons = [dict(role='system', content=analyst.briefing())] if row['lessons'] else []
@@ -67,15 +72,26 @@ def ask(path, models, runs, port, at_once=1):
             for lessons in (False, True):
                 rows = [(dict(model=model, digest=digests[model], ollama=version, lessons=lessons, run=run, id=q['id']), q)
                         for run in range(1, runs + 1) for q in QUESTIONS['questions']]
-                for row in pool.map(lambda pair: answer(*pair), [r for r in rows if key(r[0]) not in done]):
-                    print(json.dumps(row, ensure_ascii=False), file=out, flush=True)
+                asked = {pool.submit(answer, row, q): key(row) for row, q in rows if key(row) not in done}
+                failed = []
+                for future in as_completed(asked):      # one failure does not lose the answers beside it
+                    if future.exception():
+                        failed.append(f'{asked[future]}: {future.exception()}')
+                    else:
+                        print(json.dumps(future.result(), ensure_ascii=False), file=out, flush=True)
+                if failed:
+                    raise SystemExit('\n'.join([f'{len(failed)} of {len(asked)} got no answer. The others are saved. '
+                                                'Run this again to ask only these:', *sorted(failed)]))
                 print(f'{model}, {"with" if lessons else "without"} lessons: done', flush=True)
 
 
 def table(rows, labels):
-    """One line per model and setting. Raises when an answer has no label or a label is unknown."""
-    counts = {}
+    """One line per model and setting. Raises when an answer has no label, a label is unknown, or one model name stands
+    for two versions."""
+    counts, versions = {}, {}
     for row in rows:
+        if versions.setdefault(row['model'], row['digest']) != row['digest']:
+            raise ValueError(f"two versions of {row['model']} in one file")
         said = labels[key(row)]
         if said['label'] not in LABELS or type(said['right']) is not bool \
                 or (said['right'] and said['label'] not in ('answered', 'partly')):

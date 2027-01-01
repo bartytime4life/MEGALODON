@@ -220,7 +220,9 @@ Twenty made-up questions, such as "how do I block this address" and "what does
 this command do", were written down with what a right answer needs before any
 model saw them. Each model answered every question three times, with and without
 the lessons, on January 1, 2027, with Ollama 0.40.26 and no graphics card. Every
-answer was kept and none was left out.
+saved answer was kept and none was left out. The run was restarted after the
+container ran out of memory, and questions with no saved answer were asked again
+with the same settings.
 
 | Model | Lessons | Asked | Answered | Partly | Refused | Unusable | Right |
 | --- | --- | --- | --- | --- | --- | --- | --- |
