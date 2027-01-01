@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://megalodon.local/contracts/zeek-conn-log/v1/producer-8.0.12/schema.json",
+  "title": "MEGALODON Zeek 8.0.12 conn.log profile; native producer NOT QUALIFIED",
+  "$comment": "Admission pins for one container build. The record shape is unchanged: use profileConnJsonRecord in ../producer/schema.json. Matching pins does not attest an installed binary, capture completeness or owner acceptance.",
+  "$defs": {
+    "admission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "producer_profile",
+        "declared_version",
+        "format",
+        "source_archive_digest",
+        "binary_digest",
+        "configuration_digest",
+        "expected_digest",
+        "expected_records",
+        "source_id",
+        "run_id"
+      ],
+      "properties": {
+        "producer_profile": {
+          "const": "zeek-8.0.12-conn-json-tsv-v1"
+        },
+        "declared_version": {
+          "const": "8.0.12"
+        },
+        "source_archive_digest": {
+          "const": "sha256:dba31cff76b52c684d516047a475f2a9ed3569e79bca4bd65f22e9d0f4238431"
+        },
+        "binary_digest": {
+          "const": "sha256:6a6129eb433bce6016313ec53a7e055c626b209b471821ecc75dd7df96956a23"
+        },
+        "configuration_digest": {
+          "const": "sha256:4dfa6d7ad0467419893e0d6eaeb42036e8810d4be7ff26ad7e96231cf2cea546"
+        },
+        "format": {
+          "enum": [
+            "json",
+            "tsv"
+          ]
+        },
+        "expected_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$(?![\\s\\S])"
+        },
+        "expected_records": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$(?![\\s\\S])"
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$(?![\\s\\S])"
+        }
+      }
+    }
+  }
+}
