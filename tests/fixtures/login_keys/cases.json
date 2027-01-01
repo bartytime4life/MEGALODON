@@ -1,0 +1,1008 @@
+{
+ "base": {
+  "now": "2027-01-01T12:00:00+00:00",
+  "accounts": {
+   "root": [
+    0,
+    "/root",
+    "/bin/bash"
+   ],
+   "daemon": [
+    1,
+    "/usr/sbin",
+    "/usr/sbin/nologin"
+   ],
+   "bob": [
+    4001,
+    "/home/bob",
+    "/bin/bash"
+   ],
+   "amy": [
+    4002,
+    "/home/amy",
+    "/bin/bash"
+   ],
+   "backup": [
+    34,
+    "/var/backups",
+    "/usr/sbin/nologin"
+   ]
+  },
+  "files": {
+   "etc/ssh/sshd_config": [
+    "# made up"
+   ],
+   "var/log/auth.log": [
+    "2026-12-01T06:00:00+00:00 made-up systemd-logind[5]: New seat seat0."
+   ]
+  }
+ },
+ "cases": [
+  {
+   "name": "a key in use, and one not seen used",
+   "files": {
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop} bob at home",
+     "ssh-ed25519 {old} the old phone"
+    ],
+    "var/log/auth.log": [
+     "2026-12-01T06:00:00+00:00 made-up systemd-logind[5]: New seat seat0.",
+     "2026-12-20T09:00:00+00:00 made-up sshd[9]: Accepted publickey for bob from 10.9.0.5 port 50000 ssh2: ED25519 {laptop}",
+     "2026-12-28T09:30:00+00:00 made-up sshd[9]: Accepted publickey for bob from 10.9.0.5 port 50000 ssh2: ED25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "laptop",
+     "used 2026-12-28"
+    ],
+    [
+     "bob",
+     "old",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "alarms": []
+  },
+  {
+   "name": "a key used for one account is not called used for another",
+   "files": {
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {shared}"
+    ],
+    "home/amy/.ssh/authorized_keys": [
+     "ssh-ed25519 {shared}"
+    ],
+    "var/log/auth.log": [
+     "2026-12-01T06:00:00+00:00 made-up systemd-logind[5]: New seat seat0.",
+     "2026-12-20T09:00:00+00:00 made-up sshd[9]: Accepted publickey for bob from 10.9.0.5 port 50000 ssh2: ED25519 {shared}"
+    ]
+   },
+   "keys": [
+    [
+     "amy",
+     "shared",
+     "not seen since 2026-12-01"
+    ],
+    [
+     "bob",
+     "shared",
+     "used 2026-12-20"
+    ]
+   ],
+   "alarms": [
+    "several:shared"
+   ]
+  },
+  {
+   "name": "the same key twice for one account opens one account",
+   "files": {
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop} a"
+    ],
+    "home/bob/.ssh/authorized_keys2": [
+     "ssh-ed25519 {laptop} b"
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "laptop",
+     "not seen since 2026-12-01"
+    ],
+    [
+     "bob",
+     "laptop",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "alarms": []
+  },
+  {
+   "name": "a key that opens root",
+   "files": {
+    "root/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop} me"
+    ]
+   },
+   "keys": [
+    [
+     "root",
+     "laptop",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "alarms": [
+    "root:laptop"
+   ],
+   "severity": {
+    "root:laptop": "MEDIUM"
+   }
+  },
+  {
+   "name": "a second account numbered 0 is root",
+   "accounts": {
+    "toor": [
+     0,
+     "/home/toor",
+     "/bin/sh"
+    ]
+   },
+   "files": {
+    "home/toor/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "toor",
+     "laptop",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "alarms": [
+    "root:laptop"
+   ]
+  },
+  {
+   "name": "a key for root with a fixed command and addresses",
+   "files": {
+    "root/.ssh/authorized_keys": [
+     "from=\"10.9.0.0/24\",command=\"/usr/local/bin/backup --all\" ssh-ed25519 {nightly} nightly"
+    ]
+   },
+   "keys": [
+    [
+     "root",
+     "nightly",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "limits": {
+    "nightly": {
+     "from": "10.9.0.0/24",
+     "command": "/usr/local/bin/backup --all"
+    }
+   },
+   "alarms": [
+    "root:nightly"
+   ],
+   "severity": {
+    "root:nightly": "LOW"
+   }
+  },
+  {
+   "name": "from everywhere is no limit",
+   "files": {
+    "root/.ssh/authorized_keys": [
+     "from=\"*\" ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "root",
+     "laptop",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "alarms": [
+    "root:laptop"
+   ],
+   "severity": {
+    "root:laptop": "MEDIUM"
+   }
+  },
+  {
+   "name": "sshd lets nobody in as root",
+   "files": {
+    "etc/ssh/sshd_config": [
+     "PermitRootLogin no"
+    ],
+    "root/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "root",
+     "laptop",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "closed": [
+    "root:laptop"
+   ],
+   "alarms": []
+  },
+  {
+   "name": "sshd lets nobody in as root, except in a Match block",
+   "files": {
+    "etc/ssh/sshd_config": [
+     "PermitRootLogin no",
+     "Match Address 10.9.0.0/24",
+     "PermitRootLogin yes"
+    ],
+    "root/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "root",
+     "laptop",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "alarms": [
+    "root:laptop"
+   ],
+   "gaps": [
+    "Match"
+   ]
+  },
+  {
+   "name": "only keys with a fixed command open root",
+   "files": {
+    "etc/ssh/sshd_config": [
+     "PermitRootLogin forced-commands-only"
+    ],
+    "root/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}",
+     "command=\"/bin/true\" ssh-ed25519 {nightly}"
+    ]
+   },
+   "keys": [
+    [
+     "root",
+     "laptop",
+     "not seen since 2026-12-01"
+    ],
+    [
+     "root",
+     "nightly",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "closed": [
+    "root:laptop"
+   ],
+   "alarms": [
+    "root:nightly"
+   ]
+  },
+  {
+   "name": "keys are turned off",
+   "files": {
+    "etc/ssh/sshd_config": [
+     "PubkeyAuthentication no"
+    ],
+    "root/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "root",
+     "laptop",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "closed": [
+    "root:laptop"
+   ],
+   "alarms": []
+  },
+  {
+   "name": "no ssh server here",
+   "files": {
+    "etc/ssh/sshd_config": null,
+    "root/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "root",
+     "laptop",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "closed": [
+    "root:laptop"
+   ],
+   "alarms": []
+  },
+  {
+   "name": "a key past its date, and one before it",
+   "files": {
+    "root/.ssh/authorized_keys": [
+     "expiry-time=\"20261231Z\" ssh-ed25519 {old}",
+     "expiry-time=\"203001010000Z\" ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "root",
+     "laptop",
+     "not seen since 2026-12-01"
+    ],
+    [
+     "root",
+     "old",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "limits": {
+    "laptop": {
+     "expires": "2030-01-01T00:00:00Z"
+    },
+    "old": {
+     "expires": "2026-12-31T00:00:00Z"
+    }
+   },
+   "closed": [
+    "root:old"
+   ],
+   "alarms": [
+    "root:laptop"
+   ]
+  },
+  {
+   "name": "lines sshd does not take as a key",
+   "files": {
+    "home/bob/.ssh/authorized_keys": [
+     "#ssh-ed25519 {old} off",
+     "command=\"echo ssh-ed25519 {old}\" ssh-ed25519 {laptop}",
+     "made-up-option ssh-ed25519 {phone}",
+     "ssh-ed25519 notakey",
+     ""
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "laptop",
+     "not seen since 2026-12-01"
+    ],
+    [
+     "bob",
+     "phone",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "closed": [
+    "bob:phone"
+   ],
+   "alarms": []
+  },
+  {
+   "name": "no log",
+   "files": {
+    "var/log/auth.log": null,
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "laptop",
+     "not known"
+    ]
+   ],
+   "alarms": [],
+   "gaps": [
+    "last used"
+   ]
+  },
+  {
+   "name": "an empty log",
+   "files": {
+    "var/log/auth.log": [],
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "laptop",
+     "not known"
+    ]
+   ],
+   "alarms": [],
+   "gaps": [
+    "last used"
+   ]
+  },
+  {
+   "name": "a log from yesterday on",
+   "files": {
+    "var/log/auth.log": [
+     "2026-12-31T20:00:00+00:00 made-up systemd-logind[5]: New seat seat0."
+    ],
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "laptop",
+     "not seen since 2026-12-31"
+    ]
+   ],
+   "alarms": [],
+   "gaps": [
+    "only back to 2026-12-31"
+   ]
+  },
+  {
+   "name": "older copies of the log",
+   "files": {
+    "var/log/auth.log": [
+     "2026-12-28T00:00:00+00:00 made-up systemd-logind[5]: New seat seat0."
+    ],
+    "var/log/auth.log.1": [
+     "2026-12-21T00:00:00+00:00 made-up systemd-logind[5]: New seat seat0.",
+     "2026-12-22T09:00:00+00:00 made-up sshd[9]: Accepted publickey for bob from 10.9.0.5 port 50000 ssh2: ED25519 {laptop}"
+    ],
+    "var/log/auth.log.2.gz": [
+     "2026-11-14T00:00:00+00:00 made-up systemd-logind[5]: New seat seat0."
+    ],
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}",
+     "ssh-ed25519 {old}"
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "laptop",
+     "used 2026-12-22"
+    ],
+    [
+     "bob",
+     "old",
+     "not seen since 2026-11-14"
+    ]
+   ],
+   "alarms": []
+  },
+  {
+   "name": "an older copy that cannot be read",
+   "files": {
+    "var/log/auth.log": [
+     "2026-11-28T00:00:00+00:00 made-up systemd-logind[5]: New seat seat0."
+    ],
+    "var/log/auth.log.1": [
+     "2026-11-21T00:00:00+00:00 made-up systemd-logind[5]: New seat seat0."
+    ],
+    "var/log/auth.log.2.gz": "not gzip",
+    "var/log/auth.log.3.gz": [
+     "2026-10-14T00:00:00+00:00 made-up systemd-logind[5]: New seat seat0."
+    ],
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {old}"
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "old",
+     "not seen since 2026-11-21"
+    ]
+   ],
+   "alarms": [],
+   "gaps": [
+    "auth.log.2.gz"
+   ]
+  },
+  {
+   "name": "a missing copy ends what is known",
+   "files": {
+    "var/log/auth.log": [
+     "2026-11-28T00:00:00+00:00 made-up systemd-logind[5]: New seat seat0."
+    ],
+    "var/log/auth.log.3.gz": [
+     "2026-10-14T00:00:00+00:00 made-up systemd-logind[5]: New seat seat0."
+    ],
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {old}"
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "old",
+     "not seen since 2026-11-28"
+    ]
+   ],
+   "alarms": [],
+   "gaps": [
+    "auth.log.1"
+   ]
+  },
+  {
+   "name": "a use in a log that is hard to read still counts",
+   "files": {
+    "var/log/auth.log": [
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "strange words",
+     "2026-12-22T09:00:00+00:00 made-up sshd[9]: Accepted publickey for bob from 10.9.0.5 port 50000 ssh2: ED25519 {laptop}"
+    ],
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}",
+     "ssh-ed25519 {old}"
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "laptop",
+     "used 2026-12-22"
+    ],
+    [
+     "bob",
+     "old",
+     "not known"
+    ]
+   ],
+   "alarms": [],
+   "gaps": [
+    "last used"
+   ]
+  },
+  {
+   "name": "sshd is told not to log sign-ins",
+   "files": {
+    "etc/ssh/sshd_config": [
+     "LogLevel ERROR"
+    ],
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "laptop",
+     "not known"
+    ]
+   ],
+   "alarms": [],
+   "gaps": [
+    "LogLevel"
+   ]
+  },
+  {
+   "name": "key files in another place",
+   "files": {
+    "etc/ssh/sshd_config": [
+     "AuthorizedKeysFile /etc/ssh/keys/%u"
+    ],
+    "etc/ssh/keys/bob": [
+     "ssh-ed25519 {laptop}"
+    ],
+    "home/amy/.ssh/authorized_keys": [
+     "ssh-ed25519 {old}"
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "laptop",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "alarms": []
+  },
+  {
+   "name": "one file for every account",
+   "files": {
+    "etc/ssh/sshd_config": [
+     "AuthorizedKeysFile /etc/ssh/everyone"
+    ],
+    "etc/ssh/everyone": [
+     "ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "amy",
+     "laptop",
+     "not seen since 2026-12-01"
+    ],
+    [
+     "backup",
+     "laptop",
+     "not seen since 2026-12-01"
+    ],
+    [
+     "bob",
+     "laptop",
+     "not seen since 2026-12-01"
+    ],
+    [
+     "daemon",
+     "laptop",
+     "not seen since 2026-12-01"
+    ],
+    [
+     "root",
+     "laptop",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "alarms": [
+    "root:laptop",
+    "several:laptop"
+   ]
+  },
+  {
+   "name": "keys from a program, and a signing key",
+   "files": {
+    "etc/ssh/sshd_config": [
+     "AuthorizedKeysCommand /usr/bin/keys %u",
+     "TrustedUserCAKeys /etc/ssh/ca.pub"
+    ],
+    "etc/ssh/ca.pub": [
+     "ssh-ed25519 {office} office"
+    ]
+   },
+   "keys": [
+    [
+     "any",
+     "office",
+     "not known"
+    ]
+   ],
+   "alarms": [],
+   "gaps": [
+    "/usr/bin/keys"
+   ]
+  },
+  {
+   "name": "sshd lets only some accounts in",
+   "files": {
+    "etc/ssh/sshd_config": [
+     "AllowUsers bob"
+    ],
+    "home/amy/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "amy",
+     "laptop",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "alarms": [],
+   "gaps": [
+    "AllowUsers"
+   ]
+  },
+  {
+   "name": "an account whose shell lets nobody in",
+   "files": {
+    "var/backups/.ssh/authorized_keys": [
+     "ssh-ed25519 {nightly}"
+    ]
+   },
+   "keys": [
+    [
+     "backup",
+     "nightly",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "alarms": []
+  },
+  {
+   "name": "private keys",
+   "private": {
+    "home/bob/.ssh/id_open": [
+     "openssh",
+     "bare",
+     "laptop"
+    ],
+    "home/bob/.ssh/id_shut": [
+     "openssh",
+     "passphrase",
+     "phone"
+    ],
+    "home/bob/.ssh/old.pem": [
+     "pem",
+     "bare",
+     "old"
+    ],
+    "home/bob/.ssh/shut.pem": [
+     "pem",
+     "passphrase",
+     "old2"
+    ],
+    "home/bob/.ssh/id_sk": [
+     "openssh-sk",
+     "bare",
+     "token"
+    ],
+    "home/bob/.ssh/work.ppk": [
+     "putty",
+     "bare",
+     "w"
+    ],
+    "home/bob/.ssh/shut.ppk": [
+     "putty",
+     "passphrase",
+     "w2"
+    ]
+   },
+   "keys": [],
+   "alarms": [
+    "private:/home/bob/.ssh/id_open",
+    "private:/home/bob/.ssh/old.pem",
+    "private:/home/bob/.ssh/work.ppk"
+   ]
+  },
+  {
+   "name": "a private key here that opens root here",
+   "private": {
+    "home/bob/.ssh/id_open": [
+     "openssh",
+     "bare",
+     "laptop"
+    ]
+   },
+   "files": {
+    "root/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "root",
+     "laptop",
+     "not seen since 2026-12-01"
+    ]
+   ],
+   "alarms": [
+    "root:laptop",
+    "private:/home/bob/.ssh/id_open"
+   ],
+   "severity": {
+    "private:/home/bob/.ssh/id_open": "HIGH"
+   }
+  },
+  {
+   "name": "a private key that cannot be judged",
+   "private": {
+    "home/bob/.ssh/id_torn": [
+     "openssh",
+     "torn",
+     "laptop"
+    ]
+   },
+   "keys": [],
+   "alarms": [],
+   "gaps": [
+    "/home/bob/.ssh/id_torn"
+   ]
+  },
+  {
+   "name": "a second sshd with its own settings lets root in",
+   "files": {
+    "etc/ssh/sshd_config": [
+     "PermitRootLogin no"
+    ],
+    "etc/default/ssh": [
+     "SSHD_OPTS=\"-f /etc/ssh/second_config\""
+    ],
+    "etc/ssh/second_config": [
+     "PermitRootLogin yes",
+     "AuthorizedKeysFile /etc/ssh/second_keys"
+    ],
+    "etc/ssh/second_keys": [
+     "ssh-ed25519 {office}"
+    ]
+   },
+   "keys": [
+    [
+     "amy",
+     "office",
+     "not known"
+    ],
+    [
+     "backup",
+     "office",
+     "not known"
+    ],
+    [
+     "bob",
+     "office",
+     "not known"
+    ],
+    [
+     "daemon",
+     "office",
+     "not known"
+    ],
+    [
+     "root",
+     "office",
+     "not known"
+    ]
+   ],
+   "alarms": [
+    "root:office",
+    "several:office"
+   ],
+   "gaps": [
+    "/etc/ssh/second_config"
+   ]
+  },
+  {
+   "name": "sign-ins logged with MD5 fingerprints cannot be matched to a key",
+   "files": {
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}"
+    ],
+    "home/amy/.ssh/authorized_keys": [
+     "ssh-ed25519 {phone}"
+    ],
+    "var/log/auth.log": [
+     "2026-12-01T06:00:00+00:00 made-up systemd-logind[5]: New seat seat0.",
+     "2026-12-28T09:00:00+00:00 made-up sshd[9]: Accepted publickey for bob from 10.9.0.5 port 50000 ssh2: ED25519 MD5:00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff"
+    ]
+   },
+   "keys": [
+    [
+     "amy",
+     "phone",
+     "not seen since 2026-12-01"
+    ],
+    [
+     "bob",
+     "laptop",
+     "not known"
+    ]
+   ],
+   "alarms": [],
+   "gaps": [
+    "does not name the key"
+   ]
+  },
+  {
+   "name": "sign-ins logged without a fingerprint cannot be matched to a key",
+   "files": {
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}",
+     "ssh-ed25519 {old}"
+    ],
+    "var/log/auth.log": [
+     "2026-12-01T06:00:00+00:00 made-up systemd-logind[5]: New seat seat0.",
+     "2026-12-20T09:00:00+00:00 made-up sshd[9]: Accepted publickey for bob from 10.9.0.5 port 50000 ssh2: ED25519 {laptop}",
+     "2026-12-28T09:00:00+00:00 made-up sshd[9]: Accepted publickey for bob from 10.9.0.5 port 50000 ssh2"
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "laptop",
+     "used 2026-12-20"
+    ],
+    [
+     "bob",
+     "old",
+     "not known"
+    ]
+   ],
+   "alarms": [],
+   "gaps": [
+    "does not name the key"
+   ]
+  },
+  {
+   "name": "a key that is only the first of two steps is not in the log",
+   "files": {
+    "etc/ssh/sshd_config": [
+     "AuthenticationMethods publickey,keyboard-interactive"
+    ],
+    "home/bob/.ssh/authorized_keys": [
+     "ssh-ed25519 {laptop}"
+    ]
+   },
+   "keys": [
+    [
+     "bob",
+     "laptop",
+     "not known"
+    ]
+   ],
+   "alarms": [],
+   "gaps": [
+    "AuthenticationMethods"
+   ]
+  }
+ ]
+}

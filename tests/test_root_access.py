@@ -251,6 +251,25 @@ def test_the_report_lists_every_way_and_offers_the_right_choices(tmp_path):
     record = dict(check='access', at=now.isoformat(), ran=True, exit_code=1, findings=1, result=result)
     view = security_report._check_view('access', record, now)
     assert view['ways']['text'].startswith('2 ways to root, 2 not marked') and len(view['ways']['items']) == 2
+    # A short list keeps the ones nobody has marked as intended.
+    many = [dict(result['ways'][0], account=f'known{n}', intended=True) for n in range(20)] + [dict(result['ways'][0], account='new')]
+    listed = security_report._check_view('access', dict(record, result=dict(result, ways=many)), now)['ways']
+    assert listed['items'][0].startswith('new, by sudo') and listed['more'] == 21 - len(listed['items'])
     commands = [c['command'] for c in view['findings'][0]['choices']]
     assert "megalodon access allow sudo:bob:/usr/bin/vim" in commands
     assert not any('enforce' in c or 'block' in c for c in commands)
+
+
+def test_access_check_redacts_stdout_without_mutating_local_findings(monkeypatch, capsys):
+    from argparse import Namespace
+    from megalodon import cli
+
+    finding = {"account": "fixture-user", "detail": "fixture-detail", "severity": "HIGH"}
+    report = {"findings": [dict(finding)]}
+    saved = []
+    monkeypatch.setattr(access, "check", lambda: report)
+    monkeypatch.setattr(cli, "_keep", lambda args, value: saved.append(value))
+    assert cli._access(Namespace(access_command="check", alert=False)) == 1
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["findings"] == [{"account": "[REDACTED]", "detail": "[REDACTED]", "severity": "HIGH"}]
+    assert saved == [{"findings": [finding]}]

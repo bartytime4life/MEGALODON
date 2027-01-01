@@ -26,7 +26,7 @@ def test_only_mac_receives_catalog():
     assert "Hardware and Rosetta" in html and "Live sensor coverage is unverified" in html
     assert tuple(row[0] for row in CATALOG) == mac.TOOL_IDS
     assert all(f'macos-presence-{key}"' in html and url in html for key, _, _, url in CATALOG)
-    assert html.count('rel="noopener noreferrer"') == len(CATALOG) + sum(len(entries) for _, entries in REFERENCE_GROUPS) + 4
+    assert html.count('rel="noopener noreferrer"') == len(CATALOG) + sum(len(entries) for _, entries in REFERENCE_GROUPS) + 8
     assert "innerHTML" not in MACOS_JS and "X-Megalodon-Check" in MACOS_JS
 
 

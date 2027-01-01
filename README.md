@@ -99,7 +99,7 @@ Every screen shows sample data. The Linux screens were captured on December 27 f
   <img src="assets/docs/client/network-rules.svg" alt="Thirty-two network patterns in five groups: looking around, getting in, pretending, calling out and taking data." width="1200">
 </picture>
 
-It also checks the computer itself: startup entries, open services, sign-ins, exposed secrets, waiting security fixes, malware, certificates and more. [All 31 checks](docs/how-it-works.md#checks-on-this-computer)
+It also checks the computer itself: startup entries, open services, sign-ins, exposed secrets, waiting security fixes, malware, certificates and more. [All 32 checks](docs/how-it-works.md#checks-on-this-computer)
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/features/what-changed-narrow.svg">
@@ -269,7 +269,7 @@ Type `UNINSTALL MEGALODON` to confirm, or press Enter to cancel. Your settings a
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/client/day-of-checks-narrow.svg">
-  <img src="assets/docs/client/day-of-checks.svg" alt="A 24-hour clock of 41 jobs: 9 live watches, 7 every one to five minutes, 6 every fifteen minutes, 13 every hour and 6 once a day." width="1200">
+  <img src="assets/docs/client/day-of-checks.svg" alt="A 24-hour clock of 42 jobs: 9 live watches, 7 every one to five minutes, 6 every fifteen minutes, 14 every hour and 6 once a day." width="1200">
 </picture>
 
 Nothing is scheduled until you ask. `megalodon schedule plan` shows what would run and what each job still needs. [Set up the schedule](docs/scheduling.md)

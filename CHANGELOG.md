@@ -19,6 +19,12 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 ## Newer than the cutoff
 
+- **Missing interface readings stay visible.** [Live PC resources](docs/live-pc-telemetry.md) distinguishes incomplete intervals from quiet adapters and waits for comparable samples after a gap. [#1870]
+- **The terminal hides account and detail fields in findings.** The [root access check](docs/root-access.md) retains those fields in its local report for review. [#1865]
+- **The root list sees `sudoedit` rules with a star.** `sudoedit /etc/*` lets an account edit the password file, and so become root, but was listed as one harmless command. Such rules are now raised, and so is a rule that names the password file second. A rule for a harmless folder, such as `/etc/nginx/*`, stays quiet. [#1868] · [Who can become root](docs/root-access.md)
+- **See whether a local AI refuses ordinary defense questions.** Three models answered 20 made-up questions three times each. Without MEGALODON's lessons one answer in 180 was a refusal, with them 12 were, all from the two smaller models. The guide now suggests `qwen2.5:7b` for open questions, and the lessons did not change. Every saved answer is kept, and a small tool repeats the check. [#1867] · [Results](docs/guardian-advice.md#do-the-models-refuse-ordinary-defense-questions)
+- **See which SSH keys open this computer.** `megalodon keys check` lists every key that can sign in, for each account, with its limits and its last sign-in in the logs. It raises keys that open root or several accounts, and private keys with no passphrase. A key with no sign-in is "not seen used since" the date the logs start, never "unused". It removes nothing. [#1866] · [Keys that open this computer](docs/login-keys.md)
+- **Missing journal evidence stays visible.** The service diagnostic identifies failed recent-record and lifecycle queries beside service and timer results, while keeping valid events and reconstructed shadow reports. [#1864] · [Read the diagnostic](docs/scheduling.md#read-only-workstation-diagnostic)
 - **See whether a firewall is in front of an open port.** `listeners`, `doors` and `exposure rank` now say for each port whether this computer's own firewall blocks it, allows it, or lets only some addresses in. Docker's published ports are followed on their own path, past `ufw`. When the rules are too complicated it says "not known". It needs root, and it changes no rule and no severity. [#1863] · [Is a firewall in front of it](docs/firewall-view.md)
 - **The root list follows exceptions.** A rule for everyone except one account no longer hides what that account can do, settings for one account are followed, a regular expression is matched instead of always being reported, and a container socket that everyone can write is listed. [#1863] · [Who can become root](docs/root-access.md)
 - **One button builds the release evidence for one commit.** The owner starts a GitHub workflow by hand. It builds both packages, runs the nine release checks and keeps the results, logs, notices and software list together. If a check fails, the result is marked incomplete. It makes no release. [#1861] · [How to run it](docs/ubuntu-release-evidence.md#build-the-whole-packet-by-hand-on-github)
@@ -40,6 +46,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 - **A stalled status check now shows a warning.** The open companion panel keeps the last saved result and retries. Closing the panel cancels its read. [#1842] · [When it refreshes](docs/dashboard-operations.md#when-companion-status-refreshes)
 - **More saved logins are watched on Linux.** A Firefox profile made by version 147 or later was not covered, because Firefox moved its folder and now keeps passwords in a new file. Both are watched now, and so are FileZilla, Discord, Telegram, Thunderbird, ten crypto wallet extensions and Flatpak browsers. Tested with made-up files. [#1856] · [What is watched](docs/credential-watch.md#what-is-watched-and-who-may-read-it)
 - **A program that reads your passwords and then sends something gets its own alert.** The credential and egress watches now share what they see, also for programs you already let connect out. It saves evidence and notifies you, and never pauses or blocks anything. A response policy you already have needs one playbook added. Tested on 25 made-up cases. [#1862] · [How it works and what it misses](docs/credential-watch.md#read-then-sent)
+- **A Mac tells you whether two known Safari flaws are fixed.** **Check Safari fixes** in the Mac setup view, or `megalodon vulns mac`, reads the macOS and Safari versions and answers fix installed, fix missing or not known for the two flaws behind the d0wnp0ur attacks on iPhones. On macOS 26 and 15 the Safari version decides. It cannot tell whether the Mac was already attacked. Tested with made-up versions. `megalodon vulns check` on a Mac now sends you there instead of passing with Linux advice. [#1871] · [Check for known Safari flaws](docs/macos-install-readiness.md#check-for-known-safari-flaws)
 
 ## December 31, 2026 · through `8db225b0` · 2 merges
 
@@ -453,3 +460,10 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1854]: https://github.com/bartytime4life/MEGALODON/pull/1854
 [#1857]: https://github.com/bartytime4life/MEGALODON/pull/1857
 [#1861]: https://github.com/bartytime4life/MEGALODON/pull/1861
+[#1864]: https://github.com/bartytime4life/MEGALODON/pull/1864
+[#1865]: https://github.com/bartytime4life/MEGALODON/pull/1865
+[#1866]: https://github.com/bartytime4life/MEGALODON/pull/1866
+[#1867]: https://github.com/bartytime4life/MEGALODON/pull/1867
+[#1868]: https://github.com/bartytime4life/MEGALODON/pull/1868
+[#1870]: https://github.com/bartytime4life/MEGALODON/pull/1870
+[#1871]: https://github.com/bartytime4life/MEGALODON/pull/1871

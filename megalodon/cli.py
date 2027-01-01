@@ -1029,6 +1029,9 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--config", type=Path,
                          help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    vulns_sub.add_parser("mac", help="on a Mac: are Apple's fixes for the known Safari flaws installed? Reads the "
+                                     "macOS and Safari versions only (exit 0 installed, 1 missing, 3 not known)")
+
     notices = vulns_sub.add_parser(
         "notices", help="keep Ubuntu's security notices, so `vulns check` can name the exact CVEs installed here")
     notices_sub = notices.add_subparsers(dest="notices_command", required=True)
@@ -1084,6 +1087,19 @@ def build_parser() -> argparse.ArgumentParser:
     command = access_sub.add_parser("allow", help="mark one way to root as intended; it is raised again only if it "
                                                   "changes")
     command.add_argument("way", help="its id, as `access check` lists it (for example group:andy:docker)")
+
+    keys = sub.add_parser(
+        "keys", help="which SSH keys can sign in here, as whom, with what limits and when each was last used (Linux)")
+    keys_sub = keys.add_subparsers(dest="keys_command", required=True)
+    command = keys_sub.add_parser("check", help="list every key with its last sign-in in the logs, and raise keys that "
+                                                "open root or several accounts and private keys with no passphrase "
+                                                "(exit 1 on findings; changes nothing)")
+    command.add_argument("--alert", action="store_true",
+                         help="also send the findings to the [alerts] destinations in the settings file")
+    command.add_argument("--config", type=Path,
+                         help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
+    command = keys_sub.add_parser("allow", help="mark one finding as intended; it is raised again only if it changes")
+    command.add_argument("finding", help="its allow_as, as `keys check` lists it (for example root:SHA256:...)")
 
     enforce = sub.add_parser(
         "enforce", help="carry out the response engine's decisions you allowed, with a way to undo each (off by "
@@ -4129,11 +4145,29 @@ def _vuln_notices(args: argparse.Namespace) -> int:
 def _vulns(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
+    if args.vulns_command == "mac":
+        from . import macos_fixes
+        if sys.platform != "darwin":
+            print("megalodon: `vulns mac` only runs on a Mac; nothing was checked. Here, use `megalodon vulns check`.",
+                  file=sys.stderr)
+            return 2
+        try:
+            result = macos_fixes.report()
+        except (OSError, ValueError) as exc:
+            print(f"megalodon: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return {"fix_installed": 0, "fix_missing": 1}.get(result["answer"], 3)
+    if sys.platform == "darwin" and args.vulns_command == "check":
+        # Without a Linux package manager this check finds nothing, which would read as a pass.
+        print("megalodon: `vulns check` reads Linux package managers and does not run on a Mac; nothing was checked. "
+              "Use `megalodon vulns mac` for the Safari flaws it knows.", file=sys.stderr)
+        return 2
+
     from . import fix_proof, vuln_check
 
     if args.vulns_command == "notices":
         return _vuln_notices(args)
-
     problem = None
     try:
         followed = fix_proof.load()
@@ -4204,6 +4238,28 @@ def _doors(args: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def _redact_access_result_for_output(result: object) -> object:
+    """Redact sensitive fields from root access check output before printing."""
+    if not isinstance(result, dict):
+        return result
+    redacted = dict(result)
+    findings = redacted.get("findings")
+    if isinstance(findings, list):
+        sanitized = []
+        for finding in findings:
+            if isinstance(finding, dict):
+                item = dict(finding)
+                if "account" in item:
+                    item["account"] = "[REDACTED]"
+                if "detail" in item:
+                    item["detail"] = "[REDACTED]"
+                sanitized.append(item)
+            else:
+                sanitized.append(finding)
+        redacted["findings"] = sanitized
+    return redacted
+
+
 def _access(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
@@ -4214,7 +4270,8 @@ def _access(args: argparse.Namespace) -> int:
     except (root_access.AccessError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
-    print(json.dumps(result, indent=2, sort_keys=True))
+    output = result if args.access_command == "allow" else _redact_access_result_for_output(result)
+    print(json.dumps(output, indent=2, sort_keys=True))
     if args.access_command == "allow":
         return 0
     _keep(args, result)
@@ -4230,6 +4287,35 @@ def _access(args: argparse.Namespace) -> int:
                                           f"{_count(len(findings), 'way')} to root to look at: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "An account can become root in a way that is easy to miss.")])
+    return 1 if findings else 0
+
+
+def _login_keys(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import login_keys
+
+    try:
+        result = login_keys.allow(args.finding) if args.keys_command == "allow" else login_keys.check()
+    except (ValueError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    if args.keys_command == "allow":
+        return 0
+    _keep(args, result)
+    findings = result["findings"]
+    if args.alert and findings:
+        from .alerts import HostNotice
+        dispatcher = _alert_dispatcher(args)
+        if dispatcher is _ALERTS_UNAVAILABLE:
+            return 2
+        if dispatcher is not None:
+            listed = "; ".join(f["detail"] for f in findings[:5])
+            dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
+                                          f"{_count(len(findings), 'SSH key')} to look at: {listed}",
+                                          tuple(sorted({t for f in findings for t in f["techniques"]})),
+                                          "An SSH key opens more than it may need to.")])
     return 1 if findings else 0
 
 
@@ -6084,7 +6170,7 @@ def _require_known_homes(args: argparse.Namespace) -> None:
 # refuse before running. The macOS and Windows core evaluations do not use them.
 LINUX_ONLY_COMMANDS = frozenset({
     "access", "ancestry", "assistants", "commands", "credentials", "ebpf", "egress", "enforce",
-    "exec-graph", "guardian", "hardening", "listeners", "schedule",
+    "exec-graph", "guardian", "hardening", "keys", "listeners", "schedule",
 })
 
 
@@ -6238,6 +6324,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _vulns(args)
     elif args.command == "access":
         code = _access(args)
+    elif args.command == "keys":
+        code = _login_keys(args)
     elif args.command == "assistants":
         code = _assistants(args)
     elif args.command == "doors":

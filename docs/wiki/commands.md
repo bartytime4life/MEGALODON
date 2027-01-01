@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](install.md) · [App suite](app-suite.md)
 
-MEGALODON has **89 commands** with 189 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **90 commands** with 192 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6b3cc1d61e5c3457624c88850c89d9045396c686/assets/docs/client/commands-narrow.svg">
@@ -109,6 +109,7 @@ Sign-ins, credentials, certificates and keys.
 | Command | What it does | Actions |
 | --- | --- | --- |
 | [`access`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/root-access.md) | Who can become root here: sudo rules, groups that are as good as root, and empty passwords (Linux) | `check`, `allow` |
+| [`keys`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/login-keys.md) | Which SSH keys can sign in here, as whom, with what limits and when each was last used (Linux) | `check`, `allow` |
 | [`logins`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/login-watch.md) | Learn who logs in from where, how and when, and report successful logins that do not fit | `learn`, `check` |
 | [`auth-review`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/host-tripwires.md) | Review an auth log for brute force, spraying and suspicious logins (exit 1 on HIGH+) | — |
 | [`credentials`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/credential-watch.md) | Report programs opening SSH keys, browser password stores, app logins, cloud tokens and wallets | `watch`, `check`, `allow` |
@@ -128,7 +129,7 @@ Malware, ransomware, packages and known flaws.
 | [`yara`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/file-inspection.md) | Your own YARA rules for the optional file inspector | `check`, `install` |
 | [`ransomware`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ransomware-watch.md) | Watch folders for ransomware-style file encryption (Linux) | `watch`, `init`, `selftest` |
 | [`memory`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/memory-capture.md) | Find code that lives only in process memory, and save it before the process is gone (root) | `inspect`, `sweep`, `capture` |
-| [`vulns`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/known-vulnerable-software.md) | Security fixes waiting, kernels not booted and old code still running, exposed services first | `check`, `notices` |
+| [`vulns`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/known-vulnerable-software.md) | Security fixes waiting, kernels not booted and old code still running, exposed services first | `check`, `mac`, `notices` |
 | [`packages`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/package-sources.md) | Baseline and check package sources, signing keys and package manager hooks | `baseline`, `check`, `accept`, `inventory` |
 | [`apk`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/apk-review.md) | Check Android app files offline for debug signing, backup, and open components (nothing is installed or run) | `check` |
 | [`firmware`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/firmware-keys.md) | Look inside firmware images and update packages offline for private keys, and keys shared between files (nothing is run) | `keys` |

@@ -55,13 +55,14 @@ runs:
       env:
         ROW_TEMP: ${{ runner.temp }}/row-${{ inputs.python }}
         PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+        EXPECTED_MACOS: ${{ inputs.macos }}
       shell: bash
       run: |
         set -euo pipefail
         python -m pip install -c constraints/ci.txt -e ".[test]"
         python -m pip check
         python -I -c 'from megalodon.dashboard_assets import INDEX_HTML; assert "Prepare your Mac" in INDEX_HTML'
-        python -m pytest -ra tests/test_macos_command_shortcut.py tests/test_macos_readiness.py tests/test_dashboard_update_handoff.py tests/test_source_evaluation_setup.py tests/test_linux_only_commands.py
+        python -m pytest -ra tests/test_macos_command_shortcut.py tests/test_macos_readiness.py tests/test_macos_fixes.py tests/test_dashboard_update_handoff.py tests/test_source_evaluation_setup.py tests/test_linux_only_commands.py
         # Linux kernel host watches must refuse natively before touching anything.
         for family in ebpf listeners hardening; do
           set +e
@@ -71,6 +72,28 @@ runs:
           test "$status" -eq 2
           test "$(head -n 1 "$ROW_TEMP/gate.err")" = 'megalodon: PLATFORM:LINUX_REQUIRED'
         done
+        # The Mac fix check reads this machine's real macOS and Safari versions. The machine may be
+        # missing a fix, so any of the three answers passes; a crash or an unread version does not.
+        set +e
+        python -m megalodon vulns mac > "$ROW_TEMP/fixes.json"
+        status=$?
+        python -m megalodon vulns check > "$ROW_TEMP/vulns.out" 2> "$ROW_TEMP/vulns.err"
+        refused=$?
+        set -e
+        cat "$ROW_TEMP/fixes.json"
+        test "$refused" -eq 2 && test ! -s "$ROW_TEMP/vulns.out" && grep -q 'megalodon vulns mac' "$ROW_TEMP/vulns.err"
+        FIX_STATUS="$status" python -I - "$ROW_TEMP/fixes.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+        import json, os, sys
+        report = json.load(open(sys.argv[1]))
+        status = int(os.environ["FIX_STATUS"])
+        assert status == {"fix_installed": 0, "fix_missing": 1, "not_known": 3}[report["answer"]], status
+        assert report["macos_version"] != "unknown" and report["safari_version"] != "unknown", report
+        assert report["macos_version"].split(".")[0] == os.environ["EXPECTED_MACOS"]
+        assert report["answer"] != "not_known", report      # macOS 15 and 26 are both in the table
+        rows = ", ".join(f"{flaw['cve']} {flaw['answer']}" for flaw in report["flaws"])
+        print(f"Mac fix check on this hosted machine: macOS {report['macos_version']}, Safari "
+              f"{report['safari_version']}: {report['answer']} ({rows}). Exit {status}.")
+        PY
         {
           echo 'Mac fixed-location metadata and synthetic loopback HTTP controls only.'
           echo 'No native installer, desktop browser, capture, companion, model, host permissions or release accepted.'

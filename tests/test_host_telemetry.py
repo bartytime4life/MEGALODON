@@ -414,3 +414,44 @@ def test_socket_table_failure_withholds_totals_then_recovers(tmp_path, bad):
     assert failed['sockets']['remote_peers'] == []
     write_proc(tmp_path, total=1400, idle=1000)
     assert sampler.sample(14)['sockets']['tcp'] == 1
+
+
+@pytest.mark.parametrize("case", ["empty", "headers", "duplicate", "reset", "replace", "remove"])
+def test_network_quality_requires_a_comparable_interval(tmp_path, case):
+    root = tmp_path / "proc"
+    table = root / "net/dev"
+    write_proc(root)
+    if case == "remove":
+        table.write_text(table.read_text() + table.read_text().splitlines(True)[2].replace("eth0", "eth1"))
+    sampler = HostTelemetry(root, own_pid=42)
+    sampler.sample(10)
+    write_proc(root, total=1200, idle=900, received=1 if case == "reset" else 200, sent=100)
+    normal = table.read_text()
+    if case == "empty":
+        table.write_text("")
+    elif case == "headers":
+        table.write_text("header\\nheader\\n")
+    elif case == "duplicate":
+        table.write_text(normal + normal.splitlines(True)[2])
+    elif case == "replace":
+        table.write_text(normal.replace("eth0", "eth1"))
+    value = sampler.sample(12)
+    missing = case in {"empty", "headers", "duplicate"}
+    expected = "unavailable" if missing else "partial"
+    assert value["status"] == "partial"
+    assert value["network"]["status"] == value["coverage"]["network"] == expected
+    rows = value["network"]["interfaces"]
+    if missing:
+        assert rows == []
+    else:
+        assert rows[0]["rx_bps"] == (50 if case == "remove" else None)
+        assert rows[0]["tx_bps"] == (None if case == "replace" else 25)
+    write_proc(root, total=1400, idle=1000, received=300, sent=100)
+    recovered = sampler.sample(14)
+    if missing or case == "replace":
+        assert recovered["network"]["status"] == "partial"
+        assert recovered["network"]["interfaces"][0]["rx_bps"] is None
+    write_proc(root, total=1600, idle=1100, received=400, sent=100)
+    final = sampler.sample(16)
+    assert final["status"] == final["network"]["status"] == "ready"
+    assert final["network"]["interfaces"][0]["rx_bps"] == 50
