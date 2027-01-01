@@ -72,9 +72,12 @@ AUTH_SERVICES: dict[int, str] = {
 # Service-discovery chatter that legitimately reaches many hosts.
 _SWEEP_EXEMPT_UDP_PORTS = frozenset({53, 67, 68, 123, 137, 138, 546, 547, 1900, 5353, 5355})
 # Public out-of-band interaction (OAST) servers: ProjectDiscovery's default public Interactsh servers, which nuclei
-# and other scanners use unless pointed at a private one. Fixed in code like AUTH_SERVICES. A lookup under one of
-# them means a payload made this host resolve a callback name. A private callback server is not seen.
-OAST_SUFFIXES = ("oast.pro", "oast.live", "oast.site", "oast.online", "oast.fun", "oast.me")
+# and other scanners use unless pointed at a private one (github.com/projectdiscovery/interactsh, README), and the two
+# domains of the public Burp Collaborator server (portswigger.net/burp/documentation/desktop/settings/project/
+# collaborator). Both lists were read Jan 1 2027. Fixed in code like AUTH_SERVICES. A lookup under one of them means a
+# payload made this host resolve a callback name, or that the tool itself runs here. A private server is not seen.
+OAST_SUFFIXES = ("oast.pro", "oast.live", "oast.site", "oast.online", "oast.fun", "oast.me",
+                 "oastify.com", "burpcollaborator.net")
 # Explicit internal address space. Python's is_private also covers the RFC
 # 5737/3849 documentation ranges, which real LANs never use.
 _INTERNAL_NETWORKS = tuple(ipaddress.ip_network(cidr) for cidr in (
@@ -422,12 +425,16 @@ class ThreatDetectionSettings:
     # The DHCP servers this network should have. Empty: learn them, and flag
     # a second server answering within dhcp_window_seconds. Each address
     # family is checked on its own: DHCPv6 servers are listed by the address
-    # their replies come from, usually a link-local fe80:: address.
+    # their replies come from, usually a link-local fe80:: address. With a
+    # list, the address a DHCP reply came from must be on it too, so a DHCP
+    # relay is reported until its address is added here.
     dhcp_servers: tuple[str, ...] = ()
     # The same opt-in covers IPv6: neighbour-discovery bindings (NDP_SPOOFING,
     # within arp_rebind_seconds) and router advertisements (ROGUE_IPV6_ROUTER).
     # The routers this network should have, by their link-local address.
     # Empty: learn them, and flag a second router within router_window_seconds.
+    # A listed router that returns with another hardware address within
+    # router_window_seconds is flagged too, unless NDP_SPOOFING already did.
     ipv6_routers: tuple[str, ...] = ()
     router_window_seconds: int = 3600
     # Opt-in: flag name resolution that skips this network's resolvers
@@ -796,6 +803,10 @@ class ThreatDetector:
         self.nd: dict[str, tuple[str, int]] = {}
         self.routers: OrderedDict[str, int] = OrderedDict()
         self._ipv6_routers = frozenset(self.settings.ipv6_routers)
+        # Listed router -> (advertised MAC, last seen); -> (the two MACs NDP_SPOOFING last reported for it, when).
+        # Both hold listed routers only, so MAX_IPV6_ROUTERS bounds them and a flood cannot push one out.
+        self.router_macs: dict[str, tuple[str, int]] = {}
+        self.router_rebinds: dict[str, tuple[frozenset[str], int]] = {}
         self._dns_resolvers = frozenset(self.settings.dns_resolvers)
         self._internal_networks = (internal_networks(self.settings.internal_networks) if lab_networks is None
                                    else lab_networks)
@@ -1777,8 +1788,12 @@ class ThreatDetector:
         parsed = _canonical(address)
         if parsed.version != 6 or parsed.is_unspecified or parsed.is_multicast:
             return None  # Duplicate address detection (sender ::) claims nothing.
-        return self._rebinding(event, "NDP_SPOOFING", "nd", address, src, event.nd_mac, now, journal, touched,
-                               "as neighbour-discovery spoofing does")
+        found = self._rebinding(event, "NDP_SPOOFING", "nd", address, src, event.nd_mac, now, journal, touched,
+                                "as neighbour-discovery spoofing does")
+        if found is not None and found.suppressed_reason is None and address in self._ipv6_routers:
+            pair = frozenset((found.evidence["previous_mac"], found.evidence["new_mac"]))
+            journal.set_item(self.router_rebinds, address, (pair, now))
+        return found
 
     def _rebinding(self, event, rule_id, kind, address, src, mac, now, journal, touched, how):
         """The claimed address keys the binding; the sender is the party a response targets."""
@@ -1831,18 +1846,23 @@ class ThreatDetector:
         return ("learned", others) if others else None
 
     def _rogue_dhcp(self, event, src, dst, now, journal, touched):
-        """A DHCP OFFER/ACK or DHCPv6 ADVERTISE/REPLY from a server outside the expected or learned set."""
+        """A DHCP OFFER/ACK or DHCPv6 ADVERTISE/REPLY from a server outside the expected or learned set.
+
+        The server address inside a DHCP reply is the sender's own claim, so with a configured list the address the
+        reply came from must be on it too. A relay passes replies on under its own address and is listed the same way."""
         v6 = event.src_port == 547
         server = str(_canonical(event.dhcp_server_id or src))
         found = self._unexpected(self.dhcp, server, self._dhcp_servers,
                                  self.settings.dhcp_window_seconds, now, journal)
-        if found is None:
+        # A server that passed a configured list is on it, so the list covers this address family.
+        forged = found is None and server in self._dhcp_servers and src not in self._dhcp_servers
+        if found is None and not forged:
             return None
-        mode, known = found
+        mode, known = ("configured", [server]) if forged else found
         label = "DHCPv6" if v6 else "DHCP"
         reason = (f"is not one of the configured {label} servers" if mode == "configured"
                   else f"answered while another {label} server was active")
-        key = ("ROGUE_DHCP", server)
+        key = ("ROGUE_DHCP", src if forged else server)
         touched.append(key)
         if not self._can_emit(key, now, journal):
             return None
@@ -1856,6 +1876,16 @@ class ThreatDetector:
         }
         if v6:
             evidence["protocol"] = "dhcpv6"
+        if forged:
+            # Not called a relay: the records cannot tell a relay from a machine that forges the server's address.
+            evidence["reply_source"] = src
+            return self._result(
+                event, "ROGUE_DHCP", src,
+                f"{label} reply names configured server {server} but came from {src}, which is not on the list: a "
+                "rogue server that forges the address, or a DHCP relay. If it is your relay, add its address to "
+                "dhcp_servers",
+                evidence,
+            )
         if event.dhcp_server_id and server != str(_canonical(src)):
             evidence["relay_address"] = src
         return self._result(
@@ -1866,11 +1896,12 @@ class ThreatDetector:
         )
 
     def _rogue_router(self, event, src, dst, now, journal, touched):
-        """An IPv6 router advertisement from a router outside the expected or learned set."""
+        """An IPv6 router advertisement from a router outside the expected or learned set, or from a listed router
+        whose hardware address changed."""
         found = self._unexpected(self.routers, src, self._ipv6_routers,
                                  self.settings.router_window_seconds, now, journal)
         if found is None:
-            return None
+            return self._router_hardware(event, src, now, journal, touched)
         mode, known = found
         reason = ("is not one of the configured IPv6 routers" if mode == "configured"
                   else "advertised while another IPv6 router was active")
@@ -1891,6 +1922,47 @@ class ThreatDetector:
                 "router_mac": event.nd_mac,
                 "known_routers": known[:4],
                 "configured": mode == "configured",
+            },
+        )
+
+    def _router_hardware(self, event, src, now, journal, touched):
+        """A listed router that advertises with another hardware address than it did within the window.
+
+        An advertisement without the link-layer address option claims none. A change that NDP_SPOOFING reported for
+        this address, in either direction, is the same event and raises no second alarm."""
+        mac = event.nd_mac
+        if mac is None or src not in self._ipv6_routers:
+            return None
+        previous = self.router_macs.get(src)
+        journal.set_item(self.router_macs, src, (mac, max(now, previous[1]) if previous else now))
+        if previous is None or previous[0] == mac:
+            return None
+        window = self.settings.router_window_seconds * _US
+        elapsed = abs(now - previous[1])
+        if elapsed > window:
+            return None
+        reported = self.router_rebinds.get(src)
+        if reported is not None and reported[0] == {previous[0], mac} and abs(now - reported[1]) <= window:
+            return None
+        key = ("ROGUE_IPV6_ROUTER", src)
+        touched.append(key)
+        if not self._can_emit(key, now, journal):
+            return None
+        return self._result(
+            event, "ROGUE_IPV6_ROUTER", src,
+            f"Configured router {src} advertised with hardware address {mac} {elapsed // _US}s after using "
+            f"{previous[0]}: another machine is using the router's address, or the router was replaced. The address "
+            "is your router's own, so do not block it",
+            {
+                "advertisements": 1,
+                "router": src,
+                "router_lifetime_seconds": event.ra_router_lifetime,
+                "router_mac": mac,
+                "previous_mac": previous[0],
+                "seconds_since_previous": elapsed // _US,
+                "window_seconds": self.settings.router_window_seconds,
+                "known_routers": [src],
+                "configured": True,
             },
         )
 
@@ -2383,6 +2455,7 @@ class ThreatDetector:
         return (len(self.brute) + len(self.sweep) + len(self.slow) + len(self.exfil) + len(self.beacon)
                 + len(self.churn) + len(self.trickle) + len(self.guess) + len(self.walk) + len(self.speakers) + len(self.carried)
                 + len(self.edges) + len(self.admins) + len(self.answered) + len(self.queriers) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
+                + len(self.router_macs) + len(self.router_rebinds)
                 + len(self.victims) + len(self.pings)
                 + len(self.last_emitted))
 
