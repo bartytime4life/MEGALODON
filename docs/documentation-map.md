@@ -104,6 +104,7 @@ The matching Wiki pages are made from these guides by [`tools/render_client_wiki
 | [Operator handbook](operator-guide.md) | `docs/operator-guide.md` |
 | [Windows maintenance kit](windows-maintenance-kit.md) | `docs/windows-maintenance-kit.md` |
 | [Windows 11 field guide](windows-field-guide.md) | `docs/windows-field-guide.md` |
+| [Plan for Windows logs](windows-log-plan.md) | `docs/windows-log-plan.md` |
 | [December 22 field review](field-review-2026-12-22.md) | `docs/field-review-2026-12-22.md` |
 | [Validate the installed desktop](workstation-validation.md) | `docs/workstation-validation.md` |
 | [Your site as a passive attack tool sees it](web-exposure.md) | `docs/web-exposure.md` |

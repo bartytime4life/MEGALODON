@@ -19,6 +19,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 ## Newer than the cutoff
 
+- **The Windows app can look for what a password stealer leaves behind.** Turn it on in Setup. It checks the startup entries and Discord's folder, names what it could not read and removes nothing. Off until you choose it. Tested with made-up data, not yet on a real PC. [#1873] · [What it looks for](windows/WINDOWS-MONITOR.md#check-for-password-stealer-leftovers) · [Plan for Windows logs](docs/windows-log-plan.md)
 - **Missing interface readings stay visible.** [Live PC resources](docs/live-pc-telemetry.md) distinguishes incomplete intervals from quiet adapters and waits for comparable samples after a gap. [#1870]
 - **The terminal hides account and detail fields in findings.** The [root access check](docs/root-access.md) retains those fields in its local report for review. [#1865]
 - **The root list sees `sudoedit` rules with a star.** `sudoedit /etc/*` lets an account edit the password file, and so become root, but was listed as one harmless command. Such rules are now raised, and so is a rule that names the password file second. A rule for a harmless folder, such as `/etc/nginx/*`, stays quiet. [#1868] · [Who can become root](docs/root-access.md)
@@ -463,6 +464,7 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1864]: https://github.com/bartytime4life/MEGALODON/pull/1864
 [#1865]: https://github.com/bartytime4life/MEGALODON/pull/1865
 [#1866]: https://github.com/bartytime4life/MEGALODON/pull/1866
+[#1873]: https://github.com/bartytime4life/MEGALODON/pull/1873
 [#1867]: https://github.com/bartytime4life/MEGALODON/pull/1867
 [#1868]: https://github.com/bartytime4life/MEGALODON/pull/1868
 [#1870]: https://github.com/bartytime4life/MEGALODON/pull/1870

@@ -18,6 +18,7 @@ from .engine import INTERVAL, Demo, Live, Totals, address_scope, peer_ip, scope,
 from .feeds import Feeds
 from .guardian import Guardian
 from .inspection import Events, Inspector
+from .leftovers import Leftovers
 from .maps import MapLocations
 from .protection import REFRESH_SCRIPT, Protection, alert_title, listener_context, recurrence
 from .resources import ProcessProfile, Resources, firewall_profiles
@@ -73,7 +74,7 @@ class Desktop:
     """Owns the same engine as the classic window. Other threads only read published text."""
 
     def __init__(self, folder, *, live=False, factory=Live, sensor=Inspector, defender=Protection,
-                 apps=None, maps=None, updates=None, startup=None, feeds=None, guardian=None):
+                 apps=None, maps=None, updates=None, startup=None, feeds=None, guardian=None, leftovers=None):
         require_effects_allowed()
         self.folder, self.factory = folder, factory
         self.new_sensor, self.new_defender = sensor, defender
@@ -83,6 +84,7 @@ class Desktop:
         self.maps = maps or MapLocations(folder / "map")
         self.feeds = feeds or Feeds(folder / "feeds")
         self.guardian = guardian or Guardian(folder)
+        self.leftovers = leftovers or Leftovers(folder)
         self.startup = startup or Startup(folder, self.apps, self.updates)
         self.resources, self.usage = Resources(), dict(cpu=None, memory_used=None, memory_total=None)
         self.model = self.db = None
@@ -174,6 +176,7 @@ class Desktop:
             self.model.sample()
             self.sensor.poll(self.model.chosen)
             self.defender.poll()
+            self.leftovers.poll()
         except Exception as exc:
             self.sensor.stop()
             self.defender.close()
@@ -205,7 +208,8 @@ class Desktop:
                   "save": self.save, "update": self.update, "map-on": self.map_on, "map-off": self.map_off,
                   "reopen": self.reopen, "startup": self.startup.toggle, "icon": self.startup.icon,
                   "feeds-on": self.feeds.on, "feeds-off": self.feeds.off, "feeds-check": self.feeds.check,
-                  "start-protection": self.start_protection, "open": self.apps.open, "install": self.apps.install, "site": self.apps.site}.get(name)
+                  "start-protection": self.start_protection, "leftovers-on": self.leftovers_on,
+                  "leftovers-off": self.leftovers.turn_off, "leftovers-check": self.leftovers_check, "open": self.apps.open, "install": self.apps.install, "site": self.apps.site}.get(name)
         if action is None:
             return self.guardian.act(name, value) or ""
         return (action() if value is None else action(value)) or ""
@@ -327,6 +331,14 @@ class Desktop:
             raise ValueError("Protection is not installed. Run the setup file and choose 1.")
         return self.startup.start_monitor()
 
+    def leftovers_on(self):
+        self.need_live()
+        return self.leftovers.turn_on()
+
+    def leftovers_check(self):
+        self.need_live()
+        return self.leftovers.check()
+
     def map_on(self):
         self.maps.enable()
 
@@ -351,7 +363,7 @@ class Desktop:
             defender = self.defender.defender or {}
             self.guardian.look(demo=False, review=list(self.model.review.items),
                                groups=list(self.defender.alert_details.values()), alerts=self.sensor.events.alerts or 0,
-                               blocked=defender.get("blocked", 0))
+                               blocked=defender.get("blocked", 0), leftovers=self.leftovers.snapshot())
 
     def state(self):
         self.look()
@@ -372,6 +384,7 @@ class Desktop:
                                 series=[row[0] for row in self.model.series])
             return data
         m, d, s = self.model, self.defender, self.sensor
+        data["leftovers"] = self.leftovers.snapshot()
         data["saving"], data["storage_note"] = self.db is not None, self.storage_note
         data["history"] = self.history[:2881]
         if not self.paused:
