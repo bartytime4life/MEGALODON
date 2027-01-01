@@ -92,14 +92,18 @@ def _correct(use, subject, key, answer) -> bool:
     if key == ABSTAIN or answer == ABSTAIN:
         return key == answer
     if use == "manual":
-        return type(answer) is list and key in answer
+        return type(answer) is list and key in answer and set(answer) <= {page for page, _, _ in role_uses.PAGES}
     if type(answer) is not str:
+        return False
+    # Required words alone cannot earn credit alongside an invented citation.
+    # Reuse the product's technique, CVE and rule parser and match IDs regardless of case.
+    built = role_uses.packet(use, subject)
+    if not role_uses._names(answer.upper()) <= role_uses._names(built.written.upper()) | built.named:
         return False
     text = re.sub(r"(?<=\d),(?=\d)", "", " ".join(answer.split())).casefold()
     if use == "report":
-        allowed = role_uses.packet(use, subject).allowed_numbers
         stated = re.findall(r"\d+", text)
-        return all(int(number) in allowed for number in stated) and all(
+        return all(int(number) in built.allowed_numbers for number in stated) and all(
             fact in (stated if fact.isdigit() else text) for fact in key)
     return all(fact in text for fact in key)
 

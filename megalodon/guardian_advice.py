@@ -10,8 +10,10 @@ from pathlib import Path
 from . import advisor
 from . import response_engine as engine
 from . import response_support as support
+from .advice_review import Review
 from .guardian import Guardian, GuardianError
 
+_review = Review()
 MANIFEST = Path('.config/megalodon/canary.json')
 SETTINGS = Path('.config/megalodon/settings.toml')
 EMPTY = ('The response engine recorded no finding in the last day. That is not proof that nothing happened: it knows '
@@ -64,9 +66,11 @@ def advise(incident=None, *, model=None, desk=None, traps=None, seconds=180, por
     asked, reply, problem = case(desk, incident, traps=traps_set() if traps is None else traps), None, ''
     if model and asked['findings']:
         try:
-            reply = advisor.ask(asked, model, seconds=seconds, port=port)
+            reply = _review.ask(asked, model, seconds=seconds, port=port)
         except advisor.AdviceError as exc:
             problem = str(exc)
+    else:
+        _review.cancel()
     result = dict(advisor.advise(asked, reply), model=model if reply else None, model_problem=problem)
     if not asked['findings']:
         result.update(headline='No finding to advise on', note=EMPTY if engine.observations_path(desk.ledger).exists()
@@ -80,10 +84,6 @@ def words(advice):
     lines = [advice['headline']]
     if advice['raised_by_model']:
         lines.append('(The local AI sees this as more urgent than the rules do.)')
-    if advice['explanation']:
-        lines += ['', f'{advice["model"]}, a local AI that can be wrong, says:', '  ' + advice['explanation']]
-    elif advice['explanation_left_out']:
-        lines += ['', f'The local AI\'s own explanation was left out because {advice["explanation_left_out"]}.']
     if advice['model_problem']:
         lines += ['', f'{advice["model_problem"]} This advice comes from the fixed rules.']
     if advice['findings']:
@@ -97,6 +97,12 @@ def words(advice):
         lines += ['', 'What to do, in order']
         for number, step in enumerate(advice['steps'], 1):
             lines.append(f'  {number}. {step["text"]}' + (' (added by the AI)' if step['by'] == ['model'] else ''))
+    if advice['model']:
+        lines += ['', f'{advice["model"]} is a local AI and can be wrong.']
+    if advice['explanation']:
+        lines += ['  ' + advice['explanation']]
+    elif advice['explanation_left_out']:
+        lines += [f'No fixed guidance was added because {advice["explanation_left_out"]}.']
     if advice['traps']:
         lines += ['', 'Traps you could set']
         for trap in advice['traps']:

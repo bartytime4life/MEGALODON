@@ -33,6 +33,11 @@ def test_answers_written_by_code_meet_the_key_for_every_use():
 
 @pytest.mark.parametrize(("case", "answer"), [
     ("technique-01", "This is a scan."), ("technique-05", "T1200 is hardware additions."),
+    ("technique-01", "T1046 Network Service Discovery and T9999."),
+    ("technique-01", "T1046 Network Service Discovery and t1557.002."),
+    ("label-02", "Green is not a safety score. See CVE-2099-0001."),
+    ("report-03", "No findings for FICTIONAL_RULE."),
+    ("manual-01", ["model-library.md", "missing-fictional-page.md"]),
     ("label-01", evaluation.ABSTAIN), ("manual-01", ["storage-layout.md"]), ("manual-06", ["model-library.md"]),
     ("report-01", "1200 packet records, 900000 bytes, 38 network samples and 7 alerts."),
     ("report-02", "Two high findings."), ("report-03", "8 findings."),

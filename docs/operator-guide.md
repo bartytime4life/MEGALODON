@@ -10,6 +10,67 @@ Choose the row that describes what is already on your screen. You can complete t
 
 **Multiple processes in Live PC** can be legitimate workers. Compare the active installation, launch source and role before treating them as duplicates. Check current CPU, RAM and disk coverage together. For a slow report, try diagnostic 13 on invented data. For a device snapshot, 14 requires permission. Use the built-in Findings explanation first. A running Ollama process alone cannot demonstrate a useful explanation.
 
+## Check my defenses
+
+In an already open HUD, go to **Setup → Overview → System Health Center**.
+Choose **Check my defenses**. For a first visit without sensors, use the
+[practice incident and setup cards](setup-console.md#run-a-practice-incident).
+The two results stay separate. Practice proves a fictional path only.
+
+1. **Read the urgent finding first.** Guardian gives the reason, a possible
+   alternative and one check from fixed rules. Match its reference to
+   **Trace findings and incident IDs**. The reference is the full packet
+   segment ID and detection row number. Count linked incident IDs, not alerts.
+   [Stored findings](#first-investigation) keeps its filters. Its selected
+   segment can move forward while an older finding remains in this check.
+2. **Read the times.** The managed Linux HUD can show a committed detection
+   before the shadow reader sees it. A packet notification counts fresh findings
+   in a batch. It cannot identify a detection. **Awaiting review** can last
+   more than an hour. Age includes any import delay. The writer checks its
+   age threshold on a later write. Closing the browser cannot force a seal.
+3. **Check the handoff.** After normal rotation and the next authorized
+   response pass, repeat the check. **Reviewed** needs the full sealed segment
+   in the completed cursor and a retained incident link for that detection.
+   An unfinished ledger write, partial cursor or ambiguous segment cannot
+   confirm the link. **Unconfirmed** can mean an older incident link aged out
+   or the segment was created outside the reader's 24-hour window. Preserve
+   those records for [timeline review](response-engine.md). Never force a
+   rotation, open another writer or clear response state to speed up the display.
+4. **Read gaps before drawing conclusions.** Check the newest two packet
+   segments, up to 50 rows each. A quiet window covers only these rows.
+   Drop counts belong to the entire capture session and can repeat across
+   segments. Never add them together. The packet interval is the observed
+   window, not an exact time for each loss. A recent pass can follow a gap.
+   The last three missed intervals from the past day remain visible. Source
+   coverage spans can include intervals when a check was not due.
+5. **Check cost and action separately.** Live PC shows the last displayed
+   process measurements. Check their age and disk coverage. The check duration
+   excludes browser rendering. Follow any write failures in Storage. The
+   dashboard requests no response. Distinguish suppressed, planned, attempted,
+   failed and applied outcomes in their original receipts.
+
+A check is a snapshot of the current account. A missing or unreadable review,
+a different account running scheduled work or an unavailable collector leaves
+coverage unknown. Retry after checking the existing service and storage status.
+The dashboard's normal refresh and existing desktop notifications continue on
+their own schedules. This check adds no poller. Closing it discards the result.
+For rollback, stop using the two new controls and return to the previous
+reviewed build through the [update guide](updating.md). Preserve evidence,
+settings and pending ledger writes. No service installation is needed.
+
+For AI readiness, see the [fictional Guardian comparison](guardian-advice.md).
+Keep the [general shadow contract](local-ai-shadow-contract.md) separate.
+A saved preference, READY reply, staged file and accepted runtime each answer
+a different question. Tracking isolation evidence
+[#750](https://github.com/bartytime4life/MEGALODON/issues/750),
+an owner-machine staging receipt
+[#732](https://github.com/bartytime4life/MEGALODON/issues/732),
+cross-platform guide checks
+[#1729](https://github.com/bartytime4life/MEGALODON/issues/1729)
+and a timed, blinded human comparison
+[#1419](https://github.com/bartytime4life/MEGALODON/issues/1419)
+remains open. Keep the worked practice case out of the scored set.
+
 ## Review a suggested update
 
 In Patch Center, match the local product, build and platform to the saved supplier advisory. Record when both were observed. A missing version, stale inventory or unclear affected range leaves applicability unknown. Record a recommendation separately from approval. Confirm an update with a fresh local version reading and a matching supplier fix range. Track rule versions independently. Never infer installation from a link, download or completed request.

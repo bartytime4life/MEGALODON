@@ -1421,6 +1421,20 @@ class ManagedDashboardReader:
                         return candidate
             return result
 
+    def review_window(self):
+        """One owner, same bounded dashboard reader. Include the prior segment across rotation."""
+        from .defender_review import ReviewStore
+        with self.manager.lock:
+            entries = [e for e in self.manager._catalog['entries'] if e['kind'] == 'core' and e['records']]
+            prefixes = [e['id'][:12] for e in entries]
+            windows = []
+            for entry in sorted(entries, key=lambda e: e['created_at'], reverse=True)[:2]:
+                rows = ReviewStore.rows(self.manager, entry)
+                windows.append((entry.copy(), rows, prefixes.count(entry['id'][:12]) == 1))
+            return dict(windows=windows, older_segments=max(0, len(entries) - len(windows)),
+                        write_failures=self.manager._write_metrics['write_failures'],
+                        pending=self.manager._recording.get('pending_records'))
+
     def source_status(self):
         """Check the current selected source without creating or changing it."""
         from .dashboard_traffic import TrafficDashboardStore

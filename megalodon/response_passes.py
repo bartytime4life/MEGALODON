@@ -77,6 +77,7 @@ def note(state, now, gaps, *, deferred=(), every=EVERY, read=(), resting=()):
     _note_read(state, spans[-1]['to'], before_this, read, resting)
     before, unread = state.get('unread', {}), {}
     left_out = {setting.removesuffix('_manifest') for setting in deferred}
+    state['last_deferred_count'] = len(left_out)  # Older states have no count, even after a successful pass.
     for gap in gaps:
         source = gap.partition(':')[0][:80]
         if source not in unread and len(unread) >= MAX_SOURCES:

@@ -78,7 +78,7 @@ def test_readiness_starts_with_the_platform_check(monkeypatch):
 
 def test_composition_retains_every_existing_control_without_runtime_reparenting():
     before, after = Elements(before_settings()), Elements(INDEX_HTML)
-    expected = before.controls | {'router-guide-profile', 'switch-guide-profile', 'router-guide-mode'}
+    expected = before.controls | {'df-check', 'df-run', 'router-guide-profile', 'switch-guide-profile', 'router-guide-mode'}
     if sys.platform == 'linux':
         expected.update({'desktop-update-open', 'ubuntu-update-open'})
         assert '<summary>Ubuntu maintenance</summary>' not in INDEX_HTML

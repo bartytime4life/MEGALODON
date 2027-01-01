@@ -31,6 +31,7 @@ from .dashboard_snapshot import TELEMETRY_CONNECTIONS_JS
 from .dashboard_globe import GLOBE_HTML, GLOBE_CSS, GLOBE_JS
 from .dashboard_reference_contract import REFERENCE_CONTRACT_JS, REFERENCE_CONTRACT_CSS
 from .dashboard_setup import SETUP_JS
+from .dashboard_defenders import DEFENDERS_CSS, DEFENDERS_JS
 from .dashboard_settings import compose_settings, SETTINGS_CSS, SETTINGS_JS
 from .dashboard_visual_controls import VISUAL_CONTROLS_CSS, VISUAL_CONTROLS_JS
 from .dashboard_data_style import DATA_STYLE_CSS, DATA_STYLE_JS
@@ -144,7 +145,7 @@ INDEX_HTML = """<!doctype html>
 
   <section class="panel" id="triage-panel" aria-labelledby="detections-title" aria-busy="true">
     <div class="panel-head">
-      <div><p class="eyebrow">Needs attention</p><h2 id="detections-title" tabindex="-1">Stored findings</h2><p>The newest fixed-rule findings. MEGALODON has not changed the host or network.</p></div>
+      <div><p class="eyebrow">Needs attention</p><h2 id="detections-title" tabindex="-1">Stored findings</h2><p>The newest fixed-rule findings. Review may still be pending. <a href="#setup-title">Check my defenses in Setup</a>.</p></div>
       <time class="timestamp" id="updated">Awaiting first refresh</time>
     </div>
     <details class="triage-tools" id="triage-tools">
@@ -2404,7 +2405,7 @@ from .dashboard_security_lab import SECURITY_LAB_CSS, SECURITY_LAB_JS
 DASHBOARD_CSS = "".join((
     DASHBOARD_CSS, HOST_TELEMETRY_CSS, INVENTORY_CSS, CLAMAV_CSS,
     OSQUERY_CSS, REFERENCE_CONTRACT_CSS, ROOM_CSS, GLOBE_CSS,
-    APP_VIEWER_CSS, AI_CSS, HEARTBEAT_CSS, ACTION_CSS,
+    APP_VIEWER_CSS, AI_CSS, HEARTBEAT_CSS, ACTION_CSS, DEFENDERS_CSS,
     SUPPORT_APPS_CSS, SUPPORT_CONFIG_CSS, LIVE_GLOBE_CSS, WORKFLOWS_CSS,
     OPERATIONS_CSS, NETWORK_CSS, STORAGE_CSS, REPORTS_CSS,
 ))
@@ -2443,7 +2444,7 @@ DASHBOARD_CSS = "".join((
 DASHBOARD_JS += HELP_JS
 DASHBOARD_JS = "".join((
     DASHBOARD_JS, REFERENCE_CONTRACT_JS, LIFECYCLE_JS, READINESS_JS,
-    CONTROLS_JS, SETUP_JS, INTEGRATIONS_JS, ROOM_JS,
+    CONTROLS_JS, SETUP_JS, DEFENDERS_JS, INTEGRATIONS_JS, ROOM_JS,
     GLOBE_JS, APP_VIEWER_JS, AI_JS, ACTION_JS,
     TELEMETRY_CONNECTIONS_JS, INVENTORY_JS, CLAMAV_JS, OSQUERY_JS,
     COMPANION_JS, HOST_TELEMETRY_JS, SUPPORT_APPS_JS, SUPPORT_CONFIG_JS,

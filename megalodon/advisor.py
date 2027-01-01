@@ -260,6 +260,10 @@ class AdviceError(ValueError):
     """Why there is no advice, in words for the owner."""
 
 
+class ProviderError(AdviceError):
+    """Local transport failure. Repeated attempts should wait."""
+
+
 def _row(rule, severity, count, minutes):
     return dict(rule=rule if type(rule) is str and rule in SIGNS else OTHER,
                 severity=severity if severity in SEVERITIES else 'LOW', count=min(max(int(count), 1), 9999),
@@ -360,13 +364,15 @@ _TECHNICAL = re.compile(r'https?:|www\.|[`<>{}|\\$]|(?:^|\s)[/~]\w|\b\d{1,3}(?:\
                         r'dll|py|com|net|org)\b', re.I)
 
 
-def _call(method, path, body=None, *, seconds, port=PORT):
+def _call(method, path, body=None, *, seconds, port=PORT, connected=None):
     """One bounded exchange with Ollama on this machine. `seconds` covers all of it."""
     require_effects_allowed()
     deadline = time.monotonic() + seconds
     connection = HTTPConnection(HOST, port, timeout=min(seconds, 5))
     try:
         connection.connect()
+        if connected is not None:
+            connected(connection.sock)
         connection.sock.settimeout(seconds)
         connection.request(method, path, None if body is None else json.dumps(body).encode(),
                            {'Content-Type': 'application/json'} if body is not None else {})
@@ -375,31 +381,37 @@ def _call(method, path, body=None, *, seconds, port=PORT):
             data += chunk
             left = deadline - time.monotonic()
             if len(data) > MAX_REPLY:
-                raise AdviceError('The local AI sent more than expected.')
+                raise ProviderError('The local AI sent more than expected.')
             if left <= 0:
                 raise TimeoutError
             if connection.sock:
                 connection.sock.settimeout(left)
         if response.status != 200:
-            raise AdviceError(f'The local AI could not answer (code {response.status}).')
+            raise ProviderError(f'The local AI could not answer (code {response.status}).')
         return json.loads(data)
     except (TimeoutError, socket.timeout):
-        raise AdviceError('The local AI took too long. A smaller model answers faster.') from None
+        raise ProviderError('The local AI took too long. A smaller model answers faster.') from None
     except (ConnectionError, socket.gaierror):
-        raise AdviceError('Ollama is not running on this machine.') from None
+        raise ProviderError('Ollama is not running on this machine.') from None
     except (OSError, HTTPException, ValueError, RecursionError) as exc:
         if isinstance(exc, AdviceError):
             raise
-        raise AdviceError('The local AI gave an answer that could not be read.') from None
+        raise ProviderError('The local AI gave an answer that could not be read.') from None
     finally:
         connection.close()
 
 
 def models(*, port=PORT):
     """Models that run on this machine and can write. Models that Ollama would run in its cloud are left out."""
-    listed = _call('GET', '/api/tags', seconds=5, port=port)
+    return [dict(name=m['name'], size=m['size'], thinks=m['thinks']) for m in _models(seconds=5, port=port)]
+
+
+def _models(*, seconds, port, connected=None):
+    listed = _call('GET', '/api/tags', seconds=seconds, port=port, connected=connected)
+    if type(listed) is not dict or type(listed.get('models')) is not list:
+        raise ProviderError('The local AI gave a model list that could not be read.')
     found = []
-    for item in (listed.get('models') if type(listed) is dict else None) or []:
+    for item in listed['models']:
         if type(item) is not dict or type(item.get('name')) is not str or not _NAME.fullmatch(item['name']):
             continue
         can = item.get('capabilities')
@@ -407,7 +419,11 @@ def models(*, port=PORT):
                 or type(item.get('size')) is not int or item['size'] < 10_000_000 \
                 or (type(can) is list and 'completion' not in can):
             continue
-        found.append(dict(name=item['name'], size=item['size'], thinks=type(can) is list and 'thinking' in can))
+        digest = item.get('digest')
+        if type(digest) is not str or not re.fullmatch(r'(?:sha256:)?[0-9a-f]{64}', digest):
+            digest = None
+        found.append(dict(name=item['name'], size=item['size'], thinks=type(can) is list and 'thinking' in can,
+                          digest=digest))
     return found[:40]
 
 
@@ -473,8 +489,13 @@ def ask(case, model, *, seconds=180, port=PORT):
     chosen = next((m for m in models(port=port) if m['name'] == model), None)
     if chosen is None:
         raise AdviceError('That model is not installed on this machine.')
+    return _ask_listed(case, chosen, seconds=seconds, port=port)
+
+
+def _ask_listed(case, chosen, *, seconds, port, connected=None):
+    """Use only an entry just selected from the filtered loopback listing."""
     asked = question(case)
-    body = dict(model=model, stream=False, format=_shape(asked), keep_alive='5m',
+    body = dict(model=chosen['name'], stream=False, format=_shape(asked), keep_alive='5m',
                 options=dict(temperature=0, seed=0, num_ctx=4096, num_predict=400),
                 messages=[dict(role='system', content=_SYSTEM), dict(role='user', content=json.dumps(asked))])
     if chosen['thinks']:
@@ -482,7 +503,7 @@ def ask(case, model, *, seconds=180, port=PORT):
     if not _one_at_a_time.acquire(blocking=False):
         raise AdviceError('The local AI is already answering a question.')
     try:
-        answer = _call('POST', '/api/chat', body, seconds=seconds, port=port)
+        answer = _call('POST', '/api/chat', body, seconds=seconds, port=port, connected=connected)
     finally:
         _one_at_a_time.release()
     message = answer.get('message') if type(answer) is dict else None
