@@ -20,7 +20,8 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 ## Newer than the cutoff
 
 - **One command checks the computer and writes one page that is safe to send.** `megalodon checkup --with-administrator` runs ten read-only checks and prints a page of counts and rule names, with no account, address or folder in it. Everything else stays in a file only you can open. Tested with made-up data, not on a real person's computer. [#1882] · [Read the checkup guide](docs/checkup.md)
-- **Calls home to ARTEX are named.** When a device here looks up a name of the form ARTEX 0.7.3 waits at, on any server, that is now `OAST_CALLBACK`, HIGH. An address of that form sent to your web site is a MEDIUM attempt, which blocks nobody. Within ten minutes of each other, the timeline says "an attempt, then a call home". The code and the attacker's server are never kept. Lookups are checked only with DNS names turned on, which stay off by default. [What it sees and misses](docs/host-tripwires.md#an-address-to-call-home-at)
+- **Calls home to ARTEX are named.** When a device here looks up a name of the form ARTEX 0.7.3 waits at, on any server, that is now `OAST_CALLBACK`, HIGH. An address of that form sent to your web site is a MEDIUM attempt, which blocks nobody. Within ten minutes of each other, the timeline says "an attempt, then a call home". The code and the attacker's server are never kept. Lookups are checked only with DNS names turned on, which stay off by default. [#1881] · [What it sees and misses](docs/host-tripwires.md#an-address-to-call-home-at)
+- **The trap trail's hidden link stays hidden on stricter sites.** A site that refuses inline styles showed the link to everybody. New kits hide it in two ways. A kit made before January 2 needs the word `hidden` added to its link. [#1883] · [Guide](docs/trap-trail.md)
 - **One page to follow if you think someone broke in.** Save the evidence, cut off the network, find every way back in, remove them together, replace the secrets and watch for 30 days, each with its command, and what MEGALODON cannot check for you. A HIGH or CRITICAL incident shows the same steps. `megalodon drill --stories` now rehearses a break-in, a block and a return two hours later with made-up files. [#1888] · [If you think someone broke in](docs/after-a-break-in.md)
 - **An incident shows how fast a service account started programs.** With the command log on, `megalodon timeline show` gives the busiest ten minutes around an incident and the log lines to read. It is a count and not an alert: measured against real monitoring, builds and a web page, no single limit told an attack from ordinary work, so no rule was added. [#1887] · [How fast is an attack?](docs/command-log.md#how-fast-is-an-attack)
 - **Look for names published from real break-ins.** `megalodon timeline names` looks for names such as `zz4470`, and two web clients that name themselves, in recent files, accounts, startup entries, SSH key comments, the command log and web logs. They are listed in the order of their number, and it says when the times disagree. A name is a clue: it has no severity and blocks nothing. `i386` and its like stay quiet, and a name such as `i6084` is shown only beside an incident. Tested with made-up names. [#1886] · [Names published from real break-ins](docs/incident-timeline.md#names-published-from-real-break-ins)
@@ -74,6 +75,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 - [#1849] carried [#1845], [#1846], [#1847] and [#1848].
 - [#1858] carried [#1855], [#1856] and [#1857].
 - [#1872] carried [#1864] to [#1871].
+- [#1891] carried [#1880] to [#1889].
 - [#1837] merged without changing a file.
 
 </details>
@@ -517,4 +519,7 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1888]: https://github.com/bartytime4life/MEGALODON/pull/1888
 [#1889]: https://github.com/bartytime4life/MEGALODON/pull/1889
 [#1878]: https://github.com/bartytime4life/MEGALODON/pull/1878
+[#1881]: https://github.com/bartytime4life/MEGALODON/pull/1881
 [#1882]: https://github.com/bartytime4life/MEGALODON/pull/1882
+[#1883]: https://github.com/bartytime4life/MEGALODON/pull/1883
+[#1891]: https://github.com/bartytime4life/MEGALODON/pull/1891

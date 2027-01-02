@@ -14,6 +14,7 @@ import pytest
 
 from megalodon import attack_stage, response_engine as engine, timeline, web_attack, web_review
 from megalodon.threat_detector import ThreatDetectionSettings, ThreatDetector
+from tests.test_attack_stage import HOST
 from tests.test_attack_stage import home as _home
 from tests.test_attack_stage import run
 from tests.test_oast_callback import hello, oast, query
@@ -200,3 +201,23 @@ def test_an_incoming_code_links_no_address_so_it_blocks_nobody_and_backs_nothing
     assert block["status"] == "refused" and not any(d["signal"]["rule_id"] == "WEB_ATTACK_SENT" for d in decisions)
     assert bool(json.loads(Path(engine.DEFAULT_STATE).expanduser().read_text())["campaigns"]
                 .get("198.51.100.20", {}).get("attempts", [[]])[1:]) is linked
+
+
+def test_a_call_home_around_a_file_that_came_back_adds_no_reason_to_block(home):
+    """Both are said, and the decisions are the ones made for the same findings without the hints or the link."""
+    address, shell = "198.51.100.20", "/var/www/html/uploads/x.php"
+    for hour in range(3):
+        at = NOW + timedelta(hours=hour)
+        signals = engine.path_signals(dict(checked_at=at.isoformat(), findings=[
+            dict(rule_id="SCRIPT_IN_UPLOAD_FOLDER", severity="HIGH", path=shell)]), "webroot", "path")
+        signals += [replace(s, key=f"{s.key}:{hour}") for s in (asked(hour * 3600, address), looked_up(at, src=address))]
+        engine.run(signals=[] if hour == 1 else signals, now=at, protected={HOST}, internal=(), looked=("webroot",))
+    rows = timeline.incidents(now=NOW + timedelta(hours=3))["incidents"]
+    links = [link for row in rows for link in row["returns"]["links"]]
+    assert [k["how"] for k in links if k["value"] == shell] == ["removed_and_back"]
+    assert all(row["stage"]["near"] for row in rows if "WEB_ATTACK_SENT" in row["rules"])
+    decisions = [json.loads(one) for one in Path(engine.DEFAULT_LEDGER).expanduser().read_text().splitlines()]
+    assert sorted(d["signal"]["rule_id"] for d in decisions) == ["OAST_CALLBACK"] * 2 + ["SCRIPT_IN_UPLOAD_FOLDER"]
+    blocks = [a for d in decisions for a in d["actions"] if a["action"] == "block_address"]
+    assert {a["target"] for a in blocks} == {address}
+    assert {o["source"] for a in blocks for o in a["support"]["observations"]} == {"network"}
