@@ -119,7 +119,6 @@ def test_a_file_that_spans_the_others_covers_their_gap(run):
     gap, = gaps(early=early, late=late, everywhere=everywhere)
     assert gap["before_offset_us"] < 5 * 3600 * 1_000_000
 
-
 @BOTH
 def test_a_gap_before_the_first_flow_that_is_kept_keeps_its_length(run, tmp_path, form):
     other = [f for f in days.spread(200, 0, 600) if f["proto"] == "unknown_transport"]
