@@ -58,6 +58,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 - **A Mac tells you whether two known Safari flaws are fixed.** **Check Safari fixes** in the Mac setup view, or `megalodon vulns mac`, reads the macOS and Safari versions and answers fix installed, fix missing or not known for the two flaws behind the d0wnp0ur attacks on iPhones. On macOS 26 and 15 the Safari version decides. It cannot tell whether the Mac was already attacked. Tested with made-up versions. `megalodon vulns check` on a Mac now sends you there instead of passing with Linux advice. [#1871] · [Check for known Safari flaws](docs/macos-install-readiness.md#check-for-known-safari-flaws)
 - **A broken ARTEX CSV file is refused with a clear reason.** A quoted field that never ends, or a field that is far too long, used to slip through or stop with a Python error. The whole file is now refused as `EXPORT_CSV_INVALID`. [#1860] · [What to do](docs/artex-findings-triage.md)
 - **The accuracy guide names the right rules.** It said that nine threat rules could be scored when 17 could. A test now keeps the list true. [#1850] · [Accuracy receipts](docs/detector-accuracy-receipts.md)
+- **Pictures for the newest security guides.** The map from your network to root, password theft, and the five firewall answers each have a picture with made-up data. The current state page now runs to January 2. [#1884] · [How they were made](assets/docs/README.md#root-access-and-password-theft-pictures)
 
 <details>
 <summary>What the combined pull requests carried</summary>
@@ -467,6 +468,7 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1858]: https://github.com/bartytime4life/MEGALODON/pull/1858
 [#1860]: https://github.com/bartytime4life/MEGALODON/pull/1860
 [#1872]: https://github.com/bartytime4life/MEGALODON/pull/1872
+[#1884]: https://github.com/bartytime4life/MEGALODON/pull/1884
 [#1843]: https://github.com/bartytime4life/MEGALODON/pull/1843
 [#1845]: https://github.com/bartytime4life/MEGALODON/pull/1845
 [#1841]: https://github.com/bartytime4life/MEGALODON/pull/1841
