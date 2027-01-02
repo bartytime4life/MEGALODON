@@ -71,11 +71,16 @@ and save nothing.
 
 | Replace in this order | Beyond changing it |
 | --- | --- |
+| Password stores: KeePass, `pass`, Bitwarden | Change the master password. A copy that was taken still opens with the old one, so replace the passwords in it too, mail and bank first |
 | Cloud and code-hosting keys | Turning a key off may not end sessions and temporary access made with it. Revoke those too, then read the provider's own log |
 | Sign-in and signing keys | Remove the old public key everywhere it is accepted. Revoke a certificate whose key is listed |
 | AI service keys | Look at the usage and the bill |
 | Databases and passwords in addresses | End the connections that are open, and look for accounts you did not add |
 | Everything else | Replace it where it was issued, and end any session made with it |
+
+The logins that the [credential watch](credential-watch.md) knows, such as those of AI
+tools, password stores, Slack, Signal and saved Wi-Fi, are listed by their file and
+never opened. A store of many files is named once in each folder.
 
 Make the new ones on another, clean computer. Otherwise whoever is still there
 reads the new ones too.
