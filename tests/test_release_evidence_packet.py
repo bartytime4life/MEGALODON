@@ -521,9 +521,9 @@ def test_sbom_lists_each_bundled_component_with_version_license_and_recorded_has
     output, *_ = generate(tmp_path)
     packet = json.loads((output / "packet.json").read_text())
     sbom = json.loads((output / "megalodon.cdx.json").read_text())
-    assert packet["schema_version"] == tool.BUNDLED_SCHEMA
+    assert packet["schema_version"] == tool.PRODUCER_SCHEMA
     assert sbom["metadata"]["tools"]["components"] == [{
-        "type": "application", "name": "MEGALODON release-evidence packet generator", "version": "2",
+        "type": "application", "name": "MEGALODON release-evidence packet generator", "version": "3",
     }]
     bundled = _bundled(sbom)
     assert sorted(bundled) == ["bundled:attack-v1", "bundled:iana-v1", "bundled:maplibre-gl",
@@ -688,6 +688,59 @@ def test_origin_packet_from_before_bundled_data_still_verifies_byte_for_byte(tmp
         tool._verify_with_sbom(output, wheel, sdist, fixture["source"]["commit"], fixture["source"]["tree"],
             operation="verified", expected_subjects_sha256=fixture["subjects_sha256"], require_bundled=True)
     assert {p.name: p.read_text() for p in output.iterdir()} == fixture["files"]
+
+
+def as_v3(output):
+    """The same packet as the generator wrote it before it named producers."""
+    sbom = json.loads((output / "megalodon.cdx.json").read_text())
+    del sbom["metadata"]["manufacturer"], sbom["metadata"]["lifecycles"]
+    sbom["metadata"]["tools"]["components"][0]["version"] = "2"
+    for component in (sbom["metadata"]["component"], *sbom["components"]):
+        del component["manufacturer"]
+    sbom["properties"].pop()
+    (output / "megalodon.cdx.json").write_bytes(tool._canonical(sbom))
+    packet = json.loads((output / "packet.json").read_text())
+    packet["schema_version"] = tool.BUNDLED_SCHEMA
+    packet["documents"][0]["sha256"] = tool._sha256((output / "megalodon.cdx.json").read_bytes())
+    (output / "packet.json").write_bytes(tool._canonical(packet))
+
+
+def test_every_part_names_who_made_it_and_no_person(tmp_path):
+    output, *_ = generate(tmp_path)
+    sbom = json.loads((output / "megalodon.cdx.json").read_text())
+    project = {"name": "MEGALODON project", "url": [tool.REPOSITORY_URL]}
+    assert sbom["metadata"]["manufacturer"] == sbom["metadata"]["component"]["manufacturer"] == project
+    assert sbom["metadata"]["lifecycles"] == [{"phase": "post-build"}]
+    assert {"name": "megalodon:evidence:signature", "value": "unsigned"} in sbom["properties"]
+    makers = {ref: row["manufacturer"]["name"] for ref, row in _bundled(sbom).items()}
+    assert makers == {
+        "bundled:attack-v1": "The MITRE Corporation",
+        "bundled:iana-v1": "Internet Assigned Numbers Authority (IANA)",
+        "bundled:maplibre-gl": "MapLibre", "bundled:nasa-black-marble": "NASA Earth Observatory",
+        "bundled:natural-earth": "Natural Earth", "bundled:psl-v1": "Public Suffix List maintainers",
+        "bundled:security-v1": "MEGALODON project", "bundled:web-attack-v1": "Cantic Ltd"}
+    assert all(row["manufacturer"] == project for row in sbom["components"] if row["type"] == "file")
+    assert "@" not in json.dumps([row["manufacturer"] for row in sbom["components"]] + [project])
+
+
+def test_a_part_without_a_known_producer_is_refused(tmp_path, monkeypatch):
+    monkeypatch.delitem(tool.BUNDLED_PRODUCERS, "bundled:psl-v1")
+    with pytest.raises(tool.PacketError, match="BUNDLED_UNCLASSIFIED"):
+        generate(tmp_path)
+
+
+def test_packet_from_before_producers_were_named_still_verifies(tmp_path):
+    output, _candidate, wheel, sdist, wrapper, _receipt = generate(tmp_path)
+    source = wrapper["manifest"]["source"]
+    as_v3(output)
+    receipt = verify_packet_directory(output, wheel, sdist, source["observed_commit"], source["observed_tree"])
+    assert receipt["origin_binding"] == "declared_origin_bound"
+    # Calling it v4 does not add what it never said.
+    packet = json.loads((output / "packet.json").read_text())
+    packet["schema_version"] = tool.PRODUCER_SCHEMA
+    (output / "packet.json").write_bytes(tool._canonical(packet))
+    with pytest.raises(tool.PacketError, match="SBOM_MISMATCH"):
+        verify_packet_directory(output, wheel, sdist, source["observed_commit"], source["observed_tree"])
 
 
 def test_bundled_packet_relabelled_as_an_older_schema_is_refused(tmp_path):

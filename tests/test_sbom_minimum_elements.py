@@ -61,9 +61,9 @@ def test_current_release_sbom_gaps_are_recorded(tmp_path):
     root.mkdir()
     output = packets.generate(root)[0]
     status = _status(checker.check(json.loads((output / "megalodon.cdx.json").read_text())))
-    for element in ("SBOM Author", "SBOM Author Signature", "SBOM Generation Context"):
-        assert status[element] == "absent", element
+    assert [element for element, state in status.items() if state == "absent"] == ["SBOM Author Signature"]
     for element in ("SBOM Data Format Name", "SBOM Data Format Version", "SBOM Timestamp", "SBOM Tool Name",
-                    "SBOM Tool Version", "SBOM Version", "Component Name", "Component Version"):
+                    "SBOM Tool Version", "SBOM Version", "Component Name", "Component Version",
+                    "Component Producer", "SBOM Author", "SBOM Generation Context"):
         assert status[element] == "present", element
-    assert status["Component Producer"] == "absent"
+    assert sum(state == "partial" for state in status.values()) == 5
