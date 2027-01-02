@@ -995,8 +995,8 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "allow":
             command.add_argument("program", help="the program as reported, e.g. /usr/bin/rsync")
             command.add_argument("--category", default="any",
-                                 help="ssh, browser, cloud, keyring, wallet, ftp, discord, telegram, mail, system or any "
-                                      "(default any)")
+                                 help="ssh, browser, cloud, ai, passwords, keyring, wallet, ftp, discord, telegram, slack, "
+                                      "signal, mail, system or any (default any)")
             continue
         command.add_argument("--alert", action="store_true",
                              help="also send findings to the [alerts] destinations in the settings file")

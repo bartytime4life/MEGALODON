@@ -6,7 +6,9 @@ machines. They read:
 - browser password and cookie stores;
 - cloud and developer tokens;
 - keyrings and cryptocurrency wallets;
-- saved logins of Discord, Telegram, FileZilla and Thunderbird.
+- logins of AI tools, such as Claude Code and Codex;
+- password managers;
+- saved logins of Discord, Telegram, Slack, Signal, FileZilla and Thunderbird.
 
 Then they ship it all out within seconds (ATT&CK T1552, T1555, T1539).
 [Canaries](host-tripwires.md) catch reads of decoys. `megalodon credentials`
@@ -43,7 +45,7 @@ megalodon credentials check
   named only if it still holds the file open when the open is handled.
 * **`check`** reports programs holding credential files open right now, and
   exits 1 on findings. The response engine runs it on every pass.
-* **`allow PROGRAM [--category ssh|browser|cloud|keyring|wallet|ftp|discord|telegram|mail|system|any]`**
+* **`allow PROGRAM [--category ssh|browser|cloud|ai|passwords|keyring|wallet|ftp|discord|telegram|slack|signal|mail|system|any]`**
   records, after review, a program that may read credentials, such as a
   backup tool. Name it by its full path, as `check` reports it
   (`/usr/bin/ssh`, or `"/usr/bin/node /opt/app/sync.js"` for a script): a
@@ -111,8 +113,10 @@ small reader started at once from a hidden temporary folder were all
   [`egress watch --trace-connects`](egress-watch.md) does. A path seen only
   in part (`…/.x/agent`: more than nine names, a name of 63 bytes or more
   that may have been cut short, or on a mount of another mount namespace,
-  such as a container's) is reported as it is, as a
-  program that is not an expected reader. A program run from memory is
+  such as a container's) is completed from `/proc` while the process still
+  runs the same file, by its inode. Codex from npm has thirteen names. If the
+  process is gone, the path is reported as it is, as a program that is not an
+  expected reader. A program run from memory is
   named `/memfd:NAME`, as `/proc` names it. A script run by a relative name
   (`python3 steal.py`) is found through the traced working folder.
 * **What it changes.** Like `--trace-connects`, this changes the running
@@ -137,14 +141,18 @@ small reader started at once from a hidden temporary folder were all
 | --- | --- | --- |
 | ssh | `~/.ssh/id_*` and other private keys (not `.pub`) | `ssh`, `ssh-add`, `ssh-agent`, `ssh-keygen`, `sshd`, key agents. Not `scp` or `sftp` (below) |
 | browser | Firefox `logins.json`, `logins.db`, `key4.db`, `cookies.sqlite`, in `~/.mozilla` and, for profiles made by Firefox 147 or later, `~/.config/mozilla`; Chrome, Chromium, Brave, Edge, Vivaldi and Opera `Login Data`, `Cookies`, `Web Data`, `Local State`; the storage of ten wallet extensions in those Chromium browsers (below); the same stores of the Firefox and Chromium snaps under `~/snap` and of Flatpak browsers under `~/.var/app` | the browsers themselves |
-| cloud | `~/.aws`, gcloud and Azure tokens, `~/.kube/config`, `~/.docker/config.json`, `~/.git-credentials`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`, `gh` and Terraform tokens | each file its own tools (below) |
+| cloud | `~/.aws`, gcloud and Azure tokens, `~/.kube/config`, `~/.docker/config.json`, `~/.git-credentials`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`, `gh`, Terraform and Vault tokens, rclone's settings, Cargo's and Podman's logins | each file its own tools (below) |
+| ai | the logins of Claude Code, Codex, Gemini CLI and GitHub Copilot CLI | each file its own tool (below) |
+| passwords | KeePass databases (`.kdbx`) in your home folder, `Documents` and `Desktop`; the `pass` store; Bitwarden's data, for its app and its command line | KeePassXC and KeePass 2; `pass`, `gpg` and `git`; Bitwarden |
 | keyring | GNOME keyrings, GnuPG private keys, KWallet | the keyring daemons, `gpg`, `pass`, KeePassXC |
-| wallet | Bitcoin, Electrum, Ethereum keystores, Exodus, Atomic | the wallets themselves |
+| wallet | Bitcoin, Electrum, Ethereum keystores, Exodus, Atomic, Solana's `id.json` | the wallets themselves |
 | ftp | FileZilla's `sitemanager.xml` (saved sites) and `recentservers.xml` | `filezilla` |
 | discord | The `Local Storage` of Discord, Discord Canary and Discord PTB, which holds the sign-in token | Discord |
 | telegram | Telegram Desktop's `tdata` keys and account folders, for every signed-in account | `telegram-desktop`, `Telegram` |
+| slack | Slack's cookies and `Local Storage` | Slack |
+| signal | Signal's `config.json`, which holds or protects the key of the messages, and the message store | Signal |
 | mail | Thunderbird `logins.json`, `logins.db`, `key4.db` | `thunderbird` |
-| system | `/etc/shadow`, `/etc/gshadow`, their backups, `/etc/security/opasswd`, SSH host keys | `sshd`, `login`, `passwd`, `su`, `sudo`, PAM helpers, account tools, `cron`, display managers, `dpkg` |
+| system | `/etc/shadow`, `/etc/gshadow`, their backups, `/etc/security/opasswd`, SSH host keys; WireGuard tunnels; saved Wi-Fi passwords | `sshd`, `login`, `passwd`, `su`, `sudo`, PAM helpers, account tools, `cron`, display managers, `dpkg`; `wg-quick` for tunnels; NetworkManager and Netplan for Wi-Fi |
 
 **Each tool only with its own logins.** `curl`, `aws` and `scp` send any file
 anywhere they are told to. So a cloud or developer login has its own readers:
@@ -162,6 +170,14 @@ anywhere they are told to. So a cloud or developer login has its own readers:
 | `~/.pypirc` | `twine` |
 | `~/.config/gh/hosts.yml` | `gh` |
 | `~/.terraform.d/credentials.tfrc.json` | `terraform` |
+| `~/.vault-token` | `vault` |
+| `~/.config/rclone/rclone.conf` | `rclone` |
+| `~/.cargo/credentials.toml` | `cargo` |
+| `~/.config/containers/auth.json` and its copy in `/run/user` | `podman`, `buildah`, `skopeo` |
+| `~/.claude/.credentials.json` | Claude Code |
+| `~/.codex/auth.json` | Codex |
+| `~/.gemini/oauth_creds.json`, `gemini-credentials.json`, `mcp-oauth-tokens.json` | Gemini CLI |
+| `~/.copilot/config.json` | GitHub Copilot CLI |
 
 `scp` and `sftp` are not expected readers of an SSH key. They start `ssh` to
 sign in, and open a key themselves only when it is the file being copied. This
@@ -180,6 +196,16 @@ The two thefts still missed are a tool sending its own login. The two false
 alarms were Git and `ftp` reading `~/.netrc`. Of the 31 ordinary opens, 20 were
 seen when the real tool ran in an Ubuntu 24.04 container. The others follow
 what the tools' makers describe.
+
+The logins of AI tools, password managers and the other apps were added the same
+day, with 67 more made-up opens. All behave as labelled: 49 are silent and 18
+are reported. Two of the silent ones are thefts it is known to miss: a tool
+sending its own login, and malware in the place of an AI tool. In a container,
+nine real programs opened their own files with the watch and its exec trace
+running as root: Claude Code, Codex, Copilot CLI, rclone, Podman, Skopeo,
+KeePassXC's and Bitwarden's command lines and `wg-quick`. At first Codex and
+`wg-quick` were each reported once, which was fixed, and then none was. A
+made-up thief was reported for all 13 files it opened.
 
 The account tools include `newgrp` (and `sg`, a link to it), which opens
 `/etc/gshadow` and `/etc/shadow` to check a group's password, and
@@ -208,6 +234,32 @@ allowed after an update.
 **Discord in your home folder.** Since 2026 Discord installs itself in
 `~/.config/discord/app-VERSION`. That `Discord` program may read the token in
 its own folder, and nothing else.
+
+**AI tools in your home folder.** Claude Code, Codex, Gemini CLI and Copilot CLI
+are often installed there, and they open their login and call their service all
+day. Each may read its own login, and no other file, from the exact places its
+installer uses:
+
+| Tool | Places in the home folder |
+| --- | --- |
+| Claude Code | `~/.local/share/claude/versions`, npm, and its VS Code extension |
+| Codex | `~/.codex/packages/standalone/releases`, npm |
+| Gemini CLI, Copilot CLI, Bitwarden's command line | npm |
+| Cargo | `~/.rustup/toolchains` |
+| Solana | `~/.local/share/solana/install/releases` |
+
+"npm" means the tool's own package under `~/.nvm/versions/node`,
+`~/.npm-global` or `~/.local`. **The cost:** anything running as you can write
+to those places. A hostile program that replaces the tool there is not seen when
+it reads that one login. The rest of the home folder is trusted with nothing.
+
+These tools also update themselves while they are open. That deletes the running
+program, which is otherwise a sign of a dropped tool. An AI tool is judged by
+the place it was started from, for its own login only.
+
+**Saved Wi-Fi passwords.** Ubuntu 23.10 and later keep them in
+`/etc/netplan/90-NM-….yaml`, with a copy in `/run/NetworkManager`, and not in
+`/etc/NetworkManager`. All three are watched.
 
 An expected reader counts only when the program (and its script, for an
 interpreter) is installed where packages put programs: `/usr`, `/bin`,
@@ -339,8 +391,39 @@ nothing about how often it is right on a real computer.
 * **Wallet extensions in Firefox** are not watched: Firefox stores them under
   a random ID that differs on each computer. Neither are other wallets, or the
   ten above when installed from another store under another ID.
+* **Not watched on purpose.** `.env` files: programs open those all day, so a
+  theft would be one line among hundreds. The Hugging Face token
+  (`~/.cache/huggingface/token`): a two-line Python script that downloaded a
+  model opened it, as every program using that library does, so nothing tells a
+  thief apart. The Anthropic profiles in `~/.config/anthropic`, for the same
+  reason. KeePass databases in other folders, a synced folder included, because
+  the disk is not searched and the sync program reads them all day. Wi-Fi
+  passwords kept by `iwd` or `wpa_supplicant`.
+* **Logins kept in the desktop keyring.** Codex, Copilot and Gemini can keep
+  theirs there. Then the `keyring` kind covers the file, and asking the running
+  keyring for a password opens no file.
+* **Folders moved by a setting**, such as `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or
+  `PASSWORD_STORE_DIR`, are not followed.
+* **Other ways to install an AI tool**, such as Homebrew, `fnm`, or the Codex
+  extension of VS Code, are reported when the tool opens its login. Allow the
+  program after review. For an extension, do that again after each update,
+  because its path holds the version.
+* **`pass cp`** is reported, because it runs `cp`.
+* **Buildah without root** is reported when it reads its login, under the name
+  `/`. It starts itself again from a copy that has no path, so it cannot be told
+  from a program that hides where it is. Do not allow `/`.
 * **Where the paths come from.** Seen on a real run: Firefox 162's new
   folder and `logins.db`, FileZilla 3.66's folder, Chromium's extension storage
   and a Flatpak sandbox (a made-up app, Flatpak 1.14.6). Taken from
   published descriptions and not yet seen on a real install: the Discord,
   Telegram and Thunderbird folders, and their snap and Flatpak copies.
+  For the files added on January 2, 2027, seen when the real tool ran in an
+  Ubuntu 24.04 container: Claude Code 2.1.358, Codex 0.180.0, Copilot CLI
+  1.0.129, rclone, Podman, Buildah as root, Skopeo, `pass`, KeePassXC's command line,
+  Bitwarden's command line, `wg-quick`, NetworkManager 1.46 and Netplan. Gemini
+  CLI 0.74.1 names its files in its own code, but did not start there. From the
+  makers' documents: Vault, Cargo, Solana, the Bitwarden app, and where Claude
+  Code and Codex install themselves. **Not confirmed by either:** Slack's folder
+  on Linux, and the snap and Flatpak copies of Slack and Signal. Signal's folder
+  comes from users' descriptions, and the VS Code extension's from a bug
+  report.

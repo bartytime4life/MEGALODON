@@ -389,6 +389,16 @@ def test_the_kernel_record_is_the_identity(home, monkeypatch):
     w.trace.records = [dict(same, path='…/' + os.path.basename(live['path']), cwd=None)]
     w._traced()
     assert w.cache[me]['path'] == '…/' + os.path.basename(live['path']) and w.cache[me]['cwd'] is None
+    # Unless it is the very same file, by its inode: Codex from npm has a path of more than nine names.
+    partial = dict(same, path='…/' + os.path.basename(live['path']))
+    inode = os.stat('/proc/self/exe').st_ino
+    for number, expected in ((inode, live['path']), (inode + 1, partial['path'])):
+        w.trace.records = [dict(partial, exe_file=(0, number))]
+        w._traced()
+        assert w.cache[me]['path'] == expected
+    w.trace.records = [dict(partial, path='…/other', exe_file=(0, inode))]
+    w._traced()
+    assert w.cache[me]['path'] == '…/other', 'the end of the path is another'
     # Another file, or another process with this ID (another start time): nothing is taken from /proc.
     for other in (dict(same, path='/tmp/.x/agent'), dict(same, start=live['start'] + 1)):
         w.trace.records = [other]
@@ -405,6 +415,22 @@ def test_the_kernel_record_is_the_identity(home, monkeypatch):
     w._traced()
     assert seen == ['/tmp/.x/agent']
     w.close()
+
+
+def test_a_script_read_as_it_exits_keeps_its_name(home, monkeypatch):
+    # /proc still names the program of a process that is exiting, with an empty command line.
+    traced = gone_exec('/usr/bin/bash', argv=['/bin/bash', '/usr/bin/wg-quick', 'up', 'wg0'], cwd='/')
+    leaving = dict(path='/usr/bin/bash', deleted=False, argv=[], start=555, cwd='/')
+    monkeypatch.setattr(cw, '_proc_info', lambda proc: dict(leaving))
+    monkeypatch.setattr(cw, 'resolve', lambda path, watched, linked: ('system', path))
+    w, found, _, _ = watcher(home, [traced])
+    w._traced()
+    w.handle(GONE, '/etc/wireguard/wg0.conf')
+    assert found == []
+    leaving['start'] = 556                  # another process with this ID: nothing is taken from the trace
+    w.handle(GONE, '/etc/wireguard/wg0.conf')
+    w.close()
+    assert [f['program'] for f in found] == ['/usr/bin/bash']
 
 
 def test_a_reader_forked_before_its_parent_runs_an_expected_reader_is_still_named(home, monkeypatch):

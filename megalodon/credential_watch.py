@@ -86,6 +86,7 @@ _DOCKER = frozenset({'docker', 'dockerd', 'docker-credential-desktop', 'podman',
 # Programs that fetch over the network and look up the host in ~/.netrc. git-remote-https is a link to git-remote-http.
 _NETRC = frozenset({'curl', 'wget', 'ftp', 'tnftp', 'lftp', 'git-remote-http', 'git-remote-https', 'pip', 'pip3',
                     'twine', 'terraform'})
+_PODMAN = frozenset({'podman', 'buildah', 'skopeo'})
 _CLOUD_READERS = {
     '.aws/credentials': _AWS, '.aws/config': _AWS, '.aws/sso/cache/*': _AWS,
     '.config/gcloud/credentials.db': _GOOGLE, '.config/gcloud/access_tokens.db': _GOOGLE,
@@ -99,6 +100,39 @@ _CLOUD_READERS = {
     '.pypirc': frozenset({'twine'}),
     '.config/gh/hosts.yml': frozenset({'gh'}),
     '.terraform.d/credentials.tfrc.json': frozenset({'terraform'}),
+    '.vault-token': frozenset({'vault'}),
+    '.config/rclone/rclone.conf': frozenset({'rclone'}),
+    '.cargo/credentials.toml': frozenset({'cargo'}), '.cargo/credentials': frozenset({'cargo'}),
+    '.config/containers/auth.json': _PODMAN,
+}
+# The logins of AI tools, each with its own tool. Not ~/.cache/huggingface/token: every Python program that uses the
+# Hugging Face library opens it, so no reader is unexpected.
+_AI_READERS = {
+    '.claude/.credentials.json': frozenset({'claude', 'claude.exe'}),     # npm's copy is claude.exe on Linux too
+    '.codex/auth.json': frozenset({'codex'}),
+    '.gemini/oauth_creds.json': frozenset({'gemini'}), '.gemini/gemini-credentials.json': frozenset({'gemini'}),
+    '.gemini/mcp-oauth-tokens.json': frozenset({'gemini'}),
+    '.copilot/config.json': frozenset({'copilot'}),
+}
+# KeePass databases can be anywhere: only the home folder itself and these two folders in it are watched.
+_KEEPASS = frozenset({'keepassxc', 'keepassxc-cli'})
+# `pass` keeps one encrypted file for each login, in folders, and the whole store in Git.
+_PASS = frozenset({'gpg', 'gpg2', 'pass', 'git'})
+_BITWARDEN = frozenset({'bitwarden', 'bitwarden-app'})
+_PASSWORD_READERS = {
+    '*.kdbx': _KEEPASS, 'Documents/*.kdbx': _KEEPASS, 'Desktop/*.kdbx': _KEEPASS,
+    '.password-store/*.gpg': _PASS, '.password-store/*/*.gpg': _PASS, '.password-store/*/*/*.gpg': _PASS,
+    '.config/Bitwarden/data.json': _BITWARDEN, 'snap/bitwarden/*/.config/Bitwarden/data.json': _BITWARDEN,
+    f'{_FLATPAK}/com.bitwarden.desktop/config/Bitwarden/data.json': _BITWARDEN,
+    '.config/Bitwarden CLI/data.json': frozenset({'bw'}),
+}
+# Saved Wi-Fi passwords. Since Ubuntu 23.10 NetworkManager saves them through Netplan: in /etc/netplan, with a copy
+# made in /run at each start, and nothing in its own folder in /etc.
+_WIFI = frozenset({'NetworkManager', 'netplan', 'generate'})      # /usr/libexec/netplan/generate
+_NETWORK_READERS = {
+    '/etc/wireguard/*.conf': frozenset({'wg-quick', 'wg'}),
+    '/etc/NetworkManager/system-connections/*': _WIFI, '/run/NetworkManager/system-connections/*': _WIFI,
+    '/etc/netplan/90-NM-*.yaml': _WIFI,
 }
 CATEGORIES = {
     'ssh': dict(
@@ -117,7 +151,10 @@ CATEGORIES = {
         + [f'{_FLATPAK}/{app}/config/{b}/{p}' for app, b in _FLATPAK_CHROMIUM.items() for p in _CHROMIUM_STORES],
         readers={'firefox', 'firefox-bin', 'firefox-esr', 'chrome', 'google-chrome', 'chromium', 'chromium-browser',
                  'brave', 'msedge', 'vivaldi-bin', 'opera', 'plugin-container'}),
-    'cloud': dict(home=list(_CLOUD_READERS), readers_of=_CLOUD_READERS),
+    'cloud': dict(home=list(_CLOUD_READERS), absolute=['/run/user/*/containers/auth.json'],
+                  readers_of={**_CLOUD_READERS, '/run/user/*/containers/auth.json': _PODMAN}),
+    'ai': dict(home=list(_AI_READERS), readers_of=_AI_READERS),
+    'passwords': dict(home=list(_PASSWORD_READERS), readers_of=_PASSWORD_READERS),
     'keyring': dict(
         home=['.local/share/keyrings/*', '.gnupg/private-keys-v1.d/*', '.gnupg/secring.gpg',
               '.local/share/kwalletd/*'],
@@ -125,7 +162,8 @@ CATEGORIES = {
                  'ksecretd', 'pass', 'keepassxc'}),
     'wallet': dict(
         home=['.bitcoin/wallet.dat', '.bitcoin/wallets/*', '.electrum/wallets/*', '.ethereum/keystore/*',
-              '.config/Exodus/exodus.wallet/*', '.config/atomic/Local Storage/leveldb/*'],
+              '.config/Exodus/exodus.wallet/*', '.config/atomic/Local Storage/leveldb/*', '.config/solana/id.json'],
+        readers_of={'.config/solana/id.json': frozenset({'solana', 'solana-keygen'})},
         readers={'bitcoind', 'bitcoin-qt', 'electrum', 'geth', 'exodus', 'atomic', 'monero-wallet-gui'}),
     'ftp': dict(
         home=[f'{folder}/{p}' for folder in ('.config/filezilla', '.filezilla',
@@ -143,6 +181,17 @@ CATEGORIES = {
             '.local/share', 'snap/telegram-desktop/*/.local/share', f'{_FLATPAK}/org.telegram.desktop/data')
               for p in _TELEGRAM_STORES],
         readers={'telegram-desktop', 'Telegram'}),
+    'slack': dict(
+        home=[f'{folder}/{p}' for folder in ('.config/Slack', 'snap/slack/*/.config/Slack',
+                                             f'{_FLATPAK}/com.slack.Slack/config/Slack')
+              for p in ('Cookies', 'Network/Cookies', 'Local Storage/leveldb/*')],
+        readers={'slack'}),
+    'signal': dict(
+        # The key of the message store, and the store itself.
+        home=[f'{folder}/{p}' for folder in ('.config/Signal', 'snap/signal-desktop/*/.config/Signal',
+                                             f'{_FLATPAK}/org.signal.Signal/config/Signal')
+              for p in ('config.json', 'sql/db.sqlite')],
+        readers={'signal-desktop'}),
     'mail': dict(
         home=[f'{folder}/*/{p}' for folder in (
             '.thunderbird', 'snap/thunderbird/common/.thunderbird',
@@ -150,7 +199,8 @@ CATEGORIES = {
         readers={'thunderbird', 'thunderbird-bin', 'thunderbird-esr'}),
     'system': dict(
         absolute=['/etc/shadow', '/etc/gshadow', '/etc/shadow-', '/etc/gshadow-', '/etc/security/opasswd',
-                  '/etc/ssh/ssh_host_*_key'],
+                  '/etc/ssh/ssh_host_*_key', *_NETWORK_READERS],
+        readers_of=_NETWORK_READERS,
         readers={'sshd', 'sshd-session', 'sshd-auth', 'login', 'passwd', 'su', 'sudo', 'unix_chkpwd',
                  'unix_update', 'chage', 'chpasswd', 'useradd', 'usermod', 'userdel', 'groupadd', 'groupmod',
                  'groupdel', 'gpasswd', 'newusers', 'vipw', 'pwck', 'grpck', 'expiry', 'systemd-logind',
@@ -168,7 +218,7 @@ def readers(category, path):
     """The programs expected to open this credential file: the kind's, or the file's own where a kind has those."""
     spec = CATEGORIES[category]
     for pattern, names in spec.get('readers_of', {}).items():
-        if fnmatch.fnmatchcase(path, '*/' + pattern):
+        if fnmatch.fnmatchcase(path, pattern if pattern.startswith('/') else '*/' + pattern):
             return names
     return spec.get('readers', frozenset())
 
@@ -431,6 +481,75 @@ def _in_sandbox(pid, info, path, home_dirs, root='/'):
     return path
 
 
+def _npm(package, command):
+    """Where npm puts a tool inside a home folder: under nvm's Node versions, in the two folders people are told to
+    use for installs without root, and nowhere else. The package's own programs, its command and its scripts."""
+    return (r'(\.nvm/versions/node/v[0-9.]+|\.npm-global|\.local)/'
+            rf'(bin/{re.escape(command)}|lib/node_modules/{re.escape(package)}/.+)')
+
+
+_NODE = re.compile(r'\.nvm/versions/node/v[0-9.]+/bin/node')
+# Tools that are often installed in the home folder, where anything running as you can write: {the login in that home:
+# where its own tool is installed in the same home}. Each opens its login all day and calls its service, so without
+# this every day would be a theft. What it costs: a hostile program put in that exact place is not seen, for this one
+# file. Nothing else in the home folder is trusted, and these programs are trusted with no other file.
+_HOME_TOOLS = {
+    '.claude/.credentials.json': (
+        r'\.local/share/claude/versions/[0-9][0-9A-Za-z.-]*', _npm('@anthropic-ai/claude-code', 'claude'),
+        r'\.(vscode|vscode-insiders|vscode-server|cursor)/extensions/anthropic\.claude-code-[0-9][0-9a-z.-]*'
+        r'/resources/native-binary/claude'),
+    '.codex/auth.json': (r'\.codex/packages/standalone/releases/[0-9A-Za-z._-]+/(bin/)?codex',
+                         _npm('@openai/codex', 'codex')),
+    '.gemini/oauth_creds.json': (_npm('@google/gemini-cli', 'gemini'),),
+    '.gemini/gemini-credentials.json': (_npm('@google/gemini-cli', 'gemini'),),
+    '.gemini/mcp-oauth-tokens.json': (_npm('@google/gemini-cli', 'gemini'),),
+    '.copilot/config.json': (_npm('@github/copilot', 'copilot'),),
+    '.config/Bitwarden CLI/data.json': (_npm('@bitwarden/cli', 'bw'),),
+    '.cargo/credentials.toml': (r'\.rustup/toolchains/[^/]+/bin/cargo',),
+    '.cargo/credentials': (r'\.rustup/toolchains/[^/]+/bin/cargo',),
+    '.config/solana/id.json': (
+        r'\.local/share/solana/install/releases/[^/]+/solana-release/bin/(solana|solana-keygen)',),
+}
+
+
+def _home_tool(info, path):
+    """Whether the program is a tool installed in this home folder, opening its own login there."""
+    login = next((name for name in _HOME_TOOLS if path.endswith('/' + name)), None)
+    if login is None:
+        return False
+    home = path[:-len(login)]
+    run = script(info)
+    if run is not None:        # a script: it must be the tool's, run by the machine's Node or nvm's
+        program = info['path']
+        known = program == '/usr/bin/node' or program == '/usr/local/bin/node' or (
+            program.startswith(home) and _NODE.fullmatch(program[len(home):]))
+        if not known:
+            return False
+    else:
+        run = info['path']
+    return run.startswith(home) and not {'..', '.'} & set(run.split('/')) and any(
+        re.fullmatch(place, run[len(home):]) for place in _HOME_TOOLS[login])
+
+
+def _updated(info, category):
+    """An AI tool that was updated while it runs: the old program is deleted, and npm first renames its package's folder
+    (`claude-code` to `.claude-code-1devilah`). These update themselves often and stay open for days, so the program is
+    judged by the place it ran from. Any other deleted program stays a dropped tool."""
+    if category != 'ai' or not info['deleted']:
+        return info
+    return dict(info, deleted=False, path=re.sub(r'(/node_modules/(?:@[^/]+/)?)\.([^/]+)-[0-9A-Za-z_-]{8}/',
+                                                 r'\1\2/', info['path']))
+
+
+def _keepass(info, path):
+    """KeePass databases are in the user's folders, not the app's: KeePassXC from Flatpak, and KeePass 2, which is the
+    first thing Mono is told to run."""
+    if not path.endswith('.kdbx'):
+        return False
+    return (info.get('flatpak') == 'org.keepassxc.KeePassXC' and info['path'].startswith(FLATPAK_SYSTEM)) or (
+        info['path'] == '/usr/bin/mono-sgen' and info['argv'][1:2] == ['/usr/lib/keepass2/KeePass.exe'])
+
+
 def _own_files(info, path, category):
     """Whether the program is an app opening the files it keeps for itself, in the two forms a name alone cannot tell.
 
@@ -479,11 +598,15 @@ class Judge:
             return []
         if any(c in (category, 'any') and pattern.fullmatch(identity) for pattern, c in self.patterns):
             return []
+        ran = _updated(info, category)
+        if not _dropped(ran):
+            if _installed(ran) and _names(ran) & (readers(category, path) | SCANNERS):
+                return []              # an expected reader, installed where packages put programs
+            if _home_tool(ran, path) or _keepass(ran, path):
+                return []
+            if not script(ran) and _own_files(ran, path, category):
+                return []
         dropped = _dropped(info)
-        if not dropped and _installed(info) and _names(info) & (readers(category, path) | SCANNERS):
-            return []                  # an expected reader, installed where packages put programs
-        if not dropped and not script(info) and _own_files(info, path, category):
-            return []
         if self.notes is not None:
             # Every unexpected read, also one not reported again within the hour: another process, another theft.
             self.notes.add(pid, info['start'], identity, path, category, dropped, now)
@@ -698,6 +821,18 @@ def _link(path):
         return None
 
 
+def _same_program(live, traced, record):
+    """Whether /proc shows the whole path of a program the trace saw only the end of: a path of more than nine names
+    (Codex from npm has thirteen), or one on another mount namespace's mount (buildah starts itself again in one).
+    The same process, the same end of the path and the same file, by its inode: another program run since is not it."""
+    if live is None or not traced['path'].startswith('…/') or not live['path'].endswith(traced['path'][1:]):
+        return False
+    try:
+        return bool(record.get('exe_file')) and os.stat(f"/proc/{record['pid']}/exe").st_ino == record['exe_file'][1]
+    except OSError:
+        return False
+
+
 class Watcher:
     def __init__(self, emit, *, home_dirs=None, allow_path=DEFAULT_ALLOW, source=None, processes=None,
                  clock=time.monotonic, trace=None, notes=None):
@@ -793,6 +928,8 @@ class Watcher:
                 # No path from the kernel: /proc, unless the process runs another program later in this batch.
                 found = live if last_exec[pid] == index else None
             else:
+                if last_exec[pid] == index and _same_program(live, traced, record):
+                    traced['path'] = live['path']
                 found = dict(traced, deleted=traced['deleted'] or bool(
                     live is not None and live['path'] == traced['path'] and live['deleted']))
             if found is not None:
@@ -814,6 +951,11 @@ class Watcher:
         for one in pids:
             # Live if it is still running; otherwise as it was when it started (from the process events).
             info = flatpak(one, _proc_info(Path('/proc', str(one))))
+            if info is not None and not info['argv']:
+                # Read as it exited: the program is there and its command line, which names a script, is gone.
+                started = self.cache.get(one)
+                if started and (started['start'], started['path']) == (info['start'], info['path']):
+                    info = started
             if info is None:
                 info = self.cache.get(one)
                 if info is None:

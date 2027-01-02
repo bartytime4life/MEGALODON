@@ -21,17 +21,18 @@ class Notes:
         self.noted.append(path)
 
 
-def judge(path, program, argv, *, watch=None, flatpak=None, now=0):
-    info = dict(path=program, deleted=False, argv=argv, start=1, cwd="/home/u", **({"flatpak": flatpak} if flatpak else {}))
+def judge(path, program, argv, *, watch=None, flatpak=None, deleted=False):
+    info = dict(path=program, deleted=deleted, argv=argv, start=1, cwd="/home/u", **({"flatpak": flatpak} if flatpak else {}))
     category = cw.classify(path, WATCHED)
     assert category, f"{path} is not watched"
-    return (watch or cw.Judge(own_pid=1)).judge(9, info, path, category, now)
+    return (watch or cw.Judge(own_pid=1)).judge(9, info, path, category, 0)
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c["name"])
 def test_each_made_up_open_has_its_label(case):
     notes = Notes()
     found = judge(case["path"], case["program"], case["argv"], flatpak=case.get("flatpak"),
+                  deleted=case.get("deleted", False),
                   watch=cw.Judge(own_pid=1, notes=notes))
     assert bool(found) == (case["label"] == "report"), case["why"]
     # A silent open is not noted either, or an AI tool calling its own service would be "read, then sent" all day.
