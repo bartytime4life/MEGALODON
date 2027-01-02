@@ -232,6 +232,11 @@ file.
 
 ## Read, then sent
 
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/features/password-theft-narrow.svg">
+  <img src="../assets/docs/features/password-theft.svg" alt="Four steps. A program reads a password file. The same program connects out within ten minutes. One alert names the program, the file and the address. You decide, because nothing is blocked." width="1200">
+</picture>
+
 A password stealer reads the files and uploads them within seconds.
 `CREDENTIAL_THEN_UPLOAD` is raised when one process does both: it opens a
 credential file it is not expected to read, and has a connection to a public

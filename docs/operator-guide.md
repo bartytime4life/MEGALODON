@@ -126,13 +126,16 @@ The retained time records when the monitor processed the observation. For histor
 | Explain a conclusion | [Local AI boundaries](local-ai-integrations.md) | Runtime diagnostics and synthetic responses cannot authorize live analysis. General AI stays UNBOUND. |
 | Plan a response | [Guardian requests](guardian.md) | Preserve the exact request and owner decision. A suggestion grants no authority. |
 | Decide what to close first | [Exposure rank](exposure-rank.md) | It orders what `doors` and `vulns` already found. Check `partial` before trusting an empty list. |
+| See who can become root | [Root access](root-access.md), [login keys](login-keys.md), [the map](ways-in.md) | Run them as root. Read `gaps` first: if it is not empty, the list is not complete. No open way seen is not proof of safety. |
+| Notice password theft | [Credential watch](credential-watch.md#read-then-sent) | Both the credential and the egress watch must run. It alerts and blocks nothing. What was sent is not known. |
+| Start with what is new | [Since you last looked](security-report.md#since-you-last-looked) | Only `megalodon report --looked` moves the mark. A check that did not run is "not checked". |
 | Review add-ons and mail | [Extensions check](extensions-check.md), [mail check](mail-check.md) | Extensions are compared with a baseline you reviewed. The mail check reads one saved message and never calls it safe. |
 | Watch your own web site | [Trap trail](trap-trail.md) | A followed trail shows that a page was read and used. It cannot say by whom, and it only alerts. |
 | Recover a file | [File restore](file-restore.md) | It needs current backup evidence and the exact plan's approval, and writes only to a new folder. No real backup has been restored yet. |
 | Hand findings to another tool | [SIEM export](siem-export.md) | It writes a local file. Loading or sending the file is your own step. |
 | Check installation health | [Workstation validation](workstation-validation.md) | Each OS, revision and environment needs separate evidence. |
 
-The exposure rank, both reviews, the trap trail, file restore and SIEM export came after December 22. The [setup commands](../README.md#get-megalodon) include them since December 31. If you installed earlier, [update](updating.md) first. [What changed](../CHANGELOG.md).
+The exposure rank, both reviews, the trap trail, file restore and SIEM export came after December 22. The [setup commands](../README.md#get-megalodon) include them since December 31. If you installed earlier, [update](updating.md) first. [What changed](../CHANGELOG.md). The root access checks, the map, the password theft alert and the report's list of what is new are newer than the setup version.
 
 **Proposed improvements** include a longer incident timeline, per-alert decision reasons, managed cleanup previews and an AI investigation workbench. No new background collection, automatic cleanup, model binding or firewall action comes with this handbook. Stage 0 remains offline. Release HOLD remains in effect.
 

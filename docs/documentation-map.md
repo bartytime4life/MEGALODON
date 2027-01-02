@@ -373,6 +373,7 @@ or source basis.
 | [Process memory: fileless code, found and saved](memory-capture.md) | `docs/memory-capture.md` |
 | [Fleet view: every machine's heartbeats and alerts in one place](fleet.md) | `docs/fleet.md` |
 | [Stage 0 evidence, December 28](stage0-evidence-20261228.md) | `docs/stage0-evidence-20261228.md` |
+| [Stage 0 evidence, December 29](stage0-evidence-20261229.md) | `docs/stage0-evidence-20261229.md` |
 | [Design: a brake for floods](plans/limit-service.md) | `docs/plans/limit-service.md` |
 | [Enforcement: carrying out allowed decisions, with undo](enforcement.md) | `docs/enforcement.md` |
 | [Guardian advice](guardian-advice.md) | `docs/guardian-advice.md` |

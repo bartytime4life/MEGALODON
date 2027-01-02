@@ -75,6 +75,9 @@ These commands came after December 22. If you installed before December 31, [upd
 | See which SSH keys can sign in, and when each was last used (newer than the setup version) | [Keys that open this computer](https://github.com/bartytime4life/MEGALODON/blob/main/docs/login-keys.md) |
 | See in one picture how somebody on my network could become root (newer than the setup version) | [From your network to root](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ways-in.md) |
 | Check whether a firewall is in front of an open port (newer than the setup version) | [Firewall in front](https://github.com/bartytime4life/MEGALODON/blob/main/docs/firewall-view.md) |
+| Know when a program reads my saved passwords and then sends data (newer than the setup version) | [Read, then sent](https://github.com/bartytime4life/MEGALODON/blob/main/docs/credential-watch.md#read-then-sent) |
+| See only what is new since I last read the report (newer than the setup version) | [Since you last looked](https://github.com/bartytime4life/MEGALODON/blob/main/docs/security-report.md#since-you-last-looked) |
+| Find out whether my Mac has the fixes for two known Safari flaws (newer than the setup version) | [Safari check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md#check-for-known-safari-flaws) |
 | Check my browser and editor extensions | [Extensions check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/extensions-check.md) |
 | Check a suspicious email I saved | [Mail check](https://github.com/bartytime4life/MEGALODON/blob/main/docs/mail-check.md) |
 | Catch somebody poking around my web site | [Trap trail](https://github.com/bartytime4life/MEGALODON/blob/main/docs/trap-trail.md) |

@@ -16,10 +16,11 @@ opens the running dashboard on loopback and refuses every write and every
 request that leaves it. Two replies are synthetic, because a real one would need
 a packet capture: the live connection map, and the capture, background, timeline
 and summary fields of the operations status. Addresses are documentation or
-private ranges. ``panels`` saves three single panels at two widths, each with a
-"made-up data" strip added to the picture: a guardian request and the exposure
-rank, whose replies are synthetic, and a lookup, which the dashboard really
-answers from the seeded store. This is documentation tooling. It is not an acceptance test.
+private ranges. ``panels`` saves four single panels at two widths, each with a
+"made-up data" strip added to the picture: a guardian request, the exposure
+rank and the map from the network to root, whose replies are synthetic, and a
+lookup, which the dashboard really answers from the seeded store. This is
+documentation tooling. It is not an acceptance test.
 """
 import argparse
 import asyncio
@@ -276,13 +277,44 @@ def exposure_view():
     return host_checks_view.project(report, generated_at=rank["ranked_at"], exposure=rank)
 
 
+def ways_in_map():
+    """The map MEGALODON draws from made-up check results: one way to close first, two to look at, two that stop."""
+    from megalodon import ways_in
+
+    def front(answer, words):
+        return dict(answer=answer, text=words, families={})
+
+    def key(account, uid, name):
+        return dict(account=account, uid=uid, name=name, opens=True, last_used=None, not_seen_since="2026-12-01", limits={},
+                    signs_others=False, fingerprint="SHA256:" + name, file="/made-up", line=1)
+
+    def way(account, by, allows):
+        return dict(account=account, by=by, allows=allows, judgement="full", intended=False, id=f"{by}:{account}", place="/etc",
+                    **(dict(password="own") if by == "sudo" else {}))
+    door = "the firewall here lets your network reach it"
+    results = dict(
+        doors=dict(listening=[dict(port=22, program="/usr/sbin/sshd", accounts=["root"]),
+                              dict(port=6379, program="/usr/bin/redis-server", accounts=["redis"]),
+                              dict(port=8888, program="/opt/notebook/bin/jupyter-lab", accounts=["lab"])],
+                   firewall=dict(ports={"tcp:22": front("allowed", door), "tcp:6379": front("blocked", "the firewall here refuses it"),
+                                        "tcp:8888": front("allowed", door)}, published=[], gap=None),
+                   findings=[dict(rule_id=rule, severity="HIGH", service=service, port=port)
+                             for rule, service, port in (("OPEN_CODE_RUNNER", "Jupyter", 8888), ("OPEN_DATA_STORE", "Redis", 6379))],
+                   allowed=[], closed=[], gaps=[]),
+        access=dict(ways=[way("lab", "group", "docker"), way("sam", "group", "docker"), way("bob", "sudo", "ALL")], findings=[], gaps=[]),
+        keys=dict(keys=[key("sam", 1001, "laptop"), key("bob", 1000, "desktop")], gaps=[]))
+    now = datetime.now(timezone.utc)
+    at = (now - timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return ways_in.build(records={name: dict(at=at, result=result) for name, result in results.items()}, now=now)
+
+
 async def panels(output, executable):
     from playwright.async_api import async_playwright
 
     private_home()
     output.mkdir(parents=True, exist_ok=True)
     errors, refused = [], []
-    made = {"/api/guardian": guardian_board, "/api/host-checks": exposure_view}
+    made = {"/api/guardian": guardian_board, "/api/host-checks": exposure_view, "/api/ways-in": ways_in_map}
 
     async def local_only(route):
         target, method = urlsplit(route.request.url), route.request.method
@@ -305,7 +337,7 @@ async def panels(output, executable):
             await page.goto(ORIGIN + "/")
             await page.locator("#workspace-tab-findings").click()
             await page.wait_for_timeout(6000)
-            for name, selector in (("guardian-approval", "#fw-guardian"), ("exposure-rank", "#fw-host-checks")):
+            for name, selector in (("guardian-approval", "#fw-guardian"), ("exposure-rank", "#fw-host-checks"), ("ways-in", "#fw-ways-in")):
                 await panel(page, selector, output / f"panel-{name}{suffix}.png")
             await page.locator("#workspace-tab-analysis").click()
             await page.locator("#lookup-value").fill(PEERS[0][0])
@@ -323,6 +355,8 @@ async def panels(output, executable):
 async def panel(page, selector, path):
     """One panel, with a strip that is not part of the HUD and says the data is made up."""
     node = page.locator(selector)
+    # The notice for a waiting request floats over the panel's corner.
+    await page.evaluate("document.getElementById('guardian-notice')?.style.setProperty('display', 'none', 'important')")
     await node.evaluate("""node => {
         const strip = document.createElement('p');
         strip.textContent = 'MADE-UP DATA for the guide. Not a result from a real computer.';

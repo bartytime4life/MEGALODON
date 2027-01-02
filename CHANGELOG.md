@@ -64,6 +64,19 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 - **More saved logins are watched on Linux.** A Firefox profile made by version 147 or later was not covered, because Firefox moved its folder and now keeps passwords in a new file. Both are watched now, and so are FileZilla, Discord, Telegram, Thunderbird, ten crypto wallet extensions and Flatpak browsers. Tested with made-up files. [#1856] · [What is watched](docs/credential-watch.md#what-is-watched-and-who-may-read-it)
 - **A program that reads your passwords and then sends something gets its own alert.** The credential and egress watches now share what they see, also for programs you already let connect out. It saves evidence and notifies you, and never pauses or blocks anything. A response policy you already have needs one playbook added. Tested on 25 made-up cases. [#1862] · [How it works and what it misses](docs/credential-watch.md#read-then-sent)
 - **A Mac tells you whether two known Safari flaws are fixed.** **Check Safari fixes** in the Mac setup view, or `megalodon vulns mac`, reads the macOS and Safari versions and answers fix installed, fix missing or not known for the two flaws behind the d0wnp0ur attacks on iPhones. On macOS 26 and 15 the Safari version decides. It cannot tell whether the Mac was already attacked. Tested with made-up versions. `megalodon vulns check` on a Mac now sends you there instead of passing with Linux advice. [#1871] · [Check for known Safari flaws](docs/macos-install-readiness.md#check-for-known-safari-flaws)
+- **A broken ARTEX CSV file is refused with a clear reason.** A quoted field that never ends, or a field that is far too long, used to slip through or stop with a Python error. The whole file is now refused as `EXPORT_CSV_INVALID`. [#1860] · [What to do](docs/artex-findings-triage.md)
+- **The accuracy guide names the right rules.** It said that nine threat rules could be scored when 17 could. A test now keeps the list true. [#1850] · [Accuracy receipts](docs/detector-accuracy-receipts.md)
+- **Pictures for the newest security guides.** The map from your network to root, password theft, and the five firewall answers each have a picture with made-up data. The current state page now runs to January 2. [#1884] · [How they were made](assets/docs/README.md#root-access-and-password-theft-pictures)
+
+<details>
+<summary>What the combined pull requests carried</summary>
+
+- [#1849] carried [#1845], [#1846], [#1847] and [#1848].
+- [#1858] carried [#1855], [#1856] and [#1857].
+- [#1872] carried [#1864] to [#1871].
+- [#1837] merged without changing a file.
+
+</details>
 
 ## December 31, 2026 · through `8db225b0` · 2 merges
 
@@ -457,6 +470,13 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1836]: https://github.com/bartytime4life/MEGALODON/pull/1836
 [#1838]: https://github.com/bartytime4life/MEGALODON/pull/1838
 [#1839]: https://github.com/bartytime4life/MEGALODON/pull/1839
+[#1837]: https://github.com/bartytime4life/MEGALODON/pull/1837
+[#1849]: https://github.com/bartytime4life/MEGALODON/pull/1849
+[#1850]: https://github.com/bartytime4life/MEGALODON/pull/1850
+[#1858]: https://github.com/bartytime4life/MEGALODON/pull/1858
+[#1860]: https://github.com/bartytime4life/MEGALODON/pull/1860
+[#1872]: https://github.com/bartytime4life/MEGALODON/pull/1872
+[#1884]: https://github.com/bartytime4life/MEGALODON/pull/1884
 [#1843]: https://github.com/bartytime4life/MEGALODON/pull/1843
 [#1845]: https://github.com/bartytime4life/MEGALODON/pull/1845
 [#1841]: https://github.com/bartytime4life/MEGALODON/pull/1841

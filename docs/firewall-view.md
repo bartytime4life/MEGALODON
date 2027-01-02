@@ -2,6 +2,11 @@
 
 `megalodon listeners`, `doors` and `exposure rank` name the programs that other computers could connect to. Beside each port they now say what this computer's own firewall does in front of it.
 
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/features/firewall-answers-narrow.svg">
+  <img src="../assets/docs/features/firewall-answers.svg" alt="Five answers: blocked, some, allowed, no firewall and not known. Docker can keep a port open although ufw says deny. Your router's own rules cannot be seen from here." width="1200">
+</picture>
+
 | Answer | What it means |
 | --- | --- |
 | `blocked` | Every way through the rules ends in a drop or a refusal |
