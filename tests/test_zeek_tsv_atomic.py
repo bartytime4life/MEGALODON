@@ -151,8 +151,8 @@ class ZeekTsvAtomicTests(unittest.TestCase):
     def interrupted_lines(self, error):
         real_lines = zeek.lines
 
-        def stream(fd, limits):
-            for text in real_lines(fd, limits):
+        def stream(fd, limits, *rest, **more):
+            for text in real_lines(fd, limits, *rest, **more):
                 # Interrupt only after all valid rows traversed the real reader.
                 if text.startswith('#close\t'):
                     raise error

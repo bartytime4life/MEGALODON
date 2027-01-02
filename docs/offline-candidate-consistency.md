@@ -16,6 +16,7 @@ only to presentation; support checks use every accepted destination port.
 | NEW_DESTINATION_PORT | Its protocol/port exists and its record count equals the baseline's complete count for that pair. |
 | REGULAR_INTERVAL | The sum of unique observations across distinct source/destination groups for a protocol/port cannot exceed its baseline count. |
 | PORT_53_BURST | The sum across source groups in each relative minute cannot exceed that minute's count; the total across all bursts cannot exceed TCP/UDP destination-port-53 records. |
+| PORT_53_BURST joined over several minutes (Zeek runs) | The source's busy minutes must fit between its first and last minute, twenty records for each, and the records in that stretch must cover them. |
 | HOST_FANOUT | Flow-only; exactly sixteen distinct destinations, sixteen unique in-range representative record numbers, a span at most sixty seconds, sufficient records in the intersecting relative minute bins, and aggregate protocol/port support across fanout groups. Representative record numbers cannot be reused between fanout groups. |
 
 Candidate identities are unique within a rule: protocol/port for new ports,

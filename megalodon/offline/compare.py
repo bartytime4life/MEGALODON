@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 
 from .baseline import read_reference, validate_baseline
@@ -10,6 +11,7 @@ from .common import Limits, OfflineError, require_unprivileged_linux
 
 MAX_CHANGED_PORTS = 256
 MAX_CHANGED_MINUTES = 256
+WIDER_BINS = (60, 1440)  # Minutes in an hour and a day, for samples with too many changed minutes to list.
 MAX_RECEIPT_BYTES = 64 * 1024
 BYTE_BAND_NAMES = ('small', 'medium', 'large')
 LIMITATIONS = (
@@ -67,32 +69,38 @@ def compare_baselines(reference: object, current: object) -> dict:
         counts = row(previous_ports.get((name, port), 0), current_ports.get((name, port), 0))
         if counts['change'] == 'share_unchanged':
             continue
-        if len(changed) == MAX_CHANGED_PORTS:
-            raise OfflineError('COMPARISON_PORT_LIMIT')
         changed.append(dict(protocol=name, port=port, **counts))
+    changed_count = len(changed)
+    if changed_count > MAX_CHANGED_PORTS:
+        # Keep the largest differences in share, still exact, and list them in the usual order.
+        changed.sort(key=lambda item: -abs(item['current_count'] * before.record_count
+                                           - item['reference_count'] * after.record_count))
+        changed = sorted(changed[:MAX_CHANGED_PORTS], key=lambda item: (item['protocol'], item['port']))
 
     byte_bands = [dict(band=name, **row(before.byte_bands[index], after.byte_bands[index]))
                   for index, name in enumerate(BYTE_BAND_NAMES)]
 
-    previous_minutes = dict(before.relative_minutes)
-    current_minutes = dict(after.relative_minutes)
-    changed_minutes = []
-    for minute in sorted(previous_minutes.keys() | current_minutes.keys()):
-        counts = row(previous_minutes.get(minute, 0), current_minutes.get(minute, 0))
-        if counts['change'] == 'share_unchanged':
-            continue
-        if len(changed_minutes) == MAX_CHANGED_MINUTES:
-            raise OfflineError('COMPARISON_MINUTE_LIMIT')
-        changed_minutes.append(dict(minute=minute, **counts))
+    for width in (1, *WIDER_BINS):
+        previous_minutes, current_minutes = Counter(), Counter()
+        for bins, sample in ((previous_minutes, before), (current_minutes, after)):
+            for minute, count in sample.relative_minutes:
+                bins[minute - minute % width] += count
+        changed_minutes = [dict(minute=minute, **counts)
+                           for minute in sorted(previous_minutes.keys() | current_minutes.keys())
+                           if (counts := row(previous_minutes[minute], current_minutes[minute]))['change'] != 'share_unchanged']
+        if len(changed_minutes) <= MAX_CHANGED_MINUTES:
+            break
+    else:
+        raise OfflineError('COMPARISON_MINUTE_LIMIT')
 
     return dict(_receipt('compared'), adapter=before.adapter, record_kind=before.record_kind,
                 reference_records=before.record_count, current_records=after.record_count,
                 comparison_basis='accepted_record_share', quality_label='uncalibrated',
                 protocols=protocols, changed_destination_ports=changed,
-                changed_destination_ports_count=len(changed), byte_bands=byte_bands,
+                changed_destination_ports_count=changed_count, byte_bands=byte_bands,
                 changed_relative_minutes=changed_minutes,
-                changed_relative_minutes_count=len(changed_minutes), truncated=False,
-                limitations=list(LIMITATIONS))
+                changed_relative_minutes_count=len(changed_minutes), truncated=changed_count > len(changed),
+                **({'relative_minute_bin': width} if width > 1 else {}), limitations=list(LIMITATIONS))
 
 
 def _failure(code: str) -> str:
