@@ -156,6 +156,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Replay documented ARTEX scan and fuzz pacing through the default rules; synthetic, offline.",
     )
 
+    groups.add_parser(
+        "artex-rehearsal", allow_abbrev=False,
+        help=("Rehearse two traps, one address to call home at and one call home on made-up data; offline, no alert. "
+              "Exit 1 if an answer is not the expected one."),
+    )
+
     artex = groups.add_parser(
         "artex-triage", allow_abbrev=False,
         help=("Map an ARTEX findings export (JSON or CSV) to cited defensive actions, or say what a proof file or "
@@ -265,6 +271,11 @@ def main(argv: list[str] | None = None) -> int:
             except artex.ArtexInputError as exc:
                 print(json.dumps(_failure(exc.code), sort_keys=True))
                 return 2
+        elif args.group == "artex-rehearsal":
+            from .artex_rehearsal import rehearse
+            result = rehearse()
+            print(json.dumps(result, sort_keys=True))
+            return 0 if result["all_as_expected"] else 1
         elif args.group == "adversary-replay":
             from .adversary_replay import replay_all
             result = replay_all()
