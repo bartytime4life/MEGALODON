@@ -19,6 +19,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 131 ch
 
 ## Newer than the cutoff
 
+- **A theft split between two programs is seen.** When one program reads a saved login and another one sends, as in `cat key | curl`, MEGALODON now joins them and reports it. It joins only programs in one pipeline, or one that started the other, within ten minutes, never for sharing a terminal. With real programs and made-up logins, 105 of 106 such thefts were joined and none of 68 runs of ordinary work was. A backup of your home folder to another computer is reported until you allow it. Two ways around it are known and listed. [#1899] · [One program reads, another sends](docs/credential-watch.md#one-program-reads-another-sends)
 - **The setup commands install the January 2 source.** They used to install the source from December 31. New installs now get the changes through the cutoff below, with the checkup, the list of who can become root and the map. It is still a source version, not a release. [#1895] · [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-january-2-setup-pin)
 - **Asking for findings twice in a row works.** The app answered a read a moment before it noted that the read was finished. A very quick second request could be told that one was still running. It now notes it first. [#1895] · [How the dashboard runs](docs/dashboard-operations.md)
 - **Read trap records from a saved GoDaddy log.** `megalodon trap read` finds them in the JSON or text GoDaddy's Node.js Hosting gives you, where `web-review` found none. It says when pages or days are missing, and keeps nothing else from the log. Tested with made-up logs in the documented form, not on a real one. [#1893] · [Guide](docs/trap-trail.md)
@@ -587,3 +588,4 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1893]: https://github.com/bartytime4life/MEGALODON/pull/1893
 [#1894]: https://github.com/bartytime4life/MEGALODON/pull/1894
 [#1896]: https://github.com/bartytime4life/MEGALODON/pull/1896
+[#1899]: https://github.com/bartytime4life/MEGALODON/pull/1899
