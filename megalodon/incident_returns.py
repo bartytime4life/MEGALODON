@@ -42,15 +42,15 @@ def _when(at):
 def _keys(event, exclude):
     """(kind, value, strong) for what a finding names that can link incidents: never a port or a process ID, which are
     used again by something else."""
-    for kind, values in (event.get('entities') or {}).items():
-        kind = 'address' if kind == 'peer' else kind
+    for named, values in (event.get('entities') or {}).items():
+        kind = 'address' if named == 'peer' else named
         if kind not in WORDS:
             continue
         for value in values:
             if kind == 'address' and value in exclude:
                 continue
-            strong = kind == 'persistence' or event.get('source') not in READ_NOT_LEFT and (
-                kind == 'file' or kind == 'process' and str(value).startswith('/') and not str(value).startswith(SYSTEM))
+            own = kind == 'process' and str(value).startswith('/') and not str(value).startswith(SYSTEM)
+            strong = kind == 'persistence' or ((kind == 'file' or own) and event.get('source') not in READ_NOT_LEFT)
             yield kind, value, strong
 
 
