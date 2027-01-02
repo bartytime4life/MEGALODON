@@ -25,7 +25,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from megalodon import apk_review, auth_review, crypto_inventory, domain_signals, epss, firmware_keys, incident_atlas  # noqa: E402
-from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
+from megalodon import artex_findings, artex_proof, journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
 from megalodon import cve_records, trap_look, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
 from megalodon import block_codecs, rsa_weakness, trap_trail, web_attack, web_review  # noqa: E402
 from megalodon import dex_strings, extension_watch, mail_review, misp_feed, misp_share_guard, squashfs_reader, threat_feeds, ubuntu_notices  # noqa: E402
@@ -633,6 +633,31 @@ def _mail_file(data):
     mail_review.check(_scratch('fuzz.eml', data), protected=('paypal.com',), trusted_authserv=('mx.google.com',))
 
 
+def _artex_seeds():
+    import json
+    step = {'index': 1, 'role': 'proof', 'method': 'POST', 'path': '/a', 'mutating': True}
+    bundle = {'schema': artex_proof.BUNDLE_SCHEMA, 'finding_id': 7, 'title': 'Made up', 'vuln_class': 'sqli',
+              'severity': 'high', 'completeness': 'executable', 'generated_at': '2027-01-01T10:00:00Z',
+              'target_origin': 'https://shop.example', 'steps': [step]}
+    proof = json.dumps({'bundle': bundle, 'repro_py': 'x', 'repro_sh': 'x'}).encode()
+    result = json.dumps({'finding_id': 7, 'verdict': 'not_reproduced', 'verified_at': '2027-01-01T10:00:00+01:00',
+                         'steps': [{'method': 'GET', 'passed': False, 'error': 'x'}]}).encode()
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('finding.md', 'x')
+        archive.writestr('poc.json', json.dumps(bundle))
+    return [proof, result, packed.getvalue(), b'{}', b'[]', b'PK']
+
+
+def _artex_file(data):
+    """Everything `megalodon-evaluate artex-triage` does with a file once it is in memory."""
+    report = artex_proof.review(data)
+    if report is None:
+        artex_findings.evidence_html(artex_findings.triage(data))
+    else:
+        artex_proof.html(report)
+
+
 def _extension_seeds():
     import json
     broad = json.dumps({'name': 'X', 'version': '1.0', 'permissions': ['cookies'],
@@ -703,6 +728,8 @@ TARGETS = {t.name: t for t in (
            'A MISP event file `megalodon misp share-check` reads before sharing.'),
     Target('mail-file', _mail_file, (mail_review.MailError,), _mail_seeds,
            'The whole `megalodon mail check` on one saved .eml file.'),
+    Target('artex-file', _artex_file, (artex_findings.ArtexInputError,), _artex_seeds,
+           'What `megalodon-evaluate artex-triage` reads: an export, a proof file, its ZIP or a replay result.'),
     Target('extension-manifest', _extension_manifest, (), _extension_seeds,
            'A browser extension manifest.json that `megalodon extensions` reads; snapshot never raises.'),
 )}
