@@ -72,6 +72,15 @@ def test_names_are_read_only_when_they_are_turned_on():
 
 # ------------------------------------------------------------------ coming in
 
+@pytest.mark.parametrize("server", ["waiting.test", "a.b", "203-0-113-9.example"])
+@pytest.mark.parametrize("status", [200, 403])
+def test_an_address_written_plainly_in_the_path_keeps_no_server(server, status):
+    target = f"/fetch/http://{server}/oob/oob_{CODE}"
+    report = review(*(line(f"{target}?id={n}%27%20or%20%271%27=%271", at=n, status=status) for n in range(60)))
+    assert sent(report)[0]["evidence"]["page"] == web_attack.WITH_A_CODE
+    assert server not in json.dumps(report) and CODE not in json.dumps(report)
+
+
 @pytest.mark.parametrize("request_line, where", [
     (line(f"/go?url={PAGE}"), "query"), (line(f"/go?next={quote(PAGE, safe='')}"), "query"),
     (line(f"/go?q={quote(quote(f'//{NAME}/x', safe=''), safe='')}"), "query"),

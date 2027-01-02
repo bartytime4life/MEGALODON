@@ -366,6 +366,8 @@ def _shown_page(target: str) -> str:
     """The page of a request with every part that could be an identifier or a token as `{id}`, for a finding about
     what was sent: an ordinary visitor's address can hold their mail address or a reset code."""
     from .web_exposure import _template
+    if web_attack.calls_home(target.partition("?")[0]):      # the template would leave the attacker's server in it
+        return web_attack.WITH_A_CODE
     return _template(_raw_path(target))[:SCAN_SAMPLE_CHARS]
 
 

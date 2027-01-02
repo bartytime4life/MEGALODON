@@ -526,7 +526,9 @@ def _homeward(events):
     for mine, others, tried in ((sent, sorted(called), True), (called, sorted(sent), False)):
         for at, name in sorted(mine):
             found = out.setdefault(name, {})
-            for when, other in others[bisect_left(others, (at - CALLED_WITHIN, '')):]:
+            # By index, not a slice: a copy of the rest for each event makes a long history quadratic.
+            for index in range(bisect_left(others, (at - CALLED_WITHIN, '')), len(others)):
+                when, other = others[index]
                 if when - at > CALLED_WITHIN or len(found) >= MAX_NEAR:
                     break
                 if other != name and other not in found:
