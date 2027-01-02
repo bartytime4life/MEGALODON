@@ -12,6 +12,19 @@ The new diagrams explain decisions. The dated screenshots below show earlier syn
 | --- | --- | --- |
 | [Saved packet](#follow-a-saved-packet) → [Timeline](#the-recorded-investigation-timeline) | [Coverage](#coverage-by-function) → [Storage tradeoff](engineering-case-studies.md) | [Architecture](technical-deep-dive.md#the-evidence-path) → [Authority](security-boundaries.md) |
 
+## The map to root, January 2
+
+This panel is newer than the setup version. It is the real page at [`b381abe6`](https://github.com/bartytime4life/MEGALODON/commit/b381abe655ea167732de3350bd4777015833586c) with made-up results, and the yellow strip says so.
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/37027b0cd37eb3e47b33e546ccb35c8162a95eaa/assets/docs/features/hud-ways-in-narrow.jpg">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/37027b0cd37eb3e47b33e546ccb35c8162a95eaa/assets/docs/features/hud-ways-in.jpg" alt="A made-up map from network to root. An open notebook on port 8888 leads to root at once and is marked to close first. A key for sam also leads to root. Bob needs a password, and the firewall blocks Redis." width="1200">
+</picture>
+
+*Close the thick line first. No open way seen is not proof of safety. [From your network to root](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ways-in.md).*
+
+**New diagrams** · [Password theft](https://github.com/bartytime4life/MEGALODON/blob/main/docs/credential-watch.md#read-then-sent) · [Firewall answers](https://github.com/bartytime4life/MEGALODON/blob/main/docs/firewall-view.md)
+
 ## New screens, December 29
 
 These three panels are the real pages at [`3cf3ba68`](https://github.com/bartytime4life/MEGALODON/commit/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc) with made-up data. A yellow strip was added to each picture to say so. [How they were made](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md#new-feature-pictures).
