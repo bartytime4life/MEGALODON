@@ -220,7 +220,7 @@ Whoever reads it can walk around the trail. MEGALODON did not put anything on yo
 
 | File | What to do with it |
 | --- | --- |
-| `link.html` | Paste it once near the end of a page. People do not see it, and a screen reader or the Tab key skips it. |
+| `link.html` | Paste it once near the end of a page. People do not see it, and a screen reader or the Tab key skips it. Look at the page afterwards to be sure. |
 | `robots.txt` | Add these lines to the site's own `robots.txt`, so search engines stay out. |
 | `first-page.html` | Answer `{first}/` with this page and status 403. |
 | `second-page.html` | Answer `{second}/` with this page and status 403. |
@@ -267,7 +267,10 @@ def create(site: str, out: str | os.PathLike[str], manifest: str | os.PathLike[s
     trail, key = _random(20), secrets.choice(_WEAK_KEYS)
     token = sign_token({"sub": "svc-reports", "role": "viewer", "jti": _random(16)}, key)
     kit = {
-        "link.html": f'<a href="{first}/" rel="nofollow" aria-hidden="true" tabindex="-1" style="display:none">'
+        # Both ways to hide it: a site whose Content-Security-Policy refuses inline styles ignores the style and would
+        # show the link to everybody, and a site's own style for links can undo `hidden`.
+        "link.html": f'<a href="{first}/" rel="nofollow" aria-hidden="true" tabindex="-1" hidden '
+                     'style="display:none">'
                      "Staff</a>\n",
         "robots.txt": f"User-agent: *\nDisallow: {first}/\n",
         "first-page.html": _page("403 Forbidden", [
