@@ -10,8 +10,9 @@ behind every open, and the kernel's process events remember programs that exit
 at once; with an exec trace (:mod:`megalodon.exec_trace`, eBPF), so are those
 gone within microseconds. Without root, opens are seen through inotify and matched to a process
 only while it still holds the file. Each kind of file has its expected readers
-(`ssh` for keys, the browser for its own stores, `sudo` for /etc/shadow), and
-only when installed in a system folder; anything else is a finding.
+(`ssh` for keys, the browser for its own stores, `sudo` for /etc/shadow), a
+cloud or developer login those of that one file (`curl` for ~/.netrc), and only
+when installed in a system folder; anything else is a finding.
 
 Read-only: nothing is blocked. The contents of the files are never read.
 """
@@ -75,10 +76,35 @@ _FLATPAK_CHROMIUM = {'com.google.Chrome': 'google-chrome', 'org.chromium.Chromiu
                      'com.vivaldi.Vivaldi': 'vivaldi', 'com.opera.Opera': 'opera'}
 _FLATPAK_FIREFOX = f'{_FLATPAK}/org.mozilla.firefox'
 _TELEGRAM_STORES = ('key_data*', '[0-9A-F]' * 16 + 's', '[0-9A-F]' * 16 + '/*')    # accounts, by Telegram's names
+# Each cloud and developer login with the tools that open it. These tools also send files anywhere they are told to
+# (`curl -T ~/.aws/credentials URL`), so each is trusted with its own login and the ones it is known to use, never with
+# the whole kind. Most were seen opening the file in a real run; aws, gcloud and az write the Kubernetes and Docker
+# logins they set up, and helm signs in to registries with Docker's.
+_AWS = frozenset({'aws', 'aws_completer', 'terraform'})
+_GOOGLE = frozenset({'gcloud', 'gsutil', 'bq'})
+_DOCKER = frozenset({'docker', 'dockerd', 'docker-credential-desktop', 'podman', 'helm', 'gcloud', 'terraform'})
+# Programs that fetch over the network and look up the host in ~/.netrc. git-remote-https is a link to git-remote-http.
+_NETRC = frozenset({'curl', 'wget', 'ftp', 'tnftp', 'lftp', 'git-remote-http', 'git-remote-https', 'pip', 'pip3',
+                    'twine', 'terraform'})
+_CLOUD_READERS = {
+    '.aws/credentials': _AWS, '.aws/config': _AWS, '.aws/sso/cache/*': _AWS,
+    '.config/gcloud/credentials.db': _GOOGLE, '.config/gcloud/access_tokens.db': _GOOGLE,
+    '.config/gcloud/application_default_credentials.json': _GOOGLE | {'terraform'},
+    '.azure/msal_token_cache.json': frozenset({'az'}), '.azure/accessTokens.json': frozenset({'az'}),
+    '.kube/config': frozenset({'kubectl', 'helm', 'k9s', 'kubelogin', 'terraform', 'aws', 'gcloud', 'az'}),
+    '.docker/config.json': _DOCKER,
+    '.git-credentials': frozenset({'git', 'git-credential-store', 'git-credential-cache--daemon'}),
+    '.netrc': _NETRC,
+    '.npmrc': frozenset({'npm', 'npx', 'npm-cli', 'npx-cli', 'yarn', 'pnpm'}),
+    '.pypirc': frozenset({'twine'}),
+    '.config/gh/hosts.yml': frozenset({'gh'}),
+    '.terraform.d/credentials.tfrc.json': frozenset({'terraform'}),
+}
 CATEGORIES = {
     'ssh': dict(
         home=['.ssh/id_*', '.ssh/*_rsa', '.ssh/*_ecdsa', '.ssh/*_ed25519', '.ssh/*.pem'],
-        readers={'ssh', 'ssh-add', 'ssh-agent', 'ssh-keygen', 'scp', 'sftp', 'ssh-copy-id', 'sshd', 'sshd-session',
+        # Not scp or sftp: they start ssh to sign in, and open a key themselves only when it is the file being copied.
+        readers={'ssh', 'ssh-add', 'ssh-agent', 'ssh-keygen', 'ssh-copy-id', 'sshd', 'sshd-session',
                  'gpg-agent', 'gnome-keyring-daemon', 'seahorse'}),
     'browser': dict(
         # Ubuntu's Firefox and Chromium are snaps, which keep their profiles under ~/snap/NAME/common.
@@ -91,16 +117,7 @@ CATEGORIES = {
         + [f'{_FLATPAK}/{app}/config/{b}/{p}' for app, b in _FLATPAK_CHROMIUM.items() for p in _CHROMIUM_STORES],
         readers={'firefox', 'firefox-bin', 'firefox-esr', 'chrome', 'google-chrome', 'chromium', 'chromium-browser',
                  'brave', 'msedge', 'vivaldi-bin', 'opera', 'plugin-container'}),
-    'cloud': dict(
-        home=['.aws/credentials', '.aws/config', '.aws/sso/cache/*', '.config/gcloud/credentials.db',
-              '.config/gcloud/access_tokens.db', '.config/gcloud/application_default_credentials.json',
-              '.azure/msal_token_cache.json', '.azure/accessTokens.json', '.kube/config', '.docker/config.json',
-              '.git-credentials', '.netrc', '.npmrc', '.pypirc', '.config/gh/hosts.yml',
-              '.terraform.d/credentials.tfrc.json'],
-        readers={'aws', 'aws_completer', 'gcloud', 'gsutil', 'bq', 'az', 'kubectl', 'helm', 'k9s', 'kubelogin',
-                 'docker', 'dockerd', 'docker-credential-desktop', 'podman', 'terraform', 'gh', 'git',
-                 'git-remote-https', 'git-credential-store', 'git-credential-cache--daemon', 'npm', 'npx', 'yarn',
-                 'pnpm', 'npm-cli', 'npx-cli', 'pip', 'pip3', 'twine', 'curl', 'wget', 'ftp', 'lftp'}),
+    'cloud': dict(home=list(_CLOUD_READERS), readers_of=_CLOUD_READERS),
     'keyring': dict(
         home=['.local/share/keyrings/*', '.gnupg/private-keys-v1.d/*', '.gnupg/secring.gpg',
               '.local/share/kwalletd/*'],
@@ -145,6 +162,17 @@ CATEGORIES = {
                  # counterparts of chpasswd, pwconv and grpconv.
                  'newgrp', 'systemd-sysusers', 'chgpasswd', 'pwunconv', 'grpunconv'}),
 }
+
+
+def readers(category, path):
+    """The programs expected to open this credential file: the kind's, or the file's own where a kind has those."""
+    spec = CATEGORIES[category]
+    for pattern, names in spec.get('readers_of', {}).items():
+        if fnmatch.fnmatchcase(path, '*/' + pattern):
+            return names
+    return spec.get('readers', frozenset())
+
+
 _SUFFIX_SKIP = ('.pub', '-cert.pub')
 # Virus scanners open every file to scan it, credentials included, and keep or send nothing of them: expected readers
 # of every kind, under the same rule as the others (installed where packages put programs, never run from a
@@ -452,7 +480,7 @@ class Judge:
         if any(c in (category, 'any') and pattern.fullmatch(identity) for pattern, c in self.patterns):
             return []
         dropped = _dropped(info)
-        if not dropped and _installed(info) and _names(info) & (CATEGORIES[category]['readers'] | SCANNERS):
+        if not dropped and _installed(info) and _names(info) & (readers(category, path) | SCANNERS):
             return []                  # an expected reader, installed where packages put programs
         if not dropped and not script(info) and _own_files(info, path, category):
             return []
