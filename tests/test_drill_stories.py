@@ -1,4 +1,4 @@
-"""megalodon drill --stories: five break-ins play through the real detectors, a shadow response pass and the timeline."""
+"""megalodon drill --stories: six break-ins play through the real detectors, a shadow response pass and the timeline."""
 from __future__ import annotations
 
 import json
@@ -18,7 +18,7 @@ def by_name(report):
 def test_every_story_is_read_from_detector_to_stage_to_response():
     report = drill_stories.run()
     stories = by_name(report)
-    assert (report["passed"], report["failed"], report["skipped"]) == (5, 0, 0)
+    assert (report["passed"], report["failed"], report["skipped"]) == (6, 0, 0)
     # Each story's must-find rules were found, on the stage the timeline places them.
     for story in report["stories"]:
         assert story["status"] == "passed", story

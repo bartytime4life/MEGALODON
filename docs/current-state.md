@@ -1,5 +1,26 @@
 # Current state and evidence boundaries
 
+## January 2 source
+
+**Review basis** · [Main at b381abe6](https://github.com/bartytime4life/MEGALODON/tree/b381abe655ea167732de3350bd4777015833586c) · Stage 0 · UNBOUND / HOLD.
+
+`main` gained 26 first-parent merges after the December 31 review basis at `8db225b0`, which the README setup commands still install. **Everything below is newer than the setup version.** The [changelog](../CHANGELOG.md#newer-than-the-cutoff) lists the changes. All evidence below is synthetic, hosted or from a container or virtual machine. No result comes from an owner's computer.
+
+| Added | Evidence so far | Still needed |
+| --- | --- | --- |
+| [Who can become root](root-access.md) ([#1859](https://github.com/bartytime4life/MEGALODON/pull/1859), [#1863](https://github.com/bartytime4life/MEGALODON/pull/1863)) and [which SSH keys open this computer](login-keys.md) ([#1872](https://github.com/bartytime4life/MEGALODON/pull/1872), [#1874](https://github.com/bartytime4life/MEGALODON/pull/1874)) | 54 and 34 made-up computers with answers written down first. 31 key lines were tried on a real OpenSSH server, and random `sudoedit` rules on a real sudo. | A run on the owner's Ubuntu PC. Fedora, openSUSE and Arch computers. |
+| [Is a firewall in front of an open port](firewall-view.md) ([#1863](https://github.com/bartytime4life/MEGALODON/pull/1863)) | 25 set-ups on real firewalls in a small virtual machine, and random rule sets in a real kernel. Anything it cannot follow is "not known". | The owner's own rules. IPv6 was tried only in the 25 set-ups. |
+| [The map from your network to root](ways-in.md) ([#1876](https://github.com/bartytime4life/MEGALODON/pull/1876)) and [what is new since you last looked](security-report.md#since-you-last-looked) ([#1874](https://github.com/bartytime4life/MEGALODON/pull/1874)) | 29 made-up sets of results for the map, in a browser at desktop and phone width and by keyboard. | The map of a real computer. It does not show flaws in programs or what a router lets in. |
+| [An alert when a program reads saved passwords and then sends data](credential-watch.md#read-then-sent) ([#1862](https://github.com/bartytime4life/MEGALODON/pull/1862)) and [more saved logins watched](credential-watch.md#what-is-watched-and-who-may-read-it) ([#1858](https://github.com/bartytime4life/MEGALODON/pull/1858)) | 25 made-up cases, three of them thefts it is known to miss. It blocks nothing. | A real computer with both watches running, to see how many false alarms come up. |
+| [Password stealer leftovers and two Windows logs](../windows/WINDOWS-MONITOR.md#check-for-password-stealer-leftovers) ([#1873](https://github.com/bartytime4life/MEGALODON/pull/1873), [#1875](https://github.com/bartytime4life/MEGALODON/pull/1875)) | Made-up data. Off until the owner turns each one on. | A real Windows PC. |
+| [Two known Safari flaws on a Mac](macos-install-readiness.md#check-for-known-safari-flaws) ([#1872](https://github.com/bartytime4life/MEGALODON/pull/1872)) | Made-up version numbers. | A real Mac. It cannot tell whether a Mac was already attacked. |
+| [Ten more rules with accuracy receipts](detector-accuracy-receipts.md#the-bundled-name-and-network-result) ([#1851](https://github.com/bartytime4life/MEGALODON/pull/1851)) and [three rules that miss less](detector-accuracy-receipts.md) ([#1854](https://github.com/bartytime4life/MEGALODON/pull/1854)) | Made-up labelled cases, with known misses and false alarms listed. | Accuracy on real traffic is not known. |
+| [Zeek logs that hold other protocols](offline-analysis.md) ([#1858](https://github.com/bartytime4life/MEGALODON/pull/1858)) and a [Zeek 8.0.12 comparison](../contracts/zeek-conn-log/v1/producer-8.0.12/README.md) ([#1852](https://github.com/bartytime4life/MEGALODON/pull/1852)) | Made-up home traffic, and one container build of Zeek. | A log from a real home network. Zeek is still not qualified ([#445](https://github.com/bartytime4life/MEGALODON/issues/445)). |
+| [Newer ARTEX files](artex-findings-triage.md) ([#1853](https://github.com/bartytime4life/MEGALODON/pull/1853), [#1860](https://github.com/bartytime4life/MEGALODON/pull/1860), [#1877](https://github.com/bartytime4life/MEGALODON/pull/1877)) and [does your own trap look fake](web-exposure.md#does-your-own-trap-look-fake---trap) ([#1879](https://github.com/bartytime4life/MEGALODON/pull/1879)) | Made-up reports and site recordings. | A recording of the owner's own site. |
+| [A release packet the owner starts by hand](ubuntu-release-evidence.md#build-the-whole-packet-by-hand-on-github) ([#1861](https://github.com/bartytime4life/MEGALODON/pull/1861)) | Tests of the workflow's steps. | A run started by the owner. It makes no release. |
+
+No coverage row changed. Stage 0 stays offline, general AI remains UNBOUND and release remains on HOLD.
+
 ## December 31 source
 
 **Review basis** · [Main at 8db225b0](https://github.com/bartytime4life/MEGALODON/tree/8db225b0b0e02e1935dfcbc79a454680c82e4b28) · Stage 0 · UNBOUND / HOLD.

@@ -77,9 +77,10 @@ timer.
 megalodon drill --stories
 ```
 
-`--stories` plays five made-up break-ins from start to finish: a guessed
-password, a web shell, ransomware, a stolen key moving between machines, and a
-flood that hides a sign-in. Each story's synthetic events pass through
+`--stories` plays six made-up break-ins from start to finish: a guessed
+password, a web shell, ransomware, a stolen key moving between machines, a
+flood that hides a sign-in, and somebody who is thrown out and comes back two
+hours later ([after a break-in](after-a-break-in.md#rehearse-it)). Each story's synthetic events pass through
 MEGALODON's own detectors, its findings become response-engine signals, the
 engine decides in a throwaway policy with nothing protected (so it only records
 what it *would* do), and every finding is placed on the attack timeline. Each

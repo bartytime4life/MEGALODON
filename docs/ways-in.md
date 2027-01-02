@@ -2,6 +2,13 @@
 
 One picture shows how somebody on your network could become root on this computer. It goes from left to right: network, firewall, port, program, account, root. The worst is at the top.
 
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/features/hud-ways-in-narrow.jpg">
+  <img src="../assets/docs/features/hud-ways-in.jpg" alt="A made-up map from network to root. An open notebook on port 8888 leads to root at once and is marked to close first. A key for sam also leads to root. Bob needs a password, and the firewall blocks Redis." width="1200">
+</picture>
+
+*The real panel with made-up results. On a phone the table takes the picture's place. [How it was made](../assets/docs/README.md#root-access-and-password-theft-pictures).*
+
 It is in the HUD under **Findings**, and on the web page of the report:
 
 ```bash

@@ -24,7 +24,8 @@ module adds five review signals a defender expects from a network sensor:
 ``OAST_CALLBACK``
     A lookup of a name under a public out-of-band testing service. Scanners
     and attack payloads make a target look up a unique name there to prove
-    that a blind injection, SSRF or prompt injection ran.
+    that a blind injection, SSRF or prompt injection ran. Also a name of the
+    form ARTEX 0.7.3 is called back under, on any server.
 ``DISTRIBUTED_SYN_FLOOD``, ``UDP_REFLECTION``, ``UDP_FLOOD``, ``SHARED_PORT_SCAN``, ``DISTRIBUTED_BRUTE_FORCE``
     One host attacked from many addresses, or flooded. These count by the host attacked, since no sender alone does
     much, and name no address to block: a sender's address can be forged, and the host is the one attacked.
@@ -48,6 +49,7 @@ from datetime import datetime, timezone
 import ipaddress
 from itertools import islice
 import math
+import re
 from typing import Any, ClassVar
 
 from . import domain_signals, lookalike, public_resolvers, public_suffix
@@ -78,6 +80,9 @@ _SWEEP_EXEMPT_UDP_PORTS = frozenset({53, 67, 68, 123, 137, 138, 546, 547, 1900, 
 # payload made this host resolve a callback name, or that the tool itself runs here. A private server is not seen.
 OAST_SUFFIXES = ("oast.pro", "oast.live", "oast.site", "oast.online", "oast.fun", "oast.me",
                  "oastify.com", "burpcollaborator.net")
+# ARTEX (since 0.7.3, off until set up) calls back to a server its user chooses: in DNS, under a name whose whole first
+# part is `oob-` and 32 hex characters (its oob/oob.go, read Jan 2 2027). The form can be changed, so silence says little.
+_CALL_HOME = re.compile(r"oob-[0-9a-f]{32}\.[^.]")
 # Explicit internal address space. Python's is_private also covers the RFC
 # 5737/3849 documentation ranges, which real LANs never use.
 _INTERNAL_NETWORKS = tuple(ipaddress.ip_network(cidr) for cidr in (
@@ -254,6 +259,11 @@ def oast_service(name: str) -> str | None:
         if name.endswith("." + service):
             return service
     return None
+
+
+def calls_home(name: str) -> bool:
+    """Whether a looked-up name has the form ARTEX gives the names it is called back under, on whatever server."""
+    return _CALL_HOME.match(name.strip().lower()) is not None
 
 
 # Remote-administration services LATERAL_NEW_EDGE names; other listed ports read "remote administration".
@@ -1581,6 +1591,8 @@ class ThreatDetector:
         return self._generated_name(event, event.tls_sni, "tls_sni", src, now, journal, touched)
 
     def _generated_name(self, event, name, via, src, now, journal, touched):
+        if calls_home(name):        # OAST_CALLBACK tells of it, without the code and the server's name this would show
+            return None
         review = domain_signals.assess(name)
         if review is None or review["level"] != "review":
             return None
@@ -1616,7 +1628,7 @@ class ThreatDetector:
         name = name.strip().lower().rstrip(".")
         service = oast_service(name)
         if service is None:
-            return None
+            return self._call_home(event, via, src, now, journal, touched) if calls_home(name) else None
         key = ("OAST_CALLBACK", (src, service))
         touched.append(key)
         if not self._can_emit(key, now, journal):
@@ -1632,6 +1644,20 @@ class ThreatDetector:
                 "lookups": 1, "threshold": 1, "service": service, "name_source": via,
                 "callback_labels": len(labels), "longest_label_chars": max(len(label) for label in labels),
             },
+        )
+
+    def _call_home(self, event, via, src, now, journal, touched):
+        key = ("OAST_CALLBACK", (src, "call-home"))
+        touched.append(key)
+        if not self._can_emit(key, now, journal):
+            return None
+        verb = "looked up" if via == "dns_query" else "opened a TLS session to"
+        # Neither the code nor the server it stands under is kept: both are the attacker's, and the code may be an answer.
+        return self._result(
+            event, "OAST_CALLBACK", src,
+            f"{src} {verb} a name of the form ARTEX uses to be called back: an attack tool's payload probably ran on or "
+            f"through this host. A test of your own looks the same",
+            {"lookups": 1, "threshold": 1, "name_form": "call-home", "name_source": via},
         )
 
     def _lookalike_lookup(self, event, src, dst, now, journal, touched):

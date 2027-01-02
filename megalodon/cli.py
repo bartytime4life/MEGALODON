@@ -280,7 +280,7 @@ def build_parser() -> argparse.ArgumentParser:
     drill_profile.add_argument("--fixtures-only", action="store_true",
                                help="run only the four synthetic fixture checks with no listener, worker or alerts")
     drill_profile.add_argument("--stories", action="store_true",
-                               help="play five made-up break-ins end to end through the detectors, the response "
+                               help="play six made-up break-ins end to end through the detectors, the response "
                                     "engine and the timeline (needs no lab; exit 1 if one is not read as expected)")
     drill.add_argument("--config", type=Path,
                        help="settings file for --alerts (default ~/.config/megalodon/settings.toml)")
@@ -637,6 +637,17 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    command = secrets_sub.add_parser("reach", help="after a break-in, list the secrets an account, a service or an "
+                                                   "incident's account could read, in the order to replace them")
+    chosen = command.add_mutually_exclusive_group(required=True)
+    chosen.add_argument("--account", help="the account, such as www-data, or its number")
+    chosen.add_argument("--service", help="a systemd service, such as myapp.service: its account and the files it is given")
+    chosen.add_argument("--incident", help="an incident ID from `megalodon timeline list`")
+    command.add_argument("--path", action="append", default=None,
+                         help="search this folder instead of the default ones (repeatable)")
+    command.add_argument("--ledger", type=Path, help="the response engine's shadow ledger, for --incident")
+    command.add_argument("--format", choices=("text", "json"), default="text")
+
     report = sub.add_parser(
         "report", help="one security report for this machine in plain language: every check's latest result, "
                        "incidents, how the protection is set up, and your choices for each finding")
@@ -681,6 +692,19 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--ledger", type=Path, help="the response engine's shadow ledger (the observation "
                                                          "log is read beside it)")
         command.add_argument("--journal", type=Path, help="the enforcement journal")
+
+    command = timeline_sub.add_parser("names", help="look for names published from real break-ins, such as zz4470, in "
+                                                    "the order of their number: a clue, never proof")
+    command.add_argument("--days", type=_bounded_cli_integer("days", 1, 3650), default=30,
+                         help="how far back (default 30)")
+    command.add_argument("--path", action="append", default=None,
+                         help="search this folder instead of the default ones (repeatable)")
+    command.add_argument("--web-log", action="append", default=None, type=Path,
+                         help="read this web log instead of the usual ones (repeatable)")
+    command.add_argument("--command-log", type=Path, help="the command log, if it is not in the usual place")
+    command.add_argument("--format", choices=("json", "text"), default="text")
+    command.add_argument("--ledger", type=Path, help="the response engine's shadow ledger")
+    command.add_argument("--journal", type=Path, help="the enforcement journal")
 
     commands = sub.add_parser(
         "commands", help="a signed log of every program started on this machine, that cannot be quietly rewritten")
@@ -1075,6 +1099,15 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("assistant", help="the finding's allow_as: ASSISTANT:ACCOUNT, with :no-approvals or :port "
                                            "where that is what you accept")
 
+    command = sub.add_parser(
+        "checkup", help="run the read-only checks once and write one page that is safe to send: no names, addresses or "
+                        "folders (Linux)")
+    command.add_argument("--with-administrator", action="store_true",
+                         help="also ask sudo to run root's own copy in /usr/local/bin for the checks that need root")
+    command.add_argument("--administrator-part", action="store_true",
+                         help="print only what may be sent, for the command above to read (run by sudo)")
+    command.add_argument("--app-folders", action="store_true",
+                         help="only list the folders where Discord, Telegram and Thunderbird keep sign-ins, as JSON")
     access = sub.add_parser(
         "access", help="who can become root here: sudo rules, groups that are as good as root, and empty passwords "
                        "(Linux)")
@@ -2523,7 +2556,8 @@ def _drill(args: argparse.Namespace) -> int:
         for story in report["stories"]:
             miss = ""
             if story["status"] == "failed":
-                parts = story["missing"] + story["on_the_wrong_stage"]
+                parts = story["missing"] + story["on_the_wrong_stage"] + [
+                    f"not so: {check['what']}" for check in story["checks"] if not check["ok"]]
                 miss = f" ({'; '.join(parts)})" if parts else ""
             would = f"  would: {', '.join(story['would_do'])}" if story["would_do"] else "  would: notify only"
             print(f"{story['status'].upper():8} {story['name']:20} {story['headline']}{miss}", file=sys.stderr)
@@ -3226,6 +3260,17 @@ def _secrets(args: argparse.Namespace) -> int:
             print(f"megalodon: --path {folder} is not a folder (a link is not followed: name the folder it "
                   "points to)", file=sys.stderr)
             return 2
+    if args.secrets_command == "reach":
+        from . import response_engine, secret_reach, timeline
+        try:
+            result = secret_reach.reach(account=args.account, service=args.service, incident=args.incident, search=search,
+                                        **(dict(ledger=args.ledger) if args.ledger else {}))
+        except (secret_reach.ReachError, timeline.TimelineError, response_engine.ResponseError, OSError) as exc:
+            print(f"megalodon: {exc}", file=sys.stderr)
+            return 2
+        sys.stdout.write(json.dumps(result, indent=2, sort_keys=True) + "\n" if args.format == "json"
+                         else secret_reach.text(result))
+        return 0
     try:
         if args.secrets_command == "scan":
             findings, gaps = sc.scan(search=search)
@@ -3302,8 +3347,20 @@ def _timeline(args: argparse.Namespace) -> int:
     try:
         if args.timeline_command == "list":
             result = tl.incidents(hours=args.hours, **paths)
+        elif args.timeline_command == "names":
+            from . import leftover_names
+            result = leftover_names.look(days=args.days, search=args.path or leftover_names.SEARCH,
+                                         web_logs=args.web_log and [str(path) for path in args.web_log],
+                                         command_log=args.command_log, **paths)
+            sys.stdout.write(json.dumps(result, indent=2, sort_keys=True) + "\n" if args.format == "json"
+                             else leftover_names.text(result))
+            return 0
         else:
-            result = tl.label_clock(tl.show(args.incident, entity=args.entity, **paths))
+            from . import break_in_steps, command_pace
+            result = command_pace.add(tl.label_clock(tl.show(args.incident, entity=args.entity, **paths)))
+            # With sudo the default ledger is root's: name this one where it is another.
+            other = args.ledger or (None if os.geteuid() == 0 else engine.DEFAULT_LEDGER)
+            break_in_steps.add(result, ledger=other and Path(other).expanduser().resolve())
     except (tl.TimelineError, engine.ResponseError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
@@ -4266,6 +4323,46 @@ def _redact_access_result_for_output(result: object) -> object:
                 sanitized.append(finding)
         redacted["findings"] = sanitized
     return redacted
+
+
+def _checkup(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import checkup, schedule
+
+    if args.app_folders:
+        print(json.dumps(checkup.app_folders(), indent=2, sort_keys=True))
+        return 0
+    root = os.geteuid() == 0
+    if args.administrator_part and not root:
+        print("megalodon: --administrator-part is for root; use `megalodon checkup --with-administrator`",
+              file=sys.stderr)
+        return 2
+    if root:
+        foreign = schedule.untrusted(schedule._launcher(True))
+        if foreign:
+            print("megalodon: this copy can be changed by an account other than root, so root must not run it. Run "
+                  "`megalodon checkup --with-administrator` as yourself. Nothing was checked.", file=sys.stderr)
+            return 2
+
+    def say(text):
+        print(text, file=sys.stderr, flush=True)
+    records, everything = checkup.checkup(
+        administrator=args.administrator_part or (args.with_administrator and not root), say=say)
+    try:
+        folder, text = checkup.save(records, everything, now=datetime.now(timezone.utc))
+    except OSError as exc:
+        print(f"megalodon: the checkup could not be saved: {exc}", file=sys.stderr)
+        return 2
+    if args.administrator_part:
+        print(json.dumps(dict(schema=checkup.SCHEMA, records=records)))
+        say(f"Root's full answers, for you only: {folder / 'full.json'}")
+        return 0
+    say("")
+    print(text, end="", flush=True)
+    say(f"\nRead it, then send only the text above. It is also in {folder / 'to-send.txt'}\n"
+        f"Keep this one to yourself, it has the names: {folder / 'full.json'}")
+    return 0
 
 
 def _access(args: argparse.Namespace) -> int:
@@ -6198,7 +6295,7 @@ def _require_known_homes(args: argparse.Namespace) -> None:
 # traceback or record an empty baseline that looks like a clean result, so they
 # refuse before running. The macOS and Windows core evaluations do not use them.
 LINUX_ONLY_COMMANDS = frozenset({
-    "access", "ancestry", "assistants", "commands", "credentials", "ebpf", "egress", "enforce",
+    "access", "ancestry", "assistants", "checkup", "commands", "credentials", "ebpf", "egress", "enforce",
     "exec-graph", "guardian", "hardening", "keys", "listeners", "schedule",
 })
 
@@ -6351,6 +6448,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _malware(args)
     elif args.command == "vulns":
         code = _vulns(args)
+    elif args.command == "checkup":
+        code = _checkup(args)
     elif args.command == "access":
         code = _access(args)
     elif args.command == "keys":

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 608" width="1200" height="608" role="img" aria-labelledby="f-firewall-answers-t f-firewall-answers-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="f-firewall-answers-t">Is a firewall in front of an open port?</title><desc id="f-firewall-answers-d">1. Blocked: Every way through the rules ends in a refusal. (blocked) 2. Some: Only some addresses get in, or only one network card. It lists them. (some) 3. Allowed: The firewall lets your network reach it. (allowed) 4. No firewall: No rule here could stop anything on the way in. (no_firewall) 5. Not known: The rules could not be read, or were too complicated. It says why. (not_known) Docker goes around ufw: ufw status can say deny while a published port is open. The check follows Docker&#x27;s own path and answers allowed. Your network, not the internet: Your home router has rules of its own. They cannot be seen from this computer. How it was tested: 25 set-ups on real firewalls in a small virtual machine. That is not a measure of your computer.</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="1200" height="608" rx="26" fill="url(#bg)"/><circle cx="1080" cy="0" r="504" fill="url(#glow)" clip-path="inset(0)"/><rect width="1200" height="608" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="1198" height="606" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
+<text x="48" y="68" font-size="36" fill="#f0faf9" font-weight="750" text-anchor="start">Is a firewall in front of an open port?</text>
+<text x="48" y="110.48" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">The check reads this computer&#x27;s own rules and gives one of five answers. It changes none of them.</text>
+<rect x="48" y="144.32" width="193.6" height="248" rx="18" fill="#0b2734" stroke="#1fae97" stroke-width="1.5"/>
+<circle cx="84" cy="182.32" r="19" fill="#1fae97" fill-opacity=".2" stroke="#1fae97" stroke-width="1.5"/>
+<text x="84" y="189.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">1</text>
+<text x="114" y="189.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Blocked</text>
+<text x="66" y="232.32" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">Every way through</text>
+<text x="66" y="255.44" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">the rules ends in</text>
+<text x="66" y="278.56" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">a refusal.</text>
+<text x="66" y="374.32" font-size="16" fill="#79efdc" font-weight="700" text-anchor="start">blocked</text>
+<rect x="275.6" y="144.32" width="193.6" height="248" rx="18" fill="#0b2734" stroke="#3f8fe0" stroke-width="1.5"/>
+<circle cx="311.6" cy="182.32" r="19" fill="#3f8fe0" fill-opacity=".2" stroke="#3f8fe0" stroke-width="1.5"/>
+<text x="311.6" y="189.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">2</text>
+<text x="341.6" y="189.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Some</text>
+<text x="293.6" y="232.32" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">Only some</text>
+<text x="293.6" y="255.44" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">addresses get in,</text>
+<text x="293.6" y="278.56" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">or only one</text>
+<text x="293.6" y="301.68" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">network card. It</text>
+<text x="293.6" y="324.8" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">lists them.</text>
+<text x="293.6" y="374.32" font-size="16" fill="#b5cdda" font-weight="700" text-anchor="start">some</text>
+<rect x="503.2" y="144.32" width="193.6" height="248" rx="18" fill="#0b2734" stroke="#e0654f" stroke-width="1.5"/>
+<circle cx="539.2" cy="182.32" r="19" fill="#e0654f" fill-opacity=".2" stroke="#e0654f" stroke-width="1.5"/>
+<text x="539.2" y="189.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">3</text>
+<text x="569.2" y="189.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Allowed</text>
+<text x="521.2" y="232.32" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">The firewall lets</text>
+<text x="521.2" y="255.44" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">your network</text>
+<text x="521.2" y="278.56" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">reach it.</text>
+<text x="521.2" y="374.32" font-size="16" fill="#ff9d8a" font-weight="700" text-anchor="start">allowed</text>
+<rect x="730.8" y="144.32" width="193.6" height="248" rx="18" fill="#0b2734" stroke="#e0654f" stroke-width="1.5"/>
+<circle cx="766.8" cy="182.32" r="19" fill="#e0654f" fill-opacity=".2" stroke="#e0654f" stroke-width="1.5"/>
+<text x="766.8" y="189.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">4</text>
+<text x="796.8" y="189.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">No firewall</text>
+<text x="748.8" y="232.32" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">No rule here</text>
+<text x="748.8" y="255.44" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">could stop</text>
+<text x="748.8" y="278.56" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">anything on the</text>
+<text x="748.8" y="301.68" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">way in.</text>
+<text x="748.8" y="374.32" font-size="16" fill="#ff9d8a" font-weight="700" text-anchor="start">no_firewall</text>
+<rect x="958.4" y="144.32" width="193.6" height="248" rx="18" fill="#0b2734" stroke="#c98500" stroke-width="1.5"/>
+<circle cx="994.4" cy="182.32" r="19" fill="#c98500" fill-opacity=".2" stroke="#c98500" stroke-width="1.5"/>
+<text x="994.4" y="189.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="middle">5</text>
+<text x="1024.4" y="189.32" font-size="20" fill="#f0faf9" font-weight="700" text-anchor="start">Not known</text>
+<text x="976.4" y="232.32" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">The rules could</text>
+<text x="976.4" y="255.44" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">not be read, or</text>
+<text x="976.4" y="278.56" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">were too</text>
+<text x="976.4" y="301.68" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">complicated. It</text>
+<text x="976.4" y="324.8" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">says why.</text>
+<text x="976.4" y="374.32" font-size="16" fill="#ffd98a" font-weight="700" text-anchor="start">not_known</text>
+<rect x="48" y="418.32" width="356" height="154.8" rx="18" fill="#0f3240" stroke="#e0654f" stroke-width="1.5"/>
+<text x="68" y="453.32" font-size="18" fill="#f0faf9" font-weight="700" text-anchor="start">Docker goes around ufw</text>
+<text x="68" y="481.32" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">ufw status can say deny while a</text>
+<text x="68" y="504.44" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">published port is open. The check</text>
+<text x="68" y="527.56" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">follows Docker&#x27;s own path and</text>
+<text x="68" y="550.68" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">answers allowed.</text>
+<rect x="422" y="418.32" width="356" height="154.8" rx="18" fill="#0f3240" stroke="#3f8fe0" stroke-width="1.5"/>
+<text x="442" y="453.32" font-size="18" fill="#f0faf9" font-weight="700" text-anchor="start">Your network, not the internet</text>
+<text x="442" y="481.32" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">Your home router has rules of its</text>
+<text x="442" y="504.44" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">own. They cannot be seen from this</text>
+<text x="442" y="527.56" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">computer.</text>
+<rect x="796" y="418.32" width="356" height="154.8" rx="18" fill="#0f3240" stroke="#8f7bea" stroke-width="1.5"/>
+<text x="816" y="453.32" font-size="18" fill="#f0faf9" font-weight="700" text-anchor="start">How it was tested</text>
+<text x="816" y="481.32" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">25 set-ups on real firewalls in a</text>
+<text x="816" y="504.44" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">small virtual machine. That is not</text>
+<text x="816" y="527.56" font-size="17" fill="#b5cdda" font-weight="400" text-anchor="start">a measure of your computer.</text></svg>

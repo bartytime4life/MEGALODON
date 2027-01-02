@@ -135,9 +135,9 @@ small reader started at once from a hidden temporary folder were all
 
 | Kind | Files | Expected readers |
 | --- | --- | --- |
-| ssh | `~/.ssh/id_*` and other private keys (not `.pub`) | `ssh`, `ssh-add`, `ssh-agent`, `ssh-keygen`, `scp`, `sftp`, `sshd`, key agents |
+| ssh | `~/.ssh/id_*` and other private keys (not `.pub`) | `ssh`, `ssh-add`, `ssh-agent`, `ssh-keygen`, `sshd`, key agents. Not `scp` or `sftp` (below) |
 | browser | Firefox `logins.json`, `logins.db`, `key4.db`, `cookies.sqlite`, in `~/.mozilla` and, for profiles made by Firefox 147 or later, `~/.config/mozilla`; Chrome, Chromium, Brave, Edge, Vivaldi and Opera `Login Data`, `Cookies`, `Web Data`, `Local State`; the storage of ten wallet extensions in those Chromium browsers (below); the same stores of the Firefox and Chromium snaps under `~/snap` and of Flatpak browsers under `~/.var/app` | the browsers themselves |
-| cloud | `~/.aws`, gcloud and Azure tokens, `~/.kube/config`, `~/.docker/config.json`, `~/.git-credentials`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`, `gh` and Terraform tokens | `aws`, `gcloud`, `az`, `kubectl`, `helm`, `docker`, `terraform`, `gh`, `git`, `npm`, `pip`, `twine`, `curl` and similar |
+| cloud | `~/.aws`, gcloud and Azure tokens, `~/.kube/config`, `~/.docker/config.json`, `~/.git-credentials`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`, `gh` and Terraform tokens | each file its own tools (below) |
 | keyring | GNOME keyrings, GnuPG private keys, KWallet | the keyring daemons, `gpg`, `pass`, KeePassXC |
 | wallet | Bitcoin, Electrum, Ethereum keystores, Exodus, Atomic | the wallets themselves |
 | ftp | FileZilla's `sitemanager.xml` (saved sites) and `recentservers.xml` | `filezilla` |
@@ -145,6 +145,41 @@ small reader started at once from a hidden temporary folder were all
 | telegram | Telegram Desktop's `tdata` keys and account folders, for every signed-in account | `telegram-desktop`, `Telegram` |
 | mail | Thunderbird `logins.json`, `logins.db`, `key4.db` | `thunderbird` |
 | system | `/etc/shadow`, `/etc/gshadow`, their backups, `/etc/security/opasswd`, SSH host keys | `sshd`, `login`, `passwd`, `su`, `sudo`, PAM helpers, account tools, `cron`, display managers, `dpkg` |
+
+**Each tool only with its own logins.** `curl`, `aws` and `scp` send any file
+anywhere they are told to. So a cloud or developer login has its own readers:
+
+| File | Expected readers |
+| --- | --- |
+| `~/.aws` | `aws`, `terraform` |
+| `~/.config/gcloud` | `gcloud`, `gsutil`, `bq`; `terraform` for the application login |
+| `~/.azure` | `az` |
+| `~/.kube/config` | `kubectl`, `helm`, `k9s`, `kubelogin`, `terraform`; `aws`, `gcloud` and `az`, which write it |
+| `~/.docker/config.json` | `docker`, `podman`, `helm`, `terraform`; `gcloud`, which writes it |
+| `~/.git-credentials` | `git` |
+| `~/.netrc` | `curl`, `wget`, `ftp`, `lftp`, Git's download helper, `pip`, `twine`, `terraform` |
+| `~/.npmrc` | `npm`, `npx`, `yarn`, `pnpm` |
+| `~/.pypirc` | `twine` |
+| `~/.config/gh/hosts.yml` | `gh` |
+| `~/.terraform.d/credentials.tfrc.json` | `terraform` |
+
+`scp` and `sftp` are not expected readers of an SSH key. They start `ssh` to
+sign in, and open a key themselves only when it is the file being copied. This
+was seen by running both under `strace` with OpenSSH 9.6. If you copy a key to
+another computer on purpose, that is reported.
+
+Before January 2, 2027 every tool in this table was trusted with every file in
+it. On 45 made-up opens, labelled before the change:
+
+| | Before | Now |
+| --- | --- | --- |
+| Thefts with a trusted tool that are reported | 0 of 14 | 12 of 14 |
+| Ordinary opens that are reported | 2 of 31 | 0 of 31 |
+
+The two thefts still missed are a tool sending its own login. The two false
+alarms were Git and `ftp` reading `~/.netrc`. Of the 31 ordinary opens, 20 were
+seen when the real tool ran in an Ubuntu 24.04 container. The others follow
+what the tools' makers describe.
 
 The account tools include `newgrp` (and `sg`, a link to it), which opens
 `/etc/gshadow` and `/etc/shadow` to check a group's password, and
@@ -196,6 +231,11 @@ names the program, its process ID with start time, its command line and the
 file.
 
 ## Read, then sent
+
+<picture>
+  <source media="(max-width: 600px)" srcset="../assets/docs/features/password-theft-narrow.svg">
+  <img src="../assets/docs/features/password-theft.svg" alt="Four steps. A program reads a password file. The same program connects out within ten minutes. One alert names the program, the file and the address. You decide, because nothing is blocked." width="1200">
+</picture>
 
 A password stealer reads the files and uploads them within seconds.
 `CREDENTIAL_THEN_UPLOAD` is raised when one process does both: it opens a
@@ -278,6 +318,12 @@ nothing about how often it is right on a real computer.
   counted as `unattributed`, unless the watch runs with `--trace-execs`.
   With it, a reader is unnamed only if its records were dropped, or it
   started before the watch did.
+* **A tool sending its own login.** `curl` may read `~/.netrc` to sign in, and
+  `curl -T ~/.netrc` opens the same file, so it is not reported. Nor is
+  `aws s3 cp ~/.aws/credentials`. Terraform may read the most files, because
+  its settings can point at each of them.
+* **Less common pairs are reported.** `gcloud storage` or `gsutil` reading AWS
+  keys for an S3 bucket is one. Allow the program after review.
 * **A known program loading hostile code**, such as a browser extension or a
   malicious package run by `npm`, reads as that program and is not
   reported.

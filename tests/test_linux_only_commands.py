@@ -8,6 +8,7 @@ INVOCATIONS = {
     "access": ["access", "check"],
     "ancestry": ["ancestry", "watch"],
     "assistants": ["assistants", "check"],
+    "checkup": ["checkup"],
     "commands": ["commands", "record"],
     "credentials": ["credentials", "watch"],
     "ebpf": ["ebpf", "baseline"],

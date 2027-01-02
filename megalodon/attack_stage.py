@@ -14,6 +14,7 @@ playbook can block or stop anything with it.
 """
 from __future__ import annotations
 
+from bisect import bisect_left
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sqlite3
@@ -462,6 +463,7 @@ def nearby(events):
     own. Older candidates displace newer ones as we move backwards. Keep
     original input order as the tie breaker for simultaneous observations.
     """
+    events = list(events)
     services = {}
     for pos, event in enumerate(events):
         name, other = _name(event), event.get('incident')
@@ -492,8 +494,11 @@ def nearby(events):
                     found[target] = candidate
                 if len(found) > MAX_NEAR:
                     del found[max(found, key=lambda key: found[key][:2])]
-    return {source: [_hint(target, data) for target, data in sorted(found.items(), key=lambda item: item[1][:2])]
-            for source, found in matches.items()}
+    hints = {source: [_hint(target, data) for target, data in sorted(found.items(), key=lambda item: item[1][:2])]
+             for source, found in matches.items()}
+    for source, found in _homeward(events).items():
+        hints[source] = found + hints.get(source, [])
+    return hints
 
 
 def _hint(other, data):
@@ -501,6 +506,46 @@ def _hint(other, data):
     return dict(incident=other, rule_id=event['rule_id'], at=_second(at) + 'Z',
                 text=f'Incident {other} may be the same attack: at {at:%H:%M} UTC, on the same service ({name[:64]}): '
                      f'{meaning(event["rule_id"])} Nothing but the service and the time links the two.')
+
+
+CALL_HOME = 'call-home'             # the category of both halves, as the response engine records them
+CALLED_WITHIN = timedelta(minutes=10)
+
+
+def _homeward(events):
+    """An address to call home at that was sent to the web server, and a call home from this network, within ten minutes:
+    said on both incidents. Nothing of either code is kept, so the two are never called the same test."""
+    sent, called = {}, {}
+    for event in events:
+        if event.get('category') != CALL_HOME or not event.get('incident') or (at := moment(event)) is None:
+            continue
+        kept = {'WEB_ATTACK_SENT': sent, 'OAST_CALLBACK': called}.get(event.get('rule_id'))
+        if kept is not None:
+            kept.setdefault((at, event['incident']), event)
+    out = {}
+    for mine, others, tried in ((sent, sorted(called), True), (called, sorted(sent), False)):
+        for at, name in sorted(mine):
+            found = out.setdefault(name, {})
+            # By index, not a slice: a copy of the rest for each event makes a long history quadratic.
+            for index in range(bisect_left(others, (at - CALLED_WITHIN, '')), len(others)):
+                when, other = others[index]
+                if when - at > CALLED_WITHIN or len(found) >= MAX_NEAR:
+                    break
+                if other != name and other not in found:
+                    found[other] = _called(other, when, at, tried)
+    return {name: list(found.values()) for name, found in out.items() if found}
+
+
+def _called(other, when, at, tried):
+    lookup, request = (when, at) if tried else (at, when)
+    what = 'An attempt, then a call home' if request <= lookup else 'An attempt and a call home close together'
+    half = ('a device here looked up, or connected to, a name of the same form' if tried
+            else 'a request to the web server carried an address of the same form')
+    late = '' if request <= lookup else (' The lookup is the earlier of the two, but a web server writes its line only '
+                                         'after it has answered.')
+    return dict(incident=other, rule_id='OAST_CALLBACK' if tried else 'WEB_ATTACK_SENT', at=_second(when) + 'Z',
+                text=f'{what} (incident {other}): at {when:%H:%M} UTC {half}.{late} The two codes were not compared, so '
+                     'it may not be the same test.')
 
 
 def near(identifier, events):
