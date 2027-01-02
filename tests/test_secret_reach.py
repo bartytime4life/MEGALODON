@@ -113,6 +113,13 @@ def test_a_service_is_read_as_systemd_reads_it(root):
     assert sr._service(str(root), accounts, "g")[1] == {4300}
     unit("g.service.d/1.conf", "SupplementaryGroups=\nGroup=new\n")
     assert sr._service(str(root), accounts, "g")[1] == {4301}
+    # Group= takes the place of the account's own group, which then opens nothing unless /etc/group lists the account.
+    put(root, "/etc/passwd", f"root:x:0:0::/root:/bin/sh\nbob:x:{ME + 1}:{GROUP}::/home/bob:/bin/sh\n")
+    put(root, "/srv/app/.env", f"DB_PASSWORD={PASSWORD}\n", 0o640)
+    for listed, group, seen in (("", "", 1), ("", "Group=new\n", 0), ("bob", "Group=new\n", 1)):
+        put(root, "/etc/group", f"web:x:{GROUP}:{listed}\nnew:x:4301:\n")
+        unit("p.service", "User=bob\n" + group)
+        assert len(found(sr.reach(service="p", root=str(root), search=("/srv",)))) == seen
     # An instance's name can hold dots.
     unit("site@.service", "User=bob\n")
     for name in ("site@alpha", "site@alpha.example.service"):

@@ -341,6 +341,7 @@ class _Accounts:
                 # glibc drops the white space before a member's name: `deploy:x:2000:alice, bob` lists bob.
                 for name in {member.lstrip(' \t\n\v\f\r') for member in fields[3].split(',')} - {''}:
                     members.setdefault(name, set()).add(gid)
+        self.listed = members       # {name: the groups /etc/group puts it in}, without its own from /etc/passwd
         # (name, uid, every group the account is in)
         self.people = [(name, uid, frozenset({gid} | members.get(name, set()))) for name, uid, gid in people]
 

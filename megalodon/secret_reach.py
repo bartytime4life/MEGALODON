@@ -129,7 +129,8 @@ def _last(settings, key, default=''):
 
 
 def _service(root, accounts, name):
-    """(account name, extra group IDs, files systemd reads for it, folders to add, notes)."""
+    """(account name, extra group IDs, files systemd reads for it, folders to add, notes,
+    whether Group= takes the place of the account's own group)."""
     settings = _unit(root, name)
     if settings is None:
         raise ReachError(f'no service {name} is installed here; name the account it runs as with --account')
@@ -157,7 +158,8 @@ def _service(root, accounts, name):
     if any(k == 'Environment' and SECRET_NAME.search(v.partition('=')[0]) for k, v in settings):
         notes.append(f'{name} also has a setting in its own unit file that looks like a secret (Environment=): any '
                      'account here can read it there')
-    groups |= numbers(_last(settings, 'Group'))
+    own = numbers(_last(settings, 'Group'))
+    groups |= own
     for path in files:
         if any(c in path for c in '*?['):
             found = glob.iglob(os.path.join(glob.escape(root), path.lstrip('/')))
@@ -168,7 +170,7 @@ def _service(root, accounts, name):
         notes.append(f'{name} is given a file whose name systemd fills in (%), which is not followed here: read '
                      '`systemctl cat` for it')
     folder = _last(settings, 'WorkingDirectory').lstrip('-')
-    return user, frozenset(groups), [g for g in given if g.startswith('/')], [folder] if folder.startswith('/') else [], notes
+    return user, frozenset(groups), [g for g in given if g.startswith('/')], [folder] if folder.startswith('/') else [], notes, bool(own)
 
 
 @contextlib.contextmanager
@@ -307,9 +309,9 @@ def reach(*, account=None, service=None, incident=None, root='/', search=sc.SEAR
         raise ReachError('give one of --account, --service or --incident')
     real = os.path.realpath(root)
     accounts = sc._Accounts(real)
-    given, notes, extra, folders = [], [], frozenset(), []
+    given, notes, extra, folders, replaced = [], [], frozenset(), [], False
     if service:
-        name, extra, given, folders, notes = _service(real, accounts, service)
+        name, extra, given, folders, notes, replaced = _service(real, accounts, service)
         names = [name]
     elif incident:
         names, incident, notes = _incident(incident, accounts, paths)
@@ -320,7 +322,8 @@ def reach(*, account=None, service=None, incident=None, root='/', search=sc.SEAR
         person = next((p for p in accounts.people if p[0] == name or str(p[1]) == name), None)
         if person is None:
             raise ReachError(f'no account {sc._shown_path("/" + str(name)[:60], "/")[1:]!r} is in /etc/passwd here')
-        people.append((person[0], person[1], person[2] | extra))
+        groups = frozenset(accounts.listed.get(person[0], ())) if replaced else person[2]
+        people.append((person[0], person[1], groups | extra))
     homes = {line.split(':')[5] for line in sc._text(real, '/etc/passwd').splitlines()
              if line.count(':') >= 6 and line.split(':')[0] in {p[0] for p in people}}
     homes = {h for h in homes if h.count('/') >= 2 and not h.startswith(('/usr/', '/proc', '/sys', '/dev', '/run'))}
