@@ -19,6 +19,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 ## Newer than the cutoff
 
+- **A trusted tool is trusted only with its own login.** `curl` could send your AWS keys out without a word, because every cloud tool was trusted with every cloud login. Each file now has its own readers, and `scp` or `sftp` copying an SSH key is reported too. On made-up cases, 12 of 14 such thefts are now seen, up from none, and two false alarms are gone. A tool sending its own login is still missed. [#PRNUM] · [Who may read what](docs/credential-watch.md#what-is-watched-and-who-may-read-it)
 - **Stopping a backup or restore never hides a new file.** Pressing Ctrl+C in the instant after the file was created could report that no file had been made. The receipt now says that an incomplete file was left. [#1878] · [Read the contract](docs/sqlite-recovery-contract.md)
 - **The required test check has room again.** The tests now run four groups at a time in the same check, which still fails if any test fails, is lost or does not run. They had grown to fill almost all of its 20 minutes. [#1878] · [Read the testing guide](CONTRIBUTING.md)
 - **Find out whether your own trap looks fake.** ARTEX 0.7.3 compares a guessed page with the rest of a site and skips it when it looks like a trap. Record your site, name your traps with `web-exposure --trap` or `--trail`, and it says which headers give one away, or which two traps share a text. It reads the recording and sends nothing. [Does your own trap look fake?](docs/web-exposure.md#does-your-own-trap-look-fake---trap)
@@ -481,4 +482,5 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1868]: https://github.com/bartytime4life/MEGALODON/pull/1868
 [#1870]: https://github.com/bartytime4life/MEGALODON/pull/1870
 [#1871]: https://github.com/bartytime4life/MEGALODON/pull/1871
+[#PRNUM]: https://github.com/bartytime4life/MEGALODON/pull/PRNUM
 [#1878]: https://github.com/bartytime4life/MEGALODON/pull/1878
