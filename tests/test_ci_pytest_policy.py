@@ -14,7 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "PYTEST_PLUGINS": "", "PYTEST_ADDOPTS": ""}
 LAUNCHES = (
-    "        run: python -m pytest -ra",
+    "        run: python tools/run_tests_in_parts.py",
     '            MEGALODON_DOCS_SDIST=1 "$RUNNER_TEMP/sdist-venv/bin/python" -m pytest -ra',
 )
 
@@ -28,9 +28,15 @@ def workflow_policy(text: str) -> dict[str, str]:
     assert found == list(POLICY.items()), "exact policy; no narrower overrides"
     for name, value in POLICY.items():
         assert header.count(f'\n  {name}: "{value}"\n') == 1, "workflow-wide policy required"
-    launches = tuple(line for line in text.splitlines() if "-m pytest" in line)
+    launches = tuple(line for line in text.splitlines() if "-m pytest" in line or "run_tests_in_parts" in line)
     assert launches == LAUNCHES, "full test runs with nonpassing summaries required"
     return dict(found)
+
+
+def test_the_runner_in_parts_keeps_the_same_policy():
+    from tools import run_tests_in_parts
+    assert run_tests_in_parts.POLICY == POLICY
+    assert '"-m", "pytest", "-ra"' in Path(run_tests_in_parts.__file__).read_text()
 
 
 def test_ci_uses_reviewed_plugin_and_report_policy():
@@ -53,7 +59,8 @@ def test_weakened_workflow_is_rejected(mutation):
         damaged = text + '\n        env:\n          PYTEST_DISABLE_PLUGIN_AUTOLOAD: ""\n'
     elif mutation in {"test-report", "sdist-report"}:
         launch = LAUNCHES[mutation == "sdist-report"]
-        damaged = text.replace(launch + "\n", launch.replace(" -ra", "") + "\n", 1)
+        weaker = launch.replace(" -ra", "").replace("tools/run_tests_in_parts.py", "-m pytest")
+        damaged = text.replace(launch + "\n", weaker + "\n", 1)
     else:
         damaged = text.replace(LAUNCHES[0] + "\n", LAUNCHES[0] + " || true\n", 1)
     assert text != damaged

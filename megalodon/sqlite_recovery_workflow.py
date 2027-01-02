@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import errno
@@ -10,11 +11,12 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import sqlite3
 import stat
 import sys
 import time
-from typing import Callable, TypeVar
+from typing import Callable, Iterator, TypeVar
 
 from .storage import (
     PRIVATE_DATABASE_MODE,
@@ -398,6 +400,21 @@ def _open_destination_directory(path: Path) -> int | None:
         raise _RecoveryFailure("DESTINATION_UNSAFE", source_state="admitted") from exc
 
 
+@contextmanager
+def _interrupt_held() -> Iterator[None]:
+    """Keep SIGINT pending until the block ends; it is then raised as usual."""
+    if not hasattr(signal, "pthread_sigmask"):
+        yield
+        return
+    # Read first: the call that blocks can itself raise an interrupt that was already due.
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, ())
+    try:
+        signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+
+
 def _create_destination(
     operation: _Operation, path: Path, directory_descriptor: int | None
 ) -> _Database:
@@ -410,11 +427,14 @@ def _create_destination(
         flags |= getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
         target: str | Path = path.name if directory_descriptor is not None else path
         kwargs = {"dir_fd": directory_descriptor} if directory_descriptor is not None else {}
-        descriptor = os.open(target, flags, PRIVATE_DATABASE_MODE, **kwargs)
-        operation.destination_created = True
-        # Retain the binding before any further validation or SQLite work can
-        # fail. The caller cannot classify it until this function returns.
-        database = _Database(path, directory_descriptor, descriptor, path)
+        # Ctrl+C waits for these three lines. Arriving between the open and the
+        # note that it happened, it would report a file that exists as never made.
+        with _interrupt_held():
+            descriptor = os.open(target, flags, PRIVATE_DATABASE_MODE, **kwargs)
+            operation.destination_created = True
+            # Retain the binding before any further validation or SQLite work can
+            # fail. The caller cannot classify it until this function returns.
+            database = _Database(path, directory_descriptor, descriptor, path)
         if os.name == "posix":
             os.fchmod(descriptor, PRIVATE_DATABASE_MODE)
         _validate_private_file(descriptor, source=False)
