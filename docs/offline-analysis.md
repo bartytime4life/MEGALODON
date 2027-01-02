@@ -102,6 +102,16 @@ python -m megalodon.offline \
   --zeek-version 8.2.2
 ```
 
+A whole day works too, also as the zipped hourly files that Zeek leaves behind.
+Name them all in one run ([how a whole day is read](#a-whole-day-of-zeek-logs)):
+
+```bash
+cd "$HOME/Analysis/case001/input"
+"$HOME/Projects/MEGALODON/.venv/bin/python" -m megalodon.offline \
+  --source zeek-json --input-root "$PWD" --input conn.*.log.gz \
+  --output "$HOME/Analysis/case001/day001" --case case001 --zeek-version 8.2.2
+```
+
 `8.2.2` is an example, not a supported-version certification: supply the actual
 producer's three-part version. It is recorded as **operator-declared,
 unverified**. Use `--source zeek-tsv` for classic tab-separated `conn.log`.
@@ -146,7 +156,7 @@ cd "$HOME/Projects/MEGALODON"
 
 Deliberately place the selected existing baselines under that local root first.
 The command reuses the descriptor-relative regular/single-link file reader,
-1 MiB per-file ceiling, ASCII JSON, duplicate-key rejection, four-level nesting
+8 MiB per-file ceiling, ASCII JSON, duplicate-key rejection, four-level nesting
 bound, input-change checks, and non-root/capability-free Linux preflight. Files
 are read sequentially, not as an atomic pair. An operator must select stable,
 authorized inputs and keep the terminal/output private; ports and aggregate
@@ -166,7 +176,7 @@ and does not reconcile aggregates against their original records.
 Comparison requires the same adapter and record kind, at least five reference
 records (the existing candidate-analysis floor), and a nonempty current sample.
 Five records are a mechanical minimum, not statistical adequacy. Each sample
-is bounded to 10,000 records. Empty completed reports remain valid for dashboard
+is bounded to 10,000 packets or 100,000 flows. Empty completed reports remain valid for dashboard
 display but cannot supply a current comparison denominator.
 
 | Receipt field | Meaning |
@@ -174,12 +184,14 @@ display but cannot supply a current comparison denominator.
 | `reference_records`, `current_records` | Exact separate denominators of accepted records |
 | `comparison_basis` | `accepted_record_share`; each row's count divided by its own sample's denominator |
 | `protocols` | Every represented protocol, its two counts, and exact share direction |
-| `changed_destination_ports` | Sorted protocol/port rows whose share differs; at most 256 |
+| `changed_destination_ports` | Sorted protocol/port rows whose share differs; at most 256, and then the ones with the largest difference in share |
+| `changed_destination_ports_count` | How many ports differ, also when the list is cut |
 | `byte_bands` | All three fixed record-size bands (`small`, `medium`, `large`), always present, with the same two counts and share direction as a port row |
 | `changed_relative_minutes` | Sorted relative-minute rows whose share differs, using each baseline's own earliest-record-relative bin numbering; at most 256 |
+| `relative_minute_bin` | Only when more than 256 minutes differ: `60` or `1440`. The rows are then whole hours or days, each named by its first minute |
 | `change` | `not_in_reference`, `not_in_current`, `share_increased`, `share_decreased`, or `share_unchanged` |
 | `quality_label` | Always `uncalibrated` |
-| `truncated` | Always false; more than 256 changed ports or changed minutes fails the whole comparison |
+| `truncated` | True when the port list is cut; more than 256 changed days fails the whole comparison |
 | `network_access_performed`, `persistence_status`, `action_status` | False, `not_attempted`, `not_attempted` |
 
 `byte_bands` lists all three categories unconditionally, since it is a closed
@@ -229,17 +241,20 @@ installed-TShark evidence and do not authorize operator telemetry.
 
 | Boundary | Default and hard ceiling |
 | --- | --- |
-| One input file | 64 MiB, nonempty regular file, one hard link |
-| Accepted input record/frame scan ceiling | 10,000; operator may lower it |
+| Packet capture | One file, 64 MiB, nonempty regular file, one hard link |
+| Zeek logs | At most 100 files, 128 MiB together both as stored and unpacked; each one a nonempty regular file with one hard link |
+| Packets scanned | 10,000; operator may lower it |
+| Zeek flows scanned, with those left out | 100,000; operator may lower it |
 | Analyzer stdout | 8 MiB total, retained only in bounded memory |
 | Analyzer stderr | 32 KiB total, counted and discarded |
 | Zeek input line | 16 KiB; ASCII JSON/TSV only |
 | TShark field row | 1,024 bytes, or a smaller configured line limit |
 | Replay subprocess timeout | 30 seconds; operator may lower it |
+| Reading Zeek logs | 120 seconds; operator may lower it |
 | Separate version probe | 5 seconds, 8 KiB stdout, 4 KiB stderr |
-| Complete report set including manifest | 16 MiB |
-| Candidate findings | 256; overflow fails the run |
-| Reference baseline | 1 MiB, JSON nesting at most four levels |
+| Complete report set including manifest | 16 MiB for packets, 48 MiB for flows |
+| Candidate findings | 256; overflow fails a packet run, and a Zeek run [keeps a selection](#when-there-are-too-many-findings) |
+| Reference baseline | 8 MiB, JSON nesting at most four levels |
 
 The replay and version probe have separate deadlines; 30 seconds is **not**
 the entire command's end-to-end deadline. File reads, report writes, and bounded
@@ -369,7 +384,7 @@ and bytes remain operator-unverified producer identity, not native qualification
 or capture completeness. The generic commands retain their existing warnings.
 A second [8.0.12 profile](../contracts/zeek-conn-log/v1/producer-8.0.12/README.md) holds logs one
 container build really wrote from made-up traffic. It is not qualified either. It records that JSON
-durations can lose one microsecond and that one SCTP or ESP flow refuses the whole log.
+durations can lose one microsecond and that, in the pinned profile reader, one SCTP or ESP flow refuses the whole log.
 
 These adapters import logs without invoking Zeek. Each record is a distinct
 `FlowRecord`, never a `PacketEvent`. They require source/destination address and
@@ -412,7 +427,7 @@ field in it is valid, and counts it. Before January 2027 one of them refused the
 - A log with nothing but such flows fails with `ONLY_OTHER_PROTOCOLS` and the counts, so it cannot
   pass for a quiet network.
 - A malformed field in such a flow, or any other protocol name, still refuses the whole file.
-- Left-out flows count toward `--max-records`. That limit is 10,000, and a busy day's log can pass it.
+- Left-out flows count toward `--max-records`, which is at most 100,000.
 
 Zeek's JSON durations are slightly inexact (0.02 seconds is written `0.019999980926513672`), so this
 import rounds a duration to the nearest microsecond. A duration that reaches seven days by rounding
@@ -420,6 +435,50 @@ is refused. The pinned profile reader above keeps cutting off and keeps refusing
 Its refusal cases are [the same except for two](../contracts/zeek-conn-log/v1/qualification/fixtures/README.md).
 This was tested on [made-up traffic that Zeek 8.0.12 logged](../tests/fixtures/zeek_home_traffic/README.md), not on
 a real home network.
+
+#### A whole day of Zeek logs
+
+This import counts, compares and looks for the [few simple patterns listed below](#deterministic-baselines-and-candidates).
+**It does not run MEGALODON's 32 detection rules.** No findings means that those few patterns were
+not seen. It does not mean that the day was safe.
+
+- **Up to 100,000 flows in a run**, with the ones left out counted. Above that nothing is imported. The
+  run fails with `RECORD_LIMIT`, and its last line gives the limit and tells you to import a shorter
+  time in each run, such as one hour or half a day.
+- **Several files at once.** List up to 100 files after `--input`. They must be the same format, and
+  their flows are put in time order. One bad file refuses them all.
+- **Zipped files.** A `.gz` file is recognised by its content, not its name. The limits apply to the
+  unpacked text, so a small file that unpacks to something huge is refused. A cut or damaged
+  one is refused too (`INCOMPLETE_GZIP`, `INVALID_GZIP`), and so are several zipped files glued into one.
+- **The same log twice is refused** (`DUPLICATE_INPUT_FLOWS`), also when one copy is zipped.
+- **A missing hour is unknown, not quiet.** With several files, a stretch of more than ten minutes that no
+  file covers is listed under `input_files.gaps`, and the saved run in the HUD says so. Zeek writes a
+  flow when it ends, so a file covers the time from its first flow to its last, by end time. A gap can also be a
+  time without traffic: the files can't tell which. Hours missing before the first file or after the last one
+  are not noticed.
+
+Measured on a cloud computer with made-up days of 100,000 flows, each run took 8 to 11 seconds and about 205 MB of memory,
+and wrote 34 MB of reports. A log made to be as varied as possible took 19 seconds and 216 MB. That says nothing about a slower computer. Older saved reports still open.
+
+##### Busy minutes become one finding
+
+A computer that looks up names all day is one finding, not one for each minute. Busy minutes of the same computer
+are joined when they are at most ten minutes apart. `relative_minute` and `last_relative_minute` say
+when it began and ended, `busy_minutes` how many minutes reached twenty, and `records` counts the flows in
+those minutes only.
+
+##### When there are too many findings
+
+A run keeps at most 256 findings. With more, each rule gets an equal share of the places, a rule that needs fewer
+leaves the rest to the others, and within a rule the findings with the most records stay.
+`candidates_left_out` in the summary and in `manifest.json` says how many each rule lost, and the HUD shows it
+beside the saved run.
+
+##### What a whole day hides
+
+`REGULAR_INTERVAL` needs **every** pause between two contacts to be nearly the same. Over a whole day one
+delayed contact is enough to miss it, so a day can find fewer regular contacts than an hour. For those,
+`megalodon rhythm` [reads the same log in its own way](rhythm-check.md).
 
 TSV requires the standard tab/comma separators, `(empty)` and `-` markers,
 `#path conn`, matching `#fields`/`#types`, and a closing `#close` record. Schema
@@ -480,7 +539,7 @@ Candidates are review items with no severity escalation or policy authority:
 | --- | --- | --- |
 | `NEW_DESTINATION_PORT` | A destination protocol/port absent from an explicitly supplied compatible baseline with at least five records | Novel is not malicious; a small or poisoned baseline is unreliable |
 | `REGULAR_INTERVAL` | At least five unique observations for one endpoint/protocol/port group; median interval 1 second to 1 hour, interval spread <=5% of median | Scheduled benign traffic is expected to match |
-| `PORT_53_BURST` | At least twenty port-53 records from a source in one relative minute bin | Port 53 does not prove DNS; flows and packets have different meanings |
+| `PORT_53_BURST` | At least twenty port-53 records from a source in one relative minute bin; a Zeek run [joins nearby busy minutes](#busy-minutes-become-one-finding) | Port 53 does not prove DNS; flows and packets have different meanings |
 | `HOST_FANOUT` | Connection summaries from one source to at least sixteen distinct unicast destination addresses on one TCP or UDP port in a sliding sixty-second window | Inventory, discovery and distributed services can match; this does not establish scanning, lateral movement or successful access |
 
 Host fanout uses connection start times, accepts out-of-order input, and emits
