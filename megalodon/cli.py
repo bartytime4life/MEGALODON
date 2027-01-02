@@ -1075,6 +1075,15 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("assistant", help="the finding's allow_as: ASSISTANT:ACCOUNT, with :no-approvals or :port "
                                            "where that is what you accept")
 
+    command = sub.add_parser(
+        "checkup", help="run the read-only checks once and write one page that is safe to send: no names, addresses or "
+                        "folders (Linux)")
+    command.add_argument("--with-administrator", action="store_true",
+                         help="also ask sudo to run root's own copy in /usr/local/bin for the checks that need root")
+    command.add_argument("--administrator-part", action="store_true",
+                         help="print only what may be sent, for the command above to read (run by sudo)")
+    command.add_argument("--app-folders", action="store_true",
+                         help="only list the folders where Discord, Telegram and Thunderbird keep sign-ins, as JSON")
     access = sub.add_parser(
         "access", help="who can become root here: sudo rules, groups that are as good as root, and empty passwords "
                        "(Linux)")
@@ -4268,6 +4277,46 @@ def _redact_access_result_for_output(result: object) -> object:
     return redacted
 
 
+def _checkup(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import checkup, schedule
+
+    if args.app_folders:
+        print(json.dumps(checkup.app_folders(), indent=2, sort_keys=True))
+        return 0
+    root = os.geteuid() == 0
+    if args.administrator_part and not root:
+        print("megalodon: --administrator-part is for root; use `megalodon checkup --with-administrator`",
+              file=sys.stderr)
+        return 2
+    if root:
+        foreign = schedule.untrusted(schedule._launcher(True))
+        if foreign:
+            print("megalodon: this copy can be changed by an account other than root, so root must not run it. Run "
+                  "`megalodon checkup --with-administrator` as yourself. Nothing was checked.", file=sys.stderr)
+            return 2
+
+    def say(text):
+        print(text, file=sys.stderr, flush=True)
+    records, everything = checkup.checkup(
+        administrator=args.administrator_part or (args.with_administrator and not root), say=say)
+    try:
+        folder, text = checkup.save(records, everything, now=datetime.now(timezone.utc))
+    except OSError as exc:
+        print(f"megalodon: the checkup could not be saved: {exc}", file=sys.stderr)
+        return 2
+    if args.administrator_part:
+        print(json.dumps(dict(schema=checkup.SCHEMA, records=records)))
+        say(f"Root's full answers, for you only: {folder / 'full.json'}")
+        return 0
+    say("")
+    print(text, end="", flush=True)
+    say(f"\nRead it, then send only the text above. It is also in {folder / 'to-send.txt'}\n"
+        f"Keep this one to yourself, it has the names: {folder / 'full.json'}")
+    return 0
+
+
 def _access(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
@@ -6198,7 +6247,7 @@ def _require_known_homes(args: argparse.Namespace) -> None:
 # traceback or record an empty baseline that looks like a clean result, so they
 # refuse before running. The macOS and Windows core evaluations do not use them.
 LINUX_ONLY_COMMANDS = frozenset({
-    "access", "ancestry", "assistants", "commands", "credentials", "ebpf", "egress", "enforce",
+    "access", "ancestry", "assistants", "checkup", "commands", "credentials", "ebpf", "egress", "enforce",
     "exec-graph", "guardian", "hardening", "keys", "listeners", "schedule",
 })
 
@@ -6351,6 +6400,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _malware(args)
     elif args.command == "vulns":
         code = _vulns(args)
+    elif args.command == "checkup":
+        code = _checkup(args)
     elif args.command == "access":
         code = _access(args)
     elif args.command == "keys":
