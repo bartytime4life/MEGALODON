@@ -63,6 +63,30 @@ Each incident says the furthest stage of an attack its findings are a sign of,
 the finding that shows it, and whether what would show the later stages was
 running: see [attack stages](attack-stages.md).
 
+## Did it come back
+
+Findings more than `correlation_minutes` apart (30 by default) are separate incidents. Somebody who is thrown out and
+returns two hours later would look like a stranger. So each incident also says what links it to one up to 30 days
+earlier:
+
+| What it says | When |
+| --- | --- |
+| **Back after it was taken away** | A file was moved aside, or a startup entry disabled, by [enforcement](enforcement.md), and it is reported again. What you removed by hand is not known here |
+| **This may be the same attacker coming back** | Another finding names the same file, or the same startup entry, account change or key file, or a program outside the system's own folders |
+| **Reported before** | The same finding again, with no removal recorded. It may have been there all along: a check says what stays true once a day |
+| **Same address, account, system program, domain name or file that was only read** | Both findings are HIGH or CRITICAL. This is a weak link, because others use these too |
+| **No proven link** | The incident began within an hour after an address was blocked, with the same kind of finding, a sign of somebody already inside. Nothing else connects them |
+
+LOW and INFO findings, ports and process IDs link nothing. Nor do this machine's own addresses, its gateways and its
+DNS servers. At most three earlier incidents are named.
+
+When one check finds three or more new startup entries, accounts or keys, each of their incidents lists them together.
+Look at all of them before you remove one. The check knows when it saw them, not when they were made.
+
+**A link is not proof, and no link is not the all-clear.** An attacker can change everything a link is made of. Links
+reach back only as far as the recorded files do. Like the stage, they are worked out when an incident is shown. They
+join no incidents, decide nothing, are not sent to a fleet collector, and were tested with made-up records only.
+
 ## When the attacked service has a fix waiting
 
 An attack on a service with a known, unfixed flaw matters more than the same
@@ -130,7 +154,7 @@ incident starts then, not when it was read.
   first seen and again a day later, not on every pass.
 * **Incidents are the engine's.** Findings join an incident when they share
   something within `correlation_minutes` (30 by default). Findings further apart
-  are separate incidents; `--entity` shows them together.
+  are separate incidents, [linked](#did-it-come-back) when they share something; `--entity` shows them together.
 * **One machine's view.** `megalodon timeline push` sends this machine's
   timeline to the [fleet collector](fleet.md#incidents-across-machines), which
   joins incidents across machines.
