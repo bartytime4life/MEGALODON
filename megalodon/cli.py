@@ -692,6 +692,19 @@ def build_parser() -> argparse.ArgumentParser:
                                                          "log is read beside it)")
         command.add_argument("--journal", type=Path, help="the enforcement journal")
 
+    command = timeline_sub.add_parser("names", help="look for names published from real break-ins, such as zz4470, in "
+                                                    "the order of their number: a clue, never proof")
+    command.add_argument("--days", type=_bounded_cli_integer("days", 1, 3650), default=30,
+                         help="how far back (default 30)")
+    command.add_argument("--path", action="append", default=None,
+                         help="search this folder instead of the default ones (repeatable)")
+    command.add_argument("--web-log", action="append", default=None, type=Path,
+                         help="read this web log instead of the usual ones (repeatable)")
+    command.add_argument("--command-log", type=Path, help="the command log, if it is not in the usual place")
+    command.add_argument("--format", choices=("json", "text"), default="text")
+    command.add_argument("--ledger", type=Path, help="the response engine's shadow ledger")
+    command.add_argument("--journal", type=Path, help="the enforcement journal")
+
     commands = sub.add_parser(
         "commands", help="a signed log of every program started on this machine, that cannot be quietly rewritten")
     commands_sub = commands.add_subparsers(dest="commands_command", required=True)
@@ -3322,6 +3335,14 @@ def _timeline(args: argparse.Namespace) -> int:
     try:
         if args.timeline_command == "list":
             result = tl.incidents(hours=args.hours, **paths)
+        elif args.timeline_command == "names":
+            from . import leftover_names
+            result = leftover_names.look(days=args.days, search=args.path or leftover_names.SEARCH,
+                                         web_logs=args.web_log and [str(path) for path in args.web_log],
+                                         command_log=args.command_log, **paths)
+            sys.stdout.write(json.dumps(result, indent=2, sort_keys=True) + "\n" if args.format == "json"
+                             else leftover_names.text(result))
+            return 0
         else:
             result = tl.label_clock(tl.show(args.incident, entity=args.entity, **paths))
     except (tl.TimelineError, engine.ResponseError, OSError) as exc:

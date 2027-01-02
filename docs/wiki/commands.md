@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](install.md) · [App suite](app-suite.md)
 
-MEGALODON has **90 commands** with 193 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **90 commands** with 194 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6b3cc1d61e5c3457624c88850c89d9045396c686/assets/docs/client/commands-narrow.svg">
@@ -49,7 +49,7 @@ Open the workspace, check this copy and try it safely.
 | [`report`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/security-report.md) | One security report for this machine in plain language: every check's latest result, incidents, how the protection is set up, and your choices for each finding | — |
 | [`review`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/security-report.md) | Go through the report's findings one at a time and choose what to do; a command runs only after you confirm it | — |
 | [`lookup`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/lookup.md) | Every record kept on this machine of one address, program, package or CVE | — |
-| [`timeline`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/incident-timeline.md) | Each incident's findings, decisions and actions in order, from every check | `push`, `list`, `show` |
+| [`timeline`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/incident-timeline.md) | Each incident's findings, decisions and actions in order, from every check | `push`, `list`, `show`, `names` |
 | [`defense`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/attack-stages.md) | Which stages of an attack are being watched for here, and what is off | `status` |
 | [`readiness`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/tool-readiness.md) | Print a bounded local executable-presence receipt without running tools | — |
 | [`capabilities`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/platform-baseline.md) | Print the static platform and free-software catalog | — |
