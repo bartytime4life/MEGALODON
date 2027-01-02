@@ -45,7 +45,9 @@ def test_wrong_source_and_evidence_are_not_hits():
 def test_visibility_and_bounds():
     assert lab.packet(dict(kind="lookup", stamp_ms=1, source=4),
                       {"dns_names": False}).dns_query_name is None
-    empty = lab.run("test", window=0)["metrics"]["all"]
+    report = lab.run("test", window=0)
+    empty = report["metrics"]["all"]
+    assert "undefined (n=0)" in lab.markdown(report)
     assert empty["coverage"]["count"] == 0
     assert empty["recall"]["value"] is empty["precision"]["wilson95"] is empty["f1"] is None
     assert lab.rate(5, 10)["wilson95"] == pytest.approx([.23659, .76341], abs=.0001)
@@ -59,7 +61,7 @@ def test_diff(tmp_path, capsys):
     b = lab.run("b")
     assert lab.compare(a, b)["totals"] == {"improved": 4, "unchanged": 5, "inconclusive": 4}
     paths = [tmp_path / name for name in ("new", "old")]
-    for path, report in zip(paths, [b, a]):
+    for path, report in zip(paths, [b, a], strict=True):
         path.write_text(json.dumps(report))
     assert lab.main(["--markdown", "compare", *map(str, paths), "--fail-on-regression"]) == 1
     assert "regressed" in capsys.readouterr().out

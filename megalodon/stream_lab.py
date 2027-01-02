@@ -338,13 +338,14 @@ def markdown(report):
                   "| Rule | Metric | Value |", "|---|---|---|"]
         for rule, measures in report["metrics"].items():
             for k, v in measures.items():
+                display = v if v is not None else 'undefined'
                 if isinstance(v, dict) and "value" in v:
                     if v["n"]:
                         lo, hi = v["wilson95"]
-                        v = f"{v['count']}/{v['n']} (95% Wilson {lo:.3f} to {hi:.3f})"
+                        display = f"{v['count']}/{v['n']} (95% Wilson {lo:.3f} to {hi:.3f})"
                     else:
-                        v = "undefined (n=0)"
-                lines.append(f"| {rule} | {k} | {v if v is not None else 'undefined'} |")
+                        display = "undefined (n=0)"
+                lines.append(f"| {rule} | {k} | {display} |")
         lines += ["", "| Trial | Outcome |", "|---|---|"]
         lines.extend(f"| {r['id']} | {r['status']} |" for r in report["cases"])
     return "\n".join(lines)
