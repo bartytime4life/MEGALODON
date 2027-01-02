@@ -64,7 +64,7 @@ RULES = {
                                                             'are sometimes spelled this way too.'),
     # Joined with what the credential watch saw (credential_upload). Raised for learned and allowed programs too.
     'CREDENTIAL_THEN_UPLOAD': ('HIGH', ['T1555', 'T1567', 'T1041'],
-                               'One process opened saved passwords or keys it is not expected to read, and then had a '
+                               'One process, or two that work together, opened saved passwords or keys not theirs, and then had a '
                                'connection to the internet, as a password stealer does. A backup or sync tool you '
                                'have not allowed does this too; allow it with `megalodon credentials allow`.'),
     # Heard as the connection closed, between two scans: too late to name the program.
@@ -472,9 +472,15 @@ def sends_out(connection):
             and (connection['protocol'], connection['port']) != ('udp', 53))
 
 
-def upload_finding(read, connection):
-    severity, detail = credential_upload.describe(read, connection)
+def upload_finding(read, connection, how=None):
+    """One process that read and has this connection or, with `how`, two that are tied that way."""
+    severity, detail = credential_upload.describe_pair(read, how, connection) if how else \
+        credential_upload.describe(read, connection)
     found = _finding(credential_upload.RULE, connection, detail)
+    if how:
+        found['tie'] = how
+        found['evidence']['processes'].insert(0, dict(program=read.get('executable') or read['program'],
+                                                      pid=read['pid'], start=read['start']))
     return dict(found, severity=severity, files=list(read['files']), reader=read['program'],
                 service=credential_upload.upload_service(connection.get('names')))
 
@@ -716,12 +722,18 @@ def check(manifest=DEFAULT_MANIFEST, *, root='/', reads=None):
     if reads is not None:
         opened, now = reads.read(), time.monotonic()
         raised = set()
-        for connection in seen:
+        related = credential_upload.Related(opened)
+        for connection in seen if opened else ():
             key = (connection['pid'], connection['start'])
-            if key in opened and key not in raised and sends_out(connection) \
-                    and credential_upload.joined(opened[key], now):
+            if key in raised or not sends_out(connection):
+                continue
+            if key in opened and credential_upload.joined(opened[key], now):
+                pair = opened[key], None
+            else:
+                pair = related.find(dict(connection, family=credential_upload.family(*key)), now)
+            if pair:
                 raised.add(key)
-                findings.append(upload_finding(opened[key], connection))
+                findings.append(upload_finding(pair[0], connection, pair[1]))
         why = reads.missing('credentials')
         if why:
             scope.append(f'programs that read passwords and then connect out: {why}')
@@ -756,12 +768,17 @@ class Naming:
         from collections import OrderedDict
         from . import connect_trace
         base = Path(root, 'proc')
-        self.trace = trace or connect_trace.ConnectTrace(process=lambda pid: _proc_info(base / str(pid)))
+        self.trace = trace or connect_trace.ConnectTrace(process=lambda pid: self._process(base, pid))
         self.own = net_namespaces._link(base / 'self/ns/net')
         self.clock, self.named, self.lock, self.reading = clock, OrderedDict(), threading.Lock(), threading.Lock()
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self._read, name='megalodon-connect-trace', daemon=True)
         self.thread.start()
+
+    @staticmethod
+    def _process(base, pid):
+        info = _proc_info(base / str(pid))
+        return info and dict(info, family=credential_upload.family(pid, info['start'], info))
 
     def _read(self):
         while not self.stop.is_set():
@@ -829,6 +846,8 @@ def named(connection, traced):
         deleted, script_run, argv, start = False, None, [], None
     found = dict(connection, pid=traced['pid'], executable=executable, deleted=deleted, script=script_run,
                  argv=argv, start=start, traced=who)
+    if info.get('family') and start is not None:
+        found['family'] = info['family']
     found['program'] = _kind(connection.get('namespace'), connection.get('container')) + program
     return found
 
@@ -884,7 +903,10 @@ class Watcher:
             self.stats['closed'] += 1
             connection = heard(closed, space, self.containers.get(space), include_private=include_private,
                                listening=self.listeners.get(space, ()))
-            if connection is None or _seen(connection) in self.live:
+            if connection is None:
+                continue
+            if _seen(connection) in self.live:
+                self._still(connection, now)
                 continue                    # a scan saw it open, and judged it with its program
             self.stats['brief'] += 1
             if self.names is not None:
@@ -911,11 +933,22 @@ class Watcher:
         self._tell()
         return out + self._join(now)
 
+    def _still(self, closed, now):
+        """A connection that a scan saw was open until now: what its process read since that scan could be in it."""
+        for key, (_, connection) in self.recent.items():
+            if _seen(connection) == _seen(closed):
+                self.recent[key] = (now, connection)
+                return
+
     def _note(self, connection, now):
         if self.reads is None or not sends_out(connection):
             return
         key = (connection['pid'], connection['start'], connection['protocol'], connection['address'],
                connection['port'])
+        if not connection.get('family'):        # looked up once, while the process (normally) still runs
+            before = self.recent.get(key)
+            connection = dict(connection, family=before[1]['family'] if before else
+                              credential_upload.family(connection['pid'], connection['start']))
         self.recent[key] = (now, connection)
         self.recent.move_to_end(key)
         while len(self.recent) > MAX_RECENT:
@@ -934,11 +967,15 @@ class Watcher:
                       + (f'cannot be noticed now: {why}' if why else 'is watched for: the credential watch is running'))
         while self.recent and now - next(iter(self.recent.values()))[0] > RECENT_SECONDS:
             self.recent.popitem(last=False)
+        related = credential_upload.Related(opened)
         for key, (alive_at, connection) in list(self.recent.items()) if opened else ():
-            read = opened.get(key[:2])
+            read, how = opened.get(key[:2]), None
             if read is None or not credential_upload.joined(read, alive_at):
-                continue
-            found = upload_finding(read, connection)
+                pair = related.find(connection, alive_at)
+                if pair is None:
+                    continue
+                read, how = pair
+            found = upload_finding(read, connection, how)
             before = self.uploads.get(key[:2])
             if before is not None and RANK.index(before) <= RANK.index(found['severity']):
                 continue

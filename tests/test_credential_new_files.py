@@ -17,7 +17,7 @@ class Notes:
     def __init__(self):
         self.noted = []
 
-    def add(self, pid, start, program, path, category, dropped, now):
+    def add(self, pid, start, program, path, category, dropped, now, info=None):
         self.noted.append(path)
 
 

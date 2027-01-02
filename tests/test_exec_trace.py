@@ -427,7 +427,17 @@ def test_a_script_read_as_it_exits_keeps_its_name(home, monkeypatch):
     w._traced()
     w.handle(GONE, '/etc/wireguard/wg0.conf')
     assert found == []
-    leaving['start'] = 556                  # another process with this ID: nothing is taken from the trace
+    # npm writes `npm install` over its own command line, and a thief can write anyone's: it is judged as it started.
+    leaving['argv'] = ['npm install']
+    w.handle(GONE, '/etc/wireguard/wg0.conf')
+    assert found == []
+    w.trace.records = [gone_exec('/usr/bin/bash', argv=['/bin/bash', '/home/u/steal.sh'], cwd='/')]
+    w._traced()
+    leaving['argv'] = ['/bin/bash', '/usr/bin/wg-quick', 'up', 'wg0']
+    w.handle(GONE, '/etc/wireguard/wg0.conf')
+    assert [f['program'] for f in found] == ['/usr/bin/bash /home/u/steal.sh']
+    found.clear()
+    leaving.update(argv=[], start=556)      # another process with this ID: nothing is taken from the trace
     w.handle(GONE, '/etc/wireguard/wg0.conf')
     w.close()
     assert [f['program'] for f in found] == ['/usr/bin/bash']

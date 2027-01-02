@@ -292,7 +292,9 @@ file.
 A password stealer reads the files and uploads them within seconds.
 `CREDENTIAL_THEN_UPLOAD` is raised when one process does both: it opens a
 credential file it is not expected to read, and has a connection to a public
-address at that time or within 10 minutes after.
+address at that time or within 10 minutes after. It is also raised, as HIGH,
+when one program reads and another that works with it connects
+([below](#one-program-reads-another-sends)).
 
 * **Two watches, one finding.** This watch sees the read and the
   [egress watch](egress-watch.md) sees the connection, so both must run. The
@@ -313,7 +315,7 @@ address at that time or within 10 minutes after.
 | Severity | When |
 | --- | --- |
 | CRITICAL | The address was looked up as a listed upload service, or the program runs from a temporary folder, a deleted file or memory |
-| HIGH | Any other public address |
+| HIGH | Any other public address, and every pair of programs |
 
 The listed services are Discord (`discord.com` and its older `discordapp.com`),
 gofile.io and catbox.moe, all
@@ -327,8 +329,10 @@ If it is your own backup or sync tool, `credentials allow PROGRAM` silences it.
 
 **What it misses, or sees only in part:**
 
-* **One process reads and another uploads.** Each half is reported by its own
-  rule, when it is unexpected, and nothing joins them.
+* **Two programs that share less than a pipe or a parent and child.** A copy
+  through a file (`cat key > /tmp/x; curl -T /tmp/x ...`), `curl -d "$(cat key)"`
+  and a program of its own in between are not joined. The read alone is still
+  reported.
 * **Very short connections.** One that opens and closes between two scans is
   joined only with `egress watch --trace-connects`, and only if the process
   could still be read as it connected.
@@ -342,9 +346,60 @@ If it is your own backup or sync tool, `credentials allow PROGRAM` silences it.
 * **A copy to your own network**, and data hidden in name lookups, which
   [other rules](threat-detection.md) cover.
 
-It was tested on 25 made-up cases, labelled before the rule was written. All
-25 behave as labelled, including three thefts it is known to miss. That says
-nothing about how often it is right on a real computer.
+For one process, it was tested on 25 made-up cases, labelled before the rule was
+written. All 25 behave as labelled, including three thefts it is known to miss.
+That says nothing about how often it is right on a real computer.
+
+### One program reads, another sends
+
+`cat ~/.ssh/id_ed25519 | curl -T - ...` splits the theft in two. Two programs are
+joined only when one of these ties them, both known by process ID and start time
+and within the same 10 minutes:
+
+* **A pipeline.** What the reader writes leads, through its pipes, to the program
+  that connects. In `tar | gzip | curl`, gzip in the middle is followed.
+* **Parent and child.** The reader started the program that connects, or was
+  started by it. The `sh -c` that Python, Node and others use to run a command is
+  looked through.
+
+They are never joined for sharing a terminal, a login, an account or only the
+program that started them. A file read in a terminal says nothing about what is
+typed there next. When a reader ends before its pipe can be seen, it is joined
+only with a program that the same shell started within a tenth of a second and
+that reads from a pipe of its own. Two short pipelines in one script can then be
+taken for one.
+
+The finding says which program read, which one sent and what ties them. **A
+connection does not prove what was in it.** A pair is always HIGH. Evidence is
+saved and you are told. Nothing is paused or blocked.
+
+**Measured with real programs.** Both watches ran as root in a container, as the
+scheduled jobs run them, with made-up logins and servers on made-up public
+addresses:
+
+| What ran | Runs | Joined |
+| --- | --- | --- |
+| 14 ordinary jobs, listed below | 68 | 0 |
+| Three backups of the home folder to another computer: `rsync`, `tar` into `ssh`, Borg | 28 | 28 |
+| `cat` into `curl`, `tar` into `gzip` into `curl`, `base64` into `curl` in a script | 36 | 36 |
+| Python or Node reads, then runs `curl` | 58 | 57 |
+| Node runs `cat` and sends it itself | 12 | 12 |
+| `curl -d "$(cat key)"`, which the shell passes on | 12 | 0, a known miss |
+| `cat` into a file, then `curl` sends the file | 12 | 0, a known miss |
+
+The ordinary jobs: an npm install with an install script, a pip install with a saved login,
+`git push` over http and over SSH, two deploy scripts that send, two that first
+look into a login file with `awk` or `jq`, four backups to a local disk followed
+by a ping, `ssh-copy-id` with `scp`, and a key read in a terminal before a
+`git push`. The one theft that was missed did not happen again in 34 more runs, and
+its cause is not known.
+
+The backups in the second row copy the whole home folder, with its keys, to
+another computer. That is ordinary, and it is exactly what the rule describes. If
+it is your backup, `credentials allow` its reading program (`tar`, `rsync` or
+`borg`), and both the read and the pair are silent. On 33 made-up cases, 27 of
+them labelled before the code, all behave as labelled. Three of those are thefts
+it is known to miss. None of this says how often it is right on a real computer.
 
 ## Response
 

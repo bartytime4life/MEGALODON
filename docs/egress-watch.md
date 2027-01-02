@@ -71,7 +71,7 @@ With `--alert`, findings also go to the
 | `NEW_OUTBOUND_PORT` | MEDIUM | A known program connects out on a port it has not used |
 | `OUTBOUND_TO_WATCHLISTED_NAME` | CRITICAL | Any program, known or not, connects to a name on your watchlist, or a subdomain of one (`watch` only) |
 | `OUTBOUND_TO_GENERATED_NAME` | MEDIUM | A program connects to a name spelled the way generated (DGA) or encoded names are, with at least two spelling signals and not under a cloud provider's generated names (`watch` only) |
-| `CREDENTIAL_THEN_UPLOAD` | HIGH or CRITICAL | One process, known or not, opened passwords or keys it is not expected to read and then had a connection to a public address. It needs the credential watch running too: [how the two are joined](credential-watch.md#read-then-sent) |
+| `CREDENTIAL_THEN_UPLOAD` | HIGH or CRITICAL | One process, known or not, opened passwords or keys it is not expected to read and then had a connection to a public address; or two did, one reading and the other connecting, as in `cat key \| curl` (HIGH). It needs the credential watch running too: [how the two are joined](credential-watch.md#read-then-sent) |
 | `BRIEF_OUTBOUND_CONNECTION` | MEDIUM (LOW for a private address) | A connection opened and closed between two scans, to a port and network no learned program uses (`watch` as root only) |
 
 A program is its executable. For a script interpreter or shell, it is the

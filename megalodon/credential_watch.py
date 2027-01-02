@@ -34,6 +34,7 @@ import struct
 import tempfile
 import time
 
+from .credential_upload import _older, _running, _start, helper, pipe
 from .egress_watch import _proc_info, script, temporary_script
 from .process_network import TEMPORARY
 
@@ -617,7 +618,7 @@ class Judge:
         dropped = _dropped(info)
         if self.notes is not None:
             # Every unexpected read, also one not reported again within the hour: another process, another theft.
-            self.notes.add(pid, info['start'], identity, path, category, dropped, now)
+            self.notes.add(pid, info['start'], identity, path, category, dropped, now, info)
         found = []
         key = (pid, info['start'])
         history = self.touched.setdefault(key, [])
@@ -892,7 +893,16 @@ class Watcher:
     def _remember(self, pid):
         info = flatpak(pid, _proc_info(Path('/proc', str(pid))))
         if info is not None:
-            self._keep(pid, info)
+            self._started(pid, info)
+
+    def _started(self, pid, info):
+        """A program that just started, with the pipes it was given: the reader in `cat key | curl ...` is gone before
+        its open is handled."""
+        notes = self.judge.notes
+        if notes is not None and _start(pid) == info['start']:
+            info = dict(info, stdin=pipe(pid, 0), stdout=pipe(pid, 1))
+            notes.started(info)
+        self._keep(pid, info)
 
     def _keep(self, pid, info):
         self.cache[pid] = info
@@ -941,7 +951,26 @@ class Watcher:
                 found = dict(traced, deleted=traced['deleted'] or bool(
                     live is not None and live['path'] == traced['path'] and live['deleted']))
             if found is not None:
-                self._keep(pid, found)
+                before = self.cache.get(pid) or {}
+                if before.get('start') == found['start'] and (before.get('traced') or {}).get('forked'):
+                    found = dict(found, parent_program=before['path'])      # what forked it, as it was then
+                self._started(pid, found)
+
+    def _elders(self, info):
+        """`info` with the process that started it, and the one above a helper shell, as the exec trace saw them."""
+        parent = (info.get('traced') or {}).get('parent')
+        first = self.cache.get(parent)
+        if first is None or None in (first['start'], info['start']) or first['start'] > info['start']:
+            return info
+        elders = dict(parent=[parent, first['start']], parent_program=info.get('parent_program') or first['path'])
+        if helper(first['path'], first['argv']):
+            above = (first.get('traced') or {}).get('parent')
+            second = self.cache.get(above)
+            if second is not None and second['start'] is not None and second['start'] <= first['start']:
+                elders.update(above=[above, second['start']], above_program=second['path'])
+            elif _older(above, first['start']):         # it ran before the trace did
+                elders.update(above=_older(above, first['start']), above_program=_running(above)[0])
+        return dict(info, elders=elders)
 
     def handle(self, pid, path):
         if pid == 'lost':
@@ -959,17 +988,21 @@ class Watcher:
         for one in pids:
             # Live if it is still running; otherwise as it was when it started (from the process events).
             info = flatpak(one, _proc_info(Path('/proc', str(one))))
-            if info is not None and not info['argv']:
-                # Read as it exited: the program is there and its command line, which names a script, is gone.
-                started = self.cache.get(one)
-                if started and (started['start'], started['path']) == (info['start'], info['path']):
-                    info = started
+            started = self.cache.get(one)
+            if info is not None and started is not None and not (started.get('traced') or {}).get('forked') \
+                    and (started['start'], started['path']) == (info['start'], info['path']):
+                # As it was started. A program can write over its own command line, which names the script: npm does,
+                # so that `ps` shows `npm install`, and one that is exiting has none left.
+                info = dict(started, deleted=info['deleted'])
+                info.pop('traced', None)
             if info is None:
                 info = self.cache.get(one)
                 if info is None:
                     self.stats['unattributed'] += 1
                     continue
                 self.stats['named_after_exit'] += 1
+            if self.judge.notes is not None:
+                info = self._elders(info)
             seen = _in_sandbox(one, info, shown, self.homes)
             for found in self.judge.judge(one, info, seen, category, self.clock()):
                 self.stats['findings'] += 1

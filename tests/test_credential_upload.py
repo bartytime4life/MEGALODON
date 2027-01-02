@@ -17,6 +17,7 @@ from megalodon import security_report as sr
 
 linux = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
 CASES = json.loads((Path(__file__).parent / "fixtures/credential-upload-cases.json").read_text("utf-8"))["cases"]
+PAIRS = json.loads((Path(__file__).parent / "fixtures/credential-pipeline-cases.json").read_text("utf-8"))["cases"]
 
 
 class Clock:
@@ -59,16 +60,23 @@ class Host:
         return [f for f in self.found if f["rule_id"] == cu.RULE]
 
 
-@linux
-@pytest.mark.parametrize("case", CASES, ids=lambda c: c["name"])
-def test_each_made_up_case_has_its_label(case, tmp_path, monkeypatch):
+def play(case, tmp_path, monkeypatch):
+    """Run one made-up case through both watches; the egress watch looks twice a second."""
     host = Host(tmp_path, monkeypatch, learned=case.get("learned", ()), allowed=case.get("allowed", ()))
+    programs = {(e["pid"], e["start"]): e["program"] for e in case["events"] if "pid" in e}
+    ties = {(e["pid"], e["start"]): dict(
+        {k: e.get(k) for k in ("parent", "above", "above_program", "stdin", "stdout", "inherited")},
+        parent_program=e.get("parent_program") or programs.get(tuple(e.get("parent") or ()), "/usr/bin/bash"))
+        for e in case["events"] if "pid" in e}
+    monkeypatch.setattr(cu, "family", lambda pid, start, info=None: ties[pid, start])
     names = {}
     host.egress.names = type("Names", (), {"lookup": lambda self, address, port, local: names.get(address, [])})()
     steps = []
     for event in case["events"]:
         if event["do"] == "open":
             steps.append((event["at"], 1, lambda e=event: host.read(e)))
+        elif event["do"] == "start":
+            steps.append((event["at"], 1, lambda e=event: host.notes.started(e)))
         elif not event.get("unseen"):
             names[event["address"]] = event["names"]
             steps += [(event["at"], 0, lambda e=event: host.connect(e)),
@@ -80,11 +88,121 @@ def test_each_made_up_case_has_its_label(case, tmp_path, monkeypatch):
             if when == at:
                 act()
         host.egress.poll()
-    got = host.uploads()
+    return host.uploads()
+
+
+@linux
+@pytest.mark.parametrize("case", CASES + PAIRS, ids=lambda c: c["name"])
+def test_each_made_up_case_has_its_label(case, tmp_path, monkeypatch):
+    got = play(case, tmp_path, monkeypatch)
     assert [f["severity"] for f in got] == ([case["label"]] if case["label"] else []), case["why"]
     if got:
         reader = next(e for e in case["events"] if e["do"] == "open")
         assert reader["path"] in got[0]["files"] and "What was sent is not known" in got[0]["detail"]
+
+
+@linux
+@pytest.mark.parametrize("case", [c for c in PAIRS if c["label"]], ids=lambda c: c["name"])
+def test_a_pair_says_which_program_read_and_which_one_sent(case, tmp_path, monkeypatch):
+    [found] = play(case, tmp_path, monkeypatch)
+    reader = next(e for e in case["events"] if e["do"] == "open")
+    sender = next(e for e in case["events"] if e["do"] == "connect")
+    assert [(p["pid"], p["start"]) for p in found["evidence"]["processes"]] == [
+        (reader["pid"], reader["start"]), (sender["pid"], sender["start"])]
+    told = found["detail"]
+    assert told.index(f"(pid {reader['pid']}) opened") < told.index(f"(pid {sender['pid']}), which within")
+    assert "does not prove what was in it" in told and found["reader"].startswith(reader["program"])
+
+
+@linux
+def test_notes_of_an_older_watch_tie_nothing_and_made_up_ties_are_refused(tmp_path):
+    notes = cu.Notes("credentials", tmp_path / "n")
+    notes.add(7, 70, "/tmp/x", "/home/u/.ssh/id_1", "ssh", True, 1000.0)
+    value = json.loads(notes.path.read_text("utf-8"))
+    entry = value["processes"][0]
+    older = {k: v for k, v in entry.items() if k in ("pid", "start", "program", "dropped", "first", "last",
+                                                         "categories", "files")}
+    seen = cu.Seen(tmp_path / "n")
+    for change, good in ((older, True), (dict(entry, parent=[1]), False), (dict(entry, parent=["1", 2]), False),
+                         (dict(entry, above=[1]), False), (dict(entry, parent_program=5), False),
+                         (dict(entry, pipes=[True]), False), (dict(entry, pipes=list(range(99))), False),
+                         (dict(entry, terminal="no"), False)):
+        notes.path.write_text(json.dumps(dict(value, processes=[change])), "utf-8")
+        opened = seen.read()
+        assert bool(opened) is good, change
+        other = dict(pid=8, start=71, family=dict(parent=None, stdin=5, stdout=None))
+        assert cu.Related(opened).find(other, 1001.0) is None
+
+
+@linux
+def test_a_connection_a_scan_saw_lasts_until_it_is_heard_closing(tmp_path, monkeypatch):
+    """Seen by a scan, then the read, then closed before the next scan: the read still came first."""
+    host = Host(tmp_path, monkeypatch)
+    read, connect = CASES[0]["events"]
+    host.connect(connect)
+    host.egress.poll()
+    host.clock.now += 0.1
+    host.read(read)
+    host.clock.now += 0.1
+    host.open.clear()
+    closed = dict(protocol=connect["protocol"], address=connect["address"], port=connect["port"], local_port=50000)
+    monkeypatch.setattr(ew, "heard", lambda *a, **k: dict(closed))
+    host.egress.closings = type("Closings", (), dict(drain=lambda self: [(None, {})], gaps=set(), missed=0))()
+    host.egress.hear()
+    assert [f["severity"] for f in host.uploads()] == ["HIGH"]
+
+
+@linux
+def test_the_exec_trace_names_who_ran_a_reader_through_a_shell_that_is_gone(tmp_path, monkeypatch):
+    """Node runs `sh -c "cat key"`: cat and the shell are gone when the open is handled."""
+    gone, key = 4_000_000, tmp_path / ".ssh/id_ed25519"
+    key.parent.mkdir()
+    key.write_text("made up")
+
+    def ran(pid, parent, path, *argv):
+        return dict(kind="exec", pid=pid, parent=parent, uid=0, gid=0, comm="x", start=50 + pid - gone, path=path,
+                    deleted=False, argv=list(argv), cwd="/")
+
+    def forked(pid, parent):
+        return dict(kind="fork", pid=pid, parent=parent, start=50 + pid - gone)
+
+    records = [ran(gone, 7, "/usr/bin/node", "node", "/x.js"), forked(gone + 1, gone),
+               ran(gone + 1, gone, "/usr/bin/dash", "/bin/sh", "-c", "cat key"), forked(gone + 2, gone + 1),
+               ran(gone + 2, gone + 1, "/usr/bin/cat", "cat", "key")]
+    source = type("Source", (), dict(mode="file-access notifications", close=lambda self: None))()
+    trace = type("Trace", (), dict(drain=lambda self: records, dropped=lambda self: 0, close=lambda self: None))()
+    notes = cu.Notes("credentials", tmp_path / "n")
+    watch = cw.Watcher(lambda f: None, home_dirs=[str(tmp_path)], allow_path=None, source=source, trace=trace, notes=notes)
+    watch._traced()
+    watch.handle(gone + 2, str(key))
+    [entry] = cu.Seen(tmp_path / "n").read().values()
+    assert (entry["parent"], entry["parent_program"]) == ([gone + 1, 51], "/usr/bin/dash")
+    assert (entry["above"], entry["above_program"]) == ([gone, 50], "/usr/bin/node")
+
+
+@linux
+def test_ties_are_read_from_a_real_pipeline():
+    run = subprocess.Popen(["/bin/sh", "-c", "sleep 30 | sleep 31 & echo ready; wait"], stdout=subprocess.PIPE, text=True)
+    try:
+        assert run.stdout.readline() == "ready\n"
+        import time
+        members = []
+        for _ in range(100):
+            members = [int(p) for p in os.listdir("/proc") if p.isdigit() and cu._parent(p) == run.pid]
+            if len(members) == 2 and all("sleep" in os.readlink(f"/proc/{p}/exe") or "coreutils" in
+                                         os.readlink(f"/proc/{p}/exe") for p in members):
+                break
+            time.sleep(0.05)
+        first, second = (cu.family(p, cu._start(p)) for p in sorted(members))
+        assert first["stdout"] and first["stdout"] == second["stdin"]
+        assert first["parent"] == second["parent"] == [run.pid, cu._start(run.pid)]
+        gone = cu.family(members[0], 1, dict(traced=dict(parent=run.pid), stdout=9))
+        assert gone["stdout"] == 9 and gone["parent"] is None, "a parent that started later is another process"
+    finally:
+        for p in members:
+            os.kill(p, 9)
+        run.kill()
+        run.communicate()
 
 
 @linux
