@@ -44,7 +44,7 @@ acceptance. Neither a source archive nor a CI artifact is an approved release.
 
 Already installed on Ubuntu? Choose **Setup → Overview → Update center → Update MEGALODON**. In the terminal, type **1** to check GitHub, then **Y** after reviewing the offered revision. If your build predates this button, use the [Linux terminal command](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md#linux-application-only). [Update and removal flow](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md#linux-desktop-maintenance-at-a-glance).
 
-**Check the source revision.** The [GitHub commands](https://github.com/bartytime4life/MEGALODON/blob/main/README.md#install-directly-from-github) select `8db225b0` from December 31, 102 changes after the earlier pin `0a23b800`. The [changelog](https://github.com/bartytime4life/MEGALODON/blob/main/CHANGELOG.md) lists what is new and the [release notes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin) show which checks passed. The core evaluation can run without optional tools. Check the selected revision before troubleshooting an absent button.
+**Check the source revision.** The [GitHub commands](https://github.com/bartytime4life/MEGALODON/blob/main/README.md#install-directly-from-github) select `1893b45e` from January 2, 29 changes after the earlier pin `8db225b0`. The [changelog](https://github.com/bartytime4life/MEGALODON/blob/main/CHANGELOG.md) lists what is new and the [release notes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-january-2-setup-pin) show which checks passed. The core evaluation can run without optional tools. Check the selected revision before troubleshooting an absent button.
 
 **Check what you are installing.** The [inventory guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md) distinguishes built-in map and reference files from optional packages, external programs and model weights. A publisher link or a package listed in a guide cannot confirm what is on this computer.
 
@@ -215,7 +215,7 @@ sudo git clone https://github.com/bartytime4life/MEGALODON.git /opt/megalodon
 ```
 
 ```bash
-sudo git -C /opt/megalodon checkout -q --detach 8db225b0b0e02e1935dfcbc79a454680c82e4b28
+sudo git -C /opt/megalodon checkout -q --detach 1893b45e8fd0aaeadbbe2653376cd6bbd74c514f
 ```
 
 ```bash

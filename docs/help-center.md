@@ -64,20 +64,20 @@ You can also press **F1** or open **Help** in the Windows window, or open **Help
 
 ### Do one specific thing
 
-These commands came after December 22. If you installed before December 31, [update](updating.md) first.
+These commands came after December 22. If you installed before January 2, [update](updating.md) first.
 
 | I want to… | Guide |
 | --- | --- |
 | Get a file back from a backup | [File restore](file-restore.md) |
 | Know which open service to close first | [Exposure rank](exposure-rank.md) |
-| Check the computer once and get a page to send (newer than the setup version) | [Checkup](checkup.md) |
-| See who can become root on this computer (newer than the setup version) | [Root access](root-access.md) |
-| See which SSH keys can sign in, and when each was last used (newer than the setup version) | [Keys that open this computer](login-keys.md) |
-| See in one picture how somebody on my network could become root (newer than the setup version) | [From your network to root](ways-in.md) |
-| Check whether a firewall is in front of an open port (newer than the setup version) | [Firewall in front](firewall-view.md) |
-| Know when a program reads my saved passwords and then sends data (newer than the setup version) | [Read, then sent](credential-watch.md#read-then-sent) |
-| See only what is new since I last read the report (newer than the setup version) | [Since you last looked](security-report.md#since-you-last-looked) |
-| Find out whether my Mac has the fixes for two known Safari flaws (newer than the setup version) | [Safari check](macos-install-readiness.md#check-for-known-safari-flaws) |
+| Check the computer once and get a page to send | [Checkup](checkup.md) |
+| See who can become root on this computer | [Root access](root-access.md) |
+| See which SSH keys can sign in, and when each was last used | [Keys that open this computer](login-keys.md) |
+| See in one picture how somebody on my network could become root | [From your network to root](ways-in.md) |
+| Check whether a firewall is in front of an open port | [Firewall in front](firewall-view.md) |
+| Know when a program reads my saved passwords and then sends data | [Read, then sent](credential-watch.md#read-then-sent) |
+| See only what is new since I last read the report | [Since you last looked](security-report.md#since-you-last-looked) |
+| Find out whether my Mac has the fixes for two known Safari flaws | [Safari check](macos-install-readiness.md#check-for-known-safari-flaws) |
 | Check my browser and editor extensions | [Extensions check](extensions-check.md) |
 | Check a suspicious email I saved | [Mail check](mail-check.md) |
 | Catch somebody poking around my web site | [Trap trail](trap-trail.md) |

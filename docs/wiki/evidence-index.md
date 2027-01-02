@@ -1,8 +1,12 @@
 # Evidence Index
 
+## January 2 source
+
+[29 changes after `8db225b0`](https://github.com/bartytime4life/MEGALODON/compare/8db225b0b0e02e1935dfcbc79a454680c82e4b28...1893b45e8fd0aaeadbbe2653376cd6bbd74c514f) end at `1893b45e`, which the README setup commands now install. [What each addition still needs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#january-2-source) · [Checks behind the setup version](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-january-2-setup-pin). None of these results comes from an owner's computer.
+
 ## December 31 source
 
-[102 changes after `0a23b800`](https://github.com/bartytime4life/MEGALODON/compare/0a23b800bffc484f646acb30cefed652ba1e1716...8db225b0b0e02e1935dfcbc79a454680c82e4b28) end at `8db225b0`, which the README setup commands now install. [What each addition still needs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-31-source) · [Checks behind the setup version](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin). None of these results comes from an owner's computer.
+[102 changes after `0a23b800`](https://github.com/bartytime4life/MEGALODON/compare/0a23b800bffc484f646acb30cefed652ba1e1716...8db225b0b0e02e1935dfcbc79a454680c82e4b28) end at `8db225b0`, which the README setup commands installed until January 2. [What each addition still needs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-31-source) · [Checks behind the setup version](https://github.com/bartytime4life/MEGALODON/blob/main/docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin). None of these results comes from an owner's computer.
 
 ## December 27 source
 

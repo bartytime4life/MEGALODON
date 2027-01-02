@@ -2,12 +2,15 @@
 
 ## January 2 source
 
-**Review basis** · [Main at b381abe6](https://github.com/bartytime4life/MEGALODON/tree/b381abe655ea167732de3350bd4777015833586c) · Stage 0 · UNBOUND / HOLD.
+**Review basis** · [Main at 1893b45e](https://github.com/bartytime4life/MEGALODON/tree/1893b45e8fd0aaeadbbe2653376cd6bbd74c514f) · Stage 0 · UNBOUND / HOLD.
 
-`main` gained 26 first-parent merges after the December 31 review basis at `8db225b0`, which the README setup commands still install. **Everything below is newer than the setup version.** The [changelog](../CHANGELOG.md#newer-than-the-cutoff) lists the changes. All evidence below is synthetic, hosted or from a container or virtual machine. No result comes from an owner's computer.
+`main` gained 29 first-parent merges after the December 31 review basis at `8db225b0`. The README setup commands now install this source. It is a source version, not a release. The [changelog](../CHANGELOG.md) lists the changes. All evidence below is synthetic, hosted or from a container or virtual machine. No result comes from an owner's computer.
 
 | Added | Evidence so far | Still needed |
 | --- | --- | --- |
+| [Setup version moved to 1893b45e](release-notes-v0.2.0.md#evidence-behind-the-january-2-setup-pin) | Hosted Linux, Windows and Mac checks and one full test run on this exact file tree. One of four Mac sample jobs never got a machine. [Install, update, repair, failed update and uninstall](client-brief.md#install-and-removal-run) in clean Ubuntu containers kept made-up history. | An install or update on the owner's Ubuntu PC. The menu icon and a real desktop session. |
+| [One checkup and one page to send](checkup.md) ([#1882](https://github.com/bartytime4life/MEGALODON/pull/1882)) | Made-up results, and runs with administrator rights in Ubuntu 24.04 and 26.04 containers. | A checkup on the owner's Ubuntu PC. |
+| [What to do after a break-in](after-a-break-in.md) ([#1888](https://github.com/bartytime4life/MEGALODON/pull/1888)), [which secrets to replace](exposed-secrets.md#after-a-break-in-what-to-replace) ([#1885](https://github.com/bartytime4life/MEGALODON/pull/1885)) and [did it come back](incident-timeline.md#did-it-come-back) ([#1880](https://github.com/bartytime4life/MEGALODON/pull/1880)) | Made-up files, records and a rehearsed return. | A real incident. An empty list does not mean that nothing was taken. |
 | [Who can become root](root-access.md) ([#1859](https://github.com/bartytime4life/MEGALODON/pull/1859), [#1863](https://github.com/bartytime4life/MEGALODON/pull/1863)) and [which SSH keys open this computer](login-keys.md) ([#1872](https://github.com/bartytime4life/MEGALODON/pull/1872), [#1874](https://github.com/bartytime4life/MEGALODON/pull/1874)) | 54 and 34 made-up computers with answers written down first. 31 key lines were tried on a real OpenSSH server, and random `sudoedit` rules on a real sudo. | A run on the owner's Ubuntu PC. Fedora, openSUSE and Arch computers. |
 | [Is a firewall in front of an open port](firewall-view.md) ([#1863](https://github.com/bartytime4life/MEGALODON/pull/1863)) | 25 set-ups on real firewalls in a small virtual machine, and random rule sets in a real kernel. Anything it cannot follow is "not known". | The owner's own rules. IPv6 was tried only in the 25 set-ups. |
 | [The map from your network to root](ways-in.md) ([#1876](https://github.com/bartytime4life/MEGALODON/pull/1876)) and [what is new since you last looked](security-report.md#since-you-last-looked) ([#1874](https://github.com/bartytime4life/MEGALODON/pull/1874)) | 29 made-up sets of results for the map, in a browser at desktop and phone width and by keyboard. | The map of a real computer. It does not show flaws in programs or what a router lets in. |
@@ -25,7 +28,7 @@ No coverage row changed. Stage 0 stays offline, general AI remains UNBOUND and r
 
 **Review basis** · [Main at 8db225b0](https://github.com/bartytime4life/MEGALODON/tree/8db225b0b0e02e1935dfcbc79a454680c82e4b28) · Stage 0 · UNBOUND / HOLD.
 
-`main` gained 12 first-parent merges after the December 29 review basis at `3cf3ba68`. The README setup commands now install this source. It is 102 merges after the December 22 setup version, and the [changelog](../CHANGELOG.md) lists every one. It is a source version, not a release. All evidence below is synthetic, hosted or from a container. No result comes from an owner's computer.
+`main` gained 12 first-parent merges after the December 29 review basis at `3cf3ba68`. The README setup commands installed this source until January 2. It is 102 merges after the December 22 setup version, and the [changelog](../CHANGELOG.md) lists every one. It is a source version, not a release. All evidence below is synthetic, hosted or from a container. No result comes from an owner's computer.
 
 | Changed | Evidence so far | Still needed |
 | --- | --- | --- |
@@ -179,7 +182,8 @@ This is a source comparison. The [setup pin](#which-build-am-i-reading), a runni
 | [4f368b5e](https://github.com/bartytime4life/MEGALODON/commit/4f368b5e55eac02da049a1a2930e9e554f62beb7) | Latest `main` at the evening review (#1615). The December 17 visual edition and coverage reassessment use this commit. | [Evening change log](documentation-refresh-2026-12-17-evening.md) |
 | [82c7c357](https://github.com/bartytime4life/MEGALODON/commit/82c7c3579faecbb430df25a0cf163880384da08a) | `main` through December 21 (#1685). The workspace captures use this commit. | [December 22 change log](documentation-refresh-2026-12-22.md) |
 | [0a23b800](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716) | The README setup target from December 22 to 31, version **0.2.0**: `main` through December 22 (#1698). The project timeline and guardian diagram use this commit. | [Setup evidence](release-notes-v0.2.0.md#evidence-behind-the-december-22-setup-pin) and [part 2 change log](documentation-refresh-2026-12-22-part-2.md) |
-| [8db225b0](https://github.com/bartytime4life/MEGALODON/commit/8db225b0b0e02e1935dfcbc79a454680c82e4b28) | README setup target, version **0.2.0**: `main` through December 31 (#1839). | [Setup evidence](release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin) and [changelog](../CHANGELOG.md) |
+| [8db225b0](https://github.com/bartytime4life/MEGALODON/commit/8db225b0b0e02e1935dfcbc79a454680c82e4b28) | The README setup target from December 31 to January 2, version **0.2.0**: `main` through December 31 (#1839). | [Setup evidence](release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin) and [changelog](../CHANGELOG.md) |
+| [1893b45e](https://github.com/bartytime4life/MEGALODON/commit/1893b45e8fd0aaeadbbe2653376cd6bbd74c514f) | README setup target, version **0.2.0**: `main` through January 2 (#1891). | [Setup evidence](release-notes-v0.2.0.md#evidence-behind-the-january-2-setup-pin) and [changelog](../CHANGELOG.md) |
 
 A checkout, a selected installation and a running process can all differ. Record the revision, selected release and full package digest before comparing results. Verify [release provenance](release-provenance.md) independently. Keep Stage 0, UNBOUND and HOLD separate from package versioning.
 

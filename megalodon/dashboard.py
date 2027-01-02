@@ -1561,7 +1561,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             payload = None
         finally:
             self.findings_read_lock.release()
-        # Answered after the lock is free, or the next request, sent as soon as this answer arrives, can be refused.
+        # Answer after the release, so a client that asks again as soon as it
+        # reads this response never finds its own earlier read still running.
         if payload is None:
             self._send_json({'error': 'Retained findings scope changed or is unavailable. Restart the time range.'}, status=422)
         else:

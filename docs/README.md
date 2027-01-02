@@ -34,7 +34,7 @@ Start with the question you need to answer. [Did traffic change?](layered-activi
 
 Start from any folder with Git and Python. Each command block checks its pinned revision before launch. Review the source pin and [prerequisites](../INSTALL.md#before-you-start) before running them.
 
-The linked setup blocks select `8db225b0` from December 31, version **0.2.0**. The [release notes](release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin) list the checks behind it.
+The linked setup blocks select `1893b45e` from January 2, version **0.2.0**. The [release notes](release-notes-v0.2.0.md#evidence-behind-the-january-2-setup-pin) list the checks behind it.
 
 MEGALODON brings bounded network metadata, local evidence, visual investigation,
 and separately scoped Linux workflows into one workspace. Start with the task
@@ -43,7 +43,7 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | I want to… | Start here | Then inspect |
 | --- | --- | --- |
 | Choose one companion app | [Compare the 12 Linux app cards](software-downloads.md#choose-a-setup-route) | [What each button does](hud-workflow.md#read-the-controls) |
-| See what changed, and whether my copy has it | [Changelog](../CHANGELOG.md) | [December 31 evidence](current-state.md#december-31-source) · [Which build is this?](current-state.md#which-build-am-i-reading) · [Coverage ledger](cybersecurity-coverage.md) |
+| See what changed, and whether my copy has it | [Changelog](../CHANGELOG.md) | [January 2 evidence](current-state.md#january-2-source) · [Which build is this?](current-state.md#which-build-am-i-reading) · [Coverage ledger](cybersecurity-coverage.md) |
 | Install, update or remove the desktop app | [Install](../INSTALL.md#linux-reference-desktop) · [Update](updating.md#linux-application-only) · [Uninstall](../UNINSTALL.md#linux-desktop--standard-removal) | [Identify which copy is running](updating.md#first-identify-your-linux-installation-no-changes) |
 | Launch a sample from the Mac Dock | [Build the local Finder app](source-evaluation-setup.md#set-up-the-local-mac-app) | [Check supporting apps](macos-install-readiness.md#check-supporting-apps-in-the-finder-app) · [Prepare one install command](macos-install-readiness.md#set-up-several-optional-apps-together) |
 | Monitor a Windows 11 PC | [Windows monitoring candidate](../windows/WINDOWS-MONITOR.md) | [What has not been tested yet](current-state.md#december-21-source) |
