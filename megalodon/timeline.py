@@ -151,7 +151,8 @@ def _load(*, ledger=engine.DEFAULT_LEDGER, observations=None, journal=None):
                         source=signal.get('source'), rule_id=signal.get('rule_id'),
                         severity=_severity(signal.get('severity')), summary=signal.get('summary', ''),
                         observed_at=signal.get('observed_at'), entities=signal.get('entities') or {},
-                        key=signal.get('key'), **_service(signal)))
+                        key=signal.get('key'), **({'gone': record['gone']} if record.get('gone') else {}),
+                        **_service(signal)))
     decisions = {}
     for record in decided:
         signal, incident = record.get('signal') or {}, final((record.get('incident') or {}).get('id'))
@@ -280,6 +281,16 @@ def _stages(rows, grouped, every, now, paths):
         watch.close()
 
 
+def _returns(rows, every):
+    """Give each incident what links it to an earlier one: for the reader only."""
+    from . import incident_returns
+    if not rows:
+        return
+    found = incident_returns.links(every, exclude=engine._protected_addresses())
+    for row in rows:
+        row['returns'] = found.get(row['incident'], dict(links=[], together=None))
+
+
 def _state_path(ledger):
     """The engine's state: beside the ledger, or its own default for the default ledger."""
     default = Path(engine.DEFAULT_STATE).expanduser()
@@ -306,6 +317,7 @@ def incidents(*, hours=168, now=None, clock=None, vulns=None, **paths):
             row['clock_quality'] = worst(clock(e.get('at')) for e in grouped[row['incident']])
     _weaknesses(rows, grouped, now, vulns)
     _stages(rows, grouped, every, now, paths)
+    _returns(rows, every)
     from .attack_weakness import order
     rows.sort(key=lambda r: r['last'], reverse=True)
     rows.sort(key=lambda r: order(r['weakness']))
@@ -376,6 +388,7 @@ def show(incident=None, *, entity=None, now=None, **paths):
     rows = [summarize(i, items) for i, items in grouped.items()]
     _weaknesses(rows, grouped, now or _now())
     _stages(rows, grouped, every, now or _now(), paths)
+    _returns(rows, every)
     return dict(schema=SCHEMA, action='show', incident=incident, entity=entity,
                 incidents=rows,
                 events=chosen, truncated=len(chosen) == MAX_EVENTS)
@@ -484,7 +497,7 @@ def text(result):
                          f"{_count(row['findings'], 'finding')} from {', '.join(row['sources']) or '-'}{where}; "
                          f"{_count(row['actions_applied'], 'action')} carried out"
                          + (f"; joined by {', '.join(row['linked_by'][:4])}" if row.get('linked_by') else ''))
-            for said in filter(None, (*_staged(row), _weak(row))):
+            for said in filter(None, (*_returned(row), *_staged(row), _weak(row))):
                 lines.append(f'              {said}')
         lines += result.get('passes_note', ())
         return '\n'.join(lines) + '\n'
@@ -496,6 +509,8 @@ def text(result):
                          + (f" (joined by {', '.join(row['linked_by'])})" if row.get('linked_by') else ''))
         for kind, values in row['entities'].items():
             lines.append(f"  {kind}: {', '.join(values)}")
+        for said in _returned(row):
+            lines.append(f'  linked: {said}')
         for said in _staged(row):
             lines.append(f'  stage: {said}')
         if _weak(row):
@@ -520,6 +535,12 @@ def _staged(row):
     return [text for text in (stage.get('text'), *(n['text'] for n in stage.get('near', ()))) if text]
 
 
+def _returned(row):
+    """What links it to earlier incidents, in sentences; nothing for a fleet's incident."""
+    from .incident_returns import said
+    return said(row)
+
+
 def _clock(event):
     """A note on an event whose recorded time is uncertain: the clock was not synchronized, stepped, or was not
     checked then."""
@@ -538,7 +559,7 @@ def page(result):
                    f"<td>{e(ev.get('severity', ''))}</td><td>{e(_line(ev) + _clock(ev))}</td></tr>" for ev in result['events'])
     heads = ''.join(f"<li><b>{e(r['incident'])}</b> {e(r['severity'])}, {e(str(r['first']))} to {e(str(r['last']))}: "
                     f"{_count(r['findings'], 'finding')} from {e(', '.join(r['sources']))}; {_count(r['actions_applied'], 'action')} "
-                    f"carried out" + "".join(f"<br>{e(said)}" for said in (*_staged(r), _weak(r)) if said) + '</li>' for r in result['incidents'])
+                    f"carried out" + "".join(f"<br>{e(said)}" for said in (*_returned(r), *_staged(r), _weak(r)) if said) + '</li>' for r in result['incidents'])
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
