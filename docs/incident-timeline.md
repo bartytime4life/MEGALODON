@@ -92,6 +92,41 @@ Look at all of them before you remove one. The check knows when it saw them, not
 reach back only as far as the recorded files do. Like the stage, they are worked out when an incident is shown. They
 join no incidents, decide nothing, are not sent to a fleet collector, and were tested with made-up records only.
 
+## Names published from real break-ins
+
+People who handled ARTEX break-ins described files, accounts and keys named
+`i` or `zz` and a number, which rises as the attack goes on, and two web
+clients that name themselves. This looks for those names on this computer:
+
+```bash
+sudo megalodon timeline names
+```
+
+It reads the names of files changed in the last 30 days, accounts, startup
+entries, comments of SSH keys, the [command log](command-log.md), the usual web
+logs, and what incidents recorded, so a file already removed is still told. It
+changes nothing. `--days`, `--path`, `--web-log` and `--command-log` look
+elsewhere.
+
+| Looked for | Shown |
+| --- | --- |
+| `zz` and 3 to 6 digits, such as `zz4470` | Always |
+| `artx` or `artex`, with or without a number | Always, except in MEGALODON's own folders |
+| `norma/0.4` and `artex-enrich/1.0` in a web log | Always |
+| `i` and 3 to 5 digits, such as `i6084` | Only when a recorded incident reports something, MEDIUM or worse, about the same file, account or address |
+| `i386`, `i686`, `i915` and other names of ordinary parts | Never |
+
+The list is in the order of the number, with the time beside it. When the two
+orders disagree it says so: a file's time can be changed, and a name can be used
+twice. For the command log it gives the line to read, never the command.
+
+**A name is a clue, not proof.** Real security tests use the same names, and an
+attacker can pick others. So this is not a finding: it has no severity, blocks
+nothing, and is not read by the response engine or given to a model. When nothing
+matches it says none of these names were found, which does not say nobody broke
+in. Names starting with `zz` and no number are not looked for, because people name
+settings files like that.
+
 ## When the attacked service has a fix waiting
 
 An attack on a service with a known, unfixed flaw matters more than the same
