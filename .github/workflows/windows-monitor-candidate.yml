@@ -75,10 +75,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & .\windows\tests\Test-InstallerProbe.ps1 -Python (Get-Command python.exe).Source
           & .\windows\tests\Test-BootPolicy.ps1
+          & .\windows\tests\Test-TheftLogs.ps1 -Native
           & .\windows\tests\Test-RuleRefresh.ps1
           & .\windows\tests\Test-DesktopUpdate.ps1
           & .\windows\tests\Test-StartProtection.ps1 -Python (Get-Command python.exe).Source
-          'Hosted checks only. No driver, capture or firewall changes. One harmless stand-in task was added and removed.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          'Hosted checks only. No driver, capture or firewall changes. Two harmless made-up tasks were added and removed, and recording of tasks was turned on for the test.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
   windows-desktop-update:
     runs-on: windows-latest
     timeout-minutes: 25

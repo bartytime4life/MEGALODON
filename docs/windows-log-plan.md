@@ -1,8 +1,9 @@
 # Plan: which Windows logs show password theft
 
-A plan from January 1, 2027. Nothing here is built, and no Windows setting was changed. The
-[leftovers check](../windows/WINDOWS-MONITOR.md#check-for-password-stealer-leftovers) is separate. It looks for
-what stays behind, while this page is about seeing the theft happen.
+A plan from January 1, 2027. The owner chose the ordinary logs the same day, and
+[that check](../windows/WINDOWS-MONITOR.md#read-two-windows-logs-for-signs-of-password-theft) is built. Sysmon is not
+used. The [leftovers check](../windows/WINDOWS-MONITOR.md#check-for-password-stealer-leftovers) is separate. It looks
+for what stays behind, while this page is about seeing the theft happen.
 
 Three things stand out when a password stealer works. They describe what it does, not its name, so a renamed or
 rebuilt copy still does them.
@@ -32,20 +33,11 @@ only copies the password files.
 one audit setting for tasks. That covers two of the signs for little noise and adds no driver. Sysmon is the better
 answer for browser memory. Add it later if the first step proves quiet and useful.
 
-## If the owner says yes
-
-1. Read both logs, for the last day only, and keep the time, event number, task name and program path. Leave out task
-   contents and command lines.
-2. Report a task that was made and deleted within 60 seconds, and any Chrome refusal. Say **unknown** when a log is
-   off, was cleared or cannot be read.
-3. Reading the Security log needs rights that the MEGALODON window does not have. The background monitor has them, so
-   this part would belong there and need protection to be installed.
-4. Measure on GitHub's Windows machines first, then for a week on the owner's PC with reporting only.
-
 ## Still to check on a real Windows 11 PC
 
 Whether the task setting is off, how often ordinary updates make short-lived tasks, whether event 257 appears in
-normal use, and whether the older Sysmon is installed. This plan rests on published pages, not on a test.
+normal use, and whether the older Sysmon is installed. The comparison above rests on published pages. The check is
+tested with made-up data and on GitHub's Windows machines, not on a real PC.
 
 [tasks]: https://learn.microsoft.com/windows/security/threat-protection/auditing/audit-other-object-access-events
 [events]: https://learn.microsoft.com/en-us/windows/security/operating-system-security/sysmon/sysmon-events

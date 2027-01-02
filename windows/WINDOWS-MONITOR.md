@@ -166,8 +166,37 @@ unknown, and the card names it. Scripts in a Startup folder are named and not op
 **Not seen does not mean clean.** Scheduled tasks, services and other ways to start are not checked, and a stealer can
 take passwords and leave nothing. An installer that waits for a restart can look like the second row, and Discord mods
 use the same folder as the third. Discord's folder layout comes from its usual Windows setup and has not been confirmed
-on a real PC with this version. Seeing the theft as it happens needs Windows logs. [A plan](../docs/windows-log-plan.md)
-compares them.
+on a real PC with this version.
+
+### Read two Windows logs for signs of password theft
+
+**Setup → Signs of password theft in Windows logs → Turn on** covers the last day. It is off until you turn it on.
+The switch is one number in your own part of the Windows registry. While it is off, or you are signed out, the
+background monitor does not read the Security log. Turning it off also removes what the monitor had found.
+
+| Sign | Log | What it needs |
+| --- | --- | --- |
+| Chrome refused a program that asked for its key | Application, event 257 from Chrome | Nothing. Read every ten minutes while MEGALODON is open. |
+| A scheduled task was made and deleted within a minute | Security, events 4698 and 4699 | Protection, set up again from this version, and one Windows setting. The background monitor reads it every five minutes. |
+
+An administrator turns that setting on once, in PowerShell. MEGALODON never changes it:
+
+```powershell
+auditpol.exe /set /subcategory:"{0CCE9227-69AE-11D9-BED3-505054503030}" /success:enable
+```
+
+The same line with `/success:disable` turns it off. The long code is Windows' own name for **Other Object Access
+Events**, and works in every language.
+
+Kept are the times, the task's name and the program it starts. Its arguments, the account and the text of Chrome's
+event are not. The card says **Unknown**, with the reason, when the setting is off, the log cannot be read or the
+monitor stopped reporting. **Known since** is later than a day ago when Windows has already overwritten the log, when
+there was too much to read, or when the monitor first saw the setting on after that. Nothing is known about the time
+before it.
+
+Both are leads. Installers and updates also make short-lived tasks, and how often that happens on an ordinary PC has
+not been measured. A program that only copies the password files leaves no trace in either log. Nothing is paused,
+blocked or removed. [Why these two logs](../docs/windows-log-plan.md)
 
 ### Review recurring boot alerts
 

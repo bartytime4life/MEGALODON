@@ -30,7 +30,7 @@ if NATIVE:
 SHOTS = next((arg.partition("=")[2] for arg in sys.argv if arg.startswith("--shots=")), "")
 sys.argv[:] = [arg for arg in sys.argv if not arg.startswith("--shots=")]
 from megalodon import advisor
-from megalodon_windows import apps, feeds, guardian, leftovers, server, service, startup, updates, window
+from megalodon_windows import apps, feeds, guardian, leftovers, server, service, startup, theft_logs, updates, window
 from megalodon_windows.engine import Live
 from megalodon_windows.maps import Database, MapLocations
 from megalodon_windows.native import Adapter, Endpoint, Snapshot
@@ -1447,6 +1447,140 @@ class LeftoversTests(unittest.TestCase):
             self.assertNotIn(call, text)
 
 
+class MadeUpSwitch:
+    def __init__(self):
+        self.on = False
+
+    def read(self):
+        return self.on
+
+    def write(self, on):
+        self.on = on
+
+
+class TheftLogTests(unittest.TestCase):
+    NOW = 1_800_000_000
+
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.tasks = self.folder / "tasks.json"
+        self.clock, self.switch = mock.Mock(return_value=self.NOW), MadeUpSwitch()
+
+    def process(self, value, code=0):
+        raw = value if type(value) is bytes else json.dumps(value).encode()
+        return mock.Mock(returncode=code, **{"poll.return_value": code, "communicate.return_value": (raw, None)})
+
+    def new(self, value=None, code=0):
+        self.start = mock.Mock(return_value=self.process(dict(readable=True, since=self.NOW - 7200, times=[]) if value is None else value, code))
+        return theft_logs.TheftLogs(self.tasks, self.clock, self.start, self.switch)
+
+    def leave(self, **changes):
+        self.tasks.write_text(json.dumps(dict(dict(timestamp=self.NOW - 60, audit=True, readable=True, complete=True,
+                                                   since=self.NOW - 86400, short=[]), **changes)), encoding="utf-8")
+
+    def test_off_until_turned_on(self):
+        self.leave()
+        subject = self.new()
+        subject.poll()
+        self.start.assert_not_called()
+        self.assertFalse(subject.snapshot()["on"])
+        subject.turn_on()
+        subject.poll()
+        state = subject.snapshot()
+        self.assertEqual((state["chrome"], state["tasks"], state["why"]), ("not seen", "not seen", ""))
+        subject.poll()
+        self.assertEqual(self.start.call_count, 1)
+        self.clock.return_value += theft_logs.EVERY
+        subject.poll()
+        self.assertEqual(self.start.call_count, 2)
+        self.assertTrue(self.new().on)
+        subject.turn_off()
+        self.assertFalse(self.new().on)
+        self.assertEqual(subject.snapshot()["chrome"], "waiting")
+
+    def test_the_monitor_follows_the_same_switch(self):
+        subject = self.new()
+        self.assertFalse(self.switch.on)
+        subject.turn_on()
+        self.assertTrue(self.switch.on)
+        with mock.patch.object(self.switch, "write", side_effect=OSError):
+            self.assertRaises(OSError, subject.turn_off)
+        self.assertTrue(subject.snapshot()["on"])    # Never "Off" while the monitor still reads.
+        subject.turn_off()
+        self.assertFalse(self.switch.on)
+
+    def test_signs_are_found(self):
+        task = dict(time=self.NOW - 50, seconds=3, name="\\Made up", program="C:\\a.exe")
+        self.leave(short=[task])
+        subject = self.new(dict(readable=True, since=self.NOW - 99999, times=[self.NOW - 9, self.NOW - 5]))
+        subject.turn_on()
+        subject.poll()
+        state = subject.snapshot()
+        self.assertEqual((state["chrome"], state["refusals"]), ("found", [self.NOW - 5, self.NOW - 9]))
+        self.assertEqual((state["tasks"], state["short"][0]["seconds"]), ("found", 3))
+        self.assertEqual((state["chrome_since"], state["chrome_more"]), (self.NOW - 86400, False))
+
+    def test_more_than_can_be_shown_is_said(self):
+        self.leave(short=[dict(time=self.NOW - 50, seconds=3, name=f"T{n}", program="") for n in range(21)])
+        subject = self.new(dict(readable=True, since=self.NOW - 7200, times=[self.NOW - n for n in range(51)]))
+        subject.turn_on()
+        subject.poll()
+        state = subject.snapshot()
+        self.assertEqual((len(state["refusals"]), state["chrome_more"], state["chrome_since"]), (50, True, self.NOW - 7200))
+        self.assertEqual((len(state["short"]), state["why"]), (20, theft_logs.WHY["partly"]))
+
+    def test_every_gap_is_unknown(self):
+        for changes, why in ((dict(audit=False), "off"), (dict(audit=None), "unread"), (dict(readable=False), "unread"),
+                             (dict(complete=False), "partly"), (dict(timestamp=self.NOW - 1300), "old"),
+                             (dict(timestamp=self.NOW + 90), "old"), (dict(short=None), "missing"),
+                             (dict(timestamp="now"), "missing"), (dict(since=None), "unread"),
+                             (dict(short=[dict(time="x", seconds=1, name="a", program="b")]), "unread"), (dict(short=[5]), "missing")):
+            with self.subTest(changes):
+                self.leave(**changes)
+                subject = self.new()
+                subject.turn_on()
+                self.assertEqual((subject.snapshot()["tasks"], subject.snapshot()["why"]), ("unknown", theft_logs.WHY[why]))
+                self.assertEqual(subject.snapshot()["since"], self.NOW - 86400 if why == "partly" else None)
+        self.tasks.unlink()
+        self.assertEqual(self.new().snapshot()["why"], theft_logs.WHY["missing"])
+        for value, code in ((b"", 0), (b"[]", 0), (dict(readable=False, since=None, times=[]), 0),
+                            (dict(readable=True, since=5, times=["x"]), 0), (dict(readable=True, since=None, times=[]), 0),
+                            (dict(readable=True, since=5, times=[]), 1)):
+            with self.subTest(value, code=code):
+                subject = self.new(value, code)
+                subject.turn_on()
+                subject.poll()
+                self.assertEqual(subject.snapshot()["chrome"], "unknown")
+
+    def test_a_slow_answer_is_given_up(self):
+        subject = self.new()
+        slow = self.start.return_value
+        slow.poll.return_value = None
+        subject.turn_on()
+        subject.poll()
+        self.assertEqual(subject.snapshot()["chrome"], "waiting")
+        self.clock.return_value += 31
+        subject.poll()
+        slow.kill.assert_called_once()
+        self.assertEqual(subject.snapshot()["chrome"], "unknown")
+
+    def test_demo_reads_nothing_and_live_advises(self):
+        self.leave(short=[dict(time=self.NOW - 50, seconds=3, name="x", program="")])
+        subject = desktop(self.folder, live=False)
+        subject.theft_logs = self.new()
+        subject.tick()
+        self.assertRaises(ValueError, subject.act, "theft-logs-on", None)
+        subject.switch(True)
+        subject.tick()
+        self.start.assert_not_called()
+        subject.act("theft-logs-on", None)
+        subject.guardian.clock = self.clock
+        state = subject.state()
+        self.assertEqual(state["theft_logs"]["tasks"], "found")
+        self.assertIn("MEDIUM", [f["severity"] for f in state["guardian"]["advice"]["findings"]])
+        subject.release()
+
+
 @unittest.skipUnless(NATIVE and sys.platform == "win32", "native Windows run was not requested")
 class NativeTests(unittest.TestCase):
     """Reads this PC and opens Edge. It starts no capture and changes no settings."""
@@ -1481,6 +1615,35 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(set(result["results"]), set(leftovers.CHECKS))
         self.assertNotIn("Startup entries in the registry", result["unread"])
         print("Leftovers check:", result["results"], "entries", result["entries"], "not read", len(result["unread"]))
+
+    def test_chrome_log_can_be_read_as_an_ordinary_question(self):
+        subject = theft_logs.TheftLogs(switch=MadeUpSwitch())
+        subject.turn_on()
+        deadline = time.monotonic() + 29
+        while subject.snapshot()["chrome"] == "waiting" and time.monotonic() < deadline:
+            time.sleep(0.5)
+            subject.poll()
+        print("Chrome refusals:", subject.snapshot()["chrome"], len(subject.snapshot()["refusals"]))
+        self.assertIn(subject.snapshot()["chrome"], ("not seen", "found"))
+
+    @unittest.skipUnless(os.environ.get("GITHUB_ACTIONS") == "true", "changes a setting of the app, so only on a disposable runner")
+    def test_the_real_switch(self):
+        switch = theft_logs.Switch()
+        self.assertFalse(switch.read())
+        for on in (True, False):
+            switch.write(on)
+            self.assertIs(switch.read(), on)
+
+    @unittest.skipUnless(os.environ.get("GITHUB_ACTIONS") == "true", "writes an event, so only on a disposable runner")
+    def test_a_made_up_chrome_event_is_found(self):
+        # The runner has Chrome, and eventcreate.exe refuses a source that an installed program registered.
+        window.subprocess.run([str(theft_logs.POWERSHELL), "-NoProfile", "-NonInteractive", "-Command",
+                               "$ErrorActionPreference = 'Stop'; if (![Diagnostics.EventLog]::SourceExists('Chrome')) "
+                               "{New-EventLog -LogName Application -Source Chrome}; Write-EventLog -LogName Application "
+                               "-Source Chrome -EventId 257 -EntryType Warning -Message 'MEGALODON made-up event'"],
+                              timeout=30, check=True)
+        value = theft_logs.chrome_result(theft_logs.TheftLogs.launch().communicate(timeout=30)[0])
+        self.assertTrue(value and value[0])
 
     @unittest.skipUnless(os.environ.get("GITHUB_ACTIONS") == "true", "changes a startup entry, so only on a disposable runner")
     def test_leftovers_are_found_on_a_disposable_runner(self):
