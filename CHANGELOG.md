@@ -20,7 +20,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 ## Newer than the cutoff
 
 - **Read trap records from a saved GoDaddy log.** `megalodon trap read` finds them in the JSON or text GoDaddy's Node.js Hosting gives you, where `web-review` found none. It says when pages or days are missing, and keeps nothing else from the log. Tested with made-up logs in the documented form, not on a real one. [#1893] · [Guide](docs/trap-trail.md)
-- **Find out what an ARTEX proof file holds, safely.** ARTEX 0.7.3 saves the requests that showed a flaw and can repeat them later. `megalodon-evaluate artex-triage` now reads that file, its ZIP or a saved result: which finding, whether the proof is complete, how many requests could change data, and what the result means. "No longer works" is not called fixed. It runs nothing, sends nothing and unpacks nothing to disk. Store such a file like a password. [Proof files and replay results](docs/artex-findings-triage.md#proof-files-and-replay-results)
+- **Find out what an ARTEX proof file holds, safely.** ARTEX 0.7.3 saves the requests that showed a flaw and can repeat them later. `megalodon-evaluate artex-triage` now reads that file, its ZIP or a saved result: which finding, whether the proof is complete, how many requests could change data, and what the result means. "No longer works" is not called fixed. It runs nothing, sends nothing and unpacks nothing to disk. Store such a file like a password. [#1894] · [Proof files and replay results](docs/artex-findings-triage.md#proof-files-and-replay-results)
 - **A whole day of Zeek logs fits in one import.** It now takes up to 100,000 flows instead of 10,000, reads zipped files and several files at once, and names the stretches that no file covers. A computer that looks up names all day is one finding, and too many findings no longer throw the day away: it keeps a selection and says how many it left out. It still looks for a few simple patterns, not the 32 detection rules. Tested with made-up days only. [#1890] · [A whole day of Zeek logs](docs/offline-analysis.md#a-whole-day-of-zeek-logs)
 - **One command checks the computer and writes one page that is safe to send.** `megalodon checkup --with-administrator` runs ten read-only checks and prints a page of counts and rule names, with no account, address or folder in it. Everything else stays in a file only you can open. Tested with made-up data, not on a real person's computer. [#1882] · [Read the checkup guide](docs/checkup.md)
 - **Calls home to ARTEX are named.** When a device here looks up a name of the form ARTEX 0.7.3 waits at, on any server, that is now `OAST_CALLBACK`, HIGH. An address of that form sent to your web site is a MEDIUM attempt, which blocks nobody. Within ten minutes of each other, the timeline says "an attempt, then a call home". The code and the attacker's server are never kept. Lookups are checked only with DNS names turned on, which stay off by default. [#1881] · [What it sees and misses](docs/host-tripwires.md#an-address-to-call-home-at)
@@ -80,6 +80,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 - [#1858] carried [#1855], [#1856] and [#1857].
 - [#1872] carried [#1864] to [#1871].
 - [#1891] carried [#1881], [#1882] and [#1884] to [#1889].
+- [#1896] carried [#1890] and [#1892] to [#1894].
 - [#1837] merged without changing a file.
 
 </details>
@@ -530,3 +531,5 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1883]: https://github.com/bartytime4life/MEGALODON/pull/1883
 [#1891]: https://github.com/bartytime4life/MEGALODON/pull/1891
 [#1893]: https://github.com/bartytime4life/MEGALODON/pull/1893
+[#1894]: https://github.com/bartytime4life/MEGALODON/pull/1894
+[#1896]: https://github.com/bartytime4life/MEGALODON/pull/1896
