@@ -500,7 +500,7 @@ def _history(name):
                     '.mysql_history', '.sqlite_history', '.node_repl_history', '.lesshst', '.viminfo')
 
 
-def _credential_files(real, more_homes=()):
+def _credential_files(real, more_homes=(), home=HOME_CREDENTIALS, system=SYSTEM_CREDENTIALS):
     """The credential files that are there, by name, in every home and in the system's own places."""
     homes = {'/root', *more_homes} | {line.split(':')[5] for line in _text(real, '/etc/passwd').splitlines()
                                       if line.count(':') >= 6 and line.split(':')[5].startswith('/home/')}
@@ -508,9 +508,9 @@ def _credential_files(real, more_homes=()):
         homes |= {f'/home/{n}' for n in os.listdir(os.path.join(real, 'home'))}
     except OSError:
         pass
-    named = [p for h in sorted(homes) for pattern in HOME_CREDENTIALS
+    named = [p for h in sorted(homes) for pattern in home
              for p in glob.glob(os.path.join(real, h.lstrip('/'), pattern)) if not p.endswith('.pub')]
-    named += [p for pattern in SYSTEM_CREDENTIALS for p in glob.glob(os.path.join(real, pattern.lstrip('/')))]
+    named += [p for pattern in system for p in glob.glob(os.path.join(real, pattern.lstrip('/')))]
     return sorted(set(named))
 
 
