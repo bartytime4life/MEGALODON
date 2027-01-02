@@ -19,6 +19,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 ## Newer than the cutoff
 
+- **Read trap records from a saved GoDaddy log.** `megalodon trap read` finds them in the JSON or text GoDaddy's Node.js Hosting gives you, where `web-review` found none. It says when pages or days are missing, and keeps nothing else from the log. Tested with made-up logs in the documented form, not on a real one. [#1893] · [Guide](docs/trap-trail.md)
 - **One command checks the computer and writes one page that is safe to send.** `megalodon checkup --with-administrator` runs ten read-only checks and prints a page of counts and rule names, with no account, address or folder in it. Everything else stays in a file only you can open. Tested with made-up data, not on a real person's computer. [#1882] · [Read the checkup guide](docs/checkup.md)
 - **Calls home to ARTEX are named.** When a device here looks up a name of the form ARTEX 0.7.3 waits at, on any server, that is now `OAST_CALLBACK`, HIGH. An address of that form sent to your web site is a MEDIUM attempt, which blocks nobody. Within ten minutes of each other, the timeline says "an attempt, then a call home". The code and the attacker's server are never kept. Lookups are checked only with DNS names turned on, which stay off by default. [#1881] · [What it sees and misses](docs/host-tripwires.md#an-address-to-call-home-at)
 - **The trap trail's hidden link stays hidden on stricter sites.** A site that refuses inline styles showed the link to everybody. New kits hide it in two ways. A kit made before January 2 needs the word `hidden` added to its link. [#1883] · [Guide](docs/trap-trail.md)
@@ -523,3 +524,4 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1882]: https://github.com/bartytime4life/MEGALODON/pull/1882
 [#1883]: https://github.com/bartytime4life/MEGALODON/pull/1883
 [#1891]: https://github.com/bartytime4life/MEGALODON/pull/1891
+[#1893]: https://github.com/bartytime4life/MEGALODON/pull/1893
