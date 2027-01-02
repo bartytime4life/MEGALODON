@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import time
 
 import pytest
 
@@ -63,6 +64,33 @@ def test_a_file_taken_away_and_reported_again_is_back(extra, how):
     events = [finding("one", 0, key="k", file=[SHELL]), action("one", 5, "quarantine_file", SHELL), *extra,
               finding("two", 120, key="k", file=[SHELL])]
     assert hows(events) == [("one", how)], "one you put back yourself did not come back"
+
+
+def test_a_removal_is_told_as_the_incidents_that_removed_it():
+    events = [finding("one", 0, file=[SHELL]), finding("two", 60, "OTHER", file=[SHELL]),
+              action("two", 65, "quarantine_file", SHELL), finding("three", 180, file=[SHELL])]
+    texts = [k["text"] for k in back.links(events)["three"]["links"]]
+    assert len(texts) == 2 and all("removed 2026-11-26 13:05 UTC (incident two)" in text for text in texts)
+
+
+@pytest.mark.parametrize("lifted, how", [(20, [("one", "after_block")]), (8, [])])
+def test_a_block_lifted_later_still_came_before(lifted, how):
+    """Undoing it afterwards does not change what was in force when the other incident began."""
+    events = [finding("one", 0, "SERVICE_SPAWNED_SHELL", "ancestry", address=[A]), action("one", 2, "block_address", A),
+              finding("two", 12, "SERVICE_SPAWNED_SHELL", "ancestry", address=[B]),
+              dict(kind="undo", incident="one", at=iso(T0 + timedelta(minutes=lifted)), undo_of="block_address:2")]
+    assert hows(events) == how
+
+
+def test_a_busy_history_ends_quickly():
+    events = []
+    for n in range(800):
+        events += [finding(f"a{n}", n / 20, address=[f"198.18.{n // 250}.{n % 250}"]),
+                   action(f"a{n}", n / 20, "block_address", f"198.18.{n // 250}.{n % 250}"),
+                   finding(f"b{n}", n / 20, "OTHER_RULE", address=[f"198.19.{n // 250}.{n % 250}"])]
+    started = time.monotonic()
+    back.links(events)
+    assert time.monotonic() - started < 10      # it took 38 seconds; now well under one
 
 
 def test_an_action_that_failed_took_nothing_away():

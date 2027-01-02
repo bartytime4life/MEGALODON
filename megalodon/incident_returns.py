@@ -11,6 +11,7 @@ than a shared address, and nothing here proves that two incidents had one attack
 """
 from __future__ import annotations
 
+from bisect import bisect_right
 from datetime import timedelta
 
 from .attack_stage import index, moment, stage_of
@@ -65,23 +66,30 @@ def links(events, exclude=frozenset()):
     gateways and its DNS servers.
     """
     findings, blocks, removed = [], [], {}
-    undone = {e.get('undo_of') for e in events if e['kind'] == 'undo' and not e.get('expired')}
+    # When each action was undone. A block that ran out was in force until then, and links as one that was not undone.
+    undone = {}
+    for event in events:
+        if event['kind'] == 'undo' and not event.get('expired') and moment(event) is not None:
+            undone.setdefault(event.get('undo_of'), moment(event))
     for event in events:
         at = moment(event)
         if at is None:
             continue
         if event['kind'] == 'finding' and event.get('incident'):
             findings.append((at, event))
-        elif event['kind'] == 'action' and event.get('status') == 'applied' and event.get('id') not in undone:
+        elif event['kind'] == 'action' and event.get('status') == 'applied':
             if event.get('action') == 'block_address' and event.get('incident'):
-                blocks.append((at, event))
+                blocks.append((at, undone.get(event.get('id')), event))
             elif event.get('action') in REMOVES and event.get('target'):
-                removed.setdefault((REMOVES[event['action']], event['target']), []).append(at)
+                removed.setdefault((REMOVES[event['action']], event['target']), []).append(
+                    (at, undone.get(event.get('id')), event.get('incident')))
     findings.sort(key=lambda pair: pair[0])
-    first, rules = {}, {}
+    first, rules, inside = {}, {}, {}
     for at, event in findings:
         first.setdefault(event['incident'], at)
         rules.setdefault(event['incident'], set()).add(event.get('rule_id'))
+        if _serious(event) and index(stage_of(event)) >= index('got in'):
+            inside.setdefault(event['incident'], {})[event.get('rule_id')] = None
 
     last, found = {}, {}
     for at, event in findings:
@@ -96,30 +104,33 @@ def links(events, exclude=frozenset()):
                     continue
                 if not strong and not (_serious(event) and _serious(old)):
                     continue
-                gone = [t for t in removed.get((kind, value), ()) if then <= t <= at]
+                gone = [(t, by) for t, back, by in removed.get((kind, value), ())
+                        if then <= t <= at and (back is None or back > at)]
                 same = bool(event.get('key')) and event.get('key') == old.get('key')
                 unseen = moment(dict(at=event['gone'])) if same and event.get('gone') else None
                 how = ('removed_and_back' if gone or unseen else 'reported_again' if same else
                        'shared' if strong else 'weak')
                 link = dict(incident=other, how=how, kind=kind, value=value, at=at, before=then,
-                            removed=max(gone) if gone else None, unseen=unseen)
+                            removed=max(t for t, _ in gone) if gone else None,
+                            removed_in=max(gone, key=lambda g: g[0])[1] if gone else None, unseen=unseen)
                 current = found.setdefault(here, {}).get(other)
                 if current is None or _rank(link) < _rank(current):
                     found[here][other] = link
             before[here] = (at, event)
             last[kind, value] = before if len(before) <= 64 else dict(list(before.items())[-64:])
 
-    for at, block in blocks:
-        for here, began in first.items():
+    began_at = sorted((began, here) for here, began in first.items() if here in inside)
+    times = [began for began, _ in began_at]
+    for at, lifted, block in blocks:
+        for began, here in began_at[bisect_right(times, at):bisect_right(times, at + AFTER_BLOCK)]:
             other = block['incident']
-            if here == other or other in found.get(here, {}) or not timedelta(0) < began - at <= AFTER_BLOCK:
+            if here == other or other in found.get(here, {}) or (lifted is not None and lifted <= began):
                 continue
-            alike = [e for _, e in findings if e['incident'] == here and _serious(e) and e.get('rule_id') in
-                     rules.get(other, ()) and index(stage_of(e)) >= index('got in')]
+            alike = [rule for rule in inside[here] if rule in rules.get(other, ())]
             if alike:
                 found.setdefault(here, {})[other] = dict(
                     incident=other, how='after_block', kind='address', value=block.get('target'), at=began, before=at,
-                    removed=None, rule_id=alike[0]['rule_id'])
+                    removed=None, rule_id=alike[0])
 
     groups = {}
     for _, event in findings:
@@ -154,7 +165,7 @@ def _text(link):
                 f"found it, and it was reported again {_when(link['at'])}. Something may be putting it back, or the "
                 f"attacker may have returned.")
     if link['how'] == 'removed_and_back':
-        return (f"Back after it was taken away: the {what} was removed {_when(link['removed'])} (incident {other}) and "
+        return (f"Back after it was taken away: the {what} was removed {_when(link['removed'])} (incident {link['removed_in'] or other}) and "
                 f"reported again {_when(link['at'])}. Something may be putting it back, or the attacker may have "
                 f"returned.")
     if link['how'] == 'reported_again':
