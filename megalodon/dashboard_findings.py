@@ -6,6 +6,7 @@ review and response authority remain with the separately guarded APIs.
 
 from .dashboard_guardian import GUARDIAN_HTML, GUARDIAN_NOTICE_HTML
 from .dashboard_host_checks import HOST_CHECKS_HTML
+from .dashboard_ways_in import WAYS_IN_HTML
 from .dashboard_intrusion import INTRUSION_CSS, INTRUSION_HTML, INTRUSION_JS
 from .dashboard_operations import _take
 
@@ -39,7 +40,7 @@ FINDINGS_HTML = r'''
  </ul>
 </details>
 
-''' + GUARDIAN_HTML + HOST_CHECKS_HTML + INTRUSION_HTML + r'''
+''' + GUARDIAN_HTML + HOST_CHECKS_HTML + WAYS_IN_HTML + INTRUSION_HTML + r'''
 <section id="fw-desk" aria-labelledby="fw-desk-title">
  <header><h3 id="fw-desk-title">Incident investigation</h3><span id="fw-desk-state">Choose a finding</span></header>
  <nav aria-label="Investigation views">

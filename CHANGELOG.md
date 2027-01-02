@@ -19,6 +19,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 ## Newer than the cutoff
 
+- **One picture shows the way from your network to root.** In the HUD under Findings, and on the web page of the report, a map goes from network to firewall, port, program, account and root, with the ways to close first at the top. The same facts are in a table beside it. It is drawn from saved results and opens nothing. A missing or old result is a gap with its age. Where root runs the checks, `sudo megalodon report --format html --output report.html` draws it. [#1876] · [Guide](docs/ways-in.md)
 - **The report starts with what is new since you last looked.** It lists new findings, sign-ins that did not fit, programs that started listening, new ways to root, new keys and changed firewall answers. Run `megalodon report --looked` when you have read it. Nothing else moves the mark. What is gone is "not seen again", and a check that did not run is "not checked". [#1874] · [Since you last looked](docs/security-report.md#since-you-last-looked)
 - **The key list says less where it cannot know.** A `.pub` file beside an older private key no longer counts as its other half unless it is, a `Match` block that can hide a sign-in makes the last use not known, a shared key you accepted is raised again when its options change, and a signing key file named with `~` is read. [#1874] · [Read the key guide](docs/login-keys.md)
 - **The Windows app can look for what a password stealer leaves behind.** Turn it on in Setup. It checks the startup entries and Discord's folder, names what it could not read and removes nothing. Off until you choose it. Tested with made-up data, not yet on a real PC. [#1873] · [What it looks for](windows/WINDOWS-MONITOR.md#check-for-password-stealer-leftovers) · [Plan for Windows logs](docs/windows-log-plan.md)
@@ -459,6 +460,7 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1851]: https://github.com/bartytime4life/MEGALODON/pull/1851
 [#1847]: https://github.com/bartytime4life/MEGALODON/pull/1847
 [#1853]: https://github.com/bartytime4life/MEGALODON/pull/1853
+[#1876]: https://github.com/bartytime4life/MEGALODON/pull/1876
 [#1874]: https://github.com/bartytime4life/MEGALODON/pull/1874
 [#1863]: https://github.com/bartytime4life/MEGALODON/pull/1863
 [#1859]: https://github.com/bartytime4life/MEGALODON/pull/1859

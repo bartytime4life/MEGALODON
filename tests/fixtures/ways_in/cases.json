@@ -1,0 +1,1918 @@
+{
+ "now": "2027-01-01T12:00:00Z",
+ "age_hours": {
+  "doors": 0.4,
+  "access": 0.5,
+  "keys": 0.5
+ },
+ "cases": [
+  {
+   "name": "an open notebook whose account is as good as root",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 8888,
+       "program": "/usr/bin/python3",
+       "accounts": [
+        "sam"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:8888": {
+        "answer": "no_firewall",
+        "text": "no firewall on this computer is in front of it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [
+      {
+       "rule_id": "OPEN_CODE_RUNNER",
+       "port": 8888,
+       "service": "jupyter",
+       "severity": "CRITICAL"
+      }
+     ],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [
+      {
+       "account": "sam",
+       "by": "group",
+       "allows": "docker",
+       "judgement": "full",
+       "intended": false,
+       "id": "group:sam",
+       "place": "/etc"
+      }
+     ],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "first",
+     "8888",
+     "python3",
+     "sam",
+     "At once"
+    ]
+   ],
+   "first": 1
+  },
+  {
+   "name": "an open notebook whose account has no way to root",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 8888,
+       "program": "/usr/bin/python3",
+       "accounts": [
+        "sam"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:8888": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [
+      {
+       "rule_id": "OPEN_CODE_RUNNER",
+       "port": 8888,
+       "service": "jupyter",
+       "severity": "CRITICAL"
+      }
+     ],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "look",
+     "8888",
+     "python3",
+     "sam",
+     "No way seen"
+    ]
+   ],
+   "first": 0
+  },
+  {
+   "name": "an open notebook run by root",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 8888,
+       "program": "/usr/bin/python3",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:8888": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [
+      {
+       "rule_id": "OPEN_CODE_RUNNER",
+       "port": 8888,
+       "service": "jupyter",
+       "severity": "CRITICAL"
+      }
+     ],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "first",
+     "8888",
+     "python3",
+     "root",
+     "At once"
+    ]
+   ],
+   "first": 1
+  },
+  {
+   "name": "the firewall stops an open notebook",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 8888,
+       "program": "/usr/bin/python3",
+       "accounts": [
+        "sam"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:8888": {
+        "answer": "blocked",
+        "text": "the firewall here blocks it from your network",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [
+      {
+       "rule_id": "OPEN_CODE_RUNNER",
+       "port": 8888,
+       "service": "jupyter",
+       "severity": "CRITICAL"
+      }
+     ],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [
+      {
+       "account": "sam",
+       "by": "group",
+       "allows": "docker",
+       "judgement": "full",
+       "intended": false,
+       "id": "group:sam",
+       "place": "/etc"
+      }
+     ],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "stopped",
+     "8888",
+     "python3",
+     null,
+     null
+    ]
+   ],
+   "first": 0
+  },
+  {
+   "name": "some addresses only, to an open notebook of root",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 8888,
+       "program": "/usr/bin/python3",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:8888": {
+        "answer": "some",
+        "text": "the firewall here lets only some addresses reach it: 10.9.0.5",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [
+      {
+       "rule_id": "OPEN_CODE_RUNNER",
+       "port": 8888,
+       "service": "jupyter",
+       "severity": "CRITICAL"
+      }
+     ],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "look",
+     "8888",
+     "python3",
+     "root",
+     "At once"
+    ]
+   ],
+   "first": 0
+  },
+  {
+   "name": "a firewall that is not known does not make an open door safe",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 8888,
+       "program": "/usr/bin/python3",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:8888": {
+        "answer": "not_known",
+        "text": "whether a firewall is in front of it is not known: nft cannot be run",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [
+      {
+       "rule_id": "OPEN_CODE_RUNNER",
+       "port": 8888,
+       "service": "jupyter",
+       "severity": "CRITICAL"
+      }
+     ],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "first",
+     "8888",
+     "python3",
+     "root",
+     "At once"
+    ]
+   ],
+   "first": 1,
+   "gaps": true
+  },
+  {
+   "name": "an open database gives its data, not its account",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 6379,
+       "program": "/usr/bin/redis-server",
+       "accounts": [
+        "redis"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:6379": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [
+      {
+       "rule_id": "OPEN_DATA_STORE",
+       "port": 6379,
+       "service": "redis",
+       "severity": "CRITICAL"
+      }
+     ],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "look",
+     "6379",
+     "redis-server",
+     "redis",
+     "No way seen"
+    ]
+   ],
+   "first": 0
+  },
+  {
+   "name": "keys for root, for someone in the docker group and for someone with sudo",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 22,
+       "program": "/usr/sbin/sshd",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:22": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [
+      {
+       "account": "bob",
+       "by": "sudo",
+       "allows": "ALL",
+       "judgement": "full",
+       "intended": false,
+       "id": "sudo:bob",
+       "place": "/etc",
+       "password": "own"
+      },
+      {
+       "account": "sam",
+       "by": "group",
+       "allows": "docker",
+       "judgement": "full",
+       "intended": false,
+       "id": "group:sam",
+       "place": "/etc"
+      }
+     ],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [
+      {
+       "account": "root",
+       "uid": 0,
+       "name": "old laptop",
+       "opens": true,
+       "last_used": null,
+       "not_seen_since": "2026-12-01",
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:old laptop",
+       "file": "/x",
+       "line": 1
+      },
+      {
+       "account": "sam",
+       "uid": 1001,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      },
+      {
+       "account": "bob",
+       "uid": 1000,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      }
+     ],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "first",
+     "22",
+     "SSH server",
+     "root",
+     "At once"
+    ],
+    [
+     "look",
+     "22",
+     "SSH server",
+     "sam",
+     "At once"
+    ],
+    [
+     "plain",
+     "22",
+     "SSH server",
+     "bob",
+     "With a password"
+    ]
+   ],
+   "first": 1
+  },
+  {
+   "name": "sudo with no password",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 22,
+       "program": "/usr/sbin/sshd",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:22": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [
+      {
+       "account": "bob",
+       "by": "sudo",
+       "allows": "ALL",
+       "judgement": "full",
+       "intended": false,
+       "id": "sudo:bob",
+       "place": "/etc",
+       "password": "none"
+      }
+     ],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [
+      {
+       "account": "bob",
+       "uid": 1000,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      }
+     ],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "look",
+     "22",
+     "SSH server",
+     "bob",
+     "At once"
+    ]
+   ],
+   "first": 0
+  },
+  {
+   "name": "an empty password is no password",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 22,
+       "program": "/usr/sbin/sshd",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:22": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [
+      {
+       "account": "bob",
+       "by": "sudo",
+       "allows": "ALL",
+       "judgement": "full",
+       "intended": false,
+       "id": "sudo:bob",
+       "place": "/etc",
+       "password": "own"
+      }
+     ],
+     "findings": [
+      {
+       "rule_id": "EMPTY_PASSWORD",
+       "account": "bob"
+      }
+     ],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [
+      {
+       "account": "bob",
+       "uid": 1000,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      }
+     ],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "look",
+     "22",
+     "SSH server",
+     "bob",
+     "At once"
+    ]
+   ],
+   "first": 0
+  },
+  {
+   "name": "a rule for every account but one",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 22,
+       "program": "/usr/sbin/sshd",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:22": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [
+      {
+       "account": "ALL",
+       "by": "sudo",
+       "allows": "ALL",
+       "judgement": "full",
+       "intended": false,
+       "id": "sudo:ALL",
+       "place": "/etc",
+       "password": "none",
+       "except": [
+        "amy"
+       ]
+      }
+     ],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [
+      {
+       "account": "bob",
+       "uid": 1000,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      },
+      {
+       "account": "amy",
+       "uid": 1001,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      }
+     ],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "look",
+     "22",
+     "SSH server",
+     "bob",
+     "At once"
+    ],
+    [
+     "plain",
+     "22",
+     "SSH server",
+     "amy",
+     "No way seen"
+    ]
+   ],
+   "first": 0
+  },
+  {
+   "name": "a command as root is named, not judged",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 22,
+       "program": "/usr/sbin/sshd",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:22": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [
+      {
+       "account": "bob",
+       "by": "sudo",
+       "allows": "/usr/bin/apt",
+       "judgement": "command",
+       "intended": false,
+       "id": "sudo:bob",
+       "place": "/etc",
+       "password": "none"
+      }
+     ],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [
+      {
+       "account": "bob",
+       "uid": 1000,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      }
+     ],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "plain",
+     "22",
+     "SSH server",
+     "bob",
+     "Some commands"
+    ]
+   ],
+   "first": 0
+  },
+  {
+   "name": "sudo that asks for the password of root",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 22,
+       "program": "/usr/sbin/sshd",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:22": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [
+      {
+       "account": "bob",
+       "by": "sudo",
+       "allows": "ALL",
+       "judgement": "needs_root_password",
+       "intended": false,
+       "id": "sudo:bob",
+       "place": "/etc",
+       "password": "root"
+      }
+     ],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [
+      {
+       "account": "bob",
+       "uid": 1000,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      }
+     ],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "plain",
+     "22",
+     "SSH server",
+     "bob",
+     "With a password"
+    ]
+   ],
+   "first": 0
+  },
+  {
+   "name": "systemd holds the door for ssh",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 22,
+       "program": "/usr/lib/systemd/systemd",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:22": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [
+      {
+       "account": "bob",
+       "uid": 1000,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      }
+     ],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "plain",
+     "22",
+     "SSH server",
+     "bob",
+     "No way seen"
+    ]
+   ],
+   "first": 0
+  },
+  {
+   "name": "no key opens anything",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 22,
+       "program": "/usr/sbin/sshd",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:22": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [
+      {
+       "account": "root",
+       "uid": 0,
+       "name": "laptop",
+       "opens": false,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      }
+     ],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "plain",
+     "22",
+     "SSH server",
+     "No key",
+     null
+    ]
+   ],
+   "first": 0
+  },
+  {
+   "name": "a signing key opens any account",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 22,
+       "program": "/usr/sbin/sshd",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:22": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [
+      {
+       "account": "any",
+       "uid": null,
+       "name": "office",
+       "opens": true,
+       "last_used": null,
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": true,
+       "fingerprint": "SHA256:office",
+       "file": "/x",
+       "line": 1
+      }
+     ],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "look",
+     "22",
+     "SSH server",
+     "Any account",
+     "Not known"
+    ]
+   ],
+   "first": 0,
+   "gaps": true
+  },
+  {
+   "name": "a container published past the firewall",
+   "results": {
+    "doors": {
+     "listening": [],
+     "firewall": {
+      "ports": {},
+      "published": [
+       {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {},
+        "protocol": "tcp",
+        "port": 8088,
+        "to": [
+         "172.17.0.2:80"
+        ]
+       }
+      ],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "unknown",
+     "8088",
+     "A container",
+     "Not known",
+     "Not known"
+    ]
+   ],
+   "first": 0,
+   "gaps": true
+  },
+  {
+   "name": "a web server with no open door",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 443,
+       "program": "/usr/sbin/nginx",
+       "accounts": [
+        "root",
+        "www-data"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:443": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "plain",
+     "443",
+     "nginx",
+     "root",
+     "At once"
+    ],
+    [
+     "plain",
+     "443",
+     "nginx",
+     "www-data",
+     "No way seen"
+    ]
+   ],
+   "first": 0
+  },
+  {
+   "name": "a door you keep open on purpose is still drawn as open",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 8888,
+       "program": "/usr/bin/python3",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:8888": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [
+      {
+       "key": "jupyter:8888",
+       "rule_id": "OPEN_CODE_RUNNER",
+       "detail": ""
+      }
+     ],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "first",
+     "8888",
+     "python3",
+     "root",
+     "At once"
+    ]
+   ],
+   "first": 1
+  },
+  {
+   "name": "a program that could not be seen",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 9000,
+       "program": null,
+       "accounts": []
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:9000": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "unknown",
+     "9000",
+     "Not known",
+     "Not known",
+     "Not known"
+    ]
+   ],
+   "first": 0,
+   "gaps": true
+  },
+  {
+   "name": "nothing listens",
+   "results": {
+    "doors": {
+     "listening": [],
+     "firewall": {
+      "ports": {},
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [],
+     "gaps": []
+    }
+   },
+   "rows": [],
+   "first": 0
+  },
+  {
+   "name": "the root check never ran",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 8888,
+       "program": "/usr/bin/python3",
+       "accounts": [
+        "sam"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:8888": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [
+      {
+       "rule_id": "OPEN_CODE_RUNNER",
+       "port": 8888,
+       "service": "jupyter",
+       "severity": "CRITICAL"
+      }
+     ],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": null,
+    "keys": {
+     "keys": [],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "look",
+     "8888",
+     "python3",
+     "sam",
+     "Not known"
+    ]
+   ],
+   "first": 0,
+   "gaps": true
+  },
+  {
+   "name": "the root check could not read sudo",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 22,
+       "program": "/usr/sbin/sshd",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:22": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [
+      {
+       "account": "sam",
+       "by": "group",
+       "allows": "docker",
+       "judgement": "full",
+       "intended": false,
+       "id": "group:sam",
+       "place": "/etc"
+      }
+     ],
+     "findings": [],
+     "gaps": [
+      "what sudo allows is not known"
+     ]
+    },
+    "keys": {
+     "keys": [
+      {
+       "account": "bob",
+       "uid": 1000,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      },
+      {
+       "account": "sam",
+       "uid": 1001,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      }
+     ],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "look",
+     "22",
+     "SSH server",
+     "sam",
+     "At once"
+    ],
+    [
+     "unknown",
+     "22",
+     "SSH server",
+     "bob",
+     "Not known"
+    ]
+   ],
+   "first": 0,
+   "gaps": true
+  },
+  {
+   "name": "the key check never ran",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 22,
+       "program": "/usr/sbin/sshd",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:22": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": null
+   },
+   "rows": [
+    [
+     "unknown",
+     "22",
+     "SSH server",
+     "Not known",
+     "Not known"
+    ]
+   ],
+   "first": 0,
+   "gaps": true
+  },
+  {
+   "name": "the key check could not read every account",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 22,
+       "program": "/usr/sbin/sshd",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:22": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [
+      {
+       "account": "bob",
+       "uid": 1000,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      }
+     ],
+     "gaps": [
+      "2 key files cannot be read"
+     ]
+    }
+   },
+   "rows": [
+    [
+     "unknown",
+     "22",
+     "SSH server",
+     "Other accounts",
+     "Not known"
+    ],
+    [
+     "plain",
+     "22",
+     "SSH server",
+     "bob",
+     "No way seen"
+    ]
+   ],
+   "first": 0,
+   "gaps": true
+  },
+  {
+   "name": "old results of the open doors are a gap with an age",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 443,
+       "program": "/usr/sbin/nginx",
+       "accounts": [
+        "www-data"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:443": {
+        "answer": "blocked",
+        "text": "the firewall here blocks it from your network",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "unknown",
+     "443",
+     "nginx",
+     "www-data",
+     "No way seen"
+    ]
+   ],
+   "first": 0,
+   "gaps": true,
+   "age": {
+    "doors": 216
+   },
+   "says": "9 days ago"
+  },
+  {
+   "name": "old results of the keys are a gap with an age",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 22,
+       "program": "/usr/sbin/sshd",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:22": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [
+      {
+       "account": "bob",
+       "uid": 1000,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      }
+     ],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "unknown",
+     "22",
+     "SSH server",
+     "Not known",
+     "Not known"
+    ]
+   ],
+   "first": 0,
+   "gaps": true,
+   "age": {
+    "keys": 50
+   },
+   "says": "2 days ago"
+  },
+  {
+   "name": "old results of the root check are a gap with an age",
+   "results": {
+    "doors": {
+     "listening": [
+      {
+       "port": 22,
+       "program": "/usr/sbin/sshd",
+       "accounts": [
+        "root"
+       ]
+      }
+     ],
+     "firewall": {
+      "ports": {
+       "tcp:22": {
+        "answer": "allowed",
+        "text": "the firewall here lets your network reach it",
+        "families": {}
+       }
+      },
+      "published": [],
+      "gap": null
+     },
+     "findings": [],
+     "allowed": [],
+     "closed": [],
+     "gaps": []
+    },
+    "access": {
+     "ways": [
+      {
+       "account": "bob",
+       "by": "sudo",
+       "allows": "ALL",
+       "judgement": "full",
+       "intended": false,
+       "id": "sudo:bob",
+       "place": "/etc",
+       "password": "own"
+      }
+     ],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [
+      {
+       "account": "root",
+       "uid": 0,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      },
+      {
+       "account": "bob",
+       "uid": 1000,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      }
+     ],
+     "gaps": []
+    }
+   },
+   "rows": [
+    [
+     "first",
+     "22",
+     "SSH server",
+     "root",
+     "At once"
+    ],
+    [
+     "unknown",
+     "22",
+     "SSH server",
+     "bob",
+     "Not known"
+    ]
+   ],
+   "first": 1,
+   "gaps": true,
+   "age": {
+    "access": 5
+   },
+   "says": "5 hours ago"
+  },
+  {
+   "name": "the doors check never ran",
+   "results": {
+    "doors": null,
+    "access": {
+     "ways": [],
+     "findings": [],
+     "gaps": []
+    },
+    "keys": {
+     "keys": [
+      {
+       "account": "root",
+       "uid": 0,
+       "name": "laptop",
+       "opens": true,
+       "last_used": "2026-12-31T09:00:00Z",
+       "not_seen_since": null,
+       "limits": {},
+       "signs_others": false,
+       "fingerprint": "SHA256:laptop",
+       "file": "/x",
+       "line": 1
+      }
+     ],
+     "gaps": []
+    }
+   },
+   "rows": [],
+   "first": 0,
+   "gaps": true
+  }
+ ]
+}

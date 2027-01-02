@@ -65,6 +65,7 @@ MAX_PROCESSES = 65536
 MAX_FD_LINKS = 1_000_000
 MAX_ARGS = 64
 MAX_ARG_BYTES = 4096
+MAX_LISTED = 200            # open ports named in a result for the map
 MAX_PROBES = 64
 MAX_ANSWER_BYTES = 64 * 1024
 MAX_ALLOWED = 256
@@ -1100,6 +1101,18 @@ def _finding(rule, listener, service, account, program, note=''):
                 evidence=dict(program=program, account=account, addresses=shown, scope=listener['scope']))
 
 
+def _listening(found):
+    """Each port open to other computers, with the program behind it and the accounts it runs as, for the map from the
+    network to root (ways_in). None where the program cannot be seen."""
+    ports = {}
+    for each in found:
+        if each['scope'] != 'loopback':
+            ports.setdefault(each['port'], []).extend(each['processes'])
+    return [dict(port=port, program=next((p['program'] for p in held if p.get('program')), None),
+                 accounts=sorted({name for p in held if (name := _account(p.get('uid')))}))
+            for port, held in sorted(ports.items())][:MAX_LISTED]
+
+
 def _in_front(found, view=None):
     """What this computer's own firewall does in front of each of these listeners. It is said beside a door, and never
     takes one off the list or lowers it: rules change, and a door is still open to whatever gets past them."""
@@ -1124,7 +1137,7 @@ def check(root='/', *, allowed_file=None, questions=None, found=None, view=None)
         gaps += more
     local, zones = local_addresses(), link_local_interfaces()
     findings, kept_open, closed, asked = [], [], [], 0
-    unasked_from_network = set()
+    unasked_from_network, not_asked = set(), set()
     made = {}
     started = time.monotonic()
 
@@ -1152,6 +1165,7 @@ def check(root='/', *, allowed_file=None, questions=None, found=None, view=None)
             left = sorted({str(rest['port']) for rest in found[index:]}, key=int)
             gaps.append(f'the questions took over {CHECK_BUDGET:.0f} seconds, so ports {", ".join(left)} were not '
                         'asked')
+            not_asked.update(rest['port'] for rest in found[index:] if rest['scope'] != 'loopback')
             break
         candidates = recognise(listener)
         root_run = any(p['uid'] == 0 for p in listener['processes'])
@@ -1161,6 +1175,7 @@ def check(root='/', *, allowed_file=None, questions=None, found=None, view=None)
             candidates = [(s, b) for s, b in candidates if SERVICES[s]['runner'] and b != 'port' and root_run]
         process = listener['processes'][0] if listener['processes'] else {}
         program, account = process.get('program'), _account(process.get('uid'))
+        settled, cut = False, False         # whether an answer was had, and whether a question could not be asked
         for service, _ in candidates:
             key = _key(service, listener['port'])
             if service == 'libvirt':
@@ -1189,10 +1204,13 @@ def check(root='/', *, allowed_file=None, questions=None, found=None, view=None)
                             else "; it did not say whether it asks for a login, and neither do its settings")
             else:
                 if asked >= MAX_PROBES:
+                    cut = True
                     break
                 answer = ask(listener, service)
+                cut |= answer is None
                 if answer in (None, 'no_answer'):
                     continue
+                settled = True
                 if answer != 'open':
                     closed.append(key)
                     break
@@ -1220,8 +1238,11 @@ def check(root='/', *, allowed_file=None, questions=None, found=None, view=None)
                 findings.append(item)
                 made[same] = len(findings) - 1, listener
             break
-        if asked >= MAX_PROBES and index < len(found) - 1:
+        if cut and not settled and listener['scope'] != 'loopback':
+            not_asked.add(listener['port'])
+        if asked >= MAX_PROBES and (index < len(found) - 1 or (cut and not settled)):
             gaps.append(f'only the first {MAX_PROBES} services were asked')
+            not_asked.update(rest['port'] for rest in found[index + 1:] if rest['scope'] != 'loopback')
             break
     if unasked_from_network:
         gaps.append('this machine has no network address to ask from, so ports ' +
@@ -1234,7 +1255,8 @@ def check(root='/', *, allowed_file=None, questions=None, found=None, view=None)
         said = front['ports'].get(f'tcp:{finding["port"]}')
         if said and finding['rule_id'] != 'ROOT_CODE_RUNNER_LOCAL':
             finding.update(firewall=said['answer'], firewall_text=said['text'])
-    return dict(firewall=front, schema=SCHEMA, action='check', checked_at=_now(), findings=findings, allowed=kept_open,
-                closed=sorted(set(closed)), asked=asked, gaps=gaps,
+    return dict(firewall=front, listening=_listening(found), schema=SCHEMA, action='check', checked_at=_now(),
+                findings=findings, allowed=kept_open,
+                closed=sorted(set(closed)), asked=asked, not_asked=sorted(not_asked), gaps=gaps,
                 note='Each open door: bind it to 127.0.0.1, give it a password or token, or stop it. '
                      '`megalodon doors allow SERVICE:PORT` records one you keep open on purpose. Nothing was changed.')

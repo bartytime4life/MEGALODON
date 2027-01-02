@@ -310,6 +310,11 @@ def _sshd(root, gaps, limits):
     return dict(closed=closed, silent=silent)
 
 
+def _key_programs(root):
+    """The programs sshd also gets keys from, whose keys are not listed: no key listed is then not no key."""
+    return [words[0] for words in startup._sshd_settings(root)[0]['AuthorizedKeysCommand'] if words[0].lower() != 'none']
+
+
 def _places(root, people, gaps, limits):
     """(account, uid, the file as sshd names it, the file here) for each key file sshd reads for each account."""
     settings, unreadable = startup._sshd_settings(root)
@@ -660,7 +665,7 @@ def check(root='/', *, now=None, intended_file=None):
         del key['options']
     findings.sort(key=lambda f: (_RANK.index(f['severity']), f['rule_id'], f['subject']))
     return dict(schema=SCHEMA, action='check', checked_at=_iso(now or datetime.now(timezone.utc)), findings=findings,
-                keys=keys, private_keys=private, logs_go_back_to=back, accounts=len(people), gaps=gaps,
+                keys=keys, key_programs=_key_programs(root), private_keys=private, logs_go_back_to=back, accounts=len(people), gaps=gaps,
                 coverage_scope=limits, action_authority='none',
                 note='A key that is listed is not a fault: most are meant to be there. "Not seen used since" a date is not '
                      '"unused": it says how far back the logs go. `megalodon keys allow ID` marks one you intend. '
