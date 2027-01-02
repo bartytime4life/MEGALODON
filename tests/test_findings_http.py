@@ -95,6 +95,18 @@ def test_get_requires_explicit_header_and_rejects_ambiguous_query(api):
     assert api.request('GET', '/api/findings?path=arbitrary')[0] == 422
 
 
+@pytest.mark.parametrize('path, status', [('/api/findings', 200), ('/api/findings?path=arbitrary', 422)])
+def test_the_answer_leaves_after_the_read_lock_is_free(api, monkeypatch, path, status):
+    held, send = [], api.handler._send
+
+    def watched(self, *args, **kwargs):
+        held.append(api.handler.findings_read_lock.locked())
+        return send(self, *args, **kwargs)
+    monkeypatch.setattr(api.handler, '_send', watched)
+    assert api.request('GET', path)[0] == status
+    assert held == [False]
+
+
 def test_review_filter_is_a_single_bounded_read_parameter(api):
     assert api.request('GET', '/api/findings?review=reviewed&limit=1')[0] == 200
     assert api.calls == [('read', dict(review='reviewed', limit='1'))]
