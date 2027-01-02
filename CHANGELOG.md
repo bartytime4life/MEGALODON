@@ -4,7 +4,7 @@ What changed on `main`, newest first, in plain words. Each entry says what you c
 
 - **Nothing here is a finished release.** Headings are dates and commits. Version 0.2.0 is still a [proposed source version](docs/release-notes-v0.2.0.md). [What the version number means](docs/current-state.md).
 - **"Works" means tested with made-up data** unless an entry says otherwise. Most changes have not been proven on a real person's computer yet. Each guide says what is still unproven.
-- **Your copy may be older.** The setup commands in the [README](README.md) install the January 2 source (`1893b45e`), which has every change dated below. A copy installed before then does not. [Find out which copy you have](docs/updating.md).
+- **Your copy may be older.** The setup commands in the [README](README.md) install the January 2 source (`1893b45e`), which includes changes through the cutoff below. A copy installed before then does not. [Find out which copy you have](docs/updating.md).
 
 Covers `main` through commit `1893b45e8fd0aaeadbbe2653376cd6bbd74c514f`.
 
@@ -19,11 +19,12 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 131 ch
 
 ## Newer than the cutoff
 
-- **The setup commands install the January 2 source.** They used to install the source from December 31. New installs now get every change on this page above "Earlier work", with the checkup, the list of who can become root and the map. It is still a source version, not a release. [#1895] · [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-january-2-setup-pin)
+- **The setup commands install the January 2 source.** They used to install the source from December 31. New installs now get the changes through the cutoff below, with the checkup, the list of who can become root and the map. It is still a source version, not a release. [#1895] · [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-january-2-setup-pin)
 - **Asking for findings twice in a row works.** The app answered a read a moment before it noted that the read was finished. A very quick second request could be told that one was still running. It now notes it first. [#1895] · [How the dashboard runs](docs/dashboard-operations.md)
 - **Read trap records from a saved GoDaddy log.** `megalodon trap read` finds them in the JSON or text GoDaddy's Node.js Hosting gives you, where `web-review` found none. It says when pages or days are missing, and keeps nothing else from the log. Tested with made-up logs in the documented form, not on a real one. [#1893] · [Guide](docs/trap-trail.md)
 - **Find out what an ARTEX proof file holds, safely.** ARTEX 0.7.3 saves the requests that showed a flaw and can repeat them later. `megalodon-evaluate artex-triage` now reads that file, its ZIP or a saved result: which finding, whether the proof is complete, how many requests could change data, and what the result means. "No longer works" is not called fixed. It runs nothing, sends nothing and unpacks nothing to disk. Store such a file like a password. [#1894] · [Proof files and replay results](docs/artex-findings-triage.md#proof-files-and-replay-results)
 - **The logins thieves look for now are watched too.** The credential watch covers the logins of Claude Code, Codex, Gemini CLI and Copilot CLI, KeePass, `pass` and Bitwarden, Slack and Signal, Vault, rclone, Cargo, Podman, Solana and WireGuard, and saved Wi-Fi passwords, which Ubuntu 24.04 keeps in a different place. Each app stays silent with its own file. `.env` files and the Hugging Face token are left out on purpose. `megalodon secrets reach` lists these logins too, in the order to replace them. Tested with made-up logins in a container. [#1892] · [What is watched](docs/credential-watch.md#what-is-watched-and-who-may-read-it)
+- **The release software list says who made each part.** It now names the producer of all 11 listed parts, the MEGALODON project as the author of the list, and that it was made after the build. That is 11 of the 17 fields CISA asks for, up from 8. It is still unsigned and says so. Packets made before this still verify. [#1897] · [What is present and what is not](docs/cisa-open-source-alignment.md)
 - **A whole day of Zeek logs fits in one import.** It now takes up to 100,000 flows instead of 10,000, reads zipped files and several files at once, and names the stretches that no file covers. A computer that looks up names all day is one finding, and too many findings no longer throw the day away: it keeps a selection and says how many it left out. It still looks for a few simple patterns, not the 32 detection rules. Tested with made-up days only. [#1890] · [A whole day of Zeek logs](docs/offline-analysis.md#a-whole-day-of-zeek-logs)
 
 <details>
@@ -130,7 +131,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 131 ch
 ### Changed
 
 - **Save local receipt is easier to read.** Windows and Mac Setup can select the full text for manual recovery if a download fails. [#1841] · [Check a receipt](docs/gui-quick-start.md)
-- **The setup commands install the December 31 source.** They used to install the source from December 22. New installs now get every change on this page above "Earlier work". [#1840] · [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin)
+- **The setup commands install the December 31 source.** They used to install the source from December 22. New installs now get the changes through the cutoff below. [#1840] · [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin)
 - **A stalled status check now shows a warning.** The open companion panel keeps the last saved result and retries. Closing the panel cancels its read. [#1842] · [When it refreshes](docs/dashboard-operations.md#when-companion-status-refreshes)
 - **The Live PC guide and the screen use the same names.** The guide sent you to a section that was not on the screen. It now names the one that holds the memory readings, and Help has a short entry on comparing them. [#1838] · [Guide](docs/live-pc-telemetry.md)
 
@@ -576,6 +577,7 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1889]: https://github.com/bartytime4life/MEGALODON/pull/1889
 [#1878]: https://github.com/bartytime4life/MEGALODON/pull/1878
 [#1890]: https://github.com/bartytime4life/MEGALODON/pull/1890
+[#1897]: https://github.com/bartytime4life/MEGALODON/pull/1897
 [#1881]: https://github.com/bartytime4life/MEGALODON/pull/1881
 [#1882]: https://github.com/bartytime4life/MEGALODON/pull/1882
 [#1883]: https://github.com/bartytime4life/MEGALODON/pull/1883

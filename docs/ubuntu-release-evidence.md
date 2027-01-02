@@ -313,10 +313,14 @@ a wheel whose files under `megalodon/assets/` or `megalodon/reference/` include
 one that is neither MEGALODON-authored nor part of a listed component
 (`BUNDLED_UNCLASSIFIED`), or one whose bytes differ from the hash its manifest
 records (`BUNDLED_MISMATCH`). New generation emits
-`megalodon-release-evidence-packet-v3`; v2 packets generated before the bundled
-components were listed still verify byte for byte without them.
+`megalodon-release-evidence-packet-v4`. Its software list names who made each
+listed part, names the MEGALODON project as the maker of the list and says that
+it was made after the build from the finished packages (`post-build`). It also
+says `unsigned`. v3 packets from before those fields, such as the one for
+`ac03bcdd`, and v2 packets from before the bundled components were listed, still
+verify byte for byte without them.
 
-Offline verification reads exactly the five regular v2 or v3 packet files and the two
+Offline verification reads exactly the five regular v2, v3 or v4 packet files and the two
 artifact subjects, recomputes every digest, rebuilds the expected SBOM and
 provenance shapes, and compares the source to external pins. It invokes no host
 command and performs no network request or write:
@@ -333,7 +337,7 @@ python tools/release_evidence_packet.py verify \
 
 Successful output says only `binding_verified` and
 `authentication: not_performed`, with `origin_binding: declared_origin_bound`
-for v2 and v3. This means byte-bound declaration, not authenticated origin. Historical
+for v2, v3 and v4. This means byte-bound declaration, not authenticated origin. Historical
 four-file v1 packets remain verifiable without a producer digest and report
 `legacy_origin_unbound`. The provenance is unsigned and self-asserted;
 the source-pinned workflow builder identity does not establish a SLSA build level. The

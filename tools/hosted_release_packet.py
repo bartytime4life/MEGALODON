@@ -216,11 +216,11 @@ def assemble(out: Path, checkout: Path, commit: str, tree: str, expected_subject
             raise RunError("PRODUCER_MISMATCH")
         wheel, sdist = (folder / row["name"] for row in built["artifacts"])
         artifacts = [{**row, "published": False} for row in built["artifacts"]]
-        bom = packets._cyclonedx(
+        bom = packets._with_producers(packets._cyclonedx(
             version=built["package_version"], generated_at=now, artifacts=artifacts,
             manifest={"source": {"observed_commit": commit, "observed_tree": tree}},
             bundled=packets._bundled_components(wheel.read_bytes()),
-        )
+        ))
         _notices(wheel, sdist, checkout, out / "notices")
     except (RunError, subjects.SubjectError, packets.PacketError) as exc:
         problems.append(f"packages, SBOM or notices: {exc.code}")

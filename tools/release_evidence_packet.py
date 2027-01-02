@@ -45,7 +45,24 @@ LEGACY_SCHEMA = "megalodon-release-evidence-packet-v1"
 ORIGIN_SCHEMA = "megalodon-release-evidence-packet-v2"
 # v3 is v2 plus the third-party library and data files bundled in the wheel listed in the SBOM.
 BUNDLED_SCHEMA = "megalodon-release-evidence-packet-v3"
-ORIGIN_SCHEMAS = (ORIGIN_SCHEMA, BUNDLED_SCHEMA)
+# v4 is v3 plus who made each listed part, who made the SBOM, and when in the build it was made.
+PRODUCER_SCHEMA = "megalodon-release-evidence-packet-v4"
+BUNDLED_SCHEMAS = (BUNDLED_SCHEMA, PRODUCER_SCHEMA)
+ORIGIN_SCHEMAS = (ORIGIN_SCHEMA, *BUNDLED_SCHEMAS)
+# The project, never a person: a software list travels further than the repository does.
+PROJECT = {"name": "MEGALODON project", "url": [REPOSITORY_URL]}
+# Who published each bundled part upstream. MEGALODON made the selection in security-v1; its sources carry their own
+# attribution.
+BUNDLED_PRODUCERS = {
+    "bundled:maplibre-gl": {"name": "MapLibre"},
+    "bundled:natural-earth": {"name": "Natural Earth"},
+    "bundled:psl-v1": {"name": "Public Suffix List maintainers", "url": ["https://publicsuffix.org/"]},
+    "bundled:iana-v1": {"name": "Internet Assigned Numbers Authority (IANA)"},
+    "bundled:security-v1": PROJECT,
+    "bundled:nasa-black-marble": {"name": "NASA Earth Observatory"},
+    "bundled:attack-v1": {"name": "The MITRE Corporation"},
+    "bundled:web-attack-v1": {"name": "Cantic Ltd"},
+}
 BLACK_MARBLE_PATH = "megalodon/assets/black-marble-2016.jpg"
 BLACK_MARBLE_SIZE = 779_638
 BLACK_MARBLE_SHA256 = "d87de751a264e4f8ff69c68de5dab9606daee87a6f15ae743c93200743bd7ec1"
@@ -752,6 +769,24 @@ def _cyclonedx(
     }
 
 
+def _with_producers(sbom: dict) -> dict:
+    """The v4 fields. The generator reads finished packages, so the SBOM belongs after the build, not inside it."""
+    metadata = sbom["metadata"]
+    metadata["manufacturer"] = PROJECT
+    metadata["lifecycles"] = [{"phase": "post-build"}]
+    metadata["tools"]["components"][0]["version"] = "3"
+    metadata["component"]["manufacturer"] = PROJECT
+    for component in sbom["components"]:
+        if component["bom-ref"].startswith("artifact:"):
+            component["manufacturer"] = PROJECT
+        elif component["bom-ref"] in BUNDLED_PRODUCERS:
+            component["manufacturer"] = BUNDLED_PRODUCERS[component["bom-ref"]]
+        else:
+            _fail("BUNDLED_UNCLASSIFIED")
+    sbom["properties"].append({"name": "megalodon:evidence:signature", "value": "unsigned"})
+    return sbom
+
+
 def _legacy_provenance(
     *, version: str, manifest: dict, artifacts: list[dict], candidate_sha256: str,
 ) -> dict:
@@ -847,7 +882,7 @@ def _packet_manifest(
     *, version: str, generated_at: str, manifest: dict, artifacts: list[dict],
     candidate_bytes: bytes, candidate_manifest_sha256: str, sbom_bytes: bytes,
     provenance_bytes: bytes, subjects_bytes: bytes | None = None,
-    license_expression: str = DISTRIBUTION_LICENSE, bundled: bool = False,
+    license_expression: str = DISTRIBUTION_LICENSE, bundled_schema: str | None = None,
 ) -> dict:
     packet = {
         "schema_version": LEGACY_SCHEMA,
@@ -894,8 +929,8 @@ def _packet_manifest(
         "generated_at": generated_at,
     }
     if subjects_bytes is not None:
-        packet["schema_version"] = BUNDLED_SCHEMA if bundled else ORIGIN_SCHEMA
-        if bundled:
+        packet["schema_version"] = bundled_schema or ORIGIN_SCHEMA
+        if bundled_schema:
             packet["limitations"][1] = BUNDLED_LIMITATION
         packet["producer_declaration"] = {"name": "subjects.json", "sha256": _sha256(subjects_bytes),
                                            "authentication": "not_performed"}
@@ -1017,7 +1052,7 @@ def _verify_with_sbom(
     packet = values["packet.json"]
     version, generated_at = _validate_packet_header(packet)
     origin_bound = packet["schema_version"] in ORIGIN_SCHEMAS
-    bundled = packet["schema_version"] == BUNDLED_SCHEMA
+    bundled = packet["schema_version"] in BUNDLED_SCHEMAS
     if require_bundled and not bundled:
         _fail("INCOMPARABLE_SCOPE")
     if set(files) != set(ORIGIN_PACKET_FILES if origin_bound else PACKET_FILES):
@@ -1044,6 +1079,8 @@ def _verify_with_sbom(
         license_expression=packet["package"]["license_expression"],
         bundled=_bundled_components(wheel_raw) if bundled else None,
     )
+    if packet["schema_version"] == PRODUCER_SCHEMA:
+        sbom = _with_producers(sbom)
     if values["megalodon.cdx.json"] != sbom:
         _fail("SBOM_MISMATCH")
     if origin_bound:
@@ -1074,7 +1111,7 @@ def _verify_with_sbom(
         provenance_bytes=raws["provenance.intoto.json"],
         subjects_bytes=raws.get("subjects.json"),
         license_expression=packet["package"]["license_expression"],
-        bundled=bundled,
+        bundled_schema=packet["schema_version"] if bundled else None,
     )
     if packet != expected_packet:
         _fail("BINDING_MISMATCH")
@@ -1082,7 +1119,7 @@ def _verify_with_sbom(
 
 
 def _inventory(sbom: dict) -> dict:
-    """Index the verified v3 projection. Artifact subjects are outside the bundled scope."""
+    """Index the verified v3 or v4 projection. Artifact subjects are outside the bundled scope."""
     rows = {"groups": {}, "files": {}, "sources": {}}
     seen = set()
 
@@ -1226,9 +1263,9 @@ def generate_packet(
     if retained != producer_manifest:
         _fail("PRODUCER_INVALID")
     bundled = _bundled_components(_read_regular(wheel, MAX_ARTIFACT_BYTES, "ARTIFACT_INVALID"))
-    sbom_bytes = _canonical(_cyclonedx(
+    sbom_bytes = _canonical(_with_producers(_cyclonedx(
         version=version, generated_at=generated_at, manifest=manifest, artifacts=artifacts, bundled=bundled,
-    ))
+    )))
     provenance_bytes = _canonical(_provenance(
         version=version, manifest=manifest, artifacts=artifacts,
         candidate_sha256=_sha256(candidate_bytes),
@@ -1244,7 +1281,7 @@ def generate_packet(
         sbom_bytes=sbom_bytes,
         provenance_bytes=provenance_bytes,
         subjects_bytes=subjects_bytes,
-        bundled=True,
+        bundled_schema=PRODUCER_SCHEMA,
     ))
     payload = {
         "candidate-evidence.json": candidate_bytes,
@@ -1297,7 +1334,7 @@ def parser() -> argparse.ArgumentParser:
     verify.add_argument("--expected-commit", required=True)
     verify.add_argument("--expected-tree", required=True)
     verify.add_argument("--expected-subjects-sha256")
-    compare = commands.add_parser("compare", allow_abbrev=False, help="Compare two pinned local v3 inventories")
+    compare = commands.add_parser("compare", allow_abbrev=False, help="Compare two pinned local v3 or v4 inventories")
     for side in ("before", "after"):
         for key in ("packet", "wheel", "sdist", "expected-commit", "expected-tree", "expected-subjects-sha256"):
             compare.add_argument(f"--{side}-{key}", required=True)
