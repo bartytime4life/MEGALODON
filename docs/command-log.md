@@ -173,6 +173,36 @@ These are reported by the heartbeat monitor and the fleet view:
 | `COMMAND_LOG_LOST` | HIGH | Heartbeats stopped carrying the command log |
 | `COMMAND_LOG_RESTARTED` | MEDIUM | The log was started over with a new key (`init --replace`, or an intruder hiding what came before) |
 
+## How fast is an attack?
+
+People who handled one automated attack counted 82 commands in ten minutes, and
+more than 270 in under an hour. So on January 2, 2027 ordinary work was
+measured with this recorder, in a container, to see whether one limit tells the
+two apart:
+
+| Work | Account | Programs recorded | In ten minutes |
+| --- | --- | --- | --- |
+| The published attack | the web server's | | 82 |
+| One pass of Munin's 28 monitoring plugins | `nobody` | 75, of 15 kinds | 150, at a pass every five minutes |
+| A web page that runs two programs for each upload | `www-data` | 161 for 40 uploads | 82 is reached at 21 uploads |
+| Compiling 60 small C files | a build account | 176 | 176 if built once |
+| Packing and checking three folders | `backup` | 22 | 22 |
+| Installing six packages again | `root` | 413 | 413, and one by a service account |
+| A health check every ten seconds | `www-data` | 1 each | 60 |
+
+**No limit separates them, so there is no rule.** One low enough to catch the
+attack would also report monitoring and a mildly busy web site. Counting
+different programs does no better: monitoring ran 15 kinds, and 20 made-up
+attack commands ran 14.
+
+Instead, `megalodon timeline show` gives the count beside an incident. For each
+account that runs services and nobody signs in with, it names the ten minutes
+with the most programs within an hour of the incident, and the lines of the log
+to read. root and people are left out. It is a count, not a finding: no
+severity, no alert, and no command is shown. A program that ends before its
+account can be read is counted apart. The ten-minute figures are worked out from
+runs of a few seconds on one machine, so yours will differ.
+
 ## Limits
 
 * **After a compromise, anything goes.** An intruder with root can stop the

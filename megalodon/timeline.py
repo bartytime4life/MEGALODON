@@ -515,6 +515,8 @@ def text(result):
             lines.append(f'  stage: {said}')
         if _weak(row):
             lines.append(f'  weakness: {_weak(row)}')
+        for said in _paced(row):
+            lines.append(f'  commands: {said}')
     lines.append('')
     for event in result['events']:
         machine = f"{event['machine']:<14} " if event.get('machine') else ''
@@ -541,6 +543,12 @@ def _returned(row):
     return said(row)
 
 
+def _paced(row):
+    """How fast service accounts started programs around it, where there is a command log on this machine."""
+    from .command_pace import said
+    return said(row)
+
+
 def _clock(event):
     """A note on an event whose recorded time is uncertain: the clock was not synchronized, stepped, or was not
     checked then."""
@@ -559,7 +567,7 @@ def page(result):
                    f"<td>{e(ev.get('severity', ''))}</td><td>{e(_line(ev) + _clock(ev))}</td></tr>" for ev in result['events'])
     heads = ''.join(f"<li><b>{e(r['incident'])}</b> {e(r['severity'])}, {e(str(r['first']))} to {e(str(r['last']))}: "
                     f"{_count(r['findings'], 'finding')} from {e(', '.join(r['sources']))}; {_count(r['actions_applied'], 'action')} "
-                    f"carried out" + "".join(f"<br>{e(said)}" for said in (*_returned(r), *_staged(r), _weak(r)) if said) + '</li>' for r in result['incidents'])
+                    f"carried out" + "".join(f"<br>{e(said)}" for said in (*_returned(r), *_staged(r), _weak(r), *_paced(r)) if said) + '</li>' for r in result['incidents'])
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">

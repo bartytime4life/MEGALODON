@@ -3344,7 +3344,8 @@ def _timeline(args: argparse.Namespace) -> int:
                              else leftover_names.text(result))
             return 0
         else:
-            result = tl.label_clock(tl.show(args.incident, entity=args.entity, **paths))
+            from . import command_pace
+            result = command_pace.add(tl.label_clock(tl.show(args.incident, entity=args.entity, **paths)))
     except (tl.TimelineError, engine.ResponseError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2

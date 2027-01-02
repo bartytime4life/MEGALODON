@@ -19,6 +19,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 ## Newer than the cutoff
 
+- **An incident shows how fast a service account started programs.** With the command log on, `megalodon timeline show` gives the busiest ten minutes around an incident and the log lines to read. It is a count and not an alert: measured against real monitoring, builds and a web page, no single limit told an attack from ordinary work, so no rule was added. [#1887] · [How fast is an attack?](docs/command-log.md#how-fast-is-an-attack)
 - **Look for names published from real break-ins.** `megalodon timeline names` looks for names such as `zz4470`, and two web clients that name themselves, in recent files, accounts, startup entries, SSH key comments, the command log and web logs. They are listed in the order of their number, and it says when the times disagree. A name is a clue: it has no severity and blocks nothing. `i386` and its like stay quiet, and a name such as `i6084` is shown only beside an incident. Tested with made-up names. [#1886] · [Names published from real break-ins](docs/incident-timeline.md#names-published-from-real-break-ins)
 - **After a break-in, list which secrets to replace.** `megalodon secrets reach --account www-data`, `--service` or `--incident` lists the secrets that account could read, in the order to replace them, with what to do beyond changing each one. It includes files nobody else can read, which `secrets scan` rightly leaves out. No value is shown, and an empty list is never called safe. Tested with made-up files. [#1885] · [What to replace](docs/exposed-secrets.md#after-a-break-in-what-to-replace)
 - **See when an attacker may have come back.** An incident now says when it shares a file, program or startup entry with one from the last 30 days, or when something taken away is reported again. An address alone is called a weak link. Several new startup entries found in one check are listed together. Incidents are linked, never merged, and blocking decides as before. Tested with made-up records. [#1880] · [Did it come back](docs/incident-timeline.md#did-it-come-back)
@@ -487,4 +488,5 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1880]: https://github.com/bartytime4life/MEGALODON/pull/1880
 [#1885]: https://github.com/bartytime4life/MEGALODON/pull/1885
 [#1886]: https://github.com/bartytime4life/MEGALODON/pull/1886
+[#1887]: https://github.com/bartytime4life/MEGALODON/pull/1887
 [#1878]: https://github.com/bartytime4life/MEGALODON/pull/1878
