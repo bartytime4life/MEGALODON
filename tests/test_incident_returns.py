@@ -1,6 +1,7 @@
 """Links between incidents the engine keeps apart: what comes back, what is only alike, and what must stay quiet."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -167,6 +168,67 @@ def test_a_return_is_told_in_the_list_the_story_the_page_and_the_report(p, monke
     monkeypatch.setattr(tl, "incidents", lambda **_: listed)
     rows, gap = security_report._incidents(168, T0 + timedelta(hours=3))
     assert gap is None and sum(told in " ".join(r["returns"]) for r in rows) == 1
+
+
+def planted(minutes, *paths):
+    return re_.path_signals(dict(checked_at=iso(T0 + timedelta(minutes=minutes)), findings=[
+        dict(rule_id="SCRIPT_IN_UPLOAD_FOLDER", severity="HIGH", path=path) for path in paths]), "webroot", "path")
+
+
+def pass_(p, signals, minutes, looked=("webroot",)):
+    return re_.run(policy_path=p["policy"], ledger=p["ledger"], state_path=p["state"], signals=signals, protected=set(),
+                   now=T0 + timedelta(minutes=minutes), looked=looked)
+
+
+def rows_of(p):
+    return tl.incidents(now=T0 + timedelta(hours=30), ledger=p["ledger"], journal=p["journal"])["incidents"]
+
+
+def test_the_same_finding_back_within_the_day_is_recorded_and_not_decided_again(p):
+    """The engine decides on one finding once a day, so a return two hours later was not recorded at all."""
+    pass_(p, planted(0, SHELL), 0)
+    decided = p["ledger"].read_text()
+    pass_(p, [], 60)
+    for minutes in (120, 125):
+        pass_(p, planted(minutes, SHELL), minutes)
+    assert p["ledger"].read_text() == decided, "no second decision, action or alert"
+    later, first = sorted(rows_of(p), key=lambda r: r["first"], reverse=True)
+    link, = later["returns"]["links"]
+    assert (link["how"], link["incident"], later["findings"]) == ("removed_and_back", first["incident"], 1)
+    assert "a check 2026-11-26 13:00 UTC no longer found it" in link["text"]
+
+
+def test_a_finding_that_never_left_is_not_recorded_twice(p):
+    for minutes in (0, 60, 120):
+        pass_(p, planted(minutes, SHELL), minutes)
+    assert len(rows_of(p)) == 1
+
+
+def test_a_pass_that_did_not_look_says_nothing_is_gone(p):
+    pass_(p, planted(0, SHELL), 0)
+    pass_(p, [], 60, looked=("persistence",))
+    pass_(p, planted(120, SHELL), 120)
+    assert len(rows_of(p)) == 1
+
+
+def test_a_return_is_no_earlier_finding_for_breakout(p):
+    for minutes, found in ((0, [SHELL]), (60, []), (120, [SHELL])):
+        pass_(p, planted(minutes, *found), minutes)
+    assert len(tl._records(re_.observations_path(p["ledger"]))) == 2 and len(re_._recorded(p["ledger"], [])) == 1
+
+
+def test_a_whole_pass_notices_a_real_file_removed_and_put_back(p, tmp_path):
+    from megalodon import webroot_watch
+    web, manifest = tmp_path / "www", tmp_path / "web.json"
+    (web / "uploads").mkdir(parents=True)
+    webroot_watch.baseline(manifest, web_roots=[str(web)])
+    policy = replace(re_.load_policy(p["policy"]), sources={"webroot_manifest": str(manifest)})
+    page = web / "uploads" / "x.php"
+    for there in (True, False, True):
+        page.write_text('<?php echo "x"; ?>') if there else page.unlink()
+        collected = {}
+        signals, _ = re_.collect(policy, collected, re_._now())
+        assert collected["looked"] == ["webroot"] and len(signals) == there
 
 
 def test_the_engine_decides_without_it():

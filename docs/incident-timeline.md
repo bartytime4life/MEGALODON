@@ -71,11 +71,16 @@ earlier:
 
 | What it says | When |
 | --- | --- |
-| **Back after it was taken away** | A file was moved aside, or a startup entry disabled, by [enforcement](enforcement.md), and it is reported again. What you removed by hand is not known here |
+| **Back after it was taken away** | A file was moved aside, or a startup entry disabled, by [enforcement](enforcement.md), and it is reported again |
+| **Back after it was gone** | A check no longer found a web file, startup entry or changed program, and a later check did. So what you removed by hand counts too, if a check ran in between |
 | **This may be the same attacker coming back** | Another finding names the same file, or the same startup entry, account change or key file, or a program outside the system's own folders |
 | **Reported before** | The same finding again, with no removal recorded. It may have been there all along: a check says what stays true once a day |
 | **Same address, account, system program, domain name or file that was only read** | Both findings are HIGH or CRITICAL. This is a weak link, because others use these too |
 | **No proven link** | The incident began within an hour after an address was blocked, with the same kind of finding, a sign of somebody already inside. Nothing else connects them |
+
+The response engine decides on a finding once a day. One that went away and came back within that day is added to the
+timeline, but it is not decided again, so it sends no second alert. Run `megalodon timeline list` after you remove
+something.
 
 LOW and INFO findings, ports and process IDs link nothing. Nor do this machine's own addresses, its gateways and its
 DNS servers. At most three earlier incidents are named.
