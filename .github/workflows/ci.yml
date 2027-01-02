@@ -183,8 +183,10 @@ jobs:
         run: python -m compileall -q megalodon tests
       - name: Verify read-only inspection of a protected same-user process
         run: python -I -B tools/check_protected_release_inspection.py
+      # Four parts at a time on this machine; fails if any test fails, is lost or does not run.
+      # wheel-smoke still runs the same tests one after another.
       - name: Run tests
-        run: python -m pytest -ra
+        run: python tools/run_tests_in_parts.py
       - name: Check Linux sender credentials on private Unix sockets
         run: python -I -B tools/replay_linux_sender_identity.py
       - name: Check a parent-issued grant against kernel-identified job submissions

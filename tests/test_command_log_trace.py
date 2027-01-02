@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -211,9 +212,16 @@ def test_the_command_line_falls_back_when_tracing_is_unavailable(tmp_path, monke
         seen.update(kw)
         return 0
     monkeypatch.setattr(cl, 'record', record)
-    with pytest.raises(SystemExit) as exit_:
-        main(['commands', 'record', '--log', str(tmp_path / 'c.jsonl'), '--state', str(tmp_path / 's.json'),
-              '--trace-execs'])
+    # The command sets its own stop handlers and then the program ends. Here the test run goes on,
+    # so put them back: a later test that sends Ctrl+C would otherwise find it does nothing.
+    before = {number: signal.getsignal(number) for number in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        with pytest.raises(SystemExit) as exit_:
+            main(['commands', 'record', '--log', str(tmp_path / 'c.jsonl'), '--state', str(tmp_path / 's.json'),
+                  '--trace-execs'])
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
     assert exit_.value.code == 0 and seen['trace'] is None
     assert 'exec tracing unavailable: the kernel refused the program' in capsys.readouterr().err
 
