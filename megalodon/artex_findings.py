@@ -45,10 +45,14 @@ BUCKETS = ("now", "soon", "plan", "review", "retest", "none")
 KIND_ORDER = ("contain", "verify", "fix", "harden", "monitor", "retest", "record")
 CSV_HEADER = ["ID", "Name", "Class", "Severity", "Status", "Report Stage", "Task", "Found At",
               "Summary", "Traffic Evidence Count", "Traffic Evidence IDs"]
+# ARTEX 0.7.3 (December 30, 2026) writes four more columns at the end.
+CSV_HEADER_SCORED = [*CSV_HEADER, "CWE", "CVSS Vector", "CVSS Score", "CVSS Rating"]
 UNBOUND = ("UNBOUND advisory: reference guidance computed from the export; no action was taken "
            "and nothing here is a verdict on the host.")
 _CWE = re.compile(r"\bCWE-([0-9]{1,4})\b", re.IGNORECASE)
 _CVE = re.compile(r"\bCVE-[0-9]{4}-[0-9]{4,7}\b", re.IGNORECASE)
+_CWE_CELL = re.compile(r"CWE-([1-9][0-9]{0,3})")
+_SCORE = re.compile(r"10\.0|[0-9]\.[0-9]")
 _KEY = re.compile(r"[^a-z0-9]+")
 _ID = re.compile(r"[0-9]{1,19}")
 _FENCE = re.compile(r"\A\s*```[a-z]*\s*\n(.*)\n\s*```\s*\Z", re.DOTALL)
@@ -139,6 +143,13 @@ def read_export(path: str) -> bytes:
     return raw
 
 
+def _score(value: object) -> float | None:
+    """A CVSS score as the export gives it, 0.0 to 10.0 in tenths, or None for anything else."""
+    if type(value) in (int, float) and 0 <= value <= 10:
+        value = f"{value:.1f}"
+    return float(value) if isinstance(value, str) and _SCORE.fullmatch(value) else None
+
+
 def _record(row: dict, *, name: str, vulnclass: str, text: str, assets: int, traffic: int) -> dict:
     sev = _key(row.get("severity"))
     status = _key(row.get("status"))
@@ -146,6 +157,10 @@ def _record(row: dict, *, name: str, vulnclass: str, text: str, assets: int, tra
     poe = row.get("poe_level")
     raw_id = row.get("finding_id") or row.get("id")
     raw_id = str(raw_id) if type(raw_id) in (int, str) else ""
+    # A CWE the export names in its own field comes before those its text mentions.
+    named = _CWE_CELL.fullmatch(row["cwe"]) if isinstance(row.get("cwe"), str) else None
+    cwes = [int(named[1])] if named else []
+    cwes += sorted({int(m) for m in _CWE.findall(text) if 0 < int(m) < 10000} - set(cwes))
     return {
         "artex_id": raw_id if _ID.fullmatch(raw_id) else None,
         "name": _display(name),
@@ -154,7 +169,8 @@ def _record(row: dict, *, name: str, vulnclass: str, text: str, assets: int, tra
         "status": status if status in STATUSES else "unknown",
         "verification": ver if ver in VERIFICATIONS else "not_given",
         "poe_level": poe if type(poe) is int and 0 <= poe <= 4 else None,
-        "cwe": sorted({int(m) for m in _CWE.findall(text) if 0 < int(m) < 10000})[:8],
+        "reported_cvss": _score(row.get("cvss_score")),
+        "cwe": cwes[:8],
         "cve": sorted({m.upper() for m in _CVE.findall(text)})[:8],
         "assets": min(assets, 10_000),
         "traffic_bindings": min(traffic, 10_000),
@@ -190,7 +206,7 @@ def parse_export(raw: bytes) -> tuple[str, list[dict]]:
         header = next(reader, None)
     except csv.Error:
         raise ArtexInputError("EXPORT_CSV_INVALID") from None
-    _require(header == CSV_HEADER, "EXPORT_FORMAT_UNKNOWN")
+    _require(header in (CSV_HEADER, CSV_HEADER_SCORED), "EXPORT_FORMAT_UNKNOWN")
     out = []
     rows_iter = iter(reader)
     while True:
@@ -202,13 +218,14 @@ def parse_export(raw: bytes) -> tuple[str, list[dict]]:
             raise ArtexInputError("EXPORT_CSV_INVALID") from None
         if not cells:
             continue
-        _require(len(cells) == len(CSV_HEADER) and len(out) < MAX_FINDINGS, "EXPORT_SHAPE")
-        row = dict(zip(CSV_HEADER, (c[1:] if c[:1] == "'" and c[1:2] in "=+-@\t\r" else c for c in cells), strict=True))
+        _require(len(cells) == len(header) and len(out) < MAX_FINDINGS, "EXPORT_SHAPE")
+        row = dict(zip(header, (c[1:] if c[:1] == "'" and c[1:2] in "=+-@\t\r" else c for c in cells), strict=True))
         traffic = row["Traffic Evidence Count"]
         # Stay below Python's configurable decimal conversion limit.
         if len(traffic) > 640:
             raise ArtexInputError("EXPORT_CSV_INVALID")
-        out.append(_record({"id": row["ID"], "severity": row["Severity"], "status": row["Status"]},
+        out.append(_record({"id": row["ID"], "severity": row["Severity"], "status": row["Status"],
+                            "cwe": row.get("CWE"), "cvss_score": row.get("CVSS Score")},
                            name=row["Name"], vulnclass=row["Class"],
                            text=" ".join((row["Class"], row["Name"], row["Summary"]))[:65536],
                            assets=0, traffic=int(traffic) if traffic.isdecimal() else 0))
@@ -303,7 +320,8 @@ def triage(raw: bytes, book: dict | None = None) -> dict:
             "ref": f"F{index}", "artex_id": record["artex_id"], "name": record["name"],
             "class": cid or "unclassified", "bucket": bucket, "severity": record["severity"],
             "status": record["status"], "verification": record["verification"],
-            "poe_level": record["poe_level"], "cve": record["cve"], "actions": acts,
+            "poe_level": record["poe_level"], "reported_cvss": record["reported_cvss"],
+            "cve": record["cve"], "actions": acts,
             "evidence": evidence,
             "corroborate": list(by_id[cid]["corroborate"]) if cid and bucket != "none" else [],
         })
@@ -338,6 +356,7 @@ def evidence_html(report: dict, confinement: dict | None = None) -> str:
 
     items = report["findings"]
     missing = sum(item["verification"] == "not_given" for item in items)
+    scored = any(item["reported_cvss"] is not None for item in items)     # an older export has no such column
     rows = []
     for item in items:
         verification = item["verification"]
@@ -349,7 +368,9 @@ def evidence_html(report: dict, confinement: dict | None = None) -> str:
         rows.append(
             f'<tr><th scope="row">{escape(item["ref"])}</th><td>{label(item["class"])}</td>'
             f'<td class="{escape(priority)}">{label(priority)}</td><td>{label(item["severity"])}</td>'
-            f'<td>{source}</td><td>{label(item["status"])}</td></tr>'
+            f'<td>{source}</td><td>{label(item["status"])}</td>'
+            + (f'<td>{"Not supplied" if item["reported_cvss"] is None else item["reported_cvss"]}</td>' if scored else "")
+            + "</tr>"
         )
     if not items:
         rows.append('<tr><td colspan="6">No findings in this export. Coverage unknown.</td></tr>')
@@ -376,7 +397,7 @@ Local corroboration is unknown.</p>
 <li><b>{missing}</b>Verification unknown</li><li><b>{report["unclassified"]}</b>Unclassified</li></ul>
 <section tabindex="0" aria-label="Findings by priority"><table>
 <thead><tr><th>Ref</th><th>Class</th><th>Priority</th><th>Severity</th>
-<th>Source verification</th><th>Source status</th></tr></thead>
+<th>Source verification</th><th>Source status</th>{"<th>Reported CVSS</th>" if scored else ""}</tr></thead>
 <tbody>{''.join(rows)}</tbody></table></section>
 <footer>Action: {label(report["action_status"])} &middot; AI: {escape(report["binding"])}
 &middot; Read confinement: {label(state)} &middot; Playbook {escape(report["playbook"]["edition"])}</footer>

@@ -327,3 +327,68 @@ def test_csv_quoted_multiline_summary_survives():
     assert fmt == "csv"
     assert len(records) == 1
     assert records[0]["cwe"] == [79, 89]
+
+
+def scored(*cells, header=None):
+    """One made-up row in the 15 columns of ARTEX 0.7.3; `cells` are its CWE, vector, score and rating."""
+    row = ["7", "Made up", "custom", "medium", "pending", "none", "task", "2027-01-01", "made up; see CWE-79", "1", "3"]
+    return (",".join(header or artex.CSV_HEADER_SCORED) + "\n" + ",".join([*row, *cells]) + "\n").encode()
+
+
+VECTOR = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+
+
+def test_the_scored_csv_is_read_and_its_cwe_chooses_the_class():
+    finding = artex.triage(b"\xef\xbb\xbf" + scored("CWE-89", VECTOR, "9.8", "critical"))["findings"][0]
+    assert finding["evidence"][0] == {"field": "cwe", "value": "CWE-89"}     # before the one in the summary
+    assert finding["reported_cvss"] == 9.8
+    # The score is what the report says; it changes neither severity nor the order.
+    assert (finding["severity"], finding["bucket"]) == ("medium", "plan")
+
+
+def test_a_finding_without_a_score_or_cwe_still_reads():
+    finding = artex.triage(scored("", "", "", ""))["findings"][0]
+    assert finding["reported_cvss"] is None and finding["evidence"][0]["value"] == "CWE-79"
+
+
+@pytest.mark.parametrize("cwe", ["CWE-0", "CWE-99999", "89", "CWE-89 CWE-79", "<b>CWE-89</b>"])
+@pytest.mark.parametrize("score", ["11.0", "9.85", "-1.0", "nan", "high", "<b>9.8</b>"])
+def test_a_bad_cwe_or_score_counts_as_not_given(cwe, score):
+    report = artex.triage(scored(cwe, VECTOR, score, "critical"))
+    finding = report["findings"][0]
+    assert finding["reported_cvss"] is None and finding["evidence"][0]["value"] == "CWE-79"
+    assert "<b>" not in json.dumps(report)
+
+
+@pytest.mark.parametrize("header", [
+    artex.CSV_HEADER_SCORED[:-1], [*artex.CSV_HEADER_SCORED, "More"],
+    [*artex.CSV_HEADER, "CVSS Vector", "CWE", "CVSS Score", "CVSS Rating"]])
+def test_any_other_csv_layout_is_refused(header):
+    with pytest.raises(artex.ArtexInputError) as error:
+        artex.triage(scored("CWE-89", VECTOR, "9.8", "critical", header=header))
+    assert error.value.code == "EXPORT_FORMAT_UNKNOWN"
+
+
+def test_a_row_of_the_other_layout_is_refused():
+    with pytest.raises(artex.ArtexInputError) as error:
+        artex.triage(scored())
+    assert error.value.code == "EXPORT_SHAPE"
+
+
+@pytest.mark.parametrize("given, kept", [(9.8, 9.8), (10, 10.0), (0, 0.0), (10.1, None), (True, None),
+                                         (float("nan"), None), ("9.8", 9.8), (None, None)])
+def test_json_gives_the_same_cwe_and_score(given, kept):
+    row = {"finding_id": 7, "name": "Made up", "vulnclass": "custom", "severity": "medium", "status": "pending",
+           "cwe": "CWE-89", "cvss_score": given}
+    finding = artex.triage(json.dumps([row]).encode())["findings"][0]
+    assert finding["reported_cvss"] == kept and finding["evidence"][0]["value"] == "CWE-89"
+
+
+def test_the_page_shows_a_score_only_when_the_export_has_one():
+    assert "<th>Reported CVSS</th>" in artex.evidence_html(artex.triage(scored("CWE-89", VECTOR, "9.8", "critical")))
+    assert "Reported CVSS" not in artex.evidence_html(artex.triage(SAMPLE_CSV.read_bytes()))
+
+
+def test_the_score_never_reaches_the_model():
+    context = artex.model_context(artex.triage(scored("CWE-89", VECTOR, "9.8", "critical")))
+    assert "cvss" not in json.dumps(context).lower() and "9.8" not in json.dumps(context)
