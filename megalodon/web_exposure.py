@@ -13,6 +13,8 @@ decoy and skipped. Two more leads come from that: ``hidden_route`` for a route n
 tool reads as surely as a visible link, and ``decoy_tell`` for one that also answers like a stand-in, so a trap of
 yours would be recognised and avoided.
 
+With ``traps``, the owner names their own traps, and each is judged as a page somebody guessed: see trap_look.py.
+
 With ``signed_out``, by which the owner states that the recording was made without signing in, ``open_door`` names an
 answer that gave a stranger a copy of a database or the details of several people (see given_away.py). A browser can
 export a HAR without its cookies, so a recording cannot show by itself that nobody was signed in; without that word the
@@ -38,7 +40,7 @@ import stat
 from typing import Any
 from urllib.parse import parse_qsl, urljoin, urlsplit
 
-from . import given_away
+from . import given_away, trap_look
 
 SCHEMA = "megalodon.web-exposure/v1"
 MAX_HAR_BYTES = 64 << 20
@@ -179,8 +181,10 @@ def _route_hints(body: bytes, base: str, host: str) -> list[tuple[str, bool]]:
 
 
 def _decoy_leads(records: list[tuple[str, str, str, int, list[tuple[str, str]], list[tuple[str, bool]]]],
-                 lead: Any) -> None:
-    """hidden_route and decoy_tell leads, per host, from (host, method, path, status, headers, hints) records."""
+                 lead: Any) -> dict[str, set[str]]:
+    """hidden_route and decoy_tell leads, per host, from (host, method, path, status, headers, hints) records. Returns
+    each host's hidden routes."""
+    hidden_by_host: dict[str, set[str]] = {}
     for host in sorted({r[0] for r in records}):
         mine = [r for r in records if r[0] == host]
         # Hidden routes start from those named where a browser shows nothing, and take in everything named inside
@@ -217,6 +221,7 @@ def _decoy_leads(records: list[tuple[str, str, str, int, list[tuple[str, str]], 
                 if visible and hint in hidden:
                     hidden.discard(hint)
                     queue.append(hint)
+        hidden_by_host[host] = hidden
         baseline = [r for r in mine if 200 <= r[3] < 400 and r[2] not in hidden]
         fingerprint: list[str] = []
         usual: dict[str, str] = {}
@@ -246,6 +251,7 @@ def _decoy_leads(records: list[tuple[str, str, str, int, list[tuple[str, str]], 
                 lead("decoy_tell", "low", host, method, template, ", ".join(missing),
                      f"answers 200 without headers {len(baseline)} other answers carry: a scanner that reads "
                      "hidden routes takes it for a trap and skips it")
+    return hidden_by_host
 
 
 # Where people sign in, and how a password is called in a form: a recording that holds one may not be a stranger's.
@@ -352,9 +358,10 @@ def read_har(path: str | os.PathLike[str]) -> dict[str, Any]:
     return value
 
 
-def review(har: dict[str, Any], sites: list[str] | tuple[str, ...], *, signed_out: bool = False) -> dict[str, Any]:
+def review(har: dict[str, Any], sites: list[str] | tuple[str, ...], *, signed_out: bool = False,
+           traps: list[trap_look.Trap] | tuple[trap_look.Trap, ...] = ()) -> dict[str, Any]:
     """Leads in the HAR's entries for `sites` (host names, matched exactly, case ignored). `signed_out` is the owner's
-    word that nobody was signed in while it was recorded."""
+    word that nobody was signed in while it was recorded. `traps` are the owner's own, each to be judged."""
     wanted = {s.strip().lower().rstrip(".") for s in sites if s and s.strip()}
     if not wanted:
         raise ExposureError("name your own site with --site; other hosts in the recording are not reviewed")
@@ -363,6 +370,7 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...], *, signed_ou
     refused: set[tuple[str, str, str]] = set()     # (host, method, exact path) that answered 401 or 403
     unsigned: list[tuple[tuple, str, str, str, str, int]] = []
     routes: list[tuple[str, str, str, int, list[tuple[str, str]], list[tuple[str, bool]]]] = []
+    compared: list[trap_look.Answer] = []
     read = in_scope = with_body = cut = 0
     others: set[str] = set()
     doors: dict[tuple[str, str, str, str], list[Any]] = {}      # what was given away where: people, details, answers, token
@@ -408,6 +416,12 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...], *, signed_ou
         content_type = next((v.lower() for k, v in resp_headers if k == "content-type"), "") or mime.lower()
         hints = _route_hints(body, request["url"], host) if "html" in content_type and body else []
         routes.append((host, method, parts.path or "/", status, resp_headers, hints))
+        if traps:
+            given_headers: dict[str, str] = {}
+            for name, value in resp_headers:
+                if value.strip():
+                    given_headers[name] = f"{given_headers[name]}, {value}" if name in given_headers else value
+            compared.append(trap_look.Answer(host, method, parts.path or "/", status, given_headers, _whole_body(content)))
 
         # Open doors: a copy of a database, or several people's details, given to somebody who was not signed in.
         if signed_out:
@@ -533,7 +547,7 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...], *, signed_ou
         for _ in range(answers):
             lead("open_door", severity, host, method, template, name, detail)
 
-    _decoy_leads(routes, lead)
+    hidden = _decoy_leads(routes, lead)
 
     ordered = sorted(leads.values(), key=lambda x: (SEVERITIES.index(x["severity"]), x["kind"], x["host"],
                                                      x["template"], x["name"]))
@@ -558,9 +572,19 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...], *, signed_ou
     if sign_ins:
         gaps.append("the recording holds a request that looks like a sign-in: an open_door lead may be what somebody "
                     "signed in was given")
+    judged = {}
+    if traps:
+        from .web_review import _page
+        linked: dict[str, set[str]] = {}
+        for host, _method, path, _status, _headers, hints in routes:
+            if path not in hidden.get(host, ()):
+                linked.setdefault(host, set()).update(hint for hint, shown in hints if shown and hint != path)
+        judged["traps"] = trap_look.judge(compared, list(traps), hidden=hidden, linked=linked, names=BACKEND_HEADERS,
+                                          assets=STATIC_EXTENSIONS, page=_page)
     return dict(schema=SCHEMA, sites=sorted(wanted), entries_read=read, entries_in_scope=in_scope,
                 other_hosts_skipped=len(others), severity_counts=counts, leads=ordered[:MAX_LEADS],
                 leads_truncated=len(ordered) > MAX_LEADS, gaps=gaps,
                 open_doors="checked, on your word that nobody was signed in" if signed_out else NOT_CHECKED,
                 note="Leads are what passive analysis of this recording shows, not confirmed vulnerabilities. "
-                     "No request was sent. Values of cookies, tokens, parameters and secrets are never kept.")
+                     "No request was sent. Values of cookies, tokens, parameters and secrets are never kept.",
+                **judged)

@@ -129,7 +129,8 @@ That cuts two ways for you:
   application, with the same headers as your other pages, or the tools you
   most want to catch will step around it. MEGALODON's own lure page
   (`canary plant --lure`) is linked from nowhere, so this reading never sees
-  it, but the same advice holds for anything you build around it.
+  it, but the same advice holds for anything you build around it. For a trap
+  nothing links to, see [the next section](#does-your-own-trap-look-fake---trap).
 
 Only answers in the recording are compared, and only HTML bodies are read for
 links, after any `<base href>`; a route named in a script or JSON is not
@@ -140,6 +141,49 @@ link, so ordinary pages that link to each other are never hidden, and hidden
 pages that link to each other, or to themselves, stay hidden. A `<base href>`
 inside a `<template>` is ignored, as browsers do. A `Server` or `X-Powered-By` value is compared only when most ordinary
 answers share it.
+
+## Does your own trap look fake? (`--trap`)
+
+Since version 0.7.3 (December 30, 2026) ARTEX also judges a page it only
+**guessed**, such as `/.env`. Your recording cannot show which addresses are
+traps, so name them. While you record, open at least five ordinary answers from
+two pages of your site, then each trap once.
+
+```bash
+megalodon web-exposure site.har --site www.example.com --trap /.env --trap /old-admin/ --trail ~/.config/megalodon/trap-example.json
+```
+
+`--trail` takes the private manifest of a [trap trail](trap-trail.md) and judges
+its two pages. Their addresses are not repeated in the result.
+Opening a trap yourself also shows up in `web-review`; that one was you.
+
+| Answer | What it means |
+| --- | --- |
+| `looks_fake` | It answers 200 and lacks at least half of the headers the rest of your site shares, and one of two more things: it lacks two thirds of them and names another server, or its text is the same as in another folder. `why` names the headers or the other trap |
+| `no_giveaway` | None of that was seen. This is not "convincing": another tool may judge otherwise. `why` says when an answer was not compared at all, such as a 403 |
+| `cannot_tell` | The trap is not in the recording, or there is too little to compare it with |
+
+To put a trap right, serve it from the site itself, with the same headers as
+your other pages, and give each trap a text of its own. The pages of a trap
+trail answer 403 on purpose, and only an answer of 200 is compared.
+
+Not called fake: a file with a file's own headers (`ETag`, `Last-Modified`), a
+second server that also answers "not found" here, a page that is the same as one
+of your ordinary pages, and a page your site shows a link to. Addresses that end
+like a picture, script or `.json` file are not compared.
+
+A trap page that speaks to AI agents gets a note. ARTEX takes that as one of three signs
+of a site written by an AI, and it needs two. For a web page, the
+[plain note](host-tripwires.md#plain-lures-for-agents-that-take-what-they-read-as-data)
+is the better one. The other two signs, slow answers that grow with their length and
+answers that contradict each other, are not checked here.
+
+**The first touch is the alarm.** A tool has to ask for a trap before it can
+judge it, so `web-review` has already told you. This check only keeps the trap
+useful after that. The exit code does not change for a trap that looks fake.
+
+ARTEX's behaviour was read in its [published code at 0.7.3](https://github.com/BaaRai/ARTEX/tree/v0.7.3/traffic)
+on January 1, 2027. No ARTEX code is used, and ARTEX was not run against a trap.
 
 ## Limits
 
