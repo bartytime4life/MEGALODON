@@ -280,7 +280,7 @@ def build_parser() -> argparse.ArgumentParser:
     drill_profile.add_argument("--fixtures-only", action="store_true",
                                help="run only the four synthetic fixture checks with no listener, worker or alerts")
     drill_profile.add_argument("--stories", action="store_true",
-                               help="play five made-up break-ins end to end through the detectors, the response "
+                               help="play six made-up break-ins end to end through the detectors, the response "
                                     "engine and the timeline (needs no lab; exit 1 if one is not read as expected)")
     drill.add_argument("--config", type=Path,
                        help="settings file for --alerts (default ~/.config/megalodon/settings.toml)")
@@ -645,6 +645,7 @@ def build_parser() -> argparse.ArgumentParser:
     chosen.add_argument("--incident", help="an incident ID from `megalodon timeline list`")
     command.add_argument("--path", action="append", default=None,
                          help="search this folder instead of the default ones (repeatable)")
+    command.add_argument("--ledger", type=Path, help="the response engine's shadow ledger, for --incident")
     command.add_argument("--format", choices=("text", "json"), default="text")
 
     report = sub.add_parser(
@@ -2546,7 +2547,8 @@ def _drill(args: argparse.Namespace) -> int:
         for story in report["stories"]:
             miss = ""
             if story["status"] == "failed":
-                parts = story["missing"] + story["on_the_wrong_stage"]
+                parts = story["missing"] + story["on_the_wrong_stage"] + [
+                    f"not so: {check['what']}" for check in story["checks"] if not check["ok"]]
                 miss = f" ({'; '.join(parts)})" if parts else ""
             would = f"  would: {', '.join(story['would_do'])}" if story["would_do"] else "  would: notify only"
             print(f"{story['status'].upper():8} {story['name']:20} {story['headline']}{miss}", file=sys.stderr)
@@ -3252,7 +3254,8 @@ def _secrets(args: argparse.Namespace) -> int:
     if args.secrets_command == "reach":
         from . import response_engine, secret_reach, timeline
         try:
-            result = secret_reach.reach(account=args.account, service=args.service, incident=args.incident, search=search)
+            result = secret_reach.reach(account=args.account, service=args.service, incident=args.incident, search=search,
+                                        **(dict(ledger=args.ledger) if args.ledger else {}))
         except (secret_reach.ReachError, timeline.TimelineError, response_engine.ResponseError, OSError) as exc:
             print(f"megalodon: {exc}", file=sys.stderr)
             return 2
@@ -3344,8 +3347,11 @@ def _timeline(args: argparse.Namespace) -> int:
                              else leftover_names.text(result))
             return 0
         else:
-            from . import command_pace
+            from . import break_in_steps, command_pace
             result = command_pace.add(tl.label_clock(tl.show(args.incident, entity=args.entity, **paths)))
+            # With sudo the default ledger is root's: name this one where it is another.
+            other = args.ledger or (None if os.geteuid() == 0 else engine.DEFAULT_LEDGER)
+            break_in_steps.add(result, ledger=other and Path(other).expanduser().resolve())
     except (tl.TimelineError, engine.ResponseError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2

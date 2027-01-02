@@ -27,6 +27,7 @@ import re
 import stat
 import tempfile
 
+from . import break_in_steps
 from . import response_engine as engine
 from . import response_passes
 
@@ -522,7 +523,7 @@ def text(result):
         machine = f"{event['machine']:<14} " if event.get('machine') else ''
         tag = machine + ('' if result.get('incident') else f"{(event.get('incident') or '-')[:12]:<12} ")
         lines.append(f"{event.get('at') or '?':<20} {tag}{event['kind']:<8} {_line(event)}{_clock(event)}")
-    return '\n'.join(lines) + '\n'
+    return '\n'.join([*lines, *break_in_steps.lines(result)]) + '\n'
 
 
 def _weak(row):
@@ -568,19 +569,21 @@ def page(result):
     heads = ''.join(f"<li><b>{e(r['incident'])}</b> {e(r['severity'])}, {e(str(r['first']))} to {e(str(r['last']))}: "
                     f"{_count(r['findings'], 'finding')} from {e(', '.join(r['sources']))}; {_count(r['actions_applied'], 'action')} "
                     f"carried out" + "".join(f"<br>{e(said)}" for said in (*_returned(r), *_staged(r), _weak(r), *_paced(r)) if said) + '</li>' for r in result['incidents'])
+    told = break_in_steps.lines(result)
+    steps = f"<pre>{e(chr(10).join(told[1:]))}</pre>" if told else ''
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(title)}</title>
 <style>
-body{{font:14px/1.4 system-ui,sans-serif;margin:16px;background:#fff;color:#111}}
+body{{font:14px/1.4 system-ui,sans-serif;margin:16px;background:#fff;color:#111}}pre{{white-space:pre-wrap}}
 table{{border-collapse:collapse;width:100%}}td{{border-bottom:1px solid #ddd;padding:4px 6px;vertical-align:top}}
 tr.decision td{{color:#444}}tr.action td{{background:#fff6e0}}tr.undo td{{background:#e9f5ff}}
 @media (prefers-color-scheme: dark){{body{{background:#111;color:#eee}}td{{border-color:#333}}
 tr.action td{{background:#3a2e10}}tr.undo td{{background:#10283a}}tr.decision td{{color:#bbb}}}}
 </style></head><body>
-<h1>{e(title)}</h1><ul>{heads}</ul>
+<h1>{e(title)}</h1><ul>{heads}</ul>{steps}
 <table><tr><td><b>When</b></td><td><b>Incident</b></td><td><b>What</b></td><td><b>Severity</b></td><td><b>Detail</b></td></tr>
 {rows}</table></body></html>
 """

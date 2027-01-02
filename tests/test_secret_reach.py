@@ -137,7 +137,8 @@ def test_a_search_cut_short_says_so(root, monkeypatch):
 
 def test_the_command(root, monkeypatch, capsys):
     monkeypatch.setattr(sr.sc.os.path, "realpath", lambda path: str(root))
-    args = SimpleNamespace(secrets_command="reach", account="web", service=None, incident=None, path=None, format="text")
+    args = SimpleNamespace(secrets_command="reach", account="web", service=None, incident=None, path=None, format="text",
+                           ledger=None)
     assert cli._secrets(args) == 0 and "setting DB_PASSWORD" in capsys.readouterr().out
     args.account = "nobody-here"
     assert cli._secrets(args) == 2 and "no account" in capsys.readouterr().err
