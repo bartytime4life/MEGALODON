@@ -12,7 +12,7 @@ import time
 import pytest
 from jsonschema import Draft202012Validator, FormatChecker
 
-from megalodon.sqlite_recovery_workflow import backup_database
+from megalodon.sqlite_recovery_workflow import backup_database, restore_database
 from megalodon.storage import Store
 
 try:
@@ -190,6 +190,49 @@ def test_cli_sigint_after_creation_preserves_the_incomplete_destination(
     assert receipt["destination_created"] is True
     assert destination.exists()
     assert not manifest.exists()
+
+
+@POSIX_ONLY
+@pytest.mark.parametrize("operation", ("backup", "restore"))
+def test_an_interrupt_right_after_the_file_is_created_never_says_it_was_not(
+    private_directory: Path, monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    source = _create_store(private_directory)
+    artifact = private_directory / "backup.db"
+    manifest = private_directory / "backup.manifest.json"
+    if operation == "restore":
+        made = backup_database(source, artifact, manifest, operation_id="interrupt-setup")
+        assert made["status"] == "completed"
+    destination = artifact if operation == "backup" else private_directory / "restored.db"
+    real_open = os.open
+
+    def open_then_interrupt(path, flags, *args, **kwargs):
+        descriptor = real_open(path, flags, *args, **kwargs)
+        if flags & os.O_CREAT and Path(path).name == destination.name:
+            signal.raise_signal(signal.SIGINT)
+        return descriptor
+
+    monkeypatch.setattr(os, "open", open_then_interrupt)
+    # State the usual Ctrl+C handler instead of trusting that no earlier test changed it.
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        if operation == "backup":
+            receipt = backup_database(source, destination, manifest, operation_id="interrupt-now")
+        else:
+            receipt = restore_database(
+                artifact, manifest, destination,
+                artifact_sha256=str(made["artifact_sha256"]), operation_id="interrupt-now",
+            )
+    finally:
+        signal.signal(signal.SIGINT, before)
+        monkeypatch.undo()
+
+    _assert_failure_receipt(
+        receipt, reason="INTERRUPTED_AFTER_CREATE", state="incomplete_preserved"
+    )
+    assert receipt["destination_created"] is True
+    assert destination.exists()
+    assert signal.SIGINT not in signal.pthread_sigmask(signal.SIG_BLOCK, ())
 
 
 @POSIX_ONLY
