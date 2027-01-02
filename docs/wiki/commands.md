@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](install.md) · [App suite](app-suite.md)
 
-MEGALODON has **90 commands** with 192 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **91 commands** with 192 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6b3cc1d61e5c3457624c88850c89d9045396c686/assets/docs/client/commands-narrow.svg">
@@ -47,6 +47,7 @@ Open the workspace, check this copy and try it safely.
 | [`run`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-manual.md#event-input) | Process metadata events | — |
 | [`drill`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/self-test-drill.md) | Self-test selected detection layers in temporary folders (exit 1 if one failed) | — |
 | [`report`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/security-report.md) | One security report for this machine in plain language: every check's latest result, incidents, how the protection is set up, and your choices for each finding | — |
+| [`checkup`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/checkup.md) | Run the read-only checks once and write one page that is safe to send: no names, addresses or folders (Linux) | — |
 | [`review`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/security-report.md) | Go through the report's findings one at a time and choose what to do; a command runs only after you confirm it | — |
 | [`lookup`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/lookup.md) | Every record kept on this machine of one address, program, package or CVE | — |
 | [`timeline`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/incident-timeline.md) | Each incident's findings, decisions and actions in order, from every check | `push`, `list`, `show` |
