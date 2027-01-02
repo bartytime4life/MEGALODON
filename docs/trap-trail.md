@@ -51,7 +51,8 @@ A trail that is there is not overwritten without `--replace`. A replaced trail i
 files on the site as well. Never commit the folder to a public repository.
 
 Ordinary search engines read `robots.txt` and stay out. People do not see the link, and a screen reader and the Tab
-key skip it.
+key skip it. A kit made before January 2, 2027 hides the link by its style alone. A site whose
+`Content-Security-Policy` refuses inline styles shows that link to everybody: add the word `hidden` to it.
 
 To check that the pages do not give themselves away, record your site and run
 [`web-exposure --trail`](web-exposure.md#does-your-own-trap-look-fake---trap).
