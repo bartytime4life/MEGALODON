@@ -77,6 +77,9 @@ MAX_LINKS = 256                             # entities one incident is joined th
 MAX_DB_ROWS = 5_000
 MAX_INGEST_LINES = 10_000
 SEEN_HOURS = 24
+# Checks that say what is there now. One of their findings that a check no longer reports, and a later one does, came
+# back. Other sources report events: theirs are always gone at the next pass.
+STANDING = {'webroot_manifest': 'webroot', 'persistence_manifest': 'persistence', 'binaries_manifest': 'binaries'}
 
 # The closed action set. Shadow mode only describes them; nothing here performs one.
 ACTIONS = {
@@ -1883,6 +1886,7 @@ def collect(policy, state, now, *, root='/'):
     sources = policy.sources
     # When each slow check last ran, and those this pass leaves out (`run` lists them and keeps only the times).
     checked, state['deferred'] = state.setdefault('source_checked', {}), []
+    state['looked'] = []
 
     def due(setting):
         every, last = policy.source_minutes.get(setting, 0), checked.get(setting)
@@ -2031,6 +2035,10 @@ def collect(policy, state, now, *, root='/'):
             gaps += [f'{setting.removesuffix("_manifest")}: {gap}' for gap in report.get('gaps', [])]
             if setting in policy.source_minutes:
                 checked[setting] = _iso(now)
+            # A check that could not see everything cannot say that something is gone.
+            if setting in STANDING and all(isinstance(gap, dict) and gap.get('category') == 'home'
+                                           for gap in report.get('gaps', [])):
+                state['looked'].append(STANDING[setting])
         except (getattr(module, error_name), OSError) as exc:
             gaps.append(f'{setting.removesuffix("_manifest")}: {exc}')
     lures = {}          # lures' accounts, agent and plain: {account: dict(path, read_at, plain)}
@@ -2527,12 +2535,14 @@ def _breakout_signal(key, severity, observed_at, summary):
 
 
 def decide(policy, state, signals, now, *, guards=None, observations=None, incomplete_sources=(), notes=None,
-           history=None):
+           history=None, looked=()):
     """Shadow decisions for the signals not decided in the last day, the most severe first: they share one hourly limit.
 
     With an `observations` list, every new signal is added to it with its incident, and so is every merge, so the
     timeline can tell the whole story, not only the findings a playbook decided on. `history` gives the observations
-    already recorded, for BREAKOUT, which needs the times of an incident's earlier findings.
+    already recorded, for BREAKOUT, which needs the times of an incident's earlier findings. `looked` names the
+    STANDING sources whose check ran: a finding already decided that was gone at one and is back is observed again, with
+    when it was gone, and is not decided again.
     """
     guards = guards or Guards(policy, state, now)
     seen = state.setdefault('seen', {})
@@ -2568,6 +2578,12 @@ def decide(policy, state, signals, now, *, guards=None, observations=None, incom
                          for kept, merged in merges]
         observations += [dict(schema=OBSERVATION_SCHEMA, kind='finding', at=_iso(now),
                               incident=assigned[s.key]['id'], signal=s.to_dict()) for s in fresh]
+        gone, here = state.setdefault('gone', {}), {s.key for s in current}
+        observations += [dict(schema=OBSERVATION_SCHEMA, kind='finding', at=_iso(now), gone=gone[s.key],
+                              incident=assigned[s.key]['id'], signal=s.to_dict())
+                         for s in current if s.key in seen and s.key in gone]
+        state['gone'] = {key: gone.get(key, _iso(now)) for key in seen if key not in here and
+                         (key in gone or key.partition(':')[0] in looked)}
     decisions = []
     for signal in sorted(fresh, key=lambda s: -RANK[s.severity]):
         seen[signal.key] = _iso(now)
@@ -2664,7 +2680,7 @@ def _state_kept(state):
     def cursor(value):
         return value is None or (type(value) is dict and (not value.get('at') or _moment(value['at'])) and \
             type(value.get('keys') or []) is list and type(value.get('recent') or {}) is dict)
-    return (all(times(state[key]) for key in ('seen', 'source_checked') if key in state)
+    return (all(times(state[key]) for key in ('seen', 'source_checked', 'gone') if key in state)
             and all(books(state[key]) for key in ('campaigns', 'campaign_networks') if key in state)
             and all(cursor(state.get(key)) for key in ('auth_cursor', 'mail_cursor', 'web_cursor'))
             and type(state.get('incidents', [])) is list
@@ -2783,8 +2799,9 @@ def _summary(decisions, signals, gaps, policy, extra=None):
 
 
 def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT_STATE, now=None, root='/',
-        signals=None, protected=None, internal=None, every=response_passes.EVERY):
-    """One shadow pass over every source (or the given signals). `every`: seconds until the caller runs the next."""
+        signals=None, protected=None, internal=None, every=response_passes.EVERY, looked=()):
+    """One shadow pass over every source (or the given signals). `every`: seconds until the caller runs the next.
+    `looked`: for given signals, the STANDING sources they are all of."""
     fixed_time, full = now is not None, signals is None
     now = now or _now()
     policy = load_policy(policy_path)
@@ -2822,7 +2839,8 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
                            guards=Guards(policy, state, now, root=root, protected=protected,
                                          internal=owner_networks() if internal is None else internal),
                            observations=observed,
-                           incomplete_sources=incomplete_sources, notes=gaps, history=lambda: _recorded(ledger, gaps))
+                           incomplete_sources=incomplete_sources, notes=gaps, history=lambda: _recorded(ledger, gaps),
+                           looked=collected.get('looked', ()) if full else looked)
         if full:            # signals handed over by a live watch say nothing about the other sources
             response_passes.note(state, now, gaps, deferred=collected.get('deferred', ()), every=every,
                                  **attack_stage.reading(policy, now, gaps, collected.get('deferred', ())))
@@ -2846,7 +2864,8 @@ def _recorded(ledger, notes):
     """The observations recorded by earlier passes. Unreadable, they are said to be: BREAKOUT then sees this pass only."""
     from . import timeline
     try:
-        return timeline._records(observations_path(ledger))
+        # One observed again is for the reader: BREAKOUT decides on first findings only.
+        return [r for r in timeline._records(observations_path(ledger)) if not r.get('gone')]
     except (ResponseError, OSError) as exc:
         notes.append(f'breakout: earlier findings cannot be read: {exc}')
         return []

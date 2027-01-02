@@ -2,7 +2,7 @@
 
 [Help center](help-center.md) · [How it works](how-it-works.md) · [Install](install.md) · [App suite](app-suite.md)
 
-MEGALODON has **91 commands** with 192 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
+MEGALODON has **91 commands** with 194 actions between them. You need none of them to use the HUD. This page is written from the program's own command list, so the names match the source it ships with.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/6b3cc1d61e5c3457624c88850c89d9045396c686/assets/docs/client/commands-narrow.svg">
@@ -50,7 +50,7 @@ Open the workspace, check this copy and try it safely.
 | [`checkup`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/checkup.md) | Run the read-only checks once and write one page that is safe to send: no names, addresses or folders (Linux) | — |
 | [`review`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/security-report.md) | Go through the report's findings one at a time and choose what to do; a command runs only after you confirm it | — |
 | [`lookup`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/lookup.md) | Every record kept on this machine of one address, program, package or CVE | — |
-| [`timeline`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/incident-timeline.md) | Each incident's findings, decisions and actions in order, from every check | `push`, `list`, `show` |
+| [`timeline`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/incident-timeline.md) | Each incident's findings, decisions and actions in order, from every check | `push`, `list`, `show`, `names` |
 | [`defense`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/attack-stages.md) | Which stages of an attack are being watched for here, and what is off | `status` |
 | [`readiness`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/tool-readiness.md) | Print a bounded local executable-presence receipt without running tools | — |
 | [`capabilities`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/platform-baseline.md) | Print the static platform and free-software catalog | — |
@@ -114,7 +114,7 @@ Sign-ins, credentials, certificates and keys.
 | [`logins`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/login-watch.md) | Learn who logs in from where, how and when, and report successful logins that do not fit | `learn`, `check` |
 | [`auth-review`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/host-tripwires.md) | Review an auth log for brute force, spraying and suspicious logins (exit 1 on HIGH+) | — |
 | [`credentials`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/credential-watch.md) | Report programs opening SSH keys, browser password stores, app logins, cloud tokens and wallets | `watch`, `check`, `allow` |
-| [`secrets`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/exposed-secrets.md) | Find private keys, tokens and passwords other people can read, on command lines, or under web roots | `scan`, `baseline`, `check`, `accept` |
+| [`secrets`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/exposed-secrets.md) | Find private keys, tokens and passwords other people can read, on command lines, or under web roots | `scan`, `baseline`, `check`, `accept`, `reach` |
 | [`trust`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/trust-store.md) | Baseline and check trusted root certificates, browser certificate databases and certificate overrides | `baseline`, `check`, `accept` |
 | [`crypto`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/crypto-inventory.md) | Inventory host cryptography and label each item's NIST IR 8547 transition era (read-only) | `inventory`, `keys` |
 | [`canary`](https://github.com/bartytime4life/MEGALODON/blob/main/docs/host-tripwires.md) | Plant and check bait files that reveal reading, change or deletion | `plant`, `check`, `rearm` |

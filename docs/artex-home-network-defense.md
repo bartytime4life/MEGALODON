@@ -15,6 +15,9 @@ For other router families and the read-only Setup → Traffic selector, see
 [router compatibility and capture placement](router-compatibility.md). A profile
 selection does not configure a router or establish network-wide coverage.
 
+If you think somebody is already in, start with
+[If you think someone broke in](after-a-break-in.md).
+
 ## What to defend against
 
 The [FBI's November 13 ARTEX advisory](https://www.ic3.gov/CSA/2026/261113.pdf)

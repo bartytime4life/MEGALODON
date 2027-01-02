@@ -499,6 +499,20 @@ def _history(name):
                     '.mysql_history', '.sqlite_history', '.node_repl_history', '.lesshst', '.viminfo')
 
 
+def _credential_files(real, more_homes=()):
+    """The credential files that are there, by name, in every home and in the system's own places."""
+    homes = {'/root', *more_homes} | {line.split(':')[5] for line in _text(real, '/etc/passwd').splitlines()
+                                      if line.count(':') >= 6 and line.split(':')[5].startswith('/home/')}
+    try:
+        homes |= {f'/home/{n}' for n in os.listdir(os.path.join(real, 'home'))}
+    except OSError:
+        pass
+    named = [p for h in sorted(homes) for pattern in HOME_CREDENTIALS
+             for p in glob.glob(os.path.join(real, h.lstrip('/'), pattern)) if not p.endswith('.pub')]
+    named += [p for pattern in SYSTEM_CREDENTIALS for p in glob.glob(os.path.join(real, pattern.lstrip('/')))]
+    return sorted(set(named))
+
+
 def scan_files(root='/', *, search=SEARCH, budget=MAX_SECONDS, fingerprint_key=None):
     """Findings for files, and gaps."""
     fingerprint_key = os.urandom(32) if fingerprint_key is None else fingerprint_key
@@ -555,16 +569,7 @@ def scan_files(root='/', *, search=SEARCH, budget=MAX_SECONDS, fingerprint_key=N
                                          fingerprint=fingerprint, readable_by=who))
 
     # Credential files by name: their whole content is the secret.
-    homes = {'/root'} | {line.split(':')[5] for line in _text(real, '/etc/passwd').splitlines()
-                         if line.count(':') >= 6 and line.split(':')[5].startswith('/home/')}
-    try:
-        homes |= {f'/home/{n}' for n in os.listdir(os.path.join(real, 'home'))}
-    except OSError:
-        pass
-    named = [p for h in sorted(homes) for pattern in HOME_CREDENTIALS
-             for p in glob.glob(os.path.join(real, h.lstrip('/'), pattern)) if not p.endswith('.pub')]
-    named += [p for pattern in SYSTEM_CREDENTIALS for p in glob.glob(os.path.join(real, pattern.lstrip('/')))]
-    for path in sorted(set(named)):
+    for path in _credential_files(real):
         shown = _shown_path(path, real)
         try:
             info = os.lstat(path)

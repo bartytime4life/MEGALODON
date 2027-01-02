@@ -1,4 +1,4 @@
-"""Offline break-in stories: five made-up attacks played start to finish through the real detectors, the response
+"""Offline break-in stories: six made-up attacks played start to finish through the real detectors, the response
 engine and the timeline, with enforcement off.
 
 ``megalodon drill --stories`` is the companion to the layer drill. Where that proves each detector still fires, this
@@ -67,6 +67,8 @@ class Story:
     found: list[dict] = field(default_factory=list)       # {rule_id, severity, stage}
     would_do: list[str] = field(default_factory=list)     # playbooks the engine would actually run (would_apply)
     would_not: list[str] = field(default_factory=list)    # actions the engine refused, with the guard that held them
+    # What else must be true of the story, each (what, whether it was): any that is not fails it.
+    checks: list[tuple] = field(default_factory=list)
     status: str = 'failed'
     detail: str = ''
     seconds: float = 0.0
@@ -83,6 +85,7 @@ class Story:
                     found=sorted(self.found, key=lambda f: (attack_stage.index(f['stage']), f['rule_id'])),
                     missing=missing, on_the_wrong_stage=wrong_stage, would_do=sorted(set(self.would_do)),
                     would_not=sorted(set(self.would_not)),
+                    checks=[{'what': w, 'ok': bool(ok)} for w, ok in self.checks],
                     detail=self.detail, seconds=round(self.seconds, 2))
 
 
@@ -148,7 +151,7 @@ def _syn(second, src, dst, port, flags=('SYN',), src_port=40000, **extra):
                 dst_port=port, tcp_flags=frozenset(flags), byte_count=60, interface='story', **extra)
 
 
-# ------------------------------------------------------------------ the five stories
+# ------------------------------------------------------------------ the stories
 
 def _guessed_password():
     lines = [_ssh_fail(s, pid=1000 + s) for s in range(0, 60, 6)] + [_ssh_ok(70)]
@@ -191,6 +194,71 @@ def _flood_hides_a_login():
     return flood + login, 'A flood of requests fills the logs while one sign-in slips through.'
 
 
+def _thrown_out_and_back(work, story):
+    """A break-in, a block and a removal, and a return two hours later. Everything is made in `work`, and the block and
+    the removal are only written in a made-up journal there. Gives the first pass's signals."""
+    import os
+    import pwd
+    from dataclasses import replace
+    from . import persistence_watch, secret_reach, timeline, webroot_watch
+    work = work.resolve()
+    root, home = work / 'root', work / 'root/home/drill'
+    uploads, units, app = root / 'var/www/uploads', root / 'etc/systemd/system', root / 'srv/app'
+    for folder in (uploads, units, app, home):
+        folder.mkdir(parents=True)
+    me = pwd.getpwuid(os.getuid())
+    (root / 'etc/passwd').write_text(f'drill:x:{me.pw_uid}:{me.pw_gid}::/home/drill:/usr/sbin/nologin\n')
+    looks = dict(root=str(root), home=str(home), setuid_dirs=(), all_homes=False)
+    web, startup = work / 'web.json', work / 'startup.json'
+    webroot_watch.baseline(web, web_roots=[str(root / 'var/www')])
+    persistence_watch.baseline(startup, **looks)
+    planted = uploads / 'zz4470.php'
+
+    def break_in(second, entries):
+        planted.write_text('<?php echo "a harmless drill page"; ?>\n')
+        for number in range(entries):
+            (units / f'zz{4471 + number}.service').write_text('[Service]\nExecStart=/bin/true\n')
+        found = re_.path_signals(webroot_watch.check(web), 'webroot', 'path')
+        if entries:
+            found += re_.persistence_signals(persistence_watch.check(startup, **looks))
+        return [replace(signal, observed_at=_iso(second)) for signal in found]
+
+    first = break_in(0, 6)
+    # Put together here, so that no file holds even a made-up key.
+    (app / '.env').write_text('AWS_ACCESS_KEY_ID=' + 'AKIA' + 'DRILL7ONLY7FAKE7' + '\n')
+    (app / '.env').chmod(0o600)
+    reached = secret_reach.reach(account='drill', root=str(root), search=('/srv',))['secrets']
+
+    policy, ledger, state, journal = (work / n for n in ('policy.toml', 'ledger.jsonl', 'state.json', 'journal.jsonl'))
+    re_.write_default_policy(policy)
+    shared = dict(policy_path=policy, ledger=ledger, state_path=state, protected=set())
+    re_.run(signals=first, now=BASE + timedelta(seconds=1), **shared)
+    entry = next(e for e in timeline.events(ledger=ledger, journal=journal) if str(planted) in
+                 (e.get('entities') or {}).get('file', ()))
+    journal.write_text(''.join(json.dumps(dict(
+        id=f'drill-{action}', incident=entry['incident'], at=_iso(60), action=action, target=target, status='applied',
+        reason='made up by the drill')) + '\n' for action, target in (
+            ('block_address', ATTACKER), ('quarantine_file', str(planted)))))
+    journal.chmod(0o600)
+    planted.unlink()
+    re_.run(signals=re_.path_signals(webroot_watch.check(web), 'webroot', 'path'), now=BASE + timedelta(seconds=3600),
+            looked=('webroot',), **shared)                  # a check in between, which finds it gone
+    re_.run(signals=break_in(7200, 0), now=BASE + timedelta(seconds=7201), **shared)
+
+    rows = timeline.incidents(now=BASE + timedelta(seconds=7300), ledger=ledger, journal=journal)['incidents']
+    links = [(row, link) for row in rows for link in row['returns']['links']]
+    groups = [row['returns']['together'] for row in rows if row['returns']['together']]
+    story.checks = [
+        ('the return is another incident, linked to the first as back after it was removed',
+         any(link['how'] == 'removed_and_back' and link['incident'] == entry['incident'] and
+             row['incident'] != entry['incident'] for row, link in links)),
+        ('the six startup entries are told as one group', any(len(g['entries']) == 6 for g in groups)),
+        ('the key only that account can read is on its list to replace',
+         any(s['file'] == '/srv/app/.env' and s['group'] == 'cloud' for s in reached)),
+    ]
+    return first
+
+
 def _run_story(story: Story, signals) -> None:
     for signal in signals:
         stage = _stage(signal.rule_id, signal.severity)
@@ -218,7 +286,8 @@ def _run_story(story: Story, signals) -> None:
     ok_find = all(rule in found_rules for rule, _ in story.must_find)
     ok_stage = all(f['stage'] == stage for rule, stage in story.must_find for f in story.found if f['rule_id'] == rule)
     ok_act = set(story.must_act) <= set(story.would_do)
-    story.status = 'passed' if ok_find and ok_stage and ok_act else 'failed'
+    ok_checks = all(ok for _, ok in story.checks)
+    story.status = 'passed' if ok_find and ok_stage and ok_act and ok_checks else 'failed'
 
 
 def run():
@@ -237,6 +306,9 @@ def run():
         Story('flood-hides-a-login', 'A flood hides a sign-in that slips through',
               [('DISTRIBUTED_SYN_FLOOD', attack_stage.NOT_PLACED), ('AUTH_SUCCESS_AFTER_FAILURES', 'got in')],
               must_act=['guessed-login']),
+        Story('thrown-out-and-back', 'Somebody is thrown out and comes back two hours later',
+              [('SCRIPT_IN_UPLOAD_FOLDER', _stage('SCRIPT_IN_UPLOAD_FOLDER', 'HIGH')),
+               ('PERSISTENCE_ADDED', _stage('PERSISTENCE_ADDED', 'HIGH'))]),
     ]
     builders = {
         'guessed-password': _guessed_password, 'web-shell': _web_shell, 'stolen-key-moving': _stolen_key_moving,
@@ -254,6 +326,16 @@ def run():
                     work = Path(base) / 'ransomware'
                     work.mkdir(mode=0o700)
                     signals, story.detail = _ransomware(work)
+                elif story.name == 'thrown-out-and-back':
+                    if not sys.platform.startswith('linux'):
+                        story.status, story.detail = 'skipped', 'needs Linux (its startup entries and accounts)'
+                        story.seconds = time.monotonic() - started
+                        continue
+                    work = Path(base) / 'back'
+                    work.mkdir(mode=0o700)
+                    signals = _thrown_out_and_back(work, story)
+                    story.detail = ('A page is planted with six startup entries, a key is readable, the address is blocked '
+                                    'on paper, and the same page is there again two hours later.')
                 else:
                     signals, story.detail = builders[story.name]()
                 _run_story(story, signals)
