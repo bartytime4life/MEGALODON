@@ -427,7 +427,8 @@ def test_launch_password_guards_private_reads_before_store_access():
         assert status == 401
         connection = HTTPConnection("127.0.0.1", server.server_port, timeout=2)
         try:
-            connection.request("POST", "/api/automation-preview", body=b"{}", headers={"Host": host})
+            # No body: this is refused before one is read, and Windows may then abort the connection, 401 and all.
+            connection.request("POST", "/api/automation-preview", headers={"Host": host})
             response = connection.getresponse()
             assert response.status == 401
             response.read()
