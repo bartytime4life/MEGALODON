@@ -115,9 +115,10 @@ def _entity_keys(entities):
 
 
 def _service(signal):
-    """The attacked service a finding names, when it names one."""
+    """The attacked service a finding names, when it names one, and whether it is one half of a call home."""
     name = signal.get('service')
-    return {'service': name} if isinstance(name, str) and name else {}
+    return ({'service': name} if isinstance(name, str) and name else {}) | (
+        {'category': 'call-home'} if signal.get('category') == 'call-home' else {})
 
 
 def events(*, ledger=engine.DEFAULT_LEDGER, observations=None, journal=None):
@@ -660,7 +661,8 @@ def _late_floor(at):
 
 def _every(ledger, journal):
     # The attacked service is for this machine's own view: what is sent stays as it was.
-    every = [{k: v for k, v in event.items() if k != 'service'} for event in events(ledger=ledger, journal=journal)]
+    every = [{k: v for k, v in event.items() if k not in ('service', 'category')}
+             for event in events(ledger=ledger, journal=journal)]
     every += _merges(ledger)
     every.sort(key=lambda e: str(e.get('at') or ''))
     return [dict(event, event_id=event_id(event)) for event in every]

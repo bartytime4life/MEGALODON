@@ -43,6 +43,7 @@ KINDS = {
     "cloud-keys": "the address a cloud server keeps its keys at",
     "header-split": "a forged header line",
     "pollution": "a change to a program's own objects",
+    "call-home": "an address an attack tool waits to be called back at",
 }
 MAX_PATTERNS_BYTES = 256 * 1024
 MAX_FIELDS = 240            # read one by one; what comes after them is read as one text, so nothing hides behind them
@@ -72,6 +73,13 @@ class Patterns:
     narrow: frozenset[str]
     places: frozenset[str]
     meter: list[int] = field(default_factory=lambda: [0], compare=False)     # characters put to the patterns
+
+
+# The form ARTEX gives the addresses it waits at since 0.7.3 (its oob/oob.go, read Jan 2 2027): `oob-` and 32 hex
+# characters as the first part of a name, or `/oob/oob_` and 32 on a site, on a server its user chooses.
+CALL_HOME = "call-home"
+_CALL_HOME = re.compile(r"(?<![a-z0-9_.-])oob-[0-9a-f]{32}\.[a-z0-9]|/oob/oob_[0-9a-f]{32}(?![a-z0-9])", re.I | re.ASCII)
+WITH_A_CODE = "(an address with a call-home code)"
 
 
 @dataclass(frozen=True)
@@ -185,6 +193,23 @@ def _readable(raw: str) -> str:
     text = _UNSEEN.sub(" ", _without_comments(text).lower())
     # Many short words in quotes, one after the other, only stand there to hide what comes after them.
     return _HIDING_QUOTES.sub("", _NEW_LINES.sub("\n", text))
+
+
+def calls_home(text: str) -> bool:
+    """Whether a text, as the log holds it, has an address in it that an attack tool waits to be called back at."""
+    text = as_sent(text)
+    for _ in range(3):                                  # as it is, and encoded once or twice
+        if _CALL_HOME.search(text):
+            return True
+        if "%" not in text:
+            return False
+        text = _decoded(text)
+    return False
+
+
+def without_code(page: str) -> str:
+    """A page to show: one that holds such an address is not, as its code and its server are the attacker's."""
+    return WITH_A_CODE if calls_home(page) else page
 
 
 # ------------------------------------------------------------------ what a text shows

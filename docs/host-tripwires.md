@@ -559,6 +559,7 @@ Many attacks on a site stand in the request line itself, which the access log ke
 | `cloud-keys` | The address a cloud server keeps its keys at |
 | `header-split` | A forged header line |
 | `pollution` | A change to a program's own objects (`__proto__`) |
+| `call-home` | An address an attack tool waits at to be called back, in the form ARTEX uses |
 
 * **It says what was tried, not that it worked.** The finding gives the server's answer, but a 200 can be the
   ordinary page and a 500 can be a success. Check the page it names.
@@ -572,6 +573,29 @@ Many attacks on a site stand in the request line itself, which the access log ke
 * **Nothing acts on it alone.** The `web-attack-tries` playbook only notifies, and only for HIGH. Like the other web
   findings it counts as one attempt toward an [automated campaign](automated-campaigns.md), which takes eight different
   attempts of three kinds. With an older policy, `megalodon respond missing` lists the playbook to add.
+
+#### An address to call home at
+
+To find out whether a hidden flaw works, an attack tool sends your site an address of its own and waits for something on
+your side to open it. Since 0.7.3 ARTEX's addresses have a form that can be recognised: `oob-` and 32 hex characters at
+the start of a name, or `/oob/oob_` and 32 on a site. `web-review` looks for both in the address asked for, the referrer
+and the browser label.
+
+* **It is an attempt, never more.** The finding is always MEDIUM, has the kind `call-home` alone, and does not count as
+  one of the three kinds that make HIGH. A test you ran yourself looks the same, and is reported too.
+* **The call itself is the serious sign.** When a device here looks up such a name, that is
+  [`OAST_CALLBACK`](threat-detection.md#dns-domain-names-opt-in), HIGH. It needs DNS names (or, for
+  encrypted connections, `tls_fingerprints`) turned on, which they are not by default.
+* **Both within ten minutes** are said together in `megalodon timeline`, on both incidents: "An attempt, then a call
+  home". The two codes are not compared, since neither is kept, so it may not be the same test. An attempt is raised
+  once an hour for one address, and a lookup once in ten minutes for one device, so a later one is not paired.
+* **It blocks nobody.** Anyone can send such an address, so the sender's is told but not linked: it counts toward no
+  [automated campaign](automated-campaigns.md) and is no second source for a block.
+* **The code and the attacker's server name are never kept.** A page that holds one is shown as `{id}` or as
+  "(an address with a call-home code)".
+* **Not seen:** what stands in a form or another header, a log without the referrer and browser label (`common`,
+  HAProxy, and JSON or IIS logs set up without them), a renamed version of ARTEX, a code hidden in another encoding,
+  and a lookup over encrypted DNS or through a router or DNS server outside the sensor's view.
 
 The patterns are Cantic Maze's (Apache-2.0, [commit b6e4d88](https://github.com/vzdr/cantic-maze/tree/b6e4d889c84b38127032b99cd16e9be1a2813a06)),
 bundled in [`reference/web-attack-v1`](../megalodon/reference/web-attack-v1/manifest.json) with their source and

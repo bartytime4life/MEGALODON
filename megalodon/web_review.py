@@ -53,7 +53,8 @@ A request whose path or query holds a known trick (a database command, a way out
 script, Log4Shell and its like) is ``WEB_ATTACK_SENT`` (MEDIUM), once an hour per address: see ``web_attack``. Three
 kinds in three different requests within ten minutes are HIGH. Only the kinds, the page and the parameter's name are
 kept, never what was sent. A link in a mail or a picture on a page can make an ordinary visitor's browser send one,
-and no answer in a log shows whether it worked.
+and no answer in a log shows whether it worked. An address of the form ARTEX waits at to be called back, in the
+request's address, referrer or browser label, is a MEDIUM finding of its own. Its code is never kept.
 
 How much is asked of the site at once, and what many networks do together (floods, unfinished requests, shared scans
 and shared password guessing, bulk downloads, a script answering from an upload folder), is in ``web_load``.
@@ -66,7 +67,7 @@ A trail (``megalodon trap new``) is a hidden link to a page that refuses, whose 
 token. Opening the first page is only counted. Asking for the second, or sending the token changed and signed again,
 is ``TRAP_TRAIL_FOLLOWED`` (HIGH), once an hour per address and trail: see ``trap_trail``.
 
-What was sent in a form, a header or a cookie is not in an access log, and guessing at a sign-in that answers a wrong
+What was sent in a form, another header or a cookie is not in an access log, and guessing at a sign-in that answers a wrong
 password with 200 or a redirect is not seen: this is not a web application firewall.
 
 Reads nginx's and Apache's default access log formats (``combined`` and ``common``): the client address first, the
@@ -256,6 +257,9 @@ _LINE = re.compile(
     r'"(?P<method>[A-Z]{1,16}) (?P<target>(?:[^ "\\]|\\[^ ])+)(?: (?:[^"\\]|\\.)*)?"'
     r'(?: (?P<status>[1-5]\d{2})(?= |$)(?: (?P<size>\d{1,15})(?= |$))?)?')
 
+# What `combined` holds after the size: the referrer and the browser label, each in quotes.
+_HEADERS = re.compile(r'(?: -)? "(?P<referrer>(?:[^"\\]|\\.)*)" "(?P<agent>(?:[^"\\]|\\.)*)"')
+
 # A line in the known formats whose request is none: what a client that speaks TLS to the plain port, or hangs up,
 # leaves behind (`"\x16\x03\x01" 400`, `"-" 408`). Its form is known, so it says nothing about the log's format.
 _FORM = re.compile(r'[0-9A-Fa-f:.]+ \S+ .+? \[\d{2}/[A-Z][a-z]{2}/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4}\] "')
@@ -362,6 +366,8 @@ def _shown_page(target: str) -> str:
     """The page of a request with every part that could be an identifier or a token as `{id}`, for a finding about
     what was sent: an ordinary visitor's address can hold their mail address or a reset code."""
     from .web_exposure import _template
+    if web_attack.calls_home(target.partition("?")[0]):      # the template would leave the attacker's server in it
+        return web_attack.WITH_A_CODE
     return _template(_raw_path(target))[:SCAN_SAMPLE_CHARS]
 
 
@@ -688,16 +694,18 @@ class WebReviewer:
                 continue
             if label is not None:
                 self._session(when, named[0], label)
+            said = _HEADERS.match(match.string, match.end())
             self._take(form, when, named[0], match["method"], match["target"],
                        int(match["status"]) if match["status"] else None,
-                       int(match["size"]) if match["size"] else None)
+                       int(match["size"]) if match["size"] else None, *(said.groups() if said else ()))
 
     def _take(self, form: str, when: datetime, address: str, method: str, target: str, status: int | None,
-              size: int | None) -> None:
+              size: int | None, referrer: str = "", agent: str = "") -> None:
         self.formats[form] += 1
         self.first = min(self.first, when) if self.first else when
         self.last = max(self.last, when) if self.last else when
         self._request(when, address, method, target, status, size)
+        self._called_back(when, address, method, target, status, referrer, agent)
 
     def _other(self, text: str) -> None:
         """A line that is in neither of the default formats."""
@@ -723,7 +731,8 @@ class WebReviewer:
         elif named is None:
             self.stats["unrecognized_lines"] += 1
         else:
-            self._take(read.form, line.when, named[0], line.method, line.target, line.status, line.size)
+            self._take(read.form, line.when, named[0], line.method, line.target, line.status, line.size,
+                       line.referrer, line.agent)
 
     def _record(self, text: str) -> None:
         """One line the site itself wrote when a trail was touched. Only a record in the exact form counts, and only
@@ -917,7 +926,7 @@ class WebReviewer:
         self._found({
             "rule_id": rule, "severity": SEVERITY, "observed_at": when.isoformat(), "subject": address,
             "message": f"{address} asked this site for {page}, the page {named} ({method}).",
-            "evidence": {"source": address, "page": page, "method": method, "requested": target.partition("?")[0][:256]},
+            "evidence": {"source": address, "page": page, "method": method, "requested": web_attack.without_code(target.partition("?")[0])[:256]},
             "attack": ATTACK, "identity": f"{address}:{page}",
         })
 
@@ -1027,8 +1036,8 @@ class WebReviewer:
     def _missed(self, when: datetime, address: str, page: str, target: str) -> None:
         """One request answered "not found": WEB_PATH_SCAN once the address has asked for enough different pages."""
         settings = self.scan
-        found = self._turned_away(self.misses, when, address, page, _raw_path(target), settings.distinct_paths,
-                                  SCAN_RULE)
+        found = self._turned_away(self.misses, when, address, page, web_attack.without_code(_raw_path(target)),
+                                  settings.distinct_paths, SCAN_RULE)
         if found is None:
             return
         count, span, samples, served, when = found
@@ -1126,7 +1135,8 @@ class WebReviewer:
                     "subject": address,
                     "message": f"{address} asked one page of this site for {len(names)} different query parameters "
                                f"within {span} s.",
-                    "evidence": {"source": address, "page": page[:SCAN_SAMPLE_CHARS], "distinct_params": len(names),
+                    "evidence": {"source": address, "page": web_attack.without_code(page)[:SCAN_SAMPLE_CHARS],
+                                 "distinct_params": len(names),
                                  "threshold": settings.distinct_params, "window_seconds": settings.window_seconds,
                                  "span_seconds": span, "sample": list(shown)},
                     "attack": PARAM_ATTACK, "identity": f"{address}:params",
@@ -1149,7 +1159,8 @@ class WebReviewer:
             "rule_id": ID_RULE, "severity": severity, "observed_at": at.isoformat(), "subject": address,
             "message": f"{address} asked this site for {len(numbers)} object numbers from {low} to {high} under one "
                        f"path within {span} s.{known}",
-            "evidence": {"source": address, "template": template[:SCAN_SAMPLE_CHARS], "distinct_ids": len(numbers),
+            "evidence": {"source": address, "template": web_attack.without_code(template)[:SCAN_SAMPLE_CHARS],
+                         "distinct_ids": len(numbers),
                          "id_range": [low, high], "threshold": settings.distinct_ids,
                          "window_seconds": settings.window_seconds, "span_seconds": span, **evidence},
             "attack": ID_ATTACK, "identity": f"{address}:ids",
@@ -1213,6 +1224,31 @@ class WebReviewer:
             "attack": SENT_ATTACK, "identity": f"{address}:attack{':many' if many else ''}",
         })
 
+    def _called_back(self, when: datetime, address: str, method: str, target: str, status: int | None,
+                     referrer: str, agent: str) -> None:
+        """WEB_ATTACK_SENT of its own kind: an address an attack tool waits at stood in the address asked for, the
+        referrer or the browser label. Never HIGH and never counted with the other kinds: it proves only the asking."""
+        if self.scan is None or (_address(address) or ("", False))[1]:
+            return
+        path, _, query = target.partition("?")
+        places = [name for name, text in (("path", path), ("query", query), ("referrer", referrer),
+                                          ("browser label", agent)) if text and web_attack.calls_home(text)]
+        if not places:
+            return
+        if self._held((address, f"{ATTACK_RULE}:{web_attack.CALL_HOME}"), when):
+            return
+        answered = "" if status is None else f" Answered {status}."
+        self._found({
+            "rule_id": ATTACK_RULE, "severity": SCAN_SEVERITY, "observed_at": when.isoformat(), "subject": address,
+            "message": f"{address} sent a request with {web_attack.KINDS[web_attack.CALL_HOME]} in its "
+                       f"{' and '.join(places)}, in the form ARTEX uses.{answered} The log does not show whether it "
+                       "worked: a lookup of such a name from this network would (OAST_CALLBACK). A test of your own "
+                       "looks the same.",
+            "evidence": {"source": address, "kinds": [web_attack.CALL_HOME], "requests": 1, "where": ", ".join(places),
+                         "page": _shown_page(target), "parameters": [], "method": method, "status": status},
+            "attack": SENT_ATTACK, "identity": f"{address}:attack:{web_attack.CALL_HOME}",
+        })
+
     def _raced(self, when: datetime, address: str, method: str, path: str) -> None:
         """WEB_RACE_BURST: the same state-changing request sent many times within one logged second, or across two."""
         self.stats["state_changing_requests"] += 1
@@ -1245,7 +1281,8 @@ class WebReviewer:
             "rule_id": RACE_RULE, "severity": SCAN_SEVERITY, "observed_at": when.isoformat(), "subject": address,
             "message": f"{address} sent {requests} {method} requests to one page of this site {within}: trying "
                        f"to win a race in what the page changes.",
-            "evidence": {"source": address, "method": method, "page": page[:SCAN_SAMPLE_CHARS], "requests": requests,
+            "evidence": {"source": address, "method": method, "page": web_attack.without_code(page)[:SCAN_SAMPLE_CHARS],
+                         "requests": requests,
                          "threshold": needed if window == 1 else pair, "window_seconds": window},
             "attack": RACE_ATTACK, "identity": f"{address}:race",
         })
@@ -1390,8 +1427,9 @@ class WebReviewer:
                 "many query parameter names on one page; for many object numbers in order under one path; the "
                 "same state-changing request many times in one second; a long run of failed-backend answers; for being "
                 "refused at many pages; or for many refused sign-ins. "
-                "Known tricks in a request's path or query are reported by kind. What was sent in a form, a header "
-                "or a cookie is not in the log, and object numbers taken from elsewhere rather than walked in order are "
+                "Known tricks in a request's path or query are reported by kind, and an address in the form ARTEX is "
+                "called back at also in the referrer and browser label, where the log has them. What was sent in a "
+                "form, another header or a cookie is not in the log, and object numbers taken from elsewhere rather than walked in order are "
                 "not seen. This is not a web application firewall.",
                 "A trick in a request says what was tried, not that it worked, whatever the answer was. A link in a "
                 "mail or a picture on a page can make an ordinary visitor's browser send one. A new or disguised "

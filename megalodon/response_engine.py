@@ -1193,8 +1193,10 @@ def _detection_signal(key, row):
         one = isinstance(evidence, dict) and evidence.get('sources_at_least', 1) == 1 and 'networks' not in evidence
         return Signal(key, 'network', rule, _severity(severity), detected_at, message,
                       _entities(peer=[src, dst] if one else [dst]), service=service)
+    home = rule == 'OAST_CALLBACK' and isinstance(evidence, dict) and evidence.get('name_form') == attack_stage.CALL_HOME
     return Signal(key, 'network', rule, _severity(severity), detected_at, message,
-                  _entities(address=[target or src], peer=[src, dst]), service=service)
+                  _entities(address=[target or src], peer=[src, dst]), service=service,
+                  category=attack_stage.CALL_HOME if home else '')
 
 
 def managed_signals(cursor, now, *, home=None):
@@ -1460,7 +1462,8 @@ def _log_cursor(state, key, now):
     return cursor or dict(at=_iso(now - timedelta(hours=AUTH_FIRST_HOURS)))
 
 
-def _log_signals(report, cursor, source, cooldown_seconds, describe, service=lambda evidence: ''):
+def _log_signals(report, cursor, source, cooldown_seconds, describe, service=lambda evidence: '',
+                 category=lambda evidence: ''):
     """Findings from a review of a log read whole each pass (the auth log, a web log) newer than `cursor`, as
     signals from `source`, and the new cursor. `describe(rule, finding, evidence, at)` gives each one's summary
     and entities, and `service(evidence)` the service that was attacked, when the log says.
@@ -1506,7 +1509,8 @@ def _log_signals(report, cursor, source, cooldown_seconds, describe, service=lam
             keys.add(key)
         summary, entities = describe(rule, f, evidence, at)
         signals.append(Signal(key, source, rule[:64], _severity(f.get('severity')), at, summary, entities,
-                              collection_complete=not bool(report.get('gaps')), service=service(evidence)))
+                              category=category(evidence), collection_complete=not bool(report.get('gaps')),
+                              service=service(evidence)))
     # Every key at the cursor's second: one dropped would be decided again once the daily dedupe forgets it.
     # Of those last decided, only what a repeat could still fall within the cooldown of; the most recent first.
     horizon = _iso(moment(latest) - cooldown) if latest else ''
@@ -1549,7 +1553,7 @@ def web_signals(report, cursor=None, lures=None, path=None):
     """Requests for a lure's page and path scans, from `megalodon web-review` over a web access log, newer than
     `cursor`, and the new cursor. The address that asked is linked, and so is a lure's file: its read and the
     request are one incident. The server is named when the log is the one a known server writes."""
-    from .web_attack import KINDS
+    from .web_attack import CALL_HOME, KINDS
     from .web_load import BULK_RULE, MANY, RULES as LOAD_RULES, UPLOAD_RULE
     from .web_review import (AI_PATHS, AI_RULE, ATTACK_RULE, COOLDOWN_SECONDS, FAIL_RULE, ID_RULE, LOGIN_RULE,
                              PARAM_RULE, RACE_RULE, REFUSAL_RULE, SCAN_RULE, SESSION_RULE, TRAIL_RULE, TRIPWIRE_RULE,
@@ -1621,6 +1625,11 @@ def web_signals(report, cursor=None, lures=None, path=None):
         if rule == ATTACK_RULE:
             # Kinds from the review's own fixed list, and its count: what was sent, and where, is the sender's words.
             given = evidence.get('kinds') if isinstance(evidence.get('kinds'), list) else []
+            if given == [CALL_HOME]:
+                # The address is told and never linked, as for a trail: an address somebody sends proves nothing, and
+                # must not count toward a campaign or stand as the second source for a lookup. Both of those block.
+                return (f"{evidence.get('source')} sent this site {KINDS[CALL_HOME]}, in the form ARTEX uses."[:160]
+                        + ' The log does not show whether it worked. A test of your own looks the same.', _entities())
             words = '; '.join(text for kind, text in KINDS.items() if kind in given) or 'a known attack'
             count = evidence.get('requests')
             many = f"{count} requests" if type(count) is int and count > 1 else 'a request'
@@ -1654,7 +1663,8 @@ def web_signals(report, cursor=None, lures=None, path=None):
         lure = (lures or {}).get(page)
         return (_lure_summary(evidence.get('source'), None, lure, at, page=page, plain=rule == 'LURE_USED'),
                 _entities(address=[evidence.get('source')], file=[lure['path']] if lure else []))
-    return _log_signals(report, cursor, 'web', COOLDOWN_SECONDS, describe, lambda evidence: server)
+    return _log_signals(report, cursor, 'web', COOLDOWN_SECONDS, describe, lambda evidence: server,
+                        lambda evidence: attack_stage.CALL_HOME if evidence.get('kinds') == [CALL_HOME] else '')
 
 
 def login_signals(report):

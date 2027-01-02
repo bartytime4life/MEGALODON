@@ -17,8 +17,9 @@ its direct peer. Traefik copies a forwarded-for header into `ClientHost`
 when its entry point is set to accept one from anybody, so `ClientAddr`, its peer, is read instead. The others log
 their peer. Behind another proxy that peer is the proxy.
 
-JSON logs can hold cookies, authorization headers and more. Only the fields above are looked up; nothing else of a line
-is kept, counted or shown. Caddy 2.11, nginx 1.31, Traefik 3.8 and HAProxy 3.4 were run to see what they write. IIS is
+JSON logs can hold cookies, authorization headers and more. Only the fields above are looked up, and the referrer and
+browser label where the log has them, which are searched and never kept. Nothing else of a line is kept, counted or
+shown. Caddy 2.11, nginx 1.31, Traefik 3.8 and HAProxy 3.4 were run to see what they write. IIS is
 read from Microsoft's description of its format; no IIS server was run.
 """
 from __future__ import annotations
@@ -57,6 +58,8 @@ class WebLine(NamedTuple):
     target: str
     status: int | None
     size: int | None
+    referrer: str = ""
+    agent: str = ""
 
 
 class Read(NamedTuple):
@@ -125,7 +128,15 @@ def _target(value: str) -> str:
     return _NOT_IN_A_TARGET.sub(lambda m: f"%{ord(m[0]):02X}", value.encode("utf-8", "replace").decode("utf-8"))
 
 
-def _line(form: str, when: datetime | None, address: Any, method: Any, target: Any, status: Any, size: Any) -> Read | None:
+def _said(value: Any) -> str:
+    """A header's text: Caddy writes each header as a list."""
+    if isinstance(value, list):
+        value = " ".join(one for one in value if isinstance(one, str))
+    return value if isinstance(value, str) else ""
+
+
+def _line(form: str, when: datetime | None, address: Any, method: Any, target: Any, status: Any, size: Any,
+          referrer: Any = "", agent: Any = "") -> Read | None:
     # A log set up to leave the method or the page out holds requests nobody can review, unlike a scanner's broken one.
     if not isinstance(method, str) or not isinstance(target, str):
         return None
@@ -134,7 +145,8 @@ def _line(form: str, when: datetime | None, address: Any, method: Any, target: A
         return Read(form)
     # A request without the server's own peer is one nobody can be named for, and that is a gap in the log.
     address = address if isinstance(address, str) else ""
-    return Read(form, WebLine(when, address, method, target, _count(status, 100, 599), _count(size, 0, 10 ** 15 - 1)))
+    return Read(form, WebLine(when, address, method, target, _count(status, 100, 599), _count(size, 0, 10 ** 15 - 1),
+                              _said(referrer), _said(agent)))
 
 
 def _request(value: Any) -> tuple[str, str]:
@@ -196,18 +208,21 @@ class FormatReader:
         if isinstance(request, dict) and "uri" in request:
             stamp = value.get("ts")
             when = _epoch(stamp) or _iso(stamp) or _local(stamp)
+            headers = request.get("headers") if isinstance(request.get("headers"), dict) else {}
             return _line("Caddy JSON", when, request.get("remote_ip"),
-                         request.get("method"), request.get("uri"), value.get("status"), value.get("size"))
+                         request.get("method"), request.get("uri"), value.get("status"), value.get("size"),
+                         headers.get("Referer"), headers.get("User-Agent"))
         if "RequestPath" in value and "ClientAddr" in value:
             return _line("Traefik JSON", _iso(value.get("StartUTC")) or _iso(value.get("time")),
                          _peer(value["ClientAddr"]), value.get("RequestMethod"), value["RequestPath"],
-                         value.get("DownstreamStatus"), value.get("DownstreamContentSize"))
+                         value.get("DownstreamStatus"), value.get("DownstreamContentSize"),
+                         value.get("request_Referer"), value.get("request_User-Agent"))
         if "remote_addr" in value and ("request" in value or {"request_method", "request_uri"} <= value.keys()):
             method, target = (value["request_method"], value["request_uri"]) \
                 if {"request_method", "request_uri"} <= value.keys() else _request(value["request"])
             when = _iso(value.get("time_iso8601")) or _local(value.get("time_local")) or _epoch(value.get("msec"))
             return _line("nginx JSON", when, value["remote_addr"], method, target, value.get("status"),
-                         value.get("body_bytes_sent"))
+                         value.get("body_bytes_sent"), value.get("http_referer"), value.get("http_user_agent"))
         if {"level", "msg", "ts"} <= value.keys() and not _NGINX_NAMES & value.keys():
             return Read("Caddy JSON", access=False)         # what Caddy says of itself, in the same file by default
         return None
@@ -234,7 +249,7 @@ class FormatReader:
         query = row.get("cs-uri-query", "-")
         return _line("IIS W3C", when, row["c-ip"], row["cs-method"],
                      row["cs-uri-stem"] + ("" if query == "-" else "?" + query), row.get("sc-status"),
-                     row.get("sc-bytes"))
+                     row.get("sc-bytes"), row.get("cs(Referer)"), row.get("cs(User-Agent)"))
 
     # ------------------------------------------------------------------ HAProxy
     def _haproxy(self, text: str) -> Read | None:

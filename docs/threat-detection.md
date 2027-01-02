@@ -35,7 +35,7 @@ adds the detections a defender most often expects from a network sensor:
 | `NDP_SPOOFING` | *(opt-in `lan_integrity`)* an IPv6 address claimed by a different hardware address soon after another | HIGH | the advertising host | T1557 |
 | `ROGUE_IPV6_ROUTER` | *(opt-in `lan_integrity`)* a router advertisement from a router outside the expected set, or from an expected router whose hardware address changed | HIGH | source | T1557 |
 | `DNS_BYPASS` | *(opt-in `dns_bypass`)* an internal host sends DNS, DNS over TLS/QUIC or DNS over HTTPS to a resolver outside the expected set | MEDIUM | the outside resolver | T1071.004, T1572 |
-| `OAST_CALLBACK` | *(opt-in `dns_names` or `tls_fingerprints`)* a host looks up, or opens TLS to, a name under a public out-of-band testing server (`oast.pro`, `oast.live`, `oast.site`, `oast.online`, `oast.fun`, `oast.me`, `oastify.com`, `burpcollaborator.net`) | HIGH | querying host | T1071.004 |
+| `OAST_CALLBACK` | *(opt-in `dns_names` or `tls_fingerprints`)* a host looks up, or opens TLS to, a name under a public out-of-band testing server (`oast.pro`, `oast.live`, `oast.site`, `oast.online`, `oast.fun`, `oast.me`, `oastify.com`, `burpcollaborator.net`), or a name of the form ARTEX uses on any server (`oob-` and 32 hex characters) | HIGH | querying host | T1071.004 |
 
 Every finding is a **heuristic for human review**, not a malware verdict. Each
 row in the table above has well-known legitimate look-alikes, which the
@@ -215,6 +215,14 @@ When enabled:
   `megalodon run --source scapy` reads the query name. Only *queries* count: responses echo the client's question, and rows
   with several questions are ambiguous, so neither yields a name. JSONL input
   may carry a `dns_query_name` field.
+* **What you get and what it costs.** Without names on, no lookup is checked:
+  not calls home (`OAST_CALLBACK`), generated names or DNS tunnels. With them on,
+  expect some extra MEDIUM and HIGH findings to sort out: `DGA_DOMAIN` for the
+  random-looking names of some apps and trackers, and the tunnel rules for
+  anti-spam and telemetry lookups. How many depends on your network, and has not
+  been measured on a real home one. Where devices ask your router, and it
+  asks outside, a sensor on the outer side sees the router as the one asking.
+  Encrypted DNS is not seen at all.
 * **Whole packets.** With names on, the HUD capture keeps whole packets
   (snapshot length 65535 instead of the metadata-only 256 bytes), so a long
   query name is not cut off. Packets still go only through a pipe to TShark
@@ -298,6 +306,16 @@ When enabled:
   are not matched, and neither is a lookup sent over DNS over HTTPS;
   the list is fixed in code. The same name usually also reads as generated, so
   `DGA_DOMAIN` may fire beside it.
+
+  **ARTEX's own form.** Since 0.7.3 ARTEX can be called back at a server its
+  user chooses ([`oob/oob.go`](https://github.com/BaaRai/ARTEX/blob/v0.7.3/oob/oob.go)),
+  so no list of servers helps. Its DNS names start with `oob-` and exactly 32
+  hex characters, as the whole first part. Such a name is matched on any server,
+  and neither the code nor the server's name is kept; `DGA_DOMAIN` stays silent
+  for it, as it would show both. ARTEX's web form is a path
+  (`/oob/oob_...`), which a network sensor does not see: it shows only when the
+  server's name has the DNS form. The form can be changed, so no finding does
+  not mean no ARTEX. Your own test looks the same.
 * **`DIRECT_IP_CONNECT`** looks for a host that skips DNS. Implants often
   call a hard-coded address; ordinary software usually looks a name up first.
   `megalodon run --source scapy`, the HUD's TShark capture, saved captures

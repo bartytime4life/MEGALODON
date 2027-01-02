@@ -28,6 +28,7 @@ import os
 from statistics import median
 from typing import Any, Callable, Hashable
 
+from .web_attack import without_code
 from .webroot_watch import UPLOAD_FOLDERS
 
 FLOOD_RULE = "WEB_REQUEST_FLOOD"
@@ -418,7 +419,7 @@ class Load:
         why = ("; the answer is as long as the front page, so the site may answer every address alike" if front else
                "; ordinary visitors are served it too" if in_use else
                "" if sent else "; such a folder can hold a program of the site's own")
-        shown = script[:96]
+        shown = without_code(script)[:96]
         self._report(UPLOAD_RULE, severity, when, address,
                      f"{address} asked for {shown}, a script in a folder for uploads, and was answered {status}{why}. "
                      f"If you did not put it there, somebody's upload may be running: megalodon webroot check.",
