@@ -111,7 +111,7 @@ def _changes(step: dict) -> bool:
     return step.get("mutating") is True or not (isinstance(method, str) and method.upper() in _READS_ONLY)
 
 
-def _proof(document: dict, book: dict) -> dict:
+def _proof(document: dict, book: dict, scripts_beside: bool = False) -> dict:
     bundle = document.get("bundle") if "bundle" in document else document
     _require(type(bundle) is dict, "PROOF_SHAPE")
     _require(bundle.get("schema") == BUNDLE_SCHEMA, "PROOF_VERSION_UNKNOWN")
@@ -136,7 +136,7 @@ def _proof(document: dict, book: dict) -> dict:
         "requests_with_a_weak_check": sum(step.get("weak_assertion") is True for step in steps),
         "values_you_would_have_to_supply": sum(
             type(item) is dict and item.get("required") is True for item in needed),
-        "holds_attack_scripts": any(bool(document.get(key)) for key in ("repro_py", "repro_sh")),
+        "holds_attack_scripts": scripts_beside or any(bool(document.get(key)) for key in ("repro_py", "repro_sh")),
         "written_at": _time(bundle.get("generated_at")) or "Not given",
         "written_for": _origin(bundle.get("target_origin")) or "Not given",
     }
@@ -165,8 +165,8 @@ def _replay(document: dict) -> dict:
     }
 
 
-def _zip_proofs(raw: bytes) -> list[bytes]:
-    """Only the proof JSON from a ZIP, in memory. No other member is opened and nothing is written."""
+def _zip_proofs(raw: bytes) -> list[tuple[bytes, bool]]:
+    """Only the proof JSON from a ZIP, in memory, each with whether a script lies beside it. No other member is opened and nothing is written."""
     import zipfile
     import zlib
     found, total = [], 0
@@ -179,6 +179,8 @@ def _zip_proofs(raw: bytes) -> list[bytes]:
             _require(bool(wanted), "PROOF_NOT_IN_ZIP")
             _require(len(wanted) <= MAX_PROOFS, "PROOF_ZIP_TOO_LARGE")
             _require(len({item.filename for item in wanted}) == len(wanted), "PROOF_ZIP_INVALID")
+            scripts = {item.filename.rpartition("/")[0] for item in members
+                       if item.filename.lower().endswith((".py", ".sh"))}
             for item in wanted:
                 _require(not item.flag_bits & 1, "PROOF_ZIP_ENCRYPTED")
                 _require(item.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED), "PROOF_ZIP_INVALID")
@@ -186,7 +188,7 @@ def _zip_proofs(raw: bytes) -> list[bytes]:
                     data = handle.read(MAX_PROOF_BYTES + 1)      # what really unpacks, not the size it claims
                 total += len(data)
                 _require(len(data) <= MAX_PROOF_BYTES and total <= MAX_ZIP_BYTES, "PROOF_ZIP_TOO_LARGE")
-                found.append(data)
+                found.append((data, item.filename.rpartition("/")[0] in scripts))
     except ArtexInputError:
         raise
     except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError, OSError, ValueError,
@@ -201,10 +203,10 @@ def review(raw: bytes) -> dict | None:
     proofs, replays, source = [], [], "json"
     if raw[:2] == b"PK":
         source = "zip"
-        documents = [_json(data) for data in _zip_proofs(raw)]
-        _require(all(_kind(document) == "proof" for document in documents), "PROOF_SHAPE")
+        documents = [(_json(data), scripts) for data, scripts in _zip_proofs(raw)]
+        _require(all(_kind(document) == "proof" for document, _ in documents), "PROOF_SHAPE")
         book = load_playbook()
-        proofs = [_proof(document, book) for document in documents]
+        proofs = [_proof(document, book, scripts) for document, scripts in documents]
     else:
         if not raw.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"{"):
             return None

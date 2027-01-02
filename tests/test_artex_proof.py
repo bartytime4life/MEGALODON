@@ -153,6 +153,14 @@ def test_a_findings_zip_gives_each_proof():
     assert [item["finding_id"] for item in proof.review(data)["proofs"]] == [4, 9]
 
 
+def test_it_says_when_scripts_lie_beside_the_proof():
+    assert one(download())["holds_attack_scripts"] is True and one(bundle())["holds_attack_scripts"] is False
+    data = packed([("poc/4/poc.json", raw(bundle())), ("poc/4/repro.sh", SECRET), ("poc/9/poc.json", raw(bundle()))])
+    assert [item["holds_attack_scripts"] for item in proof.review(data)["proofs"]] == [True, False]
+    data = packed([("poc.json", raw(bundle())), ("repro.py", SECRET)])
+    assert proof.review(data)["proofs"][0]["holds_attack_scripts"] is True
+
+
 def locked():
     data = bytearray(packed([("poc.json", raw(bundle()))]))
     data[6] |= 1                                            # the "encrypted" bit, in both of its headers
