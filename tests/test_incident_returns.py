@@ -256,7 +256,8 @@ def test_a_whole_pass_notices_a_real_file_removed_and_put_back(p, tmp_path):
         page.write_text('<?php echo "x"; ?>') if there else page.unlink()
         collected = {}
         signals, _ = re_.collect(policy, collected, re_._now())
-        assert collected["looked"] == ["webroot"] and len(signals) == there
+        # The pass also reviews this machine's own processes, and a busy one can have findings.
+        assert collected["looked"] == ["webroot"] and sum(s.source == "webroot" for s in signals) == there
 
 
 def test_the_engine_decides_without_it():
