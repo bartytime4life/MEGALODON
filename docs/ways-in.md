@@ -39,9 +39,10 @@ A result older than three hours is a gap with its age. The checks run every hour
 - **Signing in with a password**, over SSH or in a program that asks for one.
 - **Flaws in the programs.** A web server run by root is drawn as such, but whether it can be broken into is not known here. [`megalodon vulns check`](known-vulnerable-software.md) lists known ones.
 - **UDP ports**, and what your router lets in from the internet.
+- **Which accounts a program lets in.** When sshd also gets keys from a program (`AuthorizedKeysCommand`), that is drawn as not known, never as no key.
 - **What is inside a container.** A port sent on to one is drawn, and then it is not known.
 - **More than 10 ports or 12 accounts.** The worst are kept, and the rest are counted.
 
 ## How it was tested
 
-On 29 made-up sets of results, whose right answers were [written down first](../tests/fixtures/ways_in/README.md), and in a real browser at desktop and phone width and by keyboard. They describe those cases. They are not a measure of accuracy on your computer.
+On 29 made-up sets of results, whose right answers were [written down first](../tests/fixtures/ways_in/README.md), and in a real browser at desktop and phone width and by keyboard. A review then found five mistakes, now fixed, each with a test that failed first. They describe those cases. They are not a measure of accuracy on your computer.

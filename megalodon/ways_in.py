@@ -117,7 +117,10 @@ class _Root:
     def __init__(self, result, why):
         self.why, self.gaps = why, bool(result and result.get('gaps'))
         self.ways = _rows((result or {}).get('ways'))
-        self.empty = {f.get('account') for f in _rows((result or {}).get('findings')) if f.get('rule_id') == 'EMPTY_PASSWORD'}
+        # A finding goes once its owner marks it as intended, and the password is empty all the same.
+        empty = (result or {}).get('open_to_all')
+        self.empty = {name for name in empty if isinstance(name, str)} if isinstance(empty, list) else \
+            {f.get('account') for f in _rows((result or {}).get('findings')) if f.get('rule_id') == 'EMPTY_PASSWORD'}
 
     def of(self, name, uid=None):
         """(at once?, the step)."""
@@ -162,6 +165,11 @@ def _key_step(rows):
     return text + (f', {" and ".join(limited)}' if limited else '') + (f', and {len(rows) - 1} more' if len(rows) > 1 else '')
 
 
+def _key_programs(result):
+    named = (result or {}).get('key_programs')
+    return [name for name in named if isinstance(name, str)] if isinstance(named, list) else []
+
+
 def _ssh_accounts(result, why, root):
     """[(the account's step, is it root, at once?, its root step or None, limited?)] for the keys that sign in."""
     unknown = _step('Not known', 'Which account is not known', True)
@@ -181,6 +189,9 @@ def _ssh_accounts(result, why, root):
         at_once, step = root.of(name, uid)
         limited = all(isinstance(row.get('limits'), dict) and {'from', 'command'} & set(row['limits']) for row in rows)
         found.append((_step(name, _key_step(rows)), name == 'root' or uid == 0, at_once, step, limited))
+    if programs := _key_programs(result):
+        found.append((_step('Other accounts', f'Keys also come from a program, {programs[0]}, and are not listed', True), False,
+                      False, unknown, False))
     if result.get('gaps'):
         found.append((_step('Other accounts', 'Not every key file could be read', True), False, False, unknown, False))
     return found or [(_step('No key', 'No key signs in here'), False, False, None, False)]
@@ -224,6 +235,8 @@ def _ways(doors, doors_old, keys, keys_why, root):
         if number.isdigit():
             chosen[int(number)] = row.get('rule_id')
     asks = {int(number) for key in doors.get('closed') or [] if (number := str(key).rsplit(':', 1)[-1]).isdigit()}
+    not_asked = {number for number in doors.get('not_asked') or [] if _port(number)} if isinstance(
+        doors.get('not_asked'), list) else set()
     gaps = ' '.join(gap for gap in doors.get('gaps') or [] if isinstance(gap, str))
     found = []
     for number, held in ports.items():
@@ -237,13 +250,14 @@ def _ways(doors, doors_old, keys, keys_why, root):
         elif number in asks:
             door, base = ('Asks for a password', False), 'plain'
         else:
-            unasked = re.search(rf'\b{number}\b', gaps) is not None
+            unasked = number in not_asked or re.search(rf'\b{number}\b', gaps) is not None
             door, base = ('Whether it asks for a password is not known' if unasked else 'No open door seen', unasked), 'plain'
         gives = rule in GIVES_ACCOUNT
         if not rule and (name in SSH_PROGRAMS or (number == 22 and name in ('systemd', ''))) and not held.get('container'):
             people = _ssh_accounts(keys or {}, keys_why, root)
             count = sum(row.get('opens') is True for row in _rows((keys or {}).get('keys')))
             program = _step('SSH server', 'Which keys sign in is not known' if keys_why else
+                            'Not every key that can sign in is known' if (keys or {}).get('gaps') or _key_programs(keys) else
                             f'{count} key{"" if count == 1 else "s"} can sign in', bool(doors_old))
             links = [(person, None if step is None else step, 'plain' if step is None else
                       ('look' if limited else 'first') if is_root else 'look' if at_once else 'plain')

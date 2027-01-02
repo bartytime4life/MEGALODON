@@ -63,7 +63,7 @@ function validWaysIn(p) {
   const step=s=>keys(s,['title','text','gap'])&&text(s.title,__MAX_TITLE__)&&loose(s.text,__MAX_TEXT__)&&typeof s.gap==='boolean';
   const way=w=>keys(w,['level','firewall','port','program','account','root'])&&levels.includes(w.level)
     &&[w.firewall,w.port,w.program].every(step)&&[w.account,w.root].every(s=>s===null||step(s))
-    &&!(['plain','stopped'].includes(w.level)&&[w.firewall,w.port,w.program,w.account,w.root].some(s=>s!==null&&s.gap));
+    &&!(w.level==='plain'&&[w.firewall,w.port,w.program,w.account,w.root].some(s=>s!==null&&s.gap))&&!(w.level==='stopped'&&w.firewall.gap);
   const slot=n=>count(n)&&n<p.slots;
   const box=b=>keys(b,['column','slot','span','level','gap','title','text'])&&count(b.column)&&b.column<6&&slot(b.slot)&&count(b.span)
     &&b.span>0&&b.slot+b.span<=p.slots&&levels.includes(b.level)&&typeof b.gap==='boolean'&&text(b.title,__MAX_TITLE__)&&loose(b.text,__MAX_TEXT__);

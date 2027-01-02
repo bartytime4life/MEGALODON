@@ -824,6 +824,7 @@ def check(root='/', *, intended_file=None, convert=None):
                                      place='/etc/shadow'))
     findings.sort(key=lambda f: (_RANK.index(f['severity']), f['rule_id'], f['subject']))
     return dict(schema=SCHEMA, action='check', checked_at=_now(), findings=findings, ways=found,
+                open_to_all=sorted(empty),
                 to_review=sum(not w['intended'] for w in found), accounts=len(people), gaps=gaps, action_authority='none',
                 note='A way to root that is listed is not a fault: most are meant to be there. `command` means a command '
                      'was not judged, not that it is safe. `megalodon access allow ID` marks one you intend. Flaws in '

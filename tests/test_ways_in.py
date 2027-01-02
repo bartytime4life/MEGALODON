@@ -58,8 +58,84 @@ def test_a_gap_is_never_drawn_as_a_step_that_was_read():
         for way in built(case)['ways']:
             steps = [way[k] for k in ('firewall', 'port', 'program', 'account', 'root') if way[k]]
             if any(step['gap'] for step in steps):
-                assert way['level'] not in ('plain', 'stopped')
+                assert way['level'] != 'plain' and (way['level'] != 'stopped' or not way['firewall']['gap'])
             assert all(step['gap'] for step in steps if step['title'] == 'Not known')
+
+
+def unseen_behind_a_wall():
+    """The firewall refuses your network, and which program is behind it cannot be seen."""
+    return dict(results=dict(access=dict(ways=[], findings=[], gaps=[]), keys=dict(keys=[], gaps=[]), doors=dict(
+        listening=[dict(port=9000, program=None, accounts=[])], firewall=dict(
+            ports={'tcp:9000': dict(answer='blocked', text='')}, published=[]), findings=[], allowed=[], closed=[], gaps=[])))
+
+
+def test_a_wall_stops_what_is_behind_it_whatever_that_is():
+    way, = built(unseen_behind_a_wall())['ways']
+    assert way['level'] == 'stopped' and way['program']['gap'] and not way['firewall']['gap']
+
+
+def test_keys_from_a_program_are_not_no_keys():
+    case = json.loads(json.dumps(next(c for c in CASES if c['name'] == 'no key opens anything')))
+    assert 'No key signs in here' in json.dumps(built(case))
+    case['results']['keys']['key_programs'] = ['/usr/bin/fleet-keys']
+    found = built(case)
+    assert 'No key signs in here' not in json.dumps(found) and '0 keys' not in json.dumps(found) and found['gaps']
+    assert any(way['account'] and way['account']['gap'] and '/usr/bin/fleet-keys' in way['account']['text'] for way in found['ways'])
+
+
+def test_the_key_check_names_the_program_keys_come_from(tmp_path):
+    from megalodon import login_keys
+    for name, text in (('etc/passwd', 'root:x:0:0::/root:/bin/bash\n'),
+                       ('etc/ssh/sshd_config', 'AuthorizedKeysCommand /usr/bin/fleet-keys %u\nMatch User bob\n  AuthorizedKeysCommand none\n')):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    assert login_keys.check(str(tmp_path), now=NOW, intended_file=tmp_path / 'none.json')['key_programs'] == ['/usr/bin/fleet-keys']
+
+
+def test_marking_an_empty_password_as_intended_does_not_change_the_map(tmp_path):
+    from megalodon import root_access
+    for name, text in (('etc/passwd', 'root:x:0:0::/root:/bin/bash\nsam:x:1000:1000::/home/sam:/bin/bash\n'),
+                       ('etc/shadow', 'root:!:1::::::\nsam::1::::::\n'), ('etc/group', 'sam:x:1000:\n')):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    marks = tmp_path / 'marks.json'
+
+    def drawn():
+        access = root_access.check(str(tmp_path), intended_file=marks)
+        access['ways'] = [dict(id='sudo:sam:ALL', account='sam', by='sudo', allows='ALL', judgement='full', password='own')]
+        doors = dict(listening=[dict(port=8888, program='/usr/bin/python3', accounts=['sam'])], firewall=dict(
+            ports={'tcp:8888': dict(answer='allowed', text='')}, published=[]), findings=[dict(rule_id='OPEN_CODE_RUNNER', port=8888)],
+            allowed=[], closed=[], gaps=[])
+        way, = built(dict(results=dict(access=access, keys=dict(keys=[], gaps=[]), doors=doors)))['ways']
+        return [f['rule_id'] for f in access['findings']], way['level'], way['root']
+    before = drawn()
+    assert before[:2] == (['EMPTY_PASSWORD'], 'first')
+    root_access.intend('empty-password:sam', str(tmp_path), path=marks)
+    after = drawn()
+    assert after[0] == [] and after[1:] == before[1:]
+
+
+@pytest.mark.parametrize('limit', ['questions', 'one door', 'time'])
+def test_a_door_that_was_not_asked_is_not_known(tmp_path, monkeypatch, limit):
+    from megalodon import open_doors
+    def listens(port, program, args=()):
+        return dict(port=port, scope='network', addresses=[ipaddress.ip_address('127.0.0.1')],
+                    processes=[dict(pid=port, uid=1000, program=program, name=program.rsplit('/', 1)[-1], args=list(args))])
+    found = [listens(6379, '/usr/bin/redis-server'), listens(6380, '/usr/bin/redis-server')]
+    last = 6380
+    if limit == 'one door':         # one that may be two services, and only one question is left
+        found, last = [listens(8888, '/usr/bin/redis-server', ['redis-server', '--inspect=1'])], 8888
+    if limit == 'time':
+        times = iter([0, 0, open_doors.CHECK_BUDGET + 1])
+        monkeypatch.setattr(open_doors.time, 'monotonic', lambda: next(times))
+    else:
+        monkeypatch.setattr(open_doors, 'MAX_PROBES', 1)
+    questions = {service: lambda *a: 'no_answer' for service in open_doors.QUESTIONS}
+    doors = open_doors.check(str(tmp_path), allowed_file=tmp_path / 'none.json', questions=questions, found=found, view={})
+    assert doors['not_asked'] == [last] and doors['gaps']
+    made = built(dict(results=dict(doors=doors, access=dict(ways=[], findings=[], gaps=[]), keys=dict(keys=[], gaps=[]))))
+    way = next(way for way in made['ways'] if way['port']['title'] == f'Port {last}')
+    assert way['program']['gap'] and way['program']['text'] == 'Whether it asks for a password is not known'
 
 
 def test_many_ways_keep_the_worst_and_say_how_many_are_left_out():
@@ -106,7 +182,7 @@ def test_the_hud_says_where_roots_results_are(monkeypatch, tmp_path):
 def test_the_hud_draws_every_case_and_refuses_forged_ones():
     elsewhere = dict(ways_in.build(records={}, now=NOW), state='elsewhere', command='sudo megalodon report --format html --output report.html')
     done = subprocess.run(['node', str(Path(__file__).with_name('ways_in_browser.cjs'))], text=True, capture_output=True, timeout=60,
-                          input=json.dumps(dict(code=REVIEW_HELPERS_JS + WAYS_IN_JS, models=[built(case) for case in CASES],
+                          input=json.dumps(dict(code=REVIEW_HELPERS_JS + WAYS_IN_JS, models=[*map(built, CASES), built(unseen_behind_a_wall())],
                                                 elsewhere=elsewhere, pending=dict(schema=ways_in.SCHEMA, state='pending'))))
     assert done.returncode == 0, done.stderr
 
