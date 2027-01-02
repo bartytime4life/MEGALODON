@@ -225,12 +225,13 @@ def test_with_sudo_your_own_ledger_is_read_as_you(tmp_path, monkeypatch, typed, 
 
 
 def test_the_logins_the_credential_watch_knows_are_named_and_not_opened(root, monkeypatch):
-    for path in (".claude/.credentials.json", ".codex/auth.json", "Documents/me.kdbx", ".password-store/bank.gpg",
+    for path in (".claude/.credentials.json", ".codex/auth.json", "Documents/me.kdbx", "Documents/work.kdbx", ".password-store/bank.gpg",
                  ".password-store/mail.gpg", ".password-store/work/vpn.gpg", ".config/rclone/rclone.conf",
                  ".cargo/credentials.toml", ".config/solana/id.json", ".config/Signal/config.json",
                  ".config/Slack/Cookies"):
         put(root, f"/home/bob/{path}", f"token = {PASSWORD}\n", 0o644)
-    put(root, "/etc/netplan/90-NM-1.yaml", f"password: {PASSWORD}\n", 0o644)
+    for name in ("1", "2"):
+        put(root, f"/etc/netplan/90-NM-{name}.yaml", f"password: {PASSWORD}\n", 0o644)
     for folder in root.rglob("*"):
         if folder.is_dir():
             folder.chmod(0o755)
@@ -239,9 +240,11 @@ def test_the_logins_the_credential_watch_knows_are_named_and_not_opened(root, mo
     result = sr.reach(account="bob", root=str(root), search=("/home",))
     assert sorted((r["group"], r["file"].split("bob/")[-1]) for r in result["secrets"]) == sorted([
         ("ai", ".claude/.credentials.json"), ("ai", ".codex/auth.json"), ("passwords", "Documents/me.kdbx"),
+        ("passwords", "Documents/work.kdbx"),
         ("passwords", ".password-store/bank.gpg"), ("passwords", ".password-store/work/vpn.gpg"),
         ("cloud", ".config/rclone/rclone.conf"), ("cloud", ".cargo/credentials.toml"),
         ("other", ".config/solana/id.json"), ("other", ".config/Signal/config.json"),
-        ("other", ".config/Slack/Cookies"), ("sign_in", "/etc/netplan/90-NM-1.yaml")])
+        ("other", ".config/Slack/Cookies"), ("sign_in", "/etc/netplan/90-NM-1.yaml"),
+        ("sign_in", "/etc/netplan/90-NM-2.yaml")])
     assert opened == []
     assert result["secrets"][0]["group"] == "passwords" and "mail and bank first" in sr.text(result)

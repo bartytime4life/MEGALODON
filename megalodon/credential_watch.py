@@ -296,8 +296,16 @@ def _matchers(watched):
     groups = {}
     for category, pattern in watched:
         groups.setdefault(re.match(r'[^*?[]*/', pattern).group(), []).append((category, pattern))
-    return [(start, [c for c, _ in group], re.compile('|'.join(f'({fnmatch.translate(p)})' for _, p in group)))
+    return [(start, [c for c, _ in group], re.compile('|'.join(f'({_expression(p)})' for _, p in group)))
             for start, group in groups.items()]
+
+
+def _expression(pattern):
+    """A `*` also matches files in folders further down. Not for KeePass: its patterns start in the home folder itself,
+    and a database anywhere else, such as in a synced folder, is not watched."""
+    if pattern.endswith('.kdbx'):
+        return '[^/]*'.join(re.escape(part) for part in pattern.split('*')) + r'\Z'
+    return fnmatch.translate(pattern)
 
 
 def aliases(watched):

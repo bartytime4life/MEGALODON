@@ -391,10 +391,11 @@ def reach(*, account=None, service=None, incident=None, root='/', search=sc.SEAR
     for path in sc._credential_files(real, homes):
         look(sc._shown_path(path, real), True)
     for places, group, what in _watched():
-        # A store of many files, such as the one of `pass`, is named once in each folder.
+        # A store of many files is named once in each folder. Other files side by side are each something to replace.
         one = set()
         for path in sc._credential_files(real, homes, [p for p in places if p[0] != '/'], [p for p in places if p[0] == '/']):
-            if os.path.dirname(path) in one:
+            many = '/.password-store/' in path or '/leveldb/' in path
+            if many and os.path.dirname(path) in one:
                 done.add(sc._shown_path(path, real))
             elif look(sc._shown_path(path, real), known=(group, what)):
                 one.add(os.path.dirname(path))

@@ -57,6 +57,7 @@ def test_a_backup_of_one_folder_is_not_a_sweep(folder):
 
 @pytest.mark.parametrize("path", ["/home/u/project/.env", "/home/u/.env", "/home/u/.cache/huggingface/token",
                                   "/home/u/.claude/settings.json", "/home/u/.codex/config.toml",
-                                  "/etc/netplan/01-network-manager-all.yaml", "/mnt/disk/old.kdbx"])
+                                  "/etc/netplan/01-network-manager-all.yaml", "/mnt/disk/old.kdbx",
+                                  "/home/u/Sync/team.kdbx", "/home/u/Documents/old/me.kdbx"])
 def test_files_that_are_not_watched_on_purpose(path):
     assert cw.classify(path, WATCHED) is None
