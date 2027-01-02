@@ -20,6 +20,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 131 ch
 ## Newer than the cutoff
 
 - **The setup commands install the January 2 source.** They used to install the source from December 31. New installs now get every change on this page above "Earlier work", with the checkup, the list of who can become root and the map. It is still a source version, not a release. [#1895] · [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-january-2-setup-pin)
+- **Asking for findings twice in a row works.** The app answered a read a moment before it noted that the read was finished. A very quick second request could be told that one was still running. It now notes it first. [#1895] · [How the dashboard runs](docs/dashboard-operations.md)
 
 ## January 2, 2027 · through `1893b45e` · 9 merges
 

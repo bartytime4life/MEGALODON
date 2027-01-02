@@ -35,7 +35,8 @@ def test_live_globe_behavior_and_geometry(protocol):
         pytest.skip('Node unavailable')
     fixture = live_fixture()
     fixture['connections'][0]['protocol'] = protocol
-    result = subprocess.run([node, str(Path(__file__).with_name('live_globe_browser.cjs'))], input=json.dumps(dict(code=LIVE_GLOBE_JS, overview=HORIZON_JS, fixture=fixture)), capture_output=True, text=True, timeout=10, check=False)
+    # About 3 seconds of drawing alone; the limit only stops a hang on a busy machine.
+    result = subprocess.run([node, str(Path(__file__).with_name('live_globe_browser.cjs'))], input=json.dumps(dict(code=LIVE_GLOBE_JS, overview=HORIZON_JS, fixture=fixture)), capture_output=True, text=True, timeout=60, check=False)
     assert result.returncode == 0, result.stderr
 
 

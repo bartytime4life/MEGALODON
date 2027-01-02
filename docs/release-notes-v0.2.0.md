@@ -46,13 +46,13 @@ The tree of `1893b45e` (`d8f30131`) is identical to the final head of
 
 | Check | Result on tree `d8f30131` |
 | --- | --- |
-| [CI on the pull request](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746941) | The full tests, the installed wheel, lint, Python 3.14 and database lock jobs passed. The last job, a round trip of an identity packet, was **still queued** on January 2 |
+| [CI on the pull request](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746941) | Passed |
 | [Native Linux installer lifecycle](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747069) and [recovery rehearsal](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747209) | Passed |
-| [Installed wheel recovery](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747562) and [Ubuntu release subjects](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747020) | The first job of each passed. The second job of each was **still queued** on January 2 |
+| [Installed wheel recovery](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747562) and [Ubuntu release subjects](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747020) | Passed |
 | [Linux browser acceptance](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747053) | Passed |
 | [Windows synthetic core](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747045) and [Windows monitoring candidate](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746990) | Passed |
 | [macOS readiness](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746965) | Passed on all four machines |
-| [macOS M1 sample](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746979) | Passed on both Intel machines. Both Apple silicon machines were **still queued** on January 2 |
+| [macOS M1 sample](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746979) | Passed on both Intel machines and on Apple silicon with macOS 26. The Apple silicon machine with macOS 15 was **never started**: GitHub had no machine for it, and it was queued again on January 2 |
 | [Host protection](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746937), [zero-effect AI check](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746939), [package parity](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746946) and [CodeQL](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747037) | Passed |
 | Full test suite, once, on Linux with Python 3.11 as an ordinary user | 20,172 passed, 147 skipped, 3 failed. The 3 test Ctrl+C, and that run was started in a way that makes programs ignore Ctrl+C. Started normally on the same tree, the 3 passed three times out of three |
 | [README Linux block in clean Ubuntu 24.04](client-brief.md#install-and-removal-run) | Install, update from `8db225b0`, repair, a failed update, uninstall and reinstall kept the settings and made-up history |

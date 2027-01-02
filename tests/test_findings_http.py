@@ -125,6 +125,17 @@ def test_concurrent_read_and_busy_review_have_explicit_states(api):
     assert api.request('POST', body=dict(action='cancel'))[0] == 409
 
 
+def test_read_is_released_before_its_answer_is_sent(api):
+    held, send = [], api.handler._send
+    def watched(self, *args, **kwargs):
+        held.append(self.findings_read_lock.locked())
+        return send(self, *args, **kwargs)
+    api.handler._send = watched
+    assert api.request('GET')[0] == 200
+    assert api.request('GET', '/api/findings?review=unexpected')[0] == 422
+    assert held == [False, False]
+
+
 def test_response_bound_and_service_context_refusal_are_finite(api):
     api.provider.snapshot = lambda **query: {'data': 'x'*262144}
     assert api.request('GET')[0] == 422
