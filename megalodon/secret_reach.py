@@ -9,6 +9,7 @@ fingerprint. It cannot show that something was read, and an empty list does not 
 """
 from __future__ import annotations
 
+import contextlib
 import os
 from pathlib import Path
 import re
@@ -153,10 +154,47 @@ def _service(root, accounts, name):
     return user, frozenset(groups), [g for g in given if g.startswith('/')], [folder] if folder.startswith('/') else [], notes
 
 
+@contextlib.contextmanager
+def _as_its_owner(ledger):
+    """With sudo, read a ledger of the person who typed it as that person: the check that a private file belongs to
+    who reads it then stays as strict as it is, and root opens nothing of theirs. Anyone else's stays refused."""
+    import pwd
+
+    from . import response_engine
+    owner = None
+    if ledger and os.geteuid() == 0 and os.environ.get('SUDO_UID', '').isdecimal():
+        for path in (os.path.expanduser(ledger), response_engine.observations_path(ledger)):
+            with contextlib.suppress(OSError):
+                owner = os.lstat(path).st_uid
+                break
+    if not owner or owner != int(os.environ['SUDO_UID']):
+        yield
+        return
+    try:
+        person = pwd.getpwuid(owner)
+    except KeyError:
+        raise ReachError('the account that owns the ledger is not on this computer') from None
+    groups, group, home = os.getgroups(), os.getegid(), os.environ.get('HOME')
+    try:
+        os.setgroups([person.pw_gid])
+        os.setegid(person.pw_gid)
+        os.seteuid(owner)
+        os.environ['HOME'] = person.pw_dir       # the other records beside an incident are theirs too
+        yield
+    finally:
+        os.seteuid(0)
+        os.setegid(group)
+        os.setgroups(groups)
+        os.environ.pop('HOME', None)
+        if home is not None:
+            os.environ['HOME'] = home
+
+
 def _incident(identifier, accounts, paths):
     """(account names an incident names or whose service it names, the incident's ID, notes)."""
     from . import timeline
-    story = timeline.show(identifier, **paths)
+    with _as_its_owner(paths.get('ledger')):
+        story = timeline.show(identifier, **paths)
     known = {name: uid for name, uid, _ in accounts.people}
     chosen, programs = set(), set()
     for event in story['events']:
