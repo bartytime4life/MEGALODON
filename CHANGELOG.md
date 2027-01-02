@@ -75,7 +75,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 - [#1849] carried [#1845], [#1846], [#1847] and [#1848].
 - [#1858] carried [#1855], [#1856] and [#1857].
 - [#1872] carried [#1864] to [#1871].
-- [#1891] carried [#1880] to [#1889].
+- [#1891] carried [#1880] to [#1889], except [#1883], which merged on its own.
 - [#1837] merged without changing a file.
 
 </details>
