@@ -16,6 +16,7 @@ only what it may send, which is checked again here.
 """
 from __future__ import annotations
 
+from collections import deque
 from datetime import timezone
 from fnmatch import fnmatchcase
 from importlib import import_module
@@ -60,6 +61,7 @@ REASONS = {
     'administrator': 'the administrator part did not finish: sudo refused, or that copy is too old',
     'first': 'a first run has nothing to compare with',
     'sync': 'no time service is running',
+    'limit': 'there was more than one run lists',
     'home': 'looks in the home folder of an ordinary account',
     'other': 'for a reason that is left out here',
 }
@@ -67,13 +69,14 @@ REASONS = {
 GAPS = (('root', re.compile(r'run as root|only root|needs root', re.I)),
         ('denied', re.compile(r'permission denied|cannot be read|could not be read', re.I)),
         ('missing', re.compile(r'no such file|is not installed|not found', re.I)),
-        ('sync', re.compile(r'^no time synchronization daemon')), ('first', re.compile(r'^this is the first clock')))
+        ('sync', re.compile(r'^no time synchronization daemon')), ('first', re.compile(r'^this is the first clock')),
+        ('limit', re.compile(r'too large to look through')))
 STOPS = (('linux', re.compile(r'PLATFORM:LINUX_REQUIRED')), ('crashed', re.compile(r'Traceback \(most recent')),
          ('baseline', re.compile(r'\bno \S+(?: \S+)? baseline\b|baseline first', re.I)), *GAPS)
 
 LOGS = ('/var/log/auth.log', '/var/log/secure')
 APPS = {'discord': 'Discord', 'telegram': 'Telegram', 'mail': 'Thunderbird'}
-MAX_DEPTH, MAX_FOLDERS, APP_SECONDS = 6, 200_000, 30
+MAX_FOLDERS, APP_SECONDS = 200_000, 30
 
 _AUTH_RULES = ('ACCOUNT_CREATED', 'AUTH_DISTRIBUTED_GUESSING', 'AUTH_FAILURE_BURST', 'AUTH_SLOW_GUESSING',
                'AUTH_SUCCESS_AFTER_FAILURES', 'AUTH_SUCCESS_DURING_GUESSING', 'LOCAL_LOGIN_FAILURES', 'LURE_FOLLOWED',
@@ -97,6 +100,14 @@ def _at(result, path):
     return result
 
 
+def _all_findings(result):
+    """How many there were, when the list was cut short."""
+    counts = result.get('severity_counts')
+    if result.get('truncated') is not True or not isinstance(counts, dict):
+        return None
+    return sum(_number(counts.get(level)) or 0 for level in SEVERITIES)
+
+
 def _packages(result):
     return sum(len(f['packages']) for f in result['findings']
                if isinstance(f, dict) and isinstance(f.get('packages'), list))
@@ -106,7 +117,8 @@ def _packages(result):
 # and fixed words that may be sent.
 CHECKS = {
     'logins': dict(title='Sign-in log: password guessing', command=None, seconds=180, root=True, rules=None,
-                   numbers={'lines': _value('input', 'lines'), 'lines not understood': _value('input', 'unrecognized_lines'),
+                   numbers={'findings in all': _all_findings, 'lines': _value('input', 'lines'),
+                            'lines not understood': _value('input', 'unrecognized_lines'),
                             'failed sign-ins': _value('observed', 'failed_logins'),
                             'successful sign-ins': _value('observed', 'successful_logins')}),
     'binaries': dict(title='Programs against their packages', command=('binaries', 'verify'), seconds=600, root=False,
@@ -191,6 +203,8 @@ def summarize(check, outcome, account='you'):
     for gap in gaps if isinstance(gaps, list) else [gaps]:
         name = _reason(str(gap), GAPS)
         record['gaps'][name] = record['gaps'].get(name, 0) + 1
+    if result.get('truncated'):
+        record['gaps']['limit'] = record['gaps'].get('limit', 0) + 1
     if result.get('not_understood'):
         record['gaps']['other'] = record['gaps'].get('other', 0) + 1
     for label, read in about.get('numbers', {}).items():
@@ -502,12 +516,12 @@ def app_folders(home=None, *, clock=time.monotonic):
     home = Path(home or Path.home())
     apps = {app: dict(usual=0, elsewhere=0) for app in APPS}
     folders, gaps, seen, ends = [], [], 0, clock() + APP_SECONDS
-    waiting = [(home, ())]
+    waiting = deque([(home, ())])      # nearest first, so a stop at the limit leaves out the deepest
     while waiting:
         if seen >= MAX_FOLDERS or clock() > ends:
             gaps.append('the home folder is too large to look through whole')
             break
-        folder, parts = waiting.pop()
+        folder, parts = waiting.popleft()
         seen += 1
         try:
             with os.scandir(folder) as entries:
@@ -519,8 +533,7 @@ def app_folders(home=None, *, clock=time.monotonic):
             here = (*parts, name)
             kind = _kind(name)
             if kind is None:
-                if len(here) < MAX_DEPTH:
-                    waiting.append((folder / name, here))
+                waiting.append((folder / name, here))
                 continue
             usual = any(len(pattern) > len(here) and all(map(fnmatchcase, here, pattern))
                         for pattern in (entry.split('/') for entry in CATEGORIES[kind]['home']))

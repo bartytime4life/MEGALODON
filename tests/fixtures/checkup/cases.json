@@ -32,6 +32,7 @@
     {"name": "login counts only", "check": "logins", "exit": 0,
      "printed": {"findings": [{"rule_id": "AUTH_SLOW_GUESSING", "severity": "MEDIUM", "source": "203.0.113.77"}], "input": {"lines": 900, "unrecognized_lines": 3},
                  "observed": {"failed_logins": 12, "successful_logins": "marjorie"}, "not_understood": "attic-server", "source": "/home/marjorie/auth.log"},
-     "state": "found something, could not look everywhere", "says": ["AUTH_SLOW_GUESSING 1 (MEDIUM 1)", "lines 900", "failed sign-ins 12"]}
+     "state": "found something, could not look everywhere", "says": ["AUTH_SLOW_GUESSING 1 (MEDIUM 1)", "lines 900", "failed sign-ins 12"]},
+    {"name": "a list that was cut short says so and gives the whole count", "check": "logins", "exit": 1, "printed": {"findings": [{"rule_id": "ACCOUNT_CREATED", "severity": "MEDIUM", "account": "marjorie"}, {"rule_id": "ACCOUNT_CREATED", "severity": "MEDIUM", "account": "marjorie"}, {"rule_id": "ACCOUNT_CREATED", "severity": "MEDIUM", "account": "marjorie"}], "truncated": true, "severity_counts": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 520, "LOW": 0}, "input": {"lines": 900, "unrecognized_lines": 0}, "observed": {"failed_logins": 0, "successful_logins": 0}}, "state": "found something, could not look everywhere", "says": ["ACCOUNT_CREATED 3", "there was more than one run lists 1", "findings in all 520"]}
   ]
 }

@@ -57,7 +57,8 @@ def test_private_text_planted_anywhere_in_an_answer_is_never_sent(check, private
               "counts": {"running": 1, "off": "x", "unknown": 2}, "apps": {"discord": {"usual": "x", "elsewhere": 1}},
               "listening": [1], "accounts": "x", "ways": {"x": 1}, "keys": ["x"], "private_keys": "x",
               "cves": {"state": "x"}, "synchronization": {"state": "x"}, "input": {"lines": "x"},
-              "observed": {"failed_logins": "x"}, "assistants": ["x"], "not_understood": "x"}
+              "observed": {"failed_logins": "x"}, "assistants": ["x"], "not_understood": "x",
+              "truncated": True, "severity_counts": {"HIGH": "x", "LOW": 2}}
     for stderr, code in (("", 1), (private, 2), (f"no {private} baseline", 2)):
         text = sent(checkup.summarize(check, dict(exit=code, result=planted(answer, private), stderr=stderr,
                                                   seconds=1)))
@@ -203,16 +204,27 @@ def test_only_two_files_are_new_and_only_the_owner_can_read_them(tmp_path):
 def test_app_folders_are_named_by_place_and_links_are_not_followed(tmp_path):
     home, other = tmp_path / "home", tmp_path / "other"
     for name in (".config/discord/Local Storage/discord-inner", ".local/share/TelegramDesktop/tdata", "work/tdata",
-                 "snap/thunderbird/common/.thunderbird", "a/b/c/d/e/f/.thunderbird"):
+                 "snap/thunderbird/common/.thunderbird", "a/b/c/d/e/f/g/h/i/.thunderbird",
+                 "snap/telegram-desktop/6540/.local/share/TelegramDesktop/tdata"):
         (home / name).mkdir(parents=True)
     (other / "tdata").mkdir(parents=True)
     (home / "link").symlink_to(other)
     found = checkup.app_folders(home)
-    assert found["apps"] == {"discord": dict(usual=1, elsewhere=0), "telegram": dict(usual=1, elsewhere=1),
-                             "mail": dict(usual=1, elsewhere=0)}
-    assert found["gaps"] == [] and len(found["folders"]) == 4
+    assert found["apps"] == {"discord": dict(usual=1, elsewhere=0), "telegram": dict(usual=2, elsewhere=1),
+                             "mail": dict(usual=1, elsewhere=1)}
+    assert found["gaps"] == [] and len(found["folders"]) == 6
     ticks = iter([0, 1, 10 ** 6])
-    assert checkup.app_folders(home, clock=lambda: next(ticks))["gaps"]
+    cut = checkup.app_folders(home, clock=lambda: next(ticks))
+    assert "there was more than one run lists 1" in sent(checkup.summarize("apps", dict(exit=0, result=cut, seconds=1)))
+
+
+def test_every_place_the_credential_watch_knows_is_found_as_usual(tmp_path):
+    from megalodon.credential_watch import CATEGORIES
+    for app in checkup.APPS:
+        for number, pattern in enumerate(CATEGORIES[app]["home"]):
+            home = tmp_path / f"{app}{number}"
+            (home / pattern.replace("[Tt]", "t").replace("*", "x")).mkdir(parents=True)
+            assert checkup.app_folders(home)["apps"][app] == dict(usual=1, elsewhere=0), pattern
 
 
 def test_a_real_run_changes_only_its_own_folder_and_the_usual_results(tmp_path, monkeypatch, capsys):
