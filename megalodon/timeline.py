@@ -151,7 +151,8 @@ def _load(*, ledger=engine.DEFAULT_LEDGER, observations=None, journal=None):
                         source=signal.get('source'), rule_id=signal.get('rule_id'),
                         severity=_severity(signal.get('severity')), summary=signal.get('summary', ''),
                         observed_at=signal.get('observed_at'), entities=signal.get('entities') or {},
-                        key=signal.get('key'), **_service(signal)))
+                        key=signal.get('key'), **({'gone': record['gone']} if record.get('gone') else {}),
+                        **_service(signal)))
     decisions = {}
     for record in decided:
         signal, incident = record.get('signal') or {}, final((record.get('incident') or {}).get('id'))

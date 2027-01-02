@@ -98,10 +98,11 @@ def links(events, exclude=frozenset()):
                     continue
                 gone = [t for t in removed.get((kind, value), ()) if then <= t <= at]
                 same = bool(event.get('key')) and event.get('key') == old.get('key')
-                how = ('removed_and_back' if gone else 'reported_again' if same else
+                unseen = moment(dict(at=event['gone'])) if same and event.get('gone') else None
+                how = ('removed_and_back' if gone or unseen else 'reported_again' if same else
                        'shared' if strong else 'weak')
                 link = dict(incident=other, how=how, kind=kind, value=value, at=at, before=then,
-                            removed=max(gone) if gone else None)
+                            removed=max(gone) if gone else None, unseen=unseen)
                 current = found.setdefault(here, {}).get(other)
                 if current is None or _rank(link) < _rank(current):
                     found[here][other] = link
@@ -148,6 +149,10 @@ def _rank(link):
 
 def _text(link):
     what, other = f"{WORDS[link['kind']]} {_named(link['value'])}", link['incident']
+    if link['how'] == 'removed_and_back' and not link['removed']:
+        return (f"Back after it was gone: the {what} was in incident {other}, a check {_when(link['unseen'])} no longer "
+                f"found it, and it was reported again {_when(link['at'])}. Something may be putting it back, or the "
+                f"attacker may have returned.")
     if link['how'] == 'removed_and_back':
         return (f"Back after it was taken away: the {what} was removed {_when(link['removed'])} (incident {other}) and "
                 f"reported again {_when(link['at'])}. Something may be putting it back, or the attacker may have "
