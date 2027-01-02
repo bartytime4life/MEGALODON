@@ -55,6 +55,7 @@ class Trap:
     label: str                  # how the owner knows it: a trail's addresses are private, so they are not repeated
     page: str                   # as web_review compares pages
     below: bool = False         # everything below it is the trap too
+    site: str = ""              # the one site it is on, with or without www.; empty for every site that is reviewed
 
 
 def _signature(answer: Answer, names: Iterable[str]) -> tuple[str, ...]:
@@ -69,6 +70,22 @@ def _texts(answer: Answer) -> tuple[bytes, bytes]:
     own = answer.path.encode("utf-8", "replace")
     without = body.replace(own, b"") if len(own) > 1 else body
     return hashlib.sha256(body).digest(), hashlib.sha256(without).digest()
+
+
+def _shown(links: list[tuple[str, str]], trapped: Callable[[str], bool]) -> set[str]:
+    """The pages a visitor can reach by a link. A trap leads on only when something ordinary leads to it."""
+    leads: dict[str, set[str]] = {}
+    for source, to in links:
+        if source != to:
+            leads.setdefault(source, set()).add(to)
+    queue = [source for source in leads if not trapped(source)]
+    read, shown = set(queue), set()
+    while queue:
+        onward = leads.get(queue.pop(), set())
+        shown |= onward
+        queue += onward - read
+        read |= onward
+    return shown
 
 
 def _asset(answer: Answer, assets: frozenset[str]) -> bool:
@@ -104,21 +121,24 @@ class _Site:
 
 
 def judge(answers: list[Answer], traps: list[Trap], *, hidden: dict[str, set[str]],
-          linked: dict[str, set[str]], names: tuple[str, ...], assets: frozenset[str],
+          links: dict[str, list[tuple[str, str]]], names: tuple[str, ...], assets: frozenset[str],
           page: Callable[[str], str]) -> list[dict[str, Any]]:
     """One result for each trap and each host that answered for it. `hidden` has the paths a browser never shows,
-    `linked` those a page shows a link to, `names` the headers that are compared, `assets` the endings that are never judged."""
+    `links` from which page to which a link is shown, `names` the headers that are compared, `assets` the endings that are never judged."""
     def covers(trap: Trap, path: str) -> bool:
         asked = page(path).rstrip("/")
         return asked == trap.page or (trap.below and asked.startswith(trap.page + "/"))
 
-    of = {a.path: [trap for trap in traps if covers(trap, a.path)] for a in answers}
     results, seen = [], set()
     for host in sorted({a.host for a in answers}):
         mine = [a for a in answers if a.host == host]
         concealed = hidden.get(host, set())
-        site = _Site(mine, lambda a, concealed=concealed: not of[a.path] and a.path not in concealed, names,
-                     linked.get(host, set()), assets)
+        here = [trap for trap in traps if not trap.site or trap.site.removeprefix("www.") == host.removeprefix("www.")]
+        of = {path: [trap for trap in here if covers(trap, path)]
+              for path in {a.path for a in mine} | {source for source, _ in links.get(host, ())}}
+        linked = _shown(links.get(host, []), lambda path, of=of: bool(of[path]))
+        site = _Site(mine, lambda a, concealed=concealed, of=of: not of[a.path] and a.path not in concealed, names,
+                     linked, assets)
 
         def odd(answer: Answer, site: _Site = site) -> bool:
             return (answer.status == 200 and answer.method not in ("HEAD", "OPTIONS") and bool(site.shared)
@@ -126,18 +146,20 @@ def judge(answers: list[Answer], traps: list[Trap], *, hidden: dict[str, set[str
                     and _signature(answer, names) not in site.servers
                     and not site.texts.intersection(_texts(answer) if answer.body.strip() else ()))
 
-        # The odd answers by their text: one text in two folders is one stand-in, not two pages.
+        # The odd answers by their text, as it is and without the page's own address: one text in two folders is one
+        # stand-in, not two pages.
         same: dict[bytes, list[Answer]] = {}
         for answer in mine:
             if len(answer.body.strip()) >= MIN_SAME_TEXT and odd(answer):
-                same.setdefault(_texts(answer)[1], []).append(answer)
-        for trap in traps:
+                for text in set(_texts(answer)):
+                    same.setdefault(text, []).append(answer)
+        for trap in here:
             given = [a for a in mine if trap in of[a.path]]
             if not given:
                 continue
             seen.add(trap)
             results.append({"trap": trap.label, "host": host,
-                            **_one(trap, given, site, concealed, linked.get(host, set()), same, odd, of, assets)})
+                            **_one(trap, given, site, concealed, linked, same, odd, of, assets)})
     for trap in traps:
         if trap not in seen:
             results.append({"trap": trap.label, "host": None, "verdict": "cannot_tell", "headers": [],
@@ -181,7 +203,7 @@ def _one(trap: Trap, given: list[Answer], site: _Site, concealed: set[str], link
         another = "server" in answer.headers and ("server" in lacks or not site.names_server)
         by_headers = not asset and len(site.shared) >= 2 and another and len(lacks) * 3 >= len(site.shared) * 2 \
             and not OWN_MARKS & answer.headers.keys()
-        twins = [] if asset or answer in bare else same.get(_texts(answer)[1], [])
+        twins = [] if asset or answer in bare else [a for text in set(_texts(answer)) for a in same.get(text, [])]
         folder = posixpath.dirname(answer.path)
         twins = [a for a in twins if posixpath.dirname(a.path) != folder]
         if not (by_headers or twins or answer.path in concealed):

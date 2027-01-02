@@ -169,3 +169,45 @@ def test_open_doors_and_traps_can_be_looked_for_together():
     report = wx.review(recording, [SITE], signed_out=True, traps=[Trap("/.env", "/.env")])
     assert verdicts(report["traps"]) == {"/.env": "looks_fake"}
     assert [x["kind"] for x in report["leads"] if x["severity"] == "high"] == ["open_door"]
+
+
+def test_one_text_that_names_one_of_the_two_addresses_is_still_the_same_text():
+    shared = TEXT + "see /.env"
+    results = look(page("/.env", [], shared), page("/api/export", [], shared), traps=("/.env", "/api/export"))
+    assert {r["trap"]: (r["verdict"], r["same_text_as"]) for r in results} == {
+        "/.env": ("looks_fake", ["/api/export"]), "/api/export": ("looks_fake", ["/.env"])}
+
+
+def test_a_link_shown_only_on_a_trap_does_not_make_another_trap_part_of_the_site():
+    first = page("/first", FAKE, f"<a href='/second'>on</a><a href='/first'>again</a>{TEXT}")
+    second = page("/second", FAKE, f"<a href='/first'>back</a> {TEXT}")
+    both = {"/first": "looks_fake", "/second": "looks_fake"}
+    assert verdicts(look(first, second, traps=("/first", "/second"))) == both
+    # Once an ordinary page shows the way to the first, a visitor reaches the second too.
+    led = look(first, second, traps=("/first", "/second"), home="<a href='/first'>x</a>")
+    assert verdicts(led) == dict.fromkeys(both, "no_giveaway")
+
+
+def test_a_trap_of_one_site_is_not_looked_for_on_another():
+    other = "other.example"
+    def shop(host):
+        return [entry(f"https://{host}{path}", resp=USUAL, body=f"<p>{path}</p>", mime="text/html")
+                for path in ("/", "/a", "/b", "/c", "/d")]
+    def on(host, trap):
+        fake = entry(f"https://{host}/old", resp=FAKE, body=TEXT, mime="text/html")
+        [one] = wx.review(har(*shop(host), fake), [SITE, other, f"www.{other}"], traps=[trap])["traps"]
+        return one["verdict"], one["host"]
+    assert on(other, Trap("t", "/old", site=SITE)) == ("cannot_tell", None)
+    assert on(SITE, Trap("t", "/old", site=SITE)) == ("looks_fake", SITE)
+    assert on(f"www.{other}", Trap("t", "/old", site=other)) == ("looks_fake", f"www.{other}")   # the same site
+    assert on(other, Trap("t", "/old")) == ("looks_fake", other)                     # --trap is for every site
+
+
+def test_the_command_looks_for_a_trail_only_on_its_own_site(tmp_path, capsys):
+    manifest = tmp_path / "trail.json"
+    made = trap_trail.create(SITE, tmp_path / "site", manifest)
+    recording = tmp_path / "other.har"
+    recording.write_text(json.dumps(har(entry(f"https://other.example{made['first']}", status=403, body="no"))))
+    run(["web-exposure", str(recording), "--site", SITE, "--site", "other.example", "--trail", str(manifest)])
+    traps = json.loads(capsys.readouterr().out)["traps"]
+    assert [(t["verdict"], t["host"]) for t in traps] == [("cannot_tell", None)] * 2

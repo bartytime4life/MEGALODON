@@ -154,7 +154,8 @@ megalodon web-exposure site.har --site www.example.com --trap /.env --trap /old-
 ```
 
 `--trail` takes the private manifest of a [trap trail](trap-trail.md) and judges
-its two pages. Their addresses are not repeated in the result.
+its two pages, on the site the trail was made for (with or without `www.`). Their
+addresses are not repeated in the result. A `--trap` is looked for on every `--site`.
 Opening a trap yourself also shows up in `web-review`; that one was you.
 
 | Answer | What it means |
@@ -169,8 +170,9 @@ trail answer 403 on purpose, and only an answer of 200 is compared.
 
 Not called fake: a file with a file's own headers (`ETag`, `Last-Modified`), a
 second server that also answers "not found" here, a page that is the same as one
-of your ordinary pages, and a page your site shows a link to. Addresses that end
-like a picture, script or `.json` file are not compared.
+of your ordinary pages, and a page your site shows a link to. A link shown only
+on another trap does not count. Addresses that end like a picture, script or
+`.json` file are not compared.
 
 A trap page that speaks to AI agents gets a note. ARTEX takes that as one of three signs
 of a site written by an AI, and it needs two. For a web page, the

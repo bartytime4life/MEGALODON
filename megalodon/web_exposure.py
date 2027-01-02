@@ -575,11 +575,11 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...], *, signed_ou
     judged = {}
     if traps:
         from .web_review import _page
-        linked: dict[str, set[str]] = {}
+        links: dict[str, list[tuple[str, str]]] = {}
         for host, _method, path, _status, _headers, hints in routes:
             if path not in hidden.get(host, ()):
-                linked.setdefault(host, set()).update(hint for hint, shown in hints if shown and hint != path)
-        judged["traps"] = trap_look.judge(compared, list(traps), hidden=hidden, linked=linked, names=BACKEND_HEADERS,
+                links.setdefault(host, []).extend((path, hint) for hint, shown in hints if shown)
+        judged["traps"] = trap_look.judge(compared, list(traps), hidden=hidden, links=links, names=BACKEND_HEADERS,
                                           assets=STATIC_EXTENSIONS, page=_page)
     return dict(schema=SCHEMA, sites=sorted(wanted), entries_read=read, entries_in_scope=in_scope,
                 other_hosts_skipped=len(others), severity_counts=counts, leads=ordered[:MAX_LEADS],

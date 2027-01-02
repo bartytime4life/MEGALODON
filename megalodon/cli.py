@@ -5281,7 +5281,7 @@ def _web_exposure(args: argparse.Namespace) -> int:
 
     try:
         traps = [Trap(page + ("/" if below else ""), page, below) for page, below in tripwires(args.trap).items()]
-        traps += [Trap(f"the {which} page of the trail for {trail.site}", page)
+        traps += [Trap(f"the {which} page of the trail for {trail.site}", page, site=trail.site)
                   for trail in load_all(args.trail) for which, page in (("first", trail.first), ("second", trail.second))]
         report = review(read_har(args.har), args.site, signed_out=args.signed_out, traps=traps)
     except (ExposureError, ValidationError, OSError) as exc:
