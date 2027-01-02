@@ -94,6 +94,31 @@ def test_a_service_is_given_files_its_account_cannot_read(root):
     assert plain["accounts"] == ["root"] and "often www-data" in plain["notes"][0]
 
 
+def test_a_service_is_read_as_systemd_reads_it(root):
+    def unit(name, text):
+        put(root, f"/etc/systemd/system/{name}", "[Service]\n" + text)
+    put(root, "/etc/group", f"web:x:{GROUP}:\nbob:x:{GROUP + 1}:\nold:x:4300:\nnew:x:4301:\n")
+    accounts = sc._Accounts(str(root))
+    # A pattern names every file it matches, and an empty line clears those before it.
+    for name in ("a", "b"):
+        put(root, f"/etc/app/{name}.env", f"SESSION_SECRET={PASSWORD}\n", 0o600)
+    put(root, "/etc/gone.env", f"API_TOKEN={PASSWORD}\n", 0o600)
+    unit("many.service", "User=bob\nEnvironmentFile=/etc/gone.env\nEnvironmentFile=\nEnvironmentFile=-/etc/app/*.env\n")
+    assert [f for _, _, f in found(sr.reach(service="many", root=str(root), search=("/srv",)))] == [
+        "/etc/app/a.env", "/etc/app/b.env"]
+    unit("filled.service", "User=bob\nEnvironmentFile=/etc/%p.env\n")
+    assert "systemctl cat" in " ".join(sr._service(str(root), accounts, "filled")[4])
+    # The same for its groups; the last Group= wins.
+    unit("g.service", "User=bob\nGroup=old\nSupplementaryGroups=old\n")
+    assert sr._service(str(root), accounts, "g")[1] == {4300}
+    unit("g.service.d/1.conf", "SupplementaryGroups=\nGroup=new\n")
+    assert sr._service(str(root), accounts, "g")[1] == {4301}
+    # An instance's name can hold dots.
+    unit("site@.service", "User=bob\n")
+    for name in ("site@alpha", "site@alpha.example.service"):
+        assert sr._service(str(root), accounts, name)[0] == "bob"
+
+
 @pytest.mark.parametrize("options, said", [
     (dict(account="nobody-here"), "no account"), (dict(service="missing"), "no service"),
     (dict(service="../../etc/passwd"), "not a service name"), (dict(), "give one of"),
@@ -107,6 +132,11 @@ def test_an_account_made_at_start_is_refused(root):
     put(root, "/etc/systemd/system/d.service", "[Service]\nDynamicUser=yes\nUser=made\n")
     with pytest.raises(sr.ReachError, match="made when it starts"):
         sr.reach(service="d", root=str(root))
+    put(root, "/etc/systemd/system/e.service", "[Service]\nDynamicUser=yes\n")
+    with pytest.raises(sr.ReachError, match="made when it starts"):
+        sr.reach(service="e", root=str(root))
+    put(root, "/etc/systemd/system/bob.service", "[Service]\nDynamicUser=yes\n")
+    assert sr.reach(service="bob", root=str(root), search=("/srv",))["accounts"] == ["bob"], "an account of that name"
 
 
 def test_an_incident_gives_the_accounts_it_names(root, monkeypatch):
@@ -154,10 +184,13 @@ def test_a_variable_in_a_program_is_not_a_setting(root):
     put(root, "/srv/app/main.py", "token = next_token\nself.password = password1\nSECRET_NAME_2 = 'access_token'\n"
                                   "def f(api_key=None):\n  secret = getenv('SECRET1')\n", 0o600)
     put(root, "/srv/app/wp-config.php", f"<?php\ndefine( 'DB_PASSWORD', '{PASSWORD}' );\n", 0o600)
+    put(root, "/srv/app/config.js", f"const apiKey = '{PASSWORD}';\nmodule.exports = {{\n  DB_PASSWORD: '{PASSWORD}',\n"
+                                    "  token: nextToken,\n}\n", 0o600)
     put(root, "/srv/app/app.yml", "password: ${DB_PASSWORD}\ntoken: null\nsecret: <fill in>\n", 0o600)
     result = sr.reach(account="web", root=str(root), search=("/srv/app",))
     assert [f for f in found(result) if not f[2].endswith(".env")] == [
-        ("database", "setting DB_PASSWORD", "/srv/app/wp-config.php")]
+        ("database", "setting DB_PASSWORD", "/srv/app/config.js"),
+        ("database", "setting DB_PASSWORD", "/srv/app/wp-config.php"), ("other", "setting apiKey", "/srv/app/config.js")]
 
 
 @pytest.mark.parametrize("typed, calls", [

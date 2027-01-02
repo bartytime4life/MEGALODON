@@ -10,6 +10,8 @@ fingerprint. It cannot show that something was read, and an empty list does not 
 from __future__ import annotations
 
 import contextlib
+import glob
+import itertools
 import os
 from pathlib import Path
 import re
@@ -48,7 +50,7 @@ FILES = (('cloud', ('/.aws/', '/.docker/', '/.kube/', '/.config/gcloud/', '/.con
          ('database', ('/.pgpass', '/.my.cnf', '/etc/mysql/')))
 # A setting whose name says it holds a secret. Only its name is kept.
 SETTING = re.compile(
-    r'''^[ \t]*(?:export[ \t]+|define\([ \t]*|[-$][ \t]?)?['"]?(?P<name>[A-Za-z_][A-Za-z0-9_.-]{0,80})['"]?[ \t]*'''
+    r'''^[ \t]*(?:(?:export[ \t]+)?(?:(?:const|let|var)[ \t]+)?|define\([ \t]*|[-$][ \t]?)?['"]?(?P<name>[A-Za-z_][A-Za-z0-9_.-]{0,80})['"]?[ \t]*'''
     r'''(?:=>|[:=,])[ \t]*(?P<quote>['"]?)(?P<value>[^\s'"#]{6,})''', re.M)
 SECRET_NAME = re.compile(r'passw|passphrase|(?:^|[_.-])pass$|secret|token|(?:api|access|private|signing|encryption|app|auth|master|'
                          r'account|service)[_.-]?key|(?:^|[_.-])(?:jwt|salt)(?:$|[_.-])', re.I)
@@ -84,7 +86,8 @@ def _unit(root, name):
     if not UNIT_NAME.fullmatch(name):
         raise ReachError(f'not a service name: {sc._shown_path("/" + name[:40], "/")[1:]!r}')
     name = name if name.endswith('.service') else name + '.service'
-    names = [name] + ([re.sub(r'@[^.]+\.', '@.', name)] if '@' in name and '@.' not in name else [])
+    template = name.partition('@')[0] + '@.service'          # of app@site.example.service, app@.service
+    names = [name] + ([template] if '@' in name and name != template else [])
     texts, drop = [], {}
     for candidate in names:
         for folder in UNIT_FOLDERS:
@@ -130,26 +133,40 @@ def _service(root, accounts, name):
     settings = _unit(root, name)
     if settings is None:
         raise ReachError(f'no service {name} is installed here; name the account it runs as with --account')
-    user, notes, given = _last(settings, 'User', 'root') or 'root', [], []
-    if _last(settings, 'DynamicUser').lower() in ('yes', 'true', '1', 'on') and \
-            user not in {person[0] for person in accounts.people}:
+    user, notes, files, given = _last(settings, 'User'), [], [], []
+    dynamic = _last(settings, 'DynamicUser').lower() in ('yes', 'true', '1', 'on', 'y', 't')
+    # An account made at start is named after the service when no name is given, unless one of that name exists.
+    user = user or (name.removesuffix('.service') if dynamic else 'root')
+    if dynamic and user not in {person[0] for person in accounts.people}:
         raise ReachError(f'{name} runs as an account made when it starts, which cannot be looked up here')
     if user == 'root' or user == '0':
         notes.append(f'{name} starts as root. Programs such as nginx and Apache then do their work as another account, '
                      'often www-data: run this again with --account for that one')
     by_name = {label: gid for gid, label in accounts.names.items()}
+    def numbers(value):
+        return {by_name[g] if g in by_name else int(g) for g in value.split() if g in by_name or g.isdecimal()}
+
     groups = set()
     for key, value in settings:
-        if key in ('Group', 'SupplementaryGroups'):
-            groups |= {by_name[g] if g in by_name else int(g) for g in value.split() if g in by_name or g.isdecimal()}
-        elif key == 'EnvironmentFile' and value:
-            path = value.lstrip('-').strip('"\'')
-            given.append(path)
+        if key == 'SupplementaryGroups':
+            groups = groups | numbers(value) if value else set()       # an empty one clears those before it
+        elif key == 'EnvironmentFile':
+            files = [*files, value.lstrip('-').strip('"\'')] if value else []
         elif key in ('LoadCredential', 'LoadCredentialEncrypted') and ':' in value:
             given.append(value.partition(':')[2])
     if any(k == 'Environment' and SECRET_NAME.search(v.partition('=')[0]) for k, v in settings):
         notes.append(f'{name} also has a setting in its own unit file that looks like a secret (Environment=): any '
                      'account here can read it there')
+    groups |= numbers(_last(settings, 'Group'))
+    for path in files:
+        if any(c in path for c in '*?['):
+            found = glob.iglob(os.path.join(glob.escape(root), path.lstrip('/')))
+            given += [sc._shown_path(p, root) for p in sorted(itertools.islice(found, MAX_LISTED))]
+        else:
+            given.append(path)
+    if any('%' in path for path in given):
+        notes.append(f'{name} is given a file whose name systemd fills in (%), which is not followed here: read '
+                     '`systemctl cat` for it')
     folder = _last(settings, 'WorkingDirectory').lstrip('-')
     return user, frozenset(groups), [g for g in given if g.startswith('/')], [folder] if folder.startswith('/') else [], notes
 
@@ -276,7 +293,7 @@ def _in_file(shown, text, credential):
     for kind, _, _, line in sc.secrets_in(text or '', passwords=plain):
         rows.append((KINDS.get(kind, 'other'), kind, line))
         lines.add(line)
-    if plain and text:
+    if text and (plain or name.endswith(PROGRAMS)):
         rows += [(_setting_group(setting), f'setting {setting}', line) for setting, line in _settings_in(text, name.endswith(PROGRAMS))
                  if line not in lines]
     if not rows and credential:

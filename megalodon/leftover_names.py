@@ -14,9 +14,12 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import itertools
 import os
+from pathlib import Path
 import re
 import time
 from urllib.parse import unquote
+
+from . import web_formats
 
 SCHEMA = 'megalodon-leftover-names-v1'
 SEARCH = ('/tmp', '/var/tmp', '/dev/shm', '/home', '/root', '/srv', '/opt', '/var/www', '/etc', '/usr/local', '/var/spool')
@@ -29,6 +32,8 @@ NONE = 'none of these names were found'
 # A name on its own: nothing that is a letter or a digit on either side, so `quartex` and `i60841f` are others.
 NAME = re.compile(r'(?<![A-Za-z0-9])(?:(?P<zz>zz)(?P<zn>\d{3,6})|(?P<i>i)(?P<n>\d{3,5})|(?P<art>art(?:e)?x)(?P<an>\d{0,6}))'
                   r'(?![A-Za-z0-9])', re.I | re.ASCII)
+QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
+PATH = re.compile(r'''/[^\s=:,;|&<>()'"]*''')
 CLIENT = re.compile(r'(?<![\w.-])(?:norma/0\.4|artex-enrich/1\.0)(?![\w.-])', re.I | re.ASCII)
 # Processors, graphics and other parts that Linux itself names `i` and a number.
 ORDINARY = frozenset('i' + n for n in (
@@ -82,12 +87,24 @@ class _Hits:
 # ------------------------------------------------------------------ where the names are looked for
 
 def _files(hits, real, search, since, gaps):
-    started, seen, older = time.monotonic(), 0, 0
+    started, seen, older, closed = time.monotonic(), 0, 0, []
+
+    def unread(exc):
+        if not isinstance(exc, FileNotFoundError):            # removed while it was being read
+            closed.append(exc)
+
+    def done():
+        if closed:
+            gaps.append(f'{len(closed)} folder{"" if len(closed) == 1 else "s"} could not be read')
+        return older
+
     for start in search:
         top = os.path.join(real, start.lstrip('/'))
         if os.path.islink(top) or not os.path.isdir(top):
+            if search is not SEARCH:
+                gaps.append(f'{start} is not a folder here')
             continue
-        for folder, dirs, files in os.walk(top, followlinks=False):
+        for folder, dirs, files in os.walk(top, onerror=unread, followlinks=False):
             for name in sorted([*dirs, *files]):
                 seen += 1
                 found = list(names_in(name))
@@ -108,29 +125,35 @@ def _files(hits, real, search, since, gaps):
                     hits.add(family, label, number, 'file', shown, _iso(changed), {('file', shown), ('process', shown)})
             if seen > MAX_FILES or time.monotonic() - started > MAX_SECONDS:
                 gaps.append(f'only part of the folders were searched ({seen} names)')
-                return older
-    return older
+                return done()
+    return done()
 
 
 def _accounts_and_entries(hits, root, gaps):
     from . import persistence_watch as pw
-    state = pw.snapshot(root=root, home=None if root == '/' else os.path.join(root, 'root'), setuid_dirs=())
+    own = str(Path.home()) if root == '/' else os.path.join(root, 'root')
+    state = pw.snapshot(root=root, home=own, setuid_dirs=())
+    homes = {name: pw.home_folder(account['home'], root) for name, account in state['accounts'].items()}
     for account in state['accounts']:
         for family, label, number in names_in(account):
             hits.add(family, label, number, 'account', account, None, {('account', account)})
     for key, entry in state['entries'].items():
         location = key.partition(':')[2]
-        path = os.path.join(root, location.lstrip('/')) if location.startswith('/') else None
+        # `~/x` is in this account's own home and `~bob/x` in bob's: tell it by its full path, as the file search does.
+        head, _, rest = location.partition('/')
+        folder = own if head == '~' else homes.get(head[1:]) if head.startswith('~') else root
+        path = os.path.join(folder, rest) if folder and rest else None
+        shown = '/' + os.path.relpath(path, root) if path else location
         try:
             at = _iso(os.lstat(path).st_ctime) if path else None
         except OSError:
             at = None
-        about = {('persistence', key), ('file', location)}
+        about = {('persistence', key), ('file', location), ('file', shown)}
         for family, label, number in names_in(os.path.basename(location)):
-            hits.add(family, label, number, 'startup entry', location, at, about)
+            hits.add(family, label, number, 'startup entry', shown, at, about)
         for ssh in entry.get('keys') or ():
             for family, label, number in names_in(str(ssh.get('comment', ''))):
-                hits.add(family, label, number, 'SSH key comment', location, at, about)
+                hits.add(family, label, number, 'SSH key comment', shown, at, about)
     if state['gaps']:
         unread = len(state['gaps'])
         gaps.append(f'{unread} startup or key location{"" if unread == 1 else "s"} could not be read'
@@ -152,26 +175,47 @@ def _commands(hits, log, since, gaps):
         if entry.get('kind') != 'exec' or (at or '') < floor:
             continue
         words = [str(w) for w in (entry.get('program') or '', *(entry.get('argv') or ()))]
-        about = {(kind, word) for word in words if word.startswith('/') for kind in ('file', 'process')}
         # The command itself is not shown: it can hold a secret. The line of the log says where to read it.
         place = f"line {entry.get('seq')}, {os.path.basename(words[0]) or 'a program'}"
         for family, label, number in {found for word in words for found in names_in(word)}:
+            # Only the path the name is in: an incident about the program that was run says nothing about the name.
+            about = {(kind, path) for word in words for path in PATH.findall(word) if label in path
+                     for kind in ('file', 'process')}
             hits.add(family, label, number, 'command log', first.setdefault(label, place), at, about)
+
+
+def _agent(text, rest, others):
+    """What a log line gives as the web client's own name; a referrer or a page that holds such a name is not one."""
+    if rest is not None:                              # "referrer" "client" after the status and size
+        words = QUOTED.findall(rest)
+        return words[1] if len(words) > 1 else ''
+    if text.startswith('{'):
+        value = web_formats._object(text) or {}
+        request = value.get('request')
+        headers = request.get('headers') if isinstance(request, dict) else None
+        return ' '.join(str(said) for fields in (value, headers) if isinstance(fields, dict) for key, said in fields.items()
+                        if key.lower().replace('-', '_').endswith('user_agent'))
+    words = text.split(' ')
+    if 'cs(User-Agent)' in others.columns and len(words) == len(others.columns):
+        return words[others.columns.index('cs(User-Agent)')].replace('+', ' ')
+    # HAProxy's captured headers have no names: {site|client}. A client's name starts its field; a referrer does not.
+    fields = [f for part in re.findall(r'\{([^}]*)\}', text.partition('"')[0]) for f in part.split('|')]
+    return next((f for f in fields if CLIENT.match(f)), '')
 
 
 def _web(hits, logs, since, gaps, required):
     from . import web_review
     from .validation import ValidationError
     for path in logs:
-        others = web_review.web_formats.FormatReader()
+        others = web_formats.FormatReader()
         try:
             for raw in web_review.read_lines(path):
-                text = raw[:MAX_TARGET].decode('utf-8', 'replace').rstrip('\r\n')
-                client = CLIENT.search(text)
+                text = raw[:web_formats.MAX_JSON_LINE_BYTES if raw.startswith(b'{') else MAX_TARGET].decode('utf-8', 'replace').rstrip('\r\n')
                 plain = unquote(text) if '%' in text else text
-                if client is None and NAME.search(plain) is None and not text.startswith('#'):
+                if CLIENT.search(text) is None and NAME.search(plain) is None and not text.startswith('#'):
                     continue
-                match = web_review._LINE.match(web_review.web_formats.without_site(text) or text)
+                text = web_formats.without_site(text) or text
+                match = web_review._LINE.match(text)
                 if match is not None:
                     when, address, target = web_review._when(match), match['ip'], match['target']
                 else:
@@ -183,8 +227,9 @@ def _web(hits, logs, since, gaps, required):
                     continue
                 at = _iso(when.timestamp()) if when is not None else None
                 about = {('address', address), ('peer', address)}
-                found = {(f, name, n) for f, name, n in names_in(unquote(target))}
-                if client is not None and client.group() not in target:
+                found = {(f, name, n) for f, name, n in names_in(unquote(target[:MAX_TARGET]))}
+                client = CLIENT.search(_agent(text, text[match.end():] if match else None, others))
+                if client is not None:
                     found.add(('client', client.group(), None))
                 for family, label, number in found:
                     hits.add(family, label, number, 'web log', f'from {address}', at, about)
@@ -237,6 +282,8 @@ def look(root='/', *, days=30, now=None, search=SEARCH, web_logs=None, command_l
     real, gaps, hits = os.path.realpath(root), [], _Hits()
     if os.geteuid() != 0:
         gaps.append('run it with sudo: as an ordinary account it cannot look into folders that are closed to you')
+    if root == '/' and search is not SEARCH:
+        search = [os.path.abspath(start) for start in search]
     older = _files(hits, real, search, since, gaps)
     _accounts_and_entries(hits, real, gaps)
     _commands(hits, command_log or DEFAULT_LOG, since, gaps)

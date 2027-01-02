@@ -86,6 +86,8 @@ reads the new ones too.
   Apache start as root and work as another account: ask for that one.
 * `--incident` uses the accounts an incident names and the account its service
   runs as now. When there is none it says so and asks for `--account`.
+  With `sudo`, `--ledger` can name your own ledger: it is read as you, not as
+  root. Another person's is refused.
 * `--path` searches a folder of your choice instead of the default ones.
 * In a program's source, only a quoted value with letters and digits counts as
   a setting, because `token = next_token` is not a secret.
