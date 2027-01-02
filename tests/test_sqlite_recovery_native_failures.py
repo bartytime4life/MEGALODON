@@ -213,14 +213,19 @@ def test_an_interrupt_right_after_the_file_is_created_never_says_it_was_not(
         return descriptor
 
     monkeypatch.setattr(os, "open", open_then_interrupt)
-    if operation == "backup":
-        receipt = backup_database(source, destination, manifest, operation_id="interrupt-now")
-    else:
-        receipt = restore_database(
-            artifact, manifest, destination,
-            artifact_sha256=str(made["artifact_sha256"]), operation_id="interrupt-now",
-        )
-    monkeypatch.undo()
+    # State the usual Ctrl+C handler instead of trusting that no earlier test changed it.
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        if operation == "backup":
+            receipt = backup_database(source, destination, manifest, operation_id="interrupt-now")
+        else:
+            receipt = restore_database(
+                artifact, manifest, destination,
+                artifact_sha256=str(made["artifact_sha256"]), operation_id="interrupt-now",
+            )
+    finally:
+        signal.signal(signal.SIGINT, before)
+        monkeypatch.undo()
 
     _assert_failure_receipt(
         receipt, reason="INTERRUPTED_AFTER_CREATE", state="incomplete_preserved"

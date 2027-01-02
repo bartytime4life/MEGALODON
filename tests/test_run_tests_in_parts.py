@@ -36,6 +36,15 @@ def test_a_clean_suite_passes_and_shows_what_was_skipped(suite, capsys):
     assert "SYNTHETIC_SKIP" in out
 
 
+def test_a_file_that_skips_itself_whole_is_named_and_is_not_a_test_that_ran(suite, capsys):
+    (suite / "tests/test_other_system.py").write_text(
+        "import pytest\npytest.skip('SYNTHETIC_OTHER_SYSTEM', allow_module_level=True)\ndef test_x(): pass\n")
+    code, out = run(suite, capsys)
+    assert code == 0, out
+    assert "5 of 5 listed tests ran" in out and "1 skipped; 1 whole files skipped themselves" in out
+    assert "SYNTHETIC_OTHER_SYSTEM" in out
+
+
 @pytest.mark.parametrize("body, said", [
     ("def test_bad(): assert False, 'SYNTHETIC_FAILURE'\n", "SYNTHETIC_FAILURE"),
     ("import no_such_module_here\n", "no_such_module_here"),

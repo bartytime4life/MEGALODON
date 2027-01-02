@@ -72,6 +72,11 @@ def read_results(path: Path) -> tuple[Counter[str], Counter[str]]:
     per_file: Counter[str] = Counter()
     outcomes: Counter[str] = Counter()
     for case in ElementTree.parse(path).iter("testcase"):
+        if not case.get("classname") and any(child.get("message") == "collection skipped" for child in case):
+            # A file that skips itself while it is read, such as a Linux-only one on a Mac. The listing has no
+            # tests for it either, so it is not a test that ran. It is counted on its own.
+            outcomes["left out"] += 1
+            continue
         per_file[case.get("file", "")] += 1
         kinds = {child.tag for child in case}
         outcomes["failed" if kinds & {"failure", "error"} else "skipped" if "skipped" in kinds else "passed"] += 1
@@ -142,7 +147,9 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT) -> int:
     problems += compare(listed, ran)
     print(f"=== {sum(ran.values())} of {sum(listed.values())} listed tests ran in {len(parts)} parts, {workers} at a "
           f"time, in {time.monotonic() - started:.0f} s: " +
-          ", ".join(f"{outcomes[kind]} {kind}" for kind in ("passed", "failed", "skipped")) + " ===")
+          ", ".join(f"{outcomes[kind]} {kind}" for kind in ("passed", "failed", "skipped")) +
+          (f"; {outcomes['left out']} whole files skipped themselves, reasons above" if outcomes["left out"] else "") +
+          " ===")
     for problem in problems:
         print(f"PROBLEM: {problem}")
     return 1 if problems else 0
