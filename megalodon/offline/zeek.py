@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
 import json
+import os
 
-from .common import (Batch, FlowRecord, Limits, OfflineError, lines, open_input,
-                     require_unprivileged_linux, seconds_us, timestamp, uint, version)
+from .common import (MAX_BASELINE_BYTES, Batch, FlowRecord, LeftOut, Limits, LineBudget, OfflineError, ZeekLimits,
+                     lines, open_input, require_unprivileged_linux, seconds_us, timestamp, uint, version)
 
 TYPES = {
     'ts': 'time', 'uid': 'string', 'id.orig_h': 'addr', 'id.orig_p': 'port',
@@ -23,6 +24,8 @@ REQUIRED = frozenset({'ts', 'id.orig_h', 'id.orig_p', 'id.resp_h', 'id.resp_p',
 # Zeek's name for a flow that is not TCP, UDP or ICMP, such as IGMP, SCTP or ESP.
 OTHER_TRANSPORT = 'unknown_transport'
 ADAPTERS = {'json': 'zeek-conn-json-v1', 'tsv': 'zeek-conn-tsv-v1'}
+MAX_FILES = 100
+FILE_GAP_US = 600_000_000  # Ten minutes. Zeek writes a flow up to five minutes after it ends, so less could be ordinary.
 
 
 def _object(pairs: list[tuple[str, object]]) -> dict:
@@ -40,7 +43,7 @@ def _constant(_: str) -> None:
 
 def json_object(text: str) -> dict:
     # Bound nesting before decoding, independently of Python's recursion limit.
-    if not isinstance(text, str) or len(text) > 1024 * 1024:
+    if not isinstance(text, str) or len(text) > MAX_BASELINE_BYTES:
         raise OfflineError('JSON_SIZE_LIMIT')
     depth, quoted, escaped = 0, False, False
     for char in text:
@@ -70,10 +73,10 @@ def json_object(text: str) -> dict:
     return data
 
 
-def parse_flow(data: dict, *, ordinary: bool = False) -> FlowRecord | None:
+def parse_flow(data: dict, *, ordinary: bool = False) -> FlowRecord | LeftOut:
     """One checked flow. The pinned profile reader uses the default: any other transport refuses, and a duration is
-    cut off below a microsecond. The ordinary import rounds the duration, and gets None for an `unknown_transport`
-    flow whose other fields are all valid, to leave out and count."""
+    cut off below a microsecond. The ordinary import rounds the duration, and marks an `unknown_transport` flow whose
+    other fields are all valid as `LeftOut`, to count."""
     if not REQUIRED <= data.keys() or not data.keys() <= TYPES.keys():
         raise OfflineError('ZEEK_SCHEMA_MISMATCH')
     # Validate all present fields, including those deliberately discarded below.
@@ -111,7 +114,7 @@ def parse_flow(data: dict, *, ordinary: bool = False) -> FlowRecord | None:
     if other:
         if data.get('ip_proto') is not None:
             uint(data['ip_proto'], 255)
-        return None
+        return LeftOut(record)
     if data.get('ip_proto') is not None:
         # FlowRecord has normalized both addresses and required one family.
         # A declaration of ICMPv6 on IPv4 (or ICMP on IPv6) is contradictory.
@@ -151,8 +154,9 @@ def _tsv_value(value: str, field: str) -> object:
     return value
 
 
-def _tsv_rows(stream, limits: Limits, *, ordinary: bool = False) -> tuple[FlowRecord | None, ...]:
-    """Every row in order; None marks a flow the ordinary import leaves out."""
+def _tsv_rows(stream, limits: Limits, *, ordinary: bool = False, already: int = 0,
+              uids: list | None = None) -> tuple[FlowRecord | LeftOut, ...]:
+    """Every row in order, with the flows the ordinary import leaves out. `uids` collects Zeek's own name for each."""
     headers: dict[str, list[str]] = {}
     records = []
     closed = False
@@ -189,14 +193,16 @@ def _tsv_rows(stream, limits: Limits, *, ordinary: bool = False) -> tuple[FlowRe
             continue
         if not {*fixed, 'fields', 'types'} <= headers.keys():
             raise OfflineError('INCOMPLETE_ZEEK_HEADER')
-        if len(records) >= limits.records:
+        if already + len(records) >= limits.records:
             raise OfflineError('RECORD_LIMIT')
         values = text.split('\t')
         fields = headers['fields']
         if len(values) != len(fields):
             raise OfflineError('ZEEK_COLUMN_MISMATCH')
-        records.append(parse_flow({key: _tsv_value(value, key) for key, value in zip(fields, values, strict=True)},
-                                  ordinary=ordinary))
+        data = {key: _tsv_value(value, key) for key, value in zip(fields, values, strict=True)}
+        records.append(parse_flow(data, ordinary=ordinary))
+        if uids is not None:
+            uids.append(data.get('uid'))
     if not closed or not {*fixed, 'fields', 'types'} <= headers.keys():
         raise OfflineError('INCOMPLETE_ZEEK_LOG')
     return tuple(records)
@@ -207,23 +213,66 @@ def _tsv_records(stream, limits: Limits) -> tuple[FlowRecord, ...]:
     return _tsv_rows(stream, limits)
 
 
-def replay(root: str, relative: str, *, format: str, producer_version: str,
-           limits: Limits = Limits()) -> Batch:
+def _written_us(row: FlowRecord | LeftOut) -> int:
+    """When a flow ended, close to when Zeek wrote it. A rotated file holds the flows that ended in its time."""
+    flow = row.flow if type(row) is LeftOut else row
+    return int(flow.observed_at.timestamp()) * 1_000_000 + flow.observed_at.microsecond + (flow.duration_us or 0)
+
+
+def _gaps(files: list[tuple]) -> list[tuple[int, int]]:
+    """Long stretches between one file and the next in which no flow was written."""
+    spans = sorted((min(times), max(times)) for times in (list(map(_written_us, rows)) for rows in files) if times)
+    latest, found = None, []
+    for start, end in spans:
+        if latest is not None and start - latest > FILE_GAP_US:
+            found.append((latest, start))
+        latest = end if latest is None else max(latest, end)
+    return found
+
+
+def replay(root: str, relative: str | list[str], *, format: str, producer_version: str,
+           limits: Limits = ZeekLimits()) -> Batch:
+    """One log, or several that make up one stretch of time. Any bad file refuses them all."""
     require_unprivileged_linux()
     if format not in ADAPTERS:
         raise OfflineError('UNSUPPORTED_ZEEK_FORMAT')
     tool_version = version(producer_version)
-    with open_input(root, relative, limits) as (fd, size):
-        stream = lines(fd, limits)
-        if format == 'tsv':
-            rows = _tsv_rows(stream, limits, ordinary=True)
-        else:
-            rows = []
-            for text in stream:
-                if len(rows) >= limits.records:
-                    raise OfflineError('RECORD_LIMIT')
-                rows.append(parse_flow(json_object(text), ordinary=True))
-        records = tuple(row for row in rows if row is not None)
-        result = Batch(ADAPTERS[format], 'flow', records, len(rows), len(rows) - len(records), size,
-                       tool_version, 'operator_declared_unverified')
-    return result
+    names = [relative] if isinstance(relative, str) else list(relative)
+    if not 1 <= len(names) <= MAX_FILES:
+        raise OfflineError('INPUT_FILE_LIMIT')
+    budget, files, size, compressed, scanned = LineBudget(limits), [], 0, 0, 0
+    named = []  # Each file's flows with their Zeek names, so that two alike are not taken for one given twice.
+    for name in names:
+        with open_input(root, name, limits) as (fd, file_size):
+            packed = os.pread(fd, 2, 0) == b'\x1f\x8b'
+            size, compressed = size + file_size, compressed + packed
+            if size > limits.input_bytes:
+                raise OfflineError('INPUT_SIZE_LIMIT')
+            stream, uids = lines(fd, limits, budget, packed=packed), []
+            if format == 'tsv':
+                rows = _tsv_rows(stream, limits, ordinary=True, already=scanned, uids=uids)
+            else:
+                rows = []
+                for text in stream:
+                    if scanned + len(rows) >= limits.records:
+                        raise OfflineError('RECORD_LIMIT')
+                    data = json_object(text)
+                    rows.append(parse_flow(data, ordinary=True))
+                    uids.append(data.get('uid'))
+        scanned += len(rows)
+        files.append(tuple(rows))
+        if len(names) > 1:
+            named.append(set(zip(uids, rows, strict=True)))
+    records = [row for rows in files for row in rows if type(row) is not LeftOut]
+    about = None
+    if len(files) > 1:
+        if sum(map(len, named)) != len(set().union(*named)):
+            raise OfflineError('DUPLICATE_INPUT_FLOWS')
+        records.sort(key=lambda record: record.observed_at)
+    if len(files) > 1 or compressed:
+        first = min(((_written_us(r) - (r.duration_us or 0)) for r in records), default=0)
+        about = {'count': len(files), 'compressed': compressed, 'unpacked_bytes': budget.total,
+                 'gaps': [{'after_offset_us': max(0, after - first), 'before_offset_us': max(0, before - first)}
+                          for after, before in _gaps(files)]}
+    return Batch(ADAPTERS[format], 'flow', tuple(records), scanned, scanned - len(records), size,
+                 tool_version, 'operator_declared_unverified', about)
