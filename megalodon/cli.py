@@ -1551,6 +1551,12 @@ def build_parser() -> argparse.ArgumentParser:
     exposure.add_argument("--signed-out", action="store_true",
                           help="you recorded it in a private window without signing in: also report people's records "
                                "and database copies the site gave you (open_door)")
+    exposure.add_argument("--trap", action="append", default=[], metavar="PATH",
+                          help="a trap address of yours that you also opened while recording, such as /old-admin/ or "
+                               "/.env: says whether a tool that compares answers would take it for a trap (repeatable)")
+    exposure.add_argument("--trail", action="append", default=[], type=Path, metavar="MANIFEST",
+                          help="the private manifest of a trap trail (trap new), to judge its two pages the same way "
+                               "(repeatable)")
 
     run = sub.add_parser("run", help="process metadata events")
     run.add_argument("--config", help="explicit TOML settings file; safe built-in defaults are used when omitted")
@@ -5267,16 +5273,27 @@ def _new_crash_findings(findings):
 
 
 def _web_exposure(args: argparse.Namespace) -> int:
+    from .trap_look import Trap
+    from .trap_trail import load_all
+    from .validation import ValidationError
     from .web_exposure import ExposureError, read_har, review
+    from .web_review import tripwires
 
     try:
-        report = review(read_har(args.har), args.site, signed_out=args.signed_out)
-    except (ExposureError, OSError) as exc:
+        traps = [Trap(page + ("/" if below else ""), page, below) for page, below in tripwires(args.trap).items()]
+        traps += [Trap(f"the {which} page of the trail for {trail.site}", page, site=trail.site)
+                  for trail in load_all(args.trail) for which, page in (("first", trail.first), ("second", trail.second))]
+        report = review(read_har(args.har), args.site, signed_out=args.signed_out, traps=traps)
+    except (ExposureError, ValidationError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, indent=2, sort_keys=True))
     if not args.signed_out:
         print(f"megalodon: {report['open_doors']}", file=sys.stderr)
+    for trap in report.get("traps", ()):
+        words = {"looks_fake": "looks fake", "cannot_tell": "cannot tell", "no_giveaway": "no giveaway found"}
+        print(f"megalodon: {trap['trap']}{' on ' + trap['host'] if trap['host'] else ''}: {words[trap['verdict']]}"
+              + "".join(f"; {reason}" for reason in trap["why"]), file=sys.stderr)
     return 1 if report["severity_counts"]["high"] else 0
 
 

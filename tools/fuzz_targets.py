@@ -26,7 +26,7 @@ if str(ROOT) not in sys.path:
 
 from megalodon import apk_review, auth_review, crypto_inventory, domain_signals, epss, firmware_keys, incident_atlas  # noqa: E402
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
-from megalodon import cve_records, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
+from megalodon import cve_records, trap_look, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
 from megalodon import block_codecs, rsa_weakness, trap_trail, web_attack, web_review  # noqa: E402
 from megalodon import dex_strings, extension_watch, mail_review, misp_feed, misp_share_guard, squashfs_reader, threat_feeds, ubuntu_notices  # noqa: E402
 
@@ -446,7 +446,8 @@ def _har_seeds():
 
 
 def _har(data):
-    web_exposure.review(web_exposure.read_har(_scratch('fuzz.har', data)), ['app.example.test'], signed_out=True)
+    traps = [trap_look.Trap('/next', '/next'), trap_look.Trap('/api/', '/api', True)]
+    web_exposure.review(web_exposure.read_har(_scratch('fuzz.har', data)), ['app.example.test'], signed_out=True, traps=traps)
 
 
 def _warninglist_seeds():
